@@ -1,0 +1,14 @@
+| | lines |
+|---|---:|
+| runs of the lamp | 1 |
+| lines for the lamp | 46 |
+| somebody near in view | 41 |
+| the eyes didn't look | 0 |
+| nobody near in view | 5 |
+| no near face in the 5 min before | 0 |
+| no joints, or a hole in them | 0 |
+| their place is known | 5 |
+| the head was still on it | 5 |
+| the head had turned away | 0 |
+
+- a thing it followed, for 1 in 3 of them: 0 of 5, too few to say

@@ -1,0 +1,38 @@
+Left out: 29 December, 12:38 to 12:58, as counts held the model it thinks with; and from 14:53 to 18:30, as the lamp had no connection.
+
+| kind | cases | right | no thought at all | only "nothing" | one it had before | first thought after, s | wished something | the bar |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| right after a talk | 71 | 16 | 0 | 0 | 55 | 2 | 62 | missed |
+| somebody comes or goes | 60 | 24 | 3 | 0 | 33 | 2 | 46 | missed |
+| a sound | 19 | 11 | 0 | 0 | 8 | 3 | 11 | missed |
+| at night | 0 | 0 | 0 | 0 | 0 |  | 0 | not shown, fewer than 10 |
+
+| thought by thought | thoughts | new, not in the last ten minutes | of 100 | the bar | it wished to act on | of them new, of 100, no bar |
+|---|---:|---:|---:|---|---:|---:|
+| right after a talk | 1062 | 770 | 73 | missed | 236 | 71 |
+| somebody comes or goes | 441 | 345 | 78 | missed | 138 | 71 |
+| a sound | 65 | 45 | 69 | not shown, fewer than 100 | 20 | 75 |
+| at night | 0 | 0 | 0 | not shown, fewer than 100 | 0 | 0 |
+| all the rest | 4020 | 3147 | 78 | missed | 530 | 75 |
+
+| by its place in the case | the first | the 2nd and 3rd | the 4th to 10th | later | under way, left out |
+|---|---|---|---|---|---|
+| right after a talk | 62 of 100 new, 37 from before it, 71 thoughts | 77 of 100 new, 22 from before it, 141 thoughts | 74 of 100 new, 21 from before it, 432 thoughts | 73 of 100 new, 25 from before it, 355 thoughts | 63 |
+| somebody comes or goes | 84 of 100 new, 16 from before it, 57 thoughts | 81 of 100 new, 15 from before it, 112 thoughts | 74 of 100 new, 17 from before it, 223 thoughts |  | 49 |
+| a sound | 63 of 100 new, 32 from before it, 19 thoughts | 67 of 100 new, 29 from before it, 21 thoughts | 90 of 100 new, 10 from before it, 10 thoughts |  | 15 |
+
+| what it acts on, by the kind of act | right after a talk | somebody comes or goes | a sound | all the rest |
+|---|---|---|---|---|
+| note | 86: 76 of 100 from a new thought, 17 the very same act again | 37: 62 of 100 from a new thought, 24 the very same act again | 9: 78 of 100 from a new thought, 11 the very same act again | 239: 78 of 100 from a new thought, 24 the very same act again |
+| talk | 81: 67 of 100 from a new thought, 47 the very same act again | 46: 67 of 100 from a new thought, 59 the very same act again | 7: 57 of 100 from a new thought, 29 the very same act again | 165: 66 of 100 from a new thought, 55 the very same act again |
+| act | 74: 70 of 100 from a new thought, 76 the very same act again | 63: 73 of 100 from a new thought, 63 the very same act again | 8: 75 of 100 from a new thought, 62 the very same act again | 124: 81 of 100 from a new thought, 73 the very same act again |
+| light | 49: 65 of 100 from a new thought, 76 the very same act again | 29: 79 of 100 from a new thought, 41 the very same act again | 5: 80 of 100 from a new thought, 100 the very same act again | 78: 76 of 100 from a new thought, 68 the very same act again |
+| body | 22: 55 of 100 from a new thought, 59 the very same act again | 15: 100 of 100 from a new thought, 33 the very same act again | 1: 100 of 100 from a new thought, 0 the very same act again | 55: 65 of 100 from a new thought, 49 the very same act again |
+| search | 6: 100 of 100 from a new thought, 0 the very same act again |  |  | 7: 100 of 100 from a new thought, 14 the very same act again |
+| task |  | 1: 100 of 100 from a new thought, 0 the very same act again |  |  |
+
+| what came of it | wished to say | said aloud by itself | from a new thought, and not said lately | from an old thought | said lately | its thought not known | the bar, 90 of 100 |
+|---|---:|---:|---:|---:|---:|---:|---|
+| all kinds | 367 | 13 | 8 | 1 | 1 | 3 | too few, under 20 |
+
+Of what it said 3 went by what it wished, as their words aren't in the record. Moves it made by itself: 310, the very same one in the ten minutes before: 196 (no bar).

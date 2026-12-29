@@ -1,0 +1,35 @@
+15:23:00 · name written · answered · 0.958
+15:23:13 · name written · answered · 0.931
+15:23:44 · name written · answered · 0.954
+15:24:07 · never written · silent · 0.92
+15:24:14 · name written · silent · 0.992
+15:24:20 · name written · answered · 0.994
+15:24:31 · name written · answered · 0.959
+15:26:36 · no words · silent · 0.982
+15:26:46 · no words · answered · 0.995
+15:38:10 · name written · answered · 0.979
+15:39:58 · never written · answered · 0.963
+15:51:27 · name written · answered · 0.953
+15:53:06 · name written · answered · 0.951
+16:41:42 · no words · answered · 0.966
+16:54:47 · name written · answered · 0.97
+17:10:32 · name written · answered · 0.904
+17:11:38 · name written · answered · 0.997
+17:12:40 · no words · answered · 0.903
+17:18:29 · name written · answered · 0.969
+17:21:40 · never written · answered · 0.973
+17:23:17 · no words · silent · 0.971
+17:23:47 · no words · answered · 0.972
+17:38:04 · never written · answered · 0.967
+17:47:23 · name written · answered · 0.933
+2026-12-29 15:22-17:49 2.45 h, opened by the name 44
+   13 call name written answered
+   1 call name written silent
+   3 call never written answered
+   1 call never written silent
+   4 call no words answered
+   2 call no words silent
+   3 taken back name written answered
+   2 taken back never written answered
+   14 taken back never written silent
+   1 taken back no words silent

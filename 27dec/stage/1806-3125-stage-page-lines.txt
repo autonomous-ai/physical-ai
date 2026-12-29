@@ -1,0 +1,78 @@
+8448 pages; the clocks laid on each other by 7506 steps, 0.0 s apart, nine in ten within 0.0 s
+
+## 15:22 to 17:48: 1894 pages
+
+| the line says | checked | wrong | in 100 | and how | clock of the first and the last | couldn't be checked |
+|---|---:|---:|---:|---|---|---:|
+| that it can't make out sounds | 1 | 1 | 100.0 | just beginning, told for under 5 s: they had begun, and read a sound before 1 | 15:42 to 15:42 | 0 |
+| **how long ago it last moved** | 391 | 38 | 9.7 | its joints had turned since 38 | 15:39 to 17:42 | 198 |
+| **that it hasn't moved** | 330 | 24 | 7.3 | its joints had turned 24 | 15:34 to 17:37 | 324 |
+| that somebody is turned to it or talking with it | 639 | 14 | 2.2 | no face turned to it for 10 s, no word to it or of its own for 30 s, no hand 14 | 16:03 to 17:22 | 0 |
+| that nobody has answered it | 221 | 2 | 0.9 | somebody had 2 | 16:50 to 17:12 | 0 |
+| how long ago it spoke itself | 591 | 2 | 0.3 | it was later, and by the page it is silent 2 | 17:00 to 17:12 | 0 |
+| which light it shows | 1669 | 2 | 0.1 | the light you asked for: right a moment before, so for under 10 s 1 · the light you asked for: the colour, so for under 10 s 1 | 16:41 to 16:54 | 225 |
+| in the picture: how long ago somebody spoke | 1894 | 2 | 0.1 | it was later 2 | 16:38 to 17:43 | 0 |
+| in the picture: how many are in view | 1894 | 0 | 0.0 |  |  | 0 |
+| in the picture: how many are turned to it | 1403 | 0 | 0.0 |  |  | 0 |
+| in the picture: how long ago a face was seen | 1894 | 0 | 0.0 |  |  | 0 |
+| in the picture: how long ago it was touched | 1894 | 0 | 0.0 |  |  | 0 |
+| in the picture: the carbon dioxide | 1894 | 0 | 0.0 |  |  | 0 |
+| in the picture: the fine dust | 1894 | 0 | 0.0 |  |  | 0 |
+| how many are in view | 1546 | 0 | 0.0 |  |  | 0 |
+| that somebody is here | 1888 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has been here | 1888 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has sat there | 1519 | 0 | 0.0 |  |  | 0 |
+| that somebody is speaking | 1281 | 0 | 0.0 |  |  | 0 |
+| how its body stands | 1894 | 0 | 0.0 |  |  | 0 |
+| for how long its body has stood so | 1894 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has been speaking | 1227 | 0 | 0.0 |  |  | 54 |
+| that it has the time to itself | 1243 | 0 | 0.0 |  |  | 0 |
+| how long ago it was touched | 1894 | 0 | 0.0 |  |  | 0 |
+| how long ago its last thought was | 72 | 0 | 0.0 |  |  | 0 |
+| that it is speaking | 66 | 0 | 0.0 |  |  | 0 |
+| that it sees no face | 175 | 0 | 0.0 |  |  | 0 |
+| how long ago the last face was | 175 | 0 | 0.0 |  |  | 0 |
+| how long ago somebody spoke | 175 | 0 | 0.0 |  |  | 0 |
+| the same, by a face across the room alone | 20 | 0 | 0.0 |  |  | 0 |
+| that nothing has been said | 65 | 0 | 0.0 |  |  | 0 |
+| for how long it has sat the same way | 490 | 0 | 0.0 |  |  | 97 |
+| that others have talked to each other | 67 | 0 | 0.0 |  |  | 0 |
+| in the picture: that nobody is here | 6 | 0 | 0.0 |  |  | 0 |
+| the same, by a body without a face alone | 8 | 0 | 0.0 |  |  | 0 |
+| that a part doesn't work: another | 0 | – | – | | | 1 |
+| that a part doesn't work: tasks | 0 | – | – | | | 1894 |
+
+| clock | the page said | what was there |
+|---|---|---|
+| 17:00:28 | spoke 15 s | played `d-N.N-N-sN` from 12.8 to 2.5 s before; its line: lamp, reply, told +16.6 s from here |
+| 17:12:54 | last, 13 s | played `d-N.N-N-sN` from 4.6 to 0.3 s before; its line: lamp, reply, told +0.7 s from here |
+
+| told of somebody with it, and nobody was | what the world had | the line being said | its voice | last word to it, before | last word of its own, before | what was judged in the 30 s before |
+|---|---|---|---|---:|---:|---|
+| 16:03:47 | never told | resumed, for -0 s | listening, for 12 s | 334 s | 324 s | none |
+| 16:03:51 | never told | resumed, for 0 s | listening, for 16 s | 338 s | 328 s | none |
+| 16:03:55 | never told | resumed, for 1 s | listening, for 19 s | 342 s | 331 s | none |
+| 16:03:59 | never told | resumed, for 0 s | listening, for 24 s | 346 s | 336 s | none |
+| 16:04:02 | never told | pausing, for -0 s | listening, for 27 s | 349 s | 339 s | none |
+| 16:04:06 | never told | pausing, for -0 s | listening, for 30 s | 353 s | 342 s | none |
+| 16:04:09 | never told | resumed, for -0 s | listening, for 33 s | 356 s | 345 s | none |
+| 16:04:13 | never told | pausing, for 0 s | listening, for 37 s | 360 s | 349 s | none |
+| 16:04:17 | never told | resumed, for 1 s | listening, for 41 s | 364 s | 353 s | none |
+| 16:04:20 | never told | pausing, for -0 s | listening, for 45 s | 367 s | 357 s | none |
+| 16:04:24 | never told | resumed, for -0 s | listening, for 49 s | 371 s | 361 s | none |
+| 16:11:07 | never told | resumed, for 1 s | listening, for 4 s | 774 s | 764 s | none |
+| 16:11:10 | never told | resumed, for -0 s | listening, for 7 s | 777 s | 767 s | none |
+| 17:22:51 | never told | pausing, for 0 s | listening, for 19 s | 63 s | 47 s | none |
+
+| told as not as it should be, last at | part | s | pages | in its own words | joints that turned meanwhile (1 base, 4 roll, 5 pitch of the head) |
+|---|---|---:|---:|---|---|
+| 17:48:57 | body | 23340 | 1894 | the elbow pushed as hard as it may and didn't move | 1, 2, 3, 4, 5 |
+| 17:48:57 | expression | 27120 | 1894 | waiting for light setting | 1, 2, 3, 4, 5 |
+| 15:27:05 | seen | 3 | 1 | the perception service is busy or unreachable: its frames are held back | 4, 5 |
+| 15:30:18 | seen | 60 | 3 | the perception service is busy or unreachable: its frames are held back | 1, 2, 3 |
+| 15:30:27 | seen | 60 | 2 | the perception service is busy or unreachable: its frames are held back | 1, 2, 3 |
+| 16:12:27 | board | 5 | 2 | the processors have more work than they can do: a load of N.N for each | none |
+| 17:01:03 | board | 9 | 2 | the processors have more work than they can do: a load of N.N for each | 4 |
+| 17:34:03 | board | 57 | 13 | the processors have more work than they can do: a load of N.N for each | 1, 2, 3, 4, 5 |
+
+**Bars:** wrong more than 5 in 100: how long ago it last moved, that it hasn't moved. Pages with at least one wrong line: 84 of 1894, met (1 in 5).

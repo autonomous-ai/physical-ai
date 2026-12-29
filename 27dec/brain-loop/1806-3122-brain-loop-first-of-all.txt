@@ -1,0 +1,52 @@
+{'hearing/line': 9195, 'hearing/turn': 58284, 'call/verdict': 3124, 'mind/decision': 246, 'act/progress': 4086, 'act/request': 5273, 'thought/step': 1802} 
+
+settled as the lamp's and taken back by better words, so not among the lines: 2
+
+| from the end of their words to | lines | came at all | in the middle, s | nine in ten, s | within 2 s |
+|---|---:|---:|---:|---:|---:|
+| its first move, light or word | 54 | 46 | 4.3 | 8.0 | 1 (2 of 100) |
+| its first word | 54 | 44 | 4.3 | 7.9 | 1 (2 of 100) |
+| its first move | 54 | 39 | 4.7 | 10.3 | 1 (2 of 100) |
+| its first light | 54 | 10 | 9.2 | 12.8 | 0 (0 of 100) |
+
+beside it, no bar: its head was on them already as their words ended in 29 of 54, after them in 9 (1.4 s in the middle, 9.0 nine in ten), not by a look of its own for that line in 16
+
+the number of before, anything it did behind their words whatever it was about: 16 of 54 within two seconds
+
+first was: speech 41 · move 5
+
+| of 25 lines whose first move or light the thinking asked for | heard | waits | thinks | begins |
+|---|---:|---:|---:|---:|
+| in the middle, s | 1.1 | 2.8 | 3.6 | 0.1 |
+| nine in ten, s | 1.6 | 4.7 | 6.0 | 1.1 |
+
+| the first move about their words came of | lines | waits, in the middle | waits a second or more |
+|---|---:|---:|---:|
+| the first thought behind the line | 23 | 2.6 | 22 |
+| the second | 1 | 4.7 | 1 |
+| a later one | 1 | 6.3 | 1 |
+
+the thinking's move went out before its thought was whole (acting first, from Wednesday's build on): 0 of 25
+
+until the first thought behind the line began, whether it moved or not, of 51 lines: 2.5 s in the middle, 4.2 nine in ten
+
+| reckoned, of all lines | in the middle, s | within 2 s |
+|---|---:|---:|
+| as it is, by the parts | 4.3 | 1 of 54 (2 of 100) |
+| acting first | 3.8 | 1 of 54 (2 of 100) |
+| ... and a thought under way is let go for theirs | 2.9 | 12 of 54 (22 of 100) |
+| ... and heard as in the best quarter | 2.9 | 19 of 54 (35 of 100) |
+
+| reckoned: acting first and let go for theirs, and on top the voice's first word sooner by | in the middle, s | within 2 s |
+|---|---:|---:|
+| 0.0 s | 2.9 | 12 of 54 (22 of 100) |
+| 0.5 s | 2.8 | 13 of 54 (24 of 100) |
+| 1.0 s | 2.4 | 14 of 54 (26 of 100) |
+| 1.5 s | 2.1 | 20 of 54 (37 of 100) |
+| 2.0 s | 1.9 | 25 of 54 (46 of 100) |
+
+the thinking moved about their words in 25 of 54; in the others only the voice, or a move of the talk's, can be the first · nothing at all in 15 s: 8
+
+taken in by a thought before it was known whom it's for: **5 of 54** · from the line until that is known: 0.0 s in the middle, 1.0 nine in ten
+
+**Bar, nine of ten within two seconds: missed**
