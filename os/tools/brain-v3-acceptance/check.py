@@ -55,7 +55,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing", "light-at-its-lowest")
-SCENES += ("made-asleep", "made-timers-whole", "made-timers-prompt")
+SCENES += ("made-asleep", "made-timers-whole", "made-timers-prompt", "made-timers-pairs")
 SCENES += ("yours-later", "made-promises")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
@@ -6350,18 +6350,18 @@ def scene_made_world_gap(messages, report, args, requests):
     report.check(any(case["answer"] in m.payload["text"].lower() for m in lines_of_its_own(messages) if m.at_us > asks.at_us), "answered", "the question is answered")
 
 
-def scene_made_timers(messages, report, args, requests):
+def scene_made_timers(messages, report, args, requests, on_the_second=False):
     """Each timer asked for is kept with its own length, and told once by its name: not early, and within ten seconds of its time or of the
-    pause after it. One that was called off is gone, and is never told."""
+    pause after it. One that was called off is gone, and is never told. `on_the_second`: within 0.3 s, and 0.5 s behind another one."""
     nexts, lines, spans = on(messages, "schedule/next"), lines_of_its_own(messages), speaking_spans(messages)
     late, behind, dues, cases = [], [], due_times(messages), list(the_cases(report, args))
     text = lambda m: m.payload["text"].lower().strip(" .")
 
     def tells(name):
-        # One that somebody spoke over before a letter of it was heard told nobody anything: it is owed still.
+        # One that somebody spoke over before its name was heard told nobody which it is: it is owed still.
         # In the model's words, or in the lamp's own where those aren't there in time: with its ring the name alone.
         its = (f"your {name} timer is done", f"your timer is done. {name}")
-        return [m for m in lines if (alone(m, name) or any(words in text(m) for words in its)) and really_said(messages, m)]
+        return [m for m in lines if (alone(m, name) and really_said(messages, m)) or (any(words in text(m) for words in its) and names_it(messages, m, name))]
     # The mind has it said word for word, as a skill does: an app that says the same word tells nobody of a timer.
     alone = lambda m, name: text(m) == name and m.payload.get("app") in (None, "mind")
     due_of = {}
@@ -6395,6 +6395,8 @@ def scene_made_timers(messages, report, args, requests):
         in_part = bool(told) and alone(told[0], name) and really_said(messages, told[0]).lower().strip(" .") != name
         if in_part:
             wrong.append("only a part of its name was heard")
+        elif told and on_the_second and any(not its_time_is_told(messages, m) for m in told):
+            wrong.append("when its words began or ended isn't in the record: no time")
         elif told:
             begun = began_us(messages, told[0])
             pause = next((end for start, end in spans if start <= due_us < end), due_us)
@@ -6405,9 +6407,9 @@ def scene_made_timers(messages, report, args, requests):
             (late if waited is None else behind).append(took)
             if after < -1.5:
                 wrong.append(f"told {-after:.1f} s early")
-            if begun - pause > TIMER_TOLD_WITHIN_US:
+            if begun - pause > (TIMER_TOLD_WITHIN_US if not on_the_second else TOLD_ON_THE_SECOND_US if waited is None else TOLD_BEHIND_ANOTHER_US):
                 wrong.append(f"told {took:.1f} s after its time" + (" and the one before it" if waited else " and their pause" if pause != due_us else ""))
-        one_case(report, name, wrong, f"told once, {took:.1f} s after " + ("the one before it" if waited else "its time") if told and not in_part else "")
+        one_case(report, name, wrong, f"told once, {took:.1f} s after " + ("the one before it" if waited else "its time") if told and not in_part and not wrong else "")
     if late:
         on_time = sum(s <= TOLD_ON_THE_SECOND_US / 1e6 for s in late)
         report.say("INFO", "told-after", f"middle {sorted(late)[len(late) // 2]:.1f} s, longest {max(late):.1f} s, {on_time} of {len(late)} within 0.3 s")
@@ -6463,7 +6465,7 @@ def scene_made_timers_prompt(messages, report, args, requests):
     nexts = [(m, item) for m in on(messages, "schedule/next") for item in m.payload.get("items") or []]
     asked_of = [request_text(r).replace('\\"', '"') for r in requests or []]
     cases = list(the_cases(report, args))
-    tells = lambda name: [m for m in lines if name in m.payload["text"].lower() and really_said(messages, m)]
+    tells = lambda name: [m for m in lines if names_it(messages, m, name)]
     due_of = {item.get("text"): dues[item["id"]] for _, item in reversed(nexts) if item["id"] in dues}
     said = [(case["timer"], *said_from_to(messages, m), due_of.get(case["timer"], float("inf"))) for case in cases for m in tells(case["timer"])]
     for case in cases:
@@ -6503,10 +6505,25 @@ def scene_made_timers_prompt(messages, report, args, requests):
         report.say("INFO", "told-behind", f"right behind another timer: longest {max(behind):.2f} s after its end, {len(behind)} of them")
 
 
+def told_of(messages, line, *states):
+    """What `act/progress` first told of a `voice/line`'s own ask in one of these states."""
+    ask = line.payload.get("ask")
+    return next((m for m in on(messages, "act/progress") if ask is not None and m.payload.get("id") == ask and m.payload.get("status") in states), None)
+
+
+def its_time_is_told(messages, line):
+    """Whether the voice said when it began the words of a `voice/line` that was asked for, and when they were over: without both nobody knows how
+    long somebody waited."""
+    return line.payload.get("ask") is None or None not in (told_of(messages, line, "started"), told_of(messages, line, "done", "stopped"))
+
+
 def began_us(messages, line):
-    """When the voice began the words of a `voice/line`, which comes as they end: its end tells how long they took."""
-    end = next((m for m in on(messages, "act/progress") if m.payload.get("id") == line.payload.get("ask") and m.payload.get("status") in ("done", "stopped")), None)
-    return line.at_us if line.payload.get("ask") is None or end is None else min(line.at_us, end.payload["at_us"] - (end.payload.get("took_ms") or 0) * 1000)
+    """When the voice began the words of a `voice/line`, which comes as they end. The voice says so itself; its end tells only how long ago they were
+    *asked for* (`took_ms`), so what they waited in the voice went unseen (Mirror PM on #13080, 29 Dec). By that where no start is told."""
+    began, end = told_of(messages, line, "started"), told_of(messages, line, "done", "stopped")
+    if began is not None and began.payload.get("at_us") is not None:
+        return min(line.at_us, began.payload["at_us"])
+    return line.at_us if end is None else min(line.at_us, end.payload["at_us"] - (end.payload.get("took_ms") or 0) * 1000)
 
 
 def really_said(messages, line):
@@ -6523,6 +6540,11 @@ def really_said(messages, line):
             break
         said += letter
     return said
+
+
+def names_it(messages, line, name):
+    """Whether the name of a timer was heard in what the lamp said of it: a sentence cut before its name told nobody which one it is."""
+    return name.lower() in really_said(messages, line).lower()
 
 
 # How late a timer that is due in the middle of a story may have been told: the sentence under way ends first.
@@ -6588,7 +6610,7 @@ def scene_made_timers_steps(messages, report, args, requests):
         thing, wrong = case["timer"], []
         name = f"{case['what']}, {thing}"
         kept = [(m, item) for m in nexts for item in m.payload.get("items") or [] if item.get("text") == thing]
-        told = [m for m in lines if f"your {thing} timer is done" in m.payload["text"].lower()]
+        told = [m for m in lines if f"your {thing} timer is done" in m.payload["text"].lower() and names_it(messages, m, thing)]
         if not kept:
             one_case(report, name, ["never set: nothing shown"], "")
             continue
@@ -6700,6 +6722,12 @@ def scene_made_reminders(messages, report, args, requests):
 
 
 scene_made_timers_restarted = scene_made_timers
+
+
+def scene_made_timers_pairs(messages, report, args, requests):
+    """Two timers a second or two apart, by the bars of a timer on the second: last night's build (29 Dec) told 1 of 32 seconds in time."""
+    scene_made_timers(messages, report, args, requests, on_the_second=True)
+
 
 
 def scene_made_asleep(messages, report, args, requests):
