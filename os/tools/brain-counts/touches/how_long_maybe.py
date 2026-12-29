@@ -76,6 +76,25 @@ class Maybes:
             yield {**hold, "s": s, "words": len(mine), "longest": longest, "why": why, "all": mine, "move": any(w["over"].get("move") for w in mine), "speech": any(w["over"].get("words") for w in mine)}
 
 
+def when(hold, reading):
+    told = hold["all"][-1][reading] if hold["all"] else None
+    return "never" if not told else f"{told[0] - hold['at']:.1f}{'' if told[2] else ' no word'}{' STOP' if told[1] else ''}"
+
+
+def parts(told):
+    """Of the holds of one sound that came to nothing: how long until each step, and which step took the longest in those over 2 s."""
+    ones = [(h, h["all"][0]) for h in told if len(h["all"]) == 1 and not h["stop"] and h["all"][0]["better"] and h["all"][0]["better"][0] <= h["to"]]
+    if not ones:
+        return
+    read, judged = [w["better"][0] - h["at"] for h, w in ones], [h["to"] - w["better"][0] for h, w in ones]
+    print(f"\nthe steps, {len(ones)} holds of one sound that came to nothing: to the better reading {statistics.median(read):.2f} s in the middle, {max(read):.1f} at most; from there to the word that it was none "
+          f"{statistics.median(judged):.2f} s, {max(judged):.1f} at most")
+    long = [(a, b) for (h, _), a, b in zip(ones, read, judged) if h["s"] > LONG_S]
+    print(f"over 2 s: {len(long)}; the reading took the longer part in {sum(a >= b for a, b in long)}, what came behind it in {sum(a < b for a, b in long)}")
+    stops = [h["all"][0] for h in told if len(h["all"]) == 1 and h["stop"] and h["all"][0]["better"]]
+    print(f"a stop came of it, and the better reading was there: {len(stops)}; it had no word for stop either in {sum(not w['better'][1] for w in stops)}")
+
+
 def show(maybes, everything=False):
     told, hours = list(maybes.told()), (maybes.last - maybes.first) / 3600
     print(f"{nobody.clock(maybes.first)} to {nobody.clock(maybes.last)}, {hours:.1f} h; rows: " + ", ".join(f"{t} {maybes.topics[t]}" for t in (HOLD, HEARD, SETTLED, TURN)))
@@ -89,10 +108,11 @@ def show(maybes, everything=False):
     long = [h for h in told if h["s"] > LONG_S]
     print("\nwhy the long ones lasted: " + (", ".join(f"{why} {n}" for why, n in collections.Counter(h["why"] for h in long).most_common()) or "none") +
           "; over a move: " + (", ".join(f"{why} {n}" for why, n in collections.Counter(h["why"] for h in long if h["move"]).most_common()) or "none"))
-    print("| long hold | lasted | sounds in it | the longest took | why | over a move | a stop |\n|---|---:|---:|---:|---|---|---|")
+    print("| long hold | lasted | sounds in it | the longest took | quick reading, better reading, from its beginning | why | over a move | a stop |\n|---|---:|---:|---:|---|---|---|---|")
     for h in sorted(long, key=lambda h: -h["s"])[:None if everything else 30]:
-        print(f"| {nobody.clock(h['at'])} | {h['s']:.1f} s | {h['words']} | {'–' if h['longest'] is None else format(h['longest'], '.1f') + ' s'} | {h['why']} | {'yes' if h['move'] else 'no'} | {'yes' if h['stop'] else 'no'} |")
+        print(f"| {nobody.clock(h['at'])} | {h['s']:.1f} s | {h['words']} | {'–' if h['longest'] is None else format(h['longest'], '.1f') + ' s'} | {when(h, 'quick')}, {when(h, 'better')} | {h['why']} | {'yes' if h['move'] else 'no'} | {'yes' if h['stop'] else 'no'} |")
     quick(told)
+    parts(told)
     moves = [h["s"] for h in told if h["move"]]
     if len(moves) >= 10:
         held = sum(s <= LONG_S for s in moves) >= 0.9 * len(moves) and max(moves) <= NEVER_S
