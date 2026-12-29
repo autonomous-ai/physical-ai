@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The real `pai-seen` over a day, with the numbers *this* build's `pai-world` gives: both halves as they run together on the lamp.
 
-    python3 -B -I seats_by_this_world.py PAI_WORLD SEAT_REPLAY [--day YYYY-MM-DD] [--from HH:MM] [--to HH:MM] FILE...
-    python3 -B -I seats_by_this_world.py PAI_WORLD SEAT_REPLAY --test
+    python3 -B -I seats_by_this_world.py [--day YYYY-MM-DD] [--from HH:MM] [--to HH:MM] PAI_WORLD SEAT_REPLAY FILE...
+    python3 -B -I seats_by_this_world.py --test PAI_WORLD SEAT_REPLAY
 
 `../seat-replay` (Rooms 16) runs the real `Seat`, but on the `world/state` the lamp's world said that day. `by_this_world.py` gives the day to this build's
 world, but then goes through a likeness of `Seat` in Python. Here the day goes through this build's world, and what that says through the real `Seat`.
@@ -188,7 +188,29 @@ def by_topic(name):
     return names
 
 
+def swapped(name):
+    """Every face told in the same millisecond as the world, 300 us before it; the file has them the other way round, as sorting by the time sent may do."""
+    head, *rows = [json.loads(line) for line in open(name)]
+    faces = None
+    for row in rows:
+        if row["header"]["topic"] == ws.FACES:
+            faces = row
+        elif row["header"]["topic"] == ws.WORLD:
+            faces["recv_us"], faces["header"]["at_us"], faces["header"]["at_unix_ms"] = row["recv_us"] - 300, row["header"]["at_us"] - 300, row["header"]["at_unix_ms"]
+    mixed = name.with_name("mixed.jsonl")
+    for to, order in ((name, lambda row: (row["recv_us"], row["n"])), (mixed, lambda row: (row["header"]["at_unix_ms"], row["header"]["topic"] == ws.FACES))):
+        to.write_text("".join(json.dumps(row) + "\n" for row in [head, *sorted(rows, key=order)]))
+    return mixed
+
+
 def test(world, program):
+    with tempfile.TemporaryDirectory(prefix="this-world-test-") as folder:
+        name = played(folder, True)
+        mixed = swapped(name)
+        as_it_came = name.read_text()
+        assert mixed.read_text() != as_it_came, "the test's own file isn't out of order"
+        for files in ([name], [mixed], by_topic(mixed), by_topic(mixed)[::-1]):
+            assert btw.in_order(files, folder)[0].read_text() == as_it_came, "two rows of one millisecond (Arena on #13080)"
     for is_packed in (False, True):
         with tempfile.TemporaryDirectory(prefix="this-world-test-") as folder:
             name = played(folder, is_packed)
@@ -209,7 +231,7 @@ def test(world, program):
                 assert str(no).startswith("No count"), no
             else:
                 raise AssertionError(f"counted although {broken}")
-    print("test: green. Of 9 back again: by the world that day 9 anew, by this build's 0; 1 where the eyes began anew; no count where something was lost or cut; one file a topic is the same day")
+    print("test: green. Of 9 back again: by the world that day 9 anew, by this build's 0; 1 where the eyes began anew; no count where something was lost or cut; one file a topic is the same day, and so is one sorted by the time sent")
 
 
 def main():
@@ -228,7 +250,12 @@ def main():
     ends = [datetime.datetime.fromisoformat(f"{day}T{at}:00").replace(tzinfo=ws.ZONE).timestamp() * 1000 if at else None for at in (args.since, args.to)]
     window = ["--day", day, *(["--from", args.since] if args.since else []), *(["--to", args.to] if args.to else [])]
     with tempfile.TemporaryDirectory(prefix="this-world-") as folder:
-        show(*both(args.world, args.seats, btw.in_order(args.files, folder), ends, window))
+        found = both(args.world, args.seats, btw.in_order(args.files, folder), ends, window)
+        if len(args.files) > 1 and "t" in next(packed(args.files[0])):
+            # Nothing says which of two files had a millisecond first: it counts only if that doesn't matter.
+            if both(args.world, args.seats, btw.in_order(args.files[::-1], folder), ends, window)[:2] != found[:2]:
+                sys.exit("No count: it hangs on which of two messages of one millisecond came first, and a plain record can't tell.")
+        show(*found)
 
 
 if __name__ == "__main__":

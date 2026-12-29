@@ -66,26 +66,45 @@ def lines(name):
 
 
 def in_order(names, folder):
-    """All the files as one, by the clock: a day may be written as one file a topic, and all faces before all the world is no day (Light on #13080, 29 Dec).
-    Each line stays as it is, a broken one too, right behind the one before it: whoever reads the file has to see it."""
-    if len(names) == 1:
-        return names
-
+    """All the files as one, in the order the recorder had them: a day may be written as one file a topic, and all faces before all the world is no day
+    (Light on #13080, 29 Dec). Two rows of one millisecond told the other way round can turn a sitting begun anew into one kept (Arena, the same day), so it
+    goes by `recv_us` and `n`, in a single file too. A plain record has only the time it was sent. Each line stays as it is, a broken one right behind the one
+    before it: whoever reads the file has to see it."""
     def timed(n, name):
-        at = 0
+        key = (0, 0)
         with open(name, "rb") as plain:
             packed = plain.read(2) == b"\x1f\x8b"
         with (gzip.open if packed else open)(name, "rt", errors="replace") as texts:
-            for text in texts:
+            for i, text in enumerate(texts):
                 try:
                     one = json.loads(text)
-                    at = max(at, one["header"]["at_unix_ms"] if "header" in one else one.get("at", 0))
+                    if "recording" in one:
+                        key = max(key, (0, 0))
+                    elif "recv_us" in one:
+                        key = (one["recv_us"], one.get("n") or 0)
+                    elif "header" in one:
+                        key = max(key, (one["header"]["at_us"], 0))
+                    else:
+                        key = max(key, (one.get("at", 0), 0))
                 except (ValueError, KeyError, TypeError, AttributeError):
                     pass
-                yield at, n, text if text.endswith("\n") else text + "\n"
+                yield key, n, i, text if text.endswith("\n") else text + "\n"
+
+    def settled(rows):
+        """A file sorted by the time a message was sent is out of the order it came in by little: ten seconds are held back and put right."""
+        held, out = [], (0, 0)
+        for row in rows:
+            heapq.heappush(held, row)
+            while held[0][0][0] < row[0][0] - 10_000_000:
+                out = held[0][0]
+                yield heapq.heappop(held)
+            if row[0] < out:
+                sys.exit("No count: the rows are more than ten seconds out of the order they were received in, or the lamp began anew in between.")
+        while held:
+            yield heapq.heappop(held)
     out = pathlib.Path(folder) / "in-order.jsonl"
     with open(out, "w") as to:
-        to.writelines(text for _, _, text in heapq.merge(*(timed(n, name) for n, name in enumerate(names)), key=lambda one: one[:2]))
+        to.writelines(row[-1] for row in heapq.merge(*(settled(timed(n, name)) for n, name in enumerate(names))))
     return [out]
 
 
