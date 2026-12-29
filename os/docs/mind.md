@@ -843,9 +843,6 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   before another look: in the first hundred questions (26 Dec) 11 answers
   asked for leave with the answer still missing, and 2 looked again. It is told what it said to them after each
   look before: not knowing that, it told them half an answer nine times over for one question.
-  When pages came, the found turn's ask ends with a brevity instruction (`search::BRIEF`), after the pages and this
-  guidance: only what answers the question, in one or two short sentences, still saying from when and that the answer
-  isn't there. Told it mid-ask only, the lamp read 43 words, 17 s, for tomorrow's weather (Jade, 29 Dec).
 - **A look it says is a look** (`keeps_its_word`): "Let me try again." with nothing called was the last they heard, 4
   times of 6 (the lamp, 29 Dec). So once such an answer is out and called nothing, the model that thinks first is asked whether
   its words end with it saying that it looks once more (`says_it_looks.md`). Behind a yes the talk is shown its own words and that no
