@@ -6,7 +6,7 @@
 
 Topics: call/verdict, world/state, act/request, act/progress. No model, no word, nothing written; counts and minutes alone.
 - **A talk** is a stretch of `conversation_open` in `world/state`. By the calls of it so far (`call/verdict`, from three seconds before it opened), at the moment of the move:
-  *somebody's*: a line of it was settled as for the lamp and not taken back · *nobody's*: a call opened it and every one was taken back · *not settled yet* · *no call seen*
+  *somebody's*: a line of it was settled as for the lamp and not taken back · *nobody's*: a call opened it and every one was taken back · *not settled yet*, and what it turned out to be · *no call seen*. The minutes are told the same way
 - **A move** is an act of the body the thinking asked for that began.
 - **What went on:** somebody spoke · the lamp spoke · neither, by how long the last line settled for the lamp was ago.
 
@@ -45,6 +45,12 @@ def rows(name):
 
 
 def count(told):
+    sums, during, long, _ = laid_out(told)
+    return sums, during, long
+
+
+def laid_out(told):
+    """The three tables, and `what(at)`: whose talk was open then and what went on in it, (None, None) in no talk."""
     told = sorted(told, key=lambda one: one[0])
     world, talks, calls, asked, moves, seen = [], [], [], set(), [], set()
     for at, topic, body in told:
@@ -79,28 +85,46 @@ def count(told):
                 last = at if state[line] == "somebody's" else last
         kinds = set(state.values())
         return next((kind for kind in ("somebody's", "not settled yet", "nobody's") if kind in kinds), "no call seen"), last
-    for start, end in talks:
-        long[whose(start, end)[0]] += end - start
+    def stood(talk, at):
+        """Whose it was at that moment; before its line was settled, beside it whose it turned out to be."""
+        kind, last = whose(talk[0], at)
+        return LATER.get(whose(*talk)[0], kind) if kind == "not settled yet" else kind, last
+    for talk in talks:
+        start, end = talk
         long["talks " + whose(start, end)[0]] += 1
-    for at in moves:
+        # The minutes as the moves are: by how it stood just then, not by how it ended.
+        edges = [start, *sorted({at for at, *_ in calls if start < at < end}), end]
+        for a, b in zip(edges, edges[1:]):
+            long[stood(talk, a)[0]] += b - a
+
+    def what(at):
         talk = next((talk for talk in talks if talk[0] <= at <= talk[1]), None)
         if talk is None:
-            sums["in no talk"] += 1
-            continue
-        kind, last = whose(talk[0], at)
-        sums[kind] += 1
+            return None, None
+        kind, last = stood(talk, at)
         n = bisect.bisect_right(clocks, at) - 1
         speaks, lamp = (world[n][1], world[n][2]) if n >= 0 else (False, False)
-        during[kind, "the lamp spoke" if lamp else "somebody spoke" if speaks else "neither, 10 s or less after their last line" if last and at - last <= 10_000 else "neither, and longer"] += 1
-    return sums, during, long
+        return kind, "the lamp spoke" if lamp else "somebody spoke" if speaks else "neither, 10 s or less after their last line" if last and at - last <= 10_000 else "neither, and longer"
+    for at in moves:
+        kind, went = what(at)
+        sums[kind or "in no talk"] += 1
+        if kind:
+            during[kind, went] += 1
+    return sums, during, long, what
 
 
-WHOSE = ("somebody's", "nobody's", "not settled yet", "no call seen")
+def talks_with_it(kind, went):
+    """Whether somebody really talks with it just then, by the PM's ruling (29 Dec, 12:42): in a talk somebody opened, and no more than 10 s after their last line where neither speaks."""
+    return kind == "somebody's" and went != WENT[3]
+
+
+LATER = {"somebody's": "not settled yet, later somebody's", "nobody's": "not settled yet, later nobody's"}
+WHOSE = ("somebody's", "nobody's", *LATER.values(), "not settled yet", "no call seen")
 WENT = ("somebody spoke", "the lamp spoke", "neither, 10 s or less after their last line", "neither, and longer")
 
 
 def tell(sums, during, long):
-    print("| the talk was | talks | minutes | its moves | a minute | " + " | ".join(WENT) + " |\n|---|---:|---:|---:|---:|" + "---:|" * len(WENT))
+    print("| the talk was, as it moved | ended so | minutes | its moves | a minute | " + " | ".join(WENT) + " |\n|---|---:|---:|---:|---:|" + "---:|" * len(WENT))
     for kind in WHOSE:
         minutes = long[kind] / 60_000
         print(f"| {kind} | {long['talks ' + kind]} | {minutes:.1f} | {sums[kind]} | {sums[kind] / minutes if minutes else 0:.1f} | " + " | ".join(str(during[kind, what]) for what in WENT) + " |")
@@ -124,8 +148,8 @@ def test():
     for n, at in enumerate((10_500, 12_100, 15_100, 18_100, 35_100, 62_100, 70_100, 90_100)):
         told += move(at, f"s-{n}")
     sums, during, long = count(told)
-    assert sums == {"somebody's": 4, "not settled yet": 2, "nobody's": 1, "in no talk": 1}, sums
-    assert [during["somebody's", what] for what in WENT] == [1, 1, 1, 1] and long["talks somebody's"] == 1 and long["nobody's"] == 20_000, (during, long)
+    assert sums == {"somebody's": 4, "not settled yet, later somebody's": 1, "not settled yet, later nobody's": 1, "nobody's": 1, "in no talk": 1}, sums
+    assert [during["somebody's", what] for what in WENT] == [1, 1, 1, 1] and long["talks somebody's"] == 1 and (long["nobody's"], long["not settled yet, later nobody's"], long["not settled yet, later somebody's"], long["somebody's"]) == (15_000, 5_000, 1_000, 29_000), (during, long)
     with tempfile.TemporaryDirectory() as folder:
         with open(os.path.join(folder, "bus.jsonl"), "w") as file:
             file.write("\n".join(json.dumps({"t": topic, "at": at, "b": body}) for at, topic, body in told))
