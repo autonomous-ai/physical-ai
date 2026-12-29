@@ -8,11 +8,13 @@
 window's end.
 - *a turn*: the base went `TURNED` degrees or more within the window; *still*: less than `STILL`; between the two, or where the joints weren't read for `FRESH` ms, it isn't counted
 - only a face that ought still to be there: where it was, less what the base turned (half the picture is `HALF` degrees), is well inside the picture (`EDGE`). Whoever is turned out of the picture is lost to nobody's fault
-- *kept*: the same number, or one that says it follows it. *Another number at its place*: no such one, and a face the lamp hasn't had before within its own width of where it ought to be. *Nobody there*: neither; they turned away, went, or weren't seen
+- *kept*: the same number, or one there at the end that says it follows it. *Another number at its place*: no such one, and a face that came after this one was last seen, within its own width of where it ought to be, one to one. *More than one could be it*: two new
+  faces for one, or one for two. *Nobody there*: none of these; they turned away, went, or weren't seen. No look at all in the last half second: not known
 
 Bar, set before the run, over fifty faces each at least: of those still there (kept, or another number at their place), **another number comes three times as often in a turn as standing still.** Held: the eyes lose people as the lamp moves, and that is
 theirs to mend; a calmer lamp helps until then. Missed: the turn isn't it.
 
+*Learn on #13122, 29 Dec:* up to 18:24 a face that came while the old one was still in view counted as its other number, one new face could stand for two, and a follower that was gone by the end as "kept". The runs named below are from before that.
 **First run, 10:45 to 14:53: held,** 13 of 100 in a turn and 2 standing still. By the code (`Ids::of` in `pai-eyes`' `bus_out.rs`) a number is lost in two ways, so of each other number, how long the face hadn't been seen:
 - *over `KEPT` ms*: the eyes let go of a number unseen for that long, however well the place would fit. A turn in which the face isn't found for longer loses it
 - *sooner*: the number was still held, and the place, less the turn, didn't fit. Then the reckoning of the turn is what to look at; it also isn't done where either look doesn't know how the head stood
@@ -31,7 +33,7 @@ import one_thing as ot  # noqa: E402
 
 FACES, WINDOW, TURNED, STILL, FRESH, EDGE, NEAR, KEPT, SAME, HIGH, MOVING = "humans/faces/tracked", 3_000, 10, 3, 300, 0.05, 0.15, 1_500, 0.2, 555 * 360 / 4096, 2
 FITS = ("it fits, and as it stood it didn't", "it fits as it stood too", "it doesn't fit even so", "how the head stood isn't known here either")
-WHAT = ("kept", "another number at its place", "nobody there")
+WHAT = ("kept", "another number at its place", "more than one could be it", "nobody there")
 
 
 def aim_of(body):
@@ -118,25 +120,40 @@ def count(rows):
         if how is None:
             did["windows between the two"] += 1
             continue
-        did["windows", how] += 1
         # At the end of it: the last half second of the window, as one look can miss a face.
         ends = looks[bisect.bisect_left(times, until - 500):end]
+        if not ends:
+            did["windows without a look at their end"] += 1
+            continue
+        did["windows", how] += 1
         later = {face: one for _, some in ends for face, one in some.items()}
-        follows = {(one.get("follows") or "") for _, some in looks[n:end] for one in some.values()}
+        before = {face: one["follows"] for _, some in looks[n:end] for face, one in some.items() if one.get("follows")}
+        goes_on = set(later)
+        for face in later:
+            while (face := before.get(face)) and face not in goes_on:
+                goes_on.add(face)
+        gone, pairs = [], []
         for one in near:
             where = (one["xmin"] + one["xmax"]) / 2 - (turns[-1] - turns[0]) / (2 * ot.HALF)
             if not EDGE < where < 1 - EDGE:
                 did["turned out of the picture", how] += 1
-                continue
-            wide = one["xmax"] - one["xmin"]
-            others = [(came[face], face) for face, it in later.items() if came[face] > at and abs((it["xmin"] + it["xmax"]) / 2 - where) <= wide]
-            another = bool(others)
-            if another and one["id"] not in later and one["id"] not in follows:
+            elif one["id"] in goes_on:
+                did[WHAT[0], how] += 1
+            else:
                 seen = max(when for when, some in looks[n:end] if one["id"] in some)
-                if min(others)[0] - seen <= KEPT:
-                    did[fits(one["id"], seen, min(others)[1], how), how] += 1
-                did["unseen for longer than it is held" if min(others)[0] - seen > KEPT else "still held, and the place didn't fit", how] += 1
-            did[WHAT[0] if one["id"] in later or one["id"] in follows else WHAT[1] if another else WHAT[2], how] += 1
+                gone.append((one["id"], seen))
+                pairs += [(one["id"], face) for face, it in later.items() if came[face] > seen and abs((it["xmin"] + it["xmax"]) / 2 - where) <= one["xmax"] - one["xmin"]]
+        for face, seen in gone:
+            new = [other for old, other in pairs if old == face]
+            if not new:
+                did[WHAT[3], how] += 1
+            elif len(new) > 1 or sum(other == new[0] for _, other in pairs) > 1:
+                did[WHAT[2], how] += 1
+            else:
+                did[WHAT[1], how] += 1
+                if came[new[0]] - seen <= KEPT:
+                    did[fits(face, seen, new[0], how), how] += 1
+                did["unseen for longer than it is held" if came[new[0]] - seen > KEPT else "still held, and the place didn't fit", how] += 1
     return did
 
 
@@ -160,7 +177,7 @@ def show(did):
         print(f"| {way} | {did['later', way, 'in a turn']} | {did['later', way, 'still']} |")
     every, most = sum(did[way, "in a turn"] for way in ways), max(ways, key=lambda way: did[way, "in a turn"])
     print(f"\n- in a turn, more than half: {'too few to say' if every < 10 else most if did[most, 'in a turn'] * 2 > every else 'neither'}")
-    print(f"- not counted: {did['windows between the two']} windows between the two, {did['windows not known']} in which the joints weren't read")
+    print(f"- not counted: {did['windows between the two']} windows between the two, {did['windows not known']} in which the joints weren't read, {did['windows without a look at their end']} without a look at their end")
     there = {how: did[WHAT[0], how] + did[WHAT[1], how] for how in ("in a turn", "still")}
     other = {how: did[WHAT[1], how] for how in there}
     share = {how: 100 * other[how] / there[how] if there[how] else 0 for how in there}
@@ -175,9 +192,11 @@ def test():
         """`base(ms)` in degrees; `faces`: number, where in the room by `ot.HALF`, from when to when."""
         rows = [(at, ot.JOINTS, {"name": ["base_yaw", "head_pitch", "shoulder", "elbow"], "position": [math.radians(base(at)), 0.0, 0.0, 0.0]}) for at in range(0, 7 * s, 80)]
         for at in range(0, 7 * s, 250):
-            there = [{"id": face, "xmin": x - 0.05, "xmax": x + 0.05, "ymin": 0.2, "ymax": 0.4} for face, x in ((face, 0.5 + (room - base(at)) / (2 * ot.HALF)) for face, room, since, until in faces if since <= at < until) if 0 < x < 1]
+            there = [{"id": face, "xmin": x - 0.05, "xmax": x + 0.05, "ymin": 0.2, "ymax": 0.4, "follows": (follows or [None])[0]} for face, x, follows in ((face, 0.5 + (room - base(at)) / (2 * ot.HALF), follows) for face, room, since, until, *follows in faces if since <= at < until) if 0 < x < 1]
             rows.append((at + 5 + told, FACES, {"faces": there}))
-        return count(sorted(rows, key=lambda row: row[0]))
+        first[:] = sorted(rows, key=lambda row: row[0])
+        return count(first)
+    first = []
     turn = lambda at: 0.0 if at < 1 * s else min((at - s) / 50, 30.0)  # noqa: E731
     did = day(turn, ("a", 10, 0, 7 * s), ("b", 20, 0, 1200), ("c", 20, 1500, 7 * s))
     assert (did["kept", "in a turn"], did["another number at its place", "in a turn"], did["windows", "in a turn"]) == (1, 1, 1), did
@@ -196,7 +215,19 @@ def test():
     assert (did["kept", "still"], did["nobody there", "still"], did["another number at its place", "still"], did["windows", "in a turn"]) == (2, 1, 0, 0), did
     did = day(turn, ("a", -60, 0, 7 * s))
     assert did["turned out of the picture", "in a turn"] == 1 and not did["nobody there", "in a turn"], did
-    show(did)
+    # Learn's cases: seen together they are two; one new face for two old ones; a follower gone by the end; no look at the end.
+    did = day(turn, ("b", 20, 0, 1600), ("c", 26, 1100, 7 * s))
+    assert (did[WHAT[1], "in a turn"], did[WHAT[3], "in a turn"]) == (0, 1), did
+    did = day(turn, ("a", 17, 0, 1200), ("b", 23, 0, 1200), ("c", 20, 1500, 7 * s))
+    assert (did[WHAT[1], "in a turn"], did[WHAT[2], "in a turn"]) == (0, 2), did
+    did = day(turn, ("b", 20, 0, 1200), ("c", 20, 1500, 2200, "b"))
+    assert (did[WHAT[0], "in a turn"], did[WHAT[3], "in a turn"]) == (0, 1), did
+    did = day(turn, ("b", 20, 0, 1200), ("c", 20, 1500, 7 * s, "b"))
+    assert did[WHAT[0], "in a turn"] == 1, did
+    rows = [row for row in first if row[1] != FACES or not 2_400 <= row[0] <= 3_200]
+    did = count(rows)
+    assert did["windows without a look at their end"] == 1 and not did["windows", "in a turn"], did
+    show(day(turn, ("a", 10, 0, 7 * s), ("b", 20, 0, 1200), ("c", 20, 1500, 7 * s)))
     print("test: green")
 
 
