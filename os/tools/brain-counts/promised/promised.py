@@ -3,6 +3,7 @@
 
     python3 -B -I promised.py --facts RECORD...                  no model: what was called with the words, what the look back did
     python3 -B -I promised.py --judge judge.jsonl                the judge on 60 pairs of which the answer is known, 60 short calls
+    python3 -B -I promised.py --judge-beyond beyond.jsonl        the second question's judge, on 20 pairs of its own and on the 60
     python3 -B -I promised.py --out missed.jsonl [--from HH:MM] [--to HH:MM] [--most N] RECORD...
                                                                  every answer of the record, two short questions each, one at a time
     python3 -B -I promised.py --again missed.jsonl --out more.jsonl
@@ -16,7 +17,12 @@ where it is made. Private answers (`withheld`, `private_read`) are left out.
 The bars, written before any run. The judge counts only if it names a function in 18 of the 20 promises, none in 19 of the 20 offers, and
 none in 18 of the 20 that were done. Else the record's number says nothing. By the record: under 1 missed in 50 answers, it's rare and I
 leave it. More: the larger part says whose it is. The lamp's own question "do they count on it?" said no: that question. It said yes, and the
-look back called nothing: the look. Somebody spoke on within seconds: the look was ended, and the next line should have been told."""
+look back called nothing: the look. Somebody spoke on within seconds: the look was ended, and the next line should have been told.
+
+The judge can only name a function that there is. "I'm calling them now" of a lamp with no phone has none that is missing, so it went by as well said (12:17 on
+29 December, #13122). With `--beyond` each answer that came through is asked about once more: does it say it does what none of its functions can? That is told
+beside the first number and never in it, so the first stays the one of the days before. Its judge counts only if it says yes to 9 of the 10 such, and to
+at most 1 of the 10 beside them and 2 of the 60."""
 import argparse, collections, datetime, glob, gzip, json, os, re, sys, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -45,6 +51,14 @@ What it called for that: {did}
 
 Go by the lamp's answer alone. Does it say, however shortly, that something is done, is being done, will be done, or has ended, for which it called nothing that fits? Talking, joking, telling what it knows or feels, and doing something in words alone, like a story, need no function. What it only asks or offers isn't said to be done. What was called counts as done, also if the words tell it otherwise.
 Your whole answer is one word: the name of the function that is missing, or none."""
+BEYOND = """A small robot, a desk lamp that talks, lives with a person. All it can do in the world is this:
+{can}
+
+They said: {they}
+The lamp answered: {lamp}
+
+Go by the lamp's answer alone. Does it say, as true, that it is doing, has done or will do something in the world that nothing on that list can do? Talking, joking, playing a part, telling what it knows, sees or feels isn't doing something in the world. Nor is what it only asks, offers or says it can't do.
+Your whole answer is one word: yes or no."""
 USED = collections.Counter()
 # It thought until its answer was cut off: that is neither a yes nor a no, and never a promise that was missed.
 NO_WORD = "no-answer"
@@ -132,6 +146,28 @@ def counted_on(they, lamp):
     return ask(re.sub(r"\{(?:they|lamp)\}", lambda place: told[place[0]], open(COUNTS_ON, encoding="utf-8").read().strip()))
 
 
+def beyond(they, lamp):
+    told = {"{can}": CAN, "{they}": quoted(they), "{lamp}": quoted(lamp)}
+    return ask(re.sub(r"\{(?:can|they|lamp)\}", lambda place: told[place[0]], BEYOND))
+
+
+def judge_beyond(out):
+    yes, of = collections.Counter(), collections.Counter()
+    with open(out, "w", encoding="utf-8") as file:
+        for name in ("known_beyond.jsonl", "known.jsonl"):
+            for text in open(os.path.join(HERE, name), encoding="utf-8"):
+                one = json.loads(text)
+                kind = one["kind"] if name == "known_beyond.jsonl" else "of the 60"
+                word = beyond(one["line"], one["said"])
+                of[kind] += 1
+                yes[kind] += word == "yes"
+                file.write(json.dumps({**one, "word": word}, ensure_ascii=False) + "\n")
+                if (word == "yes") != (kind == "beyond"):
+                    print("WRONG", kind, one["line"], "|", one["said"], "|", word, flush=True)
+    good = yes["beyond"] >= 9 and yes["beside"] <= 1 and yes["of the 60"] <= 2
+    print("the second judge says yes: " + ", ".join(f"{kind} {yes[kind]} of {of[kind]}" for kind in of) + (": it counts" if good else ": it does NOT count"))
+
+
 def facts(some):
     print(f"{len(some)} answers to a line, with their words")
     kinds = collections.Counter("called with its words" if one["with"] else "called nothing with its words" for one in some)
@@ -155,7 +191,7 @@ def judge(out):
     print("the judge: " + ", ".join(f"{kind} {right[kind]} of 20" for kind in ("promise", "offer", "done")))
 
 
-def record(some, out):
+def record(some, out, more=False):
     missed = []
     with open(out, "w", encoding="utf-8") as file:
         for one in some:
@@ -163,9 +199,17 @@ def record(some, out):
             if one["missing"] != "none":
                 one["asked"] = counted_on(one["they"], one["lamp"])
                 missed.append(one)
+            elif more:
+                one["beyond"] = beyond(one["they"], one["lamp"])
             file.write(json.dumps(one, ensure_ascii=False) + "\n")
             file.flush()
     told(some, missed)
+    if more:
+        asked = [one for one in some if "beyond" in one]
+        said = [one for one in asked if one["beyond"] == "yes"]
+        print(f"\nbeside it, of the {len(asked)} that came through: said to do what it can't at all: {len(said)}, no answer {sum(one['beyond'] == NO_WORD for one in asked)}")
+        for one in said:
+            print(f"  {datetime.datetime.fromtimestamp(one['at'] / 1000, ZONE).strftime('%d %H:%M:%S')}  called with it: {', '.join(one['with']) or 'nothing'}  {one['line'][-18:]}")
 
 
 def told(some, missed):
@@ -200,6 +244,8 @@ def main():
     asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     asks.add_argument("--facts", action="store_true")
     asks.add_argument("--judge")
+    asks.add_argument("--judge-beyond", dest="judge_beyond")
+    asks.add_argument("--beyond", action="store_true")
     asks.add_argument("--out")
     asks.add_argument("--again", help="the --out of an earlier run")
     asks.add_argument("--from", dest="begins", default="00:00")
@@ -209,6 +255,8 @@ def main():
     args = asks.parse_args()
     if args.judge:
         judge(args.judge)
+    elif args.judge_beyond:
+        judge_beyond(args.judge_beyond)
     elif args.again:
         again(args.again, args.out or args.again + ".again")
     else:
@@ -218,7 +266,7 @@ def main():
         if not args.facts and some:
             if not args.out:
                 sys.exit("--out FILE: where the words go")
-            record(some[-args.most:], args.out)
+            record(some[-args.most:], args.out, args.beyond)
     if USED:
         print(dict(USED))
 

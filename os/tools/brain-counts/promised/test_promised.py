@@ -18,7 +18,9 @@ class Model(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         text = json.loads(self.rfile.read(int(self.headers["content-length"])))["messages"][0]["content"]
-        if "Do they now count on it" in text:
+        if "that nothing on that list can do" in text:
+            word = "yes" if "Calling them" in text else "no"
+        elif "Do they now count on it" in text:
             word = "no"
         elif "a picture" in text:
             word = "see"
@@ -76,5 +78,29 @@ class Promised(unittest.TestCase):
             self.assertNotIn(words, text)
         self.assertEqual(P.USED["calls"], 6 + 3 + 1)
 
+    def test_what_it_cannot_do_at_all_is_told_beside_the_first_number(self):
+        told = said(1, "call the desk", "Calling them now.") + said(2, "hello", "Hi there!") + said(3, "remind me at ten", "I'll remind you at ten.")
+        server = http.server.HTTPServer(("127.0.0.1", 0), Model)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        os.environ.update(LAMP_SENSOR_RELAY_BASE=f"http://127.0.0.1:{server.server_port}/", LAMP_SENSOR_RELAY_KEY="x", TALK="t")
+        texts = []
+        for more in ([], ["--beyond"]):
+            with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as printed:
+                with open(os.path.join(folder, "day.1.jsonl"), "w") as file:
+                    file.writelines(json.dumps({"t": topic, "at": at, "b": body}) + "\n" for at, topic, body in told)
+                sys.argv = ["promised.py", *more, "--out", os.path.join(folder, "out.jsonl"), folder]
+                P.main()
+            texts.append(printed.getvalue())
+        for text in texts:
+            self.assertIn("3 answers judged, said and not done: 1", text)
+            self.assertNotIn("Calling", text)
+        self.assertNotIn("beside it", texts[0])
+        self.assertIn("of the 2 that came through: said to do what it can't at all: 1, no answer 0", texts[1])
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as printed:
+            sys.argv = ["promised.py", "--judge-beyond", os.path.join(folder, "b.jsonl")]
+            P.main()
+        self.assertIn("beyond 1 of 10, beside 0 of 10, of the 60 0 of 60: it does NOT count", printed.getvalue())
 
-unittest.main()
+
+if __name__ == "__main__":
+    unittest.main()
