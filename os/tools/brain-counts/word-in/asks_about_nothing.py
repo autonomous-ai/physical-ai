@@ -38,6 +38,8 @@ import re
 import sys
 import tempfile
 
+WORLD, WHEN = re.compile(r'"(?:t|topic)": ?"world/state"'), re.compile(r'"(?:at|at_unix_ms)": ?(\d+(?:\.\d+)?)')
+TALKS = re.compile(r'"conversation_open": ?(true|false)')
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 BEFORE, AFTER, SURE, FRESH = 10_000, 10_000, 50, 3_000
 TOPICS = ("hearing/line", "call/verdict", "voice/line", "act/request", "mind/decision", "world/state")
@@ -46,10 +48,19 @@ HEARD = re.compile(r"\b(stop|said|say|saying|hear|heard|catch|caught|mean|meant|
 
 
 def rows_of(paths):
+    last = None
     for path in paths:
         with (gzip.open(path, "rt") if str(path).endswith(".gz") else open(path)) as lines:
             for line in lines:
                 if not any(topic in line for topic in TOPICS):
+                    continue
+                # The world is most of the record, some kilobytes at a time: only what's asked of it is read, and it's kept once a second or as it changes.
+                if WORLD.search(line) and (when := WHEN.search(line)) and (talks := TALKS.search(line)):
+                    at, talks = float(when[1]), talks[1] == "true"
+                    at = at / 1000 if at > 1e14 else at
+                    if not (last and last[1] == talks and 0 <= at - last[0] < 1_000):
+                        last = at, talks
+                        yield at, "world/state", {"conversation_open": talks}
                     continue
                 try:
                     one = json.loads(line)
@@ -57,6 +68,8 @@ def rows_of(paths):
                     continue
                 topic, at, body = one.get("t", one.get("topic")), one.get("at", one.get("at_unix_ms")), one.get("b", one.get("body"))
                 if topic in TOPICS and at is not None and isinstance(body, dict):
+                    if topic == "world/state":  # one a second, some kilobytes each: only what's asked of it is kept
+                        body = {"conversation_open": body.get("conversation_open")}
                     yield at / 1000 if at > 1e14 else at, topic, body
 
 
@@ -164,7 +177,7 @@ def count(paths, since=0, until=float("inf")):
         """Whether they began to say something to it within ten seconds of that line's last sound. By the ear's own clock: a line's words come late, by how long they take to read. A line's id begins with its boot's: another boot's clock is another clock."""
         clock = lambda its: (its.get("start_us") or 0) / 1000
         end = clock(lines[name][1]) + ((lines[name][1].get("sound") or {}).get("for_ms") or 0)
-        return any(0 <= clock(body) - end <= AFTER and body.get("start_us") for other, (_, body) in lines.items() if other != name and other.split("-line-")[0] == name.split("-line-")[0] and (body.get("words") or "").strip() and opens(other))
+        return any(0 <= clock(body) - end <= AFTER and body.get("start_us") for other, (_, body) in lines.items() if other != name and str(other).split("-line-")[0] == str(name).split("-line-")[0] and (body.get("words") or "").strip() and opens(other))
 
     gone = collections.Counter()
     for name, (at, body) in lines.items():
