@@ -12,7 +12,10 @@ remarks of its own it has made from the earlier one on that subject to this one,
 - **let go**: shown fewer than since. The earlier one can't have been among them · **not asked**: no such line, as with nothing of its own left to hold a wish against, or no answer in time: the next column has which
 - **perhaps shown**: as many or more. Its answers of ten minutes are among them, and in those 20 s the judge may have said it of another wish, so this is read one by one · **found**: it did find an earlier one
 
-**Set before the run.** Let go or nothing left, in more than half of those that weren't found: the fact is missing, and the mend is in what is kept and for whom. Perhaps shown in more than half: the small question is wrong, and it is counted by
+**Who had asked** (`act/request`) stands beside each. One that nobody asked for on the bus, as a skill's in the lamp's own words, stands apart and is in no verdict (Quiet 2's HOLD, 29 December, 18:26): whether the judge is asked of those at all
+is what their row shows.
+
+**Set before the run,** for those that somebody asked for. Let go or nothing left, in more than half of those that weren't found: the fact is missing, and the mend is in what is kept and for whom. Perhaps shown in more than half: the small question is wrong, and it is counted by
 itself on these very lines. Under ten repeats: too few for either, read one by one and added to the next day."""
 import argparse
 import collections
@@ -53,12 +56,12 @@ def judged(lines):
     return sorted(out, key=lambda one: one[0])
 
 
-def count(said, journal, subjects):
-    """[(subject, ms, minutes since, way, shown, since)] of each repeat."""
+def count(said, journal, subjects, by):
+    """[(subject, ms, minutes since, way, shown, since, who asked for it or none)] of each repeat."""
     out = []
     for name, words in subjects.items():
         match, last = re.compile(words, re.I | re.S), None
-        for n, (at, text, _, judge) in enumerate(said):
+        for n, (at, text, wish, judge) in enumerate(said):
             if not match.search(text):
                 continue
             if last is not None:
@@ -66,23 +69,26 @@ def count(said, journal, subjects):
                 _, way, shown = near[-1] if near else (at, LEFT, None)
                 since = n - last
                 way = FOUND if judge != same_subject.NOT else GONE if shown is not None and shown < since else way
-                out.append((name, at, (at - said[last][0]) / 60_000, way, shown, since))
+                out.append((name, at, (at - said[last][0]) / 60_000, way, shown, since, by.get(wish)))
             last = n
     return sorted(out, key=lambda one: one[1])
 
 
 def tell(repeats, journal):
-    print(f"{len(journal)} times the judge said something of an earlier remark in these files\n\n| when | subject | minutes since | the earlier one | shown | since |\n|---|---|---:|---|---:|---:|")
-    for name, at, minutes, way, shown, since in repeats:
-        print(f"| {datetime.datetime.fromtimestamp(at / 1000, ZONE):%H:%M:%S} | {name} | {minutes:.0f} | {way} | {'-' if shown is None else shown} | {since} |")
-    ways = collections.Counter(one[3] for one in repeats)
-    print("\n" + " · ".join(f"{way} {ways[way]}" for way in WAYS))
+    print(f"{len(journal)} times the judge said something of an earlier remark in these files\n\n| when | subject | asked for by | minutes since | the earlier one | shown | since |\n|---|---|---|---:|---|---:|---:|")
+    for name, at, minutes, way, shown, since, who in repeats:
+        print(f"| {datetime.datetime.fromtimestamp(at / 1000, ZONE):%H:%M:%S} | {name} | {who or 'no ask on the bus'} | {minutes:.0f} | {way} | {'-' if shown is None else shown} | {since} |")
+    asked = [one for one in repeats if one[6]]
+    ways, others = collections.Counter(one[3] for one in asked), collections.Counter(one[3] for one in repeats if not one[6])
+    print("\nasked for: " + " · ".join(f"{way} {ways[way]}" for way in WAYS) + "\nno ask on the bus, in no verdict: " + " · ".join(f"{way} {others[way]}" for way in WAYS))
     if not journal:
         return print("no line of the judge's in the journal: nothing is told by this")
-    if len(repeats) < 10:
-        return print("fewer than ten repeats: too few to say, read one by one")
-    missed = len(repeats) - ways[FOUND]
-    return print("a fact is missing: the earlier one was let go" if (ways[GONE] + ways[LEFT]) * 2 > missed else "it was shown, and the small question is wrong" if ways[PERHAPS] * 2 > missed else "neither in more than half")
+    if len(asked) < 10:
+        return print("fewer than ten repeats that were asked for: too few to say, read one by one")
+    missed = len(asked) - ways[FOUND]
+    verdict = "a fact is missing: the earlier one was let go" if (ways[GONE] + ways[LEFT]) * 2 > missed else "it was shown, and the small question is wrong" if ways[PERHAPS] * 2 > missed else "neither in more than half"
+    print(verdict)
+    return verdict
 
 
 def test():
@@ -94,10 +100,16 @@ def test():
     assert when("2026-12-29T09:27:22.500000+0700 lamp x") == when("2026-12-29T02:27:22.500000Z x") == datetime.datetime(2026, 12, 29, 2, 27, 22, 500_000, datetime.timezone.utc).timestamp() * 1000
     none, known = same_subject.NOT, same_subject.KNEW_OPEN
     said = [(base + at * minute, text, f"s-{at}-1", judge) for at, text, judge in ((0, "Dusty in here.", none), (5, "So much dust.", none), (20, "You look tired.", none), (30, "Dust again.", none), (50, "The dust!", none), (60, "Dusty.", none), (70, "Dust.", known))]
-    got = count(said, judged(lines), SUBJECTS)
-    assert [(round(one[2]), *one[3:]) for one in got] == [(5, PERHAPS, 1, 1), (25, GONE, 1, 2), (20, NO_ANSWER, None, 1), (10, LEFT, None, 1), (10, FOUND, None, 1)], got
+    by = {wish: "thought" for _, _, wish, _ in said}
+    got = count(said, judged(lines), SUBJECTS, by)
+    assert [(round(one[2]), *one[3:6]) for one in got] == [(5, PERHAPS, 1, 1), (25, GONE, 1, 2), (20, NO_ANSWER, None, 1), (10, LEFT, None, 1), (10, FOUND, None, 1)], got
     tell(got, judged(lines))
-    tell(got * 3, judged(lines))
+    assert tell(got * 3, judged(lines)) == "neither in more than half"
+    # Quiet 2's: eight the judge wasn't asked of, as nobody had asked for them, and six that were shown whole. Nothing had been let go.
+    one = lambda way, who, n: [("dust", base, 9, way, 3, 2, who)] * n
+    assert tell(one(LEFT, None, 8) + one(PERHAPS, "thought", 6), judged(lines)) is None
+    assert tell(one(LEFT, None, 20) + one(PERHAPS, "thought", 10), judged(lines)) == "it was shown, and the small question is wrong"
+    assert tell(one(GONE, "thought", 10), judged(lines)) == "a fact is missing: the earlier one was let go"
     print("ok")
 
 
@@ -117,11 +129,12 @@ def main():
         sys.exit("--journal and --bus, both")
     ms = lambda clock: datetime.datetime.fromisoformat(f"{given.day}T{clock}").replace(tzinfo=ZONE).timestamp() * 1000
     begin, end = ms(given.begin), ms(given.to)
-    real_talk.WANTED = ("voice/line", "mind/decision")
-    said = same_subject.remarks([row for name in given.bus for row in real_talk.rows(name) if begin <= row[0] < end])
+    real_talk.WANTED = ("voice/line", "mind/decision", "act/request")
+    told = [row for name in given.bus for row in real_talk.rows(name) if begin <= row[0] < end]
+    said = same_subject.remarks(told)
     lines = (line for name in given.journal for line in (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")))
     journal = [one for one in judged(lines) if begin - BEFORE_MS <= one[0] < end]
-    return tell(count(said, journal, {**SUBJECTS, **dict(one.split("=", 1) for one in given.subject)}), journal)
+    return tell(count(said, journal, {**SUBJECTS, **dict(one.split("=", 1) for one in given.subject)}, same_subject.wishers(told)), journal)
 
 
 if __name__ == "__main__":
