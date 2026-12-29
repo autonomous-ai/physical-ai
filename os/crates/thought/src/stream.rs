@@ -1142,9 +1142,14 @@ fn speaks(now: &pai_mind::now::Now) -> bool {
     let line = now
         .turn
         .is_some_and(|(state, _)| state != pai_msgs::TurnState::Ended);
+    line || its_voice_speaks(now)
+}
+
+/// Whether the lamp itself speaks just now.
+fn its_voice_speaks(now: &pai_mind::now::Now) -> bool {
     let its_own =
         |(who, what, ..): &(String, String, u64, bool)| who == "voice" && what == "speaking";
-    line || now.doing.iter().any(its_own)
+    now.doing.iter().any(its_own)
 }
 
 /// The minute a time is in, for comparison only.
@@ -1869,8 +1874,17 @@ struct Summarising {
 /// What the skill question was last asked with: the facts that count for it, and the news it had heard of.
 type Asked = Option<(String, std::collections::BTreeSet<String>)>;
 
+/// The temperature a step is asked at that only thinks ([`Stream::thinking_with`]). At the 0.3 of a reply to a person the same scene gave nearly the
+/// same thought: 62 new ones in 100 steps, and 98 at this, every record whole and as much of what is there (our Qwen, 29 Dec,
+/// #13080; `os/tools/brain-counts/qwen/a_new_thought.py`). A step that is
+/// asked what it wants to do, and a question with a yes or a no, keep the reply's: warmer it wished 22 moves an hour, not 16.
+pub const THOUGHT_TEMPERATURE: f64 = 1.0;
+
 /// The stream's state between polls.
 pub struct Stream {
+    /// Asked each step that only thinks: the same model, at a thought's temperature ([`Self::thinking_with`]).
+    thinks: Arc<dyn Model>,
+    /// Asked all else: what it wants to do ([`Self::is_asked`]), whether what it waits for has happened, where a thing is, a page of what was.
     model: Arc<dyn Model>,
     conversation: Conversation,
     running: Option<Running>,
@@ -2193,6 +2207,7 @@ impl Stream {
     pub fn new(model: Arc<dyn Model>, opening: String) -> Self {
         Self {
             picks: Arc::clone(&model),
+            thinks: Arc::clone(&model),
             model,
             conversation: Conversation::new(opening),
             running: None,
@@ -3677,8 +3692,10 @@ impl Stream {
         // Its own words were the last said: a fact, so it can leave the others their turn. Told it,
         // the stream spoke again within 10 s of its answer in none of 120 talks, not 19, and asked
         // the same thing twice in none, not 12 (core-loop-m2 on #12464, 24 Dec).
+        // Not while it speaks: a line of it is told once it is over, so in the middle of a story this counted from the line before.
         if let Some(said) = self.spoke_us
             && self.no_answer_since(said)
+            && !its_voice_speaks(&view.now)
         {
             let when = ago(now_us.saturating_sub(said));
             let last = self.heard_us.is_none_or(|heard| heard < said);
@@ -3831,6 +3848,12 @@ impl Stream {
         }
     }
 
+    /// With `model` asked each step that only thinks: not one that is asked what it wants to do, nor the questions beside it.
+    pub fn thinking_with(mut self, model: Arc<dyn Model>) -> Self {
+        self.thinks = model;
+        self
+    }
+
     /// With `model` asked whether a skill fits the moment.
     pub fn picking_with(mut self, model: Arc<dyn Model>) -> Self {
         self.picks = model;
@@ -3949,7 +3972,10 @@ impl Stream {
         let minute = whole_minute(now_us);
         let burns = (view.now.light.as_ref())
             .is_some_and(|light| light.light.on && light.whose != pai_msgs::LightOwner::Skill);
-        let nobody = view.now.unseen.is_some();
+        // Nobody at the lamp, which is not the same as no face in the picture just now: with the desk empty, each face that passed
+        // made it one and then the other. A world that doesn't say goes by the picture.
+        let here = view.world["here"]["someone"].as_bool();
+        let nobody = here.map_or(view.now.unseen.is_some(), |someone| !someone);
         let now_us = if nobody && !burns { 0 } else { minute };
         let desk = view.now.desk.map(|mut desk| {
             desk.posture = None;
@@ -4813,8 +4839,9 @@ impl Stream {
         self.pending = false;
         self.stirred = false;
         self.alone = view.nobody_here;
+        let asked = self.is_asked(view, now_us);
         self.running = Some(Running {
-            asked_of: (self.is_asked(view, now_us)).then(|| self.weigh.now()),
+            asked_of: asked.then(|| self.weigh.now()),
             seen,
             rang_us,
             id,
@@ -4836,7 +4863,11 @@ impl Stream {
             visits: pai_msgs::WorldVisit::without_a_word(&view.world),
             forgot_us,
             about,
-            call: Call::start(&self.model, ask, STEP_WITHIN),
+            call: Call::start(
+                if asked { &self.model } else { &self.thinks },
+                ask,
+                STEP_WITHIN,
+            ),
         });
     }
 

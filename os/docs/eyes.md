@@ -2641,6 +2641,12 @@ two are one person's by `SAME_PERSON` (0.363). `humans/faces/tracked` then has
 id is kept. The id it names was told before: a face found in one look alone is
 printed and never told, so the last one that was stands for them (`Here::told`).
 
+**What came of comparing them** stands in the journal once a near face has gone, one line each: "f12 is gone: near for 8200 ms,
+prints 3, held against 5, most alike 0.33, told nothing" (`Ids::gone`). How long it was near enough for a print, how many were
+read, against how many people out of view, how alike the most alike of them was at best (0.363 and more is the same person), and
+whether the eyes told "here before", "somebody else" or nothing: as the bus was told it, so 0.363 and more with "told nothing" is
+somebody who was gone by the next look. A passing id and numbers, never whose face it is or was like.
+
 **Somebody else, by all their prints** (#13006, contract [0.504](contract/0.504.md)).
 One print often fails, and the eyes read a face again every few seconds. Each
 of those now goes into the one sum kept of that person, unless it is plainly
@@ -3743,7 +3749,7 @@ name, face or picture (`crate::doing_now`). Apart from `room/activity`
 (below), read from the face's box alone, and from pai-seen's
 `humans/doing`, labelled off the lamp. The topic stays on the lamp
 (`pai_msgs::STAYS_ON_THE_LAMP`), no skill reads it (`NEVER_READ`), and
-nothing on the lamp reads it yet.
+`pai-world` alone reads it, for `world/doing`.
 
 - **Which pictures:** while at least one face is in the look and the
   owner's seen-activity yes holds on `consent/state` (the eyes' one
@@ -3780,8 +3786,8 @@ nothing on the lamp reads it yet.
   numbers.
 - **The read (`doing_now::Window`):** each embedding made of length one; the
   last 4 kept (`KEPT`: 20 s at one each 5 s), their mean made of length one
-  again; the linear head (`doing_now/head.rs`, made by lamp-vision-evals
-  `tools/activity/head_rs.py` from `train_head2.py`'s JSON, its SHA-256 in
+  again; the linear head (`doing_now/head.rs`, made by
+  `models/training/activity/head_rs.py` from `fit.py`'s JSON, its SHA-256 in
   the file's header and `head::SOURCE` in the journal's start line), then
   a softmax over the seven; the largest share
   named at 0.35 or more (`NAMED_FROM`, set from the measure below), else
@@ -3821,7 +3827,19 @@ nothing on the lamp reads it yet.
   minute how many reads there were, how many pai-npu answered and how long
   one took, never what one named, and once each time the yes comes or goes.
 
-**Offline:** each item read as the lamp reads it, the mean of 4 frames'
+**The head since 25 December** (#12964, models/activity/SOURCE.md): the one
+measured below named one of the six for most people who did none of them, 139
+of 182 it had never seen. It was fitted on, from where it stood, with 3,392
+people doing none and 2,602 doing one. On 690 photos and clips neither had
+seen (float, on a Mac): 563 right against 468; none 136 of 182 against 43; the
+six 427 of 508 against 425; and of the times it names one it is wrong 81 of
+508 against 210 of 635. The one thing the lamp does with it is to hold its own
+words while somebody is on a call, from a share of 0.5 on (`pai-mind`'s
+`SURE_ENOUGH`): on 677 of them that held them for 82 of 87 calls against 79,
+and for 6 of 590 others against 24. Not read again with it: the three measures below, the
+int16 embedding, a lamp.
+
+**Offline, the head before it:** each item read as the lamp reads it, the mean of 4 frames'
 embeddings (a still's one frame), each frame cut as the eyes cut it
 (lamp-vision-evals `tools/activity/face_crop.py`, `embed_face.py`), named
 at 0.35. Three measures:

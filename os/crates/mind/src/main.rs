@@ -275,12 +275,16 @@ fn run(args: Args) -> Result<(), String> {
         ),
     }
     let asking = match stream {
-        Ok(model) => Some(Asking {
-            model: Arc::new(model.at_temperature(0.0)),
-            talks,
-            runtime: runtime.handle().clone(),
-            talk: Some(Arc::clone(&mind)),
-        }),
+        Ok(model) => {
+            let model: Arc<dyn Model> = Arc::new(model.at_temperature(0.0));
+            mind.at_once_with(Arc::clone(&model));
+            Some(Asking {
+                model,
+                talks,
+                runtime: runtime.handle().clone(),
+                talk: Some(Arc::clone(&mind)),
+            })
+        }
         Err(why) => {
             eprintln!("pai-mind: nobody to ask whom a line was said to: {why}");
             None

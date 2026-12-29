@@ -3417,6 +3417,36 @@ async fn where_a_thing_is_comes_from_a_question_of_its_own_at_every_step() {
     assert!(asked[0].contains(&base64(b"large 1")), "{}", asked[0]);
 }
 
+/// A step that only thinks is asked at a thought's own temperature. One that is asked what it wants to do is asked at a reply's:
+/// in its own time as something is new, and with somebody turned to it every time.
+#[tokio::test]
+async fn a_step_that_only_thinks_is_asked_as_a_thought() {
+    let turns = || (0..8).map(|_| Turn::says(&[RECORD])).collect();
+    let (thinks, other) = (Scripted::new(turns()), Scripted::new(turns()));
+    let mut stream = Stream::new(other.clone(), "opening".into()).thinking_with(thinks.clone());
+    let quiet = Fresh::default;
+    for (at, (fresh, view)) in [
+        (quiet(), awake()),
+        (quiet(), awake()),
+        (quiet(), awake()),
+        (new(), awake()),
+        (quiet(), awake()),
+        (quiet(), beside()),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        stream.poll((at as u64 + 1) * 10_000_000, &view, fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let only = |asked: Vec<pai_mind::model::Asked>| -> Vec<bool> {
+        let weighed = |one: &pai_mind::model::Asked| one.words.contains(crate::weigh::WEIGHED);
+        asked.iter().map(weighed).collect()
+    };
+    assert_eq!(only(thinks.asked()), [true; 3]);
+    assert_eq!(only(other.asked()), [false; 3]);
+}
+
 /// The camera closing lets the question of where a thing is go, as it carries a picture.
 #[tokio::test]
 async fn where_a_thing_is_is_let_go_as_the_eyes_close() {
@@ -4312,6 +4342,44 @@ async fn an_empty_room_is_asked_about_while_a_light_burns_in_it() {
     for (n, ((at_us, view), asks)) in steps.into_iter().enumerate() {
         picked(&mut stream, at_us, &view, Fresh::default()).await;
         assert_eq!(model.asked().len(), asks, "step {n}: {:?}", model.asked());
+    }
+}
+
+/// Somebody is at the lamp and the desk is empty: that a face passes and is gone makes the room neither empty nor full, whether a
+/// light burns or not. Among people that was behind three in ten of these questions (Echo's scene on #13080, 28 Dec).
+#[tokio::test]
+async fn a_picture_with_no_face_is_no_empty_room() {
+    let out = skill("light-out", "Nobody there for ten minutes.", &[], false);
+    for on in [true, false] {
+        let (model, mut stream) = Picks::stream(&[], std::slice::from_ref(&out));
+        for (at_s, someone, faces, asks) in [
+            (600, true, 0, 1),
+            (605, true, 1, 1),
+            (610, true, 0, 1),
+            (615, true, 2, 1),
+            // They have gone, and faces pass behind.
+            (620, false, 0, 2),
+            (625, false, 1, 2),
+            (630, false, 0, 2),
+        ] {
+            let world = json!({"signals": {"desk": {"state": "away", "since_us": 1}}, "here": {"someone": someone, "since_us": 1},
+                "people_in_view": faces, "seen": {"face_ms_ago": 1_000}, "air": {"feel": "fine", "since_us": 1},
+                "self": {"light": {"on": on, "colour": "warm", "level": 3, "whose": "person", "drawn": true}}});
+            let now = pai_mind::now::Now::of(&world);
+            assert_eq!(now.unseen.is_some(), faces == 0);
+            let view = View {
+                now,
+                world,
+                ..awake()
+            };
+            picked(&mut stream, at_s * 1_000_000, &view, Fresh::default()).await;
+            assert_eq!(
+                model.asked().len(),
+                asks,
+                "{at_s}, light {on}: {:?}",
+                model.asked()
+            );
+        }
     }
 }
 
@@ -7566,6 +7634,52 @@ async fn the_lamp_is_told_it_spoke_last() {
     );
     assert_eq!(told(30_000_000, heard("nearly")).await, None);
     assert_eq!(told(40_000_000, Fresh::default()).await, None);
+}
+
+/// What it says is told once it is over. Until then its last words are the ones it is saying, and nobody owes them an answer: in the
+/// middle of a story the page said "You spoke last, 40 s ago, and nobody has answered yet" (#13080, 29 Dec).
+#[tokio::test]
+async fn while_it_speaks_it_didnt_speak_last_some_time_ago() {
+    use crate::stream::Said;
+    let model = Scripted::new((0..4).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut told = async |now_us: u64, speaks: bool, said: Option<u64>| {
+        let doing = json!([{"who": "voice", "what": "speaking", "since_us": 20_000_000}]);
+        let world = json!({"self": {"doing": if speaks { doing } else { json!([]) }}});
+        let view = View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        };
+        let said = said.map(|at_us| Said {
+            answers: None,
+            at_us,
+            text: "Once there was a boat.".into(),
+            cut: false,
+            heard: None,
+            ask: None,
+            own: true,
+            due: false,
+        });
+        let fresh = Fresh {
+            said: said.into_iter().collect(),
+            ..Fresh::default()
+        };
+        stream.poll(now_us, &view, fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let words = model.asked().last().unwrap().words.clone();
+        let line = words
+            .lines()
+            .find(|line| line.contains("nobody has answered"));
+        line.map(str::to_owned)
+    };
+    assert!(told(10_000_000, false, Some(4_000_000)).await.is_some());
+    assert_eq!(told(40_000_000, true, None).await, None);
+    let last = told(52_000_000, false, Some(50_000_000)).await;
+    assert_eq!(
+        last.as_deref(),
+        Some("You spoke last, 2 s ago, and nobody has answered yet.")
+    );
 }
 
 /// It asked something, and the radio went on: words were heard, and nobody has answered. A line `pai-call` hasn't

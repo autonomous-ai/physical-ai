@@ -3232,6 +3232,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             }
                             bus.set_taken(frame_us);
                             bus.saw(&faces, &opens, picture.filled, now);
+                            for told in bus.gone() {
+                                eprintln!("pai-eyes: {told}");
+                            }
                             if gaze_on
                                 && let Some(index) = pai_eyes::mesh::largest_face(&heights)
                                 && let Some(id) = bus.id_at(index)

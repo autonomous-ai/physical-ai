@@ -570,7 +570,9 @@ impl Mind {
         };
         let begun = match self.take_begun(&line.line) {
             Some(mut begun) => {
+                let began = Instant::now();
                 let done = (&mut begun.task).await;
+                answer.waits.begun = began.elapsed();
                 done.ok()
             }
             None => None,
@@ -634,6 +636,7 @@ impl Mind {
         let mut anew_now = None;
         if !crate::aloud::same_words(&begun.line.words, &line.words) {
             // Asked anew at once, and beside it whether that is needed: nobody waits for the question.
+            let began = Instant::now();
             let same = self.same_ask(line, &begun.line.words);
             let anew = async {
                 let read = self.read_for(line).await;
@@ -653,11 +656,13 @@ impl Mind {
                     _ => (same.await, Some(came)),
                 },
             };
+            answer.waits.same = began.elapsed();
             if !same {
                 let (first, came, rest, by) = match anew_came {
                     Some(came) => came,
                     None => anew.await,
                 };
+                answer.waits.same = began.elapsed();
                 thrown_away(&line.line, "other_words");
                 anew_now = Some((first, after(came, rest), by));
             }

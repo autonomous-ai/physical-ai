@@ -1,7 +1,7 @@
 //! A sleeping lamp whose ears its name has opened (`gate/senses`, `like_its_name`). Whether anybody asked it for anything isn't known yet.
 //! What was said until then comes from `pai-name`, which alone hears it asleep, and goes before what the microphone gives from there on.
 //! Until a line was for the lamp, only the room's own reader hears it, a server of ours, and none of others: what it hears leaves the lamp
-//! all the same, and that is why nothing less than a sure name opens the ears.
+//! all the same, and that is why nothing less than a sure name opens the ears. What was said is told only where its name is written.
 use crate::{
     ear::{NAME, log},
     line::Read,
@@ -17,8 +17,33 @@ use std::{
 
 /// What was heard of a sleeping lamp's sound, and until when.
 pub struct Slept {
+    /// The hearing that opened the ears, by its first sign.
+    pub hearing: u64,
     pub until_us: u64,
     pub sound: Vec<i16>,
+}
+
+impl Slept {
+    /// How far the piece that is read for the name alone goes behind where the name was surest: the rest of the name, and no more. Not from
+    /// its first sign: of "Hello? Hey, Lamp" that is often the "Hello?". So it was counted: "Lamp" is written in it or in the whole line for
+    /// 130 of 143 calls, and for none of 31 sounds of a television (hear-m2 on #13080, 29 Dec).
+    const NAME_ENDS_US: u64 = 150_000;
+
+    /// What was said up to the name, surest at `name_us`.
+    pub fn up_to_the_name(&self, name_us: u64) -> &[i16] {
+        let behind_us = (self.until_us).saturating_sub(name_us + Self::NAME_ENDS_US);
+        let behind = usize::try_from(behind_us * 16 / 1_000).unwrap_or(usize::MAX);
+        &self.sound[..self.sound.len().saturating_sub(behind)]
+    }
+}
+
+/// The name that opened the ears, by the piece up to it read by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ByItself {
+    /// It is being read.
+    Read,
+    /// Whether the lamp's name is written in it.
+    Known(bool),
 }
 
 pub struct Asleep {
@@ -32,10 +57,14 @@ pub struct Asleep {
     opened_by_it: bool,
     /// A line since then was for the lamp.
     spoken_to: bool,
-    /// When its name was surely heard, that opened the ears and since: each since its first sign.
-    sure_us: Vec<u64>,
-    /// The lines since then that its name was in: surely heard, or written by the room's own reader.
+    /// The hearing that opened the ears, by its first sign, and what the reader makes of it by itself.
+    its_name: Option<(u64, ByItself)>,
+    /// The lines since then that its name is written in, or in the piece up to the name they were heard with.
     named: Vec<String>,
+    /// Those that are over and had words, and its name wasn't among them.
+    without: Vec<String>,
+    /// Those of them of which nobody has said for good whom they were for, with when each began.
+    unjudged: Vec<(String, u64)>,
 }
 
 impl Asleep {
@@ -54,8 +83,10 @@ impl Asleep {
             name: None,
             opened_by_it: false,
             spoken_to: false,
-            sure_us: Vec::new(),
+            its_name: None,
             named: Vec::new(),
+            without: Vec::new(),
+            unjudged: Vec::new(),
         }
     }
 
@@ -68,7 +99,10 @@ impl Asleep {
         }
         self.spoken_to &= by_it;
         if just {
+            self.its_name = None;
             self.named.clear();
+            self.without.clear();
+            self.unjudged.clear();
             self.waits = Some((Instant::now(), Vec::new()));
         }
         just
@@ -86,13 +120,31 @@ impl Asleep {
         if surer || !self.opened_by_it {
             self.name = Some((name, sent_us));
         }
-        if !self.opened_by_it {
-            self.sure_us.clear();
+    }
+
+    /// The piece up to the name is read by itself from now on; `hearing` is the name's first sign.
+    pub fn reads_its_name(&mut self, hearing: u64) {
+        self.its_name = Some((hearing, ByItself::Read));
+    }
+
+    /// Whether the lamp's name is written in the piece up to `hearing`. Of an earlier one nobody asks any more.
+    pub fn its_name_read(&mut self, hearing: u64, written: bool) {
+        if let Some((of, by_itself)) = &mut self.its_name
+            && *of == hearing
+        {
+            *by_itself = ByItself::Known(written);
         }
-        let first_us = name.first_us(sent_us);
-        if name.score >= NameHeard::ITS_NAME && self.sure_us.last() != Some(&first_us) {
-            self.sure_us.push(first_us);
-        }
+    }
+
+    /// When the name's first sign was that opened the ears.
+    pub fn its_name_us(&self) -> Option<u64> {
+        self.its_name.map(|(hearing, _)| hearing)
+    }
+
+    /// Whether `line` is over and had words, and the lamp's name wasn't among them. It is told so, without them: a line with no word at all
+    /// behind a sure name is "Lamp?", and wakes it.
+    pub fn had_others(&self, line: &str) -> bool {
+        self.without.iter().any(|known| known == line)
     }
 
     /// A line was for the lamp: it is awake, and that line is read as any.
@@ -100,16 +152,53 @@ impl Asleep {
         self.spoken_to = self.opened_by_it;
     }
 
-    /// When its name was surely heard, each since its first sign.
-    pub fn sure_us(&self) -> &[u64] {
-        &self.sure_us
+    /// Whom `line` was for is known for good.
+    pub fn judged(&mut self, line: &str) {
+        self.unjudged.retain(|(known, _)| known != line);
+    }
+
+    /// Whether `told` ends a line that hasn't got its name yet, and something is still to come that decides whether it is told. `with_it`: the
+    /// name that opened the ears was heard in it, and the piece up to that is still being read. Or it began at `start_us` behind a line that
+    /// has the name and is still to be judged: "Hey Lamp", and a breath later what they want. If that one was for the lamp it is awake, and
+    /// this one is told as any.
+    pub fn waits(&self, line: &str, with_it: bool, start_us: u64, told: &Told) -> bool {
+        let (Told::Read(read, _) | Told::Whole(read, _)) = told else {
+            return false;
+        };
+        let (Read::Words(words) | Read::Early(words)) = read else {
+            return false;
+        };
+        if !self.stays_here() || self.has_it(line, with_it, Some(words)) {
+            return false;
+        }
+        let is_read = self
+            .its_name
+            .is_some_and(|(_, by_itself)| by_itself == ByItself::Read);
+        let behind = |(_, name_us): &(String, u64)| *name_us < start_us;
+        with_it && is_read || self.unjudged.iter().any(behind)
+    }
+
+    fn has_it(&self, line: &str, with_it: bool, words: Option<&str>) -> bool {
+        let written = self
+            .its_name
+            .is_some_and(|(_, by_itself)| by_itself == ByItself::Known(true));
+        self.named.iter().any(|known| known == line)
+            || with_it && written
+            || words.is_some_and(has_name)
     }
 
     /// What a reading of `line` tells, as far as it may go on from here. **Whoever sent the lamp to sleep was told that it listens for its
     /// name alone.** So until its name was in it no word of a line is told to anybody: the judge asks a model with the words, and the memory
     /// keeps them (the PM on #13038, 28 Dec). Such a line is over as one without words. Each line for itself: while one with its name is
-    /// being judged, others go on talking. `sure`: its name was surely heard in this one.
-    pub fn may_tell(&mut self, line: &str, sure: bool, told: Told) -> Option<Told> {
+    /// being judged, others go on talking. **The name has to be written:** in the line, or in the piece up to it (`with_it`: that name was heard
+    /// in this line). The sound alone isn't enough: a television had 15 sure ones in an hour, and none was its name (#13080, 29 Dec).
+    pub fn may_tell(
+        &mut self,
+        line: &str,
+        with_it: bool,
+        start_us: u64,
+        told: Told,
+    ) -> Option<Told> {
         if !self.stays_here() {
             return Some(told);
         }
@@ -125,10 +214,10 @@ impl Asleep {
             | Told::NotFollowed
             | Told::Broke(_) => None,
         };
-        let named = self.named.iter().any(|known| known == line);
-        if named || sure || words.is_some_and(|words| has_name(words)) {
-            if !named {
+        if self.has_it(line, with_it, words.map(String::as_str)) {
+            if !self.named.iter().any(|known| known == line) {
                 self.named.push(line.to_owned());
+                self.unjudged.push((line.to_owned(), start_us));
             }
             return Some(told);
         }
@@ -137,8 +226,12 @@ impl Asleep {
             Told::Paused(since_us, Read::Words(_) | Read::Early(_), _) => {
                 Some(Told::Paused(since_us, Read::Failed, None))
             }
-            Told::Read(Read::Words(_) | Read::Early(_), _) => Some(Told::Read(Read::Nothing, None)),
+            Told::Read(Read::Words(_) | Read::Early(_), _) => {
+                self.without.push(line.to_owned());
+                Some(Told::Read(Read::Nothing, None))
+            }
             Told::Whole(Read::Words(_) | Read::Early(_), _) => {
+                self.without.push(line.to_owned());
                 Some(Told::Whole(Read::Nothing, None))
             }
             Told::Word
@@ -184,6 +277,7 @@ impl Asleep {
                         {
                             let pairs = sound.as_chunks::<2>().0.iter();
                             slept = Some(Slept {
+                                hearing: asked.hearing,
                                 until_us: asked.until_us,
                                 sound: pairs.map(|pair| i16::from_le_bytes(*pair)).collect(),
                             });

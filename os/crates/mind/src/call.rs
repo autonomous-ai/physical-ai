@@ -313,6 +313,8 @@ struct Line {
     over_a_move: bool,
     /// When it ended, once said.
     ended_us: Option<u64>,
+    /// When its first words came, while it was still open.
+    read_us: Option<u64>,
     /// Last speech, which can precede the report of a split beside a radio.
     spoke_until_us: Option<u64>,
     /// What the model said of it, once asked.
@@ -353,6 +355,12 @@ struct Line {
     heard: bool,
     /// It is over and no word was in it: a sound, not something said.
     wordless: bool,
+    /// Its words couldn't be read.
+    unread: bool,
+    /// Said while the lamp slept, its ears open by its name (`like_its_name`).
+    asleep: bool,
+    /// By `hearing/turn` it is over, and nobody said a word in it.
+    no_word: bool,
     settled: bool,
     /// It was said, early, that only the model can still call it, and the model is asked.
     waits: bool,
@@ -489,6 +497,7 @@ impl Call {
             over_words: self.spoke_at(since_us) || asked.is_some_and(|heard| heard.of_words),
             over_a_move: self.acts(since_us) || asked.is_some_and(|heard| !heard.of_words),
             ended_us: None,
+            read_us: None,
             spoke_until_us: None,
             answer: None,
             said_to: None,
@@ -507,6 +516,9 @@ impl Call {
             called: None,
             heard: false,
             wordless: false,
+            unread: false,
+            asleep: false,
+            no_word: false,
             settled: false,
             waits: false,
             named: false,
@@ -1252,6 +1264,14 @@ impl Call {
         !heard.words_unknown
     }
 
+    /// Whether the ears had noticed somebody speaking at any time from `from_us` to `until_us`: a line was open then. Of the
+    /// lamp's own voice they open hardly any (1 at 30 sounds like "stop" in 39 minutes of its talk, 28 Dec).
+    pub fn noticed(&self, from_us: u64, until_us: u64) -> bool {
+        self.lines.iter().any(|line| {
+            line.start_us <= until_us && line.ended_us.is_none_or(|ended_us| ended_us >= from_us)
+        })
+    }
+
     /// Whether the model is to be asked what the word was by the first reading of its sound ([`Self::first_judged`]).
     pub fn first_read(&self, heard: &HearingWord) -> bool {
         let known = |line: &Line| line.has(heard.word_us) && line.stops();
@@ -1370,6 +1390,10 @@ impl Call {
     ) {
         if !heard.r#final {
             self.paused(heard);
+            let line = self.lines.iter_mut().find(|line| line.id == heard.line);
+            if let Some(line) = line.filter(|_| heard.words.is_some()) {
+                line.read_us.get_or_insert(now_us);
+            }
             return;
         }
         // A line whose start was never read (it was over between two looks, or
@@ -1415,6 +1439,7 @@ impl Call {
         let pause = line.pause.take();
         let Some(words) = heard.words.as_deref() else {
             line.wordless = true;
+            line.unread = heard.words_unknown;
             // There was no word in it, so no stop either: after a click the answer never went on
             // (the test lamp, 25 Dec 19:06). Where that is not known, what the model heard stands.
             if line.unsure && !heard.words_unknown {
@@ -1604,6 +1629,12 @@ impl Call {
         (self.lines.iter()).any(|known| known.id == line && known.better_known)
     }
 
+    /// When the first words of `line` came, if they did while it was still open, and when it ended, if it has.
+    pub fn read_and_ended_us(&self, line: &str) -> (Option<u64>, Option<u64>) {
+        let known = self.lines.iter().find(|known| known.id == line);
+        known.map_or((None, None), |known| (known.read_us, known.ended_us))
+    }
+
     /// Whether what `line` was is still open.
     pub fn is_unsettled(&self, line: &str) -> bool {
         self.lines
@@ -1790,6 +1821,23 @@ impl Call {
     /// is asked as of any: a hand is somebody at the lamp, a name may have been called beside a television.
     pub fn woken_by_its_name(&mut self, at_us: u64) {
         self.woke_us = Some(at_us);
+    }
+
+    /// It was put to sleep, and its ears are open by its name: whoever speaks now speaks to a sleeping lamp.
+    pub fn heard_asleep(&mut self) {
+        for index in 0..self.lines.len() {
+            if !self.lines[index].settled {
+                self.lines[index].asleep = true;
+                self.was_another_name(index);
+            }
+        }
+    }
+
+    /// `line` is over, and nobody said a word in it.
+    pub fn no_word(&mut self, line: &str) {
+        if let Some(line) = self.lines.iter_mut().find(|known| known.id == line) {
+            line.no_word = true;
+        }
     }
 
     /// The main button, pressed and let go under its hold, as [`Self::tapped`]. The gate asks a stop for
@@ -2095,8 +2143,12 @@ impl Call {
 
     /// The sound alone can mean an address that the reader missed. A lamp
     /// mentioned in the sentence explains that sound too: ask whom they meant.
+    ///
+    /// Asleep the ears tell no word of a line in which its name isn't written, and say by its turn that it had some. Only one without any
+    /// is "Lamp?", which its sound calls by itself.
     fn is_named(&self, line: &Line) -> bool {
-        !line.opening.mention
+        let withheld = line.asleep && line.wordless && !line.unread && !line.no_word;
+        !(line.opening.mention || withheld)
             && (line.opening.names
                 || self.best_hearing(line).is_some_and(|(_, score)| {
                     score >= LEAST_SCORE || line.opening.nearly && score >= NEAR_SCORE

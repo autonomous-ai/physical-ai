@@ -1117,6 +1117,10 @@ fn run(args: Args) -> Result<(), String> {
             .marked(&run)
             .showing(args.pictures)
             .fetching_larger();
+        if let Some(chat) = &chat {
+            let warmer = chat.clone().at_temperature(stream::THOUGHT_TEMPERATURE);
+            stream = stream.thinking_with(Arc::new(warmer));
+        }
         if let Some(picks) = &picks {
             stream = stream.picking_with(Arc::clone(picks));
         }

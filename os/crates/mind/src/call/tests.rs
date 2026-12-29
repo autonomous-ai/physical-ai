@@ -2125,6 +2125,25 @@ fn at_a_pause(call: &mut Call, line: &str, words: &str, until_us: u64) {
     call.words(&heard, until_us + 200 * MS);
 }
 
+/// Of an open line it is kept when its first words came, and not of one that had none before it was over.
+#[test]
+fn when_the_first_words_of_a_line_came_is_kept() {
+    let mut call = Call::new();
+    for line in ["l-1", "l-2"] {
+        begun(&mut call, line, 100 * S);
+    }
+    at_a_pause(&mut call, "l-1", "Good night.", 101 * S);
+    at_a_pause(&mut call, "l-1", "Good night, Lamp.", 102 * S);
+    let first = Some(101 * S + 200 * MS);
+    assert_eq!(call.read_and_ended_us("l-1"), (first, None));
+    for line in ["l-1", "l-2"] {
+        call.turn(line, TurnState::Ended, 103 * S);
+        words(&mut call, line, "Good night, Lamp.", 104 * S);
+    }
+    assert_eq!(call.read_and_ended_us("l-1"), (first, Some(103 * S)));
+    assert_eq!(call.read_and_ended_us("l-2"), (None, Some(103 * S)));
+}
+
 /// `line`, still open and growing, with its words so far.
 fn so_far(call: &mut Call, line: &str, words: &str, now_us: u64) {
     let heard = HearingLine {
@@ -2341,6 +2360,7 @@ fn speaker_evidence_is_part_of_a_pause_verdict() {
             heard_by: None,
             early: false,
             voice,
+            finished: None,
         }),
         person_sure: sure,
         face: face.map(str::to_owned),
@@ -2503,6 +2523,7 @@ fn that_they_have_finished_holds_for_the_words_it_was_said_of() {
             heard_by: Some(HeardBy::Nova),
             early: false,
             voice: Some(voice),
+            finished: None,
         });
         HearingLine {
             r#final: false,
@@ -3293,6 +3314,7 @@ fn better_words_at_a_pause_are_begun_on_once() {
             heard_by: Some(HeardBy::Nova),
             early: false,
             voice,
+            finished: None,
         }),
         ..final_line("l-1", words, 100 * S)
     };
@@ -3853,6 +3875,7 @@ fn a_stop_at_a_pause_cannot_answer_for_another_speaker() {
                     heard_by: None,
                     early: false,
                     voice: Some(61),
+                    finished: None,
                 });
             }
             if matches!(change, "noise" | "both" | "failed") {
@@ -4235,6 +4258,7 @@ fn a_name_after_the_last_sound_waits_for_the_callers_line() {
             heard_by: Some(HeardBy::Nova),
             early: false,
             voice: None,
+            finished: None,
         });
         if empty {
             radio.words = None;

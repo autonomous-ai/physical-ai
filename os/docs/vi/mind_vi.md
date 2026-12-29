@@ -112,8 +112,8 @@ nói. Nếu không có lời nào như thế, mô hình được cho biết `not
 **Lời bị cắt được giữ lại** (`src/held.rs`), dù bị cắt bởi một câu "chờ" hay bởi điều gì khác. Câu ngay sau đó được cho biết họ đã nghe
 gì và chưa nghe gì; mỗi câu sau nữa chỉ được cho biết rằng vẫn còn một phần được giữ. Có nói tiếp ngay bây giờ hay không được hỏi
 riêng (`src/rest.rs`), hỏi mô hình được suy nghĩ trước, ngay khi họ vừa ngừng.
-Về phần vừa bị cắt ngay trước câu này có hai câu hỏi cùng lúc, mỗi câu trả lời bằng một từ: họ có muốn nghe phần còn lại không, và trước đó họ muốn gì: có gì cần đổi, cần làm hay cần trả lời, muốn nghe lại phần đã nghe, hay không gì cả. Trước khi có trả lời thì chưa nói và chưa làm gì, kể cả khi câu trả lời của cuộc trò chuyện đã xong.
-Về mọi phần bị cắt từ trước đó chỉ có một câu hỏi (`src/rest_later.md`), mới nhất trước, kèm mỗi câu trả lời bắt đầu cách đây bao lâu và từ đó đã nói những gì: điều họ nói bây giờ có phải về một trong những câu trả lời ấy không? Trước phần đó họ muốn gì thì chỉ hỏi khi đó là phần họ muốn. Mã đăng nhập bị cắt giữa chừng thì không hỏi và không tự nói tiếp. Câu hỏi nào
+Về phần vừa bị cắt ngay trước câu này có hai câu hỏi cùng lúc, mỗi câu trả lời bằng một từ: họ có muốn nghe phần còn lại không, và trước đó họ muốn gì: có gì cần đổi, cần làm hay cần trả lời, muốn nghe lại phần đã nghe, hay không gì cả. Câu thứ nhất cũng được hỏi không suy nghĩ trước: nếu từ đó là "không", câu trả lời của cuộc trò chuyện đã xong và không gọi việc gì có tác dụng lâu dài, thì nói ngay. Còn lại, trước khi có trả lời thì chưa nói và chưa làm gì, kể cả khi câu trả lời của cuộc trò chuyện đã xong.
+Về mọi phần bị cắt từ trước đó chỉ có một câu hỏi (`src/rest_later.md`), mới nhất trước, kèm mỗi câu trả lời bắt đầu cách đây bao lâu và từ đó đã nói những gì: điều họ nói bây giờ có phải về một trong những câu trả lời ấy không? Câu này hỏi mà không suy nghĩ trước: mô hình viết vài lời về điều họ đang nói tới, rồi một từ ở dòng riêng, và từ đó là câu trả lời ngay khi có. Trước phần đó họ muốn gì thì chỉ hỏi khi đó là phần họ muốn. Mã đăng nhập bị cắt giữa chừng thì không hỏi và không tự nói tiếp. Câu hỏi nào
 hỏng vì dịch vụ im lặng thì coi như không có trả lời. Nếu họ chỉ muốn phần còn lại,
 bộ óc nói nó đúng như đã viết, cùng các động tác của nó, từ cụm từ bị cắt, và bỏ câu trả lời kia đi. Nếu họ còn muốn điều khác nữa,
 điều đó được trả lời trước, bởi một cuộc trò chuyện được hỏi lại mà không có lời của phần còn lại, rồi mới đến phần còn lại. Nếu họ muốn nghe lại phần đã nghe (cuộc trò chuyện tự kể, có đủ lời), nếu là "không", hoặc không có trả lời, nó được giữ cho câu tiếp theo. Khi có người
@@ -223,7 +223,7 @@ Khi kết luận một câu không dành cho đèn, bộ xét gửi người ngh
    câu này có thôi dặn điều đó không (`let_off.rs`, hợp đồng 0.419)? Điều đã thôi được rút lại sau khi câu trả lời đã nói xong,
    bằng yêu cầu của `not_any_more`; "chỉ lần này" không đổi gì. Câu kế của cùng người đó, nói khi chưa có kết quả, được hỏi
    chung với câu trước, và chỉ kết quả ấy được tính ("Khoan, chưa đâu."). "Để sau" thì chưa thôi gì cả, và lời nói trước lúc gọi tên đèn không được tính, vì có thể là nói với người khác. Điều được giữ bằng
-   `from_now_on` được hỏi lại bên cạnh câu trả lời, và câu trả lời không phải chờ gì: có ai thật sự dặn đèn điều đó không (`asked_for.rs`)? Câu hỏi được cho biết đúng những gì phần xét câu nói được biết: giọng của ai, lúc ấy đèn đang nói gì, và trước đó đã nói gì. Nếu không, hoặc không có câu trả lời, điều đó được rút lại, và khi đến lượt mình đèn hỏi người đã nói câu ấy có dặn đèn, từ nay về sau, không; họ nói có thì giữ lại. Không hỏi về điều thay cho một điều cũ, điều chỉ giữa hai người, và câu gõ vào. Trong mười một điều được giữ trong hai ngày có ba điều không ai dặn (28/12, #13006). `remind_when` ("khi nào tôi về thì nhắc tôi gọi ngân hàng") được giữ như một điều dặn làm một lần (hợp đồng 0.433): nó nằm trong danh sách của họ với số của nó, và chỉ `not_any_more` mới bỏ được nó. Khi dịp ấy đến, `pai-thought` cho nói ra, và nhờ bộ nhớ rút lại khi đã có người nghe. Mỗi hành động của một câu trả lời có id riêng, đếm qua các lượt. Từ khi một app trả lời,
+   `from_now_on` được hỏi lại bên cạnh câu trả lời, và câu trả lời không phải chờ gì: có ai thật sự dặn đèn điều đó không (`asked_for.rs`)? Câu hỏi được cho biết đúng những gì phần xét câu nói được biết: giọng của ai, lúc ấy đèn đang nói gì, và trước đó đã nói gì. Nếu câu trả lời không phải là có hay không, câu hỏi được hỏi thêm một lần nữa. Nếu không, hoặc vẫn không có câu trả lời, điều đó được rút lại, và khi đến lượt mình đèn hỏi người đã nói câu ấy có dặn đèn, từ nay về sau, không; họ nói có thì giữ lại. Cho đến lúc đó, điều ấy đứng sau các điều khác trong câu hỏi xem một câu nói thôi dặn điều gì, nên "nói chuyện lại được rồi" là xong và đèn không hỏi nữa; đèn chờ câu trả lời ấy trước. Không hỏi về điều thay cho một điều cũ, điều chỉ giữa hai người, và câu gõ vào. Trong mười một điều được giữ trong hai ngày có ba điều không ai dặn (28/12, #13006). `remind_when` ("khi nào tôi về thì nhắc tôi gọi ngân hàng") được giữ như một điều dặn làm một lần (hợp đồng 0.433): nó nằm trong danh sách của họ với số của nó, và chỉ `not_any_more` mới bỏ được nó. Khi dịp ấy đến, `pai-thought` cho nói ra, và nhờ bộ nhớ rút lại khi đã có người nghe. Mỗi hành động của một câu trả lời có id riêng, đếm qua các lượt. Từ khi một app trả lời,
    không lượt nào có hàm nữa: lời của app không bao giờ gọi được hàm. Sau một tấm ảnh hay một lần `recall`, không giao việc và
    không đăng nhập máy nào (`tasks::hands_over`): đèn hỏi trước. Một lần gọi hàm viết ra thành chữ (`<｜DSML｜…`)
    không phải lời nói và không bao giờ được đọc lên: câu trả lời coi như hỏng ở đó (`model::Words`).
@@ -396,6 +396,8 @@ nhất và phải đọc lại mọi thứ sau chỗ thay đổi đầu tiên: k
 lớn nhất. Không từ nào bị đổi hay chuyển chỗ, và `known from before` trong nhật ký cho biết tiết kiệm được bao nhiêu. Dịch vụ
 riêng của người dùng, vốn có thể từ chối thông điệp thứ hai, nhận nguyên một thông điệp.
 
+Nhật ký cũng cho biết một câu trả lời đã chờ gì trước lần hỏi mô hình đầu tiên (`Waits`): `pai-mind: waits for LINE: the talk begun 0 ms, the same request 0 ms, their answer 0 ms, the rest 3950 ms, not to be heard 1 ms`, mỗi lần chờ câu trả lời của một câu hỏi khác.
+
 **Máy chủ gần hơn của relay** (`relay/near`, hợp đồng [0.309](../contract/0.309.md), `pai_ipc::near`): khi
 `pai-cloud` báo relay có một máy chủ gần hơn cho mô hình trò chuyện, mô hình của đèn được hỏi ở đó, trên
 một kết nối riêng, cũng được mở sẵn trước câu nói. Khi ở đó không bắt đầu trả lời trong 4 s, không kết nối
@@ -452,6 +454,9 @@ và được cho biết hai từ ấy nghĩa là gì: người ta chỉ muốn �
 Với mọi câu khác nghe được lúc đèn đang nói, điều đó được hỏi riêng, cùng lúc với câu hỏi đầu (`own_words.md`): đèn đang nói gì,
 lời ấy có phải một câu hỏi không, kể cả khi chưa nói hết, micro nghe được gì. Chỉ câu được cho là
 nói với đèn mới chờ câu trả lời này, và nếu là "yes" thì câu ấy thành `own`.
+Âm giống "stop" chồng lên giọng của chính đèn mà không nằm trong câu nào thì được hỏi hai câu riêng, cùng lúc. Họ muốn gì ở đèn (`stop_word.md`)?
+Câu này chỉ thấy những lời không phải của đèn, tách ra bằng cách so hai văn bản. Và đó có phải giọng của chính đèn không (`own_word.md`)? Câu này được
+biết chỗ nào khác với lời đèn, và tai có nhận ra ai đang nói lúc ấy không. "Câu ấy nói với đèn" đúng với "Lamp, stop." nhưng không làm đèn dừng.
 Khi tai nhận thấy âm thanh có khả năng là tiếng động hơn là tiếng người nói
 (`person_sure`, [hợp đồng 0.306](../contract/0.306.md)), mô hình được biết khả năng đó và có thể trả lời `nobody`.
 Chẳng hạn, đèn từng nghe tiếng động cơ của mình thành lời. Khi tai nghiêng về tiếng người, hai khả năng ngang nhau
@@ -574,6 +579,9 @@ lượt cùng lúc, của ai trước và lượt chậm dừng khi nào là do 
 Để thay nhà cung cấp tìm kiếm, hãy triển khai `Provider` trong `pai-search` và chọn
 bản triển khai đó trong mã khởi động. Nhà cung cấp trả về JSON theo cấu trúc SearXNG
 và phải hủy truy vấn khi tác vụ bị bỏ. Dịch vụ áp dụng thời hạn và lọc kết quả cho mọi bên gọi.
+
+**Lần nhìn lại kết thúc ra sao** (`undone.rs`): với mỗi câu trả lời, nhật ký ghi người ta có trông vào câu trả lời đó không, và lần nhìn
+lại đã kết thúc thế nào: nó gọi hàm nào (chỉ tên hàm), không còn gì để làm, có câu mới hơn, không kịp (3 giây), hay không có lần nhìn lại nào và vì sao.
 
 **Lời từ chối việc đèn tự làm** (`a_no.rs`): "Uống ngụm nước nhé?" "Hôm nay thôi, cảm ơn." "Ừ.", rồi một giờ sau đèn lại hỏi. Lần nhìn lại coi đó
 là câu trả lời cho lời mời và không thấy gì để làm. Vì vậy, khi lần nhìn lại không làm gì, hoặc không ai trông vào câu trả lời, đèn hỏi thêm một

@@ -1146,6 +1146,10 @@ def aims_the_focus(messages, report, speed=1.0):
         if face is None:
             return not wanted or len(tracks) > 1
         got = (face.get("x"), face.get("y"), face.get("size"))
+        # Among people busy with each other nobody is the focus, and one of them is told all the same, not to be followed: there
+        # for a look the lamp is asked for (`let_go`).
+        if aim.payload.get("let_go") is True and None in tracks:
+            wanted += [sight_of(one) for one in faces.values() if near(one)]
         return any(all(isinstance(g, (int, float)) and abs(g - w) <= AIM_CLOSE for g, w in zip(got, want))
                    for want in wanted)
 
@@ -1168,7 +1172,7 @@ def aims_the_focus(messages, report, speed=1.0):
 # The small questions the mind asks beside a talk, of the same model: each quotes their words, so a count of the talks isn't a
 # count of what holds their line. The virtual lamp answers them itself (`SMALL_QUESTIONS`, crates/sim/src/brain.rs).
 SMALL_QUESTIONS = ("waits_new", "waits_over", "waits_still", "may_be_hurt", "same_again", "guest", "guest-wait", "counts_on",
-                   "rest", "rest_first", "rest_later", "same_job", "still_on", "own_words",
+                   "rest", "rest_first", "rest_later", "same_job", "still_on", "own_words", "own_word", "stop_word",
                    "turn-belongs", "turn-now", "turn-still", "asked_for", "a_no", "is_for", "harm", "answers",
                    "taken_back", "unheard")
 

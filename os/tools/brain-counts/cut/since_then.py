@@ -13,7 +13,8 @@ is said there, and one wording for both moments lost lines of either: 40 of 44, 
 - **Something else,** 78. **Bar: 75.**
 - **They come back to it,** 24. **Bar: 23, and the right one of the three.**
 - **Nothing named,** twelve bare ones ("Go on.") with one rest kept and one other question since. **Bar: 11.**
-Played on 28 Dec at 00:52, without the last twelve: 78 of 78 and 24 of 24. ONLY=bare asks those twelve alone.
+Since 29 Dec it is asked without thinking first, and says in a few words what they talk about before its one word: 76 of 78, 24 of 24,
+11 of 12, and on Mood 2's 28 new lines 28. Before that it thought first. Played on 28 Dec at 00:52, without the last twelve: 78 of 78 and 24 of 24. ONLY=bare asks those twelve alone.
 114 short calls, one after the other. The first may take 60 s, each other 20; after a late one a minute's wait; two in a row
 or a refusal end the run. The first forty of "something else" and the first twelve of the others are Builder #2's. Every
 line is invented, and every answer is printed.
@@ -149,7 +150,7 @@ def too_long(*_):
 
 def ask(text):
     body = {"model": os.environ["TALK"], "messages": [{"role": "user", "content": text}], "max_tokens": MOST_OUT,
-            **json.loads(os.environ.get("THINKS", '{"reasoning_effort": "low"}'))}
+            **json.loads(os.environ.get("THINKS", '{"temperature": 0, "chat_template_kwargs": {"enable_thinking": false}}'))}
     request = urllib.request.Request(
         os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
         {"Content-Type": "application/json", "User-Agent": "said-again-count",
@@ -188,9 +189,10 @@ def main():
             time.sleep(60)
             continue
         lates = 0
-        word = re.match(r"[\W_]*(\d+|none)\b", said, re.I)
+        # The word stands behind what it says first, on the next line; all in one line, it is the last.
+        told = [words for line in said.lower().splitlines() if (words := re.findall(r"[^\W_]+", line))]
         # Without a clear number no rest is said.
-        answer = word.group(1).lower() if word else said[:40]
+        answer = "" if not told else told[1][0] if len(told) > 1 else told[0][-1]
         row.update(answer=answer, took=round(time.monotonic() - began, 1))
         row["right"] = (answer if answer.isdigit() else "none") == one["wants"]
         rows.append(row)

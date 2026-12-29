@@ -729,6 +729,13 @@ fn a_back_near_it_in_a_busy_room_is_not_followed() {
     assert!(!aims(&mut attention, T0 + S));
     attention.conversation(true);
     assert!(aims(&mut attention, T0 + 2 * S));
+
+    // Somebody was turned to it, and turns their back: for the second that the focus still holds them, it isn't followed either.
+    attention.conversation(false);
+    let later = T0 + 20 * S;
+    look(&mut attention, later, vec![looking(face("f1", 0.5, 0.3))]);
+    assert!(goes_after(&mut attention, later));
+    assert!(!aims(&mut attention, later + 200 * MS));
 }
 
 /// Somebody comes to a lamp with nobody at it, in a room that is busy: they have come, and are turned to.

@@ -132,13 +132,16 @@ no stop: the person may want the rest.
   answer and what they did not (its talk's `act/progress`, `heard`). The model
   answers what they say now.
 - **Whether the rest is said now is asked by itself** (`src/rest.rs`), at each line while one is kept, of the model that
-  thinks first (without thinking it kept 6 of 20 requests). The questions go out at a pause in the line already, beside the
+  thinks first (without thinking it kept 6 of 20 requests), but for the one about older rests. The questions
+  go out at a pause in the line already, beside the
   talk that is begun there, and end as every question does: answered, or failed as the service goes silent. A newer line ends
   them.
   - **Of what was cut just now, two questions side by side:** do they want the rest, and what before it: something to
     change, do or answer first, what they have heard once more, or nothing? Both are given what they had said, what they
-    heard, what they did not, and what is said now. Nothing of the talk is said or done before they are answered, also where
-    its answer is whole first: it has the words of the rest, and told them as well in 14 of 39 lines. The rest and nothing
+    heard, what they did not, and what is said now. The first is asked without thinking as well, saying in a few words what they
+    do: a "no" there ends the wait once the talk's answer is whole and calls nothing that lasts, for those who wanted the rest and
+    got such a "no" had all asked for something to be done (29 Dec). Else nothing of the talk is said or done before the two are
+    answered, also where its answer is whole first: it has the words of the rest, and told them as well in 14 of 39 lines. The rest and nothing
     else: the mind says it as it was written, its gestures with it, from the phrase it was cut in, and nothing of the talk's
     own answer. The rest and something else, also where only the second question has no answer: the talk is asked anew,
     without those words and told that they follow, and the mind says them behind that answer. What they heard once more, which
@@ -146,7 +149,9 @@ no stop: the person may want the rest.
     the rest stays for the next line.
   - **Of all that was cut before, one question** (`src/rest_later.md`), beside those two: the newest first, each with how
     long ago its answer began, and with what was said since: is what they say now about one of those? So a line waits no
-    longer for seven than for one. What they want before that rest is asked once it is the one they want, and then it goes
+    longer for seven than for one. It is asked without thinking: the model writes first in a few words what they talk about, and
+    then its one word, which is the answer as soon as it is there. Half a second; thinking first it took up to 2 s, and held 7 of 13
+    late answers whose own words were there already (28 Dec). What they want before that rest is asked once it is the one they want, and then it goes
     as above.
   - The rest of a sign-in's code is never asked of nor said: its tool gives the code again.
 - **The rest waits while somebody is there who came in since,** as nobody can tell which words are private: it isn't asked of, and
@@ -194,6 +199,7 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
   the function's name alone (`pai-mind: cancel_timer was called with arguments that can't be read: nothing is done of it`).
   None has been seen (27 Dec 2026). Two calls under one `index` with an id each are two.
 - **What an ask weighed, in the journal:** `pai-mind: an ask: told 21034 bytes, functions 61200, lines 4100; 26210 tokens, 24832 known from before, 41 in the answer; headers at 690 ms, begun at 1310 ms`. The tokens are the service's own count (`usage`), for which the lamp's own services are asked (`stream_options`), as our Qwen tells it only then; what it still had from an ask before is read sooner. Never a word of the ask.
+- **What an answer waited for, in the journal,** behind its reads: `pai-mind: waits for LINE: the talk begun 0 ms, the same request 0 ms, their answer 0 ms, the rest 3950 ms, not to be heard 1 ms` (`Waits`): each time it stood before its first ask for the answer to another question.
 - **A line's answer** goes out by **`act/ask`** in pieces, one talk for each answer (contract 0.153, 0.160; "Every
   line said to the lamp" below). Nobody hands a line over and nobody asks for the words.
 - **Words of self-harm** (`care.rs`, the crate `pai-care`): each final `hearing/line`'s words are checked here, whether or not
@@ -303,7 +309,7 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    0.419)? What is over is taken back once the answer is out, by the ask of `not_any_more`; "only this once" changes
    nothing. A next line of the same person that comes before that is known is asked together with it, and only that
    answer counts ("No, wait, not yet."): the one before is closed at the model too, and so is any as something is forgotten, here or on another device. "Later" ends nothing yet, and words before the lamp's name are left out, as they may have been for somebody else. A wish kept with
-   `from_now_on` is asked about beside the answer, which waits for nothing: did anybody ask that of the lamp (`asked_for.rs`)? The question is told what the judge is told of the line: whose voice it was, what the lamp was saying just then, what was said before. On a no, or no word, the wish is taken back, and once it is the lamp's turn it asks whoever said it whether they meant it, from now on; their yes keeps it. One that takes another's place isn't asked about, nor one between the two of them, nor a typed line. Of eleven wishes kept in two days three were nobody's (28 Dec, #13006). `remind_when` ("remind me to call the bank when I'm back") is kept as a wish to be done once (contract 0.433): it is on their list with its number, and no line lets the lamp off it but by `not_any_more`. `pai-thought` has it said when its occasion comes, and has memory take it back once somebody heard that. Each act of an answer has its own id, counted through its
+   `from_now_on` is asked about beside the answer, which waits for nothing: did anybody ask that of the lamp (`asked_for.rs`)? The question is told what the judge is told of the line: whose voice it was, what the lamp was saying just then, what was said before. Where neither yes nor no comes it is asked once more. On a no, or again no word, the wish is taken back, and once it is the lamp's turn it asks whoever said it whether they meant it, from now on; their yes keeps it. Until then it stands behind the others in the question of what a line lets the lamp off, so "you can talk again" settles it and they aren't asked any more; the lamp waits for that answer first. One that takes another's place isn't asked about, nor one between the two of them, nor a typed line. Of eleven wishes kept in two days three were nobody's (28 Dec, #13006). `remind_when` ("remind me to call the bank when I'm back") is kept as a wish to be done once (contract 0.433): it is on their list with its number, and no line lets the lamp off it but by `not_any_more`. `pai-thought` has it said when its occasion comes, and has memory take it back once somebody heard that. Each act of an answer has its own id, counted through its
    Where somebody's stop came before a call that lasts was done ("stop watching my desk", and a word like "stop" right behind it), nothing of it is done, as with any stop. Beside that it is asked whether they still want it (`taken_back.rs`), with what they asked and what was heard for the stop, once that line's words are there. Unless they took it back, it is owed (`owed.rs`): the lamp asks them whether it still should, and their yes makes just that call. Not after a stop by hand, nor for what is between the two of them. Before, it said nothing and they took it for done (28 Dec, #13038).
    rounds. From an app's answer on, no round has functions: what an app says can never make a call. After a
    picture or a `recall` no work is handed over and no computer signed in (`tasks::hands_over`): the lamp asks first. What
@@ -614,7 +620,9 @@ a model that isn't asked what its words left undone. `mind/decision` names who a
 **What its words left undone** (`undone.rs`): once an answer is out, the model is shown what it has done and does the rest it promised. Before
 that the model that thinks first is asked whether they count on the answer (`counts_on.md`): on "Shall I keep that?" nobody does, on "Let me
 look." they do. Only a yes brings the look. Where that one fails or has said neither within 3 s, the talk's own model is asked the same. With
-no yes or no from both the look is left out, as with a newer line, and the next line is told what was done.
+no yes or no from both the look is left out, as with a newer line, and the next line is told what was done. The journal says of each
+answer whether they count on it, and how its look ended: what it called, by our functions' names and with what was left out of it, nothing left
+to do, a newer line, not in time (3 s), or that there was none, and why.
 
 **Who wants not to be heard** (`unheard.rs`): "Stop listening for a while, this is private." Left to the talk, the lamp said "Okay. Ears
 shut." and stayed awake. So a question of its own goes beside the talk's request, of the person's words alone (`unheard.md`, on the model that
@@ -681,7 +689,10 @@ or a hold is all they want, and a line that wants more ("Wait, what did she say?
 may also answer `own`: the words were the lamp's own voice, back by its microphone. Of every other line heard over its voice
 that is asked by itself, beside the first question (`own_words.md`): what it was saying, whether that sentence is a
 question, also when the rest of it wasn't said yet, and what the microphone heard. Only a line taken for the lamp's waits
-for that answer, and a yes makes it `own`. When the ears find a noise likelier than speech
+for that answer, and a yes makes it `own`. A sound like "stop" over the lamp's
+own voice that stands in no line gets two questions of its own, side by side. What did they want of the lamp (`stop_word.md`)? That one
+sees only the words that aren't the lamp's, cut out by comparing the two texts. And was it the lamp's own voice (`own_word.md`)? That one is
+told what differs, and whether the ears had noticed somebody speaking. "It was said to the lamp" is true of "Lamp, stop." and ends nothing. When the ears find a noise likelier than speech
 (`person_sure`, [contract 0.306](contract/0.306.md)), the judge hears how likely a noise was and may answer `nobody`.
 The question about noise came from the lamp hearing its own motors as words (core-loop-m2, 26 Dec). When the ears
 favour speech, give both the same chance or have no result, the ordinary question stands. A late result only
