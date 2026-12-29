@@ -105,6 +105,32 @@ def sounded(lines, rows):
             of[-1]["heard"] = True
 
 
+def why_silent(lines, rows):
+    """For each question with an answer that was written and never heard: what the bus says from the first look's note on, until the next question. Steps and seconds, no words."""
+    for n, one in enumerate(lines):
+        if not (one["finds"] and one["finds"][-1]["said"] and not one["finds"][-1]["heard"]):
+            continue
+        end = lines[n + 1]["at"] if n + 1 < len(lines) else one["at"] + 60_000
+        print(f"\n### {n + 1}: what became of it, in seconds after it was asked")
+        steps = [(find["at"], f"note {at}: the model is asked to tell what was found" + ("" if find["heard"] else ", **and this one is never heard**")) for at, find in enumerate(one["finds"], 1)]
+        was = None
+        for at, topic, body in rows:
+            if not one["at"] <= at < end:
+                continue
+            if topic == "voice/state":
+                now = body.get("state", "?") + (", it holds something" if body.get("holds") else "")
+                if now != was:
+                    steps.append((at, f"the voice: {now}"))
+                was = now
+            elif topic in seconds.TURN and topic != "robot/outcome":
+                name = next(iter(seconds.FOUND.findall(json.dumps(body))), None) or (str(body.get("id", "")) if one["line"] and one["line"] in str(body.get("id", "")) else None)
+                if name:
+                    facts = " · ".join(f"{key} {body[key]}" for key in ("status", "kind", "why", "by", "heard", "began", "took_ms") if body.get(key) is not None)
+                    steps.append((at, f"{topic} {name}: {facts}"))
+        for at, what in sorted(steps, key=lambda step: step[0]):
+            print(f"{(at - one['at']) / 1000:6.1f} {what}")
+
+
 def show(lines, times):
     """`times`: when each look-up's find was heard, by when its talk was asked."""
     looked = [one for one in lines if one["looks"]]
@@ -115,7 +141,7 @@ def show(lines, times):
         for at, find in enumerate(one["finds"]):
             print(f"   told: {find['said']!r}" + (f" · looks {find['looks']} more" if find["looks"] else "") + ("" if find["heard"] else " · **NEVER HEARD**"))
             follows = any(later["heard"] for later in one["finds"][at + 1:])
-            if find["said"] and not find["heard"]:
+            if find["said"] and not find["heard"] and not follows:      # one that a later look took the place of is lost to nobody
                 silent.append((n, find["said"][-110:]))
             if find["heard"] and AGAIN.search(find["said"][-120:]) and not follows:
                 broken.append((n, find["said"][-110:]))
@@ -175,6 +201,7 @@ def test():
         found = questions(folder, t - 1, t + 200_000)
     sounded(found, sorted(bus, key=lambda row: row[0]))
     got = show(found, {t: 7000, t + 40_000: 8500})
+    why_silent(found, sorted(bus, key=lambda row: row[0]))
     assert got == {"beside": 1, "empty": 1, "broken": 2, "unasked": 1, "silent": 1, "within": 1} and len(found) == 5, (got, len(found))
     print("\nthe script's own test: green")
 
@@ -195,6 +222,7 @@ def main():
     lines = questions(asked.record, since, until)
     sounded(lines, rows)
     show(lines, times)
+    why_silent(lines, rows)
 
 
 if __name__ == "__main__":
