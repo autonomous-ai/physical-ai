@@ -446,7 +446,7 @@ mod tests {
     /// many moves the act has; one that never moved is dropped, with why.
     #[test]
     fn an_act_is_told_as_one_gesture() {
-        let root = std::env::temp_dir().join(format!("follow-{}", std::process::id()));
+        let root = std::path::PathBuf::from(format!("/tmp/follow-{}", std::process::id()));
         let bus = Bus::new(root.clone()).unwrap();
         let of = |id: &str, cause: &str, kind: &str, status: &str| {
             json!({"id": id, "cause": cause, "kind": kind, "status": status, "what": "act.nod",

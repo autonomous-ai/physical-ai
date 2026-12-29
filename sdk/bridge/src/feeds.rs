@@ -1862,9 +1862,11 @@ mod old_mood_tests {
         if felt {
             mood["felt"] = json!({"kind": "glad", "until_us": at_us + 1});
         }
-        let bus =
-            Bus::new(std::env::temp_dir().join(format!("old-mood-{}-{at_us}", std::process::id())))
-                .unwrap();
+        let bus = Bus::new(PathBuf::from(format!(
+            "/tmp/mood-{}-{at_us}",
+            std::process::id()
+        )))
+        .unwrap();
         let mut subscriber = bus.subscribe(EXPRESSION_STATE, "t").unwrap();
         let mut publisher = bus
             .publisher(EXPRESSION_STATE, Kind::Latest, "expression")
