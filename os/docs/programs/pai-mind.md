@@ -9,7 +9,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 - **The moves and lights inside its words.** The model marks them; `pai-mind` takes the marks out and sends them on `act/request`.
 - **An answer that was cut:** its words are kept after a "wait", so the next line can go on with them. A yes to a task counts only on a later line.
 - **What it decided for each line,** on `mind/decision`: codes and times, never words.
-- **Telling the model that another lamp was speaking.** A line heard while `lamps/speaking` says another lamp spoke carries that fact into every question about it, and is dropped for nothing in code. Words sent beside (only by the comparison's build of `pai-lamps`) go into the question whom the line was said to and are kept nowhere.
+- **Telling the model that another lamp was speaking.** A line heard while `lamps/speaking` says another lamp spoke carries that fact into every question about it, and is dropped for nothing in code. While that lamp's name sounds, a line with the name in it is asked about like any other, and wakes the lamp if no model answers. A lamp put to sleep is still woken by the sound of the name, whoever says it. Words sent beside (only by the comparison's build of `pai-lamps`) go into the question whom the line was said to and are kept nowhere.
 
 **The judge.** One question for each line heard: was it for the lamp? The answer is `call/verdict`, and no other program judges it. Its journal lines begin `pai-call:`, the name it had as a program of its own, and it needs no model.
 

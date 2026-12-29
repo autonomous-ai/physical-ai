@@ -23,15 +23,21 @@ pub const TEXT: &str = "speaking";
 /// What to tell the other lamps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Say {
-    On,
-    Off { ms: u64 },
+    /// Speaking; `name`: its own name is sounding in what it says just now.
+    On {
+        name: bool,
+    },
+    Off {
+        ms: u64,
+    },
 }
 
 impl Say {
     /// The frame's `data`.
     pub fn data(self) -> Value {
         match self {
-            Self::On => json!({"act": TEXT, "on": true}),
+            Self::On { name: false } => json!({"act": TEXT, "on": true}),
+            Self::On { name: true } => json!({"act": TEXT, "on": true, "name": true}),
             Self::Off { ms } => json!({"act": TEXT, "on": false, "ms": ms}),
         }
     }
@@ -45,6 +51,8 @@ pub struct Speaking {
     asks: BTreeSet<String>,
     /// Since when, and when it was last said; none while quiet.
     on: Option<(Instant, Instant)>,
+    /// Whether its name sounds in it, as last told.
+    name: bool,
     stopped: VecDeque<String>,
 }
 
@@ -87,14 +95,25 @@ impl Speaking {
         self.tick(now)
     }
 
+    /// Its own name began or stopped sounding in what it says: told at once, while it speaks.
+    pub fn name(&mut self, sounds: bool, now: Instant) -> Option<Say> {
+        let (since, _) = self.on?;
+        if sounds == self.name {
+            return None;
+        }
+        self.name = sounds;
+        self.on = Some((since, now));
+        Some(Say::On { name: sounds })
+    }
+
     pub fn tick(&mut self, now: Instant) -> Option<Say> {
         match (self.on, self.asks.is_empty()) {
             (None, false) => {
                 self.on = Some((now, now));
-                Some(Say::On)
+                Some(Say::On { name: self.name })
             }
             (Some((since, _)), true) => {
-                self.on = None;
+                (self.on, self.name) = (None, false);
                 let ms = now.saturating_duration_since(since).as_millis();
                 Some(Say::Off {
                     ms: u64::try_from(ms).unwrap_or(u64::MAX),
@@ -102,7 +121,7 @@ impl Speaking {
             }
             (Some((since, said)), false) if now.saturating_duration_since(said) >= AGAIN => {
                 self.on = Some((since, now));
-                Some(Say::On)
+                Some(Say::On { name: self.name })
             }
             _ => None,
         }
@@ -127,8 +146,8 @@ pub const WORDS_MOST: usize = 300;
 /// Which other lamps are speaking.
 #[derive(Default)]
 pub struct Others {
-    /// Each with when it last said so.
-    speaking: BTreeMap<String, Instant>,
+    /// Each with when it last said so, and whether its name sounded then.
+    speaking: BTreeMap<String, (Instant, bool)>,
 }
 
 impl Others {
@@ -138,10 +157,9 @@ impl Others {
             return None;
         }
         if data.get("on").and_then(Value::as_bool)? {
-            self.speaking
-                .insert(from.to_owned(), now)
-                .is_none()
-                .then_some(Say::On)
+            let name = data.get("name").and_then(Value::as_bool) == Some(true);
+            let before = self.speaking.insert(from.to_owned(), (now, name));
+            (before.map(|(_, had)| had) != Some(name)).then_some(Say::On { name })
         } else {
             self.speaking.remove(from)?;
             let ms = data.get("ms").and_then(Value::as_u64).unwrap_or(0);
@@ -154,8 +172,8 @@ impl Others {
         let gone: Vec<String> = self
             .speaking
             .iter()
-            .filter(|(name, said)| {
-                now.saturating_duration_since(**said) >= LOST || !here.contains(name)
+            .filter(|(name, (said, _))| {
+                now.saturating_duration_since(*said) >= LOST || !here.contains(name)
             })
             .map(|(name, _)| name.clone())
             .collect();
