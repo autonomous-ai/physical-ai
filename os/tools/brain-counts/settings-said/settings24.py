@@ -82,8 +82,8 @@ def asked_for(topic, body):
         if body.get("from") == "expression" or action.get("kind") in ("feel", "act"):
             return None
         return f"asked by {body.get('from')}: {json.dumps(action, ensure_ascii=False)[:200]}"
-    if topic == "robot/outcome":
-        return "came: " + " ".join(str(body[name]) for name in ("what", "outcome", "effect", "why") if body.get(name))
+    if topic == "act/progress" and body.get("status") in ("done", "failed", "stopped") and body.get("kind") not in ("speech", "light", "move"):
+        return "came: " + " ".join(str(body[name]) for name in ("what", "status", "effect", "why") if body.get(name))
     return None
 
 
@@ -153,7 +153,7 @@ def told(folder):
         print(f"{word.upper() if word == 'wrong' else word:10} {row['id']} {row['kind']:7} {row['say'][0][1]} | {about}: {before} -> {after} | {'ALSO ' + '; '.join(else_) if else_ else 'nothing else'}")
         print(f"           heard: {heard[:160]!r} · it said: {said[:300]!r}")
         if row["kind"] == "pace" or word == "wrong":
-            print("           " + (" · ".join(acts) or "nothing asked for, or act/request and robot/outcome aren't in the cases"))
+            print("           " + (" · ".join(acts) or "nothing asked for, or act/request isn't in the cases"))
     print("\nby how it stands: " + ", ".join(f"{word} {many}" for word, many in count.items()) + f" · of {len(rows)}\n*Whether its words fit is read by a person, from the lines above.*")
     return count
 
@@ -227,7 +227,7 @@ def try_out():
             del one["said"]
             next(event for event in one["events"] if event["t"] == "hearing/line")["b"]["opened"] = "typed"
         assert (typed := count(written))["wrong"] == 1 and typed["right"] == 22, typed
-    assert asked_for("act/request", {"from": "talk", "action": {"name": "x", "text": None}}) == 'asked by talk: {"name": "x"}' and asked_for("robot/outcome", {"what": "x", "outcome": "did", "effect": "already"}) == "came: x did already"
+    assert asked_for("act/request", {"from": "talk", "action": {"name": "x", "text": None}}) == 'asked by talk: {"name": "x"}' and asked_for("act/progress", {"what": "x", "status": "done", "effect": "already"}) == "came: x done already"
     assert as_played("Hey Lamp, a little louder.", LIST[0]["say"][0][1]).startswith("Hey") and as_played("See you at eight.", LIST[0]["say"][0][1]) == "(another line, 4 words)"
     print("ok")
 

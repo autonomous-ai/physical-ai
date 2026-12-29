@@ -9,7 +9,7 @@ it is (`speaker/volume`, `setup/voice`, `consent/state`, `reports/state`). It ca
 
 - stands: the setting's own topic has the new value, at the latest 3 s behind the end of the act
 - by itself: its topic took another value and no act on that setting ended within 5 s of it. A touch, the app or the night may have done that, so each is told with its clock, for a person to look at
-- refused: a `set_setting` that failed or was let go, with its code
+- refused: an act of the kind `setting` that failed or was stopped, by `act/progress` too, with its code (`robot/outcome` is an old name that nobody writes)
 
 Bars, fixed on 29 December before any day was read: all but one in twenty stand; none by itself that nobody can name a cause for. Under ten acts it is only shown. A topic that isn't in the record is told, and its
 acts count as not known, never as right."""
@@ -52,7 +52,7 @@ def count(paths):
     clock = lambda ms: datetime.datetime.fromtimestamp(ms / 1000, datetime.timezone(datetime.timedelta(hours=7))).strftime("%H:%M:%S")
     there = {topic for _, topic, _ in rows}
     print(f"{len(rows)} lines, " + (f"{clock(rows[0][0])} to {clock(rows[-1][0])}" if rows else "none"))
-    for topic in sorted({"act/progress", "robot/outcome"} | {topic for topic, _ in KEPT.values()}):
+    for topic in sorted({"act/progress"} | {topic for topic, _ in KEPT.values()}):
         if topic not in there:
             print(f"NOT IN THE RECORD: {topic}")
     if "act/progress" not in there:
@@ -81,9 +81,9 @@ def count(paths):
             if was != now and not any(abs(ms - end) <= BESIDE for end in ends):
                 alone += 1
                 print(f"by itself {clock(ms)} {thing}: {was} -> {now}")
-    refused = [(ms, body) for ms, topic, body in rows if topic == "robot/outcome" and body.get("what") == "set_setting" and body.get("outcome") != "did"]
+    refused = [(ms, body) for ms, topic, body in rows if topic == "act/progress" and body.get("kind") == "setting" and body.get("status") in ("failed", "stopped")]
     for ms, body in refused:
-        print(f"refused   {clock(ms)} {body.get('outcome')} {body.get('why') or ''}")
+        print(f"refused   {clock(ms)} {body.get('what')}, {body.get('status')} {body.get('why') or ''}")
     print("\n" + " · ".join(f"{word} {many}" for word, many in tally.items()) + f" · of {len(acts)} settings changed by an act · by itself {alone} · refused {len(refused)}")
     if len(acts) < 10:
         print("Under ten: only shown.")
@@ -100,7 +100,7 @@ def try_out():
             line(base + 40_000, "speaker/volume", {"volume": 30}),
             act(base + 50_000, "a-3", "your looking at the people here", "on", "off"),
             act(base + 60_000, "a-4", volume, 30, 30),
-            line(base + 70_000, "robot/outcome", {"what": "set_setting", "outcome": "failed", "why": "not_there"})]
+            line(base + 70_000, "act/progress", {"id": "a-5", "kind": "setting", "what": "speech_speed", "status": "failed", "why": "not_there"}), line(base + 71_000, "act/progress", {"id": "a-6", "kind": "move", "what": "nod", "status": "stopped"})]
     with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as file:
         file.write("".join(reversed(text)))
         file.flush()
