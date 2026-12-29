@@ -3508,9 +3508,16 @@ impl Mind {
     /// what it called and another round. The voice begins a sentence at the space after it, so without one
     /// "Let me look." was heard with what it saw, 1.3 s late (the test lamp, 26 Dec). With the talk cut
     /// meanwhile nothing goes, and what those words promised is asked all the same.
+    ///
+    /// Words with no sentence's end ("Done", "Okay, it's on") the voice holds for more until the talk ends,
+    /// and that waited for the look back: 2.6 s after the words on a light (Jade, 29 Dec). An empty piece
+    /// after them, [`WHOLE_SO_FAR`], tells who says them that they are whole for now.
     async fn whole_so_far(&self, answer: &mut Answer, told: usize) {
-        if answer.stopped.is_none() && !answer.spaced && !answer.text[told..].trim().is_empty() {
-            self.send(answer, " ".to_owned()).await;
+        if answer.stopped.is_none() && !answer.text[told..].trim().is_empty() {
+            if !answer.spaced {
+                self.send(answer, " ".to_owned()).await;
+            }
+            let _ = answer.out.send(WHOLE_SO_FAR.to_owned()).await;
         }
     }
 
@@ -6433,6 +6440,10 @@ fn told_rounds(rounds: &[Round]) -> String {
 /// The most times one answer asks the model: a bound against one that never stops calling, far above
 /// what an ask takes.
 pub const MOST_ROUNDS: usize = 8;
+
+/// What goes on an answer's words as they stop for a call or a look back ([`Mind::whole_so_far`]): no
+/// words, so whoever joins the pieces has the same answer. Said aloud, it is `TalkPiece::whole_so_far`.
+pub(crate) const WHOLE_SO_FAR: &str = "";
 
 /// Why an answer isn't shown what it has done, none where it is, once its words are out ([`Mind::left_undone`]): one to a person's line,
 /// with functions to call. Not beside a question that waits for their yes ([`asked_first`]), before this line or from

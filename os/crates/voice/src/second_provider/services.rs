@@ -404,6 +404,7 @@ impl Net {
     #[cfg(test)]
     pub(super) fn words_come(&self, talk: &str, line: &str) {
         let piece = pai_msgs::TalkPiece {
+            whole_so_far: false,
             unbroken: false,
             talk: talk.into(),
             n: 1,

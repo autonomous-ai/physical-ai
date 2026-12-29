@@ -1952,7 +1952,10 @@ async fn hear_how(mind: &Arc<Mind>, line: Line) -> (Heard, Vec<String>) {
     let gather = async move {
         let mut out = Vec::new();
         while let Some(clause) = rx.recv().await {
-            out.push(clause);
+            // Who says the words aloud is told by it; the words are the same without it.
+            if clause != crate::WHOLE_SO_FAR {
+                out.push(clause);
+            }
         }
         out
     };
@@ -25165,6 +25168,84 @@ async fn a_look_back_says_nothing_aloud() {
     assert!(model.asked().len() >= 2);
 }
 
+/// A short reply with no sentence's end ("Done") is whole for the voice as its words stop, while the look back behind them
+/// still runs: on the lamp the voice held it 2.6 s for that look (Jade, 29 Dec).
+#[tokio::test]
+async fn a_short_reply_is_whole_for_the_voice_before_the_look_back_ends() {
+    let turns = vec![
+        Turn::says(&["Done"]),
+        // The look back never answers.
+        Turn::says(&[]).undone().ending(End::Hang),
+    ];
+    let stage = Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    };
+    let (mind, _, _, stage) = acting(turns, stage);
+    let hearing = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear_aloud(line("l-1", "Is the light on?")).await }
+    });
+    let pieces = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let pieces = stage.pieces.lock().unwrap().clone();
+            if pieces.iter().any(|(piece, _)| piece.whole_so_far) {
+                return pieces;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("whole for the voice while the look back runs");
+    assert!(!hearing.is_finished(), "the look back is still open");
+    let words: String = pieces
+        .iter()
+        .map(|(piece, _)| piece.text.as_str())
+        .collect();
+    assert_eq!(words, "Done ");
+    assert!(pieces.iter().all(|(piece, _)| piece.ended.is_none()));
+    hearing.abort();
+}
+
+/// What it said before still sounds, and the next round's words have begun meanwhile, in the middle of one: only those before
+/// are whole, or the voice says the half by itself.
+#[tokio::test]
+async fn words_begun_behind_whole_ones_are_not_said_to_be_whole() {
+    let turns = vec![
+        Turn::says(&["Okay, on"]).calling("light", serde_json::json!({"act": "warm"})),
+        Turn::says(&["It's su", "nny today."]).every(Duration::from_millis(200)),
+    ];
+    let stage = Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    };
+    let (mind, _, _, stage) = acting(turns, stage);
+    *mind.last_say.lock().unwrap() = Some(aloud::Asked {
+        ask: "before-s1".into(),
+        at: std::time::Instant::now(),
+        chars: 40,
+        rings_s: 0,
+    });
+    let ends = tokio::spawn({
+        let stage = stage.clone();
+        async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            stage.say_ends_as("before-s1", "l-0", Some(Went::Did));
+        }
+    });
+    mind.hear_aloud(line("l-1", "Turn the light on. How is it out?"))
+        .await;
+    ends.await.unwrap();
+    let (mut so_far, mut whole) = (String::new(), Vec::new());
+    for (piece, _) in stage.pieces.lock().unwrap().iter() {
+        so_far.push_str(&piece.text);
+        if piece.whole_so_far {
+            whole.push(so_far.clone());
+        }
+    }
+    assert_eq!(whole, ["Okay, on ", "Okay, on It's sunny today. "]);
+}
+
 /// One it calls and one it writes: the first is done, and it is told of the other beside what came of it.
 #[tokio::test]
 async fn a_call_written_beside_a_real_one_is_told_back_too() {
@@ -25285,6 +25366,8 @@ async fn the_first_words_do_not_wait_for_a_feeling() {
     write.send(model::Piece::Done).await.unwrap();
     assert_eq!(hearing.await.unwrap().ended, ended::WHOLE);
     assert_eq!(words.recv().await.unwrap(), " ");
+    // Whole for now, for whoever says it aloud.
+    assert_eq!(words.recv().await.unwrap(), crate::WHOLE_SO_FAR);
     assert!(words.recv().await.is_none());
     assert_eq!(asked_of_act(&stage), [("happy".into(), None)]);
     let requests = stage.requests.lock().unwrap();

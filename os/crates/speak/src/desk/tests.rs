@@ -52,6 +52,7 @@ fn line(talk: &str) -> TalkPiece {
 
 fn piece(talk: &str, n: u32, text: &str, ended: Option<AnswerEnd>) -> TalkPiece {
     TalkPiece {
+        whole_so_far: false,
         unbroken: false,
         talk: talk.to_owned(),
         n,
