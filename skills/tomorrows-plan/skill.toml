@@ -5,16 +5,6 @@ needs = ["eyes", "voice"]
 kind = "installable"
 version = "1.2.0"
 
-# A person turns the read off for today, for good, or on again (#1685).
-# The morning and evening reads share one function, as the wellbeing
-# nudges do; kind names this one ("stop the evening read").
-[stop]
-tool = "calendar_reads"
-group = "calendar-reads"
-kind = "evening"
-about = "Skip a calendar read the lamp starts itself until tomorrow morning, turn it off, or turn it back on. Use all = true for both. Leave both out for 'that one', the last."
-when = "When asked to skip today's or tomorrow's calendar read for now or today, to stop it (for good), or to turn it on again. Not for reading the calendar now."
-
 # What it may read and use, and nothing more.
 [permissions]
 speak = true
