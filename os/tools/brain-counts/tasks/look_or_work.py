@@ -17,6 +17,10 @@ weather in Leeds tomorrow?" neither. It said MISSED, and it had measured nothing
 with today's words. Fewer than 8 to the web, and it is tried behind an ordinary exchange; no better, and it ends there, with what came
 instead and with the older, longer words of `web_search` beside it. A call the model writes as words counts, as `pai-mind` makes it.
 
+Second run, 16:52 (`1652-3090-…`): the control failed, and showed why. Nothing was called, and the answers had today's fixture and the gold price
+with its source: our Qwen's server keeps a function named `web_search` for itself (`talk/asked_again.py` knew it), and only the finished answer comes back. So here it goes by
+another name (WEB), in the function, in the talk's own text and in the agent's words alike.
+
 Set before any run, of the lines worded for an answer now: with the change at most 2 of 80 go to the agent, and at most 1 more than before,
 and at most 2 of 80 fewer than before go to the web (Reviewer 5). Of the jobs: with the change 36 of 40 go to the agent."""
 import collections, json, os, re, subprocess, sys, urllib.request
@@ -24,6 +28,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+WEB = "look_on_the_web"
 ROOT = HERE.parents[3]
 AFTER = "349a7e768031dca8abb1d735973cf407b8bb49db"
 WAYS = {"before": f"{AFTER}^", "after": AFTER}
@@ -87,6 +92,10 @@ def body(commit):
     return request
 
 
+def by_another_name(request):
+    return json.loads(json.dumps(request, ensure_ascii=False).replace("web_search", WEB))
+
+
 def asked(request, line):
     messages = [*request["messages"][:-1], {**request["messages"][-1], "content": request["messages"][-1]["content"].replace("LINE", line)}]
     return {**request, "messages": messages, "model": os.environ.get("TALK"), "stream": False, "max_tokens": 400, **json.loads(os.environ.get("EXTRA", "{}"))}
@@ -102,13 +111,13 @@ def send(request):
 def named(message):
     """What it called, and what it wrote as a call: "[web_search]"."""
     names = [call["function"]["name"] for call in message.get("tool_calls") or []]
-    return names + re.findall(r"[\[<(]\s*(start_agent_task|web_search)\b", message.get("content") or "")
+    return names + re.findall(rf"[\[<(]\s*(start_agent_task|web_search|{WEB})\b", message.get("content") or "")
 
 
 def went(message):
     """To the agent, to the web, or neither."""
     names = named(message)
-    return next((where for name, where in (("start_agent_task", "the agent"), ("web_search", "the web")) if name in names), "neither")
+    return next((where for name, where in (("start_agent_task", "the agent"), ("web_search", "the web"), (WEB, "the web")) if name in names), "neither")
 
 
 def instead(message):
@@ -171,7 +180,7 @@ def table(outcomes):
 def main():
     runs, requests = int(os.environ.get("RUNS", "2")), {way: body(commit) for way, commit in WAYS.items()}
 
-    for name, change in (("as recorded, today's words", lambda request: request), ("the same behind an ordinary exchange", behind_an_exchange)):
+    for name, change in (("today's words, by another name", by_another_name), ("the same behind an ordinary exchange", lambda request: by_another_name(behind_an_exchange(request)))):
         looked, told = control(change(requests["before"]))
         print(f"control, {name}: {looked} of {len(CONTROL)} to the web")
         if looked >= 8:
@@ -179,7 +188,7 @@ def main():
             break
         print("\n".join(told))
     else:
-        looked, told = control(with_older_words(requests["before"]))
+        looked, told = control(by_another_name(with_older_words(requests["before"])))
         print(f"control, the older words of web_search: {looked} of {len(CONTROL)} to the web\n" + "\n".join(told))
         sys.exit("THE CONTROL FAILED: on this request it looks nothing up, so nothing is said about the change")
 
@@ -229,6 +238,9 @@ def test():
     assert [went(call("act", "web_search")), went(call("start_agent_task")), went({"content": "Hm."}), went({"content": "[web_search query=rain]"})] == ["the web", "the agent", "neither", "the web"]
     today, older = body(WAYS["before"]), with_older_words(body(WAYS["before"]))
     assert today["tools"] != older["tools"] and [t["function"]["name"] for t in today["tools"]] == [t["function"]["name"] for t in older["tools"]]
+    renamed = json.dumps(by_another_name(body(AFTER)))
+    assert "web_search" not in renamed and renamed.count(WEB) == json.dumps(body(AFTER)).count("web_search") >= 4
+    assert went(call(WEB)) == "the web" and went({"content": f"[{WEB} query=rain]"}) == "the web"
     assert [m["role"] for m in behind_an_exchange(today)["messages"]] == ["system", "user", "assistant", "user"] and len(set(CONTROL)) == 10
     right = [(way, kind, line, "the agent" if kind == "work" else "the web") for _ in range(2) for way in WAYS for kind, line in LINES]
     assert table(right)[-1] == "HELD"
