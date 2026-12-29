@@ -4207,7 +4207,14 @@ fn a_sure_sound_whose_line_has_no_name_is_for_the_judge() {
 #[test]
 fn a_sure_sound_calls_with_the_name_written_or_with_nothing_to_read() {
     let name = Some(CalledWhy::Name);
-    for words in ["Lamp?", "Lamp, wake up", "What's the weather, hey Lamp?"] {
+    for words in [
+        "Lamp?",
+        "Lamp, wake up",
+        "What's the weather, hey Lamp?",
+        "Hey Lamp, stop.",
+        "Lamp, stop.",
+        "Hey Lamp, wait.",
+    ] {
         let mut call = Call::new();
         begun(&mut call, "l-1", 100 * S);
         call.heard(0.97, 100 * S, 0);

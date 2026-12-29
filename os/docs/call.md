@@ -95,7 +95,7 @@ A line is called, in this order:
    contains it, even if the earlier line was reported over much later.
    **The sound is the first sign, and the words say what it was.** At the sound the lamp looks up, at once. The line is a call if its name is
    written in one of its readings: "Lamp, wake up", "What's the weather, hey Lamp?". With words and no name it is a line like any other: whom
-   it's for is asked, at a pause already, and the judge is told how sure the sound was. So is a mention such as "I bought a new lamp". With
+   it's for is asked, at a pause already. So is a mention such as "I bought a new lamp". With
    no word in it the look was all, once the better reader has none either: until then nothing is settled. The piece up to the name, read by itself
    (contract 0.547), is one of its readings also there. Where nobody could read it, the sound still calls. Until 29 December a sure sound called by itself: among
    people that was about seven answers an hour into their own talk, and the name was written in 1 of 15 such lines, against 210 of 214
@@ -141,7 +141,7 @@ its name does where nobody could read the line, or asleep. A sound that cut the 
 (the mind starts on its verdict), for that asks no call, only no stop. A tap that comes while a line waits for its
 answer is for the next line, never this one. `score` is the
 strongest hearing of the name in the line. When the judge is asked, it sees
-the score even for a strong detection, and where the sound began in milliseconds
+the score even for a strong detection of a line with "lamp" in it (without, it isn't told of a sure sound: told so, it took 3 of 7 lines of others' talk, else none), and where the sound began in milliseconds
 relative to the start of the line. Real calls scored 0.56 to 0.93 on the base microphone on
 21 Dec, against the 0.9 bar. When a line with such a miss ends, the journal
 says what kind of opening its words have ("a greeting and another word"),

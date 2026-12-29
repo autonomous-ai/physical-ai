@@ -1543,6 +1543,8 @@ impl Call {
                 self.say(id, start_us, CallKind::Pause, now_us);
             }
             (_, Some(kind)) => {
+                // With nothing to stop, "Hey Lamp, stop." is a call like any other.
+                line.opens(asked::opening_of(words, heard));
                 if kind == CallKind::Stop {
                     line.unsure = false;
                 }
@@ -2168,7 +2170,7 @@ impl Call {
 
     /// Whether `line` is a call by the lamp's name. The sound of it is the first sign: it calls at once, and the lamp looks up while they
     /// still speak. What a line is, its words say: with the name in one of its readings it is a call. Without, whom it is for is asked as of
-    /// any line, and the judge is told what the sound was like ([`Self::sounds`]). Where no word was said, the look was all. Among people the
+    /// any line. Where no word was said, the look was all. Among people the
     /// name was written in one of 26 lines with so sure a sound, and in 212 of 216 calls (hear-m2 on #13080, 29 Dec).
     ///
     /// The words can't say it where nobody could read them, nor asleep: there the ears tell no word of a line in which the name isn't written,
