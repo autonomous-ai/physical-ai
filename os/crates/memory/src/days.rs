@@ -4991,7 +4991,8 @@ pub(crate) type Gone = (String, u64, u64);
 /// `None` for a record not there (never, or already gone in `tx`).
 /// `by_words`: one of the many that a forget by words takes ([`Days::exchanges_forget`]'s turns, the room's
 /// kept things): [`keep_origins`] already ran in `tx`, and each version is looked through by itself, so it goes
-/// to what it replaced and never to what replaced it. Named by itself it goes in every version.
+/// to what it replaced and never to what replaced it (a kept thing; an observation the walk reaches still goes
+/// in every version, [`walk_versions`]). Named by itself it goes in every version.
 fn forget_in(
     tx: &Transaction<'_>,
     person: &Person,
@@ -7114,8 +7115,24 @@ mod tests {
             .into_iter()
             .enumerate()
             {
+                // The last correction comes of a line that names what it struck off: that line goes by its own
+                // word, and the list that came of it stays.
+                let from = match n {
+                    1 => vec![
+                        store
+                            .append(
+                                &room,
+                                now + 1,
+                                "Take the milk off the shopping list.",
+                                "Done.",
+                                &[],
+                            )
+                            .unwrap(),
+                    ],
+                    _ => vec![],
+                };
                 last = store
-                    .remember_replacing(&room, now + 1 + n as u64, text, &[], last, &[last])
+                    .remember_replacing(&room, now + 2 + n as u64, text, &from, last, &[last])
                     .unwrap();
             }
             let about = [words.iter().map(|word| (*word).to_owned()).collect()];
@@ -7132,6 +7149,16 @@ mod tests {
                 )
                 .unwrap();
             assert_eq!(has_milk, 0, "{words:?}: no older version has it still");
+            let line: u64 = store
+                .db
+                .query_row(
+                    "SELECT count(*) FROM entries WHERE heard LIKE 'Take the milk%'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            // With its words the line goes by them; without, it goes with the kept thing that came of it.
+            assert_eq!(line, 0, "{words:?}: the line that struck the milk off");
             drop(store);
             fs::remove_dir_all(dir).unwrap();
         }
