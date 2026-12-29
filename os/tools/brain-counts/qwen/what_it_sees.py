@@ -28,6 +28,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "with-me"))
 import with_me  # noqa: E402
 
 PERSON = re.compile(r"\b(someone|somebody|person|people|they|them|their|man|woman|men|women|colleague|visitor|one|two|three|both|several|face|faces|hand|hands)\b", re.I)
+# Left out of PERSON until 30 Dec (Brain Loop, 8197937529). It has rows of its own, so that the older prints stay comparable.
+OTHERS = re.compile(r"(?<!\bno )\bothers?\b", re.I)
 NOBODY = re.compile(r"\b(no one|nobody|no people|no person|none|nothing|empty|not here|gone|(?:has|have|had|just|they) left|alone)\b", re.I)
 SMALL = set("a an the and or but of to in on at is are was were be it its i my me you your that this there with for as so not no do does did will would could can if what who where why how still just now".split())
 TEN_MIN = 600_000
@@ -96,9 +98,13 @@ def count(found):
         pictures = 0 if not shown else 2 if shown[1] == "Two" else int(shown[1] or shown[2] or 1)
         took.append((ms, pictures))
         there = (world.get("people_in_view") or 0) > 0 or with_me.of(world, "here", "someone") is not False
-        saw = somebody(field(text, "the people"))
+        people = field(text, "the people")
+        saw = somebody(people)
         left["somebody there" if there else "nobody there", "of"] += 1
         left["somebody there" if there else "nobody there", "saw"] += saw
+        wider = f"{'somebody' if there else 'nobody'} there, and \"others\" is somebody too"
+        left[wider, "of"] += 1
+        left[wider, "saw"] += saw or bool(OTHERS.search(people)) and not NOBODY.search(people)
         if not there:
             told = re.search(r'^What you saw [^"\n]*: "([^"\n]*)"', moment, re.M)
             pictures = "no picture" if "No picture from your camera" in moment else "an older picture too" if "the one of" in moment else "the newest alone"
@@ -196,6 +202,15 @@ def test():
         with tempfile.TemporaryDirectory() as folder:
             pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, rows + more)))
             assert count(thoughts(folder, 0, 10**13))[1]["all", "of"] == many, ended
+    # "Others" is counted beside the old rows, never in them; who has left or isn't there is nobody in both.
+    for people, wider in (("others, working behind it", 2), ("the others have left", 1), ("no others", 1), ("nobody", 1)):
+        more = [{**row, "id": "s-9", "at_ms": 20_000} for row in rows[-3:]]
+        more[-1] = {**more[-1], "words": {"text": f"the people: {people}\nthought: a wholly other idea\nactions: none"}}
+        with tempfile.TemporaryDirectory() as folder:
+            pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, rows + more)))
+            left = count(thoughts(folder, 0, 10**13))[0]
+        base = left["nobody there", "saw"]
+        assert (left['nobody there, and "others" is somebody too', "saw"] - base, left["nobody there", "of"], base) == (wider - 1, 4, 2), (people, left)
     more = []
     for n, text in enumerate(("thought: hm\nactions: none", "thought: Hm\nactions: none", "actions: none")):
         more += [{**row, "id": f"t-{n}", "at_ms": 30_000 + n * 1_000} for row in rows[-3:]]
