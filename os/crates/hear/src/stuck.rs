@@ -4,7 +4,7 @@
 //! All of this runs on the main loop, and the look on a thread of its own: what reads the lines is one thread, and
 //! it may be the one that is stuck.
 
-use crate::{reading::LAST_WORDS, stream, stream::Service, stream::Stream, whole};
+use crate::{stream, stream::Service, stream::Stream, whole};
 use std::{
     collections::HashMap,
     hash::Hash,
@@ -13,13 +13,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// As long as a reading may take once its line is over, by the time limits it has: a connection, its last words, and
-/// the whole line at the nearer server and then at the relay.
-pub const LIMIT: Duration = Duration::from_secs(
-    stream::CONNECT.as_secs()
-        + LAST_WORDS.as_secs()
-        + 2 * (whole::CONNECT.as_secs() + whole::STALL.as_secs()),
-);
+/// As long as a reading may take once its line is over, by the time limits it has. The longest is a line read again:
+/// the reading begun at its pause, and when that one fails a new one.
+pub const LIMIT: Duration = Duration::from_secs(2 * whole::MOST.as_secs());
 
 pub struct Stuck<Id> {
     /// Since when each reading of a line that is over has been waited for.

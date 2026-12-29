@@ -1,5 +1,24 @@
 use super::*;
 
+/// Sound whose live reading never gives its last words, and whose whole reading comes a part at a time.
+pub const DRIPS: u8 = 33;
+/// Ten parts, 8 s apart: longer in all than the net's limit, and no gap as long as the reader's own.
+const PARTS: u32 = 10;
+const APART: Duration = Duration::from_secs(8);
+
+pub async fn drips(socket: &mut tokio::net::TcpStream, answer: &str) {
+    let (head, body) = answer.as_bytes().split_at(answer.len() - PARTS as usize);
+    if socket.write_all(head).await.is_err() {
+        return;
+    }
+    for byte in body {
+        tokio::time::sleep(APART).await;
+        if socket.write_all(std::slice::from_ref(byte)).await.is_err() {
+            return;
+        }
+    }
+}
+
 /// The one thread that reads is held, as a call that blocks would hold it.
 fn holds(room: &Room) {
     room.reads.as_ref().unwrap().spawn(async {
@@ -65,4 +84,16 @@ fn lines_that_are_read_end_nothing() {
     says_a_line(&mut room);
     assert!(room.over().words.is_some());
     assert!(ends_within(&mut room, crate::stuck::LIMIT.as_secs() + 8).is_none());
+}
+
+/// blue's case (29 Dec): an answer that comes a byte at a time is slow, not stuck: its words arrive and nothing ends.
+#[test]
+fn an_answer_that_comes_a_part_at_a_time_ends_nothing() {
+    let mut room = Room::new("drips");
+    room.senses(true);
+    room.voice = DRIPS;
+    says_a_line(&mut room);
+    assert!(APART * PARTS > crate::stuck::LIMIT);
+    assert!(ends_within(&mut room, (APART * PARTS).as_secs() + 8).is_none());
+    assert!(room.over().words.is_some());
 }

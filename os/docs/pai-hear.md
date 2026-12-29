@@ -96,7 +96,7 @@ reads `relay/near` and leaves a server that failed is one piece for all three th
 A net under a fault that nobody has shown yet. Two lamps were reported to have stopped hearing after their network was away (29 Dec), with no line and no error in the journal until `pai-hear` was begun anew. **It mends nothing.**
 
 It ends with an error, and its unit begins it anew, only when all three hold:
-- a line that is over has waited for its reading longer than a reading may take by the time limits it has (36 s);
+- a line that is over has waited for its reading longer than a reading may take by the time limits it has (60 s: two whole readings, as a line read again takes at most);
 - no reading has told anything in that time;
 - speech to text opens a connection, asked from a thread of its own. With the net away nothing is ended.
 

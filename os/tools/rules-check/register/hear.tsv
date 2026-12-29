@@ -13,7 +13,7 @@ hear/stream.rs KEEP_ALIVE	plumbing	the service closes a socket that is quiet for
 hear/stream.rs MAX_MESSAGE	plumbing	the largest message taken from the service
 hear/stream.rs QUEUE	plumbing	sound that may wait to be written; more means the service stopped reading, and the line is read whole
 hear/stream.rs RATE	plumbing	samples a second
-hear/stuck.rs LIMIT	plumbing	not a number of its own: the sum of the time limits a reading already has (a connection, the last words, a whole line at two servers), so that the net never ends pai-hear while a reading may still come back
+hear/stuck.rs LIMIT	plumbing	not a number of its own: the sum of the time limits a reading already has (two whole lines, each at two servers, as a line read again takes), so that the net never ends pai-hear while a reading may still come back
 hear/turn.rs ASKED_AT	plumbing	when the end-of-turn model is asked: the quiet it was trained on, 200 ms, as pai-voice's
 hear/turn.rs ASKED_OF	signal	speech too short for the end-of-turn model to judge, as pai-voice's
 hear/turn.rs ASKS_FOR	plumbing	`CallPause::LASTS` of msgs, in the blocks this file counts in

@@ -276,7 +276,7 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
                         }
                     }
                     Frame::Text(text) if text.contains("Finalize") => {
-                        if speech.contains(&NEVER_READ) {
+                        if speech.contains(&NEVER_READ) || speech.contains(&never_back::DRIPS) {
                             continue;
                         }
                         if speech.contains(&TAKES_ITS_TIME) {
@@ -349,7 +349,11 @@ async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, Str
                     (_, None) if speech.contains(&in_a_room::UNREAD) => answer("", 0.5),
                     (_, None) => answer(words, 0.5),
                 };
-                let _ = socket.write_all(answer.as_bytes()).await;
+                if speech.contains(&never_back::DRIPS) {
+                    never_back::drips(&mut socket, &answer).await;
+                } else {
+                    let _ = socket.write_all(answer.as_bytes()).await;
+                }
                 break;
             }
         }

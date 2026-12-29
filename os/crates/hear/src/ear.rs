@@ -1195,6 +1195,9 @@ impl Ear {
 
     /// Whether a line that is over waits for a reading that will never come ([`stuck`]).
     fn never_comes_back(&mut self) -> bool {
+        if self.whole.came() {
+            self.stuck.came_back(Instant::now());
+        }
         let open = self.lines.open();
         let waiting: Vec<_> = (self.readings.iter())
             .filter(|reading| open != Some(reading.line.as_str()) && !reading.task.is_finished())
