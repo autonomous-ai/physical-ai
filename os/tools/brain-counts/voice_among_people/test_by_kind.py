@@ -82,7 +82,21 @@ class ByKind(unittest.TestCase):
             rows.append((D.WALL + 45_000, "act/progress", {"id": f"d-{name}-s1", "kind": "speech", "what": "say", "cause": f"d-{name}", "status": status, "why": why, "at_us": 45 * D.S, "took_ms": 1}))
         kinds = [found["kind"] for found in K.cases(rows)]
         self.assertEqual(kinds, ["a short answer", "its end isn't in the record"])
-        self.assertEqual(sorted(K.never_sounded(rows)), [("dropped", "user_interrupted"), ("failed", "unavailable")])
+        self.assertEqual(sorted(how for hows, some in K.unheard(rows).values() for how in hows if not some), [("dropped", "user_interrupted"), ("failed", "unavailable")])
+
+    def test_a_second_part_that_never_came(self):
+        def second(day, status, why, again=False):
+            tell = lambda at, name, **more: day.tell(at, "act/progress", id=name, kind="speech", what="say", cause="d-a", at_us=int(at * D.S), took_ms=1, **more)
+            tell(13.5, "d-a-s2", status=status, why=why)
+            if again:
+                day.tell(14, "speaker/played", of="d-a-s3", to=2400, start_us=14 * D.S, end_us=int(14.1 * D.S), level=0.3, **{"from": 0})
+                tell(14.1, "d-a-s3", status="done")
+        never = ["a part of it was never heard"]
+        self.assertEqual(self.one(lambda day: second(day, "failed", "unavailable")), ("a short answer", never))
+        self.assertEqual(self.one(lambda day: second(day, "dropped", "expired")), ("a short answer", never))
+        self.assertEqual(self.one(lambda day: second(day, "failed", "unavailable", again=True)), ("a short answer", []))
+        # A person ended it.
+        self.assertEqual(self.one(lambda day: second(day, "dropped", "user_interrupted")), ("a short answer", []))
 
 
 if __name__ == "__main__":

@@ -47,6 +47,7 @@ def cases(told):
     for _, body in of["act/progress"]:
         if body["kind"] == "speech" and body["status"] == "started":
             took.setdefault(body["id"], body["took_ms"])
+    lost = unheard(told)
     for one in says:
         if one["kind"] != "an answer":
             continue
@@ -60,6 +61,8 @@ def cases(told):
         wrong = []
         if first is None or first > SOON_MS:
             wrong.append("late" if first else "its first sound isn't told")
+        if any(left_out(how) for how in lost.get(one.get("cause"), ([], True))[0]):
+            wrong.append("a part of it was never heard")
         sounds = sum(part["end_us"] - part["start_us"] for part in one["parts"])
         kind = KINDS[2] if spoke else KINDS[1] if sounds >= LONG else KINDS[0]
         if spoke:
@@ -79,20 +82,35 @@ def cases(told):
         yield {"clock": one["clock"], "kind": "somebody stopped it" if stopped else kind if told_end else "its end isn't in the record", "seconds": sounds / V.S, "first": first, "wrong": wrong}
 
 
-def never_sounded(told):
-    """Of each answer that was asked for and never heard, how it ended: by its decision, as it may be asked in several parts."""
+def unheard(told):
+    """The asks of answers that never sounded and weren't said again: of each decision, how they ended, and whether anything else of it was heard. An answer may be
+    asked in several parts, and one of them can fail behind one that was heard (Rebrand on #13165, 29 December, 21:55)."""
     of = collections.defaultdict(list)
     for _, topic, body in sorted(told, key=lambda one: one[0]):
         of[topic].append(body)
     lines = {body["id"] for body in of["mind/decision"] if body["cause"] == "line"}
-    heard = {body["of"] for body in of["speaker/played"] if body.get("of") and body["to"] > body["from"]}
-    asked, ended = collections.defaultdict(set), {}
+    heard = {}
+    for body in of["speaker/played"]:
+        if body.get("of") and body["to"] > body["from"]:
+            heard.setdefault(body["of"], body["start_us"])
+    asks, ended = collections.defaultdict(set), collections.defaultdict(dict)
     for body in of["act/progress"]:
         if body["kind"] == "speech" and body.get("cause") in lines:
-            asked[body["cause"]].add(body["id"])
+            asks[body["cause"]].add(body["id"])
             if body["status"] not in ("started", "waits", "done"):
-                ended[body["cause"]] = (body["status"], body.get("why") or "no reason told")
-    return [how for cause, how in ended.items() if not asked[cause] & heard]
+                ended[body["cause"]][body["id"]] = (body["status"], body.get("why") or "no reason told", body["at_us"])
+    out = {}
+    for cause, some in ended.items():
+        sounded = [heard[ask] for ask in asks[cause] if ask in heard]
+        lost = [(status, why) for ask, (status, why, at) in some.items() if ask not in heard and not any(since > at for since in sounded)]
+        if lost:
+            out[cause] = (lost, bool(sounded))
+    return out
+
+
+def left_out(how):
+    """Nobody ended it: somebody waited for it, and it didn't come."""
+    return how[0] == "failed" or how[1] == "expired"
 
 
 def main():
@@ -106,8 +124,9 @@ def main():
     runs = [(run, [row for row in V.rows(run) if args.begins <= clock(row[0]) < args.ends]) for run in args.runs]
     all_ = [(run, one) for run, told in runs for one in cases(told)]
     found = [(run, one) for run, one in all_ if one["kind"] in KINDS]
-    silent = collections.Counter(how for _, told in runs for how in never_sounded(told))
-    left = sum(count for (status, why), count in silent.items() if status == "failed" or why == "expired")
+    lost = [one for _, told in runs for one in unheard(told).values()]
+    silent = collections.Counter(how for hows, some in lost if not some for how in hows[-1:])
+    left = sum(count for how, count in silent.items() if left_out(how))
     print("| kind | right | of | of 10 | what was wrong |\n|---|---:|---:|---:|---|")
     for kind in KINDS:
         some = [one for _, one in found if one["kind"] == kind]
@@ -117,6 +136,7 @@ def main():
     print(f"all: {sum(not one['wrong'] for _, one in found)} of {len(found) + left}, virtual 0; in it {left} that nobody heard at all, as they failed or found no moment")
     out = collections.Counter(one["kind"] for _, one in all_ if one["kind"] not in KINDS)
     print("no case here: " + (", ".join(f"{kind} {count}" for kind, count in out.most_common()) or "none"))
+    print(f"answers of which one part was heard and another never came, though nobody ended it: {sum(some and any(map(left_out, hows)) for hows, some in lost)}")
     print("asked for and never heard: " + (", ".join(f"{status}, {why} {count}" for (status, why), count in silent.most_common()) or "none"))
     print("\nthe wrong ones:")
     for run, one in found:
