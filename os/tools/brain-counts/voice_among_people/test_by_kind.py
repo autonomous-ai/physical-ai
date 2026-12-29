@@ -30,7 +30,7 @@ class ByKind(unittest.TestCase):
         self.assertEqual(self.one(nothing), ("a short answer", []))
         self.assertEqual(self.one(nothing, late=1_400), ("a short answer", ["late"]))
         self.assertEqual(self.one(nothing, seconds=12), ("a long story", []))
-        self.assertEqual(self.one(lambda day: {"hole": 0.4}), ("a short answer", ["a hole in its sound"]))
+        self.assertEqual(self.one(lambda day: {"hole": 0.4}), ("a short answer", ["silent, nobody there, and where isn't told"]))
         self.assertEqual(self.one(lambda day: {"stopped": "user_interrupted"}), ("a short answer", ["not said to its end"]))
         scrap = lambda day: day.somebody("scrap", 10.1, 10.2, words=False) or {"hole": 0.4}
         self.assertEqual(self.one(scrap), ("a short answer", ["stood still for a sound without a word"]))
@@ -42,7 +42,7 @@ class ByKind(unittest.TestCase):
         self.assertEqual(self.one(lambda day: day.somebody("you", 11, 14, lamp=True) or {"stopped": "user_interrupted"}), ("you talk over it", ["talked on over whoever spoke to it"]))
 
     def test_what_a_listener_hears(self):
-        self.assertEqual(self.one(lambda day: {"hole": 0.02}), ("a short answer", ["a hole in its sound"]))
+        self.assertEqual(self.one(lambda day: {"hole": 0.02}), ("a short answer", ["silent, nobody there, and where isn't told"]))
         self.assertEqual(self.one(lambda day: {"hole": 0.004}), ("a short answer", []))
         def second(day, at):
             day.tell(at + 0.5, "act/progress", id="d-a-s2", kind="speech", what="say", cause="d-a", at_us=int((at + 0.5) * D.S), took_ms=1, status="done")
@@ -65,6 +65,26 @@ class ByKind(unittest.TestCase):
                     tell(when, topic, **body)
             day.tell = but_one
         self.assertEqual(self.one(lost), ("a short answer", []))
+
+    def test_why_it_was_silent_goes_by_what_was_there_as_it_began(self):
+        """It is silent from 10.1 to 10.5 s; `Day.lamp` lays the silence behind the first 2,400 samples."""
+        piece = lambda words, to: lambda day: day.tell(9.9, "voice/saying", of="d-a-s1", at=0, words=words, to=to, **{"from": 0}) or {"hole": 0.4}
+        self.assertEqual(self.one(piece("Let me look. ", 2400))[1], [K.WHERE[True]])
+        self.assertEqual(self.one(piece("It is warm and ", 2400))[1], [K.WHERE[False]])
+        self.assertEqual(self.one(piece("It is warm and sunny.", 9600))[1], [K.WHERE[False]])
+        # Rebrand's: a noise 0.7 s behind that silence has nothing to do with it.
+        self.assertEqual(self.one(lambda day: day.somebody("noise", 11.2, 11.3, words=False) or piece("Let me look. ", 2400)(day))[1], [K.WHERE[True]])
+        # One from before, over and judged as it began, neither; not judged yet, it is.
+        def before(judged):
+            def build(day):
+                day.somebody("noise", 9.0, 9.5, words=False)
+                day.tell(judged, "call/verdict", line="noise", settled=True, called={"open": False}, at_us=int(judged * D.S))
+                return piece("Let me look. ", 2400)(day)
+            return build
+        self.assertEqual(self.one(before(9.8))[1], [K.WHERE[True]])
+        self.assertEqual(self.one(before(10.4))[1], [K.NOISE])
+        # Its last word was never told: not called a noise.
+        self.assertEqual(self.one(lambda day: day.tell(10.1, "hearing/turn", line="open", state="speaking", since_us=int(10.1 * D.S)) or {"hole": 0.4})[1], [K.OTHER])
 
     def test_what_somebody_stopped_is_no_case(self):
         def stop(day):

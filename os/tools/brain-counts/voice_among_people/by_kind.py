@@ -29,8 +29,25 @@ LATE, BETWEEN = 5_000, 1_000_000
 def silence(part, after):
     """How long nothing was heard between two pieces of one ask, in us. Where the record lost a message the samples say so, and their sound was heard: it's no silence."""
     return after["start_us"] - part["end_us"] - max(0, after["from"] - part["to"]) * V.S // 24_000
+
+
 AGAIN = re.compile(r"-p\d+-s\d+$")          # as `pai-mind` names an answer that it asks for again, whole (`aloud.rs`)
 KINDS = ("a short answer", "a long story", "you talk over it")
+# Why it was silent in the middle, by what was so as that silence began and not by what came anywhere in the answer (Rebrand on #13165, 30 December, 0:58). That a line was there is no
+# proof that it was the reason.
+NOISE, OTHER = "stood still for a sound without a word", "stood still for a line from before, or one never told to its end"
+WHERE = {True: "silent behind a whole sentence, nobody there", False: "silent in the middle of a sentence, nobody there", None: "silent, nobody there, and where isn't told"}
+SENTENCE_ENDS = tuple(".!?。！？")          # `Cut::sentence_end`
+
+
+def reason(part, answers, began, until, words_of, pieces):
+    at = part["end_us"]
+    there = [line for line, since in began.items() if line not in answers and since <= at + 150_000 and until.get(line, float("inf")) >= at]
+    if there:
+        return NOISE if any(words_of.get(line) is False for line in there) else OTHER
+    ended = [words.rstrip().endswith(SENTENCE_ENDS) for to, words in pieces[part["of"]] if to == part["to"]]
+    inside = any(begins < part["to"] < to for begins, to in pieces[part["of"], "spans"])
+    return WHERE[ended[-1] if ended else False if inside else None]
 
 
 def began_over(turns):
@@ -52,6 +69,16 @@ def cases(told):
     began, over = began_over(of["hearing/turn"])
     stops = {body["line"] for _, body in of["call/verdict"] if body.get("line") and body.get("kind") in ("stop", "pause")}
     began_us, asked_us = {}, {}
+    # The voice waits for a line until it's judged, not only until it's over.
+    until = dict(over)
+    for _, body in of["call/verdict"]:
+        if body.get("settled") and body.get("at_us") and body.get("line") in until:
+            until[body["line"]] = max(until[body["line"]], body["at_us"])
+    pieces = collections.defaultdict(list)
+    for _, body in of["voice/saying"]:
+        if body.get("to") is not None:
+            pieces[body["of"]].append((body["to"], body["words"]))
+            pieces[body["of"], "spans"].append((body["from"], body["to"]))
     for _, body in of["act/progress"]:
         if body["kind"] == "speech" and body.get("took_ms") is not None and body.get("at_us"):
             if body["status"] == "started":
@@ -68,7 +95,7 @@ def cases(told):
         told_end = one["ended"] is not None or one["act"] is not None
         stopped = any(line in stops for line in into) or (one["act"] or {}).get("why") in ("stopped", "touched")
         whole = one["ended"] in (None, "whole") and not (one["act"] and one["act"]["status"] != "done")
-        holes = [silent for parts in one["asks"] for part, after in zip(parts, parts[1:]) if (silent := silence(part, after)) >= LATE]
+        holes = [part for parts in one["asks"] for part, after in zip(parts, parts[1:]) if silence(part, after) >= LATE]
         asks = sorted((parts for parts in one["asks"] if parts), key=lambda parts: parts[0]["start_us"])
         between = any(after[0]["start_us"] - max(part["end_us"] for part in before) >= BETWEEN for before, after in zip(asks, asks[1:]))
         first = round((began_us[one["id"]] - asked_us.get(one.get("cause") or one["id"], began_us[one["id"]])) / 1000) if one["id"] in began_us else None
@@ -91,8 +118,7 @@ def cases(told):
         else:
             if not whole:
                 wrong.append("not said to its end")
-            if holes:
-                wrong.append("stood still for a sound without a word" if into else "a hole in its sound")
+            wrong += sorted({reason(part, one["answers"], began, until, words_of, pieces) for part in holes})
             if between:
                 wrong.append("a silence between two parts")
         yield {"clock": one["clock"], "kind": "somebody stopped it" if stopped else kind if told_end else "its end isn't in the record", "seconds": sounds / V.S, "again": bool(AGAIN.search(one["id"])), "first": first, "wrong": wrong}
