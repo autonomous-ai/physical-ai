@@ -4241,6 +4241,51 @@ fn a_sure_sound_calls_with_the_name_written_or_with_nothing_to_read() {
     assert_eq!(why(&mut call, 104 * S), name, "it looks up");
 }
 
+/// The quick reader found no word in a line with a sure sound, and the better one has it now. Whether it was a call is told by what that one
+/// reads: with the name it is, other words are asked about, and with none, or where it fails too, the look was all.
+#[test]
+fn a_sure_sound_without_a_word_waits_for_the_better_reader() {
+    let name = Some(CalledWhy::Name);
+    for (words, again, called) in [
+        (Some("Hey Lamp, what time is it?"), ReadAgain::Better, name),
+        (Some("Yeah, the left one."), ReadAgain::Better, None),
+        (None, ReadAgain::None, None),
+        (None, ReadAgain::NotRead, None),
+    ] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(0.97, 100 * S, 0);
+        assert_eq!(why(&mut call, 100 * S + 500 * MS), name);
+        let coming = HearingLine {
+            again: Some(ReadAgain::Coming),
+            ..no_words("l-1", 100 * S)
+        };
+        call.words(&coming, 102 * S);
+        assert!(call.take(102 * S).is_empty(), "nothing is settled yet");
+        assert!(call.to_ask().is_empty(), "there is nothing to ask about");
+        let read = HearingLine {
+            words: words.map(str::to_owned),
+            again: Some(again),
+            ..no_words("l-1", 100 * S)
+        };
+        // As `pai-call` does with a second reading: one without better words only says that none come.
+        if again == ReadAgain::Better {
+            call.words(&read, 103 * S);
+        } else {
+            call.no_better_words("l-1");
+        }
+        if words.is_some() && called.is_none() {
+            assert_eq!(said(&mut call, 103 * S), waits("l-1"));
+            call.answered("l-1", Answer::NotForIt);
+        }
+        assert_eq!(
+            settled_of(&mut call, 103 * S).called.why,
+            called,
+            "{again:?}"
+        );
+    }
+}
+
 /// A detector can hear its name inside a sentence even when no word
 /// was written "lamp". The judge gets the sound and the whole sentence.
 #[test]
