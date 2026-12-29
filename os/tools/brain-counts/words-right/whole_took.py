@@ -11,6 +11,7 @@ import collections, gzip, re, statistics, sys
 LINE = re.compile(r"(\d\d):(\d\d):(\d\d(?:[.,]\d+)?).*?a whole line of ([\d.]+) s(, not read|, given up)?: (.*?); (\d+) ms in all")
 PART = re.compile(r"(connected|sent|answered|read) (?:(\d+) ms|never)")
 PARTS = ("connected", "sent", "answered", "read")
+LENGTHS = (("under 3 s", 0, 3), ("3 to 6 s", 3, 6), ("6 to 12 s", 6, 12), ("12 s and more", 12, float("inf")))
 
 
 def readings(paths):
@@ -56,6 +57,12 @@ def main(arguments):
     for label, some in ((f"under {slow:g} s", [r for r in read if r not in late]), (f"{slow:g} s and more", late)):
         print(f"| {label} | {len(some)} | {show(some)} |")
     print(f"the largest part of the {len(late)} slow ones:", dict(collections.Counter(max((p for p in PARTS if r["parts"].get(p) is not None), key=lambda p: r["parts"][p]) for r in late)), "; second tries among them", sum(r["second"] for r in late))
+    # Is a reading slow by itself, or by how long the line is? Mood 2 on #13122, 29 Dec: 15 ms of waiting for it on the lists, 312 among people.
+    print("\n| the line is | readings | in all, s: the middle | nine in ten | given up or not read |\n|---|---:|---:|---:|---:|")
+    for label, low, high in LENGTHS:
+        of = [r for r in all_of if low <= r["long"] < high]
+        ms = sorted(r["took"] for r in of if r["ended"] == "read")
+        print(f"| {label} | {len(ms)} | " + (f"{statistics.median(ms) / 1000:.2f} | {ms[-(-9 * len(ms) // 10) - 1] / 1000:.2f}" if ms else "- | -") + f" | {len(of) - len(ms)} |")
     if times:
         print("\n| behind | ended | long, s | how | second try | in all, s | " + " | ".join(PARTS) + " |\n|---|---|---:|---|---|---:|" + "---:|" * 4)
     for at in times:
