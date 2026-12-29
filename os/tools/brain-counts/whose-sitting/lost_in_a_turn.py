@@ -12,13 +12,18 @@ window's end.
 
 Bar, set before the run, over fifty faces each at least: of those still there (kept, or another number at their place), **another number comes three times as often in a turn as standing still.** Held: the eyes lose people as the lamp moves, and that is
 theirs to mend; a calmer lamp helps until then. Missed: the turn isn't it.
+
+**First run, 10:45 to 14:53: held,** 13 of 100 in a turn and 2 standing still. By the code (`Ids::of` in `pai-eyes`' `bus_out.rs`) a number is lost in two ways, so of each other number, how long the face hadn't been seen:
+- *over `KEPT` ms*: the eyes let go of a number unseen for that long, however well the place would fit. A turn in which the face isn't found for longer loses it
+- *sooner*: the number was still held, and the place, less the turn, didn't fit. Then the reckoning of the turn is what to look at; it also isn't done where either look doesn't know how the head stood
+What is behind more than half, of ten in a turn and more, is what to mend first.
 """
 import argparse, bisect, collections, datetime, pathlib, sys  # noqa: E401
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "who-it-turns-to"))
 import one_thing as ot  # noqa: E402
 
-FACES, WINDOW, TURNED, STILL, FRESH, EDGE, NEAR = "humans/faces/tracked", 3_000, 10, 3, 300, 0.05, 0.15
+FACES, WINDOW, TURNED, STILL, FRESH, EDGE, NEAR, KEPT = "humans/faces/tracked", 3_000, 10, 3, 300, 0.05, 0.15, 1_500
 WHAT = ("kept", "another number at its place", "nobody there")
 
 
@@ -60,7 +65,11 @@ def count(rows):
                 did["turned out of the picture", how] += 1
                 continue
             wide = one["xmax"] - one["xmin"]
-            another = any(came[face] > at and abs((it["xmin"] + it["xmax"]) / 2 - where) <= wide for face, it in later.items())
+            others = [came[face] for face, it in later.items() if came[face] > at and abs((it["xmin"] + it["xmax"]) / 2 - where) <= wide]
+            another = bool(others)
+            if another and one["id"] not in later and one["id"] not in follows:
+                seen = max(when for when, some in looks[n:end] if one["id"] in some)
+                did["unseen for longer than it is held" if min(others) - seen > KEPT else "still held, and the place didn't fit", how] += 1
             did[WHAT[0] if one["id"] in later or one["id"] in follows else WHAT[1] if another else WHAT[2], how] += 1
     return did
 
@@ -71,7 +80,13 @@ def show(did):
         print(f"| {what} | {did[what, 'in a turn']} | {did[what, 'still']} |")
     print(f"| *turned out of the picture, not counted* | {did['turned out of the picture', 'in a turn']} | {did['turned out of the picture', 'still']} |")
     print(f"| *windows* | {did['windows', 'in a turn']} | {did['windows', 'still']} |")
-    print(f"\n- not counted: {did['windows between the two']} windows between the two, {did['windows not known']} in which the joints weren't read")
+    print("\n| another number, as the old one was | in a turn | still |\n|---|---:|---:|")
+    ways = ("unseen for longer than it is held", "still held, and the place didn't fit")
+    for way in ways:
+        print(f"| {way} | {did[way, 'in a turn']} | {did[way, 'still']} |")
+    every, most = sum(did[way, "in a turn"] for way in ways), max(ways, key=lambda way: did[way, "in a turn"])
+    print(f"\n- in a turn, more than half: {'too few to say' if every < 10 else most if did[most, 'in a turn'] * 2 > every else 'neither'}")
+    print(f"- not counted: {did['windows between the two']} windows between the two, {did['windows not known']} in which the joints weren't read")
     there = {how: did[WHAT[0], how] + did[WHAT[1], how] for how in ("in a turn", "still")}
     other = {how: did[WHAT[1], how] for how in there}
     share = {how: 100 * other[how] / there[how] if there[how] else 0 for how in there}
@@ -93,6 +108,9 @@ def test():
     turn = lambda at: 0.0 if at < 1 * s else min((at - s) / 50, 30.0)  # noqa: E731
     did = day(turn, ("a", 10, 0, 7 * s), ("b", 20, 0, 1200), ("c", 20, 1500, 7 * s))
     assert (did["kept", "in a turn"], did["another number at its place", "in a turn"], did["windows", "in a turn"]) == (1, 1, 1), did
+    assert did["still held, and the place didn't fit", "in a turn"] == 1, did
+    did = day(turn, ("b", 20, 0, 1200), ("c", 20, 2750, 7 * s))
+    assert did["unseen for longer than it is held", "in a turn"] == 1, did
     did = day(lambda at: 0.0, ("a", 10, 0, 7 * s), ("b", 20, 0, 1200))
     assert (did["kept", "still"], did["nobody there", "still"], did["another number at its place", "still"], did["windows", "in a turn"]) == (2, 1, 0, 0), did
     did = day(turn, ("a", -60, 0, 7 * s))
