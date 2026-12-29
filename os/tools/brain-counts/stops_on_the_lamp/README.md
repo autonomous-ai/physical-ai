@@ -16,3 +16,6 @@ that, it says whether how loud the lamp talks is what loses the soft ones. `stop
 
 `day.py RECORD` reads a day among people, in which nobody played anything: how often a stop sound over its own words ended its talk, and whether a reader had
 the word. Where none had it, it was nobody's (bar: 1 an hour of its talk). `day.py --try` is its own test.
+
+`make_far.py` writes `far.json`: thirty stops, normal and 6 dB softer, into stories, some twenty minutes. Played on two builds that differ in the ear, `far.py BEFORE AFTER` sets each stop against itself and says
+whether the ear stays.

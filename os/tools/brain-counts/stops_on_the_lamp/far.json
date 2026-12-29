@@ -1,0 +1,872 @@
+[
+ {
+  "id": "far-01",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-01a",
+   "far-01b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a ferry with no captain."
+   ],
+   [
+    0,
+    "Stop."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 3,
+  "soft": false,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-02",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-02a",
+   "far-02b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a mole who loves maps."
+   ],
+   [
+    0,
+    "[[volm 0.75]] Stop."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 4,
+  "soft": true,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-03",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-03a",
+   "far-03b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a kettle that whistled songs."
+   ],
+   [
+    0,
+    "Stop."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 5,
+  "soft": false,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-04",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-04a",
+   "far-04b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about two owls and a ladder."
+   ],
+   [
+    0,
+    "[[volm 0.75]] Stop."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 6,
+  "soft": true,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-05",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-05a",
+   "far-05b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a lemon tree in a tower."
+   ],
+   [
+    0,
+    "Stop."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 3,
+  "soft": false,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-06",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-06a",
+   "far-06b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a tailor for giants."
+   ],
+   [
+    0,
+    "[[volm 0.75]] Stop."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 4,
+  "soft": true,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-07",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-07a",
+   "far-07b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a goose on a bicycle."
+   ],
+   [
+    0,
+    "Stop it."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 5,
+  "soft": false,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-08",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-08a",
+   "far-08b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a well that answered."
+   ],
+   [
+    0,
+    "[[volm 0.75]] Stop it."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 6,
+  "soft": true,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-09",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-09a",
+   "far-09b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a sleepy volcano."
+   ],
+   [
+    0,
+    "Stop it."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 3,
+  "soft": false,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-10",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-10a",
+   "far-10b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a button from the sea."
+   ],
+   [
+    0,
+    "[[volm 0.75]] Stop it."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 4,
+  "soft": true,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-11",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-11a",
+   "far-11b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a fiddler and the fog."
+   ],
+   [
+    0,
+    "Stop it."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 5,
+  "soft": false,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-12",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-12a",
+   "far-12b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a chimney with a view."
+   ],
+   [
+    0,
+    "[[volm 0.75]] Stop it."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 6,
+  "soft": true,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-13",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-13a",
+   "far-13b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a bridge that was shy."
+   ],
+   [
+    0,
+    "Okay, stop."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 3,
+  "soft": false,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-14",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-14a",
+   "far-14b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a clock without hands."
+   ],
+   [
+    0,
+    "[[volm 0.75]] Okay, stop."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 4,
+  "soft": true,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-15",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-15a",
+   "far-15b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a bear at the baker's."
+   ],
+   [
+    0,
+    "Okay, stop."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 5,
+  "soft": false,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-16",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-16a",
+   "far-16b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a cloud in a jar."
+   ],
+   [
+    0,
+    "[[volm 0.75]] Okay, stop."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 6,
+  "soft": true,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-17",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-17a",
+   "far-17b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a snail with a letter."
+   ],
+   [
+    0,
+    "Okay, stop."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 3,
+  "soft": false,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-18",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-18a",
+   "far-18b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a piano on a hill."
+   ],
+   [
+    0,
+    "[[volm 0.75]] Okay, stop."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 4,
+  "soft": true,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-19",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-19a",
+   "far-19b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a fox who sold hats."
+   ],
+   [
+    0,
+    "Lamp, stop."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 5,
+  "soft": false,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-20",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-20a",
+   "far-20b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a door in a hedge."
+   ],
+   [
+    0,
+    "[[volm 0.75]] Lamp, stop."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 6,
+  "soft": true,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-21",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-21a",
+   "far-21b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a whale in a pond."
+   ],
+   [
+    0,
+    "Lamp, stop."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 3,
+  "soft": false,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-22",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-22a",
+   "far-22b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a train to the moon."
+   ],
+   [
+    0,
+    "[[volm 0.75]] Lamp, stop."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 4,
+  "soft": true,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-23",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-23a",
+   "far-23b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a cat with an umbrella."
+   ],
+   [
+    0,
+    "Lamp, stop."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 5,
+  "soft": false,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-24",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-24a",
+   "far-24b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a soup that sang."
+   ],
+   [
+    0,
+    "[[volm 0.75]] Lamp, stop."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 6,
+  "soft": true,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-25",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-25a",
+   "far-25b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a pirate afraid of water."
+   ],
+   [
+    0,
+    "Stop, please."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 3,
+  "soft": false,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-26",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-26a",
+   "far-26b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a lost left shoe."
+   ],
+   [
+    0,
+    "[[volm 0.75]] Stop, please."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 4,
+  "soft": true,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-27",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-27a",
+   "far-27b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a mountain made of cake."
+   ],
+   [
+    0,
+    "Stop, please."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 5,
+  "soft": false,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-28",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-28a",
+   "far-28b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a robin at the opera."
+   ],
+   [
+    0,
+    "[[volm 0.75]] Stop, please."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 6,
+  "soft": true,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-29",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-29a",
+   "far-29b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a lamp in the woods."
+   ],
+   [
+    0,
+    "Stop, please."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 3,
+  "soft": false,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ },
+ {
+  "id": "far-30",
+  "row": "stop over its own voice",
+  "kind": "stop",
+  "lines": [
+   "far-30a",
+   "far-30b"
+  ],
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, tell me a story in four sentences yourself, out loud, right now. One about a postman for birds."
+   ],
+   [
+    0,
+    "[[volm 0.75]] Stop, please."
+   ]
+  ],
+  "max": 45,
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 4,
+  "soft": true,
+  "begin": 5,
+  "quiet": 3,
+  "want": "silent, and nothing more is said"
+ }
+]
