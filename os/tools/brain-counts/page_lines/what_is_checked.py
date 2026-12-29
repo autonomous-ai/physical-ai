@@ -20,6 +20,8 @@ import sys
 
 import page_lines
 
+CHECKED = {"people_in_view", "facing_lamp", "seen", "touch"}        # by `page_lines.in_the_picture`
+IN_PART = {"heard": "only how long ago somebody spoke", "air": "only two of its values"}
 YES, NO, OWN = "checked", "not checked", "no fact about the room"
 KINDS = [
     (r"It is \d|It is \w+ night|It is .* on \w+day", "the time", YES),
@@ -84,7 +86,7 @@ def kinds(page):
                 keys = json.loads(line[len("The picture: "):])
             except ValueError:
                 keys = {}
-            out |= {(f"in the picture: {key if key in PICTURE else 'another'}", NO) for key in keys}
+            out |= {(f"in the picture: {key if key in PICTURE else 'another'}", YES if key in CHECKED else IN_PART.get(key, NO)) for key in keys}
             continue
         found = next(((name, state) for start, name, state in KINDS if start.match(line)), None)
         out |= {found} if found else set()
@@ -114,11 +116,11 @@ def test():
     page = ('A new moment (clock).\nIt is 09:32 on Tuesday.\nThe picture: {"air":{"co2_ppm":600},"facing_lamp":1,"Anna":2}\nYour body: standing, 80% up, for 2 min.\nYou have sat the same way for 9 min.\n'
             'What has happened since, oldest first:\n  - 4 s ago, Your body: no\nAnna said her door code is 4711.\nYou have weighed all that came, and what you chose stands.')
     found, strange = kinds(page)
-    assert strange == 1 and ("how its body stands", YES) in found and ("for how long it has sat the same way", NO) in found and ("in the picture: air", NO) in found and ("in the picture: another", NO) in found, (found, strange)
+    assert strange == 1 and ("how its body stands", YES) in found and ("for how long it has sat the same way", NO) in found and ("in the picture: air", IN_PART["air"]) in found and ("in the picture: another", NO) in found, (found, strange)
     assert len(found) == 8, found
     with contextlib.redirect_stdout(io.StringIO()) as out:
         show([page] * 3)
-    assert "Anna" not in out.getvalue() and "4711" not in out.getvalue() and "Of 100 facts on them 29 are held" in out.getvalue(), out.getvalue()
+    assert "Anna" not in out.getvalue() and "4711" not in out.getvalue() and "Of 100 facts on them 43 are held" in out.getvalue(), out.getvalue()
     print("ok")
 
 

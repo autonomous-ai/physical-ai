@@ -22,6 +22,7 @@ that, so the two would agree in every mistake. The two clocks are laid on each o
 | a part doesn't work | that part's own topic, come since it was told as down |
 | for how long its body has stood so, somebody has been speaking, it hasn't spoken | `body/posture`, `hearing/turn`, `speaker/played` |
 | that it hasn't moved, how long ago it last did | `body/joint_states`: a joint turned by a tenth of a radian within a second, since then |
+| the numbers in "The picture": in view, turned to it, the last face, words, touch, the air | as the same facts above; `air/state` within half a minute |
 | it has the time to itself, and since when | no line settled as said to it since, no near face turned to it for three seconds; "on your own": no near face |
 | somebody is turned to it or talking with it | a face turned to it within 10 s, a word to it or of its own within 30 s, a line just being said that turns out to be a call, or a hand; by a face under 0.14 alone it counts as right and has a row of its own |
 | nobody has answered what it said | a line settled as said to it since |
@@ -30,11 +31,11 @@ A line is *wrong* only where the sensor plainly says otherwise, with a second an
 the eyes on a thing, the picture's description and what is told of memory are checked nowhere here.
 
 **Bars, before any run:** each line wrong in at most 5 of 100, from 50 checks on. Pages with at least one wrong line: at most 1 in 5."""
-import argparse, base64, bisect, collections, datetime, gzip, json, math, pathlib, re, sys  # noqa: E401
+import argparse, base64, bisect, collections, datetime, functools, gzip, json, math, pathlib, re, sys  # noqa: E401
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("humans/faces/tracked", "call/verdict", "hearing/line", "hearing/turn", "speaker/played", "voice/saying", "body/posture", "light/drawn", "light/show", "gate/senses", "ears/level",
-          "thought/step", "controls/touch", "voice/state", "tasks/progress", "attention/focus", "body/now", "expression/state", "ears/classes", "diagnostics", "robot/health", "body/joint_states", "voice/line", "act/progress", "room/presence")
+          "thought/step", "controls/touch", "voice/state", "tasks/progress", "attention/focus", "body/now", "expression/state", "ears/classes", "diagnostics", "robot/health", "body/joint_states", "voice/line", "act/progress", "room/presence", "air/state")
 WORLD = "world/state"        # only with `--world`: whole it is 0.7 GB an hour
 # Each part by the name the page has for it, and what it says all the while it works.
 PART = {"body": "body/posture", "voice": "voice/state", "ears": "ears/level", "eyes": "humans/faces/tracked", "gate": "gate/senses", "tasks": "tasks/progress", "attention": "attention/focus",
@@ -196,6 +197,8 @@ class Bus:
             return lit(body.get("chosen")), lit(asked.get("light")), (asked.get("claim") or {}).get("source") in SIGNS
         if topic == "ears/classes":
             return body.get("status") != "unavailable"
+        if topic == "air/state":
+            return body.get("co2_ppm"), body.get("pm2_5")
         if topic == "room/presence":
             return body.get("someone") is True
         if topic == "voice/state":
@@ -341,6 +344,41 @@ def fits(age, low, high):
     return low - slack <= age <= high + slack
 
 
+def in_the_picture(page, at, bus, began):
+    """The fields of "The picture: {...}" that a sensor settles: [(kind, wrong)]. The others are counted as unchecked by `what_is_checked.py`."""
+    line = next((one for one in page.split("\n") if one.startswith("The picture: ")), None)
+    try:
+        told = json.loads(line[len("The picture: "):]) if line else {}
+    except ValueError:
+        return
+    inside = lambda *way: functools.reduce(lambda one, key: one.get(key) if isinstance(one, dict) else None, way, told)
+    faces, near = bus.around("humans/faces/tracked", at), bus.around("faces near", at)
+    people, facing = inside("people_in_view"), inside("facing_lamp")
+    between = lambda n, low, high: "" if low <= n <= high else "more than there were" if n > high else "fewer than there were"
+    if people is not None:
+        yield "in the picture: how many are in view", between(people, min(shows for shows, _ in faces), max(every for _, every in faces)) if faces else None
+    if facing is not None:
+        turned = [sum(turned for _, turned in one) for one in near]
+        yield "in the picture: how many are turned to it", between(facing, min(sum(tall and turned for tall, turned in one) for one in near), max(turned)) if near else None
+    seen = inside("seen", "face_ms_ago")
+    if seen is not None:
+        sure, every = ago(bus.faces, at, seen, seen, began), ago(bus.any_face, at, seen, seen, began)
+        yield "in the picture: how long ago a face was seen", None if None in (sure, every) else "" if "" in (sure, every) or (every, sure) == ("it was later", "it was longer ago") else every
+    spoke = inside("heard", "spoke_ms_ago")
+    if spoke is not None:        # by the words of a line that is over, or by one that is still being said
+        said, says = ago(bus.words, at, spoke, spoke, began), ago(bus.speaking, at, spoke, spoke, began)
+        yield "in the picture: how long ago somebody spoke", None if None in (said, says) else "" if "" in (said, says) or {said, says} == {"it was later", "it was longer ago"} else said
+    touched = inside("touch", "ms_ago")
+    if touched is not None:
+        yield "in the picture: how long ago it was touched", ago(bus.at["controls/touch"], at, touched, touched, began)
+    air = bus.around("air/state", at, 30_000)
+    for key, name, n in (("co2_ppm", "the carbon dioxide", 0), ("pm2_5_ug_m3", "the fine dust", 1)):
+        value = inside("air", key)
+        if value is not None:
+            read = [one[n] for one in air if one[n] is not None]
+            yield f"in the picture: {name}", None if not read else "" if min(read) * 0.98 - 1 <= value <= max(read) * 1.02 + 1 else "another value than was read in the last half minute"
+
+
 def check(page, at, bus):
     """[(the line's kind, what is wrong with it: '' for right, None for not checked)] of one page. `at`: its time on the bus's clock."""
     out = []
@@ -348,6 +386,7 @@ def check(page, at, bus):
     if began is None:
         return out
     say = lambda kind, wrong: out.append((kind, wrong))
+    out.extend(in_the_picture(page, at, bus, began))
     flat = [line for line in page.split("\n") if line]
     find = lambda pattern: next((found for line in flat for found in [re.match(pattern, line)] if found), None)
     faces = bus.around("humans/faces/tracked", at)
@@ -762,6 +801,20 @@ def test():
     bus.settle()
     assert list(amiss(met.format(9))) == [("body", 9_000, "a joint met resistance and stopped pushing, 1 time in the last minute"), ("memory", 120_000, "")]
     assert of(1418, met.format(10), "that a joint met resistance") == "each joint it can mean had turned since" and of(1413, met.format(5), "that a joint met resistance") is None
+    # The picture's own numbers. Two faces, one of them near and turned to it; words 30 s ago, a hand 60 s ago; 600 ppm.
+    lately = Bus()
+    for n in range(300):
+        for topic, body in (("gate/senses", {"open": True}), ("humans/faces/tracked", {"faces": [{"ymin": 0.1, "ymax": 0.5, "confidence": 0.9, "facing": True}, {"ymin": 0.1, "ymax": 0.4, "confidence": 0.9, "facing": True, "looking": False}]}),
+                            ("air/state", {"co2_ppm": 600, "pm2_5": 7.5})):
+            lately.take(json.dumps({"t": topic, "at": t + n * 1000, "b": body}).encode())
+    for s_, topic, body in ((170, "hearing/line", {"words": "x"}), (170, "hearing/turn", {"state": "speaking"}), (140, "controls/touch", {})):
+        lately.take(json.dumps({"t": topic, "at": t + s_ * 1000, "b": body}).encode())
+    lately.settle()
+    drawn = lambda **told: {kind.split(": ")[1]: wrong for kind, wrong in check("The picture: " + json.dumps(told), t + 200_000, lately)}
+    right = drawn(people_in_view=2, facing_lamp=1, seen={"face_ms_ago": 0}, heard={"spoke_ms_ago": 30_000}, touch={"ms_ago": 60_000}, air={"co2_ppm": 600, "pm2_5_ug_m3": 7.5})
+    assert len(right) == 7 and set(right.values()) == {""}, right
+    false = drawn(people_in_view=3, facing_lamp=0, seen={"face_ms_ago": 40_000}, heard={"spoke_ms_ago": 90_000}, touch={"ms_ago": 5_000}, air={"co2_ppm": 900, "pm2_5_ug_m3": 40})
+    assert len(false) == 7 and all(false.values()), false
     # Named, it is wrong as soon as that one turned: the roll at 1414 s, the base at 1411 s.
     one = "Working in you, but not as it should: body, for {} s: {} met resistance and stopped pushing, and has not moved since."
     assert of(1418, one.format(10, "head_roll"), "that a joint met resistance") == "the joint it names had turned since" and of(1413, one.format(5, "head_roll"), "that a joint met resistance") == ""
