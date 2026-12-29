@@ -1,0 +1,13 @@
+216 lines asked at a pause with the words of their end; not counted: by its name 86, other words at the end, asked again today too 13, no pause with words 2
+
+| the number | for the lamp | for others or nobody |
+|---|---:|---:|
+| there with the pause | 39 | 77 |
+| later, still before the end | 0 | 0 |
+| only at the end | 15 | 85 |
+| another number at the end | 0 | 0 |
+| never | 0 | 0 |
+
+late ones: the end came 437 ms behind the pause's words in the middle, one in ten within 318; they were 1420 ms long in the middle
+
+for the lamp 15 of 54 asked twice: MISSED: the number has to come with the pause first

@@ -1,0 +1,102 @@
+it stood up 58 times, and lay folded 16 min
+
+| it stood up at | what had been told in the 10 s before, and how long before |
+|---|---|
+| 19:38:46 | a move started: a name not in this repository, asked by an id 0.4 · a hand is felt 3.4 · a move waits: a name not in this repository, asked by an id 3.5 · asked: act, by thought 3.6 · a move started: move.fold, asked by an id 6.1 · asked: note, by thought 6.1 · asked: body, by thought 6.1 · asked: call, by thought 6.1 · asked: feel, by thought 6.1 · it sounds itself 7.3 |
+| 19:44:16 | asked: light, by expression 0.1 · a line, taken for the lamp's, settled 1.1 · a talk opens 3.5 · a line, taken for the lamp's, not settled yet 4.4 |
+| 19:48:43 | it sounds itself 0.0 · a move started: act.curious, asked by an id 0.2 · asked: light, by expression 0.6 · a move waits: act.curious, asked by an id 0.8 · asked: act, by talk 0.9 · asked: feel, by talk 0.9 · a line, taken for the lamp's, settled 1.1 · a line, taken for the lamp's, not settled yet 3.7 · a move started: move.fold, asked by an id 7.7 · a move waits: move.fold, asked by an id 9.1 · asked: body, by thought 9.1 |
+| 19:58:48 | asked: light, by expression 0.5 · a line, taken for the lamp's, settled 1.0 · a line, taken for the lamp's, not settled yet 1.0 · a line, not the lamp's, not settled yet 2.7 · a move started: move.fold, asked by an id 6.4 · a move waits: move.aim_desk, asked by an id 6.4 · asked: body, by thought 6.4 |
+| 20:13:22 | it sounds itself 0.0 · a move started: act.happy_wiggle, asked by an id 0.1 · a move waits: act.playful, asked by an id 0.4 · asked: act, by talk 0.4 · asked: light, by expression 0.5 · a move waits: act.happy_wiggle, asked by an id 0.6 · asked: feel, by talk 0.6 · a line, taken for the lamp's, settled 1.5 · a line, taken for the lamp's, not settled yet 1.7 · a line, not the lamp's, not settled yet 5.2 · a move started: move.fold, asked by an id 6.4 · asked: body, by thought 6.4 |
+| 20:21:11 | asked: light, by expression 0.1 · a move started: act.listening, asked by an id 1.0 · asked: act, by thought 1.0 · a move started: move.fold, asked by an id 7.1 · asked: body, by thought 7.1 |
+| 20:23:47 | a line, taken for the lamp's, settled 0.0 · a line, taken for the lamp's, not settled yet 0.0 · a line, not the lamp's, not settled yet 0.7 · asked: light, by expression 1.3 · asked: feel, by thought 2.1 |
+| 20:26:12 | asked: light, by expression 0.1 · a move started: act.listening, asked by an id 0.9 · asked: act, by thought 0.9 · asked: feel, by thought 5.3 · a line, taken for the lamp's, not settled yet 6.2 |
+| 20:26:36 | asked: light, by expression 0.0 · a line, taken for the lamp's, settled 0.5 · a line, taken for the lamp's, not settled yet 0.8 · asked: feel, by thought 1.5 · a move started: move.fold, asked by an id 9.8 · asked: note, by thought 9.8 · asked: body, by thought 9.8 · asked: call, by thought 9.8 |
+| 20:27:04 | asked: light, by expression 0.3 · a move started: act.listening, asked by an id 1.1 · asked: act, by thought 1.2 · a line, taken for the lamp's, not settled yet 6.8 |
+| 20:27:37 | asked: light, by expression 0.1 · a move started: act.listening, asked by an id 0.6 · asked: act, by thought 0.6 · a line, taken for the lamp's, not settled yet 4.1 |
+| 20:31:06 | a move started: act.curious, asked by an id 1.1 · a move waits: act.curious, asked by an id 1.4 · asked: act, by thought 1.4 · a move started: move.fold, asked by an id 6.8 · asked: body, by thought 6.9 · a line, not the lamp's, settled 9.6 · a line, not the lamp's, not settled yet 9.6 |
+| 20:39:15 | asked: light, by expression 0.5 · a line, taken for the lamp's, settled 0.6 · a talk opens 3.4 · a line, taken for the lamp's, not settled yet 4.3 |
+| 20:40:21 | asked: light, by expression 0.1 · asked: feel, by talk 0.3 · a line, taken for the lamp's, settled 0.5 · a talk opens 1.3 · a line, taken for the lamp's, not settled yet 1.6 · a line, not the lamp's, not settled yet 2.8 |
+| 20:40:49 | asked: light, by expression 0.3 · a move started: act.listening, asked by an id 1.1 · asked: call, by thought 1.1 · asked: act, by thought 1.1 · a talk opens 2.2 · a line, taken for the lamp's, not settled yet 2.9 |
+| 20:41:22 | asked: light, by expression 0.2 · a move started: act.listening, asked by an id 0.7 · asked: act, by thought 0.7 · a line, taken for the lamp's, settled 0.7 · a talk opens 3.6 · a line, taken for the lamp's, not settled yet 4.6 · a line, not the lamp's, settled 6.3 · a line, not the lamp's, not settled yet 6.3 |
+| 20:56:27 | somebody is told as there 0.0 · asked: light, by expression 0.5 · a line, taken for the lamp's, settled 1.0 · a line, taken for the lamp's, not settled yet 1.0 |
+| 20:59:23 | asked: light, by expression 0.1 · a line, taken for the lamp's, settled 0.6 · a line, taken for the lamp's, not settled yet 3.6 · a move started: move.fold, asked by an id 6.4 · asked: body, by thought 6.4 · asked: call, by thought 6.4 |
+| 21:00:15 | a move started: act.listening, asked by an id 0.4 · asked: light, by expression 0.5 · asked: act, by thought 0.5 · asked: feel, by thought 0.5 · it sounds itself 2.6 · a line, not the lamp's, settled 8.7 · a line, not the lamp's, not settled yet 8.7 |
+| 21:00:39 | asked: light, by expression 0.3 · a move waits: act.curious, asked by an id 0.3 · asked: act, by talk 0.4 · asked: feel, by talk 0.4 · a line, taken for the lamp's, settled 0.4 · a line, taken for the lamp's, not settled yet 4.4 |
+| 21:56:32 | a line, taken for the lamp's, settled 0.1 · asked: light, by expression 0.2 · a line, taken for the lamp's, not settled yet 1.4 |
+| 21:57:00 | asked: light, by expression 0.0 · somebody is told as there 0.2 · a line, taken for the lamp's, settled 0.5 · a line, taken for the lamp's, not settled yet 1.8 · a hand is felt 3.1 · it sounds itself 8.6 |
+| 21:57:35 | asked: light, by expression 0.0 · a line, taken for the lamp's, settled 0.1 · a line, taken for the lamp's, not settled yet 1.3 · it sounds itself 8.2 |
+| 21:58:25 | asked: light, by expression 0.0 · a line, taken for the lamp's, settled 0.1 · a talk opens 1.4 · a line, taken for the lamp's, not settled yet 1.4 |
+| 21:58:55 | asked: light, by expression 0.0 · a line, taken for the lamp's, settled 0.1 · a line, taken for the lamp's, not settled yet 2.6 · a hand is felt 6.6 · it sounds itself 9.3 |
+| 22:00:03 | asked: light, by expression 0.1 · a line, taken for the lamp's, settled 0.1 · a talk opens 0.4 · a line, taken for the lamp's, not settled yet 0.4 |
+| 22:01:01 | asked: light, by expression 0.1 · a line, taken for the lamp's, settled 0.1 · a talk opens 4.8 · a line, taken for the lamp's, not settled yet 4.8 |
+| 22:01:50 | it sounds itself 0.0 · a move started: act.sad, asked by an id 0.1 · asked: light, by expression 0.1 · a move waits: act.sad, asked by an id 0.6 · asked: act, by talk 0.6 · asked: feel, by talk 0.6 · a line, taken for the lamp's, settled 1.5 · somebody is told as there 2.7 · a move started: move.fold, asked by an id 2.7 · asked: call, by thought 2.7 · asked: body, by thought 2.7 · asked: feel, by thought 2.7 · a line, taken for the lamp's, not settled yet 4.1 |
+| 22:03:58 | somebody is told as there 0.2 · asked: light, by expression 0.5 · a line, taken for the lamp's, settled 0.6 · a line, taken for the lamp's, not settled yet 1.7 · asked: feel, by thought 9.0 · it sounds itself 9.1 |
+| 22:04:25 | a line, taken for the lamp's, settled 0.1 · asked: light, by expression 0.1 · a line, taken for the lamp's, not settled yet 0.9 · asked: call, by thought 2.8 · asked: body, by thought 2.8 · asked: feel, by thought 2.8 · it sounds itself 8.3 |
+| 22:04:57 | a line, not the lamp's, not settled yet 0.1 · a line, taken for the lamp's, settled 0.1 · asked: light, by expression 0.3 · asked: call, by thought 1.1 · asked: body, by thought 1.1 · a line, taken for the lamp's, not settled yet 2.3 · it sounds itself 9.2 |
+| 22:05:37 | asked: light, by expression 0.0 · a line, taken for the lamp's, settled 0.1 · asked: body, by thought 2.7 · asked: feel, by thought 2.7 · a line, taken for the lamp's, not settled yet 2.7 · it sounds itself 9.5 |
+| 22:06:05 | asked: light, by expression 0.0 · a line, taken for the lamp's, settled 0.1 · a line, taken for the lamp's, not settled yet 0.7 · asked: body, by thought 3.4 · it sounds itself 7.6 |
+| 22:06:36 | asked: light, by expression 0.1 · a line, taken for the lamp's, settled 0.1 · a line, taken for the lamp's, not settled yet 1.0 · it sounds itself 7.5 |
+| 22:07:13 | asked: light, by expression 0.0 · a line, taken for the lamp's, settled 0.1 · a line, taken for the lamp's, not settled yet 0.5 · a hand is felt 5.0 · it sounds itself 7.3 |
+| 22:07:56 | a line, taken for the lamp's, settled 0.0 · asked: light, by expression 0.2 · a line, taken for the lamp's, not settled yet 4.3 |
+| 22:08:24 | asked: light, by expression 0.0 · a line, taken for the lamp's, settled 0.1 · a line, taken for the lamp's, not settled yet 2.4 · it sounds itself 8.7 · a move waits: move.fold, asked by an id 9.7 · asked: body, by thought 9.8 · asked: call, by thought 9.8 · asked: feel, by thought 9.8 |
+| 22:08:52 | asked: light, by expression 0.0 · a line, taken for the lamp's, settled 0.1 · a line, taken for the lamp's, not settled yet 2.0 · it sounds itself 8.2 |
+| 22:10:28 | a move started: act.listening, asked by an id 0.1 · a move waits: act.listening, asked by an id 2.1 · asked: act, by thought 2.1 · a move started: move.fold, asked by an id 5.8 · asked: body, by thought 5.8 · asked: call, by thought 5.8 |
+| 22:11:32 | asked: light, by expression 0.1 · a line, taken for the lamp's, settled 0.1 · a talk opens 0.1 · a line, taken for the lamp's, not settled yet 0.1 · a line, not the lamp's, not settled yet 0.1 · a line, not the lamp's, settled 6.6 |
+| 22:22:13 | asked: light, by expression 0.1 · a line, taken for the lamp's, settled 0.1 · a talk opens 0.6 · a line, taken for the lamp's, not settled yet 0.6 · asked: feel, by thought 6.8 |
+| 22:22:46 | asked: light, by expression 0.0 · a line, taken for the lamp's, settled 0.1 · a line, taken for the lamp's, not settled yet 3.0 · asked: talk, by thought 5.7 · asked: call, by thought 5.7 · asked: feel, by thought 5.7 |
+| 22:24:07 | asked: light, by expression 0.0 · a line, taken for the lamp's, settled 0.1 · a talk opens 1.9 · a line, taken for the lamp's, not settled yet 1.9 |
+| 22:24:39 | asked: light, by expression 0.0 · a line, taken for the lamp's, settled 0.1 · a line, taken for the lamp's, not settled yet 2.2 · it sounds itself 9.1 · asked: call, by thought 9.5 · asked: act, by thought 9.5 |
+| 22:25:52 | asked: light, by expression 0.0 · a line, taken for the lamp's, settled 0.1 · a move started: act.listening, asked by an id 0.2 · asked: act, by thought 0.2 · a talk opens 2.9 · a line, taken for the lamp's, not settled yet 2.9 |
+| 22:26:19 | a line, taken for the lamp's, settled 0.1 · asked: light, by expression 0.1 · a line, taken for the lamp's, not settled yet 2.1 · a move started: a name not in this repository, asked by an id 4.7 · asked: act, by thought 4.8 · asked: feel, by thought 4.8 · it sounds itself 8.9 |
+| 22:27:41 | a line, taken for the lamp's, settled 0.1 · asked: light, by expression 0.4 · a line, taken for the lamp's, not settled yet 1.4 · a move started: a name not in this repository, asked by an id 3.6 · asked: call, by thought 3.7 · asked: act, by thought 3.7 · it sounds itself 9.5 |
+| 22:29:14 | asked: light, by expression 0.1 · somebody is told as there 0.2 · a line, taken for the lamp's, settled 0.6 · a line, taken for the lamp's, not settled yet 1.5 · a move waits: move.fold, asked by an id 5.6 · asked: body, by thought 5.7 · asked: call, by thought 5.7 · asked: feel, by thought 5.7 · it sounds itself 8.4 |
+| 22:30:01 | asked: light, by expression 0.1 · a line, taken for the lamp's, settled 0.1 · a talk opens 1.4 · a line, taken for the lamp's, not settled yet 1.4 |
+| 22:30:24 | a line, taken for the lamp's, settled 0.1 · asked: light, by expression 0.4 · a line, taken for the lamp's, not settled yet 0.9 |
+| 22:31:33 | a line, taken for the lamp's, settled 0.1 · asked: light, by expression 0.4 · a talk opens 1.0 · a line, taken for the lamp's, not settled yet 1.0 · asked: feel, by thought 2.2 |
+| 22:32:20 | asked: light, by expression 0.1 · a line, taken for the lamp's, settled 0.1 · a line, taken for the lamp's, not settled yet 0.1 · it sounds itself 7.2 |
+| 22:40:26 | asked: light, by expression 0.0 · a line, taken for the lamp's, settled 0.0 · a line, taken for the lamp's, not settled yet 0.0 · a move waits: act.listening, asked by an id 0.4 · asked: act, by thought 0.5 · a line, not the lamp's, not settled yet 0.6 · a move started: move.fold, asked by an id 5.7 · asked: body, by thought 5.7 |
+| 23:06:09 | it sounds itself 0.0 · a move started: a name not in this repository, asked by an id 0.1 · asked: light, by expression 0.4 · a move waits: a name not in this repository, asked by an id 0.8 · asked: act, by talk 0.8 · asked: feel, by talk 0.8 · a line, not the lamp's, settled 1.4 · a line, not the lamp's, not settled yet 1.4 · a line, taken for the lamp's, settled 2.9 · a talk opens 2.9 · a line, taken for the lamp's, not settled yet 2.9 |
+| 23:07:52 | it sounds itself 0.0 · a move started: a name not in this repository, asked by an id 0.1 · a move waits: a name not in this repository, asked by an id 0.7 · asked: act, by talk 0.7 · asked: feel, by talk 0.7 · asked: light, by expression 6.1 · a line, taken for the lamp's, settled 7.1 · a talk opens 7.1 · a line, taken for the lamp's, not settled yet 7.1 |
+| 23:31:13 | asked: light, by expression 0.1 · somebody is told as there 0.1 · a line, taken for the lamp's, settled 0.1 · asked: feel, by thought 0.2 · a talk opens 2.3 · a line, taken for the lamp's, not settled yet 2.3 · asked: note, by thought 9.3 · a line, not the lamp's, settled 9.7 · a line, not the lamp's, not settled yet 9.7 |
+| 23:37:23 | a move waits: move.aim_desk, asked by an id 2.0 · asked: body, by thought 2.1 · it sounds itself 5.5 · a move started: move.fold, asked by an id 5.7 · asked: call, by thought 5.8 · a move started: move.drawn, asked by an id 8.8 · a move started: act.listening, asked by an id 8.9 · asked: act, by thought 8.9 |
+| 23:43:55 | asked: light, by expression 0.1 · a talk opens 0.1 · somebody is told as there 0.1 · a line, taken for the lamp's, settled 0.1 · a line, taken for the lamp's, not settled yet 0.1 · a line, not the lamp's, not settled yet 0.9 |
+
+| told in the 10 s before | of 58 times | by chance, of 100 folded seconds | |
+|---|---:|---:|---|
+
+- **what the code names as lifting it:** a line taken for the lamp's 52 · a wish of its own, for an act, a move or a skill 6, of 58
+- of those behind a line: by its name, nobody in view 37 · without its name, nobody in view 15
+| asked: light, by expression | 54 | 28 | **held** |
+| a line, taken for the lamp's, not settled yet | 52 | 14 | **held** |
+| a line, taken for the lamp's, settled | 48 | 2 | **held** |
+| it sounds itself | 25 | 2 |  |
+| asked: body, by thought | 18 | 2 |  |
+| a talk opens | 18 | 13 |  |
+| asked: feel, by thought | 16 | 21 |  |
+| asked: act, by thought | 16 | 6 |  |
+| asked: call, by thought | 14 | 5 |  |
+| a line, not the lamp's, not settled yet | 13 | 43 |  |
+| a move started: move.fold, asked by an id | 12 | 1 |  |
+| a move started: act.listening, asked by an id | 10 | 1 |  |
+| asked: feel, by talk | 7 | 2 |  |
+| somebody is told as there | 7 | 0 |  |
+| asked: act, by talk | 6 | 0 |  |
+| a line, not the lamp's, settled | 6 | 42 |  |
+| a move started: a name not in this repository, asked by an id | 5 | 4 |  |
+| a hand is felt | 4 | 0 |  |
+| a move waits: a name not in this repository, asked by an id | 3 | 0 |  |
+| a move waits: act.curious, asked by an id | 3 | 0 |  |
+| asked: note, by thought | 3 | 4 |  |
+| a move waits: move.fold, asked by an id | 3 | 0 |  |
+| a move started: act.curious, asked by an id | 2 | 0 |  |
+| a move waits: act.listening, asked by an id | 2 | 0 |  |
+| a move waits: move.aim_desk, asked by an id | 2 | 0 |  |
+| a move started: move.drawn, asked by an id | 1 | 0 |  |
+| asked: talk, by thought | 1 | 3 |  |
+| a move started: act.happy_wiggle, asked by an id | 1 | 0 |  |
+| a move waits: act.happy_wiggle, asked by an id | 1 | 0 |  |
+| a move waits: act.playful, asked by an id | 1 | 0 |  |
+| a move waits: act.sad, asked by an id | 1 | 0 |  |
+| a move started: act.sad, asked by an id | 1 | 0 |  |
+
+- a kind before 4 of 5, and three times chance: asked: light, by expression; a line, taken for the lamp's, not settled yet; a line, taken for the lamp's, settled
