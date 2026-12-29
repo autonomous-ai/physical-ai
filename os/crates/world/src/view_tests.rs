@@ -3075,6 +3075,52 @@ fn at_the_line(run: &mut Replay, line: &str, state: &str, since_us: u64, at: u64
     );
 }
 
+/// A line of a talk keeps that talk open while it is said (0.318), so a line held because a talk is open would keep
+/// itself held: two people who talked on behind the lamp's answer had it listen for as long as they did (#13165, 29 Dec).
+#[test]
+fn whether_a_talk_is_open_without_the_line_being_said() {
+    let turn = |run: &mut Replay, at: u64| {
+        let view = run.world.view(at, false);
+        let turn = view.turn.expect("a line is open");
+        (
+            view.state.conversation_open,
+            turn.of_a_talk,
+            turn.talk_without_it,
+        )
+    };
+    // The lamp's words end at 1 s, so the time after them is over at 21 s. The line goes on from 15 s to 60 s.
+    let mut run = Replay::new();
+    run.voice(T0, "speaking");
+    run.voice(T0 + S, "resting");
+    let from = T0 + 15 * S;
+    for at in (from..=T0 + 60 * S).step_by(100_000) {
+        let state = if (at - from) % (3 * S) > 2 * S {
+            "pausing"
+        } else {
+            "speaking"
+        };
+        at_the_line(&mut run, "l-1", state, from, at);
+        run.voice(at, "resting");
+        let in_time = at + 1_000 <= T0 + 21 * S;
+        assert_eq!(turn(&mut run, at), (true, true, in_time), "{}", at - T0);
+    }
+    // The lamp thinks of an answer, and says it, while they talk on: that is a talk without their line.
+    for voice in ["thinking", "speaking"] {
+        let at = T0 + 61 * S;
+        at_the_line(&mut run, "l-1", "speaking", from, at);
+        run.voice(at, voice);
+        assert_eq!(turn(&mut run, at), (true, true, true), "{voice}");
+    }
+
+    // A line of nobody's talk has none beside it either, and isn't told as one.
+    let mut run = Replay::new();
+    run.voice(T0, "resting");
+    at_the_line(&mut run, "tv-1", "speaking", T0 + S, T0 + S);
+    assert_eq!(turn(&mut run, T0 + S), (false, false, false));
+    let told = serde_json::to_value(run.world.view(T0 + S, false).turn).expect("json");
+    assert!(told.get("talk_without_it").is_none(), "{told}");
+}
+
 #[test]
 fn a_line_begun_in_a_talk_keeps_it_open_until_it_is_judged_and_a_televisions_opens_none() {
     // The lamp's words end at 1 s, so its window is over at 21 s.

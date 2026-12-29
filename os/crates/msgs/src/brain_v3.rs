@@ -1789,8 +1789,8 @@ impl CallPause {
         if self.until_us == 0 || self.at_us < self.until_us {
             return invalid("a pause is answered after it began".into());
         }
-        if self.to_others == Some(true) && self.finished != Finished::NotKnown {
-            return invalid("what was said to others holds no line open and ends none".into());
+        if self.to_others == Some(true) && self.finished == Finished::Yes {
+            return invalid("what was said to others ends no line".into());
         }
         if (self.theirs).is_some_and(|(from, to)| from >= to || self.finished != Finished::Yes) {
             return invalid("theirs are some words, of somebody who has finished".into());

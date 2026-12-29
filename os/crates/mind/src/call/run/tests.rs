@@ -125,11 +125,17 @@ impl Lamp {
 
     /// The same, and whether a talk with the lamp is open.
     fn room_in_a_talk(&mut self, history: Option<serde_json::Value>, open: bool) {
+        self.room_with_a_line(history, open, open);
+    }
+
+    /// A talk that is `open`, or would be `without` the line being said.
+    fn room_with_a_line(&mut self, history: Option<serde_json::Value>, open: bool, without: bool) {
         let mut world = json!({
             "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
             "talking_to": "unknown", "voices_recent": 0, "conversation_open": open,
             "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
             "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1, "people": [],
+            "turn": {"state": "pausing", "since_us": 1, "of_a_talk": open, "talk_without_it": without},
         });
         if let Some(history) = history {
             world["happened"] = history;
@@ -1382,6 +1388,90 @@ async fn an_answer_is_begun_ahead_only_where_the_lamp_may_be_meant() {
     }
 }
 
+/// Said to the lamp out of nothing, and over before the judge's yes: the answer is begun with that yes, while the better words are still
+/// out, and not only once they are there. The same words take it up, others begin it anew, and a "no" begins none.
+#[tokio::test]
+async fn the_yes_begins_the_answer_while_the_better_words_are_still_out() {
+    let words = "what time is it?";
+    for (name, word, better, asks) in [
+        ("yes-same", "lamp", words, vec![words]),
+        (
+            "yes-other",
+            "lamp",
+            "what time is it in Rome?",
+            vec![words, "what time is it in Rome?"],
+        ),
+        ("yes-no", "person", words, vec![]),
+    ] {
+        for paused in [true, false] {
+            let model = Arc::new(AtAPause {
+                to_whom: Scripted::new(vec![
+                    Turn::says(&[&word[..2], &word[2..]])
+                        .every(Duration::from_millis(100));
+                    3
+                ]),
+                finished: Scripted::new(vec![Turn::says(&["done"]); 2]),
+            });
+            let talker = Scripted::new(vec![Turn::says(&["Half past nine."]); 3]);
+            let case = format!("{name}-{paused}");
+            let mut lamp = Lamp::with_talker(&case, Some(model.clone()), Some(talker.clone()));
+            let mut decisions = lamp.bus.subscribe(crate::DECISION_TOPIC, "test").unwrap();
+            let answering = lamp.answering();
+            lamp.room();
+            let start_us = monotonic_us() - 900_000;
+            if paused {
+                let until_us = monotonic_us();
+                let at_a_pause = json!({"line": "l-1", "final": false, "who": null, "start_us": start_us,
+                    "called": {"open": false, "why": null}, "words": words, "until_us": until_us});
+                lamp.lines.publish_json(until_us, &at_a_pause).unwrap();
+            }
+            // As the ear says it, with the line's one beginning.
+            let reads = |lamp: &mut Lamp, words: &str, again: &str| {
+                let by = if again == "better" {
+                    "nova"
+                } else {
+                    "parakeet"
+                };
+                let over = json!({"line": "l-1", "final": true, "who": null, "start_us": start_us,
+                    "called": {"open": false, "why": null}, "words": words, "again": again,
+                    "sound": {"for_ms": 900, "heard_by": by}});
+                lamp.lines.publish_json(monotonic_us(), &over).unwrap();
+            };
+            reads(&mut lamp, words, "coming");
+            // The ear says ten times a second that it is still there.
+            let by = Instant::now() + Duration::from_secs(if asks.is_empty() { 1 } else { 10 });
+            while talker.asked().is_empty() && Instant::now() < by {
+                reads(&mut lamp, words, "coming");
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            assert_eq!(
+                talker.asked().len(),
+                asks.len().min(1),
+                "{case}: before the better words"
+            );
+            let by = Instant::now() + Duration::from_secs(10);
+            let mut had = false;
+            let mut decided = asks.is_empty();
+            while !had || !decided {
+                if !had {
+                    reads(&mut lamp, better, "better");
+                }
+                while let Some(message) = lamp.verdicts.recv(Duration::ZERO).unwrap() {
+                    had |= message.parse::<CallVerdict>().unwrap().again.is_some();
+                }
+                decided |= decisions.recv(Duration::ZERO).unwrap().is_some();
+                assert!(Instant::now() < by, "{case}: never answered");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let asked: Vec<String> = talker.asked().iter().map(|ask| ask.words.clone()).collect();
+            assert_eq!(asked, asks, "{case}");
+            lamp.stop.store(true, Ordering::Relaxed);
+            answering.join().unwrap().unwrap();
+        }
+    }
+}
+
 /// The talker's model has the line while the other one still thinks whom it was said to, where a talk with the lamp is open.
 #[tokio::test]
 async fn the_talk_begins_beside_the_question() {
@@ -2334,6 +2424,89 @@ async fn at_a_pause_the_voice_is_told_that_the_words_are_for_others() {
             (said.finished, said.to_others),
             (Finished::NotKnown, others)
         );
+    }
+}
+
+/// Somebody asks a second thing in an open talk, with a breath in the middle. The judge gives the first half to "a person", and the mind knows
+/// that they haven't finished: the line stays open, and the whole sentence is judged. Whatever is no half a sentence to a person holds nothing.
+#[tokio::test]
+async fn half_a_sentence_given_to_a_person_in_a_talk_is_still_waited_for() {
+    // Whichever of the two answers comes first.
+    for (name, word, talk, late, held) in [
+        ("half-person", "person", true, false, true),
+        ("half-person-late", "person", true, true, true),
+        ("half-none", "person", false, false, false),
+        // Only this line still holds the talk.
+        ("half-itself", "person", true, false, false),
+        ("half-nobody", "nobody", true, false, false),
+        ("half-radio", "radio", true, false, false),
+        ("half-phone", "phone", true, false, false),
+    ] {
+        let ms = |ms| Duration::from_millis(ms);
+        let to_whom = Turn::says(&[&word[..2], &word[2..]]).every(ms(if late { 200 } else { 5 }));
+        let model = Arc::new(AtAPause {
+            to_whom: Scripted::new(vec![to_whom, Turn::says(&["lamp"])]),
+            finished: Scripted::new(vec![
+                Turn::says(&["mid", "dle"]).every(ms(80)),
+                Turn::says(&["wait"]).every(Duration::from_secs(60)),
+                Turn::says(&["done"]),
+            ]),
+        });
+        let mut lamp = Lamp::new(name, Some(model.clone()));
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        lamp.room_with_a_line(None, talk, talk && name != "half-itself");
+        let half_us = pause_with(&mut lamp, "l-1", None, "And how long does it");
+        let finished = if held {
+            Finished::No
+        } else {
+            Finished::NotKnown
+        };
+        let others = (word != "nobody").then_some(true);
+        let mut said: Vec<CallPause> = Vec::new();
+        let is_so = |said: &[CallPause]| {
+            said.last().is_some_and(|last| last.finished == finished)
+                && said.iter().filter_map(|said| said.to_others).next_back() == others
+        };
+        // As it is said, and still so a while later.
+        let mut by = Instant::now() + Duration::from_secs(10);
+        let mut so = false;
+        while !so || Instant::now() < by {
+            let more = std::iter::from_fn(|| pauses.recv(Duration::ZERO).unwrap());
+            said.extend(more.map(|said| said.parse::<CallPause>().unwrap()));
+            if !so && is_so(&said) {
+                (so, by) = (true, Instant::now() + ms(400));
+            }
+            assert!(so || Instant::now() < by, "{name}: {said:?}");
+            tokio::time::sleep(ms(2)).await;
+        }
+        assert!(is_so(&said), "{name}: {said:?}");
+        for said in &said {
+            assert_eq!((said.check(), said.until_us), (Ok(()), half_us), "{name}");
+            // Said once, it would let the line end with the next quiet, and nothing behind it takes that back (`pai-hear`).
+            assert!(
+                !held || said.finished != Finished::NotKnown,
+                "{name}: {said:?}"
+            );
+        }
+        if held {
+            let whole_us = pause_with(&mut lamp, "l-1", None, "And how long does it take to boil?");
+            let by = Instant::now() + Duration::from_secs(10);
+            loop {
+                assert!(Instant::now() < by, "{name}: never over");
+                let said = answer(&mut pauses);
+                if said
+                    .is_some_and(|said| (said.finished, said.until_us) == (Finished::Yes, whole_us))
+                {
+                    break;
+                }
+                tokio::time::sleep(ms(2)).await;
+            }
+            assert_eq!(
+                model.to_whom.asked().len(),
+                2,
+                "{name}: the whole is judged"
+            );
+        }
     }
 }
 
