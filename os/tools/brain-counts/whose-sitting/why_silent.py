@@ -16,8 +16,11 @@ What each cause would ask for, written before any run:
 - nobody to hold it against: the one before went without a print, so that is the one to print sooner
 - 0.363 and more, and never told: known on the last look, so it has to be told of one who has just gone
 - 0.30 to 0.36: the bar, or the prints are poor; to be looked at with pictures, never by moving the number to fit one day
-- under 0.30: by their prints somebody else, and beginning anew is right
-**Bar: one cause with 6 of 10 of them is mended first. Has none that many, the row isn't to be had by the eyes alone.** Only counts are printed.
+- under 0.30, and still nothing said: **not** somebody else. Two printed twice each and that unlike are told as such in the next look (`Ids::unlike`). So one of the two had one print alone that counted, and one
+  against one is wrong of the *same* person in 11 to 21 of 100 (Reviewer 5 on #13080, 29 Dec). With one print of who is there now: print again until it's answered. With more: the one before had only one, or
+  the later ones were thrown out as contrary, which `prints` counts too
+- no line at all: too far off for a print all the time, or near and the eyes began again
+**Bar: one mend for 6 of 10 of them is built first. Four of the causes have the same one, print again until it is answered (`SELDOM`), so they are taken together. Has none that many, the row isn't to be had by the eyes alone.** Only counts are printed.
 """
 import argparse, datetime, importlib.util, json, pathlib, re  # noqa: E401
 
@@ -30,8 +33,11 @@ ws = btw.ws
 LINE = re.compile(r"^(\S+) .*?(f\d+) is gone: near for (\d+) ms, prints (\d+), held against (\d+), (?:most alike (-?[\d.]+)|nobody to be like), told (.+?)\s*$")
 GONE = 60_000           # ms: the eyes write the line once they let go of the id, seconds after it was last seen
 SAME, HOLD = 0.363, 0.30        # `who::SAME_PERSON`, `who::HOLD_LIKENESS`
-WHY = ("no print of the one who is there", "a print, and nobody to hold it against", f"{SAME} and more, and never told", f"{HOLD:.2f} to {SAME}", f"under {HOLD:.2f}: by the prints somebody else",
-       "told after all, of another than the one before", "no line: never near, or the eyes began again")
+WHY = ("no print of the one who is there", "a print, and nobody to hold it against", f"{SAME} and more, and never told", f"{HOLD:.2f} to {SAME}", f"under {HOLD:.2f}, printed once: can't be told",
+       "told after all, of another than the one before", "no line, and near enough for one: the eyes began again, or it isn't written yet", f"under {HOLD:.2f}, printed oftener: the one before only once, or thrown out",
+       "no line, and too far off for a print all the time")
+SELDOM = (WHY[0], WHY[1], WHY[4], WHY[7])
+TALL = 0.10             # `SOMEONE_TALL`: under it a face gets no print and no line
 
 
 def when(said):
@@ -57,27 +63,29 @@ def journal(names):
     return found
 
 
-def cause(line):
+def cause(line, tall=TALL):
+    """`tall`: the largest the face was while it was there."""
     if line is None:
-        return WHY[6]
+        return WHY[6] if tall >= TALL else WHY[8]
     if line["told"] != "nothing":
         return WHY[5]
     if not line["prints"]:
         return WHY[0]
     if line["alike"] is None:
         return WHY[1]
-    return WHY[2] if line["alike"] >= SAME else WHY[3] if line["alike"] >= HOLD else WHY[4]
+    return WHY[2] if line["alike"] >= SAME else WHY[3] if line["alike"] >= HOLD else WHY[4] if line["prints"] == 1 else WHY[7]
 
 
 def silent(rows, wrote):
     """The sittings begun anew of whom the eyes never said whether it is the same person: the cause of each, and how the two faces were seen."""
     way = btw.why(rows, btw.ByReach())[0]
     top, unlike = btw.one_person(rows)
-    seen = {}
+    seen, high = {}, {}
     for at, topic, body in rows:
         if topic == ws.FACES:
             for face in body.get("faces") or []:
                 seen.setdefault(face["id"], []).append(at)
+                high.setdefault(face["id"], []).append((at, face["ymax"] - face["ymin"]))
 
     def line(name, at):
         """What was written as this face went, after it was seen at `at`: ids are given anew, so not a later one's."""
@@ -97,7 +105,8 @@ def silent(rows, wrote):
         theirs = [had for name in one["ids"] if (had := line(name, one["at"]))]
         now = max(theirs, key=lambda had: (had["told"] != "nothing", had["alike"] if had["alike"] is not None else -2, had["prints"]), default=None)
         before = [had for name in one["was_ids"] if (had := next((had for had in wrote.get(name, []) if one["gone"] and abs(had["at"] - one["gone"]) <= GONE), None))]
-        found.append((cause(now), now, max((had["prints"] for had in before), default=None)))
+        tall = max((face for name in one["ids"] for at, face in high.get(name, []) if abs(at - one["at"]) <= GONE), default=0)
+        found.append((cause(now, tall), now, max((had["prints"] for had in before), default=None)))
     return len(way.anew), found
 
 
@@ -112,10 +121,14 @@ def show(anew, found):
         middle = lambda what: sorted(one[what] for one in lines)[len(lines) // 2] if lines else None  # noqa: E731
         near = "–" if middle("near") is None else f"{middle('near') / 1000:.1f} s"
         print(f"| {why} | {len(its)} | {near} | {'–' if middle('prints') is None else middle('prints')} | {sum(before == 0 for _, before in its)} | {sum(before is None for _, before in its)} |")
+    if found:
+        seldom = sum(said in SELDOM for said, *_ in found)
+        print(f"\n- **printed too seldom, one of the two or both** (no print · nobody to hold it against · once · oftener, and the other once): {seldom} of {len(found)} · bar 6 in 10: "
+              + ("held" if seldom * 10 >= len(found) * 6 else "**missed**"))
     most = max(WHY, key=lambda why: sum(said == why for said, *_ in found))
     n = sum(said == most for said, *_ in found)
     if found:
-        print(f"\n- the largest: \"{most}\", {n} of {len(found)} · bar 6 in 10: {'held' if n * 10 >= len(found) * 6 else '**missed**'}")
+        print(f"- the largest by itself: \"{most}\", {n} of {len(found)} · bar 6 in 10: {'held' if n * 10 >= len(found) * 6 else '**missed**'}")
 
 
 def rows_of(names, ends):
@@ -148,7 +161,8 @@ def test():
     def line(**more):
         return {"at": 1_012_000, "near": 5000, "prints": 2, "against": 3, "alike": 0.1, "told": "nothing", **more}
     assert [cause(one) for one in (line(prints=0, alike=None), line(alike=None), line(alike=0.5), line(alike=0.363), line(alike=0.3), line(), line(told="here before"), None)] == \
-        [WHY[0], WHY[1], WHY[2], WHY[2], WHY[3], WHY[4], WHY[5], WHY[6]]
+        [WHY[0], WHY[1], WHY[2], WHY[2], WHY[3], WHY[7], WHY[5], WHY[6]]
+    assert cause(line(prints=1)) == WHY[4] and cause(None, 0.09) == WHY[8]
 
     def play(wrote, looks, **eyes):
         rows = []
@@ -161,7 +175,7 @@ def test():
     looks = [(["f1"], {"f1": "a"})] * 2 + [([], {})] * 3 + [(["f2"], {"f2": "b"})] * 3
     first = {"f1": [line(at=1_004_000, prints=0)]}
     anew, found = play({**first, "f2": [line()]}, looks)
-    assert anew == 1 and [(why, before) for why, _, before in found] == [(WHY[4], 0)], found
+    assert anew == 1 and [(why, before) for why, _, before in found] == [(WHY[7], 0)], found
     # The same name from an hour later, and from before it came, is another's.
     assert [why for why, *_ in play({"f2": [line(at=900_000), line(at=5_000_000)]}, looks)[1]] == [WHY[6]]
     assert play({}, looks, again={"f2": "f1"}) == (1, []) and play({}, looks, unlike={"f2": ["f1"]}) == (1, []), "the eyes had said it"
