@@ -14,7 +14,7 @@ W, V, S = collections.defaultdict(list), {}, {}
 for at, t, b in messages(A[1], ('hearing/line', 'call/verdict', 'voice/line')):
     if t == 'hearing/line': W[b['line']].append(b.get('words') or '')
     elif t == 'call/verdict':
-        if b['called'].get('open'): V[b['line']] = b['called'].get('why')
+        if b.get('settled') or b['line'] not in V: V[b['line']] = b['called'].get('why') if b['called'].get('open') else 'let go'
     elif b.get('answers') and (b.get('text') or '').strip() and F <= T(at) < U: S.setdefault(b['answers'], []).append(b['text'].strip())
 C = collections.defaultdict(lambda: [0, 0])
 for l, x in S.items():
