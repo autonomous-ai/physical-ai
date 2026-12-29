@@ -25,6 +25,40 @@ class ByKind(unittest.TestCase):
         (found,) = K.cases([(row["at"], row["t"], row["b"]) for row in day.rows])
         return found["kind"], found["wrong"]
 
+    @staticmethod
+    def midnight(day, at):
+        # Translate only the wall clock. All sample times stay on the lamp clock.
+        midnight_ms = 17 * 3600 * 1000  # midnight in V.ZONE
+        return [(midnight_ms + r["at"] - D.WALL - at * 1000, r["t"], r["b"]) for r in day.rows]
+
+    def test_window_keeps_the_whole_story_that_crossed_midnight(self):
+        day = D.Day()
+        day.lamp("a", 10, 26, "some words", line="ask")
+        day.tell(10, "act/progress", id="d-a-s1", kind="speech", cause="d-a",
+                 at_us=10 * D.S, took_ms=1050, status="started")
+        for boundary in (19, 10):
+            told = self.midnight(day, boundary)
+            before, _ = K.window(told, "21:00", "24:00")
+            after, _ = K.window(told, "00:00", "01:00")
+            self.assertEqual((len(before), len(after)), (1, 0) if boundary == 19 else (0, 1))
+            (answer,) = before + after
+            self.assertEqual((answer["kind"], answer["wrong"]), ("a long story", ["late"]))
+
+    def test_missing_parts_and_unheard_answers_stay_with_their_own_case(self):
+        day = D.Day()
+        day.lamp("a", 10, 12, "some words", line="ask")
+        day.tell(12, "mind/decision", id="d-b", cause="line", cause_id="other")
+        for name in ("d-a", "d-b"):
+            day.tell(14, "act/progress", id=name+"-s2", cause=name, kind="speech",
+                     status="failed", why="unavailable", at_us=14 * D.S)
+        told = self.midnight(day, 11)
+        (answer,), partial = K.window(told, "21:00", "24:00")
+        self.assertIn("a part of it was never heard", answer["wrong"])
+        none, silent = K.window(told, "00:00", "01:00")
+        self.assertEqual(none, [])
+        self.assertEqual([some for _, some in partial + silent], [True, False])
+        self.assertEqual((len(partial), len(silent)), (1, 1))
+
     def test_each_kind_and_what_is_wrong_with_it(self):
         nothing = lambda day: None
         self.assertEqual(self.one(nothing), ("a short answer", []))

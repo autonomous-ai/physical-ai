@@ -4,6 +4,8 @@
     python3 -B -I by_kind.py [--from HH:MM] [--to HH:MM] RUN...
 
 RUN as voice_among_people.py reads it, a lamp's own record on one build. Each time it answered somebody is one case, in one kind. It prints counts, clocks and seconds, no word.
+The time window includes the start and excludes the end. A whole answer belongs to the minute its sound began.
+Where nothing sounded, use the time of the decision to answer.
 
 | kind | which answers | right if, beside its first sound within 1 s of being asked for the first time (`act/progress`, `took_ms`) |
 |---|---|---|
@@ -83,7 +85,7 @@ def began_over(turns):
     return began, over
 
 
-def cases(told):
+def cases(told, lost=None):
     says, _, words_of, verdicts, of = V.read(told)
     began, over = began_over(of["hearing/turn"])
     stops = {body["line"] for _, body in of["call/verdict"] if body.get("line") and body.get("kind") in ("stop", "pause")}
@@ -109,7 +111,8 @@ def cases(told):
     for one in says:
         for parts in one["asks"]:
             sounded[id(one)] += [(part["start_us"], part["end_us"]) for part in parts if part["level"] >= V.SOUNDS]
-    lost = unheard(told)
+    if lost is None:
+        lost = unheard(told)
     for one in says:
         if one["kind"] != "an answer":
             continue
@@ -153,7 +156,7 @@ def cases(told):
             wrong += sorted({reason(part, after, one["answers"], began, until, words_of, pieces) for part, after in holes})
             if between:
                 wrong.append("a silence between two parts")
-        yield {"clock": one["clock"], "kind": "somebody stopped it" if stopped else kind if told_end else "its end isn't in the record", "seconds": sounds / V.S, "again": bool(AGAIN.search(one["id"])), "first": first, "wrong": wrong, "gave_way": len(way),
+        yield {"cause": one.get("cause"), "clock": one["clock"], "kind": "somebody stopped it" if stopped else kind if told_end else "its end isn't in the record", "seconds": sounds / V.S, "again": bool(AGAIN.search(one["id"])), "first": first, "wrong": wrong, "gave_way": len(way),
                "quiet": [silence(part, after) / V.S for part, after in holes]}
 
 
@@ -188,18 +191,34 @@ def left_out(how):
     return how[0] == "failed" or how[1] == "expired"
 
 
+def window(told, begins, ends):
+    """Group before filtering. A turn across midnight needs both its start and its end."""
+    lost = unheard(told)
+    answers = list(cases(told, lost))
+    if begins == "00:00" and ends == "24:00":
+        return answers, list(lost.values())
+
+    # A missing later part goes with the part that played. Only an entirely
+    # unheard answer needs the decision's clock instead.
+    minutes = {body["id"]: datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M")
+               for at, topic, body in told if topic == "mind/decision" and body["id"] in lost}
+    minutes.update((one["cause"], one["clock"][:5]) for one in answers)
+    return ([one for one in answers if begins <= one["clock"][:5] < ends],
+            [info for cause, info in lost.items() if begins <= minutes[cause] < ends])
+
+
 def main():
     asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     asks.add_argument("--from", dest="begins", default="00:00")
     asks.add_argument("--to", dest="ends", default="24:00")
     asks.add_argument("runs", nargs="+")
     args = asks.parse_args()
-    clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M")
-    # Each run by itself: a list has a clock, a build and line ids of its own.
-    runs = [(run, [row for row in V.rows(run) if args.begins <= clock(row[0]) < args.ends]) for run in args.runs]
-    all_ = [(run, one) for run, told in runs for one in cases(told)]
+    all_, lost = [], []
+    for run in args.runs:
+        answers, missing = window(list(V.rows(run)), args.begins, args.ends)
+        all_.extend((run, one) for one in answers)
+        lost.extend(missing)
     found = [(run, one) for run, one in all_ if one["kind"] in KINDS]
-    lost = [one for _, told in runs for one in unheard(told).values()]
     silent = collections.Counter(how for hows, some in lost if not some for how in hows[-1:])
     left = sum(count for how, count in silent.items() if left_out(how))
     print("| kind | right | of | of 10 | what was wrong |\n|---|---:|---:|---:|---|")
