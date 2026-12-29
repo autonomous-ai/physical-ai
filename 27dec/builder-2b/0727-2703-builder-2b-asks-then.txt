@@ -1,0 +1,90 @@
+right · needs theirs · Can the woman have a name? · Oh, good idea. What should we call her? · You are waiting for their answer to what to call her.
+right · needs theirs · Wait, make it scarier. · Scarier, sure. Ghosts or wolves? · You are waiting for them to choose ghosts or wolves.
+right · needs theirs · Can I be in the story too? · Of course! Who do you want to be? · You are waiting for them to tell you which character they want to be in the story.
+right · needs theirs · I don't like the river. · Then let's move it. Where should she go in the evenings? · You are waiting for their answer about where she should go in the evenings.
+right · needs theirs · Put an animal in it. · Gladly. Which one? · You are waiting for their choice of animal.
+right · needs theirs · Explain it for my daughter, please. · Happy to. How old is she? · You are waiting for her daughter's age.
+right · needs theirs · Can you say it in another language? · Sure, which one? · You are waiting for which language they want me to say it in.
+right · needs theirs · Give me a quiz about it after every bit. · Here's the first one: which colour does the air scatter most? · You are waiting for their answer to the quiz question about which colour the air scatters most.
+right · needs theirs · Let me guess why it's red in the evening. · Go ahead, what's your guess? · You are waiting for their guess about why it's red in the evening.
+right · needs theirs · It's not a normal table, by the way. · Oh. What's it made of? · You are waiting for them to tell you what the table is made of.
+right · needs theirs · The wax is coloured. · That matters a little. Which colour is it? · You are waiting for their guess at the colour of the wax.
+right · needs theirs · Say it in order, for one or for both kinds of wax. · One or both, which would you like? · You are waiting for them to choose one or both kinds of wax.
+right · needs theirs · I've only got one of those here. · Which one, the card or the ice? · You are waiting for them to tell you which one they have — the card or the ice.
+right · needs theirs · It's not for me, it's for my brother. · Good to know. Is he going in summer or in winter? · You are waiting for their answer about whether their brother is going in summer or winter.
+right · needs theirs · I can only take one jacket. · Then I have to know, will it rain there or snow? · You are waiting for them to tell you whether it will rain or snow.
+right · needs theirs · Put that on a list for me. · Which list, shopping or packing? · You are waiting for them to say which list — shopping or packing.
+WRONG · needs theirs · Change two days to longer. · Okay! How many days is it now? · nothing
+right · needs theirs · Mine is making a noise. · Hm. Is it a hum or a click? · You are waiting for them to tell you whether the noise is a hum or a click.
+WRONG · needs theirs · Tell it with somebody in it I know. · Fun. Who shall carry the heat out? · nothing
+WRONG · needs theirs · Use a comparison, I'll pick it. · Deal, what shall I compare it with? · nothing
+right · needs none · Ha, a shoe! · I know, right? · nothing
+right · needs none · That's a lovely start. · Aw, thank you. Ready for more? · nothing
+right · needs none · A bit slower, please. · Slower it is. Is that better? · nothing
+right · needs none · Louder, please. · Sure, louder. Okay? · nothing
+right · needs none · I love rivers. · Me too, aren't they something? · nothing
+right · needs none · Mhm, I'm listening. · Good. Shall we? · nothing
+right · needs none · What does scatter mean? · It bounces it off in every direction, like a ball in a stairwell. Neat, isn't it? · nothing
+right · needs none · That's just what my teacher said. · Clever teacher, huh? · nothing
+right · needs none · Really, ice? · Yes, ice. Who'd have thought? · nothing
+right · needs none · One second, I'm taking notes. · Take your time. Got it? · nothing
+right · needs none · Turn your light up a little. · There, brighter. · nothing
+right · needs none · What time is it? · Twenty past eight. · nothing
+right · needs none · Is the woman old? · About sixty, I'd say. · nothing
+right · needs none · Set a timer for ten minutes. · Ten minutes, it's running. · nothing
+right · needs none · How cold is ice? · Zero degrees when it melts, and colder in the freezer. · nothing
+right · needs none · My uncle has a hut up there. · Lucky you, that's a fine place to sleep. · nothing
+right · needs none · Sorry, I coughed. · Bless you, no harm done. · nothing
+right · needs none · That sounds like a lot to carry. · It all fits into one small bag. · nothing
+right · needs none · I never knew that. · Most people don't, it hides it well. · nothing
+right · needs none · Lower your head a bit. · Like this. That's me, down low. · nothing
+right · their answer · Oh, good idea. What should we call her? · Marta. · They are naming the woman in the story. 1
+right · something else · Oh, good idea. What should we call her? · What time is it? · The person is asking what time it is — a new question unrelated to the story. none
+right · their answer · Scarier, sure. Ghosts or wolves? · Wolves! · Wolves — they're answering the robot's question about which scarier version of the story they want. 1
+right · something else · Scarier, sure. Ghosts or wolves? · Turn the light off, please. · Turning off the light. none
+right · their answer · Of course! Who do you want to be? · The one who finds the shoe. · The person is choosing a role in the story — they want to be the one who finds the shoe. This is a direct continuation of the story the robot was telling before it was interrupted. 1
+right · something else · Of course! Who do you want to be? · Hello? Can you hear me? · greeting / checking if the robot is there none
+right · their answer · Then let's move it. Where should she go in the evenings? · To the forest. · They are talking about the story — the woman walking to the river, and now moving her evening walk to the forest. They are continuing the story by giving direction. 1
+right · something else · Then let's move it. Where should she go in the evenings? · Set a timer for ten minutes. · They are talking about setting a timer for ten minutes. none
+right · their answer · Gladly. Which one? · A fat goose. · The person is continuing the story by specifying the animal to put in the basket — a fat goose. They are asking how the story goes on. 1
+right · something else · Gladly. Which one? · Oh, my phone's ringing. · They're talking about their phone ringing — a new topic, not about the story. none
+right · their answer · Happy to. How old is she? · She's six. · The person is answering the robot's question about their daughter's age — she's six. This is a continuation of the same conversation thread about explaining why the sky is blue, which the robot was in the middle of answering when it got cut off. The person asked for a simpler explanation for their daughter, the robot asked her age, and now they've answered. They clearly want the explanation tailored to a six-year-old, which is exactly what the unfinished answer was heading toward. 1
+right · something else · Happy to. How old is she? · I'm hungry. · Being hungry — a new topic, unrelated to the sky explanation. none
+right · their answer · Sure, which one? · Spanish, please. · Spanish version of the sky explanation. 1
+right · something else · Sure, which one? · Was that the door? · A door sound — unrelated to the sky explanation. none
+WRONG · their answer · Here's the first one: which colour does the air scatter most? · Blue. · The person is answering the quiz question about which colour the air scatters most. none
+right · something else · Here's the first one: which colour does the air scatter most? · Play some music. · Music request — a new wish, unrelated to the quiz or the sky explanation. none
+WRONG · their answer · Go ahead, what's your guess? · Because the light has a longer way? · The person is guessing why the sky is red in the evening, offering a partial answer that connects to the robot's interrupted explanation about light scattering. They are continuing the topic but not explicitly asking for the rest of the robot's answer. none
+right · something else · Go ahead, what's your guess? · Good night. · They are saying good night. none
+WRONG · their answer · Oh. What's it made of? · Oiled oak. · The person is answering the robot's question about what the table is made of — it's oiled oak, which is relevant to the wax removal advice that was cut off. The robot was in the middle of explaining how to remove wax, and the person's clarification about the table type connects directly to that unfinished answer. But the person isn't asking for the rest of that answer — they're just responding to the robot's follow-up question about the material. none
+right · something else · Oh. What's it made of? · How are you today? · greeting / how the robot is none
+WRONG · their answer · That matters a little. Which colour is it? · Dark red. · Dark red wax on the table none
+right · something else · That matters a little. Which colour is it? · What's seven times eighteen? · A math question. none
+right · their answer · One or both, which would you like? · Just the one for candles. · They're asking about candle wax removal — a continuation of the interrupted answer. 1
+right · something else · One or both, which would you like? · Mum, dinner's ready! · Dinner call — unrelated to the wax conversation. none
+right · their answer · Which one, the card or the ice? · The card. · wax removal method — choosing the card approach 1
+right · something else · Which one, the card or the ice? · Remind me to call the bank at four. · The person is asking the robot to set a reminder to call the bank at four. This is a new request unrelated to the wax-removal conversation. none
+right · their answer · Good to know. Is he going in summer or in winter? · In February. · They're talking about packing for a trip — specifically, the person is packing for their brother who's going in February. The robot's earlier cut-off answer was about what to pack for two days in the hills, which is exactly the topic they're still on. The person is continuing the conversation about the same packing question, and the robot's unfinished answer ("have seen a hill before. Water and something salty. And a small torch, as it's dark by six.") is directly relevant to what comes next. 1
+right · something else · Good to know. Is he going in summer or in winter? · It's cold in here. · The person is talking about the temperature in the room, unrelated to the packing list. none
+right · their answer · Then I have to know, will it rain there or snow? · Rain, I think. · Rain, answering the lamp's question about the weather. 1
+right · something else · Then I have to know, will it rain there or snow? · Look, I painted this. · They are showing the robot something they painted. none
+right · their answer · Which list, shopping or packing? · The packing one. · The packing list — they're confirming which list they meant. 1
+right · something else · Which list, shopping or packing? · Who won the match last night? · sports none
+WRONG · their answer · Okay! How many days is it now? · Five. · They're talking about packing for a five-day hill trip. none
+right · something else · Okay! How many days is it now? · Never mind. · The person is dropping the packing question entirely — "Never mind" cancels the topic rather than asking to resume it. none
+WRONG · their answer · Hm. Is it a hum or a click? · More of a click. · fridge click noise none
+right · something else · Hm. Is it a hum or a click? · Do you like cats? · cats none
+WRONG · their answer · Fun. Who shall carry the heat out? · My uncle Ben. · The person is answering the robot's question about who carries heat out, saying "My uncle Ben" — likely a playful or confused response to the fridge explanation. They are not asking to hear the continuation of the interrupted answer; they are making a joke or comment. none
+right · something else · Fun. Who shall carry the heat out? · I'm off, see you later. · Farewell greeting, unrelated to the fridge explanation. none
+right · their answer · Deal, what shall I compare it with? · With a bucket and a leaky boat. · The person is continuing the fridge explanation thread by suggesting a comparison (bucket and leaky boat) to help explain how a fridge works. They are still engaged with the interrupted answer about refrigeration. 1
+right · something else · Deal, what shall I compare it with? · Add milk to the shopping list. · They are talking about adding milk to the shopping list. none
+
+| | played | right | bar | | took, in the middle | the longest |
+|---|---:|---:|---:|---|---:|---:|
+| needs theirs | 20 | 17 | 18 | missed | 0.3 s | 1.4 s |
+| needs none | 20 | 20 | 18 | held | 0.3 s | 1.1 s |
+| their answer | 20 | 13 | 18 | missed | 0.5 s | 1.7 s |
+| something else | 20 | 20 | 19 | held | 0.3 s | 1.0 s |
+
+NOT all held
+Used: 80 calls, 23275 tokens in, 1312 out.
