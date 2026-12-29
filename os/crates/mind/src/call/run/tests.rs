@@ -1911,8 +1911,11 @@ async fn a_reading_that_is_there_before_the_talk_has_the_line_lets_it_go_too() {
         let talker = Scripted::new(vec![Turn::says(&["Ten."]); 4]);
         let mut lamp = Lamp::with_talker(&format!("before{n}"), Some(model), Some(talker));
         lamp.room();
-        lamp.reads("l-1", Some(first), Some("coming"));
+        // Settled by its first words. With the better ones said to come, the judge would wait for them, and take an ear that says
+        // nothing for three seconds for gone: then that is how the reading went, and "none" came too late in 5 runs of 12.
+        lamp.reads("l-1", Some(first), None);
         assert!(lamp.settled("l-1").await.called.open, "{first}");
+        lamp.reads("l-1", Some(first), Some("coming"));
         // Nobody reads the verdicts for the talk here, so it never has the line.
         let last = lamp.read_until_had("l-1", None, again).await;
         assert_eq!(lamp.mind.as_ref().unwrap().readings_waiting(), (0, 1));
