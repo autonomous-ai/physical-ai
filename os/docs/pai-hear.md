@@ -127,7 +127,7 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
    which the mind says that it isn't the end, or that others follow. Until 29 December only the second did, and a call into
    talk that was under way already isn't told so: nobody was asked any more, until all of them were silent.
 2. **The mind is asked whose words they are** (`hearing/line` with `since_name`), one question at
-   a time. It sees the words before and after the name, the name's approximate position and
+   a time. Words that come while it is asked are asked about with its answer, though nothing comes after them. It sees the words before and after the name, the name's approximate position and
    whatever is known of the first and latest voice compared to the caller's ([0.412](contract/0.412.md)).
    **Where nobody can read the others,** no words follow the caller's. Then they are cut out once the mind says that they have finished
    and somebody has spoken behind them for longer than the longest word of the line, with Nova listening and no word heard.
