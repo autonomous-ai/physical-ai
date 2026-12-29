@@ -4,9 +4,10 @@
 
 score.py asks of a case to be let go that the last part was read and settled, and that the lamp took none of them. So a lamp that never heard the person, only
 the assistant they talk with, looks as good as one that let the person go (Rooms A, 29 Dec). And of a second line it doesn't say whether the answer before it
-was cut off (Rooms 16, 29 Dec). A part's line is the longest over it; one line over several parts stands at each of them.
+was cut off (Rooms 16, 29 Dec). A part's line is the longest over it. "one line for several": two parts share it, so whether both speakers' words were in it is
+to be looked at by hand. At the end both prints are joined case by case: right by score.py, and of those how many had every part let go in a line of its own.
 """
-import bisect, collections, gzip, json, os, sys
+import collections, gzip, json, os, subprocess, sys
 
 FIRST_ASKED = ("goes on", "answers it", "turns to a person")
 
@@ -34,6 +35,8 @@ for one in rows(sys.argv[1], "bus.jsonl"):
     elif topic == "voice/line" and body.get("source") == "reply":
         replies[body.get("answers")].append((at, bool(body.get("cut"))))
 
+scored = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "score.py"), sys.argv[1]], stdout=subprocess.PIPE, text=True, check=True)
+right = {row[6:].split(" | ")[0] for row in scored.stdout.splitlines() if row.startswith("case: ") and row.split(" | ")[1] == "right"}
 parts, whole, first = collections.Counter(), collections.defaultdict(collections.Counter), collections.defaultdict(collections.Counter)
 for case in rows(sys.argv[1], "cases.jsonl"):
     seen, names = [], []
@@ -48,14 +51,14 @@ for case in rows(sys.argv[1], "cases.jsonl"):
         names.append(name)
         seen.append("no line" if name is None else "no words" if not lines[name]["words"] else "not settled" if name not in settled else "for the lamp" if settled[name] else "let go")
         parts[seen[-1]] += 1
+    more = "one line for several" if len(set(filter(None, names))) < len(list(filter(None, names))) else ""
     if case.get("want") == "let go" and case["kind"] not in FIRST_ASKED:
-        whole[case["kind"]]["each part let go" if set(seen) == {"let go"} else "not each part"] += 1
-    more = ""
+        whole[case["kind"]][("right" if case["id"] in right else "not right") + (", each part let go" if set(seen) == {"let go"} else ", not each part") + (", " + more if more else "")] += 1
     if case["kind"] in FIRST_ASKED:
-        told = [cut for at, cut in replies.get(names[0], []) if at < case["said"][1]["from"]]
+        told = [cut for at, cut in (replies.get(names[0], []) if names[0] else []) if at < case["said"][1]["from"]]
         more = "no first answer" if not told else "first answer whole" if not all(told) else "first answer cut"
-        first[case["kind"]][more] += 1
+        first[case["kind"]][("right, " if case["id"] in right else "not right, ") + more] += 1
     print("part: %s | %s%s" % (case["id"], " · ".join(seen), " | " + more if more else ""))
 print("parts:", dict(parts))
 for kind, counts in [*whole.items(), *first.items()]:
-    print("%s: %s" % (kind, ", ".join("%s %d" % one for one in counts.items())))
+    print("%s: %s" % (kind, "; ".join("%s: %d" % one for one in counts.items())))
