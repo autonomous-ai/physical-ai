@@ -89,7 +89,7 @@ def span(found, coarse=False):
 
 class Bus:
     def __init__(self):
-        self.early, self.judged, self.now = [], [], 0
+        self.early, self.judged, self.here, self.now = [], [], [], 0
         self.begun, self.calls = {}, []        # when a line was first told as called; and [from, to] of each that was settled as a call
         self.world = None        # (from, to) in ms: only there `world/state` is read
         self.at, self.what = collections.defaultdict(list), collections.defaultdict(list)
@@ -219,6 +219,9 @@ class Bus:
             return any(map(shows_somebody, body.get("bodies") or []))
         if topic == "voice/state":
             return " ".join([str(body.get("state")), *(name for name in ("remark", "holds") if body.get(name))])
+        if topic == WORLD and isinstance(body.get("here"), dict) and body.get("at_ms"):
+            # What it goes by for somebody being there: since when each of its own signs is, on its own clock. Times alone.
+            self.here.append((self.now, body["here"].get("someone") is True, {key[:-3]: body["at_ms"] - when // 1000 for key, when in body["here"].items() if key.endswith("_us") and isinstance(when, int)}))
         if topic == WORLD:        # never the truth of a line: only which of its own facts a wrong one stood on
             signals = body.get("signals") or {}
             return tuple(name for name, holds in (("talk open", body.get("conversation_open")), ("a face turned", body.get("facing_lamp")), ("an answer under way", signals.get("talk")), ("a look-up owed", signals.get("looking"))) if holds)
@@ -379,8 +382,21 @@ def who_was_there(mine, bus, shift):
     held = [at for at, someone in zip(bus.at["room/presence"], bus.what["room/presence"]) if someone]
     for run in runs:
         since = lambda times: " → ".join("never" if was is None else f"{(at + shift - was) / 1000:.0f} s" for at in (run[0], run[-1]) for was in [last(times, at + shift)])
-        lately = [f"{what}, {(run[0] + shift - when) / 1000:.0f} s" for when, what in bus.judged if run[0] + shift - 240_000 < when <= run[-1] + shift][-8:]
+        lately = [f"{what}, {(run[0] + shift - when) / 1000:.0f} s" for when, what in bus.judged if run[0] + shift - 130_000 < when <= run[0] + shift][:12]
         yield run[0], run[-1], len(run), " · ".join(lately) or "none", since(bus.faces), since(bus.to_it), since(bus.at["controls/touch"]), since(bus.bodies), since(held)
+
+
+def world_had(bus):
+    """Each time the world's own word on somebody being there turned, or one of its signs came, went or was new: when, and how old each is. And a silence of the eyes over three seconds."""
+    was = None
+    heard = bus.at["room/presence"]
+    for at, someone, ages in bus.here:
+        begun = {key: at - age for key, age in ages.items()}
+        if was is None or someone != was[0] or begun.keys() != was[1].keys() or any(abs(when - was[1][key]) > 2_000 for key, when in begun.items() if key != "last_sign"):
+            n = bisect.bisect_right(heard, at)
+            eyes = f"{(at - heard[n - 1]) / 1000:.0f} s" if n else "never"
+            yield at, "somebody" if someone else "nobody", " · ".join(f"{key} {age / 1000:.0f} s" for key, age in sorted(ages.items())), eyes
+            was = someone, begun
 
 
 def in_the_picture(page, at, bus, began):
@@ -706,8 +722,12 @@ def show(name, mine, bus, shift):
     over = [kind for kind in seen if seen[kind] >= 50 and share(kind) > 0.05]
     there = [f"| {clock(first)}:{first // 1000 % 60:02} to {clock(final)}:{final // 1000 % 60:02} | {' | '.join(map(str, row))} |" for first, final, *row in who_was_there(mine, bus, shift)]
     if there:
-        print("\n| told of somebody here, and no face, word or hand for over 100 s | pages | lines judged from four minutes before the first page on | the last face, at the first page and the last | word to it | hand | sure body | the eyes had somebody there |\n|---|---:|---|---|---|---|---|---|")
+        print("\n| told of somebody here, and no face, word or hand for over 100 s | pages | lines judged in the 130 s before the first page | the last face, at the first page and the last | word to it | hand | sure body | the eyes had somebody there |\n|---|---:|---|---|---|---|---|---|")
         print("\n".join(there[:40]))
+    turned = [f"| {clock(at - shift)}:{(at - shift) // 1000 % 60:02} | {' | '.join(row)} |" for at, *row in world_had(bus)] if bus.world else []
+    if turned:
+        print("\n| the world's own word on somebody being there, as it turned | | how old each of its signs was | the eyes' last word before |\n|---|---|---|---:|")
+        print("\n".join(turned[:80]))
     down = [f"| {clock(at)}:{at // 1000 % 60:02} {row}" for at, _, text in mine for row in downs(text, at + shift, bus)]
     if down:
         print("\n| told as not working, and was at work | part | for | in its own words | what it last said of itself | what the whole's health last said of it | its topic had been coming for |\n|---|---|---|---|---|---|---|")
@@ -891,6 +911,8 @@ def test():
     said_ = dict(check('The picture: {"here":{"someone":false}}\nSomebody last touched you 3 min ago: x.\nNothing new since your last step (4 s ago).', t + 244_000, coat))
     assert said_ == {"in the picture: that nobody is here": "", "how long ago it was touched": "", "how long ago its last thought was": ""}, said_
     assert dict(check('The picture: {"here":{"someone":false}}\nNothing new since your last step (40 s ago).', t + 84_000, coat)) == {"in the picture: that nobody is here": "a face was near, for 3 s", "how long ago its last thought was": "it was later"}
+    coat.here = [(t + 1_000, False, {"since": 500}), (t + 2_000, True, {"since": 0, "heard": 0}), (t + 3_000, True, {"since": 1_000, "heard": 1_000}), (t + 24_000, True, {"since": 22_000, "last_heard": 22_000})]
+    assert [(at - t, who, signs) for at, who, signs, _ in world_had(coat)] == [(1_000, "nobody", "since 0 s"), (2_000, "somebody", "heard 0 s · since 0 s"), (24_000, "somebody", "last_heard 22 s · since 22 s")], list(world_had(coat))
     # A stop at 160 s is a word to it: nobody's face since 100 s, and "somebody is here" at 240 s is right.
     coat.take(json.dumps({"t": "call/verdict", "at": t + 160_000, "b": {"settled": True, "line": "l-2", "called": {"open": False}, "kind": "stop"}}).encode())
     coat.settle()
