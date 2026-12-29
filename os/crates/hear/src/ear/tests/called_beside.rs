@@ -833,7 +833,7 @@ fn a_line_that_is_for_others_after_all_is_left_whole() {
 /// The name was only read at first, and then they say it so that it is heard: the line is read anew from there.
 #[test]
 fn a_name_heard_later_takes_the_place_of_one_only_read() {
-    let mut with = WithRadio::new("beside-read-then-heard");
+    let mut with = WithRadio::new("beside-then-heard");
     with.speaks(NAMES, 500);
     with.speaks(RADIO, 3_000);
     with.others_follow();

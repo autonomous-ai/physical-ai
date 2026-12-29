@@ -747,6 +747,7 @@ impl Call {
                     pause.since_us = until_us;
                     pause.waited_us.clear();
                     pause.done = false;
+                    pause.others_follow = None;
                 }
                 pause.better_comes = false;
                 pause.readings[reader(heard)] = Some(heard.clone());

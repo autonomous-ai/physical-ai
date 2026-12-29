@@ -5012,6 +5012,22 @@ fn others_follow_only_in_a_line_that_is_the_lamps() {
         assert!(call.judged_pause("l-1", at + S, Answer::ForTheLamp, None));
         assert!(call.follow_now(at + 2 * S).is_empty(), "{words}");
     }
+    // The same pause is read with other words: nobody has said yet that others follow in those.
+    let mut call = paused();
+    assert!(!call.others_follow("l-1", at));
+    let better = HearingLine {
+        r#final: false,
+        until_us: Some(at),
+        again: Some(ReadAgain::Better),
+        person_sure: None,
+        sound: None,
+        opened: None,
+        ..final_line("l-1", "Can I try?", 100 * S)
+    };
+    assert_eq!(better.check(), Ok(()));
+    call.words(&better, at + 300 * MS);
+    call.judged_pause("l-1", at, Answer::ForTheLamp, None);
+    assert!(call.follow_now(at + S).is_empty());
     // It seemed the lamp's, and was then known to be for others.
     let mut call = paused();
     assert!(call.judged_pause("l-1", at, Answer::ForTheLamp, None));
