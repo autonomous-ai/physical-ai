@@ -446,6 +446,7 @@ fn aloud(hour: i64, minute: i64) -> String {
 
 /// The same read off by its numbers in every minute, "three ten" as "three eleven": the time it is now. Told "ten past three" at each full
 /// five minutes, the talk said its last answer again, 12 of 17 behind a round one and 1 of 9 behind "three oh six" (the lamp, 30 Dec, #13165).
+/// The example in the talk's first message says it so too.
 fn by_numbers(hour: i64, minute: i64) -> String {
     let hour_word = NUMBERS[hour as usize];
     match minute {
