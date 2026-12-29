@@ -5305,7 +5305,9 @@ def scene_thought_acts_first(messages, report, args, requests):
     report.check(len(asks) == 1, "asked-once", f"it is asked {len(asks)} time(s)")
     early = step.recv_us - asks[0].recv_us
     report.check(early >= ACTS_BEFORE_US, "before-the-thought", f"it is asked {early / 1e6:.1f} s before the thought is whole")
-    ends = [m for m in on(messages, "act/progress") if m.payload.get("id") == asks[0].payload["id"] and m.payload.get("status") not in ("asked", "waiting", "started", "given")]
+    ends = [m for m in on(messages, "act/progress") if m.payload.get("id") == asks[0].payload["id"]
+            # Behind an act that still has the head it `waits` first, and that is no end (`ActStatus::Waits`).
+            and m.payload.get("status") not in ("asked", "waits", "started", "given")]
     report.check([m.payload["status"] for m in ends] == ["done"], "it-leans", f"how it ended: {[m.payload['status'] for m in ends]}")
     report.check(any(a.get("kind") == "note" for a in step.payload["actions"]), "the-rest", "the step has its note as well")
 

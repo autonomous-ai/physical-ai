@@ -2879,13 +2879,15 @@ def finds_thing_scene(there=-60, later=-60, place=True, looks=2, alone=True, sam
     return r
 
 
-def acts_first_scene(early=3.0, times=1, ends="done"):
+def acts_first_scene(early=3.0, times=1, ends="done", waits=False):
     """He says something at 20 s; the thought about it is whole at 25 s, and its lean was asked `early` s before, `times` times."""
     r = Recording().world(5.0)
     actions = [{"kind": "act", "what": "lean", "args": {}}, {"kind": "note", "what": "today: a long day", "args": {}}]
     r.add(25.0, "thought/step", {"id": "s-7", "at_us": 21 * S, "cause": "change", "answers": {}, "actions": actions}, source="thought", recv_us=25 * S)
     for n in range(times):
         r.add(25.0 - early + n, "act/request", {"id": "s-7-0", "cause": "s-7", "from": "thought", "action": actions[0]}, source="thought", recv_us=int((25.0 - early + n) * S))
+    if waits:
+        r.add(26.0, "act/progress", {"id": "s-7-0", "status": "waits", "what": "act.lean"}, source="act")
     r.add(27.0, "act/progress", {"id": "s-7-0", "status": "started", "what": "act.lean"}, source="act")
     r.add(28.0, "act/progress", {"id": "s-7-0", "status": ends, "what": "act.lean"}, source="act")
     return r
@@ -2894,6 +2896,8 @@ def acts_first_scene(early=3.0, times=1, ends="done"):
 def acts_first_test():
     run = lambda r: r.run("thought-acts-first")
     expect("thought-acts-first: passes", run(acts_first_scene()), 0, "PASS before-the-thought")
+    expect("thought-acts-first: a lean that waits until the head is free passes", run(acts_first_scene(waits=True)), 0, "PASS it-leans")
+    expect("thought-acts-first: a lean that waits and is stopped fails", run(acts_first_scene(waits=True, ends="stopped")), 1, "FAIL it-leans")
     expect("thought-acts-first: asked only with the whole thought fails", run(acts_first_scene(early=-0.1)), 1, "FAIL before-the-thought")
     expect("thought-acts-first: asked early and once more with the whole fails", run(acts_first_scene(times=2)), 1, "FAIL asked-once")
     expect("thought-acts-first: a lean the body doesn't do fails", run(acts_first_scene(ends="stopped")), 1, "FAIL it-leans")
