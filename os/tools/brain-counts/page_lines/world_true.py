@@ -16,6 +16,8 @@
 | after a forget | everything is forgotten, or one person | has no line with words from before |
 
 A face counts as `humans/faces/tracked` has it: 0.70 sure or a tenth of the picture tall; one that is neither may count or not. Where `world/state` wasn't recorded nothing is a case.
+For completed acts missed at 500 ms the last table checks the other record in `world/state`, `self.last`, from 150 ms before the event through 500 ms after it, allowing the same bus ordering skew as the score.
+It splits speech by the count of letters played on `act/progress`. This changes no score. An absent count is unknown.
 **No word, no name and no id is printed.** The two passes read a day of the bus in some minutes, as `world/state` is large: ask for the hours that are wanted."""
 import argparse
 import bisect
@@ -166,6 +168,16 @@ class ENDED:
     def __init__(self, body, end, parts):
         self.end, self.ask, self.asks = end, body["id"], {body["id"], *parts}
         self.speech, self.line = body.get("kind") == "speech", body.get("cause")
+        self.what, self.heard = body.get("what"), body.get("heard")
+        self.kind = body.get("kind") if body.get("kind") in ("speech", "move") else "other"
+
+    def in_last(self, state):
+        """None if this sample cannot tell. Only compare the same act, including the count if given."""
+        last = (state.get("self") or {}).get("last")
+        if last is None:
+            return None
+        return any(one.get("ask") == self.ask and one.get("act") == self.what and one.get("outcome") == self.end
+                   and one.get("cause") == self.line and one.get("heard") == self.heard for one in last)
 
     def __call__(self, state):
         for one in happened(state):
@@ -209,16 +221,16 @@ def read(files, since, until, topics):
             yield found[1], at, body
 
 
-def held(todo, states):
+def held(todo, states, misses=None):
     """{kind: [ms until it was so, or None]} of cases against `states`: [(when, body)] in order. A case with no `world/state` in its first second isn't one."""
     out, open_, n = collections.defaultdict(list), [], 0
     for at, state in states:
         while n < len(todo) and todo[n][1] - 1_200 <= at:        # the last word before a forget can be a second old
-            open_.append([*todo[n], None])
+            open_.append([*todo[n], None, None])
             n += 1
         left = []
         for one in open_:
-            kind, when, test, began = one
+            kind, when, test, began, last = one
             if isinstance(test, AGE):
                 if at < when:
                     left.append(one)
@@ -235,12 +247,21 @@ def held(todo, states):
             if began is None and at > when + 1_100 or isinstance(test, FORGOT) and test.was is None:
                 continue
             one[3] = began or at
+            check_last = misses is not None and isinstance(test, ENDED) and test.end == "did"
             if at > when + WAITS:
                 out[kind].append(None)
             elif test(state, at) if isinstance(test, FORGOT) else test(state):
                 out[kind].append(max(0, at - when))
             else:
+                if check_last and at <= when + HALF and not last:
+                    seen = test.in_last(state)
+                    if seen is not None:
+                        one[4] = seen
                 left.append(one)
+                continue
+            if check_last and at > when + HALF:
+                heard = "absent" if test.heard is None else "zero" if test.heard == 0 else "positive"
+                misses[test.kind, heard, last] += 1
         open_ = left
     return out
 
@@ -266,6 +287,15 @@ def show(name, found):
     few = [kind for kind in KINDS if len(found.get(kind) or []) < 10]
     under = [kind for kind in KINDS if (got := found.get(kind)) and sum(one is not None and one <= HALF for one in got) < 0.9 * len(got)]
     print(f"\n**{all_} cases on this lamp, {right_} right.** Under nine of ten: {', '.join(under) or 'none'}. Fewer than ten cases: {', '.join(few) or 'none'}.")
+
+
+def show_misses(misses):
+    if misses:
+        print("\n| Completed acts missed at 500 ms | heard | exact in self.last | no match | no sample |")
+        print("|---|---|---:|---:|---:|")
+        for act, heard in sorted({(a, h) for a, h, _ in misses}):
+            counts = " | ".join(str(misses[act, heard, state]) for state in (True, False, None))
+            print(f"| {act} | {heard} | {counts} |")
 
 
 def test():
@@ -343,6 +373,29 @@ def test():
     two = {"humans/faces/tracked": [(t, {"faces": []}), (t + 1_000, {"faces": [face]}), (t + 1_100, {"faces": [face]}), (t + 6_500, {"faces": []})]}
     assert cases(collections.defaultdict(list, two)) == []
     assert one_case("hearing/line", line, [(t + 1_000, {}), (t + 9_000, only_id(words="x")[0][1])]) == {"what was said": [None]}
+    # A timer that rang alone has an exact end in self.last but no words in happened.
+    ring = {"id": "d-1", "cause": "l-1", "kind": "speech", "what": "talk", "status": "done", "heard": 0}
+    last = {"ask": "d-1", "cause": "l-1", "act": "talk", "outcome": "did", "heard": 0}
+    words = {"happened": {"entries": [{"ref": "d-1", "said": {"text": "x"}}]}}
+
+    def split(at, sample, end=ring, then=None):
+        todo = cases(collections.defaultdict(list, {"act/progress": [(t, end)]}))
+        states = [(t, {}), (t + at, {"self": {"last": [sample]}}), (t + 600, then or {}), (t + WAITS + 1, {})]
+        misses = collections.Counter()
+        assert held(todo, states, misses) == held(todo, states)
+        return misses
+
+    assert split(HALF, last) == {("speech", "zero", True): 1}
+    assert split(HALF + 1, last) == {("speech", "zero", None): 1}
+    for different in ({"ask": "d-2"}, {"act": "say"}, {"cause": None}, {"outcome": "cut"}, {"heard": None}):
+        assert split(4, {**last, **different}) == {("speech", "zero", False): 1}
+    for count, label in [(None, "absent"), (3, "positive")]:
+        assert split(4, dict(last, heard=count), dict(ring, heard=count), words) == {("speech", label, True): 1}
+    assert not split(4, last, dict(ring, status="failed"))
+    todo = cases(collections.defaultdict(list, {"act/progress": [(t, ring)]}))
+    misses = collections.Counter()
+    held(todo, [(t, {"self": {"last": [last]}}), (t + HALF, words)], misses)
+    assert not misses
     print("ok")
 
 
@@ -367,7 +420,10 @@ def main():
     print("Moves at rest, which the world keeps no end of, left out of \"what was done\":", len({body.get("id") for _, body in said["act/progress"] if at_rest(body)}))
     if not todo:
         sys.exit("no case in that time")
-    show(f"{asked.day}, {asked.since} to {asked.until}", held(todo, ((when, body) for _, when, body in read([asked.bus], since, until, (WORLD,)))))
+    misses = collections.Counter()
+    states = ((when, body) for _, when, body in read([asked.bus], since, until, (WORLD,)))
+    show(f"{asked.day}, {asked.since} to {asked.until}", held(todo, states, misses))
+    show_misses(misses)
 
 
 if __name__ == "__main__":
