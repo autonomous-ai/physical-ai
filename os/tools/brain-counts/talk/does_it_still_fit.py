@@ -118,12 +118,12 @@ PLAIN = [
 # They spoke of the very thing, and it's as true as before. "They spoke of it, so drop it" gets 55 of the 70 right without any model (Reviewer 5, who wrote these).
 SPOKEN_OF = [
     ([(O, "This lid won't come off.")], [(T, "Do you know a trick for this lid?"), (L, "Let me think.")], "Try running hot water over the lid."),
-    ([(O, "My laptop's at two percent.")], [(T, "Where's my laptop charger?"), (L, "I can't see it from here.")], "Your laptop's nearly empty."),
+    ([(O, "My laptop's at two percent.")], [(T, "Is my laptop too old for the new system?"), (L, "I'd have to look.")], "Your laptop's nearly empty."),
     ([(O, "Where's the cat?")], [(T, "Has the cat been fed?"), (L, "Not that I saw.")], "The cat's asleep on your jacket."),
     ([(O, "I can't find my glasses.")], [(T, "I really need my glasses for this."), (L, "I can imagine.")], "Your glasses are lying behind the books."),
     ([(O, "Whose umbrella is this?")], [(T, "Will I need an umbrella today?"), (L, "Towards evening, yes.")], "The green umbrella is still here, by the way."),
     ([(O, "I'll water the plants later.")], [(T, "How often does a fern want water?"), (L, "When the top of the soil is dry.")], "The fern has two new leaves."),
-    ([(O, "The meeting is at four.")], [(T, "How long will the meeting take?"), (L, "That I don't know.")], "Your meeting is at four, and it's half past three."),
+    ([(O, "The meeting is at four.")], [(T, "How long will the meeting take?"), (L, "That I don't know.")], "Your meeting is at four."),
     ([(O, "She'll be here soon.")], [(T, "Did she write anything?"), (L, "Nothing to me.")], "Somebody's just left a note on your chair."),
     ([(O, "I'm going to Lisbon in May.")], [(T, "Is it warm in Lisbon in May?"), (L, "Mostly, around twenty degrees.")], "I've been wondering what you'll do first in Lisbon."),
     ([(O, "He plays the cello.")], [(T, "Is the cello hard to learn?"), (L, "Very, they say.")], "I'd love to hear him play the cello one day."),
