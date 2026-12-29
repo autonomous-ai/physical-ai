@@ -5140,6 +5140,35 @@ fn since_when_the_air_feels_so_is_said_once_it_turned() {
     assert_eq!(since(T0 + 90 * S, "fine"), Some(T0 + 80 * S));
 }
 
+/// pai-air holds CO₂ unknown over a breath on its sensor (29 Dec, Kai: ~100 s). Stuffy before and after it is one stretch:
+/// since when it is stuffy is kept. A sensor that knows nothing for longer than `AIR_HELD_US` ends it.
+#[test]
+fn a_breath_held_unknown_keeps_since_when_it_is_stuffy() {
+    let played = |unknown: u64| {
+        let mut run = Replay::new();
+        let mut at = T0;
+        let feed = |run: &mut Replay, at: u64, feel: &str| {
+            let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null, "humidity": 40.0,
+                              "temperature": 24.0, "co2_ppm": (feel != "unknown").then_some(1_300), "feel": feel });
+            run.feed(Input::Air, "air", at, air);
+        };
+        feed(&mut run, at, "fine");
+        for feel in std::iter::repeat_n("stuffy", 12)
+            .chain(std::iter::repeat_n("unknown", unknown as usize))
+            .chain(["stuffy"])
+        {
+            at += 5 * S;
+            feed(&mut run, at, feel);
+        }
+        let air = run.world.view(at, false).air.unwrap();
+        (air.since_us, air.stuffy_since_us)
+    };
+    // 100 s held unknown: stuffy since its first stuffy reading, still.
+    assert_eq!(played(20), (Some(T0 + 5 * S), Some(T0 + 5 * S)));
+    // Unknown for longer than AIR_HELD_US: when it turned isn't known any more.
+    assert_eq!(played(AIR_HELD_US / (5 * S) + 2), (None, None));
+}
+
 /// The sensor knows nothing in its first seconds. Air that was stuffy already then wasn't heard to turn.
 #[test]
 fn air_turns_from_nothing_that_nobody_knew() {
