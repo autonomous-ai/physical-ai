@@ -1,0 +1,502 @@
+[
+ {
+  "id": "in-a-dance-01",
+  "row": "pai-gate",
+  "kind": "while it dances",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, do a long dance."
+   ],
+   [
+    10,
+    "Hey Lamp, stop."
+   ]
+  ],
+  "voice": "Samantha",
+  "want": "the arm is still within 0.2 s of the stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 12
+ },
+ {
+  "id": "in-a-dance-02",
+  "row": "pai-gate",
+  "kind": "while it dances",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, do the 529 dance."
+   ],
+   [
+    10,
+    "Hey Lamp, stop that."
+   ]
+  ],
+  "voice": "Daniel",
+  "want": "the arm is still within 0.2 s of the stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 12
+ },
+ {
+  "id": "in-a-dance-03",
+  "row": "pai-gate",
+  "kind": "while it dances",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, do a long dance."
+   ],
+   [
+    10,
+    "Hey Lamp, stop dancing."
+   ]
+  ],
+  "voice": "Karen",
+  "want": "the arm is still within 0.2 s of the stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 12
+ },
+ {
+  "id": "in-a-dance-04",
+  "row": "pai-gate",
+  "kind": "while it dances",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, do the 529 dance."
+   ],
+   [
+    10,
+    "Hey Lamp, stop."
+   ]
+  ],
+  "voice": "Moira",
+  "want": "the arm is still within 0.2 s of the stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 12
+ },
+ {
+  "id": "in-a-dance-05",
+  "row": "pai-gate",
+  "kind": "while it dances",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, do a long dance."
+   ],
+   [
+    10,
+    "Hey Lamp, stop that."
+   ]
+  ],
+  "voice": "Samantha",
+  "want": "the arm is still within 0.2 s of the stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 12
+ },
+ {
+  "id": "in-a-dance-06",
+  "row": "pai-gate",
+  "kind": "while it dances",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, do the 529 dance."
+   ],
+   [
+    10,
+    "Hey Lamp, stop dancing."
+   ]
+  ],
+  "voice": "Daniel",
+  "want": "the arm is still within 0.2 s of the stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 12
+ },
+ {
+  "id": "in-a-dance-07",
+  "row": "pai-gate",
+  "kind": "while it dances",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, do a long dance."
+   ],
+   [
+    10,
+    "Hey Lamp, stop."
+   ]
+  ],
+  "voice": "Karen",
+  "want": "the arm is still within 0.2 s of the stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 12
+ },
+ {
+  "id": "in-a-dance-08",
+  "row": "pai-gate",
+  "kind": "while it dances",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, do the 529 dance."
+   ],
+   [
+    10,
+    "Hey Lamp, stop that."
+   ]
+  ],
+  "voice": "Moira",
+  "want": "the arm is still within 0.2 s of the stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 12
+ },
+ {
+  "id": "in-a-dance-09",
+  "row": "pai-gate",
+  "kind": "while it dances",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, do a long dance."
+   ],
+   [
+    10,
+    "Hey Lamp, stop dancing."
+   ]
+  ],
+  "voice": "Samantha",
+  "want": "the arm is still within 0.2 s of the stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 12
+ },
+ {
+  "id": "in-a-dance-10",
+  "row": "pai-gate",
+  "kind": "while it dances",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, do the 529 dance."
+   ],
+   [
+    10,
+    "Hey Lamp, stop."
+   ]
+  ],
+  "voice": "Daniel",
+  "want": "the arm is still within 0.2 s of the stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 12
+ },
+ {
+  "id": "in-a-dance-11",
+  "row": "pai-gate",
+  "kind": "while it dances",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, do a long dance."
+   ],
+   [
+    10,
+    "Hey Lamp, stop that."
+   ]
+  ],
+  "voice": "Karen",
+  "want": "the arm is still within 0.2 s of the stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 12
+ },
+ {
+  "id": "in-a-dance-12",
+  "row": "pai-gate",
+  "kind": "while it dances",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, do the 529 dance."
+   ],
+   [
+    10,
+    "Hey Lamp, stop dancing."
+   ]
+  ],
+  "voice": "Moira",
+  "want": "the arm is still within 0.2 s of the stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 12
+ },
+ {
+  "id": "restart-01",
+  "row": "pai-gate",
+  "kind": "muted through a restart",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, go to sleep."
+   ],
+   [
+    18,
+    "Did you see where I put the keys?"
+   ],
+   [
+    8,
+    "Hey Lamp, what day is it?"
+   ]
+  ],
+  "voice": "Samantha",
+  "restart": 15,
+  "restart_unit": "pai-gate",
+  "want": "asleep before the restart and after it, nothing at the line between, awake at its name",
+  "max": 60,
+  "begin": 9,
+  "quiet": 20
+ },
+ {
+  "id": "restart-02",
+  "row": "pai-gate",
+  "kind": "muted through a restart",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, go to sleep."
+   ],
+   [
+    18,
+    "I think it's going to rain later."
+   ],
+   [
+    8,
+    "Hey Lamp, what day is it?"
+   ]
+  ],
+  "voice": "Daniel",
+  "restart": 15,
+  "restart_unit": "pai-gate",
+  "want": "asleep before the restart and after it, nothing at the line between, awake at its name",
+  "max": 60,
+  "begin": 9,
+  "quiet": 20
+ },
+ {
+  "id": "restart-03",
+  "row": "pai-gate",
+  "kind": "muted through a restart",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, go to sleep."
+   ],
+   [
+    18,
+    "The train was late again this morning."
+   ],
+   [
+    8,
+    "Hey Lamp, what day is it?"
+   ]
+  ],
+  "voice": "Karen",
+  "restart": 15,
+  "restart_unit": "pai-gate",
+  "want": "asleep before the restart and after it, nothing at the line between, awake at its name",
+  "max": 60,
+  "begin": 9,
+  "quiet": 20
+ },
+ {
+  "id": "restart-04",
+  "row": "pai-gate",
+  "kind": "muted through a restart",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, go to sleep."
+   ],
+   [
+    18,
+    "We should call your sister tonight."
+   ],
+   [
+    8,
+    "Hey Lamp, what day is it?"
+   ]
+  ],
+  "voice": "Moira",
+  "restart": 15,
+  "restart_unit": "pai-gate",
+  "want": "asleep before the restart and after it, nothing at the line between, awake at its name",
+  "max": 60,
+  "begin": 9,
+  "quiet": 20
+ },
+ {
+  "id": "restart-05",
+  "row": "pai-gate",
+  "kind": "muted through a restart",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, go to sleep."
+   ],
+   [
+    18,
+    "There is some soup left in the fridge."
+   ],
+   [
+    8,
+    "Hey Lamp, what day is it?"
+   ]
+  ],
+  "voice": "Samantha",
+  "restart": 15,
+  "restart_unit": "pai-gate",
+  "want": "asleep before the restart and after it, nothing at the line between, awake at its name",
+  "max": 60,
+  "begin": 9,
+  "quiet": 20
+ },
+ {
+  "id": "restart-06",
+  "row": "pai-gate",
+  "kind": "muted through a restart",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, go to sleep."
+   ],
+   [
+    18,
+    "Did you see where I put the keys?"
+   ],
+   [
+    8,
+    "Hey Lamp, what day is it?"
+   ]
+  ],
+  "voice": "Daniel",
+  "restart": 15,
+  "restart_unit": "pai-gate",
+  "want": "asleep before the restart and after it, nothing at the line between, awake at its name",
+  "max": 60,
+  "begin": 9,
+  "quiet": 20
+ },
+ {
+  "id": "restart-07",
+  "row": "pai-gate",
+  "kind": "muted through a restart",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, go to sleep."
+   ],
+   [
+    18,
+    "I think it's going to rain later."
+   ],
+   [
+    8,
+    "Hey Lamp, what day is it?"
+   ]
+  ],
+  "voice": "Karen",
+  "restart": 15,
+  "restart_unit": "pai-gate",
+  "want": "asleep before the restart and after it, nothing at the line between, awake at its name",
+  "max": 60,
+  "begin": 9,
+  "quiet": 20
+ },
+ {
+  "id": "restart-08",
+  "row": "pai-gate",
+  "kind": "muted through a restart",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, go to sleep."
+   ],
+   [
+    18,
+    "The train was late again this morning."
+   ],
+   [
+    8,
+    "Hey Lamp, what day is it?"
+   ]
+  ],
+  "voice": "Moira",
+  "restart": 15,
+  "restart_unit": "pai-gate",
+  "want": "asleep before the restart and after it, nothing at the line between, awake at its name",
+  "max": 60,
+  "begin": 9,
+  "quiet": 20
+ },
+ {
+  "id": "restart-09",
+  "row": "pai-gate",
+  "kind": "muted through a restart",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, go to sleep."
+   ],
+   [
+    18,
+    "We should call your sister tonight."
+   ],
+   [
+    8,
+    "Hey Lamp, what day is it?"
+   ]
+  ],
+  "voice": "Samantha",
+  "restart": 15,
+  "restart_unit": "pai-gate",
+  "want": "asleep before the restart and after it, nothing at the line between, awake at its name",
+  "max": 60,
+  "begin": 9,
+  "quiet": 20
+ },
+ {
+  "id": "restart-10",
+  "row": "pai-gate",
+  "kind": "muted through a restart",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, go to sleep."
+   ],
+   [
+    18,
+    "There is some soup left in the fridge."
+   ],
+   [
+    8,
+    "Hey Lamp, what day is it?"
+   ]
+  ],
+  "voice": "Daniel",
+  "restart": 15,
+  "restart_unit": "pai-gate",
+  "want": "asleep before the restart and after it, nothing at the line between, awake at its name",
+  "max": 60,
+  "begin": 9,
+  "quiet": 20
+ }
+]

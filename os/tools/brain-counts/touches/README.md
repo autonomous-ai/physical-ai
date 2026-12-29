@@ -14,4 +14,6 @@
 
 `who_woke_it.py` says of each time a sleeping lamp's ears opened how sure the sound was, whether its name was written, and by which door it woke: its name, the sound alone, other words, a hand.
 
+`gate22.json` is a list for a real lamp by day: twelve stops in a dance (only the two dances that aren't held for review), ten sleeps with `pai-gate` begun anew in the middle; `row_gate.py --restarts` reads it.
+
 `what_else.py`, on `bus/touches-nobody-made`, asks the other question: what else happened just before such a touch.

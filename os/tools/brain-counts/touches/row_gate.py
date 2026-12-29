@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The board's row for `pai-gate`, from a real lamp's own record: "stop means stop, everything, within 0.2 seconds, and nothing but you ends a mute".
 
-    python3 -B -I row_gate.py FILE... [--from HH:MM[:SS]] [--to HH:MM[:SS]]
+    python3 -B -I row_gate.py FILE... [--from HH:MM[:SS]] [--to HH:MM[:SS]] [--restarts HH:MM:SS,...]
     python3 -B -I row_gate.py --test
 
 FILE as for `nobody.py`. No model is asked, nothing is started or written. It prints counts, milliseconds, times of day and our own codes: no word.
@@ -9,11 +9,13 @@ Five of the row's six kinds; the sixth, "stopped by voice", is `reviewer-1`'s co
 
 - **By a hand, by the button:** each touch on the head and each press of the button over the lamp's words. Right is: `voice/state` says within 0.2 s
   of the pads' word that it speaks no more. The pads tell a hand as it comes and the button as it's let go.
-- **While it dances:** the same with an act under way that somebody asked for and no words (`act/now`), and any stop of the gate's there, also a
-  spoken one: 0.2 s to its end. A dance by name and any other act are told apart.
+- **While it dances:** the same with an act under way that somebody asked for (`act/now`), with words beside it or not, and any stop of the gate's
+  there, also a spoken one: 0.2 s to the act's end. A dance by name and any other act are told apart.
 - **Mute on and off:** the ears as `gate/senses` tells them, shut as `muted`, `put_to_sleep` or `slide`, and open again. A time of day each, and who
   asked where the record has that. Not judged: whether somebody meant it to end is `who_woke_it.py`'s and the list's to say.
 - **Muted through a restart:** `gate/senses` was silent for longer than it lasts, while it was shut by a person. Shut the same way after it: held.
+  `--restarts` gives the times at which somebody began `pai-gate` anew on purpose, which may take less: shut by a person before it, and never
+  open for a call or a hand's sake in the 8 s after, is held. One with the ears open before it is no case.
 
 **Bar, set before any run (29 Dec 2026):** 9 of 10 of each kind, and at least ten cases of it; fewer say nothing."""
 import argparse, collections, json, os, sys, tempfile  # noqa: E401
@@ -33,6 +35,7 @@ class Row:
         self.first = self.at = None
         self.topics = collections.Counter()
         self.speaks, self.speaks_at, self.act, self.act_at = None, 0.0, None, 0.0
+        self.told_senses = []
         self.waits, self.cases, self.shut, self.senses_at, self.asked = [], collections.defaultdict(list), None, None, None
 
     def take(self, at, topic, body):
@@ -61,7 +64,7 @@ class Row:
                 self.meets(at, "by a hand" if source == "head" else "by the button")
         elif topic == nobody.ASK and body.get("from") == "gate" and (body.get("action") or {}).get("kind") == "stop":
             by = body["action"].get("what")
-            if by != "touch" and self.act and not self.speaks:
+            if by != "touch" and self.act:
                 self.begins(at, f"while it dances, {by}: " + self.kind(), "act")
         elif topic == MUTES:
             self.asked = (at, str(body.get("unit", "?")).replace(".service", ""))
@@ -75,7 +78,7 @@ class Row:
         if self.speaks:
             if at - self.speaks_at > EDGE_S:
                 self.begins(at, by, "words")
-        elif self.act and at - self.act_at > EDGE_S:
+        if self.act and at - self.act_at > EDGE_S:
             self.begins(at, f"while it dances, {by}: " + self.kind(), "act")
 
     def begins(self, at, kind, what):
@@ -88,6 +91,7 @@ class Row:
 
     def ears(self, at, body):
         why = body.get("why")
+        self.told_senses.append((at, why if not body["open"] and why in SHUT else "open" if body["open"] else "shut"))
         shut = why if not body["open"] and why in SHUT else self.shut if why in LISTENS else None if body["open"] else self.shut
         silent = self.senses_at is not None and at - self.senses_at > LASTS_S
         by = self.asked[1] if self.asked and at - self.asked[0] < 1.0 else "not in the record"
@@ -97,6 +101,16 @@ class Row:
             on = f"{shut} on" if shut else f"{self.shut} off"
             self.cases[f"mute on and off: {on}"].append((at, 0.0, by))
         self.shut, self.senses_at = shut, at
+
+
+def restarts(row, times):
+    """Of each restart on purpose: shut by a person before it, and whether that held."""
+    for time in times:
+        day = lambda at: (at + 7 * 3600) % 86400  # noqa: E731
+        before = [one for one in row.told_senses if time - 5 <= day(one[0]) < time]
+        after = [one for one in row.told_senses if time + 0.2 <= day(one[0]) < time + 8]
+        if before and before[-1][1] in SHUT:
+            row.cases["muted through a restart, on purpose"].append((before[-1][0], 0.0 if after and all(state == before[-1][1] for _, state in after) else None))
 
 
 def read(files, first=None, last=None):
@@ -120,7 +134,7 @@ def show(row):
             say = "seen, not judged" if name.startswith("mute on") else "too few" if len(cases) < ENOUGH else "held" if right >= 0.9 * len(cases) else "MISSED"
             print(f"{name}: " + (f"{len(cases)} times" if name.startswith("mute on") else f"{right} of {len(cases)}") + f", {say}" + (f"; ms {sorted(late)[len(late) // 2]} in the middle, {max(late)} at most" if late else ""))
             for case in cases[:24]:
-                print(f"    {nobody.clock(case[0])} " + ("not within 3 s" if case[1] is None else f"{1000 * case[1]:.0f} ms" if case[1] else "") + (f" by {case[2]}" if len(case) > 2 else ""))
+                print(f"    {nobody.clock(case[0])} " + (("did not hold" if name.startswith("muted") else "not within 3 s") if case[1] is None else f"{1000 * case[1]:.0f} ms" if case[1] else "") + (f" by {case[2]}" if len(case) > 2 else ""))
     return 0
 
 
@@ -148,6 +162,18 @@ def test():
     assert got == {"by a hand": [0.05, 0.1], "by the button": [0.5], "while it dances, by a hand: a dance": [None], "while it dances, said: another act": [0.1],
                    "mute on and off: muted on": [0.0], "mute on and off: muted off": [0.0], "mute on and off: put_to_sleep on": [0.0],
                    "muted through a restart": [0.0, None]}, got
+    row = Row()
+    for n in range(80):  # Every half second; begun anew at second 10 and it holds, at 25 and it opens, at 35 with the ears open.
+        s = n / 2
+        row.take(1_798_477_200.0 + s, SENSES, {"open": True} if s >= 26 else {"open": False, "why": "put_to_sleep"})
+    zero = (1_798_477_200 + 7 * 3600) % 86400
+    restarts(row, [zero + 10, zero + 25, zero + 35])
+    assert [case[1] for case in row.cases["muted through a restart, on purpose"]] == [0.0, None], row.cases
+    row = Row()  # A dance with words beside it: a spoken stop has to end the dance as well.
+    for s, topic, body in ((0, VOICE, {"state": "speaking"}), (1, ACT, {"head": {"now": {"from": "talk", "what": "dance_529"}}}), (5, nobody.ASK, {"from": "gate", "action": {"kind": "stop", "what": "said"}}),
+                           (5.1, VOICE, {"state": "resting"}), (5.15, ACT, {"head": {}})):
+        row.take(1_798_477_200.0 + s, topic, body)
+    assert round(row.cases["while it dances, said: a dance"][0][1], 2) == 0.15, row.cases
     print("ok")
     return 0
 
@@ -157,6 +183,7 @@ def main():
     args.add_argument("files", nargs="*")
     args.add_argument("--from", dest="first")
     args.add_argument("--to", dest="last")
+    args.add_argument("--restarts", default="", help="HH:MM:SS,...: when somebody began pai-gate anew on purpose")
     args.add_argument("--test", action="store_true")
     args = args.parse_args()
     if args.test:
@@ -164,6 +191,7 @@ def main():
     row = read(args.files, args.first, args.last)
     if row.first is None:
         sys.exit("nothing of it in these files at that time")
+    restarts(row, [nobody.seconds(time) for time in args.restarts.split(",") if time])
     return show(row)
 
 
