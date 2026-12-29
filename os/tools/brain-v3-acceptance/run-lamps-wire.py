@@ -131,7 +131,10 @@ def main():
         b.start()
         until("each finds the other", lambda: a.near() == ["lamp-b"] and b.near() == ["lamp-a"], 5)
 
-        # Nothing on lamp-b reads lamps/heard yet: a text for it is neither taken nor receipted.
+        # Nothing on lamp-b reads lamps/heard yet, a tap of ours aside: a text for it is neither taken nor receipted.
+        aside = os.path.join(root, "aside.txt")
+        with open(aside, "w") as out:
+            taps.append(subprocess.Popen(b.bus_command("tap", "lamps/heard", "--seconds", "6"), stdout=out, stderr=out))
         unread = os.path.join(root, "unread.txt")
         with open(unread, "w") as out:
             taps.append(subprocess.Popen(a.bus_command("tap", "lamps/sent", "--seconds", "6"), stdout=out, stderr=out))
@@ -145,7 +148,9 @@ def main():
         sent = os.path.join(root, "sent.txt")
         for lamp, topic, into in ((b, "lamps/heard", heard), (a, "lamps/sent", sent)):
             with open(into, "w") as out:
-                taps.append(subprocess.Popen(lamp.bus_command("tap", topic, "--seconds", "20"), stdout=out, stderr=out))
+                # A text is taken only while its reader is there, by name.
+                name = ("--name", "thought") if topic == "lamps/heard" else ()
+                taps.append(subprocess.Popen(lamp.bus_command("tap", topic, "--seconds", "20", *name), stdout=out, stderr=out))
         time.sleep(1.5)
         reply = a.run("call", "lamps/ask", "pai_msgs/LampsAsk",
                       json.dumps({"op": "tell", "id": "tell-1", "text": "good morning from a"}), "--private", "on")

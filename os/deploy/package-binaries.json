@@ -6,7 +6,7 @@
     "pai-expression", "pai-health", "pai-apps-manage"
   ],
   "optional": [
-    "pai-surround", "lamp-update", "pai-ears", "pai-schedule", "pai-tasks", "pai-air",
+    "pai-lamps", "pai-surround", "lamp-update", "pai-ears", "pai-schedule", "pai-tasks", "pai-air",
     "pai-records", "pai-world", "pai-posture", "pai-learn", "pai-attention", "pai-bus", "pai-selftest", "pai-settings", "pai-setup",
     "pai-cloud", "pai-skills", "pai-control", "pai-services",
     "pai-bridge", "pai-same-voice", "pai-seen", "pai-play", "pai-npu", "pai-phonon", "pai-gate", "pai-light", "pai-mind", "pai-thought", "pai-act", "pai-stop", "pai-search"

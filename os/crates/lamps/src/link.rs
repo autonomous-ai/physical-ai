@@ -137,6 +137,8 @@ struct Sending {
     hop: u64,
     rounds: u32,
     next: Instant,
+    /// When it was taken to send.
+    since: Instant,
     has: Vec<(SocketAddr, String)>,
 }
 
@@ -282,6 +284,7 @@ impl Link {
             hop,
             rounds: 0,
             next: now,
+            since: now,
             has: Vec::new(),
         });
         Ok(())
@@ -289,9 +292,9 @@ impl Link {
 
     /// A person said stop: no text is said again, and one not yet said never is. Each ends at the
     /// next [`Link::tick`] with who has it so far.
-    pub fn cut(&mut self, now: Instant) {
+    pub fn cut(&mut self, said: Instant, now: Instant) {
         for sending in &mut self.sending {
-            if sending.message.data.is_none() {
+            if sending.message.data.is_none() && sending.since <= said {
                 sending.rounds = ROUNDS;
                 sending.next = now;
             }

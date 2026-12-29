@@ -53,6 +53,17 @@ fn name() -> String {
         .unwrap_or_else(|| "lamp".into())
 }
 
+/// The one reader a text is for, by the name it subscribes as (`pai-thought`, from the next step). A record or a tap of
+/// ours reads nothing for anybody.
+const HEARD_BY: &str = "thought";
+
+/// Whether that reader is there now: subscribed and alive. A dead one's socket stays until the next publish.
+fn reads_here(bus: &Bus) -> bool {
+    bus.subscribers(LampsHeard::TOPIC).is_ok_and(|readers| {
+        (readers.iter()).any(|one| one.listening && one.socket.split('.').next() == Some(HEARD_BY))
+    })
+}
+
 fn said<T>(result: io::Result<T>) {
     if let Err(error) = result {
         eprintln!("pai-lamps: not said on the bus: {error}");
@@ -167,8 +178,8 @@ impl Program {
 
     /// A piece of what is being said (`voice/saying`): of its words only the comparison's build
     /// tells anything, and never a private read's.
-    fn says(&mut self, saying: &VoiceSaying) {
-        let say = self.own.says(&saying.of, Instant::now());
+    fn says(&mut self, saying: &VoiceSaying, at_us: u64) {
+        let say = self.own.says(&saying.of, at_us, Instant::now());
         self.tell(say);
         // A private read's words are reckoned with nowhere, so no time of them leaves.
         if !saying.private_read {
@@ -195,23 +206,26 @@ impl Program {
     }
 
     /// A person's stop: what this lamp is saying to the others ends.
-    fn stop(&mut self) {
+    fn stop(&mut self, said_us: u64) {
         let now = Instant::now();
-        self.link.cut(now);
-        let say = self.own.stop(now);
+        let ago = Duration::from_micros(monotonic_us().saturating_sub(said_us));
+        self.link.cut(now.checked_sub(ago).unwrap_or(now), now);
+        let say = self.own.stop(said_us, now);
         self.tell(say);
     }
 
     fn radio(&mut self, on_link: &OnLink) -> io::Result<()> {
         // A bounded number at a turn, so that a flood never keeps the bus waiting.
+        let mut looked = false;
         for _ in 0..64 {
             let Some((bytes, from)) = self.socket.receive(on_link)? else {
                 break;
             };
-            // A fact of this moment: whether anybody here would be handed a text.
-            let read = self.bus.subscribers(LampsHeard::TOPIC);
-            self.link
-                .set_read(read.is_ok_and(|readers| !readers.is_empty()));
+            // A fact of this moment: whether the program that is to be handed a text reads. Looked up once a turn, not for each
+            // datagram: it is a folder read and a socket tried for each reader.
+            if !std::mem::replace(&mut looked, true) {
+                self.link.set_read(reads_here(&self.bus));
+            }
             let (message, answer) = self.link.receive(&bytes, from, Instant::now(), wall_s());
             if let Some(answer) = answer {
                 self.socket.send(&answer);
@@ -418,7 +432,7 @@ pub fn run(root: PathBuf) -> io::Result<()> {
             if let Ok(saying) = message.parse::<VoiceSaying>()
                 && saying.check().is_ok()
             {
-                program.says(&saying);
+                program.says(&saying, message.header.at_us);
             }
         }
         while let Some(message) = played.recv(Duration::ZERO)? {
@@ -428,7 +442,8 @@ pub fn run(root: PathBuf) -> io::Result<()> {
             {
                 if sound.to > sound.from {
                     program.named.heard(of, sound.to, sound.end_us);
-                    program.own.played(of, Instant::now());
+                    let say = program.own.played(of, Instant::now());
+                    program.tell(say);
                 }
                 if sound.ended.is_some() {
                     let say = program.own.ended(of, Instant::now());
@@ -445,7 +460,7 @@ pub fn run(root: PathBuf) -> io::Result<()> {
             };
             if last_stop.as_deref() != Some(stop.id.as_str()) {
                 last_stop = Some(stop.id.clone());
-                program.stop();
+                program.stop(stop.said());
             }
         }
         program.say();
@@ -457,4 +472,28 @@ pub fn run(root: PathBuf) -> io::Result<()> {
         .iter()
         .for_each(|d| program.socket.send(d));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_text_is_read_by_its_reader_alone_and_only_a_living_one() {
+        let root = std::env::temp_dir().join(format!("lamps-reads-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(root.clone()).unwrap();
+        assert!(!reads_here(&bus));
+        let tap = bus.subscribe(LampsHeard::TOPIC, "tap").unwrap();
+        assert!(!reads_here(&bus), "a tap reads nothing for anybody");
+        let thought = bus.subscribe(LampsHeard::TOPIC, HEARD_BY).unwrap();
+        assert!(reads_here(&bus));
+        drop(thought);
+        // What a reader that died leaves: its socket, with nothing behind it.
+        let left = root.join(LampsHeard::TOPIC).join("subs/thought.1.1.sock");
+        drop(std::os::unix::net::UnixDatagram::bind(left).unwrap());
+        assert!(!reads_here(&bus));
+        drop(tap);
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }
