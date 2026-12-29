@@ -103,13 +103,30 @@ impl Query {
 }
 
 /// What the person hears while the first look among `calls` goes on, by that call itself: one on the
-/// web, or one with its own eyes ([`crate::see`]).
-pub fn say_of(calls: &[Call]) -> Option<&str> {
-    let looks = |call: &&Call| {
-        [NAME, crate::see::NAME].contains(&call.name.as_str()) || crate::acts::has_a_look(call)
+/// web, or one with its own eyes ([`crate::see`]). With no look, what the body acts say as they are done, in
+/// their order ([`crate::acts::tools`]).
+pub fn say_of(calls: &[Call]) -> Option<String> {
+    let said = |call: &Call| {
+        call.args["say"]
+            .as_str()
+            .unwrap_or_default()
+            .trim()
+            .to_owned()
     };
-    let say = calls.iter().find(looks)?.args["say"].as_str()?.trim();
+    let say = match calls.iter().find(|call| looks(call)) {
+        Some(look) => said(look),
+        None => (calls.iter().filter(|call| crate::acts::goes_on(&call.name)))
+            .map(said)
+            .filter(|say| !say.is_empty())
+            .collect::<Vec<_>>()
+            .join(" "),
+    };
     (!say.is_empty()).then_some(say)
+}
+
+/// Whether `call` is a look: on the web, or with its own eyes ([`crate::see`]), a skill's too.
+pub fn looks(call: &Call) -> bool {
+    [NAME, crate::see::NAME].contains(&call.name.as_str()) || crate::acts::has_a_look(call)
 }
 
 /// The call's query, trimmed and cut to [`MOST_QUERY_CHARS`]; none if empty.
