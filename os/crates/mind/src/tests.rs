@@ -1067,6 +1067,31 @@ async fn a_forget_is_told_what_is_still_kept_that_comes_closest() {
     }
 }
 
+/// Memory finds a forget's line by its words as written, so the model is told to copy them from the
+/// told line it has in front of it, and to forget a closest one by that one's own words (#13157).
+#[test]
+fn the_forget_tool_asks_for_the_words_as_they_stand_in_the_told_line() {
+    let tools = acts::tools(&Default::default(), &[], &[]);
+    let forget = (tools.iter()).find(|tool| tool["function"]["name"] == acts::FORGET);
+    let forget = &forget.unwrap()["function"];
+    let words = forget["parameters"]["properties"]["words"]["description"]
+        .as_str()
+        .unwrap();
+    assert!(
+        words.contains("as it stands in the line you were told it in"),
+        "{words}"
+    );
+    let told = forget["description"].as_str().unwrap();
+    assert!(told.contains("as written"), "{told}");
+    assert!(told.contains("by its own words"), "{told}");
+    // The second route's bound for one function's text, which the mind's tools stay under.
+    assert!(
+        told.len() + words.len() <= 1_024,
+        "{}",
+        told.len() + words.len()
+    );
+}
+
 /// The thinking model, of what still stands: "yes" to a thing with these words in it.
 struct SameThing(&'static str, Mutex<usize>);
 impl crate::model::Model for SameThing {

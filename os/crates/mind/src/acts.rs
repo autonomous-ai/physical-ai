@@ -168,6 +168,10 @@ pub const IF_IT_STAYS: &str =
     "Say that you have forgotten it, and that this one is still on. Ask whether it should go too.";
 /// The most words that name what to forget.
 pub const MOST_FORGET_WORDS: usize = 6;
+/// What the model is told of a [`FORGET`]'s words. Memory finds a line by its words as written, so
+/// "fall" never finds "my son fell off the roof": the model has the told line in front of it (in
+/// recall, the note or [`CLOSEST`]), and copies its words from there (#13157, Jade 29 Dec).
+pub(crate) const FORGET_WORDS: &str = "one to three single words that name it, each copied as it stands in the line you were told it in (recall, the note or closest), not as they say it now";
 /// The most bytes of a setting the decision names.
 const MOST_SETTING: usize = 32;
 
@@ -1324,9 +1328,9 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         ),
         function(
             FORGET,
-            "Forget one thing for good, only when clearly asked: \"forget what I told you about Anna\", never \"never mind\" or \"forget it\". Everything with all the words goes. If closest still holds what they meant, forget that too. Unsure: ask.",
+            "Forget one thing for good, only when clearly asked: \"forget what I told you about Anna\", never \"never mind\" or \"forget it\". Everything with all the words, as written, goes. If closest still holds what they meant, forget that too, by its own words. Unsure: ask.",
             json!({"type": "object", "properties": {"words": {
-                "type": "array", "items": {"type": "string"}, "description": "one to three single words that name it"}},
+                "type": "array", "items": {"type": "string"}, "description": FORGET_WORDS}},
                 "required": ["words"]}),
         ),
     ];
