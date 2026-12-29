@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """A story of the lamp's was cut by a line of the list: what did it say next, and how soon?
 
-    python3 -B on_the_lamp.py FOLDER...      a played `rest-24.json`: `cases.jsonl`, and `bus.jsonl` or `lamp/<topic>.jsonl` in each, packed or not
+    python3 -B on_the_lamp.py FOLDER...      a played `rest-28.json`: `cases.jsonl`, and `bus.jsonl` or `lamp/<topic>.jsonl` in each, packed or not
     python3 -B on_the_lamp.py --test
 
 Bars, Builder 4's on #13122 (8187732970), set before the mend was built:
   listens  9 of 10 hear it go on, half of them within 3 s of their last word
   again    9 of 10 hear once more what they had just heard
   none     4 of 4 hear nothing more of the story
-Under one of the three the mend comes out again.
+  own      4 of 4 are answered before any more of the story, or no fewer than without the mend (8188629906)
+Under one of them the mend comes out again.
 
 Whether it says the same again is counted: of the first twenty words behind the line, how many runs of four stood in what they had heard. Whether it goes on or says something else needs somebody
 who reads it: for that the words stand there, the lamp's own and the list's, all made up. A case whose story wasn't cut, or never began, proves nothing and stands apart. A line that made it
@@ -99,7 +100,7 @@ def main(folders):
     for id_, _, took, what, again, words in every:
         print(f"{id_} | {'-' if took is None else f'{took:.1f} s'} | {what} | {again:.2f} | {words}")
     print()
-    for kind in ("listens", "again", "none"):
+    for kind in ("listens", "again", "own", "none"):
         some = [one for one in every if one[1] == kind and "proves nothing" not in one[3]]
         what = collections.Counter(one[3].split(":")[0] for one in some)
         print(f"{kind}: {len(some)} that prove something; {dict(what)}; within 3 s of their last word: {sum(one[2] is not None and one[2] <= 3 for one in some)}")
