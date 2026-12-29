@@ -1,0 +1,65 @@
+## 08:02-12:16: 3028 thrown away, of 1297 lines
+
+| why | answers | of 100 | begun before, ms in the middle |
+|---|---:|---:|---:|
+| not_called | 2657 | 88 | - |
+| said_on | 328 | 11 | 997 |
+| other_words | 12 | 0 | 467 |
+| who_is_in_view | 7 | 0 | 1617 |
+| to_others | 5 | 0 | - |
+| called_otherwise | 5 | 0 | - |
+| the_light | 4 | 0 | - |
+| how_it_stands | 3 | 0 | 3699 |
+| a_face | 2 | 0 | 5060 |
+| an_older_line | 2 | 0 | - |
+| awaiting_address | 1 | 0 | - |
+| the_last_answer | 1 | 0 | - |
+| said_over | 1 | 0 | - |
+
+-> asked ahead and never needed: not_called 2657, said_on 328, all else 43
+
+| thrown away for one line | lines |
+|---|---:|
+| 1 | 598 |
+| 2 | 323 |
+| 3 to 4 | 241 |
+| 5 to 9 | 114 |
+| 10 and more | 21 |
+
+-> 5 and more: 135 of 1297, a load of its own
+
+not to be heard, answered: 302, 734 ms in the middle; yes 0, nobody can tell 6; known before the talk's first word: 0
+
+## 15:22-17:49: 2434 thrown away, of 834 lines
+
+| why | answers | of 100 | begun before, ms in the middle |
+|---|---:|---:|---:|
+| not_called | 1982 | 81 | - |
+| said_on | 407 | 17 | 1186 |
+| who_is_in_view | 12 | 0 | 1852 |
+| a_face | 10 | 0 | 2761 |
+| called_otherwise | 5 | 0 | - |
+| other_words | 4 | 0 | 146 |
+| the_light | 3 | 0 | 1960 |
+| a_hand | 2 | 0 | 1552 |
+| said_over | 2 | 0 | 3993 |
+| to_others | 2 | 0 | - |
+| how_it_stands | 2 | 0 | 2987 |
+| no_words | 1 | 0 | - |
+| the_last_answer | 1 | 0 | - |
+| who_said_it | 1 | 0 | 9486 |
+
+-> asked ahead and never needed: not_called 1982, said_on 407, all else 45
+
+| thrown away for one line | lines |
+|---|---:|
+| 1 | 270 |
+| 2 | 228 |
+| 3 to 4 | 209 |
+| 5 to 9 | 99 |
+| 10 and more | 28 |
+
+-> 5 and more: 127 of 834, a load of its own
+
+not to be heard, answered: 431, 879 ms in the middle; yes 0, nobody can tell 16; known before the talk's first word: 0
+
