@@ -82,6 +82,14 @@ def changed(rows, every, what):
         was, now = (room(worlds[max(bisect.bisect_right(times, at) - 1, 0)][1]) for at in (told[-1], spoke))
         other = [f"{key}: {was.get(key, 'none')} -> {now.get(key, 'none')}" for key in sorted({*was, *now}) if was.get(key) != now.get(key) and "since" not in key and not key.endswith("_us")]
         print(f"{head}, {(spoke - told[-1]) / 1000:.1f} s: " + ("; ".join(other) or "nothing of these"))
+        # Something that came and went between the two: every change from its first pause until the answer was asked for aloud.
+        last, course = None, []
+        for at, world in worlds[max(bisect.bisect_right(times, told[0]) - 1, 0):bisect.bisect_right(times, max(spoke, one["at"]) + 1_500)]:
+            its = {key: value for key, value in room(world).items() if "since" not in key and not key.endswith("_us") and not key.endswith("share")}
+            if last is not None and its != last:
+                course.append(f"{(at - told[0]) / 1000:+.1f} " + ", ".join(f"{key} {last.get(key, 'none')} -> {its.get(key, 'none')}" for key in sorted({*last, *its}) if last.get(key) != its.get(key)))
+            last = its
+        print("      from its first pause on: " + ("; ".join(course[:12]) or "no change in the record"))
 
 
 def lay_out(every, lines, what):
@@ -140,6 +148,7 @@ def test():
     shown = io.StringIO()
     with contextlib.redirect_stdout(shown):
         changed(rows, [{"line": "a-3", "at": base + 1_000}], {"a-3": "the_light"})
+    assert 'from its first pause on: +0.1 light.colour "dim" -> "listening", posture.stand "folded" -> "rising"' in shown.getvalue(), shown.getvalue()
     assert 'the_light, 1 pauses with words, 0.8 s: light.colour: "dim" -> "listening"; posture.stand: "folded" -> "rising"' in shown.getvalue(), shown.getvalue()
     print("ok")
 
