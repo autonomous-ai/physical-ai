@@ -37,7 +37,10 @@ phrases stay for a session's fast words. The voice, `pai-control` and `pai-apps-
 
 Lamp Doctor's grants are app-only. The lamp refuses new requests for either grant.
 
-- **`turns`** is retired. No part writes `voice/turn_record`. The app socket refuses a connection requesting it with “turns.finished is no longer available on this lamp”. An app that also requests other grants must remove `turns` from its manifest before it can reconnect. The current app schema omits the retired event.
+- **`turns`** is retired. No part writes `voice/turn_record`, and the app schema omits `turns.finished`.
+  If an installed app still requests `turns`, [`pai-control`](../crates/control/src/server.rs) closes the connection before sending a reply.
+  Look in its journal for [the refusal](../crates/control/src/app_socket.rs) “turns.finished is no longer available on this lamp”.
+  Remove `turns` from the app manifest before reconnecting.
 - **`report`** is unavailable. The app socket keeps the `log.send` refusal for older apps. Missing grants and combinations with `hear`, `speech`, `microphone`, `camera`, `notes` or `remember` return `no_grant`. Other requests holding `report` return `off`. The lamp stores and sends no reports.
 - `conversation` and `model` are not in the first version.
 
