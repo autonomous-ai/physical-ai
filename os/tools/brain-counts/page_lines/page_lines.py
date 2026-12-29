@@ -586,6 +586,11 @@ def check(page, at, bus):
         gates = bus.around("gate/senses", at, 2_000)
         say("that it can't make out sounds", None if not gates else "" if not all(gates) else no_ears(ears[4], span(ears.groups())[0], at, bus))
     for _, low, says in amiss(page):
+        # Said once and kept until a seated lamp is let stand (`unlifted_said`): of a stand that failed once it goes on for hours, through every stand since.
+        lifts = re.search(r"the (elbow|shoulder) pushed as hard as it may and didn't move", says)
+        if lifts:
+            known = low >= 5_000 and bus.around("body/joint_states", at) and at - low >= began
+            say("that its arm couldn't lift it", None if not known else "that joint had turned since" if {"shoulder": 1, "elbow": 2}[lifts[1]] in bus.turned_since(at - low + 3_000, at) else "")
         # The body leaves such a joint alone for two seconds and doesn't say which of its three it was (29 Dec, 5:53: "My arm's stuck"). All three turned since: it can't be so any more.
         if "resistance" not in says:
             continue
@@ -980,6 +985,9 @@ def test():
     sitting.settle()
     so = lambda long: dict(check(f"You have sat the same way for {long}.", t + 280_000, sitting))["for how long it has sat the same way"]
     assert (so("1 min"), so("30 s"), so("3 s")) == ("its arm had turned since", "", None), (so("1 min"), so("30 s"), so("3 s"))
+    lifted = "Working in you, but not as it should: body, for {} s: the {} pushed as hard as it may and didn't move; expression, for 2 h: waiting for light setting."
+    assert (dict(check(lifted.format(60, "shoulder"), t + 280_000, sitting)), dict(check(lifted.format(30, "shoulder"), t + 280_000, sitting)), dict(check(lifted.format(60, "elbow"), t + 280_000, sitting))) == \
+        ({"that its arm couldn't lift it": "that joint had turned since"}, {"that its arm couldn't lift it": ""}, {"that its arm couldn't lift it": ""})
     # Named, it is wrong as soon as that one turned: the roll at 1414 s, the base at 1411 s.
     one = "Working in you, but not as it should: body, for {} s: {} met resistance and stopped pushing, and has not moved since."
     assert of(1418, one.format(10, "head_roll"), "that a joint met resistance") == "the joint it names had turned since" and of(1413, one.format(5, "head_roll"), "that a joint met resistance") == ""
