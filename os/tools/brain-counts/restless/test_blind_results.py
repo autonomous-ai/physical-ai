@@ -67,6 +67,28 @@ class Seals(unittest.TestCase):
         with self.assertRaises(ValueError):
             results.verified(self.days, self.seals + self.seals)
 
+    def test_one_print_cannot_supply_two_separately_sealed_days(self):
+        a = dict(day("2026-12-30", 10, 10), sample="print-A")
+        a["arena"] = a["reviewer5"] = a["rooms16"].replace(" Y", " N", 1)
+        b = dict(a, day="2026-12-31")
+
+        def seal(record):
+            result = dict(record)
+            for role in (*results.READERS, "key"):
+                header = f"@ {record['day']} {record['build']} {record['sample']} {role}"
+                result[role] = header + "\n" + record[role]
+            return result
+
+        one = [seal(a)]
+        tally = results.count(results.verified(one, manifest(one)))
+        self.assertIn("too few", results.spoken_report(tally["spoken"]))
+        for records in ([seal(a), seal(b)], [seal(b), seal(a)]):
+            with self.assertRaisesRegex(ValueError, "sample"):
+                results.verified(records, manifest(records))
+        distinct = [seal(a), seal(dict(b, sample="print-B"))]
+        tally = results.count(results.verified(distinct, manifest(distinct)))
+        self.assertIn("heard 20, better quiet 2, held", results.spoken_report(tally["spoken"]))
+
     def test_bad_header_even_with_its_own_digest(self):
         a, b = self.days
         days = [dict(a, arena=b["arena"]), b]

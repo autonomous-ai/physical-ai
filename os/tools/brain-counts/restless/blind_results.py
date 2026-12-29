@@ -9,6 +9,9 @@ and the key digest from the holder's independently identified frozen output
 after all three readers have sealed. Never derive this list from the files
 being checked. This verifies the join, not who posted each commitment.
 
+Use one stable, unique reference per frozen print, such as the commit and
+path of its first publication. Two different days may have equal grades.
+
 Each DAY file is one object. For example, with one opening:
 {"build": "<full commit>", "day": "2026-12-30", "sample": "<frozen print ref>",
  "openings": 1, "key": "01  a+c  heard",
@@ -40,16 +43,21 @@ READERS = ("rooms16", "reviewer5", "arena")
 def verified(days, seals):
     """Verify raw inputs before parsing a single vote."""
     expected = {}
+    samples = set()
     for record in seals:
         stamp = record["day"]
         if stamp in expected:
             raise ValueError("duplicate seal day")
+        sample = record["sample"].strip()
+        if not sample or sample in samples:
+            raise ValueError("missing or repeated frozen sample")
+        samples.add(sample)
         expected[stamp] = record
     checked = []
     for raw in days:
         day = dict(raw)
         record = expected.pop(day["day"])
-        if not day["sample"].strip() or any(day[k] != record[k] for k in ("build", "sample", "openings")):
+        if any(day[k] != record[k] for k in ("build", "sample", "openings")):
             raise ValueError("different frozen sample")
         for role in (*READERS, "key"):
             text = day[role]
