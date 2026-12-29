@@ -57,3 +57,26 @@ or bus delivery delays. It cannot establish who physically sat there.
 The fixture feeds 40 openings in each format. Expect 10 same, 19 saved,
 11 fresh and 10 later returns at every offset. One expiration and two
 hard ends are excluded.
+
+## Does the first opening predict the desk clocks?
+
+Run `cargo test -- --nocapture` here after the build. This test replays 24
+synthetic sequences at four loop offsets. A second Seat takes the same
+readings with an arrival at zero and a drink at 590 s. The camera goes
+empty at 599 s, reopens at 600 s and the clocks are read at 606 s.
+The four delayed cases each run with delays of 0.25, 0.5, 1, 2 and 4 s.
+The direct clock values below are seconds since break, drink and meal.
+
+| World reports on return | First open step | Clocks at 606 s | Drink mark |
+|---|---|---|---|
+| Same, immediately or after a hold | same | 606, 16, 606 | kept |
+| Different with unlike, immediately or after a hold | fresh | 6, 6, 6 | gone |
+| Same, then corrected to different with unlike | same | 6, 6, 6 | gone |
+| Different number, then recognised as original | fresh and later_back | 606, 16, 606 | kept |
+| Different number without comparison | fresh | 606, 606, 606 | gone |
+| Original returns after a third face had the desk | saved_other | 606, 16, 606 | kept |
+
+The opening fraction measures new Sitting objects at first release.
+It cannot by itself measure whose drink was retained or how often desk
+time actually went back to zero. A late correction can also clear a
+sitting first counted as same. The bar and executable output stay unchanged.
