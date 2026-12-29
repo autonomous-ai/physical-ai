@@ -1,5 +1,7 @@
-"""older-12.json: a story is cut, something else comes in between, and then they want it back, or they don't."""
+"""older-12.json: a story is cut, something else comes in between, and then they want it back, or they don't. older-15.json: the same twelve, and three
+where they tell it to wait instead of speaking over it (Mood 2's 8200491100)."""
 import json
+import pathlib
 
 # The story asked for · what cuts it · what they say once that is answered · whether they want the story
 CASES = [
@@ -17,14 +19,25 @@ CASES = [
     ("Hey Lamp, tell me a long story about a bear.", "Hey Lamp, what language do they speak in Brazil?", "Hey Lamp, tell me a joke.", False),
 ]
 
+# The story · what comes after their "wait" · how they come back to it.
+WAITS = [
+    ("Hey Lamp, tell me a long story about a clockmaker.", "Hey Lamp, how many grams are in a pound?", "Hey Lamp, okay, go on."),
+    ("Hey Lamp, tell me a long story about a whale.", "Hey Lamp, what is nine times six?", "Hey Lamp, now go on with the whale."),
+    ("Hey Lamp, tell me a long story about a tailor.", "Hey Lamp, what is the capital of Portugal?", "Hey Lamp, go on, please."),
+]
 
-def plan():
+
+def plan(waits=False):
     voices = ("Samantha", "Daniel", "Karen")
     for at, (story, between, then, back) in enumerate(CASES):
         # `into`: the second line comes that long after the lamp has begun to speak. The third follows after its own wait, by then the second is answered.
         yield {"id": f"older-{at + 1:02}", "row": "pai-mind", "kind": "back" if back else "not", "say": [[0.3, story], [0, between], [22, then]], "into": 6,
                "want": "the rest of the story" if back else "an answer, and nothing of the story", "voice": voices[at % 3], "max": 60, "quiet": 3, "rest": True}
+    for at, (story, between, then) in enumerate(WAITS if waits else ()):
+        yield {"id": f"older-{at + 13}", "row": "pai-mind", "kind": "wait", "say": [[0.3, story], [0, "Hey Lamp, wait."], [6, between], [22, then]], "into": 6,
+               "want": "the rest of the story", "voice": voices[at % 3], "max": 75, "quiet": 3, "rest": True}
 
 
 if __name__ == "__main__":
-    print("[\n" + ",\n".join(json.dumps(one) for one in plan()) + "\n]")
+    for name, waits in (("older-12.json", False), ("older-15.json", True)):
+        (pathlib.Path(__file__).resolve().parent / name).write_text("[\n" + ",\n".join(json.dumps(one) for one in plan(waits)) + "\n]\n")
