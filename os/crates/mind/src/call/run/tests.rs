@@ -120,9 +120,14 @@ impl Lamp {
     }
 
     fn room_after(&mut self, history: Option<serde_json::Value>) {
+        self.room_in_a_talk(history, false);
+    }
+
+    /// The same, and whether a talk with the lamp is open.
+    fn room_in_a_talk(&mut self, history: Option<serde_json::Value>, open: bool) {
         let mut world = json!({
             "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
-            "talking_to": "unknown", "voices_recent": 0, "conversation_open": false,
+            "talking_to": "unknown", "voices_recent": 0, "conversation_open": open,
             "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
             "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1, "people": [],
         });
@@ -249,8 +254,8 @@ async fn the_talks_model_is_asked_once() {
 
 /// The lamp asked something by itself, and a real person's short answers went to somebody else, twice (#13038, 28 Dec). Whether it
 /// was answered is asked beside whom the line was said to, of the judge's own model. A no leaves the line where it was, and once
-/// somebody has answered nobody asks any more. The same where its last words were an answer: a friend's second sentence has no name
-/// in it, and went to nobody (#13080, 29 Dec). What it said unasked and asks nothing is waited on by nobody.
+/// somebody has answered nobody asks any more. The same where it had answered somebody, while that talk is open: a friend's second
+/// sentence has no name in it, and went to nobody (#13080, 29 Dec). What it said unasked and asks nothing is waited on by nobody.
 #[tokio::test]
 async fn an_answer_to_what_the_lamp_asked_by_itself_is_for_it() {
     let at = monotonic_us() - 9_000_000;
@@ -267,6 +272,13 @@ async fn an_answer_to_what_the_lamp_asked_by_itself_is_for_it() {
         said.remove("answers");
     }
     for (name, entries, says, called, asks) in [
+        (
+            "over-yes",
+            vec![told_it.clone(), answer.clone()],
+            "yes",
+            false,
+            0,
+        ),
         ("waits-yes", vec![asked.clone()], "yes", true, 1),
         ("waits-no", vec![asked.clone()], "no", false, 1),
         ("waits-over", vec![asked, answered], "yes", false, 0),
@@ -287,7 +299,8 @@ async fn an_answer_to_what_the_lamp_asked_by_itself_is_for_it() {
             Some(talks.clone() as Arc<dyn Model>),
         );
         let mut lamp = Lamp::judged_by(name, model, first, None);
-        lamp.room_after(Some(json!({"n":entries.len(), "entries":entries})));
+        let history = json!({"n":entries.len(), "entries":entries});
+        lamp.room_in_a_talk(Some(history), name.starts_with("talk"));
         lamp.says("l-1", "No tale now.");
         let verdict = lamp.settled("l-1").await;
         assert_eq!(verdict.called.open, called, "{name}: {verdict:?}");

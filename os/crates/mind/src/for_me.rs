@@ -87,7 +87,7 @@ pub struct Before {
     pub words: String,
 }
 
-/// The lamp's last words, and nobody has said any since: a question of its own, or what it answered somebody.
+/// What the lamp said, and nobody has said a word since: a question of its own, or what it answered somebody.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Waits {
     pub said: String,
@@ -159,7 +159,7 @@ pub struct Heard {
     /// only once it is over, and whoever goes on with it behind its last word looked like somebody nobody had spoken to
     /// (#13006, 27 Dec).
     pub so_far: Option<String>,
-    /// What the lamp said last, while somebody may still go on with it ([`waits`]). Only for the question whom a line was said to.
+    /// What the lamp said, while somebody may still go on with it ([`waits`]). Only for the question whom a line was said to.
     pub waits: Option<Waits>,
     /// In which language `words` were read, and what the reader told another language had of the same sound (contract 0.540).
     pub other_reading: Option<(String, pai_msgs::OtherReading)>,
@@ -387,14 +387,16 @@ impl Heard {
     }
 }
 
-/// What the lamp waits to have gone on with as `line` is said: its last words were a question or an answer to somebody, said
-/// to the end, and nobody has said anything since. A friend tells a thing in more than one sentence: "My cat died." "I'm so
-/// sorry." "She was sixteen." went to nobody (the test lamp, 29 Dec). What it said unasked and asks nothing isn't waited on:
-/// that is often said into others' talk, and then the next line is theirs. Its last words are the end of `so_far`
-/// ([`Heard::so_far`]) while the room's list doesn't have them yet. Whoever speaks next has answered it, or has gone on with
-/// something else, and then it has lapsed, as among people: left open until somebody answered, it stood over a hundred lines
-/// of others' talk a day, a minute and more after it. No time ends it. A sound that was nobody's words, or the lamp's own
-/// voice come back, is nobody speaking.
+/// What the lamp waits to have gone on with as `line` is said, if nobody has said anything since its last words, and those
+/// were said to the end. While the talk is open (`conversation_open`) that is its last answer to somebody, also behind what
+/// it added to that of its own accord: a friend tells a thing in more than one sentence, and "My cat died." "I'm so sorry."
+/// "She was sixteen." went to nobody (the test lamp, 29 Dec). Once that talk is over, what follows by day is mostly a murmur
+/// out of a meeting: 24 of 24 on 28 Dec, begun 20 s and more after its words. Else it is a question its last words were.
+/// What it said unasked and asks nothing isn't waited on: that is often said into others' talk, and then the next line is
+/// theirs. Its last words are the end of `so_far` ([`Heard::so_far`]) while the room's list doesn't have them yet. Whoever
+/// speaks next has answered it, or has gone on with something else, and then it has lapsed, as among people: left open until
+/// somebody answered, it stood over a hundred lines of others' talk a day, a minute and more after it. No time ends a
+/// question. A sound that was nobody's words, or the lamp's own voice come back, is nobody speaking.
 pub(crate) fn waits(
     line: &HearingLine,
     over_us: u64,
@@ -422,31 +424,46 @@ pub(crate) fn waits(
     };
     let before = || list.iter().rev().filter(|entry| entry.at_us <= over_us);
     let (asked_us, said) = before().find_map(|entry| Some((entry.at_us, entry.said.as_ref()?)))?;
+    // Somebody's words that are neither the lamp's own nor this very line.
+    let is_theirs = |entry: &pai_msgs::Happened| {
+        entry.r#ref.as_ref() != Some(&line.line)
+            && (entry.heard.as_ref()).is_some_and(|heard| heard.words.is_some())
+            && !nobodys(&entry.r#ref)
+    };
     // A line that had begun as the lamp was still asking says nothing to its question. Nor does one begun after `line`: that is
     // asked about once more when its better words are there, and somebody else has often spoken by then.
     let somebody_spoke = before().any(|entry| {
-        entry.since_us >= asked_us
-            && entry.since_us < line.start_us
-            && entry.r#ref.as_ref() != Some(&line.line)
-            && (entry.heard.as_ref()).is_some_and(|heard| heard.words.is_some())
-            && !nobodys(&entry.r#ref)
+        entry.since_us >= asked_us && entry.since_us < line.start_us && is_theirs(entry)
     });
-    let to = said.answers.as_ref().and_then(|of| {
-        let heard = list.iter().find_map(|entry| {
-            (entry.r#ref.as_ref() == Some(of)).then_some(entry.heard.as_ref())?
-        })?;
+    let whole = |said: &pai_msgs::HappenedSaid| !said.cut && said.ended.is_none();
+    if !whole(said) || somebody_spoke {
+        return None;
+    }
+    let ago_s = |at_us: u64| Some((over_us - at_us) / 1_000_000);
+    // Back over what it added to its answer, and no further than anybody else's words.
+    let answer = || {
+        let is_answer = |said: &pai_msgs::HappenedSaid| said.answers.is_some();
+        let own = before()
+            .filter(|entry| entry.at_us <= asked_us)
+            .find(|entry| entry.said.as_ref().is_some_and(is_answer) || is_theirs(entry))?;
+        // Its own line of care is in the list without its words.
+        let said = (own.said.as_ref()).filter(|said| whole(said) && !said.text.is_empty())?;
+        let mut theirs = list.iter().filter(|entry| entry.r#ref == said.answers);
+        let heard = theirs.find_map(|entry| entry.heard.as_ref())?;
         let voice = heard.sound.and_then(|sound| sound.voice);
         let who = who_said(heard.said_by(), voice, world);
-        Some((who, heard.words.clone()?))
-    });
-    // Its own line of care is in the list without its words.
-    let spoke = is_question(&said.text) || (to.is_some() && !said.text.is_empty());
-    let open = spoke && !said.cut && said.ended.is_none() && !somebody_spoke;
-    open.then(|| Waits {
+        Some(Waits {
+            said: said.text.clone(),
+            ago_s: ago_s(own.at_us),
+            to: Some((who, heard.words.clone()?)),
+        })
+    };
+    let asked = || Waits {
         said: said.text.clone(),
-        ago_s: Some((over_us - asked_us) / 1_000_000),
-        to,
-    })
+        ago_s: ago_s(asked_us),
+        to: None,
+    };
+    (world.conversation_open.then(answer).flatten()).or_else(|| is_question(&said.text).then(asked))
 }
 
 /// Whose face said it: the person who has it now or had it before, as the eyes give a face they
@@ -1611,18 +1628,6 @@ mod tests {
         let after_it = heard(102, "l-10", serde_json::json!({"open":false}));
         let answered = heard(95, "l-1", open);
         let spoke = asked("Here is one. Listen.", false);
-        // The same as an answer to somebody. One that isn't in the list, or whose words nobody may keep, is no talk to go on with.
-        let told_it = heard(80, "l-0", serde_json::json!({"open":true, "why":"name"}));
-        let answer = {
-            let mut said = spoke.clone();
-            said["said"]["answers"] = "l-0".into();
-            said
-        };
-        let cut_answer = {
-            let mut said = asked("Here is one. Listen.", true);
-            said["said"]["answers"] = "l-0".into();
-            said
-        };
         let cut = asked("Which tale would you like?", true);
         let its_own = {
             let mut own = heard(95, "l-1", serde_json::json!({"open":false}));
@@ -1658,15 +1663,6 @@ mod tests {
             ),
             (serde_json::json!([question, answered]), None, None),
             (serde_json::json!([question, spoke]), None, None),
-            (serde_json::json!([told_it, answer]), None, Some(Some(12))),
-            (
-                serde_json::json!([told_it, answer, click]),
-                None,
-                Some(Some(12)),
-            ),
-            (serde_json::json!([told_it, answer, others]), None, None),
-            (serde_json::json!([told_it, cut_answer]), None, None),
-            (serde_json::json!([answer]), None, None),
             (serde_json::json!([cut]), None, None),
             (serde_json::json!([]), None, None),
             // Its last words aren't in the list yet.
@@ -1678,6 +1674,68 @@ mod tests {
             let waits = waits(&line(None), 102 * S, &world, so_far);
             let waits = waits.map(|waits| waits.ago_s);
             assert_eq!(waits, open, "{world:?}");
+        }
+    }
+
+    /// While the talk is open it waits for more of what it answered, also behind what it added to that. Anybody else's words end it, an
+    /// answer broken off has none, and nor has one to a line that isn't in the list. Once the talk is over only a question is open.
+    #[test]
+    fn an_answer_is_gone_on_with_while_the_talk_is_open() {
+        let said = |at: u64, text: &str, answers: Option<&str>| {
+            serde_json::json!({"kind":"said", "at_us":at*S, "ref":format!("d-{at}-s0"),
+                "said":{"text":text, "by":"lamp", "answers":answers}})
+        };
+        let heard = |at: u64, id: &str| {
+            serde_json::json!({"kind":"heard", "at_us":at*S, "since_us":(at-1)*S, "ref":id,
+                "heard":{"faced":false, "words":"My cat died.", "called":{"open":true, "why":"name"}}})
+        };
+        let theirs = heard(80, "l-0");
+        let answer = said(90, "I'm so sorry.", Some("l-0"));
+        let asks = said(90, "How old was she?", Some("l-0"));
+        let remark = said(96, "It's dark in here.", None);
+        let remark_asks = said(96, "Are you okay?", None);
+        let mut cut = answer.clone();
+        cut["said"]["cut"] = true.into();
+        let mut no_words = theirs.clone();
+        if let Some(heard) = no_words["heard"].as_object_mut() {
+            heard.remove("words");
+        }
+        let others = |at| heard(at, "l-1");
+        // What was said, how long ago the answer was while the talk is open, and the question once it is over.
+        for (entries, open, over) in [
+            (serde_json::json!([theirs, answer]), Some(12), None),
+            (serde_json::json!([theirs, asks]), Some(12), Some(12)),
+            (serde_json::json!([theirs, answer, remark]), Some(12), None),
+            (
+                serde_json::json!([theirs, answer, remark_asks]),
+                Some(12),
+                Some(6),
+            ),
+            (serde_json::json!([theirs, answer, others(95)]), None, None),
+            (
+                serde_json::json!([theirs, answer, others(95), remark]),
+                None,
+                None,
+            ),
+            (serde_json::json!([theirs, cut]), None, None),
+            (serde_json::json!([theirs, cut, remark]), None, None),
+            (serde_json::json!([answer]), None, None),
+            (serde_json::json!([no_words, answer]), None, None),
+            (serde_json::json!([remark]), None, None),
+        ] {
+            let mut world = world(look(1), entries);
+            for (is_open, wanted) in [(true, open), (false, over)] {
+                world.conversation_open = is_open;
+                let waits = waits(&line(None), 102 * S, &world, None);
+                assert_eq!(
+                    waits.as_ref().and_then(|waits| waits.ago_s),
+                    wanted,
+                    "{world:?}"
+                );
+                let to = waits.and_then(|waits| waits.to);
+                let told = is_open && open.is_some();
+                assert_eq!(to, told.then(|| (Who::Somebody, "My cat died.".into())));
+            }
         }
     }
 
