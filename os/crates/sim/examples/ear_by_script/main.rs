@@ -22,7 +22,7 @@
 //!   the mind says of the pause, as the real one does: where it says that they have finished, or that nobody waits for them, the line is over once they
 //!   have been silent for 0.4 s, and what they say next is a line of its own;
 //! - `empty`: from here on the eyes say that they have seen the room empty for ten minutes; `sure N`: from here on the ear is N of 100 sure that a
-//!   person speaks, told with each pause and each line's end. So `model nobody 80 of 100` is a model that goes by the number, if it's told it;
+//!   person speaks, told with each pause and each line's end. A model that goes by it has the whole phrase for its LINE;
 //! - `wait MS`;
 //! - `expect answered yes|no`: the mind wants to answer; whether a word is heard isn't shown, as the voice has nothing to speak with here; `expect answers N`: it wants to just so
 //!   often; `expect answered-in MS`: each time within so many ms of the pause before; `expect talk-open MS`: `world/state` had a talk open for no longer than that; `expect somebody yes|no`: `world/state` had
@@ -103,7 +103,7 @@ struct Ear {
     /// With `empty`: the eyes say so each second, and since when they last did.
     room: Publisher,
     room_at: Option<Instant>,
-    empty: bool,
+    empty: Option<Instant>,
     /// With `sure`: how sure the ear is of a person, told with every pause and every end of a line from here on.
     sure: Option<u8>,
 }
@@ -159,7 +159,7 @@ impl Ear {
                 "eyes",
             )?,
             room_at: None,
-            empty: false,
+            empty: None,
             sure: None,
         })
     }
@@ -167,12 +167,12 @@ impl Ear {
     fn wait(&mut self, time: Duration) -> std::io::Result<()> {
         let end = Instant::now() + time;
         loop {
-            if self.empty
+            if let Some(since) = self.empty
                 && self
                     .room_at
                     .is_none_or(|at| at.elapsed() >= Duration::from_millis(900))
             {
-                let nobody = json!({"someone": false, "someone_now": false, "nobody_s": 600, "seen_empty": true});
+                let nobody = json!({"someone": false, "someone_now": false, "nobody_s": 600 + since.elapsed().as_secs(), "seen_empty": true});
                 self.room.publish_json(monotonic_us(), &nobody)?;
                 self.room_at = Some(Instant::now());
             }
@@ -363,7 +363,7 @@ impl Ear {
                 }
             }
             "wait" => self.wait(ms(rest))?,
-            "empty" => self.empty = true,
+            "empty" => self.empty = Some(Instant::now()),
             "sure" => self.sure = rest.parse().ok(),
             _ => return Ok(false),
         }
