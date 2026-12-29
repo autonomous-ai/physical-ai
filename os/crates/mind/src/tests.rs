@@ -28084,8 +28084,7 @@ async fn no_answer_about_the_finished_words_leaves_what_was_known() {
             "" => Turn::says(&[""]).ending(crate::model::End::Hang),
             word => Turn::says(&[word]),
         });
-        let (mind, _, room, stage, _) =
-            in_a_room(Room::default(), Some(Went::Did), turns.into());
+        let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns.into());
         let at = crate::clock::now_us();
         *room.world.lock().unwrap() = Some(json!({"happened": {"n": 7, "entries": [{
             "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3",
