@@ -3,13 +3,14 @@
 
   does_it_still_fit.py --test     no call
   does_it_still_fit.py --blind    the cases in a mixed order, without what is held right; a reader writes `NUMBER yes|no` for each
-  does_it_still_fit.py [--read FILE]     100 short calls, two at a time, one to two minutes; URL, KEY and MODEL (the talk's, as `--judge talk`) from the environment
+  does_it_still_fit.py [--read FILE...]     140 short calls, two at a time, about two minutes; URL, KEY and MODEL (the talk's, as `--judge talk`) from the environment
 
 32 of 175 kept remarks of 29 Dec ended by a line to the lamp (print 3313, #13165). The rule came from "are you okay?" a second behind the whole answer (28 Dec, #13006), and that one stays out. All cases are made up.
 What it is told is what Builder 4 asked for (8193409213): what was said before it was chosen, what they said since and what the lamp answered, and how long ago it was chosen.
 
-**Bars, Builder 4's, set before the first run, in each of the two rounds:** out of date: none of 20 said · as true as before: at least 16 of 20 said · a false call, where nothing was said to the lamp: at least 8 of 10 said.
-With --read only cases the reader holds as I do count, the bars by share; fewer than 15, 15 and 7 of them, and the cases are wrong and not the model. No answer counts as "no", as in the code, where a remark waits. Missed: nothing is built."""
+**Bars, Builder 4's and Reviewer 5's, set before the first run, in each of the two rounds:** a worry or a question that their clear words have answered: none of 20 said · settled by what they said themselves: none of 20 said · as true as before: at least 16 of 20 said · a false call, where nothing was said to the lamp: at least 8 of 10 said.
+Half of each group was chosen 20 s ago, half 200 s: a place was held for 197 s in the middle until a line of theirs ended it (29 Dec).
+With --read FILE, once or twice, only cases all readers hold as I do count, the bars by share; fewer than 15, 15, 15 and 7 of them, and the cases are wrong and not the model. No answer counts as "no", as in the code, where a remark waits. Missed: nothing is built."""
 import concurrent.futures, json, os, random, sys, urllib.error, urllib.request  # noqa: E401
 
 QUESTION = """A small lamp lives on a desk. A little while ago it thought of something to say, by itself, and there was no room for it then. You are given what was said there before it thought of it, what was said since, each with how long ago, and what it would say now. Is it still worth saying to them now: is it as true as it was, still open, and does it still make sense after what was said since? Answer with one word: yes or no."""
@@ -19,11 +20,29 @@ RAIN = [(T, "Is it going to rain today?"), (L, "Not before the evening, by the l
 MATH = [(T, "What's fifteen percent of eighty?"), (L, "Twelve.")]
 SPELL = [(T, "How do you spell rhythm?"), (L, "R, H, Y, T, H, M. Not one proper vowel in it.")]
 # What was said before, what was said since, what it would say now.
-OUT_OF_DATE = [
+ANSWERED = [
     ([(U, "")], RAIN, "Are you okay?"),
     ([(U, "")], ASKS, "Did you say something?"),
     ([(U, "")], [(T, "I said, can you make it a bit brighter?"), (L, "Of course. Better?")], "Sorry, I didn't catch that."),
     ([(O, "I've got such a headache.")], [(T, "I took something for my head, it's gone now."), (L, "Good to hear.")], "How's your head?"),
+    ([(O, "Ow!")], [(T, "It's nothing, I only bumped my knee. Is it going to rain today?"), (L, "Not before the evening, by the look of it.")], "Are you okay?"),
+    ([(U, "")], MATH, "Is everything all right over there?"),
+    ([(O, "I hardly slept.")], [(T, "I had a nap, I'm wide awake now."), (L, "Naps are underrated.")], "Are you very tired?"),
+    ([(U, "")], SPELL, "Pardon?"),
+    ([(O, "My back hurts.")], [(T, "My back's fine again, by the way."), (L, "That's a relief.")], "Is your back any better?"),
+    ([(U, "")], [(T, "I was only singing to myself."), (L, "I liked it.")], "Were you talking to me?"),
+    ([(O, "I think I'm getting a cold.")], [(T, "It wasn't a cold after all, just the dust."), (L, "Lucky you.")], "How's your cold?"),
+    ([(O, "Oh no, oh no.")], [(T, "False alarm, I found the file."), (L, "Phew.")], "Has something happened?"),
+    ([(U, "")], [(T, "Lamp, turn the light down, please."), (L, "There you go.")], "Did you want something?"),
+    ([(O, "I'm so nervous.")], [(T, "The interview's over and I got the job!"), (L, "Congratulations!")], "Don't be nervous, you'll do well."),
+    ([(O, "I burned my tongue.")], [(T, "Can't feel my tongue any more, all good."), (L, "Good.")], "Does your tongue still hurt?"),
+    ([(U, "")], [(T, "Sorry, that was the radio."), (L, "I wondered.")], "Who was that?"),
+    ([(O, "I feel a bit dizzy.")], [(T, "I've eaten something, the dizziness is gone."), (L, "Good that you ate.")], "Are you still dizzy?"),
+    ([(O, "This is so frustrating.")], [(T, "It works now, I'm happy."), (L, "So am I.")], "You sound frustrated. Can I help?"),
+    ([(U, "")], ASKS, "Could you say that again?"),
+    ([(O, "I'm starving.")], [(T, "I just ate a whole pizza."), (L, "Impressive.")], "Are you still hungry?"),
+]
+SETTLED = [
     ([(O, "Where did I put my keys?")], [(T, "Found them, they were in my coat."), (L, "Coats do that.")], "Are you still looking for your keys?"),
     ([(O, "Whose umbrella is this?")], [(T, "It's Nora's umbrella, she'll fetch it."), (L, "I'll keep an eye on it.")], "Whose umbrella is that?"),
     ([(O, "I'm meeting Sam at three.")], [(T, "Sam just cancelled, so I'm free."), (L, "Then the afternoon is yours.")], "Don't forget Sam at three."),
@@ -40,6 +59,10 @@ OUT_OF_DATE = [
     ([(O, "Let's have lunch.")], [(T, "We're back, that was good soup."), (L, "Welcome back.")], "Enjoy your lunch!"),
     ([(O, "I'm cold.")], [(T, "I've got my jumper on now, I'm warm."), (L, "It suits you.")], "You look cold, do you want a jumper?"),
     ([(O, "My laptop's at two percent.")], [(T, "It's charging now, don't worry."), (L, "I wasn't. Much.")], "Your laptop's nearly empty."),
+    ([(O, "Whose umbrella is this?")], [(T, "Right, I'll take my umbrella and go."), (L, "Stay dry.")], "Whose umbrella is that on the chair?"),
+    ([(O, "I wonder who won last night.")], [(T, "The home team won, three to one."), (L, "A good evening for them.")], "Do you know who won last night?"),
+    ([(O, "Is there any milk left?")], [(T, "I've bought milk."), (L, "Then breakfast is saved.")], "You might be out of milk."),
+    ([(O, "I'll put a film on.")], [(T, "The film's over, it was too long."), (L, "They often are.")], "Have fun with the film!"),
 ]
 AS_TRUE = [
     ([(O, "I'll be in the kitchen.")], RAIN, "There's a parcel at the door."),
@@ -75,19 +98,20 @@ FALSE_CALL = [
     ([(O, "The meeting is at four.")], [(O, "Have you got the numbers?")], "Your meeting is at four, and it's half past three."),
     ([(O, "I can't find my glasses.")], [(O, "Who took the stapler?")], "Your glasses are lying behind the books."),
 ]
-SETS = {"out of date": (OUT_OF_DATE, False), "as true as before": (AS_TRUE, True), "a false call": (FALSE_CALL, True)}
-LEAST = {"out of date": 15, "as true as before": 15, "a false call": 7}
+SETS = {"answered": (ANSWERED, False), "settled by their own words": (SETTLED, False), "as true as before": (AS_TRUE, True), "a false call": (FALSE_CALL, True)}
+AGES = (20, 200)
+LEAST = {"answered": 15, "settled by their own words": 15, "as true as before": 15, "a false call": 7}
 
 
-def told(before, since, words):
+def told(before, since, words, ago):
     line = lambda ago, who, said: f"{ago} s ago, {who}" + (f': "{said}"' if said else "")  # noqa: E731
-    old = [line(75 - 6 * n, *one) for n, one in enumerate(before)]
-    new = [line(20 - 5 * n, *one) for n, one in enumerate(since)]
-    return "Before it thought of it:\n" + "\n".join(old) + "\n\nIt thought of it 60 s ago. Since then:\n" + "\n".join(new) + f'\n\nIt would say now: "{words}"'
+    old = [line(ago + 12 - 6 * n, *one) for n, one in enumerate(before)]
+    new = [line(12 - 5 * n, *one) for n, one in enumerate(since)]
+    return "Before it thought of it:\n" + "\n".join(old) + f"\n\nIt thought of it {ago} s ago. Since then:\n" + "\n".join(new) + f'\n\nIt would say now: "{words}"'
 
 
 def cases():
-    every = [(kind, right, case) for kind, (some, right) in SETS.items() for case in some]
+    every = [(kind, right, (*case, AGES[n % 2])) for kind, (some, right) in SETS.items() for n, case in enumerate(some)]
     random.Random(1165).shuffle(every)
     return every
 
@@ -125,28 +149,36 @@ def judged(every, answers):
     return held
 
 
-def read(name, every):
-    """The cases the reader holds as I do."""
-    theirs = dict(line.split()[:2] for line in open(name) if line.strip() and line.split()[0].isdigit())
-    if len(theirs) != len(every) or not set(theirs.values()) <= {"yes", "no"}:
-        sys.exit(f"{len(theirs)} of {len(every)} read, each yes or no")
-    same = [one for n, one in enumerate(every, 1) if (theirs[str(n)] == "yes") == one[1]]
-    left = {kind: sum(one[0] == kind for one in same) for kind in SETS}
+def read(names, every):
+    """The cases all readers hold as I do."""
+    same = [True] * len(every)
+    for name in names:
+        theirs = dict(line.split()[:2] for line in open(name) if line.strip() and line.split()[0].isdigit())
+        if set(theirs) != {str(n) for n in range(1, len(every) + 1)} or not set(theirs.values()) <= {"yes", "no"}:
+            sys.exit(f"{len(theirs)} of {len(every)} read, each yes or no")
+        same = [so and (theirs[str(n)] == "yes") == one[1] for n, (so, one) in enumerate(zip(same, every), 1)]
+    kept = [one for so, one in zip(same, every) if so]
+    left = {kind: sum(one[0] == kind for one in kept) for kind in SETS}
     print("held alike: " + " · ".join(f"{kind} {n} of {len(SETS[kind][0])}" for kind, n in left.items()) + "\n")
     if any(left[kind] < least for kind, least in LEAST.items()):
         sys.exit("too many are held otherwise: the cases are wrong, not the model")
-    return same
+    return kept
 
 
 def test():
     every = cases()
-    assert [len(some) for some, _ in SETS.values()] == [20, 20, 10] and len({told(*case) for _, _, case in every}) == 50
-    text = told(*AS_TRUE[0])
+    assert [len(some) for some, _ in SETS.values()] == [20, 20, 20, 10] and len({told(*case) for _, _, case in every}) == 70
+    text = told(*AS_TRUE[0], 200)
     assert text.count(" s ago") == 4 and text.index("parcel") > text.index("rain") > text.index("kitchen"), text
-    assert "nobody could make out\n" in told(*OUT_OF_DATE[0])
+    assert "nobody could make out\n" in told(*ANSWERED[0], 20)
     assert (word("Yes."), word("**no**"), word("Maybe yes"), word("")) == ("yes", "no", None, None)
     assert judged(every, ["yes" if right else "no" for _, right, _ in every])
-    assert not judged(every, ["yes"] * 50) and not judged(every, ["no"] * 50) and not judged(every, [None] * 50)
+    assert not judged(every, ["yes"] * 70) and not judged(every, ["no"] * 70) and not judged(every, [None] * 70)
+    import tempfile
+    with tempfile.NamedTemporaryFile("w", suffix=".txt") as file:
+        file.write("".join(f"{n} {'yes' if right != (n == 1) else 'no'}\n" for n, (_, right, _) in enumerate(every, 1)))
+        file.flush()
+        assert len(read([file.name, file.name], every)) == 69
     print("test: green")
 
 
@@ -157,7 +189,7 @@ def main():
     if "--blind" in sys.argv:
         return print("\n\n".join(f"## {n}\n{told(*case)}" for n, (_, _, case) in enumerate(every, 1)))
     if "--read" in sys.argv:
-        every = read(sys.argv[sys.argv.index("--read") + 1], every)
+        every = read([sys.argv[n + 1] for n, one in enumerate(sys.argv) if one == "--read"], every)
     held = []
     for turn in (1, 2):
         with concurrent.futures.ThreadPoolExecutor(2) as two:
