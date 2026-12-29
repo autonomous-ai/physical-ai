@@ -769,7 +769,6 @@ mod tests {
         Told::Paused(7, Read::Words(said.into()), None)
     }
 
-    /// A line of two seconds of speech with a pause after the first, each heard with 200 ms of quiet after it.
     /// A line that follows a cut one, read by a better reader whose first `failing` requests are refused: what was told of the words
     /// after the name, and how often it was asked.
     async fn followed_by(failing: usize) -> (Told, usize) {
@@ -839,6 +838,7 @@ mod tests {
         assert_eq!(asked, 2);
     }
 
+    /// A line of two seconds of speech with a pause after the first, each heard with 200 ms of quiet after it.
     async fn line(live: impl Into<Live>, whole: &Whole) -> Vec<Told> {
         let (says, sounds) = mpsc::unbounded_channel();
         let (tells, mut told) = mpsc::unbounded_channel();
