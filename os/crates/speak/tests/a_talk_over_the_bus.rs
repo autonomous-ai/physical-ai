@@ -10,7 +10,7 @@ use pai_ipc::act_ends::{self, Where};
 use pai_msgs::{
     ActNow, ActRequest, CallVerdict, Diagnostic, GateHold, GateMaySay, GateStop, HearingTurn,
     LineSource, MaySay, MindDecision, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, StopBy,
-    TurnState, Voice, VoiceNow, VoicePhrase, VoiceSaying, VoiceState,
+    TurnState, Voice, VoiceNow, VoicePhrase, VoiceSaying, VoiceState, WorldState,
 };
 use pai_speak::{
     keep::Keep,
@@ -1621,6 +1621,66 @@ fn goes_on_with_another_mind(killed: bool) {
     assert_eq!(end.outcome, pai_msgs::Went::Did);
     assert_eq!(*lamp.heard.lock().unwrap(), [2, 4]);
     drop(first);
+}
+
+/// The mind stays, its word on a line is lost on the way, and nobody speaks any more: the world has heard it and tells it. Of a line
+/// the world knows nothing of yet, or of which it doesn't say for whom it was, the answer goes on waiting.
+#[test]
+fn an_answer_goes_on_by_what_the_world_says_of_a_line_whose_verdict_was_lost() {
+    let mut lamp = Lamp::new();
+    let bus = lamp.bus.clone();
+    let mut mind =
+        (bus.publisher_declared(MindDecision::TOPIC, &MindDecision::declaration(), "mind"))
+            .unwrap();
+    mind.alive().unwrap();
+    let mut turns =
+        (bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear")).unwrap();
+    let mut world =
+        (bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")).unwrap();
+    thread::sleep(Duration::from_millis(1_200));
+    lamp.goal(
+        "c-1",
+        talk(1, "One two three. Four five.", json!({"ended": "whole"})),
+    )
+    .unwrap();
+    lamp.soon(|heard| heard.contains(&2));
+    for (state, words) in [(TurnState::Speaking, None), (TurnState::Ended, Some(true))] {
+        let turn = HearingTurn {
+            line: "l-2".to_owned(),
+            state,
+            since_us: 1,
+            request: None,
+            words,
+            began_after: false,
+        };
+        turns.publish_json(monotonic_us(), &turn).unwrap();
+        thread::sleep(Duration::from_millis(60));
+    }
+    let mut tells = |line: &str, called: serde_json::Value| {
+        let mut heard = json!({"words": "Shall we eat?", "faced": false});
+        if !called.is_null() {
+            heard["called"] = called;
+        }
+        let entry = json!({"n": 1, "kind": "heard", "at_us": 1, "since_us": 1, "ref": line, "heard": heard,
+            "to_the_lamp": (line == "l-2" && !heard["called"].is_null()).then_some(false)});
+        let state = json!({"people_in_view": 0, "happened": {"n": 1, "entries": [entry]}});
+        world.publish_json(monotonic_us(), &state).unwrap();
+        mind.alive().unwrap();
+        turns.alive().unwrap();
+        lamp.outcomes.recv(Duration::from_millis(300)).unwrap()
+    };
+    assert!(
+        tells("l-1", json!({"open": false})).is_none(),
+        "another line"
+    );
+    assert!(tells("l-2", json!(null)).is_none(), "not settled yet");
+    let (mut end, began) = (None, Instant::now());
+    while end.is_none() && began.elapsed() < Duration::from_secs(8) {
+        end = tells("l-2", json!({"open": false}));
+    }
+    let end: RobotOutcome = end.expect("it goes on").parse().unwrap();
+    assert_eq!(end.outcome, pai_msgs::Went::Did);
+    assert_eq!(*lamp.heard.lock().unwrap(), [2, 4]);
 }
 
 /// Nothing it tells of itself can be kept any more, as where `/run` is full (a lamp was silent for three minutes, 28 Dec

@@ -17,10 +17,11 @@ use pai_bus::{
 use pai_ipc::{act_ends::ActEnds, act_in::ActIn, near::Near};
 use pai_msgs::{
     ActHeldAsk, ActProgress, ActRequest, ActSort, Actor, Audio, CallPause, CallVerdict, Diagnostic,
-    GateHold, GateMaySay, GateStop, HearingTurn, Level, MindDecision, PhrasesEnd, Ring,
+    GateHold, GateMaySay, GateStop, Happened, HearingTurn, Level, MindDecision, PhrasesEnd, Ring,
     RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, TurnState, VoiceNow, VoicePhrase,
-    VoiceSaying, VoiceState, Went, WorldState,
+    VoiceSaying, VoiceState, Went, WorldHappened, WorldState,
 };
+use serde::Deserialize;
 use serde_json::json;
 use std::{
     collections::HashMap,
@@ -821,11 +822,24 @@ impl Serve {
         }
         // Looked at while something rings alone: whoever sits up without a word is awake too.
         let world = waiting(&mut self.doors.world).last();
-        if self.desk.rings_on()
+        let waits = self.desk.waits_for_a_word();
+        if (self.desk.rings_on() || !waits.is_empty())
             && let Some(world) = world.and_then(|told| told.parse::<serde_json::Value>().ok())
-            && let Some(at_us) = world["signals"]["stirred_us"].as_u64()
         {
-            self.desk.stirred(at_us);
+            if self.desk.rings_on()
+                && let Some(at_us) = world["signals"]["stirred_us"].as_u64()
+            {
+                self.desk.stirred(at_us);
+            }
+            if let Ok(happened) = WorldHappened::deserialize(&world["happened"]) {
+                for line in waits {
+                    let its = |one: &&Happened| one.r#ref.as_ref() == Some(&line);
+                    let told = happened.entries.iter().rev().find(its);
+                    if let Some(for_it) = told.and_then(|one| happened.to_the_lamp(one)) {
+                        self.desk.told_by_the_world(&line, for_it);
+                    }
+                }
+            }
         }
         // Read before the pauses and gone by after them: what the mind says of a line on `call/pause` before its verdict is
         // here by then, and isn't missed between the two.
