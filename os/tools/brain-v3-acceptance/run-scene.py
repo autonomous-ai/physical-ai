@@ -175,6 +175,8 @@ PHOTO_OTHER_YES = ("--full", "--brain", "--mind-script", os.path.join(SCENE_FILE
 # Memory runs with the kit alone; the scene has the eyes, which tell it the name.
 WHO_SET_UP = LOOP + ("--eyes-by-scene", "--mind-script", os.path.join(SCENE_FILES, "who-set-up.model.json"),
               "--thought-script", os.path.join(SCENE_FILES, "photo-question.thought.json"))
+KNOWN_NEXT_MORNING = LOOP + ("--eyes-by-scene", "--mind-script", os.path.join(SCENE_FILES, "known-next-morning.model.json"),
+                             "--thought-script", os.path.join(SCENE_FILES, "known-next-morning.thought.json"))
 SKILL_YES = LOOP + ("--eyes-by-scene", "--mind-script", os.path.join(SCENE_FILES, "skill-yes.model.json"),
                     "--thought-script", os.path.join(SCENE_FILES, "photo-question.thought.json"))
 MIND_ARRIVES = os.path.join(SCENE_FILES, "mind-arrives.model.json")
@@ -313,6 +315,8 @@ SCENES = {
     "come-back-told": dict(file="come-back-told.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK_TOLD),
     "photo-question": dict(file="photo-question.scene", at="10:00", speed=1, run=PHOTO_QUESTION),
     "who-set-up": dict(file="who-set-up.scene", at="10:00", speed=1, run=WHO_SET_UP),
+    # #13088 row 4: a name told one day, known the next morning, and another visitor's kept apart.
+    "known-next-morning": dict(file="known-next-morning.scene", at="10:00", speed=1, run=KNOWN_NEXT_MORNING),
     "skill-yes": dict(file="skill-yes.scene", at="10:00", speed=1, owner="Lan", skill="photo-booth", run=SKILL_YES),
     "photo-cut": dict(file="photo-cut.scene", at="10:00", speed=1, run=PHOTO_CUT),
     "photo-other-yes": dict(file="photo-other-yes.scene", at="10:00", speed=1, run=PHOTO_OTHER_YES),
@@ -575,7 +579,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("skill-light-out", "made-world-gap", "made-returns", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes", "forget-everything", "unplug-asks"))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("skill-light-out", "made-world-gap", "made-returns", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "known-next-morning", "skill-yes", "forget-everything", "unplug-asks"))
 # A Unix socket's name holds 103 bytes on a Mac, its folder's with it. The longest a lamp makes is where `pai-act` takes
 # the answer of its longest-named service. Past that a part can't ask, and may say little of it: "do the work yourself"
 # ended `unavailable` (26 Dec), and `pai-thought` got no picture and said "0 given" (24 Dec).

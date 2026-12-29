@@ -33,6 +33,12 @@
 //!   (`eyes/known`, and `photo_*` on `eyes/who`): to be asked about, then known on a yes, gone on a no; and they
 //!   tell `pai-memory` the name.
 //!   With `--kit`, whose own stand-in answers on `eyes/who`, only beside `--eyes-by-scene`.
+//! - `print KEY`: the first face's print is `KEY`'s from now on, whoever it is (it stays through `face new`, and the next
+//!   `print` changes it). The scene's eyes then answer `remember` on `eyes/who` as a lamp's do: the face in view that said
+//!   it is kept under the name, for that print. Each look after, a print kept under a name is known as memory's id for it
+//!   (`person_id`, on `eyes/known`) and one kept under none as nobody: what `known` says is the eyes' own word then.
+//!   `list` names everybody kept, and a print kept under another name is answered `known_as`. Same `--eyes-by-scene` as
+//!   `photo`. Nothing is kept on disk: the scene is one run of the eyes.
 //! - `pass UNTIL`: the time from now until then goes by at once, with nothing played in it: an hour or a night with nobody
 //!   there, in a scene at real time. The scene's clock jumps, so what was said before it is that old after it.
 //! - `sit`: they sit down; the sitting is counted from here (`sitting_s`).
@@ -427,6 +433,8 @@ pub enum Act {
     AnotherKnown(Option<String>),
     /// Their face was added from a photo, under this name.
     Photo(String),
+    /// The first face's print is this one's from now on (`print KEY`).
+    Print(String),
     /// The time until this scene time goes by at once.
     Pass(Duration),
     /// The lamp's body: standing (true) or folded.
@@ -620,6 +628,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                 Act::AnotherKnown(known.strip_prefix("known ").map(str::to_owned))
             }
             ("photo", name) if !name.is_empty() => Act::Photo(name.to_owned()),
+            ("print", key) if !key.is_empty() => Act::Print(key.to_owned()),
             ("pass", until) => match time_of(until) {
                 Some(until) if until > at => Act::Pass(until),
                 _ => return Err(bad("pass takes the time it goes on until, after its own")),
@@ -655,7 +664,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
                 ));
             }
         };
@@ -809,6 +818,8 @@ struct Person {
     photo: Option<(String, bool)>,
     /// The name it was kept under, once they said yes.
     named: Option<String>,
+    /// Whose the first face's print is (`print KEY`).
+    print: Option<String>,
 }
 
 /// What somebody was seen doing in this sitting, as `pai-seen` counts it: when last, and how often.
@@ -883,8 +894,10 @@ impl Done {
 /// Whose face it is, asked and answered on `eyes/known` as the eyes do it, by their own code: only for a scene with a `known` word.
 struct Known {
     waits: Server,
-    /// `eyes/who`, for a scene with a `photo` word alone: the kit's own stand-in has it otherwise.
+    /// `eyes/who`, for a scene with a `photo` or `print` word alone: the kit's own stand-in has it otherwise.
     asks: Option<Server>,
+    /// The names kept by `remember`, by print: the eyes' people file.
+    kept: std::collections::BTreeMap<String, String>,
     now: KnownNow,
     waiters: Waiters<Request>,
     /// Who was in view and known at the last look, and when that was last matched.
@@ -903,6 +916,7 @@ impl Known {
             now: KnownNow::default(),
             waiters: Waiters::default(),
             said: None,
+            kept: Default::default(),
         })
     }
 
@@ -963,10 +977,14 @@ impl Known {
     /// The asks about a face from a photo, for the first face, `face` while it is in view: answered as
     /// the eyes answer them (`pai-eyes`' `photo_*`). A yes makes it known.
     fn photo(&mut self, person: &mut Person) {
-        let Some(asks) = self.asks.as_mut() else {
+        let Self {
+            asks, kept: prints, ..
+        } = self;
+        let Some(asks) = asks.as_mut() else {
             return;
         };
         let here = person.in_view;
+        let face = format!("scene{}", person.face);
         while let Ok(Some(call)) = asks.recv(Duration::ZERO) {
             let name = |ask: &str| call.body[ask].as_str().map(str::to_owned);
             let kept = person.photo.clone().filter(|_| here);
@@ -975,9 +993,32 @@ impl Known {
             };
             let answer = if call.body["list"] == true {
                 // Everybody the eyes have a name for, as they tell it to `pai-memory`.
-                let known = person.named.as_ref().zip(person.known.as_ref());
-                let (names, ids): (Vec<_>, Vec<_>) = known.into_iter().unzip();
+                let photo = person.named.clone().zip(person.known.clone());
+                let remembered = prints
+                    .values()
+                    .map(|name| (name.clone(), pai_msgs::known::person_id(name)));
+                let (names, ids): (Vec<_>, Vec<_>) = photo.into_iter().chain(remembered).unzip();
                 json!({"people": names, "ids": ids})
+            } else if let Some(called) = name("remember") {
+                // Of the face in view that said it, and its print alone, as `remember_face` asks it (contract 0.351).
+                let print = person
+                    .print
+                    .clone()
+                    .filter(|_| here && call.body["of"]["face"] == face.as_str());
+                let had = print.as_ref().and_then(|print| prints.get(print));
+                match (print, had) {
+                    (None, _) => json!({"error": "not_in_the_scene"}),
+                    (Some(_), Some(had)) if had.eq_ignore_ascii_case(&called) => {
+                        json!({"remembered": had, "already": true})
+                    }
+                    (Some(_), Some(had)) if call.body["replace"] != true => {
+                        json!({"known_as": had})
+                    }
+                    (Some(print), _) => {
+                        prints.insert(print, called.clone());
+                        json!({"remembered": called})
+                    }
+                }
             } else if call.body["photo_here"] == true {
                 let (name, asked) = kept.unzip();
                 json!({"photo_here": name, "asked": asked})
@@ -998,7 +1039,12 @@ impl Known {
             let _ = asks.reply(call, Ok(answer));
         }
         asks.forget_kept();
-        let face = format!("scene{}", person.face);
+        // A print says whose the face is: the eyes know it by the name kept for it, or as nobody.
+        if let Some(print) = &person.print {
+            person.known = prints
+                .get(print)
+                .map(|name| pai_msgs::known::person_id(name));
+        }
         let photo = person.photo.as_ref().filter(|_| here);
         let photo = photo.map(|(_, asked)| (face.as_str(), *asked));
         self.now.keep_photo(photo, Instant::now());
@@ -1634,13 +1680,13 @@ fn play_paced(
     let mut known = if events.iter().any(|event| {
         matches!(
             event.act,
-            Act::Known(_) | Act::AnotherKnown(_) | Act::Photo(_)
+            Act::Known(_) | Act::AnotherKnown(_) | Act::Photo(_) | Act::Print(_)
         )
     }) {
         let host = options.camera.as_ref().ok_or_else(|| {
             io::Error::other("known needs the lamp's bus: run the scene with `pai-sim scene`")
         })?;
-        let photo = events.iter().any(|one| matches!(one.act, Act::Photo(_)));
+        let photo = (events.iter()).any(|one| matches!(one.act, Act::Photo(_) | Act::Print(_)));
         Some(Known::on(host, photo)?)
     } else {
         None
@@ -1881,6 +1927,7 @@ fn play_paced(
                 Act::Known(id) => person.known.clone_from(id),
                 Act::AnotherKnown(id) => person.another_known.clone_from(id),
                 Act::Photo(name) => person.photo = Some((name.clone(), false)),
+                Act::Print(key) => person.print = Some(key.clone()),
                 Act::Pass(until) => passes_until = Some(*until),
                 Act::Slide(slide) => clock.leave_slide(*slide)?,
                 Act::Press => clock.leave_press(Some(now_us))?,
@@ -3173,6 +3220,77 @@ mod tests {
         let told: Vec<_> = told.try_iter().collect();
         let known = |face: &str| Some((who.to_owned(), face.to_owned()));
         assert_eq!(told, [None, known("scene0"), None, known("scene1"), None]);
+    }
+
+    /// `print KEY` and `remember` on `eyes/who`: the face in view is kept under its name, a print kept under another one is
+    /// answered `known_as`, and after a night the same print is known again by memory's id for the name, another print never.
+    #[test]
+    fn a_remembered_print_is_known_again_and_another_is_not() {
+        let text = "0 arrive\n0 print one\n0:04 leave\n0:06 face new\n0:06 print two\n0:06 arrive\n0:10 leave\n\
+                    0:11 pass 30000\n30000 face new\n30000 print one\n30000 arrive\n30004 end\n";
+        assert!(parse("0 print\n").is_err());
+        let events = parse(text).unwrap();
+        let dir = folder("print");
+        let clock = Clock::create(&dir.join("clock"), 5_000_000, 0).unwrap();
+        let root = dir.join("bus");
+        let bus = clock.bus(&root).unwrap();
+        let options = Options {
+            camera: Some(Bus::new(&root).unwrap()),
+            ..Options::default()
+        };
+        let ask = |body: Value| {
+            pai_ipc::eyes_who::ask(&root, "act", &body, Duration::from_secs(5)).unwrap()
+        };
+        let remember = |name: &str, face: &str| json!({"remember": name, "one_face": true, "of": {"face": face}});
+        let (mut answers, mut known) = (Vec::new(), Vec::new());
+        std::thread::scope(|scope| {
+            let (mut asking, mut waiting) = (Vec::new(), Vec::new());
+            play_with(&events, &clock, &bus, &options, |at| {
+                let ms = at.as_millis();
+                let asks: &[Value] = match ms {
+                    1_000 => &[remember("Ada", "scene0")],
+                    2_000 => &[remember("Bo", "scene0"), remember("Ada", "scene9")],
+                    7_000 => &[remember("Bo", "scene1")],
+                    30_002_000 => &[json!({"list": true})],
+                    _ => &[],
+                };
+                for body in asks {
+                    let (ask, body) = (&ask, body.clone());
+                    asking.push(scope.spawn(move || ask(body)));
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                if [600, 3_000, 8_000, 30_003_000].contains(&ms) {
+                    let root = &root;
+                    waiting.push(scope.spawn(move || {
+                        let said =
+                            pai_ipc::eyes_who::wait(root, "world", None, Duration::from_secs(5))
+                                .unwrap();
+                        pai_msgs::known::known_answer(&said.to_string()).unwrap().id
+                    }));
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                true
+            })
+            .unwrap();
+            answers = asking.into_iter().map(|one| one.join().unwrap()).collect();
+            known = waiting.into_iter().map(|one| one.join().unwrap()).collect();
+        });
+        let _ = fs::remove_dir_all(&dir);
+        let (ada, bo) = (
+            pai_msgs::known::person_id("Ada"),
+            pai_msgs::known::person_id("Bo"),
+        );
+        assert_eq!(
+            answers,
+            [
+                json!({"remembered": "Ada"}),
+                json!({"known_as": "Ada"}),
+                json!({"error": "not_in_the_scene"}),
+                json!({"remembered": "Bo"}),
+                json!({"people": ["Ada", "Bo"], "ids": [ada.clone(), bo.clone()]}),
+            ]
+        );
+        assert_eq!(known, [None, Some(ada.clone()), Some(bo), Some(ada)]);
     }
 
     /// `another known ID` is the second face's, and `pass` an hour nobody plays: the clock has it, the pace doesn't wait.
