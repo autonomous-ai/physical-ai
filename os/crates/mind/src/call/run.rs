@@ -240,8 +240,12 @@ impl Settled {
         };
         let mut read = self.asked.remove(at);
         let mut others = None;
-        if answer == Answer::NotForIt {
-            eprintln!("pai-call: line {line}: its better words are for somebody else");
+        // Asked about though its name's sound had called it: nobody could read it then, so no model has taken it for the lamp's yet, and
+        // without a yes it isn't.
+        let by_its_sound =
+            (self.of(line)).is_some_and(|said| said.called.why == Some(pai_msgs::CalledWhy::Name));
+        if answer == Answer::NotForIt || answer == Answer::NobodyKnows && by_its_sound {
+            eprintln!("pai-call: line {line}: its better words are for somebody else: {answer:?}");
             read.none_heard = true;
             others = Some(said_to.unwrap_or(pai_msgs::SaidTo::NotKnown));
         }

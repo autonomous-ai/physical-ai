@@ -1558,6 +1558,13 @@ async fn what_called_by_its_sound_alone_unread_is_asked_about_once_it_has_words(
             false,
         ),
         ("better", Some("What time is it?"), Some("lamp"), true),
+        // No word of the judge's that says whose it is: the sound that is in doubt is no yes.
+        (
+            "better",
+            Some("And that's the weather for Tuesday."),
+            Some("hm"),
+            false,
+        ),
         ("better", Some("Hey Lamp, what time is it?"), None, true),
         ("none", None, None, true),
         ("not_read", None, None, true),
@@ -1632,7 +1639,14 @@ async fn what_called_by_its_sound_alone_unread_is_asked_about_once_it_has_words(
 /// by nobody, and the lamp was awake and said nothing.
 #[tokio::test]
 async fn the_name_that_woke_it_is_the_lines_it_was_heard_with() {
-    let mut lamp = Lamp::new("woke-behind", None);
+    // Also where it is all read in one go, as on a lamp that was held up: that the line has begun, and that it is awake again.
+    for in_one_go in [false, true] {
+        named_behind(in_one_go).await;
+    }
+}
+
+async fn named_behind(in_one_go: bool) {
+    let mut lamp = Lamp::new(&format!("woke-behind-{in_one_go}"), None);
     lamp.room();
     let mut gate = (lamp.bus)
         .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
@@ -1668,11 +1682,12 @@ async fn the_name_that_woke_it_is_the_lines_it_was_heard_with() {
     // Its sound calls while they still speak: by then the line and the name are known here.
     let by = Instant::now() + Duration::from_secs(10);
     let early = |message: pai_bus::Message| message.parse::<CallVerdict>().unwrap().called.open;
-    while !lamp
-        .verdicts
-        .recv(Duration::from_millis(1))
-        .unwrap()
-        .is_some_and(early)
+    while !in_one_go
+        && !lamp
+            .verdicts
+            .recv(Duration::from_millis(1))
+            .unwrap()
+            .is_some_and(early)
     {
         assert!(Instant::now() < by, "its sound never called");
         tokio::time::sleep(Duration::from_millis(2)).await;
