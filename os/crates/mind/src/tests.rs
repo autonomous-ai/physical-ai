@@ -29442,8 +29442,7 @@ fn what_a_line_is_told_otherwise_has_its_own_name() {
 
 /// Whose line it is, is looked at again as it is over: the eyes may have known their face only since.
 /// What was begun for somebody the lamp didn't know is no answer to the one it knows by then, whose
-/// own memory it hasn't read (Reviewer 1, #12964, 26 Dec). Nor is it once somebody else came in: the
-/// model was told who is here.
+/// own memory it hasn't read (Reviewer 1, #12964, 26 Dec). Somebody else who came in since changes nothing: they asked before.
 #[tokio::test]
 async fn a_talk_begun_for_somebody_not_known_yet_is_not_the_answer_to_who_they_are() {
     let not_known = json!({"track": "f1", "ids": ["f1"], "known": false,
@@ -29455,7 +29454,7 @@ async fn a_talk_begun_for_somebody_not_known_yet_is_not_the_answer_to_who_they_a
     for (at_the_pause, over, asks) in [
         (vec![&not_known], vec![&known], 2),
         (vec![&known], vec![&not_known], 2),
-        (vec![&known], vec![&known, &other], 2),
+        (vec![&known], vec![&known, &other], 1),
         (vec![&not_known], vec![&not_known], 1),
     ] {
         let turns = (0..2).map(|_| Turn::says(&["On the shelf."])).collect();
@@ -29819,7 +29818,7 @@ async fn a_talk_begun_at_a_pause_is_not_the_answer_once_what_it_was_told_is_no_l
                     "goal": "sort the files"}]}})
     };
     type Change = fn(&mut Value);
-    let cases: [(&str, &str, Change, usize); 14] = [
+    let cases: [(&str, &str, Change, usize); 16] = [
         ("nothing", "Where are my keys?", |_| (), 1),
         (
             "it rises",
@@ -29836,14 +29835,31 @@ async fn a_talk_begun_at_a_pause_is_not_the_answer_once_what_it_was_told_is_no_l
         (
             "the light goes off",
             "Is your light on?",
-            |world| world["self"]["light"]["on"] = json!(false),
+            |world| {
+                let light = &mut world["self"]["light"];
+                (light["on"], light["since_us"]) = (json!(false), json!(crate::clock::now_us()));
+            },
             2,
         ),
         (
             "the light is another colour",
             "What colour is your light?",
-            |world| world["self"]["light"]["colour"] = json!("red"),
+            |world| {
+                let light = &mut world["self"]["light"];
+                (light["colour"], light["since_us"]) =
+                    (json!("red"), json!(crate::clock::now_us()));
+            },
             2,
+        ),
+        (
+            "it lights up as it is called",
+            "Where are my keys?",
+            |world| {
+                let light = &mut world["self"]["light"];
+                (light["level"], light["whose"]) = (json!(4), json!("lamp"));
+                light["since_us"] = json!(crate::clock::now_us());
+            },
+            1,
         ),
         (
             "the timer rang",
@@ -29871,14 +29887,14 @@ async fn a_talk_begun_at_a_pause_is_not_the_answer_once_what_it_was_told_is_no_l
         ),
         (
             "somebody came in",
-            "Can anyone hear us?",
+            "Can anyone hear us?", // They asked before that.
             |world| {
                 world["people_in_view"] = json!(2);
                 let people = world["people"].as_array_mut().expect("people");
                 people.push(json!({"track": "f2", "ids": ["f2"], "known": false,
                     "face": {"n": 2, "ids": ["f2"]}}));
             },
-            2,
+            1,
         ),
         (
             "the dance ended",
@@ -29890,6 +29906,15 @@ async fn a_talk_begun_at_a_pause_is_not_the_answer_once_what_it_was_told_is_no_l
             "it folded up",
             "Are you standing?",
             |world| world["self"]["posture"] = json!({"stand": "folded", "share": 0}),
+            1,
+        ),
+        (
+            "somebody asked it to fold up",
+            "Are you standing?",
+            |world| {
+                world["self"]["posture"] =
+                    json!({"stand": "folding", "share": 90, "asked": {"share": 0, "at_unix_ms": 1}})
+            },
             2,
         ),
         (
@@ -29981,7 +30006,7 @@ async fn a_begun_talk_is_asked_anew_once_its_voice_a_pause_or_a_job_is_otherwise
             "rest": {"until_us": until_us, "reason": {"done": "just_drank"}}}]})
     };
     type Change = fn(&Told, &Handed);
-    let cases: [(&str, Change, usize); 7] = [
+    let cases: [(&str, Change, usize); 9] = [
         ("nothing", |_, _| (), 1),
         (
             "it is louder",
@@ -30006,9 +30031,23 @@ async fn a_begun_talk_is_asked_anew_once_its_voice_a_pause_or_a_job_is_otherwise
             2,
         ),
         (
+            "it chose another light by itself",
+            |told, _| told.world.lock().unwrap()["self"]["light"]["colour"] = json!("red"),
+            1,
+        ),
+        (
             "somebody asked for the light",
-            |told, _| told.world.lock().unwrap()["self"]["light"]["asked_by"] = json!("l-1"),
+            |told, _| {
+                let light = &mut told.world.lock().unwrap()["self"]["light"];
+                light["asked_by"] = json!("l-1");
+                light["since_us"] = json!(crate::clock::now_us() + 1_000_000);
+            },
             2,
+        ),
+        (
+            "a light of theirs from before shows again",
+            |told, _| told.world.lock().unwrap()["self"]["light"]["whose"] = json!("person"),
+            1,
         ),
         (
             "the job came to nothing",
