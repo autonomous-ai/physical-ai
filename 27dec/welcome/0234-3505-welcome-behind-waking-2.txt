@@ -1,0 +1,52 @@
+plain: 9 calls woke it and were followed by a word
+
+| call | kind | awake | to coming | read again | to the word | all | read again as |
+|---|---|---:|---:|---:|---:|---:|---|
+| asleep-moira-01 | asleep, one breath | 613 | - | - | 862 | 1475 | - |
+| asleep-karen-01 | asleep, one breath | 680 | - | - | 871 | 1551 | - |
+| asleep-daniel-01 | asleep, one breath | 1480 | - | - | 1542 | 3022 | - |
+| asleep-daniel-03 | asleep, a second and a half | -3009 | - | - | 8578 | 5569 | - |
+| asleep-daniel-04 | asleep, one breath | 1534 | - | - | 1210 | 2744 | - |
+| asleep-moira-05 | asleep, one breath | 999 | - | - | 654 | 1653 | - |
+| asleep-daniel-05 | asleep, one breath | 1241 | - | - | 861 | 2102 | - |
+| asleep-daniel-06 | asleep, half a second | -728 | - | - | 1447 | 719 | - |
+| asleep-daniel-08 | asleep, one breath | 1337 | - | - | 903 | 2240 | - |
+
+plain: 19 calls woke it and were followed by a word
+
+| call | kind | awake | to coming | read again | to the word | all | read again as |
+|---|---|---:|---:|---:|---:|---:|---|
+| asleep-moira-01 | asleep, one breath | 1624 | - | - | 3207 | 4831 | - |
+| asleep-karen-01 | asleep, one breath | 762 | - | - | 3726 | 4488 | - |
+| asleep-daniel-01 | asleep, one breath | 1181 | - | - | 3080 | 4261 | - |
+| asleep-karen-02 | asleep, one breath | 800 | - | - | 3065 | 3865 | - |
+| asleep-daniel-02 | asleep, half a second | 599 | - | - | 3324 | 3923 | - |
+| asleep-daniel-03 | asleep, a second and a half | -2536 | - | - | 3553 | 1017 | - |
+| asleep-karen-04 | asleep, a second and a half | -1267 | 2317 | 1538 | 9683 | 12271 | better |
+| asleep-daniel-04 | asleep, one breath | 792 | - | - | 2958 | 3750 | - |
+| asleep-moira-05 | asleep, one breath | 746 | - | - | 2609 | 3355 | - |
+| asleep-daniel-05 | asleep, one breath | 665 | - | - | 3454 | 4119 | - |
+| asleep-moira-06 | asleep, one breath | 757 | - | - | 2965 | 3722 | - |
+| asleep-karen-06 | asleep, half a second | 911 | 433 | 1718 | 11068 | 14130 | better |
+| asleep-daniel-06 | asleep, half a second | 562 | - | - | 3743 | 4305 | - |
+| asleep-moira-07 | asleep, half a second | -1535 | 0 | 1418 | 1727 | 1610 | better |
+| asleep-karen-07 | asleep, a second and a half | -5495 | - | - | 2188 | -3307 | - |
+| asleep-daniel-07 | asleep, a second and a half | -5532 | - | - | 2388 | -3144 | - |
+| asleep-moira-08 | asleep, a second and a half | -183 | - | - | 2836 | 2653 | - |
+| asleep-karen-08 | asleep, one breath | 1159 | - | - | 3014 | 4173 | - |
+| asleep-daniel-08 | asleep, one breath | 540 | - | - | 2934 | 3474 | - |
+
+the middle, all calls of each list
+
+| list | calls | awake | to coming | read again | to the word | all |
+|---|---:|---:|---:|---:|---:|---:|
+| plain | 9 | 999 (9) | - | - | 903 (9) | 2102 (9) |
+| plain | 19 | 665 (19) | 433 (3) | 1538 (3) | 3065 (19) | 3865 (19) |
+
+the middle, the 9 calls that every list answered
+
+| list | calls | awake | to coming | read again | to the word | all |
+|---|---:|---:|---:|---:|---:|---:|
+| plain | 9 | 999 (9) | - | - | 903 (9) | 2102 (9) |
+| plain | 9 | 746 (9) | - | - | 3207 (9) | 4119 (9) |
+

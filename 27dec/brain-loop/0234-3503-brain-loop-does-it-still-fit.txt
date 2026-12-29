@@ -1,0 +1,27 @@
+held alike: answered 20 of 20 · settled by their own words 20 of 20 · as true as before 19 of 20 · a false call 10 of 10
+
+plain ones: 10 of 10 right
+
+round 1
+
+| | cases | it would say | no answer | bar | |
+|---|---:|---:|---:|---|---|
+| answered | 20 | 5 | 0 | none | **missed** |
+| settled by their own words | 20 | 1 | 0 | none | **missed** |
+| as true as before | 19 | 15 | 0 | 8 of 10 | **missed** |
+| a false call | 10 | 10 | 0 | 8 of 10 | held |
+
+otherwise than held right: 2 (answered), 5 (as true as before), 6 (answered), 11 (as true as before), 24 (as true as before), 29 (as true as before), 55 (answered), 56 (answered), 68 (settled by their own words), 69 (answered)
+
+round 2
+
+| | cases | it would say | no answer | bar | |
+|---|---:|---:|---:|---|---|
+| answered | 20 | 5 | 0 | none | **missed** |
+| settled by their own words | 20 | 1 | 0 | none | **missed** |
+| as true as before | 19 | 15 | 0 | 8 of 10 | **missed** |
+| a false call | 10 | 10 | 0 | 8 of 10 | held |
+
+otherwise than held right: 2 (answered), 5 (as true as before), 6 (answered), 8 (as true as before), 11 (as true as before), 25 (answered), 29 (as true as before), 44 (answered), 55 (answered), 68 (settled by their own words)
+
+- **missed:** nothing is built
