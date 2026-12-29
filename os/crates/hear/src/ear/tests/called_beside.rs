@@ -921,6 +921,61 @@ fn a_name_heard_later_takes_the_place_of_one_only_read() {
     assert_eq!(words.split(' ').nth(word), Some("call"), "{said_us}");
 }
 
+/// They ask, and pause; somebody else begins before the mind's word is there that they are done. By the words at the next pause others
+/// have spoken on, and the mind says that whoever called was done at the pause before: theirs is over there, with their words alone. A
+/// "done" of before anybody knew of others counts for nothing: they may have said more since.
+#[test]
+fn done_at_a_pause_before_the_others_theirs_is_over_there() {
+    let mut with = WithRadio::new("beside-done");
+    with.calls(CALLER, 3_000);
+    with.room.hears(300, false);
+    let done = with.pause();
+    with.speaks(RADIO, 600);
+    with.answers(&done, Finished::Yes, false);
+    with.speaks(RADIO, 2_000);
+    with.others_follow();
+    with.answers(&done, Finished::Yes, false);
+    let theirs = with.told(|line| line.r#final);
+    assert_eq!(
+        (theirs.line.as_str(), count(&theirs).as_str()),
+        (done.line.as_str(), "call 6")
+    );
+    with.radio_after(&[&theirs]);
+}
+
+/// What this can't know: they say something more behind the pause they were done at, "no, stop" say, and others begin right behind it, with no
+/// pause between. That goes with the others' words. With a pause between, the mind says that one.
+#[test]
+fn what_they_say_behind_that_pause_without_another_goes_with_the_others() {
+    let mut with = WithRadio::new("beside-more");
+    with.calls(CALLER, 3_000);
+    with.room.hears(300, false);
+    let done = with.pause();
+    with.speaks(CALLER, 1_000);
+    with.speaks(RADIO, 2_000);
+    with.others_follow();
+    with.answers(&done, Finished::Yes, false);
+    let theirs = with.told(|line| line.r#final);
+    assert_eq!(count(&theirs), "call 6", "of the 8 they said");
+}
+
+/// The same where a radio had spoken before the call: where theirs begins isn't known by that, so whose the words are is asked as ever.
+#[test]
+fn done_at_a_pause_in_a_line_that_others_began_cuts_nothing_by_itself() {
+    let mut with = WithRadio::new("beside-done-in");
+    with.speaks(RADIO, 3_000);
+    with.calls(CALLER, 2_000);
+    let asked = with.asked();
+    with.room.hears(300, false);
+    let done = with.told_quietly(|line| !line.since_name && line.until_us > asked.until_us);
+    with.speaks(RADIO, 1_000);
+    with.room.hears(300, false);
+    let on = with.told_quietly(|line| !line.since_name && line.until_us > done.until_us);
+    with.answers(&on, Finished::No, true);
+    with.answers(&done, Finished::Yes, false);
+    assert_ne!(with.turn_of(&asked.line).state, TurnState::Ended);
+}
+
 /// A pause at which they are in the middle of it says nothing of others: nobody is asked whose the words are.
 #[test]
 fn who_goes_on_after_a_pause_alone_is_asked_nothing_more() {

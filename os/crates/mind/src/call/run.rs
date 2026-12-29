@@ -1473,6 +1473,13 @@ pub fn serve(
                         reach = (asked_us, in_reach);
                     }
                     let now_us = clock_now();
+                    // Said of a pause they have spoken on after: it stays true of the words until then.
+                    if others_follow && let Some(news) = call.were_others(&line, until_us, now_us) {
+                        if let Some(said) = news {
+                            let _ = pauses.publish_json(now_us, &said);
+                        }
+                        continue;
+                    }
                     if let Some(asked) = done {
                         call.done_with(&asked, until_us);
                     }
