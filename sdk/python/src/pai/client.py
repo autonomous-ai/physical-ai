@@ -2767,14 +2767,14 @@ def _older(version: str | None, than: str) -> bool:
 
 def _own_library() -> dict[str, bytes]:
     """This library's package and the websockets it runs on, as files in a program's folder
-    ({pai/…, websockets/…: bytes}): their Python files and py.typed, never compiled ones (the robot
-    is another machine), nor caches."""
+    ({pai/…, websockets/…: bytes}): their Python files, py.typed and catalog.json, which each
+    ``.info`` reads; never compiled ones (the robot is another machine), nor caches."""
     import websockets
 
     found: dict[str, bytes] = {}
     for package in (Path(__file__).resolve().parent, Path(websockets.__file__).resolve().parent):
         for file in sorted(package.rglob("*")):
-            if "__pycache__" in file.parts or not file.is_file() or not (file.suffix == ".py" or file.name == "py.typed"):
+            if "__pycache__" in file.parts or not file.is_file() or not (file.suffix == ".py" or file.name in ("py.typed", "catalog.json")):
                 continue
             found[f"{package.name}/{file.relative_to(package).as_posix()}"] = file.read_bytes()
     return found

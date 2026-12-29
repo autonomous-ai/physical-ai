@@ -26,7 +26,7 @@ for (const root of [pai, websockets]) {
       const path = join(folder, entry);
       if (statSync(path).isDirectory()) {
         if (entry !== "__pycache__") walk(path);
-      } else if (entry.endsWith(".py") || entry === "py.typed") {
+      } else if (entry.endsWith(".py") || entry === "py.typed" || entry === "catalog.json") {
         files[`${name}/${relative(root, path).split(sep).join("/")}`] = readFileSync(path).toString("base64");
       }
     }
