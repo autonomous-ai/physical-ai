@@ -45,6 +45,10 @@ usage: pai-setup COMMAND [OPTIONS]
       (consent/state) as the consent folder holds them, and keeps a setting
       a person asked for (voice/set, from pai-act): whether the lamp looks at
       them, its language, its voice. Without --enable, only printed.
+  old-talks
+      The old voice's records of talks, on a lamp whose build no longer has
+      the old voice: gone after two weeks (pai-setup-old-talks.service, once
+      a day).
   meeting --config FILE [--bus-root PATH] [--seconds N] [--clock-file FILE --boot-id ID] [--enable]
       What a new lamp has met (setup/meeting, kept): read from pai-world,
       kept beside the setup marker, and ended once all of it has come true.
@@ -283,6 +287,12 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
     }
     if command == "settings" {
         return settings(given);
+    }
+    if command == "old-talks" {
+        if given.next().is_some() {
+            return Err("old-talks takes no options".into());
+        }
+        return old_talks();
     }
     if command == "meeting" {
         return meeting(given);
@@ -1990,6 +2000,35 @@ fn stop_on_terminate(
         let _ = stop.send(true);
     });
     Ok(())
+}
+
+/// The old voice's records of talks, two weeks at most
+/// ([`pai_setup::old_talks`]).
+fn old_talks() -> Result<bool, Box<dyn std::error::Error>> {
+    use pai_setup::old_talks;
+    let clock_set = pai_ipc::clock_synced() == Some(true);
+    if !clock_set {
+        eprintln!("pai-setup: old-talks: the clock is not set yet: no record is removed");
+    }
+    let ran = old_talks::run(Path::new("/"), std::time::SystemTime::now(), clock_set)?;
+    match &ran.keep {
+        Some(old_talks::Keep::There) => eprintln!(
+            "pai-setup: old-talks: {} is there: no record of the old voice is removed",
+            old_talks::KEEP
+        ),
+        Some(old_talks::Keep::Unknown(why)) => eprintln!(
+            "pai-setup: old-talks: {} cannot be asked about ({why}): kept as if it were there, no record is removed",
+            old_talks::KEEP
+        ),
+        None => {}
+    }
+    if ran.keep.is_none() && clock_set {
+        eprintln!(
+            "pai-setup: old-talks: no keep file: {} of the old voice's records removed, {} kept",
+            ran.removed, ran.left
+        );
+    }
+    Ok(true)
 }
 
 fn main() -> ExitCode {

@@ -1648,7 +1648,11 @@ ExecStart=/bin/tool InaccessiblePaths=/var/lib/argument-store
 
 /// What a crate's code keeps under `/var/lib` and the reset leaves, each
 /// for a reason (#7771).
-const KEPT_IN_CODE: [(&str, &str); 14] = [
+const KEPT_IN_CODE: [(&str, &str); 15] = [
+    (
+        "/var/lib/pai/voice/keep-talks",
+        "put by hand on a lamp whose owner agreed to no deletion; names no person",
+    ),
     // PARKED (#8906, #8671): the ring clips' folder before #8671, no plan
     // path. The voice's start removes it
     // (`ring_clips::OLD_DIR`), so a reset run before that start leaves it

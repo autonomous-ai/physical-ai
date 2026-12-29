@@ -43,6 +43,7 @@ EXCLUDED = {
     "setup": "unpaired boot only, requires setup and reset plans",
     "setup-language": "setup's own settings (serve.json)",
     "setup-meeting": "a new lamp's own file (meeting.json), beside setup's settings",
+    "setup-old-talks": "set-up lamps only, started by its timer, with the old voice's records",
     "setup-recover": "provisioned Wi-Fi hotspot",
     "setup-reset": "device-specific reset plan",
     "setup-settings": "set-up lamps only, with setup's own settings (serve.json)",
