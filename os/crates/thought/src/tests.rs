@@ -12334,43 +12334,59 @@ async fn what_waits_for_room_is_let_go_as_what_waits_for_a_turn_is() {
     );
 }
 
-/// While it is kept, somebody asks the lamp the time and is answered. That ends nothing: once there is room its voice is asked again, with when
-/// it was chosen, and may leave it still. On 29 December 32 of 175 kept remarks were let go for a line to the lamp, whatever that was about
-/// (#13165). A stop in place of the question ends it, and so does a remark of its own since.
+/// While it is kept, somebody asks the lamp the time and is answered, or a line is taken for the lamp's that never was and nobody answers it.
+/// Neither ends it: once there is room its voice is asked again, with when it was chosen, and may leave it still. On 29 December 32 of 175 kept
+/// remarks were let go for a line to the lamp, whatever that was about (#13165). A stop, a "wait" (also what a stop is told as that was half
+/// heard) and a remark of its own since do end it.
 #[tokio::test]
-async fn a_question_of_theirs_doesnt_end_what_waits_for_room() {
+async fn a_line_of_theirs_doesnt_end_what_waits_for_room_and_a_stop_or_a_wait_does() {
+    let judged = |line: &str, at_us: u64, kind: Option<&str>| {
+        let called = match kind {
+            None => json!({"open": true, "why": "for_me"}),
+            Some(_) => json!({"open": false}),
+        };
+        let mut verdict = json!({"line": line, "called": called, "waited_ms": 9, "at_us": at_us, "settled": true});
+        if let Some(kind) = kind {
+            verdict["kind"] = kind.into();
+        }
+        let mut fresh = Fresh::default();
+        fresh.judged(serde_json::from_value(verdict).unwrap());
+        fresh
+    };
     let mut answering = among(false);
     answering.world["signals"] =
         json!({"line": {"line": "line-1", "since_us": 5_000_000, "text": "what time is it?"}});
-    let asks = || {
-        let mut fresh = Fresh::default();
-        fresh.is_over(5_000_000, "they spoke to you");
-        fresh.lines.push("they said: \"what time is it?\"".into());
-        fresh.line_ids.push("line-1".into());
-        fresh
-    };
     let answer = || it_said(6_000_000, "It's ten past ten.", Some("line-1"));
 
-    let (model, mut stream) = found_no_room(&[]).await;
-    stream.poll(5_000_000, &answering, asks());
-    assert!(
-        goes_on(&mut stream, 5, &answering).await.is_empty(),
-        "their question is answered first"
-    );
-    stream.poll(6_000_000, &answering, answer());
-    let asked = goes_on(&mut stream, 30, &among(false)).await;
-    let [say] = asked.as_slice() else {
-        panic!("{asked:?}: {}", all_told(&stream, &model));
-    };
-    assert_eq!(say.id, "1-0-again-1");
-    assert_eq!(say.action.args["chosen_us"], 1_000_000);
+    for answered in [true, false] {
+        let (model, mut stream) = found_no_room(&[]).await;
+        stream.poll(5_000_000, &answering, judged("line-1", 5_000_000, None));
+        assert!(
+            goes_on(&mut stream, 5, &answering).await.is_empty(),
+            "their line comes first"
+        );
+        if answered {
+            stream.poll(6_000_000, &answering, answer());
+        }
+        let asked = goes_on(&mut stream, 30, &among(false)).await;
+        let [say] = asked.as_slice() else {
+            panic!(
+                "answered: {answered}, {asked:?}: {}",
+                all_told(&stream, &model)
+            );
+        };
+        assert_eq!(say.id, "1-0-again-1");
+        assert_eq!(say.action.args["chosen_us"], 1_000_000);
+    }
 
-    let mut stops = Fresh::default();
-    stops.is_hushed(7_000_000, "they stopped you");
     let remarks = it_said(7_000_000, "Whose umbrella is that?", None);
-    for (since, what) in [(stops, "a stop"), (remarks, "a remark of its own")] {
+    for (since, what) in [
+        (judged("line-2", 7_000_000, Some("stop")), "a stop"),
+        (judged("line-2", 7_000_000, Some("pause")), "a wait"),
+        (remarks, "a remark of its own"),
+    ] {
         let (_, mut stream) = found_no_room(&[]).await;
-        stream.poll(5_000_000, &answering, asks());
+        stream.poll(5_000_000, &answering, judged("line-1", 5_000_000, None));
         stream.poll(6_000_000, &answering, answer());
         stream.poll(7_000_000, &among(false), since);
         assert!(
