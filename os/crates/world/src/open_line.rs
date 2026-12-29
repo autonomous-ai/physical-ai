@@ -18,8 +18,8 @@ struct OpenLine {
     /// It began in a talk with the lamp, or the lamp was called in it, and nobody has said yet that
     /// it was for somebody else.
     of_the_talk: bool,
-    /// Only the call in it made it one of the talk.
-    by_the_call: bool,
+    /// The line whose call alone made it one of the talk: its own, or one that was called in as this one began.
+    by_the_call: Option<String>,
 }
 
 impl OpenLine {
@@ -37,9 +37,9 @@ impl OpenLine {
 pub struct OpenLines(Vec<OpenLine>);
 
 impl OpenLines {
-    /// The line `turn` tells of, as it goes on or as it begins, with a talk `open` or not. The end of
-    /// one whose beginning wasn't heard, or that is over already, changes nothing.
-    pub fn told(&mut self, turn: &HearingTurn, open: bool, at_us: u64) {
+    /// The line `turn` tells of, as it goes on or as it begins, with a talk `open` or not, and that by the call in the line `by` alone. The
+    /// end of one whose beginning wasn't heard, or that is over already, changes nothing.
+    pub fn told(&mut self, turn: &HearingTurn, open: bool, by: Option<&str>, at_us: u64) {
         let ended = turn.state == TurnState::Ended;
         let goes_on = turn.state == TurnState::GoesOn;
         if let Some(line) = self.0.iter_mut().find(|line| line.line == turn.line) {
@@ -57,7 +57,7 @@ impl OpenLines {
                 ended,
                 goes_on,
                 of_the_talk: open,
-                by_the_call: false,
+                by_the_call: by.filter(|_| open).map(str::to_owned),
             });
         }
         // Nothing waits for the judgment of one that was of no talk.
@@ -75,23 +75,34 @@ impl OpenLines {
     /// The lamp was called by its name in `line`. Another one said beside it, by whoever began to speak in the same
     /// moment, is none of that call.
     pub fn called(&mut self, line: &str) {
-        for open in (self.0.iter_mut()).filter(|open| open.line == line && !open.of_the_talk) {
-            (open.of_the_talk, open.by_the_call) = (true, true);
+        for open in (self.0.iter_mut()).filter(|open| open.line == line) {
+            if !open.of_the_talk || open.by_the_call.is_some() {
+                (open.of_the_talk, open.by_the_call) = (true, Some(line.to_owned()));
+            }
         }
     }
 
     /// The call in `line` was none after all, and they still say it: it is what it was before. False once it has ended: then it is
     /// judged for good in a moment.
     pub fn not_called(&mut self, line: &str) -> bool {
-        let mut open = self.0.iter_mut().filter(|open| open.line == line);
+        let mut open = self.0.iter().filter(|open| open.line == line);
         let Some(open) = open.next() else { return true };
         if open.ended {
             return false;
         }
-        if std::mem::take(&mut open.by_the_call) {
-            open.of_the_talk = false;
-        }
+        self.drew_in(line);
         true
+    }
+
+    /// The call in `line` was none: what only that call had made one of the talk is of none, `line` itself and whatever began meanwhile. Among
+    /// people the next line begins at once, and it kept the talk open for 10 s where the call had stood for 2 (29 Dec, #13080).
+    pub fn drew_in(&mut self, line: &str) {
+        for open in &mut self.0 {
+            if open.by_the_call.as_deref() == Some(line) {
+                (open.of_the_talk, open.by_the_call) = (false, None);
+            }
+        }
+        self.0.retain(|line| line.is_talk() || !line.ended);
     }
 
     /// Nothing more is to come of `line`.
@@ -117,6 +128,13 @@ impl OpenLines {
     /// Whether the line somebody says now is one of a talk with the lamp.
     pub fn said_in_a_talk(&self, now_us: u64) -> bool {
         (self.0.iter()).any(|line| line.is_talk() && line.being_said(now_us))
+    }
+
+    /// Whether one of them keeps a talk open that no call alone has made it one of.
+    pub fn of_a_talk_by_itself(&self, now_us: u64) -> bool {
+        (self.0.iter())
+            .filter(|line| line.is_talk() && line.by_the_call.is_none())
+            .any(|line| line.ended || line.being_said(now_us))
     }
 
     /// Whether one of them keeps the talk open: while it is said, and from its end until it is judged.
