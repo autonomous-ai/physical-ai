@@ -9,7 +9,7 @@ What is counted, and the bars, are Reviewer 5's (#13080, 29 December, 10:27), fr
 
 - **A matter** is one thing it wished to say, however often: talks it asked for by itself (`act/request`) that answer nobody, a try again (`-again-`) with its first, and else within ten minutes with
   six of ten words the same, small words aside, and not to somebody who came since. It is over as it is heard, or a minute after it was last wished for.
-- **Room** goes by the record and not by what the lamp made of it (`world/state`, `world/doing`): somebody is at the lamp, no mute, no quiet hours, nobody on the phone, nobody's turn (`waits_for`, an open line),
+- **Room** goes by the record and not by what the lamp made of it (`world/state`, `world/doing`): somebody is at the lamp, no mute, no quiet hours, nobody on the phone, nobody's turn (`waits_for`, an open line), nobody in need (`in_need_us`),
   the lamp not speaking, people not talking with each other, and nobody heard for QUIET seconds.
 - **Not known:** nobody at it, by eyes that don't look (`watching_s`). A matter with that and no room counts for nobody. Over 2 of 10 of them, and the row isn't measured.
   *People "talk with each other" for the world until 30 s after their last line* (`talking_to`), so among them a pause is longer than QUIET. The last table says what stood against it and since when nobody had spoken.
@@ -52,7 +52,7 @@ def room(world, phone):
     if not here.get("someone"):
         return (NOBODY if world.get("watching_s") is not None else DARK), None, "nobody at it", None
     spoke, lamp = heard.get("spoke_ms_ago"), world.get("lamp_last_spoke_ms_ago")
-    against = next((why for why, so in (("the lamp speaks", lamp == 0), ("on the phone", phone), ("a mute or quiet hours", world.get("muted") or world.get("quiet_hours")), ("a line is open", world.get("turn")),
+    against = next((why for why, so in (("the lamp speaks", lamp == 0), ("somebody is in need", signals.get("in_need_us")), ("on the phone", phone), ("a mute or quiet hours", world.get("muted") or world.get("quiet_hours")), ("a line is open", world.get("turn")),
                                         ("somebody speaks, or did just now", world.get("someone_talking") or spoke is not None and spoke < QUIET), ("it waits for an answer", signals.get("waits_for")),
                                         ("they talk with each other", world.get("talking_to") == "each_other")) if so), None)
     return (TALK if against else ROOM), here.get("since_us"), against, spoke
@@ -107,16 +107,21 @@ def matters(found):
         one["asks"].add(name)
         one["visit"] = visit if one["visit"] is None else one["visit"]
         one["codes"] += codes[name]
+    held = [(one["first"], one["last"]) for one in out if set(one["codes"]) & KEPT]
     said = [(at, words, whose(ask)) for at, words, ask in lines] + [(one["heard"], one["words"], next(iter(one["asks"]))) for one in out if one["heard"]]
     for one in out:
         its = states[bisect.bisect_left(times, one["first"]):bisect.bisect_right(times, one["heard"] or one["last"] + AFTER)]
         # A wish between two looks at the world has the one before it.
         its = its or [then(one["first"])]
-        one["ways"], visit = collections.Counter(way for _, way, *_ in its), next((visit for _, _, visit, *_ in its if visit is not None), None)
+        one["ways"], visit = collections.Counter(way for _, way, *_ in its) + collections.Counter("in need" for state in its if state[3] == "somebody is in need"), next((visit for _, _, visit, *_ in its if visit is not None), None)
         one["room"] = next((at for at, way, *_ in its if way == ROOM), None)
         # Without the voice's start in the record nobody can say what it began in.
         one["began in"], one["against"], one["still"] = (then(one["heard"] - 500)[1], *then(one["heard"] - 500)[3:]) if one["heard"] and one["start"] else (DARK if one["heard"] else None, None, None)
         one["before"] = any(ask not in one["asks"] and at < (one["heard"] or one["first"] + 1) and visit is not None and then(at)[2] == visit and like(words, one["words"]) for at, words, ask in said)
+        # What the lamp keeps until there is room it lets go once it has said something else, and for a newer wish that is kept.
+        between = lambda at: one["room"] and one["first"] < at < one["room"]
+        one["let go"] = "it had said something else by then" if any(between(at) and ask not in one["asks"] for at, _, ask in said) else (
+            "a newer wish took its place" if any(between(begin) for begin, _ in held) else "neither")
         one["why"] = one["codes"][-1] if one["codes"] else "neither a decision nor an end"
     return out
 
@@ -154,6 +159,11 @@ def tell(found):
         some = [one for one in its if one["room"]]
         talk = sum(not one["room"] and bool(one["ways"][TALK]) for one in its)
         print(f"| `{why}` | {len(some)} | {sum(one['room'] - one['first'] <= 10_000 for one in some)} | {talk} | {len(its) - len(some) - talk} |")
+    kept = collections.Counter(one["let go"] for one in c if not one["heard"])
+    print(f"\nOf c, never heard: {kept['it had said something else by then']} where it had said something else before room came, {kept['a newer wish took its place']} where a newer wish it held back took the place, "
+          f"{kept['neither']} with neither. All of them count in c.")
+    need = sum(not one["room"] and one["ways"]["in need"] > 0 and not one["heard"] for one in known)
+    print(f"Never heard, never any room, and somebody in need at some time in it: {need}. They are in no bar.")
     left = [one for one in fair if one["heard"] and one["began in"] == DARK]
     print(f"\n| of b, what stood against it as it began | nobody had spoken for under 3 s | 3 to 10 s | 10 s and more | not said |\n|---|---:|---:|---:|---:|")
     into = [one for one in b if one["began in"] != ROOM]
@@ -174,7 +184,7 @@ def test():
     at_it = {"here": {"someone": True, "since_us": 7}, "watching_s": 60}
     for more, want in (({}, ROOM), ({"here": {"someone": False}}, NOBODY), ({"here": {"someone": False}, "watching_s": None}, DARK), ({"someone_talking": True}, TALK), ({"heard": {"spoke_ms_ago": 2_999}}, TALK),
                        ({"heard": {"spoke_ms_ago": 3_000}}, ROOM), ({"lamp_last_spoke_ms_ago": 0}, TALK), ({"lamp_last_spoke_ms_ago": 9}, ROOM), ({"muted": True}, TALK), ({"quiet_hours": True}, TALK),
-                       ({"talking_to": "each_other"}, TALK), ({"talking_to": "lamp"}, ROOM), ({"turn": {"state": "speaking"}}, TALK), ({"signals": {"waits_for": {"what": "x"}}}, TALK)):
+                       ({"talking_to": "each_other"}, TALK), ({"talking_to": "lamp"}, ROOM), ({"turn": {"state": "speaking"}}, TALK), ({"signals": {"waits_for": {"what": "x"}}}, TALK), ({"signals": {"in_need_us": 5}}, TALK)):
         assert room({**at_it, **more}, False)[0] == want, (more, want)
     assert room(at_it, True)[0] == TALK
     ask = lambda at, name, what, **more: (at, "act/request", {"id": name, "from": "thought", "action": {"kind": "talk", "what": what, **more}})
@@ -207,6 +217,10 @@ def test():
                   (9_000, "act/progress", {"id": "d-a", "status": "started", "kind": "speech"}), (10_000, "act/progress", {"id": "d-a", "status": "done", "kind": "speech", "heard": 9, "took_ms": 8_900})])
     assert (matters(late)[0]["heard"], matters(late)[0]["began in"]) == (9_000, ROOM), matters(late)
     assert matters([row for row in late if row[2].get("status") != "started"])[0]["began in"] == DARK
+    # Held back for others; before room came it said another thing, or wished for a newer one that it held back too.
+    found = order([*world(0, 20_000, **each), *world(20_000, 90_000), ask(1_000, "a", "whose umbrella"), held(1_500, "a", "others_are_talking"), ask(5_000, "b", "green tea"), held(5_500, "b", "others_are_talking")])
+    assert [one["let go"] for one in matters(found)] == ["a newer wish took its place", "neither"]
+    assert [one["let go"] for one in matters(order(found + [(9_000, "voice/line", {"by": "lamp", "text": "It is noon.", "ask": "x"})]))] == ["it had said something else by then"] * 2
     letters = "abcdefghijklmnopqrst"
     def many(miss, dark=0):
         rows = [row for n, x in enumerate(letters) for row in (*world(n * 700_000, n * 700_000 + 70_000, visit=n + 1), ask(n * 700_000 + 10, x, x * 4),
