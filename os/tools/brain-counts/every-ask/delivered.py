@@ -17,7 +17,8 @@ What a record can say, and what it can't:
 By what went on (Results on #13165: six kinds for each topic, one with fewer than ten cases counts nothing). A case is a message: while the lamp danced
 (an act or a skill with "dance" or "music" in its name), else while somebody talked (a line open, or the lamp's own words), else in the quiet. It is right if it is
 there, and, of an ask, if `pai-act` told of it within 0.2 s or the record has a hole there. A missing one counts where the one before it was. A writer begun anew is
-a case, right if its number 1 is there. A reader begun anew isn't in a record. Eight hours are a case of their own, only where the record itself goes on for so long.
+a case, right if its number 1 is there. A reader begun anew shows only for `act/request`, as `pai-act` tells on `act/turns` of each it has read. It is right if every ask between the last word
+of the one before it and its own first is told of after all. Eight hours are a case of their own, only where the record itself goes on for so long.
 
 It prints topics, programs, kinds, counts and times, never a word. Bars, set before the first run: none missing, none out of order, 99 of 100 taken within 0.2 s, a kept one never older than its 3 s."""
 import base64, bisect, collections, json, sys
@@ -33,6 +34,7 @@ FAIR_S = 2.0  # What was sent so shortly before the end may have been taken behi
 UNTOLD = {"stop"}  # `pai-act` passes over it on purpose.
 LINE_S = 0.3  # `hearing/turn` is said every 0.1 s while a line is open.
 ENOUGH = 10
+READER = ("act/turns",)  # What a reader tells on of each it has read.
 TOUCH_S = 1.0  # `world/events` names no contact: a `touch` this long behind one is its.
 
 
@@ -84,6 +86,8 @@ def read(names, begins, ends, without):
                 continue
             if topic == "act/turns":
                 turns[name, head["boot"]].append((head["at_us"], head["seq"]))
+            if topic in READER:
+                going.readers[topic][head["boot"]].append(seen)
             body = body_of(line, at)
             if not isinstance(body, dict):
                 continue
@@ -92,7 +96,7 @@ def read(names, begins, ends, without):
             if topic == "hearing/turn":
                 continue
             if topic == "act/request":
-                asks.setdefault(body.get("id"), (seen, head["at_us"], str((body.get("action") or {}).get("kind")), (name, head["boot"]), head["source"]))
+                asks.setdefault(body.get("id"), (seen, head["at_us"], str((body.get("action") or {}).get("kind")), name, head["source"]))
             elif topic == "controls/touch":
                 if body.get("enabled"):
                     touches.append((head["at_us"], code(body.get("gesture"))))
@@ -110,6 +114,7 @@ class Going:
 
     def __init__(self):
         self.spans, self.open = {"dancing": [], "talking": []}, {}
+        self.readers = collections.defaultdict(lambda: collections.defaultdict(list))  # {topic: {boot: when it told of something}}
 
     def hears(self, topic, body, seen):
         if topic == "hearing/turn":
@@ -173,8 +178,24 @@ def by_kind(topic, going, wrong):
     return out
 
 
-def record_is_whole(turns, at_us):
-    """Whether the numbers of `act/turns` run on without a hole from before this ask to behind it."""
+def anew(told_by, sent):
+    """[right, cases] of a reader's beginnings. `told_by`: {boot: [when it told of something, ...]}, `sent`: [(when, whether anybody told of it)]."""
+    spans = sorted((min(its), max(its)) for its in told_by.values() if its)
+    out = [0, 0]
+    for (_, last), (first, _) in zip(spans, spans[1:]):
+        between = [told for at, told in sent if last < at <= first]
+        out[0] += all(between)
+        out[1] += 1
+    return out
+
+
+def record_is_whole(turns, name, at_us):
+    """Whether the numbers of `act/turns` run on without a hole from before this ask to behind it. Each program picks a `boot` of its own as it starts, so
+    `pai-act`'s says nothing of the asker's: any of its runs in that record that goes on over this moment will do."""
+    return any(goes_on(its, at_us) for (record, _), its in turns.items() if record == name)
+
+
+def goes_on(turns, at_us):
     before = max((one for one in turns if one[0] < at_us), default=None)
     behind = sorted(one for one in turns if one[0] >= at_us)[:2]
     if before is None or not behind:
@@ -265,7 +286,7 @@ def main(args):
         late = [max(0, told[ask]["act/turns"] - at_us) / 1e6 for ask, at_us in its.items() if "act/turns" in told.get(ask, {})]
         alone = sum("act/turns" not in told.get(ask, {}) and "act/progress" in told.get(ask, {}) for ask in its)
         nowhere = [ask for ask in its if ask not in told]
-        whole = [ask for ask in nowhere if record_is_whole(turns.get(fair[ask][3], []), its[ask])]
+        whole = [ask for ask in nowhere if record_is_whole(turns, fair[ask][3], its[ask])]
         lost = "none is told, by contract" if kind in UNTOLD else len(whole)
         print(f"| {code(kind)} | {len(its)} | {len(late)} | {alone} | {'-' if kind in UNTOLD else len(nowhere) - len(whole)} | {lost} | {share(late, len(late))} | {quantile(late, .5)}, {quantile(late, .99)}, {quantile(late, 1)} |")
     if not turns_here:
@@ -280,19 +301,22 @@ def main(args):
         print(f"\nTaken in another order than the same program asked: {sum(b < a for its in order.values() for a, b in zip(its, its[1:]))} of {sum(map(len, order.values()))}")
 
     wrong = [fair[ask][0] for ask, one in fair.items() if one[2] not in UNTOLD
-             and (told[ask]["act/turns"] - one[1] > IN_TIME_S * 1e6 if "act/turns" in told.get(ask, {}) else ask not in told and record_is_whole(turns.get(one[3], []), one[1]))]
+             and (told[ask]["act/turns"] - one[1] > IN_TIME_S * 1e6 if "act/turns" in told.get(ask, {}) else ask not in told and record_is_whole(turns, one[3], one[1]))]
     longest = max((b - a for a, b in every_ask.joined([[min(its), max(its)] for its in recorded_spans(topics).values()])), default=0)
+    heard = {"act/request": ("act/turns", [(one[0], ask in told or one[2] in UNTOLD) for ask, one in fair.items()])}
     print("\n## By what went on: right of all, and the share where there are ten and more\n\n| topic | " + " | ".join(KINDS) + " | eight hours on end | sum of the shares through six, times ten |\n|---|" + "---:|" * (len(KINDS) + 2))
     for name in TOPICS:
         if name not in topics or name in thinned:
             print(f"| `{name}` | " + " | ".join("-" for _ in KINDS) + " | - | not to be told from this record |")
             continue
         its, cells, total = by_kind(topics[name], going, wrong if name == "act/request" else []), [], 0
+        if name in heard:
+            its["reader begun anew"] = anew(going.readers[heard[name][0]], heard[name][1])
         for kind in KINDS:
             right, cases = its.get(kind, (0, 0))
             enough = cases >= ENOUGH
             total += right / cases if enough else 0
-            cells.append("not in a record" if kind == "reader begun anew" else f"{right} of {cases}" + (f", {right / cases:.4f}" if enough else ", counts 0"))
+            cells.append("not in a record" if kind == "reader begun anew" and name not in heard else f"{right} of {cases}" + (f", {right / cases:.4f}" if enough else ", counts 0"))
         print(f"| `{name}` | " + " | ".join(cells) + f" | {int(longest // 28800)}, the longest {longest / 3600:.1f} h, counts 0 | {10 * total / 6:.2f} |")
 
     left, late = list(felt), []

@@ -9,6 +9,8 @@ CLOCK = 5_000_000_000  # The lamp's own clock then, in microseconds.
 
 
 def said(topic, source, seq, after_s, body, boot="b1"):
+    # Each program has a boot of its own, as on a lamp.
+    boot = f"{source}-{boot}"
     header = {"topic": topic, "source": source, "boot": boot, "seq": seq, "at_us": CLOCK + int(after_s * 1e6), "at_unix_ms": int((T0 + after_s) * 1000)}
     return {"header": header, "payload_b64": base64.b64encode(json.dumps(body).encode()).decode()}
 
@@ -123,6 +125,16 @@ class Delivered(unittest.TestCase):
     def test_an_ask_that_was_late_or_never_told_is_wrong_where_it_was_said(self):
         rows = [ask(n + 1, n, f"a{n}") for n in range(12)] + [turn(n + 1, n + (0.5 if n == 3 else 0.01), f"a{n}" if n != 5 else "other") for n in range(12)] + [world(1, 30)]
         self.assertIn("| `act/request` | 10 of 12, 0.8333 |", printed(rows))
+
+    def test_pai_act_begun_anew(self):
+        late = lambda seq, after_s, ident, boot: said("act/turns", "act", seq, after_s, {"id": ident, "turn": "given"}, boot)
+        asks = [ask(n + 1, n, f"a{n}") for n in range(12)]
+        # Down from 4 to 8: what was asked meanwhile is told once it is back.
+        rows = asks + [late(n + 1, n + 0.01, f"a{n}", "b1") for n in range(4)] + [late(n - 3, 8.01 + n / 100, f"a{n}", "b2") for n in range(4, 12)] + [world(1, 30)]
+        self.assertRegex(printed(rows), r"\| `act/request` \| [^|]* \| [^|]* \| [^|]* \| 0 of 0, counts 0 \| 1 of 1, counts 0 \|")
+        # One of them never is.
+        rows = [row for row in rows if not (row["header"]["topic"] == "act/turns" and row["header"]["boot"].endswith("b2") and row["header"]["seq"] == 2)]
+        self.assertRegex(printed(rows), r"\| 0 of 1, counts 0 \|")
 
     def test_touches(self):
         touch = lambda seq, after_s, on=True: said("controls/touch", "controls", seq, after_s, {"enabled": on, "gesture": "tap"})
