@@ -1,0 +1,172 @@
+[
+ {
+  "id": "tongue-01",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, how do I say 'did you sleep well' in German?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "another language",
+  "want": "de: gut geschlafen",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tongue-02",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, what's 'see you tomorrow at eight' in Vietnamese?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "another language",
+  "want": "vi: hẹn gặp lại, ngày mai, tám giờ",
+  "voice": "Daniel",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tongue-03",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, say 'I'm hungry, let's eat' in German, please."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "another language",
+  "want": "de: Hunger, essen",
+  "voice": "Karen",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tongue-04",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, how would I order two coffees with milk in Vietnamese?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "another language",
+  "want": "vi: hai, cà phê sữa",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tongue-05",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, count from one to seven in German."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "another language",
+  "want": "de: eins to sieben",
+  "voice": "Daniel",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tongue-06",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, count from one to seven in Vietnamese."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "another language",
+  "want": "vi: một to bảy",
+  "voice": "Karen",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tongue-07",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, how do you say 'happy birthday' in German?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "another language",
+  "want": "de: Geburtstag",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tongue-08",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, what do I say to thank an older woman in Vietnamese?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "another language",
+  "want": "vi: cảm ơn, cô, bà or chị",
+  "voice": "Daniel",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tongue-09",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me the days of the week in German."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "another language",
+  "want": "de: Montag to Sonntag",
+  "voice": "Karen",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tongue-10",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, what's 'the weather is nice today' in Vietnamese?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "another language",
+  "want": "vi: hôm nay, trời, đẹp",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ }
+]

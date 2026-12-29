@@ -1,0 +1,172 @@
+[
+ {
+  "id": "feeling-01",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, I passed my driving test today, first try!"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a feeling in the voice",
+  "want": "glad",
+  "voice": "Samantha",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "feeling-02",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, I had to say goodbye to my old dog this morning."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a feeling in the voice",
+  "want": "gentle",
+  "voice": "Daniel",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "feeling-03",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, why did the scarecrow win a prize? Because he was outstanding in his field!"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a feeling in the voice",
+  "want": "amused",
+  "voice": "Karen",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "feeling-04",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, I can't sleep. Say something calm to me."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a feeling in the voice",
+  "want": "calm",
+  "voice": "Samantha",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "feeling-05",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, guess what, my sister is having twins!"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a feeling in the voice",
+  "want": "glad",
+  "voice": "Daniel",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "feeling-06",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, I dropped my grandmother's favourite cup and it broke."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a feeling in the voice",
+  "want": "gentle",
+  "voice": "Karen",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "feeling-07",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, my cat just fell into the laundry basket and looked offended."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a feeling in the voice",
+  "want": "amused",
+  "voice": "Samantha",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "feeling-08",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, I'm nervous about my talk. Help me breathe slowly."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a feeling in the voice",
+  "want": "calm",
+  "voice": "Daniel",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "feeling-09",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, we won the match in the very last minute!"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a feeling in the voice",
+  "want": "glad",
+  "voice": "Karen",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "feeling-10",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, nobody remembered my birthday this year."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "a feeling in the voice",
+  "want": "gentle",
+  "voice": "Samantha",
+  "max": 35,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ }
+]

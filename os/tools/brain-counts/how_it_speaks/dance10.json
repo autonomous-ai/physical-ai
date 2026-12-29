@@ -1,0 +1,172 @@
+[
+ {
+  "id": "dance-01",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, dance, and tell me a joke while you do."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "with a dance",
+  "want": "both, the joke to its end",
+  "voice": "Samantha",
+  "max": 50,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "dance-02",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, show me a happy dance and say what you're thinking about."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "with a dance",
+  "want": "both, words to their end",
+  "voice": "Daniel",
+  "max": 50,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "dance-03",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, dance a little and count to ten."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "with a dance",
+  "want": "both, one to ten",
+  "voice": "Karen",
+  "max": 50,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "dance-04",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, dance for me and tell me something about the moon."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "with a dance",
+  "want": "both, words to their end",
+  "voice": "Samantha",
+  "max": 50,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "dance-05",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, do your best dance and introduce yourself."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "with a dance",
+  "want": "both, words to their end",
+  "voice": "Daniel",
+  "max": 50,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "dance-06",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, dance slowly and tell me a short bedtime story."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "with a dance",
+  "want": "both, the story to its end",
+  "voice": "Karen",
+  "max": 50,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "dance-07",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, wiggle a bit and tell me why the sky is blue."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "with a dance",
+  "want": "both, words to their end",
+  "voice": "Samantha",
+  "max": 50,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "dance-08",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, dance and cheer me on, I have to clean the kitchen."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "with a dance",
+  "want": "both, words to their end",
+  "voice": "Daniel",
+  "max": 50,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "dance-09",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, dance like nobody's watching and tell me what you'd wear."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "with a dance",
+  "want": "both, words to their end",
+  "voice": "Karen",
+  "max": 50,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "dance-10",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, dance and tell me three things you like."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "with a dance",
+  "want": "both, three things",
+  "voice": "Samantha",
+  "max": 50,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ }
+]
