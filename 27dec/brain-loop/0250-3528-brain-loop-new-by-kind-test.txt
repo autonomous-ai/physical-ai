@@ -1,0 +1,19 @@
+| | whole thoughts | new | of 100 | |
+|---|---:|---:|---:|---|
+| *in a talk, no kind of the row* | 0 | 0 | - | too few: counts 0 |
+| right after a talk | 0 | 0 | - | too few: counts 0 |
+| a sound | 0 | 0 | - | too few: counts 0 |
+| somebody comes or goes | 0 | 0 | - | too few: counts 0 |
+| people talk | 0 | 0 | - | too few: counts 0 |
+| somebody works | 0 | 0 | - | too few: counts 0 |
+| nobody there | 20 | 20 | 100.0 |  |
+| | whole thoughts | new | of 100 | |
+|---|---:|---:|---:|---|
+| *in a talk, no kind of the row* | 0 | 0 | - | too few: counts 0 |
+| right after a talk | 0 | 0 | - | too few: counts 0 |
+| a sound | 0 | 0 | - | too few: counts 0 |
+| somebody comes or goes | 0 | 0 | - | too few: counts 0 |
+| people talk | 0 | 0 | - | too few: counts 0 |
+| somebody works | 0 | 0 | - | too few: counts 0 |
+| nobody there | 9 | 9 | 100.0 | too few: counts 0 |
+test: green

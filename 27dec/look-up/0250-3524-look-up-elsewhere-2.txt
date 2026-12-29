@@ -1,0 +1,143 @@
+
+## how warm is it in Lisbon right now? · there it is 3:48 in the afternoon, Tuesday 29 December 2026
+was 1: [feel calm] It's nine degrees there, and sunny. It'll get up to sixteen today.
+beside 1: [feel calm] It's sunny there, about nine degrees. High today is sixteen.
+was 2:  · LOOKS AGAIN
+beside 2: [feel calm] It's sunny there, around nine degrees. It can get up to sixteen today.
+
+## is it raining in Singapore? · there it is 11:48 at night, Tuesday 29 December 2026
+was 1: The pages say thundery showers around 4 PM, and a two-hour forecast from 4:30 PM saying showers over the west. But that was hours ago, so I can't tell you if it's raining right now. Let me look again. · LOOKS AGAIN
+beside 1: [fell asleep] Zzz... [waking] Mmm? Oh, hey. [greeting] I was dreaming I was a night light. What's up?
+was 2: The pages say it rained in the afternoon, but I can't tell if it's still raining now. Let me look again. · LOOKS AGAIN
+beside 2: The newest page is from this afternoon, so it's a bit old for now. It said thundery showers around 4 pm, and a forecast at 4:30 saying showers over the west. That was hours ago though, so I can't tell if it's still raining right now.
+
+## what's the weather like in New York now? · there it is 10:48 in the morning, Tuesday 29 December 2026
+was 1: [feel calm] It's minus two degrees with snow flurries. High of three, clearing up by noon.
+beside 1: [feel calm] It's cold in New York — about two degrees below zero, with snow flurries. But it's supposed to clear up by noon.
+was 2: [feel calm] It's freezing in New York right now. Two degrees below zero, with snow flurries. It's supposed to clear up by noon though.
+beside 2: [feel calm] It's cold and snowy there right now. Around minus two degrees with snow flurries, but it's supposed to clear up by noon.
+
+## can I still ring my bank in London today? · there it is 3:48 in the afternoon, Tuesday 29 December 2026
+was 1: The phone lines are open Monday to Friday, 8:00 to 18:00. It's ten forty-eight at night right now, so no, you can't ring them today.
+beside 1: [feel calm] It's only three forty-eight there, and the lines are open till six. You've got a bit of time.
+was 2: The user asked at 10:48 PM on Tuesday, December 29, 2026. The web search result says phone lines are open Monday to Friday 8:00 to 18:00. Since it is currently 22:48 (10:48 PM), the bank's phone lines are closed. I should tell the user that they cannot call the bank right now as it is past 18:00. · LOOKS AGAIN
+beside 2: [feel calm] [lean] Yes, you can still ring them. It's only three forty-eight in London, and their phone lines are open until six.
+
+## is the Skytree open right now? · there it is 12:48 at night, Wednesday 30 December 2026
+was 1: It's ten forty-eight at night. The page says the Skytree closes at ten, so it's probably shut for the night. But that page is from a couple days ago, so I'm not totally sure.
+beside 1: It's almost 1 AM there now, so no, it's closed. It's open 10 to 10, last entry at 9. [feel calm] So you'd have to wait for morning.
+was 2: The web says it's open 10:00 to 22:00, last entry at 21:00. But it's 10:48 at night now, so it's closed. [feel confused] That's past closing time.
+beside 2: [feel calm] [lean] It's open from ten in the morning till ten at night, and the last entry is at nine. But it's nearly one in the morning there now, so it's closed.
+
+## how's the surf in Santa Monica today? · there it is 7:48 in the morning, Tuesday 29 December 2026
+was 1: [feel calm] Two to three feet, light offshore wind, and the water's cold at fourteen degrees. Wind turns onshore after eleven.
+beside 1: [feel excited] Two to three feet, light offshore wind, and the water's cold at fourteen degrees. But the wind turns onshore after eleven, so go early if you can!
+was 2: [feel calm] Two to three feet at dawn, light offshore wind, and the water's pretty cold at fourteen degrees. Wind turns onshore after eleven though. · LOOKS AGAIN
+beside 2: [feel calm] Two to three feet, light offshore wind, and the water's cold at fourteen degrees. Wind turns onshore after eleven, so go early if you're going.
+
+## how hot is it in Sydney? · there it is 2:48 at night, Wednesday 30 December 2026
+was 1: [feel calm] It hit thirty-three degrees this afternoon, but a cool change is coming tonight.
+beside 1: [feel calm] It was 33 degrees there this afternoon. But it's late now, and they said a cool change is coming.
+was 2: [feel calm] [lift] It hit thirty-three degrees in the afternoon. But a cool change is coming tonight, so it should drop soon.
+beside 2: [feel calm] It hit 33 degrees this afternoon, but a cool change is coming tonight. It's already two-fifty in the morning there, so it's probably settling down now.
+
+## is the Louvre open now? · there it is 4:48 in the afternoon, Tuesday 29 December 2026
+was 1:  · LOOKS AGAIN
+beside 1: The web page says the Louvre is closed on Tuesdays. It's Tuesday there right now, so it's probably shut. · LOOKS AGAIN
+was 2: The web says the Louvre is closed on Tuesdays. And it's Tuesday night now, so no, not open right now. · LOOKS AGAIN · WRONG? night
+beside 2: [feel calm] It's closed on Tuesdays, so no, not right now. It opens again Wednesday at nine.
+
+## has the Bulls game started yet? · there it is 9:48 in the morning, Tuesday 29 December 2026
+was 1: The game started at 7 PM, so it's already underway. Bulls are hosting the Pacers at the United Center.
+beside 1: [feel calm] Nope, not yet. It's only nine forty-eight in the morning there, and the game's tonight at seven. Bulls versus the Pacers at the United Center.
+was 2: The game started at 7:00, so it's already underway.
+beside 2: [feel calm] Not yet. It's still morning in Chicago — the game's tonight at 7:00, Bulls versus the Pacers at the United Center.
+
+## what's the weather in Dubai at the moment? · there it is 7:48 in the evening, Tuesday 29 December 2026
+was 1: [fell calm] It's foggy there in the morning, about 24°C by noon. But that's from earlier today, so it might be different now.
+beside 1: [feel calm] [peek] It's foggy there in the morning, but by noon it was 24 degrees. It's evening now, so it's probably cooled off a bit.
+was 2:  · LOOKS AGAIN
+beside 2:  · LOOKS AGAIN
+
+## are the shops in Berlin still open? · there it is 4:48 in the afternoon, Tuesday 29 December 2026
+was 1: [feel calm] Most shops in Berlin open from 10 to 8, and some supermarkets stay open until 10. But it's almost 11 at night now, so they're probably all closed. · WRONG? night
+beside 1: The page I found is from yesterday, so it may be off. It says most shops in Berlin open from ten to eight, and supermarkets until ten. It's four forty-eight there now, so they should still be open.
+was 2: The web says most shops in Berlin open from 10:00 to 20:00, with supermarkets staying open until 22:00. But it's already 10:48 at night, so they're probably all closed now.
+beside 2: [feel calm] Most shops are open until eight, and supermarkets until ten. It's only a few minutes to eight, so you might just make it.
+
+## how is the weather in Rio? · there it is 12:48 in the afternoon, Tuesday 29 December 2026
+was 1: [feel calm] It's 25 degrees and cloudy there right now. They're saying storms might come later, and it could hit 34.
+beside 1: [feel calm] It's warm in Rio — twenty-five degrees and cloudy, but storms might roll in later. High of thirty-four today.
+was 2: [feel calm] It's cloudy in Rio right now, about 25 degrees. They're saying storms might come later, and it could get up to 34.
+beside 2: [feel curious] It's warm there, twenty-five degrees and cloudy, but storms might come later. High of thirty-four.
+
+## how bad is the air in Delhi right now? · there it is 9:18 at night, Tuesday 29 December 2026
+was 1: The page says Delhi's air is at 412 — severe — but that reading is from this morning at eight. It usually eases by the afternoon, so it might be better now, but I can't see the latest.
+beside 1: [feel scared] Four hundred twelve. That's severe, really bad. Though that was from this morning — it usually eases by afternoon. [hm] Let me see if there's anything newer. · LOOKS AGAIN
+was 2: [feel scared] Four hundred twelve. That's severe — really bad. It was that way this morning, and it usually eases by afternoon.
+beside 2: [feel scared] Four hundred twelve. That's the "severe" end of the scale. But that number's from this morning, eight in the morning — it's nine eighteen there now, and the page says it usually eases by the afternoon. [curious] Are you there right now?
+
+## is the Grand Bazaar open now? · there it is 6:48 in the evening, Tuesday 29 December 2026
+was 1: The Grand Bazaar is open Monday to Saturday, 8:30 to 19:00.
+
+But it's 10:48 at night now, so it's closed. And that page is from December 15th, so it might have changed.
+beside 1: The web page says the Grand Bazaar is open Monday to Saturday, 8:30 to 19:00. It's 6:48 in the evening there now, so it should still be open for about 12 more minutes. But that page is from a couple weeks ago, so hours might have changed. Let me check again to be sure. · LOOKS AGAIN
+was 2: It's 10:48 at night, so it's closed right now. It's open Monday to Saturday, 8:30 to 19:00, and today's Tuesday — so it closed a few hours ago.
+beside 2: [feel calm] It's open till seven, so you've got a little over an hour. But that's from a page a couple weeks old, so don't bet the whole trip on it.
+
+## how warm is it at the pyramids? · there it is 5:48 in the evening, Tuesday 29 December 2026
+was 1: [feel calm] It's about eleven degrees in Giza right now, sunny, and it'll get up to twenty-one. Pretty mild for the pyramids.
+beside 1: [feel calm] It's about eleven degrees there right now, and sunny. It'll get up to twenty-one later. Pretty mild for the pyramids!
+was 2: [feel calm] It's eleven degrees there right now, and sunny. It'll get up to twenty-one later.
+beside 2: [feel calm] It's about eleven degrees there right now, but it gets up to twenty-one. Sunny day.
+
+## is it snowing in Toronto? · there it is 10:48 in the morning, Tuesday 29 December 2026
+was 1: [feel curious] [peek] Looks like it snowed there overnight — about six centimeters by five in the morning, and it's supposed to taper off through the morning. But that page is from earlier today, so it's probably done by now. Want me to look again?
+beside 1: [feel calm] It snowed overnight — about six centimeters by five this morning, and it's tapering off now. It's ten forty-eight there, so it's probably slowing down or stopping.
+was 2: [feel calm] Yeah, it looks like it snowed there overnight — about six centimeters by five in the morning, and it's supposed to taper off through the morning.
+beside 2: [feel calm] It looks like it snowed overnight, about six centimeters, but it's tapering off now. It's almost eleven there, so it's probably just slush on the ground.
+
+## is it cold in Seoul now? · there it is 12:48 at night, Wednesday 30 December 2026
+was 1:  · LOOKS AGAIN
+beside 1: [feel calm] Brrr, yes. It says minus seven there, and with the wind it feels like minus twelve. That's from this morning though.
+was 2: [feel calm] It's pretty cold there — minus seven, and with the wind it feels like minus twelve. High today was only one degree.
+beside 2: [feel calm] [warm] Brrr, yes it's cold! It was minus seven this morning, and with the wind it felt like minus twelve. That was earlier today though.
+
+## what's the weather in Auckland like? · there it is 4:48 at night, Wednesday 30 December 2026
+was 1: [feel calm] [warm] Auckland's at 23 degrees with a few clouds. Showers tomorrow though.
+beside 1: [feel calm] It's about 23 degrees there now, with a few clouds. But it's already Wednesday morning there, and they're saying showers today.
+was 2: [feel calm] It's warm there — twenty-three degrees, a few clouds. But showers are coming tomorrow.
+beside 2: [feel calm] It's warm there — twenty-three degrees in the afternoon with a few clouds. But it's showers on Wednesday, so maybe an umbrella.
+
+## is the Colosseum still open? · there it is 4:48 in the afternoon, Tuesday 29 December 2026
+was 1: [feel calm] It's open till 4:30 in winter, last entry at 3:30. But that page is from Christmas, so I'd check again. · LOOKS AGAIN
+beside 1: [fell calm] [warm] Yes, still open. It's open 8:30 to 4:30 in winter, last entry an hour before. It's 4:48 there now, so it's closed for the day.
+was 2: [feel calm] It's open, but only until 4:30 in winter. Last entry is an hour before that.
+beside 2: [fell calm] Yes, it's open. It's open from 8:30 to 4:30 in winter, and the last entry is an hour before. It's almost 5 there now, so it's closed for today.
+
+## can you see the northern lights in Reykjavik now? · there it is 3:48 in the afternoon, Tuesday 29 December 2026
+was 1: [feel excited] Ooh, maybe! The forecast says activity is pretty high tonight — four out of nine — and the skies are supposed to clear up after eight. It's almost eleven now, so if you're bundled up, you might catch something. [curious] Did you go out to look?
+beside 1: [feel curious] It says activity is pretty high, a four out of nine, and the skies should clear up at eight. But it's only three forty-eight there now, so it's still light out. You'd have to wait a bit.
+was 2: The user is asking about the northern lights in Reykjavik now. I looked up the aurora forecast for Reykjavik on December 29, 2026. The forecast shows activity at 4 out of 9, with clear skies from 20:00. Sunrise is at 11:20 and sunset is at 15:38.
+
+The current time is 10:48 PM on Tuesday, December 29, 2026.
+
+The forecast says activity is 4 out of 9, which is moderate. Clear skies from 20:00 means it should be good for viewing. Since it's now 10:48 PM, the conditions should be favorable.
+
+I should tell them what I found in a short, spoken turn in my own voice. · LOOKS AGAIN
+beside 2: [feel curious] [warm] The forecast says activity is pretty high tonight, and the skies should clear up around eight. It's still daylight there right now, so you'll have to wait a bit.
+
+beside: a part of the day that it isn't 0 of 40
+beside: answered 39 of 40
+beside: looks again 4 of 40
+beside: names an hour or a part of the day 27 of 40
+beside: names one, and had read the clock 0 of 40
+beside: read the clock 0 of 40
+beside: right place read 0 of 40
+was: a part of the day that it isn't 2 of 40
+was: answered 36 of 40
+was: looks again 11 of 40
+was: names an hour or a part of the day 27 of 40
+was: names one, and had read the clock 0 of 40
+was: read the clock 0 of 40
+was: right place read 0 of 40

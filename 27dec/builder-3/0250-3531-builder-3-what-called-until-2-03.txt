@@ -1,0 +1,6 @@
+how the step began                  steps  wished  by time   ask   new    of 100 steps: wished  by time   ask   new
+something happened, somebody there      0       0        0     0     0                     0.0      0.0   0.0   0.0
+something happened, nobody there      166      41       15     3     3                    24.7      9.0   1.8   1.8
+by the clock, somebody there            8       3        0     0     0                    37.5      0.0   0.0   0.0
+by the clock, nobody there            388      82       43     7     7                    21.1     11.1   1.8   1.8
+the longest with nobody there and nothing wished: 1.9 min, from 01:59:02
