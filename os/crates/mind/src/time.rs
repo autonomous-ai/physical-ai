@@ -165,12 +165,13 @@ fn from_here(minutes: i32) -> String {
     }
 }
 
+/// How the time paragraph begins, and what follows the time in it.
+const HERE: &str = "\n\nThe time\nIt is ";
+const READ: &str = ". Your clock read this as you were asked: when someone asks the time here or the date, or how long until something, answer from it.";
+
 /// The time paragraph for a line asked at `unix_ms` in `zone`.
 pub fn told(zone: &LocalTime, unix_ms: u64) -> String {
-    format!(
-        "\n\nThe time\nIt is {}. Your clock read this as you were asked: when someone asks the time here or the date, or how long until something, answer from it.",
-        said(zone, unix_ms)
-    )
+    format!("{HERE}{}{READ}", said(zone, unix_ms))
 }
 
 /// The time at `unix_ms` in `zone`, the date, and how the time is said aloud.
@@ -316,13 +317,24 @@ pub const ELSEWHERE: &str = " What time it is in another place it doesn't tell y
 
 /// The time paragraph for a line's call: [`ELSEWHERE`], and [`REMINDERS_FIRST`] when the call offers
 /// `list_reminders`, added when the paragraph tells a time.
-pub fn for_a_line(told: String, reminders: bool) -> String {
-    if told == TOLD_UNSET {
-        return told;
-    }
+///
+/// And the time itself, apart from it, for a message right before the line. In the paragraph it stood some 33,000 characters ahead
+/// of the question and the lamp's own last answer 27: asked again, it said that answer again (the lamp, 30 Dec, #13165).
+pub fn for_a_line(told: String, reminders: bool) -> (String, Option<String>) {
+    let Some(now) = (told.strip_prefix(HERE)).and_then(|told| told.strip_suffix(READ)) else {
+        return (told, None);
+    };
     let reminders = if reminders { REMINDERS_FIRST } else { "" };
-    told + ELSEWHERE + reminders
+    (
+        [BESIDE, ELSEWHERE, reminders].concat(),
+        Some(format!(
+            "(Your clock, read as they said this: it is {now}.)"
+        )),
+    )
 }
+
+/// What the paragraph says where the time stands right before the line.
+const BESIDE: &str = "\n\nThe time\nYour clock was read as you were asked, and what it said stands right before their last line: when someone asks the time here or the date, or how long until something, answer from it.";
 
 /// The moment `local` names in `zone`: `YYYY-MM-DDTHH:MM`, as a model writes a day and time.
 pub fn unix_ms_of(zone: &LocalTime, local: &str) -> Option<u64> {
@@ -786,12 +798,18 @@ mod tests {
         assert!(plain.ends_with("answer from it."));
         assert!(plain.contains("the time here") && !plain.contains(THERE));
         assert!(ELSEWHERE.contains(THERE));
-        assert_eq!(for_a_line(plain.clone(), false), plain.clone() + ELSEWHERE);
-        assert_eq!(
-            for_a_line(plain.clone(), true),
-            plain + ELSEWHERE + REMINDERS_FIRST
-        );
-        assert_eq!(for_a_line(TOLD_UNSET.to_owned(), true), TOLD_UNSET);
+        // The time itself goes right before the line, and stands in the paragraph no more.
+        let now = "(Your clock, read as they said this: it is 7:32 in the evening, Sunday 20 December 2026. Said aloud: seven \
+                   thirty-two in the evening.)";
+        let (paragraph, beside) = for_a_line(plain.clone(), false);
+        assert_eq!(paragraph, [BESIDE, ELSEWHERE].concat());
+        assert_eq!(beside.as_deref(), Some(now));
+        let (paragraph, beside) = for_a_line(plain, true);
+        assert_eq!(paragraph, [BESIDE, ELSEWHERE, REMINDERS_FIRST].concat());
+        assert_eq!(beside.as_deref(), Some(now));
+        // A clock that isn't set has none to give.
+        let unset = for_a_line(TOLD_UNSET.to_owned(), true);
+        assert_eq!(unset, (TOLD_UNSET.to_owned(), None));
     }
 
     /// A said day names the day before and the day after it, across a month's and a year's

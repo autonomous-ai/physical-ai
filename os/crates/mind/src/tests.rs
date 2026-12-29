@@ -1828,8 +1828,17 @@ async fn what_time_is_it_is_answered_from_the_lamps_clock_in_the_call() {
     let asked = model.asked();
     assert_eq!(asked.len(), 1, "one call, no round for a tool");
     let system = &asked[0].system;
+    // The time itself stands right before the line, and once.
+    let [_, now, theirs] = &asked[0].messages[..] else {
+        panic!("{:?}", asked[0].messages);
+    };
+    assert_eq!(
+        now["content"],
+        "(Your clock, read as they said this: it is 7:32 in the evening, Sunday 20 December 2026. Said aloud: seven thirty-two in the evening.)"
+    );
+    assert!(theirs.to_string().contains("What time is it?"));
     assert!(
-        system.contains("The time\nIt is 7:32 in the evening, Sunday 20 December 2026. Said aloud: seven thirty-two in the evening."),
+        !system.contains("7:32") && !system.contains("seven thirty-two"),
         "{system}"
     );
     // After the moment, before memory: the moment's JSON is whole before it.
@@ -1843,6 +1852,48 @@ async fn what_time_is_it_is_answered_from_the_lamps_clock_in_the_call() {
     );
     assert!(unset.contains("you do not know the time or the date"));
     assert!(!prompt(&library::todays(), Some(&standing()), None, &[]).contains("The time"));
+}
+
+/// Its own last words stand right before the line, and what the clock says now stands nearer still: with the time in the long first
+/// message alone, "Ten past three at night." was said again for twelve minutes (the lamp, 30 Dec, #13165).
+#[tokio::test]
+async fn the_time_stands_nearer_to_the_line_than_its_own_last_words() {
+    struct SaidBefore(String);
+    impl Senses for SaidBefore {
+        fn world(&self) -> Option<Value> {
+            None
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            Aware(None).own_lines()
+        }
+        fn time(&self) -> Option<String> {
+            Some(self.0.clone())
+        }
+    }
+    let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+    let told = crate::time::told(&zone, 1_797_769_920_000);
+    let model = Scripted::new(vec![Turn::says(&["Seven thirty-two."])]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(SaidBefore(told)),
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    hear(&mind, line("l-1", "What time is it?")).await;
+    let asked = &model.asked()[0].messages;
+    let [_, own, now, theirs] = &asked[..] else {
+        panic!("{asked:?}");
+    };
+    assert_eq!(own["role"], "assistant");
+    assert_eq!(now["role"], "user");
+    assert!(
+        now.to_string().contains("it is 7:32 in the evening"),
+        "{now}"
+    );
+    assert!(theirs.to_string().contains("What time is it?"), "{theirs}");
 }
 
 /// Pipeline's P2 on #11984: "call list_reminders first" is told only to a call that can call it.

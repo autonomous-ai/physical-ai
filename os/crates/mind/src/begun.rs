@@ -1060,9 +1060,10 @@ impl Mind {
             .filter(|_| clock_set);
         let reminders = timers.is_none()
             && (read.settings.iter()).any(|setting| setting["name"] == "list_reminders");
-        let time = read
+        let (time, beside) = read
             .time
-            .map(|time| crate::time::for_a_line(time, reminders));
+            .map(|time| crate::time::for_a_line(time, reminders))
+            .unzip();
         let missing = [
             read.world.is_none(),
             time.is_none(),
@@ -1376,8 +1377,10 @@ impl Mind {
         system.push_str(&deeds);
         let mut ask = Ask::line(&system, &words, tools).of("the talk", A_TALK);
         ask.stays = stays;
-        // Between the system message and the line itself.
-        ask.messages.splice(1..1, as_talk);
+        // Between the system message and the line itself, and the time last: nearer to the line than an old answer about it.
+        let beside = beside.flatten();
+        let beside = beside.map(|now| serde_json::json!({"role": "user", "content": now}));
+        ask.messages.splice(1..1, as_talk.into_iter().chain(beside));
         First {
             ask,
             settings: read.settings,
