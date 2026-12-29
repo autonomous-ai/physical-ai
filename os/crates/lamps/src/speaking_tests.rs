@@ -22,11 +22,14 @@ fn a_pause_in_the_middle_is_still_speaking_and_a_long_one_is_said_again() {
     let now = Instant::now();
     own.says("say-1", now);
     assert_eq!(own.tick(now + AGAIN - SECOND), None);
+    own.played("say-1", now + SECOND);
     assert_eq!(own.tick(now + AGAIN), Some(Say::On { name: false }));
     // An end that may have been lost is not waited for.
     assert_eq!(
         own.lost(now + AGAIN + SECOND),
-        Some(Say::Off { ms: 31_000 })
+        Some(Say::Off {
+            ms: u64::try_from((AGAIN + SECOND).as_millis()).unwrap()
+        })
     );
     assert_eq!(
         own.says("say-1", now + AGAIN + SECOND),
@@ -63,13 +66,16 @@ fn nothing_but_that_it_speaks_and_how_long_is_told_or_taken() {
     let now = Instant::now();
     let said = json!({"act": "speaking", "on": true, "words": "zanzibar"});
     assert_eq!(
-        others.hear("lamp-b", &said, now),
+        others.hear("lamp-b", "boot-1", &said, now),
         Some(Say::On { name: false })
     );
-    assert_eq!(others.hear("lamp-b", &said, now), None);
+    assert_eq!(others.hear("lamp-b", "boot-1", &said, now), None);
     let done = json!({"act": "speaking", "on": false, "ms": 70, "words": "zanzibar"});
-    assert_eq!(others.hear("lamp-b", &done, now), Some(Say::Off { ms: 70 }));
-    assert_eq!(others.hear("lamp-b", &done, now), None);
+    assert_eq!(
+        others.hear("lamp-b", "boot-1", &done, now),
+        Some(Say::Off { ms: 70 })
+    );
+    assert_eq!(others.hear("lamp-b", "boot-1", &done, now), None);
 }
 
 #[test]
@@ -77,12 +83,12 @@ fn a_lamp_that_falls_silent_or_leaves_is_no_longer_speaking() {
     let mut others = Others::default();
     let now = Instant::now();
     let on = Say::On { name: false }.data();
-    others.hear("lamp-b", &on, now);
-    others.hear("lamp-c", &on, now);
+    others.hear("lamp-b", "boot-1", &on, now);
+    others.hear("lamp-c", "boot-1", &on, now);
     let both = ["lamp-b".to_owned(), "lamp-c".to_owned()];
-    assert!(others.over(&both, now + LOST - SECOND).is_empty());
+    assert!(others.over(&both, now + LASTS - SECOND).is_empty());
     assert_eq!(others.over(&both[..1], now + SECOND), ["lamp-c"]);
-    assert_eq!(others.over(&both, now + LOST), ["lamp-b"]);
+    assert_eq!(others.over(&both, now + LASTS), ["lamp-b"]);
 }
 
 #[cfg(feature = "compare-words")]
@@ -102,21 +108,21 @@ fn its_name_sounding_is_told_at_once_and_so_is_its_end() {
     let (mut own, mut others) = (Speaking::default(), Others::default());
     assert_eq!(own.name(true, now), None, "quiet, it says nothing");
     let on = own.says("say-1", now).unwrap();
-    others.hear("lamp-b", &on.data(), now);
+    others.hear("lamp-b", "boot-1", &on.data(), now);
     let named = own.name(true, now).unwrap();
     assert_eq!(
         named.data(),
         json!({"act": "speaking", "on": true, "name": true})
     );
     assert_eq!(
-        others.hear("lamp-b", &named.data(), now),
+        others.hear("lamp-b", "boot-1", &named.data(), now),
         Some(Say::On { name: true })
     );
     assert_eq!(own.name(true, now), None, "told once");
-    assert_eq!(others.hear("lamp-b", &named.data(), now), None);
+    assert_eq!(others.hear("lamp-b", "boot-1", &named.data(), now), None);
     let over = own.name(false, now).unwrap();
     assert_eq!(
-        others.hear("lamp-b", &over.data(), now),
+        others.hear("lamp-b", "boot-1", &over.data(), now),
         Some(Say::On { name: false })
     );
 }
@@ -127,9 +133,103 @@ fn another_lamps_own_answer_runs_on_past_a_stop_here() {
     let now = Instant::now();
     let (mut own, mut others) = (Speaking::default(), Others::default());
     own.says("say-a", now);
-    others.hear("lamp-b", &Say::On { name: false }.data(), now);
+    others.hear("lamp-b", "boot-1", &Say::On { name: false }.data(), now);
     let told = own.stop(now).unwrap();
     assert!(matches!(told, Say::Off { .. }), "only its own ends");
     let here = ["lamp-b".to_owned()];
     assert!(others.over(&here, now).is_empty(), "the other still speaks");
+}
+
+/// The frames `own` would send for `say`, numbered, as the other lamp takes them.
+fn framed(own: &mut Speaking, say: Option<Say>) -> Value {
+    own.framed(say.expect("something to say"))
+}
+
+#[test]
+fn every_on_has_a_number_and_a_length_and_ends_by_itself() {
+    let now = Instant::now();
+    let (mut own, mut others) = (Speaking::default(), Others::default());
+    let say = own.says("say-1", now);
+    let on = framed(&mut own, say);
+    assert_eq!(on["n"], 1);
+    assert_eq!(on["for_ms"], u64::try_from(LASTS.as_millis()).unwrap());
+    others.hear("lamp-b", "boot-1", &on, now);
+    let here = ["lamp-b".to_owned()];
+    assert!(others.over(&here, now + LASTS - SECOND).is_empty());
+    // The "off" is lost, or the program was killed: it is over all the same.
+    assert_eq!(others.over(&here, now + LASTS), ["lamp-b"]);
+}
+
+#[test]
+fn it_is_renewed_while_the_speaker_plays_and_not_once_the_voice_is_dead() {
+    let now = Instant::now();
+    let mut own = Speaking::default();
+    own.says("say-1", now);
+    own.played("say-1", now + AGAIN - SECOND);
+    assert_eq!(own.tick(now + AGAIN), Some(Say::On { name: false }));
+    // Nothing played since: the other lamp is left to run out.
+    assert_eq!(own.tick(now + 2 * AGAIN), None);
+    own.played("say-1", now + 3 * AGAIN);
+    assert_eq!(own.tick(now + 3 * AGAIN), Some(Say::On { name: false }));
+}
+
+#[test]
+fn an_on_that_comes_after_its_off_is_known_as_old() {
+    let now = Instant::now();
+    let (mut own, mut others) = (Speaking::default(), Others::default());
+    let say = own.says("say-1", now);
+    let on = framed(&mut own, say);
+    let say = own.ended("say-1", now + SECOND);
+    let off = framed(&mut own, say);
+    assert_eq!(others.hear("lamp-b", "boot-1", &off, now), None);
+    assert_eq!(others.hear("lamp-b", "boot-1", &on, now), None);
+    assert!(others.over(&[], now).is_empty(), "nobody is taken to speak");
+    // Whatever length a frame claims, it is believed no longer than this lamp's own.
+    let mut hour = on.clone();
+    hour["for_ms"] = 3_600_000.into();
+    let mut third = Others::default();
+    third.hear("lamp-b", "boot-1", &hour, now);
+    assert_eq!(third.over(&["lamp-b".to_owned()], now + LASTS), ["lamp-b"]);
+    // Nor does one that claims none hold longer.
+    let mut bare = hour.clone();
+    bare.as_object_mut().unwrap().remove("for_ms");
+    let mut fourth = Others::default();
+    fourth.hear("lamp-b", "boot-1", &bare, now);
+    assert!(
+        fourth
+            .over(&["lamp-b".to_owned()], now + LASTS - SECOND)
+            .is_empty()
+    );
+    assert_eq!(fourth.over(&["lamp-b".to_owned()], now + LASTS), ["lamp-b"]);
+    // A lamp started again counts from the start.
+    assert_eq!(
+        others.hear("lamp-b", "boot-2", &on, now),
+        Some(Say::On { name: false })
+    );
+}
+
+#[test]
+fn two_lamps_of_one_name_are_two_and_one_ends_nothing_of_the_others() {
+    let now = Instant::now();
+    let mut others = Others::default();
+    let here = ["lamp-a".to_owned()];
+    let on = Say::On { name: false }.data();
+    let off = Say::Off { ms: 5 }.data();
+    assert_eq!(
+        others.hear("lamp-a", "boot-1", &on, now),
+        Some(Say::On { name: false })
+    );
+    assert_eq!(others.hear("lamp-a", "boot-2", &on, now), None);
+    assert_eq!(
+        others.hear("lamp-a", "boot-2", &off, now),
+        None,
+        "one still speaks"
+    );
+    // One that never said it speaks says it stopped.
+    assert_eq!(others.hear("lamp-a", "boot-3", &off, now), None);
+    assert!(others.over(&here, now).is_empty());
+    assert_eq!(
+        others.hear("lamp-a", "boot-1", &off, now),
+        Some(Say::Off { ms: 5 })
+    );
 }

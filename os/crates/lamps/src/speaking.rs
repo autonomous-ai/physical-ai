@@ -4,20 +4,20 @@
 //! **No words cross.** This side is given the id of what is being said and never its words, so what
 //! is private and what isn't leave the lamp alike: that it speaks, and once over, for how long.
 //! The other side reads who, on or off, and how long; whatever else a frame holds is left there.
-use crate::link::{HELLO, STAYS};
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     time::{Duration, Instant},
 };
 
-/// "Speaking" is said again as often as "I am here" while it lasts, so that one lost is made good.
-pub const AGAIN: Duration = HELLO;
-/// A lamp that said it was speaking and then nothing for as long as forgets a lamp isn't any more.
-pub const LOST: Duration = STAYS;
+/// "Speaking" is said again this often while the speaker plays, so that it goes on at the others.
+pub const AGAIN: Duration = Duration::from_secs(5);
+/// How long each "on" holds, three paces of saying it again: told with it, and the longest the hearing lamp believes any, whatever a frame says. A lost
+/// "off", a killed program or a dead voice end by themselves.
+pub const LASTS: Duration = AGAIN.saturating_mul(3);
 /// Asks a person stopped, kept so that a late sentence of one says nothing.
 const MOST_STOPPED: usize = 16;
-/// The frame's text: lite drops a message without one, and reads `data` for its own code alone.
+/// What a frame's `data` says it is, as `act`. The frame has no text, so lite drops it unread.
 pub const TEXT: &str = "speaking";
 
 /// What to tell the other lamps.
@@ -54,6 +54,10 @@ pub struct Speaking {
     /// Whether its name sounds in it, as last told.
     name: bool,
     stopped: VecDeque<String>,
+    /// When the speaker last played of an ask under way, or one began.
+    played: Option<Instant>,
+    /// The number of the last frame.
+    n: u64,
 }
 
 impl Speaking {
@@ -62,8 +66,28 @@ impl Speaking {
         if self.stopped.iter().any(|stopped| stopped == of) {
             return None;
         }
-        self.asks.insert(of.to_owned());
+        if self.asks.insert(of.to_owned()) {
+            self.played = Some(now);
+        }
         self.tick(now)
+    }
+
+    /// The speaker played of the ask `of` (`speaker/played`).
+    pub fn played(&mut self, of: &str, now: Instant) {
+        if self.asks.contains(of) {
+            self.played = Some(now);
+        }
+    }
+
+    /// The frame's `data` for `say`: numbered, so that one that comes late is known as old, and an "on" with how long it lasts.
+    pub fn framed(&mut self, say: Say) -> Value {
+        self.n += 1;
+        let mut data = say.data();
+        data["n"] = self.n.into();
+        if matches!(say, Say::On { .. }) {
+            data["for_ms"] = u64::try_from(LASTS.as_millis()).unwrap_or(u64::MAX).into();
+        }
+        data
     }
 
     /// The ask `of` is over (`speaker/played`'s `ended`).
@@ -119,7 +143,11 @@ impl Speaking {
                     ms: u64::try_from(ms).unwrap_or(u64::MAX),
                 })
             }
-            (Some((since, said)), false) if now.saturating_duration_since(said) >= AGAIN => {
+            (Some((since, said)), false)
+                if now.saturating_duration_since(said) >= AGAIN
+                    && (self.played)
+                        .is_some_and(|played| now.saturating_duration_since(played) < AGAIN) =>
+            {
                 self.on = Some((since, now));
                 Some(Say::On { name: self.name })
             }
@@ -143,43 +171,68 @@ pub fn words(data: &Value) -> Option<String> {
 #[cfg(feature = "compare-words")]
 pub const WORDS_MOST: usize = 300;
 
-/// Which other lamps are speaking.
+/// Which other lamps are speaking. A lamp is its name **and where and as what it started** (its address and boot): two of one
+/// name are two, and what one says of itself ends nothing of the other's. What is told on is by name, as the bus has it.
 #[derive(Default)]
 pub struct Others {
-    /// Each with when it last said so, and whether its name sounded then.
-    speaking: BTreeMap<String, (Instant, bool)>,
+    /// Each until when its last "on" holds, and whether its name sounded then.
+    speaking: BTreeMap<(String, String), (Instant, bool)>,
+    /// The number of the last frame taken from each.
+    last: BTreeMap<(String, String), u64>,
 }
 
 impl Others {
-    /// The `data` of a frame from `from`: what is new of it, if anything.
-    pub fn hear(&mut self, from: &str, data: &Value, now: Instant) -> Option<Say> {
+    /// The `data` of a frame from the lamp named `from`, known as `id`: what is new of that name, if anything.
+    pub fn hear(&mut self, from: &str, id: &str, data: &Value, now: Instant) -> Option<Say> {
         if data.get("act").and_then(Value::as_str) != Some(TEXT) {
             return None;
         }
-        if data.get("on").and_then(Value::as_bool)? {
+        let on = data.get("on").and_then(Value::as_bool)?;
+        let lamp = (from.to_owned(), id.to_owned());
+        if let Some(n) = data.get("n").and_then(Value::as_u64) {
+            if self.last.get(&lamp).is_some_and(|last| n <= *last) {
+                return None;
+            }
+            self.last.insert(lamp.clone(), n);
+        }
+        let before = self.of(from);
+        if on {
             let name = data.get("name").and_then(Value::as_bool) == Some(true);
-            let before = self.speaking.insert(from.to_owned(), (now, name));
-            (before.map(|(_, had)| had) != Some(name)).then_some(Say::On { name })
+            let lasts = (data.get("for_ms").and_then(Value::as_u64))
+                .map_or(LASTS, |ms| Duration::from_millis(ms).min(LASTS));
+            self.speaking.insert(lamp, (now + lasts, name));
         } else {
-            self.speaking.remove(from)?;
-            let ms = data.get("ms").and_then(Value::as_u64).unwrap_or(0);
-            Some(Say::Off { ms })
+            self.speaking.remove(&lamp)?;
+        }
+        match (before, self.of(from)) {
+            (before, Some(name)) if before != Some(name) => Some(Say::On { name }),
+            (Some(_), None) => {
+                let ms = data.get("ms").and_then(Value::as_u64).unwrap_or(0);
+                Some(Say::Off { ms })
+            }
+            _ => None,
         }
     }
 
-    /// The lamps no longer speaking for all we know: silent for [`LOST`], or not `here`.
+    /// Whether any lamp of this name speaks, and whether the name sounds in what it says.
+    fn of(&self, from: &str) -> Option<bool> {
+        let its = self.speaking.iter().filter(|((name, _), _)| name == from);
+        its.map(|(_, (_, name))| *name).reduce(|a, b| a || b)
+    }
+
+    /// The names no longer speaking for all we know: their last "on" has run out, or they are not `here`.
     pub fn over(&mut self, here: &[String], now: Instant) -> Vec<String> {
-        let gone: Vec<String> = self
-            .speaking
-            .iter()
-            .filter(|(name, (said, _))| {
-                now.saturating_duration_since(*said) >= LOST || !here.contains(name)
-            })
-            .map(|(name, _)| name.clone())
-            .collect();
-        for name in &gone {
-            self.speaking.remove(name);
-        }
+        let mut gone = Vec::new();
+        self.speaking.retain(|(name, _), (until, _)| {
+            let over = now >= *until || !here.contains(name);
+            if over {
+                gone.push(name.clone());
+            }
+            !over
+        });
+        gone.dedup();
+        gone.retain(|name| self.of(name).is_none());
+        self.last.retain(|(name, _), _| here.contains(name));
         gone
     }
 }

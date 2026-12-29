@@ -131,6 +131,16 @@ def main():
         b.start()
         until("each finds the other", lambda: a.near() == ["lamp-b"] and b.near() == ["lamp-a"], 5)
 
+        # Nothing on lamp-b reads lamps/heard yet: a text for it is neither taken nor receipted.
+        unread = os.path.join(root, "unread.txt")
+        with open(unread, "w") as out:
+            taps.append(subprocess.Popen(a.bus_command("tap", "lamps/sent", "--seconds", "6"), stdout=out, stderr=out))
+        time.sleep(1.5)
+        a.run("call", "lamps/ask", "pai_msgs/LampsAsk",
+              json.dumps({"op": "tell", "id": "tell-0", "text": "is anybody reading"}), "--private", "on")
+        until("with no reader there, the sender is told nobody has it", lambda: '"got":[]' in open(unread).read().replace(" ", ""), 5)
+        taps[-1].wait(10)
+
         heard = os.path.join(root, "heard.txt")
         sent = os.path.join(root, "sent.txt")
         for lamp, topic, into in ((b, "lamps/heard", heard), (a, "lamps/sent", sent)):
@@ -157,7 +167,8 @@ def main():
             if f'"in_a_row":{number},' not in said and f'"in_a_row":{number}}}' not in said:
                 raise SystemExit(f"FAIL  not {number} in a row: {said!r}")
 
-        count(2, "and again")
+        # Three: the one nobody read was sent too.
+        count(3, "and again")
         a.stand_in("hear", "turn l-1")
         time.sleep(1)
         count(1, "after a person spoke")

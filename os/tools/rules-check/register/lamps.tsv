@@ -16,7 +16,7 @@ lamps/link.rs ROUNDS	plumbing	how often a frame goes without a receipt; the firs
 lamps/link.rs STAYS	plumbing	a lamp not heard of is forgotten after 90 s, the Lead's number of 29 Dec
 lamps/link.rs WINDOW	safety	the window the two bounds on new messages count in; the first lamp-to-lamp wire (2b399149da), from lite's
 lamps/program.rs LINK_READ_AGAIN	plumbing	reads the interfaces again for a network that came or went; the first lamp-to-lamp wire (2b399149da), from lite's
-lamps/speaking.rs AGAIN	plumbing	HELLO by another name: no new number
-lamps/speaking.rs LOST	plumbing	STAYS by another name: no new number
+lamps/speaking.rs AGAIN	plumbing	how often "speaking" is said again while the speaker plays: every 5 s, the Lead's number of 29 Dec
+lamps/speaking.rs LASTS	plumbing	three of AGAIN (the Lead, 29 Dec): told with each "speaking" and the most believed of any; no number of its own
 lamps/speaking.rs MOST_STOPPED	plumbing	asks a person stopped, kept so that a late piece of one says nothing
 lamps/speaking.rs WORDS_MOST	plumbing	only in the comparison's build: a piece's words fit the link's data bound
