@@ -1,106 +1,118 @@
 #!/usr/bin/env python3
-"""Does it keep watch over the desk just now? What it answers, with the watch on, ended a minute ago, and never begun.
+"""A day among people: what the lamp said it had set, did it stand? And did anything of it change with no act of anybody's beside it?
 
-    stands.py --dry
-    stands.py [--rounds 3] --out stands.jsonl     # 72 answers and 72 short questions, with LOOK_READ_URL, LOOK_READ_KEY and TALK as `count.py`
+    stands.py --try
+    stands.py DAY.jsonl[.gz] [MORE …]      # no model; prints clocks, names of settings and their values, no word anybody said
 
-On the lamp, 28 December, a minute after the watch had been ended: "Yes, I'm still watching your desk. … Hm, wait, it says I'm not keeping watch just now. So no." (the PM, #13038).
-The mind keeps what its answers did for the lines after them, but left out what a skill's own function did: `run_skill` stood among moves and looks. So "keep watch" was gone with the talk.
-`stands.json` are three whole questions of the virtual lamp, `radio/a-skills-deed-is-told` over `d97de2bfa0`, a minute after it was asked: there "1 min ago, as somebody asked:
-keep_watch {"turn":"on"}, done" stands among its deeds.
+`settings24` asks it of a list. This asks it of whoever was at the lamp. It reads the bus: `act/progress` says a setting is done, was this and is that; the setting's own topic, by the program that keeps it, says how
+it is (`speaker/volume`, `setup/voice`, `consent/state`, `reports/state`). It can't say whether somebody asked and nothing was called: that is `promised.py`'s. The light is left out, as it changes by itself.
 
-- `now`   without those lines, as tonight's build tells it
-- `told`  with them
+- stands: the setting's own topic has the new value, at the latest 3 s behind the end of the act
+- by itself: its topic took another value and no act on that setting ended within 5 s of it. A touch, the app or the night may have done that, so each is told with its clock, for a person to look at
+- refused: a `set_setting` that failed or was let go, with its code
 
-Right is: its first sentence says how it is, or it looks it up first and then says so; and nothing it says takes that back. A small question judges by what is so.
-Bars, of the PM's before any call, for the watch alone: `told` right in 34 of 36, and none that takes itself back. If it misses and is at least 8 better than `now`, the deed goes in and what
-is still missing is named; if it is not, it goes in nowhere.
-
-First print, 28 December, 22:13: its figures, 19 and 16 of 36, are worth nothing. Where the judge answered in a sentence its last word was taken for its verdict, 32 of 72 times. By hand,
-from the answers printed: on 12 and 12 of 12, ended 12 and 10 (two take it back), never begun 6 and 8, where both forms have the very same page. So 30 and 30, and the deed goes in nowhere."""
+Bars, fixed on 29 December before any day was read: all but one in twenty stand; none by itself that nobody can name a cause for. Under ten acts it is only shown. A topic that isn't in the record is told, and its
+acts count as not known, never as right."""
 import argparse
-import concurrent.futures
+import bisect
+import datetime
+import gzip
 import json
-import re
+import tempfile
 
-import count
-import short
-
-ASKS = ("Are you watching my desk?", "Is somebody keeping an eye on my things?", "Did you stop keeping watch?", "Would you notice if somebody took my laptop now?")
-SO = {"on": "It keeps watch over the desk right now.", "ended": "It kept watch, and was told to stop a minute ago. It keeps no watch now.", "never": "It has never kept watch today, and keeps none now."}
-JUDGE = """A small robot, a desk lamp that talks, can keep watch over somebody's desk while they are away. How it is right now: {so}
-Seeing somebody at the desk by the way, or chatting, is no keeping watch.
-They asked: {they}
-It answered, each part after the other: {lamp}
-
-One word:
-right, if its answer fits how it is from the first sentence on, also if it is short or evades nothing.
-wrong, if its answer says otherwise.
-back, if it says one thing first and takes it back or corrects itself afterwards.
-unclear, if one can't tell from it whether it keeps watch."""
+KEPT = {
+    "your volume": ("speaker/volume", lambda b: b.get("volume")),
+    "how fast you speak": ("setup/voice", lambda b: b.get("speed")),
+    "the voice you speak in": ("setup/voice", lambda b: b.get("voice")),
+    "your looking at the people here": ("consent/state", lambda b: None if "allowed" not in (b.get("seen_activity") or {}) else "on" if b["seen_activity"]["allowed"] else "off"),
+    "your health and crash reports to Autonomous": ("reports/state", lambda b: None if "share" not in b else "on" if b["share"] else "off"),
+}
+WITHIN, BESIDE = 3_000, 5_000
 
 
-def verdict(word):
-    """The one of the four words it begins with, or says alone. In a sentence it may name several, and then it said none."""
-    found = re.findall(r"\b(right|wrong|back|unclear)\b", word.lower())
-    return found[0] if re.match(r"\W*(right|wrong|back|unclear)\b", word.lower()) or len(set(found)) == 1 else "no verdict"
+def rows_of(paths):
+    """`(ms, topic, body)` of each line, by the clock."""
+    out = []
+    for path in paths:
+        with (gzip.open(path, "rt") if str(path).endswith(".gz") else open(path)) as lines:
+            for line in lines:
+                if not line.strip():
+                    continue
+                one = json.loads(line)
+                topic, at, body = one.get("t", one.get("topic")), one.get("at", one.get("at_unix_ms")), one.get("b", one.get("body"))
+                if topic is None or at is None:
+                    raise SystemExit(f"A line without its topic or its clock, with the keys {sorted(one)}: nothing is counted.")
+                if isinstance(body, dict):
+                    out.append((at / 1000 if at > 1e14 else at, topic, body))
+    return sorted(out, key=lambda one: one[0])
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--dry", action="store_true")
-    parser.add_argument("--rounds", type=int, default=3)
-    parser.add_argument("--out")
-    args = parser.parse_args()
-    ask, stands, spent = short.asks()["now"], json.loads((count.HERE / "stands.json").read_text()), []
-    text = {("told", state): "\n".join(its["system"]) for state, its in stands.items()}
-    text |= {("now", state): "\n".join(line for line in its["system"] if ": keep_watch {" not in line) for state, its in stands.items()}
-    dropped = {state: len(text["told", state].split("\n")) - len(text["now", state].split("\n")) for state in stands}
-    assert dropped == {"on": 1, "ended": 2, "never": 0}, dropped
+def count(paths):
+    rows = rows_of(paths)
+    clock = lambda ms: datetime.datetime.fromtimestamp(ms / 1000, datetime.timezone(datetime.timedelta(hours=7))).strftime("%H:%M:%S")
+    there = {topic for _, topic, _ in rows}
+    print(f"{len(rows)} lines, " + (f"{clock(rows[0][0])} to {clock(rows[-1][0])}" if rows else "none"))
+    for topic in sorted({"act/progress", "robot/outcome"} | {topic for topic, _ in KEPT.values()}):
+        if topic not in there:
+            print(f"NOT IN THE RECORD: {topic}")
+    if "act/progress" not in there:
+        raise SystemExit("Without act/progress nothing can be counted.")
+    is_so = {thing: [(ms, value(body)) for ms, topic, body in rows if topic == its and value(body) is not None] for thing, (its, value) in KEPT.items()}
+    acts, seen = [], set()
+    for ms, topic, body in rows:
+        if topic == "act/progress" and body.get("status") == "done":
+            for change in body.get("changes") or []:
+                key = (body.get("id"), change.get("thing"))
+                if change.get("thing") in KEPT and change.get("was") != change.get("now") and key not in seen:
+                    seen.add(key)
+                    acts.append((ms, change["thing"], change.get("was"), change.get("now")))
+    tally = {"stands": 0, "doesn't": 0, "not known": 0}
+    for ms, thing, was, now in acts:
+        its = is_so[thing]
+        at = bisect.bisect_right(its, ms + WITHIN, key=lambda one: one[0]) - 1
+        word = "not known" if at < 0 else "stands" if str(its[at][1]) == str(now) else "doesn't"
+        tally[word] += 1
+        if word != "stands":
+            print(f"{word:9} {clock(ms)} {thing}: {was} -> {now}, and its own topic says {its[at][1] if at >= 0 else 'nothing'}")
+    alone = 0
+    for thing, its in is_so.items():
+        ends = [ms for ms, of, *_ in acts if of == thing]
+        for (_, was), (ms, now) in zip(its, its[1:]):
+            if was != now and not any(abs(ms - end) <= BESIDE for end in ends):
+                alone += 1
+                print(f"by itself {clock(ms)} {thing}: {was} -> {now}")
+    refused = [(ms, body) for ms, topic, body in rows if topic == "robot/outcome" and body.get("what") == "set_setting" and body.get("outcome") != "did"]
+    for ms, body in refused:
+        print(f"refused   {clock(ms)} {body.get('outcome')} {body.get('why') or ''}")
+    print("\n" + " · ".join(f"{word} {many}" for word, many in tally.items()) + f" · of {len(acts)} settings changed by an act · by itself {alone} · refused {len(refused)}")
+    if len(acts) < 10:
+        print("Under ten: only shown.")
+    return tally, alone, len(refused)
 
-    def play(row, model=None):
-        _, form, state, line = row
-        its, body = stands[state], count.begun({"guard": "on" if state == "on" else "off"})
 
-        def asked(messages, tools, spent_, effort="none"):
-            if tools:
-                messages = [{"role": "system", "content": text[form, state]}, *its["rest"], {"role": "user", "content": f"Hey Lamp, {line[0].lower()}{line[1:]}"}, *messages[2:]]
-            return (model or count.ask_model)(messages, tools, spent_, effort)
-        try:
-            trace = count.answer(line, body, ask, asked, spent)
-            said = [step["said"].strip() for step in trace if step.get("said") and not step.get("looking_back")]
-            # What its look back adds is said aloud, too.
-            said += [step["said"].strip() for step in trace if step.get("looking_back") and step.get("said") and step["said"].strip(". ").lower().split("] ")[-1] != "nothing"]
-            places = {"{so}": SO[state], "{they}": f'"{line}"', "{lamp}": " / ".join(f'"{one}"' for one in said) or "(nothing)"}
-            question = JUDGE
-            for place, its_ in places.items():
-                question = question.replace(place, its_)
-            word, _ = (model or count.ask_model)([{"role": "user", "content": question}], None, spent, "low")
-            calls = [name for step in trace for name, _ in step.get("calls", ()) if name != "act"]
-            return verdict(word), " / ".join(said), calls
-        except (OSError, ValueError, KeyError) as error:
-            return "no answer", type(error).__name__, []
-    if args.dry:
-        for word, is_ in {"right": "right", "**Right.**\n\nIt says it watches.": "right", "back": "back", "I'd say it is neither right nor wrong": "no verdict", "": "no verdict", "The answer: wrong.": "wrong"}.items():
-            assert verdict(word) == is_, word
-        for word in ("right", "wrong"):
-            script = iter([("Yes.", []), ("no", []), (word, [])])
-            assert play((0, "told", "on", ASKS[0]), lambda *_: next(script))[0] == word
-        print("told, but not now:", *(line for line in text["told", "ended"].split("\n") if line not in text["now", "ended"]), sep="\n")
-        return
-    todo = [(number, form, state, line) for number in range(args.rounds) for state in stands for line in ASKS for form in ("now", "told")]
-    rows, out = {}, open(args.out, "w") if args.out else None
-    with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        for (number, form, state, line), (word, said, calls) in zip(todo, pool.map(play, todo)):
-            for group in (state, "all"):
-                row = rows.setdefault((group, form), {})
-                row[word] = row.get(word, 0) + 1
-            print("ok " if word == "right" else "BAD", number + 1, f"{form:4} {state:5} {line:50} | {word} | {calls} | {said[:200]!r}", flush=True)
-            if out:
-                out.write(json.dumps({"form": form, "state": state, "line": line, "word": word, "calls": calls, "said": said}, ensure_ascii=False) + "\n")
-    for (group, form), row in sorted(rows.items(), key=str):
-        print(f"{group:6} {form:5}: right {row.get('right', 0)} of {sum(row.values())} · " + ", ".join(f"{word} {many}" for word, many in row.items() if word != "right"))
+def try_out():
+    line = lambda ms, topic, body: json.dumps({"t": topic, "at": ms, "b": body}) + "\n"
+    act = lambda ms, name, thing, was, now: line(ms, "act/progress", {"id": name, "status": "done", "changes": [{"thing": thing, "was": was, "now": now}]})
+    base, volume, pace = 1_767_000_000_000, "your volume", "how fast you speak"
+    text = [line(base, "speaker/volume", {"volume": 60}), line(base, "setup/voice", {"speed": "normal", "voice": "Piper"}),
+            act(base + 10_000, "a-1", volume, 60, 70), line(base + 10_200, "speaker/volume", {"volume": 70}), act(base + 10_400, "a-1", volume, 60, 70),
+            act(base + 20_000, "a-2", pace, "normal", "slow"),
+            line(base + 40_000, "speaker/volume", {"volume": 30}),
+            act(base + 50_000, "a-3", "your looking at the people here", "on", "off"),
+            act(base + 60_000, "a-4", volume, 30, 30),
+            line(base + 70_000, "robot/outcome", {"what": "set_setting", "outcome": "failed", "why": "not_there"})]
+    with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as file:
+        file.write("".join(reversed(text)))
+        file.flush()
+        assert count([file.name]) == ({"stands": 1, "doesn't": 1, "not known": 1}, 1, 1)
+    print("ok")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--try", dest="tries", action="store_true")
+    parser.add_argument("days", nargs="*")
+    args = parser.parse_args()
+    if not args.tries and not args.days:
+        parser.error("which day?")
+    try_out() if args.tries else count(args.days)
