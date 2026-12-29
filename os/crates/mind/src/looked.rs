@@ -1743,7 +1743,9 @@ mod tests {
         // of each look-up (29 Dec).
         let speaks = |says| {
             let text = search::tool(says)["function"]["description"].clone();
-            text.as_str().unwrap().contains("they hear while it looks")
+            let text = text.as_str().unwrap();
+            text.contains("they hear while it looks")
+                && text.ends_with("with no call, look nothing up.")
         };
         assert_eq!((speaks(true), speaks(false)), (true, false));
         let sees = crate::see::tool().unwrap()["function"]["description"].to_string();
