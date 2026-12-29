@@ -15407,7 +15407,7 @@ async fn only_an_older_rest_that_they_told_to_wait_is_asked_of() {
         let told = format!("{:?}", model.asked().last().unwrap());
         assert_eq!(told.contains("is still kept"), waited, "{told}");
         assert_eq!(
-            told.contains("don't have the words that were left"),
+            told.contains("the words that were left are gone"),
             !waited,
             "{told}"
         );
