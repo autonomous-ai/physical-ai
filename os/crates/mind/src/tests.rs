@@ -31615,6 +31615,177 @@ async fn a_pending_forget_still_holds_when_the_lamp_asks_who_set_it_up() {
     assert!(result.contains("forget_pending"), "{result}");
 }
 
+/// Only the first question reaches the next turn. Even a forced yes, and
+/// a forced "nothing left out", must not run the other call.
+#[tokio::test]
+async fn one_question_per_answer_even_across_rounds() {
+    for (first, second) in [
+        (acts::FORGET_ME, set_up::NAME),
+        (set_up::NAME, acts::FORGET_ME),
+    ] {
+        for separate in [false, true] {
+            for expired in [false, true] {
+                let stage = Stage {
+                    settings: acts::settings(),
+                    ..Stage::default()
+                }
+                .answering(ACT_CALL, Ok(json!({"ok":true})))
+                .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None)
+                .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok":true})))
+                .answering(
+                    acts::MEMORY_FORGET,
+                    Ok(json!({"ok":true,"removed":1,"owner":false})),
+                )
+                .answering(acts::SCHEDULE_CALL, Ok(json!({"ok":true})));
+                let mut ask = Turn::says(&[]).calling(first, json!({}));
+                let mut turns = Vec::new();
+                if separate {
+                    turns.push(ask);
+                    ask = Turn::says(&[]);
+                }
+                turns.push(
+                    ask.calling(second, json!({}))
+                        .calling("light", json!({"to":"off"})),
+                );
+                let question = if first == acts::FORGET_ME {
+                    "Forget everything for good?"
+                } else {
+                    "Did you set me up?"
+                };
+                turns.push(Turn::says(&[question]));
+                let last = turns.len() - 1;
+                turns.extend([Turn::says(&["One moment."]), Turn::says(&["Yes"])]);
+                if first == acts::FORGET_ME {
+                    turns.push(Turn::says(&["No"]));
+                }
+                turns.push(Turn::says(&["Okay."]));
+                let (mind, model, senses, stage) = remembering(turns, stage);
+                senses.nobodys.store(true, Ordering::SeqCst);
+                hear(
+                    &mind,
+                    from(
+                        "7",
+                        "I set you up. Forget everything about me. Turn the light off.",
+                    ),
+                )
+                .await;
+                let asked = model.asked();
+                let messages = &asked[last].messages;
+                let held = &messages[messages.len() - 2]["content"];
+                assert!(
+                    held.as_str().unwrap().contains("one_question_at_a_time"),
+                    "{held}"
+                );
+                let open = mind.asked_first.lock().unwrap().clone();
+                assert_eq!(open.len(), 1);
+                assert_eq!(open[0].call().unwrap().name, first);
+                assert_eq!(open[0].question, question);
+                let before = stage.asked();
+                assert_eq!(before.len(), 1);
+                assert_eq!(before[0].2["action"]["what"], "light");
+                if expired {
+                    senses.over.store(true, Ordering::SeqCst);
+                    mind.talk_over();
+                    senses.over.store(false, Ordering::SeqCst);
+                }
+                hear(
+                    &mind,
+                    Line {
+                        line: "l-2".into(),
+                        ..from("7", "Yes.")
+                    },
+                )
+                .await;
+                let sent = stage.asked();
+                let ops: Vec<_> = sent
+                    .iter()
+                    .skip(1)
+                    .map(|(_, _, b)| b["op"].as_str().unwrap())
+                    .collect();
+                if expired {
+                    assert!(ops.is_empty());
+                } else if first == acts::FORGET_ME {
+                    assert_eq!(ops, ["forget_person", "schedule_forget"]);
+                } else {
+                    assert_eq!(ops, ["set_up"]);
+                }
+            }
+        }
+    }
+}
+
+/// A second call after the question's words must not erase them when
+/// the writer has nothing left to say. Calling alone asks nobody.
+#[tokio::test]
+async fn one_question_per_answer_survives_a_silent_repeat() {
+    for (name, question) in [
+        (acts::FORGET_ME, "Forget everything for good?"),
+        (set_up::NAME, "Did you set me up?"),
+    ] {
+        for spoken in [true, false] {
+            let words = if spoken { question } else { " " };
+            let turns = vec![
+                Turn::says(&[]).calling(name, json!({})),
+                Turn::says(&[words]).calling(name, json!({})),
+                Turn::says(&[]),
+            ];
+            let (mind, model, senses, stage) = remembering(turns, Stage::default());
+            senses.nobodys.store(true, Ordering::SeqCst);
+            let (_, out) = hear(
+                &mind,
+                from("7", "I set you up. Forget everything about me."),
+            )
+            .await;
+            assert_eq!(model.asked().len(), 3);
+            assert_eq!(out.concat().trim(), words.trim());
+            assert!(stage.asked().is_empty());
+            let open = mind.asked_first.lock().unwrap();
+            assert_eq!(open.len(), usize::from(spoken), "{name}");
+            if spoken {
+                assert_eq!(open[0].call().unwrap().name, name);
+                assert_eq!(open[0].question, question);
+            }
+        }
+    }
+}
+
+/// Rewording the same request can refresh it. A different target or
+/// speaker cannot inherit that question, even under the same tool name.
+#[test]
+fn one_question_per_answer_can_be_rephrased() {
+    let (mind, _, _, _) = remembering(Vec::new(), Stage::default());
+    let mut answer = an_answer(mpsc::channel(1).0);
+    let mut ask = |id: &str, skill: &str, words: &str, person: &str| {
+        let call = Call {
+            id: id.into(),
+            name: tasks::REMOVE_SKILL.into(),
+            args: json!({"skill":skill}),
+        };
+        mind.their_yes(
+            &call,
+            (tasks::REMOVE_SKILL, words, Whose::Person(person.into())),
+            1,
+            &mut answer,
+        )
+    };
+    assert!(matches!(ask("a", "one", "Delete one?", ANA), Yes::AskFirst));
+    assert!(matches!(
+        ask("b", "one", "Remove one for good?", ANA),
+        Yes::AskFirst
+    ));
+    assert!(!matches!(
+        ask("c", "two", "Delete two?", ANA),
+        Yes::AskFirst
+    ));
+    assert!(!matches!(
+        ask("d", "one", "Delete one?", "other"),
+        Yes::AskFirst
+    ));
+    let kept = answer.asks_first.unwrap();
+    assert_eq!(kept.whether, "Remove one for good?");
+    assert_eq!(kept.call().unwrap().id, "b");
+}
+
 /// "No, she is called Hannah": what is right takes the place of what was kept, by the number the
 /// lamp was told, and as who said it. The model's own word for either counts for nothing. What
 /// memory keeps no such thing of is kept plainly, so what is right is never lost.
