@@ -1,0 +1,12 @@
+36 answers said aloud with their journal
+
+| what was begun at the pause | answers | first words after it began to answer, ms, the middle | nine in ten | the whole wait, s, the middle | over 4 s |
+|---|---:|---:|---:|---:|---:|
+| used | 32 | 225 | 646 | 2.1 | 0 |
+| never begun | 2 | 815 | 815 | 2.9 | 0 |
+| called_otherwise | 1 | 870 | 870 | 5.8 | 1 |
+| other_words | 1 | 696 | 696 | 2.8 | 0 |
+
+never begun: 05:50:17 565349-line-94, 05:50:47 65349-line-101
+called_otherwise: 05:49:46 565349-line-85
+other_words: 05:51:14 65349-line-106

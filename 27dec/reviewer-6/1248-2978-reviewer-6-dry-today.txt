@@ -1,0 +1,15 @@
+| pauses the lamp's judge answered | it said yes | no |
+|---|---:|---:|
+| for the lamp, over | 53 | 36 |
+| for the lamp, went on | 50 | 174 |
+| for others, over | 501 | 135 |
+| for others, went on | 435 | 374 |
+
+| for the lamp, over, and it said no at first: 36 | pauses | line over that long after the pause was told, the middle | after 3 s and more |
+|---|---:|---:|---:|
+| others spoke on in the same line, by the judge | 3 | 1.1 s | 0 |
+| nobody else, the sound sure of the end (50 and more) | 8 | 29.5 s | 6 |
+| nobody else, the sound not sure | 18 | 15.5 s | 15 |
+| nobody else, no word of the sound | 7 | 3.0 s | 4 |
+
+and of the 53 with a yes at first: 0.4 s

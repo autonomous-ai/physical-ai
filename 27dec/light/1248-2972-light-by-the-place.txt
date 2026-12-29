@@ -1,0 +1,13 @@
+{'body/joint_states': 56181, 'humans/faces/tracked': 11328, 'world/state': 43730, 'body/gaze_command': 11328, 'attention/focus': 4870, 'mind/state': 5219}
+
+| a visit began, by the world's own condition | times | put right | a glance | **stands** | · of these the place says who |
+|---|---:|---:|---:|---:|---:|
+| two new in one look | 72 | 23 | 40 | 9 | 1 |
+| two lost in one look | 29 | 4 | 10 | 15 | 1 |
+| nobody lost | 1 | 0 | 0 | 1 | 0 |
+| lost longer ago than a minute | 7 | 0 | 3 | 4 | 0 |
+| taken for the lost one, and told apart | 37 | 7 | 14 | 16 | 2 |
+| not in the looks | 2 | 0 | 1 | 1 | 0 |
+
+- the place, held against those put right later: right in 2 of 4 · bar 19 in 20: too few to say
+- it says somebody in 4 of 46 that stand · bar half: **missed**
