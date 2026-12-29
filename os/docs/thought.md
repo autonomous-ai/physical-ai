@@ -311,14 +311,14 @@ people 290 such remarks were 24 different things, 40 of them one thing in seven 
   for longer than it was whenever there was held to be no room: whoever wasn't through after 14 s of quiet isn't after a shorter one.
   Only the gist is kept. With the time it was chosen the mind weighs it by what is so then, finds the words then, and leaves it unsaid
   if it no longer fits. The ask has an id of its own, `<step>-<n>-again-<how often>`.
-- **It is let go** as what waits for a turn is: a person stopped, muted or spoke to the lamp, the lamp said something, they went,
-  or somebody else is there. So at a forget. One is kept, the newest.
+- **It is let go** when a person stopped or muted the lamp or told it to wait, when it made another remark of its own, when they went, or when somebody
+  else is there. So at a forget. One is kept, the newest. **A line to the lamp doesn't end it, nor the answer to that** (#13165, 29 December): it waits until they
+  are answered and there is room, and the mind then weighs it as a thought from before their last words ([mind.md](mind.md)). Until then any line ended it,
+  whatever that was about, also one taken for the lamp's by mistake: 32 of 175 of a day's kept remarks.
 - **So does what gave way to somebody's words** (`Stream::gave_way`, #13080, 29 December): one that wasn't said as they spoke first
   (`superseded`, `user_interrupted`). It had to be wished for anew, and that wish, in the step that was told their question too, was taken
   for a second answer to it: "something is burning" gave way to "what time is it?" and was never told. It is kept if anybody spoke since
-  its voice was asked; if nobody did, the mind has weighed it with their words known, and that was the answer. It waits until they are
-  answered, and the answer doesn't end it, nor does their word to the lamp: a stop, a mute or another remark of its own does. The mind
-  then weighs it as a thought from before their last words ([mind.md](mind.md)): said if somebody may be hurt, else left unsaid.
+  its voice was asked; if nobody did, the mind has weighed it with their words known, and that was the answer.
 - **It waits for all of them:** a wish doesn't say for which of those in view it was. While one it knows is out of view, and all who are
   there are known, it isn't said to whoever stayed. Whoever talks with somebody looks at them, so they are often back in a moment. Of
   strangers nobody can tell, as a face's number changes.
@@ -890,6 +890,23 @@ from `voice/line`'s `own: reminder`), and nobody owes it an answer. As a line li
 "oven timer rang" went on in its notes, and 39 s later it told them once more, in the middle of a story (#13006, 27 Dec).
 Not said of one that rang in an empty room, nor of a wake-up call as long as nobody has answered it, also when a step has chosen to
 call again (`Stream::nobody_had`).
+
+**It waits until it has seen what it turned to** (`turning.rs`, `Stream::waits_to_see`, contract 0.558; the PM's on #13165, 29 Dec). The next thought
+began in the very moment the last one had wished for a look, so it was shown the picture from before: it had seen the new place in 20 of 147 looks and 49 of
+366 acts. So a thought of the clock's waits
+
+- behind an act of its own that takes the head (`look`, `act`): from the wish, or from when it goes out early, to the first picture from after its end, whichever
+  end that is. One that `act/now` no longer names is over as well
+- behind a thing it has **newly** named: until "where is it?" is answered, and then until the head has been sent there and a picture is there from after the
+  body said that the camera's aim stands (`body/joint_states`, `head_settle::head_by`). The arm begins a little after it is sent, so that counts only once a picture shows that it
+  has left, or where the thing was in the middle already. An arm that is held never leaves: then it is given what the body is given to settle
+  (`head_settle::SETTLE_AT_MOST_US`), from when no act of its own has the head. The head sent to no thing, for a face or a call, ends it. *By pictures alone, two in a row that stand,
+  it was over on the way in 20 to 51 of 100 of a day's turns (29 Dec)*
+
+It never waits for a picture that can't come: with the eyes shut, while pictures rest, after a look at the camera that failed, with no `pai-act` heard, no body heard, or nobody who sends the
+head. And nothing waits that somebody needs now, with a hand on the lamp, in need or owed an answer: whatever begins a thought begins it at once, and so does something new to weigh. In an open talk it waits as anywhere
+else: what is said there begins a thought as it comes. What people say to each other
+begins none by itself, and goes with the next one, as ever. *Not in it:* a thing it goes on looking at and that has been moved.
 
 **Sent to sleep, it doesn't think on by the clock** (`Stream::rests`, the PM's on #13006, 27 Dec). With its eyes and ears shut
 because somebody told it to sleep (`gate/senses`, `why: "put_to_sleep"`), nothing in the room is new to it, and each step

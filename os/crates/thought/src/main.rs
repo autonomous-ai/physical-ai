@@ -6,6 +6,7 @@ use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_ipc::day_record::DayRecord;
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::{door, route};
+use pai_msgs::JointState;
 use pai_msgs::memory_moment;
 use pai_msgs::{
     ActProgress, ActRequest, ActSort, ActStatus, Actor, CallVerdict, HearingLine, MemoryPages,
@@ -18,6 +19,7 @@ use pai_thought::moment::{self, Moments};
 use pai_thought::seen::SeenDay;
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
 use pai_thought::thinking::{Known, Thinking};
+use pai_thought::turning::said_at_us;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -819,6 +821,8 @@ fn view(bus: &Bus, known: &mut Known) -> View {
     if let Some((at_us, mut act)) = act.filter(|(_, act)| act.check().is_ok()) {
         let voice = act.voice.now.iter().chain(&act.voice.waiting);
         view.voice = Some((at_us, voice.map(|held| held.id.clone()).collect()));
+        let head = act.head.now.iter().chain(&act.head.waiting);
+        view.head = Some((at_us, head.map(|held| held.id.clone()).collect()));
         // Its own are told by their words (`Stream::not_said_yet`).
         let own = pai_msgs::ActFrom::Thought;
         act.voice.waiting.retain(|held| held.from != own);
@@ -1088,6 +1092,12 @@ fn run(args: Args) -> Result<(), String> {
     // A person's stop: after the gate's three seconds only the stream's judgement keeps the lamp quiet.
     let mut stops = pai_thought::stops::listen(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", ActRequest::TOPIC))?;
+    // Where the head is sent, so that the thought behind a look has seen what is there (contract 0.558).
+    let mut sent = pai_thought::turning::sent(&bus, SOURCE)
+        .map_err(|error| format!("{}: {error}", pai_msgs::body_command::GAZE_TOPIC))?;
+    // Whether that turn is over. Each word of it in turn and not the newest kept: a scene has two bodies on two clocks (Bus on #13165).
+    let mut joints = subscribe(JointState::TOPIC, JointState::TYPE)?;
+    let mut aim = pai_thought::turning::Aim::default();
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -1331,6 +1341,13 @@ fn run(args: Args) -> Result<(), String> {
                 pai_thought::stops::take(&mut stops, &mut stream, &mut fresh)
             {
                 eprintln!("pai-thought: step {id}: let go, a person stopped the lamp");
+            }
+            for message in take(&mut sent) {
+                if let Ok(aim) = message.json() {
+                    let look = aim["thing"]["look"].as_u64();
+                    let look = look.and_then(|look| u32::try_from(look).ok());
+                    fresh.sent.push((message.header.at_us, look));
+                }
             }
             for message in take(&mut went) {
                 let Some(act) = (message.parse::<ActProgress>().ok()).filter(|a| a.check().is_ok())
@@ -1622,6 +1639,18 @@ fn run(args: Args) -> Result<(), String> {
                 ));
             }
             let mut view = view(&bus, &mut known);
+            // Both clocks read once a look, so that a step of the wall clock lasts one look.
+            let (wall_ms, other) = (pai_mind::clock::wall_ms(), pai_mind::clock::other());
+            for message in take(&mut joints) {
+                if let Ok(said) = message.parse::<JointState>()
+                    && said.check().is_ok()
+                    && let Some(at_us) = said_at_us(&message.header, now, wall_ms, other)
+                {
+                    let good_us = message.header.expires_ms.map_or(0, |ms| ms * 1_000);
+                    aim.told(at_us, good_us, &said);
+                }
+            }
+            view.stands = aim.stands(now);
             view.knows_us = knows_us;
             view.awake &= stepping;
             for message in take(&mut permits) {
