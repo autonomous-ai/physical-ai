@@ -2,25 +2,28 @@
 """A lamp that was put to sleep: what each opening of its ears ended in, whether a word got out without its name, and whether it hears
 everybody once it is awake again.
 
-    asleep_told.py [--from HH:MM --to HH:MM] BUS...
+    asleep_told.py [--from HH:MM --to HH:MM] [--calls N] BUS...
 
 BUS is a record (`bus.jsonl` or `.jsonl.gz`), each row `<arrival in ms> {header}{body}` or `{"t", "at", "b"}`. Read are `gate/senses`,
-`name/heard`, `hearing/line` and `call/verdict`. Prints counts, never a word that was heard. Asks no model and writes nothing.
+`name/heard`, `hearing/line` and `call/verdict`. `--calls` is how many calls a list played; without it nothing is said about calls.
+Prints counts, never a word that was heard. Asks no model and writes nothing.
 
 The bars, set before the first run:
   told without its name   0   a line's words, told while its ears were open by its name or shut, before any line then was for the lamp, with no "lamp"
-                              in them and no sure name in its sound
+                              in them and no name at least nearly heard in its sound
   (a sure sound isn't the name: how many of the lines told have no "lamp" in their own words is printed beside it, without a bar)
-  opened by less          0   ears opened with no sure name in the 5 s before
+  opened by less          0   ears opened with no name at least nearly heard (0.8) in the 5 s before
   lost behind a breath    0   the first line was for the lamp, and the next, begun before that was known, has no words
   deaf when awake         lines without its name that have words: after it was woken by its name no smaller a share than else, less 10 in 100"""
 import argparse, collections, gzip, json, re, time
 
 SURE = 0.9  # NameHeard::ITS_NAME
+NEARLY = 0.8  # NameHeard::NEARLY
 BEFORE_US = 1_500_000  # NameHeard::BEFORE_US: a line may begin so much behind the name's first sign
 OPENED_WITHIN_MS = 5_000
 FEW = 10
 LAMP = re.compile(r"\blamp\b", re.I)
+WHY = ("its name written", "its name in the piece alone", "not known", "no word at all")
 TOPICS = ("gate/senses", "name/heard", "hearing/line", "call/verdict")
 
 
@@ -65,16 +68,16 @@ def count(told):
                 spent[now] += at - since
             if new != now:
                 if new == "opened":
-                    sure = any(at - OPENED_WITHIN_MS <= when <= at for when, _ in names)
-                    openings.append({"at": at, "sure": sure, "lines": [], "to": None, "ms": 0, "called": False})
+                    best = max((score for when, _, score in names if at - OPENED_WITHIN_MS <= when <= at), default=0)
+                    openings.append({"at": at, "best": best, "lines": [], "to": None, "ms": 0, "called": False})
                 elif now == "opened":
                     openings[-1].update(to=new, ms=at - openings[-1]["at"])
                     by_name = new == "awake"
                 elif new == "awake":
                     by_name = False
             now, since = new, at
-        elif topic == "name/heard" and body.get("score", 0) >= SURE:
-            names.append((at, body.get("hearing") or (stamp or 0) - 1000 * body.get("ago_ms", 0)))
+        elif topic == "name/heard" and body.get("score", 0) >= NEARLY:
+            names.append((at, body.get("hearing") or (stamp or 0) - 1000 * body.get("ago_ms", 0), body["score"]))
         elif topic == "call/verdict" and body.get("settled") and body.get("line") in lines:
             lines[body["line"]].update(judged=at, called=bool((body.get("called") or {}).get("open")))
             if now == "opened" and lines[body["line"]]["called"] and body.get("kind") not in ("stop", "pause"):
@@ -83,7 +86,7 @@ def count(told):
             line = lines.get(body["line"])
             if line is None:
                 line = lines[body["line"]] = {"began": at, "in": now, "by_name": by_name, "start_us": body.get("start_us") or 0,
-                                              "words": False, "lamp": False, "final": None, "asleep": False}
+                                              "words": False, "lamp": False, "unknown": False, "final": None, "asleep": False}
                 if now == "opened":
                     openings[-1]["lines"].append(line)
             words = body.get("words") or ""
@@ -91,11 +94,11 @@ def count(told):
             line["lamp"] |= bool(LAMP.search(words))
             line["asleep"] |= bool(words) and (now == "asleep" or now == "opened" and not openings[-1]["called"])
             if body.get("final"):
-                line["final"], line["ended"] = bool(words), at
+                line["final"], line["ended"], line["unknown"] = bool(words), at, bool(body.get("words_unknown"))
     for line in lines.values():
         # Its sound lies between its beginning and its end: the end's stamp is reckoned from how long it took to arrive.
         until_us = line["start_us"] + 1000 * (line.get("ended", line["began"]) - line["began"])
-        line["sure"] = any(line["start_us"] - BEFORE_US <= first_us <= until_us for _, first_us in names)
+        line["sure"] = any(line["start_us"] - BEFORE_US <= first_us <= until_us for _, first_us, _ in names)
         if line["asleep"]:
             out["lines told while it slept"] += 1
             out["told without its name"] += not (line["lamp"] or line["sure"])
@@ -106,9 +109,18 @@ def count(told):
             out[f"awake, {which}, with words"] += line["final"]
     for one in openings:
         out["opened"] += 1
-        out["opened by less"] += not one["sure"]
+        out["opened by less"] += one["best"] < NEARLY
+        out["opened, nearly"] += NEARLY <= one["best"] < SURE
         out["no line" if not one["lines"] else "a line"] += 1
         out[{"awake": "it woke", "asleep": "it slept on", None: "the record ends"}.get(one["to"], "a hand, a slide or a mute")] += 1
+        if one["to"] == "awake":
+            # The line that was the call, and not a question behind it; a waking by the sound alone may come before any verdict.
+            ended = [line for line in one["lines"] if line["final"] is not None]
+            ended = [line for line in ended if line.get("called")][:1] or ended[:1]
+            why = (WHY[0] if any(line["lamp"] for line in ended) else WHY[1] if any(line["final"] for line in ended)
+                   else WHY[2] if any(line["unknown"] for line in ended) else WHY[3])
+            out[f"woke, {why}"] += 1
+            out["woke, nearly"] += NEARLY <= one["best"] < SURE
         first, *rest = one["lines"] or [None]
         for line in rest:
             if first.get("called") and line["began"] < first.get("judged", 0) and line["final"] is not None:
@@ -119,7 +131,7 @@ def count(told):
 
 def main():
     parse = argparse.ArgumentParser()
-    parse.add_argument("--from", dest="since"), parse.add_argument("--to"), parse.add_argument("bus", nargs="+")
+    parse.add_argument("--from", dest="since"), parse.add_argument("--to"), parse.add_argument("--calls", type=int), parse.add_argument("bus", nargs="+")
     args = parse.parse_args()
     clock = lambda at: time.strftime("%H:%M", time.localtime(at / 1000))
     all_, spent, long_ = collections.Counter(), collections.Counter(), []
@@ -141,6 +153,11 @@ def main():
     print(f"\n{slept:.2f} hours asleep, its ears opened {all_['opened']} times, {all_['opened'] / slept if slept else 0:.1f} an hour"
           + (f"; open {long_[len(long_) // 2] / 1000:.1f} s in the middle, {long_[-1] / 1000:.1f} s the longest" if long_ else ""))
     print("  " + " · ".join(f"{name} {all_[name]}" for name in ("a line", "no line", "it woke", "it slept on", "a hand, a slide or a mute", "the record ends")))
+    print("  what woke it: " + " · ".join(f"{why} {all_[f'woke, {why}']}" for why in WHY))
+    print(f"  by a name only nearly heard: opened {all_['opened, nearly']}, woke {all_['woke, nearly']}")
+    if args.calls:
+        print(f"  of {args.calls} calls: opened {all_['opened']} · woke {all_['it woke']} · of the opened, woke {all_['it woke']} of {all_['opened']}"
+              + ("  (more openings than calls: something else opened its ears too)" if all_["opened"] > args.calls else ""))
     share = lambda which: (all_[f"awake, {which}, with words"], all_[f"awake, {which}"])
     (a, of_a), (b, of_b) = share("after"), share("else")
     deaf = "few" if min(of_a, of_b) < FEW else "held" if a / of_a >= b / of_b - 0.1 else "MISSED"
