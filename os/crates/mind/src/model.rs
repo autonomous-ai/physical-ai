@@ -1345,7 +1345,8 @@ impl Model for ChatModel {
             let tell = |tokens: Option<String>, began_ms, whole_ms| {
                 let tokens = tokens.unwrap_or_else(|| "tokens not told".to_owned());
                 let times = times(heads_ms, began_ms, whole_ms);
-                eprintln!("pai-mind: an ask: {sizes}; {tokens}; {times}");
+                let by = model.told();
+                eprintln!("pai-mind: an ask: {sizes}; {tokens}; {times}; by {by}");
             };
             let mut partial: Vec<u8> = Vec::new();
             // By when its next piece is to be here. That it is still there, said without one, is none.
