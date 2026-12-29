@@ -273,6 +273,20 @@ impl Pause {
     }
 }
 
+/// The last pause of whoever called before somebody else spoke on: up to there the words are theirs.
+#[derive(Debug)]
+struct Own {
+    heard: HearingLine,
+    until_us: u64,
+    since_us: u64,
+    waited_us: Vec<u64>,
+    /// The model said that they had finished with these words.
+    done: bool,
+    /// It is to be asked about them, or is.
+    asks: bool,
+    asked: bool,
+}
+
 /// A pause to ask the model about ([`Call::pauses_to_ask`]).
 #[derive(Debug, PartialEq, Eq)]
 pub struct AtAPause {
@@ -391,6 +405,8 @@ struct Line {
     /// Its name was said on a verdict (`kind` `start`).
     named: bool,
     /// The last pause in it, and, once the line is over, only one with the same words.
+    /// Their pause before that one, once others have spoken on ([`Own`]).
+    own: Option<Own>,
     pause: Option<Pause>,
     /// The pauses at which the model is asked of a stop word in it too: `until_us`, and up to where
     /// its words go.
@@ -557,6 +573,7 @@ impl Call {
             waits: false,
             named: false,
             pause: None,
+            own: None,
             word_asks: Vec::new(),
             word_said: None,
             words_known_us: 0,
@@ -594,7 +611,10 @@ impl Call {
             Question::WhomAtAPause(at) => {
                 at_pause(at) || line.word_asks.iter().any(|(of, _)| *of == at)
             }
-            Question::Finished(at) => of_its_words(at) && !line.heard && line.ended_us.is_none(),
+            Question::Finished(at) => {
+                let own = (line.own.as_ref()).is_some_and(|own| own.asked && own.until_us == at);
+                (of_its_words(at) || own) && !line.heard && line.ended_us.is_none()
+            }
             // One that was asked before the sound called is about the words before it, and is let go ([`Self::take`]), as is one that a
             // pause with words has overtaken.
             Question::SoFar(number) => {
@@ -698,6 +718,29 @@ impl Call {
                 unanswered: was_behind && pause.to == ToWhom::NotKnown,
             });
         }
+        // Others have spoken on: whether whoever called has finished goes by their own words, and by how long they said no more.
+        for line in (self.lines.iter_mut()).filter(|line| !line.heard && line.ended_us.is_none()) {
+            let follow =
+                (line.pause.as_ref()).is_some_and(|pause| pause.others_follow == Some(true));
+            let own = line.own.as_mut();
+            if let Some(own) = own.filter(|own| follow && own.asks && !own.asked && !own.done) {
+                own.asked = true;
+                let waited = own.waited_us.iter().filter(|at| **at > own.since_us);
+                ask.push(AtAPause {
+                    line: own.heard.clone(),
+                    until_us: own.until_us,
+                    since_us: own.since_us,
+                    waited: waited
+                        .map(|at| Duration::from_micros(at - own.since_us))
+                        .collect(),
+                    first: false,
+                    to_whom: false,
+                    finished: false,
+                    waits: false,
+                    unanswered: false,
+                });
+            }
+        }
         ask
     }
 
@@ -768,10 +811,21 @@ impl Call {
             }
             return;
         }
-        let before = line
-            .pause
-            .take()
-            .filter(|before| before.says_the_same(heard));
+        let before = line.pause.take();
+        if let Some(theirs) = (before.as_ref())
+            .filter(|before| before.others_follow.is_none() && !before.says_the_same(heard))
+        {
+            line.own = Some(Own {
+                heard: theirs.heard.clone(),
+                until_us: theirs.until_us,
+                since_us: theirs.quiet_since(),
+                waited_us: theirs.waited_us.clone(),
+                done: theirs.done,
+                asks: true,
+                asked: false,
+            });
+        }
+        let before = before.filter(|before| before.says_the_same(heard));
         let done = before.as_ref().is_some_and(|before| before.done);
         let (since_us, waited_us, mut readings) = before
             .map_or((until_us, Vec::new(), [None, None]), |before| {
@@ -966,11 +1020,37 @@ impl Call {
         now_us: u64,
     ) -> Option<CallPause> {
         let line = self.lines.iter_mut().find(|known| known.id == line)?;
+        let asked_us = until_us + quiet.as_micros() as u64;
+        if let Some(own) = (line.own.as_mut()).filter(|own| own.asked && own.until_us == until_us) {
+            if line.heard || line.ended_us.is_some() {
+                return None;
+            }
+            own.asked = false;
+            match finished {
+                Finished::No => own.waited_us.push(asked_us),
+                Finished::Yes => {}
+                _ => own.asks = false,
+            }
+            // It is time to say something, and nobody said that they had finished: that is so of all of the line.
+            let at = match own.done {
+                true => until_us,
+                false => line.pause.as_ref()?.until_us,
+            };
+            return (finished == Finished::Yes).then(|| CallPause {
+                theirs: None,
+                to_others: None,
+                others_follow: false,
+                leaves: None,
+                line: line.id.clone(),
+                until_us: at,
+                finished,
+                at_us: now_us,
+            });
+        }
         let pause = (line.pause.as_mut()).filter(|pause| pause.is_of(until_us))?;
         if line.heard || line.ended_us.is_some() {
             return None;
         }
-        let asked_us = until_us + quiet.as_micros() as u64;
         // Said of the pause before a sound without a word: this one is being asked about for itself.
         if pause.until_us != until_us && (finished != Finished::Yes || pause.better_comes) {
             if finished == Finished::No {
@@ -1020,6 +1100,12 @@ impl Call {
             return false;
         };
         pause.others_follow = Some(held);
+        if held && line.own.is_some() {
+            // The last of these words aren't theirs: it was never said that they are in the middle of them.
+            pause.waited_us.pop();
+            let id = line.id.clone();
+            self.pauses.retain(|asked| *asked != id);
+        }
         held
     }
 
@@ -1051,7 +1137,12 @@ impl Call {
     /// something to somebody who is in the middle of it. If the ears read other words there meanwhile, nobody has said it of
     /// those: neither the reader whose words were asked about, nor the better one, who may have heard one more.
     pub fn done_with(&mut self, asked: &HearingLine, until_us: u64) {
-        let line = self.lines.iter_mut().find(|known| known.id == asked.line);
+        let mut line = self.lines.iter_mut().find(|known| known.id == asked.line);
+        let own = line.as_mut().and_then(|line| line.own.as_mut());
+        if let Some(own) = own.filter(|own| own.asked && own.until_us == until_us) {
+            own.done = no_word_since(&own.heard, asked);
+            return;
+        }
         let pause = line.and_then(|line| line.pause.as_mut());
         if let Some(pause) = pause.filter(|pause| pause.is_of(until_us)) {
             let told = |by: usize| pause.readings[by].as_ref();
