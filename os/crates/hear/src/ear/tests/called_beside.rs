@@ -868,6 +868,48 @@ fn done_at_a_pause_before_the_others_theirs_is_over_there() {
     with.radio_after(&[&theirs]);
 }
 
+/// Called again behind that pause, with the others between: the first call is over where it was done, and whose words are the second one's
+/// is asked, as after any cut. Nobody waits for a line that is told as the others'.
+#[test]
+fn called_again_behind_the_pause_they_were_done_at_the_second_call_is_waited_for() {
+    let mut with = WithRadio::new("beside-done-again");
+    with.calls(CALLER, 3_000);
+    with.room.hears(300, false);
+    let done = with.pause();
+    with.speaks(RADIO, 1_000);
+    // The second call is known, and nobody has said yet that others follow.
+    with.speaks(CALLER, 1_000);
+    let again_us = with.room.clock.unwrap() - 500_000;
+    with.room.hears(300, false);
+    let on = with.told_quietly(|line| !line.since_name && line.until_us > done.until_us);
+    with.answers(&on, Finished::No, true);
+    with.name(again_us, true);
+    with.answers(&done, Finished::Yes, false);
+    let asked = with.told(|line| line.since_name && line.line != done.line);
+    assert!(
+        count(&asked).starts_with("news 2 call"),
+        "{}",
+        count(&asked)
+    );
+    assert_ne!(with.turn_of(&asked.line).state, TurnState::GoesOn);
+}
+
+/// What this can't know: they say something more behind the pause they were done at, "no, stop" say, and others begin right behind it, with no
+/// pause between. That goes with the others' words. With a pause between, the mind says that one.
+#[test]
+fn what_they_say_behind_that_pause_without_another_goes_with_the_others() {
+    let mut with = WithRadio::new("beside-done-more");
+    with.calls(CALLER, 3_000);
+    with.room.hears(300, false);
+    let done = with.pause();
+    with.speaks(CALLER, 1_000);
+    with.speaks(RADIO, 2_000);
+    with.others_follow();
+    with.answers(&done, Finished::Yes, false);
+    let theirs = with.told(|line| line.r#final);
+    assert_eq!(count(&theirs), "call 6", "of the 8 they said");
+}
+
 /// The same where a radio had spoken before the call: where theirs begins isn't known by that, so whose the words are is asked as ever.
 #[test]
 fn done_at_a_pause_in_a_line_that_others_began_cuts_nothing_by_itself() {
