@@ -26,7 +26,7 @@ The models and voice are scripted. The running `pai-thought` program sends the r
 [The checker](../check-ask.py) follows Linux system calls with `strace`. It records the first send and **every** completed receive at the intended process. A receive may already be waiting when the sender writes, so its completion time is the entry stamp plus the duration. Tracing adds scheduling overhead.
 
 - `arrival_ms` runs from send to completed receipt. A pass requires exactly one matching delivery in 0–100 ms, with the same source, boot, sequence and payload.
-- For tasks, `ack_ms` runs to publication of progress with the ask ID. Repeated progress for the same work counts as one work ID. [Thought reads this saved state](../../../crates/thought/src/main.rs#L482-L490). `answer_ms` runs to the one successful `robot/outcome` received by thought for that ask. The simulator was set to run the task for three seconds.
+- For tasks, `ack_ms` runs to publication of progress with the ask ID. Repeated progress for the same work counts as one work ID. [Thought reads this saved state](../../../crates/thought/src/main.rs#L482-L490). `answer_ms` runs to the one work end (`status: done`) on `act/progress` received by thought for that ask. The simulator was set to run the task for three seconds.
 - For search, `answer_ms` runs to the reply received by thought. The address must match the ask, and the answer must contain the expected page. The 100 ms limit applies to delivery of the request.
 - `elapsed_ms` measures how far into the observed speech or dance the request was sent. `active_from_us`, `sent_us` and `active_to_us` are absolute timestamps on that play's worker.
 

@@ -153,14 +153,16 @@ def check(folder):
             require(len(ids) == 1, "expected one work id")
             if progress:
                 result["ack_ms"] = (progress[0][0] - sent) / 1000
+            # A task's end is told on act/progress since a139f2a10b (robot/outcome is gone).
             ends = [
                 (t, b)
-                for t, _, b in find("robot/outcome", "take", "pai-thought")
-                if b.get("ask") == ask and b.get("who") == "tasks"
+                for t, _, b in find("act/progress", "take", "pai-thought")
+                if b.get("id") == ask and b.get("kind") == "work"
+                and b.get("status") in ("done", "failed", "stopped")
             ]
-            result["answers"] = [b.get("outcome") for _, b in ends]
+            result["answers"] = [b.get("status") for _, b in ends]
             require(
-                len(ends) == 1 and ends[0][1]["outcome"] == "did",
+                len(ends) == 1 and ends[0][1]["status"] == "done",
                 "expected one successful task outcome",
             )
         else:
