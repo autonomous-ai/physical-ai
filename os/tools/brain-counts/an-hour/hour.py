@@ -8,7 +8,7 @@
 
 Topics it needs: hearing/line call/verdict voice/line voice/state light/state speaker/volume act/progress. It prints the played lines, all made up, and the lamp's own words. Of what was heard beside them not a word.
 
-By itself it can say: let go or taken; that one word of each group of `holds` is in the answer; how a setting stands (`stands`). All else stands as "to read", with the line's `means` beside it, and what the lamp did.
+By itself it can say: let go or taken; that one word of each group of `holds` is in the answer; how a setting stands (`stands`). All else stands as "to read", with the line's `means` beside it, and what the lamp did: first what it says was asked for in this very line, then everything, its own small moves among it. An act marked in its words ("[nod]") stands in the second alone, as nobody tells whose it was.
 Wrong, whatever the words: not taken, or taken and no word and no act, or taken where it was said to each other.
 Apart, in no number: the line wasn't heard at all; a stop wasn't heard as one, and then the line behind it as well, as that's the ear's and not the talk's; the timer rang into it; or a "back" came less than twenty minutes behind what it goes
 back to.
@@ -71,6 +71,8 @@ def read(folder, path=HERE / "an-hour.json"):
     played = {one["id"]: one for one in rows(folder, "cases.jsonl")}
     plan = cases_of(path)
     lines, settled, replies, speaks, light, volume, acts, rings, clock = {}, {}, collections.defaultdict(list), [], [], [], [], [], None
+    # An act says in whose line it was asked for as it starts or waits, and no longer at its end.
+    asked = {}
     begun, rested, over_at = None, None, 0
     for one in rows(folder, "bus.jsonl"):
         topic, at, body = one["t"], one["at"], one.get("b") or {}
@@ -101,8 +103,10 @@ def read(folder, path=HERE / "an-hour.json"):
             light.append((at, body["level"]))
         elif topic == "speaker/volume" and body.get("volume") is not None:
             volume.append((at, body["volume"]))
-        elif topic == "act/progress" and body.get("status") in ("done", "failed", "stopped") and body.get("kind") != "speech":
-            acts.append((at, " ".join(str(body[name]) for name in ("what", "status", "why") if body.get(name))))
+        if topic == "act/progress" and body.get("asked_by"):
+            asked[body.get("id")] = body["asked_by"]
+        if topic == "act/progress" and body.get("status") in ("done", "failed", "stopped") and body.get("kind") != "speech":
+            acts.append((at, body.get("id"), " ".join(str(body[name]) for name in ("what", "status", "why") if body.get(name))))
     begins = [at for n, (at, on) in enumerate(speaks) if on and (n == 0 or not speaks[n - 1][1])]
     was = lambda states, at: next((value for when, value in reversed(states[: bisect.bisect_right(states, at, key=lambda one: one[0])])), None)
     times = {name: one["said"][0]["from"] for name, one in played.items() if one.get("said")}
@@ -123,7 +127,8 @@ def read(folder, path=HERE / "an-hour.json"):
         opened, words = [name for name in aimed if settled.get(name)], [text for name in aimed for _, text in replies.get(name, [])]
         row["answer"] = " / ".join(dict.fromkeys(words))
         own[case["id"]] = row["answer"]
-        row["did"] = [what for at, what in acts if last["from"] <= at < until]
+        row["did"] = [what for at, _, what in acts if last["from"] <= at < until]
+        row["asked"] = [what for at, name, what in acts if last["from"] <= at < until and asked.get(name) in aimed]
         sound = next((at for at in begins if last["to"] - 300 <= at < until), None)
         if case["want"] == "taken" and case["kind"] != "a stop" and words and sound is not None:
             row["after_s"] = max(0.0, (sound - last["to"]) / 1000)
@@ -169,7 +174,7 @@ def told(folder, marks, path=HERE / "an-hour.json"):
         if row["says"] == "to read" and case["id"] in marks:
             row["says"] = "right" if marks[case["id"]] else "wrong: by the reader"
         after = "" if row["after_s"] is None else f", {row['after_s']:.1f} s"
-        print(f"{case['id']}  {row['says']:10} {case['kind']}{after}\n    they: {' / '.join(words for _, words in case['say'])}\n    lamp: {row['answer'] or '-'}" + (f"\n    did:  {'; '.join(row['did'])}" if row["did"] else ""))
+        print(f"{case['id']}  {row['says']:10} {case['kind']}{after}\n    they: {' / '.join(words for _, words in case['say'])}\n    lamp: {row['answer'] or '-'}" + (f"\n    asked for in this line: {'; '.join(row['asked'])}" if row.get("asked") else "") + (f"\n    did, whoever's idea it was: {'; '.join(row['did'])}" if row["did"] else ""))
         if row["says"] == "to read":
             print(f"    MEANS {case['means']}" + (f"\n    it had said: {row['own'] or '-'}" if "own" in row else "") + (f"\n    stood: {row['stood']}" if "stood" in row else ""))
     kinds = collections.defaultdict(collections.Counter)
@@ -247,6 +252,10 @@ def test():
                     else:
                         volume = volume + 10 * new if new else int(wish[1])
                         put(at + 1_000, "speaker/volume", {"volume": volume})
+            if case["kind"] == "asking for an act":
+                put(at + 900, "act/progress", {"id": f"a-{n}", "kind": "gesture", "what": "act.nod", "status": "started", "asked_by": name})
+                put(at + 1_900, "act/progress", {"id": f"a-{n}", "kind": "gesture", "what": "act.nod", "status": "done"})
+                put(at + 2_000, "act/progress", {"id": f"own-{n}", "kind": "gesture", "what": "act.tilt", "status": "done"})
             if rung == case["id"]:
                 put(said[0]["from"] + 500, "voice/line", {"by": "lamp", "own": "reminder", "text": "Your soup."})
             if at_end and at_end[0] == case["id"]:
@@ -271,6 +280,8 @@ def test():
         says = lambda name, **how: next(row["says"] for row in read(play(folder, **how)) if row["case"]["id"] == name)
         assert says("hour-08", spoil="hour-08") == "wrong: taken" and says("hour-06", spoil="hour-06") == "wrong: let go" and says("hour-31", spoil="hour-31 unheard") == "not heard"
         assert says("hour-31") == "right" and says("hour-31", close=True) == "too early" and says("hour-28") == "right" and says("hour-28", spoil="hour-28 goes on") == "wrong: spoke on" and says("hour-09") == "right" and says("hour-41") == "to read"
+        nods = next(row for row in read(play(folder)) if row["case"]["id"] == "hour-37")
+        assert (nods["asked"], nods["did"]) == (["act.nod done"], ["act.nod done", "act.tilt done"])
         # A stop that the ear had for no call: neither it nor the line behind it is the talk's. And the timer that rings into a line.
         assert (says("hour-28", spoil="hour-28"), says("hour-29", spoil="hour-28"), says("hour-33", rung="hour-33")) == ("not heard", "behind no stop", "rung into")
         # A ring that begins half a second before a line's end is told of 3.6 s behind it, and is in the line all the same. One that begins 3 s behind it isn't.
