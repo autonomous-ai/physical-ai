@@ -62,7 +62,7 @@ def deeds(told):
     for name, (kind, what, cause) in asked.items():
         if name in began:
             step = steps.get(cause) or {}
-            out.append({"at": began[name], "kind": "a skill" if "-fits-" in name else "says" if kind == "talk" else kind, "what": what, "seeing": step.get("seeing", ""), "thought": step.get("thought", "")})
+            out.append({"at": began[name], "kind": "a skill" if "-fits-" in name else "says" if kind == "talk" else "its light" if (kind, what) == ("call", "light") else kind, "what": what, "seeing": step.get("seeing", ""), "thought": step.get("thought", "")})
     out.sort(key=lambda one: one["at"])
     return out, len(asked), long / 3_600_000
 
