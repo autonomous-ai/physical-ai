@@ -14459,6 +14459,26 @@ fn a_new_lamp_is_told_what_it_has_not_met_yet() {
         "\nNot working in you now: light, for 12 s.\n\
          Working in you, but not as it should: eyes, for 3 min: the camera does not open."
     );
+    // What the body says of itself stands with how it stands; without that, or with a body that isn't there, as any part.
+    let rests =
+        "resting: the elbow sat down for a strain; it stays folded until someone speaks to it";
+    let body = |level: &str, posture: Value| {
+        now_note(
+            &json!({"at_ms": 200_000, "self": {"posture": posture, "unwell": [
+            {"part": "body", "level": level, "says": rests, "since_us": 140_000_000},
+            {"part": "eyes", "level": "warn", "says": "", "since_us": 140_000_000}]}}),
+        )
+    };
+    let folded = json!({"stand": "folded", "share": 0, "since_us": 140_000_000});
+    assert_eq!(
+        body("warn", folded.clone()),
+        format!(
+            "\nYour body: folded, 0% up, for 1 min.\nWhat your body says of itself, for 1 min: {rests}.\n\
+             Working in you, but not as it should: eyes, for 1 min."
+        )
+    );
+    assert!(body("warn", json!(null)).contains("not as it should: body, for 1 min: resting"));
+    assert!(body("error", folded).contains("Not working in you now: body, for 1 min: resting"));
     assert_eq!(told_world(&world)["self"], json!({}));
     // Whose a face is, and how long they had been away before (0.245), is for the programs and the
     // thinking.

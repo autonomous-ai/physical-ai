@@ -511,10 +511,15 @@ impl Now {
                  would like to say you keep in your notes for the day.\n"
             ));
         }
-        // What it waits for the body itself says: that is told here, and not once more among what is unwell.
+        // What the body says of itself is told with how it stands, and not once more among what is unwell: a lamp that had
+        // said "it stays folded until someone speaks to it" was told that as "working in you, but not as it should", and
+        // asked for a nod all the same (the lamp, 29 Dec, #13122).
         let waits = self.posture.as_ref().is_some_and(|now| now.waits_for_hand);
-        let its_own =
-            |one: &pai_msgs::SelfUnwell| waits && one.part == "body" && !one.says.is_empty();
+        let its_own = |one: &pai_msgs::SelfUnwell| {
+            one.part == "body"
+                && !one.says.is_empty()
+                && (waits || self.posture.is_some() && one.level == pai_msgs::Level::Warn)
+        };
         if waits {
             // Not that it fell, which it may not have, nor a help that the body didn't name: a hand can't
             // stand up a lamp without its setup.
@@ -563,6 +568,13 @@ impl Now {
             text.push_str(&format!(
                 "A hand is pushing your body, for {}.\n",
                 long(since)
+            ));
+        }
+        if !waits && let Some(body) = self.unwell.iter().find(|one| its_own(one)) {
+            text.push_str(&format!(
+                "What your body says of itself, for {}: {}.\n",
+                long(body.since_us),
+                body.says
             ));
         }
         let works = |one: &&pai_msgs::SelfUnwell| one.level == pai_msgs::Level::Warn;
