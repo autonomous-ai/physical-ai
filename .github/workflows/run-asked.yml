@@ -31,8 +31,4 @@ jobs:
           CARGO_PROFILE_DEV_DEBUG: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
         run: |
-          for f in moment their_turn; do cp crates/mind/src/$f.rs /tmp/$f.rs; git show HEAD~1:os/crates/mind/src/$f.rs > crates/mind/src/$f.rs; done
-          echo "== without"; cargo test --locked -p pai-mind --lib a_worry_goes_before 2>&1 | grep -E 'FAILED|test result|panicked|^error|^ *-->|left|right' | tail -20 || true
-          for f in moment their_turn; do cp /tmp/$f.rs crates/mind/src/$f.rs; done
-          echo "== with, all of it"; cargo test --locked -p pai-mind 2>&1 | tee /tmp/all | grep -E 'FAILED|test result|panicked|^error|^ *-->|failed|a_worry_goes' | tail -40
-          grep -A12 'panicked' /tmp/all | head -60 || true
+          cargo test --locked -p pai-mind --lib a_worry_goes_before -- --nocapture 2>&1 | grep -vE 'Compiling|Download' | tail -60
