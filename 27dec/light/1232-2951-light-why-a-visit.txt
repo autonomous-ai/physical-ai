@@ -1,0 +1,9 @@
+test: green
+| a visit began, as | times | put right | after, in the middle | a glance | stands |
+|---|---:|---:|---:|---:|---:|
+| told apart | 17 | 4 | 0.8 s | 9 | 4 |
+| one had gone | 22 | 1 | 7.0 s | 17 | 4 |
+| several had gone | 84 | 29 | 0.4 s | 27 | 28 |
+| nobody had gone | 25 | 0 | - | 15 | 10 |
+
+- 148 visits, 46 stand · more than half of these: **several had gone**, 28

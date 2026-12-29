@@ -1,0 +1,36 @@
+50 answers said aloud with their journal
+acted before its first word: 0, of them over 4 s 0; words with its first calls, or no call: 50, over 4 s 20
+
+
+## before the model is asked: 50 answers, the middle 222 ms, nine in ten 1053 ms; half a second and more: 20
+
+| read | middle, ms | nine in ten | the slowest one, of the late |
+|---|---:|---:|---:|
+| world | 2 | 7 | 0 |
+| time | 1 | 4 | 0 |
+| memory | 52 | 79 | 0 |
+| settings | 2 | 5 | 0 |
+| own lines | 0 | 2 | 0 |
+| learned | 0 | 0 | 0 |
+| names | 0 | 0 | 0 |
+| *none of them: less than half of the wait* | | | 20 |
+  10:53:48  asked at 720 ms: not to be heard 603 | memory 64   fb09c64284f66-line-309
+  09:28:42  asked at 748 ms: the talk begun 87, the same request 641 | memory 46   68bb36e8e178a-line-371
+  10:45:26  asked at 749 ms: not to be heard 668 | memory 50   fb09c64284f66-line-249
+  11:57:43  asked at 761 ms: not to be heard 667 | memory 54   fb09c64284f66-line-719
+  11:25:41  asked at 772 ms: not to be heard 641 | memory 52   fb09c64284f66-line-492
+  09:32:17  asked at 825 ms: the same request 800 | memory 62   68bb36e8e178a-line-402
+  11:49:43  asked at 993 ms: the same request 975 | memory 51   fb09c64284f66-line-682
+  09:01:27  asked at 1053 ms: the same request 1040 | memory 66   568bb36e8e178a-line-91
+  09:26:35  asked at 1213 ms: the same request 1171 | world 29, memory 262   68bb36e8e178a-line-344
+  11:48:19  asked at 1275 ms: not to be heard 1169 | memory 65   fb09c64284f66-line-667
+  11:48:17  asked at 1311 ms: not to be heard 1209 | memory 41   fb09c64284f66-line-666
+  09:44:34  asked at 2135 ms: the rest 1994 | memory 80   68bb36e8e178a-line-525
+
+| waits for an answer | in how many over 0.2 s | mean of those, ms | the longest |
+|---|---:|---:|---:|
+| the talk begun | 0 of 50 | 0 | 0 |
+| the same request | 9 of 50 | 811 | 1171 |
+| their answer | 0 of 50 | 0 | 0 |
+| the rest | 1 of 50 | 1994 | 1994 |
+| not to be heard | 15 of 50 | 589 | 1209 |

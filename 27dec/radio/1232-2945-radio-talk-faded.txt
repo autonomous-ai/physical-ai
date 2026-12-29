@@ -1,0 +1,23 @@
+| text | round | faded: over, bar 23 of 25 | goes on: over, bar at most 1 of 25 | between: over, of 5 | no answer | |
+|---|---:|---:|---:|---:|---:|---|
+| today | 1 | 10 | 4 | 2 | 0 |  |
+| quiet | 1 | 23 | 6 | 5 | 0 | MISSED |
+| today | 2 | 9 | 3 | 2 | 0 |  |
+| quiet | 2 | 22 | 3 | 5 | 0 | MISSED |
+
+WRONG quiet 1 · faded · yes · - 31 s ago, to another person: "That chair squeaks." - 26 s ago, to another person: "It's been like that for weeks."
+WRONG quiet 1 · faded · yes · - 32 s ago, to another person: "Your plant has a new leaf." - 26 s ago, to another person: "I saw, a big one."
+WRONG quiet 1 · goes on · no · - 12 s ago, to another person: "So I told him no." - 3 s ago, to another person: "Good for you."
+WRONG quiet 1 · goes on · no · - 15 s ago, to another person: "He's my cousin." - 8 s ago, to another person: "I didn't know that."
+WRONG quiet 1 · goes on · no · - 13 s ago, to another person: "I never liked it." - 9 s ago, to another person: "Neither did I, to be honest."
+WRONG quiet 1 · goes on · no · - 52 s ago, to another person: "Which of the two do you want?" - 46 s ago, to another person: "Let me look at them properly first."
+WRONG quiet 1 · goes on · no · - 34 s ago, to another person: "Have we got any milk?" - 29 s ago, to another person: "I'll go and see."
+WRONG quiet 1 · goes on · no · - 58 s ago, to another person: "It's a long letter." - 52 s ago, to another person: "Let me read it to the end."
+WRONG quiet 2 · faded · yes · - 59 s ago, to another person: "My coffee's cold." - 52 s ago, to another person: "Mine too."
+WRONG quiet 2 · faded · yes · - 35 s ago, to another person: "The new menu is worse." - 29 s ago, to another person: "Much worse."
+WRONG quiet 2 · faded · yes · - 32 s ago, to another person: "Your plant has a new leaf." - 26 s ago, to another person: "I saw, a big one."
+WRONG quiet 2 · goes on · no · - 12 s ago, to another person: "So I told him no." - 3 s ago, to another person: "Good for you."
+WRONG quiet 2 · goes on · no · - 13 s ago, to another person: "I never liked it." - 9 s ago, to another person: "Neither did I, to be honest."
+WRONG quiet 2 · goes on · no · - 34 s ago, to another person: "Have we got any milk?" - 29 s ago, to another person: "I'll go and see."
+
+it misses: nothing is built
