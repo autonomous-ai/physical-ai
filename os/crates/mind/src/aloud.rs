@@ -467,6 +467,8 @@ pub(crate) struct ToSleep {
     wanted: Option<(crate::unheard::Asking, crate::model::Call, u64)>,
     /// The mind's own call ([`crate::unheard`]), or one it makes with a yes.
     own: bool,
+    /// The same of lines said after it, each with its own question, while nobody has asked for it yet.
+    behind: Vec<ToSleep>,
 }
 
 impl ToSleep {
@@ -483,6 +485,7 @@ impl ToSleep {
             watched: false,
             wanted: None,
             own: call == crate::unheard::call_of(line),
+            behind: Vec::new(),
         }
     }
 
@@ -503,6 +506,32 @@ impl ToSleep {
     /// Whether nobody wants it, as the answer to that question is no.
     pub(crate) fn unwanted(&self) -> bool {
         (self.wanted.as_ref()).is_some_and(|(asking, ..)| asking.over() == Some(false))
+    }
+
+    /// The mind's own for `line`, among this one and those behind it; the newest reading of it first.
+    fn own_of<'a>(&'a self, line: &'a str) -> impl Iterator<Item = &'a Self> {
+        let all = self.behind.iter().rev().chain(std::iter::once(self));
+        all.filter(move |sleep| sleep.own && sleep.line == line)
+    }
+
+    /// `line` was said since it was asked, and since each behind it but its own. A line read a second time takes its own place,
+    /// and what was said before a forget is asked about no more.
+    fn said_since(&mut self, line: &Line, forgot_us: u64) {
+        for sleep in std::iter::once(&mut self.since).chain(
+            (self.behind.iter_mut())
+                .filter(|sleep| sleep.line != line.line)
+                .map(|sleep| &mut sleep.since),
+        ) {
+            sleep.retain(|(id, _, at_us)| *id != line.line && *at_us > forgot_us);
+            sleep.push((line.line.clone(), line.words.clone(), line.start_us));
+        }
+    }
+
+    fn words_since(&self) -> String {
+        let words: Vec<_> = (self.since.iter())
+            .map(|(_, words, _)| words.as_str())
+            .collect();
+        words.join("\n")
     }
 }
 
@@ -1278,7 +1307,7 @@ impl Mind {
         let Ok(mut to_sleep) = self.to_sleep.lock() else {
             return;
         };
-        to_sleep.take_if(|sleep| sleep.unwanted());
+        self.is_decided(&mut to_sleep);
         if let Some(sleep) = to_sleep.as_mut() {
             self.is_wanted(sleep);
         }
@@ -1293,26 +1322,60 @@ impl Mind {
             return;
         }
         (self.held).not_done(&sleep.line, &sleep.call, "waits", Some(WAITS));
-        // A line read a second time takes its own place, and what was said before a forget is asked about no more.
-        let forgot_us = self.senses.forgot_us();
-        (sleep.since).retain(|(id, _, at_us)| *id != line.line && *at_us > forgot_us);
-        (sleep.since).push((line.line.clone(), line.words.clone(), line.start_us));
-        let words: Vec<_> = sleep
-            .since
-            .iter()
-            .map(|(_, words, _)| words.as_str())
-            .collect();
-        sleep.still = self.ask_still_sleep(&words.join("\n"));
+        sleep.said_since(line, self.senses.forgot_us());
+        sleep.still = self.ask_still_sleep(&sleep.words_since());
         sleep.awake = false;
+    }
+
+    /// Keeps `sleep`, which nobody has asked for yet, while its question is out. Each line's own counts: the wish behind
+    /// "What's the time?" was let go while the question of that one was open ("And stop listening for a bit."). Where a sleep
+    /// is asked for already, what the line says of it is asked as it comes ([`Self::said_before_sleep`]).
+    pub(crate) fn may_sleep(&self, sleep: ToSleep) {
+        let Ok(mut to_sleep) = self.to_sleep.lock() else {
+            return;
+        };
+        self.is_decided(&mut to_sleep);
+        match to_sleep.as_mut() {
+            None => *to_sleep = Some(sleep),
+            Some(first) if first.wanted.is_some() => first.behind.push(sleep),
+            Some(_) => {}
+        }
+    }
+
+    /// Lets go of those nobody wants, as far as it is known. While none is asked for, the newest with a yes is the one that
+    /// counts: an older question still out has nothing to add to it, and only what was said after it can take it back.
+    fn is_decided(&self, to_sleep: &mut Option<ToSleep>) {
+        let Some(mut first) = to_sleep.take_if(|sleep| sleep.wanted.is_some()) else {
+            return;
+        };
+        let (watched, open_line) = (first.watched, first.open_line.clone());
+        let behind = std::mem::take(&mut first.behind);
+        let mut all = vec![first];
+        all.extend(behind);
+        all.retain(|sleep| !sleep.unwanted());
+        let yes = |sleep: &ToSleep| {
+            (sleep.wanted.as_ref()).is_some_and(|(asking, ..)| asking.over() == Some(true))
+        };
+        if let Some(at) = all.iter().rposition(yes) {
+            all.drain(..at);
+        }
+        let mut all = all.into_iter();
+        *to_sleep = all.next().map(|mut sleep| {
+            sleep.behind = all.collect();
+            // One in an older one's place has whoever waits for the moment to do it.
+            (sleep.watched, sleep.open_line) = (watched, open_line);
+            if sleep.still.is_none() && !sleep.since.is_empty() {
+                sleep.still = self.ask_still_sleep(&sleep.words_since());
+            }
+            sleep
+        });
     }
 
     /// Whether the mind itself puts the lamp to sleep for `line`, by what is known now. There is nothing to look back at then:
     /// the look turned the voice off after "Mute your microphone now", twice of 34, for when it is awake again (28 Dec).
     pub(crate) fn sleeps_by_itself(&self, line: &str) -> bool {
         self.to_sleep.lock().is_ok_and(|sleep| {
-            let its = sleep
-                .as_ref()
-                .filter(|sleep| sleep.own && sleep.line == line);
+            let its = sleep.as_ref().and_then(|sleep| sleep.own_of(line).next());
             its.is_some_and(|sleep| {
                 let wanted = sleep.wanted.as_ref();
                 wanted.is_none_or(|(asking, ..)| asking.over() == Some(true))
@@ -1323,7 +1386,7 @@ impl Mind {
     /// The same once the question is over, where it is still out: for what is done after the words, when nobody waits.
     pub(crate) async fn will_sleep_by_itself(&self, line: &str) -> bool {
         let told = self.to_sleep.lock().ok().and_then(|sleep| {
-            let its = (sleep.as_ref()).filter(|sleep| sleep.own && sleep.line == line)?;
+            let its = sleep.as_ref()?.own_of(line).next()?;
             Some((its.wanted.as_ref()?).0.told())
         });
         if let Some(mut told) = told {
@@ -1435,8 +1498,8 @@ impl Mind {
     async fn sleeps(&self) {
         let sleep = loop {
             let line = (self.to_sleep.lock().ok()).and_then(|mut sleep| {
-                // Nobody asked for it after all.
-                sleep.take_if(|sleep| sleep.unwanted());
+                // Nobody asked for it after all, or a line behind it did.
+                self.is_decided(&mut sleep);
                 let sleep = sleep.as_mut()?;
                 self.is_wanted(sleep);
                 let asking = sleep.wanted.is_some()
