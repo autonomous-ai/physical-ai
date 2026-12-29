@@ -59,10 +59,12 @@ def near(face):
 
 
 def gather(rows):
-    kept = collections.namedtuple("Kept", "looks base worlds lines verdicts ahead")([], [], [], {}, {}, [None])
+    kept = collections.namedtuple("Kept", "looks far base worlds lines verdicts ahead")([], [], [], [], {}, {}, [None])
     for at, topic, body in rows:
         if topic == FACES:
             kept.looks.append((at, [face["xmin"] / 2 + face["xmax"] / 2 for face in body.get("faces") or [] if near(face)]))
+            if any(not near(face) for face in body.get("faces") or []):
+                kept.far.append((at, True))
         elif topic == JOINTS:
             turn = dict(zip(body.get("name") or [], body.get("position") or [])).get("base_yaw")
             if turn is not None and (not kept.base or at - kept.base[-1][0] >= 100):
@@ -110,6 +112,11 @@ def count(rows):
         ago = None if last is None else (start_us - last["last_us"]) / 1e6
         for lately in LATELY:
             did[f"seen in the last {lately} s"] += ago is not None and ago <= lately
+            # By the eyes' own pictures, as `gone` holds four at most and lets go of all as the camera shuts.
+            looks = kept.looks[bisect.bisect_left(look_at, began - lately * 1000):bisect.bisect_right(look_at, began - 1000)]
+            did[f"by the pictures themselves, {lately} s"] += any(faces for _, faces in looks)
+        # Across the room, too small to be somebody at the lamp.
+        did["somebody far off in view"] += any(far for at, far in kept.far if began - 1000 <= at <= began + 1000)
         after = next(((at, faces) for at, faces in kept.looks[bisect.bisect_right(look_at, began + 1000):] if faces or at > began + SOON), None)
         seen = after is not None and after[1] and after[0] <= began + SOON
         did["a near face within 30 s after"] += bool(seen)
@@ -133,7 +140,7 @@ def count(rows):
 
 def show(did, gaps):
     print("| | lines |\n|---|---:|")
-    for what in ("lines for the lamp", "the eyes didn't look", "somebody near in view", "nobody near in view", *(f"seen in the last {lately} s" for lately in LATELY), "a near face within 30 s after", "both known",
+    for what in ("lines for the lamp", "the eyes didn't look", "somebody near in view", "nobody near in view", "somebody far off in view", *(f"seen in the last {lately} s" for lately in LATELY), *(f"by the pictures themselves, {lately} s" for lately in LATELY), "a near face within 30 s after", "both known",
                  "of these by the joints too", "it left by the side", "there", "on that side", "there, for a head that stays"):
         print(f"| {what} | {did[what]} |")
     if gaps:
@@ -165,6 +172,8 @@ def test():
         return count(sorted(rows, key=lambda one: one[0]))[0]
     did = play(0.9, 0.85)
     assert (did["nobody near in view"], did["seen in the last 60 s"], did["seen in the last 10 s"], did["there"], did["on that side"], did["there, for a head that stays"]) == (1, 1, 0, 1, 1, 0), did
+    assert (did["by the pictures themselves, 60 s"], did["by the pictures themselves, 10 s"], did["somebody far off in view"]) == (0, 0, 0), "nobody was in the pictures of this play before"
+    assert play(0.9, 0.9, seen=True)["by the pictures themselves, 60 s"] == 0, "only of lines with nobody in view"
     did = play(0.9, 0.1)
     assert (did["there"], did["on that side"]) == (0, 0), "they came back on the other side"
     # The head turned right by 50 degrees meanwhile, and they stand in its middle: that is where they were.
@@ -172,6 +181,11 @@ def test():
     assert (did["there"], did["there, for a head that stays"]) == (1, 0), did
     assert play(0.9, 0.9, seen=True)["somebody near in view"] == 1 and play(0.9, 0.9, verdict=False)["lines for the lamp"] == 0
     assert play(0.9, 0.9, ago=400)["both known"] == 0 and play(0.9, 0.9, back=35)["both known"] == 0
+    # Seen in the pictures for a while, and `gone` knows nothing of it.
+    rows = [(at, FACES, {"faces": [face(0.5)] if at < 960 * s else [{**face(0.5), "ymax": 0.35}]}) for at in range(900 * s, 1_040 * s, 250)]
+    rows += [(1_002 * s, LINE, {"line": "l", "final": True, "start_us": 1_000 * s * 1000}), (1_003 * s, VERDICT, {"line": "l", "settled": True, "called": {"open": True}})]
+    lost = count(sorted([*rows, (900 * s, WORLD, {"happened": {"entries": [{"at_us": 900 * s * 1000}]}})], key=lambda one: one[0]))[0]
+    assert (lost["seen in the last 60 s"], lost["by the pictures themselves, 60 s"], lost["by the pictures themselves, 10 s"], lost["somebody far off in view"]) == (0, 1, 0, 1), lost
     show(did, [5.0])
     print("\ntest: green")
 
