@@ -236,15 +236,15 @@ impl Asleep {
                 self.named.push(line.to_owned());
                 self.unjudged.push((line.to_owned(), start_us));
             }
-            // What the piece has was said in this line. Where nobody has more of it, those are its words: "Hey Lamp."
+            // What the piece has was said in this line. Where nobody has more of it, those are its words: "Hey Lamp." They are the
+            // room's own reader's, so the line is read again once it was for the lamp: they may have said more behind the name.
             let whole = |read: &Read| matches!(read, Read::Words(_));
             let unnamed = !words.is_some_and(|words| has_name(words));
             return Some(match (told, self.piece(with_it)) {
-                (Told::Read(read, _), Some(piece)) if unnamed && !whole(&read) => {
+                (Told::Read(read, _) | Told::Whole(read, _), Some(piece))
+                    if unnamed && !whole(&read) =>
+                {
                     Told::Read(Read::Words(piece.clone()), None)
-                }
-                (Told::Whole(read, _), Some(piece)) if unnamed && !whole(&read) => {
-                    Told::Whole(Read::Words(piece.clone()), None)
                 }
                 (told, _) => told,
             });
@@ -402,6 +402,10 @@ mod tests {
             assert_eq!(end, Some(Told::Read(told, None)), "{read:?} {piece:?}");
             assert_eq!(asleep.had_others("l-1"), others, "{read:?} {piece:?}");
         }
+        // Kept from the better reader, it hasn't had it: with the piece's words the line counts as the room's own reader's.
+        let end = Told::Whole(Read::Failed, None);
+        let end = opened(call()).may_tell("l-1", true, 5, end);
+        assert_eq!(end, Some(Told::Read(words("Hey Lamp."), None)));
         // While the piece is being read its line isn't over, with words or without; another one goes on without it.
         let asleep = opened(ByItself::Read);
         for read in [words("Hey man."), half(), Read::Nothing, Read::Failed] {

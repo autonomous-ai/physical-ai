@@ -1131,7 +1131,11 @@ impl Ear {
         }
         let waits = self.lines.waits(&verdict.line)
             || self.over.iter().any(|over| over.line == verdict.line);
-        if let Some(coming) = self.again.judged(verdict, waits) {
+        // Called, and not yet for good: a sleeping lamp keeps the line from the better reader until then, and a reading begun now would be
+        // over with the lamp's own "no", for good.
+        let kept_here = verdict.called.open && self.services.asleep.stays_here();
+        let coming = (!kept_here).then(|| self.again.judged(verdict, waits));
+        if let Some(coming) = coming.flatten() {
             let line = &coming.line.line;
             let begun = self.ahead.iter().position(|(of, _)| of == line);
             let begun = begun.map(|at| self.ahead.swap_remove(at).1);

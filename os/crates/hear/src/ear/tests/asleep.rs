@@ -147,6 +147,38 @@ fn nothing_of_a_sleeping_lamp_is_read_outside_before_it_was_spoken_to() {
     }
 }
 
+/// A call that wakes the lamp has its better words too. The mind says "called" by the name's sound while they still speak, and for good only
+/// once the line is over. The lamp asked for the better words at the first, while it still kept the line to itself, and its own "no" was the
+/// last word on it: "coming", and in the same moment "not read".
+#[test]
+fn what_woke_a_sleeping_lamp_is_read_again_by_the_better_reader() {
+    let mut room = Room::read_whole("woke-better");
+    room.clock = Some(monotonic_us());
+    let until_us = room.pricks_up(0.95);
+    room.slept_through(
+        until_us,
+        &[(None, 900), (Some(ITS_NAME), 1_050), (Some(1), 50)],
+    )
+    .unwrap();
+    room.hears(900, true);
+    let line = room.line().unwrap().line;
+    let called = serde_json::json!({"line": line, "called": {"open": true, "why": "name"}, "waited_ms": 1,
+        "at_us": monotonic_us(), "settled": false});
+    room.verdicts.publish_json(monotonic_us(), &called).unwrap();
+    thread::sleep(Duration::from_millis(100));
+    let first = room.over_in_quiet();
+    assert_eq!(first.again, None, "nobody knows yet whom it was for");
+    assert!(room.asked.try_recv().is_err(), "it stays here until then");
+    room.called(&first.line);
+    assert_eq!(room.over().again, Some(ReadAgain::Coming));
+    let better = room.over();
+    assert_eq!(
+        (better.line == first.line, better.again),
+        (true, Some(ReadAgain::Better))
+    );
+    assert!(better.words.unwrap().starts_with("better words"));
+}
+
 /// Something like "stop" is heard over the lamp's last words as it falls asleep: nobody reads that piece, neither quickly nor well, and
 /// that it's unknown is all that is told.
 #[test]
