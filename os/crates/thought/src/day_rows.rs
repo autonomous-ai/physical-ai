@@ -85,7 +85,12 @@ pub(crate) fn came_back(
     why: Option<&str>,
 ) {
     let mut facts = json!({"round": 1, "ended": ended, "took_ms": took_ms});
-    for (name, ms) in [("first_ms", came.first_ms), ("last_ms", came.last_ms)] {
+    let when = [
+        ("first_ms", came.first_ms),
+        ("acts_ms", came.acts_ms),
+        ("last_ms", came.last_ms),
+    ];
+    for (name, ms) in when {
         if let Some(ms) = ms {
             facts[name] = ms.into();
         }

@@ -1806,7 +1806,8 @@ fn run(args: Args) -> Result<(), String> {
                         // The world has it before the talk that words its acts looks.
                         say_back!();
                         // After the record, in its order: a rest asks nothing.
-                        for act in stream::act_requests(&step, now) {
+                        let acts_of_it = stream::act_requests(&step, now).into_iter();
+                        for act in acts_of_it.filter(|act| !finished.gone.contains(&act.id)) {
                             not_sent.extend(ask_act(&mut acts, now, &act));
                         }
                         for start in finished.jobs {
@@ -1834,6 +1835,11 @@ fn run(args: Args) -> Result<(), String> {
                         alive_us = Some(now);
                     }
                     Out::Once(act) => not_sent.extend(ask_act(&mut acts, now, &act)),
+                    Out::Early(early) => {
+                        for act in &early {
+                            not_sent.extend(ask_act(&mut acts, now, act));
+                        }
+                    }
                     Out::Say(act) => {
                         if let Err(error) = act.check().map_err(|why| why.to_string()).and_then(|()| {
                             acts.publish_json(now, &*act).map_err(|e| e.to_string())

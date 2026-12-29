@@ -13246,3 +13246,191 @@ async fn a_voice_in_an_empty_room_is_looked_for() {
     let voice = (contents.into_iter()).find(|one| one.to_string().contains("where did I put it"));
     assert!(voice.unwrap().is_array(), "it looks: {voice:?}");
 }
+
+/// Somebody waits for what comes of their words: the step is asked for its actions first, and its move and its light go out while it still
+/// writes the rest. Once, and the record behind them is as whole as ever.
+#[tokio::test]
+async fn what_it_does_about_their_words_goes_out_before_the_record_is_whole() {
+    let eleven = "seeing: somebody at the desk\nlistening: for me: a long day\nthe people: one\nthe mood: still\nawareness: tired\nthought: \
+                  a long day\nattending: nothing\nhabits: nothing\naction selection: come close\nlearning: nothing\nmy notes: nothing";
+    let to_it = |words: &str| Fresh {
+        called: vec![(
+            "line-3".into(),
+            pai_msgs::Called {
+                open: true,
+                why: Some(pai_msgs::CalledWhy::Name),
+            },
+        )],
+        ..heard(words)
+    };
+    let view = View {
+        people: 1,
+        faced: true,
+        world: json!({"people_in_view": 1, "facing_lamp": 1, "conversation_open": true,
+            "people": [{"face": {"n": 1}, "person": null}]}),
+        ..awake()
+    };
+    for (acts, early, late) in [
+        (
+            "- act: lean\n- light: warm {\"seconds\": 60}\n- note: today: a long day",
+            2,
+            0,
+        ),
+        // What the voice does is taken out in the part as in the whole.
+        ("- act: lean\n- talk: ask what kept them", 1, 0),
+        // A move they asked for is the voice's, and work waits for the whole.
+        ("- act: lean\n- act: nod (asked)", 1, 0),
+        ("- act: lean\n- web_search: why days feel long", 0, 1),
+        ("none", 0, 0),
+    ] {
+        let first = format!("actions:\n{acts}\n");
+        let first = first.replace("actions:\nnone", "actions: none");
+        let model = Scripted::new(vec![
+            Turn::says(&[RECORD]),
+            Turn::says(&[&first, "seeing: some", &eleven["seeing: some".len()..]])
+                .every(Duration::from_millis(60)),
+            Turn::says(&[RECORD]),
+        ]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut outs = Vec::new();
+        let frame = |at_us: u64| Frame {
+            at_us,
+            jpeg: vec![1],
+            changed_pct: None,
+            large: None,
+            pose: None,
+        };
+        let look = Fresh {
+            frames: vec![frame(3_900_000)],
+            ..Fresh::default()
+        };
+        stream.poll(4_000_000, &view, look);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let line = Fresh {
+            frames: vec![frame(4_050_000)],
+            ..to_it("it was a long day")
+        };
+        outs.extend(stream.poll(4_100_000, &view, line));
+        for n in 0..30 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            outs.extend(stream.poll(4_200_000 + n, &view, Fresh::default()));
+        }
+        let asked = model.asked();
+        let about = |ask: &&pai_mind::model::Asked| ask.words.contains("it was a long day");
+        assert!(
+            asked
+                .iter()
+                .find(about)
+                .is_some_and(|ask| { ask.words.ends_with("and the eleven lines behind them.\n") }),
+            "{acts}"
+        );
+        let went: Vec<_> = (outs.iter())
+            .filter_map(|out| match out {
+                Out::Early(acts) => Some(acts.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        assert_eq!(went.len(), early, "{acts}: {outs:?}");
+        let (step, gone) = (outs.iter())
+            .find_map(|out| match out {
+                Out::Step(step, finished) if step.answers.awareness == "tired" => {
+                    Some((step, &finished.gone))
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{acts}: no whole step in {outs:?}"));
+        let early_at = outs.iter().position(|out| matches!(out, Out::Early(_)));
+        let whole_at = (outs.iter())
+            .position(|out| matches!(out, Out::Step(step, _) if step.answers.awareness == "tired"));
+        assert!(
+            early_at.is_none_or(|early| Some(early) < whole_at),
+            "{acts}"
+        );
+        let rest = crate::stream::act_requests(step, 9_000_000);
+        let shown =
+            |act: &&pai_msgs::ActRequest| !gone.contains(&act.id) && !act.id.ends_with("-feel");
+        let rest: Vec<_> = rest
+            .iter()
+            .filter(shown)
+            .map(|act| act.action.kind)
+            .collect();
+        let seen = |kind: &&pai_msgs::ActionKind| {
+            **kind == pai_msgs::ActionKind::Act || **kind == pai_msgs::ActionKind::Call
+        };
+        assert_eq!(rest.iter().filter(seen).count(), late, "{acts}: {rest:?}");
+    }
+}
+
+/// The line breaks after the move has gone out: the move stays, and the step after it looks, and is told what the lamp did.
+#[tokio::test]
+async fn a_move_gone_out_before_the_answer_broke_is_known_to_the_next_step() {
+    let mut breaks = Turn::says(&["actions:\n- act: lean\nseeing: some", "body"]);
+    breaks.every = Duration::from_millis(40);
+    breaks.end = End::Failed;
+    let model = Scripted::new(vec![Turn::says(&[RECORD]), breaks, Turn::says(&[RECORD])]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let view = View {
+        people: 1,
+        faced: true,
+        world: json!({"people_in_view": 1, "conversation_open": true, "people": [{"face": {"n": 1}, "person": null}]}),
+        ..awake()
+    };
+    let frame = |at_us: u64| Frame {
+        at_us,
+        jpeg: vec![1],
+        changed_pct: None,
+        large: None,
+        pose: None,
+    };
+    let look = Fresh {
+        frames: vec![frame(3_900_000)],
+        ..Fresh::default()
+    };
+    stream.poll(4_000_000, &view, look);
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let line = Fresh {
+        frames: vec![frame(4_050_000)],
+        ..called("it was a long day")
+    };
+    let mut outs = stream.poll(4_100_000, &view, line);
+    let settle = || tokio::time::sleep(Duration::from_millis(10));
+    for n in 0..20 {
+        settle().await;
+        outs.extend(stream.poll(4_200_000 + n, &view, Fresh::default()));
+    }
+    let went = (outs.iter()).find_map(|out| match out {
+        Out::Early(acts) => Some(acts[0].id.clone()),
+        _ => None,
+    });
+    let went = went.unwrap_or_else(|| panic!("nothing went early: {outs:?}"));
+    assert!(
+        outs.iter().any(|out| matches!(out, Out::Failed(..))),
+        "{outs:?}"
+    );
+    let did = Fresh {
+        did: vec![crate::stream::Did {
+            at_us: 11_000_000,
+            ask: went,
+            what: "act.lean".into(),
+            went: "did".into(),
+        }],
+        frames: vec![frame(11_900_000)],
+        ..Fresh::default()
+    };
+    stream.poll(12_000_000, &view, did);
+    settle().await;
+    let asked = model.asked();
+    let next = asked.last().unwrap();
+    assert_eq!(asked.len(), 3);
+    assert!(
+        next.words.contains("your act: act lean (did)"),
+        "{}",
+        next.words
+    );
+    assert!(next.words.contains("it was a long day"), "{}", next.words);
+    assert!(
+        next.messages.last().unwrap()["content"].is_array(),
+        "it looks"
+    );
+}
