@@ -1,0 +1,16 @@
+photo 1: done
+photo 2: done
+photo 3: done
+photo 4: done
+photo 5: done
+photo 6: done
+photo 7: done
+photo 8: done
+photo 9: done
+photo 10: done
+| | asked | first word, s | the whole, s | nine in ten | within 2 s | about what was said | does something |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| today | 20 | 1.26 | 2.21 | 2.66 | 4 | 20 | 18 |
+| hears | 20 | 0.44 | 1.23 | 2.13 | 16 | 19 | 19 |
+
+Bars: missed
