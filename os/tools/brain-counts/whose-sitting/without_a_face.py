@@ -31,6 +31,11 @@ It keeps lines starting before the window out even if their verdict came
 inside it. The denominator for final face coverage is the face row, including
 lines outside the replay as unknown. Both means a face at both ends, without
 a claim that it was the same person. Use files from one boot only.
+
+For visible lines still unassigned, show the largest overlap with any
+recorded lip second, even under another passing ID. This checks the timing
+before asking whose lips they were or how well they fit. A missing sound
+duration is separate because the end then relies on the replay clock.
 """
 import argparse
 import base64
@@ -127,6 +132,7 @@ class Evidence:
         self.looks = []
         self.reads = collections.defaultdict(set)
         self.intervals = {}
+        self.estimated_end = set()
         self.addressed = {}
 
     def look(self, at, faces):
@@ -146,6 +152,8 @@ class Evidence:
         if start is None:
             return
         duration = (body.get("sound") or {}).get("for_ms")
+        if key not in self.intervals and duration is None:
+            self.estimated_end.add(key)
         end = at if duration is None else start + 1000 * duration
         first = self.intervals.setdefault(key, (start, end, body.get("opened") == "typed"))
         if first and first[0] != start:
@@ -165,6 +173,22 @@ class Evidence:
         if not frames:
             return "no sample"
         return "face" if any(ids for _, ids in frames) else "no face"
+
+    def overlap(self, key):
+        """Most of any one lip second covered by speech, in the two payloads' own time."""
+        if key in self.estimated_end:
+            return "no sound duration"
+        start, end, _ = self.intervals[key]
+        if (end - start) * 2 <= SECOND:
+            return "speech at most half a second"
+        lo = bisect.bisect_right(self.ends, start)
+        hi = bisect.bisect_left(self.ends, end + SECOND)
+        best = max((min(t, end) - max(t - SECOND, start) for t in self.ends[lo:hi]), default=0)
+        if not best:
+            return "no overlap"
+        if best * 2 == SECOND:
+            return "exactly half"
+        return "under half" if best * 2 < SECOND else "over half"
 
     def kind(self, key):
         interval = self.intervals.get(key)
@@ -243,6 +267,7 @@ def report(data, lines):
 def coverage(data, lines, bounds, ahead):
     """Count addressed speech by its start, independently of when World or the gate answered."""
     rows = {label: collections.Counter() for label in ("face", "no face", "no sample")}
+    missed = collections.Counter()
     unplaced = 0
     for key, addressed in data.addressed.items():
         if not addressed:
@@ -254,16 +279,20 @@ def coverage(data, lines, bounds, ahead):
         start, _, typed = interval
         if typed or not bounds[0] * 1000 <= start + ahead <= bounds[1] * 1000:
             continue
-        row = rows[data.during(key)]
+        visibility = data.during(key)
+        row = rows[visibility]
         if key not in lines.kept:
             row["outside replay"] += 1
             continue
         first, _, last, _ = lines.kept[key]
+        if visibility == "face" and last is None:
+            missed[data.overlap(key)] += 1
         if first is None:
             row["neither" if last is None else "last only"] += 1
         else:
             row["first only" if last is None else "both"] += 1
-    return rows, unplaced
+    assert sum(missed.values()) == rows["face"]["first only"] + rows["face"]["neither"]
+    return rows, unplaced, missed
 
 
 def compare(data, lines, opening, ahead):
@@ -281,9 +310,14 @@ def compare(data, lines, opening, ahead):
         print("\n| addressed in selected hours, by whole-day speech interval | all | near at start ±1s | no near | no sample |")
         print("|---|---:|---:|---:|---:|")
         print_counts(opening.table(data, lines), ("near", "no near", "no sample"))
+        rows, unplaced, missed = coverage(data, lines, (opening.start, opening.stop), ahead)
+        print("\n| face visible, unassigned at end | lines |")
+        print("|---|---:|")
+        for reason, number in sorted(missed.items()):
+            print("|", reason, "|", number, "|")
+        print("| total |", sum(missed.values()), "|")
         print("\n| during addressed speech starting in window | all | both | last only | first only | neither | outside replay |")
         print("|---|---:|---:|---:|---:|---:|---:|")
-        rows, unplaced = coverage(data, lines, (opening.start, opening.stop), ahead)
         print_counts(rows, ("both", "last only", "first only", "neither", "outside replay"))
         print("Addressed IDs with no unique interval across the replay, excluded from window:", unplaced)
 
@@ -427,7 +461,8 @@ def test_coverage():
     data.addressed.update(missing=True, reused=True, room=False)
     data.intervals["reused"] = None
     data.index()
-    rows, unplaced = coverage(data, lines, bounds, ahead)
+    rows, unplaced, missed = coverage(data, lines, bounds, ahead)
+    assert missed == {"speech at most half a second": 2}
     assert unplaced == 2
     assert rows == {
         "face": {"both": 1, "first only": 1, "last only": 1, "neither": 1, "outside replay": 1},
@@ -463,6 +498,16 @@ def test(program):
     assert category(SECOND, ["ab", "b", "b"], "b") == 10
     for end in (499_999, 500_000, 500_001, 1_499_999, 1_500_000, 1_500_001):
         assert category(SECOND, ["a"], "a", end) == (10 if 500_000 < end < 1_500_000 else 6)
+    for delta, expected in ((0, "no overlap"), (499_999, "under half"), (500_000, "exactly half"),
+                            (500_001, "over half"), (1_500_000, "exactly half"), (2 * SECOND, "no overlap")):
+        data = Evidence()
+        final = dict(line="q", final=True, start_us=SECOND, sound={"for_ms": 1000})
+        data.hearing("hearing/line", 3 * SECOND, final)
+        data.hearing("hearing/line", 4 * SECOND, dict(final, sound=None))
+        data.hearing("hearing/line", 3 * SECOND, dict(final, line="estimated", sound=None))
+        data.look(5 * SECOND, [{"id": "f", "speaking": {"lips": {"end_us": SECOND + delta, "fit": -3}}}])
+        data.index()
+        assert data.overlap("q") == expected and data.overlap("estimated") == "no sound duration"
     data = Evidence()
     data.hearing("hearing/line", 0, {"line": "t", "start_us": 0, "final": True, "opened": "typed"})
     assert data.kind("t") == 1
@@ -511,6 +556,9 @@ def test(program):
         with contextlib.redirect_stdout(io.StringIO()) as output:
             table = count(program, [bus], [None, None], [origin + shift, rows[-1][0] + shift])
         print(output.getvalue(), end="")
+        assert "| speech at most half a second | 1 |" in output.getvalue()
+        assert "| no overlap | 1 |" in output.getvalue()
+        assert "| over half | 2 |" in output.getvalue()
         assert "| face | 5 | 0 | 1 | 0 | 4 | 0 |" in output.getvalue()
         assert "| no face | 2 | 0 | 0 | 0 | 2 | 0 |" in output.getvalue()
         assert "| no sample | 1 | 0 | 0 | 0 | 1 | 0 |" in output.getvalue()
