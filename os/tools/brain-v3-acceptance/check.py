@@ -55,7 +55,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing", "light-at-its-lowest")
-SCENES += ("made-asleep", "made-timers-whole", "made-timers-prompt")
+SCENES += ("made-asleep", "made-timers-whole", "made-timers-prompt", "made-timers-pairs")
 SCENES += ("yours-later", "made-promises")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
@@ -6698,6 +6698,7 @@ def scene_made_reminders(messages, report, args, requests):
 
 
 scene_made_timers_restarted = scene_made_timers
+scene_made_timers_pairs = scene_made_timers
 
 
 def scene_made_asleep(messages, report, args, requests):
