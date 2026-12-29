@@ -13,7 +13,11 @@ use pai_name::{
     hear::{Hearer, STEP},
     quiet::Quiet,
 };
-use std::{collections::VecDeque, io, sync::mpsc::Receiver, time::Duration};
+use std::{
+    io,
+    sync::mpsc::{self, Receiver, SyncSender},
+    time::Duration,
+};
 
 /// The model with what it hears by.
 pub type Model = Quiet<Hearer>;
@@ -29,25 +33,42 @@ const _: () = assert!((sound_pair::HEARD - NEEDS).is_multiple_of(STEP));
 /// The answer has to be made of four seconds in memory, no more.
 const ANSWERS: Duration = Duration::from_millis(300);
 
-/// The last four seconds of `mic2/over_voice`, while the program listens.
-#[derive(Default)]
-pub struct Kept(VecDeque<i16>);
+/// The last four seconds of `mic2/over_voice`, while the program listens: a ring of just that size, taken at the start, so that
+/// [`Self::forget`] leaves nothing of them in it.
+pub struct Kept {
+    ring: Vec<i16>,
+    next: usize,
+    filled: usize,
+}
+
+impl Default for Kept {
+    fn default() -> Self {
+        Self {
+            ring: vec![0; sound_pair::HEARD],
+            next: 0,
+            filled: 0,
+        }
+    }
+}
 
 impl Kept {
     pub fn hear(&mut self, block: &[i16]) {
-        let over = (self.0.len() + block.len()).saturating_sub(sound_pair::HEARD);
-        self.0.drain(..over.min(self.0.len()));
-        self.0.extend(block);
+        for sample in block {
+            self.ring[self.next] = *sample;
+            self.next = (self.next + 1) % self.ring.len();
+        }
+        self.filled = (self.filled + block.len()).min(self.ring.len());
     }
 
     pub fn forget(&mut self) {
-        self.0.iter_mut().for_each(|sample| *sample = 0);
-        self.0.clear();
+        self.ring.fill(0);
+        (self.next, self.filled) = (0, 0);
     }
 
     /// All four seconds, if there are so many in one piece.
     pub fn all(&self) -> Option<Vec<i16>> {
-        (self.0.len() == sound_pair::HEARD).then(|| self.0.iter().copied().collect())
+        let (new, old) = self.ring.split_at(self.next);
+        (self.filled == self.ring.len()).then(|| [old, new].concat())
     }
 }
 
@@ -88,8 +109,34 @@ pub fn both(
     })
 }
 
+/// Looks at hints again on a thread of its own, with a model of its own, so that listening never waits for it, nor for its start. One
+/// at a time: a hint that comes while one is looked at isn't kept for later, when nobody would need it any more. What can't begin
+/// is logged, and then no hint is taken: a stop word is heard without it as ever.
+pub fn start(
+    bus: &Bus,
+    name: &'static str,
+    model: impl FnOnce() -> io::Result<Model> + Send + 'static,
+    log: fn(&str),
+) -> SyncSender<Hint> {
+    let (gives, hints) = mpsc::sync_channel(0);
+    let bus = bus.clone();
+    let looks = move || {
+        let looked = model().and_then(|hearer| run(&bus, name, hearer, &hints, log));
+        if let Err(error) = looked {
+            log(&format!("no hint is looked at again: {error}"));
+        }
+    };
+    let began = std::thread::Builder::new()
+        .name("looks-again".into())
+        .spawn(looks);
+    if let Err(error) = began {
+        log(&format!("no hint is looked at again: {error}"));
+    }
+    gives
+}
+
 /// Looks at each hint until there come none any more, and says what it made of it. What fails is logged and left out.
-pub fn run(
+fn run(
     bus: &Bus,
     name: &str,
     mut hearer: Model,
@@ -162,5 +209,44 @@ mod tests {
         kept.forget();
         kept.hear(&[1; BLOCK]);
         assert_eq!(kept.all(), None);
+    }
+
+    /// Nothing of the sound is left in its memory, whatever was heard before and however often it was forgotten.
+    #[test]
+    fn a_muted_room_leaves_nothing_in_it() {
+        let mut kept = Kept::default();
+        for blocks in [3, 450, 199, 7] {
+            for _ in 0..blocks {
+                kept.hear(&[77; BLOCK]);
+            }
+            kept.forget();
+            assert_eq!(kept.ring.capacity(), sound_pair::HEARD);
+            assert!(kept.ring.iter().all(|sample| *sample == 0));
+        }
+    }
+
+    /// Without a second model, or a thread for it, nobody takes a hint, and whoever gives one goes on.
+    #[test]
+    fn where_it_cannot_begin_the_ear_goes_on() {
+        let root = std::env::temp_dir().join(format!("stop-again-{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let none = || Err(io::Error::other("no memory for it"));
+        let gives = start(&bus, "stop", none, |_| ());
+        let mut hint = Hint {
+            word_us: 1,
+            until_us: 1,
+            sound: Vec::new(),
+        };
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            match gives.try_send(hint) {
+                Ok(()) => panic!("nobody is there to take it"),
+                Err(mpsc::TrySendError::Disconnected(_)) => break,
+                Err(mpsc::TrySendError::Full(back)) => hint = back,
+            }
+            assert!(std::time::Instant::now() < until, "it never ended");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

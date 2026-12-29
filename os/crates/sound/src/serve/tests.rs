@@ -696,3 +696,26 @@ fn whoever_looks_again_is_given_both_sounds() {
     });
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// Where the ask for both sounds can't begin, as in a folder that is somebody else's, the lamp hears and speaks as ever.
+#[test]
+fn without_the_ask_for_both_sounds_it_still_hears_and_speaks() {
+    let mut lamp = Lamp::new("nopair");
+    // No folder can be made where a file is.
+    let place = sound_pair::SERVICE.split('/').next().unwrap();
+    std::fs::write(lamp.root.join(place), b"").unwrap();
+    lamp.start();
+    lamp.gate(true);
+    until("the microphone opens", || lamp.microphone.counts().1 == 1);
+    until("it hears", || {
+        lamp.gate(true);
+        lamp.microphone.push(&[9; CAPTURE_SAMPLES]);
+        thread::sleep(Duration::from_millis(5));
+        lamp.sound.recv(Duration::ZERO).unwrap().is_some()
+    });
+    let words = talk(2_400);
+    lamp.play(Some("a"), 0, &words, true, false);
+    let told = lamp.ended("a");
+    assert_eq!(told.last().unwrap().ended, Some(PlayedEnd::Whole));
+    assert!(lamp.bus.root().join(place).is_file());
+}

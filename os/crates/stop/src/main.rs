@@ -23,8 +23,8 @@ use pai_stop::{
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 /// The name it publishes under, and reports as.
@@ -213,7 +213,7 @@ fn report(
 }
 
 /// The model, and what it hears with.
-fn hearer(models: &Path) -> std::io::Result<again::Model> {
+fn listener(models: &Path) -> std::io::Result<again::Model> {
     Hearer::load_stop(models, MODEL)
         .and_then(|hearer| hearer.with_step_ms(STEP_MS))
         .and_then(|hearer| hearer.with_lead(LEAD))
@@ -221,26 +221,12 @@ fn hearer(models: &Path) -> std::io::Result<again::Model> {
         .map_err(std::io::Error::other)
 }
 
-/// Looks at hints again on a thread of its own, so that listening never waits for it. One at a time: a hint that comes while one
-/// is looked at isn't kept for later, when nobody would need it any more.
-fn looks_again(bus: &Bus, models: &Path) -> std::io::Result<mpsc::SyncSender<Hint>> {
-    let (gives, hints) = mpsc::sync_channel(0);
-    let (bus, hearer) = (bus.clone(), hearer(models)?);
-    std::thread::Builder::new()
-        .name("looks-again".into())
-        .spawn(move || {
-            if let Err(error) = again::run(&bus, NAME, hearer, &hints, log) {
-                log(&format!("no hint is looked at again: {error}"));
-            }
-        })?;
-    Ok(gives)
-}
-
 fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
     let started = Instant::now();
-    let mut hearer = hearer(models)?;
+    let mut hearer = listener(models)?;
     let bus = Bus::new(root)?;
-    let looks = looks_again(&bus, models)?;
+    let of = models.to_owned();
+    let looks = again::start(&bus, NAME, move || listener(&of), log);
     let stop = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
