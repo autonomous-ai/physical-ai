@@ -35,7 +35,7 @@ MISSED, NOT, APART = "missed", "nobody would miss it", "shown apart"
 CLASS = {
     "somebody spoke to it": MISSED, "somebody came": MISSED, "whom it talks with, who moved": MISSED,
     "somebody spoke to somebody else": NOT, "a sound like its name, and no call": NOT, "the same face moved, and no talk is open": NOT,
-    "a line that was never settled": APART, "another face in the focus, a talk is open": APART, "another face in the focus, no talk": APART, "asked for without a line": APART,
+    "a line that was never settled": APART, 
 }
 
 
@@ -55,6 +55,7 @@ def why(found, moves):
     asks = [(at / 1000, body["action"].get("args") or {}) for at, topic, body in found if topic == ASK and body.get("from") == "attention"]
     settled = {body["line"]: bool((body.get("called") or {}).get("open")) for _, topic, body in found if topic == VERDICT and body.get("settled")}
     focus = [(at / 1000, body.get("track")) for at, topic, body in found if topic == FOCUS]
+    reasons = [(at / 1000, body.get("why") or "none") for at, topic, body in found if topic == FOCUS]
     talks = [(at / 1000, getattr(body, "open", False)) for at, topic, body in found if topic == WORLD]
     said, out = {at: what for at, what, _ in big.meanwhile(found, moves)}, []
 
@@ -70,14 +71,16 @@ def why(found, moves):
             args = ask[1] if ask and at - ask[0] <= 4 else {}
             line, reason = args.get("line"), args.get("why")
             to_it = settled.get(line)
-            what = ("somebody came" if reason == "arrived" else "asked for without a line" if line is None and reason != "called" else "somebody spoke to it" if to_it
+            what = ("somebody came" if reason == "arrived" else f"asked for without a line: {reason or 'no reason found'}" if line is None and reason != "called" else "somebody spoke to it" if to_it
                     else "a sound like its name, and no call" if reason == "called" else "a line that was never settled" if to_it is None else "somebody spoke to somebody else")
         elif said[at] == big.SAID[5]:
             before = last(focus, at - 1)
             tracks = {track for when, track in [before or (0, None), *(one for one in focus if at - 1 < one[0] <= at + took)] if track}
             talk = last(talks, at)
             talk = bool(talk and talk[1])
-            what = ("another face in the focus, " + ("a talk is open" if talk else "no talk")) if len(tracks) > 1 else "whom it talks with, who moved" if talk else "the same face moved, and no talk is open"
+            # Which reason the focus had for whom it went over to: `attention/focus`'s own.
+            new = last(reasons, at + took)
+            what = ("another face in the focus, " + ("a talk is open" if talk else "no talk") + f": {new[1]}") if len(tracks) > 1 else "whom it talks with, who moved" if talk else "the same face moved, and no talk is open"
         else:
             what = "nobody told: " + said[at]
         out.append((what, size, way))
@@ -108,11 +111,11 @@ def test():
         one.open = open_
         return at * s, WORLD, one
     found = [settled("l-1", True), settled("l-2", False), ask(10, why="heard", line="l-1"), ask(20, why="speaking", line="l-2"), ask(30, why="called", line="l-2"), ask(40, why="heard", line="l-3"), ask(50, why="arrived"),
-             (0, FOCUS, {"track": "a"}), place(0, False), now(60), (60 * s, big.GAZE, face), place(69, True), now(70), (70 * s, big.GAZE, face), now(80), (80 * s, big.GAZE, face), (80 * s + 200, FOCUS, {"track": "b"}), now(90, stand_motion="rising")]
-    moves = [(at - 0.7, "attention", "", 6, 7, 9, 1) for at in (10, 20, 30, 40, 50)] + [(at, big.UNTOLD, "", 6, 7, 9, 1) for at in (60, 70, 80, 90)] + [(95, "thought", "", 9, 9, 9, 1), (96, "attention", "", 3, 3, 3, 1)]
+             (0, FOCUS, {"track": "a"}), place(0, False), now(60), (60 * s, big.GAZE, face), place(69, True), now(70), (70 * s, big.GAZE, face), now(80), (80 * s, big.GAZE, face), (80 * s + 200, FOCUS, {"track": "b", "why": "facing"}), ask(97, why="speaking"), now(90, stand_motion="rising")]
+    moves = [(at - 0.7, "attention", "", 6, 7, 9, 1) for at in (10, 20, 30, 40, 50)] + [(at, big.UNTOLD, "", 6, 7, 9, 1) for at in (60, 70, 80, 90)] + [(95, "thought", "", 9, 9, 9, 1), (96, "attention", "", 3, 3, 3, 1), (97, "attention", "", 6, 7, 9, 1)]
     got = [what for what, *_ in why(sorted(found, key=lambda row: row[0]), moves)]
     assert got == ["somebody spoke to it", "somebody spoke to somebody else", "a sound like its name, and no call", "a line that was never settled", "somebody came", "the same face moved, and no talk is open", "whom it talks with, who moved",
-                   "another face in the focus, a talk is open", "nobody told: stood up"], got
+                   "another face in the focus, a talk is open: facing", "nobody told: stood up", "asked for without a line: speaking"], got
     assert where('{"conversation_open": true}').open and not where('{"conversation_open": false}').open and where('{"near": true}') == "with it"
     show(why(found, moves), 0.5)
     print("test: green")
