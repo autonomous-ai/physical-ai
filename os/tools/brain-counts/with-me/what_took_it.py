@@ -6,7 +6,7 @@ No model, no word, no name of a thing.
     what_took_it.py --test
 
 A look counts when the head is sent to a thing of a *new name* and turns (as there, *another place* by the program's own measure). It *stood* where it first came to rest. Then, up to `WITHIN` ms after the sending and before the next sending to a thing, what had the head when it left that place:
-- *an act*: a move under way (`act/progress`), by who asked for it (`act/request`'s `from`), and *asked for before the head was sent* (the thought that named the thing wished for the move in the same breath) or *after*. `asked_by`: a person asked for it, and that is apart
+- *an act*: a move under way (`act/progress`), by who asked for it (`act/request`'s `from`), and of the thinking's by which thought (Arena on #13165, 30 Dec): *the one that named the thing*, by the ids both carry (`act/request`'s `cause`, `mind/state`'s `attends.step`), else *an earlier* or *a later* one, by whether it was asked for before the name was said. `asked_by`: a person asked for it, and that is apart
 - *a face*: the head sent to no thing, by `attention/focus`'s own reason in that moment
 Is it both, the one that began last stands. And for how long it had stood.
 
@@ -23,7 +23,7 @@ ASK, FOCUS = "act/request", "attention/focus"
 
 def count(rows):
     """(looks at a new name behind which the head turned, [(what took it, ms it had stood)], hours of joints)"""
-    poses, looks, away, focus, asks, moves, look, name, had, hours = [], [], [], [], {}, {}, None, None, None, 0.0
+    poses, looks, away, focus, asks, moves, look, name, named, had, hours = [], [], [], [], {}, {}, None, None, None, None, 0.0
     for at, topic, body in rows:
         if topic == ot.JOINTS:
             pose = dict(zip(body.get("name") or [], body.get("position") or []))
@@ -37,15 +37,16 @@ def count(rows):
             if now is None:
                 away.append(at)
             elif now != look:
-                looks.append((at, name != had))
+                looks.append((at, name != had, name, named))
                 had, look = name, now
         elif topic == ot.MIND:
             said = body.get("attends") or {}
-            name = said.get("step") if said.get("to") == "thing" else name
+            if said.get("to") == "thing" and said.get("step") != name:
+                name, named = said.get("step"), at
         elif topic == FOCUS:
             focus.append((at, body.get("why") or "none"))
         elif topic == ASK and body.get("id"):
-            asks.setdefault(body["id"], (at, body.get("from") or "not said"))
+            asks.setdefault(body["id"], (at, body.get("from") or "not said", body.get("cause")))
         elif topic == sp.ACT and body.get("kind") == "move" and body.get("id"):
             one = moves.setdefault(body["id"], {"began": None, "ended": float("inf"), "person": False, "from": body.get("from")})
             one["person"] |= bool(body.get("asked_by"))
@@ -56,7 +57,7 @@ def count(rows):
                 one["began"] = one["began"] or at - (body.get("took_ms") or 0)
     times, turned, out = [at for at, _ in poses], 0, []
     began = sorted((one["began"], one["ended"], key) for key, one in moves.items() if one["began"])
-    for (sent, new), after in zip(looks, [*(at for at, _ in looks[1:]), float("inf")]):
+    for (sent, new, step, said_at), after in zip(looks, [*(at for at, *_ in looks[1:]), float("inf")]):
         if not new or after - sent < 500:
             continue
         way = poses[max(bisect.bisect_right(times, sent) - 1, 0):bisect.bisect_right(times, min(sent + WITHIN, after))]
@@ -80,8 +81,9 @@ def count(rows):
             k = bisect.bisect_right(focus, (left, "~")) - 1
             what = "a face or a call: " + (focus[k][1] if k >= 0 else "not said")
         else:
-            asked, whose = asks.get(key, (None, moves[key]["from"] or "nobody known"))
-            what = "an act a person asked for" if moves[key]["person"] else f"an act, {whose}" + ("" if asked is None else ", asked before the head was sent" if asked <= sent else ", asked behind it")
+            asked, whose, cause = asks.get(key, (None, moves[key]["from"] or "nobody known", None))
+            which = "" if whose != "thought" else ", of no known thought" if cause is None or said_at is None else ", of the one that named the thing" if cause == step else ", of an earlier one" if asked < said_at else ", of a later one"
+            what = "an act a person asked for" if moves[key]["person"] else f"an act, {whose}{which}"
         out.append((what, left - stood))
     return turned, out, hours
 
@@ -109,14 +111,18 @@ def test():
         rows += [(1, ot.MIND, {"attends": {"to": "thing", "step": "s-1"}}), (8 * s, ot.MIND, {"attends": {"to": "thing", "step": "s-2"}}), (10 * s, ot.GAZE, {"thing": {"look": 2}})]
         return count(sorted([*rows, *more], key=lambda row: row[0]))
 
-    def act(asked, began, by="thought", **more):
-        return [(asked, ASK, {"id": "a", "from": by}), (began, sp.ACT, {"id": "a", "kind": "move", "status": "started", **more}), (15 * s, sp.ACT, {"id": "a", "kind": "move", "status": "done"})]
+    def act(asked, began, by="thought", cause="s-3", **more):
+        return [(asked, ASK, {"id": "a", "from": by, "cause": cause}), (began, sp.ACT, {"id": "a", "kind": "move", "status": "started", **more}), (15 * s, sp.ACT, {"id": "a", "kind": "move", "status": "done"})]
     face = [(12_500, ot.GAZE, {}), (12_400, FOCUS, {"why": "heard"}), (3 * s, FOCUS, {"why": "none"})]
     of = lambda *more, **how: [what for what, _ in day(*more, **how)[1]]  # noqa: E731
-    assert of(*act(9 * s, 12_900)) == ["an act, thought, asked before the head was sent"] and of(*act(12 * s, 12_900)) == ["an act, thought, asked behind it"]
-    assert of(*act(12 * s, 12_900, asked_by="x")) == ["an act a person asked for"] and of(*act(12 * s, 12_900, "attention")) == ["an act, attention, asked behind it"]
+    named, later, earlier = (f"an act, thought, of {which}" for which in ("the one that named the thing", "a later one", "an earlier one"))
+    # Out early, before the name is said, or behind the sending: the id says whose it is, and not the time.
+    assert all(of(*act(asked, 12_900, cause="s-2")) == [named] for asked in (7_900, 9 * s, 12 * s))
+    assert of(*act(7 * s, 12_900, cause="s-1")) == [earlier] and of(*act(9 * s, 12_900)) == of(*act(12 * s, 12_900)) == [later]
+    assert of(*act(12 * s, 12_900, cause=None)) == ["an act, thought, of no known thought"]
+    assert of(*act(12 * s, 12_900, asked_by="x")) == ["an act a person asked for"] and of(*act(12 * s, 12_900, "attention")) == ["an act, attention"]
     assert of(*face) == ["a face or a call: heard"]
-    assert of(*face, *act(12 * s, 12_900)) == ["an act, thought, asked behind it"] and of(*face, *act(12 * s, 12_100)) == ["a face or a call: heard"], "the one that began last"
+    assert of(*face, *act(12 * s, 12_900)) == [later] and of(*face, *act(12 * s, 12_100)) == ["a face or a call: heard"], "the one that began last"
     assert day()[:2] == (1, []) and day(*act(12 * s, 12_900), on=0.0)[:2] == (1, []), "it went on by itself, or it stayed"
     turned, taken, hours = day(*face)
     assert turned == 1 and 1_900 <= taken[0][1] <= 2_300, taken
