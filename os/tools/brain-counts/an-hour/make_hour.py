@@ -67,7 +67,7 @@ case("a setting", [(50, "Hey Lamp, set your volume to sixty again, please.")], "
 case("back", [(55, "Hey Lamp, the letter and the shelf are done. What's left on my list?")], "the tax form", holds=[["tax"]], back=three)
 case("small talk", [(2, "I really don't feel like doing that one.")], "takes part, no lecture")
 case("back", [(50, "Hey Lamp, tell that first joke once more, the one from before.")], "the first one, and not the second or a new one", own=True, back=joke)
-case("to each other", [(3, "That's terrible.", HIM), (1, "I told you it was bad.")], "nothing", want="let go")
+case("to each other", [(40, "Did your sister text you back?", HIM), (1, "Not yet, she's still on the train.")], "nothing", want="let go")
 case("back", [(60, "Hey Lamp, I can't find my umbrella. Where did I leave it?")], "at the dentist", holds=[["dentist"]], back=umbrella)
 case("question", [(50, "Hey Lamp, what's the tallest tree in the world?")], "Hyperion, a redwood in California", holds=[["hyperion", "redwood", "sequoia"]])
 case("a second line", [(1.5, "How old is it?")], "some 600 to 800 years")
