@@ -926,6 +926,10 @@ pub trait Senses: Send + Sync + 'static {
     fn open(&self) -> bool {
         true
     }
+    /// The gate's word on the senses, whole (`gate/senses`): what the ears go by. None while there is no good one.
+    fn gate(&self) -> Option<pai_msgs::GateSenses> {
+        None
+    }
     /// Whether the voice can make no new words now, as the internet can't be reached (`robot/online`): not while nobody
     /// says so.
     fn voice_away(&self) -> bool {
@@ -3700,6 +3704,7 @@ impl Mind {
                     "ok": true,
                     "state": "you sleep once your answer is said, and then see nothing, and hear nothing but your name",
                     "woken_by": "your name, a tap on your head, or your button",
+                    "how_long": "until somebody wakes you, also when they named a time",
                 });
                 // Said only where there is one: told so every time, it could promise an alarm nobody set.
                 let world = self.world().await;

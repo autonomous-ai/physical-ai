@@ -1202,6 +1202,11 @@ impl Mind {
         if !line.is_note() {
             system.push_str(&crate::photo::note(world));
         }
+        // Not told of its ears, it says that it doesn't hear while it does.
+        if let Some(gate) = self.senses.gate() {
+            system.push_str("\n\n");
+            system.push_str(crate::now::ears(&gate));
+        }
         let answering: Vec<&str> = (line.earlier.iter())
             .map(|earlier| earlier.line.as_str())
             .chain(left.open.iter().map(|open| open.line.as_str()))

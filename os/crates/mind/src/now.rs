@@ -729,6 +729,35 @@ pub fn head(world: &Value, now_us: u64) -> Option<String> {
     })
 }
 
+/// How its ears are now, by the word they go by themselves (`gate/senses`). Not told, it made it up: "I'm not listening now",
+/// with them open, in 11 of 20 answers to somebody who wanted to be alone (`deepseek-flash`, 28 Dec). A slide only where the
+/// gate reads one: a lamp built without says so in `why`.
+pub fn ears(gate: &pai_msgs::GateSenses) -> &'static str {
+    use pai_msgs::GateSenses as Gate;
+    match (gate.open, gate.why.as_deref()) {
+        (true, None) => {
+            "Your ears are open now: you hear this room, whatever you say, and with your voice muted too. Asleep you hear \
+             nothing but your name, and only your slide shuts your ears altogether."
+        }
+        (true, Some(Gate::TOUCHED)) => {
+            "Your ears are open now: you were asleep, and a hand on your head has opened them."
+        }
+        (true, Some(_)) => {
+            "Your ears are open now: you hear this room, whatever you say, and with your voice muted too. Asleep you hear \
+             nothing but your name."
+        }
+        (false, Some(Gate::PUT_TO_SLEEP)) if gate.name => {
+            "You are asleep: your ears hear nothing but your name."
+        }
+        (false, Some(Gate::PUT_TO_SLEEP)) => {
+            "Your ears are shut now, to your name too: you are asleep and muted."
+        }
+        (false, Some("slide")) => "Your ears are shut now: your slide is closed.",
+        (false, Some("muted")) => "Your ears are shut now, to your name too: you are muted.",
+        (false, _) => "Your ears are shut now.",
+    }
+}
+
 /// The newest touch, in words: where, how, and how long ago (contract 0.371). Told only that it "was
 /// touched", the talk couldn't say where. Nothing while a hand is on its head, which is told by itself
 /// ([`head`]).

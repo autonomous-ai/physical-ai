@@ -1348,6 +1348,9 @@ impl Senses for BusSenses {
     fn open(&self) -> bool {
         self.gate_senses().is_some_and(|gate| gate.open)
     }
+    fn gate(&self) -> Option<pai_msgs::GateSenses> {
+        self.gate_senses()
+    }
     fn time(&self) -> Option<String> {
         crate::time::told_now()
     }

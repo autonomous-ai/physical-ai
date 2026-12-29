@@ -18348,6 +18348,8 @@ async fn a_line_answered_already_is_told_as_one_with_no_words() {
 /// A room for [`Mind::hear_aloud`]: a stop the person says, the lamp's last line, the world view.
 #[derive(Default)]
 struct Room {
+    /// The gate's word on the senses, where a test gives one.
+    senses: Option<pai_msgs::GateSenses>,
     /// What the gate lets the lamp say, where a test says so.
     may: Mutex<Option<pai_msgs::GateMaySay>>,
     /// The line somebody is saying (`hearing/turn`).
@@ -18392,6 +18394,9 @@ impl Senses for Room {
     }
     fn open(&self) -> bool {
         !self.shut.load(Ordering::SeqCst)
+    }
+    fn gate(&self) -> Option<pai_msgs::GateSenses> {
+        self.senses.clone()
     }
     fn care(&self) -> Option<pai_msgs::VoiceCare> {
         self.old_voice.then(|| pai_msgs::VoiceCare {
@@ -20177,6 +20182,94 @@ async fn the_good_night_is_told_of_an_alarm_only_where_one_is_set() {
         assert_eq!(rings, set && !yours, "{told}");
         assert_eq!(told.contains("isn't done while you sleep"), yours, "{told}");
     }
+}
+
+/// How its ears are now is told with every line, by the very word they go by themselves (`gate/senses`). Not told, it said
+/// "I'm not listening now" with them open, 11 times of 20 (28 Dec). Of a slide only where there is one, and nothing where
+/// nobody knows.
+#[tokio::test]
+async fn how_its_ears_are_is_told_as_the_gate_says_it() {
+    let said = |open: bool, why: Option<&str>, name: bool| {
+        let why = why.map(str::to_owned);
+        let gate = pai_msgs::GateSenses { open, why, name };
+        gate.check().unwrap();
+        Some(gate)
+    };
+    const OPEN: &str = "Your ears are open now";
+    const SHUT: &str = "Your ears are shut now";
+    for (gate, tells, not) in [
+        (said(true, None, false), [OPEN, "your slide"], SHUT),
+        // Its voice muted shuts no ear, so the gate's word is the same.
+        (said(true, None, false), [OPEN, "your voice muted"], SHUT),
+        (
+            said(true, Some("no_slide"), false),
+            [OPEN, "nothing but your name"],
+            "your slide shuts your ears",
+        ),
+        // A hand on the sleeping lamp.
+        (
+            said(true, Some(pai_msgs::GateSenses::TOUCHED), false),
+            [OPEN, "a hand"],
+            SHUT,
+        ),
+        (
+            said(false, Some(pai_msgs::GateSenses::PUT_TO_SLEEP), true),
+            ["You are asleep", "nothing but your name"],
+            OPEN,
+        ),
+        // Asleep, and a paired computer has muted it beside that.
+        (
+            said(false, Some(pai_msgs::GateSenses::PUT_TO_SLEEP), false),
+            [SHUT, "your name too"],
+            OPEN,
+        ),
+        (
+            said(false, Some("slide"), false),
+            [SHUT, "slide is closed"],
+            OPEN,
+        ),
+        (said(false, Some("muted"), false), [SHUT, "muted"], OPEN),
+        (
+            said(false, Some("controls_gone"), false),
+            [SHUT, SHUT],
+            OPEN,
+        ),
+        (None, ["", ""], "Your ears"),
+    ] {
+        let world = standing();
+        let room = Room {
+            senses: gate.clone(),
+            world: Mutex::new(Some(world)),
+            ..Room::default()
+        };
+        let turns = vec![Turn::says(&["Okay."])];
+        let (mind, model, ..) = in_a_room(room, Some(Went::Did), turns);
+        mind.hear_aloud(said_ago("h-1.2-3", "hello", 1)).await;
+        let told = model.asked()[0].system.clone();
+        for words in tells {
+            assert!(told.contains(words), "{gate:?}: {words:?}");
+        }
+        assert!(!told.contains(not), "{gate:?}: {not:?}");
+        // It never says open of ears that take nothing in, nor shut of ears that do.
+        if let Some(gate) = gate {
+            assert_eq!(told.contains(OPEN), gate.open, "{gate:?}");
+        }
+    }
+}
+
+/// "Stop listening for a while": no time they named ends its sleep, and that comes back with the call.
+#[tokio::test]
+async fn a_lamp_told_not_to_listen_is_told_how_long_it_sleeps() {
+    let turns = vec![
+        Turn::says(&[]).calling(acts::GO_TO_SLEEP, json!({})),
+        Turn::says(&["I'll sleep now."]),
+    ];
+    let (mind, model, ..) = in_a_room(Room::default(), Some(Went::Did), turns);
+    mind.hear_aloud(said_ago("h-1.2-3", "stop listening for a while", 1))
+        .await;
+    let told = format!("{:?}", model.asked()[1]);
+    assert!(told.contains("hear nothing but your name"), "{told}");
+    assert!(told.contains("until somebody wakes you"), "{told}");
 }
 
 /// A timer that is due as the good night ends is told before the lamp sleeps: a mute ends what waits
