@@ -123,6 +123,12 @@ The mind asks `pai-tasks` for work and for a skill by the same one message, `tas
 `start_agent_task {task, on?}` starts it for the line that asks: the asking is the yes (contract 0.269).
 A program's note is never offered it, and one that calls it anyway starts nothing.
 
+Its description draws the line with `web_search` by meaning: a subject the person wants researched or
+looked into for them, or something found out and written up, is the agent's, even when the web could
+answer part of it now; `web_search` answers a question now, and a fact of how things stand now stays a
+look-up however it is asked. Only `start_agent_task` says it: `web_search` is offered without it too
+(#13102: on the test lamp all three such jobs went to `web_search` before).
+
 **The ask** has the act's id (`<decision>-a<n>`, carrying the process's start tag, so a restarted
 mind never reuses one) and the line it answers as its cause. The id is the work's number, so asking
 again under it never starts it twice. `src/outcomes.rs` waits for what comes of it: `tasks/progress`
