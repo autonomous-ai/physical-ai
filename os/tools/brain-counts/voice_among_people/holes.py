@@ -67,11 +67,13 @@ def holes(told):
                 before = [body["words"].rstrip().endswith(SENTENCE_ENDS) for body in mine if body.get("to") == sample and body["from"] < sample]
                 came = [told_at for told_at, body in pieces[part["of"]] if body["from"] == begin and body.get("to") is not None and body["to"] > sample]
                 out.append({"at": at, "clock": datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M:%S"), "gap": gap / V.S, "kind": one["kind"], "into": (sample - parts[0]["from"]) / RATE,
-                            "sentence": (sample - begin) / RATE, "there": bool(came) and min(came) <= at, "told": bool(came), "ended": before[-1] if before else None, "lines": lines_at(turns, settled, at)})
+                            "sentence": (sample - begin) / RATE, "there": bool(came) and min(came) <= at, "told": bool(came), "ended": before[-1] if before else None, "new": begin == sample or bool(before), "lines": lines_at(turns, settled, at)})
     return says, out
 
 
 def cause(hole):
+    if not hole["told"]:
+        return "a line, and whether its sound was there isn't told" if hole["lines"] else "whether its sound was there isn't told, no line"
     return ("a line, and its sound wasn't all there" if hole["lines"] else "its sound wasn't all there, no line") if not hole["there"] else "a line" if hole["lines"] else "neither"
 
 
@@ -82,15 +84,22 @@ def main():
     asks.add_argument("runs", nargs="+")
     args = asks.parse_args()
     clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M")
-    says, found = holes([row for run in args.runs for row in V.rows(run) if args.begins <= clock(row[0]) < args.ends])
+    # Each run by itself: two can have an ask of the same id, and the lamp's clock starts anew (Rebrand on #13165, 29 December, 23:57).
+    says, found = [], []
+    for run in args.runs:
+        some, more = holes([row for row in V.rows(run) if args.begins <= clock(row[0]) < args.ends])
+        says, found = says + some, found + more
     print(f"it spoke {len(says)} times; holes of a tenth of a second and more: {len(found)}")
     for why, count in collections.Counter(map(cause, found)).most_common():
         print(f"  {why}: {count}")
-    late = [hole["ended"] for hole in found if hole["sentence"] == 0]
-    if late:
-        print(f"  before a new piece: {len(late)}; in the middle of a sentence {late.count(False)}, behind a whole one {late.count(True)}, not told {late.count(None)}")
+    new = [hole for hole in found if hole["new"]]
+    for name, some in (("its sound came later and no line was there", [hole for hole in new if hole["told"] and not hole["there"] and not hole["lines"]]),
+                       ("a line was there, or its sound, or that isn't told", [hole for hole in new if hole["lines"] or hole["there"] or not hole["told"]])):
+        ended = [hole["ended"] for hole in some]
+        if some:
+            print(f"  before a new piece, {name}: {len(some)}; in the middle of a sentence {ended.count(False)}, behind a whole one {ended.count(True)}, not told {ended.count(None)}")
     for hole in found:
-        where = {False: ", in the middle of a sentence", True: ", behind a whole sentence", None: ""}[hole["ended"]] if hole["sentence"] == 0 else ""
+        where = {False: ", in the middle of a sentence", True: ", behind a whole sentence", None: ""}[hole["ended"]] if hole["new"] else ""
         lines = ", ".join(f"{state} ({'with words' if words else 'no word' if words is False else 'not known'})" for state, words in hole["lines"]) or "no line"
         there = "all its sound was there" if hole["there"] else "its sound came later" if hole["told"] else "whether its sound was there isn't told"
         print(f"  {hole['clock']}  {hole['gap']:.2f} s, {hole['kind']}, {hole['into']:.1f} s into it, {hole['sentence']:.1f} s into its sentence{where}: {there}; {lines}")

@@ -52,6 +52,42 @@ class Holes(unittest.TestCase):
             _, (hole,) = H.holes([(row["at"], row["t"], row["b"]) for row in day.rows])
             self.assertEqual((hole["sentence"], hole["ended"], hole["there"]), (0, where.startswith("behind"), False), where)
 
+    def run_of(self, words, line=False, next_piece=True):
+        """One answer with a hole of 0.4 s behind its first piece, `words`; the ids and clocks are the same in every such run."""
+        day = D.Day()
+        day.lamp("one", 10, 12, words + "secret rest.", hole=0.4)
+        first = next(row["b"] for row in day.rows if row["t"] == "speaker/played" and row["b"]["to"] > row["b"]["from"])["to"]
+        day.tell(9.9, "voice/saying", of="d-one-s1", at=0, words=words, to=first, **{"from": 0})
+        if next_piece:
+            day.tell(10.4, "voice/saying", of="d-one-s1", at=len(words), words="secret rest.", to=48_000, **{"from": first})
+        if line:
+            day.tell(10.0, "hearing/turn", line="l-secret", state="speaking", since_us=10 * D.S)
+        return day
+
+    def shown(self, *days):
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as out:
+            for n, day in enumerate(days):
+                os.mkdir(os.path.join(folder, str(n)))
+                with open(os.path.join(folder, str(n), "bus.jsonl"), "w") as file:
+                    file.writelines(json.dumps(row) + "\n" for row in sorted(day.rows, key=lambda row: row["at"]))
+            sys.argv = ["holes.py", *(os.path.join(folder, str(n)) for n in range(len(days)))]
+            H.main()
+        self.assertNotIn("secret", out.getvalue())
+        return out.getvalue()
+
+    def test_two_runs_with_the_same_ids_and_clocks(self):
+        text = self.shown(self.run_of("It is warm and "), self.run_of("Let me look. "))
+        self.assertIn("it spoke 2 times; holes of a tenth of a second and more: 2", text)
+        self.assertIn("no line was there: 2; in the middle of a sentence 1, behind a whole one 1, not told 0", text)
+
+    def test_only_what_came_late_with_nobody_there_is_its_own(self):
+        self.assertIn("that isn't told: 1; in the middle of a sentence 1,", self.shown(self.run_of("It is warm and ", line=True)))
+        # The next piece was never told: that stands beside it, and no longer falls out.
+        text = self.shown(self.run_of("It is warm and ", next_piece=False))
+        self.assertIn("that isn't told: 1; in the middle of a sentence 1,", text)
+        self.assertNotIn("no line was there:", text)
+        self.assertIn("  whether its sound was there isn't told, no line: 1\n", text)
+
     def test_after_a_power_cut_the_lamp_counts_anew(self):
         """The same as `a line`, and before it a longer day of another clock, eleven days ahead."""
         day, before = D.Day(), D.Day()
