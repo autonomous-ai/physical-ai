@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A lamp put to sleep, and a television or a caller: each time its ears opened, by how sure a sound, what was written of it, and by which door it woke.
 
-    python3 -B -I who_woke_it.py FILE... [--calls HH:MM:SS,HH:MM:SS,...] [--from HH:MM[:SS]] [--to HH:MM[:SS]]
+    python3 -B -I who_woke_it.py FILE... [--piece] [--calls HH:MM:SS,HH:MM:SS,...] [--from HH:MM[:SS]] [--to HH:MM[:SS]]
     python3 -B -I who_woke_it.py --test
 
 FILE as for `nobody.py`. `--calls` are the times at which somebody did call it: an end within 8 s behind one was meant. No model is asked, nothing
@@ -9,6 +9,8 @@ is started or written, and no word is printed: only whether "lamp" was among the
 
 The doors, by what was there before it woke:
   its name written    a reader wrote it. Whose fault: nobody's, or the reader's, or a television that says it
+  its name in the piece  only with `--piece`, for builds from `c3f5b7c908` (29 Dec 2026) on: asleep the ear tells no word of a line at all unless its
+                      name was read, in the line or in the piece up to it (contract 0.543). Words told without it had it in that piece
   the sound alone     it was sure (0.9), and no reader had a word of it: the gate's own, by its rule of 28 December
   words without it    words were there and none was its name, and it woke all the same: the judge's, or the gate's. Since 29 Dec the ear tells no such
                       word asleep; `hearing/turn` still says at its end that the line had some
@@ -28,7 +30,8 @@ LAMP, SURE, NEAR_S, MEANT_S = re.compile(r"\blamp\b", re.I), 0.9, 5.0, 8.0
 
 
 class Sleep:
-    def __init__(self):
+    def __init__(self, piece=False):
+        self.piece = piece
         self.first = self.at = None
         self.topics, self.state, self.since = collections.Counter(), None, None
         self.sounds, self.words, self.whys, self.asked, self.opened, self.by_hand, self.out = [], [], [], None, None, False, []
@@ -81,7 +84,7 @@ class Sleep:
         elif named:
             door = "its name written"
         elif words_at_all:
-            door = "words without it"
+            door = "its name in the piece" if self.piece and words else "words without it"
         else:
             door = "the sound alone" if best is not None and best >= SURE else "nothing known"
         self.out.append({"at": at, "began": began, "best": best, "readings": len(words), "lines": lines, "named": named, "better": better, "why": whys[-1] if whys else "–", "door": door})
@@ -91,12 +94,12 @@ class Sleep:
     def later(self):
         """The reading that named it may be told only behind the waking: it is of the line that woke it all the same."""
         at, named, _, line = self.words[-1]
-        if named and self.out and self.out[-1]["door"] == "words without it" and line in self.out[-1]["lines"] and at - self.out[-1]["at"] <= NEAR_S:
+        if named and self.out and self.out[-1]["door"] in ("words without it", "its name in the piece") and line in self.out[-1]["lines"] and at - self.out[-1]["at"] <= NEAR_S:
             self.out[-1].update(door="its name written", named=True)
 
 
-def read(files, first=None, last=None):
-    sleep = Sleep()
+def read(files, first=None, last=None, piece=False):
+    sleep = Sleep(piece)
     for at, topic, body in nobody.rows(files, first, last):
         if topic is not None and isinstance(body, dict):
             sleep.take(at, topic, body)
@@ -157,6 +160,13 @@ def test():
                     print(round((t0 + at) * 1000), json.dumps({"topic": topic, "at_us": 5}) + json.dumps(body), file=out)
         again = read([name])
     assert [one["door"] for one in again.out] == want, [one["door"] for one in again.out]
+    # The same on a build that tells words asleep only with its name: told without it, they had it in the piece. Words it kept to itself did not.
+    for piece, told in ((False, "words without it"), (True, "its name in the piece")):
+        one = Sleep(piece)
+        for at, topic, body in ((0, SENSES, {"open": False, "why": "put_to_sleep"}), (1, NAME, {"score": 0.8}), (1.1, SENSES, {"open": True, "why": "like_its_name"}), (2, LINE, {"line": "l", "words": "What time is it?"}),
+                                (2.5, SENSES, {"open": True})):
+            one.take(at, topic, body)
+        assert one.out[0]["door"] == told, one.out
     print("ok")
     return 0
 
@@ -165,13 +175,14 @@ def main():
     args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     args.add_argument("files", nargs="*")
     args.add_argument("--calls", default="")
+    args.add_argument("--piece", action="store_true", help="a build from c3f5b7c908 on: words told asleep had its name in the piece up to it")
     args.add_argument("--from", dest="first")
     args.add_argument("--to", dest="last")
     args.add_argument("--test", action="store_true")
     args = args.parse_args()
     if args.test:
         return test()
-    sleep = read(args.files, args.first, args.last)
+    sleep = read(args.files, args.first, args.last, args.piece)
     if sleep.first is None:
         sys.exit("nothing of it in these files at that time")
     return show(sleep, [nobody.seconds(call) for call in args.calls.split(",") if call])
