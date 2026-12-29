@@ -105,6 +105,10 @@ def extra(heard, said):
     return out
 
 
+# How a list names what was typed to the lamp and not played: no ear had it.
+TYPED = "in writing"
+
+
 def lists(paths):
     for path in paths:
         for folder, _, files in os.walk(path):
@@ -244,6 +248,10 @@ def main(arguments):
     plays = [p for name, file in sorted(set(lists(paths))) for p in played(name, file)]
     if day:
         plays = [p for p in plays if str(datetime.datetime.fromtimestamp(p["at"] / 1000).date()) == day]
+    typed = sum(p["voice"] == TYPED for p in plays)
+    plays = [p for p in plays if p["voice"] != TYPED]
+    if typed:
+        print(typed, "lines were typed and not played: left out")
     if not plays:
         raise SystemExit("no played lines there")
     print(len(plays), "played lines in", len({p["list"] for p in plays}), "lists;", sum(not p["lines"] for p in plays), "with no line at all,",

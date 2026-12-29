@@ -44,6 +44,18 @@ class Words(unittest.TestCase):
         self.assertIn("| right, and wrong in the end | the last by parakeet, at its end | 1 |", told.getvalue())
         self.assertIn("right at a pause and longer at the end: 1, too long at the pause already: 0, never told before the end: 0", told.getvalue())
 
+    def test_what_was_typed_is_no_line_that_nobody_heard(self):
+        said = lambda n, words, voice: {"from": n, "to": n + 2_000, "words": words, "voice": voice}
+        case = {"id": "1", "said": [said(100_000, "I saw him yesterday.", "Moira"), said(200_000, "write a poem about rain", w.TYPED)],
+                "events": [line(102_300, "a", "I saw him yesterday.", final=True)]}
+        with tempfile.TemporaryDirectory() as folder:
+            with open(folder + "/cases.jsonl", "w") as out:
+                out.write(json.dumps(case))
+            told = io.StringIO()
+            with redirect_stdout(told):
+                w.main([folder])
+        self.assertIn("1 lines were typed and not played: left out\n1 played lines in 1 lists; 0 with no line at all", told.getvalue())
+
     def test_a_real_word_behind_the_pause_is_seen(self):
         said = lambda n, words: {"from": n, "to": n + 2_000, "words": words, "voice": "Moira"}
         line = lambda at, line_, words, long=900, **more: {"at": at, "t": "hearing/line", "b": {"line": line_, "words": words, "sound": {"heard_by": "parakeet", "for_ms": long}, **more}}
