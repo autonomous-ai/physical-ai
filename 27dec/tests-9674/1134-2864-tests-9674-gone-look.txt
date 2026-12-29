@@ -1,0 +1,15 @@
+ok
+0 lists, 0 of them whole, 0 holes of over 10 s between them; schedule/due said 1353 times; 0 of 0 timers' lines have both their times
+
+| | its length, s | in the lists for, s | it left them | fell due |
+|---:|---:|---:|---|---|
+
+no timer in it
+
+# the same over today's record, 8:02 to 11:30
+11434 lists, 11434 of them whole, 1 holes of over 10 s between them; schedule/due said 11436 times; 0 of 0 timers' lines have both their times
+
+| | its length, s | in the lists for, s | it left them | fell due |
+|---:|---:|---:|---|---|
+
+no timer in it
