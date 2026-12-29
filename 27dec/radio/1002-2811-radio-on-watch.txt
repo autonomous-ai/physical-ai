@@ -1,0 +1,8 @@
+nobody busy with it, all their words in the record: a light wished in 49, none in 1885; taken 40 and 40
+| | | of | whole | **a light** | a move | a move or words |
+|---|---|---:|---:|---:|---:|---:|
+| lit | as it was | 40 | 40 | 0 | 0 | 0 |
+| lit | with it | 40 | 40 | 1 | 2 | 2 |
+| other | as it was | 40 | 40 | 0 | 0 | 0 |
+| other | with it | 40 | 40 | 0 | 1 | 1 |
+it shows nothing: as it was, it hardly wishes a light here

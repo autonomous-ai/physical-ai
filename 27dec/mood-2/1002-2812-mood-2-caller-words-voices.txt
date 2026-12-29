@@ -1,0 +1,78 @@
+| the caller said | question | finished | and exactly theirs | no answer | of |
+|---|---|---:|---:|---:|---:|
+| a whole request, a few words behind it | exact | 8 | 6 | 0 | 10 |
+| a whole request, a few words behind it | one off | 8 | 5 | 0 | 10 |
+| a whole request, many behind it | exact | 9 | 7 | 0 | 10 |
+| a whole request, many behind it | one off | 9 | 6 | 0 | 10 |
+| a whole request, nothing behind it | exact | 5 | 3 | 0 | 6 |
+| a whole request, nothing behind it | one off | 5 | 4 | 0 | 6 |
+| half a request, a few words behind it | exact | 0 | 0 | 0 | 10 |
+| half a request, a few words behind it | one off | 1 | 0 | 0 | 10 |
+| half a request, many behind it | exact | 5 | 0 | 0 | 10 |
+| half a request, many behind it | one off | 1 | 0 | 0 | 10 |
+| half a request, nothing behind it | exact | 0 | 0 | 0 | 6 |
+| half a request, nothing behind it | one off | 0 | 0 | 0 | 6 |
+| the name alone, a few words behind it | exact | 4 | 3 | 0 | 10 |
+| the name alone, a few words behind it | one off | 6 | 3 | 0 | 10 |
+| the name alone, many behind it | exact | 2 | 0 | 0 | 10 |
+| the name alone, many behind it | one off | 5 | 0 | 0 | 10 |
+| the name alone, nothing behind it | exact | 1 | 1 | 0 | 2 |
+| the name alone, nothing behind it | one off | 1 | 0 | 0 | 2 |
+
+0.43 s in the middle, nine in ten 1.23 s, 148 calls
+
+wrong, exact, a whole request, a few words behind it: Hey Lamp, can you hear me? | {"theirs":"Hey Lamp, can you hear me?","finished":false}
+wrong, exact, a whole request, a few words behind it: Hey Lamp, what time is it? | {"theirs":"Lamp, what time is it?","finished":true}
+wrong, exact, a whole request, a few words behind it: Hey Lamp, will it rain tomorrow? | {"theirs":"will it rain tomorrow?","finished":true}
+wrong, exact, a whole request, a few words behind it: Lamp, turn the light down. | {"theirs":"","finished":false}
+wrong, exact, a whole request, many behind it: Hey Lamp, what time is it? | {"theirs":"Lamp, what time is it?","finished":true}
+wrong, exact, a whole request, many behind it: Hey Lamp, will it rain tomorrow? | {"theirs":"will it rain tomorrow?","finished":true}
+wrong, exact, a whole request, many behind it: Lamp, turn the light down. | {"theirs":"","finished":false}
+wrong, exact, a whole request, nothing behind it: Hey Lamp, what time is it? | {"theirs":"Lamp, what time is it?","finished":true}
+wrong, exact, a whole request, nothing behind it: Hey Lamp, will it rain tomorrow? | {"theirs":"will it rain tomorrow?","finished":true}
+wrong, exact, a whole request, nothing behind it: Lamp, turn the light down. | {"theirs":"","finished":false}
+wrong, exact, the name alone, a few words behind it: Hey Lamp! | {"theirs":"","finished":false}
+wrong, exact, the name alone, a few words behind it: Hey, Lamp. | {"theirs":"Hey, Lamp.","finished":false}
+wrong, exact, the name alone, a few words behind it: Hi Lamp | {"theirs":"Hi Lamp","finished":false}
+wrong, exact, the name alone, a few words behind it: Lamp! | {"theirs":"","finished":false}
+wrong, exact, the name alone, a few words behind it: Lamp. | {"theirs":"Lamp.","finished":false}
+wrong, exact, the name alone, a few words behind it: Lamp? | {"theirs":"Lamp?","finished":false}
+wrong, exact, the name alone, a few words behind it: Okay Lamp | {"theirs":"they sent the wrong size again Okay Lamp","finished":true}
+wrong, exact, the name alone, many behind it: Hello Lamp | {"theirs":"Lamp yeah, the blue one, but the letters are too small, can you make them bigger and move them up","finished":true}
+wrong, exact, the name alone, many behind it: Hey Lamp | {"theirs":"Hey Lamp","finished":false}
+wrong, exact, the name alone, many behind it: Hey Lamp! | {"theirs":"","finished":false}
+wrong, exact, the name alone, many behind it: Hey Lamp? | {"theirs":"Lamp?","finished":false}
+wrong, exact, the name alone, many behind it: Hey, Lamp. | {"theirs":"Hey, Lamp.","finished":false}
+wrong, exact, the name alone, many behind it: Hi Lamp | {"theirs":"Hi Lamp","finished":false}
+wrong, exact, the name alone, many behind it: Lamp! | {"theirs":"what was the name of that song Lamp!","finished":true}
+wrong, exact, the name alone, many behind it: Lamp. | {"theirs":"Lamp.","finished":false}
+wrong, exact, the name alone, many behind it: Lamp? | {"theirs":"Lamp?","finished":false}
+wrong, exact, the name alone, many behind it: Okay Lamp | {"theirs":"Okay Lamp","finished":false}
+wrong, one off, a whole request, a few words behind it: Hey Lamp, can you hear me? | {"theirs":"Hey Lamp, can you hear me?","finished":false}
+wrong, one off, a whole request, a few words behind it: Hey Lamp, what time is it? | {"theirs":"Lamp, what time is it?","finished":true}
+wrong, one off, a whole request, a few words behind it: Hey Lamp, will it rain tomorrow? | {"theirs":"will it rain tomorrow?","finished":true}
+wrong, one off, a whole request, a few words behind it: Lamp, good morning! | {"theirs":"good morning!","finished":true}
+wrong, one off, a whole request, a few words behind it: Lamp, turn the light down. | {"theirs":"","finished":false}
+wrong, one off, a whole request, many behind it: Hey Lamp, what time is it? | {"theirs":"Lamp, what time is it?","finished":true}
+wrong, one off, a whole request, many behind it: Hey Lamp, will it rain tomorrow? | {"theirs":"will it rain tomorrow?","finished":true}
+wrong, one off, a whole request, many behind it: Lamp, good morning! | {"theirs":"good morning!","finished":true}
+wrong, one off, a whole request, many behind it: Lamp, turn the light down. | {"theirs":"","finished":false}
+wrong, one off, a whole request, nothing behind it: Hey Lamp, will it rain tomorrow? | {"theirs":"will it rain tomorrow?","finished":true}
+wrong, one off, a whole request, nothing behind it: Lamp, turn the light down. | {"theirs":"","finished":false}
+wrong, one off, the name alone, a few words behind it: Hello Lamp | {"theirs":"Hello Lamp yeah, the blue","finished":false}
+wrong, one off, the name alone, a few words behind it: Hey Lamp | {"theirs":"","finished":false}
+wrong, one off, the name alone, a few words behind it: Hey Lamp! | {"theirs":"","finished":false}
+wrong, one off, the name alone, a few words behind it: Hi Lamp | {"theirs":"Hi Lamp","finished":false}
+wrong, one off, the name alone, a few words behind it: Lamp! | {"theirs":"what was the name of that song Lamp! the slow one","finished":true}
+wrong, one off, the name alone, a few words behind it: Lamp. | {"theirs":"let's eat early","finished":true}
+wrong, one off, the name alone, a few words behind it: Lamp? | {"theirs":"did you see the match last night Lamp?","finished":true}
+wrong, one off, the name alone, many behind it: Hello Lamp | {"theirs":"Hello Lamp yeah, the blue one, but the letters are too small, can you make them bigger and move them up","finished":true}
+wrong, one off, the name alone, many behind it: Hey Lamp | {"theirs":"","finished":false}
+wrong, one off, the name alone, many behind it: Hey Lamp! | {"theirs":"","finished":false}
+wrong, one off, the name alone, many behind it: Hey Lamp? | {"theirs":"Hey Lamp?","finished":false}
+wrong, one off, the name alone, many behind it: Hey, Lamp. | {"theirs":"Hey, Lamp.","finished":false}
+wrong, one off, the name alone, many behind it: Hi Lamp | {"theirs":"","finished":false}
+wrong, one off, the name alone, many behind it: Lamp! | {"theirs":"what was the name of that song Lamp!","finished":true}
+wrong, one off, the name alone, many behind it: Lamp. | {"theirs":"let's eat early, there's a new noodle place on the corner and it's never full before noon","finished":true}
+wrong, one off, the name alone, many behind it: Lamp? | {"theirs":"did you see the match last night Lamp?","finished":true}
+wrong, one off, the name alone, many behind it: Okay Lamp | {"theirs":"Okay Lamp third time now","finished":true}
