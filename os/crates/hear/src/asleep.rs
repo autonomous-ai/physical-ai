@@ -254,9 +254,10 @@ impl Asleep {
         let not_known = with_it && matches!(self.its_name, Some((_, ByItself::NotKnown)));
         match told {
             Told::Read(Read::Early(_), _) => Some(Told::Read(Read::Failed, None)),
-            Told::Whole(Read::Early(_), _) => Some(Told::Whole(Read::Failed, None)),
+            // Kept from the better reader, it was read by the room's own alone: that one hasn't had it, and does once it was for the lamp.
+            Told::Whole(Read::Early(_) | Read::Failed, _) => Some(Told::Read(Read::Failed, None)),
             Told::Read(Read::Words(_), _) if not_known => Some(Told::Read(Read::Failed, None)),
-            Told::Whole(Read::Words(_), _) if not_known => Some(Told::Whole(Read::Failed, None)),
+            Told::Whole(Read::Words(_), _) if not_known => Some(Told::Read(Read::Failed, None)),
             // They may go on, and say it: that there is no word so far isn't known.
             Told::Paused(since_us, Read::Words(_) | Read::Early(_), _) => {
                 Some(Told::Paused(since_us, Read::Failed, None))
@@ -407,6 +408,10 @@ mod tests {
         let end = Told::Whole(Read::Failed, None);
         let end = opened(call()).may_tell("l-1", true, 5, end);
         assert_eq!(end, Some(Told::Read(words("Hey Lamp."), None)));
+        // The same where nobody has the name: what was said isn't known, and the better reader hasn't had it.
+        let end = Told::Whole(Read::Failed, None);
+        let end = opened(none()).may_tell("l-1", true, 5, end);
+        assert_eq!(end, Some(Told::Read(Read::Failed, None)));
         // While the piece is being read its line isn't over, with words or without; another one goes on without it.
         let asleep = opened(ByItself::Read);
         for read in [words("Hey man."), half(), Read::Nothing, Read::Failed] {

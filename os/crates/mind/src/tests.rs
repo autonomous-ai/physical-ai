@@ -23255,19 +23255,33 @@ async fn a_line_read_a_second_time_is_answered_by_the_better_words() {
 }
 
 /// Speech to text failed on a line that called the lamp by its name, as with the internet away. Nothing reads it once more, so it
-/// is answered at once, whoever was to read it: it waited for that reading until somebody spoke again (28 Dec).
+/// is answered at once: it waited for that reading until somebody spoke again (28 Dec). Where the quick reader alone couldn't, as with a
+/// sleeping lamp, the better one has the line now, and the answer waits for what it says, also that it couldn't read it either.
 #[tokio::test]
 async fn a_call_that_speech_to_text_failed_on_waits_for_no_second_reading() {
-    let turns = (0..2).map(|_| Turn::says(&["Yes."])).collect();
+    let turns = (0..3).map(|_| Turn::says(&["Yes."])).collect();
     let mut lamp = OnABus::new(says_all(), turns).await;
-    for (n, by) in [(1, "nova"), (2, "parakeet")] {
+    let failed = "your hearing failed on it";
+    for (n, by, better) in [
+        (1, "nova", None),
+        (2, "parakeet", Some("What time is it?")),
+        (3, "parakeet", Some("")),
+    ] {
         let id = format!("h-1.2-{n}");
         let sound = json!({"for_ms": 900, "heard_by": by});
         lamp.heard(&id, json!({"words_unknown": true, "sound": sound}));
         lamp.settled(&id, Some("name"));
+        if let Some(better) = better {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            assert_eq!(lamp.asks_come_to(n - 1).await, n - 1, "it waits");
+            assert_eq!(lamp.mind.readings_waiting(), (1, 0));
+            lamp.read_again(&id, better, false).await;
+        }
         assert_eq!(lamp.asks_come_to(n).await, n, "{by}");
         let asked = lamp.asked(n).await;
-        assert!(asked.contains("your hearing failed on it"), "{by}: {asked}");
+        let words = better.filter(|better| !better.is_empty());
+        assert_eq!(asked.contains(failed), words.is_none(), "{by}: {asked}");
+        assert!(words.is_none_or(|words| asked.contains(words)), "{asked}");
     }
     assert_eq!(lamp.mind.readings_waiting(), (0, 0));
 }

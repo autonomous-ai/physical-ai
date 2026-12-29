@@ -406,10 +406,12 @@ pub(crate) fn goes_on(
 
 /// Whether the voice reads `heard` a second time before it is answered (the speech split): any line
 /// of the first reader's, one the stream took as for the lamp too, and one of the other's with no
-/// words. Not one that speech to text failed on: `pai-hear` has given it up and tells nothing more of it.
+/// words. Not one that speech to text failed on, both readers: `pai-hear` has given it up and tells nothing more of it. Where the quick
+/// one alone did, as a sleeping lamp gives its lines to no other, the better one has it now.
 fn is_read_again(heard: &HearingLine) -> bool {
     if heard.words_unknown {
-        return false;
+        let by = heard.sound.as_ref().and_then(|sound| sound.heard_by);
+        return by == Some(HeardBy::Parakeet);
     }
     // The line says so itself, where its writer does: how it went is handed on once, also when that is
     // known already.
