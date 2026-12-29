@@ -36432,3 +36432,93 @@ async fn why_a_skill_spoke_keeps_no_words_of_need_and_none_forgotten() {
         assert_eq!(told.contains("they have been crying"), told_why, "{case}");
     }
 }
+
+/// What the talk is asked when somebody says "stop that, and …" in one breath while a skill's scene has its head down over the
+/// desk, as the program sends it today, and told beside it that the scene is going on.
+/// `tools/brain-counts/stop_that_and/count.py` puts them to the model itself.
+#[tokio::test]
+async fn stop_that_and_asked() {
+    /// Keeps each question whole, its functions too.
+    struct Whole(Arc<Scripted>, Mutex<Vec<crate::model::Ask>>);
+    impl crate::model::Model for Whole {
+        fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
+            self.1.lock().unwrap().push(ask.clone());
+            self.0.ask(ask)
+        }
+    }
+    struct Reading(Value);
+    impl Senses for Reading {
+        fn world(&self) -> Option<Value> {
+            Some(self.0.clone())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            vec![Own {
+                ago: Duration::from_secs(17),
+                theirs: false,
+                by: Sayer::default(),
+                text: "Reading light it is.".to_owned(),
+                cut: false,
+                as_is: false,
+                of: vec!["d-7-s1".into()],
+                unheard: String::new(),
+            }]
+        }
+    }
+    let lines = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tools/brain-counts/stop_that_and/lines.jsonl"
+    );
+    let lines = std::fs::read_to_string(lines).unwrap();
+    for moment in ["today", "told"] {
+        for row in lines.lines() {
+            let row: Value = serde_json::from_str(row).unwrap();
+            let words = row["words"].as_str().unwrap();
+            let model = Arc::new(Whole(
+                Scripted::new(vec![
+                    Turn::says(&["Reading light it is."]),
+                    Turn::says(&["Okay."]),
+                ]),
+                Mutex::default(),
+            ));
+            let now_us = crate::clock::now_us();
+            let since = now_us - 20_000_000;
+            let mut world = json!({"at_us": now_us, "self": {"posture": {"stand": "standing", "share": 100},
+                "light": {"on": true, "colour": "white", "level": 4, "whose": "person",
+                    "since_us": since, "drawn": true}}, "conversation_open": true});
+            if moment == "told" {
+                world["self"]["doing"] = json!([{"who": "body", "what": "light-scenes: reading, your head down over the desk",
+                    "since_us": since, "asked_by": "l-1"}]);
+            }
+            let senses = Arc::new(Reading(world));
+            let mind = Mind::new(
+                model.clone(),
+                senses,
+                Arc::new(Kept::default()),
+                Stage::none(),
+            );
+            hear(
+                &mind,
+                said_ago("l-1", "Give me a reading light, please.", 22),
+            )
+            .await;
+            hear(&mind, said_ago("l-2", words, 0)).await;
+            let asks = model.1.lock().unwrap();
+            // The first question of the line, and the program's own look back where it called nothing.
+            let of_it: Vec<_> = (asks.iter())
+                .filter(|ask| {
+                    json!(ask.messages)
+                        .to_string()
+                        .contains(&json!(words).to_string()[1..])
+                })
+                .collect();
+            let (ask, back) = (of_it[0], of_it.last().unwrap().messages.last());
+            println!(
+                "STOPTHAT {}",
+                json!({"moment": moment, "kind": row["kind"], "words": words, "also": row["also"], "messages": ask.messages, "back": back, "asks": of_it.len(), "tools": ask.tools})
+            );
+        }
+    }
+}

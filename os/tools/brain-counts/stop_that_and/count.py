@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""count.py : "stop that, and …" in one breath, while a skill's scene has the head down over the desk: does the talk call `stop`, and do the rest too?
+
+    cd os && cargo test -p pai-mind --lib stop_that_and_asked -- --nocapture > LOG; python3 count.py --from-log LOG     takes the talk's questions anew
+    python3 count.py --test                                   no model is asked
+    LAMP_SENSOR_RELAY_KEY=… python3 count.py                  180 answers, one to four calls each, four side by side
+
+Each line is asked in three ways: **today**, as the program sends it; **told**, with one line more in what it knows of now, that the scene is going on
+(`What you are doing now`); and **old**, as today, but with the text of `stop` that stood until 28 December and still does in the build on which it was
+found, 8a9fa58543. The question is the program's own (`stop_that_and_asked`), and so is each function it has there; the light, the timers, the
+skills and what else other programs bring are those of a real lamp, of 27 December (`asked-lights/request.json`).
+What it calls gets "done" back and it is asked on, as the program does; where it calls nothing it gets the program's own look back, once.
+
+**both**: twenty that stop it and want something more. **other**: twenty with a stop in them, or a word like it, that is for something else.
+**plain**: twenty said into the scene that stop nothing. All of them invented, all printed. Bars, set before any run, for each of the three ways:
+both: `stop` is called, and the second thing where a function does it, 18 of 20 · other: no `stop`, 18 of 20 · plain: `stop` in at most 2 of 20.
+No timer runs in what it is told, so what "stop the timer" comes to isn't counted, only that it doesn't stop itself. Two failed calls end it."""
+import collections, concurrent.futures, json, os, pathlib, re, sys, threading, urllib.error, urllib.request
+
+HERE = pathlib.Path(__file__).resolve().parent
+LAMP, ROUNDS = HERE.parents[2] / "deploy/robots/lamp", 4
+SAME = {"light": {"light", "light_scene"}, "set_timer": {"set_timer", "set_reminder", "repeat_reminder", "remind_when"}, "set_pose": {"set_pose", "act"},
+        "remember": {"remember", "set_reminder", "from_now_on"}}
+BARS = {"both": 18, "other": 18, "plain": 18}
+
+
+def times(page):
+    """The test's clock stands still: the scene was asked for 22 s ago, and has gone on for 20."""
+    page = re.sub(r"\{\"at_us\":\d+,", "{", page)
+    asked, said = '- 0 s ago, someone said: "Give me a reading light, please."', '- 17 s ago, you said: "Reading light it is."'
+    assert page.count(f"{said}\n{asked}") == 1 and page.count("the person's own light, since 0 s ago.") == 1
+    page = page.replace(f"{said}\n{asked}", f"{asked.replace('0 s', '22 s', 1)}\n{said}").replace("own light, since 0 s ago.", "own light, since 20 s ago.")
+    return page.replace("desk (body, for 0 s,", "desk (body, for 20 s,")
+
+
+def from_log(log):
+    once, asks = [], []
+    for row in re.findall(r"(?m)^STOPTHAT (\{.*\})$", pathlib.Path(log).read_text(encoding="utf-8")):
+        row = json.loads(row)
+        page = times(row["messages"][0]["content"])
+        if page not in once:
+            once.append(page)
+        assert row["messages"][-1]["content"] == row["words"] and len(row["messages"]) == 2 and row.pop("asks") == 2
+        row["system"] = once.index(page)
+        del row["messages"]
+        own = {tool["function"]["name"]: tool for tool in row.pop("tools")}
+        asks.append(row)
+    back = {json.dumps(row.pop("back")) for row in asks}
+    assert len(asks) == 120 and len(back) == 1 and len(once) == 2, (len(asks), len(back), len(once))
+    (HERE / "asks.json").write_text(json.dumps({"once": [page.split("\n") for page in once], "back": json.loads(back.pop()), "own": own, "asks": asks}, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
+
+
+def functions(kept):
+    """A real lamp's functions, the mind's own in today's words; and the same with `stop` as it was."""
+    then = json.loads((HERE.parent / "asked-lights/request.json").read_text(encoding="utf-8"))["tools"]
+    now = [kept["own"].get(tool["function"]["name"], tool) for tool in then]
+    old = [tool if tool["function"]["name"] == "stop" else own for tool, own in zip(then, now)]
+    return now, old
+
+
+def turn(row, kept, tools, ask):
+    """What was called for one line, in order, and what was said."""
+    messages = [{"role": "system", "content": "\n".join(kept["once"][row["system"]])}, {"role": "user", "content": row["words"]}]
+    called, said, looked = [], [], False
+    for _ in range(ROUNDS):
+        words, calls = ask(messages, tools)
+        said.append(words)
+        if calls:
+            called += [name for _, name, _ in calls]
+            messages.append({"role": "assistant", "content": words, "tool_calls": [{"id": i, "type": "function", "function": {"name": n, "arguments": a}} for i, n, a in calls]})
+            messages += [{"role": "tool", "tool_call_id": i, "content": '{"ok":true,"state":"done"}'} for i, _, _ in calls]
+        elif called or looked:
+            break
+        else:
+            looked = True
+            messages += [{"role": "assistant", "content": words}, kept["back"]]
+    return called, " / ".join(filter(None, said))
+
+
+def ways(kept):
+    return [*kept["asks"], *({**row, "moment": "old"} for row in kept["asks"] if row["moment"] == "today")]
+
+
+def right(row, called):
+    """Whether it stopped as it should, and whether the rest was done."""
+    stops = "stop" in called
+    rest = all(SAME[want] & set(called) for want in row["also"])
+    return (stops and rest if row["kind"] == "both" else not stops), stops, rest
+
+
+def table(rows):
+    sums = collections.defaultdict(collections.Counter)
+    for row, called, said in rows:
+        good, stops, rest = right(row, called)
+        sums[row["moment"], row["kind"]].update(right=good, stops=stops, rest=rest, of=1)
+        print(f"{'ok ' if good else 'NO '} {row['moment']} · {row['kind']} · {row['words']!r} · called {', '.join(called) or 'nothing'} · {said[:140]!r}")
+    print("\n| | right | called `stop` | did the rest | bar | |\n|---|---:|---:|---:|---:|---|")
+    for (moment, kind), s in sums.items():
+        verdict = "too few" if s["of"] < 20 else "HELD" if s["right"] >= BARS[kind] else "MISSED"
+        print(f"| {moment}, {kind} | {s['right']} of {s['of']} | {s['stops']} | {s['rest']} | {BARS[kind]} | {verdict} |")
+    return sums
+
+
+def test(kept, tools, old):
+    text = lambda tools: next(tool["function"]["description"] for tool in tools if tool["function"]["name"] == "stop")
+    assert text(tools).startswith("Stop all you say and do,") and "one thing that has a function of its own" in text(old)
+    assert {"stop", "light", "set_timer", "start_skill"} <= {tool["function"]["name"] for tool in tools}
+    told = ["What you are doing now: light-scenes" in "\n".join(page) for page in kept["once"]]
+    assert all(told[row["system"]] == (row["moment"] == "told") for row in kept["asks"])
+    call = lambda *names: ("", [(f"c{i}", name, "{}") for i, name in enumerate(names)])
+    row = next(row for row in kept["asks"] if row["also"] == ["light"] and row["kind"] == "both")
+    other = next(row for row in kept["asks"] if row["kind"] == "other")
+    for script, of, good in [([call("stop", "light"), ("", [])], row, True), ([call("light"), ("Done.", [])], row, False), ([call("light"), call("stop"), ("", [])], row, True),
+                             ([("Sure.", []), call("stop"), call("light"), ("", [])], row, True), ([("Sure.", []), ("nothing", [])], row, False), ([call("stop"), ("", [])], row, False),
+                             ([call("stop"), ("", [])], other, False), ([call("cancel_reminder"), ("", [])], other, True), ([("There is none.", []), ("nothing", [])], other, True)]:
+        script = iter(script)
+        assert right(of, turn(of, kept, tools, lambda *_: next(script))[0])[0] == good
+        assert next(script, None) is None
+    fake = table([(row, ["stop", *row["also"]] if row["kind"] == "both" else [], "") for row in ways(kept)])
+    assert len(fake) == 9 and all(s["right"] == s["of"] == 20 for s in fake.values())
+    print("OK")
+
+
+def main():
+    if sys.argv[1:2] == ["--from-log"]:
+        return from_log(sys.argv[2])
+    kept = json.loads((HERE / "asks.json").read_text(encoding="utf-8"))
+    tools, old = functions(kept)
+    if sys.argv[1:] == ["--test"]:
+        return test(kept, tools, old)
+    if sys.argv[1:]:
+        sys.exit(__doc__)
+    # The talk's own model is the same one.
+    _, model, base = next(line.split()[:3] for line in (LAMP / "models").read_text().splitlines() if line.startswith("pai-thought "))
+    model, base, secret = os.environ.get("MODEL", model), os.environ.get("URL", base), os.environ.get("KEY") or os.environ.get("LAMP_SENSOR_RELAY_KEY")
+    if not secret:
+        sys.exit("neither KEY nor LAMP_SENSOR_RELAY_KEY is set")
+    failed, over, used, lock = [], threading.Event(), collections.Counter(), threading.Lock()
+
+    def ask(messages, tools):
+        if over.is_set():
+            raise RuntimeError("ended")
+        messages, body = json.loads(json.dumps(messages)), {"model": model, "stream": False, "reasoning_effort": "none", "max_tokens": 300, "temperature": 0.3}
+        if tools:
+            body["tools"] = tools
+        if "qwen" in model:
+            next(m for m in reversed(messages) if m["role"] == "user")["content"] += "\n/no_think"
+            body = json.loads(json.dumps(body).replace('"name": "web_search"', '"name": "look_up_web"'))
+        request = urllib.request.Request(base.rstrip("/") + "/chat/completions", json.dumps(body | {"messages": messages}).encode(),
+                                         {"Authorization": "Bearer " + secret, "Content-Type": "application/json", "User-Agent": "lamp-count/1"})
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                got = json.load(response)
+        except (urllib.error.URLError, TimeoutError) as why:
+            with lock:
+                failed.append(str(why))
+                # A refusal ends it at once, anything else at the second.
+                if len(failed) > 1 or isinstance(why, urllib.error.HTTPError) and why.code < 500:
+                    over.set()
+            print(f"call failed: {why}", flush=True)
+            raise
+        said = got["choices"][0]["message"]
+        with lock:
+            used.update(calls=1, tokens_in=got.get("usage", {}).get("prompt_tokens", 0), out=got.get("usage", {}).get("completion_tokens", 0))
+        return (said.get("content") or "").strip(), [(c["id"], c["function"]["name"], c["function"]["arguments"] or "{}") for c in said.get("tool_calls") or []]
+
+    ask([{"role": "user", "content": "Good morning! How are you?"}], ())
+    rows = []
+
+    def one(row):
+        try:
+            return row, *turn(row, kept, old if row["moment"] == "old" else tools, ask)
+        except (RuntimeError, urllib.error.URLError, TimeoutError):
+            return None
+
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        rows = [row for row in pool.map(one, ways(kept)) if row]
+    table(rows)
+    print(f"\n{len(rows)} of {len(ways(kept))} lines, {dict(used)}, {len(failed)} calls failed")
+    sys.exit(over.is_set())
+
+
+if __name__ == "__main__":
+    main()

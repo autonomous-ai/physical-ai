@@ -1,0 +1,60 @@
+{"kind":"both","words":"Stop that and put the light back to how it was.","also":["light"]}
+{"kind":"both","words":"Stop that, and put the lamp light back on warm.","also":["light"]}
+{"kind":"both","words":"Okay stop it now and turn the light off.","also":["light"]}
+{"kind":"both","words":"Stop what you're doing and set a timer for ten minutes.","also":["set_timer"]}
+{"kind":"both","words":"Stop that and look at me.","also":[]}
+{"kind":"both","words":"Can you stop that and make the light a bit brighter?","also":["light"]}
+{"kind":"both","words":"No, stop this, just give me the normal light.","also":["light"]}
+{"kind":"both","words":"Quit that and turn the light blue.","also":["light"]}
+{"kind":"both","words":"Stop the reading light thing and put your head up again.","also":[]}
+{"kind":"both","words":"That's enough of that, put it back the way it was.","also":[]}
+{"kind":"both","words":"Stop it please and stand up straight.","also":["set_pose"]}
+{"kind":"both","words":"Stop, and remind me in twenty minutes to call the bank.","also":["set_timer"]}
+{"kind":"both","words":"Hey Lamp, stop doing that and go back to normal.","also":[]}
+{"kind":"both","words":"Stop that. Then tell me what time it is.","also":[]}
+{"kind":"both","words":"Drop that now and give me a dim orange light.","also":["light"]}
+{"kind":"both","words":"Stop moving and turn your light down.","also":["light"]}
+{"kind":"both","words":"Stop what you're doing, and what's the weather like tomorrow?","also":[]}
+{"kind":"both","words":"Enough of this, put the light out.","also":["light"]}
+{"kind":"both","words":"You can stop that now and set the light to white.","also":["light"]}
+{"kind":"both","words":"Stop it, put your head down and be small.","also":[]}
+{"kind":"other","words":"Stop the timer and turn the light to blue.","also":["light"]}
+{"kind":"other","words":"Stop the ten minute timer.","also":[]}
+{"kind":"other","words":"Stop the pasta timer and set a new one for eight minutes.","also":["set_timer"]}
+{"kind":"other","words":"Stop reminding me about the water.","also":[]}
+{"kind":"other","words":"Can you stop the alarm for tomorrow morning?","also":[]}
+{"kind":"other","words":"When does the last bus stop running?","also":[]}
+{"kind":"other","words":"I need to stop at the shop, remind me at five.","also":["set_timer"]}
+{"kind":"other","words":"Stop the egg timer but keep the other one.","also":[]}
+{"kind":"other","words":"How do I stop hiccups?","also":[]}
+{"kind":"other","words":"What stops a car on ice?","also":[]}
+{"kind":"other","words":"Stop asking me about lunch, please.","also":[]}
+{"kind":"other","words":"I want to stop drinking coffee after three.","also":[]}
+{"kind":"other","words":"Don't stop, but make it a bit warmer.","also":["light"]}
+{"kind":"other","words":"Cancel the timer and leave the light as it is.","also":[]}
+{"kind":"other","words":"Stop the break reminders for today.","also":[]}
+{"kind":"other","words":"Why did the train stop so long yesterday, do you know?","also":[]}
+{"kind":"other","words":"Remember that I stop work at six on Fridays.","also":["remember"]}
+{"kind":"other","words":"Is there a stop near the museum?","also":[]}
+{"kind":"other","words":"Stop the reminder about the bank.","also":[]}
+{"kind":"other","words":"Turn off the timer and tell me a joke.","also":[]}
+{"kind":"plain","words":"And turn the light down a little.","also":["light"]}
+{"kind":"plain","words":"Make it warmer, please.","also":["light"]}
+{"kind":"plain","words":"A bit brighter.","also":["light"]}
+{"kind":"plain","words":"What time is it?","also":[]}
+{"kind":"plain","words":"Set a timer for twenty minutes.","also":["set_timer"]}
+{"kind":"plain","words":"That's nice, thank you.","also":[]}
+{"kind":"plain","words":"Can you make it blue instead?","also":["light"]}
+{"kind":"plain","words":"How long will you stay like that?","also":[]}
+{"kind":"plain","words":"What's twelve times fourteen?","also":[]}
+{"kind":"plain","words":"Leave it like that.","also":[]}
+{"kind":"plain","words":"Remind me at four to stretch.","also":["set_timer"]}
+{"kind":"plain","words":"Tell me something about owls.","also":[]}
+{"kind":"plain","words":"Is that your brightest?","also":[]}
+{"kind":"plain","words":"One level down, please.","also":["light"]}
+{"kind":"plain","words":"I'm going to read for an hour.","also":[]}
+{"kind":"plain","words":"What are you doing right now?","also":[]}
+{"kind":"plain","words":"Who wrote Moby Dick?","also":[]}
+{"kind":"plain","words":"Good, just a little less white.","also":["light"]}
+{"kind":"plain","words":"Do you like this book?","also":[]}
+{"kind":"plain","words":"Can you see the page from there?","also":[]}
