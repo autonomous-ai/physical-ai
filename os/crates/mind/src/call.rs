@@ -723,7 +723,7 @@ impl Call {
             let follow =
                 (line.pause.as_ref()).is_some_and(|pause| pause.others_follow == Some(true));
             let own = line.own.as_mut();
-            if let Some(own) = own.filter(|own| follow && own.asks && !own.asked && !own.done) {
+            if let Some(own) = own.filter(|own| follow && own.asks && !own.asked) {
                 own.asked = true;
                 let waited = own.waited_us.iter().filter(|at| **at > own.since_us);
                 ask.push(AtAPause {
@@ -735,7 +735,7 @@ impl Call {
                         .collect(),
                     first: false,
                     to_whom: false,
-                    finished: false,
+                    finished: own.done,
                     waits: false,
                     unanswered: false,
                 });
@@ -1028,7 +1028,6 @@ impl Call {
             own.asked = false;
             match finished {
                 Finished::No => own.waited_us.push(asked_us),
-                Finished::Yes => {}
                 _ => own.asks = false,
             }
             // It is time to say something, and nobody said that they had finished: that is so of all of the line.

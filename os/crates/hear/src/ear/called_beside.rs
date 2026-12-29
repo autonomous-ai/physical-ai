@@ -239,6 +239,20 @@ impl Ear {
         }
     }
 
+    /// The mind, which knows that others speak on, says of a pause before that that whoever called was done there: theirs is over at that
+    /// pause, and the rest is the others'. Only of a line that opens with the call: where others spoke first it isn't known where theirs
+    /// begins. Whether it was so.
+    pub(super) fn ends_where_they_were_done(&mut self, done_us: u64) -> bool {
+        let follow = self.follow_us.is_some_and(|follow_us| done_us < follow_us);
+        if !follow || !self.opened_by_a_call() || !self.another(done_us, None) {
+            return false;
+        }
+        if let Some(turn) = self.lines.beside(true, monotonic_us()) {
+            self.say_turn(&turn);
+        }
+        true
+    }
+
     /// The line's words are for somebody else after all. With no name heard in it nobody called: nothing is cut out of it.
     fn is_for_others(&mut self) {
         if self.called && !self.voices.heard {
