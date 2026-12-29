@@ -294,9 +294,9 @@ class Bus:
 
     def others_since(self, at, since):
         """Whether a line that was heard since then was for another person or for somebody on the phone, by what was settled at `at` (`LastWith::of`): by when it was heard, not by when it was judged."""
-        heard = {line: known for _, known, line in reversed(self.said)}        # the first words of each
-        lately = (line for line, told in self.settled.items() if told[0][0] <= at and told[-1][0] >= since)
-        return any(self.was_for(line, at) in ("person", "phone") and since <= max(heard.get(line, self.settled[line][0][0]), self.over.get(line, 0)) <= at for line in lately)
+        # When it was over, as the world keeps it: words that come later take that entry's place. Without its end on record, when it was judged first.
+        heard = lambda line, told: self.over.get(line, told[0][0])
+        return any(self.was_for(line, at) in ("person", "phone") and since <= heard(line, told) <= at for line, told in self.settled.items() if told[0][0] <= at and told[-1][0] >= since)
 
     def around(self, topic, at, before=NEAR_MS, after=300):
         times = self.at[topic]
@@ -1057,13 +1057,15 @@ def test():
     judged = lambda line, whom: {"line": line, "settled": True, "called": {"open": False}, "said_to": whom}
     for n, topic, body in ((50, "hearing/line", {"line": "l-1", "final": True, "words": "x"}), (100, "hearing/line", {"line": "l-2", "final": True}), (135, "hearing/line", {"line": "l-2", "final": True, "words": "x"}),
                            (110, "hearing/line", {"line": "l-3", "final": True, "words": "x"}), (111, "call/verdict", judged("l-3", "own")), (140, "controls/touch", {}), (145, "hearing/line", {"line": "l-4", "final": True, "words": "x"}),
-                           (146, "call/verdict", judged("l-4", "person")), (149, "call/verdict", judged("l-4", "nobody")), (150, "call/verdict", judged("l-3", "phone"))):
+                           (146, "call/verdict", judged("l-4", "person")), (149, "call/verdict", judged("l-4", "nobody")), (150, "call/verdict", judged("l-3", "phone")),
+                           (112, "hearing/line", {"line": "l-5", "final": True}), (160, "hearing/line", {"line": "l-5", "final": True, "words": "x"}), (161, "call/verdict", judged("l-5", "person")),        # over before the contact, and read better behind it
+                           (190, "hearing/line", {"line": "l-6", "final": True}), (195, "hearing/line", {"line": "l-6", "final": True, "words": "x"}), (196, "call/verdict", judged("l-6", "person"))):
         late.take(json.dumps({"t": topic, "at": t + n * 1000, "b": body}).encode())
     late.settle()
     ago_, talked = (lambda s_, told: dict(check(f"You see no face now. Someone last spoke here {told} ago.", t + s_ * 1000, late))["how long ago somebody spoke"]), "that others have talked to each other"
     assert (ago_(120, "70 s"), ago_(120, "20 s"), ago_(139, "39 s")) == ("", "it was longer ago", ""), [ago_(120, "70 s"), ago_(120, "20 s"), ago_(139, "39 s")]
     told_ = lambda s_, since_: dict(check(f"What you took as said to you {since_} ago came from nobody you saw. People have talked here since then, to each other or on the phone, not to you.", t + s_ * 1000, late))[talked]
-    assert told_(180, "40 s").startswith("nobody had") and told_(148, "8 s") == "" and told_(180, "90 s") == "", (told_(180, "40 s"), told_(148, "8 s"), told_(180, "90 s"))
+    assert told_(180, "40 s").startswith("nobody had") and told_(148, "8 s") == "" and told_(180, "90 s") == "" and told_(198, "58 s") == "", (told_(180, "40 s"), told_(148, "8 s"), told_(180, "90 s"))
     since = "People have talked here since then, to each other or on the phone, not to you."
     assert on_tv(f"What you took as said to you 3 min ago came from nobody you saw. {since}", 380)["that others have talked to each other"] == "" and on_tv(f"What you took as said to you 40 s ago came from nobody you saw. {since}", 380)["that others have talked to each other"].startswith("nobody had")
     # Learn's five, 29 December, each beside its right twin.
