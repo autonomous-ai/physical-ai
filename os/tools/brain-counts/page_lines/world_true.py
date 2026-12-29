@@ -19,6 +19,9 @@ A face counts as `humans/faces/tracked` has it: 0.70 sure or a tenth of the pict
 For completed acts missed at 500 ms a separate table checks the other record in `world/state`, `self.last`, from 150 ms before the event through 500 ms after it, allowing the same bus ordering skew as the score.
 It splits speech by the count of letters played on `act/progress`. This changes no score. An absent count is unknown.
 For speech with letters played, a second table reports all matching `said` links and cut flags over that window, once per missed end.
+The first state at or after each eligible minute is checked against face sightings and touches through that state.
+In the last 50 ms an input may still be in transit. The last table shows separately when only the preceding reading fits.
+The old minute-based verdict is for comparison only. No age is scored twice.
 **No word, no name and no id is printed.** The two passes read a day of the bus in some minutes, as `world/state` is large: ask for the hours that are wanted."""
 import argparse
 import bisect
@@ -32,6 +35,8 @@ import sys
 import page_lines
 
 HALF, WAITS, STAYS, BEFORE, LOOKS = 500, 2_500, 600, 150, 400
+# Measurement tolerance for ordering of an input and the first state in the bus record.
+AGE_SKEW_MS = 50
 WORLD = "world/state"
 TOPICS = ("humans/faces/tracked", "hearing/line", "call/verdict", "act/progress", "act/turns", "controls/touch", "air/state", "memory/forgot", "memory/forgot_one")
 KINDS = ("who is here", "who has left", "a full room", "what was said", "what was done", "how long", "the air", "after a forget")
@@ -143,9 +148,7 @@ def cases(said):
             n = bisect.bisect_right(times, at)
             if n:
                 # A face too unsure to count for certain may be the last or not: each look from the last sure one on that had one, and no time between them.
-                sure = bisect.bisect_right(surely, at)
-                since = bisect.bisect_left(seen, surely[sure - 1]) if sure else 0
-                out.append(("how long", at, AGE(times[since:n] if times is seen else times[n - 1:n], *way)))
+                out.append(("how long", at, AGE(times, surely if times is seen else times, at, *way)))
     return sorted(out, key=lambda one: one[1])
 
 
@@ -156,12 +159,34 @@ def same_air(air, co2, dust):
 
 class AGE:
     """An age told once a minute, held against when it was. The first `world/state` from then on alone counts: right or wrong, and no waiting for a better one."""
-    def __init__(self, was, *way):
-        self.was, self.way = was, way
+    def __init__(self, times, sure, minute, *way):
+        self.times, self.sure, self.minute, self.way = times, sure, minute, way
 
-    def __call__(self, state, at):
+    def candidates(self, until, *, in_transit=False):
+        # A sure sighting supersedes all earlier ones. A touch is always sure.
+        if in_transit:
+            n = bisect.bisect_left(self.sure, until - AGE_SKEW_MS)
+        else:
+            n = bisect.bisect_right(self.sure, until)
+        since = bisect.bisect_left(self.times, self.sure[n - 1]) if n else 0
+        return self.times[since:bisect.bisect_right(self.times, until)]
+
+    def __call__(self, state, at, ages=None):
         told = (state.get(self.way[0]) or {}).get(self.way[1])
-        return None if told is None else any(abs(at - told - was) <= HALF for was in self.was)
+        if told is None:
+            return None
+
+        def matches(times):
+            return any(abs(at - told - was) <= HALF for was in times)
+
+        current = self.candidates(at)
+        exact = matches(current)
+        right = exact or matches(self.candidates(at, in_transit=True))
+        if ages is not None:
+            before = self.candidates(self.minute)
+            result = "current" if exact else "in transit only" if right else "miss"
+            ages[self.way[0], current != before, matches(before), result] += 1
+        return right
 
 
 class ENDED:
@@ -234,7 +259,7 @@ def read(files, since, until, topics):
             yield found[1], at, body
 
 
-def held(todo, states, misses=None, speech=None):
+def held(todo, states, misses=None, speech=None, ages=None):
     """{kind: [ms until it was so, or None]} of cases against `states`: [(when, body)] in order. A case with no `world/state` in its first second isn't one."""
     out, open_, n = collections.defaultdict(list), [], 0
     links = collections.defaultdict(set)
@@ -248,7 +273,7 @@ def held(todo, states, misses=None, speech=None):
             if isinstance(test, AGE):
                 if at < when:
                     left.append(one)
-                elif at <= when + 2_000 and (right := test(state, at)) is not None:
+                elif at <= when + 2_000 and (right := test(state, at, ages)) is not None:
                     out[kind].append(0 if right else None)
                 continue
             if isinstance(test, FORGOT) and at < when:
@@ -439,6 +464,21 @@ def test():
     assert observed([cut], HALF + 1) == {("talk", "no sample"): 1}
     assert not observed([cut], heard=0) and not observed([cut], heard=None)
     assert not observed([cut, {"ref": "d-1", "said": {"text": "x"}}])
+    # Reference changes after the minute. An event in the final 50 ms may still be on its way.
+    for way in (("seen", "face_ms_ago"), ("touch", "ms_ago")):
+        def sample(gap, told):
+            times = [t + 20_000, t + 60_090 - gap]
+            todo = [("how long", t + 60_000, AGE(times, times, t + 60_000, *way))]
+            first = {way[0]: {way[1]: told}}
+            ages = collections.Counter()
+            got = held(todo, [(t + 60_090, first), (t + 60_110, {way[0]: {way[1]: 80}})], ages=ages)
+            return got["how long"], dict(ages)
+
+        assert sample(60, 60) == ([0], {(way[0], True, False, "current"): 1})
+        assert sample(51, 40_090) == ([None], {(way[0], True, True, "miss"): 1})
+        assert sample(50, 40_090) == ([0], {(way[0], True, True, "in transit only"): 1})
+        assert sample(50, 50)[0] == [0] and sample(50, 10_000)[0] == [None]
+        assert sample(-1, 0)[0] == [None] and sample(-1, 40_090)[0] == [0]
     print("ok")
 
 
@@ -463,15 +503,21 @@ def main():
     print("Moves at rest, which the world keeps no end of, left out of \"what was done\":", len({body.get("id") for _, body in said["act/progress"] if at_rest(body)}))
     if not todo:
         sys.exit("no case in that time")
-    misses, speech = collections.Counter(), collections.Counter()
+    misses, speech, ages = collections.Counter(), collections.Counter(), collections.Counter()
     states = ((when, body) for _, when, body in read([asked.bus], since, until, (WORLD,)))
-    show(f"{asked.day}, {asked.since} to {asked.until}", held(todo, states, misses, speech))
+    show(f"{asked.day}, {asked.since} to {asked.until}", held(todo, states, misses, speech, ages))
     show_misses(misses)
     if speech:
         print("\n| Completed speech missed at 500 ms, heard positive | said in happened | ends |")
         print("|---|---|---:|")
         for (act, links), count in sorted(speech.items()):
             print(f"| {act} | {links} | {count} |")
+    if ages:
+        print("\n| Age | Input since minute | Matched at minute | Matches at state | Only with 50 ms allowance | Miss |")
+        print("|---|---|---|---:|---:|---:|")
+        for field, changed, old in sorted({key[:3] for key in ages}):
+            counts = [ages[field, changed, old, how] for how in ("current", "in transit only", "miss")]
+            print(f"| {field} | {'yes' if changed else 'no'} | {'yes' if old else 'no'} | " + " | ".join(map(str, counts)) + " |")
 
 
 if __name__ == "__main__":
