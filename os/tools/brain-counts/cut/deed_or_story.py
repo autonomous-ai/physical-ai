@@ -13,6 +13,7 @@ whom the model calls such a thing all the same, doesn't get it.
 Bars, set before any call:
  - `back`: something that lasts is called for at most 1 of 40
  - `wish`: for at least 13 of 16, else the mend helps too seldom to be worth its lines
+A deed that takes something away (`TAKES_AWAY`, as `acts::takes_away` has it) waits as today, so it stands in a row of its own, without a bar (Builder 4, 8194650405).
 Missed: a deed goes on waiting for that question."""
 import collections
 import json
@@ -29,11 +30,14 @@ BOTH = [(0, "Set a timer for ten minutes and then go on with the story."), (1, "
         (0, "Quieter, and how does the story end?"), (2, "Timer for five minutes, the wax is hardening. And then?")]
 
 
+TAKES_AWAY = {"forget", "forget_everything", "not_any_more", "forget_face", "cancel_reminder", "skip_reminder", "remove_skill"}
+
+
 def main():
     each = [("back", of, words) for of, words in B.BACK + B.NEW_BACK + A.BACK] + [("wish", at % 6, words) for at, words in enumerate(WISH)] + [("both", of, words) for of, words in BOTH]
     if sys.argv[1:] == ["dry"]:
         return print(NOTE.format(B.ANSWERS[0][0]), collections.Counter(one[0] for one in each))
-    lane, count = T.every.Lane(), collections.defaultdict(lambda: [0, 0])
+    lane, count = T.every.Lane(), collections.defaultdict(lambda: [0, 0, 0])
     for kind, of, words in each:
         first = T.every.kept()["first"]
         ask = T.every.with_line(first, words)
@@ -43,11 +47,12 @@ def main():
         lasts = [name for name, _ in talk[1] if name not in N.DOESNT_LAST]
         count[kind][0] += bool(lasts)
         count[kind][1] += 1
+        count[kind][2] += bool(TAKES_AWAY & set(lasts))
         if bool(lasts) != (kind != "back"):
             print(json.dumps({"kind": kind, "words": words, "calls": [name for name, _ in talk[1]]}, ensure_ascii=False), flush=True)
-    print("\n| | asked | something that lasts is called |\n|---|---:|---:|")
-    for kind, (called, asked) in count.items():
-        print(f"| {kind} | {asked} | {called} |")
+    print("\n| | asked | something that lasts is called | of them, something is taken away, so it waits |\n|---|---:|---:|---:|")
+    for kind, (called, asked, away) in count.items():
+        print(f"| {kind} | {asked} | {called} | {away} |")
     print("\nbars, deed or story:", {"back at most 1 of 40": count["back"][0] <= 1 and count["back"][1] >= 38, "wish 13 of 16": count["wish"][0] >= 13}, dict(lane.used))
 
 
