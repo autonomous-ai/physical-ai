@@ -186,6 +186,7 @@ skills/tools: file
 speaker/play: of from before last drop
 speaker1/play: sample_rate channels sample_format sequence
 stop/heard: score ago_ms word_us word over
+stop/looked: word_us heard alone
 tasks/engines: default engines
 think/slow/events:
 update/check: retry now
