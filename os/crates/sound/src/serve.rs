@@ -199,7 +199,7 @@ pub fn serve<D: CaptureDevice>(
         sound_pair::TYPE,
         NAME,
         sound_pair::CALLERS,
-    )?;
+    );
     let pairs = Pairs::default();
 
     let gate = Gate::default();
@@ -262,7 +262,16 @@ pub fn serve<D: CaptureDevice>(
             let reader = named("speaker-play").spawn_scoped(scope, reader)?;
             let speaker = named("speaker").spawn_scoped(scope, speaker)?;
             let hears = named("microphone").spawn_scoped(scope, hears)?;
-            named("sound-pair").spawn_scoped(scope, move || gives_pairs(pair_asks, pairs, over))?;
+            // Without it no stop word is looked at again; the lamp still speaks and hears.
+            let answers = pair_asks.and_then(|asks| {
+                named("sound-pair").spawn_scoped(scope, move || gives_pairs(asks, pairs, over))
+            });
+            if let Err(error) = answers {
+                log(&format!(
+                    "{}: nobody is answered: {error}",
+                    sound_pair::SERVICE
+                ));
+            }
             let mut reported: Option<Instant> = None;
             while !stop.load(Ordering::Relaxed) {
                 // A thread that ended says why below.
