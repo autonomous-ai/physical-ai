@@ -7,8 +7,11 @@ player of the night's lists. What each case has to hold, set before the first pl
 |---|---|---|
 | its first sound | within 1 s of the ask (`act/progress`, `took_ms` of its first part) | the record |
 | said to its end | nobody broke it off, and no hole of 0.1 s and more with nobody speaking | `../voice_among_people/voice_among_people.py`, `holes.py` |
-| **another language** | the words in `want` are there and a reader of that language writes them down | the lamp's own microphone 1 (2 has its own voice cleaned away), two readers, one of them told nothing |
-| **a feeling in the voice** | whoever hears it alone names the one in `want` out of four: glad, gentle, amused, calm | two listeners, without the words of the question: `feeling_listen.py` |
+| **another language** | the words in `want` are there and a reader of that language writes them down | the lamp's own voice as its speaker was given it, `speaker/play` (`own_sound.py`), and a reader told nothing but the language (`tongue_read.py --clips`) |
+| **a feeling in the voice** | whoever hears it alone names the one in `want` out of four: glad, gentle, amused, calm | two listeners, without the words of the question: `feeling_listen.py`, over the same sound |
 | **with a dance** | the dance and the words were both there at once, and neither ended the other | `act/progress` of both |
 
 A kind is right in as many of ten as hold all three rows. `dance10` is for the day: nobody wants a dancing lamp at night.
+
+**The sound was changed on 30 December, before anything had been judged by it.** It was to be the lamp's own microphone. But from microphone 2 its own voice is cleaned away, and microphone 1 is on in no
+product. What its speaker is given is on the bus whenever it speaks, whole and with nobody of the room in it. So these two kinds say how it speaks, and not how that comes across a loud room.
