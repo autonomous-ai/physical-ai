@@ -300,3 +300,22 @@ it's already watching. I'll compare the first calls with 4/10 and 10/10.”
 | [light-scenes](light-scenes/) | 22/30 | 30/30 | 10/10 | 10/12 | [Light](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8123218148) | **Free** · Mood 2 |
 | [room-humidity](room-humidity/) | — | — | — | — | [Off](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8121131937) | — |
 | [room-temperature](room-temperature/) | — | — | — | — | [Off](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8121131937) | — |
+
+## On a real lamp, 29 December
+
+**29 December 2026, 15:00 · [Report](https://github.com/autonomous-ai/physical-ai/issues/13080#issuecomment-8178645950).**
+Team tc69 played only **It's yours**, on one lamp running the Brain v3
+trial. Each cell is right/played, and the first result of each trial is
+kept. The two calendar reads ran with their `[stop]` block (1.2.0). Stop on
+them waits for a running read: the agent can't read the calendar yet
+([fault](https://github.com/autonomous-ai/physical-ai/issues/13080#issuecomment-8177993153)).
+The misses on light-scenes and act-it-out come from the talk
+([faults](https://github.com/autonomous-ai/physical-ai/issues/13080#issuecomment-8173981198)).
+
+| Skill | It's yours | Pause today | Stop | Off | On | Explain |
+| --- | ---: | --- | --- | --- | --- | --- |
+| [point-light](point-light/) | 4/4 | — | yes | yes | yes | yes |
+| [morning-agenda](morning-agenda/) | 3/3 | yes | — | — | yes | yes |
+| [tomorrows-plan](tomorrows-plan/) | 2/2 | — | — | yes | yes | — |
+| [light-scenes](light-scenes/) | 3/5 | no | no | yes | yes | yes |
+| [act-it-out](act-it-out/) | 3/5 | no | yes | no | yes | yes |
