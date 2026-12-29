@@ -1,0 +1,26 @@
+| of the lines on which a face was told | 5 |
+|---|---:|
+| the lamp's own voice, and a face beside it at the end | 1 |
+| one face first and another at the end | 1 |
+| **surely wrong once** | **2** |
+| told and taken back, may have been right | 1 |
+
+too few to say anything
+| of the lines on which a face was told | 20 |
+|---|---:|
+| the lamp's own voice, and a face beside it at the end | 1 |
+| one face first and another at the end | 1 |
+| **surely wrong once** | **2** |
+| told and taken back, may have been right | 0 |
+
+not missed by what can be seen here; whether the names are right it doesn't say
+| of the lines on which a face was told | 20 |
+|---|---:|
+| the lamp's own voice, and a face beside it at the end | 1 |
+| one face first and another at the end | 2 |
+| **surely wrong once** | **3** |
+| told and taken back, may have been right | 0 |
+
+missed
+
+the script's own test: green

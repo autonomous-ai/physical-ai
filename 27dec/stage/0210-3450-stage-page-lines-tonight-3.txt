@@ -1,0 +1,163 @@
+2305 pages; the clocks laid on each other by 1759 steps, -0.4 s apart, nine in ten within 0.0 s
+
+## 19:33 to 23:16: 2248 pages
+
+| the line says | checked | wrong | in 100 | and how | clock of the first and the last | couldn't be checked |
+|---|---:|---:|---:|---|---|---:|
+| how long ago it last moved | 29 | 12 | 41.4 | its joints had turned since 12 | 20:31 to 22:15 | 23 |
+| **that it hasn't moved** | 52 | 14 | 26.9 | its joints had turned 14 | 19:46 to 23:06 | 50 |
+| which light it shows | 1099 | 48 | 4.4 | the person's own light: the level alone, so for under 3 s 6 · the light you asked for: the colour, so for under 3 s 5 · the light you asked for: the level alone, so for under 3 s 4 · the light you asked for: the level alone, so for under 1 min 4 · the light you asked for: the level alone, so for under 10 s 4 · your mood's glow: right a moment before, so for under 10 s 4 · the person's own light: the level alone, so for under 10 s 3 · the light you asked for: the colour, so for under 10 s 3 · your mood's glow: the level alone, so for under 3 s 3 · your mood's glow: the colour, so for under 3 s 2 · the light you asked for: the colour, so for under 1 min 2 · the person's own light: the level alone, so for under 1 min 2 · your mood's glow: the level alone, so for under 10 s 2 · your mood's glow: the colour, so for under 10 s 1 · your mood's glow: the level alone, so for under 1 min 1 · your mood's glow: right a moment before, so for under 1 min 1 · the person's own light: the colour, so for under 10 s 1 | 19:35 to 23:12 | 846 |
+| that others have talked to each other | 310 | 12 | 3.9 | nobody had, since the last sign of anybody 12 | 20:07 to 22:20 | 0 |
+| that somebody is turned to it or talking with it | 1587 | 23 | 1.4 | no face turned to it for 10 s, no word to it or of its own for 30 s, no hand 23 | 20:07 to 23:10 | 204 |
+| for how long it has sat the same way | 151 | 2 | 1.3 | its arm had turned since, and it had spoken 2 | 19:39 to 19:39 | 122 |
+| how long ago its last thought was | 290 | 3 | 1.0 | it was longer ago 3 | 19:44 to 20:43 | 4 |
+| in the picture: that a talk with it is open | 1726 | 6 | 0.3 | no word to it or of its own for 30 s, no hand 6 | 20:44 to 22:22 | 65 |
+| how long ago it spoke itself | 1032 | 3 | 0.3 | it was longer ago, and by the page it is silent 3 | 23:10 to 23:10 | 51 |
+| how long ago somebody spoke | 1867 | 4 | 0.2 | it was longer ago 4 | 20:07 to 21:56 | 34 |
+| in the picture: how long ago somebody spoke | 1911 | 4 | 0.2 | it was longer ago 4 | 20:07 to 21:56 | 34 |
+| in the picture: the fine dust | 1935 | 4 | 0.2 | another value than was read in the last half minute 4 | 19:38 to 22:32 | 10 |
+| that nobody has answered it | 1041 | 1 | 0.1 | somebody had 1 | 22:11 to 22:11 | 42 |
+| for how long its body has stood so | 1380 | 1 | 0.1 | it hadn't stood so that long 1 | 19:44 to 19:44 | 565 |
+| in the picture: how many are in view | 1721 | 0 | 0.0 |  |  | 224 |
+| in the picture: how many are turned to it | 1720 | 0 | 0.0 |  |  | 224 |
+| in the picture: the carbon dioxide | 1935 | 0 | 0.0 |  |  | 10 |
+| that it sees no face | 1715 | 0 | 0.0 |  |  | 186 |
+| that somebody is here | 1842 | 0 | 0.0 |  |  | 10 |
+| the time | 1945 | 0 | 0.0 |  |  | 0 |
+| how its body stands | 1920 | 0 | 0.0 |  |  | 25 |
+| that somebody is speaking | 518 | 0 | 0.0 |  |  | 4 |
+| for how long somebody has been speaking | 492 | 0 | 0.0 |  |  | 30 |
+| of a line just heard, whether it was said to the lamp | 856 | 0 | 0.0 |  |  | 46 |
+| that it is speaking | 585 | 0 | 0.0 |  |  | 2 |
+| that it has the time to itself | 127 | 0 | 0.0 |  |  | 27 |
+| in the picture: that nobody is here | 54 | 0 | 0.0 |  |  | 1 |
+| for how long somebody has been here | 420 | 0 | 0.0 |  |  | 808 |
+| that a joint met resistance | 5 | 0 | 0.0 |  |  | 34 |
+| in the picture: how long ago a face was seen | 17 | 0 | 0.0 |  |  | 1546 |
+| how many are in view | 1 | 0 | 0.0 |  |  | 0 |
+| how long ago the last face was | 16 | 0 | 0.0 |  |  | 1503 |
+| that it can't make out sounds | 61 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has sat there | 5 | 0 | 0.0 |  |  | 0 |
+| that a part doesn't work: tasks | 0 | – | – | | | 1945 |
+| whether it is dark before its eyes | 0 | – | – | | | 1893 |
+
+| clock | the page said | what was there |
+|---|---|---|
+| 19:44:08 | for 23 s | folded since 0.6 s ← folding since 47.8 s ← standing since 317.4 s ← rising since 322.7 s ← before that folded |
+| 23:10:21 | last, 0 s | played `d-N.N-N-sN` from 77.4 to 74.6 s before; its line: lamp, reply, told -74.6 s from here |
+| 23:10:25 | last, 4 s | played `d-N.N-N-sN` from 81.6 to 78.8 s before; its line: lamp, reply, told -78.8 s from here |
+| 23:10:31 | last, 10 s | played `d-N.N-N-sN` from 87.3 to 84.5 s before; its line: lamp, reply, told -84.5 s from here |
+
+303 of these pages lie where the bus wasn't recorded: not checked.
+
+| told of somebody with it, and nobody was | what the world had | the line being said | its voice | last word to it, before | last word of its own, before | what was judged in the 30 s before |
+|---|---|---|---|---:|---:|---|
+| 20:07:39 | never told | ended, for 79 s | resting, for 66 s | 101 s | 66 s | none |
+| 20:07:43 | never told | ended, for 83 s | resting, for 70 s | 105 s | 70 s | none |
+| 20:29:18 | never told | ended, for 74 s | resting, for 49 s | 74 s | 49 s | none |
+| 20:29:22 | never told | ended, for 78 s | resting, for 53 s | 78 s | 53 s | none |
+| 20:29:25 | never told | ended, for 80 s | resting, for 56 s | 80 s | 56 s | none |
+| 20:29:27 | never told | pausing, for -0 s | resting, for 58 s | 83 s | 58 s | none |
+| 20:29:31 | never told | ended, for 1 s | resting, for 62 s | 86 s | 62 s | none |
+| 20:29:33 | never told | ended, for 4 s | resting, for 64 s | 89 s | 64 s | none |
+| 20:29:36 | never told | ended, for 7 s | resting, for 67 s | 92 s | 67 s | none |
+| 20:43:50 | never told | ended, for 54 s | resting, for 48 s | 55 s | 48 s | none |
+| 20:43:54 | never told | ended, for 58 s | resting, for 52 s | 60 s | 52 s | none |
+| 20:44:00 | never told | pausing, for 1 s | resting, for 58 s | 66 s | 58 s | none |
+| 20:44:02 | never told | pausing, for -0 s | listening, for 0 s | 68 s | 60 s | none |
+| 20:44:05 | never told | resumed, for 0 s | listening, for 3 s | 71 s | 63 s | none |
+| 20:44:10 | never told | resumed, for 0 s | listening, for 8 s | 76 s | 68 s | none |
+| 20:44:14 | never told | resumed, for 2 s | listening, for 12 s | 80 s | 72 s | none |
+| 20:44:18 | never told | pausing, for 0 s | listening, for 16 s | 84 s | 76 s | none |
+| 20:53:24 | never told | pausing, for 0 s | resting, for 69 s | 40 s | 69 s | none |
+| 22:16:53 | never told | ended, for -0 s | resting, for -0 s | 69 s | 52 s | none |
+| 22:18:57 | never told | pausing, for -0 s | listening, for 0 s | 67 s | 63 s | none |
+| 23:10:14 | never told | ended, for 180 s | resting, for 68 s | 72 s | 68 s | none |
+| 23:10:21 | never told | ended, for 187 s | resting, for 75 s | 79 s | 75 s | none |
+| 23:10:25 | never told | ended, for 191 s | resting, for 79 s | 83 s | 79 s | none |
+
+| the light told, another was drawn | the page | the ring drew | what had been asked of it |
+|---|---|---|---|
+| 19:35:02 | warm 1, the person's own light, since 1 min ago | warm 2 since 7.3 s ← warm 1 since 10.7 s ← warm 2 since 12.6 s | asked none since 0.5 s ← asked warm 2, a sign over it since 7.8 s ← asked none since 11.1 s |
+| 19:36:58 | white 2, your mood's glow, since 1 s ago | warm 3 since 3.4 s ← warm 2 since 17.4 s ← warm 1 since 21.4 s | asked white 2 since 1.7 s ← asked warm 3 since 3.9 s ← asked white 2 since 12.5 s |
+| 19:39:49 | warm 1, the light you asked for, since 2 s ago | warm 2 since 2.5 s ← warm 3 since 3.2 s ← warm 1 since 3.3 s | asked warm 1 since 0.9 s ← asked warm 2, a sign over it since 2.9 s ← chosen warm 1, breathes warm 2 since 2.9 s |
+| 19:42:55 | warm 1, the light you asked for, since 0 s ago | warm 3 since 11.4 s ← warm 2 since 17.4 s ← warm 1 since 21.5 s | asked warm 1 since 0.2 s ← asked warm 3 since 3.7 s ← asked warm 1 since 10.4 s |
+| 19:45:08 | white 2, your mood's glow, since 0 s ago | warm 2 since 1.3 s ← orange 2 since 1.4 s ← orange 1 since 1.4 s | asked white 2 since 0.1 s ← asked warm 2 since 1.7 s ← chosen orange 1, breathes orange 2 since 1.8 s |
+| 19:45:47 | orange 1, the light you asked for, since 0 s ago | warm 2 since 2.3 s ← orange 2 since 15.0 s ← orange 1 since 17.0 s | chosen orange 1, breathes orange 2 since 0.1 s ← chosen warm 1, breathes warm 2 since 0.6 s ← asked warm 1 since 0.6 s |
+| 19:45:50 | warm 1, the light you asked for, since 0 s ago | orange 2 since 0.9 s ← warm 2 since 5.6 s ← orange 2 since 18.3 s | chosen warm 1, breathes warm 2 since 0.0 s ← chosen orange 1, breathes orange 2 since 3.4 s ← chosen warm 1, breathes warm 2 since 3.9 s |
+| 19:46:17 | orange 1, the light you asked for, since 0 s ago | warm 1 since 0.2 s ← warm 2 since 7.9 s ← warm 1 since 16.9 s | chosen orange 1, breathes orange 2 since 0.1 s ← asked orange 1 since 0.1 s ← asked warm 1 since 0.6 s |
+| 19:48:53 | orange 1, the light you asked for, since 0 s ago | warm 1 since -0.3 s ← warm 2 since 5.9 s ← warm 1 since 6.0 s | asked orange 1 since 0.1 s ← asked none since 0.1 s ← asked warm 2 since 3.8 s |
+| 19:50:49 | warm 1, the person's own light, since 14 min ago | warm 3 since 7.4 s ← warm 2 since 20.3 s ← warm 3 since 24.3 s | asked white 2 since -0.1 s ← asked none since 1.6 s ← asked warm 3 since 3.8 s |
+| 19:52:23 | warm 1, the person's own light, since 16 min ago | warm 3 since 1.3 s ← warm 4 since 2.8 s ← warm 3 since 7.2 s | asked none since 1.6 s ← asked warm 3 since 1.7 s ← asked warm 4, a sign over it since 3.2 s |
+| 19:52:33 | warm 1, the person's own light, since 16 min ago | warm 3 since 0.6 s ← warm 4 since 2.1 s ← warm 3 since 12.0 s | asked none since 0.5 s ← asked warm 3 since 1.0 s ← asked warm 4, a sign over it since 2.5 s |
+| 19:52:47 | warm 3, the light you asked for, since 0 s ago | warm 1 since 0.5 s ← warm 2 since 3.2 s ← warm 3 since 3.6 s | asked warm 3 since 0.0 s ← asked none since 1.0 s ← asked warm 2, a sign over it since 3.7 s |
+| 19:53:48 | warm 1, the person's own light, since 17 min ago | warm 3 since 2.3 s ← warm 1 since 3.1 s ← white 2 since 5.2 s | asked white 2 since -0.0 s ← asked none since 0.6 s ← asked warm 3 since 2.8 s |
+| 19:55:09 | warm 1, the person's own light, since 19 min ago | warm 3 since 1.5 s ← warm 2 since 4.6 s ← warm 1 since 6.7 s | asked none since 0.6 s ← asked warm 3 since 1.9 s ← asked warm 3, a sign over it since 2.8 s |
+| 19:58:21 | orange 1, the light you asked for, since 0 s ago | warm 2 since 10.1 s ← warm 1 since 102.5 s ← warm 2 since 104.5 s | asked orange 1 since 0.1 s ← asked none since 0.7 s ← asked warm 2, a sign over it since 10.6 s |
+| 20:03:02 | warm 1, the person's own light, since 27 min ago | warm 3 since 11.3 s ← orange 2 since 34.5 s ← orange 1 since 34.5 s | asked none since 1.3 s ← asked warm 3 since 3.4 s ← asked none since 4.6 s |
+| 20:03:06 | warm 2, your mood's glow, since 0 s ago | warm 3 since 14.8 s ← orange 2 since 38.0 s ← orange 1 since 38.0 s | asked warm 2 since 0.1 s ← asked warm 3 since 2.3 s ← asked none since 4.7 s |
+| 20:03:58 | warm 1, the light you asked for, since 0 s ago | warm 3 since 26.5 s ← warm 4 since 28.1 s ← warm 2 since 32.2 s | chosen warm 1, breathes warm 2 since 0.5 s ← asked warm 3 since 2.7 s ← chosen warm 1, breathes warm 2 since 4.1 s |
+| 20:04:54 | warm 1, the light you asked for, since 0 s ago | warm 3 since 2.1 s ← warm 2 since 20.8 s ← warm 3 since 22.9 s | chosen warm 1, breathes warm 2 since 0.4 s ← asked warm 3 since 2.6 s ← chosen warm 1, breathes warm 2 since 20.5 s |
+| 20:12:26 | warm 2, your mood's glow, since 0 s ago | warm 3 since -0.2 s ← warm 2 since 24.2 s ← warm 3 since 27.3 s | asked warm 2 since 0.2 s ← asked none since 0.2 s ← asked warm 3 since 2.6 s |
+| 20:30:03 | warm 1, the person's own light, since 54 min ago | warm 3 since 1.8 s ← warm 2 since 9.4 s ← warm 1 since 9.8 s | asked warm 2 since -0.1 s ← asked none since 0.7 s ← asked warm 3 since 2.3 s |
+| 20:33:35 | warm 2, your mood's glow, since 0 s ago | warm 3 since 2.4 s ← warm 2 since 16.6 s ← warm 1 since 32.0 s | asked warm 2 since 0.7 s ← asked warm 3 since 2.8 s ← asked warm 2 since 10.5 s |
+| 20:37:20 | warm 2, your mood's glow, since 0 s ago | warm 1 since 3.6 s ← warm 2 since 5.6 s ← warm 3 since 7.2 s | asked warm 2 since 0.1 s ← asked none since 4.1 s ← asked warm 2 since 6.1 s |
+| 20:39:24 | warm 1, the person's own light, since 1 h ago | warm 3 since 1.3 s ← warm 2 since 4.3 s ← warm 1 since 4.4 s | asked none since 0.5 s ← asked warm 3 since 1.8 s ← asked warm 3, a sign over it since 2.7 s |
+| 20:40:53 | warm 1, the light you asked for, since 0 s ago | warm 2 since 5.2 s ← warm 1 since 26.2 s ← warm 2 since 32.6 s | asked warm 1 since 0.7 s ← asked warm 2, a sign over it since 5.7 s ← asked none since 30.5 s |
+| 20:42:47 | orange 1, the light you asked for, since 0 s ago | warm 3 since 5.5 s ← orange 1 since 5.7 s ← orange 2 since 10.1 s | chosen orange 1, breathes orange 2 since 0.1 s ← asked warm 3 since 5.9 s ← asked orange 1 since 6.1 s |
+| 20:43:09 | orange 1, the light you asked for, since 21 s ago | orange 2 since 6.2 s ← orange 1 since 6.3 s ← orange 2 since 21.2 s | chosen orange 1, breathes orange 2 since 6.7 s ← asked orange 1 since 12.0 s ← asked orange 2, a sign over it since 17.6 s |
+| 21:56:52 | warm 2, your mood's glow, since 0 s ago | warm 1 since -0.3 s ← warm 2 since 8.6 s ← warm 1 since 13.6 s | asked warm 2 since -0.3 s ← asked none since 2.9 s ← asked warm 2, a sign over it since 8.6 s |
+| 21:57:27 | warm 2, your mood's glow, since 0 s ago | warm 1 since -0.3 s ← warm 2 since 5.9 s ← warm 1 since 9.8 s | asked none since 2.9 s ← asked warm 2, a sign over it since 5.9 s ← asked none since 9.8 s |
+| 22:06:29 | warm 2, your mood's glow, since 0 s ago | warm 1 since -0.3 s ← warm 2 since 5.0 s ← warm 3 since 6.4 s | asked none since 3.0 s ← asked warm 2, a sign over it since 5.0 s ← asked warm 3, a sign over it since 6.4 s |
+| 22:09:59 | warm 2, the light you asked for, since 0 s ago | warm 1 since 59.8 s ← warm 2 since 65.2 s ← warm 1 since 65.2 s | chosen warm 2, breathes warm 2 since 0.1 s ← asked warm 2 since 0.1 s ← asked none since 10.7 s |
+| 22:15:16 | warm 2, the light you asked for, since 0 s ago | warm 1 since 12.8 s ← warm 2 since 14.4 s ← warm 1 since 15.5 s | asked warm 3 since -0.0 s ← chosen warm 2, breathes warm 2 since 0.1 s ← asked warm 2 since 0.1 s |
+| 22:16:13 | warm 1, the light you asked for, since 0 s ago | orange 1 since 9.4 s ← orange 2 since 10.1 s ← warm 3 since 18.2 s | asked warm 1 since 0.1 s ← asked orange 1 since 9.8 s ← chosen orange 1, breathes orange 2 since 10.5 s |
+| 22:24:30 | warm 1, the light you asked for, since 15 s ago | warm 2 since 5.5 s ← warm 1 since 13.9 s ← warm 2 since 23.7 s | asked warm 1 since 0.7 s ← asked warm 2, a sign over it since 5.5 s ← asked warm 1 since 13.9 s |
+| 22:29:06 | warm 2, your mood's glow, since 0 s ago | warm 1 since -0.3 s ← warm 2 since 6.2 s ← warm 1 since 21.9 s | asked none since 2.9 s ← asked warm 2, a sign over it since 6.2 s ← asked none since 22.0 s |
+| 22:36:42 | warm 2, your mood's glow, since 0 s ago | warm 1 since 1.8 s ← warm 2 since 7.7 s ← warm 1 since 7.7 s | asked warm 2 since 0.1 s ← asked none since 6.1 s ← asked warm 2 since 7.1 s |
+| 22:39:16 | warm 1, the person's own light, since 3 h ago | warm 3 since 5.3 s ← warm 2 since 20.9 s ← warm 1 since 40.2 s | asked warm 3 since -0.1 s ← asked none since 0.0 s ← asked warm 3 since 5.7 s |
+| 22:39:27 | orange 1, the light you asked for, since 0 s ago | warm 1 since 1.3 s ← warm 2 since 6.3 s ← warm 3 since 6.3 s | chosen orange 1, breathes orange 2 since 0.1 s ← asked orange 1 since 0.1 s ← asked none since 1.8 s |
+| 22:40:08 | warm 1, the light you asked for, since 0 s ago | warm 3 since 3.8 s ← warm 2 since 19.2 s ← warm 1 since 31.6 s | chosen warm 1, breathes warm 2 since 0.7 s ← asked warm 3 since 4.2 s ← chosen warm 1, breathes warm 2 since 9.3 s |
+| 22:45:12 | warm 3, your mood's glow, since 0 s ago | warm 1 since -0.0 s ← warm 2 since 8.7 s ← warm 1 since 14.9 s | asked warm 3 since 0.3 s ← asked none since 3.6 s ← asked warm 2, a sign over it since 9.1 s |
+| 22:57:59 | warm 2, your mood's glow, since 1 s ago | warm 1 since 1.3 s ← warm 2 since 7.8 s ← warm 1 since 20.9 s | asked warm 2 since 1.6 s ← asked none since 2.8 s ← asked warm 2, a sign over it since 8.2 s |
+| 23:03:28 | warm 1, the person's own light, since 3 h ago | warm 2 since 35.3 s ← warm 1 since 65.7 s ← warm 2 since 71.5 s | asked warm 2, a sign over it since 35.7 s ← asked none since 69.9 s ← asked warm 2, a sign over it since 71.9 s |
+| 23:07:48 | warm 1, the light you asked for, since 27 s ago | warm 2 since 2.3 s ← warm 1 since 24.8 s ← warm 2 since 26.8 s | asked warm 1 since 0.7 s ← asked warm 2, a sign over it since 2.7 s ← asked warm 1 since 25.2 s |
+| 23:08:05 | warm 1, the person's own light, since 3 h ago | blue 3 since 6.5 s ← warm 2 since 19.2 s ← warm 1 since 41.7 s | asked none since 0.3 s ← asked blue 3 since 6.9 s ← asked none since 13.7 s |
+| 23:08:45 | white 2, your mood's glow, since 0 s ago | warm 3 since 2.7 s ← blue 3 since 9.5 s ← warm 2 since 19.7 s | asked white 2 since 1.0 s ← asked warm 3 since 3.1 s ← asked white 2 since 3.3 s |
+| 23:11:51 | orange 1, the light you asked for, since 0 s ago | warm 2 since 0.2 s ← blue 2 since 12.0 s ← blue 1 since 14.3 s | chosen orange 1, breathes orange 2 since 0.0 s ← chosen warm 1, breathes warm 2 since 3.3 s ← asked blue 1 since 5.3 s |
+| 23:12:16 | warm 1, the light you asked for, since 0 s ago | orange 1 since -0.1 s ← orange 2 since 16.5 s ← orange 1 since 17.5 s | asked warm 1 since 0.1 s ← asked orange 1 since 0.3 s ← chosen orange 1, breathes orange 2 since 12.6 s |
+
+| told as not as it should be, last at | part | s | pages | in its own words | joints that turned meanwhile (1 base, 4 roll, 5 pitch of the head) |
+|---|---|---:|---:|---|---|
+| 19:36:19 | expression | 360 | 48 | waiting for fresh room state | 1, 2, 3, 4, 5 |
+| 19:33:11 | body | 2 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 19:35:39 | expression | 300 | 9 | waiting for fresh room state | 1, 2, 3, 4, 5 |
+| 19:38:45 | body | 1 | 1 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 19:38:51 | body | 0 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 19:59:09 | body | 17 | 6 | head_pitch met resistance and stopped pushing, and has not moved since | 1 |
+| 20:26:42 | body | 1 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 20:27:08 | body | 0 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 20:59:59 | body | 0 | 1 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 21:00:19 | body | 0 | 1 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 21:00:45 | body | 2 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 21:34:23 | body | 49 | 5 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 21:43:49 | body | 57 | 6 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 21:55:52 | body | 17 | 2 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 21:56:52 | body | 16 | 2 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 21:57:23 | body | 17 | 2 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 21:58:46 | body | 18 | 3 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 22:00:18 | body | 1 | 1 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 22:01:56 | body | 1 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 22:10:34 | body | 0 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 22:15:47 | body | 1 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 22:22:23 | body | 0 | 2 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 22:22:37 | body | 11 | 4 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 22:24:45 | body | 1 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 22:26:03 | body | 5 | 2 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 22:26:25 | body | 0 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 22:28:04 | body | 1 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 22:28:15 | body | 0 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 22:40:08 | body | 0 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 23:03:49 | body | 0 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+
+**Bars:** wrong more than 5 in 100: that it hasn't moved. Pages with at least one wrong line: 123 of 1945 of which something could be checked, met (1 in 5).

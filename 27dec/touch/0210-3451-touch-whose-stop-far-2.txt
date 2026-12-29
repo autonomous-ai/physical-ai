@@ -1,0 +1,4 @@
+in the whole record: 2325 rows of act/request, 14 stops of the gate's, 1158 rows of gate/hold. *With neither topic nothing below says anything*
+20:12:13  no stop of the gate's; an end asked by: nobody on that topic
+20:19:37  no stop of the gate's; an end asked by: nobody on that topic
+20:26:36  no stop of the gate's; an end asked by: nobody on that topic

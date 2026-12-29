@@ -1,0 +1,47 @@
+| where | to the lamp, 19 | others with a near face there, 1 | whose |
+|---|---:|---:|---|
+| known, in time | 1 | 0 |  |
+| known half a second or more after it was settled: no lips of theirs had been read by then | 1 | 0 | eyes |
+| **known half a second or more after it was settled, though their lips had been read by then** | 1 | 0 | **world** |
+| settled: nobody in view said it | 1 | 0 |  |
+| the eyes had no look at it | 1 | 0 | eyes |
+| only faces too small to be read | 1 | 0 | eyes: the picture |
+| nobody in view for half of it, and no lips of theirs fit | 1 | 0 | nobody's |
+| **nobody in view for half of it, though one's lips fit and nobody else's do** | 1 | 0 | **world:** may less than half be enough? |
+| no lips read: under a second long | 1 | 0 | eyes |
+| no lips read: three near faces or more | 1 | 0 | eyes |
+| no lips read: soft, under 12 dB | 1 | 0 | eyes (`eaf85abd8d`, on the lamp since 19:26) |
+| no lips read: all turned away | 1 | 0 | nobody's: no lips to see |
+| no lips read, though near, turned to it, loud and long enough | 2 | 0 | eyes |
+| **one face fits, and another in view has no read** | 1 | 0 | **world** |
+| read, and between yes and no | 1 | 0 | eyes: the model |
+| two fit alike | 1 | 0 | eyes: the model |
+| read, and nobody's lips fit: whoever said it is out of the picture, or in passing | 1 | 0 | **world:** could it say nobody? |
+| **by these numbers it's told, and the world told nothing** | 1 | 1 | **world** |
+
+lost or late, of the lines to the lamp: 17; `pai-world`'s own places 3, the eyes' 9: both
+
+The row, by Stage's word (8192448988 and 8192749472 on #13165): of the 16 lines to the lamp whose speaker's lips could be seen, known in time 1: too few; beside it, in time or later 3
+
+| clock | s long | dB over the room | near faces | one turned to it | where | known, s after its end | settled whom it was for, s after its end |
+|---|---:|---:|---:|---|---|---:|---:|
+| 07:16:50 | 2.0 | 20 | 1 | yes | known, in time | 0.2 | 0.1 |
+| 07:17:00 | 2.0 | 20 | 1 | yes | known half a second or more after it was settled: no lips of theirs had been read by then | 2.0 | 0.1 |
+| 07:17:10 | 2.0 | 20 | 1 | yes | **known half a second or more after it was settled, though their lips had been read by then** | 2.0 | 0.1 |
+| 07:17:20 | 2.0 | 20 | 1 | yes | settled: nobody in view said it |  | 0.1 |
+| 07:17:30 | 2.0 | 20 | 1 | yes | the eyes had no look at it |  | 0.1 |
+| 07:17:40 | 2.0 | 20 | 0 | yes | only faces too small to be read |  | 0.1 |
+| 07:17:50 | 2.0 | 20 | 1 | yes | nobody in view for half of it, and no lips of theirs fit |  | 0.1 |
+| 07:18:00 | 2.0 | 20 | 1 | yes | **nobody in view for half of it, though one's lips fit and nobody else's do** |  | 0.1 |
+| 07:18:10 | 0.6 | 20 | 1 | yes | no lips read: under a second long |  | 1.5 |
+| 07:18:20 | 2.0 | 20 | 3 | yes | no lips read: three near faces or more |  | 0.1 |
+| 07:18:30 | 2.0 | 5 | 1 | yes | no lips read: soft, under 12 dB |  | 0.1 |
+| 07:18:40 | 2.0 | 20 | 1 | no | no lips read: all turned away |  | 0.1 |
+| 07:18:50 | 2.0 | 20 | 1 | yes | no lips read, though near, turned to it, loud and long enough |  | 0.1 |
+| 07:19:00 | 2.0 | 20 | 1 | yes | **one face fits, and another in view has no read** |  | 0.1 |
+| 07:19:10 | 2.0 | 20 | 1 | yes | read, and between yes and no |  | 0.1 |
+| 07:19:20 | 2.0 | 20 | 2 | yes | two fit alike |  | 0.1 |
+| 07:19:30 | 2.0 | 20 | 2 | yes | read, and nobody's lips fit: whoever said it is out of the picture, or in passing |  | 0.1 |
+| 07:19:40 | 2.0 | 20 | 2 | yes | **by these numbers it's told, and the world told nothing** |  | 0.1 |
+| 07:20:10 | 2.0 | 20 | 1 | yes | no lips read, though near, turned to it, loud and long enough |  | 0.1 |
+the script's own test: green
