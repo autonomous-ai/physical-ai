@@ -108,10 +108,10 @@ class Fixture:
     def drop(self, name):
         os.remove(os.path.join(self.root, arm.PRODUCT, name))
 
-    def make(self, take=(), leave=None, home=False):
+    def make(self, take=(), leave=None, home=False, arm_off=False):
         if home:
             return arm.plan(self.artifact, self.root, take, leave, home=True)[0]
-        return arm.make(self.artifact, self.root, take, leave)
+        return arm.make(self.artifact, self.root, take, leave, arm_off=arm_off)
 
     def carried(self, name):
         with tarfile.open(os.path.join(self.artifact, "carried.tar")) as tar:
@@ -536,6 +536,26 @@ class OnTheLamp(unittest.TestCase):
         self.good("back")
         self.a_whole(before)
         self.assertEqual(sorted(os.listdir(self.at("etc"))), etc)
+
+    def test_arm_off_looks_before_every_on_and_a_held_arm_stays_off(self):
+        self.a_has("pai-body")
+        done = self.run_script("on", arm_off=True)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("not off. Nothing changed", done.stderr)
+        self.systemctl("stop", "pai-body")
+        done = self.run_script("on", arm_off=True)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("not held off", done.stderr)
+        self.assertFalse(os.path.exists(self.at("mark")))
+        self.put("etc/pai-body.service.d/zz-arm-off.conf", "[Unit]\nConditionPathExists=/etc/pai/arm-on\n")
+        for verb in ("on", "on", "back"):
+            self.good(verb, arm_off=True)
+            self.systemctl("start", "pai-body")
+            self.assertNotIn("pai-body", self.running(), verb)
+        shutil.rmtree(self.at("run"))   # a reboot
+        os.makedirs(self.at("run"))
+        self.systemctl("start", "pai-body")
+        self.assertNotIn("pai-body", self.running())
 
     def test_the_updater_and_what_isnt_asked_for_stay_the_lamps(self):
         self.a_has("pai-body")

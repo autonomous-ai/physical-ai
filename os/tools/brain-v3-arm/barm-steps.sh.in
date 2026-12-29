@@ -24,6 +24,8 @@ READERS="@READERS@"   # shown the build's skills and SDK too
 GATEWAYS="@GATEWAYS@"   # not the build's, but they run its tools
 HOME_TRIAL=@HOME@
 ASKED="@ASKED@"   # goes on only when asked for, and stays off if it was off
+ARM_OFF=@ARMOFF@   # made with --arm-off: `on` changes nothing unless the arm's program is off and held off
+ARM_HOLD=$ETC/pai-body.service.d/zz-arm-off.conf   # a start condition nothing meets; in /etc, so a reboot leaves it
 PARTS="@PARTS@"   # each part of the build's and the programs in it
 SKILLS=/var/lib/pai/skills
 SDK=/usr/local/lib/pai/sdk-python
@@ -324,9 +326,22 @@ earlier() {
 put_aside() {
   find -H "$STORES"/pai* "$STORES"/lamp* \( -name '*.newer-*' -o -name '*.unreadable-*' -o -path '*/set-aside/*.json' \) 2>/dev/null | sort
 }
+# Looked at before every `on` of a script made with --arm-off: a second one would start an arm stopped by hand.
+arm_held() {
+  state=$(systemctl is-active pai-body.service || true)
+  case "$state" in
+    inactive|failed) ;;
+    *) echo "The arm's program is ${state:-unknown}, not off. Nothing changed (pai-body.service)." >&2; return 1;;
+  esac
+  if grep -qx 'ConditionPathExists=/etc/pai/arm-on' "$ARM_HOLD" 2>/dev/null && [ ! -e /etc/pai/arm-on ]; then return 0; fi
+  echo "The arm is off but not held off: a reboot would start it. Nothing changed. To hold it, as root:" >&2
+  echo "  mkdir -p ${ARM_HOLD%/*} && printf '[Unit]\\nConditionPathExists=/etc/pai/arm-on\\n' > $ARM_HOLD && systemctl daemon-reload" >&2
+  return 1
+}
 case "${1:-}" in
 on)
   SRC=$2
+  [ "$ARM_OFF" != 1 ] || arm_held || exit 1
   ! earlier || { echo "a B of an earlier script is still on: run its own back first ($RUNS/current/barm-steps.sh); nothing changed" >&2; exit 1; }
   # 1. Each binary is the one the run built: the SHA-256 list is filled in from the run's artifact.
   ( cd "$SRC" && sha256sum -c - ) <<'SUMS'

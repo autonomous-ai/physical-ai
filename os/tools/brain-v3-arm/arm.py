@@ -235,12 +235,14 @@ def write_carried(files, path):
             tar.addfile(entry, io.BytesIO(files[name]))
 
 
-def make(artifact, root, take=(), leave=None):
-    return plan(artifact, root, take, leave)[0]
+def make(artifact, root, take=(), leave=None, *, arm_off=False):
+    return plan(artifact, root, take, leave, arm_off=arm_off)[0]
 
 
-def plan(artifact, root, take=(), leave=None, *, home=False):
+def plan(artifact, root, take=(), leave=None, *, home=False, arm_off=False):
     """The switch script, its input files and the models the lamp must have."""
+    if arm_off and (home or "pai-body" in take):
+        raise Refused("--arm-off keeps the arm off: it cannot go with a build that takes pai-body")
     texts, kept = units(root, list(take), dict(leave or {}))
     of, parts = programs(texts)
     install = read(root, INSTALL).decode()
@@ -269,6 +271,7 @@ def plan(artifact, root, take=(), leave=None, *, home=False):
         "@READERS@": " ".join([n[:-len(".service")] for n in of if reads_skills(n[:-len(".service")], texts[n])] + GATEWAYS),
         "@GATEWAYS@": " ".join(GATEWAYS),
         "@HOME@": "1" if home else "0",
+        "@ARMOFF@": "1" if arm_off else "0",
         "@ASKED@": " ".join(ASKED),
         "@PARTS@": " ".join("%s:%s" % (p, ",".join(sorted(parts[p]))) for p in sorted(parts)),
         "@SUMS@": "\n".join(listed + ["%s  %s" % (sha256(carried), CARRIED)]),
@@ -293,10 +296,11 @@ def main(argv):
     p.add_argument("--take", nargs="*", default=[], metavar="UNIT", help="what goes on only when asked for: %s" % ", ".join(ASKED))
     p.add_argument("--leave", action="append", type=reasoned, default=[], metavar="UNIT=REASON", help="a unit that stays the lamp's own")
     p.add_argument("--root", default=ROOT, help="the repo at the artifact's commit (default: this one)")
+    p.add_argument("--arm-off", action="store_true", help="for a lamp whose arm stays off: `on` changes nothing unless it is off and held off")
     p.add_argument("--out", help="write here (default: standard output)")
     args = p.parse_args(argv)
     try:
-        text = make(args.artifact, args.root, args.take, dict(args.leave))
+        text = make(args.artifact, args.root, args.take, dict(args.leave), arm_off=args.arm_off)
     except (Refused, OSError) as error:
         print("arm.py: %s" % error, file=sys.stderr)
         return 1
