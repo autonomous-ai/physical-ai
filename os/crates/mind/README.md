@@ -125,7 +125,8 @@ A program's note is never offered it, and one that calls it anyway starts nothin
 agent can take the work (`Senses::places_taking`): the lamp's own default engine ready (`tasks/engines`), or a
 computer online with an agent there (`tasks/targets`), and with a remote default set, not the lamp's own engine, as
 work naming no place goes there; `web_search`, `stop_agent_task` and `sign_in_computer` stay
-offered either way (#13122).
+offered either way (#13122). It stands after the functions always offered, so those before it are the same byte for
+byte whether it is offered or not (#13151).
 
 Its description draws the line with `web_search` by meaning: a subject the person wants researched or
 looked into for them, or something found out and written up, is the agent's, even when the web could

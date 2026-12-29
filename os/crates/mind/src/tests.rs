@@ -13082,6 +13082,8 @@ async fn work_is_offered_only_while_an_agent_can_take_it() {
         ),
     ];
     let mut wrong = Vec::new();
+    // The functions offered with no computer, with start and without it: those before it stay the same.
+    let (mut lists, mut offered_list) = (Vec::new(), None);
     for (case, engines, targets, offered) in cases {
         let root = bus_root();
         let bus = pai_bus::Bus::new(root.path()).unwrap();
@@ -13128,6 +13130,13 @@ async fn work_is_offered_only_while_an_agent_can_take_it() {
         if tools.contains(&START_TASK.to_owned()) != offered {
             wrong.push(case);
         }
+        if !asked_of {
+            let functions = model.asked()[0].functions.clone();
+            match tools.iter().position(|tool| tool == START_TASK) {
+                Some(at) => offered_list = Some((at, functions)),
+                None => lists.push(functions),
+            }
+        }
         for kept in [crate::search::NAME, STOP_TASK, crate::sign_in::SIGN_IN] {
             assert!(
                 tools.contains(&kept.to_owned()),
@@ -13136,6 +13145,15 @@ async fn work_is_offered_only_while_an_agent_can_take_it() {
         }
     }
     assert!(wrong.is_empty(), "start offered wrongly: {wrong:?}");
+    // Start comes and goes, so it stands after all that stay: offered or not, the functions before it are the same,
+    // byte for byte, and none of those always offered come after it (#13151: a service reads anew all the
+    // functions after the first one that changed).
+    let (at, offered_list) = offered_list.expect("start offered with the default ready");
+    let front = serde_json::to_string(&offered_list[..at]).unwrap();
+    assert_eq!(lists.len(), 3);
+    for list in &lists {
+        assert_eq!(serde_json::to_string(list).unwrap(), front);
+    }
 }
 
 /// The longest ask id (a decision's id with the most a start tag and its count can hold, and an

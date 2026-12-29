@@ -1340,12 +1340,13 @@ impl Mind {
             // Only a person's line hands work over, starts a skill or a sign-in, or stops one: their ask
             // is the yes.
             if !line.is_note() {
-                let mut work = tasks::tools(&read.places);
                 // Work is handed over only while an agent can take it; stopping work and signing a
-                // computer in stay offered, as web_search does above.
-                if !read.takes_work {
-                    work.retain(|tool| tool["function"]["name"] != tasks::START_TASK);
-                }
+                // computer in stay offered, as web_search does above. It comes and goes, so it stands
+                // after those that stay: a service reads anew all the functions after the first one
+                // that changed (#13151).
+                let (start, work): (Vec<Value>, Vec<Value>) = tasks::tools(&read.places)
+                    .into_iter()
+                    .partition(|tool| tool["function"]["name"] == tasks::START_TASK);
                 tools.extend(work);
                 tools.push(sign_in::tool());
                 // In a care turn only the lamp's own "mail" page may be offered (the PM's word,
@@ -1361,6 +1362,9 @@ impl Mind {
                     read.paged.clone()
                 };
                 tasks::offer_skills(&mut tools, &offer_pages);
+                if read.takes_work {
+                    tools.extend(start);
+                }
             }
         }
         let several = Several::of(line, &left.open, world, read.forgot_us);

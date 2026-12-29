@@ -459,7 +459,9 @@ That they asked to be told as it ends ("let me know when it's done") is a part o
 is ready (`tasks/engines`), or a computer of theirs is online with an agent there (`tasks/targets`). Work that names no place
 goes to a remote default first (`pai-tasks`' `goes_to`), so with one set the lamp's own engine doesn't count: that computer
 takes it, or another one online that they can name.
-`web_search`, `stop_agent_task` and `sign_in_computer` stay offered either way (#13122).
+`web_search`, `stop_agent_task` and `sign_in_computer` stay offered either way (#13122). As `start_agent_task` comes and
+goes, it stands after the functions that are always offered, so those before it are sent the same, byte for byte, and a
+service that keeps what it read of the front of an ask reads them once (#13151).
 
 **What a stop came to** (`tasks::after_stop`). The code `pai-tasks` answers with comes to the talk with its meaning in
 words, in `next`: that it has stopped, hadn't begun, was over already, goes on where the lamp can't stop it, or that

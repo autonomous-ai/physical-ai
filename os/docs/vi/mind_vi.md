@@ -282,7 +282,9 @@ là thêm một lần nữa ("[bob] And again!"). Lời mà một hành động 
 **Khi nào việc được đưa ra.** `start_agent_task` chỉ được đưa cho mô hình khi có agent nhận được việc: engine mặc định của
 chính đèn đang sẵn sàng (`tasks/engines`), hoặc một máy tính của họ đang trực tuyến và có agent trên đó (`tasks/targets`).
 Việc không nêu nơi làm sẽ đến máy mặc định từ xa trước (`goes_to` của `pai-tasks`), nên khi đã đặt máy đó thì engine của
-chính đèn không được tính: máy đó nhận việc, hoặc một máy khác đang trực tuyến mà họ có thể nêu tên. `web_search`, `stop_agent_task` và `sign_in_computer` vẫn được đưa ra trong mọi trường hợp (#13122).
+chính đèn không được tính: máy đó nhận việc, hoặc một máy khác đang trực tuyến mà họ có thể nêu tên. `web_search`, `stop_agent_task` và `sign_in_computer` vẫn được đưa ra trong mọi trường hợp (#13122). Vì `start_agent_task` lúc có lúc không,
+nó đứng sau các function luôn được đưa ra, nên các function trước nó được gửi giống hệt từng byte, và dịch vụ giữ phần đầu
+của yêu cầu đã đọc chỉ phải đọc chúng một lần (#13151).
 
 **Kết quả của một lần dừng** (`tasks::after_stop`). Mã mà `pai-tasks` trả lời đến với cuộc nói chuyện kèm ý nghĩa bằng lời,
 trong `next`: việc đã dừng, chưa hề bắt đầu, đã xong từ trước, vẫn chạy ở nơi đèn không dừng được, hoặc chưa ai biết. Mã
