@@ -141,7 +141,7 @@ Example values (made up from the type, not from a lamp):
 Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1), not newton metres. And `commanded` (rad), what each joint was last asked to be.
 
 - **Published by:** Body; the body (body.md, "On the bus")
-- **Listened to by:** Expression, the eyes; recorded to measure how the lamp moves
+- **Listened to by:** Expression, the eyes, the thinking (whether the camera's aim turns, 0.558); recorded to measure how the lamp moves
 
 Fields of `JointState` (`crates/msgs/src/lib.rs`):
 
