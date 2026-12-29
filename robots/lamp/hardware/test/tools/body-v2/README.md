@@ -22,7 +22,8 @@ Good to know:
   before the rename, and the lamp comes out of it on the v1 stand.
 - **A replaced servo, or another v2 arm:** `CALIBRATE=yes bench/frun.sh ID IP`. The run works the stand out again. With a v1 arm
   in it, the run takes this body off.
-- **The binary is not in git.** It's on the bench Mac, `~/.factory-lamp/body-v2/`, checked against `lamp-body.sha256`
-  (`put.sh file` says where). A build elsewhere is another binary, which the rename does not know: copy this one. Its source is
+- **The binary is not in git.** It's an asset of the release `lamp-v2-image-21233`, beside the card image it belongs to
+  (`lamp-body-v2-b6ede7c2ec52`). A Mac without it downloads it by itself on its first run, into `~/.factory-lamp/body-v2/`, and
+  takes it only when it fits `lamp-body.sha256` (`put.sh file` says where it is). A build elsewhere is another binary, which the rename does not know: copy this one. Its source is
   the branch `hw-first/lamp-body-v2-21233`, on the bench Mac only.
 - One agent per lamp. **Never lamp-f76a**: it is with the dev team.
