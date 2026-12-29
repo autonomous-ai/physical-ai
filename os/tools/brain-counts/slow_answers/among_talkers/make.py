@@ -10,6 +10,7 @@ the question is just what's in doubt here.
 
 - 30 questions that set nothing and have a short answer, each by its name, in three voices. Two other voices talk on behind them for some ten seconds, of things that are none of the lamp's
 - They begin 0.2, 0.5 or 1.0 s after the question's last word, ten of each: within the line, at its edge, and behind it. In fifteen, five of each, they were talking before it, too
+- With nothing said a case ends after `begin` (Pipeline, 8203088191): 32 s, as the fault is an answer after twenty and more
 - What it can't have: words at the same moment as the question, as one loudspeaker says one thing after another; and a voice from another corner of the room
 
 Bars, set before any play, by the player's clock:
@@ -56,7 +57,7 @@ def plan():
             say.append([gap if turn == 0 else 0.4, line])
             voices.append((one, two)[turn % 2])
         yield {"id": f"among-{at + 1:02}", "row": "It answers without a wait", "kind": f"they talk on after {gap} s" + (", and before it" if talked else ""), "want": "an answer to the question, and to nothing else", "say": say, "voices": voices, "max": 45, "quiet": 3,
-               "begin": 10, "rest": True}
+               "begin": 32, "rest": True}
 
 
 def test():
@@ -64,6 +65,7 @@ def test():
     assert len(each) == 30 and len(set(ASKED)) == 30 and len({one["id"] for one in each}) == 30
     assert [sum(f"after {gap} s" in one["kind"] for one in each) for gap in GAPS] == [10] * 3
     assert [sum(f"after {gap} s, and" in one["kind"] for one in each) for gap in GAPS] == [5] * 3
+    assert all(one["begin"] >= 30 for one in each), "a late answer has to fall into its own case"
     for one in each:
         assert len(one["say"]) == len(one["voices"])
         calls = [at for at, (_, words) in enumerate(one["say"]) if words.startswith("Hey Lamp, ")]
