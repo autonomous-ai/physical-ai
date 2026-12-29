@@ -9,6 +9,7 @@ DAY: `day.*.jsonl` of memory's record, packed or not, or a folder of them. Asks 
 For each time question answered aloud, from its first request (`asked`, round 1):
   told    the time in its paragraph "The time", and how far that is from the clock as it was asked
   last    the time in the lamp's own last answer, where that stands as a message of its own before the question, and how old it was told to be (the age is in the trial's build alone)
+  as      how its last answer said it, and how the time it was told is said aloud there: "round" ("ten past three", "half past", "ten to five", "o'clock") or "numbers" ("three oh six"), as core-loop-m2 asks (8202373765)
   behind  how many characters stand between the end of each of the two and the end of the question
   said    the time it said, and where that stands in the request: "told", "last", "list" (elsewhere in what it was told), "nowhere"
 Wrong is what differs from the time it was told by a minute or more, or, where that one was old, from the clock.
@@ -27,6 +28,7 @@ import count
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 ASKS = re.compile(r"\b(what time is it|what's the time|what is the time|what time it is|have you got the time)\b(?! (in|there|over)\b)", re.I)
 TOLD = re.compile(r"The time\nIt is (\d+):(\d\d) ")
+ALOUD = re.compile(r"Said aloud: ([^.]*)")
 AGE = re.compile(r"\(For you to know: that was (.*?)\.\)")
 UNITS = {word: n for n, word in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
 TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50}
@@ -100,6 +102,13 @@ def dial(minute):
     return "none" if minute is None else f"{minute // 60 or 12}:{minute % 60:02}"
 
 
+def form(text):
+    """How a clock time in it is said, as people say it roughly or by its numbers."""
+    if not times(text):
+        return None
+    return "round" if re.search(r"\b(past|after|to|before|till)\s+(" + "|".join([*list(UNITS)[1:13], r"\d"]) + r")\b|\bo['’]?clock\b", text, re.I) else "numbers"
+
+
 def questions(rows):
     """Each time question answered, by its decision: when, the request's messages, what was said, and by which model."""
     parts, asked, left = {}, {}, collections.Counter()
@@ -155,7 +164,7 @@ def seen(one):
         cause = "ours" if told is None or abs(apart(told, now)) >= 2 else {"last": "copied", "list": "the list"}.get(stands, "neither")
     return {"clock": clock, "now": now, "told": told, "last": last, "age": age, "said": said, "stands": stands, "wrong": wrong, "off": apart(said, right), "cause": cause,
             "told_behind": behind(0, inside.end()) if inside else None, "last_behind": behind(own, len(messages[own]["content"])) if own is not None else None,
-            "own": own is not None, "looked": "the_time" in one["calls"], "model": one["model"], "right": right}
+            "last_as": form(messages[own]["content"]) if last is not None else None, "told_as": form((ALOUD.search(whole[found.start():]) or [0, ""])[1]) if found else None, "own": own is not None, "looked": "the_time" in one["calls"], "model": one["model"], "right": right}
 
 
 def report(rows, out=print):
@@ -167,12 +176,12 @@ def report(rows, out=print):
         out("no time question answered aloud in it: NOT COUNTED")
         return some
     some.sort(key=lambda one: one["clock"])
-    out("| asked | told | from the clock | its last answer | told as | told, characters before the end | last answer, the same | said | which stands | off by | cause |")
-    out("|---|---|---:|---|---|---:|---:|---|---|---:|---|")
+    out("| asked | told | from the clock | said there as | its last answer | said as | how old, as told | told, characters before the end | last answer, the same | said | which stands | off by | cause |")
+    out("|---|---|---:|---|---|---|---|---:|---:|---|---|---:|---|")
     for one in some:
         gap = "" if one["told"] is None else f"{apart(one['told'], one['now']):+d}"
         last = dial(one["last"]) if one["last"] is not None else "no time in it" if one["own"] else "none"
-        out(f"| {one['clock']:%d %b %H:%M:%S} | {dial(one['told'])} | {gap} | {last} | {one['age'] or ''} | {one['told_behind'] or ''} | {'' if one['last_behind'] is None else one['last_behind']} | {dial(one['said'])}"
+        out(f"| {one['clock']:%d %b %H:%M:%S} | {dial(one['told'])} | {gap} | {one['told_as'] or ''} | {last} | {one['last_as'] or ''} | {one['age'] or ''} | {one['told_behind'] or ''} | {'' if one['last_behind'] is None else one['last_behind']} | {dial(one['said'])}"
             f"{', looked up' if one['looked'] else ''} | {one['stands']} | {one['off'] if one['wrong'] else 0} | {one['cause'] or 'right'} |")
     out("")
     wrong = [one for one in some if one["wrong"]]
@@ -183,6 +192,9 @@ def report(rows, out=print):
         same = len(group) - len(other) - len(none)
         out(f"{name}: another time in its last answer {len(other)}, said that one {sum(one['said'] == one['last'] for one in other)}, the right one {sum(not one['wrong'] for one in other)}"
             f" · no time in it, or no last answer {len(none)}, right {sum(not one['wrong'] for one in none)} · the same time in it {same}")
+    for name in ("round", "numbers"):
+        group = [one for one in some if one["last"] is not None and one["last"] != one["right"] and one["last_as"] == name]
+        out(f"another time in its last answer, said as {name}: {len(group)}, wrong {sum(one['wrong'] for one in group)}, of them said that same time {sum(one['wrong'] and one['said'] == one['last'] for one in group)}")
     out("models: " + ", ".join(f"{name} {n}" for name, n in collections.Counter(one["model"] for one in some).items()))
     out("left out: " + (", ".join(f"{why} {n}" for why, n in left.items() if n) or "none"))
     return some
@@ -192,6 +204,8 @@ def test():
     for text, minute in (("It's ten to five.", 290), ("Two minutes to five.", 298), ("It's half past five in the morning.", 330), ("Five thirty-three in the morning.", 333), ("five oh one", 301), ("It's 5:07.", 307),
                          ("Quarter past three at night.", 195), ("It is twelve o'clock.", 0), ("five to one", 55), ("seventeen past four", 257), ("It's three ten.", 190)):
         assert times(text) == [minute], (text, times(text))
+    for text, how in (("Half past five in the morning.", "round"), ("two minutes to five", "round"), ("It's five o'clock.", "round"), ("Three oh six.", "numbers"), ("5:07", "numbers"), ("Here to help.", None)):
+        assert form(text) == how, text
     for text in ("I have two lamps.", "One moment.", "Four minutes, starting now.", "It is Sunday 20 December 2026."):
         assert times(text) == [], (text, times(text))
     # Each minute of half a day as `time.rs` says it.
@@ -235,6 +249,7 @@ def test():
     assert "questions 8, wrong 6: ours 2, copied 2, the list 1, neither 1" in text, text
     assert "with the age: another time in its last answer 1, said that one 1, the right one 0" in text, text
     assert "asked and never said aloud 1, answered with no time in it 1" in text, text
+    assert "said as round: 5, wrong 4, of them said that same time 2" in text, text
     assert "joke" not in text and "Persona" not in text and "London" not in text
     assert report([], lines.append) == [] and "NOT COUNTED" in lines[-1]
     print("ok")
