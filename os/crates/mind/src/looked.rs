@@ -2840,6 +2840,18 @@ mod tests {
         }
     }
 
+    /// Taken back by a line that was under way as the look began, it stays so, also when a later line has a "no" in it.
+    #[tokio::test]
+    async fn a_later_no_does_not_bring_back_a_look_that_was_taken_back() {
+        let (_room, _web, mind, _) = lamp(vec![looks(), Turn::says(&["One moment."])]);
+        asked(&mind).await;
+        let look = mind.looked.lock().unwrap()[0].asked.clone();
+        mind.supersede(Some(0));
+        assert!(mind.ended_by_them(&look), "taken back");
+        mind.supersede(Some(u64::MAX));
+        assert!(mind.ended_by_them(&look), "and back again by a later no");
+    }
+
     /// Dropped before anybody heard it, it is asked for again; heard, cut or left unsaid, it is over.
     #[tokio::test]
     async fn never_heard_it_is_asked_for_again() {
