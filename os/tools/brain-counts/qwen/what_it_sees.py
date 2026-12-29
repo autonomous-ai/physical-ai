@@ -13,7 +13,7 @@ In an hour whose pictures show an empty room (`--from`, `--to`) nobody is missed
 
 **How soon:** from the ask to the whole answer, by how many pictures went with it.
 
-**The same again:** a thought (`thought:`) most of whose words stood in one of the last ten minutes. By what began it, by whether anything was new, and by whether the note it was given says the same already."""
+**The same again:** a thought (`thought:`) most of whose words stood in one of the last ten minutes. By whether it is asked what it wants to do (its temperature hangs on that), by what began it, by whether anything was new, and by whether the note it was given says the same already."""
 import collections
 import pathlib
 import re
@@ -93,7 +93,10 @@ def count(found):
         if not there:
             told = re.search(r'^What you saw [^"\n]*: "([^"\n]*)"', moment, re.M)
             pictures = "no picture" if "No picture from your camera" in moment else "an older picture too" if "the one of" in moment else "the newest alone"
-            for row in (f"a face was in view {since_face(world)}", f"with it went: {pictures}", f"its own words before: {'none' if not told else 'somebody' if somebody(told[1]) else 'nobody named'}",
+            asked = "only thinks" if "You have weighed all that came" in moment else "is asked"
+            heard = "a line heard in it" if "Heard since the last moment:" in moment else "nothing heard in it"
+            talk = "in a talk, or somebody just spoke to it" if world.get("conversation_open") or "Somebody is turned to you or talking with you now." in moment or "They are talking with you, and your voice" in moment else "in no talk"
+            for row in (f"nobody there: it {asked}, {talk}", f"nobody there: it {asked}", f"nobody there: it {asked}, {heard}", f"a face was in view {since_face(world)}", f"with it went: {pictures}", f"its own words before: {'none' if not told else 'somebody' if somebody(told[1]) else 'nobody named'}",
                         f"{pictures}, and its words before: {'none' if not told else 'somebody' if somebody(told[1]) else 'nobody named'}"):
                 left[row, "of"] += 1
                 left[row, "saw"] += saw
@@ -105,12 +108,14 @@ def count(found):
         note = re.search(r'Your notes from your last step: "([^"]*)"', before + "\n" + moment)
         same = [past for past in late if alike(words, past[1])]
         quiet = "nothing else new" if "only the picture is new" in moment or "Nothing new since" in moment else "something new"
-        for row in ("all", f"begun by {'the clock' if cause == 'clock' else 'something that happened'}", quiet, f"its note says {'the same already' if note and len(words & bag(note[1])) >= 0.5 * len(words) else 'something else, or nothing'}"):
+        kind = "it only thinks, so 1.0 since 7757a014c1" if "You have weighed all that came" in moment else "it is asked what it wants, so 0.3"
+        for row in ("all", kind, f"begun by {'the clock' if cause == 'clock' else 'something that happened'}", quiet, f"its note says {'the same already' if note and len(words & bag(note[1])) >= 0.5 * len(words) else 'something else, or nothing'}"):
             again[row, "of"] += 1
             again[row, "same"] += bool(same)
             again[row, "last"] += bool(late) and alike(words, late[-1][1])
             again[row, "five"] += len(same) >= 5
-        late.append((at, words))
+            again[row, "word"] += any(field(text, "thought").lower() == past[2] for past in late)
+        late.append((at, words, field(text, "thought").lower()))
     return left, again, sorted(took)
 
 
@@ -126,9 +131,9 @@ def tell(left, again, took):
     names = [row for row, what in left if what == "of"]
     for row in ["somebody there", "nobody there"] + sorted(name for name in names if name not in ("somebody there", "nobody there")):
         print(f"| {row} | {share(left[row, 'saw'], left[row, 'of'])} |")
-    print("\n| its thoughts | the same as one in the last 10 min | as the one right before | as five or more |\n|---|---:|---:|---:|")
+    print("\n| its thoughts | the same as one in the last 10 min | as the one right before | as five or more | word for word |\n|---|---:|---:|---:|---:|")
     for row in [name for name, what in again if what == "of"]:
-        print(f"| {row} | " + " | ".join(share(again[row, what], again[row, "of"]) for what in ("same", "last", "five")) + " |")
+        print(f"| {row} | " + " | ".join(share(again[row, what], again[row, "of"]) for what in ("same", "last", "five", "word")) + " |")
 
 
 def test():
@@ -144,11 +149,12 @@ def test():
         pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, rows)))
         left, again, took = count(thoughts(folder, 0, 10**13))
     assert (left["nobody there", "of"], left["nobody there", "saw"]) == (3, 2), left
+    assert left["nobody there: it is asked, nothing heard in it", "of"] == left["nobody there: it is asked, in no talk", "of"] == 3, left
     assert left["an older picture too, and its words before: somebody", "saw"] == 2, left
     assert (again["all", "of"], again["all", "same"]) == (3, 1), again
     assert alike(bag("the cup is red and big"), bag("a big red cup")) and not alike(bag("a cup"), bag("a sky"))
     assert again["its note says the same already", "of"] == 2, again
-    assert len(took) == 3, took
+    assert len(took) == 3 and again["it is asked what it wants, so 0.3", "of"] == 3 and again["all", "word"] == 0, (took, again)
     assert {pictures for _, pictures in took} == {2}, took
     tell(left, again, took)
     print("ok")
