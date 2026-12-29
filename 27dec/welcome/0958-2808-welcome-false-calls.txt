@@ -1,0 +1,24 @@
+1.90 hours; taken for a call by the sound while they spoke 29: stayed one 15, taken back 14, 7.4 an hour
+each held 2.0 s in the middle, 10.5 s the longest, 45 s in all
+
+| in the line's words | taken back | the sound at 0.95 or more | stayed a call |
+|---|---:|---:|---:|
+| called in its words | 0 | 0 | 1 |
+| "lamp" in others' sentence | 0 | 0 | 0 |
+| other words | 14 | 9 | 9 |
+| no word, or not read | 0 | 0 | 5 |
+
+08:56:41    4.5 s  1.00  other words
+08:59:31   10.5 s  0.94  other words
+09:15:43    0.2 s  0.94  other words
+09:22:36    0.4 s  1.00  other words
+09:29:23   10.3 s  1.00  other words
+09:29:58    5.2 s  0.96  other words
+09:30:07    1.2 s  0.98  other words
+09:30:58    5.5 s  0.97  other words
+09:31:35    0.3 s  0.99  other words
+09:35:37    0.5 s  0.92  other words
+09:36:23    1.8 s  0.99  other words
+09:40:18    2.3 s  0.95  other words
+09:51:15    2.0 s  0.94  other words
+09:54:12    0.6 s  0.95  other words

@@ -1,0 +1,14 @@
+647 lines; in 8 it was asked whose the words are; 0 readings broke off, in 0 lines, 0 of them here
+
+| line | its end | asked | last asked before the end, s | words written after that | broke off before the end, s |
+|---|---|---:|---:|---:|---|
+| 178a-line-46 | 08:56:46 | 2 | 1.4 | 2 | - |
+| 178a-line-56 | 08:58:00 | 3 | 9.7 | 28 | - |
+| 178a-line-70 | 08:59:42 | 2 | 5.7 | 6 | - |
+| 178a-line-91 | 09:01:28 | 1 | 0.6 | 0 | - |
+| 178a-line-96 | 09:01:52 | 1 | 3.0 | 0 | - |
+| 78a-line-229 | 09:17:05 | 11 | 0.2 | 0 | - |
+| 78a-line-344 | 09:26:43 | 1 | 3.2 | 5 | - |
+| 78a-line-394 | 09:31:03 | 1 | 2.1 | 2 | - |
+
+read to the end: 8 lines, last asked 2.5 s before the end in the middle, 4 of them 3 s and more

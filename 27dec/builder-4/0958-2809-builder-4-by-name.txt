@@ -1,0 +1,21 @@
+08:57:40 · never written · answered · 0.999
+09:01:22 · never written · answered · 0.984
+09:01:46 · never written · answered · 0.944
+09:05:34 · never written · answered · 0.994
+09:15:44 · no words · answered · 0.944
+09:16:47 · name written · answered · 0.908
+09:22:37 · no words · silent · 0.996
+09:26:35 · never written · answered · 0.996
+09:28:39 · never written · answered · 0.949
+09:31:36 · never written · answered · 0.987
+09:32:38 · no words · answered · 0.903
+09:33:57 · never written · answered · 0.818
+09:38:44 · never written · answered · 0.98
+09:40:46 · no words · answered · 0.904
+09:54:16 · no words · answered · 0.913
+2026-12-29 08:02-09:58 1.93 h, opened by the name 29
+   1 call name written answered
+   9 call never written answered
+   4 call no words answered
+   1 call no words silent
+   14 taken back never written silent
