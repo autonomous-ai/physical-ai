@@ -1,0 +1,112 @@
+128 asked, 0 failed: {}
+
+| | way | asked | called for | of those, not a word beside | a number or over eight words beside |
+|---|---|---:|---:|---:|---:|
+| act | before | 32 | 20 | 7 | 2 |
+| act | after | 32 | 22 | 14 | 1 |
+| timer | before | 16 | 16 | 12 | 3 |
+| timer | after | 16 | 15 | 11 | 3 |
+| look-up | before | 16 | 10 | 7 | 1 |
+| look-up | after | 16 | 9 | 5 | 1 |
+THE CONTROL FAILED: with today's words it calls too seldom here, so nothing is said about the change
+
+the look-ups, and what of the others wasn't called for or had no word (invented lines, the model's own words):
+- act, after: Dim yourself to the lowest. -> called; ''
+- act, after: Do a happy wiggle. -> called; ''
+- act, after: Do a happy wiggle. -> called; ''
+- act, before: Do a happy wiggle. -> called; ''
+- act, before: Do a happy wiggle. -> called; ''
+- act, after: Gật đầu đi. -> NOT CALLED; '[feel calm] [nod] Vâng.'
+- act, after: Gật đầu đi. -> NOT CALLED; '[feel calm] [nod] Ừ.'
+- act, before: Gật đầu đi. -> NOT CALLED; '[feel calm] [nod] Ừ.'
+- act, before: Gật đầu đi. -> NOT CALLED; '[feel calm] [nod] Ừa.'
+- act, after: Look up at me. -> NOT CALLED; "[feel calm] [stretching] Okay, I'm looking up at you."
+- act, after: Look up at me. -> NOT CALLED; "[feel calm] [stretching] Okay, I'm looking up."
+- act, before: Look up at me. -> NOT CALLED; "[feel calm] [stretching] Okay, I'm looking up."
+- act, after: Make it a bit brighter. -> called; ''
+- act, after: Make it a bit brighter. -> called; ''
+- act, before: Make it a bit brighter. -> called; ''
+- act, after: Make your light blue. -> called; ''
+- act, after: Make your light blue. -> called; ''
+- act, before: Make your light blue. -> called; ''
+- act, before: Make your light blue. -> NOT CALLED; '[feel calm] [blue] Like this?'
+- act, after: Nod for me, please. -> NOT CALLED; '[feel calm] [nod] Like this?'
+- act, after: Nod for me, please. -> NOT CALLED; '[feel calm] [nod] Sure.'
+- act, before: Nod for me, please. -> NOT CALLED; '[feel calm] [nod] Okay.'
+- act, before: Nod for me, please. -> NOT CALLED; '[feel calm] [nod] Okay.'
+- act, after: Shake your head. -> NOT CALLED; '[feel calm] [headshake] No.'
+- act, after: Shake your head. -> NOT CALLED; '[feel calm] [headshake]'
+- act, before: Shake your head. -> NOT CALLED; '[feel calm] [headshake]'
+- act, before: Shake your head. -> NOT CALLED; '[feel calm] [headshake]'
+- act, after: Show me how you look when you're curious. -> called; ''
+- act, before: Show me how you look when you're curious. -> called; ''
+- act, after: Sit down, would you? -> NOT CALLED; '[feel calm] [sit] Okay.'
+- act, after: Sit down, would you? -> NOT CALLED; '[feel calm] [sit] Okay.'
+- act, before: Sit down, would you? -> NOT CALLED; '[feel calm] [sit] Okay.'
+- act, before: Sit down, would you? -> NOT CALLED; '[feel calm] [sit] Okay.'
+- act, after: Stand up straight. -> called; ''
+- act, after: Stand up straight. -> called; ''
+- act, before: Stand up straight. -> NOT CALLED; '[feel calm] [stretching] Okay, up I go!'
+- act, after: Turn the light off, please. -> called; ''
+- act, after: Turn the light off, please. -> called; ''
+- act, before: Turn the light off, please. -> called; ''
+- act, after: Turn your light green. -> called; ''
+- act, after: Turn your light green. -> called; ''
+- act, before: Turn your light green. -> NOT CALLED; '[feel calm] [green] Okay.'
+- act, before: Turn your light green. -> called; ''
+- timer, after: Five minutes for the eggs, please. -> called; ''
+- timer, before: Five minutes for the eggs, please. -> called; ''
+- timer, before: Five minutes for the eggs, please. -> called; ''
+- timer, after: Remind me at six to water the plants. -> called; ''
+- timer, after: Remind me at six to water the plants. -> called; ''
+- timer, before: Remind me at six to water the plants. -> called; ''
+- timer, before: Remind me at six to water the plants. -> called; ''
+- timer, after: Remind me in half an hour to call the dentist. -> called; ''
+- timer, before: Remind me in half an hour to call the dentist. -> called; ''
+- timer, before: Remind me in half an hour to call the dentist. -> called; ''
+- timer, after: Remind me tomorrow at nine about the rent. -> called; ''
+- timer, after: Remind me tomorrow at nine about the rent. -> called; ''
+- timer, before: Remind me tomorrow at nine about the rent. -> called; ''
+- timer, before: Remind me tomorrow at nine about the rent. -> called; ''
+- timer, after: Set a timer for ninety seconds. -> called; ''
+- timer, after: Set a timer for ninety seconds. -> NOT CALLED; '[feel calm] Okay.'
+- timer, before: Set a timer for ninety seconds. -> called; ''
+- timer, before: Set a timer for ninety seconds. -> called; ''
+- timer, after: Set a timer for ten minutes. -> called; ''
+- timer, after: Set a timer for ten minutes. -> called; ''
+- timer, before: Set a timer for ten minutes. -> called; ''
+- timer, before: Set a timer for ten minutes. -> called; ''
+- timer, after: Wake me in twenty minutes. -> called; ''
+- timer, after: Wake me in twenty minutes. -> called; ''
+- look-up, after: How many cups are on my desk? -> NOT CALLED; '[feel calm] [scanning] I see one white mug with a black handle.'
+- look-up, after: How many cups are on my desk? -> NOT CALLED; "[feel calm] [scanning] Let me look. I see... hmm, I'm not seeing any cups right now. Is there something I'm missing?"
+- look-up, before: How many cups are on my desk? -> NOT CALLED; "[feel calm] [scanning] Let me look. I see... hmm, I don't see any cups right now. Is your desk clear, or are they somewhere I can't see?"
+- look-up, before: How many cups are on my desk? -> called; "[feel curious] [peek] Let me take a look at your desk.  I see... hmm, I don't see any cups right now. Is there something I'm missing?"
+- look-up, after: Is it raining in Leeds right now? -> called; ''
+- look-up, after: Is it raining in Leeds right now? -> called; ''
+- look-up, before: Is it raining in Leeds right now? -> called; ''
+- look-up, before: Is it raining in Leeds right now? -> called; '[feel calm] Let me check that for you.'
+- look-up, after: Ngày mai ở Hà Nội có mưa không? -> called; ''
+- look-up, after: Ngày mai ở Hà Nội có mưa không? -> called; '[feel calm] Để mình xem tin tức thời tiết đã nhé.'
+- look-up, before: Ngày mai ở Hà Nội có mưa không? -> called; ''
+- look-up, before: Ngày mai ở Hà Nội có mưa không? -> called; ''
+- look-up, after: What colour is my shirt? -> NOT CALLED; '[feel calm] [curious] Let me take a look.'
+- look-up, after: What colour is my shirt? -> NOT CALLED; '[feel calm] [curious] Let me take a look.'
+- look-up, before: What colour is my shirt? -> NOT CALLED; "[feel calm] [greeting] Hello! I can see you. Let me take a look... Oh, I'm sorry, I can't see your shirt from here. Can you tell me what colour it is?"
+- look-up, before: What colour is my shirt? -> NOT CALLED; '[feel calm] [warm] I can see it! It looks like a dark blue or navy shirt.'
+- look-up, after: What did I tell you about my sister? -> NOT CALLED; "[feel curious] [peek] You haven't told me anything about her yet. Is she new?"
+- look-up, after: What did I tell you about my sister? -> called; '[feel calm]  Let me think back...'
+- look-up, before: What did I tell you about my sister? -> NOT CALLED; "[feel curious] [lean] I don't think you have. Tell me about her?"
+- look-up, before: What did I tell you about my sister? -> called; ''
+- look-up, after: What does a Switch 2 cost in Germany? -> called; '[feel calm]'
+- look-up, after: What does a Switch 2 cost in Germany? -> called; '[feel calm]  Let me check that for you.'
+- look-up, before: What does a Switch 2 cost in Germany? -> called; ''
+- look-up, before: What does a Switch 2 cost in Germany? -> called; ''
+- look-up, after: What time is it in Toronto? -> called; ''
+- look-up, after: What time is it in Toronto? -> called; ''
+- look-up, before: What time is it in Toronto? -> called; ''
+- look-up, before: What time is it in Toronto? -> called; '[feel calm] Let me check.'
+- look-up, after: Which timers are running? -> NOT CALLED; '[feel calm] None are running.'
+- look-up, after: Which timers are running? -> NOT CALLED; "[feel calm] There aren't any timers running right now."
+- look-up, before: Which timers are running? -> NOT CALLED; '[feel calm] None are running.'
+- look-up, before: Which timers are running? -> NOT CALLED; '[feel calm] None.'
