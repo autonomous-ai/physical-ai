@@ -184,6 +184,12 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::VoiceMute>(&mut failed, "topics.md gate/muted", r#"{"muted": true, "reason": "sleep", "muted_by": "sleep", "control": true, "hears_name": true}"#);
     check::<pai_msgs::GateSenses>(&mut failed, "topics.md gate/senses", r#"{"open": true, "why": "example", "name": true}"#);
     check::<pai_msgs::HearingTurn>(&mut failed, "topics.md hearing/turn", r#"{"line": "example", "state": "speaking", "since_us": 1, "request": 1, "words": true, "began_after": true}"#);
+    check::<pai_msgs::LampsAskReply>(&mut failed, "topics.md lamps/ask/reply", r#"{"accepted": true, "why": "example"}"#);
+    check::<pai_msgs::LampsAsk>(&mut failed, "topics.md lamps/ask/request", r#"{"op": "tell", "id": "example", "text": "example", "to": "example"}"#);
+    check::<pai_msgs::LampsHeard>(&mut failed, "topics.md lamps/heard", r#"{"id": "example", "from": "example", "to": "example", "mine": true, "text": "example", "in_a_row": 1, "at_us": 1}"#);
+    check::<pai_msgs::LampsNear>(&mut failed, "topics.md lamps/near", r#"{"lamps": ["example"], "at_us": 1}"#);
+    check::<pai_msgs::LampsSent>(&mut failed, "topics.md lamps/sent", r#"{"id": "example", "got": ["example"], "at_us": 1}"#);
+    check::<pai_msgs::LampsSpeaking>(&mut failed, "topics.md lamps/speaking", r#"{"from": "example", "on": true, "ms": 1, "words": "example", "name": true, "at_us": 1}"#);
     check::<pai_msgs::MindDecision>(&mut failed, "topics.md mind/decision", r#"{"id": "example", "cause": "line", "cause_id": "example", "also": ["example"], "acts": [{"actor": "voice", "verb": "example", "setting": "example", "looked_back": true}], "models": ["example"], "said": true, "says": ["example"], "quiet": "example", "withheld": "care", "over": "whole", "about": "example", "taken_up": true}"#);
     check::<pai_msgs::MindHearReply>(&mut failed, "topics.md mind/hear/reply", r#"{"accepted": true, "why": "example"}"#);
     check::<pai_msgs::MindHearRequest>(&mut failed, "topics.md mind/hear/request", r#"{"line": "example", "words": "example", "care": true, "again": true, "none_heard": true}"#);
