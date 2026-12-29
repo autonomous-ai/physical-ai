@@ -2349,6 +2349,85 @@ async fn at_a_pause_the_voice_is_told_that_others_spoke_on() {
     assert_eq!((over.finished, over.others_follow), (Finished::Yes, false));
 }
 
+/// Says of words with "asleep" in them that they are another's. Of the first one's own: "middle" and "wait", until `whole`.
+#[derive(Default)]
+struct TalksOn {
+    whole: Arc<AtomicBool>,
+    /// What it was told each time, and whether by the question that says that it said "middle".
+    told: std::sync::Mutex<Vec<(String, bool)>>,
+    slow: bool,
+}
+
+impl Model for TalksOn {
+    fn ask(&self, ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
+        use crate::for_me::{AT_A_LONGER_PAUSE, AT_A_PAUSE};
+        let asks = |question: &str| ask.messages[0]["content"] == question.trim_end();
+        let longer = asks(AT_A_LONGER_PAUSE);
+        if !longer && !asks(AT_A_PAUSE) {
+            return Scripted::new(vec![Turn::says(&["lamp"])]).ask(ask);
+        }
+        let words = ask.messages[1]["content"].to_string();
+        self.told.lock().unwrap().push((words.clone(), longer));
+        let word = match (words.contains("asleep"), longer) {
+            (true, false) => "another",
+            (true, true) => "wait",
+            _ if self.whole.load(Ordering::SeqCst) => "done",
+            (false, true) => "wait",
+            (false, false) => "middle",
+        };
+        // Its first answer comes only once somebody else has spoken on.
+        let late = self.slow && !words.contains("asleep");
+        let every = Duration::from_millis(if late { 400 } else { 10 });
+        Scripted::new(vec![Turn::says(&[&word[..2], &word[2..]]).every(every)]).ask(ask)
+    }
+}
+
+/// They ask, and pause; others speak on in the same line, and it is said that they do. From then on their own words are what is judged,
+/// by their own silence, and never the others' half a sentence: of that nobody had said that it was in the middle. Asked about all of
+/// it, a model said "no" 23 times while they waited 19.7 s for an answer (the lamp, 29 Dec, 18:00:53).
+#[tokio::test]
+async fn once_others_speak_on_the_first_ones_own_words_are_judged() {
+    // Said late, while the others spoke already; or known only once it is asked again.
+    for (name, slow) in [("own-late", true), ("own-again", false)] {
+        let model = Arc::new(TalksOn {
+            slow,
+            ..Default::default()
+        });
+        model.whole.store(slow, Ordering::SeqCst);
+        let mut lamp = Lamp::new(name, Some(model.clone()));
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        lamp.room();
+        let theirs_us = pause_with(&mut lamp, "l-1", None, "Hey Lamp, what time is it?");
+        if !slow {
+            wait_for_pause(&mut pauses, theirs_us).await;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let on = "Hey Lamp, what time is it? No, I fell asleep after the";
+        let others_us = pause_with(&mut lamp, "l-1", None, on);
+        let (by, mut said) = (Instant::now() + Duration::from_secs(10), Vec::new());
+        let done = |said: &CallPause| said.finished == Finished::Yes;
+        while !(said.iter().any(done) && said.iter().any(|said| said.others_follow)) {
+            assert!(Instant::now() < by, "{name}: {said:?}");
+            said.extend(answer(&mut pauses));
+            if said.iter().any(|said: &CallPause| said.others_follow) {
+                model.whole.store(true, Ordering::SeqCst);
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        let follow = said.iter().find(|said| said.others_follow).unwrap();
+        assert_eq!(follow.until_us, others_us, "{name}");
+        let done = said.iter().find(|said| done(said)).unwrap();
+        assert_eq!(done.until_us, theirs_us, "{name}: they had finished there");
+        let told = model.told.lock().unwrap();
+        let wrong = |told: &&(String, bool)| told.0.contains("asleep") && told.1;
+        assert_eq!(
+            told.iter().filter(wrong).count(),
+            0,
+            "{name}: told of another's words that they were in the middle"
+        );
+    }
+}
+
 /// The model takes longer than a pause may last by its sound: until its answer is there the mind says that it is asking,
 /// so often that one lost message cuts nobody off.
 #[tokio::test]
