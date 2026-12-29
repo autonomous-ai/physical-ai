@@ -144,7 +144,7 @@ def asked_so_far(texts):
 
 
 def made(journal, bus, texts):
-    """(line, system, user, exact) of each line taken: with each of its words so far, each world of those seconds, and each moment up to 4 s
+    """(line, system, user, exact, what it was made of) of each line taken: with each of its words so far, each world of those seconds, and each moment up to 4 s
     after its last sound, till one is as long as the lamp's own question."""
     lines = dict(taken(journal))
     rows, ways, spoken = [], {name: [] for name in lines}, []
@@ -183,10 +183,10 @@ def closest(name, near, ways, spoken, texts):
                     asked = question(world, body, ended + later * 1000, texts, so_far)
                     if not asked:
                         continue
-                    first = first or (name, *asked, False)
+                    first = first or (name, *asked, False, None)
                     if (size("system", asked[0]), size("user", asked[1])) in near:
-                        return (name, *asked, True)
-    return first or (name, None, None, False)
+                        return (name, *asked, True, (world, body, ended + later * 1000))
+    return first or (name, None, None, False, None)
 
 
 def ask(system, user):
@@ -212,7 +212,7 @@ def main(args):
     print("| list | line | asked with | as long as the lamp's own | yes |\n|---|---|---|---|---:|")
     late = 0
     for journal, bus in pairs:
-        for name, system, user, exact in made(journal, bus, texts):
+        for name, system, user, exact, _ in made(journal, bus, texts):
             which = "–" if not system else "answers" if system == texts["answers"] else "talks_on"
             said = "not asked"
             if exact and not look:
