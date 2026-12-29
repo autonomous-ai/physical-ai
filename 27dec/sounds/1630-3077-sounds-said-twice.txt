@@ -1,0 +1,9 @@
+by itself it spoke 3 times; most of the same words within two minutes: 1
+
+13:21:30 and 13:23:06: 4 and 4 words, the very same
+  the visit: another; people in view 0, then 0; faces with a number 0, then 0, there both times 0
+  faces with a number in the whole of each visit: 1, then 0, the same in both 0
+  happened in between: outcome 15, heard 4, judged 4, conversation_over 2, said 1, conversation 1, room_quiet 1, face_gone 1, left 1, arrived 1, face_came 1, facing 1, near 1
+  the journal, 12 s before the second: never asked
+
+in the whole journal it wrote of a repeat 285 times

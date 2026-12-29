@@ -1,0 +1,39 @@
+| taken for its own by words that were gone again | lines | it said something | let go, no words | let go, and they spoke to it within 10 s |
+|---|---:|---:|---:|---:|
+| a talk with it was open | 0 | 0 | 0 | 0 |
+| none was open | 3 | 2 | 0 | 0 |
+| not known | 0 | 0 | 0 | 0 |
+
+| a line with no words taken for a call, by | 28 Dec | 29 Dec |
+|---|---:|---:|
+| for_me, its words taken back | 0 | 3 |
+| name | 1 | 12 |
+| name, its words taken back | 2 | 4 |
+| touch | 1 | 0 |
+
+| what it goes back to | lines | said something | asked | about nothing | … by its words about what it heard | … into others' talk | … somebody said something to it then |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| no words, taken for a call (a person by the ears) | 18 | 16 | 15 | 15 | 14 | 10 | 2 |
+| no words, taken for a call (no person by the ears) | 5 | 4 | 4 | 3 | 2 | 2 | 0 |
+| words, and something like a stop in them | 5 | 5 | 2 | 1 | 0 | 0 | 0 |
+
+| when the line was over | what it goes back to | taken for a call by | turned to it | by the ears | others spoke | somebody said something to it then |
+|---|---|---|---|---|---|---|
+| 28 Dec 17:02:31 | no words, taken for a call (no person by the ears) | name | no | no person | yes | no |
+| 29 Dec 09:01:52 | no words, taken for a call (a person by the ears) | name, its words taken back | no | a person | no | no |
+| 29 Dec 09:15:46 | no words, taken for a call (a person by the ears) | name | no | a person | yes | no |
+| 29 Dec 09:32:45 | no words, taken for a call (a person by the ears) | name | no | a person | no | no |
+| 29 Dec 09:40:46 | no words, taken for a call (no person by the ears) | name | no | no person | yes | no |
+| 29 Dec 09:54:25 | no words, taken for a call (a person by the ears) | name | no | a person | yes | no |
+| 29 Dec 09:56:26 | no words, taken for a call (a person by the ears) | for_me, its words taken back | no | a person | yes | no |
+| 29 Dec 10:56:15 | no words, taken for a call (a person by the ears) | name, its words taken back | no | a person | yes | no |
+| 29 Dec 11:23:28 | no words, taken for a call (a person by the ears) | name | no | a person | yes | yes |
+| 29 Dec 11:39:04 | no words, taken for a call (a person by the ears) | name | no | a person | yes | no |
+| 29 Dec 11:45:29 | no words, taken for a call (a person by the ears) | name | no | a person | yes | yes |
+| 29 Dec 11:48:38 | no words, taken for a call (a person by the ears) | name | no | a person | no | no |
+| 29 Dec 12:14:13 | no words, taken for a call (a person by the ears) | name | no | a person | yes | no |
+| 29 Dec 12:52:34 | no words, taken for a call (a person by the ears) | name, its words taken back | no | a person | yes | no |
+| 29 Dec 12:53:01 | no words, taken for a call (a person by the ears) | name | no | a person | no | no |
+| 29 Dec 13:21:12 | no words, taken for a call (a person by the ears) | name, its words taken back | no | a person | yes | no |
+
+16 about nothing: a row of its own
