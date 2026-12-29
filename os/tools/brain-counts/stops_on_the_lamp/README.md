@@ -13,3 +13,6 @@ minutes. `wishes.py FOLDER` says for each whether the talk ended, whether the ti
 
 `make_soft.py` writes `soft.json`: twelve stops, eight of them soft, into short stories, some nine minutes. Played with the lamp's speaker as it stood and at half of
 that, it says whether how loud the lamp talks is what loses the soft ones. `stops.py` reads it.
+
+`day.py RECORD` reads a day among people, in which nobody played anything: how often a stop sound over its own words ended its talk, and whether a reader had
+the word. Where none had it, it was nobody's (bar: 1 an hour of its talk). `day.py --try` is its own test.
