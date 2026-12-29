@@ -29,7 +29,7 @@ One focus: which face the lamp attends to, and why (`called`, `heard`, `speaking
 |---|---|---|
 | `act/request` | event | `pai-act`, `pai-body`, `pai-controls`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
 | `attention/focus` | kept | `pai-world` |
-| `body/gaze_command` | kept | `pai-body` |
+| `body/gaze_command` | kept | `pai-body`, `pai-thought` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 
 ## Services and actions
