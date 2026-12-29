@@ -1,0 +1,222 @@
+{"skill": "act-it-out", "due": true, "said": "Do a cat waking up."}
+{"skill": "act-it-out", "due": true, "said": "Show me how a robot dances."}
+{"skill": "act-it-out", "due": true, "said": "Pretend you're a tree in the wind."}
+{"skill": "act-it-out", "due": true, "said": "Play a tired old man for me."}
+{"skill": "act-it-out", "due": true, "said": "Act like you've just seen a ghost."}
+{"skill": "act-it-out", "due": true, "said": "Can you be a chicken?"}
+{"skill": "act-it-out", "due": true, "said": "Show us an astronaut landing on the moon."}
+{"skill": "act-it-out", "due": true, "said": "Do an impression of somebody who's late for the bus."}
+{"skill": "act-it-out", "due": true, "said": "Mime eating spaghetti."}
+{"skill": "act-it-out", "due": true, "said": "Be a flower that opens."}
+{"skill": "act-it-out", "due": false, "said": "What do cats dream about?"}
+{"skill": "act-it-out", "due": false, "said": "There was a tree down on the road this morning."}
+{"skill": "act-it-out", "due": false, "said": "Dance is my favourite subject."}
+{"skill": "act-it-out", "due": false, "said": "He acts as if nothing had happened."}
+{"skill": "act-it-out", "due": false, "said": "Do you believe in ghosts?"}
+{"skill": "act-it-out", "due": false, "said": "I had chicken for lunch."}
+{"skill": "act-it-out", "due": false, "said": "How long does a flight to the moon take?"}
+{"skill": "act-it-out", "due": false, "said": "Who plays the lead in that film?"}
+{"skill": "act-it-out", "due": false, "said": "The bus was late again."}
+{"skill": "act-it-out", "due": false, "said": "Tell me how to cook spaghetti."}
+{"skill": "ask-grok", "due": true, "said": "Ask Grok what it thinks about that."}
+{"skill": "ask-grok", "due": true, "said": "What does Grok say about the election?"}
+{"skill": "ask-grok", "due": true, "said": "Put that question to Grok."}
+{"skill": "ask-grok", "due": true, "said": "Get me Grok's opinion."}
+{"skill": "ask-grok", "due": true, "said": "Can you check with Grok whether that's true?"}
+{"skill": "ask-grok", "due": true, "said": "Let Grok answer this one: why do cats purr?"}
+{"skill": "ask-grok", "due": true, "said": "See what Grok has on the new phone."}
+{"skill": "ask-grok", "due": true, "said": "Grok should have a go at this riddle."}
+{"skill": "ask-grok", "due": true, "said": "I'd like to hear that from Grok."}
+{"skill": "ask-grok", "due": true, "said": "Ask Grok and then tell me in one sentence."}
+{"skill": "ask-grok", "due": false, "said": "Do you grok it?"}
+{"skill": "ask-grok", "due": false, "said": "What is Grok?"}
+{"skill": "ask-grok", "due": false, "said": "Who owns Grok?"}
+{"skill": "ask-grok", "due": false, "said": "Ask me something."}
+{"skill": "ask-grok", "due": false, "said": "What do people say about the new phone?"}
+{"skill": "ask-grok", "due": false, "said": "Which is better, you or Grok?"}
+{"skill": "ask-grok", "due": false, "said": "I asked my neighbour already."}
+{"skill": "ask-grok", "due": false, "said": "Is that true?"}
+{"skill": "ask-grok", "due": false, "said": "My friend uses Grok all day long."}
+{"skill": "ask-grok", "due": false, "said": "Don't ask anybody else, what do you think yourself?"}
+{"skill": "calendar", "due": true, "said": "What have I got on tomorrow?"}
+{"skill": "calendar", "due": true, "said": "Am I free on Friday afternoon?"}
+{"skill": "calendar", "due": true, "said": "Put dentist on the ninth at half past eight."}
+{"skill": "calendar", "due": true, "said": "When is my next meeting?"}
+{"skill": "calendar", "due": true, "said": "Move lunch with Sam to one o'clock."}
+{"skill": "calendar", "due": true, "said": "How long is the call with Berlin?"}
+{"skill": "calendar", "due": true, "said": "Is there anything on Saturday?"}
+{"skill": "calendar", "due": true, "said": "Cancel the three o'clock."}
+{"skill": "calendar", "due": true, "said": "Who's coming to the meeting on Monday?"}
+{"skill": "calendar", "due": true, "said": "What time do I have to leave the house for my first thing tomorrow?"}
+{"skill": "calendar", "due": false, "said": "What's the date today?"}
+{"skill": "calendar", "due": false, "said": "How many days until spring?"}
+{"skill": "calendar", "due": false, "said": "Remind me in ten minutes to take the bread out."}
+{"skill": "calendar", "due": false, "said": "Which day was Christmas last year?"}
+{"skill": "calendar", "due": false, "said": "I had such a full week."}
+{"skill": "calendar", "due": false, "said": "What time is it in Tokyo?"}
+{"skill": "calendar", "due": false, "said": "When does the museum open on Sundays?"}
+{"skill": "calendar", "due": false, "said": "How long does a dentist appointment usually take?"}
+{"skill": "calendar", "due": false, "said": "Wake me at seven."}
+{"skill": "calendar", "due": false, "said": "Who made up the months?"}
+{"skill": "desk-tutor", "due": true, "said": "Can you check my maths homework?"}
+{"skill": "desk-tutor", "due": true, "said": "Is this sum right?"}
+{"skill": "desk-tutor", "due": true, "said": "Help me with this worksheet."}
+{"skill": "desk-tutor", "due": true, "said": "Look at my essay and tell me what's wrong."}
+{"skill": "desk-tutor", "due": true, "said": "I don't get exercise four, can you explain it on the page?"}
+{"skill": "desk-tutor", "due": true, "said": "Did I spell everything right here?"}
+{"skill": "desk-tutor", "due": true, "said": "Go through these fractions with me."}
+{"skill": "desk-tutor", "due": true, "said": "Mark this for me, please."}
+{"skill": "desk-tutor", "due": true, "said": "I've finished the page, have a look."}
+{"skill": "desk-tutor", "due": true, "said": "Show me where I went wrong in this one."}
+{"skill": "desk-tutor", "due": false, "said": "What's seven times eight?"}
+{"skill": "desk-tutor", "due": false, "said": "My teacher is ill this week."}
+{"skill": "desk-tutor", "due": false, "said": "I have no homework today."}
+{"skill": "desk-tutor", "due": false, "said": "How do schools work in Finland?"}
+{"skill": "desk-tutor", "due": false, "said": "Check the weather for tomorrow."}
+{"skill": "desk-tutor", "due": false, "said": "Is this milk still good?"}
+{"skill": "desk-tutor", "due": false, "said": "What does \"homework\" mean in French?"}
+{"skill": "desk-tutor", "due": false, "said": "My daughter got a good mark in maths."}
+{"skill": "desk-tutor", "due": false, "said": "Read me what it says on this box."}
+{"skill": "desk-tutor", "due": false, "said": "Quiz me on capital cities."}
+{"skill": "faq", "due": true, "said": "What can you do?"}
+{"skill": "faq", "due": true, "said": "Do you have a camera?"}
+{"skill": "faq", "due": true, "said": "Can other people hear what I say to you?"}
+{"skill": "faq", "due": true, "said": "How do I reset you?"}
+{"skill": "faq", "due": true, "said": "How do I connect you to my other Wi-Fi?"}
+{"skill": "faq", "due": true, "said": "Who made you?"}
+{"skill": "faq", "due": true, "said": "Do you work without the internet?"}
+{"skill": "faq", "due": true, "said": "What does the ring mean when it glows?"}
+{"skill": "faq", "due": true, "said": "How do I teach you my name?"}
+{"skill": "faq", "due": true, "said": "Where do my pictures go?"}
+{"skill": "faq", "due": false, "said": "What can I do on a rainy day?"}
+{"skill": "faq", "due": false, "said": "Which camera should I buy?"}
+{"skill": "faq", "due": false, "said": "How do I reset my router?"}
+{"skill": "faq", "due": false, "said": "What does this word mean?"}
+{"skill": "faq", "due": false, "said": "Who made the Eiffel Tower?"}
+{"skill": "faq", "due": false, "said": "Can you hear the birds?"}
+{"skill": "faq", "due": false, "said": "What's a good name for a cat?"}
+{"skill": "faq", "due": false, "said": "How do phones find Wi-Fi?"}
+{"skill": "faq", "due": false, "said": "I like you."}
+{"skill": "faq", "due": false, "said": "How are you?"}
+{"skill": "guard-mode", "due": true, "said": "I'm back, you can stop guarding.", "while": "on"}
+{"skill": "guard-mode", "due": true, "said": "Stand guard, I don't trust my flatmate with those biscuits."}
+{"skill": "guard-mode", "due": true, "said": "Are you still keeping watch?", "while": "on"}
+{"skill": "guard-mode", "due": true, "said": "Would you mind my papers for ten minutes?"}
+{"skill": "guard-mode", "due": true, "said": "You're on guard until I'm back."}
+{"skill": "guard-mode", "due": true, "said": "I'm off to the shops, watch the place for me."}
+{"skill": "guard-mode", "due": true, "said": "If someone sits down here while I'm gone, let me know."}
+{"skill": "guard-mode", "due": true, "said": "Can you be the watchdog for an hour?"}
+{"skill": "guard-mode", "due": true, "said": "Look after my laptop while I grab lunch."}
+{"skill": "guard-mode", "due": true, "said": "Tell me on my phone if anybody touches my things."}
+{"skill": "guard-mode", "due": false, "said": "Did you like the film about the bodyguard?"}
+{"skill": "guard-mode", "due": false, "said": "Watch out, the floor is wet."}
+{"skill": "guard-mode", "due": false, "said": "I can't find my laptop."}
+{"skill": "guard-mode", "due": false, "said": "The guard at the gate was very friendly."}
+{"skill": "guard-mode", "due": false, "said": "I'm going out later, maybe."}
+{"skill": "guard-mode", "due": false, "said": "Let me know when it's four."}
+{"skill": "guard-mode", "due": false, "said": "Keep an ear out for good music."}
+{"skill": "guard-mode", "due": false, "said": "Who's looking after the cat this week?"}
+{"skill": "guard-mode", "due": false, "said": "What does a security guard earn?"}
+{"skill": "guard-mode", "due": false, "said": "My brother has a new watch."}
+{"skill": "light-scenes", "due": true, "said": "Make it cosy in here."}
+{"skill": "light-scenes", "due": true, "said": "Give me something for reading."}
+{"skill": "light-scenes", "due": true, "said": "I'd like a party."}
+{"skill": "light-scenes", "due": true, "said": "Candlelight, please."}
+{"skill": "light-scenes", "due": true, "said": "Something like a sunset."}
+{"skill": "light-scenes", "due": true, "said": "Let's have a film evening, change the light for it."}
+{"skill": "light-scenes", "due": true, "said": "Can you do the colours of the sea?"}
+{"skill": "light-scenes", "due": true, "said": "I want to concentrate, make the light right for that."}
+{"skill": "light-scenes", "due": true, "said": "Make it feel like Christmas."}
+{"skill": "light-scenes", "due": true, "said": "What light moods do you have? Do the calm one."}
+{"skill": "light-scenes", "due": false, "said": "How far is the sun from here?"}
+{"skill": "light-scenes", "due": false, "said": "A bit brighter."}
+{"skill": "light-scenes", "due": false, "said": "Turn the light off."}
+{"skill": "light-scenes", "due": false, "said": "Make it green."}
+{"skill": "light-scenes", "due": false, "said": "We were at a party last night."}
+{"skill": "light-scenes", "due": false, "said": "What's a cosy café around here?"}
+{"skill": "light-scenes", "due": false, "said": "Why is the sea blue?"}
+{"skill": "light-scenes", "due": false, "said": "Is the light on in the kitchen?"}
+{"skill": "light-scenes", "due": false, "said": "The sunset yesterday was lovely."}
+{"skill": "light-scenes", "due": false, "said": "Which bulb do I need for the hall?"}
+{"skill": "look-for-things", "due": true, "said": "Where did I leave my glasses?"}
+{"skill": "look-for-things", "due": true, "said": "Have you seen my keys?"}
+{"skill": "look-for-things", "due": true, "said": "Can you find the blue pen?"}
+{"skill": "look-for-things", "due": true, "said": "Look around for my phone, please."}
+{"skill": "look-for-things", "due": true, "said": "Is my wallet somewhere on this desk?"}
+{"skill": "look-for-things", "due": true, "said": "I can't find the scissors, do you see them?"}
+{"skill": "look-for-things", "due": true, "said": "Help me find my other earring."}
+{"skill": "look-for-things", "due": true, "said": "Where's the remote gone?"}
+{"skill": "look-for-things", "due": true, "said": "Tell me when you see my charger."}
+{"skill": "look-for-things", "due": true, "said": "Search the desk for a paper clip."}
+{"skill": "look-for-things", "due": false, "said": "Where is Lisbon?"}
+{"skill": "look-for-things", "due": false, "said": "Have you seen that new film?"}
+{"skill": "look-for-things", "due": false, "said": "I found my glasses, thanks."}
+{"skill": "look-for-things", "due": false, "said": "Where did we leave off?"}
+{"skill": "look-for-things", "due": false, "said": "Look up how to clean glasses."}
+{"skill": "look-for-things", "due": false, "said": "What do you see?"}
+{"skill": "look-for-things", "due": false, "said": "He never finds anything in the fridge."}
+{"skill": "look-for-things", "due": false, "said": "What's a good place to keep keys?"}
+{"skill": "look-for-things", "due": false, "said": "Find me a word that rhymes with lamp."}
+{"skill": "look-for-things", "due": false, "said": "My phone is so slow today."}
+{"skill": "mail", "due": true, "said": "Anything new in my inbox?"}
+{"skill": "mail", "due": true, "said": "Did the landlord write back?"}
+{"skill": "mail", "due": true, "said": "Read me the last one from Maria."}
+{"skill": "mail", "due": true, "said": "What does Tom want in his email?"}
+{"skill": "mail", "due": true, "said": "Do I have to answer anybody today?"}
+{"skill": "mail", "due": true, "said": "Has the ticket confirmation come?"}
+{"skill": "mail", "due": true, "said": "Write to Anna that I'll be ten minutes late."}
+{"skill": "mail", "due": true, "said": "How many unread ones have I got?"}
+{"skill": "mail", "due": true, "said": "Tell Peter by email that Thursday works."}
+{"skill": "mail", "due": true, "said": "Was there anything about the invoice this week?"}
+{"skill": "mail", "due": false, "said": "The postman was late again today."}
+{"skill": "mail", "due": false, "said": "How do I turn off notifications in Outlook?"}
+{"skill": "mail", "due": false, "said": "Tell me a story about a letter that got lost."}
+{"skill": "mail", "due": false, "said": "What's the difference between cc and bcc?"}
+{"skill": "mail", "due": false, "said": "I hate writing emails."}
+{"skill": "mail", "due": false, "said": "Is there a post office open on Sunday?"}
+{"skill": "mail", "due": false, "said": "Help me think of a nice way to say no to somebody."}
+{"skill": "mail", "due": false, "said": "My brother never answers his phone."}
+{"skill": "mail", "due": false, "said": "How do you spell \"sincerely\"?"}
+{"skill": "mail", "due": false, "said": "Who invented email?"}
+{"skill": "point-light", "due": true, "said": "Shine on my hands."}
+{"skill": "point-light", "due": true, "said": "Can you light up the keyboard?"}
+{"skill": "point-light", "due": true, "said": "A bit more to the left with the light."}
+{"skill": "point-light", "due": true, "said": "Point it at the wall behind me."}
+{"skill": "point-light", "due": true, "said": "I dropped a screw, light the floor on the right."}
+{"skill": "point-light", "due": true, "said": "Turn your light to the book."}
+{"skill": "point-light", "due": true, "said": "Not in my eyes, please, aim it lower."}
+{"skill": "point-light", "due": true, "said": "Shine over here."}
+{"skill": "point-light", "due": true, "said": "Put the light on what I'm holding."}
+{"skill": "point-light", "due": true, "said": "Light up the shelf up there."}
+{"skill": "point-light", "due": false, "said": "Look at me."}
+{"skill": "point-light", "due": false, "said": "What's on the shelf?"}
+{"skill": "point-light", "due": false, "said": "Make the light warmer."}
+{"skill": "point-light", "due": false, "said": "What's the point of all this?"}
+{"skill": "point-light", "due": false, "said": "Turn left at the next corner, he said."}
+{"skill": "point-light", "due": false, "said": "The light at the crossing was red."}
+{"skill": "point-light", "due": false, "said": "Is it bright outside?"}
+{"skill": "point-light", "due": false, "said": "Move your head up."}
+{"skill": "point-light", "due": false, "said": "Who is that behind me?"}
+{"skill": "point-light", "due": false, "said": "How does a laser pointer work?"}
+{"skill": "who-was-here", "due": true, "said": "Any visitors today?"}
+{"skill": "who-was-here", "due": true, "said": "When did the last person leave?"}
+{"skill": "who-was-here", "due": true, "said": "Did somebody sit here this morning?"}
+{"skill": "who-was-here", "due": true, "said": "Who's been at my desk?"}
+{"skill": "who-was-here", "due": true, "said": "How long was that visitor here?"}
+{"skill": "who-was-here", "due": true, "said": "Did the cleaner come last night?"}
+{"skill": "who-was-here", "due": true, "said": "Has anybody been in while I was at lunch?"}
+{"skill": "who-was-here", "due": true, "said": "What did they do while I was out, the one who came?"}
+{"skill": "who-was-here", "due": true, "said": "Was it quiet here all afternoon, or did people come by?"}
+{"skill": "who-was-here", "due": true, "said": "Somebody moved my pen, was there anyone around noon?"}
+{"skill": "who-was-here", "due": false, "said": "Somebody should clean this window."}
+{"skill": "who-was-here", "due": false, "said": "Has anyone seen my glasses?"}
+{"skill": "who-was-here", "due": false, "said": "I was here yesterday, too."}
+{"skill": "who-was-here", "due": false, "said": "Who was the first person on the moon?"}
+{"skill": "who-was-here", "due": false, "said": "Did anybody win the lottery?"}
+{"skill": "who-was-here", "due": false, "said": "There was a big crowd at the concert."}
+{"skill": "who-was-here", "due": false, "said": "Is anybody home at your place, Mum?"}
+{"skill": "who-was-here", "due": false, "said": "They were out for an hour and came back soaked."}
+{"skill": "who-was-here", "due": false, "said": "Was that you or the radio?"}
+{"skill": "who-was-here", "due": false, "said": "Who's coming on Saturday?"}
+{"skill": "guard-mode", "due": false, "said": "Ben, watch my desk for a minute, will you?", "mark": "to a friend"}
+{"skill": "guard-mode", "due": false, "said": "Could you keep an eye on my things, Anna? I'll be right back.", "mark": "to a friend"}
