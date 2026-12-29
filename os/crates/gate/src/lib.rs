@@ -528,7 +528,7 @@ impl Gate {
         }
     }
 
-    /// Its name, `heard` at `sent_us`, at least nearly: put to sleep and with its slide open, the lamp pricks up its ears.
+    /// Its name, `heard` at `sent_us`, heard well enough to listen: put to sleep and with its slide open, the lamp pricks up its ears.
     /// Whether somebody called it is told by what they said, as awake. Not while it is still being said:
     /// open ears are given another sound than sleeping ones, and `pai-name` would hear the name cut in two.
     ///
@@ -549,8 +549,8 @@ impl Gate {
             return false;
         }
         // Open ears send what they hear out to be read, to a server: a lamp that somebody sent to sleep does that for its name alone.
-        // One nearly heard as well, as only what is written of it wakes the lamp then: of 75 calls 11 were no surer (#13038, 28 Dec).
-        if heard.score < NameHeard::NEARLY {
+        // One hardly heard as well, as only what is written of it wakes the lamp then.
+        if heard.score < NameHeard::OPENS_EARS {
             return false;
         }
         let sure = heard.score >= NameHeard::ITS_NAME;

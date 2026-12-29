@@ -96,10 +96,10 @@ reads `relay/near` and leaves a server that failed is one piece for all three th
 
 ## Asleep
 
-Its name, at least nearly heard, opens a sleeping lamp's ears (`gate/senses`, `like_its_name`, [0.543](contract/0.543.md)). What was said until then
+Its name, heard at `NameHeard::OPENS_EARS` or more, opens a sleeping lamp's ears (`gate/senses`, `like_its_name`, [0.543](contract/0.543.md)). What was said until then
 comes from `pai-name` (`hearing/its_name`, [asleep.rs](../crates/hear/src/asleep.rs)) and is heard first; the microphone's sound waits for
 it, for 1 s at most. So "Hey Lamp" alone is a line, too. **Until a line was for the lamp, only the room's own reader hears it,** which is a
-server of ours and not on the lamp; so nothing less than a name nearly heard opens the ears. The lock against the better reader is
+server of ours and not on the lamp; so no sound less like its name opens the ears. The lock against the better reader is
 in the one place where a line goes out to be read whole (`Whole::stays_here`), and no connection to the better reader is chosen. After a
 settled "for the lamp" that is no stop, the line is read again as any. So is one that has only the words of the piece up to the name: what they said behind it is in the better reading. **And no word of a line is told to anybody unless its name was in
 it,** written by that reader in the line, or in the piece up to the name read by itself (`Slept::up_to_the_name`, `Asleep::may_tell`): neither the judge, who asks a model, nor the memory gets what people say near
