@@ -4,7 +4,7 @@
     python3 -B -I why_silent.py --journal JOURNAL [--journal ...] [--day YYYY-MM-DD] [--from HH:MM] [--to HH:MM] FILE...
     python3 -B -I why_silent.py --test
 
-JOURNAL: `journalctl -u pai-eyes -o short-unix`. FILE as in `whose_sitting.py`, with humans/faces/tracked, room/presence and world/state. The build has to have
+JOURNAL: `journalctl -u pai-eyes -o short-unix`, or `short-iso`, or `short-iso-precise`. FILE as in `whose_sitting.py`, with humans/faces/tracked, room/presence and world/state. The build has to have
 `a6974186b4` in it ("... is gone: near for ... ms, prints ..."). The sittings are those by the lamp's own world of that day, with only somebody within reach
 taking one (`ByReach` in `by_this_world.py`).
 
@@ -27,11 +27,19 @@ btw = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(btw)
 ws = btw.ws
 
-LINE = re.compile(r"^(\d+)\.(\d{3})\d* .*?(f\d+) is gone: near for (\d+) ms, prints (\d+), held against (\d+), (?:most alike (-?[\d.]+)|nobody to be like), told (.+?)\s*$")
+LINE = re.compile(r"^(\S+) .*?(f\d+) is gone: near for (\d+) ms, prints (\d+), held against (\d+), (?:most alike (-?[\d.]+)|nobody to be like), told (.+?)\s*$")
 GONE = 60_000           # ms: the eyes write the line once they let go of the id, seconds after it was last seen
 SAME, HOLD = 0.363, 0.30        # `who::SAME_PERSON`, `who::HOLD_LIKENESS`
 WHY = ("no print of the one who is there", "a print, and nobody to hold it against", f"{SAME} and more, and never told", f"{HOLD:.2f} to {SAME}", f"under {HOLD:.2f}: by the prints somebody else",
        "told after all, of another than the one before", "no line: never near, or the eyes began again")
+
+
+def when(said):
+    """The time in front of a line of the journal, in ms: `short-unix`, or `short-iso` and its precise form."""
+    try:
+        return int(float(said) * 1000)
+    except ValueError:
+        return int(datetime.datetime.strptime(said.replace(",", "."), "%Y-%m-%dT%H:%M:%S.%f%z" if "." in said else "%Y-%m-%dT%H:%M:%S%z").timestamp() * 1000)
 
 
 def journal(names):
@@ -41,8 +49,8 @@ def journal(names):
         with open(name, errors="replace") as texts:
             for text in texts:
                 if one := LINE.match(text):
-                    at, ms, face, near, prints, against, alike, told = one.groups()
-                    found.setdefault(face, []).append({"at": int(at) * 1000 + int(ms), "near": int(near), "prints": int(prints), "against": int(against),
+                    at, face, near, prints, against, alike, told = one.groups()
+                    found.setdefault(face, []).append({"at": when(at), "near": int(near), "prints": int(prints), "against": int(against),
                                                        "alike": float(alike) if alike else None, "told": told})
     for lines in found.values():
         lines.sort(key=lambda one: one["at"])
@@ -120,7 +128,8 @@ def rows_of(names, ends):
                 rows.append((at, topic, btw.whose(json.loads(body))))
             elif topic in (ws.FACES, ws.PRESENCE):
                 rows.append((at, topic, json.loads(body)))
-    return rows
+    # The day can lie there as one file a topic: put in order by the clock, or all faces come before all the world.
+    return sorted(rows, key=lambda one: one[0])
 
 
 def test():
@@ -133,6 +142,7 @@ def test():
         log.flush()
         wrote = journal([log.name])
     assert wrote["f2"] == [{"at": 1_010_250, "near": 8200, "prints": 3, "against": 5, "alike": 0.33, "told": "nothing"}]
+    assert when("1000.25") == when("1970-01-01T07:16:40.250000+0700") == 1_000_250 and when("1970-01-01T00:16:40+00:00") == 1_000_000
     assert wrote["f3"][0]["alike"] is None and wrote["f4"][0]["alike"] == -0.02 and wrote["f4"][0]["told"] == "somebody else" and len(wrote) == 3
 
     def line(**more):
@@ -155,6 +165,16 @@ def test():
     # The same name from an hour later, and from before it came, is another's.
     assert [why for why, *_ in play({"f2": [line(at=900_000), line(at=5_000_000)]}, looks)[1]] == [WHY[6]]
     assert play({}, looks, again={"f2": "f1"}) == (1, []) and play({}, looks, unlike={"f2": ["f1"]}) == (1, []), "the eyes had said it"
+    with tempfile.TemporaryDirectory() as folder:
+        # One file a topic, as the day of the 29th is written: the same as in one.
+        rows = [(1_000_000 + n * 1000 + more, topic, body) for n, (ids, names) in enumerate(looks) for more, topic, body in (
+            (0, ws.PRESENCE, {"someone": bool(ids), "nobody_s": 0 if ids else 3}),
+            (1, ws.WORLD, {"people": [{"track": track, "ids": [name], "near": True} for name, track in names.items()]}),
+            (2, ws.FACES, {"faces": [{"id": name, "xmin": 0.4, "xmax": 0.5, "ymin": 0.3, "ymax": 0.5} for name in ids]}))]
+        for topic in (ws.FACES, ws.PRESENCE, ws.WORLD):
+            (pathlib.Path(folder) / topic.replace("/", "-")).write_text("".join(json.dumps({"t": one, "at": at, "b": body}) + "\n" for at, one, body in rows if one == topic))
+        read = rows_of([str(one) for one in sorted(pathlib.Path(folder).iterdir())], (None, None))
+        assert [one[:2] for one in read] == [one[:2] for one in rows] and silent(read, {**first, "f2": [line()]}) == (anew, found), "in order by the clock"
     show(anew, found)
     print("\ntest: green")
 
