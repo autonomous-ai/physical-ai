@@ -61,7 +61,7 @@ def count(found, act):
 def told_so(found, act):
     """Of the wishes for the act within ten minutes of the same: {(in a talk or not, what its page said of that): how many}. Its page is all it was given, the instructions left out."""
     out, last = collections.Counter(), None
-    acts, own = re.compile(rf"your act: \W*(?:[a-z_]+\.)?{re.escape(act)}\b", re.I), re.compile(rf"^- *(?:act|body) *: *\W*{re.escape(act)}\b", re.I | re.M)
+    acts, own = re.compile(rf"your act: \W*(?:[a-z_]+[. ])?{re.escape(act)}\b", re.I), re.compile(rf"^- *(?:act|body) *: *\W*{re.escape(act)}\b", re.I | re.M)
     for one in sorted(found, key=lambda one: one["at"]):
         if why.ONLY_THINKS in one["messages"][-1][1] or not any(does.split(": ", 1)[1].split(" ")[0].split(",")[0].rstrip(".") == act for does in one["does"]):
             continue
@@ -100,6 +100,11 @@ def test():
     tell(out, again, "listening")
     tell({**out, EVENING: [30, 4]}, 9, "listening")
     did, wish = "What has happened since, oldest first:\n  - 40 s ago, your act: act.listening (did)\n", ("assistant", "actions:\n- act: listening\n")
+    # As real pages have it: its own ask with a space behind the kind, any other act with a dot or bare (the first run looked for the dot alone, and found "nothing of it" 68 times of 74).
+    for words in ("act listening (did, your ask)", "act.listening (did)", "listening (cut, replaced)"):
+        one = told_so([page(1_000, ""), page(2_000, f"  - 40 s ago, your act: {words}\n")], "listening")
+        assert one == {("in no talk", DONE): 1}, (words, one)
+    assert told_so([page(1_000, ""), page(2_000, "your act: act listening_long (did, your ask)")], "listening") == {("in no talk", UNTOLD): 1}
     again_ = [page(1_000, ""), page(2_000, did, talk=True), {**page(3_000, "x"), "messages": [wish, ("user", "x")]}, page(4_000, "your act: nod"), page(5_000, did, "nod"), page(700_000, did)]
     told = told_so(again_, "listening")
     assert told == {("in a talk", DONE): 1, ("in no talk", WISHED): 1, ("in no talk", UNTOLD): 1}, told
