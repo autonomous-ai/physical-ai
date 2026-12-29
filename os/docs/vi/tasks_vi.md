@@ -4755,7 +4755,11 @@ Người dùng có thể bảo đèn dừng việc đang giao ("dừng việc đ
 (`pai-mind`) gọi `stop_agent_task`; `pai-act` hỏi việc nào đang chạy rồi gọi `tasks/stop`.
 Không cần hỏi lại, và ai nói với đèn cũng dừng được. Nếu nhiều việc đang chạy mà chưa rõ
 việc nào thì chưa dừng gì cả: đèn hỏi lại. Đèn chỉ nói đúng điều phần tasks trả lời, không bao
-giờ báo đã dừng khi chưa được xác nhận. Xem [tasks.md](../tasks.md), "Stop that task".
+giờ báo đã dừng khi chưa được xác nhận. Mỗi lần dừng, dù được trả lời ở đâu, journal đều có một dòng
+`pai-mind: line <line>: a stop of work: <mã>[, task N][, queued <id>][, K going]` (`tasks::stop_journal`):
+việc còn đang chuẩn bị được rút ngay trong `pai-mind`, chưa có số, nên `pai-act` và `pai-tasks` không hề
+biết; trước dòng này lần dừng đó không để lại dấu vết gì (Nova, 29/12 22:08:54, #13103). Không có lời nói:
+`queued` chỉ lấy từ lời gọi khi lần dừng đã thành công; `task` là số mà lời gọi nêu. Xem [tasks.md](../tasks.md), "Stop that task".
 
 ## Chính đèn, với OpenClaw (#6226)
 
