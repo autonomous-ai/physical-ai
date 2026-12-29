@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""`pai-schedule` by the board's own words, "Never misses one, to the second, also after a restart", in the four kinds no real lamp had played by 29 Dec (`board23.json`):
+minutes, a clock time, every day, after a restart. (`timers12`, `pairs12.json` and `gone10` have seconds, two at once and cancelled.) No model.
+
+    python3 -B board.py FOLDER     a folder with the list's `cases.jsonl` (or `.gz`): {id, events: [{at, t, b}]}
+    python3 -B board.py --test
+
+**To be typed, with two things a list has not needed before:** `{clock}` in a line is the next whole minute at least 45 s away as the line is typed, said as `4:12 pm`; and in `again-1` to `-3`
+**`pai-schedule` alone is begun anew `restart` seconds into the case.** The case then keeps {"at": ms, "t": "restarted", "b": {}}; without it those four are not known.
+**To be kept:** schedule/next, schedule/due, voice/heard, voice/line.
+
+Each thing that is set is followed by itself, and is *right* when all of this is so:
+- what its line asked for stands in the list, once, with its word in it, and its time is the one asked for: a second and a half to either side of so many seconds, or the very minute the line named
+- it fell due within a second of that time, by `schedule/due`, and once
+- the lamp's first words from then on, within 15 s, have its word in them
+- *every day:* it stands in the list again, for a day later
+- *after a restart:* it was set before the program was begun anew and fell due after it
+Wrong if one of these isn't so; *not known* if the record can't show it. With one not known there's no word on that kind's bar.
+How soon after its time it is heard aloud is `timers_heard.py`'s, over the same record.
+
+**Bar, set before any run:** 9 of 10 of each kind, 11 of the 12 after a restart. The first play counts. It prints numbers, and what the lamp said where one isn't right."""
+import gzip
+import json
+import pathlib
+import re
+import sys
+import tempfile
+
+LIST = json.loads((pathlib.Path(__file__).resolve().parent / "board23.json").read_text(encoding="utf-8"))
+RIGHT, WRONG, UNKNOWN = "right", "wrong", "not known"
+CLOSE_MS, LATE_MS, SAID_WITHIN_MS, DAY_MS = 1_500, 1_000, 15_000, 86_400_000
+CLOCK = re.compile(r"\b(\d{1,2}):(\d\d) (am|pm)\b", re.I)
+
+
+def cases(folder):
+    path = pathlib.Path(folder) / "cases.jsonl"
+    with (open(path) if path.exists() else gzip.open(f"{path}.gz", "rt")) as rows:
+        return {row["id"]: row for row in (json.loads(line) for line in rows if line.strip())}
+
+
+def asked_minute(text):
+    """The clock time a typed line names, as `HH:MM`; else None."""
+    found = CLOCK.search(text)
+    return f"{int(found[1]) % 12 + 12 * (found[3].lower() == 'pm'):02}:{found[2]}" if found else None
+
+
+def judge(row, events):
+    """[(kind, how, why)] of one case."""
+    events = sorted((one for one in events if isinstance(one.get("b"), dict)), key=lambda one: one["at"])
+    lists = [(one["at"], one["b"]["items"]) for one in events if one["t"] == "schedule/next" and one["b"].get("more") == 0 and isinstance(one["b"].get("items"), list)]
+    lines = [(one["at"], one["b"]["text"]) for one in events if one["t"] == "voice/heard" and one["b"].get("finished", True) and one["b"].get("text")]
+    said = [(one["at"], one["b"]["text"]) for one in events if one["t"] == "voice/line" and one["b"].get("text") and one["b"].get("by", "lamp") == "lamp"]
+    restart = next((one["at"] for one in events if one["t"] == "restarted"), None)
+    dues = [(one["at"], one["b"].get("oldest")) for one in events if one["t"] == "schedule/due"]
+    old = {item["id"] for item in next((items for at, items in reversed(lists) if lines and at <= lines[0][0]), [])}
+
+    def one_of(thing):
+        if not lists or len(lines) != len(row["say"]):
+            return UNKNOWN, f"{len(lists)} whole lists and {len(lines)} of {len(row['say'])} lines in the record"
+        its = {}
+        for at, items in lists:
+            for item in items:
+                if item["id"] not in old and thing["word"] in (item.get("text") or "").lower():
+                    its.setdefault(item["id"], (at, item))
+        if len(its) != 1:
+            return WRONG, f"{len(its)} were set"
+        number, (seen, item) = next(iter(its.items()))
+        if "seconds" in thing:
+            off = item["due_unix_ms"] - item["set_unix_ms"] - thing["seconds"] * 1000
+            if abs(off) > CLOSE_MS:
+                return WRONG, f"set {off / 1000:+.0f} s off"
+        else:
+            minute = asked_minute(lines[thing["line"]][1])
+            if minute is None:
+                return UNKNOWN, "no clock time in the typed line"
+            if item["due_unix_ms"] % 60_000 or item["due_local"][11:16] != minute:
+                return WRONG, f"asked for {minute}, set for {item['due_local'][11:19]}"
+        if thing["kind"] == "after a restart" and restart is None:
+            return UNKNOWN, "no word of the restart"
+        fell = [(at, one["late_by_ms"], one.get("delivery")) for at, one in dues if one and one["id"] == number and one.get("late_by_ms") is not None]
+        # The time it was set for on the record's own clock.
+        time = seen + item["due_unix_ms"] - max(item["set_unix_ms"], 0)
+        if not fell:
+            return UNKNOWN if not events or events[-1]["at"] < time + 5_000 else WRONG, "it isn't told that it fell due"
+        due_at = fell[0][0] - fell[0][1]
+        if fell[0][1] > LATE_MS or len({delivery for *_, delivery in fell}) > 1:
+            return WRONG, f"fell due {fell[0][1] / 1000:.1f} s late, {len({delivery for *_, delivery in fell})} time(s)"
+        if thing["kind"] == "after a restart" and not seen < restart < due_at:
+            return UNKNOWN, "it wasn't begun anew between the two"
+        words = [text for at, text in said if due_at <= at <= due_at + SAID_WITHIN_MS]
+        if not any(thing["word"] in text.lower() for text in words):
+            return WRONG, f"it said: {' / '.join(words) or 'nothing'}"
+        if thing["kind"] == "every day":
+            after = [other["due_unix_ms"] - item["due_unix_ms"] for at, items in lists if at > due_at for other in items if other["id"] == number]
+            if not after or abs(after[-1] - DAY_MS) > CLOSE_MS:
+                return WRONG, "it isn't in the list for the day after"
+        return RIGHT, ""
+    return [(thing["kind"], *one_of(thing)) for thing in row["things"]]
+
+
+def tell(folder):
+    played, found = cases(folder), {}
+    print("| | kind | |\n|---|---|---|")
+    for row in LIST:
+        for kind, how, why in judge(row, played.get(row["id"], {}).get("events") or []):
+            found.setdefault(kind, []).append(how)
+            print(f"| {row['id']} | {kind} | {how}{'' if how == RIGHT else ': ' + why} |")
+    words = {}
+    for kind, hows in found.items():
+        right, unknown = hows.count(RIGHT), hows.count(UNKNOWN)
+        words[kind] = (right, "no word on it" if unknown else "held" if right >= 0.9 * len(hows) else "missed")
+        print(f"\n{kind}: {right} of {len(hows)} right{f', {unknown} not known' if unknown else ''}. **{words[kind][1]}**")
+    return words
+
+
+def test():
+    assert [asked_minute(text) for text in ("at 4:12 pm to", "at 12:05 am", "at 12:05 PM", "at four")] == ["16:12", "00:05", "12:05", None]
+
+    def made(folder, never=(), late=(), mute=(), nameless=(), gone_tomorrow=(), off=(), twice=(), restarted=True, cut=()):
+        rows, number = [], 100
+        for n, row in enumerate(LIST):
+            zero, its, things = (n + 1) * 1_000_000, [], []
+            for k, (s, text) in enumerate(row["say"]):
+                its.append({"at": zero + int(s * 1000), "t": "voice/heard", "b": {"text": text.replace("{clock}", "4:12 pm"), "finished": True}})
+            for thing in row["things"]:
+                number += 1
+                set_at = int(row["say"][thing["line"]][0]) + 2
+                due = set_at + thing["seconds"] if "seconds" in thing else 80
+                things.append((number, thing, set_at, due + 5 * (row["id"] in off)))
+            wall = 1_800_000_000_000 - 80_000
+            for s in range(-2, 250):
+                items = [{"id": 1, "text": "old", "due_unix_ms": 1, "set_unix_ms": 0, "due_local": "2027-01-15T09:00"}]
+                for number_, thing, set_at, due in things:
+                    if (set_at <= s and s < due) or (thing["kind"] == "every day" and s >= due and row["id"] not in gone_tomorrow):
+                        items.append({"id": number_, "text": thing["word"], "set_unix_ms": wall + set_at * 1000, "due_unix_ms": wall + due * 1000 + DAY_MS * (s >= due), "due_local": "2027-01-15T16:12"})
+                        items += [{**items[-1], "id": number_ + 500}] * (row["id"] in twice)
+                if row["id"] in cut and s > 60:
+                    continue
+                its.append({"at": zero + s * 1000, "t": "schedule/next", "b": {"more": 0, "items": items}})
+                for number_, thing, _, due in things:
+                    if s == due and row["id"] not in never:
+                        lag = 3_000 if row["id"] in late else 20
+                        its.append({"at": zero + s * 1000 + lag, "t": "schedule/due", "b": {"oldest": {"id": number_, "delivery": 1, "late_by_ms": lag}}})
+                        if row["id"] not in mute:
+                            its.append({"at": zero + s * 1000 + 300, "t": "voice/line", "b": {"text": "Time!" if row["id"] in nameless else f"Now {thing['word']}."}})
+            if restarted and "restart" in row:
+                its.append({"at": zero + row["restart"] * 1000, "t": "restarted", "b": {}})
+            rows.append({"id": row["id"], "events": its})
+        (pathlib.Path(folder) / "cases.jsonl").write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+        return folder
+    assert len(LIST) == 23 and all(len(row["lines"]) == len(row["say"]) for row in LIST)
+    good = {"a clock time": (10, "held"), "minutes": (10, "held"), "every day": (10, "held"), "after a restart": (12, "held")}
+    with tempfile.TemporaryDirectory() as folder:
+        for how, want in [({}, {}), ({"never": ("clock-01",)}, {"a clock time": (9, "held"), "minutes": (9, "held")}), ({"late": ("daily-01", "daily-02")}, {"every day": (8, "missed")}),
+                          ({"mute": ("again-1",)}, {"after a restart": (8, "missed")}), ({"nameless": ("clock-02", "clock-03")}, {"a clock time": (8, "missed"), "minutes": (8, "missed")}),
+                          ({"gone_tomorrow": ("daily-04",)}, {"every day": (9, "held")}), ({"off": ("clock-05",)}, {"a clock time": (9, "held"), "minutes": (9, "held")}),
+                          ({"twice": ("daily-06",)}, {"every day": (9, "held")}), ({"restarted": False}, {"after a restart": (0, "no word on it")}),
+                          ({"cut": ("clock-07",)}, {"a clock time": (9, "no word on it"), "minutes": (9, "no word on it")})]:
+            got = tell(made(folder, **how))
+            assert got == good | want, (how, got)
+    print("\nok")
+
+
+if __name__ == "__main__":
+    test() if sys.argv[1:] == ["--test"] else tell(sys.argv[1]) if len(sys.argv) == 2 else sys.exit(__doc__)
