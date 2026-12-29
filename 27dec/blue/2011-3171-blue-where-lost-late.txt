@@ -1,0 +1,19 @@
+| a near face lost, where it would have been | unseen for longer than it is held, then another number: in a turn | unseen for longer than it is held, then another number: still | nobody there: in a turn | nobody there: still |
+|---|---:|---:|---:|---:|
+| out at the top | 2 | 0 | 4 | 1 |
+| out elsewhere | 0 | 0 | 9 | 0 |
+| inside, the head fast | 1 | 0 | 7 | 0 |
+| inside, the head slow | 6 | 6 | 32 | 30 |
+| some of each | 1 | 0 | 5 | 2 |
+| how the head stood isn't known | 0 | 0 | 0 | 0 |
+| no look before the new one came | 0 | 0 | 0 | 0 |
+
+| every near face: the next look | looks | doesn't have it | of 100 |
+|---|---:|---:|---:|
+| out at the top | 94 | 41 | 43.6 |
+| out elsewhere | 13 | 10 | 76.9 |
+| inside, the head fast | 829 | 90 | 10.9 |
+| inside, the head slow | 18733 | 377 | 2.0 |
+| how the head stood isn't known | 0 | 0 | 0.0 |
+
+- why a face is lost in a turn, by this stretch: **neither**: a film has to say it

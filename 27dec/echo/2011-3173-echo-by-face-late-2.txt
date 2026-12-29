@@ -1,0 +1,33 @@
+548 lines of a second and more; one near face all through 233, and its lips fit 27; one face whose number the world didn't tell 0; 0 rows not read
+
+| the line was | lines | has a number |
+|---|---:|---:|
+| 1 to 1.2 s | 30 | 0 |
+| to 2 s | 106 | 28 |
+| to 3 s | 84 | 46 |
+| to 5 s | 126 | 105 |
+| longer | 202 | 188 |
+
+| who said it, by | two lines of one face, one number | one of them without any | two people, one number |
+|---|---:|---:|---:|
+| **the lips,** both of 1.2 s and more | 2 of 9 | 2 | 0 of 0 |
+| the lips, one of them shorter | 0 of 0 | 2 | 0 of 0 |
+| the one face there | 24 of 59 | 125 | 0 of 1 |
+
+| pairs of one face with one number | by the lips | by the one face there |
+|---|---:|---:|
+| under 6 dB | 0 of 0 | 10 of 13 |
+| 6 to 12 dB | 0 of 0 | 9 of 19 |
+| 12 to 20 dB | 0 of 3 | 1 of 10 |
+| 20 dB and more | 2 of 6 | 4 of 17 |
+| within 15 s | 0 of 3 | 17 of 42 |
+| 15 s to a minute | 2 of 5 | 7 of 17 |
+| a minute to ten | 0 of 1 | 0 of 0 |
+
+| a face with | such faces | numbers they had, all together |
+|---|---:|---:|
+| 2 to 4 lines | 10 | 20 |
+| 5 to 9 lines | 6 | 15 |
+| 10 lines and more | 3 | 13 |
+
+by the lips: one number in 9 of 10: TOO FEW · two people with one in at most 1 of 10: TOO FEW
