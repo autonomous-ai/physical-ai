@@ -14,7 +14,7 @@ name of a timer, no time of day.
   what lay near it.
 - **The ring:** what sounds of a telling before its first word (`voice/saying` says at which sample that begins): shown only if every sample until then was played, and not all of it silent. It says that
   something sounded there, not what.
-- **Not timed**, neither in time nor late, and shown with why: no telling of its own in the record, its sound not named or its start not there, or heard before it could be.
+- **Not timed**, neither in time nor late, and shown with why: no telling of its own in the record, its sound not named or its start not there, heard before it could be, or due where the end of the one before it is missing.
 - **Its time isn't known:** it fell due or was told, and no `schedule/due` says how late it was. It could be a late one of any kind, so more than one in ten of these or of the not timed withholds a kind's bar.
 - **`--expect N`:** how many should have fallen due by the play list, without the cancelled. Fewer or more: no bar is held.
 - **One line for two** timers is told so, as far as the record names both. What is due together may be told in one reply that carries the first one's name alone: then the other has no telling of its own here.
@@ -25,7 +25,9 @@ name of a timer, no time of day.
 **Bars, written before any run:** alone, 9 of 10 heard within 0.3 s of their time · behind another, 9 of 10 within 0.5 s of its end · all with a ring before the words · every one told once. A kind with fewer than 10, or
 with more than one in ten not timed, is shown, and neither held nor missed."""
 import collections
+import contextlib
 import gzip
+import io
 import json
 import os
 import re
@@ -103,7 +105,7 @@ def before_words(pieces, first):
 
 def tellings(found):
     """What fell due, in order: when, when it was heard, what it waited for, what sounded before its words, how often it was told, and why it isn't timed."""
-    seen, due, played, words, speech, turns, says, whole = {}, {}, collections.defaultdict(set), {}, collections.defaultdict(dict), [], {}, set()
+    seen, due, played, words, speech, turns, says, whole, ends = {}, {}, collections.defaultdict(set), {}, collections.defaultdict(dict), [], {}, set(), {}
     for _, topic, b in found:
         if topic == "schedule/due":
             one, stamp = b.get("oldest") or {}, (b.get("stamp") or {}).get("at_us")
@@ -118,6 +120,7 @@ def tellings(found):
             if b["to"] > b["from"]:
                 played[b["of"]].add((b["from"], b["to"], b["start_us"], b["end_us"], b.get("level") or 0))
         elif topic == "voice/saying" and (b.get("words") or "").strip():
+            ends[b["of"]] = max(ends.get(b["of"], 0), b.get("to") or 0)
             # Where its first words begin, told anew until they sound. A sentence said again behind its own first try begins later, and that try is no ring.
             if not b.get("at") and max((piece[1] for piece in played.get(b["of"], ())), default=0) <= words.get(b["of"], 0):
                 words[b["of"]] = b["from"]
@@ -139,6 +142,12 @@ def tellings(found):
         for line in its:
             whose[line].add(DUE.match(name).groups())
     others = [[line] for line in played if line not in whose]
+    # Told whole by the voice, and the record of its sound stops short of its words: from there until then it may still have sounded.
+    gaps = []
+    for name, its in lines.items():
+        short = [line for line in its if max(piece[1] for piece in played[line]) < ends.get(line, 0)]
+        if short and "done" in speech[name]:
+            gaps.append((name, max(piece[3] for piece in played[short[-1]]), speech[name]["done"]))
     out = []
     for key, at in sorted({**seen, **due}.items(), key=lambda one: one[1]):
         its = [name for _, name in sorted(told.get(key, []))]
@@ -159,6 +168,7 @@ def tellings(found):
         spoke, state = over(others), next((how for since, how in reversed(turns) if since <= at), None)
         waited = behind or spoke or at
         why = ("no telling of its own" if not its else "its sound isn't named here" if not mine else "its start isn't in the record" if heard is None
+               else "the end of the one before it isn't in the record" if any(name not in its and start <= at < end + GOES_ON_US for name, start, end in gaps)
                else "heard before it could be" if heard < waited - KNOWN_US else None)
         if key not in due:
             why = UNKNOWN
@@ -313,14 +323,18 @@ def test():
     late = made([(10 * n, 10 * n + (0.301 if n > 10 else 0.3)) for n in range(1, 13)])
     two = lambda row: row[1] == "schedule/due" and row[2]["oldest"]["id"] > 10
     timeless = lambda row: (*row[:2], {**row[2], "oldest": {key: value for key, value in row[2]["oldest"].items() if key != "late_by_ms"}})
-    import contextlib
-    import io
     for records, expect, want, row in ((late, None, 0, "| alone | 12 | 0 | 10 | 0.30 | 0.30 | missed |"), ([row for row in late if not two(row)], None, 2, "| alone | 10 | 0 | 10 | 0.30 | 0.30 | not shown, too many not timed |"),
                                        ([timeless(row) if two(row) else row for row in late], None, 2, "| alone | 10 | 0 | 10 | 0.30 | 0.30 | not shown, too many not timed |"),
                                        (made(ten), 10, 0, "| alone | 10 | 0 | 10 | 0.10 | 0.10 | held |"), (made(ten), 11, 0, "| alone | 10 | 0 | 10 | 0.10 | 0.10 | not shown, not all are there |")):
         with contextlib.redirect_stdout(io.StringIO()) as printed:
             out = tell(records, expect)
         assert out[UNKNOWN][0] == 0 and out["why"].count(UNKNOWN) == want and row in printed.getvalue(), (row, printed.getvalue())
+    # The last 0.8 s of the first one's sound are lost, and the next fell due in them: it isn't one alone.
+    pair = made([(130, 130.1), (131.5, 132.2)])
+    assert tell(pair)[BEHIND] == (1, 1)
+    out = tell([row for row in pair if not (row[1] == "speaker/played" and row[2]["of"] == "d-1-0" and row[2]["start_us"] >= 131_099_000)])
+    has(out, why=[None, "the end of the one before it isn't in the record"])
+    assert out[ALONE] == (1, 1), out
     # A later notice says how late it was.
     assert tell(sorted([timeless(row) if two(row) else row for row in late] + [(row[0] + 500, row[1], {**row[2], "stamp": {"at_us": row[2]["stamp"]["at_us"] + 500_000}, "oldest": {**row[2]["oldest"], "late_by_ms": 550}}) for row in late if two(row)],
                        key=lambda row: row[0]))[ALONE] == (12, 10)
