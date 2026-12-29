@@ -272,8 +272,12 @@ c8066931281). While `act/now` isn't heard nothing is told of it. Its own words t
 **It thinks all the time, and is asked what it wants to do when something is new** (`src/weigh.rs`, #13038, 28 December). It was asked
 with every thought, some 1,430 times an hour, and one time in ten it said yes: of 148 moves an hour in its own time, 146 came with a
 thought of the clock's. With the same before it, what it chose last still stands.
-- **In its own time only** (`View::with_it`). With somebody there it is asked every time, as before, and to wake somebody who hasn't stirred.
-- **New is** what somebody or something did: who came, left, turned, came near, touched it or spoke to it, a sudden sound, the air, the
+- **While nobody waits for it** (`View::waits_for_it`): in a talk with it, with an answer that it owes, a hand on it or somebody in need it is asked every
+  time, as before, and to wake somebody who hasn't stirred. **A face that is turned to it isn't that by itself.** With people at the desk before it, it was asked
+  462 times an hour, and made 115 moves of 5 cm or more an hour that nobody asked for (29 December, #13122). The page says all the while that somebody is turned to it.
+- **What stays is no news** (`Company`): that somebody is turned to it, is near it, or sat back again is new the first time in their visit (`people[].visit` of
+  `world/state`), and then a fact like the light. Four such shifts of people at a desk had asked 276 times in 39 minutes, 264 times just after the same one had.
+- **New is** what somebody or something did: who came, left, touched it or spoke to it, a sudden sound, the air, the
   slide, a mute, a part of it that fails, work that has ended, and of what people say to each other only that the room gets busy or
   quiet. Beside that what its second look finds new where it looked before (a thing that came, is gone or changed, and until the room is `busy` who came into the picture or went; never how somebody sits now), what it looked up, a routine as it falls due, and a
   voice where nobody is, until the room is `busy`: that nobody is there says only that nobody is at the lamp. **Never what it did itself**, nor a face that came or went by its number alone.

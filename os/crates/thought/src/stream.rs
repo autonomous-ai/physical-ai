@@ -548,8 +548,13 @@ impl View {
     /// for what its voice owes them, with a hand on it, or in need. People who are busy with each other or with their work are here and
     /// not with it (the PM for the product owner, 28 Dec).
     pub fn with_it(&self) -> bool {
-        self.faced
-            || self.conversation_open
+        self.faced || self.waits_for_it()
+    }
+
+    /// Whether anybody waits for what it does next: a talk with it, an answer that it owes, a hand on it, or somebody in need. A face that
+    /// is turned to it isn't that by itself: whoever works at its desk has theirs its way all day (29 Dec, #13122).
+    pub fn waits_for_it(&self) -> bool {
+        self.conversation_open
             || self.talk.is_some()
             || !self.owes.is_empty()
             || self.now.hand.is_some()
@@ -1162,7 +1167,7 @@ fn how_the_air_is(air: &pai_msgs::WorldAir, now_us: u64) -> String {
 }
 
 /// The name of the visit of `one` of `world/state`'s people: their track from an older `pai-world`, which names none.
-fn visit_of(one: &Value) -> &str {
+pub(crate) fn visit_of(one: &Value) -> &str {
     let visit = one["visit"]["id"].as_str();
     visit.or(one["track"].as_str()).unwrap_or_default()
 }
@@ -1996,6 +2001,7 @@ pub struct Stream {
     /// The routines due that it has been told of.
     due_before: Vec<String>,
     deeds: crate::weigh::Deeds,
+    company: crate::weigh::Company,
     /// It has looked at the world once.
     looked: bool,
     /// Nobody was with it as its last step began. Whoever speaks from behind is somebody there from their first word on, so
@@ -2342,6 +2348,7 @@ impl Stream {
             },
             due_before: Vec::new(),
             deeds: crate::weigh::Deeds::default(),
+            company: crate::weigh::Company::default(),
             looked: false,
             alone: false,
             stirred: false,
@@ -3864,7 +3871,7 @@ impl Stream {
         text.push_str(&self.whose_time(view, now_us));
         if !self.is_asked(view, now_us) {
             text.push_str(crate::weigh::WEIGHED);
-        } else if self.own_time.is_some() && self.weigh.is_due() {
+        } else if !view.waits_for_it() && self.weigh.is_due() {
             text.push_str(crate::weigh::NEW);
         }
         text.push_str(&pai_mind::now::hand_told(&view.world, now_us));
@@ -5307,11 +5314,13 @@ impl Stream {
         let busy = view.world["room"] == "busy";
         let nobody = (self.alone || view.nobody_here) && !busy;
         let deed = self.deeds.came(&view.now, &view.world);
+        let turned_or_near = self.company.came(&view.world);
         if fresh.new
             || called
             || due
             || !fresh.found.is_empty()
             || deed
+            || turned_or_near
             || fresh.worded && nobody
             || fresh.passed && !busy
         {
@@ -6067,10 +6076,11 @@ impl Stream {
         out
     }
 
-    /// Whether the thought that begins now is asked what it wants to do. With somebody there always, and to wake somebody who hasn't
-    /// stirred; in its own time once there is something new ([`crate::weigh`]).
+    /// Whether the thought that begins now is asked what it wants to do. While somebody waits for it always, and to wake somebody who hasn't
+    /// stirred; else once there is something new ([`crate::weigh`]), as that somebody turns to it. Asked at each thought for as long as a face was
+    /// turned its way, it moved 115 times an hour with people at the desk before it (29 Dec, #13122).
     fn is_asked(&self, view: &View, now_us: u64) -> bool {
-        self.own_time.is_none() || self.weigh.is_due() || self.unanswered(view, now_us).is_some()
+        view.waits_for_it() || self.weigh.is_due() || self.unanswered(view, now_us).is_some()
     }
 
     /// Whose time it is. Nothing where somebody is with it who is neither turned to it nor talks: what its voice owes them, their
