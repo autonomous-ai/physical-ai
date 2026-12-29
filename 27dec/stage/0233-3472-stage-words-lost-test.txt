@@ -1,0 +1,19 @@
+| its line on `voice/line` | what is set in it | the world had its words | talks |
+|---|---|---|---:|
+| never told |  | can't say | 1 |
+| no start on record |  | can't say | 1 |
+| with text | by lamp, private_read | never | 1 |
+| never told |  | never | 1 |
+| with text |  | never | 1 |
+| with text | answers, by lamp | yes | 1 |
+
+The world's mark of a forget moved 0 times in that time.
+
+| the world had them | ended | it lasted, s | letters heard | its line, and when from its end | what is set in it | it had a cause | others under way beside it | fields of its end |
+|---|---|---:|---:|---|---|---|---:|---|
+| never | 16:20:06 | 0.5 | 9 | with text, 1 times, 6 bytes, +0.00 s | by lamp, private_read | yes | 0 | heard |
+| never | 16:20:07 | 0.5 | 9 | never told | – | yes | 0 | heard |
+| can't say | 16:20:42 | 2.0 | 9 | never told | – | yes | 0 | heard |
+| never | 16:21:02 | 2.0 | 9 | with text, 1 times, 1 bytes, +0.00 s | – | yes | 0 | heard |
+| can't say | 16:21:03 | ? | 9 | no start on record | – | yes | 0 | heard |
+ok

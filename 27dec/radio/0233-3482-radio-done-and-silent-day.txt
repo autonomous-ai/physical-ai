@@ -1,0 +1,12 @@
+155 decided
+  done, and nobody told            0
+  nothing at all                   1
+  done as asked, no word           0
+  its words were lost              0
+  gave way, or not to be answered  18
+  it had words                     136
+  what was done and not told: -
+  after nothing at all, the look back: none, nothing to call 1
+    ?  9e568bb36e8e178a-line-290  nothing at all  
+  held: done and nobody told 0, bar none; nothing at all 1 of 155, under 1 in 100
+

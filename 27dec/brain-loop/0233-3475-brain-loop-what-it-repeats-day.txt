@@ -1,0 +1,41 @@
+1243 of 5507 thoughts are the same as one of the last ten minutes
+
+| of 100 repeats | the twin | any thought of those ten minutes | times chance |
+|---|---:|---:|---:|
+| it stays with a thing | 45 | 35.6 | 1.3 |
+| it copies | 4 | 1.2 | 3.4 |
+| the same goes in | 12 | 2.8 | 4.3 |
+| *lost in thought, both times* | 0 | | |
+
+| how many thoughts back the twin is | repeats |
+|---|---:|
+| 1 to 5 | 269 |
+| 6 to 20 | 273 |
+| 21 to 60 | 316 |
+| more than 60 | 385 |
+
+In the middle there were 185 thoughts in those ten minutes.
+
+| held against the last | the same | new, of 100 |
+|---|---:|---:|
+| 10 | 395 of 5507 | 93 |
+| 30 | 643 of 5507 | 88 |
+| 100 | 1045 of 5507 | 81 |
+| ten minutes | 1243 of 5507 | 77 |
+
+| a thought of so many words that say something | thoughts | the same as one of the last ten minutes | new, of 100 |
+|---|---:|---:|---:|
+| 2 or 3 | 792 | 246 | 69 |
+| 4 or 5 | 2135 | 577 | 73 |
+| 6 and more | 2580 | 420 | 84 |
+
+- short ones: **no cause by this bar**
+
+| held against as many thoughts of ten minutes that lie | thoughts | the same as one there | as one near by |
+|---|---:|---:|---:|
+| half an hour back | 4343 | 481, 11 of 100 | 955, 22 of 100 |
+| two hours back | 2866 | 86, 3 of 100 | 624, 22 of 100 |
+
+- two hours back: **the room**
+
+- **we don't know yet**

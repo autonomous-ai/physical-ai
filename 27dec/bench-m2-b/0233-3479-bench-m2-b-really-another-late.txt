@@ -1,0 +1,19 @@
+**Who sat down, by the lamp's own journal and what its eyes said that day**
+
+| the lamp | who it was | times | new face near enough to be read | several faces in a look | open again within 10 s |
+|---|---|---:|---:|---:|---:|
+| begun anew | the same person | 40 | 38 | 38 | 40 |
+| begun anew | somebody else | 37 | 37 | 8 | 32 |
+| begun anew | the eyes said both | 5 | 5 | 5 | 5 |
+| begun anew | the eyes never said | 45 | 38 | 29 | 36 |
+| begun anew | no look with a face beside it | 1 | False | False | True |
+| went on | the same person | 340 | 316 | 123 | 332 |
+| went on | somebody else | 39 | 37 | 5 | 37 |
+| went on | the eyes said both | 39 | 33 | 16 | 38 |
+| went on | the eyes never said | 88 | 56 | 26 | 79 |
+| went on | no look with a face beside it | 0 | 0 | 0 | 0 |
+
+- of the 128 begun anew the eyes said it of 77: 40 the same person, 37 somebody else
+- wrong, of 634: at least 79 (12.5 of 100), at most 257 (40.5 of 100); open: 178
+- where the journal names both faces itself, this count had the same two: 3 of 3
+- at most 1 in 10 wrong, of at least 200: **missed**
