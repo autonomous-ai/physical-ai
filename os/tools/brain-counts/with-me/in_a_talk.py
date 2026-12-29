@@ -68,7 +68,14 @@ def by_the_branch(one):
     busy = one["world"].get("room") == "busy"
     looks = [set(re.findall(r"[a-z]+", words.lower())) & why.differs.SOMEBODY for words in why.DIFFERENT.findall(moment)]
     found = any(not somebody for somebody in looks) or not busy and any(why.differs.CAME.search(words) for words in why.DIFFERENT.findall(moment))
-    return STAYS if waits or found or left.row(one)[1] - {"faced_line"} else GOES
+    news = left.row(one)[1]
+    if waits or found or news - {"faced_line"}:
+        return STAYS
+    if "faced_line" not in news:
+        return GOES
+    # Said turned to the lamp: one for somebody else asks nothing, and one of which nobody could tell whom it was for asks once (Arena, 29 Dec, 21:56). Without a word on that the page doesn't decide it.
+    heard = why.section(moment, "Heard since the last moment")
+    return STAYS if "nobody could tell whom" in heard else GOES if "said_to" in heard else OPEN
 
 
 def is_act(one, act):
@@ -136,9 +143,12 @@ def test():
     tell(out_, ago_, parted_, branch_, "listening")
     tell(out, ago, parted, branch, "listening")
     quiet, busy = {"signals": {}}, {"signals": {}, "room": "busy"}
+    faced = "Events since the last moment:\n  - 0 s ago: faced_line (l-1)\n"
+    told_to = lambda words: 'Heard since the last moment:\n  - 0 s ago: {"called":{"open":false},"said_to":"' + words + '","text":"so"}\n'
     differs = lambda words: f'this is different there now: "{words}"\n'
     for text, world, told in (("", quiet, GOES), (left.SAYS[0][1], quiet, STAYS), (heard, quiet, STAYS), (heard.replace("true", "false"), quiet, GOES), (heard.replace("true", "false"), {"signals": {"head": {"hand": True}}}, STAYS),
-                              ("Events since the last moment:\n  - 0 s ago: faced_line\n", quiet, GOES), (differs("a red box"), busy, STAYS), (differs("the man leans back"), quiet, GOES), (differs("another person has appeared"), busy, GOES),
+                              (faced, quiet, OPEN), (faced + told_to("said to somebody else"), quiet, GOES),
+                              (faced + told_to("nobody could tell whom it was said to"), quiet, STAYS), (told_to("nobody could tell whom it was said to"), quiet, GOES), (differs("a red box"), busy, STAYS), (differs("the man leans back"), quiet, GOES), (differs("another person has appeared"), busy, GOES),
                               (differs("another person has appeared"), quiet, STAYS), ("", {}, OPEN)):
         assert by_the_branch(page(text, world=world)) == told, (text, world, told)
     tell({VOICE: [9, 9, 3, 0], NEWS: [20, 12, 3, 0], OTHERS: [0, 0, 0, 0], AGAIN: [0, 0, 0, 0], NOTHING: [90, 30, 20, 1]}, ago, {KEEPS: [9, 3, 0, 0], SPEAKS: [40, 17, 9, 0], ALONE: [41, 10, 11, 1], UNKNOWN: [0, 0, 0, 0]}, branch, "listening")

@@ -9,6 +9,8 @@ Topics: act/request, act/progress, thought/step. No model, no word, nothing writ
 - *something that happened*: the step's `cause` is `change`. A pause ends with it, so such a deed stays
 - *the clock*: its `cause` is `clock`. These are what a pause makes rarer, as there are fewer such thoughts
 - *not known*: the thought isn't in the record
+Below it, for the same piece (Brain Loop, 29 Dec, 22:03: any end of a move ends the stay as well): how many moves of its body ended, whoever had asked for them, by the program's own measure (`outcome_told`: one that had begun, done or cut, and not
+what an act is drawn with), and in how many minutes none did.
 Beside it how many thoughts an hour of each kind, so that one sees how many of the clock's it takes for one deed.
 
 **Set before any run (29 Dec, 22:00), for the hour alone:** with N thoughts an hour under the pause, as Brain Loop's count gives it, what's left is the deeds of the first kind and, of the clock's, their share per thought times N. 6 an hour or more: the
@@ -50,6 +52,25 @@ def count(told, begin, end):
     return out, hours, len(done)
 
 
+def moves(told, begin, end):
+    """(ends of moves, whole minutes from `begin` to `end`, those in which none ended, the longest stretch without one in s)"""
+    began, ends = set(), {}
+    for at, topic, body in sorted(told, key=lambda one: one[0]):
+        if topic != "act/progress" or body.get("kind") != "move" or body.get("what") == "move.drawn":
+            continue
+        if body.get("status") == "started":
+            began.add(body.get("id"))
+        elif body.get("status") in ("done", "stopped") and (body.get("id") in began or body.get("status") == "done") and begin <= at < end:
+            ends.setdefault(body.get("id"), at)
+    whole, times = int((end - begin) // 60_000), sorted(ends.values())
+    edges = [begin, *times, end]
+    return len(times), whole, whole - len({int((at - begin) // 60_000) for at in times if at < begin + whole * 60_000}), max(b - a for a, b in zip(edges, edges[1:])) / 1_000
+
+
+def tell_moves(ended, whole, still, longest):
+    print(f"\nmoves of its body that ended: {ended} · minutes without any: {still} of {whole} · longest stretch without one: {longest:.0f} s")
+
+
 def tell(out, hours, deeds):
     if not hours:
         return print("nothing recorded in that time")
@@ -79,6 +100,11 @@ def test():
     out, hours, deeds = count(told, begin, begin + hour)
     assert out == {HAPPENED: [20, 5], CLOCK: [1_000, 10], UNKNOWN: [0, 1]} and deeds == 16 and abs(hours - 1) < 1e-9, (out, hours, deeds)
     tell(out, hours, deeds)
+    move = lambda at, name, status, what="move.look_left", kind="move": (at, "act/progress", {"id": name, "status": status, "kind": kind, "what": what})
+    walked = [move(begin + 5_000, "a", "started"), move(begin + 9_000, "a", "done"), move(begin + 9_500, "a", "done"), move(begin + 20_000, "b", "started"), move(begin + 21_000, "b", "stopped"), move(begin + 90_000, "c", "stopped"),
+              move(begin + 95_000, "d", "started", "move.drawn"), move(begin + 96_000, "d", "done", "move.drawn"), move(begin + 97_000, "e", "done", "light.warm", "light"), move(begin + 200_000, "f", "started"), move(begin + 230_000, "f", "done")]
+    assert moves(walked, begin, begin + 300_000) == (3, 5, 3, 209.0), moves(walked, begin, begin + 300_000)
+    tell_moves(*moves(walked, begin, begin + 300_000))
     tell({HAPPENED: [9, 1], CLOCK: [900, 3], UNKNOWN: [0, 0]}, 1, 4)
     print("ok")
 
@@ -97,4 +123,6 @@ if __name__ == "__main__":
     else:
         ms = lambda text: datetime.datetime.fromisoformat(text).replace(tzinfo=by_itself.ZONE).timestamp() * 1000
         begin, end = ms(given.begin), ms(given.to)
-        tell(*count([row for name in given.bus for row in by_itself.rows(name) if row[1] != "world/state" and begin - by_itself.NEAR_MS * (row[1] == "thought/step") <= row[0] < end], begin, end))
+        told = [row for name in given.bus for row in by_itself.rows(name) if row[1] != "world/state" and begin - by_itself.NEAR_MS * (row[1] == "thought/step") <= row[0] < end]
+        tell(*count(told, begin, end))
+        tell_moves(*moves(told, begin, end))
