@@ -8,7 +8,10 @@ No model, no word anybody said, no name but the lamp's own moves'.
 *It stands up*: `world/state`'s `self.posture.stand` is `rising` for the first time after it was `folded`. By the body's code (`body.rs`, at `bdf4432363`) three things lift one that had been asked down: any gesture, whoever asks for it ("a move stands a folded lamp up first, and it
 then stays up until one asks it down"), a line taken for the lamp's (`addressed`), and a tap (`woken`). So, for each: everything of these kinds that was told in the `BEFORE` s before, and how long before.
 
-And *by chance*: how often the same kind was told in the `BEFORE` s before any second in which it lay folded. **Bar, set before the run: a kind stands before at least 4 of 5 of the times, and at least three times as often as by chance.** Held: that kind lifts it, and its owner gets it with the times. Missed: the list is said and no more.
+And *by chance*: how often the same kind was told in the `BEFORE` s before any second in which it lay folded. **First run, the hour alone of 30 Dec (print 3538):** seven times. By the letter of the bar the light `pai-expression` asks for held it, 6 of 7, and that comes with the waking, not before it: *so the bar can be held by what goes along.* A line taken for the lamp's stood before 5 of 7, by chance 0 of 100, and the other two had an act or a skill of the thinking's own half a second before.
+So the summary says now what of the three the code names came first: *a line taken for the lamp's*, else *a wish of its own for the body* (`act`, `body`, `skill`), else *neither*.
+
+**Bar, set before the run: a kind stands before at least 4 of 5 of the times, and at least three times as often as by chance.** Held: that kind lifts it, and its owner gets it with the times. Missed: the list is said and no more.
 """
 import argparse, bisect, collections, datetime, pathlib, sys  # noqa: E401
 
@@ -23,12 +26,15 @@ BEFORE = 10
 def ours(what):
     """The name of a move, if it is one of the lamp's own; a person may have given one of theirs a name."""
     name = (what or "").rpartition(".")[2]
-    source = "".join(path.read_text() for path in sorted((HERE.parents[3] / "crates/body/src").rglob("*.rs"))) if not ours.text else ours.text
-    ours.text = source
-    return what if name and f'"{name}"' in source else "a name not in this repository"
+    crates = HERE.parents[3] / "crates"
+    if ours.text is None:
+        ours.text = "".join(path.read_text() for crate in ("body", "act", "expression", "msgs") for path in sorted((crates / crate / "src").rglob("*.rs")))
+    if not ours.text:
+        return "a move, its name not looked up"       # only this folder was taken along, as on the PM's Mac (print 3537)
+    return what if name and f'"{name}"' in ours.text else "a name not in this repository"
 
 
-ours.text = ""
+ours.text = None
 
 
 def told(rows):
@@ -81,6 +87,12 @@ def show(rows):
         near = sorted((ago, kind) for kind in kinds if (ago := last(kind, at)) is not None)
         print(f"| {datetime.datetime.fromtimestamp(at / 1000, ot.ZONE):%H:%M:%S} | " + (" · ".join(f"{kind} {ago:.1f}" for ago, kind in near) or "**nothing**") + " |")
     print(f"\n| told in the {BEFORE} s before | of {len(up)} times | by chance, of 100 folded seconds | |\n|---|---:|---:|---|")
+    first = collections.Counter()
+    for at in up:
+        near = {kind for kind in kinds if last(kind, at) is not None}
+        first["a line taken for the lamp's" if any(kind.startswith("a line, taken") for kind in near) else "a wish of its own, for an act, a move or a skill" if any(kind.startswith(("asked: act,", "asked: body,", "asked: skill,")) and kind.endswith("by thought") for kind in near) else "neither"] += 1
+    print("\n- **what the code names as lifting it:** " + " · ".join(f"{kind} {n}" for kind, n in first.most_common()) + f", of {len(up)}")
+    show.first = first
     held = []
     for kind in sorted(kinds, key=lambda kind: -sum(last(kind, at) is not None for at in up)):
         n, chance = sum(last(kind, at) is not None for at in up), sum(last(kind, at) is not None for at in lay) / max(len(lay), 1)
@@ -105,7 +117,14 @@ def test():
     assert up == [(200 * n + 100) * s for n in range(5)] and len(down) == 5, (up, down)
     assert show(rows) == [f"a move started: {ours('move.called')}, reflex"], "the lines come as often anyway"
     assert show([row for row in rows if row[1] != ACT]) == [] and show(rows[:300]) == []
+    there, ours.text = ours.text, '"fold"'
     assert ours("move.my grandmother's wave") == "a name not in this repository" and ours("move.fold") == "move.fold"
+    ours.text = ""
+    assert "fold" not in ours("move.fold"), "without the sources no name is told"
+    ours.text = there
+    lifted = [*rows, *((row[0], VERDICT, {"called": {"open": True}}) for row in rows if row[1] == ACT and row[0] < 300 * s), (497 * s, ASK, {"from": "thought", "action": {"kind": "act"}})]
+    show(sorted(lifted, key=lambda row: row[0]))
+    assert dict(show.first) == {"a line taken for the lamp's": 2, "a wish of its own, for an act, a move or a skill": 1, "neither": 2}, show.first
     # Standing already, or folding and up again before it was down, is no standing up from its fold.
     assert told([say(1, "standing"), say(2, "folding"), say(3, "rising")])[1] == []
     print("test: green")
