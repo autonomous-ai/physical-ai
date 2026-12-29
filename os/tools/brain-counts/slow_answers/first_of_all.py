@@ -28,6 +28,10 @@ pictures and takes its time, and the next has nothing new to answer. How many of
 **Read, 29 Dec 12:12, 57 lines:** 18 within two seconds. *thinks* is the longest, 2.3 s in the middle (*heard* 0.9, *waits* 0.5, *begins* 0.1), so acting first is the right mend; taken in too early 2 of 57.
 **What it would bring** (reckoned, not measured): the same lines with *thinks* no longer than `ACTS_S`, what it took from a Mac on 29 Dec, nine in ten 0.8 and once 1.8. And the same with *heard*, or *waits*, at the best quarter
 of what they are, so that one sees what comes next. A word that came sooner stays the first.
+**Read, 29 Dec 12:32, the same 57:** 20 with acting first alone, 33 with no longer wait on top, 37 with the quickest hearing as well. So the wait comes next.
+**What the wait is made of:** which thought behind the line moved, the first one or a later one. Behind a later one nothing stood in the way: the first had the words, and did nothing. And for the first: what was left of the thought
+under way. *Set before the run:* if in more than half of the lines with a wait of a second and more it was a later thought, then it isn't the queue. Then it's what the thought about their words does, and a quicker
+start mends nothing. If it was the first, a thought that nobody waits for is let go when somebody has said something to the lamp.
 It prints counts and seconds: no word, name, place, line id or time of day."""
 import argparse
 import collections
@@ -123,6 +127,10 @@ def of_one_boot(told):
             for k in range(1, len(marks)):
                 marks[k] = min(max(marks[k], marks[k - 1]), marks[-1])
             came["parts"] = [b - a for a, b in zip(marks, marks[1:])]
+            mover = steps[asked[seen[1]][1]]
+            began_at = sorted(steps.values())
+            came["which"] = sum(marks[1] <= at <= mover for at in began_at) or 1
+            came["under way"] = next((at for at in began_at if at >= marks[1]), mover) - marks[1]
         line = lines[name]
         came["too early"] = any(line["over"] <= at < line["known"] for at in steps.values())
         came["head"] = round(on_them[name] - end) if name in on_them and on_them[name] <= until else None
@@ -153,6 +161,15 @@ def show(whole):
             print(f"| {name} | " + " | ".join(second(S.middle(list(some), of)) for some in zip(*parts)) + " |")
     if parts:
         quarter = [S.middle(list(some), 0.25) for some in zip(*parts)]
+        rows = [one for one in whole if one.get("parts")]
+        print("\n| the first move came of | lines | waits, in the middle | waits a second or more |\n|---|---:|---:|---:|")
+        for name, is_it in (("the first thought behind the line", lambda n: n == 1), ("the second", lambda n: n == 2), ("a later one", lambda n: n > 2)):
+            some = [one["parts"][1] for one in rows if is_it(one["which"])]
+            print(f"| {name} | {len(some)} | {second(S.middle(some) if some else None)} | {sum(ms >= 1000 for ms in some)} |")
+        left = [one["under way"] for one in rows]
+        print(f"\nuntil the first thought behind the line began, whether it moved or not: {second(S.middle(left))} s in the middle, {second(S.middle(left, 0.9))} nine in ten")
+        long = [one for one in rows if one["parts"][1] >= 1000]
+        print(f"of {len(long)} lines that waited a second or more it was a later thought in {sum(one['which'] > 1 for one in long)}")
         ways = (("acting first", (None, None, ACTS_S, None)), ("... and heard as in the best quarter", (quarter[0], None, ACTS_S, None)), ("... and no longer wait than in the best quarter", (None, quarter[1], ACTS_S, None)),
                 ("... and both", (quarter[0], quarter[1], ACTS_S, None)))
         print("\n| reckoned, of all lines | in the middle, s | within 2 s |\n|---|---:|---:|")
@@ -218,6 +235,7 @@ def test():
         assert firsts(list(S.rows(name))) == out, "a kept verdict told again is no new start"
     first = [min((round(ms) for kind, ms in one.items() if kind in ("speech", "move", "light") and ms is not None), default=None) for one in out]
     assert all(abs(ms - told) <= 40 for ms, told in zip(out[0]["parts"], (300, 400, 190, 10))) and "parts" not in out[1] and "parts" in out[3], out
+    assert out[0]["which"] == 1 and out[3]["which"] == 2 and abs(out[0]["under way"] - 400) <= 40 and abs(out[3]["under way"] - 100) <= 40, out
     assert [one["too early"] for one in out] == [False, False, False, True, False] and all(abs(one["known"] - 200) < 1 for one in out), out
     assert [None if one["head"] is None else round(one["head"]) for one in out] == [-100, 400, None, None, None], out
     assert first == [900, 2_600, None, 1_500, 1_000], out
