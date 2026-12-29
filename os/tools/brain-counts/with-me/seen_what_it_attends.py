@@ -10,6 +10,9 @@ A look counts when `body/gaze_command` sends the head to a thing by a new number
 - *saw it*: its newest picture is from after the arrival · *an older picture*: from before it · *no picture*
 And how long from the sending to the arrival, and until a thought had a picture from there, and how many thoughts went by before that one.
 
+**First run, 29 Dec, 8:02 to 14:53: missed,** 157 of 514. Two things that print didn't say (added 23:25): a look gets a new number with each thought, as the thing's place is asked for anew each time, so most may be for *the same name found elsewhere* and not for a new thing;
+and "the longest 5.0 s" was `WITHIN`, where this stops looking. So now by the name (`mind/state`'s `attends.step`), and how many were still on their way then. And for a new name the thought that is easily forgotten: the one that began *before* the head was even sent, as the place was still being asked for.
+
 Bar, set before the run, and Quiet's own for the looks by an act: the first thought saw it in **at least half,** over ten looks and more. Missed: it thinks on with the old picture while its head is already elsewhere, and that is older than the pause.
 """
 import argparse, bisect, datetime, pathlib, sys  # noqa: E401
@@ -22,7 +25,7 @@ ot, STEP, WITHIN, SOON = sp.ot, "thought/step", 5_000, 60_000
 
 def count(rows):
     """[(ms from sending to arrival, what the first thought had, ms until one had seen it or None, thoughts before that one)]"""
-    poses, looks, steps, ahead, look = [], [], [], None, None
+    poses, looks, steps, ahead, look, name, had, since = [], [], [], None, None, None, None, None
     for at, topic, body in rows:
         if topic == ot.JOINTS:
             pose = dict(zip(body.get("name") or [], body.get("position") or []))
@@ -31,16 +34,20 @@ def count(rows):
         elif topic == ot.GAZE:
             now = (body.get("thing") or {}).get("look")
             if now is not None and now != look:
-                looks.append(at)
+                looks.append((at, name != had, since))
+                had = name
             look = now if now is not None else look
         elif topic == ot.MIND and body.get("at_us"):
+            said = body.get("attends") or {}
+            if said.get("to") == "thing" and said.get("step") != name:
+                name, since = said.get("step"), at
             ahead = at - body["at_us"] / 1000       # said as it is stamped; the newest, as the clock begins anew with each start of the lamp
         elif topic == STEP and ahead is not None and body.get("at_us"):
             seen = body.get("seen_at_us")
             steps.append((body["at_us"] / 1000 + ahead, seen / 1000 + ahead if seen else None))
     steps.sort(key=lambda one: one[0])
     times, began, out = [at for at, _ in poses], [at for at, _ in steps], []
-    for sent, after in zip(looks, [*looks[1:], float("inf")]):
+    for (sent, new, named), after in zip(looks, [*(at for at, *_ in looks[1:]), float("inf")]):
         if after - sent < 500:
             continue
         way = poses[max(bisect.bisect_right(times, sent) - 1, 0):bisect.bisect_right(times, min(sent + WITHIN, after))]
@@ -53,38 +60,44 @@ def count(rows):
             continue
         saw = [n for n, (_, seen) in enumerate(its) if seen is not None and seen >= arrived]
         first = "no picture" if its[0][1] is None else "saw it" if 0 in saw else "an older picture"
-        out.append((arrived - sent, first, its[saw[0]][0] - sent if saw else None, saw[0] if saw else len(its)))
+        early = bisect.bisect_left(began, sent) - bisect.bisect_left(began, named) if new and named is not None else 0
+        out.append((arrived - sent, first, its[saw[0]][0] - sent if saw else None, saw[0] if saw else len(its), new, early))
     return out
 
 
-def show(out):
-    print("| the first thought behind a look at a thing | looks |\n|---|---:|")
-    for what in ("saw it", "an older picture", "no picture"):
-        print(f"| {what} | {sum(one[1] == what for one in out)} |")
+def show(every):
     middle = lambda some: sorted(some)[len(some) // 2] / 1000  # noqa: E731
-    seen = [one for one in out if one[2] is not None]
-    if out:
-        print(f"\n- from the sending to the arrival {middle([one[0] for one in out]):.1f} s in the middle, the longest {max(one[0] for one in out) / 1000:.1f}")
-    if seen:
-        print(f"- until a thought that saw it began {middle([one[2] for one in seen]):.1f} s, {sorted(one[3] for one in seen)[len(seen) // 2]} thoughts before it, in the middle · never, before its next look or within a minute: {len(out) - len(seen)}")
-    saw = sum(one[1] == "saw it" for one in out)
-    print(f"- the first thought saw it in {saw} of {len(out)} · bar half: " + ("too few to say" if len(out) < 10 else "held" if saw * 2 >= len(out) else "**missed**"))
+    print("| the first thought behind a look at a thing | a new name | the same name, found elsewhere |\n|---|---:|---:|")
+    parts = [[one for one in every if one[4] is new] for new in (True, False)]
+    for what in ("saw it", "an older picture", "no picture"):
+        print(f"| {what} | " + " | ".join(str(sum(one[1] == what for one in out)) for out in parts) + " |")
+    print(f"| still on its way after {WITHIN / 1000:.0f} s | " + " | ".join(str(sum(one[0] > WITHIN - 500 for one in out)) for out in parts) + " |")
+    for name, out in zip(("a new name", "the same name"), parts):
+        if not out:
+            continue
+        saw, seen = sum(one[1] == "saw it" for one in out), [one[2] for one in out if one[2] is not None]
+        print(f"\n- {name}: the first thought saw it in {saw} of {len(out)} · bar half: " + ("too few to say" if len(out) < 10 else "held" if saw * 2 >= len(out) else "**missed**"))
+        print(f"- the way {middle([one[0] for one in out]):.1f} s in the middle, nine in ten under {sorted(one[0] for one in out)[len(out) * 9 // 10] / 1000:.1f}" + (f" · until a thought that saw it began {middle(seen):.1f} s" if seen else ""))
+        if out[0][4]:
+            print(f"- thoughts begun after the name was said and before the head was sent: {sum(one[5] for one in out)}, in {sum(one[5] > 0 for one in out)} of {len(out)}")
 
 
 def test():
     s, names = 1000, ["base_yaw", *sp.ARM]
 
-    def day(*steps, turn=0.5, restart=0):
+    def day(*steps, turn=0.5, restart=0, named=8_000):
         """Sent at 10 s, there by 11 s; `steps`: began, picture taken, ended (s)."""
         yaw = lambda at: turn * min(max((at - 10 * s) / s, 0), 1)  # noqa: E731
         rows = [(at, ot.JOINTS, {"name": names, "position": [yaw(at), 0.0, 0.0, 0.0, 0.0]}) for at in range(0, 40 * s, 80)]
-        rows += [(at, ot.MIND, {"at_us": (at - restart + 7_000) * 1000}) for at in range(0, 40 * s, 1000)] + [(1 * s, ot.GAZE, {"thing": {"look": 1}}), (10 * s, ot.GAZE, {"thing": {"look": 2}}), (12 * s, ot.GAZE, {"thing": {"look": 2}})]
+        rows += [(at, ot.MIND, {"at_us": (at - restart + 7_000) * 1000, "attends": {"to": "thing", "step": "s-1" if at < named else "s-2"}}) for at in range(0, 40 * s, 1000)] + [(1 * s, ot.GAZE, {"thing": {"look": 1}}), (10 * s, ot.GAZE, {"thing": {"look": 2}}), (12 * s, ot.GAZE, {"thing": {"look": 2}})]
         rows += [(ended * s, STEP, {"at_us": int((began * s - restart + 7_000) * 1000), "seen_at_us": None if seen is None else int((seen * s - restart + 7_000) * 1000)}) for began, seen, ended in steps]
         return count(sorted(rows, key=lambda row: row[0]))
-    (way, first, until, before), = day((9, 8.9, 10.5), (10.5, 10.4, 12), (12, 11.9, 13))
+    (way, first, until, before, new, early), = day((9, 8.9, 10.5), (10.5, 10.4, 12), (12, 11.9, 13))
     assert (first, until, before) == ("an older picture", 2_000, 1) and 700 <= way <= 1_000, (way, first, until, before)
-    assert day((12, 11.5, 13))[0][1:] == ("saw it", 2_000, 0) and day((12, None, 13), (13, 12.9, 14))[0][1:] == ("no picture", 3_000, 1)
-    assert day((10.5, 10.4, 12))[0][1:] == ("an older picture", None, 1)
+    assert day((12, 11.5, 13))[0][1:4] == ("saw it", 2_000, 0) and day((12, None, 13), (13, 12.9, 14))[0][1:4] == ("no picture", 3_000, 1)
+    assert day((10.5, 10.4, 12))[0][1:4] == ("an older picture", None, 1)
+    assert (new, early) == (True, 1), "one began at 9 s, named at 8, sent at 10"
+    assert day((9, 8.9, 10.5), (12, 11.9, 13), named=99_000)[0][4:] == (False, 0)
     assert day((12, 11.5, 13), turn=0.05) == [], "it stood there already"
     assert day((12, 11.5, 13), restart=3 * s)[0][1] == "saw it"
     show(day((9, 8.9, 10.5), (10.5, 10.4, 12), (12, 11.9, 13)))
