@@ -302,7 +302,8 @@ impl Mind {
     }
 
     /// What the lamp last said to the one who speaks now, and their line before it, as the talk it was: each a
-    /// message of its own, before the line that is answered. With what it did then. In the list alone
+    /// message of its own, before the line that is answered. With what it did then, and how long ago that was
+    /// ([`how_long_ago`]). In the list alone
     /// "No thanks, I'll watch it myself", right after "Four minutes, starting now", was no word on that timer:
     /// cancelled in 6 of 20, with this in 15 of 15 ([`crate::undone`] beside both). With what it thought back to for
     /// that line too ([`crate::held::ThoughtBack`]), for the answer to `line`; the kept things told so join `kept`, as a correction may name them.
@@ -426,6 +427,8 @@ impl Mind {
                 json!({"role": "tool", "tool_call_id": id(at), "content": crate::outcomes::nobody_in_words(result).to_string()})
             }));
         }
+        // Behind its calls too, which their results have to follow.
+        talk.push(json!({"role": "user", "content": how_long_ago(said.ago)}));
         // A newer line ended the look back at it: "I'll remind you at nine", "Thanks", and nobody knew that no reminder
         // was set (Reviewer 1, 27 Dec). Not where it had called a move alone, which is among what happened and not here.
         let open = self.held.is_open(&said.of);
@@ -626,6 +629,13 @@ fn just_said<'a>(
     let words = before.filter(|line| !line.as_is && is_now(&line.by, told) == Some(true));
     let whole = last.lamps() && !last.cut && !last.as_is && !last.text.trim().is_empty();
     (whole && !anothers).then_some((words, last))
+}
+
+/// Behind the last exchange as messages of its own ([`Mind::as_talk`]), `since` the end of the lamp's words. Without it "Ten
+/// past three at night." stood right before "what time is it?" as if said in the same breath, and was said again seven
+/// times running, until 3:22, with the right time told above (on the lamp, 30 Dec, #13165).
+fn how_long_ago(since: Duration) -> String {
+    format!("(For you to know: that was {}.)", ago(since))
 }
 
 /// Whether `line` is the lamp's, heard to its end, and ends by asking something.
