@@ -38,10 +38,9 @@ WENT = {"done": ("did",), "failed": ("failed",), "stopped": ("cut", "dropped")}
 REST = ('idle', 'tilt_left', 'tilt_right', 'look_up', 'dip', 'settle')        # `REST_MOVES` of `pai-world`: its own small life at rest, which the world keeps no end of
 
 
-def left_out(said):
-    """The ends of moves that came of nothing, which are no case here: {which: how many}. The world leaves out the first kind alone, so the others have to be seen beside the count (Learn, 29 Dec)."""
-    ends = {body.get("id"): body for _, body in said["act/progress"] if body.get("status") in WENT and body.get("kind") == "move" and not body.get("cause")}
-    return collections.Counter("a rest move, over or cut" if body.get("status") != "failed" and str(body.get("what")).removeprefix("move.") in REST else f"another, {body['status']}" if str(body.get("what")).removeprefix("move.") not in REST else "a rest move, failed" for body in ends.values())
+def at_rest(body):
+    """As `Grown::outcome` leaves it out: one of those, of nothing, over or cut."""
+    return body.get("kind") == "move" and not body.get("cause") and body.get("status") in ("done", "stopped") and str(body.get("what")).removeprefix("move.") in REST
 
 
 def faces(body):
@@ -114,7 +113,7 @@ def cases(said):
             parts[body["cause"]].add(body.get("id"))
     for at, body in said["act/progress"]:
         ask, went = body.get("id"), WENT.get(body.get("status"))
-        rests = body.get("kind") == "move" and not body.get("cause")        # its own small life at rest is no act the world keeps
+        rests = at_rest(body)        # its own small life at rest is no act the world keeps
         if body.get("kind") == "speech" and body.get("status") == "stopped" and not body.get("heard"):
             continue        # cut before a sound of it: the world takes its words out, and there is nothing to have
         if went and ask and ask not in ended and body.get("cause") not in acts and not rests:
@@ -320,7 +319,7 @@ def test():
     piece["act/turns"][0][1]["kind"] = "move"
     assert len(cases(collections.defaultdict(list, piece))) == 1
     alone = {"act/progress": [(t, {"id": "m-1", "kind": "move", "what": "move." + REST[0], "status": "done"}), (t, {"id": "m-2", "kind": "move", "what": "move." + REST[0], "status": "failed"}), (t, {"id": "m-3", "kind": "move", "what": "move.x", "status": "done"}), (t, {"id": "m-4", "cause": "l-1", "kind": "move", "what": "move.x", "status": "done"})]}
-    assert left_out(collections.defaultdict(list, alone)) == {"a rest move, over or cut": 1, "a rest move, failed": 1, "another, done": 1}
+    assert len(cases(collections.defaultdict(list, alone))) == 3 and [at_rest(body) for _, body in alone["act/progress"]] == [True, False, False, False]
     spoke = lambda entry, **more: dict(held(cases(collections.defaultdict(list, {"act/progress": [(t + 1_000, {"id": "d-1", "kind": "speech", "status": "done", "cause": "l-1", **more})]})), [(at, {"happened": {"entries": [entry]}}) for at, _ in ten]))
     assert [list(got.values()) for got in (spoke({"ref": "d-1", "said": {"text": "x"}}), spoke({"ref": "d-1-s1", "said": {"text": "x", "answers": "l-1"}}), spoke({"ref": "d-1-s1", "said": {"text": "x", "answers": "l-2"}}), spoke({"ref": "d-1", "said": {"text": "x"}}, status="failed"))] == [[[0]], [[0]], [[None]], [[None]]]
     assert [list(got.values()) for got in (spoke({"ref": "d-1", "said": {"text": "x"}}, status="stopped", heard=4), spoke({"ref": "d-1", "said": {"text": "x", "cut": True}}, status="stopped", heard=4), spoke({}, status="stopped", heard=0))] == [[[None]], [[0]], []]
@@ -357,7 +356,7 @@ def main():
     for rows in said.values():
         rows.sort(key=lambda one: one[0])
     todo = cases(said)
-    print("Moves that came of nothing, left out of \"what was done\": " + (", ".join(f"{what} {n}" for what, n in left_out(said).most_common()) or "none") + ".")
+    print("Moves at rest, which the world keeps no end of, left out of \"what was done\":", len({body.get("id") for _, body in said["act/progress"] if at_rest(body)}))
     if not todo:
         sys.exit("no case in that time")
     show(f"{asked.day}, {asked.since} to {asked.until}", held(todo, ((when, body) for _, when, body in read([asked.bus], since, until, (WORLD,)))))
