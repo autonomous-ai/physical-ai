@@ -148,7 +148,7 @@ def pauses(told):
             told_as = lambda name: name if name in ("you", "somebody") else "voice " + chr(65 + names.setdefault(name, len(names)) % 26)
             rows = [f'- {(at - when) // 1000} s ago, {told_as(name)} said: "{words}"' for when, name, words in before[-MOST_BEFORE:]]
             out.append({"words": body["words"], "before": "\n".join(rows) or "- nothing", "by": told_as("somebody" if who(body) is None else f"v{who(body)}"), "sound": (body.get("sound") or {}).get("finished"),
-                        "lamp": first[key], "went_on": more or soon is not None, "called": body["line"] in called, "follow": follow[key], "after": max(end_at - at, 0)})
+                        "lamp": first[key], "went_on": more or soon is not None, "called": body["line"] in called, "follow": follow[key], "line": body["line"], "until_us": body["until_us"], "at": at, "after": max(end_at - at, 0)})
     return out
 
 
