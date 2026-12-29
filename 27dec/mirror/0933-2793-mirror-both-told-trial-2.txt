@@ -1,0 +1,13 @@
+the script's own test: green
+| | the calls | the deed's result | words to the voice | how its answers ended |
+|---|---|---|---:|---|
+| trial-1 | not in the record | | | |
+| trial-2 | light | true | 3 | whole |
+| trial-3 | light | true | 4 | whole |
+| trial-4 | light | true | 2 | whole |
+| trial-5 | not in the record | | | |
+| trial-6 | set_setting | - | 29 | whole, whole, whole |
+| trial-7 | none | - | 14 | whole |
+| trial-8 | set_setting, set_setting, turn_skills | - | 59 | whole, whole, whole, whole, whole |
+
+found 6 of 8: held, it reads a real record
