@@ -13,6 +13,8 @@ A *keeping* is a stretch of moments with something kept. Of each: how long, how 
 
 - *held back by the measure*: it ended without its voice being asked again, and while it was kept there was a silence of 10 s or more that was no longer than the measure
 
+**Run at 10:54 over that morning: 10 keepings, none held back by the measure;** five asked again, three let go as they spoke to it. So it isn't that. Since then the second table: what became of each ask again.
+
 **Bar, set before the first run:** if that is so in a third or more of the keepings that ended unsaid, and in five at least, the measure is what's to be mended. Else it isn't, and what most of them ended by is looked at."""
 import argparse
 import bisect
@@ -76,6 +78,27 @@ def tell(found):
     return so
 
 
+def tries(rows, silence_at):
+    """What became of each ask again, and how long it had been silent as it was asked."""
+    asked, out = {}, []
+    for at, topic, body in rows:
+        name = str(body.get("id"))
+        if topic == "act/request" and "-again-" in name and body.get("from") == "thought" and name not in asked:
+            asked[name] = at
+        elif topic == "act/progress" and name in asked and body.get("status") in ("done", "failed", "stopped"):
+            began = asked.pop(name)
+            out.append((began, silence_at(began), "said" if body["status"] == "done" else str(body.get("why") or "no code"), at - began))
+    return out + [(at, silence_at(at), "no end in the record", 0) for at in asked.values()]
+
+
+def tell_tries(found):
+    clock = lambda ms: datetime.datetime.fromtimestamp(ms / 1000, word_in.ZONE).strftime("%H:%M:%S")
+    print("\nIts voice asked again:")
+    for at, silence, end, took in sorted(found):
+        print(f"{clock(at)} after {silence / 1000:.0f} s of silence: {end}" + (f", {took / 1000:.1f} s later" if took else ""))
+    print(f"{len(found)}: " + " · ".join(f"{end} {many}" for end, many in collections.Counter(end for *_, end, _ in found).most_common()))
+
+
 def test():
     keep = lambda what: f'Something is new.\nYou keep this until there is room for it, and your voice says it then by itself: "{what}".\n'
     moments = [(1_000, "Nothing."), (4_000, keep("a")), (8_000, keep("b")), (40_000, "  - 1 s ago, say: let go, they went before there was room for it\n"), (50_000, keep("c")), (60_000, "Nothing. let go, they went before there was room for it")]
@@ -83,6 +106,10 @@ def test():
     assert [(one["end"], len(one["what"]), one["held"]) for one in found] == [("let go, they went before there was room for it", 2, True), ("its voice was asked again", 1, False)] or found[0]["quiet"] == 15_000, found
     assert found[0]["measure"] == 20_000 and found[0]["quiet"] == 15_000, found
     assert tell(found) is False and tell([{**found[0]}] * 5) is True
+    ask, end = ("act/request", {"id": "s-1-again-1", "from": "thought"}), ("act/progress", {"id": "s-1-again-1", "status": "stopped", "why": "others_are_talking"})
+    found = tries([(1, "act/request", {"id": "s-1", "from": "thought"}), (5_000, *ask), (7_000, *end), (9_000, "act/request", {"id": "s-2-again-1", "from": "thought"})], lambda at: at)
+    assert found == [(5_000, 5_000, "others_are_talking", 2_000), (9_000, 9_000, "no end in the record", 0)], found
+    tell_tries(found)
     print("ok")
 
 
@@ -116,7 +143,9 @@ def main():
     if not moments:
         sys.exit("No moment of the thinking in this time: nothing is counted.")
     print(f"{len(moments)} moments, {len(talks)} wishes on the bus, {len(asked)} of them asks again, turned down as others talked or on a call {len(turned_down)}")
-    return tell(keepings(sorted(moments), asked, turned_down, silences))
+    so = tell(keepings(sorted(moments), asked, turned_down, silences))
+    tell_tries(tries([row for row in rows if since <= row[0] < until], silence_at))
+    return so
 
 
 if __name__ == "__main__":
