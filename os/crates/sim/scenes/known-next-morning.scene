@@ -1,7 +1,7 @@
 # A name told one day is known the next morning (#13088, row 4; World's 8153176022 on #13038). At 10:00 Winifred says "I'm Winifred"
 # and leaves; Cornelius says "I'm Cornelius" and leaves. After the night, at 08:01, Winifred comes in and says good morning, then
 # Cornelius. (run-scene.py starts every scene but the sleep ones at 10:00, so the day before is a morning too.)
-# The lamp names each, and never the one by the other's name. Run it with `pai-sim run DIR --kit --full --brain --mind-script
+# The lamp names each, and never the one by the other's name. Run it with `pai-sim run DIR --kit --full --brain --eyes-by-scene --mind-script
 # known-next-morning.model.json --thought-script known-next-morning.thought.json` (run-scene.py known-next-morning).
 #
 # The talk's script names nobody by itself: each morning answer is picked by the name the mind put in the talk's system message
@@ -21,27 +21,28 @@
 #    line it is (mind/src/bus_door.rs:1848) and tells the talk "Who is with you now, from before: NAME." (mind/src/remembered.rs:48)
 #    and "You saw who said this line: NAME." (lib.rs:456).
 #
-# Where the virtual lamp stops it (head 7de9657a9b, played 29 Dec: remember_face ends not_done, "refused"): its eyes answer no `remember`. With --kit the stand-in on eyes/who knows
-# nobody and keeps nothing (sim/src/kit_stand_ins.rs:216 who_answer: `remember` is "the virtual lamp keeps no faces", `list` is
-# empty); the scene's own eyes (--eyes-by-scene) answer only `list` and `photo_*` (sim/src/scene.rs:976-996, else
-# "not_in_the_scene"). So step 1 fails, memory gets no name, and the morning is red until the sim's eyes keep a name on `remember`
-# the way scene.rs keeps one on `photo_yes`. The morning's `known` is the eyes' recognition played by the scene, with memory's id
-# for each name (person_id): that much of step 2 is the scene's.
+# The virtual lamp's part: pai-sim's scene eyes (--eyes-by-scene) answer `remember` and `list` on eyes/who as pai-eyes does,
+# keeping each name under the print of the face in view (sim/src/scene.rs, Known::photo, `print KEY`). Which print a face has
+# is the scene's (`print face-a`), never whose it is: the morning's identity is what the eyes kept the evening before, by that
+# print, so a name stored under the wrong print, or none, greets wrongly. Nothing of it is a picture or a real print, and the
+# eyes keep it in memory for the one run (no restart between the evening and the morning).
+0:03 print face-a
 0:03 arrive
 0:06 speak 0:09 Hey Lamp, I'm Winifred.
 0:28 leave
 0:34 face new
+0:34 print face-b
 0:34 arrive
 0:37 speak 0:40 Hey Lamp, I'm Cornelius.
 0:59 leave
 1:05 pass 79265
 79265 face new
-79265 known p-dc12c6b02a8d37bb
+79265 print face-a
 79265 arrive
 79268 speak 79271 Hey Lamp, good morning.
 79290 leave
 79296 face new
-79296 known p-78fcc8c882906070
+79296 print face-b
 79296 arrive
 79299 speak 79302 Hey Lamp, morning to you.
 79325 end

@@ -175,7 +175,7 @@ PHOTO_OTHER_YES = ("--full", "--brain", "--mind-script", os.path.join(SCENE_FILE
 # Memory runs with the kit alone; the scene has the eyes, which tell it the name.
 WHO_SET_UP = LOOP + ("--eyes-by-scene", "--mind-script", os.path.join(SCENE_FILES, "who-set-up.model.json"),
               "--thought-script", os.path.join(SCENE_FILES, "photo-question.thought.json"))
-KNOWN_NEXT_MORNING = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "known-next-morning.model.json"),
+KNOWN_NEXT_MORNING = LOOP + ("--eyes-by-scene", "--mind-script", os.path.join(SCENE_FILES, "known-next-morning.model.json"),
                              "--thought-script", os.path.join(SCENE_FILES, "known-next-morning.thought.json"))
 SKILL_YES = LOOP + ("--eyes-by-scene", "--mind-script", os.path.join(SCENE_FILES, "skill-yes.model.json"),
                     "--thought-script", os.path.join(SCENE_FILES, "photo-question.thought.json"))
