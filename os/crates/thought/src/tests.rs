@@ -14371,25 +14371,44 @@ async fn with_somebody_there_it_thinks_on() {
     assert!(!told.iter().any(|told| told.contains("again in")));
 }
 
-/// Its own look ends while it stays: it sees at once where it looks now, and isn't asked anew what it wants to do (Quiet on #13122).
-#[tokio::test]
-async fn alone_its_own_move_ends_its_stay_and_is_no_news() {
-    let looked = || Fresh {
-        did: vec![crate::stream::Did {
-            at_us: 7_000_000,
-            ask: "s-1-1".into(),
-            what: "look left".into(),
-            went: "did, your ask".into(),
+/// The room as it sees it at `s`, its base turned by `yaw`.
+fn seen_at(s: u64, yaw: f64) -> Fresh {
+    Fresh {
+        frames: vec![Frame {
+            at_us: s * 1_000_000 - 100_000,
+            jpeg: format!("{s}").into_bytes(),
+            changed_pct: None,
+            large: None,
+            pose: Some(pai_msgs::head_settle::Pose {
+                base_yaw: yaw,
+                shoulder: 0.0,
+                elbow: 0.0,
+                head_roll: 0.0,
+                head_pitch: 0.0,
+            }),
         }],
-        moved: vec![7_000_000],
         ..Fresh::default()
-    };
-    let (began, told) = begins_at("60", 20, |s| {
-        (if s == 7 { looked() } else { Fresh::default() }, nobody())
+    }
+}
+
+/// It stays for as long as it sees the place it thought about. Turned elsewhere, whoever or whatever turned it, it sees at once where it looks
+/// now, and isn't asked anew what it wants to do. The same where its head arrives while the thought still runs (Quiet and Reviewer 5 on #13165).
+#[tokio::test]
+async fn alone_it_stays_while_it_sees_the_place_it_thought_about() {
+    for (turns_at, begins) in [(7, [1, 2, 7]), (3, [1, 2, 3])] {
+        let (began, told) = begins_at("60", 20, |s| {
+            (seen_at(s, if s < turns_at { 0.0 } else { 0.6 }), nobody())
+        })
+        .await;
+        assert_eq!(began, begins, "{turns_at}");
+        assert!(told[2].contains(crate::weigh::WEIGHED), "{}", told[2]);
+    }
+    // Its breath moves the picture a little: that is the same place.
+    let (began, _) = begins_at("60", 20, |s| {
+        (seen_at(s, if s % 2 == 0 { 0.0 } else { 0.01 }), nobody())
     })
     .await;
-    assert_eq!(began, [1, 2, 7]);
-    assert!(told[2].contains(crate::weigh::WEIGHED), "{}", told[2]);
+    assert_eq!(began, [1, 2]);
 }
 
 /// It couldn't tell for a while what is around it: once it can again it looks, and doesn't lie out the rest of its stay (Quiet on #13122).
@@ -14404,43 +14423,29 @@ async fn alone_a_gap_in_what_it_knows_ends_its_stay() {
     assert_eq!(began, [1, 2, 10]);
 }
 
-/// Its own voice has sounded with nobody there, a timer or a skill: the head let go of what it was on, and only the next thought says where
-/// that is (Light on #13165).
+/// Its own voice sounds with nobody there, a timer or a skill: the head lets go of what it was on, and only the next thought says where that is
+/// (Light and Reviewer 5 on #13165). Until it is silent it thinks on, and then it looks once more before it stays.
 #[tokio::test]
-async fn alone_the_end_of_its_own_voice_ends_its_stay() {
-    let spoke = || Fresh {
-        said: vec![crate::stream::Said {
-            answers: None,
-            at_us: 7_000_000,
-            text: "Time's up!".into(),
-            cut: false,
-            heard: None,
-            ask: None,
-            own: false,
-            due: true,
-        }],
-        ..Fresh::default()
-    };
+async fn alone_it_stays_only_once_its_own_voice_is_silent() {
     let (began, told) = begins_at("60", 20, |s| {
-        (if s == 7 { spoke() } else { Fresh::default() }, nobody())
+        let mut view = nobody();
+        if (7..=9).contains(&s) {
+            view.now.doing = vec![("voice".into(), "speaking".into(), 7_000_000, true)];
+        }
+        (Fresh::default(), view)
     })
     .await;
-    assert_eq!(began, [1, 2, 7]);
-    assert!(told[2].contains(crate::weigh::WEIGHED), "{}", told[2]);
+    assert_eq!(began, [1, 2, 7, 8, 9, 10]);
+    let asked = |told: &String| told.contains(crate::weigh::STAYS);
+    assert_eq!(
+        Vec::from_iter(told.iter().map(asked)),
+        [false, true, false, false, false, true]
+    );
 }
 
-/// The same under a thought that still runs: it hasn't seen what came of it, so the number it writes then doesn't count (Quiet on #13165).
+/// A gap in what it knows while a thought still runs: the number that thought writes doesn't count (Quiet on #13165).
 #[tokio::test]
-async fn alone_what_ended_under_a_thought_leaves_it_no_stay() {
-    let ended = || Fresh {
-        moved: vec![3_000_000],
-        ..Fresh::default()
-    };
-    let (began, _) = begins_at("60", 20, |s| {
-        (if s == 3 { ended() } else { Fresh::default() }, nobody())
-    })
-    .await;
-    assert_eq!(began, [1, 2, 3]);
+async fn alone_a_gap_under_a_thought_leaves_it_no_stay() {
     let (began, _) = begins_at("60", 20, |s| {
         let mut view = nobody();
         view.awake = s != 3;

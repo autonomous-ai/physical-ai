@@ -1260,6 +1260,9 @@ pub struct Frame {
     pub pose: Option<pai_msgs::head_settle::Pose>,
 }
 
+/// How the lamp stood in a picture, as far as its body said; the outer none without one.
+type Place = Option<Option<pai_msgs::head_settle::Pose>>;
+
 /// The larger one of a moment's newest picture, asked for as the moment is due.
 struct Larger {
     /// When the picture was taken.
@@ -1893,8 +1896,10 @@ struct Running {
     when: String,
     /// It was asked for its actions first ([`ACTS_FIRST`]); and those that went out so, once they are written.
     acts_first: bool,
-    /// It was asked how long it stays with its thought ([`Stream::on_its_own`]), and nothing has ended under it since that it hasn't seen.
+    /// It was asked how long it stays with its thought ([`Stream::on_its_own`]), and nothing has been under way since that spoils it.
     on_its_own: bool,
+    /// How it stood in the newest picture it was shown.
+    stood: Place,
     early: Option<Vec<pai_msgs::ActRequest>>,
     /// The lines in it that were said to the lamp, as far as was known when it began.
     for_them: Vec<String>,
@@ -2082,8 +2087,8 @@ pub struct Stream {
     run: String,
     /// When the clock's next step is due; none before the first poll awake.
     due_us: Option<u64>,
-    /// Alone, until when it stays with the thought it has ([`crate::weigh::STAYS`]), if nothing happens.
-    stays_until_us: Option<u64>,
+    /// Alone, until when it stays with the thought it has ([`crate::weigh::STAYS`]) if nothing happens, and the place that thought saw.
+    stays: Option<(u64, Place)>,
     /// When the talk's model last answered ([`Fresh::model_answered`]).
     model_answered_us: Option<u64>,
     /// An event came while a step ran: the next step starts as soon as it ends.
@@ -2441,7 +2446,7 @@ impl Stream {
             next_id: 1,
             run: String::new(),
             due_us: None,
-            stays_until_us: None,
+            stays: None,
             model_answered_us: None,
             pending: false,
             own_time: None,
@@ -5429,9 +5434,10 @@ impl Stream {
         self.alone = view.nobody_here;
         let before = (self.last_look.take(), std::mem::take(&mut self.to_look_at));
         let asked = self.is_asked(view, now_us);
-        self.stays_until_us = None;
+        self.stays = None;
         self.running = Some(Running {
             on_its_own: self.on_its_own(view, now_us),
+            stood: self.place(),
             asked_of: asked.then(|| self.weigh.now()),
             seen,
             rang_us,
@@ -5505,7 +5511,6 @@ impl Stream {
         let mut out = Vec::new();
         // The lamp's own lines are kept awake or not (it answers its name asleep too).
         let mut fresh = fresh;
-        let has_spoken = !fresh.said.is_empty();
         if its_voice_speaks(&view.now) {
             self.voice_us = Some(now_us);
         }
@@ -5815,11 +5820,10 @@ impl Stream {
             self.faced.clone_from(&fresh.cause_id);
             self.cause_id = fresh.cause_id;
         }
-        // Where it has moved to it sees something else, its head let go of a thing while its voice sounded, and what came in a gap of its facts
-        // nobody has told it.
-        if !fresh.moved.is_empty() || has_spoken || !view.awake {
-            self.stays_until_us = None;
-            // Nor does the thought that still runs know of it: the number it writes doesn't count.
+        // While its own voice sounds its head lets go of a thing, and what came in a gap of its facts nobody has told it. Nor does a thought that
+        // still runs know of either: the number it writes doesn't count.
+        if its_voice_speaks(&view.now) || !view.awake {
+            self.stays = None;
             if let Some(running) = &mut self.running {
                 running.on_its_own = false;
             }
@@ -5955,7 +5959,7 @@ impl Stream {
             let running = self.running.take().expect("a step is running");
             let who = running.who.clone();
             let took = running.began.elapsed();
-            let mut stays_s = None;
+            let (mut stays_s, stood) = (None, running.stood);
             match &said {
                 Ok(text) => {
                     let refused = record::parse(text).err();
@@ -6370,8 +6374,10 @@ impl Stream {
                 Duration::ZERO
             };
             self.due_us = Some(now_us + wait.as_micros() as u64);
-            self.stays_until_us =
-                stays_s.map(|stays_s| now_us.saturating_add((stays_s * 1_000_000.0) as u64));
+            self.stays = stays_s.map(|stays_s| {
+                let until = now_us.saturating_add((stays_s * 1_000_000.0) as u64);
+                (until, stood)
+            });
         }
         let stepped = matches!(out.last(), Some(Out::Step(..)));
         out.extend(self.theirs_first(view, now_us));
@@ -6429,12 +6435,25 @@ impl Stream {
 
     /// Whether nobody is there and a thought that begins now only thinks: then it says itself how long it stays with it.
     fn on_its_own(&self, view: &View, now_us: u64) -> bool {
-        view.nobody_here && !view.with_it() && !self.is_asked(view, now_us)
+        let quiet = view.awake && !its_voice_speaks(&view.now);
+        view.nobody_here && quiet && !view.with_it() && !self.is_asked(view, now_us)
     }
 
-    /// Whether it still stays with the thought it had: until the time it chose, and for as long as nobody is there and nothing has happened.
+    /// How it stands in its newest picture; the outer none without a picture.
+    fn place(&self) -> Place {
+        self.recent.back().map(|frame| frame.pose)
+    }
+
+    /// Whether it still stays with the thought it had: until the time it chose, for as long as nobody is there, nothing has happened, and it still
+    /// sees the place it thought about. By what it saw and not by what has moved it: its head goes to a thing with no act that ends, and a move
+    /// may end while the thought still runs (Reviewer 5 and Quiet on #13165).
     fn stays(&self, view: &View, now_us: u64) -> bool {
-        self.stays_until_us.is_some_and(|until| now_us < until)
+        let sees_it = |seen: &Place| match (seen, &self.place()) {
+            (Some(seen), Some(now)) => crate::describe::same_place(*seen, *now),
+            (None, None) => true,
+            _ => false,
+        };
+        (self.stays.as_ref()).is_some_and(|(until, seen)| now_us < *until && sees_it(seen))
             && self.on_its_own(view, now_us)
             && !self.stirred
             && !self.to_look_at
