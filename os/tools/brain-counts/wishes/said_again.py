@@ -2,6 +2,8 @@
 """The lamp said the same thing by itself again: what did its own check make of it?
 
     said_again.py --journal FILE [--journal FILE] RUN ...      RUN: a folder with bus.jsonl(.gz) or rec.jsonl, or such a file; topic: voice/line
+    said_again.py --tries --journal FILE ...      the journal alone: how often one open thing was tried, held back and let out after all
+    said_again.py --every --journal FILE RUN ...  what the check said before every remark of its own, not only before those much like another
     said_again.py --test
 
 "How are you doing now?" three times in twenty minutes, and three times that some lines on a screen are still there (Pipeline, 29 Dec 07:21). `asked_before.rs` is to keep that back. It holds a remark against
@@ -12,7 +14,11 @@ journal says of the check in the 12 s before it was heard. Those lines hold numb
 - *about none of the N things*: it was asked, and the model, or its N lines, missed the earlier one
 - *a reason to say them once more: yes*, or *taken up: yes*: it knew the earlier one, and the model let it through
 
-**Set before the run:** the most frequent of the three is where it is mended, if it has at least half of 4 repeats or more. Fewer than 4: shown, and the day among people is asked."""
+**Set before the run:** the most frequent of the three is where it is mended, if it has at least half of 4 repeats or more. Fewer than 4: shown, and the day among people is asked.
+**Read, 29 Dec 07:36** (0736-2710): one repeat of 12 remarks, known as the same and open, held back at the first try and let out at the next. "How are you doing now?" came three times in three wordings, and the measure sees one.
+**`--tries`:** each wish is judged by itself, so a thing that is held back is wished for again and judged again. A thing is what the lamp had said once, by when that was (the journal's "4 min ago", so to half a minute).
+*Set before that run:* if of the open things that were tried twice or more over a third came out in the end, and one try alone lets out under a fifth, then it is the trying again that lets them out, and the one verdict has to
+stand until something has come since. If one try alone lets out a third or more, the question "does it tell of a change?" is what is mended."""
 import argparse
 import base64
 import collections
@@ -67,6 +73,51 @@ def journal(names):
                     continue
                 out.append((at, found[1]))
     return sorted(out)
+
+
+AGO = re.compile(r"(\d+) (s|min|h) ago")
+OPEN = re.compile(r"it has brought this up before, .*: (its words are left unsaid|its words are said|its words are about something else|no conclusive)")
+
+
+def tries(said):
+    """Of each thing it had said once and wished to bring up again: what became of every try, in its order."""
+    things = []
+    for at, words in said:
+        verdict, ago = OPEN.search(words), AGO.search(words)
+        if not verdict:
+            continue
+        first = at - (int(ago[1]) * {"s": 1_000, "min": 60_000, "h": 3_600_000}[ago[2]] if ago else 0)
+        near = 45_000 if not ago or ago[2] != "h" else 1_800_000
+        out = verdict[1] in ("its words are said",)
+        thing = next((thing for thing in reversed(things) if abs(thing["at"] - first) <= near), None)
+        if thing is None:
+            things.append(thing := {"at": first, "tries": []})
+        thing["tries"].append("another" if "something else" in verdict[1] else "out" if out else "held")
+    return things
+
+
+def tell_tries(things):
+    all_ = [one for thing in things for one in thing["tries"]]
+    judged_ = [one for one in all_ if one != "another"]
+    more = [thing["tries"] for thing in things if sum(one != "another" for one in thing["tries"]) >= 2]
+    out = sum("out" in one for one in more)
+    print(f"{len(things)} things it had said and wished to bring up again, all open and nobody hurt; {len(all_)} tries, {all_.count('another')} of them turned out to be about something else")
+    print(f"one try: let out {judged_.count('out')} of {len(judged_)}")
+    print(f"tried twice or more: {len(more)} things, {out} of them came out in the end; held back at first and out later: {sum(one[0] == 'held' and 'out' in one for one in more)}")
+    for n, some in sorted(collections.Counter(len(thing["tries"]) for thing in things).items()):
+        print(f"  {n} tries: {some} things, {sum(len(thing['tries']) == n and 'out' in thing['tries'] for thing in things)} came out")
+    if more and judged_:
+        one = judged_.count("out") / len(judged_)
+        print("it is the trying again" if out * 3 > len(more) and one < 0.2 else "it is the question" if one >= 1 / 3 else "neither by the bar set")
+    return len(judged_), judged_.count("out"), len(more), out
+
+
+def every(told, said):
+    for at, _ in sorted(told):
+        kind, near = judged(at, said)
+        print(f"{datetime.datetime.fromtimestamp(at / 1000, ZONE):%d %b %H:%M:%S} · {kind}")
+        for words in near:
+            print(f"    {words}")
 
 
 def plain(text):
@@ -128,6 +179,11 @@ def test():
     sums = tell(told, said)
     assert sums == {"the very same words, and a reason to say them once more": 1, "asked, and the earlier one missed": 1}, sums
     assert judged(5_000_000, said) == ("the check says nothing", [])
+    held, let = "it has brought this up before, {}: its words are left unsaid", "it has brought this up before, {}: its words are said"
+    things = tries([(300_000, held.format("4 min ago")), (360_000, held.format("5 min ago")), (425_000, let.format("6 min ago")), (900_000, held.format("40 s ago")), (901_000, "somebody may be hurt")])
+    assert [thing["tries"] for thing in things] == [["held", "held", "out"], ["held"]], things
+    assert tell_tries(things) == (4, 1, 1, 1)
+    every(told, said)
     print("ok")
 
 
@@ -135,6 +191,13 @@ if __name__ == "__main__":
     given = argparse.ArgumentParser()
     given.add_argument("--journal", action="append", default=[])
     given.add_argument("--test", action="store_true")
+    given.add_argument("--tries", action="store_true")
+    given.add_argument("--every", action="store_true")
     given.add_argument("runs", nargs="*")
     given = given.parse_args()
-    test() if given.test else tell([one for run in given.runs for one in lines(run)], journal(given.journal))
+    if given.tries:
+        tell_tries(tries(journal(given.journal)))
+    elif given.every:
+        every([one for run in given.runs for one in lines(run)], journal(given.journal))
+    else:
+        test() if given.test else tell([one for run in given.runs for one in lines(run)], journal(given.journal))
