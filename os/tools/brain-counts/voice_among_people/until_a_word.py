@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Somebody makes a sound while the lamp speaks, and it stands still at once. How often was it no word at all, and how much later would it know?
+
+    python3 -B -I until_a_word.py [--from HH:MM] [--to HH:MM] RUN...
+
+RUN as voice_among_people.py reads it. It prints clocks, counts and seconds: no word, no name.
+
+Of 33 lines that broke into its answers in the lists of 29 December most had no word and lasted under a second (`27dec/echo/2103-3222`). `pai-speak` stands still from the moment a line
+begins (`hearing/turn`), before anybody can know whether it is one. Were it to go on until the first word is known (`words` of the same topic), it would stand still for none of those, and
+talk on over whoever does speak for as long as that takes. Both are counted here, for each line that began while the lamp itself sounded:
+  a scrap       over with no word. How long it held the voice: until it was known that it had none
+  somebody      with words. How long from its beginning until the first word was known
+
+The bars, written before any run. Worth a piece of its own if scraps are at least a third of what makes it stand still, and the first word of those who speak is known within 0.5 s in 9 of
+10: talking on for longer than that over somebody is worse than a stop for nobody. Missed by the second: then the voice needs another fact, and no wait takes its place."""
+import argparse, collections, datetime, importlib.util, os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("voice", os.path.join(HERE, "voice_among_people.py"))
+V = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(V)
+
+
+def over_its_voice(told):
+    """Each line that began while a stretch of its sound was heard: (clock, line, whether it had words, ms until that was known, whose it was)."""
+    says, _, words_of, verdicts, of = V.read(told)
+    clocks = sorted((body["at_us"], at * 1000 - body["at_us"]) for at, body in of["act/progress"] if body.get("at_us"))
+    to_lamp = lambda at: at * 1000 - (min(clocks, key=lambda one: abs(one[0] + one[1] - at * 1000))[1] if clocks else 0)
+    spans = [(part["start_us"], part["end_us"]) for one in says for parts in one["asks"] for part in parts]
+    began, first, none, there = {}, {}, {}, set()
+    for at, body in of["hearing/turn"]:
+        line = body["line"]
+        if body["state"] == "goes_on":
+            there.add(line)
+        if body["state"] == "speaking":
+            began.setdefault(line, body["since_us"])
+        if body.get("words") is True:
+            first.setdefault(line, to_lamp(at))
+        elif body.get("words") is False and body["state"] == "ended":
+            none.setdefault(line, to_lamp(at))
+    out = []
+    for line, since in sorted(began.items(), key=lambda one: one[1]):
+        # It was heard up to then, or a moment before: from there on it stands still.
+        if line in there or not any(start <= since <= end + 150_000 for start, end in spans):
+            continue
+        known = first.get(line) or none.get(line)
+        if known is None:
+            continue
+        near = min(clocks, key=lambda one: abs(one[0] - since))[1] if clocks else 0
+        clock = datetime.datetime.fromtimestamp((since + near) / V.S, V.ZONE).strftime("%H:%M:%S")
+        out.append((clock, line, line in first, (known - since) / 1000, verdicts.get(line)))
+    return says, out
+
+
+def main():
+    asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    asks.add_argument("--from", dest="begins", default="00:00")
+    asks.add_argument("--to", dest="ends", default="24:00")
+    asks.add_argument("runs", nargs="+")
+    args = asks.parse_args()
+    clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M")
+    says, found = over_its_voice([row for run in args.runs for row in V.rows(run) if args.begins <= clock(row[0]) < args.ends])
+    scraps, spoke = [one for one in found if not one[2]], [one for one in found if one[2]]
+    print(f"it spoke {len(says)} times; lines that began over its voice: {len(found)}, a scrap with no word {len(scraps)}, somebody with words {len(spoke)}")
+    if not found:
+        return
+    for name, some in (("a scrap: until it was known that it had no word", scraps), ("somebody: until their first word was known", spoke)):
+        if some:
+            took = [ms for _, _, _, ms, _ in some]
+            print(f"  {name}: the middle {V.middle(took):.0f} ms, nine in ten {V.middle(took, 0.9):.0f}, the most {max(took):.0f}")
+    whose = collections.Counter({True: "for the lamp", False: "for somebody else", None: "never judged"}[one[4]] for one in spoke)
+    print("  whose the words were: " + (", ".join(f"{who} {count}" for who, count in whose.most_common()) or "–"))
+    soon = sum(ms <= 500 for _, _, _, ms, _ in spoke)
+    print(f"scraps are {len(scraps)} of {len(found)}, bar a third: {'held' if 3 * len(scraps) >= len(found) else 'MISSED'}")
+    if len(spoke) < 10:
+        print(f"the first word within 0.5 s: {soon} of {len(spoke)}, too few to say")
+    else:
+        print(f"the first word within 0.5 s: {soon} of {len(spoke)}, bar 9 of 10: {'held' if 10 * soon >= 9 * len(spoke) else 'MISSED'}")
+
+
+if __name__ == "__main__":
+    main()
