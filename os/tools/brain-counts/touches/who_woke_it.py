@@ -138,6 +138,14 @@ def test():
                 print(json.dumps({"t": topic, "at": round((t0 + at) * 1000), "b": body}), file=out)
         sleep = read([folder])
     assert [one["door"] for one in sleep.out] == want, [one["door"] for one in sleep.out]
+    with tempfile.TemporaryDirectory() as folder:  # A list's record: other lines, and nobody kept the pads.
+        name = os.path.join(folder, "asleep24.jsonl")
+        with open(name, "w") as out:
+            for at, topic, body in sorted(rows, key=lambda r: r[0]):
+                if topic != nobody.STATE:
+                    print(round((t0 + at) * 1000), json.dumps({"topic": topic, "at_us": 5}) + json.dumps(body), file=out)
+        again = read([name])
+    assert [one["door"] for one in again.out] == want, [one["door"] for one in again.out]
     print("ok")
     return 0
 

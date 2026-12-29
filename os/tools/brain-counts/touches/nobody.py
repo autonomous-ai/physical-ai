@@ -26,6 +26,9 @@ MOST = ("touch", "tap", "slide", "stroke", "hold")
 GAP_S, QUARTER_S, READ = 3.0, 900, 0.99
 
 
+DECODER = json.JSONDecoder()
+
+
 def opened(name):
     if os.path.isdir(name):
         name = next((p for p in (os.path.join(name, "bus.jsonl"), os.path.join(name, "bus.jsonl.gz")) if os.path.exists(p)), name)
@@ -43,6 +46,11 @@ def messages(name):
                 if not found or found[1] not in WANTED:
                     continue
                 try:
+                    if text[:1].isdigit():  # A list's record: `<arrival in ms> {header}{body}`.
+                        came, _, rest = text.partition(" ")
+                        header, end = DECODER.raw_decode(rest.lstrip())
+                        yield int(came) / 1e3, header["topic"], DECODER.raw_decode(rest.lstrip()[end:].lstrip())[0]
+                        continue
                     one = json.loads(text)
                     if "header" in one:
                         yield one["header"]["at_unix_ms"] / 1e3, one["header"]["topic"], json.loads(base64.b64decode(one["payload_b64"]))
@@ -140,7 +148,10 @@ def rows(files, first=None, last=None):
     """(wall seconds, topic, body) of what is wanted in all of `files`, by time; the topic None for a line that can't be read."""
     read = [list(messages(name)) for name in each_file(files)]
     # What was kept from before the recording began comes first, with its own old time. A file without the pads goes by those that have them.
+    # Where nobody kept the pads, those that have the ears: that is said twice a second as well.
     begins = [next((at for at, topic, _ in one if topic == STATE), None) for one in read]
+    if not any(begins):
+        begins = [next((at for at, topic, _ in one if topic == SENSES), None) for one in read]
     known = [at for at in begins if at is not None]
     found = []
     for one, begun in zip(read, begins):
