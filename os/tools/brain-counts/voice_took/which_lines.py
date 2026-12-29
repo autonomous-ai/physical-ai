@@ -8,7 +8,7 @@ RUN as in `ready_and_waits.py`. No model; counts, times and ids, no word of anyb
 `pai-speak` waits for each line that somebody else says until it is over and judged, but for a voice that was there already, one without a word so far, and people the mind has
 talking to each other (`desk.rs`, `quiet`). Two facts more are on the bus before a line is judged, on `hearing/line` at its first pause:
   a noise          the ears are surer that nobody spoke than that somebody did (`person_sure` under 50, `noise_likelier`)
-  another's voice  its number is another one than the asker's, and both are known for sure (`sound.sure` 99, `HeardSound::surely`)
+  another's voice  its number is another one than the asker's, and both are known for sure (`sound.sure` 99, `HeardSound::surely`; before contract 0.548 nobody says how sure, and it is told so)
 For each fact, and both: when would the answer have been heard, had it waited for such a line no longer from the moment the fact was there. Told by when each message came, so to
 some 20 ms. `as it is` is reckoned the same way and stands beside what really was, to show how good the reckoning is.
 
@@ -34,6 +34,7 @@ class Lines:
 
     def __init__(self, told):
         self.began, self.judged, self.open, self.noise, self.voice, self.wordless, self.radio, self.typed = {}, {}, {}, {}, {}, {}, set(), set()
+        self.said_how_sure = any(topic == "hearing/line" and "sure" in (body.get("sound") or {}) for _, topic, body in told)
         for at, topic, body in sorted(told, key=lambda one: one[0]):
             line = body.get("line")
             if not line:
@@ -49,8 +50,10 @@ class Lines:
                     # The first that was said of it: later ones come too late for whoever waits.
                     self.noise.setdefault(line, (at, body["person_sure"] < 50))
                 sound = body.get("sound") or {}
-                if sound.get("voice") is not None and (sound.get("sure") or 0) >= SURE:
-                    self.voice.setdefault(line, (at, sound["voice"]))
+                if sound.get("voice") is not None:
+                    # A build before 0.548 never says how sure it is: then each number counts, also a guess. In a later one absent is "nobody knows".
+                    if sound.get("sure", 0 if self.said_how_sure else SURE) >= SURE:
+                        self.voice.setdefault(line, (at, sound["voice"]))
                 if body.get("opened") in ("typed", "computer"):
                     self.typed.add(line)
             elif topic == "call/verdict" and body.get("settled"):
@@ -100,6 +103,8 @@ def tell(lines, found, say=print):
     if not found:
         say("no answer in it")
         return
+    if not lines.said_how_sure:
+        say("This build doesn't say how sure a voice's number is (0.548): each counts here, also a guess, and `another's voice` is no more than a hint.")
     say(f"{len(found)} answers, whose voice asked is known for sure in {sum(bool(one['askers']) for one in found)}\n")
     say("| from the ask until it is heard | over 1 s | over 2 s | the middle, ms | nine in ten |\n|---|---:|---:|---:|---:|")
     for way in ("what was", "as it is", "a noise", "another's voice", "either"):
