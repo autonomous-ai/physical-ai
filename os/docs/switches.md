@@ -424,7 +424,7 @@ The agent's queue supplies it while a question occupies the next job's place.
 | PAI_TASKS_TARGET | alias string; default `office`. The tasks target the voice's own hand-overs go to. `pai-act` doesn't read it: `pai-tasks` chooses (contract 0.167) | — | — | commit c2ac775f5 (direct) | none of its own; PAI_TASKS_WHO's lamp-4ace minute used `office-claude` | the lamp's own alias where its `targets.json` names differ; unset (`office`) otherwise | A per-lamp name, not a behaviour | setting |
 | PAI_TASKS_TOLD | file path; default /var/lib/pai/voice/tasks-told. Record of task news already told; passed on to the provider and second workers, only when absolute (#2762) | — | — | commit 55e92e3d8 (direct) | none named | unset (default path) | A storage location, not a behaviour switch (tasks.md, setup.md) | setting |
 
-## Software V2 voice flags (`pai-voice serve`)
+## The voice's own flags (`pai-voice serve`)
 
 **Software V2 only.** These are the arguments of the old command.
 
