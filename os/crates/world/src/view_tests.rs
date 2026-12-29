@@ -1796,7 +1796,7 @@ fn a_leaving_says_when_the_last_sign_of_anyone_was() {
         run.world.view(T0, false);
         for s in 1..=200 {
             if called == Some(s) {
-                run.world.grown.called(T0 + s * S);
+                run.world.grown.called("l-1", T0 + s * S);
             }
             let away = u32::try_from(s).unwrap();
             run.presence(T0 + s * S, away < 20, if away < 20 { 0 } else { away });
@@ -1825,7 +1825,7 @@ fn a_face_gone_and_a_call_are_told_by_their_age_alone() {
     let now = run.world.view(T0 + S, false).seen.unwrap();
     assert_eq!((now.face_ms_ago, now.face_at), (Some(0), None), "in view");
     seen(&mut run, T0 + 2 * S, &[]);
-    run.world.grown.called(T0 + 10 * S);
+    run.world.grown.called("l-1", T0 + 10 * S);
     let later = run.world.view(T0 + 1_800 * S, false);
     let gone = later.seen.unwrap();
     assert_eq!(gone.face_ms_ago, Some(1_800_000));
@@ -8471,24 +8471,36 @@ fn a_face_is_its_own_whoever_it_is_taken_for() {
 }
 
 /// Somebody the eyes can't see calls its name, or lays a hand on it, long after the last one left: from
-/// then on nobody can be said to be away. Who sits down next is told with that as the last sign.
+/// then on nobody can be said to be away. Who sits down next is told with that as the last sign. A call that
+/// is taken back is none: then it is the one before it, or whoever left.
 #[test]
 fn a_call_or_a_hand_with_nobody_in_the_picture_is_a_sign_of_somebody() {
-    for hand in [true, false] {
+    for (what, first, second, taken_back, nobody_since) in [
+        ("a hand", None, "hand", false, 500),
+        ("a call", None, "call", false, 500),
+        ("a call taken back", None, "call", true, 0),
+        ("and one before it that holds", Some(400), "call", true, 400),
+    ] {
         let mut run = Replay::new();
         run.presence(T0, true, 0);
         for s in 1..=600 {
             run.presence(T0 + s * S, false, u32::try_from(s).unwrap());
-            if s == 500 && hand {
+            if first == Some(s) {
+                run.world.grown.called("l-0", T0 + s * S);
+            }
+            if s == 500 && second == "hand" {
                 let touch = touch_event(TouchGesture::Tap, true);
                 run.feed(Input::Touch, "controls", T0 + s * S, touch);
             } else if s == 500 {
-                run.world.grown.called(T0 + s * S);
+                run.world.grown.called("l-1", T0 + s * S);
+            }
+            if s == 502 && taken_back {
+                run.world.grown.not_called("l-1");
             }
         }
         run.presence(T0 + 601 * S, true, 0);
         let here = run.world.view(T0 + 601 * S, false).here.unwrap();
-        assert_eq!(here.nobody_since_us, Some(T0 + 500 * S), "hand: {hand}");
+        assert_eq!(here.nobody_since_us, Some(T0 + nobody_since * S), "{what}");
     }
 }
 

@@ -1243,3 +1243,102 @@ fn a_false_call_without_a_word_leaves_no_talk_open() {
     world.verdict(&verdict(no), T0 + 3 * S);
     assert!(!world.snapshot(T0 + 3 * S, false).conversation_open);
 }
+
+/// Whoever was at the lamp has gone, and people talk near it. A call that is taken back is no sign of somebody there, however often one comes: they
+/// have left as if there had been none. One that holds is, and a hand is beside it.
+#[test]
+fn a_call_taken_back_keeps_nobody_at_the_lamp() {
+    let verdict = |line: &str, open: bool, settled: bool, again: bool| -> CallVerdict {
+        let mut verdict = serde_json::json!({
+            "line": line, "called": {"open": open}, "waited_ms": 0, "at_us": T0, "settled": settled
+        });
+        if open {
+            verdict["called"]["why"] = "name".into();
+            verdict["kind"] = "start".into();
+        }
+        if again {
+            verdict["again"] = "had".into();
+        }
+        let verdict: CallVerdict = serde_json::from_value(verdict).unwrap();
+        assert!(verdict.check().is_ok(), "{verdict:?}");
+        verdict
+    };
+    // How each of three calls ends 2 s after it, if it does; whether a hand is on the lamp at 50 s; and when nobody is there any more: 20 s are held,
+    // and the stay goes on for a minute.
+    for (what, end, hand, gone) in [
+        ("no call", None, false, 80..=81),
+        (
+            "taken back early",
+            Some(vec![(false, false, false)]),
+            false,
+            80..=81,
+        ),
+        (
+            "settled as none",
+            Some(vec![(false, true, false)]),
+            false,
+            80..=81,
+        ),
+        (
+            "taken back by its second reading",
+            Some(vec![(true, true, false), (false, true, true)]),
+            false,
+            80..=81,
+        ),
+        (
+            "it was one",
+            Some(vec![(true, true, false)]),
+            false,
+            130..=131,
+        ),
+        (
+            "taken back, and a hand beside it",
+            Some(vec![(false, false, false)]),
+            true,
+            130..=131,
+        ),
+    ] {
+        let mut world = World::new();
+        let mut left = None;
+        for s in 0..300u32 {
+            let at = T0 + u64::from(s) * S;
+            let presence = RoomPresence {
+                someone: s < 20,
+                someone_now: None,
+                nobody_s: s,
+                seen_empty: false,
+                by: None,
+            };
+            world.presence(&presence, at);
+            for (n, begins) in [30, 70, 130].into_iter().enumerate() {
+                let line = format!("l-{n}");
+                let told = |state: &str| -> HearingTurn {
+                    let turn = serde_json::json!({"line": line, "state": state, "since_us": at});
+                    serde_json::from_value(turn).unwrap()
+                };
+                if end.is_some() && s == begins {
+                    world.hearing_turn(&told("speaking"), at);
+                    world.verdict(&verdict(&line, true, false, false), at);
+                }
+                if let Some(end) = end.as_ref().filter(|_| s == begins + 2) {
+                    if end[0].1 {
+                        world.hearing_turn(&told("ended"), at);
+                    }
+                    for (open, settled, again) in end {
+                        world.verdict(&verdict(&line, *open, *settled, *again), at);
+                    }
+                }
+            }
+            if hand && s == 50 {
+                world.somebody_felt(at);
+                world.grown.shown(at);
+            }
+            let here = world.view(at, false).here.is_some_and(|here| here.someone);
+            if s >= 20 && !here {
+                left = left.or(Some(s));
+            }
+        }
+        let left = left.expect(what);
+        assert!(gone.contains(&left), "{what}: gone at {left} s");
+    }
+}

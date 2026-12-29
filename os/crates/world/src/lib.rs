@@ -314,6 +314,7 @@ impl World {
         let judged_us = judged
             .and_then(|at| self.to_it.remove(at))
             .map(|(_, at)| at);
+        self.grown.not_called(&verdict.line);
         // The first since then that was for the lamp and still is.
         let later = (self.to_it.iter())
             .map(|(_, at)| *at)
@@ -442,6 +443,7 @@ impl World {
             && self.open_lines.not_called(&verdict.line)
         {
             (self.called_at, self.called_line, self.called_alone) = (None, None, false);
+            self.grown.not_called(&verdict.line);
         }
     }
 
@@ -449,7 +451,7 @@ impl World {
         self.called_alone = !self.talk_before(at_us);
         self.called_at = Some(at_us);
         self.open_lines.called(line);
-        self.grown.called(at_us);
+        self.grown.called(line, at_us);
     }
 
     pub fn voice_state(&mut self, state: &VoiceState, at_us: u64) {
@@ -598,6 +600,7 @@ impl World {
             let called = self.called_line.as_ref() == Some(&verdict.line);
             if verdict.to_the_lamp() == Some(false) {
                 self.open_lines.drew_in(&verdict.line);
+                self.grown.not_called(&verdict.line);
                 self.called_at = self.called_at.filter(|_| !called);
             }
             self.called_alone &= !called;
