@@ -153,6 +153,12 @@ class Delivered(unittest.TestCase):
         rows = [row for row in rows if not (row["header"]["topic"] == "act/turns" and row["header"]["boot"].endswith("b2") and row["header"]["seq"] == 2)]
         self.assertRegex(printed(rows), r"\| 0 of 1, 1 occasions, counts 0 \|")
 
+    def test_both_ways_the_bus_writes_a_record(self):
+        rows = [ask(1, 1, "a"), turn(1, 1.01, "a"), world(7, 0), world(8, 1), world(9, 9)]
+        plain, numbered = printed(rows), printed([{"n": n, "recv_us": 37_226_555 + n, **row} for n, row in enumerate(rows)])
+        self.assertIn("| `world/state` | lamp_world, 1 starts | 3 | 3 | 0 | 0 |", numbered)
+        self.assertEqual(plain, numbered)
+
     def test_touches(self):
         touch = lambda seq, after_s, on=True: said("controls/touch", "controls", seq, after_s, {"enabled": on, "gesture": "tap"})
         felt = lambda seq, after_s, kind="touch": said("world/events", "lamp_world", seq, after_s, {"kind": kind})

@@ -32,6 +32,7 @@ TOPICS = ("act/request", "world/state", "schedule/due", "controls/touch")
 ANSWERS = ("act/turns", "act/progress", "world/events", "hearing/turn")
 KEPT = {"world/state": 3.0, "schedule/due": 3.0}
 IN_TIME_S = 0.2
+HEAD = json.JSONDecoder()
 FAIR_S = 2.0  # What was sent so shortly before the end may have been taken behind it.
 UNTOLD = {"stop"}  # `pai-act` passes over it on purpose.
 LINE_S = 0.3  # `hearing/turn` is said every 0.1 s while a line is open.
@@ -41,13 +42,14 @@ TOUCH_S = 1.0  # `world/events` names no contact: a `touch` this long behind one
 
 
 def head_of(line):
-    """A message's header alone: a picture of the world is long, and there are many."""
+    """A message's header alone: a picture of the world is long, and there are many. `pai-bus record` begins a line with it, `record-all` with the line's number."""
     at = line.find('"payload_b64"')
-    if at < 0 or not line.startswith('{"header"'):
+    begins = line.find('"header"', 0, 100)
+    if at < 0 or begins < 0:
         return None, None
     try:
-        return json.loads(line[:at].rstrip().rstrip(",") + "}")["header"], at
-    except (ValueError, KeyError, TypeError):
+        return HEAD.raw_decode(line, line.index("{", begins))[0], at
+    except ValueError:
         return None, None
 
 
