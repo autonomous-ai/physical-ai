@@ -835,7 +835,12 @@ impl Call {
             (line.so_far, line.so_far_asked, line.for_it_so_far) = (None, false, false);
             line.sounded_us = sounded_us;
             line.at_the_sound.clone_from(&heard.words);
-        } else if line.at_the_sound != heard.words {
+            return;
+        }
+        // The same words with a stop behind them, or written large, are none beyond the first ones.
+        let first = line.at_the_sound.as_deref();
+        let words = heard.words.as_deref().unwrap_or_default();
+        if first.is_none_or(|first| !same_words(first, words)) {
             line.so_far = Some(heard.clone());
         }
     }
