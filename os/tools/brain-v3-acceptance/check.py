@@ -5924,14 +5924,15 @@ def scene_known_next_morning(messages, report, args, requests):
         last = said[-1] if said else None
         report.check((last or "").lower() == name, f"memory-names-{who}",
                      f"memory/people/{person} said the name {last!r} before the morning, in {len(said)} message(s)")
-    morning = lambda since, until: [m.payload["text"].lower() for m in lines_of_its_own(messages) if since <= m.at_us < until]
+    # Only what was really said: a greeting cut before the name names nobody.
+    morning = lambda since, until: [really_said(messages, m).lower() for m in lines_of_its_own(messages) if since <= m.at_us < until]
     named = lambda texts, name: [t for t in texts if re.search(rf"\b{name}\b", t)]
     to_a, to_b = morning(lines["morning-a"].at_us, lines["morning-b"].at_us), morning(lines["morning-b"].at_us, float("inf"))
     # Their own line is answered by their name (`answers`), not only something said in that time; and nothing then has the other's.
     # A line's number is the ear's, on `hearing/line`.
     def answers(words):
         numbers = {m.payload.get("line") for m in on(messages, "hearing/line") if m.payload.get("final") and words in (m.payload.get("words") or "").lower()} - {None}
-        return [m.payload["text"].lower() for m in lines_of_its_own(messages) if m.payload.get("answers") in numbers]
+        return [really_said(messages, m).lower() for m in lines_of_its_own(messages) if m.payload.get("answers") in numbers]
     of_a, of_b = answers("good morning"), answers("morning to you")
     report.check(bool(named(of_a, "winifred")) and not named(to_a + of_a, "cornelius"), "names-a-in-the-morning", f"answered to Winifred: {of_a}, said in that time: {to_a}")
     report.check(bool(named(of_b, "cornelius")) and not named(to_b + of_b, "winifred"), "names-b-in-the-morning", f"answered to Cornelius: {of_b}, said in that time: {to_b}")
