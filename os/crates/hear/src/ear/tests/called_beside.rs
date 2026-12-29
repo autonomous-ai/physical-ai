@@ -730,6 +730,19 @@ fn who_called_first_has_finished_though_a_radio_began_after() {
     with.radio_after(&[&theirs]);
 }
 
+/// They ask in a quiet room, and no ear is sure of its name: the line is the lamp's by its words, or by a name only read in them. Others
+/// begin after, and the mind says at a pause that they follow. Theirs are cut out all the same: a line stood open for 47 s (29 Dec).
+#[test]
+fn who_asked_without_a_name_heard_has_finished_though_others_began_after() {
+    let mut with = WithRadio::new("beside-unnamed");
+    with.speaks(CALLER, 3_000);
+    with.speaks(RADIO, 3_000);
+    let line = with.others_follow();
+    let theirs = with.cut();
+    assert_eq!(theirs.line, line.line);
+    assert_eq!(count(&theirs), "call 6");
+}
+
 /// A pause at which they are in the middle of it says nothing of others: nobody is asked whose the words are.
 #[test]
 fn who_goes_on_after_a_pause_alone_is_asked_nothing_more() {
