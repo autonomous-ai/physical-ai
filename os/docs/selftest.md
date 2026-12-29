@@ -22,6 +22,8 @@ using the last two decimal digits of the attempt, units first. After the
 question, reply and complete virtual playback agree on the exchange, an
 independent reader (`/usr/bin/pocketsphinx_continuous` with its English
 model) listens to the virtual card. It knows the ten digits, never the pair.
+The grammar allows one digit so the reader can report an incomplete answer.
+Only two matching digits in order pass.
 
 The updater must check the current build and attempt against a fresh
 `/result/verdict` from this guest. Each line starts with `BUILD ATTEMPT`.
@@ -32,8 +34,10 @@ The updater must check the current build and attempt against a fresh
 | `answer mismatch` | The reader finished and returned a different answer or no words. |
 | `STAGE failed` | The check could not finish, including when the reader failed to run. |
 
-On test lamps the updater should count completed checks for each build.
-Stop at two matches or two mismatches. Keep the current voice on two mismatches.
+For the first switch from the old voice on test lamps, the updater counts
+completed checks for the build. It stops at two matches or two mismatches
+and keeps the current voice on two mismatches. For a later update to the
+new voice, one match is enough.
 A missing, stale, malformed or failed receipt spends no trial. An interrupted
 check can still incur charges.
 
