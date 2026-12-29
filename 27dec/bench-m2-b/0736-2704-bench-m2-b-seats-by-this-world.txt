@@ -1,0 +1,21 @@
+**Not in the record: humans/bodies**
+
+**The real `pai-seen`, by the world that day**
+
+| offset, ms | openings | same | saved other | fresh | later back | expired | ended | unknown | pending | fresh again | fresh unlike | fresh unresolved | anew, of 100 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 499 | 380 | 9 | 110 | 4 | 10 | 0 | 1 | 0 | 13 | 5 | 92 | 22.0 |
+| 25 | 498 | 382 | 8 | 108 | 2 | 12 | 0 | 2 | 0 | 12 | 6 | 90 | 21.7 |
+| 50 | 498 | 381 | 9 | 108 | 2 | 12 | 0 | 1 | 0 | 12 | 6 | 90 | 21.7 |
+| 75 | 502 | 385 | 9 | 108 | 2 | 10 | 0 | 1 | 0 | 13 | 6 | 89 | 21.5 |
+
+**The real `pai-seen`, by this build's world**
+
+| offset, ms | openings | same | saved other | fresh | later back | expired | ended | unknown | pending | fresh again | fresh unlike | fresh unresolved | anew, of 100 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 496 | 398 | 6 | 92 | 3 | 10 | 0 | 1 | 0 | 5 | 2 | 85 | 18.5 |
+| 25 | 499 | 405 | 6 | 88 | 1 | 11 | 0 | 2 | 0 | 4 | 2 | 82 | 17.6 |
+| 50 | 498 | 405 | 4 | 89 | 2 | 11 | 0 | 1 | 0 | 4 | 2 | 83 | 17.9 |
+| 75 | 499 | 405 | 6 | 88 | 2 | 10 | 0 | 1 | 0 | 5 | 2 | 81 | 17.6 |
+
+- by this build's world at most 1 in 10 anew at each offset: **missed**

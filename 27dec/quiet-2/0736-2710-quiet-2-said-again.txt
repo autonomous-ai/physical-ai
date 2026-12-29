@@ -1,0 +1,11 @@
+# c3f5b7c908
+12 remarks of its own, 1 much like one of the half hour before, 0 of them in the very same words
+
+29 Dec 07:15:40 · 5.8 min after · much the same · known, and let through
+    it wishes to bring up what it said 4 min ago: about the same thing: Some("yes"), taken up since: Some("no"), somebody may be hurt: Some("no")
+    it has brought this up before, 4 min ago: its words are left unsaid
+    it wishes to bring up what it said 5 min ago: about the same thing: Some("yes"), taken up since: Some("no"), somebody may be hurt: Some("no")
+    it has brought this up before, 5 min ago: its words are said
+
+known, and let through: 1
+fewer than 4: shown alone
