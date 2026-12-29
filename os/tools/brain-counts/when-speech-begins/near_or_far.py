@@ -8,7 +8,7 @@ own reader hears" for such a failure (hear-m2, 8168005827). A program begun anew
 kind alone, and when pai-hear began last. No words."""
 import datetime, gzip, json, os, re, sys
 
-WHEN = re.compile(r"^(?:(\d{4})-(\d\d)-(\d\d)[T ](\d\d:\d\d:\d\d)|(\w{3}) +(\d+) (\d\d:\d\d:\d\d))")
+WHEN = re.compile(r"^(?:(\d{10})\.\d+ |(\d{4})-(\d\d)-(\d\d)[T ](\d\d:\d\d:\d\d)|(\w{3}) +(\d+) (\d\d:\d\d:\d\d))")
 KINDS = (("asleep", "it slept"), ("no last words", "no last words in time"), ("no whole line", "no whole line in time"), ("connect", "no connection"))
 STARTS = ("Started pai-hear", "Started Pai Hear", "whether somebody speaks is told by", "pai-hear: ready")
 
@@ -20,9 +20,11 @@ def lines(files, year):
                 if not (when := WHEN.match(line)):
                     continue
                 if when[1]:
-                    at = datetime.datetime.fromisoformat(f"{when[1]}-{when[2]}-{when[3]}T{when[4]}")
+                    at = datetime.datetime.fromtimestamp(int(when[1]))
+                elif when[2]:
+                    at = datetime.datetime.fromisoformat(f"{when[2]}-{when[3]}-{when[4]}T{when[5]}")
                 else:
-                    at = datetime.datetime.strptime(f"{year} {when[5]} {when[6]} {when[7]}", "%Y %b %d %H:%M:%S")
+                    at = datetime.datetime.strptime(f"{year} {when[6]} {when[7]} {when[8]}", "%Y %b %d %H:%M:%S")
                 yield at, line
 
 
@@ -38,8 +40,9 @@ def main(given):
             said = [one for line in cases if line.strip() for one in json.loads(line).get("said") or [] if one.get("from") and one.get("to")]
         at = lambda ms: datetime.datetime.fromtimestamp(ms / 1000)
         lists.append((os.path.basename(folder.rstrip("/")), at(min(one["from"] for one in said)), at(max(one["to"] for one in said))))
-    failed, begun, last = [], [], {}
+    failed, begun, last, seen = [], [], {}, 0
     for at, line in lines(journals, lists[0][1].year):
+        seen += 1
         if "nearer server failed" in line:
             failed.append((at, next((kind for word, kind in KINDS if word in line), "something else")))
         elif any(word in line for word in STARTS):
@@ -48,7 +51,9 @@ def main(given):
         if (pid := re.search(r"pai-hear\[(\d+)\]", line)) and pid[1] != last.get("pid"):
             last["pid"] = pid[1]
             begun.append(at)
-    print(f"{len(failed)} times the nearer server was left in these journals\n\n| list | from, to | pai-hear began | the last failure before it | why | failures in it |\n|---|---|---|---|---|---|")
+    if not seen:
+        raise SystemExit("no line of these journals has a time it can read: it proves nothing")
+    print(f"{seen} lines read; {len(failed)} times the nearer server was left in these journals\n\n| list | from, to | pai-hear began | the last failure before it | why | failures in it |\n|---|---|---|---|---|---|")
     for name, first, end in sorted(lists, key=lambda one: one[1]):
         start = max((at for at in begun if at <= first), default=None)
         before = max(((at, why) for at, why in failed if at <= first and (start is None or at >= start)), default=None)
