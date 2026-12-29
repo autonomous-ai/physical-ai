@@ -10,6 +10,8 @@
 
 `who_ended_it.py` says of each time a muted or sleeping lamp opened its ears again who had asked for it: a hand, the app, its name, or nobody.
 
+`how_long_maybe.py` says how long `pai-gate` holds the arm for a sound that may be a stop, and why the long ones last.
+
 `arm_hands.py` lays beside each push the arm says it felt what the arm was doing by itself: getting up, lying down, which joint was behind.
 
 `whose_stop.py` says of an answer that broke off with nobody speaking whether `pai-gate` had stopped it, and by whose word.
