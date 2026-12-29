@@ -21,15 +21,14 @@ def counts(folder):
             continue
         told = {one["key"]: one["value"] for one in json.loads(body).get("values") or []}
         if TELLS[0] in told:
-            out.append((header["at_us"], {name: int(told.get(name, 0)) for name in TELLS}))
+            out.append((header["at_us"], {name: int(told.get(name, 0)) for name in TELLS}, header["at_unix_ms"] - header["at_us"] / 1_000))
     return out
 
 
 def table(folder, clips):
-    begins, played, offset = {}, set(), None
+    begins, played = {}, set()
     for header, body in messages(folder, "hearing_turn"):
         turn = json.loads(body)
-        offset = header["at_unix_ms"] - header["at_us"] / 1_000
         if turn.get("state") == "speaking":
             begins.setdefault(turn["line"], turn["since_us"])
     for _, body in messages(folder, "speaker_played"):
@@ -37,8 +36,10 @@ def table(folder, clips):
         if piece.get("level", 0) > 0.03 and "start_us" in piece:
             played.update(range(piece["start_us"] // STEP, piece["end_us"] // STEP + 1))
     told = counts(folder)
-    if not told or offset is None:
+    if not told:
         return None
+    # The same clock for all of these programs: its zero in Unix ms, by the first telling. No line at all is a count too.
+    offset, told = told[0][2], [(at, values) for at, values, _ in told]
     # Told once a second: it began anew between the telling before and this one. The earlier is taken.
     anew = [a for (a, before), (_, now) in zip(told, told[1:]) if now[TELLS[0]] > before[TELLS[0]]]
     rises = {name: sum(max(0, now[name] - before[name]) for (_, before), (_, now) in zip(told, told[1:])) for name in TELLS}
