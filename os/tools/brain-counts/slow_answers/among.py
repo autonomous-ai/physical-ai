@@ -258,6 +258,15 @@ def tell(name, some):
     return out + [""]
 
 
+def groups(said):
+    """All, and by whether others talked; each once more without those whose yes was taken back, where it has any (Customize on #13122, 29 Dec)."""
+    for name, some in (("all", said), ("somebody else talked meanwhile", [one for one in said if one["among"]]), ("nobody else talked", [one for one in said if not one["among"]])):
+        yield name, some
+        left = [one for one in some if not one["back"]]
+        if len(left) < len(some):
+            yield f"{name}, without the {len(some) - len(left)} whose yes was taken back", left
+
+
 def by_how(said):
     """How it was known that the line was the lamp's: whom a first line without the name is for is asked before whether they are done, from 30 Dec on, and that costs those lines alone."""
     s, out = lambda ms: f"{ms / 1000:.1f}", ["| how the line was the lamp's | answers | the middle, s | nine in ten | over 4 s | of these nobody else talked | their middle, s |", "|---|---:|---:|---:|---:|---:|---:|"]
@@ -278,7 +287,7 @@ def main(argv):
     told = [row for run in args.runs for row in slow.rows(run) if args.begins <= slow.clock(row[0])[:5] < args.ends]
     said, silent = lay_out(told)
     print(f"{len(said)} answers said aloud, {sum(one['back'] for one in said)} of them to a line whose yes was taken back later; not answered aloud: {silent['for it']} for the lamp to the end, {silent['taken back']} taken back; by topic: {dict(collections.Counter(topic for _, topic, _ in told))}\n")
-    for name, some in (("all", said), *([("without those whose yes was taken back", [one for one in said if not one["back"]])] if any(one["back"] for one in said) else []), ("somebody else talked meanwhile", [one for one in said if one["among"]]), ("nobody else talked", [one for one in said if not one["among"]])):
+    for name, some in groups(said):
         print("\n".join(tell(name, some)))
     print("\n".join(by_how(said)))
     minds = journal(args.journal)
@@ -358,6 +367,8 @@ def test():
     no = lambda at, line: row(at, "call/verdict", line=line, settled=True, called={"open": False}, at_us=us(at))
     back, never = lay_out(sorted([*told, no(22_950, "c"), no(30_100, "q")], key=lambda one: one[0]))
     assert [one["back"] for one in back] == [False, True] and dict(never) == {"taken back": 1}, (back, never)
+    assert [(name, len(some)) for name, some in groups(back)] == [("all", 2), ("all, without the 1 whose yes was taken back", 1), ("somebody else talked meanwhile", 1), ("nobody else talked", 1),
+                                                                  ("nobody else talked, without the 1 whose yes was taken back", 0)]
     # Its better reading, said again twice until the mind had it: the reader took 200 ms, however often that was told.
     for repeats in (0, 1, 2):
         again = [row(at, "hearing/line", line="r", final=True, start_us=us(1_000), words="w w", again="better") for at in (2_300, *[2_300 + 100 * n for n in range(1, repeats + 1)])]
