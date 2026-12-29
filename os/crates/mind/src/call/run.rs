@@ -1411,7 +1411,13 @@ pub fn serve(
                         let now_us = clock_now();
                         let held = call.is_nobodys(&line, until_us, now_us);
                         let news = call.to_others(&line, until_us, others, now_us);
+                        let whose = news.as_ref().is_some_and(|said| said.to_others.is_some());
                         if let Some(said) = news.or(held) {
+                            tell_pause(&mut pauses, asking, &said, now_us);
+                        }
+                        if whose
+                            && let Some(said) = call.waits_all_the_same(&line, until_us, now_us)
+                        {
                             tell_pause(&mut pauses, asking, &said, now_us);
                         }
                         if answer == Answer::NotForIt
@@ -1606,8 +1612,9 @@ pub fn serve(
             }
         }
         if call.is_to_ask() {
-            let none = room_now(bus).is_some_and(|world| !world.state.conversation_open);
-            call.no_talk_is_open(none);
+            let open = room_now(bus).map(|world| world.state.conversation_open);
+            call.no_talk_is_open(open == Some(false));
+            call.a_talk_is_open(open == Some(true));
         }
         for pause in call.pauses_to_ask() {
             let (line, until_us) = (&as_seen(bus, pause.line.clone()), pause.until_us);
