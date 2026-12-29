@@ -540,6 +540,12 @@ impl Grown {
     /// somebody "here" for 215 s, where nobody is after 81 (29 Dec, #13122).
     pub(crate) fn not_called(&mut self, line: &str) {
         self.calls.retain(|(call, _)| call != line);
+        // Whoever came while it stood was told with it. What was called since they came says nothing of the time before.
+        if let Some(here) = self.here.as_mut().filter(|here| here.someone) {
+            let before = self.calls.iter().rfind(|(_, at)| *at <= here.since_us);
+            here.nobody_since_us = (self.nobody_was)
+                .map(|since| before.map_or(since, |(_, called)| since.max(*called)));
+        }
     }
 
     /// `since`, or its name's last call where that is later.
