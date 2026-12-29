@@ -891,6 +891,7 @@ it was handed to the desk, not that the desk moved: read `state` after.
 | `LampsAskReply` | `lamps/ask/reply` | event | none / none | At once: `accepted`, and `why` (a short code) only when refused |
 | `LampsNear` | `lamps/near` | latest | none / none | The names of the lamps heard from in the last 90 s, said when that changes. Nobody vouches for a name |
 | `LampsHeard` | `lamps/heard` | event | none / none | What another lamp said, once: `id`, `from`, `to`, `mine`, `text`, `in_a_row` (which message between lamps since a person spoke), `at_us` |
+| `LampsSpeaking` | `lamps/speaking` | event | none / none | Another lamp began or stopped speaking: `from`, `on`, `ms` (how long, once it stopped; absent when its end was never heard), `at_us`. Never its words |
 | `LampsSent` | `lamps/sent` | event | none / none | Once a text has been said the last time: `id` (the ask's), `got` (the lamps that said they have it), `at_us` |
 
 ## The attachments contract (#7659)

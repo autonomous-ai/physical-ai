@@ -229,6 +229,36 @@ impl LampsSent {
     }
 }
 
+/// Another lamp began or stopped speaking (`lamps/speaking`). Never its words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LampsSpeaking {
+    /// The name it was sent under. Nobody vouches for it.
+    pub from: String,
+    pub on: bool,
+    /// Once it stopped, how long it spoke; absent when its end was never heard.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ms: Option<u64>,
+    pub at_us: u64,
+}
+
+impl LampsSpeaking {
+    pub const TYPE: &str = "pai_msgs/LampsSpeaking";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "lamps/speaking";
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        check_lamp("from", &self.from)?;
+        if self.on && self.ms.is_some() {
+            return invalid("how long is known once it stopped".into());
+        }
+        Ok(())
+    }
+}
+
 /// The lamps' topics: what `declaration_of` finds for each.
 pub fn brain_lamps_topics() -> Vec<(&'static str, Declaration)> {
     vec![
@@ -237,6 +267,7 @@ pub fn brain_lamps_topics() -> Vec<(&'static str, Declaration)> {
         (LampsNear::TOPIC, LampsNear::declaration()),
         (LampsHeard::TOPIC, LampsHeard::declaration()),
         (LampsSent::TOPIC, LampsSent::declaration()),
+        (LampsSpeaking::TOPIC, LampsSpeaking::declaration()),
     ]
 }
 

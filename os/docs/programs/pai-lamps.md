@@ -6,6 +6,8 @@ The lamp's word to other lamps on the same network, and theirs to it: UDP on `LA
 
 - **Who is here.** It says its boot and its name at its start and every 30 s, answers a lamp it meets for the first time, and says goodbye when it stops. A lamp not heard from for 90 s is forgotten. The names are on `lamps/near`.
 - **A line.** What a mind asks it to say goes out five times, 0.25 s apart; a lamp it is meant for answers with a receipt. One that comes in is told once, on `lamps/heard`.
+- **"I'm speaking now".** From `voice/saying` and `speaker/played` it tells the others that this lamp speaks, again every 10 s, and once it stops, for how long. No words go out, private or not. What another lamp tells is on `lamps/speaking`; words sent beside are not read.
+- **A person's stop** ends it: what was being said to the other lamps is not said again, and they are told this lamp stopped speaking.
 
 ## What it never does
 
