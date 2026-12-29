@@ -31,8 +31,8 @@ What is counted, and the bars, are Reviewer 5's (#13080, 29 December, 10:27), fr
 - **How long the room lasted:** from each chance until somebody's next words began. Nobody can know that beforehand, so it is no measure of the lamp; it says how many of them even a lamp that knew what comes could have
   taken (Radio and Reviewer 5 on #13122, 29 December, 13:16 and 13:23).
 
-- **Somebody there isn't somebody seen.** `here` holds on for a while after the last sign of a person. So a and c stand once more by what was in view as the chance came: a face (`people_in_view`), a body without one (`signals.body`, somebody
-  turned away or a shadow), or neither, and then whether either had been since that visit began. No bar, and the row stands by the whole: somebody beside the lamp can want to hear it as well (Reviewer 5 on #13122, 29 December, 15:29).
+- **Somebody there isn't somebody seen.** `here` holds on for a while after the last sign of a person. So a and c stand once more by what was in view as the chance came: a face (`people_in_view`), a body without one (`signals.body`), or neither,
+  and then whether either had been since that visit began. A body with both shoulders sure and apart is a person, as the lamp itself goes by (`Body::shows_somebody` in `msgs/bodies.rs`); a faint one is a person or a shadow. No bar, and the row stands by the whole: somebody beside the lamp can want to hear it as well (Reviewer 5 on #13122, 29 December, 15:29).
 
 None is judged under 20. **What it can't tell:** whether a thing was worth saying, or still true by then; whether a wish it calls said or answered already really was (those are in a, by the lamp's own code, and once more
 without them beside it); a danger, which may go over others' talk and counts against b."""
@@ -56,7 +56,8 @@ ROOM, NOBODY, DARK, TALK = "room", "nobody at it", "not known", "others' talk, a
 AGAIN = re.compile(r"-again-\d+$")
 TOPICS = ("act/request", "act/progress", "world/state", "world/doing", "mind/decision", "voice/line", "call/verdict", "hearing/line")
 BEFORE, SURE = 10_000, 50
-VIEWS = ("a face in view", "a body in view, no face", "neither, but earlier in that visit", "neither in that visit so far", "the world doesn't say")
+VIEWS = ("a face in view", "no face, a body that shows somebody", "no face, a faint body", "no face, a body whose points aren't in the record", "neither, but earlier in that visit", "neither in that visit so far", "the world doesn't say")
+SHOULDER_SURE, SHOULDERS_APART = 0.3, 0.15
 SIGNS = ("a line without a word, a person by the ears", "a line that couldn't be read", "a face seen speaking", "a line without a word, nobody by the ears", "a line without a word, while the lamp itself spoke")
 
 
@@ -215,20 +216,30 @@ def unread(found, chances):
     return out
 
 
+def body_line(body):
+    """Which line of VIEWS a body without a face is, by `Body::shows_somebody`: both shoulders sure, and apart."""
+    points = body.get("keypoints") or []
+    if len(points) < 7:
+        return VIEWS[3]
+    left, right = points[5:7]
+    return VIEWS[1] if min(left["score"], right["score"]) >= SHOULDER_SURE and abs(left["x"] - right["x"]) >= SHOULDERS_APART else VIEWS[2]
+
+
 def in_view(found, chances):
     """What was in view as each chance came: one of VIEWS for each."""
     worlds = [(at, body) for at, topic, body in found if topic == "world/state"]
     times, out = [at for at, _ in worlds], []
     visit = lambda world: ((world.get("here") or {}).get("someone"), (world.get("here") or {}).get("since_us"))
-    seen = lambda world: VIEWS[0] if world.get("people_in_view") else VIEWS[1] if (world.get("signals") or {}).get("body") else None
+    body = lambda world: (world.get("signals") or {}).get("body")
+    seen = lambda world: VIEWS[0] if world.get("people_in_view") else body_line(body(world)) if body(world) else None
     for one in chances:
         n = bisect.bisect_right(times, one["room"]) - 1
         now = worlds[n][1]
-        name = seen(now) or (VIEWS[4] if now.get("people_in_view") is None else None)
+        name = seen(now) or (VIEWS[6] if now.get("people_in_view") is None else None)
         while not name and n and visit(worlds[n - 1][1]) == visit(now):
             n -= 1
-            name = VIEWS[2] if seen(worlds[n][1]) else None
-        out.append(name or VIEWS[3])
+            name = VIEWS[4] if seen(worlds[n][1]) else None
+        out.append(name or VIEWS[5])
     return out
 
 
@@ -412,13 +423,14 @@ def test():
                        ([line(20_000, words="x")], None), ([(34_000, "hearing/line", {"line": "l-36000", "words": "x"}), line(36_000, words="x y")], 4_000)):
         its = order(talk + more)
         assert lasted(its, matters(its)) == [want], (more, want)
-    # A face; a body alone; either earlier in this visit; only in the visit before, or only later; a world that doesn't say. And one that was heard counts in its own row.
+    # A face; a body with both shoulders, with one of them faint, with them too near, with no points; either earlier in this visit; only in the visit before, or only later; a world that doesn't say. And one that was heard counts in its own row.
     seen = lambda at, end, visit, faces, body=None: [(t, "world/state", {**state, "people_in_view": faces, "signals": {"body": body}}) for t, _, state in world(at, end, visit=visit)]
     wish, shadow = [ask(29_000, "a", "whose umbrella"), held(29_100, "a", "others_are_talking")], {"score": 0.3}
-    for more, want in ((seen(0, 95_000, 1, 1, shadow), 0), (seen(0, 95_000, 1, 0, shadow), 1), ([*seen(0, 9_000, 1, 1), *seen(9_000, 95_000, 1, 0)], 2), ([*seen(0, 9_000, 1, 0, shadow), *seen(9_000, 95_000, 1, 0)], 2),
-                       ([*seen(0, 9_000, 1, 1), *seen(9_000, 95_000, 2, 0)], 3), ([*seen(0, 40_000, 1, 0), *seen(40_000, 95_000, 1, 1)], 3), (world(0, 95_000), 4)):
+    points = lambda sure, apart: {"score": 0.5, "keypoints": [{"x": 0.5, "y": 0.2, "score": 0.0}] * 5 + [{"x": 0.6, "y": 0.5, "score": 0.9}, {"x": 0.6 - apart, "y": 0.5, "score": sure}] + [{"x": 0.0, "y": 0.0, "score": 0.0}] * 10}
+    for more, want in ((seen(0, 95_000, 1, 1, shadow), 0), (seen(0, 95_000, 1, 0, points(0.3, 0.2)), 1), (seen(0, 95_000, 1, 0, points(0.29, 0.2)), 2), (seen(0, 95_000, 1, 0, points(0.9, 0.1)), 2), (seen(0, 95_000, 1, 0, shadow), 3), ([*seen(0, 9_000, 1, 1), *seen(9_000, 95_000, 1, 0)], 4), ([*seen(0, 9_000, 1, 0, shadow), *seen(9_000, 95_000, 1, 0)], 4),
+                       ([*seen(0, 9_000, 1, 1), *seen(9_000, 95_000, 2, 0)], 5), ([*seen(0, 40_000, 1, 0), *seen(40_000, 95_000, 1, 1)], 5), (world(0, 95_000), 6)):
         its = order([*more, *wish])
-        assert in_view(its, matters(its)) == [VIEWS[want]] and tell(its)["view"] == [[(int(n == want), 0)] * 2 for n in range(5)], want
+        assert in_view(its, matters(its)) == [VIEWS[want]] and tell(its)["view"] == [[(int(n == want), 0)] * 2 for n in range(7)], want
     assert tell(order([*seen(0, 95_000, 1, 1), ask(29_000, "a", "whose umbrella"), *said(30_000, "a", "Whose umbrella?")]))["view"][0] == [(1, 1), (0, 0)]
     # A longer pause asked for by the command, through a file as the bus writes it.
     with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as file:
