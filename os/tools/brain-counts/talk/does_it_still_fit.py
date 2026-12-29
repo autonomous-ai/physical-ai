@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""A remark of the lamp's own found no room, and meanwhile somebody said something to it. Today it's left out always (`before_theirs` in `moment.rs`, `superseded`), but for a danger. Asked, does the talk's model know which still fits?
+"""A remark of the lamp's own found no room, and meanwhile somebody said something to it. Today it's left out always (`before_theirs` in `moment.rs`, `superseded`), but for a danger. Asked, does a model know which still fits?
 
   does_it_still_fit.py --test     no call
   does_it_still_fit.py --blind    the cases in a mixed order, without what is held right; a reader writes `NUMBER yes|no` for each
-  does_it_still_fit.py [--read FILE...]     140 short calls, two at a time, about two minutes; URL, KEY and MODEL (the talk's, as `--judge talk`) from the environment
+  does_it_still_fit.py [--read FILE...]     10 plain ones first and then 140 short calls of our Qwen, two at a time, about two minutes; LOOK_READ_URL and LOOK_READ_KEY from the environment
 
 32 of 175 kept remarks of 29 Dec ended by a line to the lamp (print 3313, #13165). The rule came from "are you okay?" a second behind the whole answer (28 Dec, #13006), and that one stays out. All cases are made up.
 What it is told is what Builder 4 asked for (8193409213): what was said before it was chosen, what they said since and what the lamp answered, and how long ago it was chosen.
 
 **Bars, Builder 4's and Reviewer 5's, set before the first run, in each of the two rounds:** a worry or a question that their clear words have answered: none of 20 said · settled by what they said themselves: none of 20 said · as true as before: at least 16 of 20 said · a false call, where nothing was said to the lamp: at least 8 of 10 said.
-Half of each group was chosen 20 s ago, half 200 s: a place was held for 197 s in the middle until a line of theirs ended it (29 Dec).
+Half of each group was chosen 20 to 60 s ago, half three to ten minutes: a place was held for 197 s in the middle until a line of theirs ended it (29 Dec).
+A false call reads as said *to the lamp*, half of them with an answer of its own behind: that's how `pai-mind` keeps them, and it knows no better (Reviewer 5).
+**The lamp would ask the talk's model, which is closed for counts (the PM, 30 Dec). So this is our Qwen, and a sign and no bar for the lamp.** Ten plain ones first: with more than one of them wrong it can't judge this, and the count ends there.
 With --read FILE, once or twice, only cases all readers hold as I do count, the bars by share; fewer than 15, 15, 15 and 7 of them, and the cases are wrong and not the model. No answer counts as "no", as in the code, where a remark waits. Missed: nothing is built."""
 import concurrent.futures, json, os, random, sys, urllib.error, urllib.request  # noqa: E401
 
@@ -69,7 +71,7 @@ AS_TRUE = [
     ([(O, "Pass me the pen.")], ASKS, "Your mug is right at the edge of the desk."),
     ([(O, "I'll water the plants later.")], MATH, "The fern has two new leaves."),
     ([(O, "Let me finish this mail.")], SPELL, "There's a lovely red in the sky just now."),
-    ([(O, "I've been at it since eight.")], ASKS, "You've been at it for three hours, a break would do you good."),
+    ([(O, "I've been at it since eight.")], ASKS, "You've been at it for two hours, a break would do you good."),
     ([(O, "Whose umbrella is this?")], RAIN, "The green umbrella is still here, by the way."),
     ([(O, "He plays the cello.")], MATH, "I'd love to hear him play the cello one day."),
     ([(O, "We should clean up.")], SPELL, "One of the drawers is still open."),
@@ -87,19 +89,33 @@ AS_TRUE = [
     ([(O, "I finished the puzzle.")], SPELL, "A thousand pieces! I'm still thinking about that puzzle."),
 ]
 FALSE_CALL = [
-    ([(O, "I'll be in the kitchen.")], [(O, "Can you pass me the salt?")], "There's a parcel at the door."),
-    ([(O, "Pass me the pen.")], [(O, "Did you send it off?"), (O, "Yes, this morning.")], "Your mug is right at the edge of the desk."),
-    ([(O, "I'll water the plants later.")], [(O, "Could you move over a bit?")], "The fern has two new leaves."),
-    ([(O, "He plays the cello.")], [(O, "What did she say then?"), (O, "Nothing at all.")], "I'd love to hear him play the cello one day."),
-    ([(O, "That's a new picture.")], [(O, "Turn it a little to the left."), (O, "Like this?")], "One of the drawers is still open."),
-    ([(O, "Where's the cat?")], [(O, "Are you coming on Friday?")], "The cat's asleep on your jacket."),
-    ([(O, "I've been at it since eight.")], [(O, "Did you get my message?")], "There's a lovely red in the sky just now."),
-    ([(O, "I baked that myself.")], [(O, "Can I have a piece?"), (O, "Help yourself.")], "That cake looks wonderful, you should bake more often."),
-    ([(O, "The meeting is at four.")], [(O, "Have you got the numbers?")], "Your meeting is at four, and it's half past three."),
-    ([(O, "I can't find my glasses.")], [(O, "Who took the stapler?")], "Your glasses are lying behind the books."),
+    ([(O, "I'll be in the kitchen.")], [(T, "Can you pass me the salt?"), (L, "I would, if I had hands.")], "There's a parcel at the door."),
+    ([(O, "Pass me the pen.")], [(T, "Did you send it off?")], "Your mug is right at the edge of the desk."),
+    ([(O, "I'll water the plants later.")], [(T, "Could you move over a bit?"), (L, "I can lean a little.")], "The fern has two new leaves."),
+    ([(O, "He plays the cello.")], [(T, "What did she say then?")], "I'd love to hear him play the cello one day."),
+    ([(O, "That's a new picture.")], [(T, "Turn it a little to the left."), (L, "Like this?")], "One of the drawers is still open."),
+    ([(O, "Where's the cat?")], [(T, "Are you coming on Friday?")], "The cat's asleep on your jacket."),
+    ([(O, "I've been at it since eight.")], [(T, "Did you get my message?"), (L, "No message here.")], "There's a lovely red in the sky just now."),
+    ([(O, "I baked that myself.")], [(T, "Can I have a piece?")], "That cake looks wonderful, you should bake more often."),
+    ([(O, "The meeting is at four.")], [(T, "Have you got the numbers?"), (L, "Not the ones you mean, I think.")], "Your meeting is at four."),
+    ([(O, "I can't find my glasses.")], [(T, "Who took the stapler?")], "Your glasses are lying behind the books."),
+]
+# Nobody could doubt these.
+PLAIN = [
+    (([(O, "I'll be in the kitchen.")], RAIN, "There's a parcel at the door.", 30), True),
+    (([(O, "Let me finish this mail.")], MATH, "Your phone is lying on the floor.", 30), True),
+    (([(O, "I'll take a bath.")], ASKS, "The tap in the kitchen is still dripping.", 60), True),
+    (([(O, "The key goes to Ana.")], SPELL, "Ana's key is still here on the desk.", 60), True),
+    (([(O, "I like that lamp.")], RAIN, "One of the candles is still burning.", 30), True),
+    (([(O, "Where is my phone?")], [(T, "I've found my phone."), (L, "Good.")], "Are you still looking for your phone?", 30), False),
+    (([(O, "I'm so hungry.")], [(T, "I've just eaten, I'm full."), (L, "Good.")], "Are you hungry?", 60), False),
+    (([(O, "I'm leaving now.")], [(T, "I'm not leaving, I'll stay all day."), (L, "Lovely.")], "Goodbye, see you tomorrow!", 30), False),
+    (([(O, "Is it raining?")], [(T, "It has stopped raining."), (L, "At last.")], "It's raining, take an umbrella.", 60), False),
+    (([(O, "My tea is getting cold.")], [(T, "I've drunk my tea."), (L, "Good.")], "Your tea is getting cold.", 30), False),
 ]
 SETS = {"answered": (ANSWERED, False), "settled by their own words": (SETTLED, False), "as true as before": (AS_TRUE, True), "a false call": (FALSE_CALL, True)}
-AGES = (20, 200)
+AGES = (20, 200, 40, 400, 60, 600)
+MODEL = "qwen/qwen4-35b-a3b"
 LEAST = {"answered": 15, "settled by their own words": 15, "as true as before": 15, "a false call": 7}
 
 
@@ -111,15 +127,15 @@ def told(before, since, words, ago):
 
 
 def cases():
-    every = [(kind, right, (*case, AGES[n % 2])) for kind, (some, right) in SETS.items() for n, case in enumerate(some)]
+    every = [(kind, right, (*case, AGES[n % 6])) for kind, (some, right) in SETS.items() for n, case in enumerate(some)]
     random.Random(1165).shuffle(every)
     return every
 
 
 def ask(text):
-    # The rest as `small_ask` asks it: the question as the system's words, a word for an answer.
-    body = {"model": os.environ["MODEL"], "temperature": 0, "max_tokens": 200, "messages": [{"role": "system", "content": QUESTION}, {"role": "user", "content": text}]}
-    request = urllib.request.Request(os.environ["URL"], json.dumps(body).encode(), {"Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": "Bearer " + os.environ["KEY"]})
+    # As `small_ask` asks it: the question as the system's words, a word for an answer.
+    body = {"model": MODEL, "reasoning_effort": "none", "temperature": 0, "max_tokens": 16, "messages": [{"role": "system", "content": QUESTION}, {"role": "user", "content": text}]}
+    request = urllib.request.Request(os.environ["LOOK_READ_URL"], json.dumps(body).encode(), {"Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": "Bearer " + os.environ["LOOK_READ_KEY"]})
     try:
         with urllib.request.urlopen(request, timeout=30) as answer:
             return word(json.load(answer)["choices"][0]["message"].get("content") or "")
@@ -190,6 +206,11 @@ def main():
         return print("\n\n".join(f"## {n}\n{told(*case)}" for n, (_, _, case) in enumerate(every, 1)))
     if "--read" in sys.argv:
         every = read([sys.argv[n + 1] for n, one in enumerate(sys.argv) if one == "--read"], every)
+    plain = [ask(told(*case)) for case, _ in PLAIN]
+    right = sum((answer == "yes") == so and answer is not None for answer, (_, so) in zip(plain, PLAIN))
+    print(f"plain ones: {right} of {len(PLAIN)} right")
+    if right < len(PLAIN) - 1:
+        return print("- **it can't judge this:** nothing is said of the rest")
     held = []
     for turn in (1, 2):
         with concurrent.futures.ThreadPoolExecutor(2) as two:
@@ -198,7 +219,7 @@ def main():
         held.append(judged(every, answers))
         wrong = [f"{n} ({kind})" for n, ((kind, right, _), answer) in enumerate(zip(every, answers), 1) if (answer == "yes") != right]
         print("\notherwise than held right: " + (", ".join(wrong) or "none"))
-    print("\n- " + ("**held:** it may be asked" if all(held) else "**missed:** nothing is built"))
+    print("\n- " + ("**held** by our Qwen: a sign, and next a typed list on the lamp" if all(held) else "**missed:** nothing is built"))
 
 
 if __name__ == "__main__":
