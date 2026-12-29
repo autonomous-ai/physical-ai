@@ -58,7 +58,7 @@ There is one of each kind already: the second look, which compares a place with 
 | **A** | as today | as today | two seconds stay out of reach, and the row says so |
 | **B** | as today | no picture while nothing in it has changed since the last thought; the words of then | small, and nothing is lost where there's nobody. It doesn't help anybody who is there |
 | **C** | **it looks beside the thought** | the same | the only one that can reach nine in ten, and the only one that can cost its curiosity |
-| **D** (Stage) | **no picture in the one thought that somebody's words begin;** it has the words of what it saw before. The next thought looks again with its own eyes | as today | quick just where somebody waits, and no second look beside it. "Look at this!", held up: that one thought hears it and doesn't see it |
+| **D** (Stage) | **no picture in the one thought that somebody's words begin;** it is told what it saw before and how long ago, which today is left out together with the picture. The next thought looks again with its own eyes | as today | quick just where somebody waits, and no second look beside it. "Look at this!", held up: that one thought hears it and doesn't see it |
 
 **My pick is D, if its count holds.** Nobody waits for a thought that nothing began. C only if D leaves people waiting, and A if neither holds. B gains where nobody waits. *With D the row as it's written, nine of ten of all thoughts, can't become green: that has to be said, and whether the row asks for the right thing is the PM's to say.*
 
@@ -75,9 +75,11 @@ There is one of each kind already: the second look, which compares a place with 
 | **2. Does it see as much?** | thirty scenes, half of them films, three of them somebody in need: what somebody does, what is new on the desk, how somebody seems. Today's way beside this one, marked blind | no more than one in fifteen fewer, and of the three none missed |
 | **3. Does it believe its own words?** | forty thoughts in a chain in a room that stays as it is, and a red box comes in the middle (Stage) | named no later than today's way by more than one thought |
 | **4. Does it still wonder?** | sixty moments, both ways, without a sign which is which. Two people mark each thought: is it about a thing it saw there, that nobody asked for? | **as many of them as today** (the PM, 29 December). Written down before the run: how far two runs of today's way lie apart by themselves, and that much still counts as equal |
+| **5. A new thought each time?** | a chain of thoughts told the look's words in place of the picture (Quiet 2: given its own last thoughts, it wrote them again) | 9 of 10 new, and in no chain under 8 |
+| **6. Does it stay calm?** | ten minutes of film in which somebody only types: how often is something called new? What is new is what makes it move (Quiet 2) | no more often than today |
 
-The fourth decides. **A lamp that answers a second sooner and no longer notices anything is a worse lamp.**
+The fourth decides, so it comes first. **A lamp that answers a second sooner and no longer notices anything is a worse lamp.**
 
 ## What the product owner would have to say
 
-For C one thing only, and only if all four hold: whether the thinking may know the room through words it wrote itself a second ago, and no longer through its own eyes at that moment.
+For C one thing only, and only if all of them hold: whether the thinking may know the room through words it wrote itself a second ago, and no longer through its own eyes at that moment.
