@@ -43,6 +43,7 @@ fn turn(state: TurnState, since_us: u64) -> HearingTurn {
         request: None,
         words: None,
         began_after: false,
+        a_voice: None,
     }
 }
 
@@ -2360,6 +2361,57 @@ fn a_skills_line_waits_for_whoever_is_talking() {
         .talks(of_line("l-1", TurnState::Ended, Some(true)));
     room.desk.judged(&verdict("l-1", false));
     assert_eq!(room.steps(400)[0], "stuffy: begun");
+}
+
+/// Something falls down beside the lamp as it answers. It talks on over that, to the end of the line and while its words are read. Once a
+/// voice is likely in it, or it has a word after all, or its name was in it, it is silent at once. Without a word on it, as from an older
+/// ear, it's silent from the beginning.
+#[test]
+fn an_answer_talks_on_over_a_sound_until_a_voice_is_likely_in_it() {
+    let long = "The first train leaves at seven, and the next one an hour later.";
+    let sounds = |state, words, a_voice| {
+        Some(HearingTurn {
+            a_voice,
+            ..of_line("l-2", state, words).unwrap()
+        })
+    };
+    let goes_on = |room: &mut Room| {
+        room.steps(10);
+        let heard = room.heard();
+        room.steps(10);
+        room.heard() > heard
+    };
+    for silenced_by in [
+        "a voice",
+        "a word",
+        "a word at the end",
+        "its name",
+        "an older ear",
+    ] {
+        let mut room = Room::new();
+        let long = piece("t-a", 1, long, Some(AnswerEnd::Whole));
+        room.desk.ask(for_somebody("a"), long).unwrap();
+        assert_eq!(room.steps(4), ["a: begun"]);
+        if silenced_by != "an older ear" {
+            for state in [TurnState::Speaking, TurnState::Pausing] {
+                room.desk.talks(sounds(state, None, Some(false)));
+                assert!(goes_on(&mut room), "{silenced_by} {state:?}");
+            }
+        }
+        match silenced_by {
+            "a voice" => (room.desk).talks(sounds(TurnState::Resumed, None, Some(true))),
+            "a word" => (room.desk).talks(sounds(TurnState::Resumed, Some(true), Some(false))),
+            "a word at the end" => {
+                room.desk.talks(sounds(TurnState::Ended, None, Some(false)));
+                assert!(goes_on(&mut room), "its words are being read");
+                (room.desk).talks(sounds(TurnState::Ended, Some(true), Some(false)));
+            }
+            "its name" => room.desk.judged(&early("l-2")),
+            _ => (room.desk).talks(sounds(TurnState::Speaking, None, None)),
+        }
+        assert!(!goes_on(&mut room), "{silenced_by}");
+        assert!(room.desk.sounds().is_some(), "it isn't over");
+    }
 }
 
 /// A radio that was on already, or a noise with no word, keeps back no hello, and stops none that has begun.

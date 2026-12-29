@@ -684,12 +684,12 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
             held(at_us, 1, TouchSource::Head),
         ], checked!(TouchState)).together(&["sources"]),
         sense(Input::HearingTurn, [
-            HearingTurn { line: "l-1".into(), state: TurnState::Speaking, since_us: ago(2_000), request: Some(1), words: None, began_after: false, },
-            HearingTurn { line: "l-2".into(), state: TurnState::Pausing, since_us: ago(9_000), request: Some(2), words: None, began_after: false, },
+            HearingTurn { line: "l-1".into(), state: TurnState::Speaking, since_us: ago(2_000), request: Some(1), words: None, began_after: false, a_voice: None, },
+            HearingTurn { line: "l-2".into(), state: TurnState::Pausing, since_us: ago(9_000), request: Some(2), words: None, began_after: false, a_voice: None, },
         ], checked!(HearingTurn)),
         sense(Input::HearingTurn, [
-            HearingTurn { line: "l-1".into(), state: TurnState::Ended, since_us: ago(2_000), request: None, words: Some(true), began_after: false, },
-            HearingTurn { line: "l-1".into(), state: TurnState::Ended, since_us: ago(2_000), request: None, words: Some(false), began_after: false, },
+            HearingTurn { line: "l-1".into(), state: TurnState::Ended, since_us: ago(2_000), request: None, words: Some(true), began_after: false, a_voice: None, },
+            HearingTurn { line: "l-1".into(), state: TurnState::Ended, since_us: ago(2_000), request: None, words: Some(false), began_after: false, a_voice: None, },
         ], checked!(HearingTurn)),
         // Heard whole.
         sense(Input::HearingLine, [

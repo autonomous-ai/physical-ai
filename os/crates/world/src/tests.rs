@@ -645,6 +645,7 @@ fn a_voice_gone_or_begun_again_takes_its_line_with_it() {
             request: None,
             words: None,
             began_after: false,
+            a_voice: None,
         };
         world.signals.turn(&turn, T0);
         assert_eq!(world.signals.at(T0, T0).turn, Some(turn));

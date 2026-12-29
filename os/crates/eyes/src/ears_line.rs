@@ -82,6 +82,7 @@ mod tests {
             request: None,
             words: None,
             began_after: false,
+            a_voice: None,
         }
     }
 

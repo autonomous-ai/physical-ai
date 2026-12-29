@@ -884,6 +884,7 @@ fn a_line_said_to_a_lamp_offline_gets_the_offline_breath() {
             request: None,
             words: None,
             began_after: false,
+            a_voice: None,
         };
         line.publish_json(now, &turn).unwrap();
         let senses = GateSenses {

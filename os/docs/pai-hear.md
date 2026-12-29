@@ -63,6 +63,8 @@ acts on those; only the comparison reads them.
    and takes those 300 ms along. It **goes on** while both hear speech. The first takes nearly every piece of music for a voice. Silero,
    which `pai-eyes` reads too (`crates/silero`, `models/speech/SOURCE.md`), hears a voice 0.2 s longer than it lasts, as long as it rings on
    in the room, and is never sure of a short word that comes out of the quiet. Without Silero's file the first one decides alone.
+   Beside each line it says whether a voice was likely in it so far (`hearing/turn`'s `a_voice`, [0.552](contract/0.552.md)): Silero at its
+   middle, once is enough. A soft word may never come to it, so that begins and ends no line; it only keeps the lamp from falling silent for a door.
    Counted: `tools/brain-counts/when-speech-begins`.
 2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova, from their
    first sound, on a connection kept open while the talk is (the product owner's split; `world/state`'s

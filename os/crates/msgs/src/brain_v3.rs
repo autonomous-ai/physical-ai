@@ -923,6 +923,10 @@ pub struct HearingTurn {
     /// its sound (contract 0.531).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub began_after: bool,
+    /// Whether a voice was likely in it at any time so far, by its sound (contract 0.552). No: so far it can as well be a door, and
+    /// nobody has to be let talk for that. Not given: not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub a_voice: Option<bool>,
 }
 
 impl HearingTurn {

@@ -376,6 +376,7 @@ fn a_skills_line_waits_for_whoever_says_one() {
             request: None,
             words,
             began_after: false,
+            a_voice: None,
         };
         turns.publish_json(now, &turn).unwrap();
     };
@@ -614,6 +615,7 @@ fn a_line_spoken_over_is_told_once_theirs_is_over() {
             request: None,
             words: None,
             began_after: false,
+            a_voice: None,
         };
         turns.publish_json(bus.now().monotonic_us, &turn).unwrap();
     };

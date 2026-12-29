@@ -559,6 +559,9 @@ impl Ear {
             Step::Quiet => {}
             // Its voice is known before it is over.
             Step::Goes => {
+                if let Some(turn) = self.lines.likely(self.turn.likely()) {
+                    self.say_turn(&turn);
+                }
                 self.asks_whose(WhoseVoice::ASKED_SAMPLES, 0);
                 self.says_more();
             }
@@ -776,6 +779,8 @@ impl Ear {
         self.calls.retain(|call| call.began_us > spoke_us);
         let (by, service) = self.reader();
         let (line, turn) = self.lines.began(spoke_us, by, opened);
+        // Said with its beginning, so that nobody stops for a door first.
+        let turn = self.lines.likely(self.turn.likely()).unwrap_or(turn);
         self.say_turn(&turn);
         self.say_line(&line);
         let (to, sounds) = mpsc::unbounded_channel();

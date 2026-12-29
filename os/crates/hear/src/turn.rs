@@ -118,6 +118,8 @@ struct Open {
     spoke_us: u64,
     judged: Judged,
     asked: Asked,
+    /// A voice was likely in it, or just before.
+    likely: bool,
 }
 
 /// One microphone's turns.
@@ -148,6 +150,11 @@ impl Turn {
     /// Whether a line is open.
     pub fn open(&self) -> bool {
         self.open.is_some()
+    }
+
+    /// Whether a voice was likely in the open line at any time so far, by its sound.
+    pub fn likely(&self) -> bool {
+        self.open.as_ref().is_some_and(|open| open.likely)
     }
 
     /// Where the newest line's last speech ended in its sound, in seconds; still told once the line is over.
@@ -346,7 +353,8 @@ impl Turn {
     }
 
     fn said(&mut self, at_us: u64, block: &[i16; BLOCK], said: Said) -> Step {
-        if self.open.is_some() {
+        if let Some(open) = &mut self.open {
+            open.likely |= said.likely;
             self.goes(at_us, block, said.goes_on)
         } else {
             self.waits(at_us, block, said)
@@ -362,6 +370,7 @@ impl Turn {
         if !speaks(said.clone()) {
             return Step::Quiet;
         }
+        let likely = said.clone().any(|said| said.likely);
         let speaks: Vec<bool> = said.map(|said| said.older).collect();
         let speech = speaks.iter().filter(|speaks| **speaks).count();
         self.utterance += 1;
@@ -382,6 +391,7 @@ impl Turn {
             spoke_us: at_us + BLOCK_US,
             judged: Judged::Not,
             asked: Asked::Nobody,
+            likely,
         });
         Step::Began {
             at_us: began_us,
@@ -592,6 +602,33 @@ mod tests {
             ended(&of(200, music)),
             "they have finished, and music goes on"
         );
+    }
+
+    /// A door begins a line, as a soft word may be in it, and no voice was likely in that. Once one is, it stays so to the line's end.
+    #[test]
+    fn a_line_knows_whether_a_voice_was_likely_in_it() {
+        let door = Said {
+            likely: false,
+            ..Said::by_all(true)
+        };
+        let mut room = Heard::new(Some(1.0));
+        let mut of = |blocks: usize, said: Said| {
+            for _ in 0..blocks {
+                room.turn.said(room.at * BLOCK_US, &[1; BLOCK], said);
+                room.at += 1;
+            }
+            (room.turn.open(), room.turn.likely())
+        };
+        assert_eq!(of(20, door), (true, false));
+        assert_eq!(of(1, Said::by_all(true)), (true, true));
+        assert_eq!(of(20, door), (true, true));
+        assert_eq!(of(400, Said::default()), (false, false), "it is over");
+        // The next one begins anew.
+        assert_eq!(of(20, door), (true, false));
+        of(400, Said::default());
+        // It was likely just before the line was noticed: the first of those 60 ms.
+        of(1, Said::by_all(true));
+        assert_eq!(of(20, door), (true, true));
     }
 
     #[test]

@@ -927,7 +927,7 @@ export type HealthItem = { name: string; level: Level; message: string; age_ms: 
 export type HeardBy = "nova" | "parakeet";
 
 /** The turn (`hearing/turn`): where the line a person is saying is, so the body can nod at a pause and stop at a cut-in. */
-export type HearingTurn = { line: string; state: TurnState; since_us: number; request?: number | null; words?: boolean | null; began_after?: boolean };
+export type HearingTurn = { line: string; state: TurnState; since_us: number; request?: number | null; words?: boolean | null; began_after?: boolean; a_voice?: boolean | null };
 
 /** How hot the board is, as pai-health works it out with hysteresis. */
 export type HeatLevel = "ok" | "warm" | "hot";

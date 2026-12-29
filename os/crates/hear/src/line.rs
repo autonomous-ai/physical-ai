@@ -48,6 +48,8 @@ struct Told {
     named: bool,
     /// It goes on beside whoever is owed an answer, and began behind them.
     began_after: bool,
+    /// Whether a voice was likely in it so far.
+    a_voice: Option<bool>,
     /// How sure the ears are that a person speaks in it, up to where they last spoke.
     person_sure: Option<u8>,
     /// Whose voice it is, by its passing number.
@@ -119,6 +121,7 @@ impl Told {
             request: None,
             words,
             began_after: self.began_after && self.state == TurnState::GoesOn,
+            a_voice: self.a_voice,
         }
     }
 
@@ -238,6 +241,7 @@ impl Lines {
             spoke_us,
             state: TurnState::Speaking,
             began_after: false,
+            a_voice: None,
             since_us: spoke_us,
             words: None,
             worded: None,
@@ -462,6 +466,16 @@ impl Lines {
         Some(told.open_turn())
     }
 
+    /// Whether a voice is likely in the open line by now. The turn that says so, once that is news: a yes stays one.
+    pub fn likely(&mut self, a_voice: bool) -> Option<HearingTurn> {
+        let told = self.open.as_mut()?;
+        if told.a_voice == Some(true) || told.a_voice == Some(a_voice) {
+            return None;
+        }
+        told.a_voice = Some(a_voice);
+        Some(told.open_turn())
+    }
+
     /// The first word is heard, though it may still change: the turn that says so, unless it said so already.
     pub fn worded(&mut self) -> Option<HearingTurn> {
         let told = self.open.as_mut()?;
@@ -631,6 +645,28 @@ mod tests {
         assert_eq!(turn.words, Some(true));
         // Once only.
         assert_eq!(lines.read("run-line-1", read), None);
+    }
+
+    /// Whether a voice is likely in it is news twice at the most, and goes with every turn from then on, the last ones too.
+    #[test]
+    fn a_line_says_once_that_a_voice_is_likely_in_it() {
+        let mut lines = Lines::new("run".into());
+        assert_eq!(lines.likely(true), None, "no line");
+        lines.began(1_000_000, HeardBy::Nova, OpenedBy::Person);
+        assert_eq!(lines.turn().unwrap().a_voice, None);
+        let turn = lines.likely(false).unwrap();
+        turn.check().unwrap();
+        assert_eq!(
+            (turn.state, turn.a_voice),
+            (TurnState::Speaking, Some(false))
+        );
+        assert_eq!(lines.likely(false), None);
+        assert_eq!(lines.pauses(true, 1_900_000).unwrap().a_voice, Some(false));
+        assert_eq!(lines.likely(true).unwrap().a_voice, Some(true));
+        assert_eq!((lines.likely(true), lines.likely(false)), (None, None));
+        assert_eq!(lines.turn().unwrap().a_voice, Some(true));
+        let ended = lines.ended(1_900_000, 2_500_000).unwrap();
+        assert_eq!((ended.state, ended.a_voice), (TurnState::Ended, Some(true)));
     }
 
     /// A sound nobody could read a word in says so at its pause, and only of what came before it.

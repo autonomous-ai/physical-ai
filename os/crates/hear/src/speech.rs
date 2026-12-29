@@ -14,6 +14,10 @@ const OLDER: f32 = 0.35;
 const NOBODY: f32 = 0.05;
 /// Its makers' bar for whoever speaks already.
 const GOES_ON: f32 = 0.35;
+/// Its middle, and its makers' bar for who begins: a voice rather than none. All 51 who asked over the lamp's own voice came to it, and 39
+/// of 41 stops, nine in ten within 0.1 s of their line's beginning; of 81 lines that knocks, keys and steps began, 15 did
+/// (`tools/brain-counts/when-speech-begins/likely.py`).
+const LIKELY: f32 = 0.5;
 
 /// What the two say of a block.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -23,6 +27,8 @@ pub struct Said {
     pub begins: bool,
     /// For whoever speaks already, by both.
     pub goes_on: bool,
+    /// A voice is likelier than none.
+    pub likely: bool,
 }
 
 impl Said {
@@ -31,6 +37,7 @@ impl Said {
             older: speaks,
             begins: speaks,
             goes_on: speaks,
+            likely: speaks,
         }
     }
 }
@@ -102,6 +109,7 @@ impl Speech {
             older,
             begins: silero.score >= silero.begins,
             goes_on: older && silero.score >= GOES_ON,
+            likely: silero.score >= LIKELY,
         }
     }
 

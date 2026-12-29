@@ -163,6 +163,9 @@ pub struct Desk {
     to_others: Option<String>,
     /// The line that was read up to a pause and had no word, until it has one: a chair, a cough. Nor for that.
     wordless: Option<String>,
+    /// The line in which no voice was likely so far, by its sound (contract 0.552), until one is or it has a word: most of what falls into
+    /// the pauses of a story is that, and no person stops for it.
+    unlikely: Option<String>,
     /// The lines of which it isn't known yet whether anything was said, and to whom.
     unsettled: Vec<String>,
     /// Lines that are over, each with the older one whose answer it leaves alone, as the mind says: the newest last.
@@ -475,7 +478,7 @@ impl Desk {
         let Some(turn) = turn else {
             (self.talks, self.newest, self.before) = (None, None, None);
             self.goes_on.clear();
-            (self.to_others, self.wordless) = (None, None);
+            (self.to_others, self.wordless, self.unlikely) = (None, None, None);
             self.unsettled.clear();
             // Nobody will say of a line only half heard whom it was for.
             self.owed.take_if(|owed| !owed.settled);
@@ -491,6 +494,12 @@ impl Desk {
         }
         if let Some(remark) = self.remark.as_mut().filter(|_| somebody) {
             remark.over_it.push(turn.line.clone());
+        }
+        match turn.a_voice {
+            Some(false) if turn.words != Some(true) => self.unlikely = Some(turn.line.clone()),
+            _ => {
+                self.unlikely.take_if(|line| *line == turn.line);
+            }
         }
         match turn.words {
             Some(false) => self.wordless = Some(turn.line.clone()),
@@ -562,6 +571,7 @@ impl Desk {
         if verdict.called.open {
             self.to_others.take_if(|line| *line == verdict.line);
             self.wordless.take_if(|line| *line == verdict.line);
+            self.unlikely.take_if(|line| *line == verdict.line);
         }
         // One said again for the line's second reading may come after its answer.
         if verdict.again.is_none() {
@@ -669,6 +679,7 @@ impl Desk {
             let is = |one: &Option<String>| one.as_ref() == Some(line);
             !own && (self.goes_on.contains(line)
                 || is(&self.wordless)
+                || is(&self.unlikely)
                 || !remark && is(&self.to_others))
         };
         // It may begin in a pause of the very line it answers.
