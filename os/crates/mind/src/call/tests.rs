@@ -4584,3 +4584,44 @@ fn a_near_name_in_a_line_nobody_could_read_calls() {
         assert_eq!(settled.called.why, why, "{score} {words_unknown}");
     }
 }
+
+/// What `l-1` says over the lamp's words is over, a stop word was heard in it, and the word's own sound is unread, as offline. The name
+/// is heard at the word by `name`; `read` are the line's words, if they have come.
+fn an_unread_stop_word_over_its_words(name: Option<f32>, read: Option<&str>) -> bool {
+    let heard_us = 100 * S;
+    let unknown = HearingWord {
+        words_unknown: true,
+        ..around(heard_us, None)
+    };
+    let mut call = Call::new();
+    call.voice(Voice::Speaking, 90 * S);
+    begun(&mut call, "l-1", heard_us - 1500 * MS);
+    if let Some(words_read) = read {
+        words(&mut call, "l-1", words_read, heard_us - 600 * MS);
+    }
+    call.turn("l-1", TurnState::Ended, heard_us - 500 * MS);
+    take(&mut call, heard_us - 400 * MS);
+    if let Some(score) = name {
+        call.heard(score, heard_us, 1);
+    }
+    stop_heard(&mut call, None, heard_us);
+    call.word_read(&unknown, heard_us + S);
+    let said = said(&mut call, heard_us + S);
+    said.iter()
+        .any(|(_, _, kind)| *kind == Some(CallKind::Stop))
+}
+
+/// "Hey" sounds much like a stop word: whoever calls the lamp by its name over its words says no stop (Reviewer 4 on #13179).
+#[test]
+fn an_unread_stop_word_in_which_the_name_was_heard_is_no_stop() {
+    assert!(!an_unread_stop_word_over_its_words(Some(0.95), None));
+}
+
+/// The words of the line are known and have no stop in them, though the word's own short sound couldn't be read (Reviewer 4 on #13179).
+#[test]
+fn an_unread_stop_word_in_words_that_were_read_is_no_stop() {
+    assert!(!an_unread_stop_word_over_its_words(
+        None,
+        Some("And then we went home.")
+    ));
+}
