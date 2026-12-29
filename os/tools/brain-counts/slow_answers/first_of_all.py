@@ -20,6 +20,8 @@ Beside it: how often each was first, and the same with the words alone, which is
 - *thinks*: until it asked for the move. That is what acting first is for (`baf1eca0fd`)
 - *begins*: until the body or the ring began
 Set before that run: the longest in the middle is where the next mend goes. If it is *waits*, then a thought that nobody waits for holds up one that somebody does.
+**Taken in too early** (added after twelve plays of `thought-acts-first`, one of them red): a line goes out before anybody has said whom it's for. A thought that begins by itself just then takes it in as anybody's, looks at ten
+pictures and takes its time, and the next has nothing new to answer. How many of the lines for the lamp that befalls. *Set before that run: one in ten or more, and it has to be mended before the row can be green.*
 It prints counts and seconds: no word, name, place, line id or time of day."""
 import argparse
 import collections
@@ -70,14 +72,18 @@ def of_one_boot(told):
         some = sorted(clock for _, clock in clocks[max(0, here - 10):here + 10])
         return (us + some[len(some) // 2]) / 1000
 
-    lines, asked_by, begun, asked, steps = {}, {}, [], {}, {}
+    lines, asked_by, begun, asked, steps, early = {}, {}, [], {}, {}, {}
     for at, topic, body in told:
         if topic == "hearing/line" and body.get("final"):
-            line = lines.setdefault(body["line"], {"end": None, "for_it": False, "over": at})
+            line = lines.setdefault(body["line"], {"end": None, "for_it": False, "over": at, "known": None})
             if line["end"] is None and body.get("sound") and body.get("opened", "person") != "typed" and clocks:
                 line["end"] = wall(body["start_us"] + body["sound"]["for_ms"] * 1000, at)
+        elif topic == "call/verdict" and not body.get("settled") and (body.get("called") or {}).get("open") and body.get("line"):
+            early.setdefault(body["line"], at)
         elif topic == "call/verdict" and body.get("settled") and body.get("line") in lines:
             line = lines[body["line"]]
+            if (body.get("called") or {}).get("open") and line["known"] is None:
+                line["known"] = early.get(body["line"], at)
             line["for_it"] = line["for_it"] or bool((body.get("called") or {}).get("open"))
         elif topic == "act/request" and body.get("id"):
             asked_by[body["id"]] = body.get("from")
@@ -103,6 +109,9 @@ def of_one_boot(told):
             for k in range(1, len(marks)):
                 marks[k] = min(max(marks[k], marks[k - 1]), marks[-1])
             came["parts"] = [b - a for a, b in zip(marks, marks[1:])]
+        line = lines[name]
+        came["too early"] = any(line["over"] <= at < line["known"] for at in steps.values())
+        came["known"] = max(0, line["known"] - line["over"])
         out.append(came)
     return out
 
@@ -123,6 +132,8 @@ def show(whole):
         print(f"\n| of {len(parts)} lines whose first move or light the thinking asked for | " + " | ".join(PARTS) + " |\n|---|" + "---:|" * len(PARTS))
         for name, of in (("in the middle, s", 0.5), ("nine in ten, s", 0.9)):
             print(f"| {name} | " + " | ".join(second(S.middle(list(some), of)) for some in zip(*parts)) + " |")
+    too = sum(one["too early"] for one in whole)
+    print(f"\ntaken in by a thought before it was known whom it's for: **{too} of {len(whole)}** · from the line until that is known: {second(S.middle([one['known'] for one in whole]))} s in the middle, {second(S.middle([one['known'] for one in whole], 0.9))} nine in ten")
     soon = sum(ms is not None and ms <= WITHIN for ms in first)
     verdict = "not shown, fewer than 30 lines" if len(out) < 30 else "held" if soon * 10 >= len(out) * 9 else "missed"
     print(f"\n**Bar, nine of ten within two seconds: {verdict}**")
@@ -148,6 +159,7 @@ def test():
     said(3, 70_000)                                                                 # nothing at all: missed
     said(4, 100_000, [(500, "speech", "talk")], for_it=False)
     said(5, 130_000, [(-400, "move", "thought"), (1_500, "light", "thought")])      # the move was under way
+    put(130_000 + 400, "thought/step", id="s-by-itself", at_us=130_400 * 1000)       # between the line and its verdict
     said(6, 160_000)
     said(7, 161_000, [(1_000, "speech", "talk")])                                   # and 6 was cut short by it: left out
     with tempfile.TemporaryDirectory() as folder:
@@ -168,8 +180,9 @@ def test():
         with open(name, "w") as file:
             file.write("\n".join(json.dumps(one) for one in rows + [old]))
         assert firsts(list(S.rows(name))) == out, "a kept verdict told again is no new start"
-    first = [min((round(ms) for kind, ms in one.items() if kind != "parts" and ms is not None), default=None) for one in out]
+    first = [min((round(ms) for kind, ms in one.items() if kind in ("speech", "move", "light") and ms is not None), default=None) for one in out]
     assert all(abs(ms - told) <= 40 for ms, told in zip(out[0]["parts"], (300, 400, 190, 10))) and "parts" not in out[1] and "parts" in out[3], out
+    assert [one["too early"] for one in out] == [False, False, False, True, False] and all(abs(one["known"] - 200) < 1 for one in out), out
     assert first == [900, 2_600, None, 1_500, 1_000], out
     assert show(out).startswith("not shown") and show(out[:1] * 30) == "held" and show(out[:1] * 26 + out[2:3] * 4) == "missed"
     print("ok")
