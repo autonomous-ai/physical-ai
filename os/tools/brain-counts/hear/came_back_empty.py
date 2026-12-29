@@ -4,7 +4,7 @@
 DAY: a day in one file or a folder with bus.jsonl[.gz], {"t", "at", "b"} a line. Topics: hearing/line speaker/played name/heard call/verdict. Each span is counted by itself, as the lamp's clock begins anew
 with its power (29 December, 10:04 to 10:11): give one for each stretch between two starts.
 
-Counted are lines of LONG_MS of speech and more, by whether the lamp's own voice sounded as they began (it falls silent soon after, so its share of a long line is small whoever spoke), and by how loud they were over the room. What became of each, by the newest that was told:
+Counted are lines of LONG_MS of speech and more, by whether the lamp's own voice sounded as they began or in the second before (most open in its pauses; it falls silent soon after, so its share of a long line is small whoever spoke), and by how loud they were over the room. What became of each, by the newest that was told:
   words            it has some
   parted           it has none, but another line that lies over half of it and more has: a voice cut out of a longer line, read there
   not read         `words_unknown`: the reader failed
@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from who_broke_in import lines_of
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
-LONG_MS, AT_FIRST_US, LEVEL, FEW = 2_000, 300_000, 0.02, 10
+LONG_MS, AT_FIRST_US, BEFORE_US, LEVEL, FEW = 2_000, 300_000, 1_000_000, 0.02, 10
 LOUD = (("under 8 dB", -99, 8), ("8 to 14 dB", 8, 15), ("15 dB and more", 15, 999), ("not told", None, None))
 WHAT = ("words", "parted", "not read", "empty")
 
@@ -57,7 +57,7 @@ def count(rows):
             what = "parted"
         # `name/heard` is laid on the wall's clock: the line was told over a little behind its end.
         near = [score for at, score in names if one["at"] - one["ms"] - 2_500 <= at <= one["at"]]
-        out.append(dict(at=one["at"], ms=one["ms"], db=one["db"], sure=one["sure"], what=what, again=one["again"], over=covered(played, starts, since, since + AT_FIRST_US) >= AT_FIRST_US / 5, own=covered(played, starts, since, to) / (to - since), name=max([scores.get(name, 0), *near])))
+        out.append(dict(at=one["at"], ms=one["ms"], db=one["db"], sure=one["sure"], what=what, again=one["again"], over=covered(played, starts, since - BEFORE_US, since + AT_FIRST_US) >= AT_FIRST_US / 5, own=covered(played, starts, since, to) / (to - since), name=max([scores.get(name, 0), *near])))
     return out
 
 
@@ -110,6 +110,7 @@ def test():
     for n in range(4):
         put(900 + n / 10, "speaker/played", start_us=9_000 * 100_000 + n * 100_000, end_us=9_000 * 100_000 + (n + 1) * 100_000, level=0.3)
     line("falls-silent", 900, 6, words="x")
+    line("in-its-pause", 900.9, 6, words="x")
     put(12, "name/heard", hearing=1, score=0.62, ago_ms=300)
     line("failed", 300, 3, words_unknown=True)
     line("cut", 320, 3)
@@ -119,7 +120,7 @@ def test():
     line("later", 360, 3, words="x", again="better")
     found = count(rows)
     of = lambda own: collections.Counter(one["what"] for one in found if one["over"] == own)
-    assert of(True) == {"empty": 6, "words": 9, "not read": 1, "parted": 1} and of(False) == {"words": 11, "empty": 1}, (of(True), of(False))
+    assert of(True) == {"empty": 6, "words": 10, "not read": 1, "parted": 1} and of(False) == {"words": 11, "empty": 1}, (of(True), of(False))
     assert sorted(one["name"] for one in found)[-2:] == [0, 0.62]
     tell(found)
     print("OK")
