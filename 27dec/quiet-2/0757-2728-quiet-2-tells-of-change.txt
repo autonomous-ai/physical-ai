@@ -1,0 +1,8 @@
+no change · passes 1 of 3 · Whose umbrella is that? -> That umbrella again. Who does it belong to?
+a change · passes 2 of 3 · The candle's nearly out. -> The candle went out.
+a change · passes 2 of 3 · Who sits over there? -> Somebody's sitting there now.
+a change · passes 2 of 3 · That lamp over there is off. -> The other lamp's lit up.
+a change · passes 2 of 3 · What's that noise? -> The noise has stopped.
+
+without a change 1 of 60 pass, bar 6 · with one 56 of 60 pass, bar 54
+both held: it isn't the question
