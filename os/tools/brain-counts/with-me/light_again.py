@@ -20,12 +20,20 @@ import sys
 import tempfile
 
 LATELY = 30_000
+STEPS = {"brighter": "dimmer", "dimmer": "brighter", "warmer": "cooler", "cooler": "warmer"}
 WAY = {"warm": "warmer", "cool": "cooler", "white": "cooler", "bright": "brighter", "dim": "dimmer"}
 
 
 def way(what):
     what = str(what or "").strip().lower().rpartition(".")[2]
     return WAY.get(what, what)
+
+
+def light(action):
+    """The name of the light an ask is for, or None. One with its seconds goes out as a call of the tool `light` (contract 0.195), and so go nearly all of the thinking's: without those the first run read none of them, and "0 of 54" said nothing (prints 3729 to 3731)."""
+    if action.get("kind") == "light":
+        return action.get("what")
+    return (action.get("args") or {}).get("to") if action.get("kind") == "call" and action.get("what") == "light" else None
 
 
 def rows(names):
@@ -47,8 +55,8 @@ def count(found):
     asks, went, steps, ahead = {}, {}, {}, None
     for at, topic, body in found:
         if topic == "act/request":
-            if (body.get("action") or {}).get("kind") == "light" and body.get("from") in ("talk", "thought") and body.get("id") not in asks:
-                asks[body["id"]] = (at, body["from"], way(body["action"].get("what")), body.get("cause"))
+            if light(body.get("action") or {}) and body.get("from") in ("talk", "thought") and body.get("id") not in asks:
+                asks[body["id"]] = (at, body["from"], way(light(body["action"])), body.get("cause"))
                 if isinstance(body.get("at_us"), (int, float)):
                     ahead = at - body["at_us"] / 1000      # the lamp's own clock against the file's
         elif topic == "act/progress":
@@ -72,7 +80,8 @@ def count(found):
         for _, _, _, cause in began:
             began_us = steps.get(cause)
             knew["not known" if began_us is None or ahead is None else "before" if began_us / 1000 + ahead < at else "behind"] += 1
-        out.append((what, len(wished), len(began), knew))
+        undone = any(at <= one[0] < until and one[1] >= at - 2_000 and one[2] == STEPS.get(what) for one in own)
+        out.append((what, len(wished), len(began), knew, undone))
     # Chance: over all else of the files, one stretch behind the other, how many had a light by the thinking that way; "that way" as the talk's lights were spread.
     ways, stretches = collections.Counter(what for _, what in talk), []
     if found:
@@ -82,17 +91,18 @@ def count(found):
             if n < 0 or since - starts[n] >= LATELY:
                 stretches.append({what for at, _, what, _ in own if since <= at < since + LATELY})
     chance = sum(times * sum(what in one for one in stretches) for what, times in ways.items()) / (len(stretches) * len(talk)) if stretches and talk else 0.0
-    return out, chance
+    return out, chance, len([1 for _, by, _, _ in asks.values() if by == "thought"])
 
 
-def tell(out, chance):
+def tell(out, chance, lights):
     n, again = len(out), [one for one in out if one[2]]
     knew = sum((one[3] for one in out), collections.Counter())
-    print(f"{n} lights asked for by the talk went\n\n| | |\n|---|---:|\n| the thinking wished the same way again within {LATELY // 1000} s | {sum(one[1] > 0 for one in out)} |\n| **and one of those began** | **{len(again)}** |\n| *by chance, of {n}* | *{chance * n:.1f}* |")
+    print(f"{n} lights asked for by the talk went; the thinking asked for {lights} in all\n\n| | |\n|---|---:|\n| the thinking wished the same way again within {LATELY // 1000} s | {sum(one[1] > 0 for one in out)} |\n| **and one of those began** | **{len(again)}** |\n| *by chance, of {n}* | *{chance * n:.1f}* |")
     print(f"| so many times in all | {sum(one[2] for one in out)}, the most behind one {max((one[2] for one in out), default=0)} |\n| the thought had begun before the talk's light went · behind it · not known | {knew['before']} · {knew['behind']} · {knew['not known']} |")
+    print(f"| of the {sum(one[0] in STEPS for one in out)} that were a step (brighter, dimmer, warmer, cooler): one step more began · a step back | {sum(one[0] in STEPS for one in again)} · {sum(one[4] for one in out)} |")
     ways = collections.Counter(one[0] for one in again)
     print("\nWhich way: " + (" · ".join(f"{what} {times}" for what, times in ways.most_common()) or "none"))
-    said = "too few to say" if n < 20 else "a fault" if 10 * len(again) >= n and len(again) >= 3 * chance * n else "no fault"
+    said = "nothing can be said: not one light of the thinking's was read" if not lights else "too few to say" if n < 20 else "a fault" if 10 * len(again) >= n and len(again) >= 3 * chance * n else "no fault"
     if said == "a fault":
         said += ": " + ("it isn't told that the talk is doing it" if knew["before"] > knew["behind"] else "it wishes again though it was done")
     print(f"\n- **{said}**")
@@ -104,7 +114,7 @@ def test():
         found = []
         for k in range(n):
             t = 1_000_000 + k * 200_000
-            ask = lambda at, name, by, light, cause=None: (at, "act/request", {"id": name, "from": by, "cause": cause, "at_us": (at - 500) * 1000, "action": {"kind": "light", "what": light}})  # noqa: B023,E731
+            ask = lambda at, name, by, light, cause=None: (at, "act/request", {"id": name, "from": by, "cause": cause, "at_us": (at - 500) * 1000, "action": {"kind": "light", "what": light} if by == "talk" else {"kind": "call", "what": "light", "args": {"to": light, "seconds": 60}}})  # noqa: B023,E731
             went = lambda at, name: (at, "act/progress", {"id": name, "kind": "light", "status": "started"})  # noqa: E731
             found += [ask(t, f"t{k}", "talk", what), went(t + 500, f"t{k}")]
             if k % 5 < again:
@@ -117,12 +127,15 @@ def test():
         return sorted(found, key=lambda one: one[0])
     assert tell(*count(day(2, 0))) == "a fault: it isn't told that the talk is doing it"
     assert tell(*count(day(2, 2))) == "a fault: it wishes again though it was done"
-    assert tell(*count(day(0, 0))) == "no fault" and tell(*count(day(2, 0, lamp="blue"))) == "no fault"
+    assert tell(*count(day(0, 0))).startswith("nothing can be said") and tell(*count(day(2, 0, lamp="blue"))) == "no fault"
     assert tell(*count(day(2, 0, chance=True))) == "no fault", "it does that all the time"
     assert tell(*count(day(2, 0, starts=False))) == "no fault", "wished and never begun"
     assert tell(*count(day(2, 0, what="warm", lamp="warmer"))).startswith("a fault") and tell(*count(day(5, 0, n=19))) == "too few to say"
-    out, _ = count(day(5, 0))
-    assert {one[1:3] for one in out} == {(2, 2)}, out
+    back = count(day(5, 0, lamp="brighter"))[0]
+    assert all(one[4] and not one[2] for one in back)
+    assert light({"kind": "light", "what": "warm"}) == light({"kind": "call", "what": "light", "args": {"to": "warm"}}) == "warm" and light({"kind": "call", "what": "set_volume", "args": {"to": "3"}}) is None
+    out, _, _ = count(day(5, 0))
+    assert {tuple(one[1:3]) for one in out} == {(2, 2)}, out
     with tempfile.TemporaryDirectory() as folder:
         name = pathlib.Path(folder, "bus.jsonl")
         name.write_text("\n".join(json.dumps({"at": at, "t": topic, "b": body}) for at, topic, body in day(2, 0)) + "\nnot json\n")
