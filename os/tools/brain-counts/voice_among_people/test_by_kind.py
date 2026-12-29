@@ -25,6 +25,53 @@ class ByKind(unittest.TestCase):
         (found,) = K.cases([(row["at"], row["t"], row["b"]) for row in day.rows])
         return found["kind"], found["wrong"]
 
+    def test_first_four_uses_the_scored_answers(self):
+        def row(at=0, gap=0.4, edge=2400, line="ask", noise=False):
+            day = D.Day()
+            day.lamp("a", 10, 12, "one two three four five.", line=line, hole=gap)
+            day.tell(9.9, "voice/saying", of="d-a-s1", at=at, words="one two three four ",
+                     to=edge, **{"from": 0})
+            day.tell(10, "act/progress", id="d-a-s1", kind="speech", cause="d-a",
+                     at_us=10 * D.S, took_ms=100, status="started")
+            if noise:
+                day.somebody("noise", 10.1, 10.2, words=False)
+            return list(K.cases([(r["at"], r["t"], r["b"]) for r in day.rows]))
+
+        # Six gaps inside pieces count in the denominator. Adding an unrelated remark
+        # or a coincident noise must not carry the count over the 16-of-21 bar.
+        entries = row() * 15 + row(edge=4800) * 6
+        self.assertEqual(K.four_counts(entries + row(line=None) + row(noise=True)), (21, 15, 15))
+        self.assertEqual(K.four_counts(entries[:-1] + row(gap=0.02)), (21, 16, 15))
+        self.assertEqual(K.four_counts(row(gap=0.005) + row(gap=0.004)), (1, 1, 0))
+        self.assertEqual(K.four_counts(row(at=8)), (1, 0, 0))
+
+    def test_four_words_in_the_second_ask_are_not_the_opening(self):
+        day = D.Day()
+        day.lamp("a", 10, 14, "one two three four five.", line="ask", asks=2)
+        day.tell(12, "voice/saying", of="d-a-s2", at=0, words="one two three four ",
+                 to=2400, **{"from": 0})
+        for r in day.rows:
+            if r["t"] == "speaker/played" and r["b"]["of"] == "d-a-s2" and r["b"]["from"]:
+                r["b"]["start_us"] += 20000
+                r["b"]["end_us"] += 20000
+        seen = list(K.cases([(r["at"], r["t"], r["b"]) for r in day.rows]))
+        self.assertEqual(K.four_counts(seen), (1, 0, 0))
+
+    def test_two_gaps_in_one_answer_count_once(self):
+        day = D.Day()
+        day.lamp("a", 10, 14, "one two three four five.", line="ask", hole=0.4)
+        day.tell(9.9, "voice/saying", of="d-a-s1", at=0, words="one two three four ",
+                 to=2400, **{"from": 0})
+        day.tell(10.1, "voice/saying", of="d-a-s1", at=19, words="five.",
+                 to=100000, **{"from": 2400})
+        # A second gap inside the following piece.
+        for r in day.rows:
+            if r["t"] == "speaker/played" and r["b"]["from"] >= 4800:
+                r["b"]["start_us"] += 20000
+                r["b"]["end_us"] += 20000
+        seen = list(K.cases([(r["at"], r["t"], r["b"]) for r in day.rows]))
+        self.assertEqual(K.four_counts(seen), (1, 1, 1))
+
     def test_each_kind_and_what_is_wrong_with_it(self):
         nothing = lambda day: None
         self.assertEqual(self.one(nothing), ("a short answer", []))

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """`pai-speak`'s row, kind by kind, from what a real lamp wrote down.
 
-    python3 -B -I by_kind.py [--from HH:MM] [--to HH:MM] RUN...
+    python3 -B -I by_kind.py [--first-four] [--from HH:MM] [--to HH:MM] RUN...
 
 RUN as voice_among_people.py reads it, a lamp's own record on one build. Each time it answered somebody is one case, in one kind. It prints counts, clocks and seconds, no word.
 
@@ -78,9 +78,13 @@ def cases(told):
     for _, body in of["call/verdict"]:
         if body.get("settled") and body.get("at_us") and body.get("line") in until:
             until[body["line"]] = max(until[body["line"]], body["at_us"])
+    first_four = set()
     pieces = collections.defaultdict(list)
     for _, body in of["voice/saying"]:
         if body.get("to") is not None:
+            # Cut::FIRST_WORDS. A later four-word piece is not the opening of this ask.
+            if body.get("at") == 0 and body["from"] == 0 and len(body["words"].split()) == 4:
+                first_four.add((body["of"], body["to"]))
             pieces[body["of"]].append((body["to"], body["words"]))
             pieces[body["of"], "spans"].append((body["from"], body["to"]))
     for _, body in of["act/progress"]:
@@ -104,6 +108,7 @@ def cases(told):
         between = any(after[0]["start_us"] - max(part["end_us"] for part in before) >= BETWEEN for before, after in zip(asks, asks[1:]))
         first = round((began_us[one["id"]] - asked_us.get(one.get("cause") or one["id"], began_us[one["id"]])) / 1000) if one["id"] in began_us else None
         wrong = []
+        four_us = 0
         if first is None or first > SOON_MS:
             wrong.append("late" if first is not None else "its first sound isn't told")
         if any(left_out(how) for how in lost.get(one.get("cause"), ([], True))[0]):
@@ -122,10 +127,18 @@ def cases(told):
         else:
             if not whole:
                 wrong.append("not said to its end")
-            wrong += sorted({reason(part, after, one["answers"], began, until, words_of, pieces) for part, after in holes})
+            reasons = set()
+            for part, after in holes:
+                why = reason(part, after, one["answers"], began, until, words_of, pieces)
+                reasons.add(why)
+                # The same gap must satisfy both tests. Count the answer once, even across asks.
+                if (why == WHERE[False] and part["of"] == one["id"] and part["to"] == after["from"]
+                        and (part["of"], part["to"]) in first_four):
+                    four_us = max(four_us, silence(part, after))
+            wrong += sorted(reasons)
             if between:
                 wrong.append("a silence between two parts")
-        yield {"clock": one["clock"], "kind": "somebody stopped it" if stopped else kind if told_end else "its end isn't in the record", "seconds": sounds / V.S, "again": bool(AGAIN.search(one["id"])), "first": first, "wrong": wrong}
+        yield {"four_us": four_us, "clock": one["clock"], "kind": "somebody stopped it" if stopped else kind if told_end else "its end isn't in the record", "seconds": sounds / V.S, "again": bool(AGAIN.search(one["id"])), "first": first, "wrong": wrong}
 
 
 def unheard(told):
@@ -159,8 +172,16 @@ def left_out(how):
     return how[0] == "failed" or how[1] == "expired"
 
 
+def four_counts(scored):
+    """Among scored answers with a mid-sentence gap, how many had one after the opening four words?"""
+    middle = [one["four_us"] for one in scored if WHERE[False] in one["wrong"]]
+    return len(middle), sum(us > 0 for us in middle), sum(us >= HOLE for us in middle)
+
+
 def main():
     asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    asks.add_argument("--first-four", action="store_true",
+                      help="print only counts for the opening four words, including gaps below 100 ms")
     asks.add_argument("--from", dest="begins", default="00:00")
     asks.add_argument("--to", dest="ends", default="24:00")
     asks.add_argument("runs", nargs="+")
@@ -170,6 +191,12 @@ def main():
     runs = [(run, [row for row in V.rows(run) if args.begins <= clock(row[0]) < args.ends]) for run in args.runs]
     all_ = [(run, one) for run, told in runs for one in cases(told)]
     found = [(run, one) for run, one in all_ if one["kind"] in KINDS]
+    if args.first_four:
+        total, four, long = four_counts(one for _, one in found)
+        print(f"Scored answers with a mid-sentence gap and nobody there: {total}")
+        print(f"After the opening four words: {four} of {total} (at least 100 ms: {long}, shorter only: {four - long})")
+        print(f"Without a confirmed four-word gap: {total - four}")
+        return
     lost = [one for _, told in runs for one in unheard(told).values()]
     silent = collections.Counter(how for hows, some in lost if not some for how in hows[-1:])
     left = sum(count for how, count in silent.items() if left_out(how))
