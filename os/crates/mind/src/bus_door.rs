@@ -1764,14 +1764,39 @@ impl Senses for BusSenses {
     }
 
     fn places(&self) -> Vec<String> {
+        self.places_taking().0
+    }
+
+    /// The places from one `tasks/targets` answer, and whether an agent can take work now: the lamp's
+    /// own default engine ready (`tasks/engines`), or a computer of theirs online with an agent there.
+    /// Work that names no place goes to a remote default first (`pai-tasks`' `goes_to`), so with one set
+    /// the lamp's own engine doesn't count: that computer takes it, or another one they can name.
+    fn places_taking(&self) -> (Vec<String>, bool) {
+        let engines = self.kept::<pai_msgs::TaskEngines>(pai_msgs::TaskEngines::TOPIC);
+        let own = engines
+            .filter(|engines| engines.check().is_ok())
+            .is_some_and(|engines| {
+                (engines.engines.iter())
+                    .any(|one| one.ready && engines.default.as_deref() == Some(one.engine.as_str()))
+            });
         // As the skills' list: late is answered without it.
         self.with_computers(BRIEF_LIMIT, |answer| {
             answer.map_or_else(
-                |_| Vec::new(),
-                |answer| pai_msgs::places(&pai_msgs::computers(&answer)),
+                |_| (Vec::new(), own),
+                |answer| {
+                    let own = own && answer["remote_default"]["computer"].is_null();
+                    let computers = pai_msgs::computers(&answer);
+                    let on = |computer: &pai_msgs::Computer<'_>| {
+                        computer.online == Some(true) && !computer.agents.is_empty()
+                    };
+                    (
+                        pai_msgs::places(&computers),
+                        own || computers.iter().any(on),
+                    )
+                },
             )
         })
-        .unwrap_or_default()
+        .unwrap_or((Vec::new(), own))
     }
 
     fn work_looks(&self) -> Option<pai_msgs::TaskStatus> {

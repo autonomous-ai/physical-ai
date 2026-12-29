@@ -40,6 +40,8 @@ struct Read {
     skills: Vec<SkillFunction>,
     paged: Vec<tasks::Paged>,
     places: Vec<String>,
+    /// An agent can take work handed over now ([`crate::Senses::places_taking`]).
+    takes_work: bool,
     turnable: Vec<(String, String)>,
     /// What the lamp does by itself, each with its sentence.
     by_itself: Vec<(String, String)>,
@@ -752,6 +754,7 @@ impl Mind {
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
         let (offered, catalog, running, (phrases, helps), (listed, pause_clock), places) =
             offered.0;
+        let (places, takes_work) = places;
         let settings = rules::settings(&offered);
         // In a private room whoever speaks is taken as the owner, as for reminders and work.
         let owner =
@@ -774,6 +777,7 @@ impl Mind {
             helps,
             paged: listed.paged,
             places,
+            takes_work,
             turnable: listed.turnable,
             by_itself,
             skill_states: listed.states,
@@ -1338,7 +1342,14 @@ impl Mind {
             // Only a person's line hands work over, starts a skill or a sign-in, or stops one: their ask
             // is the yes.
             if !line.is_note() {
-                tools.extend(tasks::tools(&read.places));
+                // Work is handed over only while an agent can take it; stopping work and signing a
+                // computer in stay offered, as web_search does above. It comes and goes, so it stands
+                // after those that stay: a service reads anew all the functions after the first one
+                // that changed (#13151).
+                let (start, work): (Vec<Value>, Vec<Value>) = tasks::tools(&read.places)
+                    .into_iter()
+                    .partition(|tool| tool["function"]["name"] == tasks::START_TASK);
+                tools.extend(work);
                 tools.push(sign_in::tool());
                 // In a care turn only the lamp's own "mail" page may be offered (the PM's word,
                 // 26 Dec): the one way a message to somebody they name still goes, read out and
@@ -1353,6 +1364,9 @@ impl Mind {
                     read.paged.clone()
                 };
                 tasks::offer_skills(&mut tools, &offer_pages);
+                if read.takes_work {
+                    tools.extend(start);
+                }
             }
         }
         // Those that come and go from line to line stand last: a service reads anew all the functions after the first

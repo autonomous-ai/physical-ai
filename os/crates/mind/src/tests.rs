@@ -12999,6 +12999,173 @@ async fn no_task_function_without_tasks() {
     assert!(!tools.contains(&START_TASK.to_owned()));
 }
 
+/// Work is handed over only while an agent can take it: the lamp's own default engine ready, or a computer
+/// of theirs online with an agent there. Before, the client alone offered it: with no engine read, an empty
+/// list, or the default not ready, and no computer that could take it (dev.sh's count, #13122, 29 Dec: 8 of
+/// 8 connected cases offered it). web_search, stopping work and a sign-in stay offered either way.
+#[tokio::test]
+async fn work_is_offered_only_while_an_agent_can_take_it() {
+    use pai_bus::service::{Server, Writer};
+    use pai_msgs::{EngineReadiness, TaskEngines};
+    let ready = |ready: bool| {
+        Some(TaskEngines {
+            default: Some("hermes".to_owned()),
+            engines: vec![EngineReadiness {
+                engine: "hermes".to_owned(),
+                ready,
+                why: None,
+                since_unix_ms: None,
+            }],
+        })
+    };
+    let empty = Some(TaskEngines {
+        default: Some("hermes".to_owned()),
+        engines: Vec::new(),
+    });
+    let studio = |more: Value| {
+        let mut target = json!({"alias": "office", "engine": "claude", "name": "Studio"});
+        target
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        Some(json!({"targets": [{"alias": "lamp", "engine": "hermes"}, target]}))
+    };
+    let online = json!({"status": "online"});
+    let remote = |status: &str| {
+        let mut told = studio(json!({"status": status})).unwrap();
+        told["remote_default"] = json!({"computer": "office", "agent": "claude"});
+        Some(told)
+    };
+    let cases: [(&str, Option<TaskEngines>, Option<Value>, bool); 12] = [
+        ("no engine report, no computer", None, None, false),
+        ("empty engine list, no computer", empty, None, false),
+        ("default not ready, no computer", ready(false), None, false),
+        ("default ready", ready(true), None, true),
+        (
+            "default not ready, computer online",
+            ready(false),
+            studio(online.clone()),
+            true,
+        ),
+        (
+            "default not ready, computer offline",
+            ready(false),
+            studio(json!({"status": "offline"})),
+            false,
+        ),
+        (
+            "default not ready, computer online without its agent",
+            ready(false),
+            studio(json!({"status": "online", "installed": false})),
+            false,
+        ),
+        (
+            "default not ready, computer status unknown",
+            ready(false),
+            studio(json!({})),
+            false,
+        ),
+        (
+            "default ready, computer offline",
+            ready(true),
+            studio(json!({"status": "offline"})),
+            true,
+        ),
+        (
+            "default not ready, remote default online",
+            ready(false),
+            remote("online"),
+            true,
+        ),
+        (
+            "default not ready, remote default offline",
+            ready(false),
+            remote("offline"),
+            false,
+        ),
+        // Work that names no place goes to the remote default, not to the lamp's own engine.
+        (
+            "default ready, remote default offline",
+            ready(true),
+            remote("offline"),
+            false,
+        ),
+    ];
+    let mut wrong = Vec::new();
+    // The functions offered with no computer, with start and without it: those before it stay the same.
+    let (mut lists, mut offered_list) = (Vec::new(), None);
+    for (case, engines, targets, offered) in cases {
+        let root = bus_root();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
+        let mut told = bus
+            .publisher_declared(TaskEngines::TOPIC, &TaskEngines::declaration(), "tasks")
+            .unwrap();
+        if let Some(engines) = &engines {
+            told.publish_json(pai_bus::monotonic_us(), engines).unwrap();
+        }
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let answered = Arc::new(AtomicU64::new(0));
+        let asked_of = targets.is_some();
+        let serving = targets.map(|targets| {
+            let (name, stem) = (crate::status::COMPUTERS, crate::status::COMPUTERS_TYPE);
+            let me = [Writer::same_user()];
+            let mut server = Server::bind_private(&bus, name, stem, "tasks", &me).unwrap();
+            let (stop, answered) = (stop.clone(), answered.clone());
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::SeqCst) {
+                    if let Some(call) = server.recv(Duration::from_millis(5)).unwrap() {
+                        server.reply(call, Ok(targets.clone())).unwrap();
+                        answered.fetch_add(1, Ordering::SeqCst);
+                    }
+                }
+            })
+        });
+        let model = Scripted::new(vec![Turn::says(&["Okay."])]);
+        let senses = Arc::new(bus_door::BusSenses::new(bus.clone()));
+        let handed = Handed::answering(Ok(()));
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::with_tasks(model.clone(), senses, kept, Stage::none(), handed);
+        hear(
+            &mind,
+            said_by("l-1", "Research the best hiking boots for me.", Some(1)),
+        )
+        .await;
+        stop.store(true, Ordering::SeqCst);
+        serving
+            .into_iter()
+            .for_each(|serving| serving.join().unwrap());
+        // The computers' answer was read, not left out as late.
+        assert!(!asked_of || answered.load(Ordering::SeqCst) > 0, "{case}");
+        let tools = &model.asked()[0].tools;
+        if tools.contains(&START_TASK.to_owned()) != offered {
+            wrong.push(case);
+        }
+        if !asked_of {
+            let functions = model.asked()[0].functions.clone();
+            match tools.iter().position(|tool| tool == START_TASK) {
+                Some(at) => offered_list = Some((at, functions)),
+                None => lists.push(functions),
+            }
+        }
+        for kept in [crate::search::NAME, STOP_TASK, crate::sign_in::SIGN_IN] {
+            assert!(
+                tools.contains(&kept.to_owned()),
+                "{case}: {kept} in {tools:?}"
+            );
+        }
+    }
+    assert!(wrong.is_empty(), "start offered wrongly: {wrong:?}");
+    // Start comes and goes, so it stands after all that stay: offered or not, the functions before it are the same,
+    // byte for byte, and none of those always offered come after it (#13151: a service reads anew all the
+    // functions after the first one that changed).
+    let (at, offered_list) = offered_list.expect("start offered with the default ready");
+    let front = serde_json::to_string(&offered_list[..at]).unwrap();
+    assert_eq!(lists.len(), 3);
+    for list in &lists {
+        assert_eq!(serde_json::to_string(list).unwrap(), front);
+    }
+}
+
 /// The longest ask id (a decision's id with the most a start tag and its count can hold, and an
 /// act's place), with a step's longest suffix, is still an id the contract takes.
 #[test]

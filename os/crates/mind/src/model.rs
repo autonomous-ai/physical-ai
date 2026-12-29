@@ -1567,6 +1567,8 @@ pub struct Asked {
     /// The last user message's text: its words alone when it also holds pictures.
     pub words: String,
     pub messages: Vec<Value>,
+    /// The functions as they were sent, byte for byte.
+    pub functions: Vec<Value>,
     /// The functions' names.
     pub tools: Vec<String>,
     /// How much of the system message, from its front, stays the same at the next line ([`Ask::stays`]).
@@ -1657,6 +1659,7 @@ impl Model for Scripted {
             system: text("system", false),
             words: text("user", true),
             messages: ask.messages.clone(),
+            functions: ask.tools.clone(),
             tools: ask
                 .tools
                 .iter()
