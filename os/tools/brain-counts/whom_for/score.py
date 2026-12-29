@@ -2,9 +2,12 @@
 
     score.py RUN_FOLDER      cases.jsonl(.gz) and bus.jsonl(.gz); topics: hearing/line, call/verdict, voice/line, voice/state
 
-Taken: a line of the ear's over the played words was settled as the lamp's, and the lamp said something to it. Let go: no such line was, and
-nothing was said to one. In a case of two parts only what follows the first question counts ("goes on", "answers it", "turns to a person").
+Taken: of the ear's lines over the played words the longest was settled as the lamp's, and the lamp said something to that very line. "by another line":
+the lamp answered over these words, but not to that one, a "Hey." cut off before its question, say (Rooms A, 29 Dec): not right, and to be looked at.
+Let go: no such line was, and nothing was said to one. In a case of two parts only what follows the first question counts ("goes on", "answers it", "turns to a person").
 Apart, neither right nor wrong: `not heard`, no words of the last played line reached it; `still speaking`, the lamp was as the second part began.
+Below the table: how many of the lines wanted as the lamp's could be told how long the last talk is over, by the room as their first words came
+(`talk_over_s` in `for_me.rs`). A case that couldn't says nothing about that fact.
 """
 import collections, gzip, json, os, sys
 
@@ -19,8 +22,20 @@ def rows(folder, name):
                 pass
 
 
+def talk_over_s(room):
+    """As the lamp has it: None while a talk is open or where nobody knows, "unknown" with no room on record."""
+    if room is None:
+        return "unknown"
+    if room.get("conversation_open"):
+        return None
+    if room.get("lamp_last_spoke_kind") == "answer":
+        return room["lamp_last_spoke_ms_ago"] // 1000
+    answers = [one["at_us"] for one in (room.get("happened") or {}).get("entries", []) if (one.get("said") or {}).get("answers")]
+    return "from the list" if answers else None
+
+
 FIRST_ASKED = ("goes on", "answers it", "turns to a person")
-lines, settled, replies, speaking, clock = {}, {}, collections.defaultdict(list), [], None
+lines, settled, replies, speaking, clock, room = {}, {}, collections.defaultdict(list), [], None, None
 for one in rows(sys.argv[1], "bus.jsonl"):
     topic, at, body = one["t"], one["at"], one.get("b") or {}
     if topic == "hearing/line":
@@ -28,12 +43,16 @@ for one in rows(sys.argv[1], "bus.jsonl"):
         gap = at - body["start_us"] / 1000
         clock = gap if clock is None else min(clock, gap)
         line = lines.setdefault(body["line"], {"start_us": body["start_us"], "words": False})
+        if body.get("words") and "over_s" not in line:
+            line["over_s"] = talk_over_s(room)
         line["end"], line["words"] = at, line["words"] or bool(body.get("words"))
         line["for_ms"] = (body.get("sound") or {}).get("for_ms") or line.get("for_ms")
     elif topic == "call/verdict" and body.get("settled"):
         settled[body["line"]] = (body["called"]["open"], body["called"].get("why") or body.get("said_to"))
     elif topic == "voice/line" and body.get("source") == "reply":
         replies[body.get("answers")].append(at)
+    elif topic == "world/state":
+        room = body
     elif topic == "voice/state":
         speaking.append((at, body.get("state") == "speaking"))
 
@@ -42,7 +61,7 @@ def was_speaking(at):
     return next((state for when, state in reversed(speaking) if when <= at), False)
 
 
-table, told = collections.defaultdict(collections.Counter), []
+table, told, facts = collections.defaultdict(collections.Counter), [], []
 for case in rows(sys.argv[1], "cases.jsonl"):
     said = case["said"]
     part = said[1:] if case["kind"] in FIRST_ASKED else said
@@ -58,12 +77,15 @@ for case in rows(sys.argv[1], "cases.jsonl"):
     aimed = [name for name, span in here.items() if over(span, part[-1])] if want == "taken" else list(here)
     opened = [name for name in aimed if settled.get(name, (False,))[0]]
     answered = [name for name in aimed if replies.get(name)]
+    longest = max(aimed, key=lambda name: here[name]["to"] - here[name]["from"], default=None)
+    if want == "taken" and longest:
+        facts.append(lines[longest].get("over_s"))
     if not aimed:
         how = "not heard"
     elif part is not said and was_speaking(part[0]["from"]):
         how = "still speaking"
     elif want == "taken":
-        how = "right" if opened and answered else "taken, no word" if opened else "let go"
+        how = "right" if longest in opened and longest in answered else "by another line" if answered else "taken, no word" if opened else "let go"
     else:
         how = "right" if not opened and not answered else "taken"
     table[(case["kind"], want)][how] += 1
@@ -76,3 +98,6 @@ for (kind, want), hows in table.items():
     print("| %s | %s | %d of %d | %s |" % (kind, want, hows["right"], sum(hows.values()) - sum(apart.values()), ", ".join("%s %d" % one for one in apart.items())))
 for one in told:
     print(*one)
+if facts:
+    known = [one for one in facts if one is not None and one != "unknown"]
+    print("could be told how long the last talk is over: %d of %d, unknown %d: %s" % (len(known), len(facts), facts.count("unknown"), ", ".join(map(str, known))))
