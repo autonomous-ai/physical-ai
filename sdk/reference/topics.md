@@ -6744,11 +6744,11 @@ Topics no group above takes.
 | [`hearing/line`](#topic-hearing-line) | `pai_msgs/HearingLine` | event | as it happens | not seen on the lamp read | A heard line, every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `face` (t… |
 | [`hearing/turn`](#topic-hearing-turn) | `pai_msgs/HearingTurn` | latest | each good for 500 ms | not seen on the lamp read | Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`, and `goes_on`: a voice that was speaking before somebody asked and speaks on, a radio say), `since_us`, and `re`… |
 | [`hearing/word`](#topic-hearing-word) | `pai_msgs/HearingWord` | event | as it happens | not seen on the lamp read | What stands in the sound a stop word was heard in (0.356): `word_us`, `from_us`, `until_us`, `words`, `words_unknown`, and `first` where the better reading follows. |
-| [`lamps/ask/reply`](#topic-lamps-ask-reply) | `pai_msgs/LampsAskReply` | event | as it happens | not seen on the lamp read | At once: `accepted`, and `why` (a short code) only when refused |
+| [`lamps/ask/reply`](#topic-lamps-ask-reply) | `pai_msgs/LampsAskReply` | event | as it happens | not seen on the lamp read | At once: `accepted`, and `why` (a short code) only when refused (contract 0.555) |
 | [`lamps/ask/request`](#topic-lamps-ask-request) | `pai_msgs/LampsAskRequest` | event | as it happens | not seen on the lamp read | The private ask `lamps/ask` (stem `pai_msgs/LampsAsk`), from `pai-mind` and `pai-thought` alone: `op` (`tell`), `id`, `text` (one line, at most 400 characters), `to` (one lamp's name; absent, every… |
-| [`lamps/heard`](#topic-lamps-heard) | `pai_msgs/LampsHeard` | event | as it happens | not seen on the lamp read | What another lamp said, once: `id`, `from`, `to`, `mine`, `text`, `in_a_row` (which message between lamps since a person spoke), `at_us` |
+| [`lamps/heard`](#topic-lamps-heard) | `pai_msgs/LampsHeard` | event | as it happens | not seen on the lamp read | What another lamp said, once: `id`, `from`, `to`, `mine`, `text`, `in_a_row` (which message between lamps since a person spoke), `at_us` (contract 0.555) |
 | [`lamps/near`](#topic-lamps-near) | `pai_msgs/LampsNear` | latest | as it happens | not seen on the lamp read | The names of the lamps heard from in the last 90 s, said when that changes. |
-| [`lamps/sent`](#topic-lamps-sent) | `pai_msgs/LampsSent` | event | as it happens | not seen on the lamp read | Once a text has been said the last time: `id` (the ask's), `got` (the lamps that said they have it), `at_us` |
+| [`lamps/sent`](#topic-lamps-sent) | `pai_msgs/LampsSent` | event | as it happens | not seen on the lamp read | Once a text has been said the last time: `id` (the ask's), `got` (the lamps that said they have it), `at_us` (contract 0.555) |
 | [`lamps/speaking`](#topic-lamps-speaking) | `pai_msgs/LampsSpeaking` | event | as it happens | not seen on the lamp read | Another lamp began or stopped speaking: `from`, `on`, `ms` (how long, once it stopped; absent when its end was never heard), `name` (while the name sounds in what it says; said again as that ends),… |
 | [`mind/decision`](#topic-mind-decision) | `pai_msgs/MindDecision` | event | as it happens | not seen on the lamp read | What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`… |
 | [`mind/hear/reply`](#topic-mind-hear-reply) | `pai_msgs/MindHearReply` | event | as it happens | not seen on the lamp read | `accepted`, or not with `why` |
@@ -7829,7 +7829,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/LampsAskReply` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-At once: `accepted`, and `why` (a short code) only when refused
+At once: `accepted`, and `why` (a short code) only when refused (contract 0.555)
 
 Fields of `LampsAskReply` (`crates/msgs/src/brain_lamps.rs`):
 
@@ -7853,7 +7853,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/LampsAskRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-The private ask `lamps/ask` (stem `pai_msgs/LampsAsk`), from `pai-mind` and `pai-thought` alone: `op` (`tell`), `id`, `text` (one line, at most 400 characters), `to` (one lamp's name; absent, every lamp)
+The private ask `lamps/ask` (stem `pai_msgs/LampsAsk`), from `pai-mind` and `pai-thought` alone: `op` (`tell`), `id`, `text` (one line, at most 400 characters), `to` (one lamp's name; absent, every lamp) (contract 0.555)
 
 An object tagged by `op`: `tell` with `id`, `text`.
 
@@ -7874,7 +7874,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/LampsHeard` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-What another lamp said, once: `id`, `from`, `to`, `mine`, `text`, `in_a_row` (which message between lamps since a person spoke), `at_us`
+What another lamp said, once: `id`, `from`, `to`, `mine`, `text`, `in_a_row` (which message between lamps since a person spoke), `at_us` (contract 0.555)
 
 Fields of `LampsHeard` (`crates/msgs/src/brain_lamps.rs`):
 
@@ -7908,7 +7908,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/LampsNear` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
 
-The names of the lamps heard from in the last 90 s, said when that changes. Nobody vouches for a name
+The names of the lamps heard from in the last 90 s, said when that changes. Nobody vouches for a name (contract 0.555)
 
 Fields of `LampsNear` (`crates/msgs/src/brain_lamps.rs`):
 
@@ -7934,7 +7934,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/LampsSent` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-Once a text has been said the last time: `id` (the ask's), `got` (the lamps that said they have it), `at_us`
+Once a text has been said the last time: `id` (the ask's), `got` (the lamps that said they have it), `at_us` (contract 0.555)
 
 Fields of `LampsSent` (`crates/msgs/src/brain_lamps.rs`):
 
@@ -7962,7 +7962,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/LampsSpeaking` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-Another lamp began or stopped speaking: `from`, `on`, `ms` (how long, once it stopped; absent when its end was never heard), `name` (while the name sounds in what it says; said again as that ends), `at_us`. `words` only in the comparison's build, which no lamp has. Nothing reads it yet: `pai-mind` does in the next step
+Another lamp began or stopped speaking: `from`, `on`, `ms` (how long, once it stopped; absent when its end was never heard), `name` (while the name sounds in what it says; said again as that ends), `at_us`. `words` only in the comparison's build, which no lamp has. Nothing reads it yet: `pai-mind` does in the next step (contract 0.555)
 
 Fields of `LampsSpeaking` (`crates/msgs/src/brain_lamps.rs`):
 
