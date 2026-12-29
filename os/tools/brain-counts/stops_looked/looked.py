@@ -6,7 +6,8 @@ its own voice, with nothing played: how many hits the ear had there, and how man
 lamp had it. A played stop is a clip whose words are "stop" or "wait" and at most two more, or that has `kind: stop`.
 
 Bars, written before it ever ran on a lamp:
-- of its own voice's hits at most 1 in 10 is still called a stop, over at least ten of them;
+- of its own voice's hits that were looked at at most 1 in 10 is still called a stop, over at least ten of them. One that wasn't looked at speaks for neither side: after a hiccup of the sound
+  there are four seconds without a look;
 - of the played stops at least as many are called one as a reader wrote, over at least twenty.
 Fewer than that, and it says NOT ENOUGH. A folder needs stop_looked, stop_heard, hearing_word and speaker_played, each .jsonl or .gz. No model, no sound; prints no word.
 
@@ -99,7 +100,8 @@ def says(rows, own, hints, quiet, journal=""):
     refused = len(re.findall(r"not looked at again: ", journal))
     if journal:
         print(f"looks that failed: {refused}; 'no hint is looked at again': {len(re.findall('no hint is looked at again', journal))}")
-    voice = "NOT ENOUGH" if len(own) < 10 else "HELD" if called * 10 <= len(own) else "MISSED"
+    seen = sum(how is not None for how in own)
+    voice = "NOT ENOUGH" if seen < 10 else "HELD" if called * 10 <= seen else "MISSED"
     played = "NOT ENOUGH" if len(rows) < 20 else "HELD" if has("sure") >= has("read") else "MISSED"
     print(f"\nits own voice, at most 1 in 10: {voice} · played stops, no fewer than were read: {played}")
     print("It came to: " + ("OUT" if slow or "MISSED" in (voice, played) else "HELD, so the judge may be told" if voice == played == "HELD" else "NOT ENOUGH, it stays in the record"))
@@ -128,6 +130,7 @@ def test():
     assert says(rows, hits, hints, quiet, "looked again: heard=0.6 took_ms=700\nlooked again: heard=0.6 took_ms=900") == ("HELD", "HELD", False)
     assert says(rows, hits, hints, quiet, "looked again: x took_ms=1700")[2] is True
     assert says(rows, [0.9, 0.9] + hits, hints, quiet)[0] == "MISSED"
+    assert says(rows, hits[:9] + [None] * 5, hints, quiet)[0] == "NOT ENOUGH", "five were never looked at"
     assert says(rows[:10], hits[:3], hints, quiet)[:2] == ("NOT ENOUGH", "NOT ENOUGH")
     # As the program reckons it (`sound_pair.rs`, one look that is sure of nothing leaves the other half).
     assert abs(sure(dict(heard=0.9, alone=0.1)) - 0.5) < 1e-6
