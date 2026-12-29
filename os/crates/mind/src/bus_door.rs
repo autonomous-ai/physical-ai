@@ -16,8 +16,6 @@ use std::time::{Duration, Instant};
 
 /// The name the mind publishes and asks under.
 pub const SOURCE: &str = "mind";
-/// The voice, the one caller of `mind/hear` on a lamp.
-pub const VOICE: Writer = Writer::new("pai-voice.service", "root");
 /// The app's way to the lamp, whose welcome page has lines to be worded.
 pub const CLOUD: Writer = Writer::new("pai-cloud.service", "pai");
 /// Memory, the one server whose recall is taken.
@@ -230,10 +228,10 @@ fn keep_may_say(may_say: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
     });
 }
 
-/// The person's yeses as `pai-voice` last said them, and when that came.
+/// The person's yeses as `pai-setup-settings` last said them, and when that came.
 type Consents = Mutex<Option<(Instant, pai_msgs::ConsentState)>>;
 
-/// `consent/state`, from its one writer (`pai-voice.service`), checked by the kernel on a lamp.
+/// `consent/state`, from its one writer (`pai-setup-settings.service`), checked by the kernel on a lamp.
 #[cfg(all(target_os = "linux", not(test)))]
 fn subscribe_consents(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::ConsentState;
@@ -241,7 +239,7 @@ fn subscribe_consents(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_from(topic, "mind", kind, ConsentState::WRITERS)
 }
 
-/// Off Linux no kernel names a writer, and a test on Linux is no `pai-voice.service`: typed only.
+/// Off Linux no kernel names a writer, and Linux test senders have no service identity: typed only.
 #[cfg(not(all(target_os = "linux", not(test))))]
 fn subscribe_consents(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::ConsentState;
@@ -701,7 +699,7 @@ fn subscribe_care(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_from(topic, "mind", kind, VoiceCare::WRITERS)
 }
 
-/// Off Linux no kernel names a writer, and a test on Linux is no `pai-voice.service`: typed only.
+/// Off Linux no kernel names a writer, and Linux test senders have no service identity: typed only.
 #[cfg(not(all(target_os = "linux", not(test))))]
 fn subscribe_care(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::VoiceCare;

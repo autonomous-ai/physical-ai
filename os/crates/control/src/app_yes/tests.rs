@@ -196,6 +196,8 @@ fn the_peer_is_known_by_its_cgroup() {
         "/pai.slice/pai-parts.slice/pai-apps-manage@A.service",
         "/lampapps.slice/pai-apps-manage@1.service",
         "/user.slice/pai-cloud.service",
+        "/pai.slice/pai-voice.slice/pai-voice.service",
+        "/pai.slice/pai-voice.slice/pai-voice.service/child",
     ] {
         assert_eq!(peer_of_cgroup(&line(other)), Peer::Other, "{other}");
     }

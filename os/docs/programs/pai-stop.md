@@ -32,10 +32,7 @@ It can't tell "stop" from "wait": one score covers all three, so `word` is left 
 | `mic2/over_voice` | – | `pai-sound` |
 | `skills/events` | – | `pai-skills` |
 | `voice/line` | – | `pai-speak` |
-| `voice/playout` | – | – |
-| `voice/said` | – | – |
 | `voice/saying` | event | `pai-speak` |
-| `voice/sentence` | event | – |
 | `voice/state` | – | `pai-speak` |
 
 ## What it writes

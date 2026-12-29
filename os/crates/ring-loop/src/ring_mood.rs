@@ -111,7 +111,7 @@ fn taken_line(
         return None;
     };
     said.due(pace, now_us)
-        .then(|| format!("pai-voice ring: the ring breathes with the feeling: pace {pace:.2}"))
+        .then(|| format!("pai-light ring: the ring breathes with the feeling: pace {pace:.2}"))
 }
 
 impl Drop for RingMood {
@@ -145,7 +145,7 @@ mod tests {
         }
         assert_eq!(
             taken_line(&mut said, Some((0.4, 0.81)), 1).as_deref(),
-            Some("pai-voice ring: the ring breathes with the feeling: pace 0.81")
+            Some("pai-light ring: the ring breathes with the feeling: pace 0.81")
         );
         assert_eq!(taken_line(&mut said, Some((0.5, 0.81)), 120_000_000), None);
         assert!(taken_line(&mut said, Some((0.5, 1.1)), 120_000_000).is_some());

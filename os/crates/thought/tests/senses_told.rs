@@ -459,7 +459,6 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         Input::HearingHeard => Err("that sound comes in at all: what is heard has its own topics"),
         Input::VoiceState
         | Input::Line
-        | Input::Playout
         | Input::Played
         | Input::Answers
         | Input::Mind

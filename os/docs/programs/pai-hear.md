@@ -2,7 +2,11 @@
 
 ## What it owns
 
-It reads the head microphone from [sound](pai-sound.md). The turn opens on `hearing/turn`, partial words go to `hearing/word` and a completed utterance goes to `hearing/line`. It can update evidence about the speaker on `hearing/heard`.
+It reads the head microphone from [sound](pai-sound.md). The turn opens on `hearing/turn`. A completed utterance goes to `hearing/line`.
+`hearing/heard` reports how far hearing has listened and whether a line is open.
+
+When a possible stop interrupts the lamp, hearing checks that piece of audio separately.
+`hearing/word` carries the result for that word ([contract 0.356](../contract/0.356.md)).
 
 The [turn-end child](pai-turn-end.md) reads audio over a pipe. The room microphone and voice comparison services supply evidence about the speaker. `hearing/open` lets a caller open a listening turn. The product uses `mic2/audio`. The optional comparison mode has its own output names.
 
