@@ -5,7 +5,6 @@
 //! (`for_me`) comes after its words, when the voice has let its turn go: the voice opens one
 //! for its talk, and nothing else differs.
 
-use crate::for_me::noise_likelier;
 use crate::moment::LineEnd;
 use crate::{
     BEGINS_WITHIN, Decision, Heard, Line, Mind, SPOKEN_CHARS, WordMarks, clock, new_id, quiet,
@@ -541,9 +540,9 @@ pub(crate) struct Readings {
 
 /// `line` with the words its second reading brought. With none brought it keeps its first ones, but
 /// for a line only the stream took as for the lamp, by its words, when that reading found that there
-/// were none in its sound, or none for the lamp: it is no line, as by a first reading ([`line_of`]), unless the ears have a person
-/// in it likelier than a noise. Then somebody spoke whom nobody could read, in another language say, and it goes on as a line
-/// with no words: the first reader's were made of what it couldn't read. One of a care turn is
+/// were none in its sound, or none for the lamp: it is no line, as by a first reading ([`line_of`]). Whoever the ears heard in it
+/// spoke, but that it was to the lamp was known by those words alone. A surer sign, its name by the sound alone, is answered with
+/// a look and no word either. One of a care turn is
 /// answered all the same. Its better words are judged as the first ones were ([`Mind::care_of`]), so
 /// the lamp's own line heard back is nobody's call for help. The same words in
 /// another spelling change nothing, so the talk begun for the line is its answer still.
@@ -556,15 +555,7 @@ pub(crate) fn read_better(mind: &Mind, mut line: Line, read: MindHearRequest) ->
     // Its better words were for somebody else, or there were none. Words in need are answered whoever they were said to.
     let in_need = line.care || care && !read.words.trim().is_empty();
     if read.none_heard && line.why == Some(CalledWhy::ForMe) && !in_need {
-        // Better words that were for somebody else are no unread ones.
-        let sure = (mind.senses.heard_line(&line.line))
-            .filter(|_| read.words.trim().is_empty())
-            .and_then(|heard| heard.person_sure);
-        if sure.is_none() || noise_likelier(sure).is_some() {
-            return None;
-        }
-        line.words.clear();
-        return Some(line);
+        return None;
     }
     line.care |= care;
     if !read.words.trim().is_empty() {

@@ -231,8 +231,8 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
   it is answered at once, and worded as a line is, by a talk under the note's id. With `again` it is the end
   of a heard line's second reading (the speech split), and that line is answered then, by the better words.
   With `none_heard` it found none in the sound: a line only the stream took as for the lamp is then none
-  (0.232), unless it is of a care turn; any other keeps its first words. Where the ears have a person in it likelier than a
-  noise, somebody spoke whom nobody could read (0.540): it is answered as a call with no words is, by what is known of the sound.
+  (0.232), unless it is of a care turn; any other keeps its first words. Whoever the ears
+  heard in it spoke, but that it was to the lamp was known by those words alone.
 - **`mind/moment`** (private, `pai-act.service` as `pai`; off Linux and in the virtual lamp's container also the mind's own user): `{talk, opening, deadline_ms}` gives
   `{taken, said}`. See "Moments" and "The stream's talk".
 - **`mind/decision`** (event): `{id, cause, cause_id, acts, said, quiet}`, the contract's

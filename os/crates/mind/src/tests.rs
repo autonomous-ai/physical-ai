@@ -23315,19 +23315,17 @@ async fn a_line_only_the_stream_took_is_none_without_words_in_its_sound() {
     }
 }
 
-/// Somebody spoke to the lamp and the better reader found no word: by the ears it was a person, so they weren't understood, in
-/// another language say. They are no longer met with silence: the talk is told what is known of the sound, and none of the words the
-/// first reader made of it. A noise stays nobody's line, and so do better words that were for somebody else.
+/// The lamp took a line for its own by its words, and the better reader found none in it: nobody knows any more that it was to the
+/// lamp, whoever the ears heard, so nobody is asked aloud what they said. A sound like its name with no word is a look alone too. The
+/// next line it is called with is answered as ever.
 #[tokio::test]
-async fn whoever_spoke_and_could_not_be_read_is_no_noise() {
-    let turns = (0..3).map(|_| Turn::says(&["Sorry?"])).collect();
-    let mut lamp = OnABus::new(says_all(), turns).await;
-    let mut asks = 0;
-    for (n, sure, settled_first, answered) in [
-        (1, Some(90), true, true),
-        (2, Some(90), false, true),
-        (3, Some(5), true, false),
-        (4, None, true, false),
+async fn a_line_taken_by_words_nobody_said_is_no_line() {
+    let mut lamp = OnABus::new(says_all(), vec![Turn::says(&["Half past four."])]).await;
+    for (n, sure, settled_first) in [
+        (1, Some(90), true),
+        (2, Some(90), false),
+        (3, Some(5), true),
+        (4, None, true),
     ] {
         let id = format!("h-1.2-{n}");
         let mut first =
@@ -23349,28 +23347,11 @@ async fn whoever_spoke_and_could_not_be_read_is_no_noise() {
             lamp.read_over(&id, read).await;
             lamp.settled(&id, Some("for_me"));
         }
-        asks += usize::from(answered);
-        assert_eq!(lamp.asks_come_to(asks).await, asks, "{n}");
-        if answered {
-            let asked = lamp.asked(asks).await;
-            assert!(
-                asked.contains("none of what they said came to you as words"),
-                "{asked}"
-            );
-            assert!(
-                asked.contains("90 of 100 sure that a person spoke"),
-                "{asked}"
-            );
-            assert!(!asked.contains("Kai nay that"), "{asked}");
-        }
+        assert_eq!(lamp.asks_after_a_while().await, 0, "{n}");
     }
-    let for_another = |words: &str| {
-        let mut line = line("h-1.2-1", "Kai nay that");
-        line.why = Some(pai_msgs::CalledWhy::ForMe);
-        let read = json!({"line": "h-1.2-1", "words": words, "again": true, "none_heard": true});
-        crate::aloud::read_better(&lamp.mind, line, serde_json::from_value(read).unwrap())
-    };
-    assert!(for_another("I'll call you back.").is_none());
+    lamp.heard("h-1.2-5", json!({"words": "Hey Lamp, what time is it?"}));
+    lamp.settled("h-1.2-5", Some("name"));
+    assert_eq!(lamp.asks_come_to(1).await, 1);
 }
 
 /// A line's words and the verdict on it come on two topics, and either may be first: it is answered once, with its
