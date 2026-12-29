@@ -405,7 +405,10 @@ Nhật ký cũng cho biết một câu trả lời đã chờ gì trước lần
 `pai-cloud` báo relay có một máy chủ gần hơn cho mô hình trò chuyện, mô hình của đèn được hỏi ở đó, trên
 một kết nối riêng, cũng được mở sẵn trước câu nói. Khi ở đó không bắt đầu trả lời trong 4 s, không kết nối
 được, hoặc trả về 5xx hay 401, 403, 404, chính lần hỏi ấy được gửi đến địa chỉ của relay. Nếu nó bỏ dở một câu
-trả lời đã bắt đầu thì mất câu đó. Cả hai trường hợp, nó được để yên cho đến khi relay được hỏi lại. Chỉ địa chỉ của chính relay được thay: không bao giờ là mô hình của người
+trả lời đã bắt đầu thì mất câu đó. Khi không kết nối được
+hoặc bị từ chối, nó được để yên cho đến khi relay được hỏi lại. Khi nó im lặng, hoặc ngừng giữa một câu trả lời, thì chỉ cho đến khi nó
+trả lời lại một câu hỏi: có thể chính mô hình đứng sau cả hai địa chỉ đã ngừng. Các câu hỏi tiếp theo đi thẳng đến địa chỉ của relay, và
+song song máy chủ gần hơn được hỏi cùng câu ấy, mỗi lần một câu; nếu nó đã trả lời một câu khác kể từ lúc đó thì không câu nào bỏ qua nó. Chỉ địa chỉ của chính relay được thay: không bao giờ là mô hình của người
 dùng, hay một địa chỉ khác mà cài đặt đã ghim.
 
 **Mô hình riêng của người dùng trước** (`--own-keys`, unit đưa các credential của nó, chép từ

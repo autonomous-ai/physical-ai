@@ -424,6 +424,9 @@ fn is_shut(status: u16) -> bool {
     status == 402 || near::fails(status)
 }
 
+/// Asked, and nothing came: neither a word nor that there is no connection.
+const SILENT: &str = "no answer in time";
+
 /// An answer's head, or why there is none.
 type Head = Result<reqwest::Response, &'static str>;
 
@@ -441,6 +444,8 @@ pub struct ChatModel {
     /// The most the answer's head is waited for.
     head_within: Duration,
     nearer: Arc<Mutex<Nearer>>,
+    /// This is the nearer one of another.
+    is_nearer: bool,
     /// Another model behind this one ([`Self::then`]).
     next: Option<Arc<ChatModel>>,
     /// Another model is asked where this one gives no answer, by [`Self::then`] or by whoever has it [`Self::alone`].
@@ -525,6 +530,7 @@ impl ChatModel {
             last_used: Arc::default(),
             refusals: false,
             head_within: FIRST_WITHIN,
+            is_nearer: false,
             nearer: Arc::default(),
             next: None,
             not_the_last: false,
@@ -724,8 +730,13 @@ impl ChatModel {
     /// The model, for the journal: its name and which route, never an address or key.
     pub fn told(&self) -> String {
         format!(
-            "{} ({})",
+            "{} ({}{})",
             self.route.model,
+            if self.is_nearer {
+                "the relay's nearer server, "
+            } else {
+                ""
+            },
             if self.route.deepseek {
                 "DeepSeek's route"
             } else {
@@ -769,6 +780,10 @@ impl ChatModel {
             last_used: Arc::default(),
             head_within: crate::own::OWN_HEAD_WITHIN,
             nearer: Arc::default(),
+            is_nearer: true,
+            // What it was silent to says nothing of the relay's own address, which is there to answer in its place.
+            out: Arc::default(),
+            not_the_last: true,
             ..self.clone()
         })
     }
@@ -784,7 +799,23 @@ impl ChatModel {
         nearest.chat.as_ref().map(|(_, chat)| chat.clone())
     }
 
-    /// `chat` gave no answer, or not a whole one: if it is the nearer one, this one is asked until the
+    /// The nearer one, unless it [`Self::is_out`].
+    fn there(&self) -> Option<Self> {
+        self.nearer().filter(|nearer| !nearer.is_out())
+    }
+
+    /// An answer it began never came to its end. If this is the nearer one the next question goes past it, as after silence:
+    /// the model behind both addresses may have been the one that stopped.
+    fn stopped(&self, why: &str) {
+        if self.is_nearer && self.turns(Some("stopped before")).is_none() {
+            eprintln!(
+                "pai-mind: {}: {why}: the next questions go past it until it answers one again",
+                self.told()
+            );
+        }
+    }
+
+    /// `chat` can't be reached, or refuses to answer: if it is the nearer one, this one is asked until the
     /// relay has been asked again.
     fn hold(&self, chat: &Self, why: &str) {
         let nearest = self.nearest();
@@ -799,17 +830,27 @@ impl ChatModel {
     /// any more.
     async fn answers(&self, body: &str, gone: impl Fn() -> bool) -> Option<(Self, Head, u64)> {
         if let Some(nearer) = self.nearer() {
-            let (head, nth) = nearer.head(body, &gone).await;
-            let why = match &head {
-                Ok(answer) => near::fails(answer.status().as_u16()).then_some("it refused"),
-                Err(why) => Some(*why),
-            };
-            match why {
-                Some(why) => self.hold(&nearer, why),
-                None => return Some((nearer, head, nth)),
-            }
-            if gone() {
-                return None;
+            if nearer.is_out() {
+                nearer.asks_whether_it_is_back(body.to_owned());
+            } else {
+                let heads = nearer.out.heads.load(Ordering::SeqCst);
+                let (head, nth) = nearer.head(body, &gone).await;
+                match &head {
+                    Ok(answer) if near::fails(answer.status().as_u16()) => {
+                        self.hold(&nearer, "it refused");
+                    }
+                    Ok(answer) => {
+                        nearer.said(answer.status().as_u16());
+                        return Some((nearer, head, nth));
+                    }
+                    // The model behind both addresses may be the one that is silent: that is no reason to go the longer
+                    // way until the relay is asked again.
+                    Err(SILENT) => nearer.said_nothing(heads),
+                    Err(why) => self.hold(&nearer, why),
+                }
+                if gone() {
+                    return None;
+                }
             }
         }
         let (head, nth) = self.head(body, gone).await;
@@ -844,7 +885,7 @@ impl ChatModel {
         let head = match head {
             Ok(Ok(response)) => Ok(response),
             Ok(Err(_)) => Err("transport"),
-            Err(_) => Err("no answer in time"),
+            Err(_) => Err(SILENT),
         };
         if head.is_err() {
             self.leave(nth);
@@ -879,7 +920,7 @@ impl ChatModel {
 
     /// Whether the connection has been idle past [`WARM_AFTER`], or never opened.
     pub fn cold(&self) -> bool {
-        self.nearer().as_ref().unwrap_or(self).idle()
+        self.there().as_ref().unwrap_or(self).idle()
     }
 
     fn idle(&self) -> bool {
@@ -896,7 +937,7 @@ impl ChatModel {
     /// HTTP status it gave, or why there was none. For the journal and the trial's check: never
     /// the address or the key. It goes where an ask goes: to the nearer server while one is named.
     pub async fn reach(&self) -> Result<u16, &'static str> {
-        self.nearer().as_ref().unwrap_or(self).reached().await
+        self.there().as_ref().unwrap_or(self).reached().await
     }
 
     /// The model behind this one, when there is one.
@@ -927,7 +968,7 @@ impl ChatModel {
             self.leave(nth);
         }
         match answer {
-            Err(_) => Err("no answer in time"),
+            Err(_) => Err(SILENT),
             Ok(Err(error)) if error.is_connect() => Err("no connection"),
             Ok(Err(_)) => Err("the request failed"),
             Ok(Ok(response)) => Ok(response.status().as_u16()),
@@ -936,9 +977,11 @@ impl ChatModel {
 
     /// The nearer one's, when there is one: if it gives no answer this one's, before the line ends.
     pub async fn warm(&self) {
-        if let Some(nearer) = self.nearer() {
+        if let Some(nearer) = self.there() {
+            let heads = nearer.out.heads.load(Ordering::SeqCst);
             match nearer.open().await {
                 Ok(()) => return,
+                Err(SILENT) => nearer.said_nothing(heads),
                 Err(why) => self.hold(&nearer, why),
             }
         }
@@ -956,9 +999,12 @@ impl ChatModel {
             .get(url)
             .header("authorization", self.authorization.as_str());
         let within = self.head_within;
-        let Ok(Ok(mut response)) = tokio::time::timeout(within, request.send()).await else {
-            self.leave(nth);
-            return Err("no connection");
+        let mut response = match tokio::time::timeout(within, request.send()).await {
+            Ok(Ok(response)) => response,
+            none => {
+                self.leave(nth);
+                return Err(none.map_or(SILENT, |_| "no connection"));
+            }
         };
         let _ = tokio::time::timeout(BODY_END_WITHIN, async {
             while let Ok(Some(_)) = response.chunk().await {}
@@ -1414,7 +1460,7 @@ impl Model for ChatModel {
                     Ok(Ok(None)) => break,
                     Ok(Err(_)) => {
                         model.leave(nth);
-                        own.hold(&model, "its answer broke off");
+                        model.stopped("its answer broke off");
                         if !handed_on {
                             return own.gives_way(ask, "stream".into(), taken, tx).await;
                         }
@@ -1424,7 +1470,7 @@ impl Model for ChatModel {
                     Err(_) if left.is_some() => continue,
                     Err(_) => {
                         model.leave(nth);
-                        own.hold(&model, "its answer stood still");
+                        model.stopped("its answer stood still");
                         if !handed_on {
                             return own.gives_way(ask, "stalled".into(), taken, tx).await;
                         }
@@ -1522,7 +1568,7 @@ impl Model for ChatModel {
                 }
                 Piece::Done
             } else {
-                own.hold(&model, "its answer was cut");
+                model.stopped("its answer was cut");
                 if !handed_on {
                     return own.gives_way(ask, "cut".into(), taken, tx).await;
                 }

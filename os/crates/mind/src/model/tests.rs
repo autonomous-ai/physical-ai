@@ -307,7 +307,9 @@ async fn a_nearer_server_that_refuses_or_says_nothing_gives_way_at_once() {
         assert!(model.nearer().is_some());
         model.nearest().chat.as_mut().unwrap().1.head_within = within;
         assert_eq!(all(ask(&model, WORDS)).await, whole(), "{fault:?}");
-        assert!(model.nearer().is_none(), "{fault:?}");
+        assert!(model.there().is_none(), "{fault:?}");
+        let silent = matches!(fault, NoHead);
+        assert_eq!(model.nearer().is_some(), silent, "{fault:?}");
     }
     for status in [400, 429] {
         let (model, near) = follows(own);
@@ -316,6 +318,52 @@ async fn a_nearer_server_that_refuses_or_says_nothing_gives_way_at_once() {
         assert_eq!(all(ask(&model, WORDS)).await, said);
         assert!(model.nearer().is_some(), "{status}");
     }
+}
+
+/// One question it was silent to doesn't send all that follow the longer way until the relay has been asked again: it is asked
+/// beside the next one, which waits for nothing, and has the one after that (29 Dec: eleven of twelve times the model behind
+/// both addresses was silent, and for up to ten minutes every question went the longer way).
+#[tokio::test]
+async fn a_nearer_server_that_was_silent_once_is_asked_again_as_soon_as_it_answers() {
+    let ((own, _), (there, asks, silent)) = (door().await, door_that_is_shut(None).await);
+    let (model, near) = follows(own);
+    says(&near, Some(there), 1);
+    let within = Duration::from_millis(1_500);
+    let nearer = model.nearer().unwrap();
+    model.nearest().chat.as_mut().unwrap().1.head_within = within;
+    let idle = || !nearer.out.asked.load(Ordering::SeqCst);
+    let came = || asks.load(Ordering::SeqCst);
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    let asked = std::time::Instant::now();
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    assert!(asked.elapsed() < within, "nobody waits for it twice");
+    until(|| came() == 2).await;
+    until(idle).await;
+    assert!(model.there().is_none(), "silent still");
+    silent.store(false, Ordering::SeqCst);
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    until(|| came() == 3).await;
+    until(|| model.there().is_some()).await;
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    assert_eq!(came(), 4, "on the same reading of the relay");
+}
+
+/// Silent to one question, and it has answered another since that was asked: it is there, and nothing goes past it.
+#[tokio::test]
+async fn a_nearer_server_that_answers_others_keeps_its_place() {
+    let ((own, own_came), (there, asks, silent)) = (door().await, door_that_is_shut(None).await);
+    let (model, near) = follows(own);
+    says(&near, Some(there), 1);
+    assert!(model.nearer().is_some());
+    model.nearest().chat.as_mut().unwrap().1.head_within = Duration::from_millis(600);
+    let lost = ask(&model, WORDS);
+    until(|| asks.load(Ordering::SeqCst) == 1).await;
+    silent.store(false, Ordering::SeqCst);
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    assert_eq!(own_came.load(Ordering::SeqCst), 0);
+    assert_eq!(all(lost).await, whole(), "at the relay's own address");
+    assert_eq!(own_came.load(Ordering::SeqCst), 1);
+    assert!(model.there().is_some());
 }
 
 /// One that begins an answer and doesn't end it loses that answer, and no other.
@@ -327,7 +375,7 @@ async fn a_nearer_server_that_breaks_off_loses_one_answer() {
         says(&near, Some(faulty(fault).await), 1);
         let said = vec![Piece::Text("Ye".into()), Piece::Failed(why.into())];
         assert_eq!(all(ask(&model, WORDS)).await, said, "{fault:?}");
-        assert!(model.nearer().is_none(), "{fault:?}");
+        assert!(model.there().is_none(), "{fault:?}");
         assert_eq!(all(ask(&model, WORDS)).await, whole(), "{fault:?}");
     }
 }
@@ -341,7 +389,7 @@ async fn a_nearer_server_that_stands_still_loses_one_answer() {
     let mut said = ask(&model, WORDS);
     assert_eq!(said.recv().await, Some(Piece::Text("Ye".into())));
     assert!(matches!(said.recv().await, Some(Piece::Failed(_))));
-    assert!(model.nearer().is_none());
+    assert!(model.there().is_none());
     assert_eq!(all(ask(&model, WORDS)).await, whole());
 }
 
