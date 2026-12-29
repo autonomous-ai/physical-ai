@@ -42,6 +42,7 @@ LASTS = 500  # `hearing/turn` is said again every 100 ms while a line is open
 
 MIND = re.compile(r"^(\d+\.\d+) .*pai-mind: line (\S+): [a-z_ ]+; first words (\d+) ms, the end (\d+) ms after it came; \d+ acts; model 1: asked at (\d+) ms, begun at (\d+) ms")
 IN_THE_MIND = ("before it begins", "reads", "the model", "to its first words", "to the voice")
+SAME_RUN_US = 10_000_000  # two runs of a lamp are further apart than its messages are late
 
 
 def journal(names):
@@ -100,7 +101,10 @@ def lay_out(told):
 
     def wall(us, near):
         here = bisect.bisect(times, near)
-        some = sorted(clock for _, clock in clocks[max(0, here - 10):here + 10])
+        some = clocks[max(0, here - 10):here + 10]
+        # A lamp that starts again begins its clock anew: only those told in the same run of it, by the one nearest in time.
+        nearest = min(some, key=lambda one: abs(one[0] - near))[1]
+        some = sorted(clock for _, clock in some if abs(clock - nearest) < SAME_RUN_US)
         return (us + some[len(some) // 2]) / 1000
 
     if not clocks:

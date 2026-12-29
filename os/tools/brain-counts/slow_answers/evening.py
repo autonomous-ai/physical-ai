@@ -104,6 +104,17 @@ def test():
         with contextlib.redirect_stdout(print_):
             main(["--journal", mind, bus])
     text = print_.getvalue()
+    # The lamp loses its power in the middle: its clock begins anew, and every answer keeps its times.
+    cut = [json.loads(json.dumps(one)) for one in rows]
+    for one in (one for one in cut if one["header"]["at_unix_ms"] >= base + 30 * 60_000):
+        body = json.loads(base64.b64decode(one["payload_b64"]))
+        for name in ("at_us", "start_us", "until_us"):
+            if name in body:
+                body[name] -= 1_700_000_000
+        one["payload_b64"] = base64.b64encode(json.dumps(body).encode()).decode()
+    read = lambda some: sorted(((one["header"]["at_unix_ms"], one["header"]["topic"], json.loads(base64.b64decode(one["payload_b64"]))) for one in some), key=lambda one: one[0])
+    for lay_out in (lambda told: slow.answers(told, {}, []), among.lay_out):
+        assert lay_out(read(cut)) == lay_out(read(rows)), "a second run of the lamp changes a time"
     assert "BAR never answered: 3 of 60, 5.0 in 100, bar 2: MISSED" in text and "57 answers" in text and "secret" not in text, text
     assert "60 lines the judge took for the lamp by their words" in text, text
     assert verdict("x", 1, 2, 49).endswith("too few to tell") and verdict("x", 1, 2, 50).endswith("held")

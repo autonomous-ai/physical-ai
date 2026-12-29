@@ -25,6 +25,7 @@ PARTS = ("settled", "reread", "whom", "memory", "model", "acts", "waits", "maker
 SLOW_MS, LATE_MS = 4_000, 900
 MIND = re.compile(r"pai-mind: line (\S+): [a-z_ ]+; first words (?:(\d+) ms|none), the end (\d+) ms after it came; \d+ acts(?:; model 1: asked at (\d+) ms, (?:begun at (\d+) ms|not begun))?")
 VOICE = re.compile(r"pai-speak: \d+ letters from \w+.*?: connected (?:(\d+) ms|never), answered (?:(\d+) ms|never), first sound (?:(\d+) ms|never), .*; (\d+) ms in all")
+SAME_RUN_US = 10_000_000  # two runs of a lamp are further apart than its messages are late
 
 
 def rows(name):
@@ -81,7 +82,10 @@ def answers(told, mind, voice):
 
     def wall(us, near):
         here = bisect.bisect(times, near)
-        some = sorted(clock for _, clock in clocks[max(0, here - 10):here + 10])
+        some = clocks[max(0, here - 10):here + 10]
+        # A lamp that starts again begins its clock anew: only those told in the same run of it, by the one nearest in time.
+        nearest = min(some, key=lambda one: abs(one[0] - near))[1]
+        some = sorted(clock for _, clock in some if abs(clock - nearest) < SAME_RUN_US)
         return (us + some[len(some) // 2]) / 1000
 
     lines, decided, spoken, turns = {}, {}, collections.defaultdict(list), []
