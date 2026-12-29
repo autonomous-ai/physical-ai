@@ -13,6 +13,8 @@ For each late answer: which questions ended while it waited, and which of them j
 within 150 ms of the going on in 12 of the 14 late ones of 28 December's evening.
 
 From `ef9928e3b5` on the journal says each wait itself, "waits for LINE: ... the rest 3950 ms, not to be heard 1 ms", and then nothing is guessed: the table goes by that.
+"the same request" is two things: a wait for that question where the talk begun is taken after it, and where the journal says `other_words` the new talk's own time, which
+nobody could have had sooner. The second has a row of its own and is no wait (29 December, 10 of 36 answers of that morning; the bars stay).
 "not to be heard" is none of them. It ends with the talk's own first piece, so its time is the talk's, and on builds with that question "asked at" is as late as the first
 word though nobody waited. On 29 December's 1:04 evening the first form of this script named it for 3 of 7 (the PM found it). Where the journal doesn't say the waits, it is
 never named, and an answer whose talk began just then with that question asked is told as "its own first word, or a wait that isn't told". `--line END` shows one answer whole instead: its own two or three lines of times, and every question that ended from 3 s before it came until it was
@@ -27,6 +29,9 @@ ASK = re.compile(r"pai-mind: an ask: (?:([a-z][^,;]*), )?told (\d+) bytes.*?; he
 THOUGHT = re.compile(r"(\d+) in the answer")
 WAITS = re.compile(r"pai-mind: waits for (\S+): (.+)$")
 NO_WAIT = "not to be heard"
+# Their better words asked something else: the answer was asked anew beside the question, and its time to its first words is written down as that wait.
+ANEW = re.compile(r"pai-mind: line (\S+): the talk begun beside the question is thrown away: other_words")
+SAME, NEW_TALK = "the same request", "no wait: a new talk's own first words, as the better reading asks something else"
 LEFT = re.compile(r"pai-mind: an ask was given up(?: at (\d+) ms, without a word yet|, and its answer didn't end): (?:([a-z][^,;]*), )?told (\d+) bytes")
 NEAR_MS, THERE_MS = 150, 30
 
@@ -42,7 +47,7 @@ def when(text):
 
 def told(texts):
     """The answers, (came, line, went on after, first piece after; both none if no model was asked in it), and the questions that ended, (at, name, bytes told, ms it took, tokens, given up)."""
-    answers, asks, waits = {}, set(), {}
+    answers, asks, waits, anew = {}, set(), {}, set()
     for text in texts:
         if "pai-mind: " not in text or (at := when(text)) is None:
             continue
@@ -53,12 +58,15 @@ def told(texts):
             answers.setdefault(found[1], (at - int(found[2]), found[1], None, None))
         elif found := WAITS.search(text):
             waits.setdefault(found[1], {name: int(ms) for name, ms in re.findall(r"([a-z' ]+?) (\d+) ms", found[2])})
+        elif found := ANEW.search(text):
+            anew.add(found[1])
         elif found := ASK.search(text):
             thought = THOUGHT.search(text)
             asks.add((at, found[1] or "no name", int(found[2]), int(found[3]) if found[3] else None, int(thought[1]) if thought else None, False))
         elif found := LEFT.search(text):
             asks.add((at, found[2] or "no name", int(found[3]), int(found[1]) if found[1] else None, None, True))
-    return sorted(answers.values()), sorted(asks, key=lambda one: one[0]), {line: {name.strip(): ms for name, ms in one.items()} for line, one in waits.items()}
+    named = lambda line, name: NEW_TALK if name == SAME and line in anew else name
+    return sorted(answers.values()), sorted(asks, key=lambda one: one[0]), {line: {named(line, name.strip()): ms for name, ms in one.items()} for line, one in waits.items()}
 
 
 def waited_for(answer, asks):
@@ -116,9 +124,9 @@ def main():
         for name in sorted({name for one in in_words for name in real(one[1])}):
             some = [real(one[1])[name] for one in in_words if real(one[1]).get(name, 0) >= args.late]
             print(f"| {name} | {len(some)} | {100 * len(some) / len(in_words):.1f} | {max(some, default=0)} |")
-        some = [max(real(one[1]).values(), default=0) for one in in_words]
+        some = [max((ms for name, ms in real(one[1]).items() if name != NEW_TALK), default=0) for one in in_words]
         long = [ms for ms in some if ms >= args.late]
-        print(f"| any of them | {len(long)} | {100 * len(long) / len(in_words):.1f} | {max(long, default=0)} |")
+        print(f"| **any wait** | {len(long)} | {100 * len(long) / len(in_words):.1f} | {max(long, default=0)} |")
         for one in in_words:
             if max(real(one[1]).values(), default=0) >= args.late:
                 print(f"  {datetime.datetime.fromtimestamp(one[0] / 1000, ZONE):%H:%M:%S}  " + ", ".join(f"{name} {ms} ms" for name, ms in real(one[1]).items() if ms >= 30) + f"   {one[1][-22:]}")

@@ -99,7 +99,12 @@ def test():
         with open(bus, "w") as file:
             file.writelines(json.dumps(one) + "\n" for one in reversed(rows))
         with open(mind, "w") as file:
-            file.write(f"{base / 1000:.3f} pai-mind: nothing\n")
+            # Two whose better words were read: the one asked something else and got a new talk, the other waited to hear that it's the same.
+            for at, name, same in ((1, "line-3", 700), (2, "line-4", 800)):
+                if same == 700:
+                    file.write(f"{base / 1000 + at:.3f} pai-mind: line {name}: the talk begun beside the question is thrown away: other_words\n")
+                file.write(f"{base / 1000 + at + 3:.3f} pai-mind: line {name}: answered; first words 900 ms, the end 3000 ms after it came; 0 acts; model 1: asked at 800 ms, begun at 900 ms, done at 1900 ms\n")
+                file.write(f"{base / 1000 + at + 3:.3f} pai-mind: waits for {name}: the talk begun 0 ms, the same request {same} ms, their answer 0 ms, the rest 0 ms, not to be heard 1 ms\n")
         print_ = io.StringIO()
         with contextlib.redirect_stdout(print_):
             main(["--journal", mind, bus])
@@ -116,6 +121,7 @@ def test():
     for lay_out in (lambda told: slow.answers(told, {}, []), among.lay_out):
         assert lay_out(read(cut)) == lay_out(read(rows)), "a second run of the lamp changes a time"
     assert "BAR never answered: 3 of 60, 5.0 in 100, bar 2: MISSED" in text and "57 answers" in text and "secret" not in text, text
+    assert "| the same request | 1 | 50.0 | 800 |" in text and "asks something else | 1 | 50.0 | 700 |" in text and "| **any wait** | 1 | 50.0 | 800 |" in text, text
     assert "60 lines the judge took for the lamp by their words" in text, text
     assert verdict("x", 1, 2, 49).endswith("too few to tell") and verdict("x", 1, 2, 50).endswith("held")
     print("ok")
