@@ -400,7 +400,7 @@ nhất và phải đọc lại mọi thứ sau chỗ thay đổi đầu tiên: k
 lớn nhất. Không từ nào bị đổi hay chuyển chỗ, và `known from before` trong nhật ký cho biết tiết kiệm được bao nhiêu. Dịch vụ
 riêng của người dùng, vốn có thể từ chối thông điệp thứ hai, nhận nguyên một thông điệp.
 
-Nhật ký cũng cho biết một câu trả lời đã chờ gì trước lần hỏi mô hình đầu tiên (`Waits`): `pai-mind: waits for LINE: the talk begun 0 ms, the same request 0 ms, their answer 0 ms, the rest 3950 ms, not to be heard 1 ms`, mỗi lần chờ câu trả lời của một câu hỏi khác. Với mỗi lần hỏi, nhật ký ghi khi nào câu trả lời bắt đầu và khi nào trọn vẹn (`begun at 1310 ms, whole at 1980 ms`): khoảng giữa là lúc mô hình viết; câu trả lời bị cắt là `not whole`.
+Nhật ký cũng cho biết một câu trả lời đã chờ gì trước lần hỏi mô hình đầu tiên (`Waits`): `pai-mind: waits for LINE: the talk begun 0 ms, the same request 0 ms, their answer 0 ms, the rest 3950 ms, not to be heard 1 ms`, mỗi lần chờ câu trả lời của một câu hỏi khác. Với mỗi lần hỏi, nhật ký ghi khi nào câu trả lời bắt đầu và khi nào trọn vẹn (`begun at 1310 ms, whole at 1980 ms`): khoảng giữa là lúc mô hình viết; câu trả lời quá dài, hoặc kết thúc mà không nói vì sao, là `not whole`. Khi kết nối đứt, đứng yên, hoặc không còn ai chờ thì không có dòng này.
 
 **Máy chủ gần hơn của relay** (`relay/near`, hợp đồng [0.309](../contract/0.309.md), `pai_ipc::near`): khi
 `pai-cloud` báo relay có một máy chủ gần hơn cho mô hình trò chuyện, mô hình của đèn được hỏi ở đó, trên
