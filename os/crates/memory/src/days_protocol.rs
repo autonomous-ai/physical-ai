@@ -2078,6 +2078,8 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
     store.take_forgot_from();
     store.take_unsent();
     store.unsent_asked = false;
+    // A forget by subject's shape for the log: how many subjects and words, never the words (#13157).
+    let mut about = None;
     let result = (|| -> Result<Value> {
         if line.len() > protocol::MOST_LINE_BYTES {
             return Err(Error::new("too_long", "a request line is at most 64 KiB"));
@@ -2099,6 +2101,14 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
                 .and_then(|fields| fields.remove(pai_msgs::MEMORY_HISTORY_UNSENT_FIELD))
                 .is_some_and(|asked| asked == true);
         let parsed = parsed;
+        if let Some(subjects) = parsed.get("about").and_then(Value::as_array) {
+            let words = subjects
+                .iter()
+                .filter_map(Value::as_array)
+                .map(Vec::len)
+                .sum::<usize>();
+            about = Some((subjects.len(), words));
+        }
         let name = parsed
             .get("op")
             .and_then(Value::as_str)
@@ -2251,7 +2261,15 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
                 .or_else(|| response.get("talk_notes"))
                 .and_then(Value::as_array);
             let count = listed.map_or(0, Vec::len);
-            let mut outcome = format!("ok entries={count}");
+            // A forget answers how many went, and no entries: `entries=0` said a forget that worked
+            // found nothing (Jade, 29 Dec, #13157).
+            let mut outcome = match response["removed"].as_u64().filter(|_| listed.is_none()) {
+                Some(removed) => format!("ok removed={removed}"),
+                None => format!("ok entries={count}"),
+            };
+            if let Some((subjects, words)) = about {
+                outcome.push_str(&format!(" subjects={subjects} words={words}"));
+            }
             outcome.push_str(&entry_ids_field(listed.map_or(&[], Vec::as_slice)));
             // Even when the caller has already gone on with the words alone.
             if let Some(wait) = response["vector_wait_us"].as_u64() {
@@ -2527,7 +2545,13 @@ mod tests {
         let much = send(&mut store, ask("lamp"));
         assert_eq!(much["error"], "too_much", "{much}");
         assert_eq!(send(&mut store, ask("tea"))["removed"], 3);
-        assert_eq!(send(&mut store, ask("tea"))["removed"], 0);
+        // The log says how many went, and the subjects' shape without their words (#13157).
+        let again = answer(&mut store, ask("tea").to_string().as_bytes(), NOW);
+        assert_eq!(again.line, json!({"ok":true,"removed":0}).to_string());
+        assert_eq!(
+            again.log,
+            "forget_about person=everyone ok removed=0 subjects=1 words=1"
+        );
     }
 
     /// What the talk forgets for somebody, by the words it names it with (contracts 0.105 and 0.278):
