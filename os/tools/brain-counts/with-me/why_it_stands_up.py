@@ -95,7 +95,6 @@ def show(rows):
     for at in up:
         near = sorted((ago, kind) for kind in kinds if (ago := last(kind, at)) is not None)
         print(f"| {datetime.datetime.fromtimestamp(at / 1000, ot.ZONE):%H:%M:%S} | " + (" · ".join(f"{kind} {ago:.1f}" for ago, kind in near) or "**nothing**") + " |")
-    print(f"\n| told in the {BEFORE} s before | of {len(up)} times | by chance, of 100 folded seconds | |\n|---|---:|---:|---|")
     first = collections.Counter()
     for at in up:
         near = {kind for kind in kinds if last(kind, at) is not None}
@@ -109,6 +108,7 @@ def show(rows):
             lifted["by its name" if any(named) else "without its name", "a face in view" if any(abs(at - when) <= BEFORE * 1000 for when in told.faces) else "nobody in view"] += 1
     print("- of those behind a line: " + (" · ".join(f"{name}, {face} {n}" for (name, face), n in lifted.most_common()) or "none"))
     show.lifted = lifted
+    print(f"\n| told in the {BEFORE} s before | of {len(up)} times | by chance, of 100 folded seconds | |\n|---|---:|---:|---|")
     held = []
     for kind in sorted(kinds, key=lambda kind: -sum(last(kind, at) is not None for at in up)):
         n, chance = sum(last(kind, at) is not None for at in up), sum(last(kind, at) is not None for at in lay) / max(len(lay), 1)
