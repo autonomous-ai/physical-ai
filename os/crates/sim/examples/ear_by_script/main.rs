@@ -32,6 +32,8 @@ use std::time::{Duration, Instant};
 /// What each question begins with or has in it, in the mind's own texts.
 const WHOM: &str = "Decide who it was said to";
 const FINISHED: &str = "done, middle or another";
+/// As `pai-hear` says `hearing/turn` again while a line is open.
+const AGAIN: Duration = Duration::from_millis(100);
 
 struct Running(Child);
 
@@ -60,6 +62,8 @@ struct Ear {
     told: Vec<(u64, &'static str, Value)>,
     line: String,
     began_us: u64,
+    /// How the open line stands, as it was told last: the ear says so again every 100 ms, and who hears nothing takes the line for over.
+    open: Option<(Value, Instant)>,
 }
 
 impl Ear {
@@ -91,6 +95,7 @@ impl Ear {
             told: Vec::new(),
             line: String::new(),
             began_us: 0,
+            open: None,
         })
     }
 
@@ -107,6 +112,12 @@ impl Ear {
             if Instant::now() >= end {
                 return Ok(());
             }
+            if let Some((turn, told)) = &mut self.open
+                && told.elapsed() >= AGAIN
+            {
+                self.turns.publish_json(monotonic_us(), turn)?;
+                *told = Instant::now();
+            }
             std::thread::sleep(Duration::from_millis(5));
         }
     }
@@ -121,6 +132,7 @@ impl Ear {
             turn["words"] = words.into();
         }
         self.turns.publish_json(now_us, &turn)?;
+        self.open = (state != "ended").then(|| (turn, Instant::now()));
         Ok(())
     }
 
