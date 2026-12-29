@@ -5,15 +5,29 @@
 The hard stops: what the lamp must not do now, whatever any model wants. It can only close things.
 
 - **`gate/senses`:** may the lamp listen and look? Shut until the controls say the privacy slide is open, or that this lamp has none. Shut while the slide is closed or can't be read, and while a person has muted the lamp. Said twice a second, good for 1.5 s; a gate that is stopped says shut first.
-- **A person's stop,** asked once on `act/request`, from a line `pai-mind` judged a stop or from a press. Also from a stop heard in the sound while `pai-mind` is away, since nobody can then say that it was none.
+- **A person's stop,** asked once on `act/request`, from a line `pai-mind` judged a stop, from a press of the button, or from a hand on the head while the lamp speaks or does what somebody asked of it. A hand on it at rest is only a hand. Also from a stop heard in the sound while `pai-mind` is away, since nobody can then say that it was none. A "wait" is asked the same way and holds nothing afterwards: `gate/hold` says that the lamp was told to wait, until somebody speaks to it or touches it.
 - **`gate/may_say`:** what may the lamp say? All of it awake, only what a person set to sound at its time once put to sleep, nothing while muted or behind a closed slide ([0.367](../contract/0.367.md)). Begun again, it says nothing of it until it knows.
-- **`gate/hold`:** what the others must hold back. Everything for three seconds after a stop. Its moves and its own words, from the moment `pai-stop` hears what may be a stop until `pai-mind` says what it was.
+- **`gate/hold`:** what the others must hold back. Everything for three seconds after a stop. Its moves alone, from the moment `pai-stop` hears what may be a stop until `pai-mind` says what it was. What it says goes on until then: most such sounds are its own words (contract 0.403).
 - **The mute record.** The gate restores the person’s choice from disk at startup and publishes `gate/muted`. Until migration finishes, it also checks the old voice record. An unreadable record keeps the lamp muted.
+
+## A lamp that was put to sleep
+
+Sleep is a person's mute that its name, a press of the button or a hand kept on its head ends. The gate keeps it on disk like any other, so it holds through a restart. A plain mute hears no name.
+
+- **Its ears open for a moment** at a sound like its name, sure to 0.6 or more (`name/heard`). `gate/senses` then says `open` with why `like_its_name`, and nothing shows it. A short touch opens them too, with why `touched`, for as long as `call/open` says; by itself it doesn't wake the lamp.
+- **They stay open for one line,** the one that sound was in, until it's known whom it was for, and shut again without a word if it was for nobody. With no line begun they shut once `pai-hear` has listened past that sound.
+- **What wakes it by its name:** the settled `call/verdict` on that line, never the early one, which comes from the sound alone. Until its name is written, `pai-hear` tells nobody a word of the line. Where the line had no word at all, a sound of 0.9 or more is enough: that was "Lamp?". So it is when no ear is there to listen.
+- **What wakes it by hand** is asked by `pai-controls` on `gate/mute`: a short press of the button, or a hand kept on the head for a second. A closed slide is a sleep as well, and ends as it opens.
+- **"Stop" or "wait" said to it asleep** doesn't wake it.
+- **Meanwhile** `gate/may_say` lets it answer whoever is speaking to it, and the camera stays shut until it's awake.
+
+How often that works is counted on a real lamp, not here: the board's row `pai-gate`. Two marks trade against each other in it: a lower 0.6 opens the ears to more calls and to more of a film.
 
 ## What it never does
 
 - It does not hear a stop or judge one. `pai-stop` hears the sound, `pai-mind` judges the words.
 - It does not read the slide or the buttons. That is `pai-controls`.
+- It does not hear its name or read a line. `pai-name` says how sure the sound was, `pai-hear` reads, `pai-mind` judges.
 - It does not end a move or a sentence itself. `pai-body`, `pai-speak`, `pai-skills` and `pai-act` each do, when they read the stop.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->

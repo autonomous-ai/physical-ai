@@ -89,9 +89,13 @@ of the lamp's current state or of an action applied.
 | Optional reset button, release from 1 s to under 4 s, only with `PAI_RESET_OPENS_SETUP=on` | Tap, `OpenSetup`: setup's hotspot opens, nothing wiped ([setup.md](setup.md#setting-the-wi-fi-again-the-pinholes-short-press)); released from 4 s to under 5 s, nothing | the same |
 | Optional reset button, release after five seconds | FactoryReset only | FactoryReset only |
 
+**Asleep, a head tap wakes nobody by itself.** What a hand asks of the mute that `pai-gate` keeps goes by `mute_ask.rs`: a tap lifts any mute
+but sleep, for at that the gate opens the ears alone, and the lamp sleeps on until somebody speaks to it. A hand kept on the head for a second
+or a short press of the button lifts the sleep.
+
 **Easy to wake, and never asleep in onboarding (#3747, the lead, 27 Oct).**
-A sleeping lamp wakes at any contact of at least the shortest tap (120 ms):
-at its letting go under a second, or at the stroke if it stays. The touch
+A sleeping lamp listens at any contact of at least the shortest tap (120 ms),
+and wakes at the stroke if the hand stays (until 27 December a tap woke it too). The touch
 alone, at 20 ms, never wakes it, since a lone edge under 120 ms is noise
 (4ace, #711). The 3 s hold still puts the lamp to sleep, but never while
 onboarding is under way, from its first step to its last and between them.

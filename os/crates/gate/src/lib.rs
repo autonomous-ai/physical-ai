@@ -45,6 +45,9 @@
 //! A person's mute, and a person putting the lamp to sleep, shut the senses
 //! too ([`mute`], contract 0.19). The gate keeps them on disk; until the
 //! voice asks it on `gate/mute`, the voice's own record is what it reads.
+//! Put to sleep, a sound like its name ([`Gate::woken_by`]) or a hand opens the
+//! ears for one line. The settled word on that line wakes the lamp or lets it
+//! sleep on, and so does its end where it had no word ([`Gate::turn`]).
 use pai_msgs::{
     ActNow, Acting, CallKind, CallOpen, CallVerdict, CalledWhy, ControlIntent, ControlsState,
     GateAskStopRequest, GateHold, GateMaySay, GateScope, GateSenses, GateStop, HearingHeard,
