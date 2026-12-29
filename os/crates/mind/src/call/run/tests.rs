@@ -1612,6 +1612,173 @@ async fn a_misread_call_is_answered_by_its_better_words() {
     answering.join().unwrap().unwrap();
 }
 
+/// A sleeping lamp heard a sound surely like its name, and the quick reader couldn't read the line in time: the sound alone called it. The
+/// better one has the words then. Where the name is among them they are answered; where it isn't, the judge is asked whose they are, and a
+/// television's or two people's get no answer. No word at all is no failed hearing any more.
+#[tokio::test]
+async fn what_called_by_its_sound_alone_unread_is_asked_about_once_it_has_words() {
+    for (n, (again, better, judge, answered)) in [
+        (
+            "better",
+            Some("And that's the weather for Tuesday."),
+            Some("radio"),
+            false,
+        ),
+        (
+            "better",
+            Some("Did you lock the car?"),
+            Some("person"),
+            false,
+        ),
+        ("better", Some("What time is it?"), Some("lamp"), true),
+        // No word of the judge's that says whose it is: the sound that is in doubt is no yes.
+        (
+            "better",
+            Some("And that's the weather for Tuesday."),
+            Some("hm"),
+            false,
+        ),
+        ("better", Some("Hey Lamp, what time is it?"), None, true),
+        ("none", None, None, true),
+        ("not_read", None, None, true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let model = Scripted::new(judge.into_iter().map(|one| Turn::says(&[one])).collect());
+        let talker = Scripted::new(vec![Turn::says(&["Ten."]); 4]);
+        let mut lamp = Lamp::with_talker(
+            &format!("unread{n}"),
+            Some(model.clone()),
+            Some(talker.clone()),
+        );
+        let mut decisions = lamp.bus.subscribe(crate::DECISION_TOPIC, "test").unwrap();
+        let answering = lamp.answering();
+        lamp.room();
+        let mut gate = (lamp.bus)
+            .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
+            .unwrap();
+        let mut names = (lamp.bus)
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        let start_us = monotonic_us();
+        let name = json!({"score": 0.95, "ago_ms": 0});
+        names.publish_json(start_us + 1_000, &name).unwrap();
+        let opened = json!({"open": true, "why": "like_its_name"});
+        gate.publish_json(monotonic_us(), &opened).unwrap();
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        let over = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null}, "who": null,
+            "start_us": start_us, "words": null, "words_unknown": true, "sound": {"for_ms": 900, "heard_by": "parakeet"}});
+        lamp.lines.publish_json(monotonic_us(), &over).unwrap();
+        assert!(lamp.settled("l-1").await.called.open, "its sound called");
+        gate.publish_json(monotonic_us(), &json!({"open": true}))
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(talker.asked().is_empty(), "it waits for the better words");
+        let last = lamp.read_until_had("l-1", better, again).await;
+        assert_eq!(last.called.open, answered, "{better:?}: {last:?}");
+        assert_eq!(
+            model.asked().len(),
+            usize::from(judge.is_some()),
+            "{better:?}"
+        );
+        let by = Instant::now() + Duration::from_secs(10);
+        let decision = loop {
+            assert!(Instant::now() < by, "{better:?}: nothing was decided");
+            if let Some(message) = decisions.recv(Duration::from_millis(1)).unwrap() {
+                break message.parse::<Decision>().unwrap();
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        };
+        let quiet = (!answered).then_some(crate::quiet::TO_OTHERS);
+        assert_eq!(decision.quiet.as_deref(), quiet, "{better:?}");
+        // By the better words where there are any, and by nothing before. An answer begun beside the question may be thrown away.
+        let asked = asked_of(&talker, usize::from(answered)).await;
+        match better {
+            Some(better) => assert!(asked.iter().all(|asked| asked == better), "{asked:?}"),
+            None => {
+                let failed = asked[0].contains("your hearing failed on it");
+                assert_eq!(failed, again == "not_read", "{again}: {asked:?}");
+            }
+        }
+        assert_eq!(lamp.mind.as_ref().unwrap().readings_waiting(), (0, 0));
+        lamp.stop.store(true, Ordering::Relaxed);
+        answering.join().unwrap().unwrap();
+    }
+}
+
+/// The sound from before its ears opened never came, so the line begins behind the name. Its turn is over without a word, by which the gate
+/// wakes the lamp, and that is known here before the line itself. The name that woke it is this line's all the same: it was let go as called
+/// by nobody, and the lamp was awake and said nothing.
+#[tokio::test]
+async fn the_name_that_woke_it_is_the_lines_it_was_heard_with() {
+    // Also where it is all read in one go, as on a lamp that was held up: that the line has begun, and that it is awake again.
+    for in_one_go in [false, true] {
+        named_behind(in_one_go).await;
+    }
+}
+
+async fn named_behind(in_one_go: bool) {
+    let mut lamp = Lamp::new(&format!("woke-behind-{in_one_go}"), None);
+    lamp.room();
+    let mut gate = (lamp.bus)
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
+        .unwrap();
+    let mut names = (lamp.bus)
+        .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+        .unwrap();
+    let mut turns = (lamp.bus)
+        .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "hear")
+        .unwrap();
+    let wait = || tokio::time::sleep(Duration::from_millis(60));
+    gate.publish_json(
+        monotonic_us(),
+        &json!({"open": false, "why": "put_to_sleep", "name": true}),
+    )
+    .unwrap();
+    // It sleeps well before anybody says its name.
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let named_us = monotonic_us();
+    names
+        .publish_json(named_us, &json!({"score": 0.95, "ago_ms": 200}))
+        .unwrap();
+    wait().await;
+    let opened = json!({"open": true, "why": "like_its_name"});
+    gate.publish_json(monotonic_us(), &opened).unwrap();
+    let start_us = named_us + 30_000;
+    turns
+        .publish_json(
+            start_us,
+            &json!({"line": "l-1", "state": "speaking", "since_us": start_us}),
+        )
+        .unwrap();
+    // Its sound calls while they still speak: by then the line and the name are known here.
+    let by = Instant::now() + Duration::from_secs(10);
+    let early = |message: pai_bus::Message| message.parse::<CallVerdict>().unwrap().called.open;
+    while !in_one_go
+        && !lamp
+            .verdicts
+            .recv(Duration::from_millis(1))
+            .unwrap()
+            .is_some_and(early)
+    {
+        assert!(Instant::now() < by, "its sound never called");
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    gate.publish_json(monotonic_us(), &json!({"open": true}))
+        .unwrap();
+    wait().await;
+    let over = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null}, "who": null,
+        "start_us": start_us, "words": null, "words_unknown": true, "sound": {"for_ms": 900, "heard_by": "parakeet"}});
+    lamp.lines.publish_json(monotonic_us(), &over).unwrap();
+    assert_eq!(lamp.settled("l-1").await.called.why, Some(CalledWhy::Name));
+    // It calls no line that comes after, as before: whom that one is for is asked.
+    let next = json!({"line": "l-2", "final": true, "called": {"open": false, "why": null}, "who": null,
+        "start_us": named_us + 400_000, "words": "Did you lock the car?"});
+    lamp.lines.publish_json(monotonic_us(), &next).unwrap();
+    assert!(!lamp.settled("l-2").await.called.open);
+}
+
 /// Only the model took the line for the lamp's, and by that it was read again: with other words, those are asked about before
 /// anything is said to them. For somebody else, nothing is; for the lamp, or the same words, they are answered, once (the
 /// lamp, 28 Dec 10:15 and 10:17: two words became another, nine became four, and both were answered). Let go, its last

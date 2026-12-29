@@ -406,10 +406,12 @@ pub(crate) fn goes_on(
 
 /// Whether the voice reads `heard` a second time before it is answered (the speech split): any line
 /// of the first reader's, one the stream took as for the lamp too, and one of the other's with no
-/// words. Not one that speech to text failed on: `pai-hear` has given it up and tells nothing more of it.
+/// words. Not one that speech to text failed on, both readers: `pai-hear` has given it up and tells nothing more of it. Where the quick
+/// one alone did, as a sleeping lamp gives its lines to no other, the better one has it now.
 fn is_read_again(heard: &HearingLine) -> bool {
     if heard.words_unknown {
-        return false;
+        let by = heard.sound.as_ref().and_then(|sound| sound.heard_by);
+        return by == Some(HeardBy::Parakeet);
     }
     // The line says so itself, where its writer does: how it went is handed on once, also when that is
     // known already.
@@ -555,7 +557,9 @@ pub(crate) fn read_better(mind: &Mind, mut line: Line, read: MindHearRequest) ->
     let care = mind.care_of(&read.words, marked).turn;
     // Its better words were for somebody else, or there were none. Words in need are answered whoever they were said to.
     let in_need = line.care || care && !read.words.trim().is_empty();
-    if read.none_heard && line.why == Some(CalledWhy::ForMe) && !in_need {
+    // Words with `none_heard` are such as were asked about and are somebody else's, whatever called the lamp before.
+    let to_others = !read.words.trim().is_empty();
+    if read.none_heard && (line.why == Some(CalledWhy::ForMe) || to_others) && !in_need {
         // Better words that were for somebody else are no unread ones.
         let sure = (mind.senses.heard_line(&line.line))
             .filter(|_| read.words.trim().is_empty())

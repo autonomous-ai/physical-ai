@@ -179,6 +179,31 @@ fn what_woke_a_sleeping_lamp_is_read_again_by_the_better_reader() {
     assert!(better.words.unwrap().starts_with("better words"));
 }
 
+/// The quick reader never says what was said behind a sure name, and nobody else has the line, as the lamp sleeps. It is told that nobody
+/// knows, by that reader. Once it was for the lamp the better one has it, and its words are the line's.
+#[test]
+fn what_woke_a_sleeping_lamp_unread_is_read_by_the_better_reader() {
+    let mut room = Room::new("woke-unread");
+    room.clock = Some(monotonic_us());
+    let until_us = room.pricks_up(0.95);
+    room.slept_through(until_us, &[(None, 900), (Some(1), 1_100)])
+        .unwrap();
+    room.voice = NEVER_READ;
+    room.hears(900, true);
+    let first = room.over_in_quiet();
+    let by = |line: &HearingLine| line.sound.unwrap().heard_by;
+    assert!(first.words_unknown && first.again.is_none(), "{first:?}");
+    assert_eq!(by(&first), Some(HeardBy::Parakeet));
+    assert!(room.asked.try_recv().is_err(), "it stays here until then");
+    room.called(&first.line);
+    let coming = room.over();
+    assert_eq!(coming.again, Some(ReadAgain::Coming));
+    let better = room.over();
+    assert_eq!(better.again, Some(ReadAgain::Better), "{better:?}");
+    assert_eq!(by(&better), Some(HeardBy::Nova));
+    assert!(!better.words_unknown && better.words.unwrap().starts_with("better words"));
+}
+
 /// Something like "stop" is heard over the lamp's last words as it falls asleep: nobody reads that piece, neither quickly nor well, and
 /// that it's unknown is all that is told.
 #[test]

@@ -1785,16 +1785,25 @@ impl Call {
     /// Whether `heard` has other words than those the model settled its line by, as the lamp's: it is asked about these too,
     /// once. A line called by its name or a hand is the lamp's whatever its words are, also where only the better ones have
     /// the name.
+    ///
+    /// But where nobody could read it its sound alone called, as asleep: now there are words, and with the name among them they are
+    /// the lamp's. Without it they are asked about. Read in time such a line had left it asleep, and being read late makes a
+    /// television's words nobody's request.
     pub fn has_others(&mut self, heard: &HearingLine) -> bool {
         let known = |line: &Line| line.id == heard.line && line.settled;
         let Some(index) = self.lines.iter().position(known) else {
             return false;
         };
         let line = &mut self.lines[index];
+        let words = heard.words.as_deref().unwrap_or_default();
+        if std::mem::take(&mut line.unread) {
+            line.opens(asked::opening_of(words, heard));
+            line.better = !line.opening.names || line.opening.mention;
+            return line.better;
+        }
         let Some(over) = line.over.take() else {
             return false;
         };
-        let words = heard.words.as_deref().unwrap_or_default();
         line.opens(asked::opening_of(words, heard));
         let same = same_words(over.words.as_deref().unwrap_or_default(), words);
         let others = !same && !self.is_named(&self.lines[index]);
@@ -2331,10 +2340,11 @@ impl Call {
 
     /// Every time the name was heard in `line`, or right before it.
     fn hearings_in(&self, line: &Line) -> impl Iterator<Item = (u64, f32)> {
-        // The name that woke it did that, and calls no line: who the next one is for is asked.
+        // The name that woke it did that, and calls no line: who the next one is for is asked. The one it was heard with, said while the
+        // lamp slept, may have begun behind it.
         let woke = move |at: u64| {
-            self.woke_us
-                .is_some_and(|woke_us| at <= woke_us && line.start_us > woke_us)
+            !line.asleep
+                && (self.woke_us).is_some_and(|woke_us| at <= woke_us && line.start_us > woke_us)
         };
         self.hearings
             .iter()

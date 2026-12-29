@@ -90,6 +90,9 @@ const ITS_NAME: u8 = 12;
 /// Asked at a pause it is "words", as everything; left alone, speech to text settles it in the quiet as "ice cream".
 const ICE_CREAM: u8 = 9;
 
+/// The live reader never says what this was, at no pause and not at the end.
+const NEVER_READ: u8 = 24;
+
 /// "words" as everything, but asked at a pause it takes as long as the real one.
 const TAKES_ITS_TIME: u8 = 23;
 
@@ -271,6 +274,9 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
                         }
                     }
                     Frame::Text(text) if text.contains("Finalize") => {
+                        if speech.contains(&NEVER_READ) {
+                            continue;
+                        }
                         if speech.contains(&TAKES_ITS_TIME) {
                             tokio::time::sleep(Duration::from_millis(150)).await;
                         }

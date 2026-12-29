@@ -1426,7 +1426,8 @@ pub struct HearingLine {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cut_answer: bool,
     /// Speech to text failed on it, so what was said is not known (contract
-    /// 0.165): a final line with no `words`, which is not one with none in it.
+    /// 0.165): a final line with no `words`, which is not one with none in it. With a `sound.heard_by` of `parakeet` the better reader
+    /// hasn't had it: a sleeping lamp keeps a line from that one, and once it was for the lamp it is read again (`again`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub words_unknown: bool,
     /// Whether its words are being read a second time, and how that went (contract 0.265). Absent when nothing
@@ -1680,7 +1681,8 @@ impl HearingLine {
         let fits = match self.again {
             None => true,
             // A line called by its name, of which the first reader made nothing, is read again too.
-            Some(ReadAgain::Coming | ReadAgain::NotRead) => !self.words_unknown,
+            // So is one that it couldn't read, where the other hadn't had it: as long as that one hasn't told, nobody knows its words.
+            Some(ReadAgain::Coming | ReadAgain::NotRead) => true,
             Some(ReadAgain::Better) => self.words.is_some(),
             Some(ReadAgain::None) => self.words.is_none() && !self.words_unknown,
         };

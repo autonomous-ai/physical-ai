@@ -240,8 +240,12 @@ impl Settled {
         };
         let mut read = self.asked.remove(at);
         let mut others = None;
-        if answer == Answer::NotForIt {
-            eprintln!("pai-call: line {line}: its better words are for somebody else");
+        // Asked about though its name's sound had called it: nobody could read it then, so no model has taken it for the lamp's yet, and
+        // without a yes it isn't.
+        let by_its_sound =
+            (self.of(line)).is_some_and(|said| said.called.why == Some(pai_msgs::CalledWhy::Name));
+        if answer == Answer::NotForIt || answer == Answer::NobodyKnows && by_its_sound {
+            eprintln!("pai-call: line {line}: its better words are for somebody else: {answer:?}");
             read.none_heard = true;
             others = Some(said_to.unwrap_or(pai_msgs::SaidTo::NotKnown));
         }
@@ -581,9 +585,9 @@ impl Asking {
             _ => (Arc::clone(&model), for_me::QUESTION),
         };
         let by_talks = self.talks.is_some() && !heard.sounds.stop;
-        let by_sound = talk
-            .as_ref()
-            .is_some_and(|line| line.why == Some(pai_msgs::CalledWhy::Name));
+        // Asked about by its better words, its sound has called already and is what is in doubt.
+        let by_sound = !better
+            && (talk.as_ref()).is_some_and(|line| line.why == Some(pai_msgs::CalledWhy::Name));
         let for_talk = self.talk.is_some();
         let talk = self.talk.clone().zip(talk);
         let (to, paused) = (told.clone(), line.clone());
@@ -1152,12 +1156,15 @@ pub fn serve(
         });
         // The gate before the names: one that woke it has come by the time the gate says so.
         let mut woke = false;
+        // Also where it was awake again by the time this is read: the line that is open then was said while it slept.
+        let mut asleep_since = heard_asleep;
         any |= take(&mut senses, &mut counts, |message| {
             let says = message.parse::<GateSenses>().ok();
             let says = says.filter(|says| says.check().is_ok());
             if let Some(says) = &says {
                 // Its ears open by its name, it sleeps on until that line was for the lamp (contract 0.543).
                 heard_asleep = says.why.as_deref() == Some(GateSenses::LIKE_ITS_NAME);
+                asleep_since |= heard_asleep;
                 if says.name || heard_asleep {
                     slept_us.get_or_insert(message.header.at_us);
                 } else {
@@ -1168,7 +1175,7 @@ pub fn serve(
             }
             says.is_some()
         });
-        if heard_asleep {
+        if asleep_since {
             call.heard_asleep();
         }
         any |= take(&mut names, &mut counts, |message| {
