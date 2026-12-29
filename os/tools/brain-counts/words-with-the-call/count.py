@@ -7,7 +7,8 @@
 Words beside an act's call spare a whole second round. But the sentence speaks of every function, and beside a look-up the only true
 words are "let me look": the answer isn't there yet. The request is `asked-lights/request.json`, as `pai-mind` sent it on the virtual
 lamp (27 Dec); BEFORE is its persona as it stands, AFTER has #13146's four changes, all else alike. First step only. All lines are
-invented. A script can't tell a guess from "let me look", so what was said beside a look-up is printed whole, to be read by hand; its
+invented. Our Qwen's server keeps a function named `web_search` for itself and gives back only the finished answer (Hear 2, 29 Dec), so it goes
+by WEB here, with BEHIND after the line, both as `pai-mind` sends them on that route; a call written as words counts, as there. A script can't tell a guess from "let me look", so what was said beside a look-up is printed whole, to be read by hand; its
 own mark is a number, or more than eight words. 32 lines, both ways, RUNS=2: 128 calls.
 
 Set before any run. The control: BEFORE calls for at least 38 of the 48 acts and timers and for at least 12 of the 16 look-ups, else no
@@ -23,6 +24,7 @@ CHANGES = [("you call it, and a few words go with it. You hear them out", "you c
            ('You call set_pose with normal, and: "', 'You call set_pose with normal, and with it: "'),
            ('You call act with curious, and: "', 'You call act with curious, and with it: "')]
 WAYS = ("before", "after")
+WEB, BEHIND = "look_up_web", "\n/no_think"
 LINES = {
     "act": ["Do a happy wiggle.", "Nod for me, please.", "Show me how you look when you're curious.", "Sit down, would you?", "Stand up straight.", "Look to your left.",
             "Make your light blue.", "Turn the light off, please.", "Make it a bit brighter.", "Dim yourself to the lowest.", "Shake your head.", "Làm đèn màu đỏ đi.",
@@ -33,7 +35,7 @@ LINES = {
                 "Is it raining in Leeds right now?", "What colour is my shirt?", "Which timers are running?", "Ngày mai ở Hà Nội có mưa không?"],
 }
 CALLS = {"act": {"act", "set_pose", "light", "look", "light_scene", "point_light", "set_setting"}, "timer": {"set_timer", "set_reminder"},
-         "look-up": {"the_time", "see", "recall", "web_search", "list_reminders", "the_calendar", "look", "status"}}
+         "look-up": {"the_time", "see", "recall", WEB, "list_reminders", "the_calendar", "look", "status"}}
 
 
 def body(way):
@@ -43,12 +45,12 @@ def body(way):
         assert system["content"].count(old) == 1, f"not the persona this was written for: {old}"
         if way == "after":
             system["content"] = system["content"].replace(old, new)
-    return request
+    return json.loads(json.dumps(request, ensure_ascii=False).replace("web_search", WEB))
 
 
 def asked(request, line):
     last = request["messages"][-1]
-    return {**request, "messages": [*request["messages"][:-1], {**last, "content": last["content"].replace("LINE", line)}], "model": os.environ.get("TALK"),
+    return {**request, "messages": [*request["messages"][:-1], {**last, "content": last["content"].replace("LINE", line) + BEHIND}], "model": os.environ.get("TALK"),
             "stream": False, "max_tokens": 300, **json.loads(os.environ.get("EXTRA", "{}"))}
 
 
@@ -62,7 +64,10 @@ def send(request):
 def came(kind, message):
     """Whether it called for what was asked, and the words beside."""
     names = {call["function"]["name"] for call in message.get("tool_calls") or []}
-    return bool(names & CALLS[kind]), (message.get("content") or "").strip()
+    said = message.get("content") or ""
+    written = r"[\[<(]\s*(" + "|".join(sorted(set().union(*CALLS.values()), key=len, reverse=True)) + r")\b[^\])>]*[\])>]?"
+    names |= set(re.findall(written, said))
+    return bool(names & CALLS[kind]), re.sub(written, "", said).strip()
 
 
 def like_an_answer(said):
@@ -113,11 +118,12 @@ def main():
 def test():
     before, after = body("before")["messages"][0]["content"], body("after")["messages"][0]["content"]
     assert before != after and after.count("and with it: ") == 3 and "in that same answer, written with the call" not in before
-    assert asked(body("after"), "Nod.")["messages"][-1]["content"] == "Nod." and len(body("after")["messages"]) == 2
+    assert asked(body("after"), "Nod.")["messages"][-1]["content"] == "Nod." + BEHIND and len(body("after")["messages"]) == 2
     offered = {tool["function"]["name"] for tool in body("after")["tools"]}
     assert set().union(*CALLS.values()) <= offered and [len(lines) for lines in LINES.values()] == [16, 8, 8]
     call = lambda name, said: {"content": said, "tool_calls": [{"function": {"name": name}}]}
     assert came("act", call("act", "Like this!")) == (True, "Like this!") and came("timer", call("act", None)) == (False, "") and came("look-up", {"content": "Two."}) == (False, "Two.")
+    assert came("look-up", {"content": f"Let me check. [{WEB} query=rain]"}) == (True, "Let me check.") and "web_search" not in json.dumps(body("after"))
     assert like_an_answer("It's 3.") and not like_an_answer("Let me look.")
     every = lambda said: [(way, kind, line, True, said(way, kind)) for _ in range(2) for way in WAYS for kind, lines in LINES.items() for line in lines]
     good = every(lambda way, kind: "" if way == "before" else "On it!")
