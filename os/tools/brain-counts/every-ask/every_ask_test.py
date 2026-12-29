@@ -216,10 +216,10 @@ class EveryAsk(unittest.TestCase):
         self.assertNotIn("SECRET", text)
 
     def test_a_wish_that_found_no_words_isnt_one_where_something_had_the_turn(self):
-        whys = ("model_failed", "model_empty", "usage_limit", "late", "voice", "others_are_talking")
+        whys = ("no_verdict", "model_failed", "model_empty", "usage_limit", "late", "voice", "others_are_talking")
         text = printed(*(row for n, why in enumerate(whys) for row in (ask(f"10:00:1{n}", f"a-{n}", "talk", "SECRET"), told(f"10:00:2{n}", f"a-{n}", "stopped", "speech", why=why))), until="10:10:00")
-        self.assertIn("**5 stopped with nobody there to do it**", text)
-        self.assertIn("| thought: talk | 0 | 1 | 5 | 0 |", text)
+        self.assertIn("**6 stopped with nobody there to do it**", text)
+        self.assertIn("| thought: talk | 0 | 1 | 6 | 0 |", text)
 
     def test_two_recordings_of_the_same_are_one(self):
         self.row(printed(ask("10:00:00", "a-1"), told("10:00:01", "a-1", "started"), told("10:00:02", "a-1", "done"), twice=True), "an act that began", "100.0", 1, 0, 0)
