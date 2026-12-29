@@ -20,14 +20,16 @@ What is behind more than half, of ten in a turn and more, is what to mend first.
 it shares with the new one (`SAME`, their own bound):
 - *it fits, and as it stood it didn't*: the turn wasn't taken off, or by a reading of another moment. That is mended by knowing how the head stood at every look
 - *it fits as it stood too*: something else gave the new number
-- *it doesn't fit even so*: more than reckoning is missing, or it is somebody else
+- *it doesn't fit even so*: more than reckoning is missing, or it is somebody else. **Third run: 11 of 12 are these**
+A look is told some time after its picture was taken. How long is read from the faces that *kept* their number while the head moved (`MOVING` degrees and more from one look to the next): by which delay of the joints' reading do they move least against what the
+turn says (`delay_of`). Then the same again for those that didn't fit, with that delay: *it fits by then*, or it's off *across*, *up and down*, or *both*, by more than half its own width or height.
 """
 import argparse, bisect, collections, datetime, math, pathlib, sys  # noqa: E401
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "who-it-turns-to"))
 import one_thing as ot  # noqa: E402
 
-FACES, WINDOW, TURNED, STILL, FRESH, EDGE, NEAR, KEPT, SAME, HIGH = "humans/faces/tracked", 3_000, 10, 3, 300, 0.05, 0.15, 1_500, 0.2, 555 * 360 / 4096
+FACES, WINDOW, TURNED, STILL, FRESH, EDGE, NEAR, KEPT, SAME, HIGH, MOVING = "humans/faces/tracked", 3_000, 10, 3, 300, 0.05, 0.15, 1_500, 0.2, 555 * 360 / 4096, 2
 FITS = ("it fits, and as it stood it didn't", "it fits as it stood too", "it doesn't fit even so", "how the head stood isn't known here either")
 WHAT = ("kept", "another number at its place", "nobody there")
 
@@ -59,7 +61,28 @@ def count(rows):
         near = min(aims[max(n - 1, 0):n + 1], key=lambda one: abs(one[0] - at), default=None)
         return near[1] if near and abs(near[0] - at) <= FRESH else None
 
-    def fits(face, when, new):
+    def off(old, when, it, then, delay):
+        """How far a box is from where the turn between the two looks would have put it, across and down, as shares of its own width and height; and how far the head turned across, in degrees."""
+        was, now = aim_at(when - delay), aim_at(then - delay)
+        if was is None or now is None:
+            return None
+        across, down = (was[0] - now[0]) / (2 * ot.HALF), (was[1] - now[1]) / (2 * HIGH)
+        return ((it["xmin"] + it["xmax"] - old["xmin"] - old["xmax"]) / 2 - across) / (it["xmax"] - it["xmin"]), ((it["ymin"] + it["ymax"] - old["ymin"] - old["ymax"]) / 2 - down) / (it["ymax"] - it["ymin"]), was[0] - now[0]
+
+    def delay_of():
+        pairs = [(old, when, some[face], then) for (when, faces), (then, some) in zip(looks, looks[1:]) if then - when <= KEPT for face, old in faces.items() if face in some]
+        moving = [one for one in pairs if (now := off(one[0], one[1], one[2], one[3], 0)) and abs(now[2]) >= MOVING]
+        least = {}
+        for delay in range(0, 501, 50):
+            far = sorted(abs(one[0]) for old, when, it, then in moving if (one := off(old, when, it, then, delay)))
+            least[delay] = far[len(far) // 2] if far else 9.0
+        best = min(least, key=least.get)
+        return best, len(moving), least[0], least[best]
+    did = collections.Counter()
+    late, moving, least_now, least_then = delay_of()
+    did["late", late], did["moving"], did["off now"], did["off then"] = 1, moving, least_now, least_then
+
+    def fits(face, when, new, how):
         """The face as it was last seen, and the new one as it came."""
         old, it = next(some[face] for then, some in looks[bisect.bisect_left(times, when):] if then == when and face in some), next(some[new] for then, some in looks[bisect.bisect_left(times, came[new]):] if new in some)
         was, now = aim_at(when), aim_at(came[new])
@@ -67,12 +90,15 @@ def count(rows):
             return "how the head stood isn't known here either"
         across, down = (was[0] - now[0]) / (2 * ot.HALF), (was[1] - now[1]) / (2 * HIGH)
         moved = {"xmin": old["xmin"] + across, "xmax": old["xmax"] + across, "ymin": old["ymin"] + down, "ymax": old["ymax"] + down}
+        if shared(moved, it) < SAME and (far := off(old, when, it, came[new], late)):
+            wide, high = abs(far[0]) > 0.5, abs(far[1]) > 0.5
+            did["later", "off both ways" if wide and high else "off across" if wide else "off up and down" if high else "it fits by then", how] += 1
         return FITS[2] if shared(moved, it) < SAME else FITS[1] if shared(old, it) >= SAME else FITS[0]
     times, came = [at for at, _ in looks], {}
     for at, faces in looks:
         for face in faces:
             came.setdefault(face, at)
-    did, until = collections.Counter(), 0
+    until = 0
     for n, (at, faces) in enumerate(looks):
         near = [one for one in faces.values() if one["ymax"] - one["ymin"] >= NEAR]
         if at < until or not near:
@@ -108,7 +134,7 @@ def count(rows):
             if another and one["id"] not in later and one["id"] not in follows:
                 seen = max(when for when, some in looks[n:end] if one["id"] in some)
                 if min(others)[0] - seen <= KEPT:
-                    did[fits(one["id"], seen, min(others)[1]), how] += 1
+                    did[fits(one["id"], seen, min(others)[1], how), how] += 1
                 did["unseen for longer than it is held" if min(others)[0] - seen > KEPT else "still held, and the place didn't fit", how] += 1
             did[WHAT[0] if one["id"] in later or one["id"] in follows else WHAT[1] if another else WHAT[2], how] += 1
     return did
@@ -127,6 +153,11 @@ def show(did):
     print("\n| · still held: with the turn taken off its place | in a turn | still |\n|---|---:|---:|")
     for way in FITS:
         print(f"| {way} | {did[way, 'in a turn']} | {did[way, 'still']} |")
+    late = next(delay for what, delay in ((key[0], key[1]) for key in did if isinstance(key, tuple) and key[0] == "late"))
+    print(f"\n- a look is told {late} ms after its picture, by {did['moving']} faces that kept their number as the head moved: off by {did['off then']:.2f} of their width in the middle, {did['off now']:.2f} without that delay")
+    print("\n| · those that didn't fit even so, with that delay | in a turn | still |\n|---|---:|---:|")
+    for way in ("it fits by then", "off across", "off up and down", "off both ways"):
+        print(f"| {way} | {did['later', way, 'in a turn']} | {did['later', way, 'still']} |")
     every, most = sum(did[way, "in a turn"] for way in ways), max(ways, key=lambda way: did[way, "in a turn"])
     print(f"\n- in a turn, more than half: {'too few to say' if every < 10 else most if did[most, 'in a turn'] * 2 > every else 'neither'}")
     print(f"- not counted: {did['windows between the two']} windows between the two, {did['windows not known']} in which the joints weren't read")
@@ -140,12 +171,12 @@ def show(did):
 def test():
     s = 1000
 
-    def day(base, *faces):
+    def day(base, *faces, told=0):
         """`base(ms)` in degrees; `faces`: number, where in the room by `ot.HALF`, from when to when."""
         rows = [(at, ot.JOINTS, {"name": ["base_yaw", "head_pitch", "shoulder", "elbow"], "position": [math.radians(base(at)), 0.0, 0.0, 0.0]}) for at in range(0, 7 * s, 80)]
         for at in range(0, 7 * s, 250):
             there = [{"id": face, "xmin": x - 0.05, "xmax": x + 0.05, "ymin": 0.2, "ymax": 0.4} for face, x in ((face, 0.5 + (room - base(at)) / (2 * ot.HALF)) for face, room, since, until in faces if since <= at < until) if 0 < x < 1]
-            rows.append((at + 5, FACES, {"faces": there}))
+            rows.append((at + 5 + told, FACES, {"faces": there}))
         return count(sorted(rows, key=lambda row: row[0]))
     turn = lambda at: 0.0 if at < 1 * s else min((at - s) / 50, 30.0)  # noqa: E731
     did = day(turn, ("a", 10, 0, 7 * s), ("b", 20, 0, 1200), ("c", 20, 1500, 7 * s))
@@ -154,6 +185,9 @@ def test():
     assert did[FITS[0], "in a turn"] == 1, did
     did = day(turn, ("b", 20, 0, 1200), ("c", 30, 1500, 7 * s))
     assert did[FITS[2], "in a turn"] == 1, "ten degrees beside it"
+    # A look is told 200 ms late: found by a head that goes to and fro, as at an even pace every delay fits alike.
+    did = day(lambda at: 20 * math.sin(at / 700), ("a", 10, 0, 7 * s), told=195)
+    assert did["late", 200] == 1 and did["off then"] < did["off now"], did
     did = day(lambda at: 0.0, ("b", 20, 0, 1200), ("c", 20, 1500, 7 * s))
     assert did[FITS[1], "still"] == 1, did
     did = day(turn, ("b", 20, 0, 1200), ("c", 20, 2750, 7 * s))
