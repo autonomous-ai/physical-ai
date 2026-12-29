@@ -1,0 +1,75 @@
+ok
+
+with me, 39 min, 352 thoughts, 300 of them asked
+
+| what had come | asked | an hour | it then moved | an hour | of 100 |
+|---|---:|---:|---:|---:|---:|
+| with it | 138 | 212 | 37 | 56.9 | 27 |
+| others talk | 92 | 142 | 26 | 40.0 | 28 |
+| somebody came or went | 19 | 29 | 7 | 10.8 | 37 |
+| somebody did something | 21 | 32 | 5 | 7.7 | 24 |
+| itself | 13 | 20 | 2 | 3.1 | 15 |
+| different there: somebody sits otherwise | 4 | 6 | 1 | 1.5 | 25 |
+| none of these | 11 | 17 | 0 | 0.0 | 0 |
+| different there: somebody came or went | 1 | 2 | 0 | 0.0 | 0 |
+| the room | 1 | 2 | 0 | 0.0 | 0 |
+| all | 300 | 462 | 78 | 120.0 | 26 |
+
+in the room, 42 min, 396 thoughts, 179 of them asked
+
+| what had come | asked | an hour | it then moved | an hour | of 100 |
+|---|---:|---:|---:|---:|---:|
+| with it | 70 | 100 | 14 | 20.0 | 20 |
+| others talk | 62 | 89 | 8 | 11.4 | 13 |
+| somebody did something | 18 | 26 | 3 | 4.3 | 17 |
+| somebody came or went | 15 | 21 | 3 | 4.3 | 20 |
+| different there: somebody sits otherwise | 9 | 13 | 0 | 0.0 | 0 |
+| the room | 4 | 6 | 0 | 0.0 | 0 |
+| different there: somebody came or went | 1 | 1 | 0 | 0.0 | 0 |
+| all | 179 | 256 | 28 | 40.0 | 16 |
+
+looked at first: with it
+
+with me: what of the world's asked it, one by one
+
+| event | asked | it then moved | asked by it already within two minutes |
+|---|---:|---:|---:|
+| none of them | 120 | 27 | 120 |
+| facing | 91 | 20 | 86 ← no news here |
+| near | 69 | 16 | 66 ← no news here |
+| facing_away | 67 | 16 | 64 ← no news here |
+| moved_back | 49 | 12 | 48 |
+| faced_line | 46 | 10 | 42 |
+| conversation | 18 | 7 | 6 |
+| called | 15 | 7 | 6 |
+| air | 11 | 6 | 8 |
+| conversation_over | 10 | 2 | 4 |
+| health | 7 | 2 | 4 |
+| hand_off | 5 | 2 | 2 |
+| hand_on | 5 | 2 | 2 |
+| sudden_sound | 1 | 1 | 0 |
+| room_busy | 1 | 1 | 0 |
+| arrived | 2 | 0 | 0 |
+| laughed | 1 | 0 | 1 |
+| room_quiet | 1 | 0 | 0 |
+
+in the room: what of the world's asked it, one by one
+
+| event | asked | it then moved | asked by it already within two minutes |
+|---|---:|---:|---:|
+| facing_away | 45 | 10 | 43 ← no news here |
+| none of them | 70 | 9 | 69 |
+| facing | 43 | 9 | 41 ← no news here |
+| near | 30 | 6 | 26 ← no news here |
+| moved_back | 20 | 6 | 18 ← no news here |
+| faced_line | 24 | 5 | 21 |
+| air | 8 | 1 | 7 |
+| health | 4 | 1 | 4 |
+| room_quiet | 3 | 1 | 0 |
+| laughed | 1 | 1 | 0 |
+| conversation_over | 8 | 0 | 2 |
+| left | 3 | 0 | 0 |
+| room_busy | 3 | 0 | 0 |
+| hand_on | 1 | 0 | 0 |
+| hand_off | 1 | 0 | 0 |
+| arrived | 1 | 0 | 0 |
