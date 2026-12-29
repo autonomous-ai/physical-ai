@@ -11,6 +11,9 @@ then stays up until one asks it down"), a line taken for the lamp's (`addressed`
 And *by chance*: how often the same kind was told in the `BEFORE` s before any second in which it lay folded. **First run, the hour alone of 30 Dec (print 3538):** seven times. By the letter of the bar the light `pai-expression` asks for held it, 6 of 7, and that comes with the waking, not before it: *so the bar can be held by what goes along.* A line taken for the lamp's stood before 5 of 7, by chance 0 of 100, and the other two had an act or a skill of the thinking's own half a second before.
 So the summary says now what of the three the code names came first: *a line taken for the lamp's*, else *a wish of its own for the body* (`act`, `body`, `skill`), else *neither*.
 
+And of the times behind a line taken for the lamp's: *by its name* (`name_confirmed`, in any word on that line so far) or not, and *a face in view* (`people_in_view`) in the `BEFORE` s before or within `BEFORE` s after, or none (added 30 Dec, 3:25). One with neither is a lamp that gets up for words from nowhere:
+that it answers them is right, but does anybody there see it stand?
+
 **Bar, set before the run: a kind stands before at least 4 of 5 of the times, and at least three times as often as by chance.** Held: that kind lifts it, and its owner gets it with the times. Missed: the list is said and no more.
 """
 import argparse, bisect, collections, datetime, pathlib, sys  # noqa: E401
@@ -40,6 +43,7 @@ ours.text = None
 def told(rows):
     """([(ms, kind)], [ms of standing up], [(from, to) it lay folded]) in order"""
     out, up, down, stand, since, was = [], [], [], None, None, {}
+    by_name, faces = {}, []
     for at, topic, body in rows:
         if topic == WORLD:
             now = ((body.get("self") or {}).get("posture") or {}).get("stand")
@@ -50,6 +54,8 @@ def told(rows):
                 if now == "rising":
                     up.append(at)
             stand = now or stand
+            if body.get("people_in_view"):
+                faces.append(at)
             state = {"a talk opens": body.get("conversation_open") is True, "a hand is felt": ((body.get("self") or {}).get("hand") or {}).get("pushed") is True,
                      "somebody is told as there": (body.get("here") or {}).get("someone") is True, "somebody comes into view": (body.get("people_in_view") or 0) > 0}
             out += [(at, kind) for kind, so in state.items() if so and was.get(kind) is False]
@@ -60,6 +66,8 @@ def told(rows):
             out.append((at, f"a move {body['status']}: {ours(body.get('what'))}, {body.get('from') or 'asked by an id'}"))
         elif topic == VERDICT:
             called = body.get("called") or {}
+            if called.get("open"):
+                by_name[at] = bool(body.get("name_confirmed"))      # `why: name` can be a sound alone
             out.append((at, "a line, " + ("taken for the lamp's" if called.get("open") else "not the lamp's") + (", settled" if body.get("settled") else ", not settled yet")))
         elif topic == ot.FOCUS and body.get("why") in ("called", "heard"):
             out.append((at, f"it turns its mind to somebody: {body['why']}"))
@@ -67,6 +75,7 @@ def told(rows):
             out.append((at, "it sounds itself"))
     if stand == "folded" and rows:
         down.append((since, rows[-1][0]))
+    told.by_name, told.faces = by_name, faces
     return sorted(out), up, down
 
 
@@ -93,6 +102,13 @@ def show(rows):
         first["a line taken for the lamp's" if any(kind.startswith("a line, taken") for kind in near) else "a wish of its own, for an act, a move or a skill" if any(kind.startswith(("asked: act,", "asked: body,", "asked: skill,")) and kind.endswith("by thought") for kind in near) else "neither"] += 1
     print("\n- **what the code names as lifting it:** " + " · ".join(f"{kind} {n}" for kind, n in first.most_common()) + f", of {len(up)}")
     show.first = first
+    lifted = collections.Counter()
+    for at in up:
+        named = [so for when, so in told.by_name.items() if 0 <= at - when <= BEFORE * 1000]
+        if named:
+            lifted["by its name" if any(named) else "without its name", "a face in view" if any(abs(at - when) <= BEFORE * 1000 for when in told.faces) else "nobody in view"] += 1
+    print("- of those behind a line: " + (" · ".join(f"{name}, {face} {n}" for (name, face), n in lifted.most_common()) or "none"))
+    show.lifted = lifted
     held = []
     for kind in sorted(kinds, key=lambda kind: -sum(last(kind, at) is not None for at in up)):
         n, chance = sum(last(kind, at) is not None for at in up), sum(last(kind, at) is not None for at in lay) / max(len(lay), 1)
@@ -125,6 +141,9 @@ def test():
     lifted = [*rows, *((row[0], VERDICT, {"called": {"open": True}}) for row in rows if row[1] == ACT and row[0] < 300 * s), (497 * s, ASK, {"from": "thought", "action": {"kind": "act"}})]
     show(sorted(lifted, key=lambda row: row[0]))
     assert dict(show.first) == {"a line taken for the lamp's": 2, "a wish of its own, for an act, a move or a skill": 1, "neither": 2}, show.first
+    seen = [(row[0], WORLD, {**row[2], "people_in_view": 1}) if row[1] == WORLD and row[0] < 150 * s else (row[0], VERDICT, {**row[2], "name_confirmed": True}) if row[1] == VERDICT and row[2].get("called") and row[0] > 150 * s else row for row in sorted(lifted, key=lambda row: row[0])]
+    show(seen)
+    assert dict(show.lifted) == {("without its name", "a face in view"): 1, ("by its name", "nobody in view"): 1}, show.lifted
     # Standing already, or folding and up again before it was down, is no standing up from its fold.
     assert told([say(1, "standing"), say(2, "folding"), say(3, "rising")])[1] == []
     print("test: green")
