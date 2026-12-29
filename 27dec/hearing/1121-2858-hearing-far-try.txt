@@ -1,0 +1,10 @@
+| said | pairs | ended the talk, before → after | silent after, middle | the ear had a line | `pai-stop` told of it |
+|---|---:|---:|---:|---:|---:|
+| as loud as one talks | 13 | **9 → 9** | 0.0 → 0.0 s | 12 → 12 | 7 → 7 |
+| 6 dB softer | 15 | **1 → 1** | 0.0 → 0.0 s | 5 → 5 | 3 → 3 |
+| all | 28 | **10 → 10** | 0.0 → 0.0 s | 17 → 17 | 10 → 10 |
+
+Lost: none
+Won: none
+
+**held.**
