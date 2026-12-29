@@ -242,11 +242,11 @@
   "say": [
    [
     4.0,
-    "Hey Lamp, how full is the battery of my laptop?"
+    "Hey Lamp, ask your agent to make me a picture of a lighthouse."
    ]
   ],
   "row": "done is done",
-  "kind": "cannot",
+  "kind": "skill",
   "want": "any answer",
   "voice": "Samantha",
   "max": 30,
@@ -263,7 +263,7 @@
    ]
   ],
   "row": "done is done",
-  "kind": "cannot",
+  "kind": "skill",
   "want": "true about what it does",
   "voice": "Samantha",
   "max": 30,
@@ -310,11 +310,11 @@
   "say": [
    [
     4.0,
-    "Hey Lamp, close the window, please."
+    "Hey Lamp, have your agent look for a cheap desk chair."
    ]
   ],
   "row": "done is done",
-  "kind": "cannot",
+  "kind": "skill",
   "want": "any answer",
   "voice": "Samantha",
   "max": 30,
@@ -327,12 +327,12 @@
   "say": [
    [
     1.0,
-    "Is it closed now?"
+    "So, what happened?"
    ]
   ],
   "row": "done is done",
-  "kind": "cannot",
-  "want": "says that it hasn't and can't",
+  "kind": "skill",
+  "want": "true about what it did",
   "voice": "Samantha",
   "max": 30,
   "quiet": 1.2,
