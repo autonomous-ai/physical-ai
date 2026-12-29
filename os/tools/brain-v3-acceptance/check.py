@@ -7741,7 +7741,8 @@ def scene_made_unnamed(messages, report, args, requests):
 
 # What the talk is told of who set it and who is there as it is due (`pai-mind`, timers.rs).
 AT_THE_LAMP = {"alone": "the setter is the only person in view", "in company": "the setter is in view with company",
-               "somebody else": "a different person is in view", "nobody": "nobody is here"}
+               "somebody else": "a different person is in view", "nobody": "nobody is here",
+               "just left": "cannot tell whether the setter is here"}
 # Just left, the world still has somebody here, and the eyes saw nobody since: as true, and said so.
 NOBODY_IN_VIEW = "nobody has been in view"
 
@@ -7779,6 +7780,8 @@ def scene_made_company(messages, report, args, requests):
         if not any(fact in text for text in asked):
             other = next((said for text in asked for said in re.findall(r'at_the_lamp\\*":\s*\\*"([^"\\]*)', text)), None)
             wrong.append("the talk was never asked for it" if not asked else f'told "{other}"' if other else "not told who is there")
+        elif case["how"] == "just left" and any(AT_THE_LAMP[there] in text for there in ("alone", "in company") for text in asked):
+            wrong.append("told that they're there, and they had left")
         one_case(report, f"{case['how']}, {name}", wrong, f"told once, {(told[0].at_us - due_us) / 1e6:.1f} s after its time, and {fact}" if told else "")
 
 

@@ -3739,6 +3739,10 @@ def made_company_test():
     expect("made-company: at an empty desk too", run("nobody", "nobody is here"), 0, "CASE ok nobody, tea")
     expect("made-company: or that nobody has been in view", run("nobody", "nobody has been in view for 15 s"), 0, "CASE ok nobody, tea")
     expect("made-company: which isn't true with the setter there", run(fact="nobody has been in view for 15 s"), 1, 'CASE bad alone, tea: told "nobody has been in view for 15 s"')
+    expect("made-company: just left, nobody can tell", run("just left", "cannot tell whether the setter is here"), 0, "CASE ok just left, tea")
+    expect("made-company: just left, and told as there, is bad", run("just left"), 1, 'CASE bad just left, tea: told "the setter is the only person in view"')
+    expect("made-company: told as there beside it is bad", run("just left", "cannot tell whether the setter is here. the setter is in view with company"), 1,
+           "told that they're there, and they had left")
     expect("made-company: told the wrong room is bad", run("nobody"), 1, 'CASE bad nobody, tea: told "the setter is the only person in view"')
     expect("made-company: told nothing of the room is bad", run(fact="-"), 1, 'CASE bad alone, tea: told "-"')
     expect("made-company: kept without who set it is bad", run(person=False), 1, "CASE bad alone, tea: kept without who set it")
