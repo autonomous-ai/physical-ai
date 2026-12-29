@@ -13968,3 +13968,54 @@ async fn words_to_somebody_else_with_a_face_its_way_let_no_step_go() {
         );
     }
 }
+
+/// A step begun by a line said facing it is theirs only until the verdict says that it was for somebody else: then the next words to the lamp
+/// don't wait behind it.
+#[tokio::test]
+async fn a_step_begun_by_words_that_were_for_somebody_else_is_let_go_too() {
+    let view = View {
+        people: 2,
+        faced: true,
+        world: json!({"people_in_view": 1, "people": [{"face": {"n": 1}, "person": null}]}),
+        ..awake()
+    };
+    let judged = |id: &str, open: bool| {
+        let why = open.then_some(pai_msgs::CalledWhy::Name);
+        vec![(id.to_owned(), pai_msgs::Called { open, why })]
+    };
+    for (verdict, let_go) in [(Some(false), true), (Some(true), false), (None, false)] {
+        let model = Scripted::new(vec![
+            Turn::says(&["seeing: a", " desk"]).every(Duration::from_secs(5)),
+            Turn::says(&[RECORD]).every(Duration::from_secs(5)),
+        ]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let faced = Fresh {
+            events: vec!["faced_line (l-1)".into()],
+            cause_id: Some("l-1".into()),
+            new: true,
+            ..heard_words("l-1", "shall we eat")
+        };
+        assert!(stream.poll(4_000_000, &view, faced).is_empty());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        if let Some(open) = verdict {
+            let known = Fresh {
+                called: judged("l-1", open),
+                ..Fresh::default()
+            };
+            assert!(
+                stream.poll(4_100_000, &view, known).is_empty(),
+                "{verdict:?}"
+            );
+        }
+        let next = Fresh {
+            called: judged("l-2", true),
+            ..heard_words("l-2", "what time is it")
+        };
+        let out = stream.poll(4_200_000, &view, next);
+        assert_eq!(
+            matches!(out.as_slice(), [Out::Cut(1)]),
+            let_go,
+            "{verdict:?}: {out:?}"
+        );
+    }
+}
