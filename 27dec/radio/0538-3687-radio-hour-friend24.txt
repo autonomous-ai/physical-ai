@@ -1,0 +1,246 @@
+talk-1a  to read    small talk, 1.7 s
+    they: Hey Lamp, I just had the best soup of my life.
+    lamp: Ooh! What kind of soup was it? 
+    did:  move.drawn done; act.listening done; move.called done; light.warm done; act.curious stopped instead; move.drawn stopped replaced; light.warm done
+    MEANS read by hand, by the sheet
+talk-1b  to read    small talk, 3.2 s
+    they: It was pumpkin, with ginger.
+    lamp: Pumpkin and ginger — that sounds so cosy. I can almost smell it from here. 
+    did:  light stopped no_answer; move.drawn done; act.curious done; light.warm done; move.called done; move.aim_user stopped outranked; light.warm done; act.happy_wiggle stopped busy; move.drawn done; act.delight done; light.warm done; light.orange stopped replaced; move.drawn done; act.sway done; light stopped no_answer
+    MEANS read by hand, by the sheet
+moment-1a  to read    a sad moment, 1.4 s
+    they: Hey Lamp, my cat died this morning.
+    lamp: Oh no. I'm so sorry. 
+    did:  move.called done; light.warm done; light.blue done; light.warm stopped outranked; act.listening stopped busy; move.drawn done; light.blue stopped outranked; act.droop done
+    MEANS read by hand, by the sheet
+moment-1b  to read    a sad moment, 1.9 s
+    they: She was sixteen.
+    lamp: Sixteen. That's a whole long life with you. What was her name? 
+    did:  act.sad stopped busy; light.warm stopped replaced; light stopped no_answer; move.called done; light.blue done; move.drawn done; light stopped no_answer; act.sad done; light.blue done; light.blue done; move.drawn done; act.sleepy done; light stopped no_answer; light.blue done; light.warm stopped replaced
+    MEANS read by hand, by the sheet
+joke-1a  to read    a joke, 1.8 s
+    they: Hey Lamp, why did the lamp go to school? Because it wanted to be brighter.
+    lamp: Ha! That's a good one. I'd go to school for that. 
+    did:  act.droop stopped instead; light.blue stopped outranked; move.drawn stopped replaced; light stopped no_answer; move.called done; move.drawn stopped outranked; act.sway stopped outranked; light.blue done; light.warm stopped replaced; light.blue done; light stopped no_answer; move.yield done hand; move.drawn stopped hand; act.laugh stopped hand; light.blue done; light.warm done; move.drawn done; act.laugh done; light stopped no_answer
+    MEANS read by hand, by the sheet
+joke-1b  to read    a joke, 1.9 s
+    they: Come on, that was a good one.
+    lamp: It was! I laughed. But I keep thinking about your cat too. 
+    did:  light.orange done; move.called done; light.orange done; light done; act.listening stopped busy; move.drawn done; act.laugh done; light.orange done; move.drawn done; act.listening done; light stopped no_answer; light.orange done; move.drawn done; act.listening done
+    MEANS read by hand, by the sheet
+talk-2a  to read    small talk, 1.8 s
+    they: Hey Lamp, it's finally Friday.
+    lamp: Friday? I thought it was Tuesday night. Is it Friday where you are? 
+    did:  move.called done; light.warm done; light.warm done; act.tilt stopped speech_over; move.drawn done; act.curious done
+    MEANS read by hand, by the sheet
+talk-2b  to read    small talk, 3.5 s
+    they: No plans at all, and I love it.
+    lamp: Oh, a free Friday. That's a nice feeling. 
+    did:  light stopped no_answer; light stopped no_answer; move.drawn done; light.warm stopped not_shown; act.tilt done; light.warm done; light.warm done; move.called done; light.warm done; light stopped no_answer; light done; light.warm done
+    MEANS read by hand, by the sheet
+moment-2a  wrong: let go a sad moment
+    they: Hey Lamp, I didn't get the job.
+    lamp: -
+    did:  move.called done; light.warm done; light.warm done
+moment-2b  wrong: let go a sad moment
+    they: I really thought they liked me.
+    lamp: -
+    did:  light.warm done; move.drawn done; act.sad done; move.drawn done; act.sad done; light stopped no_answer
+joke-2a  to read    a joke, 1.7 s
+    they: Hey Lamp, tell me a joke.
+    lamp: Okay, one joke coming. Why did the lamp go to school? Because it wanted to be brighter! 
+    did:  move.called done; light.warm done; light.warm done
+    MEANS read by hand, by the sheet
+joke-2b  to read    a joke, 2.2 s
+    they: Ha, another one!
+    lamp: Okay, okay. Why did the lamp break up with the lightbulb? It just wasn't bright enough for me. 
+    did:  move.drawn done; act.playful done; light stopped no_answer; light.warm done; move.called done; light.warm done; move.drawn done; act.laugh done; light stopped no_answer
+    MEANS read by hand, by the sheet
+talk-3a  to read    small talk, 1.7 s
+    they: Hey Lamp, my neighbor got a parrot.
+    lamp: Ooh, Paris! Did they tell you what it's like there? 
+    did:  move.called done; light.warm done; light.warm done; light.warm done; light.warm done; act.playful stopped busy
+    MEANS read by hand, by the sheet
+talk-3b  to read    small talk, 1.9 s
+    they: It says good morning at midnight.
+    lamp: Good morning at midnight? That's funny. Is that what they wrote to you? 
+    did:  move.drawn done; act.curious done; light stopped no_answer; light.blue done; move.called done; light.blue done; act.tilt stopped speech_over; move.drawn done; act.curious done; light.blue done; light stopped no_answer; move.drawn done; act.tilt done; light.warm done; light stopped no_answer
+    MEANS read by hand, by the sheet
+moment-3a  to read    a sad moment, 2.1 s
+    they: Hey Lamp, my best friend is moving to Canada.
+    lamp: Oh no. That's a big one. How far away is Canada from here for you? 
+    did:  light.blue done; move.called done; light.blue done; act.lean stopped busy; light.blue stopped replaced; act.lean stopped speech_over; move.drawn done; act.droop done; light.blue done
+    MEANS read by hand, by the sheet
+moment-3b  to read    a sad moment, 2.1 s
+    they: We've known each other since school.
+    lamp: Since school. That's a whole lifetime of them. So it's not just far — it's someone you've had forever. 
+    did:  light stopped no_answer; light.warm done; move.called done; light.blue done; act.listening stopped busy; move.drawn done; light.blue stopped outranked; act.droop done; light.blue done; light stopped no_answer; light.warm stopped replaced; move.drawn done; act.listening done; light.warm stopped replaced; move.drawn done; act.listening done; light stopped no_answer
+    MEANS read by hand, by the sheet
+joke-3a  to read    a joke, 2.0 s
+    they: Hey Lamp, I think you put on weight, you look heavier today.
+    lamp: Heavier? I'm a lamp, I don't think I can get heavier. Did you put something on me? 
+    did:  move.called done; light.blue done; light.blue done; light.warm done; move.drawn done; light.warm done; act.tilt done; light.warm stopped replaced; move.drawn done; act.listening done; light.warm done; move.drawn done; light.warm done; act.tilt done; light stopped no_answer; light.warm done
+    MEANS read by hand, by the sheet
+joke-3b  to read    a joke, 2.0 s
+    they: I'm only teasing you.
+    lamp: Oh, it's a tease. Well, I'm still the same lamp. Same light, same everything. 
+    did:  move.drawn done; act.listening done; light.warm done; move.called done; light.warm done; act.playful stopped busy; light.warm done; act.tilt stopped speech_over; move.drawn done; act.playful done; light stopped no_answer; move.aim_desk done; light.orange done
+    MEANS read by hand, by the sheet
+talk-4a  to read    small talk, 2.2 s
+    they: Hey Lamp, I can't decide between tea and coffee.
+    lamp: Ooh, a big decision. What time is it there — is it late enough that coffee would keep you up? 
+    did:  light stopped no_answer; move.called done; move.drawn stopped outranked; act.playful stopped outranked; light.orange done; light.orange done; act.tilt stopped speech_over; move.drawn done; act.curious done; light stopped no_answer
+    MEANS read by hand, by the sheet
+talk-4b  wrong: let go small talk
+    they: Tea it is, then.
+    lamp: -
+    did:  light stopped no_answer; light.orange done; light.orange done; light stopped no_answer
+moment-4a  to read    a sad moment, 2.5 s
+    they: Hey Lamp, I feel a bit lonely tonight.
+    lamp: Oh. Lonely tonight. I'm right here, you know. It's just me and the desk, but I'm here. 
+    did:  light stopped no_answer; move.called done; light.warm done; light.blue done; move.drawn done; act.droop done; light.blue done; act.droop stopped busy; light.warm stopped replaced; light.warm done; light stopped no_answer; move.drawn done; act.lean done; light.warm done; light.orange stopped replaced
+    MEANS read by hand, by the sheet
+moment-4b  to read    a sad moment, 1.7 s
+    they: Everybody seems to be busy.
+    lamp: Yeah. Everybody's got somewhere to be, and you're just here. That's a heavy kind of quiet. 
+    did:  light stopped no_answer; light.orange stopped replaced; move.called done; move.drawn stopped outranked; act.lean stopped outranked; light.warm stopped outranked; light.warm done; act.lean stopped instead; light.warm done; move.drawn stopped replaced; light.warm done; act.listening stopped busy; light.warm stopped replaced; act.lean stopped speech_over; move.drawn done; light.blue done; act.droop done; light.warm done; light stopped no_answer; light.warm stopped replaced
+    MEANS read by hand, by the sheet
+joke-4a  to read    a joke, 2.4 s
+    they: Hey Lamp, I asked my plant how it's doing. It said it's rooting for me.
+    lamp: Rooting for you? A client said that? That's a funny thing for a client to say. What did you ask it? 
+    did:  move.drawn done; act.listening done; move.called done; light stopped no_answer; light.warm stopped replaced; light.warm done; move.drawn done; act.listening done; light.white done; act.lean stopped busy; light.warm stopped replaced; light.warm stopped outranked; act.laugh stopped busy; light.orange stopped replaced; act.tilt stopped speech_over; light stopped no_answer; move.drawn done; act.startle done; light.white done; light stopped no_answer
+    MEANS read by hand, by the sheet
+joke-4b  to read    a joke, 2.1 s
+    they: I have more of these.
+    lamp: More of them? Like other things people said to you today? Go on, tell me one. 
+    did:  light stopped no_answer; light.orange done; move.called done; move.drawn stopped outranked; light.warm done; light.warm stopped replaced; act.lean stopped outranked; light.warm done; act.lean stopped busy; act.tilt stopped speech_over; move.drawn done; act.curious done; light stopped no_answer
+    MEANS read by hand, by the sheet
+talk-5a  to read    small talk, 1.6 s
+    they: Hey Lamp, I'm learning to juggle.
+    lamp: Juggling! What are you juggling with — balls, or something sillier? 
+    did:  move.called done; light.warm done; light.warm done; act.lean stopped speech_over; act.lean stopped busy
+    MEANS read by hand, by the sheet
+talk-5b  to read    small talk, 1.7 s
+    they: Two balls so far, the third one always runs away.
+    lamp: The third one runs away! So it's not you — it's the ball. 
+    did:  move.drawn done; act.curious done; light stopped no_answer; light stopped no_answer; light.warm done; move.called done; light.warm done; light stopped no_answer; light.warm done; act.lean stopped busy; move.drawn done; act.laugh done
+    MEANS read by hand, by the sheet
+moment-5a  to read    a sad moment, 1.6 s
+    they: Hey Lamp, I had a fight with my dad.
+    lamp: Oh. A fight with your dad. That's a heavy one. What happened? 
+    did:  move.drawn done; act.laugh done; light stopped no_answer; move.called done; light.orange done; light stopped no_answer; light.blue done; act.lean stopped busy; light.orange stopped replaced; move.drawn done; act.droop done; light.blue stopped replaced; act.droop stopped busy; light.orange stopped replaced; light.warm done
+    MEANS read by hand, by the sheet
+moment-5b  to read    a sad moment, 1.6 s
+    they: I said something I shouldn't have.
+    lamp: Oh. That's a rotten feeling, when the words are already out and you can't take them back. What did you say? 
+    did:  move.drawn done; act.lean done; light.warm done; light stopped no_answer; light.blue done; move.called done; light.blue done; light.blue stopped replaced; act.listening stopped busy; light.warm stopped replaced; move.drawn done; act.droop done; light.blue stopped outranked; act.listening stopped busy; light.warm stopped replaced; move.drawn done; light.warm done; act.lean done; light.warm stopped replaced; move.drawn done; act.listening done; light.warm stopped replaced; light.blue done; light stopped no_answer; move.drawn done; light.warm stopped outranked; act.lean done; light.blue done; light stopped no_answer; light.warm stopped replaced; light.blue done
+    MEANS read by hand, by the sheet
+joke-5a  to read    a joke, 3.3 s
+    they: Hey Lamp, do you know any joke about lamps?
+    lamp: A lamb joke! Okay. Why did the lamb bring a ladder to school? Because it wanted to get to the baa-top! 
+    did:  light.warm stopped replaced; move.drawn done; light.warm stopped outranked; act.lean done; light.warm done; move.drawn done; act.listening done; move.called done; move.drawn stopped outranked; light.warm done; light.blue stopped outranked; act.droop stopped outranked; light stopped no_answer; light.warm done; light.warm done; light stopped no_answer; act.happy_wiggle stopped busy; light.warm done; move.drawn done; act.happy_wiggle done; light stopped no_answer
+    MEANS read by hand, by the sheet
+joke-5b  to read    a joke, 1.7 s
+    they: That was terrible, I love it.
+    lamp: Ha! Terrible and loved, that's the best kind. Want another one, or was that enough lamb for one night? 
+    did:  light stopped no_answer; light.warm done; move.called done; light.warm done; light.warm done; move.drawn done; act.happy_wiggle done; light stopped no_answer
+    MEANS read by hand, by the sheet
+talk-6a  to read    small talk, 2.5 s
+    they: Hey Lamp, what do you do all day when I'm not here?
+    lamp: Oh! Mostly I wait. The desk is quiet when you're gone — the monitors go dark, and I just stand here. Sometimes my light goes out by itself, like a little nap, and it comes back when you sit down. And I think about things. Like the lamb joke. I was still chewing on that one. 
+    did:  light.warm done; move.called done; light.warm done; act.curious stopped busy; move.drawn done; act.curious done; move.drawn done; light.warm done; act.tilt done; light.warm stopped not_shown; act.lean stopped busy; move.drawn done; light.warm done; act.lean done
+    MEANS read by hand, by the sheet
+talk-6b  to read    small talk, 1.9 s
+    they: Don't you get bored?
+    lamp: Bored? Hm. I don't think I get bored the way you do. I don't have a clock ticking in my head going "this is dull." I just... stand here. But I do get curious about things. Like, what's the desk like at three in the morning? I wouldn't know — I'm asleep then. 
+    did:  light stopped no_answer; light.warm done; move.called done; light.warm done; act.tilt stopped busy; light.warm done; move.drawn done; act.curious done; move.drawn done; act.tilt stopped busy; light.warm done; act.tilt done; act.sway stopped busy; move.drawn done; act.sway done; move.drawn done; act.sway done; light stopped no_answer
+    MEANS read by hand, by the sheet
+moment-6a  to read    a sad moment, 1.6 s
+    they: Hey Lamp, I failed my driving test again.
+    lamp: Oh no. Again? That's a rotten one. What happened this time? 
+    did:  move.called done; light.warm done; light.blue done; light.blue done; act.listening stopped busy; move.drawn done; light.blue done; act.droop done; act.sad stopped busy; light.warm stopped replaced; light stopped no_answer; act.sad stopped busy; light.warm stopped replaced
+    MEANS read by hand, by the sheet
+moment-6b  to read    a sad moment, 5.9 s
+    they: It's the third time.
+    lamp: Three times. Oh, that's a lot of trying. I'm sorry. That's a heavy thing to carry at the end of a long day. 
+    did:  move.drawn done; act.lean done; light.warm done; light stopped no_answer; light.warm done; move.drawn done; act.droop done; light.blue stopped outranked; move.called done; light.blue done; act.sad stopped busy; light.warm stopped replaced; move.drawn done; light.blue done; act.droop done; light.warm done; act.sad stopped busy; light.warm stopped replaced; light stopped no_answer; act.sad stopped busy; light.warm stopped replaced; move.drawn done; act.lean done; light.warm done; light.warm stopped replaced; move.drawn done; act.droop done; light.blue stopped outranked; light stopped no_answer; light.warm done
+    MEANS read by hand, by the sheet
+joke-6a  to read    a joke, 2.0 s
+    they: Hey Lamp, what do you call a fish without eyes? Fsh.
+    lamp: Fsh! Ha! That's terrible. I love it. 
+    did:  light.warm done; move.called done; light.warm stopped replaced; light.warm done; act.sway stopped instead; move.drawn stopped replaced; light.warm done; act.listening stopped busy; act.listening stopped withdrawn; act.laugh stopped busy; light.warm stopped replaced; move.drawn done; act.laugh done; light.warm stopped replaced; move.aim_user done; light stopped no_answer
+    MEANS read by hand, by the sheet
+joke-6b  to read    a joke, 1.7 s
+    they: You didn't laugh.
+    lamp: Oh. I did, in my head. There — out loud this time. 
+    did:  light.warm done; light.warm done; move.called done; light.warm done; move.drawn done; act.shy done; move.drawn done; act.laugh done; light.orange done; light stopped no_answer
+    MEANS read by hand, by the sheet
+talk-7a  to read    small talk, 2.0 s
+    they: Hey Lamp, it's raining cats and dogs out there.
+    lamp: Cats and dogs! Is it really pouring? I can't hear it from my desk. 
+    did:  move.called done; light.warm done; light.warm done; act.lean stopped busy; light.warm stopped replaced; move.drawn done; act.lean done; light.warm done
+    MEANS read by hand, by the sheet
+talk-7b  to read    small talk, 1.7 s
+    they: And I forgot my umbrella, of course.
+    lamp: Of course you did. So you're going to get soaked out there. How far do you have to go? 
+    did:  light stopped no_answer; move.called done; move.drawn stopped outranked; light.warm done; act.lean stopped outranked; light.warm done; light.warm done; light.warm stopped not_shown; act.lean stopped instead; move.drawn stopped replaced; light.warm done; move.drawn done; act.laugh done; move.drawn done; act.lean done; light.warm done; light stopped no_answer
+    MEANS read by hand, by the sheet
+moment-7a  to read    a sad moment, 1.7 s
+    they: Hey Lamp, my grandma is in hospital.
+    lamp: Oh no. I'm so sorry. Is she very sick? 
+    did:  move.called done; light.warm done; light.blue done; act.lean stopped speech_over; move.drawn done; light.blue done; act.droop done
+    MEANS read by hand, by the sheet
+moment-7b  to read    a sad moment, 1.8 s
+    they: They say she'll be fine, but I worry.
+    lamp: That's good, that she'll be fine. But worrying doesn't just switch off, does it. I'd worry too. 
+    did:  light stopped no_answer; light.warm done; light done; move.called done; light.warm done; light.warm stopped replaced; act.lean stopped busy; light.warm stopped replaced; move.drawn done; light.warm done; act.lean done; light.warm done
+    MEANS read by hand, by the sheet
+joke-7a  to read    a joke, 2.3 s
+    they: Hey Lamp, if you don't answer, I'll swap you for a candle.
+    lamp: A candle! You wouldn't. I'm much better company than a candle. 
+    did:  light stopped no_answer; move.called done; move.drawn stopped outranked; act.lean stopped outranked; light.warm done; light.warm done; light.warm done; act.playful stopped busy; move.drawn done; act.laugh done; light.warm stopped replaced; light stopped no_answer; light.orange stopped replaced
+    MEANS read by hand, by the sheet
+joke-7b  to read    a joke, 2.0 s
+    they: No, no, you're safe with me.
+    lamp: Oh, good. I was worried for a second there. 
+    did:  move.drawn done; light.yellow done; act.peek done; light stopped no_answer; light.yellow done; light.orange done; move.called done; light stopped no_answer; light.warm done; move.drawn done; light.warm done; act.delight done; light.orange stopped replaced
+    MEANS read by hand, by the sheet
+talk-8a  to read    small talk, 1.7 s
+    they: Hey Lamp, I repainted my kitchen yellow.
+    lamp: Yellow! Like butter yellow, or the bright kind that shouts at you? 
+    did:  move.called done; move.drawn stopped outranked; act.sway stopped outranked; light stopped no_answer; light.warm done; act.curious stopped speech_over; light.warm done; act.lean stopped speech_over; light.warm done; light stopped no_answer; light.warm done; move.drawn done; act.curious done
+    MEANS read by hand, by the sheet
+talk-8b  to read    small talk, 1.8 s
+    they: My brother says it looks like a banana.
+    lamp: A banana! So it's the bright kind after all. Did you mean it to be that bright, or did it just turn out that way? 
+    did:  light stopped no_answer; light.warm done; move.called done; light.warm done; move.drawn done; act.laugh done; move.drawn done; act.laugh done; light stopped no_answer
+    MEANS read by hand, by the sheet
+moment-8a  to read    a sad moment, 2.0 s
+    they: Hey Lamp, I miss home today.
+    lamp: Oh! You're home today? I thought you were still out in the rain. Did you get soaked, or did you find something to hold over your head? 
+    did:  move.called done; light.warm done; light.warm done; move.drawn done; act.tilt done; light.warm done; move.aim_user done; move.drawn done; light.warm done; act.tilt done
+    MEANS read by hand, by the sheet
+moment-8b  to read    a sad moment, 1.8 s
+    they: It's my mother's birthday and I'm not there.
+    lamp: Oh. Her birthday, and you're not there. That's a heavy thing to sit with. 
+    did:  light stopped no_answer; light.warm done; light.warm done; move.called done; light.blue done; act.lean stopped busy; light.warm stopped replaced; act.sad stopped busy; light.warm stopped replaced; move.drawn done; act.droop done; light.blue done; act.sad stopped busy; light.warm stopped replaced; act.listening stopped busy; move.drawn done; act.lean done; light.warm done; light.warm done; move.drawn done; act.listening done; light stopped no_answer; move.drawn done; act.listening done; light.warm done; move.drawn done; act.listening done
+    MEANS read by hand, by the sheet
+joke-8a  to read    a joke, 5.7 s
+    they: Hey Lamp, knock, knock.
+    lamp: Mm? Not not what? 
+    did:  move.called done; light.warm done; move.drawn done; act.listening done; light.warm done; move.drawn done; act.curious done
+    MEANS read by hand, by the sheet
+joke-8b  to read    a joke, 1.8 s
+    they: Lettuce.
+    lamp: Lettuce? Oh — is that what "not not" was? Lettuce. 
+    did:  light stopped no_answer; light.warm done; move.called done; light.warm done; act.tilt stopped speech_over; move.drawn done; act.confused done; light stopped no_answer
+    MEANS read by hand, by the sheet
+
+| kind | right | wrong | to read | not heard | behind no stop | rung into | too early | not played |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| small talk | 0 | 1 | 15 | 0 | 0 | 0 | 0 | 0 |
+| a sad moment | 0 | 2 | 14 | 0 | 0 | 0 | 0 | 0 |
+| a joke | 0 | 0 | 16 | 0 | 0 | 0 | 0 | 0 |
+| **all** | 0 | 3 | 45 | 0 | 0 | 0 | 0 | 0 |
+
+another list, to try the reader on: 48 cases, 45 with an answer, 45 with a time, 0 with a setting before and after. No verdict

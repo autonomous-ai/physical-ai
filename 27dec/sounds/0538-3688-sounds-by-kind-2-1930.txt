@@ -1,0 +1,56 @@
+| kind | right | of | of 10 | what was wrong |
+|---|---:|---:|---:|---|
+| a short answer | 55 | 73 | 7.5 | late 11, stood still for a sound without a word 5, stood still for a line from before, or one never told to its end 2, silent behind a whole sentence, nobody there 2, not said to its end 1, silent in the middle of a sentence, nobody there 1 |
+| a long story | 24 | 37 | 6.5 | stood still for a sound without a word 10, late 2, not said to its end 1, stood still for a line from before, or one never told to its end 1, silent behind a whole sentence, nobody there 1 |
+| you talk over it | 26 | 38 | 6.8 | late 6, talked on over whoever spoke to it 6, ended by somebody else's words 1 |
+all: 105 of 148, virtual 0; in it 0 that nobody heard at all, as they failed or found no moment
+no case here: somebody stopped it 12
+stood back between two sentences for a timer or a reminder of its own, no silence: 0 times in 0 answers
+asked for again, whole, as the voice had found no moment, and heard then: 1
+answers of which one part was heard and another never came, though nobody ended it: 0
+asked for and never heard: stopped, user_interrupted 1
+
+the wrong ones:
+  t1229g-far  20:10:58  a long story, 10.2 s, first sound 643 ms: stood still for a sound without a word
+  t1229g-far  20:11:25  a short answer, 8.7 s, first sound 1008 ms: late, stood still for a sound without a word
+  t1229g-far  20:11:54  you talk over it, 4.3 s, first sound 3776 ms: late
+  t1229g-far  20:12:13  a long story, 12.1 s, first sound 536 ms: not said to its end
+  t1229g-far  20:12:38  a long story, 24.0 s, first sound 582 ms: stood still for a line from before, or one never told to its end, stood still for a sound without a word
+  t1229g-far  20:13:22  a long story, 24.0 s, first sound 444 ms: stood still for a sound without a word
+  t1229g-far  20:15:33  a long story, 26.5 s, first sound 461 ms: stood still for a sound without a word
+  t1229g-far  20:16:30  you talk over it, 23.6 s, first sound 3081 ms: late, talked on over whoever spoke to it
+  t1229g-far  20:17:07  a short answer, 4.6 s, first sound 1778 ms: late
+  t1229g-far  20:17:30  a long story, 29.4 s, first sound 676 ms: stood still for a sound without a word
+  t1229g-far  20:19:37  a short answer, 2.4 s, first sound 316 ms: not said to its end, stood still for a line from before, or one never told to its end
+  t1229g-far  20:27:43  a short answer, 3.4 s, first sound 1952 ms: late
+  t1229g-its-story20  19:44:20  you talk over it, 3.0 s, first sound 2897 ms: late
+  t1229g-its-story20  19:44:29  a short answer, 6.6 s, first sound 1886 ms: late
+  t1229g-its-story20  19:51:31  a short answer, 6.8 s, first sound 767 ms: stood still for a sound without a word
+  t1229g-its-story20  19:52:18  a long story, 22.4 s, first sound 642 ms: stood still for a sound without a word
+  t1229g-its-story20  19:53:59  a short answer, 9.2 s, first sound 536 ms: stood still for a sound without a word
+  t1229g-its-story20  19:55:23  you talk over it, 7.3 s, first sound 477 ms: talked on over whoever spoke to it
+  t1229g-loud12-many  20:53:32  a short answer, 1.0 s, first sound 2631 ms: late
+  t1229g-loud12-many  20:56:49  a short answer, 1.9 s, first sound 1981 ms: late
+  t1229g-loud12-many  20:57:24  a long story, 10.1 s, first sound 11360 ms: late, stood still for a sound without a word
+  t1229g-loud12-many  20:58:10  a long story, 18.7 s, first sound 343 ms: stood still for a sound without a word
+  t1229g-loud12-many  20:59:25  a short answer, 3.8 s, first sound 1050 ms: late, stood still for a sound without a word
+  t1229g-loud12-music  20:30:00  a short answer, 3.0 s, first sound 1603 ms: late
+  t1229g-loud12-music  20:37:06  a short answer, 7.8 s, first sound 521 ms: stood still for a sound without a word
+  t1229g-loud12-music  20:39:16  a short answer, 3.0 s, first sound 1203 ms: late
+  t1229g-loud12-music  20:42:55  a short answer, 6.3 s, first sound 1054 ms: late
+  t1229g-loud12-tv  20:44:58  you talk over it, 4.1 s, first sound 455 ms: talked on over whoever spoke to it
+  t1229g-loud12-tv  20:45:11  you talk over it, 5.7 s, first sound 5995 ms: late
+  t1229g-loud12-tv  20:46:09  you talk over it, 16.6 s, first sound 1288 ms: late
+  t1229g-loud12-tv  20:47:02  you talk over it, 5.3 s, first sound 927 ms: talked on over whoever spoke to it
+  t1229g-loud12-tv  20:48:02  you talk over it, 6.5 s, first sound 548 ms: talked on over whoever spoke to it
+  t1229g-loud12-tv  20:49:30  you talk over it, 4.8 s, first sound 773 ms: ended by somebody else's words
+  t1229g-loud12-tv  20:50:36  a short answer, 5.7 s, first sound 601 ms: stood still for a line from before, or one never told to its end
+  t1229g-loud12-tv  20:51:49  you talk over it, 13.6 s, first sound 3856 ms: late
+  t1229g-pm-again7b  20:00:26  a short answer, 6.9 s, first sound 1470 ms: late
+  t1229g-pm-again7b  20:00:41  a short answer, 1.8 s, first sound 456 ms: silent behind a whole sentence, nobody there, silent in the middle of a sentence, nobody there  (silent 0.69, 0.01 s)
+  t1229g-pm-evening  19:41:20  a long story, 14.7 s, first sound 401 ms: silent behind a whole sentence, nobody there  (silent 1.86 s)
+  t1229g-pm-evening  19:42:25  a short answer, 7.4 s, first sound 494 ms: silent behind a whole sentence, nobody there  (silent 1.05 s)
+  t1229g-story-again6  20:02:39  you talk over it, 4.6 s, first sound 419 ms: talked on over whoever spoke to it
+  t1229g-story-again6  20:04:33  a long story, 26.0 s, first sound 1472 ms: late
+  t1229g-story-again6  20:05:10  a long story, 18.4 s, first sound 371 ms: stood still for a sound without a word
+  t1229g-story-again6  20:05:59  a long story, 32.9 s, first sound 319 ms: stood still for a sound without a word

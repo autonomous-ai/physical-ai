@@ -1,0 +1,33 @@
+| kind | right | of | of 10 | what was wrong |
+|---|---:|---:|---:|---|
+| a short answer | 73 | 88 | 8.3 | stood still for a sound without a word 5, late 5, silent behind a whole sentence, nobody there 3, its first sound isn't told 1, stood still for a line from before, or one never told to its end 1, not said to its end 1 |
+| a long story | 7 | 12 | 5.8 | silent behind a whole sentence, nobody there 3, stood still for a sound without a word 1, its first sound isn't told 1 |
+| you talk over it | 4 | 4 | 10.0 | – |
+all: 84 of 104, virtual 0; in it 0 that nobody heard at all, as they failed or found no moment
+no case here: somebody stopped it 1
+stood back between two sentences for a timer or a reminder of its own, no silence: 3 times in 2 answers
+asked for again, whole, as the voice had found no moment, and heard then: 0
+answers of which one part was heard and another never came, though nobody ended it: 0
+asked for and never heard: stopped, user_interrupted 1
+
+the wrong ones:
+  t1229g-both10-typed  00:12:07  a short answer, 8.6 s, first sound 467 ms: stood still for a sound without a word
+  t1229g-both10-typed  00:13:04  a short answer, 4.8 s, first sound 1119 ms: late
+  t1229g-both10-typed  00:14:48  a short answer, 7.1 s, first sound 435 ms: silent behind a whole sentence, nobody there  (silent 7.09 s)
+  t1229g-both10-typed  00:15:41  a long story, 27.3 s, first sound 335 ms: silent behind a whole sentence, nobody there  (silent 0.87 s)
+  t1229g-both10-typed  00:16:33  a long story, 24.1 s, first sound 440 ms: silent behind a whole sentence, nobody there  (silent 0.81, 0.15 s)
+  t1229g-both10-typed  00:17:15  a long story, 16.7 s, first sound 741 ms: stood still for a sound without a word
+  t1229g-both10-typed  00:18:16  a long story, 23.7 s, first sound 441 ms: silent behind a whole sentence, nobody there  (silent 1.02 s)
+  t1229g-complaints24-typed  00:04:01  a short answer, 9.3 s, first sound 312 ms: silent behind a whole sentence, nobody there  (silent 2.82 s)
+  t1229g-complaints24-typed  00:06:36  a short answer, 5.5 s, first sound 1435 ms: late
+  t1229g-complaints24-typed  00:09:40  a short answer, 9.8 s, first sound 530 ms: stood still for a sound without a word
+  t1229g-complaints24-typed  00:10:00  a short answer, 8.2 s, first sound 473 ms: stood still for a sound without a word
+  t1229g-pairs12  00:32:50  a short answer, 5.9 s, first sound None ms: its first sound isn't told
+  t1229g-pairs12  00:33:01  a short answer, 4.3 s, first sound 899 ms: stood still for a line from before, or one never told to its end
+  t1229g-pairs12  00:38:02  a short answer, 1.0 s, first sound 2308 ms: late
+  t1229g-pairs12  00:39:30  a short answer, 1.7 s, first sound 476 ms: silent behind a whole sentence, nobody there  (silent 3.89 s)
+  t1229g-pairs12  00:41:40  a short answer, 0.7 s, first sound 1613 ms: late
+  t1229g-timers-gone10-typed  00:20:01  a long story, 16.2 s, first sound None ms: its first sound isn't told
+  t1229g-timers-gone10-typed  00:20:57  a short answer, 3.0 s, first sound 1522 ms: late, not said to its end
+  t1229g-timers12  00:52:07  a short answer, 3.0 s, first sound 781 ms: stood still for a sound without a word
+  t1229g-timers12  00:52:23  a short answer, 3.8 s, first sound 454 ms: stood still for a sound without a word

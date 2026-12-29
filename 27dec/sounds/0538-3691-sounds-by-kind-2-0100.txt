@@ -1,0 +1,31 @@
+| kind | right | of | of 10 | what was wrong |
+|---|---:|---:|---:|---|
+| a short answer | 99 | 115 | 8.6 | late 6, stood still for a sound without a word 5, silent behind a whole sentence, nobody there 4, silent, nobody there, and where isn't told 3, not said to its end 2 |
+| a long story | 11 | 13 | 8.5 | stood still for a sound without a word 2 |
+| you talk over it | 4 | 4 | 10.0 | – |
+all: 114 of 132, virtual 0; in it 0 that nobody heard at all, as they failed or found no moment
+no case here: none
+stood back between two sentences for a timer or a reminder of its own, no silence: 4 times in 4 answers
+asked for again, whole, as the voice had found no moment, and heard then: 0
+answers of which one part was heard and another never came, though nobody ended it: 0
+asked for and never heard: stopped, withdrawn 1
+
+the wrong ones:
+  t1229g-timers12  01:02:01  a short answer, 1.4 s, first sound 2967 ms: late, not said to its end
+  t1229g-timers12  01:06:20  a short answer, 4.4 s, first sound 2180 ms: late
+  t1229g-timers12  01:06:56  a long story, 13.7 s, first sound 411 ms: stood still for a sound without a word
+  t1229g-watch10  01:15:27  a short answer, 4.1 s, first sound 408 ms: silent behind a whole sentence, nobody there  (silent 3.14 s)
+  t1229g-watch10  01:25:13  a short answer, 8.8 s, first sound 680 ms: silent behind a whole sentence, nobody there, stood still for a sound without a word  (silent 1.41, 0.51 s)
+  t1229g-pairs12-typed  02:34:57  a short answer, 0.7 s, first sound 2041 ms: late
+  t1229g-pairs12-typed  02:38:33  a short answer, 3.6 s, first sound 1020 ms: late
+  t1229g-timers12-typed  02:56:40  a short answer, 3.9 s, first sound 1292 ms: late, not said to its end
+  t1229g-timers12-typed  02:56:45  a long story, 38.5 s, first sound 431 ms: stood still for a sound without a word
+  t1229g-soft15  03:13:30  a short answer, 2.6 s, first sound 471 ms: stood still for a sound without a word
+  t1229g-forget4  04:10:02  a short answer, 7.0 s, first sound 452 ms: stood still for a sound without a word
+  t1229g-forget4  04:10:55  a short answer, 1.6 s, first sound 1334 ms: late, stood still for a sound without a word
+  t1229g-forget4  04:11:27  a short answer, 5.4 s, first sound 472 ms: silent behind a whole sentence, nobody there  (silent 3.01 s)
+  t1229g-forget4  04:12:11  a short answer, 7.1 s, first sound 305 ms: silent behind a whole sentence, nobody there  (silent 0.65 s)
+  t1229g-forget10  04:13:56  a short answer, 2.7 s, first sound 416 ms: silent, nobody there, and where isn't told  (silent 2.60 s)
+  t1229g-forget10  04:14:29  a short answer, 7.5 s, first sound 311 ms: silent, nobody there, and where isn't told  (silent 0.37 s)
+  t1229g-forget10  04:16:42  a short answer, 3.5 s, first sound 295 ms: silent, nobody there, and where isn't told  (silent 1.68 s)
+  t1229g-forget10  04:17:39  a short answer, 8.3 s, first sound 480 ms: stood still for a sound without a word

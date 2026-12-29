@@ -1,0 +1,46 @@
+19:31:37 to 04:22:15, 8.8 h; rows: gate/hold 24722, stop/heard 120, stop/settled 20378, hearing/turn 42634
+| it was at | holds | in the middle | nine in ten | the longest | over 2 s | a stop came of it |
+|---|---:|---:|---:|---:|---:|---:|
+| a move, words or not | 61 | 2.17 s | 5.15 s | 13.4 s | 38 | 8 |
+| its words alone | 29 | 2.29 s | 4.95 s | 9.9 s | 16 | 2 |
+
+why the long ones lasted: no line 35, in an open line 12, not known 7; over a move: no line 22, in an open line 10, not known 6
+| long hold | lasted | sounds in it | the longest took | why | over a move | a stop |
+|---|---:|---:|---:|---|---|---|
+| 00:35:55 | 13.4 s | 1 | 13.7 s | no line | yes | no |
+| 02:55:39 | 9.9 s | 1 | 10.4 s | no line | no | no |
+| 21:42:52 | 9.4 s | 1 | – | not known | yes | no |
+| 21:34:29 | 8.5 s | 1 | – | not known | yes | no |
+| 20:04:21 | 8.3 s | 1 | 8.7 s | in an open line | yes | no |
+| 22:54:37 | 7.9 s | 1 | 8.3 s | no line | no | no |
+| 00:23:03 | 7.3 s | 1 | 7.7 s | no line | no | no |
+| 19:49:58 | 7.1 s | 1 | 7.5 s | no line | yes | no |
+| 21:24:42 | 6.0 s | 1 | – | not known | yes | no |
+| 19:37:21 | 5.2 s | 1 | 5.6 s | in an open line | yes | no |
+| 22:59:55 | 5.0 s | 1 | 5.4 s | no line | yes | no |
+| 20:00:33 | 5.0 s | 1 | 5.4 s | no line | no | no |
+| 22:48:16 | 4.7 s | 1 | 5.1 s | no line | yes | no |
+| 00:08:35 | 4.4 s | 2 | 4.0 s | no line | no | no |
+| 21:02:10 | 4.4 s | 1 | – | not known | yes | no |
+| 21:16:10 | 4.3 s | 2 | – | not known | yes | no |
+| 01:11:30 | 4.1 s | 1 | 4.5 s | no line | no | no |
+| 19:51:13 | 4.1 s | 1 | 4.5 s | no line | no | no |
+| 21:03:57 | 4.0 s | 1 | – | not known | no | no |
+| 22:33:40 | 3.5 s | 1 | 3.9 s | no line | no | no |
+| 00:05:53 | 3.3 s | 1 | 3.7 s | no line | no | no |
+| 00:33:31 | 3.3 s | 1 | 3.7 s | no line | no | no |
+| 00:21:41 | 3.3 s | 1 | 3.7 s | no line | yes | no |
+| 19:59:38 | 3.1 s | 1 | 3.6 s | in an open line | yes | no |
+| 20:23:54 | 3.0 s | 1 | 3.5 s | no line | yes | no |
+| 19:47:23 | 3.0 s | 1 | 3.4 s | no line | yes | no |
+| 23:23:54 | 2.9 s | 1 | 3.3 s | no line | yes | no |
+| 22:39:55 | 2.8 s | 1 | 3.2 s | no line | yes | no |
+| 23:17:31 | 2.7 s | 1 | 3.1 s | no line | yes | no |
+| 20:16:42 | 2.7 s | 1 | 3.1 s | in an open line | no | no |
+
+the quick reading: told in 82 of 88 holds with one sound; the better one in 85
+no word for stop in it, and none it was: 69; the arm could go on 1.50 s sooner in the middle, 9.3 at most; it would be held 0.71 s in the middle, 1.2 at most
+a stop came of it: 9; the quick reading had no word for it in 6
+the better reading comes 0.60 s behind the quick one in the middle; from it to the end of the hold 0.74 s
+
+bar over a move, 9 of 10 within 2 s and none over 5: MISSED, 23 of 61, the longest 13.4 s
