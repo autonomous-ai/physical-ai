@@ -130,14 +130,20 @@ def questions(rows):
             asked[name]["said"] = words.get("text") or asked[name]["said"]
             asked[name]["calls"] += [call.get("name") for call in words.get("calls") or []]
         elif what == "ended" and name in asked:
-            one = asked.pop(name)
-            if not facts.get("said"):
-                left["asked and never said aloud"] += 1
-            elif not times(one["said"]):
-                left["answered with no time in it"] += 1
-            else:
-                yield one, left
-    left["no end in the record"] += len(asked)
+            # Not the last of its rows: the words may be done with, and the answer be written whole only after it.
+            asked[name]["ended"], asked[name]["sent"] = bool(facts.get("said")), words.get("sent") or ""
+    for one in asked.values():
+        one["said"] = one["said"] or one.get("sent", "")
+        if "ended" not in one:
+            left["no end in the record"] += 1
+        elif not one["ended"]:
+            left["asked and never said aloud"] += 1
+        elif not one["said"]:
+            left["said aloud, and its words aren't in the record"] += 1
+        elif not times(one["said"]):
+            left["answered with no time in it"] += 1
+        else:
+            yield one, left
     yield None, left
 
 
@@ -164,7 +170,7 @@ def seen(one):
         cause = "ours" if told is None or abs(apart(told, now)) >= 2 else {"last": "copied", "list": "the list"}.get(stands, "neither")
     return {"clock": clock, "now": now, "told": told, "last": last, "age": age, "said": said, "stands": stands, "wrong": wrong, "off": apart(said, right), "cause": cause,
             "told_behind": behind(0, inside.end()) if inside else None, "last_behind": behind(own, len(messages[own]["content"])) if own is not None else None,
-            "last_as": form(messages[own]["content"]) if last is not None else None, "told_as": form((ALOUD.search(whole[found.start():]) or [0, ""])[1]) if found else None, "own": own is not None, "looked": "the_time" in one["calls"], "model": one["model"], "right": right}
+            "last_as": form(messages[own]["content"]) if last is not None else None, "told_as": form((ALOUD.search(whole[found.start():]) or [0, ""])[1]) if found else None, "own": own is not None, "looked": "the_time" in one["calls"], "model": one["model"], "right": right, "said_as": form(one["said"])}
 
 
 def report(rows, out=print):
@@ -176,13 +182,13 @@ def report(rows, out=print):
         out("no time question answered aloud in it: NOT COUNTED")
         return some
     some.sort(key=lambda one: one["clock"])
-    out("| asked | told | from the clock | said there as | its last answer | said as | how old, as told | told, characters before the end | last answer, the same | said | which stands | off by | cause |")
-    out("|---|---|---:|---|---|---|---|---:|---:|---|---|---:|---|")
+    out("| asked | told | from the clock | said there as | its last answer | said as | how old, as told | told, characters before the end | last answer, the same | said | said as | which stands | off by | cause |")
+    out("|---|---|---:|---|---|---|---|---:|---:|---|---|---|---:|---|")
     for one in some:
         gap = "" if one["told"] is None else f"{apart(one['told'], one['now']):+d}"
         last = dial(one["last"]) if one["last"] is not None else "no time in it" if one["own"] else "none"
         out(f"| {one['clock']:%d %b %H:%M:%S} | {dial(one['told'])} | {gap} | {one['told_as'] or ''} | {last} | {one['last_as'] or ''} | {one['age'] or ''} | {one['told_behind'] or ''} | {'' if one['last_behind'] is None else one['last_behind']} | {dial(one['said'])}"
-            f"{', looked up' if one['looked'] else ''} | {one['stands']} | {one['off'] if one['wrong'] else 0} | {one['cause'] or 'right'} |")
+            f"{', looked up' if one['looked'] else ''} | {one['said_as']} | {one['stands']} | {one['off'] if one['wrong'] else 0} | {one['cause'] or 'right'} |")
     out("")
     wrong = [one for one in some if one["wrong"]]
     out(f"questions {len(some)}, wrong {len(wrong)}: " + ", ".join(f"{cause} {sum(one['cause'] == cause for one in wrong)}" for cause in ("ours", "copied", "the list", "neither")))
@@ -195,6 +201,8 @@ def report(rows, out=print):
     for name in ("round", "numbers"):
         group = [one for one in some if one["last"] is not None and one["last"] != one["right"] and one["last_as"] == name]
         out(f"another time in its last answer, said as {name}: {len(group)}, wrong {sum(one['wrong'] for one in group)}, of them said that same time {sum(one['wrong'] and one['said'] == one['last'] for one in group)}")
+    numbers = [one for one in some if one["told_as"] == "numbers"]
+    out(f"told by its numbers {len(numbers)}, and said roughly all the same {sum(one['said_as'] == 'round' for one in numbers)}")
     out("models: " + ", ".join(f"{name} {n}" for name, n in collections.Counter(one["model"] for one in some).items()))
     out("left out: " + (", ".join(f"{why} {n}" for why, n in left.items() if n) or "none"))
     return some
@@ -241,15 +249,20 @@ def test():
     ask("made-up", "5:32 in the morning", "Half past five.", "Two minutes to six.")
     ask("thrown", "5:32 in the morning", None, "Five thirty-two.", ended=False)
     ask("no-time", "5:32 in the morning", None, "Hm?")
+    # As the lamp writes them: the end first, the whole answer behind it (30 Dec 4:52, "Ten to five in the morning.").
+    ask("end-first", "4:52 in the morning", "Ten to five in the morning.", "Ten to five in the morning.")
+    made[-1], made[-2] = made[-2], made[-1]
+    for row in made[-3:]:
+        row["at_ms"] -= 40 * 60_000
     ask("elsewhere", "5:32 in the morning", None, "Ten to four.", question="What time is it in London?")
     lines = []
     some = report(made, lines.append)
-    assert sorted(str(one["cause"]) for one in some) == sorted(["None", "copied", "copied", "None", "ours", "ours", "the list", "neither"]), [one["cause"] for one in some]
+    assert sorted(str(one["cause"]) for one in some) == sorted(["None", "copied", "copied", "copied", "None", "ours", "ours", "the list", "neither"]), [one["cause"] for one in some]
     text = "\n".join(lines)
-    assert "questions 8, wrong 6: ours 2, copied 2, the list 1, neither 1" in text, text
+    assert "questions 9, wrong 7: ours 2, copied 3, the list 1, neither 1" in text, text
     assert "with the age: another time in its last answer 1, said that one 1, the right one 0" in text, text
     assert "asked and never said aloud 1, answered with no time in it 1" in text, text
-    assert "said as round: 5, wrong 4, of them said that same time 2" in text, text
+    assert "said as round: 6, wrong 5, of them said that same time 3" in text, text
     assert "joke" not in text and "Persona" not in text and "London" not in text
     assert report([], lines.append) == [] and "NOT COUNTED" in lines[-1]
     print("ok")
