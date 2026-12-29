@@ -1,0 +1,155 @@
+it spoke 561 times; holes of a tenth of a second and more: 147
+  a line: 58
+  a line, and its sound wasn't all there: 55
+  its sound wasn't all there, no line: 31
+  neither: 3
+  before a new piece, its sound came later and no line was there: 30; in the middle of a sentence 19, behind a whole one 11, not told 0
+  before a new piece, a line was there, or its sound, or that isn't told: 57; in the middle of a sentence 0, behind a whole one 3, not told 54
+  in the middle of a sentence, behind exactly its first 4 words: 19 of 19
+  22:24:12  1.12 s, an answer, 1.4 s into it, 1.4 s into its sentence: all its sound was there; speaking (not known)
+  22:31:37  2.88 s, an answer, 1.4 s into it, 0.0 s into its sentence (? words, then 1): its sound came later; speaking (not known)
+  22:32:23  2.22 s, an answer, 1.4 s into it, 0.0 s into its sentence (? words, then 1): its sound came later; speaking (not known)
+  22:15:50  0.95 s, an answer, 5.5 s into it, 0.0 s into its sentence (? words, then 14): its sound came later; speaking (not known)
+  00:12:09  0.50 s, an answer, 1.7 s into it, 0.4 s into its sentence: all its sound was there; speaking (not known)
+  00:14:51  7.09 s, an answer, 2.6 s into it, 0.0 s into its sentence, behind a whole sentence (1 words, then 5): its sound came later; no line
+  00:15:42  0.87 s, an answer, 1.2 s into it, 0.0 s into its sentence, behind a whole sentence (3 words, then 14): its sound came later; no line
+  00:16:34  0.15 s, an answer, 1.2 s into it, 0.0 s into its sentence, behind a whole sentence (3 words, then 3): its sound came later; no line
+  00:16:35  0.81 s, an answer, 2.4 s into it, 0.0 s into its sentence, behind a whole sentence (3 words, then 10): its sound came later; no line
+  00:17:27  1.12 s, an answer, 12.2 s into it, 2.5 s into its sentence: all its sound was there; speaking (not known)
+  00:18:17  1.02 s, an answer, 1.2 s into it, 0.0 s into its sentence, behind a whole sentence (3 words, then 7): its sound came later; no line
+  00:04:04  2.82 s, an answer, 2.6 s into it, 0.0 s into its sentence, behind a whole sentence (7 words, then 11): its sound came later; no line
+  00:09:44  0.36 s, an answer, 3.5 s into it, 0.3 s into its sentence: all its sound was there; speaking (not known)
+  00:10:01  0.41 s, an answer, 1.3 s into it, 0.4 s into its sentence: all its sound was there; speaking (not known)
+  00:11:15  1.23 s, an answer, 3.8 s into it, 0.0 s into its sentence (? words, then 17): its sound came later; speaking (not known)
+  20:10:59  0.94 s, an answer, 1.8 s into it, 0.2 s into its sentence: all its sound was there; speaking (not known)
+  20:11:27  0.33 s, an answer, 1.9 s into it, 1.9 s into its sentence: all its sound was there; speaking (not known)
+  20:11:29  0.32 s, an answer, 4.3 s into it, 1.1 s into its sentence: all its sound was there; speaking (not known)
+  20:11:58  0.30 s, an answer, 3.4 s into it, 0.4 s into its sentence: all its sound was there; over, not settled (with words), speaking (not known)
+  20:12:38  2.40 s, an answer, 0.2 s into it, 0.0 s into its sentence (? words, then 4): its sound came later; speaking (not known)
+  20:12:44  0.46 s, an answer, 3.6 s into it, 0.3 s into its sentence: all its sound was there; speaking (not known)
+  20:12:58  0.30 s, an answer, 17.6 s into it, 0.4 s into its sentence: all its sound was there; speaking (not known)
+  20:13:31  0.33 s, an answer, 9.4 s into it, 0.2 s into its sentence: all its sound was there; speaking (not known)
+  20:15:35  0.32 s, an answer, 1.9 s into it, 0.3 s into its sentence: all its sound was there; speaking (not known)
+  20:16:32  1.75 s, an answer, 2.2 s into it, 0.0 s into its sentence (? words, then 4): its sound came later; speaking (not known)
+  20:16:36  4.10 s, an answer, 4.5 s into it, 0.4 s into its sentence: all its sound was there; pausing (with words)
+  20:16:42  0.36 s, an answer, 6.7 s into it, 0.4 s into its sentence: all its sound was there; speaking (not known)
+  20:16:58  1.10 s, an answer, 21.9 s into it, 0.0 s into its sentence (? words, then 22): its sound came later; speaking (not known)
+  20:16:59  1.58 s, an answer, 22.1 s into it, 0.2 s into its sentence: its sound came later; over, not settled (with words), speaking (not known)
+  20:17:37  0.32 s, an answer, 8.0 s into it, 4.1 s into its sentence: all its sound was there; speaking (not known)
+  20:19:37  6.12 s, an answer, 0.3 s into it, 0.0 s into its sentence (? words, then 4): its sound came later; speaking (not known)
+  20:26:20  1.76 s, an answer, 6.0 s into it, 0.0 s into its sentence (? words, then 17): its sound came later; speaking (not known)
+  20:26:38  0.47 s, an answer, 1.2 s into it, 1.2 s into its sentence: all its sound was there; speaking (not known)
+  23:14:59  0.53 s, an answer, 5.7 s into it, 1.7 s into its sentence: all its sound was there; speaking (not known)
+  23:16:51  0.48 s, an answer, 8.5 s into it, 2.6 s into its sentence: all its sound was there; speaking (not known)
+  23:17:10  0.33 s, an answer, 7.0 s into it, 2.0 s into its sentence: all its sound was there; speaking (not known)
+  23:19:32  0.62 s, an answer, 2.1 s into it, 0.3 s into its sentence: all its sound was there; speaking (not known)
+  23:21:22  0.41 s, an answer, 0.9 s into it, 0.9 s into its sentence: all its sound was there; speaking (not known)
+  23:21:47  0.95 s, an answer, 5.6 s into it, 1.3 s into its sentence: all its sound was there; speaking (not known)
+  19:45:02  1.86 s, an answer, 3.0 s into it, 0.0 s into its sentence (? words, then 3): its sound came later; speaking (not known)
+  19:45:44  1.87 s, an answer, 3.2 s into it, 0.0 s into its sentence (? words, then 9): its sound came later; speaking (not known)
+  19:45:48  2.33 s, an answer, 6.0 s into it, 0.0 s into its sentence (? words, then 4): its sound came later; speaking (not known)
+  19:47:06  5.83 s, an answer, 7.5 s into it, 0.0 s into its sentence (? words, then 25): its sound came later; speaking (not known)
+  19:48:46  1.55 s, an answer, 3.4 s into it, 0.0 s into its sentence (? words, then 7): its sound came later; speaking (not known)
+  19:48:51  2.85 s, an answer, 6.2 s into it, 2.8 s into its sentence: all its sound was there; speaking (not known)
+  19:49:14  6.26 s, an answer, 3.2 s into it, 0.0 s into its sentence (? words, then 9): its sound came later; speaking (not known)
+  19:49:47  0.86 s, an answer, 3.0 s into it, 1.4 s into its sentence: all its sound was there; speaking (not known)
+  19:49:51  4.06 s, an answer, 6.3 s into it, 0.0 s into its sentence (? words, then 24): its sound came later; speaking (not known)
+  19:50:24  0.58 s, an answer, 3.6 s into it, 0.0 s into its sentence (? words, then 19): its sound came later; speaking (not known)
+  19:51:03  0.83 s, an answer, 3.1 s into it, 0.0 s into its sentence (? words, then 9): its sound came later; speaking (not known)
+  19:51:07  1.54 s, an answer, 6.6 s into it, 0.0 s into its sentence (? words, then 25): its sound came later; speaking (not known)
+  19:51:34  0.34 s, an answer, 3.4 s into it, 1.6 s into its sentence: all its sound was there; speaking (not known)
+  19:52:19  0.44 s, an answer, 1.4 s into it, 1.4 s into its sentence: all its sound was there; speaking (not known)
+  19:52:30  0.50 s, an answer, 12.4 s into it, 0.3 s into its sentence: all its sound was there; speaking (not known)
+  19:53:06  1.31 s, an answer, 2.9 s into it, 0.0 s into its sentence (? words, then 8): its sound came later; speaking (not known)
+  19:53:11  2.24 s, an answer, 6.2 s into it, 0.0 s into its sentence (? words, then 19): its sound came later; speaking (not known)
+  19:53:38  2.52 s, an answer, 2.9 s into it, 0.0 s into its sentence (? words, then 5): its sound came later; speaking (not known)
+  19:53:42  2.25 s, an answer, 5.0 s into it, 0.0 s into its sentence (? words, then 9): its sound came later; speaking (not known)
+  19:54:02  0.33 s, an answer, 2.9 s into it, 1.7 s into its sentence: all its sound was there; speaking (not known)
+  19:54:26  1.52 s, an answer, 2.9 s into it, 0.0 s into its sentence (? words, then 10): its sound came later; speaking (not known)
+  19:54:30  1.35 s, an answer, 6.0 s into it, 0.0 s into its sentence (? words, then 10): its sound came later; speaking (not known)
+  19:54:55  1.25 s, an answer, 3.2 s into it, 0.0 s into its sentence (? words, then 24): its sound came later; speaking (not known)
+  19:55:26  1.43 s, an answer, 3.1 s into it, 0.0 s into its sentence (? words, then 8): its sound came later; speaking (not known)
+  19:55:30  1.49 s, an answer, 6.4 s into it, 0.0 s into its sentence (? words, then 31): its sound came later; speaking (not known)
+  19:56:20  0.77 s, an answer, 3.0 s into it, 1.0 s into its sentence: all its sound was there; speaking (not known)
+  19:56:24  0.49 s, an answer, 6.7 s into it, 3.2 s into its sentence: all its sound was there; speaking (not known)
+  19:56:26  0.55 s, an answer, 7.5 s into it, 0.0 s into its sentence (? words, then 18): its sound came later; resumed (with words)
+  19:56:27  1.04 s, an answer, 8.3 s into it, 0.8 s into its sentence: all its sound was there; over, not settled (with words)
+  22:33:29  0.63 s, an answer, 1.1 s into it, 0.0 s into its sentence, in the middle of a sentence (4 words, then 1): its sound came later; no line
+  22:33:59  1.48 s, an answer, 1.1 s into it, 0.0 s into its sentence, in the middle of a sentence (4 words, then 1): its sound came later; no line
+  22:37:39  1.98 s, an answer, 1.1 s into it, 0.0 s into its sentence, in the middle of a sentence (4 words, then 1): its sound came later; no line
+  22:41:43  1.41 s, an answer, 1.1 s into it, 0.0 s into its sentence, in the middle of a sentence (4 words, then 1): its sound came later; no line
+  22:42:16  1.47 s, an answer, 1.1 s into it, 0.0 s into its sentence, in the middle of a sentence (4 words, then 1): its sound came later; no line
+  22:42:53  1.24 s, an answer, 1.1 s into it, 0.0 s into its sentence, in the middle of a sentence (4 words, then 1): its sound came later; no line
+  22:43:26  1.56 s, an answer, 1.1 s into it, 0.0 s into its sentence, in the middle of a sentence (4 words, then 1): its sound came later; no line
+  22:45:08  2.35 s, an answer, 1.1 s into it, 0.0 s into its sentence, in the middle of a sentence (4 words, then 1): its sound came later; no line
+  22:45:42  2.76 s, an answer, 1.1 s into it, 0.0 s into its sentence, in the middle of a sentence (4 words, then 1): its sound came later; no line
+  22:47:18  2.78 s, an answer, 1.1 s into it, 0.0 s into its sentence, in the middle of a sentence (4 words, then 1): its sound came later; no line
+  22:52:42  2.64 s, an answer, 1.1 s into it, 0.0 s into its sentence, in the middle of a sentence (4 words, then 1): its sound came later; no line
+  22:53:16  2.61 s, an answer, 1.1 s into it, 0.0 s into its sentence, in the middle of a sentence (4 words, then 1): its sound came later; no line
+  22:56:10  1.54 s, an answer, 1.1 s into it, 0.0 s into its sentence, in the middle of a sentence (4 words, then 1): its sound came later; no line
+  22:57:56  0.17 s, an answer, 1.1 s into it, 0.0 s into its sentence, in the middle of a sentence (4 words, then 1): its sound came later; no line
+  22:58:28  3.16 s, an answer, 1.1 s into it, 0.0 s into its sentence, in the middle of a sentence (4 words, then 1): its sound came later; no line
+  23:00:25  2.92 s, an answer, 1.1 s into it, 0.0 s into its sentence, in the middle of a sentence (4 words, then 1): its sound came later; no line
+  23:01:37  2.94 s, an answer, 1.1 s into it, 0.0 s into its sentence, in the middle of a sentence (4 words, then 1): its sound came later; no line
+  23:02:18  2.80 s, an answer, 1.1 s into it, 0.0 s into its sentence, in the middle of a sentence (4 words, then 1): its sound came later; no line
+  23:04:37  1.14 s, an answer, 3.9 s into it, 0.0 s into its sentence (? words, then 4): its sound came later; speaking (not known)
+  23:04:42  0.74 s, an answer, 7.8 s into it, 1.3 s into its sentence: all its sound was there; speaking (not known)
+  23:06:41  0.41 s, an answer, 5.8 s into it, 2.9 s into its sentence: all its sound was there; speaking (not known)
+  23:07:07  0.43 s, an answer, 5.1 s into it, 2.2 s into its sentence: all its sound was there; speaking (not known)
+  23:07:10  0.39 s, an answer, 8.3 s into it, 5.3 s into its sentence: all its sound was there; speaking (not known)
+  23:07:13  0.41 s, an answer, 10.5 s into it, 1.4 s into its sentence: all its sound was there; speaking (not known)
+  23:07:48  3.89 s, an answer, 1.8 s into it, 0.0 s into its sentence, behind a whole sentence (1 words, then 19): its sound came later; no line
+  23:09:04  1.06 s, an answer, 1.1 s into it, 0.0 s into its sentence, in the middle of a sentence (4 words, then 1): its sound came later; no line
+  20:54:06  0.86 s, by itself, 1.9 s into it, 0.3 s into its sentence: all its sound was there; speaking (not known)
+  20:57:24  1.12 s, an answer, 0.2 s into it, 0.2 s into its sentence: all its sound was there; over, not settled (not known), speaking (not known)
+  20:58:13  0.42 s, an answer, 2.7 s into it, 1.8 s into its sentence: all its sound was there; speaking (not known)
+  20:58:13  0.38 s, an answer, 3.0 s into it, 2.2 s into its sentence: all its sound was there; speaking (not known)
+  20:59:27  0.40 s, an answer, 1.9 s into it, 1.9 s into its sentence: all its sound was there; speaking (not known)
+  21:00:02  0.91 s, an answer, 1.4 s into it, 0.2 s into its sentence: all its sound was there; speaking (not known)
+  21:00:40  2.36 s, an answer, 1.3 s into it, 0.2 s into its sentence: all its sound was there; speaking (not known)
+  20:30:20  3.96 s, an answer, 3.5 s into it, 0.0 s into its sentence (? words, then 7): its sound came later; speaking (not known)
+  20:37:12  0.36 s, an answer, 6.7 s into it, 0.4 s into its sentence: all its sound was there; speaking (not known)
+  20:39:42  3.18 s, an answer, 0.8 s into it, 0.0 s into its sentence (? words, then 1): its sound came later; speaking (not known)
+  20:45:00  1.18 s, an answer, 2.5 s into it, 0.0 s into its sentence (? words, then 4): its sound came later; speaking (not known)
+  20:45:13  3.06 s, an answer, 2.4 s into it, 0.0 s into its sentence (? words, then 11): its sound came later; pausing (with words)
+  20:45:18  2.67 s, an answer, 3.9 s into it, 1.4 s into its sentence: all its sound was there; speaking (not known)
+  20:46:15  9.81 s, an answer, 6.2 s into it, 0.0 s into its sentence (? words, then 4): its sound came later; speaking (not known)
+  20:46:27  5.08 s, an answer, 8.3 s into it, 2.1 s into its sentence: all its sound was there; resumed (with words)
+  20:46:35  2.10 s, an answer, 11.7 s into it, 0.0 s into its sentence (? words, then 9): its sound came later; speaking (not known)
+  20:47:03  1.66 s, an answer, 1.2 s into it, 0.0 s into its sentence (? words, then 5): its sound came later; speaking (not known)
+  20:47:07  4.08 s, an answer, 3.6 s into it, 0.0 s into its sentence (? words, then 4): its sound came later; over, not settled (with words), speaking (not known)
+  20:48:03  2.79 s, an answer, 1.2 s into it, 0.0 s into its sentence (? words, then 4): its sound came later; speaking (not known)
+  20:48:40  0.32 s, an answer, 5.0 s into it, 0.0 s into its sentence (? words, then 4): its sound came later; over, not settled (with words), speaking (not known)
+  20:48:41  3.72 s, an answer, 6.3 s into it, 1.3 s into its sentence: all its sound was there; speaking (not known)
+  20:49:32  3.90 s, an answer, 1.8 s into it, 0.0 s into its sentence (? words, then 4): its sound came later; speaking (not known)
+  20:50:38  4.23 s, an answer, 1.7 s into it, 0.0 s into its sentence (? words, then 4): its sound came later; pausing (with words)
+  20:50:48  6.04 s, by itself, 1.7 s into it, 0.0 s into its sentence (? words, then 4): its sound came later; speaking (not known)
+  20:51:00  1.08 s, by itself, 7.6 s into it, 0.0 s into its sentence (? words, then 15): its sound came later; over, not settled (with words), speaking (not known)
+  20:51:54  0.81 s, an answer, 5.1 s into it, 0.2 s into its sentence: all its sound was there; speaking (not known)
+  20:51:57  8.70 s, an answer, 7.6 s into it, 0.0 s into its sentence (? words, then 5): its sound came later; pausing (with words)
+  20:52:10  1.94 s, an answer, 11.9 s into it, 0.0 s into its sentence (? words, then 3): its sound came later; speaking (not known)
+  23:36:43  1.76 s, an answer, 1.6 s into it, 0.0 s into its sentence (? words, then 5): its sound came later; speaking (not known)
+  23:38:11  0.38 s, an answer, 3.2 s into it, 2.3 s into its sentence: all its sound was there; speaking (not known)
+  00:32:30  0.86 s, an answer, 2.5 s into it, 0.0 s into its sentence (? words, then 4): its sound came later; speaking (not known)
+  00:33:02  8.98 s, an answer, 0.2 s into it, 0.0 s into its sentence (? words, then 2): its sound came later; over, not settled (no word), speaking (not known)
+  00:33:19  4.13 s, an answer, 3.4 s into it, 0.0 s into its sentence, behind a whole sentence (8 words, then 10): all its sound was there; no line
+  00:38:20  1.04 s, an answer, 2.1 s into it, 0.0 s into its sentence (? words, then 4): its sound came later; speaking (not known)
+  00:39:25  0.34 s, by itself, 1.1 s into it, 0.3 s into its sentence: its sound came later; no line
+  00:39:26  1.13 s, by itself, 2.0 s into it, 1.2 s into its sentence: all its sound was there; speaking (not known)
+  00:39:31  3.89 s, an answer, 0.7 s into it, 0.0 s into its sentence, behind a whole sentence (1 words, then 1): its sound came later; no line
+  00:40:38  3.81 s, an answer, 5.4 s into it, 0.0 s into its sentence, behind a whole sentence (9 words, then 8): all its sound was there; no line
+  00:40:44  3.89 s, an answer, 8.0 s into it, 0.0 s into its sentence, behind a whole sentence (8 words, then 8): all its sound was there; no line
+  00:41:59  0.41 s, by itself, 2.7 s into it, 0.4 s into its sentence: all its sound was there; speaking (not known)
+  20:00:42  0.69 s, an answer, 0.7 s into it, 0.0 s into its sentence, behind a whole sentence (1 words, then 3): its sound came later; no line
+  19:37:27  2.56 s, an answer, 1.1 s into it, 0.0 s into its sentence (? words, then 4): its sound came later; speaking (not known)
+  19:41:22  1.86 s, an answer, 1.4 s into it, 0.0 s into its sentence, behind a whole sentence (3 words, then 19): its sound came later; no line
+  19:42:26  1.05 s, an answer, 1.6 s into it, 0.0 s into its sentence, behind a whole sentence (4 words, then 10): its sound came later; no line
+  23:59:53  0.46 s, an answer, 1.8 s into it, 1.8 s into its sentence: all its sound was there; speaking (not known)
+  20:08:09  1.98 s, an answer, 2.9 s into it, 0.0 s into its sentence (? words, then 8): its sound came later; speaking (not known)
+  20:08:14  7.59 s, an answer, 5.8 s into it, 1.3 s into its sentence: all its sound was there; speaking (not known)
+  20:02:42  0.84 s, an answer, 3.1 s into it, 0.9 s into its sentence: all its sound was there; speaking (not known)
+  20:03:21  0.87 s, an answer, 3.2 s into it, 0.0 s into its sentence (? words, then 17): its sound came later; speaking (not known)
+  20:04:17  1.00 s, an answer, 3.2 s into it, 0.0 s into its sentence (? words, then 22): its sound came later; speaking (not known)
+  20:05:14  0.46 s, an answer, 3.7 s into it, 2.7 s into its sentence: all its sound was there; speaking (not known)
+  20:06:16  0.37 s, an answer, 17.6 s into it, 0.4 s into its sentence: all its sound was there; speaking (not known)
+  20:06:19  0.32 s, an answer, 19.7 s into it, 2.4 s into its sentence: all its sound was there; speaking (not known)
