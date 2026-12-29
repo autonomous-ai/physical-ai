@@ -16604,6 +16604,34 @@ async fn what_it_says_as_it_looks_is_no_answer_to_what_else_was_asked() {
     }
 }
 
+/// "Start my English lesson, and is it raining in Hue?": the program speaks for its part, "let me check" is of the look, and nothing is
+/// left to tell. One round, or the lamp would talk into the program.
+#[tokio::test]
+async fn a_program_and_a_look_leave_nothing_to_tell() {
+    use crate::app_phrases::{START_APP, tests::lessons};
+    let args = json!({"query": "rain in Hue", "here": false, "say": "Let me check."});
+    let turns = vec![
+        Turn::says(&[])
+            .calling(START_APP, json!({"words": "start my english lesson"}))
+            .calling(search::NAME, args),
+        Turn::says(&["Your lesson is running."]),
+    ];
+    let mut apps = app_tools::tests::played(Ok(json!({})));
+    (apps.phrases, apps.takes) = (vec![lessons()], true);
+    let stage = Stage {
+        apps: Some(apps),
+        settings: acts::settings(),
+        ..Stage::default()
+    };
+    let (mind, _, _, _) = acting(turns, stage);
+    let (_, out) = hear(
+        &mind,
+        line("l-1", "Start my English lesson, and is it raining in Hue?"),
+    )
+    .await;
+    assert_eq!(out.concat().trim(), "Let me check.");
+}
+
 /// "Let me look. One second.": what the pages say comes at its break, and then nothing of it is left to say. It came 22 s later,
 /// behind the whole answer (Reviewer 1, 29 Dec, #13080). Also where a second look found it, and where the turn that tells it looks
 /// once more meanwhile. An answer that says more than that it looks goes on to its end.
