@@ -6493,6 +6493,7 @@ fn an_answer(out: mpsc::Sender<String>) -> Answer {
         also: Vec::new(),
         told_acts: None,
         called: 0,
+        stops: 0,
         ask_first: false,
         pictured: false,
         first: None,
@@ -22497,6 +22498,8 @@ async fn whoever_chooses_silence_does_nothing_behind_it() {
             Turn::says(&["[quiet]"]).calling("light", json!({"to": "off"})),
             true,
         ),
+        // The way a real stop goes: the gate is asked, and then nothing is said.
+        (Turn::says(&[]).calling(acts::STOP, json!({})), false),
     ] {
         let silent = first.calls.is_empty();
         let mut turns = vec![first];
@@ -22509,7 +22512,9 @@ async fn whoever_chooses_silence_does_nothing_behind_it() {
             settings: vec![json!({"name": "light"}), json!({"name": "cancel_reminder"})],
             ..Stage::default()
         };
-        let (mind, _, _, stage) = acting(turns, stage.answering(ACT_CALL, Ok(json!({"ok": true}))));
+        let stage = (stage.answering(ACT_CALL, Ok(json!({"ok": true}))))
+            .answering(acts::GATE_ASK_STOP, Ok(json!({"said": true})));
+        let (mind, _, _, stage) = acting(turns, stage);
         hear(&mind, line("l-1", "stop")).await;
         let asked = format!("{:?}", stage.asked());
         assert_eq!(asked.contains("cancel_reminder"), looks, "{asked}");
@@ -22545,7 +22550,6 @@ async fn a_no_to_a_skill_that_is_met_with_silence_turns_it_too() {
         of: vec![of.to_owned()],
         unheard: String::new(),
     };
-    let asked = |ask: &crate::model::Asked| ask.words.contains("What do they tell it with that");
     let turned = json!({"ok": true, "result": {"skills": {"sip-of-water": "off"}}});
     let stage = Stage::default().answering(ACT_CALL, Ok(turned)).ending(
         ACT_CALL,

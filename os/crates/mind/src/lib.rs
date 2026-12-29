@@ -2455,6 +2455,7 @@ impl Mind {
             also: line.also(),
             told_acts: None,
             called: 0,
+            stops: 0,
             ask_first: false,
             pictured: false,
             first: None,
@@ -2841,9 +2842,12 @@ impl Mind {
                 if !std::mem::replace(&mut counted, true) {
                     // From here on: the next answer may be made before this ends.
                     (self.held).looks_back(&line.line, line.said_us(), answer.called > 0);
-                    // One that chose silence and did nothing promised nothing: a look back at a "stop" took a reminder away that
-                    // nobody heard of (30 Dec). A no to what a skill had it say is still asked about below.
-                    if answer.chose_quiet && answer.called == 0 && answer.text.trim().is_empty() {
+                    // One that chose silence, and did nothing or only stopped, promised nothing: a look back at a "stop" took a
+                    // reminder away that nobody heard of (30 Dec). A no to what a skill had it say is still asked about below.
+                    if answer.chose_quiet
+                        && answer.called == answer.stops
+                        && answer.text.trim().is_empty()
+                    {
                         eprintln!(
                             "pai-mind: line {}: the look back: none, it chose to stay quiet",
                             line.line
@@ -3062,6 +3066,7 @@ impl Mind {
                 });
             (self.held).did(&line.line, line.said_us(), lasting.collect());
             answer.called += calls.len();
+            answer.stops += calls.iter().filter(|call| call.name == acts::STOP).count();
             // Stopped once its words were heard: the acts they promised are asked, and nothing
             // more is said.
             if let Some(stopped) = answer.stopped {
@@ -6160,6 +6165,8 @@ struct Answer {
     told_acts: Option<usize>,
     /// How many calls its rounds before made: the next one's ask goes on counting from there.
     called: usize,
+    /// How many of those were a person's stop alone ([`acts::STOP`]).
+    stops: usize,
     /// It has seen a picture or thought back: no work is handed over in it ([`tasks::hands_over`]).
     ask_first: bool,
     /// It has seen a picture: nothing is forgotten in it either, and no app asked.

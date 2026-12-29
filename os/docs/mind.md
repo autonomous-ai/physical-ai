@@ -630,12 +630,11 @@ thing said wherever functions are offered, since with its thinking off it else w
 and `look_back=off`, for
 a model that isn't asked what its words left undone. `mind/decision` names who answered in `models`, and the journal says each time one gave way.
 
-**What its words left undone** (`undone.rs`): once an answer is out, the model is shown what it has done and does the rest it promised. Before
+**What its words left undone** (`undone.rs`): once an answer is out, the model is shown what it has done and does the rest it promised. One that chose silence (`[quiet]`), and did nothing or only stopped, promised none: behind a "stop" a look took a reminder away unheard (30 December). Before
 that the model that thinks first is asked whether they count on the answer (`counts_on.md`): on "Shall I keep that?" nobody does, on "Let me
 look." they do, and on "Sorry! Is this better?" too, which says that something was changed. Only a yes brings the look. Where that one fails or has said neither within 3 s, the talk's own model is asked the same. With
-no yes or no from both the look is left out, as with a newer line, and the next line is told what was done. An answer that chose silence
-(`[quiet]`) and did nothing gets none either: it promised nothing, and behind a "stop" a look took a reminder away unheard (30 December). The
-journal says of each answer whether they count on it, and how its look ended: what it called, by our functions' names and with what was left out of it, nothing left
+no yes or no from both the look is left out, as with a newer line, and the next line is told what was done. The journal says of each
+answer whether they count on it, and how its look ended: what it called, by our functions' names and with what was left out of it, nothing left
 to do, a newer line, not in time (3 s), or that there was none, and why.
 
 **Who wants not to be heard** (`unheard.rs`): "Stop listening for a while, this is private." Left to the talk, the lamp said "Okay. Ears
