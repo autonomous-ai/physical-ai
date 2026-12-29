@@ -1,0 +1,6 @@
+| 14:53:33 | lines over | the reader failed: a person | a noise | not said |
+|---|---:|---:|---:|---:|
+| before | 2677 | 0 | 0 | 0 |
+| after | 89 | 20 | 68 | 0 |
+
+by the minute: 29 Dec 14:53 2, 29 Dec 14:54 11, 29 Dec 14:55 16, 29 Dec 14:56 4, 29 Dec 14:57 12, 29 Dec 14:58 10, 29 Dec 14:59 14, 29 Dec 15:00 14, 29 Dec 15:01 5

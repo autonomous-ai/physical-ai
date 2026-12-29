@@ -1,0 +1,7 @@
+| the talk that ended was | talks | asked by that alone | wished to move | wished to speak |
+|---|---:|---:|---:|---:|
+| somebody's | 55 | 44 | 9 | 4 |
+| nobody's | 25 | 17 | 5 | 4 |
+| not known | 5 | 4 | 1 | 1 |
+
+both: too few to say
