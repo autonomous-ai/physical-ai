@@ -14,8 +14,23 @@ use std::{
     time::{Duration, Instant},
 };
 
-const DIGITS: [&str; 10] = [
-    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+// Keep each spoken digit beside the spelling used for the question and the listener.
+macro_rules! digit {
+    ($name:literal) => {
+        ($name, include_bytes!(concat!("../clips/", $name, ".pcm")))
+    };
+}
+const DIGITS: [(&str, &[u8]); 10] = [
+    digit!("zero"),
+    digit!("one"),
+    digit!("two"),
+    digit!("three"),
+    digit!("four"),
+    digit!("five"),
+    digit!("six"),
+    digit!("seven"),
+    digit!("eight"),
+    digit!("nine"),
 ];
 const ROOT: &str = "/run/question";
 const RATE: u32 = 16_000;
@@ -27,7 +42,7 @@ fn tokens(text: &str) -> Vec<String> {
         .flat_map(|s| {
             if s.bytes().all(|b| b.is_ascii_digit()) {
                 s.bytes()
-                    .map(|b| DIGITS[(b - b'0') as usize].into())
+                    .map(|b| DIGITS[(b - b'0') as usize].0.into())
                     .collect()
             } else {
                 vec![s.to_lowercase()]
@@ -173,9 +188,8 @@ impl Proof {
     }
 }
 
-// Downsample the fixture and card to 16 kHz. A windowed sinc suppresses
+// Downsample the captured card to 16 kHz. A windowed sinc suppresses
 // content above the new Nyquist frequency before taking each sample.
-// Both streams stay in memory.
 fn convert(samples: &[i16], rate: u32) -> Vec<u8> {
     use std::f64::consts::PI;
     let mut bytes = Vec::new();
@@ -202,30 +216,22 @@ fn convert(samples: &[i16], rate: u32) -> Vec<u8> {
     bytes
 }
 
-fn fixture(question: &str) -> io::Result<Vec<u8>> {
-    let wave = Command::new("/usr/bin/espeak-ng")
-        .args(["--stdout", "-v", "en-us", question])
-        .stderr(Stdio::null())
-        .output()?;
-    let b = &wave.stdout;
-    require(
-        wave.status.success()
-            && b.len() > 44
-            && &b[..4] == b"RIFF"
-            && &b[8..12] == b"WAVE"
-            && &b[36..40] == b"data"
-            && b[20..24] == [1, 0, 1, 0]
-            && b[34..36] == [16, 0],
-    )?;
-    let rate = u32::from_le_bytes(b[24..28].try_into().unwrap());
-    require(rate >= RATE)?;
-    Ok(convert(
-        &b[44..]
-            .chunks_exact(2)
-            .map(|s| i16::from_le_bytes([s[0], s[1]]))
-            .collect::<Vec<_>>(),
-        rate,
-    ))
+// The clip manifest gives the pauses used in the offline transcription test.
+fn fixture(attempt: u64) -> (String, [String; 2], Vec<u8>) {
+    let (first, a) = DIGITS[(attempt % 10) as usize];
+    let (second, b) = DIGITS[(attempt / 10 % 10) as usize];
+    let question = format!("Hey Lamp, can you repeat just these two digits, {first}, {second}?");
+    let mut pcm = Vec::new();
+    for (ms, clip) in [
+        (200, include_bytes!("../clips/opening.pcm").as_slice()),
+        (150, a),
+        (150, b),
+        (500, &[]),
+    ] {
+        pcm.resize(pcm.len() + ms * RATE as usize / 1000 * 2, 0);
+        pcm.extend_from_slice(clip);
+    }
+    (question, [first.into(), second.into()], pcm)
 }
 
 fn local(samples: &[i16]) -> io::Result<Vec<String>> {
@@ -236,7 +242,7 @@ fn local(samples: &[i16]) -> io::Result<Vec<String>> {
         &grammar,
         format!(
             "#JSGF V1.0;\ngrammar digits;\npublic <pair> = <digit> <digit>;\n<digit> = {};\n",
-            DIGITS.join(" | ")
+            DIGITS.map(|(name, _)| name).join(" | ")
         ),
     )?;
     let mut read = Command::new("/usr/bin/pocketsphinx_continuous")
@@ -261,13 +267,18 @@ fn local(samples: &[i16]) -> io::Result<Vec<String>> {
         .write_all(&convert(samples, Audio::SPEAKER_SAMPLE_RATE));
     let output = read.wait_with_output()?;
     sent?;
-    require(output.status.success())?;
-    Ok(tokens(&String::from_utf8_lossy(&output.stdout)))
+    listener_words(output.status.success(), &output.stdout)
 }
 
-fn answer(question: &str, expected: &[String], stage: &mut &'static str) -> io::Result<()> {
-    let fixture = fixture(question)?;
-    *stage = "startup";
+fn listener_words(success: bool, words: &[u8]) -> io::Result<Vec<String>> {
+    require(success)?;
+    Ok(tokens(
+        std::str::from_utf8(words).map_err(io::Error::other)?,
+    ))
+}
+
+fn answer(attempt: u64, stage: &mut &'static str) -> io::Result<bool> {
+    let (question, expected, fixture) = fixture(attempt);
     let bus = Bus::new(Path::new(ROOT))?;
     let mut mic = bus.publisher_declared(Audio::TOPICS[0], &Audio::declaration(), "ears")?;
     let mut gate = bus.publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")?;
@@ -394,7 +405,7 @@ fn answer(question: &str, expected: &[String], stage: &mut &'static str) -> io::
                                     && heard.start_us >= opened
                                     && heard.opened.is_none()
                                     && tokens(heard.said_aloud().unwrap_or_default())
-                                        == tokens(question)
+                                        == tokens(&question)
                                     && proof.line.as_ref().is_none_or(|id| id == &heard.line),
                             )?;
                             proof.line = Some(heard.line);
@@ -437,7 +448,7 @@ fn answer(question: &str, expected: &[String], stage: &mut &'static str) -> io::
         if proof.complete() {
             *stage = "verification";
             let heard = local(&proof.samples)?;
-            return require(heard == expected);
+            return Ok(heard == expected);
         }
     }
     Err(io::Error::new(io::ErrorKind::TimedOut, "question"))
@@ -450,25 +461,88 @@ pub fn run(sequence: u64, attempt: u64) -> io::Result<()> {
             && !Path::new("/run/pai-bus").exists()
             && Path::new(ROOT).is_dir(),
     )?;
-    let first = DIGITS[(attempt % 10) as usize];
-    let second = DIGITS[(attempt / 10 % 10) as usize];
-    let question = format!("Hey Lamp, can you repeat just these two digits, {first}, {second}?");
-    let mut stage = "fixture";
-    let result = answer(&question, &[first.into(), second.into()], &mut stage);
-    if result.is_ok() {
-        stage = "answer";
-    }
-    let verdict = if result.is_ok() { "whole" } else { "failed" };
+    let mut stage = "startup";
+    let result = answer(attempt, &mut stage);
     fs::write(
         "/result/verdict",
-        format!("{sequence} {attempt} {stage} {verdict}\n"),
+        receipt(sequence, attempt, stage, &result),
     )?;
-    result
+    require(result?)
+}
+
+// Only a completed read can spend a trial. Preserve the existing success
+// receipt. A mismatch still exits unsuccessfully, even with an older updater.
+fn receipt(sequence: u64, attempt: u64, stage: &str, result: &io::Result<bool>) -> String {
+    match result {
+        Ok(true) => format!("{sequence} {attempt} answer whole\n"),
+        Ok(false) => format!("{sequence} {attempt} answer mismatch\n"),
+        Err(_) => format!("{sequence} {attempt} {stage} failed\n"),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn all_pairs_use_the_recorded_digits_in_order() {
+        let opening = include_bytes!("../clips/opening.pcm");
+        let mut pairs = std::collections::HashSet::new();
+        for n in 0..100 {
+            let (question, expected, pcm) = fixture(n);
+            assert_eq!(expected.to_vec(), tokens(&format!("{}{}", n % 10, n / 10)));
+            assert!(tokens(&question).ends_with(&expected));
+            let first = DIGITS[(n % 10) as usize].1;
+            let second = DIGITS[(n / 10) as usize].1;
+            let data = pcm
+                .strip_prefix(&[0; 6400])
+                .unwrap()
+                .strip_prefix(opening.as_slice())
+                .unwrap()
+                .strip_prefix(&[0; 4800])
+                .unwrap()
+                .strip_prefix(first)
+                .unwrap()
+                .strip_prefix(&[0; 4800])
+                .unwrap()
+                .strip_prefix(second)
+                .unwrap();
+            assert_eq!(data, &[0; 16000]);
+            let mut restored = Vec::new();
+            for (seq, chunk) in pcm.chunks(BLOCK * 2).enumerate() {
+                let audio = Audio {
+                    sample_rate: RATE,
+                    channels: 1,
+                    sample_format: Audio::S16LE.into(),
+                    sequence: seq as u64,
+                };
+                let packet = audio.block(chunk).unwrap();
+                let (meta, data) = Audio::split(&packet).unwrap();
+                assert_eq!(meta.sequence, seq as u64);
+                restored.extend_from_slice(data);
+            }
+            assert_eq!(restored, pcm);
+            assert!(pairs.insert(pcm));
+        }
+    }
+
+    #[test]
+    fn unavailable_listener_is_not_a_completed_mismatch() {
+        let (_, expected, _) = fixture(17);
+        let report = |success, words: &[u8]| {
+            let result = listener_words(success, words).map(|heard| heard == expected);
+            receipt(4, 17, "verification", &result)
+        };
+        assert_eq!(report(true, b"seven one\n"), "4 17 answer whole\n");
+        assert_eq!(report(true, b"one seven"), "4 17 answer mismatch\n");
+        assert_eq!(report(true, b""), "4 17 answer mismatch\n");
+        assert_eq!(report(false, b"seven one"), "4 17 verification failed\n");
+        assert_eq!(report(true, &[0xff]), "4 17 verification failed\n");
+        assert_eq!(
+            receipt(4, 18, "hearing", &Err(io::ErrorKind::TimedOut.into())),
+            "4 18 hearing failed\n"
+        );
+    }
 
     fn block(id: &str) -> SpeakerPlay {
         SpeakerPlay {
