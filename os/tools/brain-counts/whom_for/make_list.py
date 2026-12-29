@@ -3,6 +3,7 @@
     make_list.py > lamp-list.json      others-28.json are its cases for somebody else, lamps-22.json those for the lamp
     make_list.py begins > begins-20.json
     make_list.py scraps > scraps-20.json
+    make_list.py hey > hey-8.json
 """
 import json
 import sys
@@ -118,6 +119,16 @@ def begins():
         yield "begins behind others", [[0.3, one], [0.6, two], [25, words]], [*them[i % 4], next(v for v in voices if v not in them[i % 4])], 30
 
 
+def hey():
+    """A whole question behind a bare "Hey", with no talk open (`hey-8.json`): two such came on 29 Dec, 10.5 and 11.5 minutes after its last answer. Four once
+    it rests, four after three minutes in which nobody spoke, the longest the player waits. None asks what those two asked."""
+    words = ["What's the capital of Norway?", "What is three plus eight?", "How many days are in March?", "What's a baby swan called?",
+             "What's the biggest ocean?", "How do you spell giraffe?", "What colour is a ruby?", "Who wrote Romeo and Juliet?"]
+    for i, one in enumerate(words):
+        kind, more = [("hey, a question", {}), ("hey, a question, later", {"alone": 180})][i % 2]
+        yield kind, [[0.3, "Hey. " + one]], [[A, B, C, D][i // 2]], 16, more
+
+
 def scraps():
     """Others talk, and a scrap of it comes by itself (`scraps-20.json`): ten a moment behind their last words, ten half a minute after. All made up."""
     soon = ["This.", "Seventy-four.", "Under the stairs.", "Okay.", "But we could", "Platform.", "Two weeks, maybe.", "Exactly.", "All good here.", "No, the blue."]
@@ -134,6 +145,12 @@ if __name__ == "__main__" and sys.argv[1:] == ["begins"]:
     cases.clear()
     for kind, say, voices, most in begins():
         case(kind, TAKEN, say, voices, rest=True, max=most)
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["hey"]:
+    cases.clear()
+    for kind, say, voices, most, more in hey():
+        case(kind, TAKEN, say, voices, rest=True, max=most, **more)
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["scraps"]:
