@@ -10,7 +10,9 @@ the eyes said of them at any time in the window, also long after the sitting had
 prints. A passing id not seen for a minute is another visit, as the eyes let go of it then.
 
 What it can't say: whether the eyes were right. Where they said nothing it stays open, and is no fault and no pass. With several faces in a look the sitting
-may have been any one's: "the same" means one of them is there again; those rows are counted beside.
+may have been any one's: "the same" is only said where everybody who was in view before is in view again, and "somebody else" only where nobody is. Where some
+of them are back it's open too. (Until 30 Dec one of them was enough for "the same", and a neighbour who stayed counted as a fault: 50 of 54 were such looks.)
+A sitting that went on for somebody else and that the lamp itself put right while they sat there, as the world took the number back, is counted beside.
 Only counts are printed: no passing id, no time of day, no word.
 
 Bar, before any run, of at least 200 openings: wrong is begun anew for the same person, or gone on for somebody else. At most 1 in 10 wrong. With what is open
@@ -34,12 +36,13 @@ ws.people = lambda text: {}      # the world's words aren't needed here, and rea
 LET_GO_MS, NEAR = 60_000, 0.1
 NAMED = re.compile(r"\((f\d+) to (f\d+) after ")
 ON, ANEW = "went on", "begun anew"
-SAME, OTHER, BOTH, OPEN, NONE = "the same person", "somebody else", "the eyes said both", "the eyes never said", "no look with a face beside it"
+SAME, OTHER, SOME, BOTH, OPEN, NONE = "the same person", "somebody else", "some of those before, not all", "the eyes said both", "the eyes never said", "no look with a face beside it"
+KINDS = SAME, OTHER, SOME, BOTH, OPEN, NONE
 
 
 def openings(names, ends):
-    """(closed at, opened at, went on or begun anew, the two passing ids if the line names them), times in ms, as `sittings_on_the_lamp.count` counts them, one by one."""
-    rows, found, run, kept = set(), [], None, None
+    """(closed at, opened at, went on or begun anew, the two passing ids if the line names them, after how long it was put right), times in ms, as `sittings_on_the_lamp.count` counts them, one by one."""
+    rows, found, run, kept, last = set(), [], None, None, None
     for name in names:
         with open(name, "rb") as plain:
             packed = plain.read(2) == b"\x1f\x8b"
@@ -51,14 +54,17 @@ def openings(names, ends):
             continue
         seen.add((at, program, said))
         if program != run:
-            run, kept = program, None
+            run, kept, last = program, None, None
         if closed := lamp.CLOSED.match(said):
-            kept = (at, closed[1])
+            kept, last = (at, closed[1]), None
             continue
         how = next((how for begins, how in lamp.ENDS if said.startswith(begins)), None)
         if how in (ON, ANEW) and kept and kept[1] == "nobody":
+            last = at * 1000
             named = NAMED.search(said)
-            found.append((kept[0] * 1000, at * 1000, how, named and named.groups()))
+            found.append((kept[0] * 1000, at * 1000, how, named and named.groups(), []))
+        elif how in (ANEW, "handed on") and not kept and found and found[-1][2] == ON and not found[-1][4] and last == found[-1][1]:
+            found[-1][4].append(at * 1000 - found[-1][1])      # nobody had left: the lamp took it back while they sat there
         kept = None
     return found
 
@@ -102,22 +108,21 @@ class Eyes:
             return NONE, 0, False, None
         old, new = self.faces[was], self.faces[here]
         tops, now = {self.top(name) for name in old}, {self.top(name) for name in new}
-        same = bool(tops & now)
         apart = all(frozenset((a, b)) in self.apart for a in tops for b in now)
         clash = any(frozenset((top, top)) == one for one in self.apart for top in tops & now)
-        what = BOTH if clash else SAME if same else OTHER if apart else OPEN
+        what = BOTH if clash else SAME if tops <= now else SOME if tops & now else OTHER if apart else OPEN
         return what, max(new.values()), len(old) > 1 or len(new) > 1, ({name for name, _ in old}, {name for name, _ in new})
 
 
 def table(found, eyes):
     eyes.settle()
     rows = collections.defaultdict(collections.Counter)
-    for closed, opened, how, named in found:
+    for closed, opened, how, named, righted in found:
         what, tall, several, ids = eyes.said(closed, opened)
         if named:
             rows["named", "in all"]["all"] += 1
             rows["named", "found"]["all"] += bool(ids) and named[0] in ids[0] and named[1] in ids[1]
-        rows[how, what].update({"all": 1, "near": tall >= NEAR, "several": several, "quick": opened - closed <= 10_000})
+        rows[how, what].update({"all": 1, "near": tall >= NEAR, "several": several, "quick": opened - closed <= 10_000, "righted": bool(righted), "soon": bool(righted) and righted[0] <= 10_000})
     return rows
 
 
@@ -126,16 +131,16 @@ def show(rows):
     if not n:
         sys.exit("No count: no sitting in the journal that somebody came back to.")
     print("**Who sat down, by the lamp's own journal and what its eyes said that day**\n")
-    print("| the lamp | who it was | times | new face near enough to be read | several faces in a look | open again within 10 s |\n|---|---|---:|---:|---:|---:|")
+    print("| the lamp | who it was | times | new face near enough to be read | several faces in a look | open again within 10 s | put right by the lamp while they sat | within 10 s |\n|---|---|---:|---:|---:|---:|---:|---:|")
     for how in (ANEW, ON):
-        for what in (SAME, OTHER, BOTH, OPEN, NONE):
+        for what in KINDS:
             row = rows[how, what]
-            print(f"| {how} | {what} | {row['all']} | {row['near']} | {row['several']} | {row['quick']} |")
+            print(f"| {how} | {what} | {row['all']} | {row['near']:d} | {row['several']:d} | {row['quick']:d} | {row['righted']:d} | {row['soon']:d} |")
     told = sum(rows[ANEW, what]["all"] for what in (SAME, OTHER))
-    print(f"\n- of the {sum(rows[ANEW, what]['all'] for what in (SAME, OTHER, BOTH, OPEN, NONE))} begun anew the eyes said it of {told}: "
+    print(f"\n- of the {sum(rows[ANEW, what]['all'] for what in KINDS)} begun anew the eyes said it of {told}: "
           f"{rows[ANEW, SAME]['all']} the same person, {rows[ANEW, OTHER]['all']} somebody else")
     least = rows[ANEW, SAME]["all"] + rows[ON, OTHER]["all"]
-    unsure = sum(rows[how, what]["all"] for how in (ANEW, ON) for what in (BOTH, OPEN, NONE))
+    unsure = sum(rows[how, what]["all"] for how in (ANEW, ON) for what in (SOME, BOTH, OPEN, NONE))
     most = least + unsure
     print(f"- wrong, of {n}: at least {least} ({100 * least / n:.1f} of 100), at most {most} ({100 * most / n:.1f} of 100); open: {unsure}")
     named, right = rows["named", "in all"]["all"], rows["named", "found"]["all"]
@@ -152,16 +157,21 @@ def test():
     closing = say + "kept unsaid for up to 120 s: the gate closed (nobody)"
     ends = {ON: say + "goes on: the gate opened again within 120 s", ANEW: say + "wiped: the gate opened again on another face than the one it was kept for (f1 to f2 after 5000 ms, over 4 s)"}
 
-    def play(before, after, how, closed=3, opened=8, later=(), **eyes):
+    taken = say + "wiped: the gate opened again on another face than the one it was kept for (the world took their number back)"
+
+    def play(before, after, how, closed=3, opened=8, later=(), back=None, **eyes):
         def look(at, names, **more):
             return {"at": (zero + at) * 1000, "t": ws.FACES, "b": {"faces": [{"id": name, "xmin": 0.4, "xmax": 0.5, "ymin": 0.3, "ymax": 0.5} for name in names], **more}}
         looks = [look(0, before), look(1, before), look(2, []), look(opened - 1, after), look(opened, after, **eyes), look(opened + 2, []), *(look(*one) for one in later)]
         with tempfile.TemporaryDirectory(prefix="really-another-test-") as folder:
             journal, record = pathlib.Path(folder) / "journal", pathlib.Path(folder) / "record"
-            journal.write_text(f"{zero + closed}.500000 lamp pai-seen[5]: pai-seen: {closing}\n{zero + opened}.500000 lamp pai-seen[5]: pai-seen: {ends[how]}\n")
+            journal.write_text(f"{zero + closed}.500000 lamp pai-seen[5]: pai-seen: {closing}\n{zero + opened}.500000 lamp pai-seen[5]: pai-seen: {ends[how]}\n"
+                               + (f"{zero + opened + back}.500000 lamp pai-seen[5]: pai-seen: {taken}\n" if back else ""))
             record.write_text("".join(ws.json.dumps(one) + "\n" for one in looks))
             rows = table(*read([journal], [record], (None, None)))
-        assert how == ON or rows["named", "in all"]["all"] == 1
+        assert how == ON or rows["named", "in all"]["all"] == 1 or back is not None
+        if back:
+            return [(key, row["righted"], row["soon"]) for key, row in rows.items() if key[0] != "named"]
         return {key: row["all"] for key, row in rows.items() if row["all"] and key[0] != "named"}
     a, b = ["f1"], ["f2"]
     assert play(a, a, ON) == {(ON, SAME): 1}
@@ -169,7 +179,12 @@ def test():
     assert play(a, b, ANEW, unlike={"f2": ["f1"]}) == {(ANEW, OTHER): 1}
     assert play(a, b, ON, unlike={"f2": ["f1"]}) == {(ON, OTHER): 1}, "gone on for somebody else"
     assert play(a, b, ANEW) == {(ANEW, OPEN): 1}
+    assert play(a, b, ON, back=4, unlike={"f2": ["f1"]}) == [((ON, OTHER), 1, 1)], "put right within ten seconds"
+    assert play(a, b, ON, back=40, unlike={"f2": ["f1"]}) == [((ON, OTHER), 1, 0)]
     assert play(a, b, ANEW, again={"f2": "f1"}, unlike={"f2": ["f1"]}) == {(ANEW, BOTH): 1}
+    assert play(["f1", "f3"], ["f3"], ANEW) == {(ANEW, SOME): 1}, "a neighbour who stayed is no fault"
+    assert play(["f1", "f3"], ["f3"], ON) == {(ON, SOME): 1}
+    assert play(["f1"], ["f1", "f3"], ANEW) == {(ANEW, SAME): 1}, "whoever was there is there"
     assert play(["f1", "f3"], b, ANEW, unlike={"f2": ["f1"]}) == {(ANEW, OPEN): 1}, "it may have been the other of the two"
     assert play(["f1", "f3"], b, ANEW, unlike={"f2": ["f1", "f3"]}) == {(ANEW, OTHER): 1}
     assert play([], b, ANEW) == {(ANEW, NONE): 1}
