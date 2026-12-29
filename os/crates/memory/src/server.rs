@@ -108,8 +108,8 @@ pub trait Memory {
         None
     }
 
-    /// When the oldest record the last [`Self::answer`] removed was said; none where the store doesn't tell.
-    fn forgot_at(&mut self) -> Option<u64> {
+    /// Every record the last [`Self::answer`] removed, for the pages; none where the store doesn't tell.
+    fn erased(&mut self) -> Option<Vec<crate::pages::Gone>> {
         None
     }
 
@@ -158,8 +158,8 @@ impl Memory for crate::days::Days {
         self.take_forgot_from()
     }
 
-    fn forgot_at(&mut self) -> Option<u64> {
-        self.take_forgot_at()
+    fn erased(&mut self) -> Option<Vec<crate::pages::Gone>> {
+        Some(self.take_erased())
     }
 
     fn set_aside(&self) -> Option<&str> {
@@ -895,7 +895,8 @@ impl Server {
                     eprintln!("pai-memory: a forget could not reach the learned list");
                 }
                 // A forget about a thing takes the pages' lines by its words ([`Self::serve`], the bus).
-                if about_subjects(line).is_none() && pages.forget_since(store.forgot_at()).is_err()
+                if about_subjects(line).is_none()
+                    && pages.forget_records(store.erased().as_deref()).is_err()
                 {
                     eprintln!("pai-memory: a forget could not reach the pages");
                 }

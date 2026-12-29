@@ -2084,7 +2084,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
         }
         store.maintain(now)?;
         // What aged out is not this request's forget: its notes are pruned with their days.
-        store.take_forgot_at();
+        store.take_erased();
         let mut parsed: Value = serde_json::from_slice(line)
             .map_err(|_| Error::new("bad_json", "the request is not JSON"))?;
         // A forget the voice asked to keep for the account's history

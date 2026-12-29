@@ -246,15 +246,19 @@ They start with `--bus-root`.
   A forget about one thing (0.105), on the bus or the socket, removes the
   page lines with its words, and a moment about it whole.
   Any other forget that removed something (by id, selective, `forget_last`,
-  `exchanges_forget`, `forget_said`, the room's `forget_all`; #13092)
-  removes every day's page from the day the oldest of what went was
-  said (ten minutes before it, as a note may come first), and from every
-  person's page each note dated from that day and any line in no form of
-  memory's; when anything went, every person's routines go too, as the night
-  drew them from those pages and writes them again. A note holds words, never
-  an id, so it can't be told apart by what it was of; what was noted before
-  the thing was said can't be of it and stays. Without that time (the legacy
-  store), every day's and person's page goes.
+  `exchanges_forget`, `forget_said`, the room's `forget_all`; #13092) takes,
+  for each record the store erased, the page lines that carry it: a line on a
+  day's page of the record's day or later, or a note on the record's
+  person's page (a room's line: who was seen saying it, every person's when
+  nobody was) dated that day or later (or with no date), that shares one of the record's
+  distinctive words (`search::content_words`, without the observation
+  writer's openers). Every other line stays, routines among them unless one
+  carries it. A record with no distinctive word ("Stop.") can't be told by
+  its words: its day's page goes, and its person's notes of that day, as
+  #8031 rules for kept things. The pages are
+  written only from `memory/note`, `memory/routines` and `pai-learn`, never
+  rebuilt from the store, so nothing else is lost. Without the records (the
+  legacy store) every day's and person's page goes.
   From each person's learned list a forget takes the entries about it, and
   those whose number is not below the oldest exchange that went: what was
   learned before that was said stays. `pai-learn` then reads the talk that's

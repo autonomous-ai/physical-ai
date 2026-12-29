@@ -3084,17 +3084,31 @@ impl Days {
         self.forgot_from.take()
     }
 
-    /// When the oldest record that went since the last call was said, kept thing and night's item among them; none kept
-    /// after. The pages forget their notes from then on ([`crate::pages::Pages::forget_since`]).
-    pub fn take_forgot_at(&mut self) -> Option<u64> {
-        let at = self
+    /// Every record that went since the last call, kept thing and night's item among them, for the pages
+    /// ([`crate::pages::Pages::forget_records`]); none kept after.
+    pub fn take_erased(&mut self) -> Vec<crate::pages::Gone> {
+        let records = self
             .db
-            .query_row("SELECT min(at_unix_ms) FROM erased", [], |r| r.get(0))
-            .ok()
-            .flatten();
-        // Not cleared, the next forget's pages go from an older day: more, never less.
+            .prepare("SELECT person,at_unix_ms,words FROM erased")
+            .and_then(|mut statement| {
+                statement
+                    .query_map([], |r| {
+                        Ok(crate::pages::Gone {
+                            person: r.get(0)?,
+                            at_unix_ms: r.get(1)?,
+                            words: r
+                                .get::<_, String>(2)?
+                                .split_whitespace()
+                                .map(str::to_owned)
+                                .collect(),
+                        })
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()
+            })
+            .unwrap_or_default();
+        // Not cleared, a later forget looks through the pages for these again: more, never less.
         let _ = self.db.execute("DELETE FROM erased", []);
-        at
+        records
     }
 
     /// The range of the rows this request's forgets kept for the account's
@@ -5866,11 +5880,19 @@ fn doomed_exchanges(tx: &Transaction<'_>) -> Result<Vec<Gone>> {
 }
 
 pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
-    // The pages' notes have no ids: they go by when it was said ([`Days::take_forgot_at`]).
-    tx.execute(
-        "INSERT INTO erased SELECT min(at_unix_ms) FROM entries WHERE rid IN (SELECT rid FROM doomed) HAVING count(*)>0",
-        [],
-    )?;
+    // The pages' notes have no ids: they go by the record's words ([`Days::take_erased`]).
+    // A room's line is noted on the page of who was seen saying it.
+    let records: Vec<(String, i64, String)> = tx
+        .prepare("SELECT CASE WHEN e.person=?1 THEN coalesce(s.speaker,e.person) ELSE e.person END,e.at_unix_ms,e.heard||' '||e.said||' '||e.text FROM entries e LEFT JOIN speakers s ON s.rid=e.rid WHERE e.rid IN (SELECT rid FROM doomed)")?
+        .query_map([Person::EVERYONE], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (person, at, text) in records {
+        let words: Vec<String> = walk_words(&[text]).into_iter().collect();
+        tx.execute(
+            "INSERT INTO erased(person,at_unix_ms,words) VALUES(?1,?2,?3)",
+            params![person, at, words.join(" ")],
+        )?;
+    }
     let people: Vec<String> = tx
         .prepare("SELECT DISTINCT person FROM entries WHERE rid IN (SELECT rid FROM doomed)")?
         .query_map([], |r| r.get(0))?

@@ -73,29 +73,10 @@ fn pages(store: &Path) -> Vec<(String, String)> {
     all
 }
 
-/// Orla's thing (an exchange and what was kept of it) and the room's (a line she was seen saying and what
-/// was kept of it), said at noon, noted on today's page and on both people's pages; other things noted
-/// three days before. `forget` (from the ids) forgets one way; then no page holds the word, and what was
-/// noted of Orla before stays, and the day's page before too when `one` thing was forgotten (the room's
-/// forget everything takes every day's page, after its answer).
-fn forgets_from_the_pages(name: &str, forget: impl Fn(&Value) -> Value, one: bool) {
-    let scratch = Scratch::new(name);
+/// The server on `scratch`'s store with `pages`, at noon on; its socket, and what stops it.
+fn serve(scratch: &Scratch, pages_now: Pages) -> (PathBuf, impl FnOnce()) {
     let store_dir = scratch.0.join("store");
     let local = || LocalTime::Offset(0);
-    let pages_now = Pages::open(&store_dir, local(), 30).unwrap();
-    pages_now.note(BEFORE, "watered the garden").unwrap();
-    pages_now
-        .note_about(ORLA, BEFORE, "likes the garden")
-        .unwrap();
-    pages_now
-        .note(NOON, &format!("Orla named her kite {MARK}"))
-        .unwrap();
-    pages_now
-        .note_about(ORLA, NOON, &format!("her kite is {MARK}"))
-        .unwrap();
-    pages_now
-        .note_about(BRAM, NOON, &format!("saw the kite {MARK} in the hall"))
-        .unwrap();
     let store = Days::open(
         Options {
             dir: store_dir.clone(),
@@ -121,6 +102,44 @@ fn forgets_from_the_pages(name: &str, forget: impl Fn(&Value) -> Value, one: boo
             &mut |_| {},
         )
     });
+    let stop = move || {
+        stopper.stop();
+        serving.join().unwrap().unwrap();
+    };
+    (socket, stop)
+}
+
+/// Orla's thing (an exchange and what was kept of it) and the room's (a line she was seen saying and what
+/// was kept of it), said at noon, noted on today's page and on Orla's; other things noted that day (one on
+/// Bram's page sharing a word with it) and three days before. `forget` (from the ids) forgets one way; then
+/// no page holds the word and every other note stays, the day's pages too when `one` thing was forgotten
+/// (the room's forget everything takes every day's page, after its answer).
+fn forgets_from_the_pages(name: &str, forget: impl Fn(&Value) -> Value, one: bool) {
+    let scratch = Scratch::new(name);
+    let store_dir = scratch.0.join("store");
+    let local = || LocalTime::Offset(0);
+    let pages_now = Pages::open(&store_dir, local(), 30).unwrap();
+    pages_now.note(BEFORE, "watered the garden").unwrap();
+    pages_now
+        .note_about(ORLA, BEFORE, "likes the garden")
+        .unwrap();
+    pages_now
+        .note(NOON, &format!("Orla named her kite {MARK}"))
+        .unwrap();
+    pages_now
+        .note_about(ORLA, NOON, &format!("her kite is {MARK}"))
+        .unwrap();
+    // The same day, nothing of it: stays.
+    pages_now.note(NOON + 60_000, "watered the roses").unwrap();
+    pages_now
+        .note_about(ORLA, NOON, "drinks green tea")
+        .unwrap();
+    pages_now.note_about(BRAM, NOON, "fixed his bike").unwrap();
+    // Shares a word with Orla's thing ("called"), on another person's page: stays.
+    pages_now
+        .note_about(BRAM, NOON, "his boat is called Quintaflux")
+        .unwrap();
+    let (socket, stop) = serve(&scratch, pages_now);
     let exchange = ask(
         &socket,
         &json!({"op":"append","person":ORLA,"at_unix_ms":NOON,
@@ -149,8 +168,7 @@ fn forgets_from_the_pages(name: &str, forget: impl Fn(&Value) -> Value, one: boo
     let answer = ask(&socket, &forget(&ids));
     assert_ne!(answer["removed"], 0, "{answer}");
     let left = pages(&store_dir);
-    stopper.stop();
-    serving.join().unwrap().unwrap();
+    stop();
     assert!(
         left.iter().all(|(_, text)| !text.contains(MARK)),
         "{name}: {left:?}"
@@ -163,11 +181,62 @@ fn forgets_from_the_pages(name: &str, forget: impl Fn(&Value) -> Value, one: boo
                     && text.contains("watered the garden")),
         "{name}: {left:?}"
     );
+    for (file, note) in [
+        ("days/2026-10-13.md".to_owned(), "watered the roses"),
+        (format!("people/{ORLA}.md"), "likes the garden"),
+        (format!("people/{ORLA}.md"), "drinks green tea"),
+        (format!("people/{BRAM}.md"), "fixed his bike"),
+        (format!("people/{BRAM}.md"), "his boat is called Quintaflux"),
+    ] {
+        // The room's forget everything takes every day's page, after its answer.
+        let checked = one || file.starts_with("people/");
+        assert!(
+            !checked
+                || left
+                    .iter()
+                    .any(|(at, text)| *at == file && text.contains(note)),
+            "{name}: {note}: {left:?}"
+        );
+    }
+}
+
+/// A kept thing with no distinctive word ("Stop.") can't be told by its words: its day's page goes, and its
+/// person's notes of that day; another person's page and other days stay (#8031's rule).
+#[test]
+fn a_forgotten_thing_without_a_distinctive_word_takes_its_days_page() {
+    let scratch = Scratch::new("x");
+    let store_dir = scratch.0.join("store");
+    let pages_now = Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    pages_now.note(BEFORE, "watered the garden").unwrap();
+    pages_now.note(NOON, "Orla said stop").unwrap();
+    pages_now
+        .note_about(ORLA, BEFORE, "likes the garden")
+        .unwrap();
+    pages_now.note_about(ORLA, NOON, "said stop").unwrap();
+    pages_now.note_about(BRAM, NOON, "fixed his bike").unwrap();
+    let (socket, stop) = serve(&scratch, pages_now);
+    let kept = ask(
+        &socket,
+        &json!({"op":"remember","person":ORLA,"at_unix_ms":NOON,"text":"Stop."}),
+    )["id"]
+        .clone();
+    let answer = ask(&socket, &json!({"op":"forget","person":ORLA,"id":kept}));
+    assert_eq!(answer["removed"], 1, "{answer}");
+    let left = pages(&store_dir);
+    stop();
+    let files: Vec<&str> = left.iter().map(|(file, _)| file.as_str()).collect();
+    assert_eq!(
+        files,
+        [
+            "days/2026-10-10.md".to_owned(),
+            format!("people/{ORLA}.md"),
+            format!("people/{BRAM}.md"),
+        ],
+        "{left:?}"
+    );
     assert!(
-        left.iter()
-            .any(|(file, text)| *file == format!("people/{ORLA}.md")
-                && text.contains("likes the garden")),
-        "{name}: {left:?}"
+        !left[1].1.contains("stop") && left[1].1.contains("likes the garden"),
+        "{left:?}"
     );
 }
 
