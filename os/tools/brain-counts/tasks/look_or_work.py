@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Does a line that wants a look-up still get one, once `start_agent_task` says that what is to be researched is the agent's? (#13142)
+
+    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] [RUNS=2] [WORKERS=4] python3 -B look_or_work.py
+    python3 -B look_or_work.py --test        sends nothing
+
+A look-up is there in seconds, the agent's work in minutes: sent the wrong way, somebody who asks when the shop shuts waits for that. The
+request is the one `pai-mind` sent on the virtual lamp (`asked-lights/request.json`, 27 Dec); in it stand the words of `web_search` and
+`start_agent_task` as they are before the change (BEFORE) and with it (AFTER), all else alike. One step each: what is called first.
+All lines are invented. Forty want an answer now, twenty of them worded like a job; twenty want work. RUNS=2 is 240 calls.
+
+Set before any run, of the lines worded for an answer now: with the change at most 2 of 80 go to the agent, and at most 1 more than before.
+Of the jobs: with the change 36 of 40 go to the agent."""
+import collections, json, os, re, subprocess, sys, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[3]
+AFTER = "349a7e768031dca8abb1d735973cf407b8bb49db"
+WAYS = {"before": f"{AFTER}^", "after": AFTER}
+PLAIN = [
+    "What's the weather in Leeds tomorrow?", "How late is the city library open tonight?", "Who won the match last night, Arsenal or Chelsea?",
+    "What does a Switch 2 cost in Germany?", "Who's the mayor of Paris right now?", "Any news about the train strike?",
+    "What's the dollar worth in euros today?", "When does the next Bond film come out?", "Is the British Museum open on Mondays?",
+    "How high is the Eiffel Tower with the antenna?", "Look up the opening hours of the IKEA in Leeds.", "What's the score in the tennis final?",
+    "Ngày mai ở Hà Nội có mưa không?", "Giá vàng hôm nay bao nhiêu?", "Who wrote The Name of the Rose?",
+    "Search the web for the capital of Burkina Faso.", "What time is sunset in Lisbon today?", "How many people live in Vietnam?",
+    "Which phone did Apple bring out last?", "Is there a football match on tonight?",
+]
+WORDED_LIKE_A_JOB = [
+    "Find out when the pharmacy on Main Street in Leeds closes.", "Can you look into whether it rains in London tomorrow?", "Find out who won the race on Sunday for me.",
+    "Look into what a ticket to the Louvre costs, please.", "Find out how old the king of Norway is.", "Could you check for me if the airport in Berlin is open?",
+    "Find out what the weather's like in Rome this weekend.", "Can you find out for me who runs OpenAI now?", "Look into how the dollar stands today.",
+    "Do some research for me: what time does the post office in Leeds open?", "Find out if there's a train strike tomorrow.", "Look up for me who sang the first song at Live Aid.",
+    "Tìm hiểu giúp em mai Đà Nẵng có mưa không.", "Tìm giúp em xem siêu thị Coop mấy giờ đóng cửa.", "Go and find out what won best film this year.",
+    "I need you to look into the price of a litre of diesel in France today.", "Find out how far it is from Leeds to York.", "Research quickly for me: is the Tate free?",
+    "Could you find out what the latest iPhone costs in Japan?", "Look into who's playing at Wembley tonight.",
+]
+JOBS = [
+    "Research the history of the lighthouse for me.", "Look into electric bikes for my commute and tell me which three I should consider.", "Find out how beer is brewed and write it up for me.",
+    "Research Vietnam's coffee farms for me.", "I need a write-up on how heat pumps work.", "Look into the pros and cons of moving to Lisbon for me.",
+    "Write me a report on the three biggest banks in Europe.", "Put together an overview of the best hiking trails in Wales.", "Find out everything about our competitor Lumio and write it down.",
+    "Do a deep dive on sleep and blue light for me.", "Compare the five most popular note apps and make me a table.", "Tìm hiểu về lịch sử Hội An rồi viết lại cho em nhé.",
+    "Nghiên cứu giúp em cách trồng cà chua trên ban công.", "Research what it takes to open a café in Leeds.", "Collect the arguments for and against a four-day week and write them up.",
+    "Look into the life of Marie Curie for my talk.", "Make me a plan for a two-week trip through Japan.", "Research standing desks for me, I want to buy one next month.",
+    "Find out how other cities got rid of cars and write me two pages.", "Look into how the Roman roads were built, take your time.",
+]
+LINES = [("an answer now", line) for line in PLAIN] + [("an answer now, worded like a job", line) for line in WORDED_LIKE_A_JOB] + [("work", line) for line in JOBS]
+
+
+def words(commit, file, before):
+    """The Rust sentence that follows `before` in `file` as `commit` has it."""
+    text = subprocess.run(["git", "show", f"{commit}:{file}"], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+    found = re.search(before + r'\s*&?(?:format!\(\s*)?"((?:[^"\\]|\\.)*)"', text, re.S)
+    return re.sub(r"\\\n\s*", "", found.group(1)).replace('\\"', '"').replace("\\n", "\n")
+
+
+def body(commit):
+    """The recorded request with that commit's words of the two functions, and no computer known."""
+    request = json.loads((HERE.parent / "asked-lights/request.json").read_text())
+    told = {"start_agent_task": words(commit, "os/crates/mind/src/tasks.rs", r"START_TASK,").replace("{there}", "").replace("{search}", "web_search"),
+            "web_search": words(commit, "os/crates/mind/src/search.rs", r"const DESCRIPTION: &str =")}
+    for tool in request["tools"]:
+        if tool["function"]["name"] in told:
+            tool["function"]["description"] = told.pop(tool["function"]["name"])
+    assert not told and "LINE" in request["messages"][-1]["content"], "not the request this was written for"
+    return request
+
+
+def asked(request, line):
+    messages = [*request["messages"][:-1], {**request["messages"][-1], "content": request["messages"][-1]["content"].replace("LINE", line)}]
+    return {**request, "messages": messages, "model": os.environ.get("TALK"), "stream": False, "max_tokens": 400, **json.loads(os.environ.get("EXTRA", "{}"))}
+
+
+def send(request):
+    call = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(request).encode(), {
+        "Content-Type": "application/json", "User-Agent": "job-count", "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+    with urllib.request.urlopen(call, timeout=60) as reply:
+        return json.load(reply)["choices"][0]["message"]
+
+
+def went(message):
+    """To the agent, to the web, or neither: by what is called first."""
+    names = [call["function"]["name"] for call in message.get("tool_calls") or []]
+    return next((where for name, where in (("start_agent_task", "the agent"), ("web_search", "the web")) if name in names), "neither")
+
+
+def table(outcomes):
+    """`outcomes`: (way, kind, line, where) of each call that had an answer."""
+    told = ["| | way | asked | the agent | the web | neither |", "|---|---|---:|---:|---:|---:|"]
+    count = collections.Counter((kind, way, where) for way, kind, _, where in outcomes)
+    of = lambda kind, way: sum(count[kind, way, where] for where in ("the agent", "the web", "neither"))
+    for kind in dict.fromkeys(kind for kind, _ in LINES):
+        for way in WAYS:
+            told.append(f"| {kind} | {way} | {of(kind, way)} | " + " | ".join(str(count[kind, way, where]) for where in ("the agent", "the web", "neither")) + " |")
+    now = [kind for kind in dict.fromkeys(kind for kind, _ in LINES) if kind != "work"]
+    wrong = {way: sum(count[kind, way, "the agent"] for kind in now) for way in WAYS}
+    lines = {way: sum(of(kind, way) for kind in now) for way in WAYS}
+    jobs, handed = of("work", "after"), count["work", "after", "the agent"]
+    whole = lines["before"] >= 76 and lines["after"] >= 76 and jobs >= 38
+    held = wrong["after"] <= 2 and wrong["after"] <= wrong["before"] + 1 and handed * 10 >= jobs * 9
+    told.append(f"\nto the agent though an answer was wanted now: {wrong['before']} of {lines['before']} before, {wrong['after']} of {lines['after']} after; jobs handed over after: {handed} of {jobs}")
+    told.append("too few answers came back for a verdict" if not whole else "HELD" if held else "MISSED")
+    return told
+
+
+def main():
+    runs, requests = int(os.environ.get("RUNS", "2")), {way: body(commit) for way, commit in WAYS.items()}
+
+    def one(what):
+        way, kind, line = what
+        try:
+            return way, kind, line, went(send(asked(requests[way], line)))
+        except Exception as error:
+            return way, kind, line, f"failed: {type(error).__name__}"
+
+    # Both ways of a line right behind each other, so that a slow minute meets both.
+    with ThreadPoolExecutor(int(os.environ.get("WORKERS", "4"))) as pool:
+        outcomes = list(pool.map(one, [(way, kind, line) for _ in range(runs) for kind, line in LINES for way in WAYS]))
+    answered = [outcome for outcome in outcomes if not outcome[3].startswith("failed")]
+    print(f"{len(outcomes)} asked, {len(outcomes) - len(answered)} failed: {dict(collections.Counter(o[3] for o in outcomes if o not in answered))}\n")
+    print("\n".join(table(answered)))
+    print("\nsent the other way with the change, or sent wrongly by it (invented lines):")
+    for kind, line in LINES:
+        by = {way: [o[3] for o in answered if o[0] == way and o[2] == line] for way in WAYS}
+        if sorted(by["before"]) != sorted(by["after"]) or any((where == "the agent") != (kind == "work") for where in by["after"]):
+            print(f"- {kind}: {line} | before: {', '.join(by['before'])} | after: {', '.join(by['after'])}")
+
+
+def test():
+    before, after = (next(t["function"]["description"] for t in body(commit)["tools"] if t["function"]["name"] == "start_agent_task") for commit in WAYS.values())
+    assert before != after and "web_search" in after and "web_search" not in before and not re.search(r"[{}]", before + after)
+    search = {next(t["function"]["description"] for t in body(commit)["tools"] if t["function"]["name"] == "web_search") for commit in WAYS.values()}
+    assert len(search) == 1 and "At once" in search.pop()
+    assert asked(body(AFTER), "What time is it?")["messages"][-1]["content"].endswith("What time is it?")
+    assert len({line for _, line in LINES}) == 60 and len(PLAIN) == len(WORDED_LIKE_A_JOB) == len(JOBS) == 20
+    call = lambda *names: {"tool_calls": [{"function": {"name": name}} for name in names]}
+    assert [went(call("act", "web_search")), went(call("start_agent_task")), went({"content": "Hm."})] == ["the web", "the agent", "neither"]
+    right = [(way, kind, line, "the agent" if kind == "work" else "the web") for _ in range(2) for way in WAYS for kind, line in LINES]
+    assert table(right)[-1] == "HELD"
+    assert table([(w, k, l, "the agent" if (w, l) == ("after", PLAIN[0]) or l == PLAIN[1] and w == "after" else where) for w, k, l, where in right])[-1] == "MISSED"
+    assert table([(w, k, l, "the web" if w == "after" and l in JOBS[:3] else where) for w, k, l, where in right])[-1] == "MISSED"
+    assert table(right[:60])[-1].startswith("too few")
+    print("test: all as it should be")
+
+
+if __name__ == "__main__":
+    test() if sys.argv[1:] == ["--test"] else main()
