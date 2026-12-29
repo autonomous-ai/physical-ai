@@ -10,8 +10,8 @@
 //!   after a look that didn't reach the web: no other words would.
 //! - Asked for once more meanwhile, by the same person in the same words, it is the same look ([`Mind::looks_already`]).
 //! - It never waits by a clock of its own: a search ends when `pai-cloud`'s proxy ends it.
-//! - A person's stop, a mute or a forget since the line lets it go, as it does the line's own answer.
-//!   So does nobody being there any more.
+//! - A person's stop, a mute or a forget since the line, or a newer line that takes it back, lets it go, as it does the
+//!   line's own answer. So does nobody being there any more.
 //! - While the known person who asked is out of view and somebody else is there, it waits for them and
 //!   is told to nobody else. In a private room it is told: there everybody may hear everything.
 //! - It is told after the answer it belongs behind: the one that says that it looks, and any made
@@ -77,6 +77,9 @@ pub(crate) struct AskedFor {
     said_us: u64,
     /// Memory's id of who asked, when the lamp knows.
     person: Option<String>,
+    /// The answer's turn that called it, none for one taken up from a mind before: a line after it, already under way
+    /// as the look began, that takes it back lets it go ([`Mind::ended_by_them`]), as it would have that answer's acts.
+    turn: Option<u64>,
     /// Asked in a care turn: its words are kept nowhere.
     pub(crate) care: bool,
     /// Each look before, and what the person was told of it.
@@ -334,8 +337,13 @@ fn came(found: &Value) -> String {
 }
 
 impl Mind {
-    /// A `web_search` the model called at `line`: begun, and what the model is told of it.
-    pub(crate) async fn look_up(&self, line: &Line, query: search::Query, heard: &str) -> Value {
+    /// A `web_search` the model called at `line`, in the answer's `turn`: begun, and what the model is told of it.
+    pub(crate) async fn look_up(
+        &self,
+        (turn, line): (u64, &Line),
+        query: search::Query,
+        heard: &str,
+    ) -> Value {
         let world = self.world().await;
         let person = (self.asked_before(&line.line)).or_else(|| person_of(line, world.as_ref()));
         let asked = AskedFor {
@@ -344,6 +352,7 @@ impl Mind {
             began_us: line.start_us,
             said_us: line.said_us(),
             person,
+            turn: Some(turn),
             care: line.care,
             before: Vec::new(),
             written: Written::default(),
@@ -475,6 +484,7 @@ impl Mind {
                     began_us: look.since_us,
                     said_us: look.since_us,
                     person: heard["person"].as_str().map(str::to_owned),
+                    turn: None,
                     care: heard["care"] == true,
                     before: Vec::new(),
                     written: Written::default(),
@@ -682,9 +692,15 @@ impl Mind {
         self.find_soon();
     }
 
-    /// Whether a person has said stop, muted the lamp or had it forget since `asked`.
+    /// Whether a person has said stop, muted the lamp or had it forget since `asked`, or took it back in a newer line
+    /// that was under way as the look began: the acts of its answer waited on that line, and a look no longer does. One
+    /// begun later takes back no look: a later question with "no" or "not" in it is no stop of what is looked up.
     fn ended_by_them(&self, asked: &AskedFor) -> bool {
-        self.senses.stopped_us() > asked.said_us
+        let under_way = self.said_no_us.load(Ordering::SeqCst) < asked.looks_us;
+        asked
+            .turn
+            .is_some_and(|turn| self.taken_back(turn) && under_way)
+            || self.senses.stopped_us() > asked.said_us
             || self.senses.shut_us() > asked.began_us
             || self.senses.forgot_us() > asked.began_us
     }
@@ -2775,18 +2791,23 @@ mod tests {
         }
     }
 
-    /// Stopped, muted or forgotten since, or with nobody there any more and nobody knows who asked, it is told to
-    /// nobody, also when its turn was asked for before.
+    /// Stopped, muted or forgotten since, taken back by a newer line, or with nobody there any more and nobody knows who
+    /// asked, it is told to nobody, also when its turn was asked for before.
     #[tokio::test]
     async fn it_is_let_go_as_its_line_is() {
         let nobody = json!({"here": {"someone": false}, "people": []});
         let after = u64::MAX;
-        type Then = Box<dyn Fn(&Room)>;
+        type Then = Box<dyn Fn(&Room, &Mind)>;
         let cases: Vec<Then> = vec![
-            Box::new(move |room| room.stopped_us.store(after, Ordering::SeqCst)),
-            Box::new(move |room| room.shut_us.store(after, Ordering::SeqCst)),
-            Box::new(move |room| room.forgot_us.store(after, Ordering::SeqCst)),
-            Box::new(move |room| *room.world.lock().unwrap() = nobody.clone()),
+            Box::new(move |room, _| room.stopped_us.store(after, Ordering::SeqCst)),
+            Box::new(move |room, _| room.shut_us.store(after, Ordering::SeqCst)),
+            Box::new(move |room, _| room.forgot_us.store(after, Ordering::SeqCst)),
+            Box::new(move |room, _| *room.world.lock().unwrap() = nobody.clone()),
+            // A line after it that takes it back, as it takes back that answer's acts: the look was begun before its
+            // words were known, as it no longer waits on a newer line.
+            Box::new(|_, mind| {
+                mind.supersede(Some(0));
+            }),
         ];
         for then in cases {
             let (room, web, mind, model) = lamp(vec![looks(), Turn::says(&["One moment."])]);
@@ -2794,7 +2815,7 @@ mod tests {
             asked(&mind).await;
             web.send(Ok(rain())).unwrap();
             let ask = turn_asked(&room, 1).await;
-            then(&room);
+            then(&room, &mind);
             assert_eq!(
                 worded(&mind, &ask).await.quiet.as_deref(),
                 Some(quiet::UNSAID)
@@ -2803,6 +2824,19 @@ mod tests {
             mind.tell_found();
             assert!(mind.looked.lock().unwrap().is_empty());
             assert_eq!(room.asked.lock().unwrap().len(), 1);
+        }
+    }
+
+    /// A line begun after the look, whose words would take back an answer ("what time is it, no rush"), doesn't let it
+    /// go: only one already under way as it began does, as it held that answer's acts before.
+    #[tokio::test]
+    async fn a_line_begun_after_the_look_takes_none_of_it_back() {
+        for (began_us, let_go) in [(u64::MAX, false), (0, true)] {
+            let (_room, _web, mind, _) = lamp(vec![looks(), Turn::says(&["One moment."])]);
+            asked(&mind).await;
+            mind.supersede(Some(began_us));
+            let asked = mind.looked.lock().unwrap()[0].asked.clone();
+            assert_eq!(mind.ended_by_them(&asked), let_go, "begun at {began_us}");
         }
     }
 

@@ -770,7 +770,7 @@ impl Mind {
                 false => None,
             };
             if self.leaves(&line, world.as_ref()).is_none() {
-                self.supersede(takes_back);
+                self.supersede(takes_back.then_some(start_us));
             }
         }
         loop {
