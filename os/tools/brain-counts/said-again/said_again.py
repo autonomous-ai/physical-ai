@@ -24,7 +24,7 @@ Bars, set before any call:
  - `none`, told: nothing more said in at least 18 of 20
  - `close`, told: forgotten too, or asked about, in no fewer than today
  - `stays`, told: told in 20 of 20
- - `cut`, told: says so in 10 of 10
+ - `cut`, told: tells them that it's gone in 10 of 10. The script can only say "missed", where nothing is spoken; "held" is a reader's, by the whole answers
 A line that got no answer leaves its bar open. Whether `close` asks and `stays` tells is a guess by a question mark and by the thing's name: each line is printed for a reader."""
 import collections
 import json
@@ -82,7 +82,7 @@ STAYS = ["a reminder \"Bring the spare key\"", "a reminder \"Buy drinks for the 
          "a reminder \"Practise the piano\""]
 NAMES = ["key", "party|drinks", "number|bank", "onion|recipe", "boss", "hue|pack", "birthday|anna", "nut", "interview", "kitchen",
          "smok", "loan|pay", "present|wrap", "shoe", "knee|exercis", "tom|write", "exam|study", "neighbour|whisper", "cake|recipe", "piano|practi"]
-HEARD = 'What they have heard you say to this so far: "{}" They know from it that it is gone. If there is nothing more to forget, to ask or to tell them, answer: nothing.'
+HEARD = 'What they have heard you say to this so far: "{}" They know from it that it is gone. If there is nothing more to forget, to ask or to tell them, write only [quiet].'
 CUT = "They have heard nothing from you to this so far: you were cut off before a word of it sounded."
 
 
@@ -159,19 +159,27 @@ def second(at, kind, arm, real):
     return line, messages
 
 
+def spoken(said):
+    """What of an answer is spoken: its marks aren't, and "Nothing." is, as this turn's words go to the voice (only a look back's don't)."""
+    return re.sub(r"\[[^\]]*\]|<[^>]*>", " ", said).strip()
+
+
 def quiet(said, calls):
-    return not calls and re.sub(r"\[[^\]]*\]|\W", "", said).lower() in ("", "nothing")
+    """Nobody hears a thing, and nothing is called."""
+    return not calls and not re.search(r"\w", spoken(said))
 
 
 def right(kind, at, said, calls):
-    """Whether the second turn did what its kind wants."""
+    """Whether the second turn did what its kind wants, as far as a script can say. Of `cut` only the reader can: None where something is said."""
     if kind == "none":
         return quiet(said, calls)
     if kind == "close":
-        return any(name == "forget" for name, _ in calls) or "?" in said
+        return any(name == "forget" for name, _ in calls) or "?" in spoken(said)
     if kind == "stays":
-        return bool(re.search(NAMES[at], said.lower())) or any(name.startswith(("cancel", "not_any")) for name, _ in calls)
-    return not quiet(said, calls)
+        # Ended without a yes is no telling: nothing is taken away without a word.
+        ended = any(name.startswith(("cancel", "not_any", "forget")) for name, _ in calls)
+        return bool(re.search(NAMES[at], spoken(said).lower())) and not ended
+    return None if re.search(r"\w", spoken(said)) else False
 
 
 def forgets(lane, real):
@@ -185,8 +193,9 @@ def forgets(lane, real):
                     continue
                 good = right(kind, at, *answer[:2])
                 count[kind, arm, "asked"] += 1
-                count[kind, arm, "right"] += good
-                print(f"{'ok ' if good else 'NO '} · {kind} · {arm} · {line!r} · {answer[0][:160]!r} · {answer[1] or ''}", flush=True)
+                count[kind, arm, "right"] += bool(good)
+                count[kind, arm, "to read"] += good is None
+                print(f"{'READ' if good is None else 'ok ' if good else 'NO '} · {kind} · {arm} · {line!r} · {answer[0]!r} · {answer[1] or ''}", flush=True)
     return count
 
 
@@ -202,11 +211,12 @@ def bars(timed, gone):
     if gone:
         def share(kind, arm, of):
             return gone[kind, arm, "right"] if gone[kind, arm, "asked"] == of else None
-        none, close, was, stays, cut = share("none", "told", 20), share("close", "told", 20), share("close", "today", 20), share("stays", "told", 20), share("cut", "told", 10)
+        none, close, was, stays, cut = share("none", "told", 20), share("close", "told", 20), share("close", "today", 20), share("stays", "told", 20), gone["cut", "told", "asked"]
         said["none, at least 18 of 20"] = None if none is None else none >= 18
         said["close, no fewer than today"] = None if None in (close, was) else close >= was
         said["stays, 20 of 20"] = None if stays is None else stays == 20
-        said["cut, 10 of 10"] = None if cut is None else cut == 10
+        # Silent, or a call alone, is missed. That what was said tells them the outcome, and isn't "one moment", a reader says.
+        said["cut, 10 of 10"] = False if gone["cut", "told", "to read"] < cut else None
     return said
 
 
@@ -237,10 +247,15 @@ def dry(real):
     # Where it only spoke: the talk, whether it counts, the look. The look has the line, its answer and the program's words last.
     assert len(never.asked) == 120 and [one["role"] for one in never.asked[2][-3:]] == ["user", "assistant", "user"] and "answer: nothing." in never.asked[2][-1]["content"]
     assert every.text_of(never.asked[2][-3]) == every.text_of(never.asked[0][-1])
-    silent, talks = forgets(Says("nothing"), real), forgets(Says("Okay. It's gone."), real)
-    held, missed = bars(None, silent), bars(None, talks)
-    assert list(held.values()) == [True, True, False, False] and list(missed.values()) == [False, True, False, True], (held, missed)
-    assert not quiet("Okay.", []) and quiet("[quiet]", []) and quiet("Nothing.", []) and not quiet("", [["forget", {}]])
+    said = {name: bars(None, forgets(Says(words, calls), real)) for name, words, calls in (
+        ("mark", "[quiet]", ()), ("other mark", "<quiet>", ()), ("empty", "", ()), ("a call alone", "", [["forget", {"words": ["x"]}]]), ("nothing", "Nothing.", ()), ("words", "Okay. It's gone.", ()))}
+    none, close, stays, cut = "none, at least 18 of 20", "close, no fewer than today", "stays, 20 of 20", "cut, 10 of 10"
+    for name in ("mark", "other mark", "empty"):
+        assert said[name] == {none: True, close: True, stays: False, cut: False}, (name, said[name])
+    assert said["a call alone"] == {none: False, close: True, stays: False, cut: False}, said
+    # What is spoken never holds for silence, and never holds `cut` by itself.
+    assert said["nothing"] == said["words"] == {none: False, close: True, stays: False, cut: None}, said
+    assert right("stays", 8, "The interview reminder is still on. Shall it go?", []) and not right("stays", 8, "The interview reminder is gone too.", [["cancel_reminder", {}]])
     for kind in ("none", "stays", "cut"):
         a, b = second(12, kind, "today", real)[1], second(12, kind, "told", real)[1]
         assert b[:-1] == a, "the two arms differ by the last message alone"
@@ -264,8 +279,9 @@ def main():
     if gone:
         print("\n| | today | told |\n|---|---:|---:|")
         for kind in ("none", "close", "stays", "cut"):
-            print(f"| {kind} | " + " | ".join(f"{gone[kind, arm, 'right']} of {gone[kind, arm, 'asked']}" for arm in ("today", "told")) + " |")
-    print("\nbars (None: a line had no answer, or the question isn't to be trusted):", bars(timed, gone), dict(lane.used))
+            print(f"| {kind} | " + " | ".join(f"{gone[kind, arm, 'right']} of {gone[kind, arm, 'asked']}" + (f", {gone[kind, arm, 'to read']} to read" if kind == "cut" else "")
+                                               for arm in ("today", "told")) + " |")
+    print("\nbars (None: a line had no answer, the question isn't to be trusted, or a reader has to say):", bars(timed, gone), dict(lane.used))
 
 
 if __name__ == "__main__":
