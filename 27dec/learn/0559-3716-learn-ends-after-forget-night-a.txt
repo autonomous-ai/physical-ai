@@ -1,0 +1,23 @@
+| Speech misses | Let go with forget | Distinct forget marks | No voice link | No final line | Unproven transition |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 0 | 0 | 0 | 0 | 0 |
+
+| Kind | Outcome | ActProgress fields present | In time | Missed |
+|---|---|---|---:|---:|
+| light | cut | at_us, by, cause, id, kind, status, took_ms, what, why | 5 | 0 |
+| light | did | at_us, cause, id, kind, status, took_ms, what | 199 | 0 |
+| light | did | at_us, id, kind, status, took_ms, what | 1 | 0 |
+| light | dropped | at_us, began, by, cause, id, kind, status, took_ms, what, why | 7 | 0 |
+| light | dropped | at_us, began, cause, id, kind, status, took_ms, what, why | 37 | 0 |
+| move | cut | at_us, by, by_ask, cause, id, kind, status, took_ms, what, why | 4 | 0 |
+| move | cut | at_us, by, cause, id, kind, status, took_ms, undone, what, why | 7 | 0 |
+| move | cut | at_us, by, cause, id, kind, status, took_ms, what, why | 3 | 0 |
+| move | cut | at_us, by, from, id, kind, status, took_ms, what, why | 1 | 0 |
+| move | cut | at_us, cause, id, kind, status, took_ms, undone, what, why | 1 | 0 |
+| move | cut | at_us, from, id, kind, status, took_ms, what, why | 2 | 0 |
+| move | did | at_us, cause, id, kind, status, took_ms, what | 90 | 1 |
+| move | did | at_us, from, id, kind, status, took_ms, what | 51 | 0 |
+| move | did | at_us, from, id, kind, status, took_ms, what, why | 12 | 0 |
+| move | dropped | at_us, began, by, cause, id, kind, status, took_ms, undone, what, why | 4 | 0 |
+| move | dropped | at_us, began, cause, id, kind, status, took_ms, what, why | 22 | 0 |
+| move | failed | at_us, cause, id, kind, status, took_ms, undone, what, why | 1 | 0 |

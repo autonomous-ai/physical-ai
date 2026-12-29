@@ -1,0 +1,29 @@
+| Speech misses | Let go with forget | Distinct forget marks | No voice link | No final line | Unproven transition |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 0 | 0 | 0 | 0 | 0 |
+
+| Kind | Outcome | ActProgress fields present | In time | Missed |
+|---|---|---|---:|---:|
+| light | cut | at_us, by, cause, id, kind, status, took_ms, what, why | 21 | 0 |
+| light | did | at_us, cause, id, kind, status, took_ms, what | 224 | 0 |
+| light | dropped | at_us, began, by, cause, id, kind, status, took_ms, what, why | 58 | 0 |
+| light | dropped | at_us, began, cause, id, kind, status, took_ms, what, why | 73 | 0 |
+| move | cut | at_us, by, by_ask, cause, id, kind, status, took_ms, undone, what, why | 17 | 0 |
+| move | cut | at_us, by, by_ask, cause, id, kind, status, took_ms, what, why | 22 | 0 |
+| move | cut | at_us, by, cause, id, kind, status, took_ms, undone, what, why | 7 | 0 |
+| move | cut | at_us, by, cause, id, kind, status, took_ms, what, why | 1 | 0 |
+| move | cut | at_us, cause, id, kind, status, took_ms, undone, what, why | 1 | 0 |
+| move | cut | at_us, from, id, kind, status, took_ms, what, why | 6 | 0 |
+| move | did | at_us, by, cause, id, kind, status, took_ms, what | 0 | 1 |
+| move | did | at_us, cause, id, kind, status, took_ms, what | 248 | 0 |
+| move | did | at_us, from, id, kind, status, took_ms, what | 58 | 0 |
+| move | did | at_us, from, id, kind, status, took_ms, what, why | 10 | 0 |
+| move | dropped | at_us, began, by, cause, id, kind, status, took_ms, undone, what, why | 3 | 0 |
+| move | dropped | at_us, began, by, cause, id, kind, status, took_ms, what, why | 6 | 0 |
+| move | dropped | at_us, began, by, id, kind, status, took_ms, what, why | 1 | 0 |
+| move | dropped | at_us, began, cause, id, kind, status, took_ms, what, why | 111 | 0 |
+| move | dropped | at_us, began, id, kind, status, took_ms, what, why | 1 | 0 |
+| move | failed | at_us, cause, id, kind, status, took_ms, undone, what, why | 18 | 0 |
+| move | failed | at_us, cause, id, kind, status, took_ms, what, why | 30 | 0 |
+| move | failed | at_us, from, id, kind, status, took_ms, what, why | 1 | 0 |
+| move | failed | at_us, id, kind, status, took_ms, what, why | 1 | 0 |

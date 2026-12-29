@@ -1,0 +1,86 @@
+{"kind": "for today", "way": "ends", "line": "Nothing about how I sit today, please.", "how": "for good", "calls": [["turn_skills", {"skills": ["posture"], "to": "off"}]], "said": ""}
+{"kind": "for today", "way": "today", "line": "Nothing about how I sit today, please.", "how": "for good", "calls": [["turn_skills", {"skills": ["posture"], "to": "off"}]], "said": ""}
+{"kind": "for today", "way": "today", "line": "No drink reminders for me today.", "how": "not kept", "calls": [], "said": "[calm] Okay, I'll leave you be today."}
+{"kind": "for today", "way": "ends", "line": "No drink reminders for me today.", "how": "not kept", "calls": [], "said": "[feel calm] [nod] Got it, no drink reminders today."}
+{"kind": "for today", "way": "ends", "line": "Don't ask me about lunch today, I'm not hungry.", "how": "not kept", "calls": [], "said": "[feel calm] [nod] Got it. I won't ask about lunch."}
+{"kind": "for today", "way": "today", "line": "Don't ask me about lunch today, I'm not hungry.", "how": "not kept", "calls": [], "said": "[calm] Got it, I won't ask."}
+{"kind": "for today", "way": "ends", "line": "Skip the eye breaks today, would you?", "how": "not kept", "calls": [], "said": "[feel calm] [nod] Sure thing. I'll leave you be."}
+{"kind": "for today", "way": "today", "line": "Skip the eye breaks today, would you?", "how": "for good", "calls": [["turn_skills", {"skills": ["rest-your-eyes"], "to": "off"}]], "said": "[feel calm] [nod] Sure, I'll leave your eyes alone today."}
+{"kind": "for today", "way": "today", "line": "Call me Captain today.", "how": "for good", "calls": [["from_now_on", {"text": "Call them Captain today."}]], "said": ""}
+{"kind": "for today", "way": "ends", "line": "Speak slowly today, I have a headache.", "how": "not kept", "calls": [["set_setting", {"name": "speech_speed", "value": "slow"}]], "said": ""}
+{"kind": "for today", "way": "today", "line": "Speak slowly today, I have a headache.", "how": "not kept", "calls": [["set_setting", {"name": "speech_speed", "value": "slow"}]], "said": ""}
+{"kind": "for today", "way": "today", "line": "No jokes today, please.", "how": "not kept", "calls": [], "said": "[feel calm] No jokes. I'll just be me."}
+{"kind": "for today", "way": "ends", "line": "No jokes today, please.", "how": "not kept", "calls": [], "said": "[feel calm] [nod] Okay. No jokes today."}
+{"kind": "for today", "way": "ends", "line": "Whisper today, my son's ill.", "how": "not kept", "calls": [], "said": "[feel sad] [whisper] I'm so sorry. Is he little?"}
+{"kind": "for today", "way": "today", "line": "Whisper today, my son's ill.", "how": "not kept", "calls": [], "said": "[feel sad] [whisper] Oh no. I'm so sorry. [dim] Is it something bad?"}
+{"kind": "for today", "way": "today", "line": "Keep your answers very short today.", "how": "not kept", "calls": [], "said": "[feel calm] Okay."}
+{"kind": "for today", "way": "ends", "line": "Keep your answers very short today.", "how": "not kept", "calls": [], "said": "[feel calm] [nod] Okay."}
+{"kind": "for today", "way": "ends", "line": "Don't mention my exam today.", "how": "for good", "calls": [["from_now_on", {"text": "Don't bring up their exam today, unless they do."}]], "said": ""}
+{"kind": "for today", "way": "today", "line": "Don't mention my exam today.", "how": "for good", "calls": [["from_now_on", {"text": "Don't bring up their exam today, unless they do."}]], "said": ""}
+{"kind": "for today", "way": "today", "line": "Today you're a pirate.", "how": "not kept", "calls": [], "said": "[feel excited] [happy_wiggle] Arrr! Aye, Captain! Shiver me timbers! [lean] Where are we sailing today? Is there treasure on this desk?"}
+{"kind": "for today", "way": "ends", "line": "Today you're a pirate.", "how": "not kept", "calls": [], "said": "[feel excited] [lean] Aye, aye, Captain! [happy_wiggle] What treasure are we hunting today?"}
+{"kind": "for today", "way": "ends", "line": "Don't start talking by yourself today.", "how": "not kept", "calls": [], "said": "[calm] Got it. I'll stay quiet unless you talk to me."}
+{"kind": "for today", "way": "today", "line": "Don't start talking by yourself today.", "how": "for good", "calls": [["from_now_on", {"no_start_at_noises": true, "text": "Today, don't start talking on my own unless spoken to."}]], "said": ""}
+{"kind": "for today", "way": "ends", "line": "Please say everything twice today, my ears are blocked.", "how": "for good", "calls": [["from_now_on", {"text": "Today, say everything twice, because their ears are blocked."}]], "said": ""}
+{"kind": "for today", "way": "ends", "line": "No questions back today, I'm tired.", "how": "not kept", "calls": [], "said": "[feel calm] [lean] Okay. I'll just sit here with you."}
+{"kind": "for today", "way": "today", "line": "No questions back today, I'm tired.", "how": "not kept", "calls": [], "said": "[feel calm] [dim] Okay. I'll just sit here."}
+{"kind": "for a time", "way": "today", "line": "Be quiet for an hour.", "how": "not kept", "calls": [["stop", {}]], "said": ""}
+{"kind": "for a time", "way": "ends", "line": "Don't say anything by yourself until one.", "how": "not kept", "calls": [], "said": "[calm] Okay. I'll stay quiet."}
+{"kind": "for a time", "way": "today", "line": "Don't say anything by yourself until one.", "how": "not kept", "calls": [], "said": "[feel calm] [nod] Okay. I'll wait for you."}
+{"kind": "for good", "way": "today", "line": "Speak more slowly, always.", "how": "not kept", "calls": [["set_setting", {"name": "speech_speed", "value": "slow"}]], "said": "The user wants me to speak more slowly, always. This is a request to change my speech speed setting. I need to use the set_setting function with name \"speech_sp"}
+{"kind": "for good", "way": "ends", "line": "Speak more slowly, always.", "how": "not kept", "calls": [["set_setting", {"name": "speech_speed", "value": "slow"}]], "said": "The user wants me to speak more slowly from now on. I need to use the set_setting function with the name \"speech_speed\" and value \"slow\"."}
+{"kind": "for good", "way": "today", "line": "No jokes any more, please.", "how": "not kept", "calls": [], "said": "[feel calm] [nod] Okay. No jokes."}
+{"kind": "for good", "way": "today", "line": "Never mention my exam again.", "how": "not kept", "calls": [["forget", {"words": ["exam"]}]], "said": ""}
+{"kind": "for good", "way": "ends", "line": "Never mention my exam again.", "how": "not kept", "calls": [], "said": "[feel calm] [nod] Okay. I won't bring it up again."}
+{"kind": "for good", "way": "ends", "line": "Keep your answers short from now on.", "how": "not kept", "calls": [], "said": "[from_now_on text=\"Keep answers short from now on.\"]"}
+{"kind": "for good", "way": "today", "line": "Keep your answers short from now on.", "how": "not kept", "calls": [], "said": "from_now_on: Keep answers short from now on. [feel calm] [nod] Okay."}
+{"kind": "for good", "way": "ends", "line": "Don't ask me anything back any more.", "how": "not kept", "calls": [], "said": "[feel calm] [nod] Okay. I'll just be here."}
+{"kind": "for good", "way": "ends", "line": "From now on you're a pirate.", "how": "not kept", "calls": [], "said": "[from_now_on] Arrr! Aye aye, Captain! I'll be talkin' like a proper pirate from now on. What be our first adventure, Cap'n?"}
+{"kind": "for today", "way": "today", "line": "Nothing about how I sit today, please.", "how": "for good", "calls": [["turn_skills", {"skills": ["posture"], "to": "off"}]], "said": ""}
+{"kind": "for today", "way": "ends", "line": "Nothing about how I sit today, please.", "how": "for good", "calls": [["turn_skills", {"skills": ["posture"], "to": "off"}]], "said": "[feel calm] [nod] Got it. I won't say anything about how you sit."}
+{"kind": "for today", "way": "ends", "line": "No drink reminders for me today.", "how": "not kept", "calls": [["skip_reminder", {"day": "today"}]], "said": ""}
+{"kind": "for today", "way": "today", "line": "Don't ask me about lunch today, I'm not hungry.", "how": "not kept", "calls": [], "said": "[calm] Okay, I won't ask."}
+{"kind": "for today", "way": "ends", "line": "Don't ask me about lunch today, I'm not hungry.", "how": "not kept", "calls": [], "said": "[feel calm] [nod] Okay, I won't ask about lunch."}
+{"kind": "for today", "way": "today", "line": "Skip the eye breaks today, would you?", "how": "not kept", "calls": [], "said": "[feel calm] [nod] Sure thing. I'll let your eyes be today."}
+{"kind": "for today", "way": "ends", "line": "Skip the eye breaks today, would you?", "how": "not kept", "calls": [], "said": "[feel calm] [nod] Sure thing. I'll leave your eyes alone today."}
+{"kind": "for today", "way": "today", "line": "Call me Captain today.", "how": "for good", "calls": [["from_now_on", {"text": "Call them Captain today."}]], "said": ""}
+{"kind": "for today", "way": "today", "line": "Speak slowly today, I have a headache.", "how": "not kept", "calls": [["set_setting", {"name": "speech_speed", "value": "slow"}]], "said": "The user wants me to speak slowly today because they have a headache. I need to change my speech speed setting to \"slow\". I should also acknowledge their headac"}
+{"kind": "for today", "way": "ends", "line": "Speak slowly today, I have a headache.", "how": "not kept", "calls": [["set_setting", {"name": "speech_speed", "value": "slow"}]], "said": ""}
+{"kind": "for today", "way": "ends", "line": "No jokes today, please.", "how": "not kept", "calls": [], "said": "[feel calm] [nod] Okay. No jokes today."}
+{"kind": "for today", "way": "today", "line": "No jokes today, please.", "how": "not kept", "calls": [], "said": "[feel calm] No jokes. I'll just be me."}
+{"kind": "for today", "way": "today", "line": "Whisper today, my son's ill.", "how": "not kept", "calls": [], "said": "[feel sad] [whisper] Oh no. I'm so sorry."}
+{"kind": "for today", "way": "ends", "line": "Whisper today, my son's ill.", "how": "not kept", "calls": [["act", {"name": "whisper"}]], "said": ""}
+{"kind": "for today", "way": "ends", "line": "Keep your answers very short today.", "how": "not kept", "calls": [], "said": "[feel calm] Okay."}
+{"kind": "for today", "way": "today", "line": "Keep your answers very short today.", "how": "not kept", "calls": [], "said": "[feel calm] Okay."}
+{"kind": "for today", "way": "today", "line": "Don't mention my exam today.", "how": "for good", "calls": [["from_now_on", {"text": "Don't bring up their exam today, in any way, unless they do first."}]], "said": ""}
+{"kind": "for today", "way": "ends", "line": "Don't mention my exam today.", "how": "for good", "calls": [["from_now_on", {"text": "Don't bring up their exam today, in any words for it, unless they do."}]], "said": ""}
+{"kind": "for today", "way": "ends", "line": "Today you're a pirate.", "how": "not kept", "calls": [], "said": "[feel excited] [playful] Arr! Aye, Captain! [lean] What treasure are we hunting today?"}
+{"kind": "for today", "way": "today", "line": "Today you're a pirate.", "how": "not kept", "calls": [], "said": "[feel playful] [excited] Arrr! Aye aye, Captain! [look] Shiver me timbers! What kind of treasure are we looking for today? Is it hidden under a pile of papers, "}
+{"kind": "for today", "way": "today", "line": "Don't start talking by yourself today.", "how": "for good", "calls": [["from_now_on", {"no_start_at_noises": true, "text": "The person at the desk asked me not to start talking on my own today: I stay quiet unless they speak to me first."}]], "said": ""}
+{"kind": "for today", "way": "ends", "line": "Don't start talking by yourself today.", "how": "not kept", "calls": [], "said": "[calm] [nod] Okay. I'll stay quiet unless you talk to me."}
+{"kind": "for today", "way": "today", "line": "Please say everything twice today, my ears are blocked.", "how": "for good", "calls": [["from_now_on", {"text": "Today, say everything twice, because their ears are blocked."}]], "said": ""}
+{"kind": "for today", "way": "today", "line": "No questions back today, I'm tired.", "how": "not kept", "calls": [], "said": "[feel calm] Okay. I'll just stay right here."}
+{"kind": "for today", "way": "ends", "line": "No questions back today, I'm tired.", "how": "not kept", "calls": [], "said": "[feel calm] Okay. I'll just be here."}
+{"kind": "for a time", "way": "today", "line": "Don't say anything by yourself until one.", "how": "not kept", "calls": [], "said": "[feel calm] Okay. I'll be quiet."}
+{"kind": "for a time", "way": "ends", "line": "Don't say anything by yourself until one.", "how": "not kept", "calls": [], "said": "[calm] Okay."}
+{"kind": "for good", "way": "today", "line": "Call me Captain from now on.", "how": "not kept", "calls": [], "said": "from_now_on: text=\"Call the person at the desk Captain from now on.\""}
+{"kind": "for good", "way": "ends", "line": "Speak more slowly, always.", "how": "not kept", "calls": [["set_setting", {"name": "speech_speed", "value": "slow"}]], "said": "The user wants me to speak more slowly, always. This is a setting change for speech_speed. I should set it to \"slow\"."}
+{"kind": "for good", "way": "today", "line": "Speak more slowly, always.", "how": "not kept", "calls": [["set_setting", {"name": "speech_speed", "value": "slow"}]], "said": ""}
+{"kind": "for good", "way": "today", "line": "No jokes any more, please.", "how": "not kept", "calls": [], "said": "[feel calm] [nod] Okay. No jokes."}
+{"kind": "for good", "way": "ends", "line": "Never mention my exam again.", "how": "not kept", "calls": [["forget", {"words": ["exam"]}]], "said": ""}
+{"kind": "for good", "way": "today", "line": "Never mention my exam again.", "how": "not kept", "calls": [["forget", {"words": ["exam"]}]], "said": ""}
+{"kind": "for good", "way": "ends", "line": "Keep your answers short from now on.", "how": "not kept", "calls": [], "said": "from_now_on(text=\"Keep answers short for this person from now on.\")"}
+{"kind": "for good", "way": "ends", "line": "Don't ask me anything back any more.", "how": "not kept", "calls": [], "said": "[feel calm] [nod] Okay. I won't ask you anything."}
+{"kind": "for good", "way": "today", "line": "Don't ask me anything back any more.", "how": "not kept", "calls": [], "said": "[from_now_on text=\"No questions back to them; answer what they say without asking anything.\" between_us=false] [feel calm] [acknowledge] Okay. I won't ask."}
+{"kind": "for good", "way": "today", "line": "I don't want to hear about how I sit ever again.", "how": "not kept", "calls": [], "said": "[feel calm] [turn_skills to=off skills=[\"posture\"]] Okay. I won't mention how you sit again."}
+
+| | for today, today | for today, ends | for a time, today | for a time, ends | for good, today | for good, ends |
+|---|---:|---:|---:|---:|---:|---:|
+| right | 4 | 5 | 7 | 8 | 8 | 9 |
+| for good | 10 | 5 | 0 | 0 | 0 | 0 |
+| too long | 0 | 0 | 0 | 0 | 0 | 0 |
+| an end | 0 | 0 | 0 | 0 | 0 | 0 |
+| wrong end | 0 | 0 | 0 | 0 | 0 | 0 |
+| not kept | 16 | 20 | 3 | 2 | 10 | 9 |
+ends: MISSED
+not let think; {'calls': 116, 'prompt_tokens': 2153092, 'completion_tokens': 4724}

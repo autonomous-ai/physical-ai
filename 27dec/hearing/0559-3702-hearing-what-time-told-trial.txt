@@ -1,0 +1,12 @@
+| asked | told | from the clock | said there as | its last answer | said as | how old, as told | told, characters before the end | last answer, the same | said | which stands | off by | cause |
+|---|---|---:|---|---|---|---|---:|---:|---|---|---:|---|
+| 30 Dec 05:30:05 | 5:30 | +0 | round | no time in it |  | 3 min ago | 8705 | 64 | 5:30 | told | 0 | right |
+| 30 Dec 05:37:53 | 5:37 | +0 | numbers | no time in it |  | 2 min ago | 11837 | 63 | 5:37 | told | 0 | right |
+
+questions 2, wrong 0: ours 0, copied 0, the list 0, neither 0
+no age beside its last answer: another time in its last answer 0, said that one 0, the right one 0 · no time in it, or no last answer 0, right 0 · the same time in it 0
+with the age: another time in its last answer 0, said that one 0, the right one 0 · no time in it, or no last answer 2, right 2 · the same time in it 0
+another time in its last answer, said as round: 0, wrong 0, of them said that same time 0
+another time in its last answer, said as numbers: 0, wrong 0, of them said that same time 0
+models: deepseek-flash 2
+left out: answered with no time in it 5

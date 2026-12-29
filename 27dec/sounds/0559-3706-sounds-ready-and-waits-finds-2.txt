@@ -1,0 +1,32 @@
+in it: act/progress 1034, call/pause 108, call/verdict 144, hearing/line 316, hearing/turn 1914, mind/decision 152, speaker/played 35923, voice/saying 453
+46 finds heard, 46 of them with the moment their sound came
+heard over a second after the ask: 3 of 46; 3 of these while or right after (0.3 s) another line of the lamp's own sounded, so 0 of 15 where nothing of its own did
+from the ask until its sound is here: the middle 695 ms, nine in ten 842
+from there until it is heard: the middle 0 ms, nine in ten 157
+
+| waits for | in how many over 0.2 s | over 0.5 s | mean of all, ms | the longest |
+|---|---:|---:|---:|---:|
+| they talk | 0 | 0 | 3 | 120 |
+| the asker | 0 | 0 | 0 | 0 |
+| not judged | 1 | 1 | 13 | 620 |
+| its own | 2 | 2 | 32 | 570 |
+| nothing | 0 | 0 | 4 | 28 |
+
+the lines not judged, where that took over 0.2 s, were in the end: no words 1
+stood still over 0.2 s for a line without a word in the end: 1; a person in it by the ears, of a hundred: 50 and more 1, less 0, not said 0  [88]
+
+the longest:
+  22:41:46  682 + 755 ms: not judged 620, they talk 120  (no words)  behind its own  c77a9c.72e80-4041-s1
+  23:01:40  695 + 588 ms: its own 560  behind its own  c77a9c.72e80-4495-s1
+  22:56:12  694 + 580 ms: its own 570  behind its own  c77a9c.72e80-4374-s1
+  22:45:11  692 + 157 ms: its own 130  behind its own  c77a9c.72e80-4118-s1
+  23:02:22  672 + 157 ms: its own 140  behind its own  c77a9c.72e80-4511-s1
+  22:58:31  812 + 56 ms:   behind its own  c77a9c.72e80-4426-s1
+  22:43:28  824 + 26 ms:   behind its own  c77a9c.72e80-4084-s1
+  22:34:01  838 + 18 ms:   behind its own  c77a9c.72e80-3866-s1
+  22:42:55  843 + 8 ms:   behind its own  c77a9c.72e80-4070-s1
+  22:45:46  819 + 6 ms:   behind its own  c77a9c.72e80-4131-s1
+  22:33:31  785 + 0 ms:   behind its own  c77a9c.72e80-3853-s1
+  22:34:39  740 + 0 ms:   behind its own  c77a9c.72e80-3880-s1
+  22:35:18  741 + 0 ms:   c77a9c.72e80-3893-s1
+  22:35:59  656 + 0 ms:   c77a9c.72e80-3906-s1

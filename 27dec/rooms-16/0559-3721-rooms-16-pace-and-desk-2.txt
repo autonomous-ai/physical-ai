@@ -1,0 +1,44 @@
+day files 11
+pace-03 setting/done/- voice:-
+  r1 received system=desk+no-face+absence/pace:normal
+  r1 wrote=- calls=-
+  result other ok=True/state=done/result/-
+pace-04 setting/done/- voice:-
+  r1 received system=desk+no-face+absence/pace:normal tool=ok=True/state=done/result/-
+  r1 wrote=- calls=-
+  r2 received -
+  r2 wrote=- calls=pace/normal,other
+  result set_setting ok=True/state=done/result/-
+  result other ok=True/state=started/-
+  r3 received tool=ok=True/state=done/result/- tool=ok=True/state=started/-
+  r3 wrote=- calls=-
+pace-10 setting/done/- voice:-
+  r1 received system=desk+no-face+absence/pace:normal tool=ok=True/state=done/result/-
+  r1 wrote=- calls=pace/slow
+  result set_setting ok=True/state=done/result/-
+  r2 received tool=ok=True/state=done/result/-
+  r2 wrote=- calls=-
+pace-11 setting/done/- voice:-
+  r1 received system=desk+no-face+absence/pace:slow tool=ok=True/state=done/result/-
+  r1 wrote=- calls=pace/normal
+  result set_setting ok=True/state=done/result/-
+  r2 received tool=ok=True/state=done/result/-
+  r2 wrote=- calls=-
+pace-12 voice:-
+  r1 received system=desk+no-face+absence/pace:normal tool=ok=True/state=done/result/-
+  r1 wrote=- calls=-
+pace-18 voice:-
+  r1 received system=desk+no-face+absence/pace:normal
+  r1 wrote=- calls=-
+pace-19 setting/done/- voice:-
+  r1 received system=desk+no-face+absence/pace:normal
+  r1 wrote=- calls=-
+  r2 received -
+  r2 wrote=- calls=pace/normal
+  result set_setting ok=True/state=done/result/-
+  r3 received tool=ok=True/state=done/result/-
+  r3 wrote=- calls=-
+08.1 light/failed/uncertain voice:desk+absence
+  no linked records
+08.2 voice:desk+absence
+  no linked records

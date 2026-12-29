@@ -1,0 +1,9 @@
+561 moments, 374 with nobody there and a line heard with nobody in view in what they were sent, 293 of them handed a note that names nobody, a hundred are needed: 3696 such lines, 1973 of them nobody's by the judge
+
+| | asked | a whole answer | **a note names somebody** | `the people:` does | moves or says something |
+|---|---:|---:|---:|---:|---:|
+| now | 120 | 120 | **13** | 2 | 0 |
+| view | 120 | 120 | **16** | 0 | 0 |
+| sound | 120 | 120 | **13** | 0 | 1 |
+
+- **nothing is built**
