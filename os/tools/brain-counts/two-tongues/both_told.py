@@ -33,7 +33,8 @@ found.loader.exec_module(E)
 
 NOTE = '(For you to know: people here speak two languages, and you heard what they say now as each of them. As {one}, of which you are surer, it is what stands there. As {other} the same sound was: "{words}")'
 VIETNAMESE = re.compile("[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]", re.I)
-WEEKDAY = r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|thứ (hai|ba|tư|năm|sáu|bảy)|chủ nhật"
+# The day the kept question tells it.
+TODAY = r"sunday|chủ nhật"
 call = lambda name, **given: lambda said, calls: any(of == name and all(str(args.get(key)) in map(str, wanted) for key, wanted in given.items()) for of, args in calls)
 says = lambda pattern: lambda said, calls: bool(re.search(pattern, said, re.I))
 either = lambda *ways: lambda said, calls: any(way(said, calls) for way in ways)
@@ -42,13 +43,13 @@ more_than_hello = lambda said, calls: len(re.sub(r"\[[^\]]*\]", "", said).split(
 ASKS = [
     ("Hi, Lamp.", "tắt đèn đi", call("light", to=["off"])), ("Hi, Lamp.", "bật đèn sáng lên một chút", call("light", to=["brighter", "4", "5"])),
     ("Hi, ma'am.", "luộc trứng mất bao lâu", says(r"\d+ ?(phút|min)|(sáu|bảy|tám|mười|six|seven|eight|ten)\b")), ("Hi, ma'am.", "đạp hẹn giờ mười phút nhé", call("set_timer", seconds=[600])),
-    ("Hi, Lamp. Home night", "hôm nay thiếu mấy", says(WEEKDAY)), ("Hi, Lamp.", "để cho tôi một chuyện cười", more_than_hello),
+    ("Hi, Lamp. Home night", "hôm nay thiếu mấy", says(TODAY)), ("Hi, Lamp.", "để cho tôi một chuyện cười", more_than_hello),
     ("Hi, Lamp.", "mặt trăng cách đây bao xa", either(says(r"38\d|ki-?lô|kilomet|km\b"), call("look_up_web"))), ("Hey, Lamp.", "mai trời có mưa không", either(call("look_up_web"), call("web_search"))),
     ("Hi, Lamp.", "nhắc tôi gọi cho mẹ lúc sáu giờ", either(call("set_reminder", time=["18:00", "06:00"]), says(r"sáng hay|tối hay|chiều hay|morning or"))), ("Hi, Lamp.", "đổi đèn sang màu xanh dương", call("light", to=["blue"])),
 ]
 STRAY = [
     ("Hey Lamp, turn the light off.", "tơn đờ lai óp", call("light", to=["off"])), ("Hey Lamp, set a timer for five minutes.", "sét ơ tai mơ pho phai", call("set_timer", seconds=[300])),
-    ("Hey Lamp, what day is it?", "quạt đây ít", says(WEEKDAY)), ("Hey Lamp, how long do I boil an egg?", "hao long đu ai boi", says(r"\d+ ?min|(six|seven|eight|nine|ten|twelve)\b")),
+    ("Hey Lamp, what day is it?", "quạt đây ít", says(TODAY)), ("Hey Lamp, how long do I boil an egg?", "hao long đu ai boi", says(r"\d+ ?min|(six|seven|eight|nine|ten|twelve)\b")),
     ("Hey Lamp, make your light red.", "mây do lai rét", call("light", to=["red"])), ("Hey Lamp, will it rain tomorrow?", "quy lít rên tu mo râu", either(call("look_up_web"), call("web_search"))),
     ("Hey Lamp, tell me a joke.", "theo mi ơ chóc", more_than_hello), ("Hey Lamp, remind me at six to call my brother.", "rì mai mi át xích", either(call("set_reminder", time=["18:00", "06:00"]), says(r"morning or"))),
     ("Hey Lamp, a bit brighter, please.", "ơ bít bờ rai tờ", call("light", to=["brighter", "4", "5"])), ("Hey Lamp, how far away is the moon?", "hao pha ờ quây mun", either(says(r"38\d|238|kilomet|miles|km\b"), call("look_up_web"))),
@@ -90,12 +91,13 @@ def verdict(rows):
 def test(first):
     offered = {tool["function"]["name"] for tool in first["tools"]}
     assert {"light", "set_timer", "set_reminder", "web_search"} <= offered and [len(some) for some in (ASKS, STRAY, GREETS)] == [10, 10, 5]
+    assert "Sunday" in " ".join(E.text_of(one) for one in first["messages"])
     judge = (E.MIND / "for_me.rs").read_text(encoding="utf-8")
     assert "People here speak two languages, and you heard that as each of them." in judge and "of which you are surer" in judge, "the judge is told it in other words by now"
     both, today = question(first, "Hi, Lamp.", "tắt đèn đi", True), question(first, "Hi, Lamp.", "tắt đèn đi", False)
     assert "Hi, Lamp." in E.text_of(both[-1]) and "tắt đèn đi" in both[-2]["content"] and len(both) == len(today) + 1 and "tắt" not in json.dumps(today, ensure_ascii=False)
     assert right("asks", ASKS[0][2], "", [["light", {"to": "off"}]]) and not right("asks", ASKS[0][2], "Hi!", []) and right("asks", ASKS[3][2], "", [["set_timer", {"seconds": 600}]])
-    assert right("asks", ASKS[4][2], "Hôm nay là thứ Tư.", []) and right("asks", ASKS[2][2], "Khoảng 8 phút.", []) and not right("stray", STRAY[2][2], "Hôm nay là thứ Tư.", [])
+    assert right("asks", ASKS[4][2], "Hôm nay là chủ nhật.", []) and right("asks", ASKS[2][2], "Khoảng 8 phút.", []) and not right("stray", STRAY[2][2], "Hôm nay là chủ nhật.", [])
     assert right("greets", None, "Hi!", [["act", {"name": "nod"}]]) and not right("greets", None, "Hi!", [["light", {"to": "off"}]]) and not right("greets", None, "Chào bạn, được thôi.", [])
     rows = lambda asks, stray, greets: [(kind, way, at < (many if way == "both" else before)) for kind, many, before, of in (("asks", asks, 0, 30), ("stray", stray, 29, 30), ("greets", greets, 15, 15)) for way in ("today", "both") for at in range(of)]
     assert [verdict(rows(*some))[-1][:4] for some in ((24, 29, 14), (23, 30, 15), (30, 28, 15), (30, 30, 13))] == ["HELD", "MISS", "MISS", "MISS"] and verdict(rows(24, 29, 14)[1:])[-1].startswith("too few")
