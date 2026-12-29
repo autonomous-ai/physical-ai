@@ -73,7 +73,7 @@ jobs:
           # For this branch alone: hands on the pads, in the computer's own time.
           set -o pipefail
           mkdir -p "$HOME/.m" && sudo mount -t tmpfs -o "mode=700,uid=$(id -u),gid=$(id -g),size=2g" tmpfs "$HOME/.m"
-          for program in none pai-mind pai-thought pai-world pai-gate pai-schedule pai-controls; do
+          for program in none pai-act pai-body pai-expression pai-light pai-attention pai-skills; do
             # In memory, as the bus is on a lamp: on this disk one write held a program up to 0.6 s.
             python3 -B -I os/tools/touch-plays/stall.py play "$HOME/.m/$program-$MACHINE" --bin os/target/release --program "$program" | tee "$HOME/.p/$program-$MACHINE.txt"
             mv "$HOME/.m/$program-$MACHINE" "$HOME/.p/"

@@ -62,6 +62,7 @@ def play(lamp, program):
     time.sleep(3)
     asked = lamp.ask(NOW)
     lamp.case("while it speaks and a hand comes", 8, at=asked, hand=hands[0])
+    time.sleep(60)  # What was asked in the last stop is over by then, or never.
 
 
 def judge(folder):
