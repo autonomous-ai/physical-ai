@@ -1,0 +1,317 @@
+90 answers in the journal to whose words they are
+
+## 8e178a-line-96, 09:01:46: open for 6.4 s, its answer sounds 1.4 s behind its end
+  -6.4  line 1: speaking
+  -6.4  line 1: 0 words
+  -5.8  line 1: pausing
+  -5.5  line 1: resumed
+  -4.9  line 1: pausing
+  -4.8  line 1: resumed
+  -4.7  line 1: call/verdict; for the lamp: True, name
+  -3.8  line 1: pausing
+  -3.0  line 1: 4 words, asks whose words they are: the name at 4, the first voice not known, the latest not known
+  -2.6  line 1: resumed
+  -2.4  the mind's answer, whose words: 4 words in the line beside others: they may go on, 624 ms
+  -2.4  line 1: call/pause; finished no
+  -2.3  line 1: pausing
+  -2.1  line 1: resumed
+  -1.5  line 1: pausing
+  -1.2  line 1: resumed
+  -1.2  speech for none of these lines: stopped (asked_before)
+  -0.9  line 1: pausing
+  -0.9  line 1: resumed
+  -0.5  line 1: pausing
+  -0.3  line 1: ended
+  +0.0  line 1: 0 words, over
+  +0.0  line 1: 0 words, over, again none
+  +0.0  line 1: call/verdict, settled; for the lamp: True, name
+  +0.3  line 2: speaking
+  +0.3  line 2: 0 words
+  +0.6  line 2: pausing
+  +0.6  line 2: resumed
+  +0.7  line 1: the answer is over: said
+  +0.9  line 2: pausing
+  +1.2  line 2: resumed
+  +1.4  line 2: pausing
+  +1.4  line 2: resumed
+  +1.4  speech for line 1: started, asked 0.7 s before
+
+## e178a-line-217, 09:15:44: open for 2.8 s, its answer sounds 3.0 s behind its end
+  -3.8  line 1: speaking
+  -3.7  line 1: pausing
+  -3.5  line 1: 1 words
+  -3.5  line 1: call/pause; finished asked
+  -3.3  line 1: call/verdict; for the lamp: True, name
+  -3.2  line 1: call/pause; finished not_known
+  -3.2  line 1: ended
+  -3.2  line 1: 1 words, over, again coming
+  -3.1  line 1: call/verdict; for the lamp: False, None
+  -2.8  line 2: speaking
+  -2.8  line 2: 0 words
+  -2.8  line 2: call/verdict; for the lamp: True, name
+  -2.5  line 1: 1 words, over, again better
+  -2.5  line 1: call/verdict; for the lamp: False, None
+  -2.5  line 1: call/verdict, settled; for the lamp: False, None
+  -0.8  line 2: pausing
+  -0.7  line 2: resumed
+  -0.5  line 2: pausing
+  -0.2  line 2: ended
+  +0.0  line 2: 0 words, over
+  +0.0  line 2: call/verdict, settled; for the lamp: True, name
+  +0.1  line 2: 0 words, over, again none
+  +0.1  line 2: call/verdict, settled; for the lamp: True, name
+  +0.3  line 3: speaking
+  +0.3  line 3: 0 words
+  +0.7  line 2: the answer is over: said
+  +0.8  line 3: pausing
+  +0.9  line 3: resumed
+  +2.0  line 3: pausing
+  +2.0  line 3: resumed
+  +2.7  line 3: pausing
+  +3.0  speech for line 2: started, asked 2.2 s before
+
+## e178a-line-407, 09:32:38: open for 7.3 s, its answer sounds 1.4 s behind its end
+  -8.2  line 1: pausing
+  -7.8  line 1: ended
+  -7.5  line 1: 0 words, over
+  -7.5  line 1: call/verdict; for the lamp: False, None
+  -7.5  line 1: call/verdict, settled; for the lamp: False, None
+  -7.3  line 2: speaking
+  -7.3  line 2: 0 words
+  -6.4  line 2: pausing
+  -6.1  line 2: call/verdict; for the lamp: True, name
+  -6.1  line 2: resumed
+  -5.5  line 2: pausing
+  -5.1  line 2: resumed
+  -4.9  line 2: pausing
+  -4.7  line 2: resumed
+  -4.5  line 2: pausing
+  -4.2  line 2: resumed
+  -3.9  line 2: pausing
+  -3.8  line 2: resumed
+  -3.5  line 2: pausing
+  -3.4  line 2: resumed
+  -1.6  line 2: pausing
+  -0.3  line 2: ended
+  +0.0  line 2: 0 words, over
+  +0.0  line 2: 0 words, over, again none
+  +0.0  line 2: call/verdict, settled; for the lamp: True, name
+  +0.9  line 2: the answer is over: said
+  +1.4  speech for line 2: started, asked 0.5 s before
+
+## e178a-line-496, 09:40:46: open for 0.6 s, its answer sounds 2.0 s behind its end
+  -0.6  line 1: speaking
+  -0.6  line 1: 0 words
+  -0.6  line 1: call/verdict; for the lamp: True, name
+  -0.4  line 1: pausing
+  -0.0  line 1: ended
+  +0.0  line 1: 0 words, over, again coming
+  +0.0  line 1: call/verdict, settled; for the lamp: True, name
+  +0.5  line 1: 0 words, over, again none
+  +0.5  line 1: call/verdict, settled; for the lamp: True, name
+  +0.5  line 2: speaking
+  +0.5  line 2: 0 words
+  +0.9  line 2: pausing
+  +1.3  line 2: ended
+  +1.3  line 2: 0 words, over
+  +1.3  line 2: call/pause; finished not_known, leaves the answer to line 1
+  +1.3  line 2: call/verdict; for the lamp: False, None
+  +1.3  line 2: call/verdict, settled; for the lamp: False, None
+  +1.4  line 1: the answer is over: said
+  +2.0  speech for line 1: started, asked 0.6 s before
+
+## e178a-line-637, 09:54:16: open for 9.1 s, its answer sounds 1.7 s behind its end
+  -10.0  line 1: pausing
+  -9.9  line 1: ended
+  -9.9  line 1: 0 words, over
+  -9.9  line 1: call/verdict; for the lamp: False, None
+  -9.9  line 1: call/verdict, settled; for the lamp: False, None
+  -9.1  line 2: speaking
+  -9.1  line 2: 0 words
+  -8.4  line 2: pausing
+  -8.1  line 2: resumed
+  -7.6  line 2: call/verdict; for the lamp: True, name
+  -7.3  line 2: pausing
+  -7.2  line 2: resumed
+  -6.3  line 2: pausing
+  -6.1  line 2: resumed
+  -4.7  line 2: pausing
+  -4.5  line 2: resumed
+  -3.6  line 2: pausing
+  -3.5  line 2: resumed
+  -3.1  line 2: pausing
+  -2.8  line 2: resumed
+  -2.0  line 2: pausing
+  -1.8  line 2: resumed
+  -1.2  line 2: pausing
+  -0.2  line 2: ended
+  -0.0  line 3: speaking
+  -0.0  line 3: 0 words
+  +0.0  line 2: 0 words, over
+  +0.0  line 2: call/verdict, settled; for the lamp: True, name
+  +0.0  line 2: 0 words, over, again none
+  +0.0  line 2: call/verdict, settled; for the lamp: True, name
+  +0.4  line 3: pausing
+  +0.5  line 3: resumed
+  +0.9  line 2: the answer is over: said
+  +1.1  line 3: pausing
+  +1.1  line 3: resumed
+  +1.4  line 3: pausing
+  +1.7  line 3: ended
+  +1.7  speech for line 2: started, asked 0.8 s before
+
+## 84f66-line-484, 11:23:26: open for 1.4 s, its answer sounds 1.1 s behind its end
+  -2.3  line 1: call/pause; finished yes
+  -2.3  line 1: pausing
+  -2.3  line 1: ended
+  -2.3  line 1: 3 words, over, again coming
+  -2.3  line 1: call/verdict; for the lamp: False, None
+  -1.6  line 1: 1 words, over, again better
+  -1.6  line 1: call/verdict; for the lamp: False, None
+  -1.5  line 1: 1 words, over, again better
+  -1.4  line 2: speaking
+  -1.4  line 2: 0 words
+  -1.4  line 1: 1 words, over, again better
+  -1.4  line 2: call/verdict; for the lamp: True, name
+  -1.3  line 1: 1 words, over, again better
+  -1.2  line 1: call/verdict; for the lamp: False, None
+  -1.2  line 1: call/verdict, settled; for the lamp: False, None
+  -1.2  line 2: pausing
+  -1.0  line 2: resumed
+  -0.7  line 2: pausing
+  -0.3  line 2: ended
+  +0.0  line 2: 0 words, over
+  +0.0  line 2: call/verdict, settled; for the lamp: True, name
+  +0.0  line 2: 0 words, over, again none
+  +0.0  line 2: call/verdict, settled; for the lamp: True, name
+  +0.6  line 2: the answer is over: said
+  +1.1  speech for line 2: started, asked 0.5 s before
+
+## 84f66-line-493, 11:25:45: open for 0.6 s, its answer sounds 8.6 s behind its end
+  -1.6  speech for none of these lines: done
+  -1.6  line 1: the answer is over: whole
+  -0.8  line 2: the answer is over: said
+  -0.6  line 3: speaking
+  -0.6  line 3: 0 words
+  -0.6  line 3: call/verdict; for the lamp: True, name
+  -0.4  line 3: pausing
+  -0.0  line 3: ended
+  +0.0  line 3: 0 words, over
+  +0.0  line 3: call/pause; finished not_known, leaves the answer to line 2
+  +0.0  line 3: call/verdict, settled; for the lamp: True, name
+  +0.1  speech for line 2: started, asked 0.8 s before
+  +0.1  line 3: 0 words, over, again none
+  +0.1  line 3: call/verdict, settled; for the lamp: True, name
+  +7.2  speech for line 2: done
+  +7.2  line 2: the answer is over: whole
+  +8.1  line 3: the answer is over: said
+  +8.6  speech for line 3: started, asked 0.4 s before
+
+## 84f66-line-586, 11:38:52: open for 11.8 s, its answer sounds 4.2 s behind its end
+  -12.8  line 1: pausing
+  -12.5  line 1: call/pause; finished yes
+  -12.5  line 1: 8 words, asks whose words they are: the name at 3, the first voice the caller's, the latest not known
+  -12.5  line 1: ended
+  -12.5  line 1: 91 words, over, again coming
+  -12.4  line 1: call/verdict; for the lamp: False, None
+  -12.2  speech for none of these lines: waits
+  -11.8  line 2: speaking
+  -11.8  line 2: 0 words
+  -11.6  line 2: pausing
+  -11.4  line 1: call/pause; finished no
+  -11.0  line 2: resumed
+  -10.7  line 2: pausing
+  -10.5  speech for none of these lines: stopped (others_are_talking)
+  -10.4  line 2: resumed
+  -9.8  line 1: 0 words, over, again none
+  -9.8  line 1: call/verdict; for the lamp: False, None
+  -9.8  line 1: call/verdict, settled; for the lamp: False, None
+  -9.3  speech for none of these lines: stopped (others_are_talking)
+  -9.1  line 2: pausing
+  -9.0  line 2: resumed
+  -8.9  line 2: call/verdict; for the lamp: True, name
+  -7.4  speech for none of these lines: stopped (others_are_talking)
+  -5.7  line 2: pausing
+  -4.9  line 2: resumed
+  -3.9  speech for none of these lines: stopped (others_are_talking)
+  -1.0  line 2: pausing
+  -0.0  line 2: ended
+  +0.0  line 2: 0 words, over
+  +0.0  line 2: call/verdict, settled; for the lamp: True, name
+  +0.0  speech for none of these lines: stopped (others_are_talking)
+  +0.1  speech for none of these lines: waits
+  +0.1  line 2: 0 words, over, again none
+  +0.1  line 2: call/verdict, settled; for the lamp: True, name
+  +0.8  line 3: speaking
+  +0.8  line 3: 0 words
+  +1.0  line 2: the answer is over: said
+  +1.6  speech for none of these lines: waits
+  +3.8  line 3: pausing
+  +4.2  speech for line 2: started, asked 3.2 s before
+
+## 84f66-line-636, 11:45:21: open for 7.9 s, its answer sounds 3.0 s behind its end
+  -8.9  line 1: 18 words
+  -8.9  line 1: pausing
+  -8.9  line 1: call/pause; finished asked
+  -8.6  line 1: call/pause; finished yes
+  -8.6  line 1: ended
+  -8.6  line 1: 18 words, over, again coming
+  -8.6  line 1: call/verdict; for the lamp: False, None
+  -7.9  line 2: speaking
+  -7.9  line 2: 0 words
+  -7.9  line 2: call/verdict; for the lamp: True, name
+  -7.6  line 2: pausing
+  -7.6  line 1: 1 words, over, again better
+  -7.5  line 1: call/verdict; for the lamp: False, None
+  -7.5  line 1: 1 words, over, again better
+  -7.5  line 2: resumed
+  -7.4  line 1: 1 words, over, again better
+  -7.2  line 1: call/verdict; for the lamp: False, None
+  -7.2  line 1: call/verdict, settled; for the lamp: False, None
+  -4.5  line 2: pausing
+  -4.5  line 2: resumed
+  -3.4  line 2: pausing
+  -3.2  line 2: resumed
+  -2.3  line 2: pausing
+  -2.2  line 2: resumed
+  -1.0  line 2: pausing
+  -0.0  line 2: ended
+  +0.0  line 2: 0 words, over
+  +0.0  line 2: call/verdict; for the lamp: True, name
+  +0.0  line 2: call/verdict, settled; for the lamp: True, name
+  +0.1  line 2: 0 words, over, again none
+  +0.1  line 2: call/verdict, settled; for the lamp: True, name
+  +0.9  speech for none of these lines: waits
+  +1.0  line 3: speaking
+  +1.0  line 3: 0 words
+  +1.1  line 2: the answer is over: said
+  +1.5  line 3: pausing
+  +1.9  line 3: resumed
+  +2.7  line 3: pausing
+  +3.0  speech for line 2: started, asked 1.9 s before
+  +3.0  line 3: resumed
+
+## 84f66-line-670, 11:48:33: open for 5.8 s, its answer sounds 3.6 s behind its end
+  -5.8  line 1: speaking
+  -5.8  line 1: 0 words
+  -5.5  line 1: pausing
+  -5.4  line 1: resumed
+  -5.0  line 1: pausing
+  -4.8  speech for none of these lines: stopped (superseded)
+  -4.3  line 1: resumed
+  -3.2  line 1: call/verdict; for the lamp: True, name
+  -2.8  line 1: pausing
+  -2.7  line 1: resumed
+  -1.3  line 1: pausing
+  -0.0  line 1: ended
+  +0.0  line 1: 0 words, over
+  +0.0  line 1: call/verdict, settled; for the lamp: True, name
+  +0.1  line 1: 0 words, over, again none
+  +0.1  line 1: call/verdict, settled; for the lamp: True, name
+  +0.9  line 1: the answer is over: said
+  +1.2  line 2: speaking
+  +1.2  line 2: 0 words
+  +3.1  line 2: pausing
+  +3.2  line 2: resumed
+  +3.5  line 2: pausing
+  +3.6  speech for line 1: started, asked 2.7 s before

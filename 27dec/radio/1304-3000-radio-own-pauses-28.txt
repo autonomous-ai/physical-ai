@@ -1,0 +1,11 @@
+6 talks, 2956 lines
+
+| over after | taken for over | they go on within 5 s | an end known within 30 s | in the middle after |
+|---|---:|---:|---:|---:|
+| **their own longest pause** | 23 | 6 (26 of 100) | 0 of 6 | 95 s |
+| 5 s | 1096 | 522 (48 of 100) | 6 of 6 | 5 s |
+| 10 s | 574 | 215 (37 of 100) | 6 of 6 | 10 s |
+| 15 s | 359 | 115 (32 of 100) | 6 of 6 | 15 s |
+| 20 s | 244 | 56 (23 of 100) | 6 of 6 | 20 s |
+
+goes into them: MISSED · knows an end: MISSED · under twenty talks: only shown

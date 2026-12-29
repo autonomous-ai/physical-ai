@@ -1,0 +1,32 @@
+NOT IN THE RECORD: world/doing
+turned down as others are talking: 103 · under 10 s 85 · 10 s and more 18
+unread       under 10 s    of 85: no line at all 77 · somebody spoke, unread 6 · a line of nobody's 2
+unread       10 s and more of 18: no line at all 16 · a line of nobody's 1 · somebody spoke, unread 1
+in view      under 10 s    of 85: 0 53 · 1 23 · 2 5 · 3 4
+in view      10 s and more of 18: 1 18
+turned       under 10 s    of 85: nobody in view 53 · turned away 10 · can't tell 9 · turned to 4 · can't tell, turned away 3 · can't tell, turned away, turned to 2 · turned away, turned away 1 · turned away, turned to 1
+turned       10 s and more of 18: turned away 17 · can't tell 1
+doing now    under 10 s    of 85: none 36 · not known 27 · working 8 · none, unsure 7 · working, unsure 6 · resting, unsure 1
+doing now    10 s and more of 18: working 11 · none, unsure 4 · working, unsure 2 · none 1
+world/doing  under 10 s    of 85: not known 85
+world/doing  10 s and more of 18: not known 18
+activity     under 10 s    of 85: away 40 · leaning_in 25 · at_desk 20
+activity     10 s and more of 18: leaning_in 8 · at_desk 7 · away 3
+sounds       under 10 s    of 85: nothing but the room 74 · Fireworks 2 · Whale vocalization 2 · Rustle 2 · Gurgling 1 · Vehicle 1 · White noise 1 · Music 1
+sounds       10 s and more of 18: Bicycle 6 · Vehicle 5 · Sidetone 3 · Fireworks 2 · nothing but the room 2
+NOT IN THE RECORD: world/doing
+turned down as others are talking: 53 · under 10 s 50 · 10 s and more 3
+unread       under 10 s    of 50: no line at all 44 · somebody spoke, unread 3 · a line of nobody's 3
+unread       10 s and more of 3: no line at all 1 · somebody spoke, unread 1 · a line of nobody's 1
+in view      under 10 s    of 50: 0 50
+in view      10 s and more of 3: 0 3
+turned       under 10 s    of 50: nobody in view 50
+turned       10 s and more of 3: nobody in view 3
+doing now    under 10 s    of 50: not known 50
+doing now    10 s and more of 3: not known 3
+world/doing  under 10 s    of 50: not known 50
+world/doing  10 s and more of 3: not known 3
+activity     under 10 s    of 50: away 50
+activity     10 s and more of 3: away 3
+sounds       under 10 s    of 50: nothing but the room 48 · Gurgling 2
+sounds       10 s and more of 3: nothing but the room 2 · Music 1

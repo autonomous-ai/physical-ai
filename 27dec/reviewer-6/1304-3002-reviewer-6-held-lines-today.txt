@@ -1,0 +1,9 @@
+56 lines for the lamp that were over by their words, each counted once: a yes at the first look 45, over after 0.4 s in the middle; "not yet" first 11
+
+| behind the first "not yet" | lines | open for, s: middle | most | "not yet" in all: middle | most | ended by the judge's yes |
+|---|---:|---:|---:|---:|---:|---:|
+| no sound more, one silence | 7 | 1.1 | 3.0 | 2.0 | 2 | 2 |
+| a sound without a word, once to three times | 2 | 3.7 | 3.7 | 9.0 | 9 | 1 |
+| four times and more | 2 | 49.4 | 49.4 | 22.0 | 22 | 1 |
+
+of the 4 with a sound behind it, "not yet" already said in the first silence, before the sound: 1.0 times in the middle

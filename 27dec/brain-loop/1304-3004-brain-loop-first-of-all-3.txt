@@ -1,0 +1,38 @@
+{'hearing/line': 9962, 'hearing/turn': 55009, 'call/verdict': 3975, 'mind/decision': 414, 'act/progress': 3416, 'act/request': 6616, 'thought/step': 4219} 
+
+| from the end of their words to | lines | came at all | in the middle, s | nine in ten, s | within 2 s |
+|---|---:|---:|---:|---:|---:|
+| its first move, light or word | 57 | 50 | 3.6 | 8.0 | 4 (7 of 100) |
+| its first word | 57 | 46 | 3.5 | 8.0 | 4 (7 of 100) |
+| its first move | 57 | 47 | 4.0 | 8.0 | 0 (0 of 100) |
+| its first light | 57 | 15 | 9.3 | 13.2 | 0 (0 of 100) |
+
+beside it, no bar: its head was on them already as their words ended in 6 of 57, after them in 6 (2.4 s in the middle, 14.0 nine in ten), not by a look of its own for that line in 45
+
+the number of before, anything it did behind their words whatever it was about: 18 of 57 within two seconds
+
+first was: speech 42 · move 7 · light 1
+
+| of 28 lines whose first move or light the thinking asked for | heard | waits | thinks | begins |
+|---|---:|---:|---:|---:|
+| in the middle, s | 0.9 | 3.1 | 3.0 | 0.0 |
+| nine in ten, s | 1.7 | 6.5 | 4.6 | 1.9 |
+
+| the first move about their words came of | lines | waits, in the middle | waits a second or more |
+|---|---:|---:|---:|
+| the first thought behind the line | 15 | 1.8 | 10 |
+| the second | 12 | 4.1 | 12 |
+| a later one | 1 | 10.1 | 1 |
+
+until the first thought behind the line began, whether it moved or not, of 55 lines: 1.8 s in the middle, 3.4 nine in ten
+
+| reckoned, of all lines | in the middle, s | within 2 s |
+|---|---:|---:|
+| as it is, by the parts | 3.6 | 4 of 57 (7 of 100) |
+| acting first | 3.2 | 4 of 57 (7 of 100) |
+| ... and a thought under way is let go for theirs | 2.9 | 11 of 57 (19 of 100) |
+| ... and heard as in the best quarter | 2.9 | 15 of 57 (26 of 100) |
+
+taken in by a thought before it was known whom it's for: **2 of 57** · from the line until that is known: 0.0 s in the middle, 0.8 nine in ten
+
+**Bar, nine of ten within two seconds: missed**

@@ -1,0 +1,11 @@
+1469 lines, 1151 with words
+
+| a silence of | how many | a person | not read | a noise | nothing | a person, of 100 |
+|---|---:|---:|---:|---:|---:|---:|
+| 10 to 30 s | 113 | 26 | 2 | 29 | 56 | 23 |
+| 30 to 60 s | 33 | 13 | 0 | 11 | 9 | 39 |
+| 60 to 300 s | 13 | 5 | 0 | 2 | 6 | 38 |
+| 10 to 300 s | 159 | 44 | 2 | 42 | 71 | 28 |
+
+Where a person spoke in it, the first of them began 2 s after the last word that could be read, in the middle
+Longer than 300 s, left out: 4

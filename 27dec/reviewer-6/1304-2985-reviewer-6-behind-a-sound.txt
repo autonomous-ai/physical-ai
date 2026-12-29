@@ -1,0 +1,11 @@
+| behind a sound without a word | of | today | afresh | both |
+|---|---:|---:|---:|---:|
+| whole: ended | 80 | 13 | 74 | 74 |
+| whole, and not done at the first look: ended | 13 | 0 | 9 | 9 |
+| broken off: ended | 40 | 2 | 2 | 3 |
+| broken off, and not done at the first look: ended | 39 | 1 | 1 | 2 |
+
+broken off and ended afresh: Hey Lamp, send a message to my brother and tell him that. (15) · Can you play the one by. (5)
+whole and still open with both: The second one. (wait, middle, 8) · And how old is she? (wait, another, 99) · Why did the Romans build their roads so straight? (wait, middle, 17) · The left one. (wait, middle, 30) · I can't find my keys and I have to leave in five minutes. (wait, middle, 32) · He's my neighbour. (wait, another, 98)
+
+360 calls, each 550 ms in the middle, 2931 at nine in ten, from here and not from a lamp
