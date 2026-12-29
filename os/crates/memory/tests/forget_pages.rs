@@ -1,0 +1,386 @@
+//! A forget of one thing reaches the day's and people's pages (#13092): the real server on a real socket,
+//! the Days store, pages written by `Pages::note` and `Pages::note_about`. Every way of forgetting one
+//! thing, and the room's forget everything, leaves no page with the forgotten word; what a page holds from
+//! before the forgotten thing was said stays.
+use pai_memory::{Options, Server, days::Days, pages::Pages, store::LocalTime};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::{BufRead, BufReader, Write},
+    os::unix::{fs::DirBuilderExt, net::UnixStream},
+    path::{Path, PathBuf},
+    thread,
+    time::Duration,
+};
+
+/// 2026-10-13 12:00 UTC: when the marked thing is said.
+const NOON: u64 = 1_791_892_800_000;
+/// Three days before, when only other things were said.
+const BEFORE: u64 = NOON - 3 * 86_400_000;
+const ORLA: &str = "p-a1a1a1a1a1a1a1a1";
+const BRAM: &str = "p-b2b2b2b2b2b2b2b2";
+const MARK: &str = "Zorbelline";
+
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Self {
+        let dir = PathBuf::from(format!("/tmp/lpg{}{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(dir.join("store"))
+            .unwrap();
+        Self(dir)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn ask(socket: &Path, request: &Value) -> Value {
+    let stream = UnixStream::connect(socket).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(20)))
+        .unwrap();
+    let mut client = BufReader::new(stream);
+    client
+        .get_mut()
+        .write_all(format!("{request}\n").as_bytes())
+        .unwrap();
+    let mut line = String::new();
+    client.read_line(&mut line).unwrap();
+    let answer: Value = serde_json::from_str(&line).unwrap();
+    assert_eq!(answer["ok"], true, "{request}: {answer}");
+    answer
+}
+
+/// Each page's file name and text, under the pages' `days` and `people`.
+fn pages(store: &Path) -> Vec<(String, String)> {
+    let mut all = Vec::new();
+    for dir in ["days", "people"] {
+        for entry in fs::read_dir(store.join(pai_memory::pages::DIR).join(dir)).unwrap() {
+            let file = entry.unwrap().path();
+            let name = format!("{dir}/{}", file.file_name().unwrap().to_str().unwrap());
+            all.push((name, fs::read_to_string(&file).unwrap()));
+        }
+    }
+    all.sort();
+    all
+}
+
+/// The server on `scratch`'s store with `pages`, at noon on; its socket, and what stops it.
+fn serve(scratch: &Scratch, pages_now: Pages) -> (PathBuf, impl FnOnce()) {
+    let store_dir = scratch.0.join("store");
+    let local = || LocalTime::Offset(0);
+    let store = Days::open(
+        Options {
+            dir: store_dir.clone(),
+            keep_days: 30,
+            local: local(),
+        },
+        NOON,
+    )
+    .unwrap();
+    let socket = scratch.0.join("m.sock");
+    let mut server = Server::bind(&socket).unwrap();
+    server.keeping_pages(pages_now);
+    let stopper = server.stopper();
+    let serving = thread::spawn(move || {
+        let mut store = store;
+        let mut now = NOON;
+        server.run(
+            &mut store,
+            &mut || {
+                now += 1;
+                now
+            },
+            &mut |_| {},
+        )
+    });
+    let stop = move || {
+        stopper.stop();
+        serving.join().unwrap().unwrap();
+    };
+    (socket, stop)
+}
+
+/// Orla's thing (an exchange and what was kept of it) and the room's (a line she was seen saying and what
+/// was kept of it), said at noon, noted on today's page and on Orla's; other things noted that day (one on
+/// Bram's page sharing a word with it) and three days before. `forget` (from the ids) forgets one way; then
+/// no page holds the word and every other note stays, the day's pages too when `one` thing was forgotten
+/// (the room's forget everything takes every day's page, after its answer).
+fn forgets_from_the_pages(name: &str, forget: impl Fn(&Value) -> Value, one: bool) {
+    let scratch = Scratch::new(name);
+    let store_dir = scratch.0.join("store");
+    let local = || LocalTime::Offset(0);
+    let pages_now = Pages::open(&store_dir, local(), 30).unwrap();
+    pages_now.note(BEFORE, "watered the garden").unwrap();
+    pages_now
+        .note_about(ORLA, BEFORE, "likes the garden")
+        .unwrap();
+    pages_now
+        .note(NOON, &format!("Orla named her kite {MARK}"))
+        .unwrap();
+    pages_now
+        .note_about(ORLA, NOON, &format!("her kite is {MARK}"))
+        .unwrap();
+    // The same day, nothing of it: stays.
+    pages_now.note(NOON + 60_000, "watered the roses").unwrap();
+    pages_now
+        .note_about(ORLA, NOON, "drinks green tea")
+        .unwrap();
+    pages_now.note_about(BRAM, NOON, "fixed his bike").unwrap();
+    // Shares a word with Orla's thing ("called"), on another person's page: stays.
+    pages_now
+        .note_about(BRAM, NOON, "his boat is called Quintaflux")
+        .unwrap();
+    let (socket, stop) = serve(&scratch, pages_now);
+    let exchange = ask(
+        &socket,
+        &json!({"op":"append","person":ORLA,"at_unix_ms":NOON,
+            "heard":format!("my kite is called {MARK}"),"said":"A fine name."}),
+    )["id"]
+        .clone();
+    let kept = ask(
+        &socket,
+        &json!({"op":"remember","person":ORLA,"at_unix_ms":NOON + 1000,
+            "text":format!("Orla's kite is called {MARK}"),"source_ids":[exchange]}),
+    )["id"]
+        .clone();
+    let room_exchange = ask(
+        &socket,
+        &json!({"op":"append","at_unix_ms":NOON + 2000,"speaker":ORLA,
+            "heard":format!("the kite {MARK} is in the hall"),"said":"I will remember."}),
+    )["id"]
+        .clone();
+    let room_kept = ask(
+        &socket,
+        &json!({"op":"remember","at_unix_ms":NOON + 3000,"speaker":ORLA,
+            "text":format!("The kite {MARK} lives in the hall"),"source_ids":[room_exchange]}),
+    )["id"]
+        .clone();
+    let ids = json!({"exchange":exchange,"kept":kept,"room_kept":room_kept});
+    let answer = ask(&socket, &forget(&ids));
+    assert_ne!(answer["removed"], 0, "{answer}");
+    let left = pages(&store_dir);
+    stop();
+    assert!(
+        left.iter().all(|(_, text)| !text.contains(MARK)),
+        "{name}: {left:?}"
+    );
+    assert!(
+        !one
+            || left
+                .iter()
+                .any(|(file, text)| file == "days/2026-10-10.md"
+                    && text.contains("watered the garden")),
+        "{name}: {left:?}"
+    );
+    for (file, note) in [
+        ("days/2026-10-13.md".to_owned(), "watered the roses"),
+        (format!("people/{ORLA}.md"), "likes the garden"),
+        (format!("people/{ORLA}.md"), "drinks green tea"),
+        (format!("people/{BRAM}.md"), "fixed his bike"),
+        (format!("people/{BRAM}.md"), "his boat is called Quintaflux"),
+    ] {
+        // The room's forget everything takes every day's page, after its answer.
+        let checked = one || file.starts_with("people/");
+        assert!(
+            !checked
+                || left
+                    .iter()
+                    .any(|(at, text)| *at == file && text.contains(note)),
+            "{name}: {note}: {left:?}"
+        );
+    }
+}
+
+/// A kept thing with no distinctive word ("Stop.") can't be told by its words: its day's page goes, and its
+/// person's notes of that day; another person's page and other days stay (#8031's rule).
+#[test]
+fn a_forgotten_thing_without_a_distinctive_word_takes_its_days_page() {
+    let scratch = Scratch::new("x");
+    let store_dir = scratch.0.join("store");
+    let pages_now = Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    pages_now.note(BEFORE, "watered the garden").unwrap();
+    pages_now.note(NOON, "Orla said stop").unwrap();
+    pages_now
+        .note_about(ORLA, BEFORE, "likes the garden")
+        .unwrap();
+    pages_now.note_about(ORLA, NOON, "said stop").unwrap();
+    pages_now.note_about(BRAM, NOON, "fixed his bike").unwrap();
+    let (socket, stop) = serve(&scratch, pages_now);
+    let kept = ask(
+        &socket,
+        &json!({"op":"remember","person":ORLA,"at_unix_ms":NOON,"text":"Stop."}),
+    )["id"]
+        .clone();
+    let answer = ask(&socket, &json!({"op":"forget","person":ORLA,"id":kept}));
+    assert_eq!(answer["removed"], 1, "{answer}");
+    let left = pages(&store_dir);
+    stop();
+    let files: Vec<&str> = left.iter().map(|(file, _)| file.as_str()).collect();
+    assert_eq!(
+        files,
+        [
+            "days/2026-10-10.md".to_owned(),
+            format!("people/{ORLA}.md"),
+            format!("people/{BRAM}.md"),
+        ],
+        "{left:?}"
+    );
+    assert!(
+        !left[1].1.contains("stop") && left[1].1.contains("likes the garden"),
+        "{left:?}"
+    );
+}
+
+#[test]
+fn a_forget_by_id_leaves_no_page_with_it() {
+    forgets_from_the_pages(
+        "i",
+        |ids| json!({"op":"forget","person":ORLA,"id":ids["kept"]}),
+        true,
+    );
+}
+
+#[test]
+fn a_selective_forget_leaves_no_page_with_it() {
+    forgets_from_the_pages(
+        "s",
+        |ids| json!({"op":"forget","person":ORLA,"id":ids["kept"],"selective":true}),
+        true,
+    );
+}
+
+#[test]
+fn a_forget_of_an_exchange_leaves_no_page_with_it() {
+    forgets_from_the_pages(
+        "e",
+        |ids| json!({"op":"forget","person":ORLA,"id":ids["exchange"]}),
+        true,
+    );
+}
+
+#[test]
+fn a_forget_of_the_rooms_kept_thing_leaves_no_page_with_it() {
+    forgets_from_the_pages(
+        "r",
+        |ids| json!({"op":"forget","id":ids["room_kept"]}),
+        true,
+    );
+}
+
+#[test]
+fn a_forget_of_the_last_thing_leaves_no_page_with_it() {
+    forgets_from_the_pages("l", |_| json!({"op":"forget_last","person":ORLA}), true);
+}
+
+#[test]
+fn a_forget_of_a_persons_words_leaves_no_page_with_them() {
+    forgets_from_the_pages(
+        "w",
+        |_| json!({"op":"exchanges_forget","person":ORLA,"about":[[MARK.to_lowercase()]]}),
+        true,
+    );
+}
+
+#[test]
+fn a_forget_about_a_thing_leaves_no_page_with_it() {
+    forgets_from_the_pages(
+        "a",
+        |_| json!({"op":"forget_about","about":[[MARK.to_lowercase()]],"speaker":ORLA}),
+        true,
+    );
+}
+
+#[test]
+fn a_forget_of_what_a_person_was_seen_saying_leaves_no_page_with_it() {
+    forgets_from_the_pages("d", |_| json!({"op":"forget_said","speaker":ORLA}), true);
+}
+
+#[test]
+fn the_rooms_forget_of_everything_leaves_no_persons_page_with_it() {
+    forgets_from_the_pages("o", |_| json!({"op":"forget_all"}), false);
+}
+
+/// Pages noted on three days and on Orla's page, all with the word; the middle day's page then ends in half a
+/// letter, as a power cut leaves it. Its pages dir, and the pages.
+fn with_a_damaged_page(scratch: &Scratch) -> (PathBuf, Pages) {
+    let store_dir = scratch.0.join("store");
+    let pages_now = Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    for at in [NOON - 86_400_000, NOON, NOON + 86_400_000] {
+        pages_now
+            .note(at, &format!("Orla named her kite {MARK}"))
+            .unwrap();
+        pages_now.note(at, "watered the roses").unwrap();
+    }
+    pages_now
+        .note_about(ORLA, NOON, &format!("her kite is {MARK}"))
+        .unwrap();
+    pages_now
+        .note_about(ORLA, NOON, "drinks green tea")
+        .unwrap();
+    let dir = store_dir.join(pai_memory::pages::DIR);
+    let damaged = dir.join("days/2026-10-13.md");
+    let mut bytes = fs::read(&damaged).unwrap();
+    bytes.push(0xc3);
+    fs::write(&damaged, bytes).unwrap();
+    (store_dir, pages_now)
+}
+
+/// No page with the word is left, the damaged one is gone, and every good page kept what it had besides.
+fn none_left_after_the_damaged_page(store_dir: &Path, name: &str) {
+    let left = pages(store_dir);
+    let files: Vec<&str> = left.iter().map(|(file, _)| file.as_str()).collect();
+    assert_eq!(
+        files,
+        [
+            "days/2026-10-12.md".to_owned(),
+            "days/2026-10-14.md".to_owned(),
+            format!("people/{ORLA}.md"),
+        ],
+        "{name}: {left:?}"
+    );
+    assert!(
+        left.iter().all(|(_, text)| !text.contains(MARK)),
+        "{name}: {left:?}"
+    );
+    assert!(
+        left[..2]
+            .iter()
+            .all(|(_, text)| text.contains("watered the roses"))
+            && left[2].1.contains("drinks green tea"),
+        "{name}: {left:?}"
+    );
+}
+
+/// A page that isn't text can't be shown not to hold the forgotten thing: it goes, and the scrub goes on to
+/// every later day's page and person's page.
+#[test]
+fn a_forget_of_records_goes_on_past_a_page_that_is_not_text() {
+    let scratch = Scratch::new("dr");
+    let (store_dir, pages_now) = with_a_damaged_page(&scratch);
+    let gone = pai_memory::pages::Gone {
+        person: ORLA.to_owned(),
+        at_unix_ms: NOON - 86_400_000,
+        words: vec![MARK.to_lowercase()],
+    };
+    pages_now.forget_records(Some(&[gone])).unwrap();
+    none_left_after_the_damaged_page(&store_dir, "records");
+}
+
+#[test]
+fn a_forget_about_a_thing_goes_on_past_a_page_that_is_not_text() {
+    let scratch = Scratch::new("da");
+    let (store_dir, pages_now) = with_a_damaged_page(&scratch);
+    pages_now
+        .forget_about(&[vec![MARK.to_lowercase()]])
+        .unwrap();
+    none_left_after_the_damaged_page(&store_dir, "about");
+}
