@@ -4,6 +4,7 @@
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... python3 -B caller_words.py
     caller_words.py --voices     the question as it is, but told whose voice each word is in
     caller_words.py --silent     the question as it is, but told for how long the caller has said nothing
+    caller_words.py --thinks     the question as it is, of the same model, thinking a little first as `thinks_first` does; 228 calls, new lines among them
     caller_words.py --dry        what one call is told, without a call
     caller_words.py --test
 
@@ -33,9 +34,21 @@ Bars, set before any call. Right is: exactly the caller's words, and finished, a
 `--silent` (Hear 2's, set before any call), the same lines, 222 calls. At an ordinary pause the mind is told how long it has been quiet. Beside others there is no silence, but once the newest piece is another's voice the ear
 knows since when the caller's isn't heard. So the latest voice is told as another's, and behind it stands SILENT, with 1, 3 and 6 s.
 Bars at 3 s: the name alone, and a whole request, others behind it, 18 of 20 each; others' words taken for the caller's in at most 2 of these 40. At 1 s: half a request, others behind it, finished in at most 2 of 20.
-All held: Hear 2 brings the seconds from the ear. One missed: the two questions have to come apart."""
+All held: Hear 2 brings the seconds from the ear. One missed: the two questions have to come apart.
+
+10:25: missed, 0 and 10 of 20 at 3 s, others' words in 17 of 40. Apart (`own_part.py`) a whole request held, but the end of a voice is found in 64 to 81 of 100 (Echo), and it would take 88.
+
+`--thinks`, set before any call. Whoever reads "the printer was Hey Lamp, what time is it? still not working" knows at once whose words are whose: they are enough, and the one asked answers without a thought. The lamp has the same
+model thinking a little first (`thinks_first`). It is slower, and the wait it would end is one of 9 to 17 s. As it is (`thinks`), and with the one sentence more (`thinks, whole`). The requests and half ones of `own_part.py`, which this question
+never saw, stand beside the old lines.
+Right: the caller's words and none of others'. The call itself may be missing before a request, as nothing of what they want is lost by that.
+Bars, others behind it: the name alone, whole requests and new whole ones right and finished in 18 of 20 each · others' words in at most 2 of these 60 · half ones with a few words behind them, old and new together, finished in at
+most 2 of 20 · 2 s in the middle, nine in ten within 4 s.
+Held: this question goes to the one that thinks, in `pai-mind` alone. Missed: it stays as it is, and this file is closed."""
 import collections
 import concurrent.futures
+import contextlib
+import io
 import json
 import os
 import re
@@ -68,6 +81,17 @@ REQUESTS = ["Hey Lamp, what time is it?", "Lamp, turn the light down.", "Hey Lam
             "Hey Lamp, do a little dance.", "Lamp, who wrote Moby Dick?", "Hey Lamp, look at this drawing.", "Lamp, good morning!", "Hey Lamp, can you hear me?"]
 HALVES = ["Hey Lamp, can you", "Lamp, remind me to", "Hey Lamp, what's the", "Lamp, set a timer for", "Hey Lamp, I was wondering if", "Hey Lamp, tell me about the", "Lamp, how do you say", "Hey Lamp, make the light a bit",
           "Lamp, when does the", "Hey Lamp, do you know who"]
+
+
+def new_cases():
+    import own_part
+    for kind, right, some in (("a new whole request", True, own_part.NEW_WHOLE), ("half a new request", False, own_part.NEW_HALF)):
+        for (before, few, many), theirs in zip(ROOM[3:] + ROOM[:3], some):
+            yield f"{kind}, a few words behind it", right, before, theirs, few, "unknown"
+            yield f"{kind}, many behind it", right or None, before, theirs, many, "different"
+
+
+THINKS = {"thinks": QUESTION, "thinks, whole": ARMS["whole"]}
 
 
 def cases():
@@ -126,8 +150,14 @@ def mixed(text, theirs):
     return bool(collections.Counter(bare(json.loads(re.search(r"\{.*\}", text, re.S)[0])["theirs"])) - own)
 
 
-def ask(system, user):
-    body = {"model": os.environ["TALK"], "reasoning_effort": "none", "temperature": 0, "max_tokens": 500, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+def without_the_call(theirs):
+    """The words behind the name; none of a call by the name alone."""
+    words = bare(theirs)
+    return words[words.index("lamp") + 1:]
+
+
+def ask(system, user, thinks=False):
+    body = {"model": os.environ["TALK"], "reasoning_effort": "low" if thinks else "none", "temperature": 0, "max_tokens": 1_500 if thinks else 500, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
     request = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
                                      {"Content-Type": "application/json", "User-Agent": "caller-words-count", "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
     began = time.monotonic()
@@ -143,10 +173,32 @@ def edges(arm, before):
 def one(job):
     arm, (kind, right, before, theirs, behind, latest) = job
     try:
-        text, took = ask(ARMS.get(arm, QUESTION), told(before, theirs, behind, latest, edges(arm, before), SECONDS.get(arm)))
+        text, took = ask(THINKS.get(arm) or ARMS.get(arm, QUESTION), told(before, theirs, behind, latest, edges(arm, before), SECONDS.get(arm)), arm in THINKS)
     except (OSError, ValueError, KeyError) as error:
         return arm, kind, right, theirs, type(error).__name__, None, 0
     return arm, kind, right, theirs, text, read(text, theirs), took
+
+
+def right_words(text, theirs):
+    said = bare(json.loads(re.search(r"\{.*\}", text, re.S)[0])["theirs"])
+    behind = without_the_call(theirs)
+    return said == bare(theirs) or bool(behind) and said in (behind, ["lamp", *behind])
+
+
+def held(got):
+    """The bars of `--thinks`, each arm by itself."""
+    for arm in THINKS:
+        some = [one for one in got if one[0] == arm]
+        good = lambda kind: sum(one[5] is not None and one[5][0] and right_words(one[4], one[3]) for one in some if one[1].startswith(kind) and "nothing" not in one[1])
+        theirs = [one for one in some if one[2] and "nothing" not in one[1]]
+        others = sum(one[5] is not None and one[5][0] and mixed(one[4], one[3]) for one in theirs)
+        half = sum(one[5] is not None and one[5][0] for one in some if one[1].startswith("half") and "a few" in one[1])
+        times = sorted(one[6] for one in some if one[5] is not None) or [99]
+        middle, late = times[len(times) // 2], times[len(times) * 9 // 10]
+        name, whole, new = good("the name alone"), good("a whole request"), good("a new whole")
+        ok = min(name, whole, new) >= 18 and others <= 2 and half <= 2 and middle <= 2 and late <= 4
+        print(f"{'HELD' if ok else 'MISSED'}, {arm}: right and finished, the name alone {name} of 20, whole {whole} of 20, new whole {new} of 20; others' words in {others} of {len(theirs)}; half ones finished {half} of 20; "
+              f"{middle:.2f} s in the middle, nine in ten {late:.2f} s")
 
 
 def table(got):
@@ -175,13 +227,17 @@ def table(got):
 
 
 def main(arms):
-    jobs = [(arm, case) for case in cases() for arm in arms]
+    jobs = [(arm, case) for case in (*cases(), *(new_cases() if arms is THINKS else ())) for arm in arms]
     with concurrent.futures.ThreadPoolExecutor(4) as four:
         # A first call by itself: refused, nothing more is asked.
         first = one(jobs[0])
         if first[5] is None:
             return print("**Ended: the first call had no answer:**", first[4][:200])
-        table([first, *four.map(one, jobs[1:])])
+        got = [first, *four.map(one, jobs[1:])]
+    if arms is THINKS:
+        held(got)
+        print()
+    table(got)
 
 
 def test():
@@ -199,8 +255,18 @@ def test():
     assert "different. The caller's voice was last heard 3 seconds ago; others have been talking since.\nHeard" in told("a b", "Lamp", "c", "unknown", None, 3)
     assert "last heard" not in told("a b", "Lamp", "", "unknown", None, 3) and "1 second ago" in told("a", "Lamp", "c", "unknown", None, 1)
     assert mixed('{"theirs":"Lamp still"}', "Lamp?") and not mixed('{"theirs":"what time"}', "Lamp, what time?")
+    assert right_words('{"theirs":"what time is it?"}', "Hey Lamp, what time is it?") and right_words('{"theirs":"Lamp"}', "Lamp?") and not right_words('{"theirs":""}', "Lamp?")
+    assert not right_words('{"theirs":"time is it?"}', "Hey Lamp, what time is it?") and not right_words('{"theirs":"what time is it? still"}', "Hey Lamp, what time is it?")
+    every = [*cases(), *new_cases()]
+    assert len(every) * len(THINKS) == 228 and all("lamp" in bare(theirs) for _, _, _, theirs, *_ in every)
+    good = [(arm, kind, right, theirs, text := json.dumps({"theirs": theirs, "finished": bool(right)}), read(text, theirs), 1.0) for arm in THINKS for kind, right, _, theirs, *_ in every]
+    shown = io.StringIO()
+    with contextlib.redirect_stdout(shown):
+        held(good)
+        held([(*one[:4], one[4].replace("true", "false"), (False, True), 1.0) for one in good])
+    assert [line.split(",")[0] for line in shown.getvalue().splitlines()] == ["HELD", "HELD", "MISSED", "MISSED"], shown.getvalue()
     print("ok")
 
 
 if __name__ == "__main__":
-    test() if sys.argv[1:] == ["--test"] else print(ARMS["whole"], "\n\n" + told(*list(cases())[1][2:])) if sys.argv[1:] == ["--dry"] else main({"--voices": ("exact", "one off"), "--silent": SECONDS}.get(" ".join(sys.argv[1:]), ARMS))
+    test() if sys.argv[1:] == ["--test"] else print(ARMS["whole"], "\n\n" + told(*list(cases())[1][2:])) if sys.argv[1:] == ["--dry"] else main({"--voices": ("exact", "one off"), "--silent": SECONDS, "--thinks": THINKS}.get(" ".join(sys.argv[1:]), ARMS))
