@@ -12,4 +12,6 @@
 
 `row_gate.py` is the board's row for `pai-gate` from a real lamp's record: stopped by a hand, by the button, while it dances, mute on and off, muted through a restart.
 
+`who_woke_it.py` says of each time a sleeping lamp's ears opened how sure the sound was, whether its name was written, and by which door it woke: its name, the sound alone, other words, a hand.
+
 `what_else.py`, on `bus/touches-nobody-made`, asks the other question: what else happened just before such a touch.
