@@ -15367,6 +15367,89 @@ async fn nobody_who_wants_no_older_rest_waits_for_the_model_that_thinks() {
     }
 }
 
+/// A look on the web sets nothing. "How long does it cook?", asked of an older answer, may bring one: the question about that answer is
+/// waited for as before, or they'd be told what was found in place of the rest they wanted.
+#[tokio::test]
+async fn a_look_on_the_web_is_no_deed_that_ends_the_wait_for_an_older_rest() {
+    let slow = Duration::from_secs(2);
+    let (mind, _, _, stage) = acting(
+        vec![
+            Turn::says(&["Rinse the rice. ", "Then it cooks for twelve minutes."]),
+            Turn::says(&["It's ten."]),
+            Turn::says(&["Let me look."])
+                .calling(search::NAME, json!({"query": "how long rice cooks"})),
+            Turn::says(&[]),
+        ],
+        Stage::default(),
+    );
+    mind.thinks_first_with(Scripted::new(vec![
+        Turn::says(&["no"]),
+        Turn::says(&["nothing"]),
+    ]));
+    mind.at_once_with(Scripted::new(vec![
+        Turn::says(&["They ask the time.\nyes"]),
+        Turn::says(&["They ask the time.\nfirst"]),
+        Turn::says(&["They ask about the rice.\nnone\n"]).every(slow),
+    ]));
+    hear(&mind, line("l-1", "how do I cook rice")).await;
+    hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
+    let began = std::time::Instant::now();
+    hear(&mind, line("l-3", "how long does it cook")).await;
+    assert!(began.elapsed() >= slow, "{:?}", began.elapsed());
+    drop(stage);
+}
+
+/// "Set a timer": what the talk does for them waits for no question about an older story, which has no answer here at all. The story is
+/// kept. Where the talk calls nothing that lasts, or takes something away, the answer waits for that question as before.
+#[tokio::test]
+async fn a_deed_waits_for_no_question_about_an_older_rest() {
+    let slow = Duration::from_secs(2);
+    for (deed, waits) in [
+        (Some((acts::SET_SETTING, quieter_asked())), false),
+        (Some((acts::FORGET, json!({"words": "my divorce"}))), true),
+        (Some((crate::tasks::STOP_TASK, json!({"number": 1}))), true),
+        (None, true),
+    ] {
+        let does = deed.is_some();
+        let last = match deed {
+            Some((name, args)) => Turn::says(&["Okay!"]).calling(name, args),
+            None => Turn::says(&["Sure."]),
+        };
+        let stage = Stage {
+            settings: vec![volume_down()],
+            ..Stage::default()
+        };
+        let (mind, _, _, stage) = acting(
+            vec![
+                Turn::says(&["Once upon a time. ", "Then a ship came."]),
+                Turn::says(&["It's ten."]),
+                last,
+                Turn::says(&[]),
+            ],
+            stage
+                .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 40}})))
+                .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None),
+        );
+        mind.thinks_first_with(Scripted::new(vec![
+            Turn::says(&["no"]),
+            Turn::says(&["nothing"]),
+        ]));
+        mind.at_once_with(Scripted::new(vec![
+            Turn::says(&["They ask the time.\nyes"]),
+            Turn::says(&["They ask the time.\nfirst"]),
+            Turn::says(&["They want it quieter.\nnone\n"]).every(slow),
+        ]));
+        hear(&mind, line("l-1", "tell me a story")).await;
+        hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
+        let began = std::time::Instant::now();
+        let (heard, _) = hear(&mind, line("l-3", "a bit quieter")).await;
+        assert_eq!(began.elapsed() >= slow, waits, "{does}");
+        assert_eq!(heard.acts.len(), usize::from(!waits));
+        assert_eq!(mind.held.rests().len(), 1, "the story is kept: {does}");
+        drop(stage);
+    }
+}
+
 /// A "no" said at once lets the talk's whole answer go, with the thinking still on its way. Not where the talk does something for
 /// them, nor on any other word: then the model that thinks decides.
 #[tokio::test]
