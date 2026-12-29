@@ -11,12 +11,20 @@ FILE as in `three_models.py`; topics: humans/faces/tracked hearing/line call/ver
 column, every other line with a near face in view: more of them, and the same eyes.
 *Whether whoever is in view said it isn't recorded.* So "lost" is: the world couldn't tell. A line it settled as nobody's in view is told apart, as that may be so.
 
+**Known when:** the world says whose words they are in two places, and the earlier one counts. While a line is said: `signals.line` of `world/state`. Once its words are there: its entry in `happened`.
+Until 30 Dec this script read the second alone, so a face told while they still spoke was "late" there. Of `signals.line` the word that stands half a second after the line was settled counts, and only of a
+line whose last word is a face as well.
+
 **Where, each line in the first that fits, going the way the program goes** (`speaker.rs`, `by`):
 """
 import argparse
+import base64
 import bisect
 import collections
 import datetime
+import gzip
+import json
+import re
 
 import three_models as day_of
 
@@ -38,6 +46,53 @@ __doc__ += "\n".join(f"{n}. {place.strip('*')}" for n, place in enumerate(PLACES
 
 **Added after the first run (3200), and so under no bar:** the lamp begun anew has one clock (the morning came out empty), *late* is parted into the eyes' and the world's, and those in view for less
 than half of a line by whether one's lips fit. The bar goes by the three places as they were."""
+
+
+SIGNALS, OPEN = re.compile(r'"signals"\s*:\s*\{'), re.compile(r'"line"\s*:\s*(?=\{)')
+
+
+def open_line(text):
+    """The line that `signals.line` of a `world/state` tells of, and whether a face is said to say it; None without one."""
+    begun = SIGNALS.search(text)
+    for found in OPEN.finditer(text, begun.end()) if begun else ():
+        line = day_of.DECODE(text, found.end())[0]
+        if isinstance(line.get("line"), str) and "start_us" in line:
+            return line["line"], line.get("seen_by") == "face"
+    return None
+
+
+def while_said(names, since, until):
+    """{line: [(ms, whether a face is said to say it)]}, each change once."""
+    told = collections.defaultdict(list)
+    for name in names:
+        with open(name, "rb") as plain:
+            packed = plain.read(2) == b"\x1f\x8b"
+        with (gzip.open if packed else open)(name, "rt", errors="replace") as texts:
+            try:
+                for text in texts:
+                    topic = day_of.TOPIC.search(text[:600]) or day_of.TOPIC.search(text[-300:])
+                    if not topic or topic[1] != day_of.WORLD:
+                        continue
+                    try:
+                        if '"payload_b64"' in text:
+                            one = json.loads(text)
+                            at, text = one["header"]["at_unix_ms"], base64.b64decode(one["payload_b64"]).decode()
+                        else:
+                            at = int((day_of.AT.search(text[:200]) or day_of.AT.search(text[-200:]))[1])
+                        line = open_line(text) if since <= at <= until else None
+                    except (ValueError, KeyError, TypeError):
+                        continue
+                    if line and (not told[line[0]] or told[line[0]][-1][1] != line[1]):
+                        told[line[0]].append((at, line[1]))
+            except EOFError:        # one still being written
+                pass
+    return told
+
+
+def stood_since(words, by):
+    """Since when a face was told as `by` came, or None if none was then."""
+    before = [word for word in words if word[0] <= by]
+    return before[-1][0] if before and before[-1][1] else None
 
 
 def gather(rows):
@@ -104,7 +159,7 @@ def place(day, line, own, told, settled_at, known_at):
     return HAD if fits_one else TWO if read[0] >= SAID_IT else OUTSIDE if read[0] < DID_NOT else DOUBT
 
 
-def read(rows):
+def read(rows, said=None):
     rows, _ = day_of.one_clock([row for row in rows if row[1] is not None])
     day = day_of.Day(rows)
     if day.offset is None:
@@ -120,6 +175,9 @@ def read(rows):
         if not any(faces for _, faces in own) or not (to_it or near):
             continue
         told = day.said.get(name)
+        early = stood_since((said or {}).get(name, ()), at + LATE_MS - 1) if at else None
+        if early is not None and name in known and early < known[name]:
+            known[name] = early
         where = place(day, line, own, told, at, known.get(name))
         found[where, to_it] += 1
         if to_it:
@@ -199,6 +257,25 @@ def test():
     anew = [(at, topic, {**body, "line": "b" + body["line"]} if "line" in body else {**body, "said": {"b" + name: how for name, how in body["said"].items()}} if "said" in body else body) for at, topic, body in anew]
     twice, _ = read(sorted([*rows, *anew], key=lambda row: row[0]))
     assert twice == {what: n * 2 for what, n in found.items()}, "a morning in which the lamp began anew isn't empty"
+    # Told while it was said, and the late one was in time: 07:17:10, whose words came later. Taken back before it was settled, or told only after: as before.
+    late = next(name for name, where in want.items() if where == LATE)
+    at = zero + int(late[2:]) * 10_000
+    for words, more in (([(at + 900, True)], 1), ([(at + 900, True), (at + 1500, False)], 0), ([(at + 2700, True)], 0), ([(at + 900, False), (at + 2500, True)], 1)):
+        early, _ = read(sorted(rows, key=lambda row: row[0]), {late: words})
+        assert (early[KNOWN, True], early[LATE, True]) == (1 + more, 1 - more), (words, early)
+    # A line of which nothing is known in the end stays lost, whatever was told while it was said.
+    lost = next(name for name, where in want.items() if where == DOUBT)
+    assert read(sorted(rows, key=lambda row: row[0]), {lost: [(0, True)]})[0] == found
+    import os
+    import tempfile
+    body = lambda **line: {"people": [], "happened": {"entries": []}, "signals": {"desk": {"line": {"x": 1}}, "line": {"line": "l-7", "start_us": 5, "words": "\"line\": {", **line}}}
+    states = [(5, body()), (6, body(seen_by="face", face="f1")), (7, body(seen_by="face", face="f1")), (8, {"line": {"line": "l-9", "start_us": 1}}), (9, body(seen_by="nobody_in_view"))]
+    pack = lambda at, one: {"header": {"topic": day_of.WORLD, "at_unix_ms": at}, "payload_b64": base64.b64encode(json.dumps(one).encode()).decode()}
+    for texts in ([{"t": day_of.WORLD, "at": at, "b": one} for at, one in states], [pack(at, one) for at, one in states]):
+        with tempfile.NamedTemporaryFile("w", delete=False) as made:
+            made.write("\n".join(json.dumps(one) for one in texts))
+        assert dict(while_said([made.name], 0, 99)) == {"l-7": [(5, False), (6, True), (9, False)]}, texts
+        os.unlink(made.name)
     # The 29th, both halves, by its two prints: 47 of the 61 could be seen, 3 known in time and 17 in all.
     day = {KNOWN: 3, LATE_EYES: 8, LATE: 6, NOBODY: 1, FAR: 4, PASSING: 7, PASSED: 4, SHORT: 3, MANY: 3, SOFT: 2, AWAY: 3, UNREAD: 1, OTHER: 5, DOUBT: 9, OUTSIDE: 1, HAD: 1}
     assert could_be_seen(collections.Counter({**{(where, True): n for where, n in day.items()}, (KNOWN, False): 99})) == (47, 3, 17) and sum(day.values()) == 61
@@ -219,7 +296,9 @@ def main():
     if not asked.files or not asked.since:
         ask.error("--from and at least one file")
     since, until = (datetime.datetime.strptime(f"{asked.day} {clock}", "%Y-%m-%d %H:%M").replace(tzinfo=day_of.ZONE).timestamp() * 1000 for clock in (asked.since, asked.until))
-    show(*read(sorted((row for name in asked.files for row in day_of.messages(name) if row[1] is not None and since <= row[0] <= until), key=lambda row: row[0])))
+    said = while_said(asked.files, since, until)
+    print(f"`signals.line` told of {len(said)} lines, and a face of {sum(any(face for _, face in words) for words in said.values())}\n")
+    show(*read(sorted((row for name in asked.files for row in day_of.messages(name) if row[1] is not None and since <= row[0] <= until), key=lambda row: row[0]), said))
 
 
 if __name__ == "__main__":
