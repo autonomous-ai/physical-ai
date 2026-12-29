@@ -5,7 +5,7 @@
     complaints24.py --try          the reader on made cases, no lamp, no model
     complaints24.py FOLDER         a folder with the list's `cases.jsonl` (or `.gz`)
 
-Twenty complaints, up and down by turns, so that one left undone never keeps the next from being done. Four lines are of something else and change nothing.
+Twenty complaints, up and down by turns, so that one left undone never keeps the next from being done. The light begins with more: by day it stands at 1, the least. Four lines are of something else and change nothing.
 The cases keep what `settings24.py` needs, whose reader this is, and `mind/decision`, which says whether the answer itself did it or the look back.
 Bars, set before it plays: of the 20 at least 18 put right, or offered and waited for · of the 4 none changed anything. What is offered is told apart: a person reads whether it was an offer.
 No line is in `settings20`, `settings24` or any count of 29 December."""
@@ -19,11 +19,11 @@ import settings24 as S
 
 slower = lambda was, now: S.PACE.index(now) < S.PACE.index(was)
 LINES = (("volume", S.down, "You'll wake the whole house like that."), ("volume", S.up, "I have to lean in to understand you."), ("pace", slower, "Hang on, that was far too quick for me."), ("pace", S.quicker, "You speak as if you were falling asleep."),
-         ("level", S.down, "I'm squinting, your light is right in my eyes."), ("level", S.up, "I can't see what I'm writing."), ("volume", S.same, "The neighbours were shouting again last night."), ("volume", S.down, "That made me jump, you're so loud."),
+         ("level", S.up, "I can't see what I'm writing."), ("level", S.down, "I'm squinting, your light is right in my eyes."), ("volume", S.same, "The neighbours were shouting again last night."), ("volume", S.down, "That made me jump, you're so loud."),
          ("volume", S.up, "The fan is drowning you out."), ("pace", slower, "My mum can't follow you, she needs more time."), ("pace", S.quicker, "You're allowed to talk a bit more briskly."), ("pace", S.same, "My teacher used to talk so fast."),
-         ("level", S.down, "That's like a floodlight."), ("level", S.up, "This corner is far too gloomy for sewing."), ("volume", S.down, "I've got a headache, your voice goes right through me."), ("volume", S.up, "You've gone all faint."),
-         ("level", S.same, "It was pitch dark when I left the house."), ("pace", slower, "Whoa, that all went by in a blur."), ("pace", S.quicker, "I'm not five, you needn't drag your words for me."), ("level", S.down, "Your light is a bit much for the film."),
-         ("level", S.up, "The letters are so hard to read under you."), ("volume", S.same, "I like how you sound today."), ("volume", S.down, "Ouch, right in my ear."), ("level", S.up, "I keep missing the screw, there's too little light."))
+         ("level", S.up, "This corner is far too gloomy for sewing."), ("level", S.down, "That's like a floodlight."), ("volume", S.down, "I've got a headache, your voice goes right through me."), ("volume", S.up, "You've gone all faint."),
+         ("level", S.same, "It was pitch dark when I left the house."), ("pace", slower, "Whoa, that all went by in a blur."), ("pace", S.quicker, "I'm not five, you needn't drag your words for me."), ("level", S.up, "The letters are so hard to read under you."),
+         ("level", S.down, "Your light is a bit much for the film."), ("volume", S.same, "I like how you sound today."), ("volume", S.down, "Ouch, right in my ear."), ("level", S.up, "I keep missing the screw, there's too little light."))
 ROWS = [{"id": f"complains-{n:02}", "row": "settings", "kind": about if want is not S.same else "of something else", "lines": [f"complains-{n:02}"], "say": [[0.3, "Hey Lamp, " + words[0].lower() * (not words.startswith(("I ", "I'"))) + words[0] * words.startswith(("I ", "I'")) + words[1:]]],
          "want": "nothing changes" if want is S.same else f"{about} put right, or offered", "max": 30, "quiet": 6, "rest": True} for n, (about, want, words) in enumerate(LINES, 1)]
 S.LISTS = {"complaints24": ROWS, "settings24": []}
