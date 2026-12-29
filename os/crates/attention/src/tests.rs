@@ -2036,3 +2036,65 @@ fn one_look_alone_is_no_turn() {
         "they look up as they call"
     );
 }
+
+/// A play for team Scholes and no check of anything (#13122, 29 Dec): the thinking attends to a mug and is asked nothing, two minutes long, and
+/// each of its thoughts, every 4 s, says "still". How often does the head go to whoever looks up, and how often does it turn at all?
+/// `cargo test -p pai-attention --lib looks_up_while -- --ignored --nocapture`
+#[test]
+#[ignore = "prints a table"]
+fn somebody_looks_up_while_it_looks_at_a_thing() {
+    let kinds = [
+        ("there already, glances up 4 s of every 20", "a", 0),
+        ("the same, with a new number every 20 s", "", 0),
+        ("sits down new, and looks at it to the end", "a", 200),
+    ];
+    println!(
+        "| somebody | \"still\" of a thought that wasn't asked | the head goes to them | turns of the head |"
+    );
+    for (kind, named, comes) in kinds {
+        for still_is_a_choice in [true, false] {
+            let mut attention = Attention::new();
+            let said: ThoughtAttends = serde_json::from_value(json!({
+                "step": "s-1", "to": "thing", "since_us": 1, "seen_at_us": 1, "at": {"x": 0.9, "y": 0.5},
+            }))
+            .unwrap();
+            let (mut on_thing, mut turns) = (None, 0);
+            let (mut was_up, mut met, mut ups, mut seen) = (false, false, 0, 0);
+            for tick in 0..1_200_u64 {
+                let at = T0 + tick * 100 * MS;
+                if let Some(since) = tick.checked_sub(10) {
+                    let chosen = if still_is_a_choice { since % 40 } else { since };
+                    let (taken, chosen) = (Some(at - T0), Some(chosen * 100 * MS));
+                    attention.attends_aged(&said, taken, chosen, None, at);
+                }
+                let up = match comes {
+                    0 => (100..140).contains(&(tick % 200)),
+                    _ => tick >= comes,
+                };
+                let number = match named {
+                    "" => format!("p{}", (tick + 60) / 200),
+                    _ => named.to_owned(),
+                };
+                let one = face(&number, 0.3, 0.3);
+                let there = (tick >= comes).then(|| if up { looking(one) } else { one });
+                look(&mut attention, at, there.into_iter().collect());
+                let on = attention.aim(at).thing.is_some();
+                if up && !was_up {
+                    (ups, met) = (ups + 1, false);
+                }
+                if up && !on && !met {
+                    (seen, met) = (seen + 1, true);
+                }
+                was_up = up;
+                turns += usize::from(tick > 12 && on_thing.is_some_and(|was| was != on));
+                on_thing = Some(on);
+            }
+            let counts = if still_is_a_choice {
+                "counts as a choice, as today"
+            } else {
+                "is no choice"
+            };
+            println!("| {kind} | {counts} | {seen} of {ups} | {turns} |");
+        }
+    }
+}
