@@ -88,6 +88,22 @@ class Delivered(unittest.TestCase):
         self.assertIn("| `world/state` | mind | 3 |", text)
         self.assertNotIn("light/show", text)
 
+    def test_two_lists_of_one_evening(self):
+        with tempfile.TemporaryDirectory() as evening:
+            for name, rows in (("one", [world(1, 0), world(2, 1), ask(1, 0.5, "a"), turn(1, 0.6, "a"), ask(2, 1, "b")]), ("two", [world(90, 60), world(91, 61), ask(9, 60, "c"), turn(9, 60.1, "c")])):
+                os.mkdir(os.path.join(evening, name))
+                for topic in {row["header"]["topic"] for row in rows}:
+                    with open(os.path.join(evening, name, topic.replace("/", "_") + ".jsonl"), "w") as file:
+                        file.writelines(json.dumps(row, separators=(",", ":")) + "\n" for row in rows if row["header"]["topic"] == topic)
+            out, before = io.StringIO(), every_ask.wanted
+            every_ask.wanted = lambda topic: topic in delivered.TOPICS + delivered.ANSWERS
+            try:
+                with contextlib.redirect_stdout(out):
+                    delivered.main([os.path.join(evening, "one"), os.path.join(evening, "two")])
+            finally:
+                every_ask.wanted = before
+        self.assertIn("| `world/state` | lamp_world, 1 starts | 4 | 4 | 0 | 0 | 1.0 s", out.getvalue())
+
     def test_a_record_that_is_still_being_packed(self):
         with tempfile.TemporaryDirectory() as folder:
             rows = "".join(json.dumps(world(n + 1, n), separators=(",", ":")) + "\n" for n in range(5000))

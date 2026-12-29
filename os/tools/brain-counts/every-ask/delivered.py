@@ -4,6 +4,8 @@ RECORD: a folder with one file a topic, or such files, as `pai-bus record` write
 FILE: what `pai-bus drops` printed on that lamp: for each reader how many messages the bus could not hand it since its writer began. It needs no lamp to be read here.
 --without: while somebody laid a build or began programs anew by hand.
 
+Several records are read each by itself: what was said between two of them is no hole.
+
 What a record can say, and what it can't:
 - **sent**: a writer numbers what it sends on a topic, from its start on. A number that is missing here never reached the recorder, one more reader of the topic. In order: the numbers only rise.
 - **taken**, by the one it is for, only where that one says so: `pai-act` tells on `act/turns`, or on `act/progress`, what became of an ask, and `pai-world` tells `touch` on `world/events`.
@@ -43,8 +45,8 @@ def body_of(line, at):
 
 class Topic:
     def __init__(self):
-        self.numbers = collections.defaultdict(list)  # {(source, boot): [seq, ...]} as they came
-        self.times = []
+        self.numbers = collections.defaultdict(list)  # {(which record, source, boot): [seq, ...]} as they came
+        self.times = collections.defaultdict(list)  # {which record: [when, ...]}: between two of them nobody recorded
 
 
 def read(names, begins, ends, without):
@@ -60,9 +62,9 @@ def read(names, begins, ends, without):
             apart = any(a <= seen < b for a, b in without)
             if topic in TOPICS:
                 # The numbers go on while programs are begun anew by hand, and a hole there is one as well.
-                topics[topic].numbers[head["source"], head["boot"]].append(head["seq"])
+                topics[topic].numbers[name, head["source"], head["boot"]].append(head["seq"])
                 if not apart:
-                    topics[topic].times.append(seen)
+                    topics[topic].times[name].append(seen)
             if topic in KEPT or apart:
                 continue
             body = body_of(line, at)
@@ -89,7 +91,7 @@ def numbers_of(topic):
         sent += max(came) - min(came) + 1
         recorded += len(set(came))
         back += sum(b <= a for a, b in zip(came, came[1:]))
-    return sent, recorded, sent - recorded, back, sorted({source for source, _ in topic.numbers})
+    return sent, recorded, sent - recorded, back, sorted({source for _, source, _ in topic.numbers})
 
 
 def share(times, of):
@@ -123,7 +125,7 @@ def main(args):
                                              [(when(a, first), when(b, first) + 60) for a, b in without])
     if not topics:
         sys.exit("none of these topics here as `pai-bus record` writes them, so no number can be told")
-    every = [at for one in topics.values() for at in one.times]
+    every = [at for one in topics.values() for its in one.times.values() for at in its]
     if not every:
         sys.exit("nothing in this record outside of --without")
     began, last = min(every), max(every)
@@ -134,14 +136,14 @@ def main(args):
             print(f"| `{name}` | nobody here | 0 | 0 | - | - | - |")
             continue
         sent, recorded, missing, back, who = numbers_of(topics[name])
-        times = sorted(topics[name].times)
-        gaps = [(b - a, a) for a, b in zip(times, times[1:]) if not any(a < y and b > x for x, y in ((when(p, first), when(q, first) + 60) for p, q in without))]
+        gaps = [(b - a, a) for its in map(sorted, topics[name].times.values()) for a, b in zip(its, its[1:]) if not any(a < y and b > x for x, y in ((when(p, first), when(q, first) + 60) for p, q in without))]
         longest = f"{max(gaps)[0]:.1f} s, {clock(max(gaps)[1])}" if name in KEPT and gaps else "-"
-        print(f"| `{name}` | {', '.join(map(code, who))}, {len(topics[name].numbers)} starts | {sent} | {recorded} | {missing} | {back} | {longest} |")
+        print(f"| `{name}` | {', '.join(map(code, who))}, {len({one[1:] for one in topics[name].numbers})} starts | {sent} | {recorded} | {missing} | {back} | {longest} |")
 
     print(f"\n## `act/request`: did `pai-act` take it?\n\n| what was asked | asked | told on `act/turns` | on `act/progress` alone | on neither | within {IN_TIME_S:g} s, of 100 of those on `act/turns` | middle, 99 in 100, longest, ms |\n|---|---:|---:|---:|---:|---:|---|")
     turns_here = any("act/turns" in was for was in told.values())
-    fair = {ask: one for ask, one in asks.items() if one[0] < last - FAIR_S}
+    ends_at = [max(at for one in topics.values() for at in one.times.get(name, [0])) for name in names]
+    fair = {ask: one for ask, one in asks.items() if not any(end - FAIR_S <= one[0] <= end for end in ends_at)}
     for kind in sorted({kind for _, _, kind in fair.values()}):
         its = {ask: at_us for ask, (_, at_us, its_kind) in fair.items() if its_kind == kind}
         late = [max(0, told[ask]["act/turns"] - at_us) / 1e6 for ask, at_us in its.items() if "act/turns" in told.get(ask, {})]
