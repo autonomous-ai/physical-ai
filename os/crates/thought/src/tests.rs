@@ -14787,25 +14787,30 @@ async fn behind_its_own_look_it_waits_for_the_first_picture_from_after_its_end()
 /// in the night behind it six came 4 to 7 s after it had begun to lie down, out of the next thought, which wished a small gesture (Light on #13165).
 #[tokio::test]
 async fn it_lies_before_it_thinks_on() {
-    let thoughts = thoughts_behind("seeing: a desk\nactions:\n- act: fold", |s, _| {
-        let fresh = seen_by(s);
-        let fresh = match s {
-            7 => look_ended(fresh, 6_500_000, "did"),
-            _ => fresh,
-        };
-        let (stand, share) = match s {
-            ..=2 => ("standing", 100),
-            3..=6 => ("folding", 100 - 15 * s),
-            _ => ("folded", 0),
-        };
-        let world = json!({"self": {"posture": {"stand": stand, "share": share}}});
-        let now = pai_mind::now::Now::of(&world);
-        (fresh, View { now, ..awake() })
-    })
-    .await;
-    let (begins, told) = &thoughts[1];
-    assert_eq!(*begins, 7, "{thoughts:?}");
-    assert!(told.contains("Your body: folded, 0% up"), "{told}");
+    for does in [
+        "seeing: a desk\nactions:\n- act: fold",
+        "seeing: a desk\nactions:\n- body: fold",
+    ] {
+        let thoughts = thoughts_behind(does, |s, _| {
+            let fresh = seen_by(s);
+            let fresh = match s {
+                7 => look_ended(fresh, 6_500_000, "did"),
+                _ => fresh,
+            };
+            let (stand, share) = match s {
+                ..=2 => ("standing", 100),
+                3..=6 => ("folding", 100 - 15 * s),
+                _ => ("folded", 0),
+            };
+            let world = json!({"self": {"posture": {"stand": stand, "share": share}}});
+            let now = pai_mind::now::Now::of(&world);
+            (fresh, View { now, ..awake() })
+        })
+        .await;
+        let (begins, told) = &thoughts[1];
+        assert_eq!(*begins, 7, "{does}: {thoughts:?}");
+        assert!(told.contains("Your body: folded, 0% up"), "{told}");
+    }
 }
 
 /// Whatever happens under the turn begins the next thought at once, as ever. The one behind that is the clock's and waits.
