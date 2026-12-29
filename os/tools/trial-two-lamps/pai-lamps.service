@@ -1,0 +1,36 @@
+# lampOS lamps (pai-lamps): the wire between lamps, FOR THE TWO-LAMP TRIAL ALONE (29 Dec). Not a product unit: no update
+# knows it, and nothing installs it. Taken off by hand after the trial.
+[Unit]
+Description=lampOS lamps (pai-lamps), trial
+PartOf=pai.target
+# Not before setup has finished (#806).
+ConditionPathExists=/var/lib/pai-setup/done
+After=local-fs.target network.target pai-gate.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+# The bus knows who writes by the unit's name and its user: pai-mind takes lamps/speaking from pai-lamps.service as pai.
+User=pai
+Group=pai
+Slice=pai-parts.slice
+Nice=5
+ExecStart=/opt/pai/lamps-trial/pai-lamps --bus-root /run/pai-bus
+Restart=on-failure
+RestartSec=5s
+StandardInput=null
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pai-lamps
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/pai-bus
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+# UDP on the LAN beside the bus. It reads /proc/net/route for the networks it is on.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=pai.target
