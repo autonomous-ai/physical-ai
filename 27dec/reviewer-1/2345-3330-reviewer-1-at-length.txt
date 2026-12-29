@@ -1,0 +1,13 @@
+140 lines
+| | asked | tokens, middle | nine in ten | **over 150** | s, middle | longest | no answer it can read |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| as it is | 140 | 18 | 27 | **4** | 0.47 | 11.0 | 2 |
+| with /no_think | 140 | 17 | 26 | **2** | 0.49 | 10.6 | 0 |
+
+as it is, the 4 long ones: the whole answer stood within 40 tokens in 0; something stood before it in 2; no whole answer at all in 2
+  tokens, and where the first whole answer ended: 500/none, 319/319, 500/none, 164/164
+
+with /no_think, the 2 long ones: the whole answer stood within 40 tokens in 0; something stood before it in 2; no whole answer at all in 0
+  tokens, and where the first whole answer ended: 263/263, 251/251
+
+Both ways gave a whole answer 138 times, the same one 115 times.
