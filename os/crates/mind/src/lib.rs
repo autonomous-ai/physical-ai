@@ -2468,6 +2468,7 @@ impl Mind {
             work_stopped: Vec::new(),
             work_asked: Vec::new(),
             asks_first: None,
+            forget_pending: false,
             was_asked: None,
             their_yes: None,
             person: None,
@@ -2522,7 +2523,7 @@ impl Mind {
             self.answer(turn, &line, &mut answer).await
         };
         if let Some((mut asking, wishes)) = answer.let_off.take() {
-            if answer.forget_pending() {
+            if answer.forget_pending {
                 asking
                     .held
                     .extend(wishes.0.iter().map(|wish| wish.back.clone()));
@@ -3923,9 +3924,9 @@ impl Mind {
                 results.push(stopped.clone());
                 continue;
             }
-            // A stop has already gone first. The rest must leave the person's
-            // confirmation question intact, even in a later round of this answer.
-            if answer.forget_pending() {
+            // A pending full forget protects saves and removals across rounds.
+            // Independent requests, like turning off the light, still go now.
+            if answer.forget_pending && (acts::saves(&call.name) || acts::takes_away(&call.name)) {
                 let mut held = acts::not_taken("forget_pending");
                 held["next"] =
                     "Not asked. Wait for their answer about forgetting everything.".into();
@@ -4734,6 +4735,7 @@ impl Mind {
             args,
         };
         let now_us = clock::now_us();
+        answer.forget_pending |= function == acts::FORGET_ME;
         answer.asks_first = Some(Asked {
             of: if call.args.get(acts::ASKS_THEN).is_some() {
                 For::Begun(kept)
@@ -6189,6 +6191,9 @@ struct Answer {
     which: Option<tasks::AskedWhich>,
     /// What somebody is asked for their yes to in this answer.
     asks_first: Option<Asked>,
+    /// A second question (for example, who set the lamp up) can replace
+    /// asks_first. It cannot release saves or removals in this answer.
+    forget_pending: bool,
     /// What they were asked before this line that it can answer.
     was_asked: Option<Asked>,
     /// What they answered in this answer, what that was to it, and whether it has been done.
@@ -6507,13 +6512,6 @@ fn written_note(written: &[String], tools: &[Value]) -> Value {
 }
 
 impl Answer {
-    fn forget_pending(&self) -> bool {
-        self.asks_first
-            .as_ref()
-            .and_then(|asked| asked.call())
-            .is_some_and(|asked| asked.name == acts::FORGET_ME)
-    }
-
     // The list it was told is of whoever said the newest line, and nobody else's.
     fn wish_for(&self, call: &Call) -> Option<&remembered::Wish> {
         let at = call.args["number"].as_u64()?.checked_sub(1)?;

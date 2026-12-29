@@ -6562,6 +6562,7 @@ fn an_answer(out: mpsc::Sender<String>) -> Answer {
         started: std::time::Instant::now(),
         which: None,
         asks_first: None,
+        forget_pending: false,
         was_asked: None,
         their_yes: None,
         several: crate::whose::Several::default(),
@@ -31074,28 +31075,65 @@ async fn a_removal_after_a_refused_timer_or_face_is_not_dispatched() {
 }
 
 /// Neither a second call nor a second round can use a partial forget to get past
-/// the question about forgetting everything. Even a new save waits for that answer.
+/// the question about forgetting everything. A new save waits, the light goes off now.
 #[tokio::test]
-async fn a_pending_forget_holds_the_later_calls() {
-    let stage = Stage::default()
-        .answering(acts::MEMORY_FORGET, Ok(json!({"ok":true,"removed":1})))
-        .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok":true,"id":7})));
+async fn a_pending_forget_holds_saves_and_removals_but_not_the_light() {
+    let stage = Stage {
+        settings: acts::settings(),
+        ..Stage::default()
+    }
+    .answering(ACT_CALL, Ok(json!({"ok":true})))
+    .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None)
+    .answering(acts::MEMORY_FORGET, Ok(json!({"ok":true,"removed":1})))
+    .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok":true,"id":7})));
     let (mind, model, _, stage) = remembering(
         vec![
             Turn::says(&[])
                 .calling("forget_everything", json!({}))
+                .calling("light", json!({"to":"off"}))
                 .calling("forget", json!({"words":["list"]})),
             Turn::says(&[]).calling("remember", json!({"text":"New list."})),
             Turn::says(&["Everything?"]),
         ],
         stage,
     );
-    hear_with_both_wishes_ended(&mind, "Forget everything about me.").await;
-    assert!(stage.asked().is_empty());
+    hear_with_both_wishes_ended(&mind, "Forget everything about me and turn the light off.").await;
+    let sent = stage.asked();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, ACT_CALL.name);
+    assert_eq!(sent[0].2["action"]["what"], "light");
+    assert_eq!(sent[0].2["action"]["args"]["to"], "off");
     for ask in &model.asked()[1..=2] {
         let result = ask.messages.last().unwrap()["content"].as_str().unwrap();
         assert!(result.contains("forget_pending"), "{result}");
     }
+}
+
+#[tokio::test]
+async fn a_pending_forget_still_holds_when_the_lamp_asks_who_set_it_up() {
+    let (mind, model, senses, stage) = remembering(
+        vec![
+            Turn::says(&[])
+                .calling(acts::FORGET_ME, json!({}))
+                .calling(set_up::NAME, json!({}))
+                .calling(acts::FORGET, json!({"words":["list"]})),
+            Turn::says(&["Did you set me up?"]),
+        ],
+        Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok":true,"removed":1}))),
+    );
+    senses.nobodys.store(true, Ordering::SeqCst);
+    hear(
+        &mind,
+        from("7", "Forget everything about me. I set you up."),
+    )
+    .await;
+    assert!(stage.asked().is_empty());
+    let asked = model.asked();
+    assert!(asked[0].tools.iter().any(|name| name == set_up::NAME));
+    let result = asked[1].messages.last().unwrap()["content"]
+        .as_str()
+        .unwrap();
+    assert!(result.contains("forget_pending"), "{result}");
 }
 
 /// "No, she is called Hannah": what is right takes the place of what was kept, by the number the

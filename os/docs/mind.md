@@ -295,8 +295,9 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    removal in that model round stays unsent (`earlier_save_failed`). The model sees both
    results before it can ask again. The separate check for wishes that ended cannot
    remove a wish held back here. For a one-time reminder, set the replacement before
-   cancelling the old one. While `forget_everything` awaits confirmation, later calls in
-   the answer wait too (`forget_pending`). A stop still goes first.
+   cancelling the old one. While `forget_everything` awaits confirmation, only later
+   saves and removals in the answer wait (`forget_pending`). The light can still go
+   off at once. A stop still goes first.
 6. If it acted, the model is asked again, told what the acts came to and with its functions still there: it words
    that, or takes the next step ("cancel the timer" reads the timers, then cancels one). The round that calls nothing is
    the last; one that never stops is ended after 8 (`MOST_ROUNDS`). Once an answer to a person has said its words, a look

@@ -1193,32 +1193,37 @@ pub(crate) fn keeps(name: &str) -> bool {
     ["remember", CORRECT].contains(&name) || is_a_wish(name)
 }
 
-/// The model wrote the whole round before seeing any results. Don't remove the old
-/// thing behind a failed save. After it sees what happened it can ask again.
-pub(crate) fn removal_after_failed_save(name: &str, calls: &[Call], results: &[Value]) -> bool {
-    use pai_schedule::tools::{LIST, SKIP, is_tool};
-    if !matches!(
+pub(crate) fn takes_away(name: &str) -> bool {
+    matches!(
         name,
         FORGET
             | FORGET_ME
             | NOT_ANY_MORE
             | FORGET_FACE
             | "cancel_reminder"
-            | SKIP
+            | pai_schedule::tools::SKIP
             | crate::tasks::REMOVE_SKILL
-    ) {
-        return false;
-    }
-    calls.iter().zip(results).any(|(call, result)| {
-        let name = call.name.as_str();
-        let saves = (keeps(name) && name != NOT_ANY_MORE)
-            || matches!(
-                name,
-                SET_SETTING | REMEMBER_FACE | KEEP_PHOTO_FACE | crate::tasks::MAKE_SKILL
-            )
-            || (is_tool(name) && !matches!(name, LIST | "cancel_reminder" | SKIP));
-        saves && result["ok"] != true
-    })
+    )
+}
+
+pub(crate) fn saves(name: &str) -> bool {
+    use pai_schedule::tools::{LIST, is_tool};
+    (keeps(name) && name != NOT_ANY_MORE)
+        || matches!(
+            name,
+            SET_SETTING | REMEMBER_FACE | KEEP_PHOTO_FACE | crate::tasks::MAKE_SKILL
+        )
+        || (is_tool(name) && name != LIST && !takes_away(name))
+}
+
+/// The model wrote the whole round before seeing any results. Don't remove the old
+/// thing behind a failed save. After it sees what happened it can ask again.
+pub(crate) fn removal_after_failed_save(name: &str, calls: &[Call], results: &[Value]) -> bool {
+    takes_away(name)
+        && calls
+            .iter()
+            .zip(results)
+            .any(|(call, result)| saves(&call.name) && result["ok"] != true)
 }
 
 /// Whether `name` keeps, or takes back, what a person asks of the lamp from then on.
