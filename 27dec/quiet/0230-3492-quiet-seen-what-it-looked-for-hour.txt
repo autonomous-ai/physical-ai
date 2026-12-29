@@ -1,0 +1,20 @@
+912 thoughts, 22 looks and acts of its own that ended, 13 of them looks. The lamp's clock ran 1 times.
+
+| | n | saw it | ended under it | over before the end | no newer picture | wish to end, middle | to the end of the first thought that saw it, middle | thoughts before that one, middle |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| looks, all | 13 | **3** | 0 | 5 | 5 | 2.0 s | 7.7 s | 1 |
+| looks, in the room | 9 | **2** | 0 | 3 | 4 | 2.0 s | 7.7 s | 1 |
+| looks, a talk open | 4 | **1** | 0 | 2 | 1 | 2.9 s | 9.0 s | 2 |
+| acts, all | 9 | **0** | 3 | 6 | 0 | 5.9 s | 12.7 s | 2 |
+| acts, in the room | 3 | **0** | 0 | 3 | 0 | 5.9 s | 12.7 s | 2 |
+| acts, a talk open | 6 | **0** | 3 | 3 | 0 | 5.9 s | 12.8 s | 2 |
+
+| the first thought, by what began it: saw it | the clock | something that happened | not told |
+|---|---:|---:|---:|
+| looks | 3 of 13 | 0 of 0 | 0 of 0 |
+| acts | 0 of 8 | 0 of 1 | 0 of 0 |
+
+- **The clock's, looks and acts together, by where people were at the end:** in the room 2 of 12 · a talk open 1 of 9
+- looks, the clock's, 9 of 10 (the bar of the build that waits): missed
+
+- The first thought behind a look has seen where it looks in 3 of 13: **missed, thinking on while it turns is a fault of its own.**

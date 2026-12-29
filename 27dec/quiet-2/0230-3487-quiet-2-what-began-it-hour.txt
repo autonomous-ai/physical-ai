@@ -1,0 +1,19 @@
+1.00 h, 39 deeds of its own
+
+| what had begun the thought | thoughts an hour | deeds | an hour | thoughts for one deed |
+|---|---:|---:|---:|---:|
+| something that happened | 260 | 11 | 11.0 | 24 |
+| the clock | 652 | 25 | 25.0 | 26 |
+| not known | 0 | 3 | 3.0 | 0 |
+
+| thoughts of the clock's an hour, under a pause | deeds an hour left | six or more |
+|---:|---:|---|
+| 720 | 36.0 | yes |
+| 360 | 24.8 | yes |
+| 120 | 15.6 | yes |
+| 60 | 13.3 | yes |
+| 30 | 12.2 | yes |
+
+moves of its body that ended: 44 · minutes without any: 40 of 60 · longest stretch without one: 527 s
+
+thoughts a minute, in the middle: 15 · minutes with fewer than 12: 4 of 60: 01:26 01:35 01:49 02:25

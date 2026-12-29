@@ -1,0 +1,16 @@
+{'attention/focus': 3546, 'body/joint_states': 44759}
+
+To the right in the picture is more of the base's degrees, as the body has it.
+
+| in 0.5 hours | times | an hour |
+|---|---:|---:|
+| looks | 0 | 0 |
+| let go | 0 | 0 |
+| let go of, and a look again within 3 s | 0 | 0 |
+| a look more under the same name | 0 | 0 |
+| elsewhere in the room, under the same name | 0 | 0 |
+| a look more under a new name | 0 | 0 |
+| elsewhere in the room, under a new name | 0 | 0 |
+| turns of the base | 28 | 58 |
+
+- one thing under one name lies in another direction of the room at 0 of 0 looks more · bar 1 in 20: nothing to say

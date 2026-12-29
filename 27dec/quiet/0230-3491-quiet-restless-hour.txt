@@ -1,0 +1,29 @@
+messages: light/show 4234, world/state 3577, attention/focus 3546, speaker/played 1044, thought/step 912, call/verdict 650, act/request 615, act/progress 265, mind/decision 20
+
+## 01:26 to 02:26: 1.0 h
+
+| where people were | minutes | thoughts an hour | the thinking's own moves an hour | moves of 100 thoughts |
+|---|---:|---:|---:|---:|
+| with it | 3 | 977 | 261 | 27 |
+| in the room | 53 | 917 | 15 | 2 |
+| nobody | 4 | 869 | 0 | 0 |
+
+| an hour, by who asked | moves | their seconds | lights | lines |
+|---|---:|---:|---:|---:|
+| its answer | 5.0 | 16 | 3.0 | 5.0 |
+| a call | 3.0 | 2 | 0.0 | 0.0 |
+| thought | 25.1 | 83 | 17.1 | 2.0 |
+| expression | 0.0 | 0 | 20.1 | 0.0 |
+| a reflex | 8.0 | 3 | 0.0 | 0.0 |
+| not known | 3.0 | 17 | 0.0 | 3.0 |
+
+- **Unasked, an hour:** moves 36.2 (bar 20, missed) · lights 37.2 (bar 12, missed) · lines 5.0 (bar 4, missed)
+- **How it stood:** folded 46 min, 926 thoughts and 12 unasked moves an hour · standing 13 min, 908 thoughts and 90 unasked moves an hour · rising 1 min, 824 thoughts and 641 unasked moves an hour · folding 1 min, 520 thoughts and 104 unasked moves an hour · began while nobody said how: 0
+- **Still minutes:** 25 of 60 (bar 3 of 4, missed), the longest stretch 7 min
+- **Most unasked moves in one minute:** 7 (bar 3, missed), minutes over 3: 2. The worst five: 02:04 7, 02:16 4, 02:15 3, 01:46 2, 02:03 2
+- **Lines whose asker isn't known here:** id …-#-#-#-#, cause …-#-#-#, from nobody: 3
+- **Which moves, unasked:** move, a name not in this repository by thought 13 · move, a name not in this repository by a reflex 5 · move, a name not in this repository by not known 3 · move.called by a reflex 3 · act.happy_wiggle by thought 3 · act.listening by thought 3 · act.curious by thought 2 · act.lean by thought 2 · act.sleepy by thought 1 · act.doze by thought 1
+- **Left out, as the inner half of an act counted already:** move.drawn 13 · light.warm 6
+- **The head turns to somebody:** 0.0 an hour, to and fro 0 of 0 (bar 1 in 10)
+- **Lights shown over the person's own:** expression-called 17 · light 9 · pai-act 7 · pai-act-said 6 · a skill 5 · expression-feeling 4
+- **It sounded:** 16 s an hour

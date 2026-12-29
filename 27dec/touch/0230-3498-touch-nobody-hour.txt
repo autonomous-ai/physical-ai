@@ -1,0 +1,10 @@
+01:26:18 to 02:26:23, 60.1 min; lines that can't be read: 0
+never said in it: controls/touch, controls/pet
+the pads were read 100.0 of 100 s, bar 99: held
+states of the pads kept: 10.0 a second
+touches told: 0, bar 0: held
+stops by a touch: 0, bar 0: held
+a sleeping lamp's ears opened by a touch: 0
+the pads said something and no touch came of it: 0
+beside it, not judged: the arm felt a hand 3 times 01:46:40 02:04:39 02:04:53
+ROW | quarters of an hour with nobody there, no touch told | 4 of 4 | virtual 0, lamp 4

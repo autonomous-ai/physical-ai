@@ -1,0 +1,23 @@
+| the first thought behind a look at a thing | a new name | the same name, found elsewhere |
+|---|---:|---:|
+| saw it | 0 | 0 |
+| an older picture | 0 | 0 |
+| no picture | 0 | 0 |
+| still on its way after 5 s | 0 | 0 |
+
+| the first thought of all, by what began it: had seen it | held against | the clock | something that happened | not said |
+|---|---|---:|---:|---:|
+| behind a new name, from the name on | where it first stood | 0 of 0 | 0 of 0 | 0 of 0 |
+| behind a new name, from the name on | where it ends up, as before | 0 of 0 | 0 of 0 | 0 of 0 |
+| the same name, from the sending on | where it first stood | 0 of 0 | 0 of 0 | 0 of 0 |
+| the same name, from the sending on | where it ends up, as before | 0 of 0 | 0 of 0 | 0 of 0 |
+
+- of the clock's, behind a new name, where it first stood · bar 9 of 10: too few to say
+
+| two pictures in a row that stand | looks | left the old place after, the middle | nine in ten under | too early, pictures 0.25 s apart | too early, pictures 0.33 s apart | too early, pictures 0.60 s apart |
+|---|---:|---:|---:|---:|---:|---:|
+
+- too early in at most 1 of 10, at every spacing: too few to say
+
+| behind a new name, 0 looks: the wait ends, of 100 | pictures apart | there | the old place | on its way | paused, the same turn | stopped, taken elsewhere | none | bar |
+|---|---:|---:|---:|---:|---:|---:|---:|---|

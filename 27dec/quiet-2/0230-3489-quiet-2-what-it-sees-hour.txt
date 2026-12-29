@@ -1,0 +1,46 @@
+| pictures with it | thoughts | the whole answer, ms, in the middle | nine in ten | within 2 s |
+|---|---:|---:|---:|---:|
+| all | 916 | 3273 | 4916 | 49 of 916 (5 of 100) |
+| 1 | 20 | 3082 | 7351 | 0 of 20 (0 of 100) |
+| 2 | 771 | 3281 | 4972 | 48 of 771 (6 of 100) |
+| 8 | 5 | 2318 | 4176 | 0 of 5 (0 of 100) |
+| 9 | 73 | 3312 | 4690 | 1 of 73 (1 of 100) |
+| 10 | 47 | 3115 | 4558 | 0 of 47 (0 of 100) |
+
+| the world has | it says somebody is there |
+|---|---:|
+| somebody there | 78 of 111 (70 of 100) |
+| nobody there | 27 of 805 (3 of 100) |
+| a face was in view a minute or more ago, or never | 27 of 805 (3 of 100) |
+| an older picture too, and its words before: nobody named | 21 of 719 (3 of 100) |
+| an older picture too, and its words before: somebody | 6 of 47 (13 of 100) |
+| its own words before: nobody named | 21 of 755 (3 of 100) |
+| its own words before: somebody | 6 of 50 (12 of 100) |
+| nobody there: it is asked | 0 of 46 (0 of 100) |
+| nobody there: it is asked, a line heard in it | 0 of 26 (0 of 100) |
+| nobody there: it is asked, in a talk, or somebody just spoke to it | 0 of 2 (0 of 100) |
+| nobody there: it is asked, in no talk | 0 of 44 (0 of 100) |
+| nobody there: it is asked, nothing heard in it | 0 of 20 (0 of 100) |
+| nobody there: it only thinks | 27 of 759 (4 of 100) |
+| nobody there: it only thinks, a line heard in it | 9 of 161 (6 of 100) |
+| nobody there: it only thinks, in no talk | 27 of 759 (4 of 100) |
+| nobody there: it only thinks, nothing heard in it | 18 of 598 (3 of 100) |
+| the newest alone, and its words before: nobody named | 0 of 36 (0 of 100) |
+| the newest alone, and its words before: somebody | 0 of 3 (0 of 100) |
+| with it went: an older picture too | 27 of 766 (4 of 100) |
+| with it went: the newest alone | 0 of 39 (0 of 100) |
+
+**new: 585 of 903, 65 of 100** (whole thoughts, asked or not, against the last ten minutes; 13 more had too few words to be held against any)
+left out: a short one, not said in the last ten minutes 11 · a short one, word for word as in the last ten minutes 2 · so between 64 and 65 of 100, whatever they were
+
+| its thoughts | the same as one in the last 10 min | as the one right before | as five or more | word for word |
+|---|---:|---:|---:|---:|
+| all | 318 of 903 (35 of 100) | 13 of 903 (1 of 100) | 34 of 903 (4 of 100) | 40 of 903 (4 of 100) |
+| it only thinks, so 1.0 since 7757a014c1 | 273 of 810 (34 of 100) | 9 of 810 (1 of 100) | 30 of 810 (4 of 100) | 30 of 810 (4 of 100) |
+| begun by the clock | 222 of 646 (34 of 100) | 8 of 646 (1 of 100) | 24 of 646 (4 of 100) | 28 of 646 (4 of 100) |
+| nothing else new | 199 of 569 (35 of 100) | 6 of 569 (1 of 100) | 23 of 569 (4 of 100) | 23 of 569 (4 of 100) |
+| its note says something else, or nothing | 287 of 834 (34 of 100) | 9 of 834 (1 of 100) | 34 of 834 (4 of 100) | 35 of 834 (4 of 100) |
+| something new | 119 of 334 (36 of 100) | 7 of 334 (2 of 100) | 11 of 334 (3 of 100) | 17 of 334 (5 of 100) |
+| it is asked what it wants, so 0.3 | 45 of 93 (48 of 100) | 4 of 93 (4 of 100) | 4 of 93 (4 of 100) | 10 of 93 (11 of 100) |
+| its note says the same already | 31 of 69 (45 of 100) | 4 of 69 (6 of 100) | 0 of 69 (0 of 100) | 5 of 69 (7 of 100) |
+| begun by something that happened | 96 of 257 (37 of 100) | 5 of 257 (2 of 100) | 10 of 257 (4 of 100) | 12 of 257 (5 of 100) |
