@@ -3,13 +3,13 @@
 
     python3 -B -I talked_on.py [--from HH:MM] [--to HH:MM] RUN...
 
-RUN as voice_among_people.py reads it, with act/progress, call/verdict, hearing/line, hearing/turn, mind/decision, speaker/played, voice/saying. The answers are those of `by_kind.py` with "talked
+RUN as voice_among_people.py reads it, with act/progress, call/pause, call/verdict, hearing/line, hearing/turn, mind/decision, speaker/played, voice/saying. The answers are those of `by_kind.py` with "talked
 on over whoever spoke to it"; the line is each that began over them and was judged to be for the lamp. For each it prints when the voice stood still and went on, against the line's beginning, and
 what stood of that line as it went on. The voice goes by what was said until it's taken back (`desk.rs`, `to_others`, `wordless`), so a pause told once more behind a verdict changes nothing. It
 goes by each beginning from half a second behind the line's on, as the row does: what sounds before is the voice falling silent. Clocks, seconds and states: no word, no name.
 
   never silent        it sounded on for half a second and more behind the line's beginning, without a silence of 0.1 s
-  "not for you"       the newest verdict said that the line isn't for the lamp, and in the end it was
+  "not for you"       the newest verdict, or the mind's word at a pause (`call/pause`, `to_others`), said that the line isn't for the lamp, and in the end it was
   "no word"           the ear had said that there's no word in it so far, and in the end there were
   both                both stood
   it had ended        neither, and the line was told as over, so whoever spoke had made a pause as long as an end
@@ -24,6 +24,7 @@ K = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(K)
 V = K.V
 STILL = 100_000
+V.TOPICS = (*V.TOPICS, "call/pause")
 
 
 def talked_on(told):
@@ -43,9 +44,9 @@ def talked_on(told):
         for when, what, state in sorted(events[line], key=lambda event: event[0]):
             if when > at:
                 break
-            if state == "judged for it":
+            if state in ("judged for it", "at a pause: for it"):
                 others = no_word = False
-            elif state == "judged not for it":
+            elif state in ("judged not for it", "at a pause: for others"):
                 others = True
             else:
                 no_word = what is False or no_word and what is not True
@@ -59,6 +60,9 @@ def talked_on(told):
     for at, body in of["call/verdict"]:
         if body.get("line"):
             events[body["line"]].append((body.get("at_us") or lamp(at), None, "judged for it" if body["called"]["open"] else "judged not for it"))
+    for at, body in of["call/pause"]:
+        if body.get("to_others") is not None:
+            events[body["line"]].append((body.get("at_us") or lamp(at), None, "at a pause: for others" if body["to_others"] else "at a pause: for it"))
     for one in says:
         if one["clock"] not in wrong or one["kind"] != "an answer":
             continue
@@ -66,9 +70,16 @@ def talked_on(told):
             if line in one["answers"] or not one["begins"] < since < one["ends"] + 150_000 or not words_of.get(line) or not verdicts.get(line):
                 continue
             end = over.get(line, one["ends"])
-            loud = sorted((part["start_us"], part["end_us"]) for part in one["parts"] if part["level"] >= V.SOUNDS and part["end_us"] > since)
-            spans = []
-            for start, stop in loud:
+            # It stands still where no piece is played: soft between two words it sounds on, and so it does where the record lost a piece (`silence`).
+            whole, spans = [], []
+            for parts in one["asks"]:
+                played = sorted((part for part in parts if part["end_us"] > since and part["to"] > part["from"]), key=lambda part: part["start_us"])
+                for n, part in enumerate(played):
+                    if n and K.silence(played[n - 1], part) < STILL:
+                        whole[-1][1] = max(whole[-1][1], part["end_us"])
+                    else:
+                        whole.append([part["start_us"], part["end_us"]])
+            for start, stop in sorted(whole):
                 if spans and start - spans[-1][1] < STILL:
                     spans[-1][1] = max(spans[-1][1], stop)
                 else:
