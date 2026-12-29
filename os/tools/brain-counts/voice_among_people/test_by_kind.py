@@ -41,6 +41,16 @@ class ByKind(unittest.TestCase):
         self.assertEqual(self.one(lambda day: day.somebody("you", 12.9, 14, lamp=True) or {"stopped": "user_interrupted"}), ("you talk over it", []))
         self.assertEqual(self.one(lambda day: day.somebody("you", 11, 14, lamp=True) or {"stopped": "user_interrupted"}), ("you talk over it", ["talked on over whoever spoke to it"]))
 
+    def test_what_a_listener_hears(self):
+        self.assertEqual(self.one(lambda day: {"hole": 0.02}), ("a short answer", ["a hole in its sound"]))
+        self.assertEqual(self.one(lambda day: {"hole": 0.004}), ("a short answer", []))
+        def second(day, at):
+            day.tell(at + 0.5, "act/progress", id="d-a-s2", kind="speech", what="say", cause="d-a", at_us=int((at + 0.5) * D.S), took_ms=1, status="done")
+            for n in range(5):
+                day.tell(at + n / 10, "speaker/played", of="d-a-s2", to=(n + 1) * 2400, start_us=int((at + n / 10) * D.S), end_us=int((at + (n + 1) / 10) * D.S), level=0.3, **{"from": n * 2400})
+        self.assertEqual(self.one(lambda day: second(day, 16)), ("a short answer", ["a silence between two parts"]))
+        self.assertEqual(self.one(lambda day: second(day, 13.4)), ("a short answer", []))
+
     def test_what_somebody_stopped_is_no_case(self):
         def stop(day):
             day.somebody("stop", 11, 11.5, lamp=False)
@@ -89,8 +99,8 @@ class ByKind(unittest.TestCase):
             tell = lambda at, name, **more: day.tell(at, "act/progress", id=name, kind="speech", what="say", cause="d-a", at_us=int(at * D.S), took_ms=1, **more)
             tell(13.5, "d-a-s2", status=status, why=why)
             if again:
-                day.tell(14, "speaker/played", of="d-a-s3", to=2400, start_us=14 * D.S, end_us=int(14.1 * D.S), level=0.3, **{"from": 0})
-                tell(14.1, "d-a-s3", status="done")
+                day.tell(13.8, "speaker/played", of="d-a-s3", to=2400, start_us=int(13.8 * D.S), end_us=int(13.9 * D.S), level=0.3, **{"from": 0})
+                tell(13.9, "d-a-s3", status="done")
         never = ["a part of it was never heard"]
         self.assertEqual(self.one(lambda day: second(day, "failed", "unavailable")), ("a short answer", never))
         self.assertEqual(self.one(lambda day: second(day, "dropped", "expired")), ("a short answer", never))
