@@ -1,0 +1,1 @@
+KEY 1:bw 2:bw 3:bw 4:bw 5:bw 6:bw 7:bw 8:wb 9:bw 10:wb 11:wb 12:bw 13:wb 14:wb 15:wb 16:bw 17:bw 18:wb 19:wb 20:wb 21:wb 22:wb 23:bw 24:bw 25:wb 26:wb 27:wb 28:wb 29:wb 30:bw 31:bw 32:bw 33:bw 34:wb 35:wb 36:bw 37:bw 38:bw 39:wb 40:bw 41:bw 42:bw 43:bw 44:wb 45:wb 46:bw 47:wb 48:bw 49:wb 50:wb 51:bw 52:wb 53:wb 54:wb 55:wb 56:wb
