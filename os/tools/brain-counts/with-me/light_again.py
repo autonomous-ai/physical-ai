@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Somebody asks for "a little dimmer", the talk does it, and the thinking wishes for the same once more by itself (core-loop-m2, 8202671059 on #13165: asked for at 5:55:17 and done, and by the thinking at :18, :25 and :29). Then "a little" is two or three times a little. How often does the light really go again?
 
-    light_again.py BUS...      with act/request act/progress thought/step
+    light_again.py BUS...      with act/request act/progress thought/step world/state
     light_again.py --test
 
 No model, no word anybody said: names of lights and counts. A thought's light that answers a line of theirs is taken out as the talk's (`its_own`, `stream.rs`), and one that names no line goes out as an idea of its own. So, for each light the *talk* asked for and that began or was done:
@@ -10,6 +10,9 @@ No model, no word anybody said: names of lights and counts. A thought's light th
 - **had the thought begun before the talk's light went, or behind it?** Before: it couldn't know that it was done. Behind: it did, or could
 - *by chance*: how often a light that way by the thinking began in any `LATELY` s of the same files that lie not behind such a wish
 **Bars, set before the run,** over twenty lights by the talk: it's a fault if one begins again behind at least 1 in 10 of them, and at least three times as often as by chance. *Then where most thoughts began says what's missing: before, that they are asked for something the talk is doing just now; behind, that it is done.* Under twenty: too few to say.
+**Read, 30 Dec (prints 3740 to 3742):** behind 11 of 54 one more began, 2.5 by chance; of 34 that were a step 11, and 4 went a step back. A fault: most had begun *behind* the talk's light.
+**A mend, before it is built** (`--theirs`): a light somebody asked for in this talk is theirs as long as the talk is open, and what the thinking wishes for its light meanwhile isn't taken. What is known of it stands in `world/state`: `self.light` has whose it is, who asked for it and since when, `conversation_open` whether a talk is.
+**Set before that run:** it is built if it holds back at least 8 of 10 of those that began again or went back, and no more than 1 in 5 of all lights of the thinking's. Missed on the first: a talk is too short a time for it, and what else ends it is the question.
 **What it can't show:** whether the ring really changed: another light may lie over it, and at the lowest step `dimmer` does nothing."""
 import bisect
 import collections
@@ -36,17 +39,40 @@ def light(action):
     return (action.get("args") or {}).get("to") if action.get("kind") == "call" and action.get("what") == "light" else None
 
 
+def theirs(found):
+    """[(from, to)] in which the light is somebody's, asked for in the talk that is open."""
+    before, since, out = None, None, []
+    for at, topic, body in found:
+        if topic != "world/state":
+            continue
+        lit = (body.get("self") or {}).get("light") or {}
+        asked = lit.get("since_us") if lit.get("whose") == "person" or lit.get("asked_by") else None
+        if not body.get("conversation_open"):
+            if since is not None:
+                out.append((since, at))
+            since = None
+            before = max(before or 0, asked or 0)
+        elif since is None and asked is not None and before is not None and asked > before:
+            since = at
+        elif before is None:
+            before = asked or 0       # the file begins within a talk
+    return out + ([(since, float("inf"))] if since is not None else [])
+
+
 def rows(names):
     out = []
     for name in names:
         with (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")) as file:
             for text in file:
-                if not any(topic in text for topic in ('"act/request"', '"act/progress"', '"thought/step"')):
+                if not any(topic in text for topic in ('"act/request"', '"act/progress"', '"thought/step"', '"world/state"')):
                     continue
                 try:
                     one = json.loads(text)
-                    out.append((one["at"], one["t"], one["b"]))
-                except (ValueError, KeyError, TypeError):
+                    body = one["b"]
+                    if one["t"] == "world/state":       # of 20 kB only this is needed
+                        body = {"conversation_open": body.get("conversation_open"), "self": {"light": (body.get("self") or {}).get("light")}}
+                    out.append((one["at"], one["t"], body))
+                except (ValueError, KeyError, TypeError, AttributeError):
                     continue
     return sorted(out, key=lambda one: one[0])
 
@@ -68,19 +94,23 @@ def count(found):
     talk = sorted((went[name], what) for name, (_, by, what, _) in asks.items() if by == "talk" and name in went)
     own = sorted((went.get(name), at, what, cause) for name, (at, by, what, cause) in asks.items() if by == "thought" and name in went)
     asked = sorted((at, what, cause) for at, by, what, cause in asks.values() if by == "thought")
-    out, taken = [], set()
+    out, spans = [], theirs(found)
+    kept = lambda at: any(since <= at < until for since, until in spans)  # noqa: E731
+    count.all = [kept(at) for at, _, _ in asked]
+    count.again = []
     for n, (at, what) in enumerate(talk):
         # Till the next light that they ask for: what comes behind that is behind that.
         until = min([at + LATELY] + [later for later, _ in talk[n + 1:n + 2]])
         # The wish may have gone out a moment before the talk's light was seen to go.
         wished = [one for one in asked if at - 2_000 <= one[0] < until and one[1] == what]
         began = [one for one in own if at <= one[0] < until and one[1] >= at - 2_000 and one[2] == what]
-        taken.update(one[:2] for one in began)
         knew = collections.Counter()
         for _, _, _, cause in began:
             began_us = steps.get(cause)
             knew["not known" if began_us is None or ahead is None else "before" if began_us / 1000 + ahead < at else "behind"] += 1
-        undone = any(at <= one[0] < until and one[1] >= at - 2_000 and one[2] == STEPS.get(what) for one in own)
+        back = [one for one in own if at <= one[0] < until and one[1] >= at - 2_000 and one[2] == STEPS.get(what)]
+        undone = bool(back)
+        count.again += [kept(one[1]) for one in began + back]
         out.append((what, len(wished), len(began), knew, undone))
     # Chance: over all else of the files, one stretch behind the other, how many had a light by the thinking that way; "that way" as the talk's lights were spread.
     ways, stretches = collections.Counter(what for _, what in talk), []
@@ -106,6 +136,14 @@ def tell(out, chance, lights):
     if said == "a fault":
         said += ": " + ("it isn't told that the talk is doing it" if knew["before"] > knew["behind"] else "it wishes again though it was done")
     print(f"\n- **{said}**")
+    if count.again and any(count.all):
+        held, lost = sum(count.again), sum(count.all)
+        holds = 10 * held >= 8 * len(count.again) and 5 * lost <= len(count.all)
+        print(f"- kept back, if it is theirs while the talk is open: {held} of the {len(count.again)} that went again or back, and {lost} of all {len(count.all)} the thinking asked for: **{'held' if holds else 'missed'}**")
+        tell.holds = holds
+    else:
+        print("- of `world/state` nothing was read by which a light is theirs")
+        tell.holds = None
     return said
 
 
@@ -136,6 +174,23 @@ def test():
     assert light({"kind": "light", "what": "warm"}) == light({"kind": "call", "what": "light", "args": {"to": "warm"}}) == "warm" and light({"kind": "call", "what": "set_volume", "args": {"to": "3"}}) is None
     out, _, _ = count(day(5, 0))
     assert {tuple(one[1:3]) for one in out} == {(2, 2)}, out
+    def world(shut_s):
+        """A lamp's world beside `day`: a talk opens as they ask, their light is on the page half a second later, the lamp's own over it, and it shuts."""
+        found = [(0, "world/state", {"conversation_open": False, "self": {"light": {"whose": "person", "since_us": 5}}})]
+        for k in range(25):
+            t = 1_000_000 + k * 200_000
+            for at, talk, lit in ((-1_000, True, {"whose": "person", "since_us": 5 + k}), (600, True, {"whose": "person", "since_us": 6 + k}), (4_000, True, {"whose": "lamp", "since_us": 99}), (shut_s * 1000, False, {"whose": "person", "since_us": 6 + k})):
+                found.append((t + at, "world/state", {"conversation_open": talk, "self": {"light": lit}}))
+        return found
+    both = lambda shut_s, **more: tell(*count(sorted(day(2, 0, **more) + world(shut_s), key=lambda one: one[0])))  # noqa: E731
+    both(20)
+    assert tell.holds is False and all(count.again), "it held them all, and nothing else was asked for: a fifth and more"
+    both(20, chance=True)
+    assert tell.holds is True, (count.again, sum(count.all), len(count.all))
+    both(5, chance=True)
+    assert tell.holds is False and sum(count.again) == len(count.again) / 2, "shut before the second"
+    tell(*count(day(2, 0)))
+    assert tell.holds is None
     with tempfile.TemporaryDirectory() as folder:
         name = pathlib.Path(folder, "bus.jsonl")
         name.write_text("\n".join(json.dumps({"at": at, "t": topic, "b": body}) for at, topic, body in day(2, 0)) + "\nnot json\n")
