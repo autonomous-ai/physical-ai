@@ -25,7 +25,7 @@ import restless
 from restless import KINDS, STATE, ZONE, in_them, rows, stretches
 
 TALK = "a talk open"
-PLACES = ("nobody", "in the room", "with it", TALK)
+PLACES = ("nobody", restless.WORDS, "in the room", "with it", TALK)
 plain_where = restless.where
 
 

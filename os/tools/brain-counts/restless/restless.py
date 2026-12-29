@@ -14,8 +14,8 @@ It prints counts, seconds and times of day, and the names of the lamp's own acts
   the second isn't. A sound that stood as a call to the end without anybody having called is in the first, as nothing here can tell it.
 - **Unasked** is all but *a person*, *its answer* and *a call*. A minute is *still* when nothing unasked began in it and nothing unasked went on. It breathes and drifts all the same, by design never still
   for over 6 s: that has no ask, isn't in this record, and isn't counted here.
-- **Where people were** (`world/state`): *with it*, a talk is open or somebody near is in view (a tenth of the picture tall) · *in the room*, no more than a face across it, a
-  voice or a hand in the last 2 min · *nobody*. It was decided on 28 December that alone it is a cat on a windowsill and with somebody there stays as it is; the middle one has no word yet.
+- **Where people were** (`world/state`): *with it*, a talk is open or somebody near is in view (a tenth of the picture tall) · *in the room*, no more than a face across it, or
+  the world says that somebody is here · *words heard, nobody known here*, in the last 2 min: the ear makes some out of an empty room's noise · *nobody*. It was decided on 28 December that alone it is a cat on a windowsill and with somebody there stays as it is; the middle one has no word yet.
 - **The head's turns to somebody** are `attention/focus` going from one face, or nobody, to another face. *To and fro* is back at the one before within 5 s.
 
 **Bars, written before any run.** They are my first guess at a calm colleague, and somebody who sat beside it has the last word. For each hour in which people were there:
@@ -27,6 +27,7 @@ ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("act/request", "act/progress", "mind/decision", "call/verdict", "attention/focus", "light/show", "speaker/played", "thought/step", "world/state")
 TOPIC, AT = re.compile(r'"t"\s*:\s*"([^"]+)"'), re.compile(r'"at"\s*:\s*(\d+)')
 CALL, NO_CALL = "a call", "a call that was none"
+WORDS = "words heard, nobody known here"
 PERSON, ANSWER, LINE = "a person", "its answer", "a person's line"
 KINDS = {"move": "moves", "light": "lights", "speech": "lines"}
 BARS = {"moves": 20, "lights": 12, "lines": 4}
@@ -47,7 +48,10 @@ def where(text):
         return "with it"
     spoke = SPOKE.search(text)
     voice = spoke and int(spoke[1]) < 120_000
-    return "in the room" if voice or STATE["seen"].search(text) or STATE["someone"].search(text) else "nobody"
+    if STATE["seen"].search(text) or STATE["someone"].search(text):
+        return "in the room"
+    # Told as "in the room" once, 53 minutes of an hour alone were read as the world's word that somebody was there (30 Dec, #13165).
+    return WORDS if voice else "nobody"
 
 
 def rows(file):
@@ -240,12 +244,12 @@ def clock(ms):
 
 
 def places(found, shown):
-    """For each of the three: its hours, the thoughts, and the thinking's own moves in it. A voice holds the room for 2 min, as `here` does for a face."""
+    """For each of the four: its hours, the thoughts, and the thinking's own moves in it. Words heard hold for 2 min and are a row of their own: they may be nobody's."""
     some = stretches(found, "world/state")
     hours = hours_of(some)
     thoughts, _ = in_them(some, [at for at, topic, _ in found if topic == "thought/step"])
     moves, _ = in_them(some, [one[0] for one in shown if one[2] == "moves" and one[3] == "thought"])
-    return [(place, hours[place], thoughts[place], moves[place]) for place in ("with it", "in the room", "nobody") if hours[place]]
+    return [(place, hours[place], thoughts[place], moves[place]) for place in ("with it", "in the room", WORDS, "nobody") if hours[place]]
 
 
 def show(name, found, begin, end, known):
@@ -312,7 +316,7 @@ def test():
     assert [(one[2], one[3]) for one in shown] == [("moves", PERSON), ("moves", "thought"), ("moves", "not known"), ("moves", "a reflex"), ("lights", ANSWER), ("moves", "expression"), ("lines", ANSWER), ("lines", "thought")], shown
     text = json.dumps({"conversation_open": False, "people_in_view": 1, "here": {"someone": True}, "people": [{"near": False}]})
     assert (where(text), where(text.replace("false", "true")), where('{"people_in_view": 0, "here": {"someone": false}}')) == ("in the room", "with it", "nobody")
-    assert [where('{"people_in_view": 0, "heard": {"spoke_ms_ago": %d}}' % ms) for ms in (5_000, 500_000)] == ["in the room", "nobody"]
+    assert [where('{"people_in_view": 0, "heard": {"spoke_ms_ago": %d}}' % ms) for ms in (5_000, 500_000)] == [WORDS, "nobody"]
     split = places([(0, "world/state", "nobody"), (4_000, "world/state", "with it"), (4_500, "thought/step", {}), (6_000, "world/state", "with it")], [(3_000, 0, "moves", "thought"), (5_000, 0, "moves", "thought")])
     assert [(place, round(its * 3600), thoughts, moves) for place, its, thoughts, moves in split] == [("with it", 2, 1, 1), ("nobody", 4, 0, 1)], split
     assert [one[:2] for one in shown[:4]] == [(10, 2_010), (3_000, 4_000), (4_000, 4_100), (4_500, 5_000)] and [fro for _, fro in turns] == [False, True, False] and sound == 2, (shown, turns, sound)
