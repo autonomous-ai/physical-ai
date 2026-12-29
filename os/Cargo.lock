@@ -3319,6 +3319,7 @@ dependencies = [
  "sonora-agc2",
  "sonora-simd",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite",
  "webpki-roots 1.0.9",
 ]

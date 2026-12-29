@@ -28,6 +28,7 @@ use tokio_tungstenite::tungstenite::{
 mod asleep;
 mod called_beside;
 mod in_a_room;
+mod sealed;
 
 /// Smart Turn isn't there: 600 ms of quiet end a line.
 struct NoJudge;
@@ -481,11 +482,12 @@ impl Room {
             talk: Some(service(format!("ws://{at}/called"))),
             whole: service(format!("http://{read_at}/listen")),
         };
+        let services = sealed::services(name, &runtime, at, services);
         let stop = Arc::new(AtomicBool::new(false));
         let lines = bus.subscribe(topics.line, "test").unwrap();
         let turns = bus.subscribe(topics.turn, "test").unwrap();
         let ear = {
-            let (bus, stop, handle) = (bus.clone(), stop.clone(), runtime.handle().clone());
+            let (bus, stop, handle) = (bus.clone(), stop.clone(), sealed::handle(name, &runtime));
             let judge: Box<dyn Classifier> = match name {
                 HARDLY => Box::<Hardly>::default(),
                 _ => Box::new(NoJudge),

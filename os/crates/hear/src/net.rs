@@ -38,9 +38,12 @@ fn escaped(text: &str) -> String {
 }
 
 pub fn tls() -> io::Result<rustls::ClientConfig> {
-    let roots = rustls::RootCertStore {
+    #[allow(unused_mut)]
+    let mut roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
+    #[cfg(test)]
+    roots.add(include_bytes!("ear/tests/sealed/ca.der").to_vec().into()).unwrap();
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     Ok(rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()

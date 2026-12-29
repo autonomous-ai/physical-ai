@@ -37,6 +37,7 @@ signal-hook = "0.4"
 log = { version = "0.4", features = ["max_level_info", "release_max_level_info"] }
 
 [dev-dependencies]
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 pai-bus = { path = "../bus", features = ["test-seam"] }
 
 [lints]
