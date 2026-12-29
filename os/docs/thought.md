@@ -369,7 +369,7 @@ its breath (140 of 141 such thoughts by the clock in forty minutes alone), and a
 has just gone out, are somebody here. In two hours alone nearly nine in ten thoughts carried them, at 0.4 s each (29 December, #13080; `os/tools/brain-counts/qwen/its_own_head.py`, `what_it_sees.py`). That number is a first one,
 not measured on a lamp yet. **A step that brings words said to the lamp goes without a picture when the step just before looked** (`Stream::goes_by_what_it_saw`; said to it
 by the line's verdict, `called`, or, while there is none, turned to it): they are waiting, and any new picture has the model's service read the whole opening anew, 1.1 s to the first word where it is 0.34 without (29 December, #12192).
-It is told what that step saw and how long ago in its place, and the next step looks again, however much is said: never two in a row without looking.
+It is told what that step saw and how long ago in its place, and the next step looks again, however much is said: never two in a row that came to their end without looking.
 Whoever has come since is looked at, and so is anything that happened beside the words (`Fresh::to_look_at`): something falls, and they ask what that was. What somebody holds up as they speak is seen one step later; the talk has its own eyes for "what's this?".
 **Such a step writes its actions first** (`ACTS_FIRST`, a line behind the moment, so the opening stays the one the service knows), and **its moves
 and its light go to `pai-act` as soon as they are written** (`Stream::goes_early`, `Out::Early`), with the ids they have in the whole step, which
@@ -379,7 +379,7 @@ last (29 December, `os/tools/brain-counts/qwen/acts_first.py`). Breaks the answe
 told what the lamp did. **Nor does it stand behind a step that nobody waits for** (`Stream::theirs_first`): once a line waits that was said to the lamp by its verdict, a step that has no such
 words is let go (`theirs_first` in the day's record), and theirs begins at once with all that the other was told, by what the step before it saw; it looks where the one let go was to look at something. That wait was
 1.8 s in the middle and 3.4 for one line in ten (57 lines among people, 29 December, `os/tools/brain-counts/slow_answers/first_of_all.py`). It holds too for a step that took their words in before anybody had said whom they are for. **A step with
-words said to the lamp is never let go for more of them,** so each of those is thought to its end. Being turned to it isn't enough: people at the desk say a hundred lines an hour to each other with a face
+words said to the lamp is never let go for more of them,** so each of those is thought to its end, and so is one whose move has gone out. Being turned to it isn't enough: people at the desk say a hundred lines an hour to each other with a face
 its way. *Its price:* what only the picture of the step let go had shown is seen one step later, and what that one was just wishing for has to be wished again. A line of the eleven behind the actions is read as one in every step since (`record::parse`); before, a stray one there refused the whole record. The moment's words say `Your camera's newest picture is attached (0 s
 ago).` or `Your camera's last 10 pictures are attached, oldest first, about a third of a second
 apart; the last is the newest (0 s ago).`, and the pictures follow them in the same user message

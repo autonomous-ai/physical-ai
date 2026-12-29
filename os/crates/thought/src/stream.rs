@@ -4274,7 +4274,10 @@ impl Stream {
         let running = self.running.as_ref()?;
         // Begun by a line said facing it that was for somebody else, as is known by now: that one waits for nothing here.
         let theirs = |id: &String| self.said_to_it(id) != Some(false);
-        let nobody_waits = !running.for_them.iter().any(theirs) && running.rang_us.is_none();
+        // Its move has gone out: the next would know nothing of it, and only the rest of its record is still to come (Stage and Quiet there).
+        let moved = running.early.as_ref().is_some_and(|acts| !acts.is_empty());
+        let nobody_waits =
+            !moved && !running.for_them.iter().any(theirs) && running.rang_us.is_none();
         let said = (self.line_ids.iter()).any(|id| self.said_to_it(id) == Some(true));
         if !nobody_waits || !view.awake || view.pages_out || !said {
             return None;
