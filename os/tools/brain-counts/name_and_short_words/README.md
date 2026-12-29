@@ -3,7 +3,7 @@
 Handed to the laptop team on 29 December 2026. Each script says in its first lines what it counts and how it is run. They print counts; what `-v` prints is people's words and stays on the Mac it is on.
 
 - `RUNS`: the folder that holds the played lists, each with `cases.jsonl` and `bus.jsonl` (packed or not). `SESSIONS`: the folder with the lamp's recordings. `RELAY_ENV`: the file with the relay's address and key, for the scripts that ask a reader. `NAME_REPLAY`: `pai-name`'s replay program, for `other_names3.py`.
-- numpy is needed by `onset.py`, `bare_room.py`, `tv_pieces.py`. Nothing else is.
+- numpy is needed by `onset.py`, `bare_room.py`, `tv_pieces.py` and `other_names3.py`. Nothing else is.
 
 | question | script |
 |---|---|
