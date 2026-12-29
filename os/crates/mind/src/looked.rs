@@ -350,6 +350,8 @@ impl Mind {
         query: search::Query,
         heard: &str,
     ) -> Value {
+        // By now this answer is the newest, or it said that it looks and they heard that: then it owes the look, whatever came in since.
+        let newest = self.newest.load(Ordering::SeqCst);
         let world = self.world().await;
         let person = (self.asked_before(&line.line)).or_else(|| person_of(line, world.as_ref()));
         let asked = AskedFor {
@@ -367,7 +369,7 @@ impl Mind {
         if let Some(there) = self.looks_already(&asked, &query) {
             return json!({"ok": true, "state": "started", "told": goes_on(heard, there)});
         }
-        match self.look(asked, query) {
+        match self.look(asked, query, Some(newest)) {
             true => json!({"ok": true, "state": "started", "told": begun(heard)}),
             false => json!({"ok": false, "why": search::why::FAILED}),
         }
@@ -513,8 +515,8 @@ impl Mind {
         self.tell_looking(looked);
     }
 
-    /// Begins to look `query` up: whether it did.
-    pub(crate) fn look(&self, asked: AskedFor, query: search::Query) -> bool {
+    /// Begins to look `query` up: whether it did. `newest`: the newest line as an answer called it, none for one that follows another look.
+    pub(crate) fn look(&self, asked: AskedFor, query: search::Query, newest: Option<u64>) -> bool {
         let begins = new_begins();
         let id = asked.line.clone();
         // Another look belongs behind no answer: the turn that began it was the lamp's own.
@@ -538,8 +540,7 @@ impl Mind {
             return false;
         };
         // One that came in since its answer called the look was under way too, and found no look to end.
-        let newest = self.newest.load(Ordering::SeqCst);
-        if one.asked.before.is_empty() && one.asked.turn.is_some_and(|turn| turn < newest) {
+        if newest.is_some_and(|newest| newest < self.newest.load(Ordering::SeqCst)) {
             one.asked.over.store(true, Ordering::SeqCst);
         }
         looked.push(one);
@@ -629,7 +630,7 @@ impl Mind {
             if let Ok(mut looked) = self.looked.lock() {
                 looked.retain(|one| !one.tells_one_of(ids));
             }
-            self.look(asked.clone(), query);
+            self.look(asked.clone(), query, None);
         }
     }
 
@@ -1089,6 +1090,17 @@ impl Looked {
 
     fn tells_one_of(&self, ids: &[String]) -> bool {
         ids.iter().any(|id| self.tells(id))
+    }
+}
+
+#[cfg(test)]
+impl Mind {
+    /// How many looks are under way or wait to be told, without those a person ended.
+    pub(crate) fn looks_open(&self) -> usize {
+        let looked = self.looked.lock().unwrap();
+        (looked.iter())
+            .filter(|one| !self.ended_by_them(&one.asked))
+            .count()
     }
 }
 
@@ -2299,11 +2311,12 @@ mod tests {
             asked(&mind).await;
             let mut asked = mind.looked.lock().unwrap().remove(0).asked;
             asked.over = Over::default();
+            let newest = mind.newest.load(Ordering::SeqCst);
             if came_in {
                 mind.supersede(asked.looks_us - 1, false);
             }
             let query = search::query_of(&json!({"query": "rain in Hue"})).unwrap();
-            assert!(mind.look(asked, query));
+            assert!(mind.look(asked, query, Some(newest)));
             let asked = mind.looked.lock().unwrap()[0].asked.clone();
             assert_eq!(mind.ended_by_them(&asked), came_in);
             web.send(Ok(rain())).unwrap();

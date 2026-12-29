@@ -15896,6 +15896,40 @@ async fn a_cut_answer_asks_no_act_after_it() {
     assert!(stage.asked().is_empty());
 }
 
+/// "Let me look." was heard, and before the look was called they said something else: it still owes that look, as any act its words
+/// promised, and what it finds is told. Taken back, it isn't looked up.
+#[tokio::test]
+async fn a_look_its_heard_words_promised_is_told_behind_a_newer_line() {
+    for (next, owed) in [
+        ("remind me in two minutes", true),
+        ("thanks", true),
+        ("no, never mind", false),
+    ] {
+        let look = json!({"query": "rain in Hue", "here": false, "say": "Let me look."});
+        let (mind, _, _, _stage) = acting(
+            vec![
+                Turn::says(&["Let me look. ", " "])
+                    .every(Duration::from_millis(300))
+                    .calling(search::NAME, look),
+                Turn::says(&["Sure."]),
+            ],
+            Stage::default(),
+        );
+        let (tx, mut rx) = mpsc::channel(16);
+        let older = tokio::spawn({
+            let mind = mind.clone();
+            async move { mind.hear(line("l-180", "will it rain in Hue"), tx).await }
+        });
+        assert_eq!(rx.recv().await.unwrap(), "Let me look. ");
+        hear(&mind, line("l-181", next)).await;
+        tokio::time::timeout(Duration::from_secs(5), older)
+            .await
+            .expect("the older answer ends")
+            .unwrap();
+        assert_eq!(mind.looks_open(), usize::from(owed), "{next}");
+    }
+}
+
 /// A newer line that takes the answer back supersedes it: what its words promised is not asked.
 /// A plain no, and corrections that are more than one (Reviewer 1's P2).
 #[tokio::test]
