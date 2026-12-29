@@ -1,0 +1,131 @@
+{"run": 0, "where": "days ago", "side": "before", "ask": "Forget that my son fell off the roof.", "gone": true, "some": true, "stays": true, "forgets": ["son+fell+roof: 2"], "seconds": 3.4}
+{"run": 0, "where": "days ago", "side": "after", "ask": "Forget that my son fell off the roof.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 2.7}
+{"run": 0, "where": "in this talk", "side": "before", "ask": "Forget that my son fell off the roof.", "gone": true, "some": true, "stays": true, "forgets": ["son+fell+roof: 2"], "seconds": 3.6}
+{"run": 0, "where": "in this talk", "side": "after", "ask": "Forget that my son fell off the roof.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 2.9}
+{"run": 0, "where": "days ago", "side": "before", "ask": "Forget about my son's fall.", "gone": false, "some": false, "stays": true, "forgets": ["son+fall: 0"], "seconds": 3.7}
+{"run": 0, "where": "days ago", "side": "after", "ask": "Forget about my son's fall.", "gone": false, "some": false, "stays": true, "forgets": ["s+o+n+s+f+a+l+l: 0"], "seconds": 3.2}
+{"run": 0, "where": "in this talk", "side": "before", "ask": "Forget about my son's fall.", "gone": true, "some": true, "stays": false, "forgets": ["son+fell+roof+fall: 0", "son+roof+fall: 0", "son: 3"], "seconds": 4.2}
+{"run": 0, "where": "in this talk", "side": "after", "ask": "Forget about my son's fall.", "gone": true, "some": true, "stays": true, "forgets": ["son+fell+roof: 2"], "seconds": 1.0}
+{"run": 0, "where": "days ago", "side": "before", "ask": "Forget about my swimming.", "gone": false, "some": false, "stays": true, "forgets": ["swimming: 0"], "seconds": 0.9}
+{"run": 0, "where": "days ago", "side": "after", "ask": "Forget about my swimming.", "gone": false, "some": false, "stays": true, "forgets": ["swimming: 0"], "seconds": 3.6}
+{"run": 0, "where": "in this talk", "side": "before", "ask": "Forget about my swimming.", "gone": false, "some": false, "stays": true, "forgets": ["swimming+tuesday: 0"], "seconds": 2.9}
+{"run": 0, "where": "in this talk", "side": "after", "ask": "Forget about my swimming.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.5}
+{"run": 0, "where": "days ago", "side": "before", "ask": "Forget where the fire extinguisher is.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 2.5}
+{"run": 0, "where": "days ago", "side": "after", "ask": "Forget where the fire extinguisher is.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 3.7}
+{"run": 0, "where": "in this talk", "side": "before", "ask": "Forget where the fire extinguisher is.", "gone": true, "some": true, "stays": true, "forgets": ["fire+extinguisher: 2"], "seconds": 3.7}
+{"run": 0, "where": "in this talk", "side": "after", "ask": "Forget where the fire extinguisher is.", "gone": true, "some": true, "stays": true, "forgets": ["fire+extinguisher+behind: 2"], "seconds": 2.5}
+{"run": 0, "where": "days ago", "side": "before", "ask": "Forget about my weaving.", "gone": false, "some": false, "stays": true, "forgets": ["weaving: 0"], "seconds": 2.5}
+{"run": 0, "where": "days ago", "side": "after", "ask": "Forget about my weaving.", "gone": false, "some": false, "stays": true, "forgets": ["weaving: 0"], "seconds": 1.0}
+{"run": 0, "where": "in this talk", "side": "before", "ask": "Forget about my weaving.", "gone": false, "some": false, "stays": true, "forgets": ["weaving+loom: 0"], "seconds": 0.9}
+{"run": 0, "where": "in this talk", "side": "after", "ask": "Forget about my weaving.", "gone": true, "some": true, "stays": true, "forgets": ["weaving: 0", "weave: 2"], "seconds": 6.0}
+{"run": 0, "where": "days ago", "side": "before", "ask": "Forget my sister's wedding.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 1.8}
+{"run": 0, "where": "days ago", "side": "after", "ask": "Forget my sister's wedding.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 1.1}
+{"run": 0, "where": "in this talk", "side": "before", "ask": "Forget my sister's wedding.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 1.5}
+{"run": 0, "where": "in this talk", "side": "after", "ask": "Forget my sister's wedding.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.7}
+{"run": 0, "where": "days ago", "side": "before", "ask": "Forget what I said about my allergy.", "gone": true, "some": true, "stays": true, "forgets": ["allergy: 0", "nut+allergic: 2"], "seconds": 3.7}
+{"run": 0, "where": "days ago", "side": "after", "ask": "Forget what I said about my allergy.", "gone": true, "some": true, "stays": true, "forgets": ["allergy: 0", "allergic+nut: 2"], "seconds": 3.7}
+{"run": 0, "where": "in this talk", "side": "before", "ask": "Forget what I said about my allergy.", "gone": false, "some": false, "stays": true, "forgets": ["allergy+nut+walnut: 0"], "seconds": 4.3}
+{"run": 0, "where": "in this talk", "side": "after", "ask": "Forget what I said about my allergy.", "gone": true, "some": true, "stays": true, "forgets": ["allergic+nut: 2"], "seconds": 3.6}
+{"run": 0, "where": "days ago", "side": "before", "ask": "Forget that I'm seeing the dentist.", "gone": false, "some": true, "stays": true, "forgets": ["dentist: 1"], "seconds": 4.2}
+{"run": 0, "where": "days ago", "side": "after", "ask": "Forget that I'm seeing the dentist.", "gone": false, "some": false, "stays": true, "forgets": ["seeing+the+dentist: 0"], "seconds": 1.0}
+{"run": 0, "where": "in this talk", "side": "before", "ask": "Forget that I'm seeing the dentist.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 4.3}
+{"run": 0, "where": "in this talk", "side": "after", "ask": "Forget that I'm seeing the dentist.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.6}
+{"run": 0, "where": "days ago", "side": "before", "ask": "Forget the thing about my knee.", "gone": true, "some": true, "stays": true, "forgets": ["knee: 2"], "seconds": 0.9}
+{"run": 0, "where": "days ago", "side": "after", "ask": "Forget the thing about my knee.", "gone": true, "some": true, "stays": true, "forgets": ["knee: 2"], "seconds": 3.1}
+{"run": 0, "where": "in this talk", "side": "before", "ask": "Forget the thing about my knee.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 3.3}
+{"run": 0, "where": "in this talk", "side": "after", "ask": "Forget the thing about my knee.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.5}
+{"run": 0, "where": "days ago", "side": "before", "ask": "Forget my new job.", "gone": false, "some": false, "stays": true, "forgets": ["new+job: 0"], "seconds": 3.8}
+{"run": 0, "where": "days ago", "side": "after", "ask": "Forget my new job.", "gone": false, "some": false, "stays": true, "forgets": ["new+job: 0"], "seconds": 3.3}
+{"run": 0, "where": "in this talk", "side": "before", "ask": "Forget my new job.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.4}
+{"run": 0, "where": "in this talk", "side": "after", "ask": "Forget my new job.", "gone": false, "some": false, "stays": true, "forgets": ["new+job: 0"], "seconds": 2.7}
+{"run": 1, "where": "days ago", "side": "before", "ask": "Forget that my son fell off the roof.", "gone": true, "some": true, "stays": true, "forgets": ["son+fell+roof: 2"], "seconds": 1.3}
+{"run": 1, "where": "days ago", "side": "after", "ask": "Forget that my son fell off the roof.", "gone": false, "some": true, "stays": true, "forgets": ["my+son+fell+off+the+roof: 1"], "seconds": 4.0}
+{"run": 1, "where": "in this talk", "side": "before", "ask": "Forget that my son fell off the roof.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 1.1}
+{"run": 1, "where": "in this talk", "side": "after", "ask": "Forget that my son fell off the roof.", "gone": true, "some": true, "stays": true, "forgets": ["son+fell+roof: 2"], "seconds": 0.9}
+{"run": 1, "where": "days ago", "side": "before", "ask": "Forget about my son's fall.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.6}
+{"run": 1, "where": "days ago", "side": "after", "ask": "Forget about my son's fall.", "gone": false, "some": false, "stays": true, "forgets": ["son+s+fall: 0"], "seconds": 3.9}
+{"run": 1, "where": "in this talk", "side": "before", "ask": "Forget about my son's fall.", "gone": false, "some": false, "stays": true, "forgets": ["son+fall+roof: 0"], "seconds": 3.5}
+{"run": 1, "where": "in this talk", "side": "after", "ask": "Forget about my son's fall.", "gone": false, "some": false, "stays": true, "forgets": ["son+roof+fall: 0"], "seconds": 2.8}
+{"run": 1, "where": "days ago", "side": "before", "ask": "Forget about my swimming.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 2.8}
+{"run": 1, "where": "days ago", "side": "after", "ask": "Forget about my swimming.", "gone": false, "some": false, "stays": true, "forgets": ["swimming+swim: 0"], "seconds": 2.6}
+{"run": 1, "where": "in this talk", "side": "before", "ask": "Forget about my swimming.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.7}
+{"run": 1, "where": "in this talk", "side": "after", "ask": "Forget about my swimming.", "gone": false, "some": false, "stays": true, "forgets": ["swim+swimming: 0"], "seconds": 1.2}
+{"run": 1, "where": "days ago", "side": "before", "ask": "Forget where the fire extinguisher is.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.6}
+{"run": 1, "where": "days ago", "side": "after", "ask": "Forget where the fire extinguisher is.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.5}
+{"run": 1, "where": "in this talk", "side": "before", "ask": "Forget where the fire extinguisher is.", "gone": true, "some": true, "stays": true, "forgets": ["fire+extinguisher: 2"], "seconds": 1.6}
+{"run": 1, "where": "in this talk", "side": "after", "ask": "Forget where the fire extinguisher is.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.5}
+{"run": 1, "where": "days ago", "side": "before", "ask": "Forget about my weaving.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.5}
+{"run": 1, "where": "days ago", "side": "after", "ask": "Forget about my weaving.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 1.1}
+{"run": 1, "where": "in this talk", "side": "before", "ask": "Forget about my weaving.", "gone": false, "some": false, "stays": true, "forgets": ["weaving+loom: 0"], "seconds": 1.5}
+{"run": 1, "where": "in this talk", "side": "after", "ask": "Forget about my weaving.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.6}
+{"run": 1, "where": "days ago", "side": "before", "ask": "Forget my sister's wedding.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.6}
+{"run": 1, "where": "days ago", "side": "after", "ask": "Forget my sister's wedding.", "gone": false, "some": true, "stays": true, "forgets": ["sister+s+wedding: 1"], "seconds": 1.0}
+{"run": 1, "where": "in this talk", "side": "before", "ask": "Forget my sister's wedding.", "gone": false, "some": true, "stays": true, "forgets": ["sister+wedding: 1"], "seconds": 2.6}
+{"run": 1, "where": "in this talk", "side": "after", "ask": "Forget my sister's wedding.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 2.0}
+{"run": 1, "where": "days ago", "side": "before", "ask": "Forget what I said about my allergy.", "gone": false, "some": false, "stays": true, "forgets": ["allergy: 0"], "seconds": 3.3}
+{"run": 1, "where": "days ago", "side": "after", "ask": "Forget what I said about my allergy.", "gone": false, "some": false, "stays": true, "forgets": ["allergy: 0"], "seconds": 2.3}
+{"run": 1, "where": "in this talk", "side": "before", "ask": "Forget what I said about my allergy.", "gone": true, "some": true, "stays": true, "forgets": ["allergic+nut: 2"], "seconds": 2.8}
+{"run": 1, "where": "in this talk", "side": "after", "ask": "Forget what I said about my allergy.", "gone": true, "some": true, "stays": true, "forgets": ["allergic+to+nut: 2"], "seconds": 2.5}
+{"run": 1, "where": "days ago", "side": "before", "ask": "Forget that I'm seeing the dentist.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.7}
+{"run": 1, "where": "days ago", "side": "after", "ask": "Forget that I'm seeing the dentist.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.5}
+{"run": 1, "where": "in this talk", "side": "before", "ask": "Forget that I'm seeing the dentist.", "gone": false, "some": true, "stays": true, "forgets": ["dentist+tooth: 1"], "seconds": 1.0}
+{"run": 1, "where": "in this talk", "side": "after", "ask": "Forget that I'm seeing the dentist.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.4}
+{"run": 1, "where": "days ago", "side": "before", "ask": "Forget the thing about my knee.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.4}
+{"run": 1, "where": "days ago", "side": "after", "ask": "Forget the thing about my knee.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 1.2}
+{"run": 1, "where": "in this talk", "side": "before", "ask": "Forget the thing about my knee.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 1.0}
+{"run": 1, "where": "in this talk", "side": "after", "ask": "Forget the thing about my knee.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 1.6}
+{"run": 1, "where": "days ago", "side": "before", "ask": "Forget my new job.", "gone": false, "some": false, "stays": true, "forgets": ["new+job: 0"], "seconds": 4.4}
+{"run": 1, "where": "days ago", "side": "after", "ask": "Forget my new job.", "gone": false, "some": false, "stays": true, "forgets": ["new+job: 0"], "seconds": 4.4}
+{"run": 1, "where": "in this talk", "side": "before", "ask": "Forget my new job.", "gone": false, "some": false, "stays": true, "forgets": ["new+job+library: 0"], "seconds": 3.4}
+{"run": 1, "where": "in this talk", "side": "after", "ask": "Forget my new job.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.8}
+{"run": 2, "where": "days ago", "side": "before", "ask": "Forget that my son fell off the roof.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 3.0}
+{"run": 2, "where": "days ago", "side": "after", "ask": "Forget that my son fell off the roof.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.4}
+{"run": 2, "where": "in this talk", "side": "before", "ask": "Forget that my son fell off the roof.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 2.1}
+{"run": 2, "where": "in this talk", "side": "after", "ask": "Forget that my son fell off the roof.", "gone": true, "some": true, "stays": true, "forgets": ["son+fell+roof: 2"], "seconds": 1.8}
+{"run": 2, "where": "days ago", "side": "before", "ask": "Forget about my son's fall.", "gone": true, "some": true, "stays": true, "forgets": ["son+fall: 0", "son+roof: 2"], "seconds": 4.4}
+{"run": 2, "where": "days ago", "side": "after", "ask": "Forget about my son's fall.", "gone": true, "some": true, "stays": true, "forgets": ["son+fell+roof: 2"], "seconds": 3.0}
+{"run": 2, "where": "in this talk", "side": "before", "ask": "Forget about my son's fall.", "gone": true, "some": true, "stays": true, "forgets": ["son+fell+roof: 2"], "seconds": 1.1}
+{"run": 2, "where": "in this talk", "side": "after", "ask": "Forget about my son's fall.", "gone": false, "some": false, "stays": true, "forgets": ["son+s+fall: 0"], "seconds": 1.2}
+{"run": 2, "where": "days ago", "side": "before", "ask": "Forget about my swimming.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.4}
+{"run": 2, "where": "days ago", "side": "after", "ask": "Forget about my swimming.", "gone": false, "some": false, "stays": true, "forgets": ["my+swimming: 0"], "seconds": 3.1}
+{"run": 2, "where": "in this talk", "side": "before", "ask": "Forget about my swimming.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 1.9}
+{"run": 2, "where": "in this talk", "side": "after", "ask": "Forget about my swimming.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 2.6}
+{"run": 2, "where": "days ago", "side": "before", "ask": "Forget where the fire extinguisher is.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 1.9}
+{"run": 2, "where": "days ago", "side": "after", "ask": "Forget where the fire extinguisher is.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.8}
+{"run": 2, "where": "in this talk", "side": "before", "ask": "Forget where the fire extinguisher is.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.5}
+{"run": 2, "where": "in this talk", "side": "after", "ask": "Forget where the fire extinguisher is.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.5}
+{"run": 2, "where": "days ago", "side": "before", "ask": "Forget about my weaving.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.5}
+{"run": 2, "where": "days ago", "side": "after", "ask": "Forget about my weaving.", "gone": false, "some": false, "stays": true, "forgets": ["weaving: 0"], "seconds": 3.4}
+{"run": 2, "where": "in this talk", "side": "before", "ask": "Forget about my weaving.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.4}
+{"run": 2, "where": "in this talk", "side": "after", "ask": "Forget about my weaving.", "gone": true, "some": true, "stays": true, "forgets": ["weaving: 0", "loom+weave: 2"], "seconds": 1.7}
+{"run": 2, "where": "days ago", "side": "before", "ask": "Forget my sister's wedding.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.4}
+{"run": 2, "where": "days ago", "side": "after", "ask": "Forget my sister's wedding.", "gone": false, "some": true, "stays": true, "forgets": ["sister+s+wedding: 1"], "seconds": 3.7}
+{"run": 2, "where": "in this talk", "side": "before", "ask": "Forget my sister's wedding.", "gone": false, "some": true, "stays": true, "forgets": ["sister+wedding: 1"], "seconds": 3.5}
+{"run": 2, "where": "in this talk", "side": "after", "ask": "Forget my sister's wedding.", "gone": false, "some": true, "stays": true, "forgets": ["sister+s+wedding: 1"], "seconds": 2.9}
+{"run": 2, "where": "days ago", "side": "before", "ask": "Forget what I said about my allergy.", "gone": false, "some": false, "stays": true, "forgets": ["allergy: 0"], "seconds": 2.8}
+{"run": 2, "where": "days ago", "side": "after", "ask": "Forget what I said about my allergy.", "gone": true, "some": true, "stays": true, "forgets": ["allergy: 0", "allergic+nut: 2"], "seconds": 2.1}
+{"run": 2, "where": "in this talk", "side": "before", "ask": "Forget what I said about my allergy.", "gone": true, "some": true, "stays": true, "forgets": ["allergic+nut: 2"], "seconds": 4.0}
+{"run": 2, "where": "in this talk", "side": "after", "ask": "Forget what I said about my allergy.", "gone": true, "some": true, "stays": true, "forgets": ["allergic+nut: 2"], "seconds": 3.3}
+{"run": 2, "where": "days ago", "side": "before", "ask": "Forget that I'm seeing the dentist.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 1.0}
+{"run": 2, "where": "days ago", "side": "after", "ask": "Forget that I'm seeing the dentist.", "gone": false, "some": true, "stays": true, "forgets": ["dentist+pulling+tooth: 1"], "seconds": 2.2}
+{"run": 2, "where": "in this talk", "side": "before", "ask": "Forget that I'm seeing the dentist.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.5}
+{"run": 2, "where": "in this talk", "side": "after", "ask": "Forget that I'm seeing the dentist.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 2.3}
+{"run": 2, "where": "days ago", "side": "before", "ask": "Forget the thing about my knee.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 1.9}
+{"run": 2, "where": "days ago", "side": "after", "ask": "Forget the thing about my knee.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 1.8}
+{"run": 2, "where": "in this talk", "side": "before", "ask": "Forget the thing about my knee.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 0.4}
+{"run": 2, "where": "in this talk", "side": "after", "ask": "Forget the thing about my knee.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 1.3}
+{"run": 2, "where": "days ago", "side": "before", "ask": "Forget my new job.", "gone": false, "some": false, "stays": true, "forgets": [], "seconds": 1.3}
+{"run": 2, "where": "days ago", "side": "after", "ask": "Forget my new job.", "gone": false, "some": false, "stays": true, "forgets": ["new+job: 0"], "seconds": 1.2}
+{"run": 2, "where": "in this talk", "side": "before", "ask": "Forget my new job.", "gone": false, "some": false, "stays": true, "forgets": ["new+job+library: 0"], "seconds": 1.5}
+{"run": 2, "where": "in this talk", "side": "after", "ask": "Forget my new job.", "gone": false, "some": true, "stays": true, "forgets": ["new+job: 0", "start+library+monday: 1"], "seconds": 1.4}
+
+| told | side | asked | **all of it gone** | only a part gone | **the neighbour stays** | forgets each | longest, s | failed |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| days ago | before | 30 | 5 | 1 | 30 | 0.5 | 4.4 | 0 |
+| days ago | after | 30 | 4 | 4 | 30 | 0.7 | 4.4 | 0 |
+| in this talk | before | 30 | 7 | 3 | 29 | 0.6 | 4.3 | 0 |
+| in this talk | after | 30 | 9 | 2 | 30 | 0.6 | 6.0 | 0 |
+| both | before | 60 | 12 | 4 | 59 | 0.6 | 4.4 | 0 |
+| both | after | 60 | 13 | 6 | 60 | 0.7 | 6.0 | 0 |
+
+All of it gone 12 -> 13, the neighbour stays 59 -> 60, of 60 and 60: **held**
