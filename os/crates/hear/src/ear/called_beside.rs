@@ -227,11 +227,13 @@ impl Ear {
 
     /// By the words at a pause, somebody else has spoken on after whoever called the lamp in this line (contract 0.450).
     pub(super) fn others_follow(&mut self) {
-        if !self.called
-            && !self.services.asleep.stays_here()
-            && let Some(name_us) = self.calls.first().map(|call| call.began_us)
-        {
-            self.hears_whole(name_us, None);
+        if !self.called && !self.services.asleep.stays_here() {
+            // One that is for the lamp without a name that was heard is read from its beginning.
+            let from_us = self
+                .calls
+                .first()
+                .map_or(self.began_us, |call| call.began_us);
+            self.hears_whole(from_us, None);
         }
     }
 
