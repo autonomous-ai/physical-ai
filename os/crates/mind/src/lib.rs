@@ -2557,8 +2557,9 @@ impl Mind {
             self.ask_marked(&mut answer, at, false);
         }
         // Timing and how it ended, for the journal: never the words.
+        let no_word = no_word(ended, answer.first.is_some(), answer.chose_quiet);
         eprintln!(
-            "pai-mind: line {}: {ended}; first words {}, the end {} ms after it came; {} acts{}",
+            "pai-mind: line {}: {ended}; first words {}, the end {} ms after it came; {} acts{}{no_word}",
             line.line,
             answer.first.map_or("none".to_owned(), |first| format!(
                 "{} ms",
@@ -6431,6 +6432,16 @@ impl Waits {
             ms(self.rest),
             ms(self.unheard)
         )
+    }
+}
+
+/// Of an answer that came to its end without a word, for the journal: whether the model wrote that it stays quiet, or no
+/// word. To whoever asked both are silence, and the two want different mends (#13165, 29 Dec).
+fn no_word(ended: &str, spoke: bool, chose_quiet: bool) -> &'static str {
+    match (ended == ended::WHOLE && !spoke, chose_quiet) {
+        (false, _) => "",
+        (true, true) => "; quiet was chosen",
+        (true, false) => "; no word came",
     }
 }
 
