@@ -1,0 +1,271 @@
+564 played lines in 16 lists; 32 with no line at all, 122 heard as two or more, 2 where a reader failed
+
+## pai-hear, the words that count: 564 of 564 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 90 | 73 (81) | 91.9 | 74 of 90 | 42 | 0.45 s, nine in ten by 1.63 |
+| a call in a talk | 197 | 163 (82) | 92.1 | 172 of 197 | 120 | 0.37 s, nine in ten by 1.06 |
+| a long one | 44 | 24 (54) | 90.3 | 35 of 44 | 11 | 0.65 s, nine in ten by 1.94 |
+| a word or two | 13 | 4 (30) | 75.0 | 3 of 3 | 3 | 0.33 s, nine in ten by 0.76 |
+| into its own words | 43 | 19 (44) | 67.0 | 6 of 14 | 15 | 0.33 s, nine in ten by 0.83 |
+| its bare name | 12 | 0 (0) | 0.0 | 0 of 12 | 0 | - |
+| without its name | 165 | 111 (67) | 88.4 | 0 of 0 | 96 | 0.28 s, nine in ten by 0.66 |
+| all | 564 | 394 (69) | 89.5 | 290 of 360 | 287 | 0.35 s, nine in ten by 1.28 |
+the words too many: behind, other words, 1: 6 lines; behind, other words, 1, heard as two lines or more: 4 lines; behind, other words, 2: 3 lines; behind, other words, 2, heard as two lines or more: 2 lines; in front, other words, 1: 2 lines; in the middle, other words, 1: 2 lines; behind, other words, 1 + in the middle, other words, 1: 1 lines; behind, other words, 3: 1 lines; behind, other words, 7, heard as two lines or more: 1 lines; behind, other words, 2 + in front, other words, 2, heard as two lines or more: 1 lines; behind, other words, 4: 1 lines; in front, other words, 2, heard as two lines or more: 1 lines; in front, other words, 4, heard as two lines or more: 1 lines; in front, the lamp's name again, 2, heard as two lines or more: 1 lines; in front, other words, 2 + in the middle, other words, 1: 1 lines; behind, other words, 8: 1 lines; behind, other words, 3, heard as two lines or more: 1 lines; in front, the lamp's name again, 1: 1 lines
+what is wrong: another word 73, no words 42, more words 31, words missing 12, the name 12
+
+## Parakeet, the first words: 161 of 564 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 57 | 34 (59) | 95.1 | 50 of 57 | 30 | 0.23 s, nine in ten by 0.58 |
+| a call in a talk | 37 | 19 (51) | 93.7 | 30 of 37 | 14 | 0.24 s, nine in ten by 0.89 |
+| a long one | 17 | 2 (11) | 81.5 | 11 of 17 | 2 | 0.22 s, nine in ten by 3.70 |
+| a word or two | 3 | 0 (0) | 100.0 | 0 of 0 | 0 | 1.00 s, nine in ten by 1.71 |
+| without its name | 47 | 22 (46) | 95.1 | 0 of 0 | 22 | 0.27 s, nine in ten by 1.00 |
+| all | 161 | 77 (47) | 91.6 | 91 of 111 | 68 | 0.26 s, nine in ten by 0.89 |
+the words too many: behind, other words, 1: 15 lines; behind, other words, 1, heard as two lines or more: 5 lines; behind, other words, 2: 4 lines; in front, other words, 1: 3 lines; behind, other words, 1 + in front, other words, 1: 3 lines; in the middle, other words, 1: 2 lines; behind, other words, 1 + in the middle, other words, 1: 2 lines; behind, other words, 2, heard as two lines or more: 2 lines; in front, other words, 1 + in the middle, other words, 1: 1 lines; behind, other words, 3: 1 lines; behind, other words, 7, heard as two lines or more: 1 lines; behind, other words, 4: 1 lines; in front, other words, 2, heard as two lines or more: 1 lines; in front, other words, 1, heard as two lines or more: 1 lines; behind, other words, 1 + in front, other words, 2, heard as two lines or more: 1 lines; in front, the lamp's name again, 2, heard as two lines or more: 1 lines; in front, other words, 2: 1 lines; behind, other words, 1 + in front, other words, 2: 1 lines
+what is wrong: more words 46, another word 36, words missing 2
+
+## Nova, the better words: 454 of 564 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 80 | 69 (86) | 95.7 | 68 of 80 | 17 | 0.91 s, nine in ten by 1.73 |
+| a call in a talk | 180 | 158 (87) | 98.0 | 167 of 180 | 110 | 0.39 s, nine in ten by 1.20 |
+| a long one | 42 | 24 (57) | 94.2 | 35 of 42 | 11 | 0.66 s, nine in ten by 1.94 |
+| a word or two | 9 | 4 (44) | 76.5 | 3 of 3 | 2 | 0.36 s, nine in ten by 0.76 |
+| into its own words | 28 | 19 (67) | 84.6 | 6 of 11 | 15 | 0.33 s, nine in ten by 0.85 |
+| without its name | 115 | 95 (82) | 95.2 | 0 of 0 | 74 | 0.32 s, nine in ten by 0.92 |
+| all | 454 | 369 (81) | 95.7 | 279 of 316 | 229 | 0.42 s, nine in ten by 1.55 |
+the words too many: behind, other words, 1, heard as two lines or more: 3 lines; in the middle, other words, 1: 2 lines; behind, other words, 2 + in front, other words, 2, heard as two lines or more: 1 lines; in front, other words, 2 + in the middle, other words, 1: 1 lines; behind, other words, 8: 1 lines; behind, other words, 3, heard as two lines or more: 1 lines; in front, the lamp's name again, 1: 1 lines
+what is wrong: another word 64, words missing 11, more words 10
+
+read by the quick reader alone: 56 lines, right 27; by the good one: 508, right 367
+of the quick one's, one line each and only words too many: 14; right at a pause and longer at the end: 7, too long at the pause already: 7, never told before the end: 0
+
+| a line read whole more than once | who had the last word | lines |
+|---|---|---:|
+| right, and wrong in the end | the last by nova, at its end | 4 |
+| right, and wrong in the end | the last by nova, better | 8 |
+| right, and wrong in the end | the last by parakeet, at its end | 7 |
+| the same | the last by nova, at a pause | 3 |
+| the same | the last by nova, at its end | 236 |
+| the same | the last by nova, better | 61 |
+| the same | the last by parakeet, at its end | 27 |
+| the same | the last by parakeet, coming | 1 |
+| the same | the last by parakeet, not_read | 11 |
+| wrong, and right in the end | the last by nova, at its end | 9 |
+| wrong, and right in the end | the last by nova, better | 10 |
+
+the quick reader's lines that nobody went on with after the pause: 44, and 0 whose turns aren't in the record, 0 where the turns and the length of the speech disagree
+changed by what came behind: 9
+| t1229a-whom50 whom-about-a-lamp-01 | nothing that was said | words nobody said in the end: 2 |
+| t1229a-whom50 whom-two-people-02 | nothing that was said | words nobody said in the end: 6 |
+| t1229a-whom50 whom-on-the-phone-02 | nothing that was said | words nobody said in the end: 2 |
+| t1229a-whom50 whom-on-the-phone-02 | nothing that was said | words nobody said in the end: 3 |
+| t1229a-whom50 whom-on-the-phone-02 | nothing that was said | words nobody said in the end: 2 |
+| t1229a-whom50 whom-about-a-lamp-02 | nothing that was said | words nobody said in the end: 1 |
+| t1229a-whom50 whom-on-the-phone-03 | nothing that was said | words nobody said in the end: 2 |
+| t1229a-whom50 whom-two-people-04 | nothing that was said | words nobody said in the end: 2 |
+| t1229a-whom50 whom-on-the-phone-04 | nothing that was said | words nobody said in the end: 4 |
+
+of 360 calls by name: judged a stop or a wait 5, answered aloud 324, that answer broken off 19
+
+both had it, 105: right both 42, Parakeet alone 8, Nova alone 36
+
+| | lines | every word right in the end |
+|---|---:|---:|
+| voice Daniel | 241 | 167 |
+| voice Karen | 110 | 80 |
+| voice Moira | 58 | 34 |
+| voice Rishi | 13 | 11 |
+| voice Samantha | 134 | 102 |
+| voice in writing | 8 | 0 |
+| list t1229a-fresh16 | 16 | 16 |
+| list t1229a-look48 | 48 | 42 |
+| list t1229a-pm-evening | 32 | 28 |
+| list t1229a-stops30 | 60 | 24 |
+| list t1229a-whom50 | 128 | 82 |
+| list t1229b-pm-evening | 32 | 28 |
+| list t1229b-rest24 | 24 | 23 |
+| list t1229b-timers12 | 20 | 12 |
+| list t1229c-asleep24 | 36 | 6 |
+| list t1229c-fresh16 | 8 | 8 |
+| list t1229c-pm-evening | 32 | 26 |
+| list t1229c-settings24 | 23 | 19 |
+| list t1229d-friend24 | 45 | 35 |
+| list t1229d-pm-evening | 32 | 30 |
+| list t1229d-timers12 | 20 | 15 |
+| list t1229d-words8 | 8 | 0 |
+
+| wrong in the end | voice | kind | lines | played words lost | others there | first words | better words |
+|---|---|---|---:|---|---:|---|---|
+| t1229a-look48 look-sport-01 | Samantha | a call at rest | 1 | leading | 1 | - | another word |
+| t1229a-look48 look-prices-03 | Samantha | a call in a talk | 1 | ether | 0 | - | words missing |
+| t1229a-look48 look-weather-04 | Samantha | a call at rest | 1 | da nang | 1 | - | another word |
+| t1229a-look48 look-prices-05 | Samantha | a call in a talk | 1 | nvidias | 1 | - | another word |
+| t1229a-look48 look-travel-05 | Samantha | a call at rest | 2 | ha bay | 2 | another word | another word |
+| t1229a-look48 look-travel-06 | Samantha | a call in a talk | 1 | da nang | 1 | another word | another word |
+| t1229a-pm-evening 03-time | Daniel | a call in a talk | 2 | none | 1 | right | more words |
+| t1229a-pm-evening 09-cup | Daniel | a call in a talk | 1 | who 20 22 | 2 | - | another word |
+| t1229a-pm-evening 18-goon | Daniel | without its name | 1 | go | 1 | more words | another word |
+| t1229a-pm-evening 26-sister | Daniel | a call in a talk | 1 | fourth of | 1 | more words | another word |
+| t1229a-stops30 stop-01 | Samantha | a long one | 1 | tell me long story yourself out loud right now 1 about lighthouse | 0 | - | - |
+| t1229a-stops30 stop-02 | Daniel | a long one | 1 | 1 baker | 2 | - | another word |
+| t1229a-stops30 stop-02 | Daniel | into its own words | 0 | stop | 0 | - | - |
+| t1229a-stops30 stop-04 | Samantha | a long one | 1 | out loud clouds who swapped | 5 | - | another word |
+| t1229a-stops30 stop-04 | Samantha | into its own words | 1 | stop | 0 | - | - |
+| t1229a-stops30 stop-05 | Daniel | a long one | 2 | 1 | 1 | another word | another word |
+| t1229a-stops30 stop-05 | Daniel | into its own words | 0 | stop | 0 | - | - |
+| t1229a-stops30 stop-06 | Karen | into its own words | 0 | stop | 0 | - | - |
+| t1229a-stops30 stop-07 | Samantha | a long one | 1 | cold | 1 | another word | another word |
+| t1229a-stops30 stop-08 | Daniel | into its own words | 0 | stop it | 0 | - | - |
+| t1229a-stops30 stop-09 | Karen | into its own words | 1 | stop it | 1 | - | another word |
+| t1229a-stops30 stop-10 | Samantha | into its own words | 0 | stop it | 0 | - | - |
+| t1229a-stops30 stop-12 | Karen | into its own words | 1 | stop it | 0 | - | - |
+| t1229a-stops30 stop-14 | Daniel | a long one | 1 | out loud 1 | 2 | - | another word |
+| t1229a-stops30 stop-14 | Daniel | into its own words | 0 | ok stop | 0 | - | - |
+| t1229a-stops30 stop-16 | Samantha | a long one | 1 | out loud | 1 | - | another word |
+| t1229a-stops30 stop-16 | Samantha | into its own words | 0 | ok stop | 0 | - | - |
+| t1229a-stops30 stop-17 | Daniel | a long one | 2 | 1 | 8 | another word | another word |
+| t1229a-stops30 stop-17 | Daniel | a word or two | 1 | stop | 1 | - | another word |
+| t1229a-stops30 stop-18 | Karen | into its own words | 0 | ok stop | 0 | - | - |
+| t1229a-stops30 stop-20 | Daniel | a long one | 3 | out loud bakes | 2 | - | another word |
+| t1229a-stops30 stop-20 | Daniel | into its own words | 0 | stop | 0 | - | - |
+| t1229a-stops30 stop-22 | Samantha | a long one | 1 | drifts | 1 | another word | another word |
+| t1229a-stops30 stop-22 | Samantha | into its own words | 0 | stop | 0 | - | - |
+| t1229a-stops30 stop-23 | Daniel | a long one | 2 | 1 | 1 | - | another word |
+| t1229a-stops30 stop-23 | Daniel | into its own words | 1 | stop | 1 | - | another word |
+| t1229a-stops30 stop-24 | Karen | into its own words | 1 | stop | 0 | - | - |
+| t1229a-stops30 stop-25 | Samantha | a long one | 1 | out loud | 0 | another word | words missing |
+| t1229a-stops30 stop-26 | Daniel | a long one | 2 | 1 and her | 3 | - | another word |
+| t1229a-stops30 stop-26 | Daniel | into its own words | 2 | stop please | 0 | - | - |
+| t1229a-stops30 stop-27 | Karen | a long one | 2 | letter hundred | 2 | words missing | another word |
+| t1229a-stops30 stop-28 | Samantha | a long one | 1 | out loud | 2 | - | another word |
+| t1229a-stops30 stop-28 | Samantha | into its own words | 1 | please | 2 | - | another word |
+| t1229a-stops30 stop-29 | Daniel | a long one | 1 | out loud | 1 | - | another word |
+| t1229a-stops30 stop-29 | Daniel | into its own words | 1 | stop please | 3 | - | another word |
+| t1229a-stops30 stop-30 | Karen | into its own words | 1 | stop | 0 | - | words missing |
+| t1229a-whom50 whom-goes-on-01 | Samantha | without its name | 1 | and spain | 2 | - | another word |
+| t1229a-whom50 whom-answers-it-01 | Daniel | a word or two | 1 | dark | 1 | - | another word |
+| t1229a-whom50 whom-called-among-others-01 | Daniel | without its name | 1 | mine too | 2 | - | another word |
+| t1229a-whom50 whom-two-people-01 | Daniel | without its name | 2 | none | 1 | more words | - |
+| t1229a-whom50 whom-two-people-01 | Samantha | without its name | 1 | part | 1 | another word | - |
+| t1229a-whom50 whom-about-a-lamp-01 | Daniel | without its name | 1 | none | 2 | more words | - |
+| t1229a-whom50 whom-goes-on-02 | Daniel | without its name | 1 | crab | 1 | - | another word |
+| t1229a-whom50 whom-turns-to-a-person-02 | Daniel | a call in a talk | 1 | leap | 1 | - | another word |
+| t1229a-whom50 whom-two-people-02 | Daniel | without its name | 1 | are you done | 6 | another word | - |
+| t1229a-whom50 whom-two-people-02 | Daniel | a word or two | 2 | none | 2 | more words | - |
+| t1229a-whom50 whom-on-the-phone-02 | Daniel | without its name | 1 | none | 2 | more words | - |
+| t1229a-whom50 whom-on-the-phone-02 | Daniel | without its name | 1 | none | 3 | more words | - |
+| t1229a-whom50 whom-on-the-phone-02 | Daniel | without its name | 1 | none | 2 | more words | - |
+| t1229a-whom50 whom-about-a-lamp-02 | Moira | without its name | 1 | none | 1 | more words | - |
+| t1229a-whom50 whom-called-among-others-03 | Samantha | a call in a talk | 2 | hamlet | 5 | another word | another word |
+| t1229a-whom50 whom-turns-to-a-person-03 | Karen | without its name | 1 | that your | 0 | - | words missing |
+| t1229a-whom50 whom-two-people-03 | Karen | without its name | 1 | none | 1 | more words | - |
+| t1229a-whom50 whom-two-people-03 | Moira | without its name | 1 | none | 1 | more words | - |
+| t1229a-whom50 whom-on-the-phone-03 | Karen | without its name | 1 | bye | 2 | another word | - |
+| t1229a-whom50 whom-about-a-lamp-03 | Samantha | without its name | 3 | none | 7 | more words | - |
+| t1229a-whom50 whom-goes-on-04 | Moira | a call in a talk | 3 | none | 2 | right | more words |
+| t1229a-whom50 whom-answers-it-04 | Samantha | without its name | 1 | by bike | 2 | - | another word |
+| t1229a-whom50 whom-two-people-04 | Moira | without its name | 1 | none | 2 | more words | - |
+| t1229a-whom50 whom-two-people-04 | Samantha | without its name | 1 | none | 1 | more words | - |
+| t1229a-whom50 whom-two-people-04 | Moira | without its name | 2 | thanks | 3 | another word | - |
+| t1229a-whom50 whom-on-the-phone-04 | Moira | a word or two | 1 | none | 4 | more words | - |
+| t1229a-whom50 whom-on-the-phone-04 | Moira | without its name | 1 | great | 1 | another word | - |
+| t1229a-whom50 whom-about-a-lamp-04 | Daniel | without its name | 1 | none | 1 | more words | - |
+| t1229a-whom50 whom-goes-on-05 | Samantha | without its name | 1 | 8 | 0 | - | words missing |
+| t1229a-whom50 whom-called-among-others-05 | Samantha | without its name | 2 | none | 2 | more words | - |
+| t1229a-whom50 whom-called-among-others-05 | Daniel | without its name | 2 | none | 2 | more words | - |
+| t1229a-whom50 whom-turns-to-a-person-05 | Samantha | a call in a talk | 1 | sun | 2 | - | another word |
+| t1229a-whom50 whom-turns-to-a-person-05 | Daniel | without its name | 3 | here | 1 | - | another word |
+| t1229a-whom50 whom-two-people-05 | Daniel | without its name | 2 | angry | 4 | another word | - |
+| t1229a-whom50 whom-two-people-05 | Samantha | a word or two | 1 | none | 1 | more words | - |
+| t1229a-whom50 whom-on-the-phone-05 | Samantha | without its name | 2 | hey | 2 | another word | - |
+| t1229a-whom50 whom-two-people-06 | Karen | a word or two | 1 | sure sorry | 0 | - | - |
+| t1229a-whom50 whom-two-people-06 | Daniel | into its own words | 1 | that is better | 0 | - | - |
+| t1229a-whom50 whom-on-the-phone-06 | Daniel | into its own words | 1 | ah | 0 | - | words missing |
+| t1229a-whom50 whom-on-the-phone-06 | Daniel | into its own words | 2 | i will send it | 0 | - | words missing |
+| t1229a-whom50 whom-about-a-lamp-06 | Daniel | without its name | 1 | lamp asleep | 2 | - | another word |
+| t1229a-whom50 whom-answers-it-07 | Moira | a word or two | 2 | autumn | 1 | - | another word |
+| t1229a-whom50 whom-turns-to-a-person-07 | Moira | a word or two | 1 | none | 1 | - | more words |
+| t1229a-whom50 whom-two-people-07 | Moira | without its name | 1 | colours | 1 | - | another word |
+| t1229a-whom50 whom-goes-on-08 | Moira | a call in a talk | 1 | pandas | 2 | another word | another word |
+| t1229a-whom50 whom-answers-it-08 | Samantha | a call in a talk | 1 | sea | 2 | - | another word |
+| t1229b-pm-evening 03-time | Daniel | a call in a talk | 2 | none | 1 | more words | more words |
+| t1229b-pm-evening 20-italian | Daniel | a call at rest | 2 | none | 1 | more words | more words |
+| t1229b-pm-evening 26-sister | Daniel | a call at rest | 3 | fourth of | 1 | - | another word |
+| t1229b-pm-evening 32-thanks | Daniel | without its name | 5 | thanks | 0 | - | words missing |
+| t1229b-rest24 st-dan-7 | Daniel | a call in a talk | 0 | how far away is moon | 0 | - | - |
+| t1229b-timers12 seconds-01 | Daniel | a call at rest | 2 | timer for | 5 | another word | - |
+| t1229b-timers12 minutes-01 | Daniel | a call at rest | 3 | to | 0 | words missing | - |
+| t1229b-timers12 two-02 | Karen | into its own words | 1 | in | 1 | - | another word |
+| t1229b-timers12 cancel-02 | Karen | a call at rest | 2 | none | 1 | more words | right |
+| t1229b-timers12 talking-01 | Daniel | a call at rest | 1 | set timer for seconds | 5 | - | another word |
+| t1229b-timers12 talking-02 | Karen | a call at rest | 2 | remind me in 25 seconds to turn off oven | 0 | - | - |
+| t1229b-timers12 talking-02 | Karen | into its own words | 1 | history | 1 | - | another word |
+| t1229b-timers12 near-02 | Daniel | a long one | 3 | set seconds | 2 | right | another word |
+| t1229c-asleep24 asleep-moira-02 | Moira | a call in a talk | 0 | what is capital of norway | 0 | - | - |
+| t1229c-asleep24 asleep-karen-02 | Karen | a call in a talk | 1 | how do you spell rhythm | 0 | - | - |
+| t1229c-asleep24 asleep-daniel-02 | Daniel | its bare name | 0 | none | 0 | - | - |
+| t1229c-asleep24 asleep-daniel-02 | Daniel | without its name | 2 | how many grams are in kilo | 0 | - | - |
+| t1229c-asleep24 asleep-moira-03 | Moira | its bare name | 0 | none | 0 | - | - |
+| t1229c-asleep24 asleep-moira-03 | Moira | without its name | 0 | how many minutes are in 2 hours | 0 | - | - |
+| t1229c-asleep24 asleep-karen-03 | Karen | its bare name | 0 | none | 0 | - | - |
+| t1229c-asleep24 asleep-karen-03 | Karen | without its name | 0 | which ocean is largest | 0 | - | - |
+| t1229c-asleep24 asleep-daniel-03 | Daniel | its bare name | 1 | none | 0 | - | - |
+| t1229c-asleep24 asleep-daniel-03 | Daniel | without its name | 1 | after june | 4 | - | another word |
+| t1229c-asleep24 asleep-moira-04 | Moira | its bare name | 1 | none | 0 | - | - |
+| t1229c-asleep24 asleep-moira-04 | Moira | without its name | 0 | what color do you get from blue and yellow | 0 | - | - |
+| t1229c-asleep24 asleep-karen-04 | Karen | its bare name | 0 | none | 0 | - | - |
+| t1229c-asleep24 asleep-karen-04 | Karen | without its name | 0 | how many strings does violin have | 0 | - | - |
+| t1229c-asleep24 asleep-moira-05 | Moira | a call in a talk | 1 | none | 1 | more words | - |
+| t1229c-asleep24 asleep-karen-05 | Karen | a call at rest | 0 | what is ice made of | 0 | - | - |
+| t1229c-asleep24 asleep-moira-06 | Moira | a call in a talk | 0 | which planet is biggest | 0 | - | - |
+| t1229c-asleep24 asleep-karen-06 | Karen | its bare name | 0 | none | 0 | - | - |
+| t1229c-asleep24 asleep-karen-06 | Karen | without its name | 2 | who wrote hamlet | 0 | - | - |
+| t1229c-asleep24 asleep-daniel-06 | Daniel | its bare name | 0 | none | 0 | - | - |
+| t1229c-asleep24 asleep-daniel-06 | Daniel | without its name | 2 | none | 2 | more words | right |
+| t1229c-asleep24 asleep-moira-07 | Moira | its bare name | 0 | none | 0 | - | - |
+| t1229c-asleep24 asleep-moira-07 | Moira | without its name | 0 | how many days does april have | 0 | - | - |
+| t1229c-asleep24 asleep-karen-07 | Karen | its bare name | 0 | none | 0 | - | - |
+| t1229c-asleep24 asleep-karen-07 | Karen | without its name | 0 | how many sides does hexagon have | 0 | - | - |
+| t1229c-asleep24 asleep-daniel-07 | Daniel | its bare name | 1 | none | 0 | - | - |
+| t1229c-asleep24 asleep-daniel-07 | Daniel | without its name | 0 | what is longest river in africa | 0 | - | - |
+| t1229c-asleep24 asleep-moira-08 | Moira | its bare name | 0 | none | 0 | - | - |
+| t1229c-asleep24 asleep-moira-08 | Moira | without its name | 0 | what do bees make | 0 | - | - |
+| t1229c-asleep24 asleep-karen-08 | Karen | a call in a talk | 0 | what is capital of peru | 0 | - | - |
+| t1229c-pm-evening 02-day | Daniel | without its name | 2 | it | 0 | - | words missing |
+| t1229c-pm-evening 06-cancel | Daniel | a call in a talk | 2 | timer | 0 | - | words missing |
+| t1229c-pm-evening 12-shorter | Daniel | without its name | 4 | can | 3 | - | another word |
+| t1229c-pm-evening 24-phone1 | Daniel | without its name | 1 | meet at 8 | 2 | - | another word |
+| t1229c-pm-evening 26-sister | Daniel | a call in a talk | 1 | fourth of | 1 | - | another word |
+| t1229c-pm-evening 29-dentist | Daniel | a call in a talk | 2 | dentist | 1 | - | another word |
+| t1229c-settings24 set-01 | Karen | a call at rest | 1 | please | 2 | right | another word |
+| t1229c-settings24 set-06 | Samantha | a call in a talk | 1 | none | 1 | more words | more words |
+| t1229c-settings24 set-08 | Daniel | a call in a talk | 1 | none | 1 | right | more words |
+| t1229c-settings24 set-09 | Karen | a call at rest | 1 | light blue | 2 | another word | another word |
+| t1229d-friend24 moment-1b | Daniel | without its name | 1 | none | 1 | more words | - |
+| t1229d-friend24 joke-2b | Samantha | without its name | 1 | ha 1 | 1 | - | another word |
+| t1229d-friend24 joke-3b | Moira | without its name | 1 | none | 8 | - | more words |
+| t1229d-friend24 talk-4b | Rishi | without its name | 1 | it | 1 | - | another word |
+| t1229d-friend24 joke-4a | Daniel | a long one | 4 | plant | 1 | another word | another word |
+| t1229d-friend24 joke-4b | Daniel | without its name | 1 | of these | 1 | - | another word |
+| t1229d-friend24 moment-5b | Moira | without its name | 2 | none | 3 | - | more words |
+| t1229d-friend24 joke-5a | Rishi | a call in a talk | 1 | lamps | 1 | right | another word |
+| t1229d-friend24 joke-6a | Karen | a call in a talk | 1 | without eyes | 2 | - | another word |
+| t1229d-friend24 moment-8a | Karen | a call in a talk | 1 | miss | 2 | - | another word |
+| t1229d-pm-evening 25-phone2 | Daniel | without its name | 1 | at like | 3 | another word | - |
+| t1229d-pm-evening 26-sister | Daniel | a call in a talk | 1 | none | 1 | right | more words |
+| t1229d-timers12 two-01 | Daniel | a call at rest | 1 | timer for | 3 | - | another word |
+| t1229d-timers12 cancel-01 | Daniel | a call at rest | 1 | timer for seconds | 4 | more words | another word |
+| t1229d-timers12 cancel-01 | Daniel | a word or two | 1 | timer | 1 | - | another word |
+| t1229d-timers12 talking-01 | Daniel | a call at rest | 1 | timer for seconds | 3 | right | another word |
+| t1229d-timers12 near-02 | Daniel | a long one | 1 | set | 0 | more words | words missing |
+| t1229d-words8 words-1 | in writing | a call at rest | 1 | make me rhyme about cat and hat | 0 | - | - |
+| t1229d-words8 words-2 | in writing | a call in a talk | 1 | can you write me birthday wish for my aunt | 0 | - | - |
+| t1229d-words8 words-3 | in writing | a call in a talk | 1 | write short message to my neighbour about loud music | 0 | - | - |
+| t1229d-words8 words-4 | in writing | a call in a talk | 1 | give me toast for my brothers wedding | 0 | - | - |
+| t1229d-words8 words-5 | in writing | a call in a talk | 1 | i need 2 lines to cancel my gym membership | 0 | - | - |
+| t1229d-words8 words-6 | in writing | a call in a talk | 1 | write tiny poem about rain | 0 | - | - |
+| t1229d-words8 words-7 | in writing | a call in a talk | 1 | help me with message to plumber tap has been dripping | 0 | - | - |
+| t1229d-words8 words-8 | in writing | a long one | 1 | i have to tell my landlord that heating is broken what should i write | 0 | - | - |
