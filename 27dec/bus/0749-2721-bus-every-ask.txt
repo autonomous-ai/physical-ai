@@ -1,0 +1,138 @@
+2026-12-29, recorded: 05:48:39 to 06:02:20, 06:05:03 to 06:14:57, 06:32:35 to 06:41:29, 06:42:05 to 06:54:36, 06:55:15 to 07:19:22, 07:19:57 to 07:39:49
+messages: act/request 6496, act/progress 5236, hearing/turn 8075, hearing/line 1472, call/verdict 866, mind/decision 521, speaker/played 398, voice/saying 0, tasks/progress 0, schedule/due 5162, body/now 0
+**Not in this record, so its row says nothing:** voice/saying, tasks/progress, body/now
+
+| an ask | its end is there, of 100 | bar | asked | **no end** | can't be told: a switch, the record's end, or the topic wasn't recorded then |
+|---|---:|---|---:|---:|---:|
+| an act that began (`started`) | 99.9 | 100 | 1156 | **1** | 4 |
+| an act that waited and never began | 99.3 | 99 | 136 | **1** | 0 |
+| an act with no start told | 99.5 | 99 | 437 | **2** | 0 |
+| what a part began by itself | 100.0 | 100 | 723 | 0 | 0 |
+| a line that began (`hearing/turn`) | 100.0 | 99 | 350 | 0 | 0 |
+| a line that is over, for whom it was | 99.7 | 99 | 350 | **1** | 0 |
+| a line that calls, a decision | 97.0 | 99 | 164 | **5** | 0 |
+| an answer that was said, that it is over | 99.4 | 99 | 159 | **1** | 0 |
+| a talk at the speaker (`speaker/played`) | 100.0 | 100 | 199 | 0 | 0 |
+
+## an act that began (`started`): 1 without an end
+whose: expression: light 1
+  05:57:32  expression: light · light white · thinks-85cf484c-242874452370 · last: started at 05:57:32
+
+## an act that waited and never began: 1 without an end
+whose: talk: act 1
+  05:50:33  talk: act · act curious · d-1a2bed4ceef.5a290-249-s1-m1 · last: waits at 05:50:33
+
+## an act with no start told: 2 without an end
+whose: thought: skill 1, thought: talk 1
+  05:50:08  thought: skill · skill tomorrows-plan · cf484c-1798497919853-70-fits-0 · last: nothing told of it
+  06:06:22  thought: talk · talk · 85cf484c-1798497919853-476-0 · last: nothing told of it
+
+## a line that is over, for whom it was: 1 without an end
+whose: pai-mind's judge 1
+  05:56:47  pai-mind's judge · line 82a4aa3e68565349-line-178
+
+## a line that calls, a decision: 5 without an end
+whose: pai-mind 5
+  06:55:15  pai-mind · line f7242cececc0b74f-line-43
+  07:19:57  pai-mind · line f7242cececc0b74f-line-85
+  06:42:05  pai-mind · line typed-412086-392bc53279
+  06:05:03  pai-mind · line 82a4aa3e68565349-line-227
+  06:32:35  pai-mind · line ab7c0a58b53e97bc-line-31
+
+## an answer that was said, that it is over: 1 without an end
+whose: pai-mind 1
+  06:44:53  pai-mind · answer d-1a2bf09acaa.6e202-38
+
+## How they ended: **1 of 1721 failed**, bar 1 in 100; **1 stopped with nobody there to do it**, bar 0 outside a switch
+
+| who asked, what | done | stopped, something had the turn | **stopped, nobody there** | **failed** |
+|---|---:|---:|---:|---:|
+| thought: body | 26 | 14 | 0 | 1 |
+| thought: skill | 4 | 7 | 1 | 0 |
+| expression: light | 435 | 36 | 0 | 0 |
+| thought: act | 202 | 233 | 0 | 0 |
+| thought: call | 173 | 150 | 0 | 0 |
+| talk: act | 145 | 42 | 0 | 0 |
+| thought: talk | 12 | 171 | 0 | 0 |
+| talk: light | 18 | 15 | 0 | 0 |
+| talk: talk | 23 | 0 | 0 | 0 |
+| expression: act | 4 | 6 | 0 | 0 |
+| attention: body | 0 | 3 | 0 | 0 |
+
+| failed: why | times | which | first, last | most in one minute |
+|---|---:|---|---|---|
+| body: `servo` | 1 | body aim_user 1 | 07:17:01, 07:17:01 | 1, 07:17:00 |
+
+| stopped, nobody there: why | times | which | first, last | most in one minute |
+|---|---:|---|---|---|
+| skill: `refused` | 1 | skill light-out 1 | 06:13:56, 06:13:56 | 1, 06:13:00 |
+
+| stopped, something had the turn: why | times | which | first, last | most in one minute |
+|---|---:|---|---|---|
+| act: `busy` | 147 | act listening 49, act lean 26, act happy_wiggle 20, act playful 8, act nod 7 | 05:48:48, 07:39:37 | 11, 07:13:00 |
+| call: `replaced` | 139 | call light 139 | 05:48:51, 07:39:10 | 11, 07:13:00 |
+| talk: `the_talks` | 84 | talk 84 | 05:51:03, 07:39:44 | 6, 07:30:00 |
+| act: `instead` | 46 | act listening 30, act droop 4, act happy_wiggle 3, act acknowledge 2, act lean 2 | 05:50:50, 07:39:06 | 3, 05:58:00 |
+| act: `speech_over` | 27 | act lean 9, act tilt 9, act curious 5, act nod 2, act shock 1 | 05:57:48, 07:39:40 | 3, 07:36:00 |
+| light: `not_shown` | 26 | light warm 16, light white 4, light blue 2, light lift 2, light orange 2 | 05:48:47, 07:33:52 | 3, 05:59:00 |
+| act: `outranked` | 23 | act listening 10, act curious 4, act lean 3, act happy_wiggle 2, act droop 2 | 05:50:17, 07:38:55 | 2, 05:50:00 |
+| talk: `their_turn` | 20 | talk 20 | 05:51:32, 07:36:10 | 3, 07:16:00 |
+| talk: `already_said` | 19 | talk 19 | 05:51:12, 07:24:01 | 6, 06:56:00 |
+| talk: `asked_before` | 18 | talk 18 | 05:56:15, 07:35:33 | 4, 07:15:00 |
+| act: `withdrawn` | 15 | act lean 5, act sway 3, act happy_wiggle 2, act listening 2, act tilt 2 | 05:52:24, 07:35:26 | 3, 05:52:00 |
+| light: `outranked` | 14 | light warm 11, light white 1, light lift 1, light dim 1 | 05:51:37, 07:31:56 | 1, 05:51:00 |
+| act: `hand` | 14 | act scanning 4, act curious 2, act lean 2, act listening 2, act droop 2 | 05:53:13, 07:33:47 | 2, 07:13:00 |
+| talk: `withdrawn` | 14 | talk 14 | 05:54:04, 07:39:39 | 4, 07:39:00 |
+| call: `outranked` | 9 | call light 9 | 05:51:37, 07:31:32 | 2, 06:10:00 |
+| talk: `others_are_talking` | 7 | talk 7 | 05:49:29, 05:50:36 | 6, 05:49:00 |
+| light: `replaced` | 7 | light dim 4, light warm 2, light lift 1 | 06:14:12, 07:30:06 | 3, 06:49:00 |
+| skill: `asked_before` | 7 | skill stuffy-air 7 | 06:36:46, 07:33:07 | 1, 06:36:00 |
+| talk: `user_interrupted` | 5 | talk 5 | 05:54:03, 07:14:28 | 1, 05:54:00 |
+| act: `held` | 4 | act listening 3, act lean 1 | 05:55:55, 07:09:52 | 1, 05:55:00 |
+| body: `replaced` | 4 | body aim_user 3, body aim_down 1 | 05:57:45, 07:14:53 | 1, 05:57:00 |
+| body: `interrupted` | 4 | body fold 4 | 06:08:31, 07:14:39 | 1, 06:08:00 |
+| talk: `superseded` | 3 | talk 3 | 05:50:44, 07:05:09 | 1, 05:50:00 |
+| act: `stopped` | 3 | act peek 1, act happy_wiggle 1, act lean 1 | 05:55:57, 05:55:57 | 3, 05:55:00 |
+| body: `no_face` | 3 | body look 3 | 06:39:13, 06:41:19 | 1, 06:39:00 |
+| body: `withdrawn` | 3 | body fold 2, body aim_right 1 | 06:55:56, 07:02:24 | 2, 06:55:00 |
+| light: `stopped` | 2 | light dim 1, light warm 1 | 05:55:57, 05:55:57 | 2, 05:55:00 |
+| light: `speech_over` | 2 | light lift 1, light warm 1 | 06:48:57, 06:48:57 | 2, 06:48:00 |
+| body: `before_ended` | 1 | body aim_right 1 | 05:55:44, 05:55:44 | 1, 05:55:00 |
+| call: `stop` | 1 | call light 1 | 05:55:57, 05:55:57 | 1, 05:55:00 |
+| body: `outranked` | 1 | body aim_right 1 | 06:02:11, 06:02:11 | 1, 06:02:00 |
+| act: `before_ended` | 1 | act listening 1 | 06:02:11, 06:02:11 | 1, 06:02:00 |
+| body: `hand` | 1 | body aim_right 1 | 07:14:24, 07:14:24 | 1, 07:14:00 |
+| call: `not_shown` | 1 | call light 1 | 07:15:08, 07:15:08 | 1, 07:15:00 |
+| talk: `world_holds` | 1 | talk 1 | 07:20:31, 07:20:31 | 1, 07:20:00 |
+| act: `unknown_act` | 1 | act settle 1 | 07:24:49, 07:24:49 | 1, 07:24:00 |
+
+Two ends that differ: **0**, bar 0
+
+Is it the lamp or the recording? Moves begun with no end: 0 of 905, of these the body was on to something else in 0. Moves done with no start: 2 of 730.
+  those with no start: move.drawn 1, act.scanning 1; from the ask to the end, the middle 12109 ms, the longest 12109 ms; on `body/now` all the same: 0
+
+Answers first told as said, then that nobody heard them: 0
+
+No end by contract: a feeling's light 2212, feel 768, note 89, stop 1
+
+## Asked of a private service (`…/done`), the bar: 99 of 100 `ok`
+
+| service | asked by | asked | ok | refused | error | the asker was gone | slowest, clock | not ok: first, last |
+|---|---|---:|---:|---:|---:|---:|---|---|
+| `camera/glimpse` | pai-mind | 2 | 2 | 0 | 0 | 0 | 0.07 s, 05:59:46 |  |
+| `camera/glimpse` | pai-thought | 15878 | 15875 | 0 | 3 | 0 | 0.21 s, 07:23:02 | 06:14:12, 07:20:31 |
+| `memory/recall` | pai-learn | 28 | 28 | 0 | 0 | 0 | 0.01 s, 07:06:46 |  |
+| `memory/recall` | pai-mind | 903 | 903 | 0 | 0 | 0 | 0.15 s, 07:30:03 |  |
+| `memory/remember` | pai-learn | 14 | 14 | 0 | 0 | 0 | 0.00 s, 06:39:44 |  |
+| `memory/remember` | pai-mind | 164 | 164 | 0 | 0 | 0 | 0.05 s, 05:59:31 |  |
+| `memory/remember` | pai-thought | 2 | 2 | 0 | 0 | 0 | 0.00 s, 07:21:18 |  |
+| `search/ask` | pai-mind | 6 | 6 | 0 | 0 | 0 | 0.94 s, 06:46:09 |  |
+| `search/ask` | pai-thought | 4 | 4 | 0 | 0 | 0 | 1.17 s, 07:06:48 |  |
+
+## Owed for more than 5 minutes, bar 0 with somebody there (whether somebody was isn't looked at here)
+
+0
+
+## What the recording itself lost, by the messages' own numbers
+
+Can't be told: this record has left the numbers out. The original of `pai-bus record` has them.

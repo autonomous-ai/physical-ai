@@ -1,0 +1,89 @@
+17 played lines with a better reading; the journal's end of it +0.34 s from its words in the middle, +0.23 to +0.35
+
+| who had it first | lines | every word right | words missing | another word | more words | behind the last word, s |
+|---|---:|---:|---:|---:|---:|---:|
+| live | 3 | 2 (66) | 0 | 1 | 0 | 0.90 |
+| whole | 8 | 8 (100) | 0 | 0 | 0 | 1.43 |
+| neither | 6 | 4 (66) | 0 | 2 | 0 | 0.61 |
+
+| wrong | at | called | who | what | played words lost | others there |
+|---|---|---|---|---|---|---:|
+| t1229d-friend24 joke-2b | 07:24:59 | no | neither | another word | ha 1 | 1 |
+| t1229d-friend24 joke-5a | 07:32:28 | yes | live | another word | lamps | 1 |
+| t1229d-friend24 joke-6a | 07:35:13 | yes | neither | another word | without eyes | 2 |
+45 played lines in 1 lists; 0 with no line at all, 5 heard as two or more, 0 where a reader failed
+
+## pai-hear, the words that count: 45 of 45 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 3 | 3 (100) | 100.0 | 3 of 3 | 2 | 0.18 s, nine in ten by 1.29 |
+| a call in a talk | 18 | 15 (83) | 96.2 | 17 of 18 | 7 | 0.68 s, nine in ten by 1.55 |
+| a long one | 2 | 1 (50) | 96.3 | 2 of 2 | 0 | 2.04 s, nine in ten by 2.92 |
+| without its name | 22 | 16 (72) | 96.0 | 0 of 0 | 13 | 0.28 s, nine in ten by 0.68 |
+| all | 45 | 35 (77) | 96.5 | 22 of 23 | 22 | 0.33 s, nine in ten by 1.55 |
+the words too many: behind, other words, 1: 1 lines; behind, other words, 8: 1 lines; behind, other words, 3, heard as two lines or more: 1 lines
+what is wrong: another word 7, more words 3
+
+## Parakeet, the first words: 15 of 45 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 3 | 2 (66) | 100.0 | 3 of 3 | 2 | 0.18 s, nine in ten by 0.22 |
+| a call in a talk | 8 | 4 (50) | 95.7 | 6 of 8 | 3 | 0.21 s, nine in ten by 0.61 |
+| a long one | 2 | 0 (0) | 88.9 | 0 of 2 | 0 | 0.58 s, nine in ten by 1.13 |
+| without its name | 2 | 1 (50) | 100.0 | 0 of 0 | 1 | 0.34 s, nine in ten by 0.43 |
+| all | 15 | 7 (46) | 95.5 | 9 of 13 | 6 | 0.22 s, nine in ten by 0.61 |
+the words too many: behind, other words, 1: 4 lines
+what is wrong: more words 4, another word 4
+
+## Nova, the better words: 43 of 45 played lines
+| kind | lines | every word right | words right | the name, of the calls | right within 0.5 s | after the last sound |
+|---|---:|---:|---:|---:|---:|---|
+| a call at rest | 2 | 2 (100) | 100.0 | 2 of 2 | 0 | 1.06 s, nine in ten by 1.29 |
+| a call in a talk | 18 | 15 (83) | 96.2 | 17 of 18 | 6 | 0.71 s, nine in ten by 2.17 |
+| a long one | 2 | 1 (50) | 96.3 | 2 of 2 | 0 | 2.04 s, nine in ten by 2.92 |
+| without its name | 21 | 16 (76) | 95.9 | 0 of 0 | 12 | 0.31 s, nine in ten by 2.48 |
+| all | 43 | 34 (79) | 96.4 | 21 of 22 | 18 | 0.52 s, nine in ten by 2.48 |
+the words too many: behind, other words, 8: 1 lines; behind, other words, 3, heard as two lines or more: 1 lines
+what is wrong: another word 7, more words 2
+
+read by the quick reader alone: 2 lines, right 1; by the good one: 43, right 34
+of the quick one's, one line each and only words too many: 1; right at a pause and longer at the end: 1, too long at the pause already: 0, never told before the end: 0
+
+| a line read whole more than once | who had the last word | lines |
+|---|---|---:|
+| right, and wrong in the end | the last by nova, better | 1 |
+| right, and wrong in the end | the last by parakeet, at its end | 1 |
+| the same | the last by nova, at its end | 24 |
+| the same | the last by nova, better | 8 |
+| the same | the last by parakeet, not_read | 1 |
+| wrong, and right in the end | the last by nova, at its end | 1 |
+| wrong, and right in the end | the last by nova, better | 2 |
+
+the quick reader's lines that nobody went on with after the pause: 2, and 0 whose turns aren't in the record, 0 where the turns and the length of the speech disagree
+changed by what came behind: 0
+
+of 23 calls by name: judged a stop or a wait 0, answered aloud 23, that answer broken off 1
+
+both had it, 13: right both 5, Parakeet alone 1, Nova alone 6
+
+| | lines | every word right in the end |
+|---|---:|---:|
+| voice Daniel | 10 | 7 |
+| voice Karen | 9 | 7 |
+| voice Moira | 8 | 6 |
+| voice Rishi | 8 | 6 |
+| voice Samantha | 10 | 9 |
+| list t1229d-friend24 | 45 | 35 |
+
+| wrong in the end | voice | kind | lines | played words lost | others there | first words | better words |
+|---|---|---|---:|---|---:|---|---|
+| t1229d-friend24 moment-1b | Daniel | without its name | 1 | none | 1 | more words | - |
+| t1229d-friend24 joke-2b | Samantha | without its name | 1 | ha 1 | 1 | - | another word |
+| t1229d-friend24 joke-3b | Moira | without its name | 1 | none | 8 | - | more words |
+| t1229d-friend24 talk-4b | Rishi | without its name | 1 | it | 1 | - | another word |
+| t1229d-friend24 joke-4a | Daniel | a long one | 4 | plant | 1 | another word | another word |
+| t1229d-friend24 joke-4b | Daniel | without its name | 1 | of these | 1 | - | another word |
+| t1229d-friend24 moment-5b | Moira | without its name | 2 | none | 3 | - | more words |
+| t1229d-friend24 joke-5a | Rishi | a call in a talk | 1 | lamps | 1 | right | another word |
+| t1229d-friend24 joke-6a | Karen | a call in a talk | 1 | without eyes | 2 | - | another word |
+| t1229d-friend24 moment-8a | Karen | a call in a talk | 1 | miss | 2 | - | another word |
