@@ -8,7 +8,7 @@ permissions:
 jobs:
   time:
     runs-on: ubuntu-22.04-arm
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Front-end files, shapes, timer
@@ -32,3 +32,11 @@ jobs:
             echo "-- pass $k"
             taskset -c 1 $t /tmp/melspectrogram.onnx 1x16000 /tmp/embedding_model.onnx 1x76x32x1 models/name/name.onnx 1x16x96 models/stop/stop.onnx 1x16x96 /tmp/run3-random.onnx 1x40x198
           done
+      - name: Today's programs, the real ones
+        run: |
+          sudo apt-get -qq update && sudo apt-get -qq install -y build-essential pkg-config clang libclang-dev libasound2-dev time
+          bash .github/bench/programs.sh
+      - name: Peak memory of the other shapes
+        run: |
+          t=.github/bench/shape-time/target/release/shape-time
+          /usr/bin/time -f "run3 shape alone: %M kB at most" $t /tmp/run3-random.onnx 1x40x198 > /dev/null
