@@ -3,7 +3,8 @@
 # arrival's record comes slowly (6 s; at 8 s the program gives a first word up), the person speaks 1 s into it, and the
 # step still ends with its whole record.
 # The line, which isn't one of the six events that step at once, waits for the next step on the rhythm, and that
-# step's moment carries it (its turn, keyed on the words, comes first in the script).
+# step's moment carries it (its turn, keyed on the words, comes first in the script). It's said to somebody else: a line said to
+# the lamp itself does let a thought nobody waits for go (`thought-theirs-first`).
 0:05 arrive
-0:06 say I'm back.
+0:06 say Mira is back.
 0:40 end

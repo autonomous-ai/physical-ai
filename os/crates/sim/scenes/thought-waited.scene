@@ -1,11 +1,14 @@
 # A remark the lamp chose waits while they talk, and something is said between them before its turn comes (on a lamp, 27 Dec: the
 # thinking chose a story, they said "that's enough for now", the lamp said good night, and then told the story). He laughs, the
-# thinking takes 2.5 s to choose a story of its own, and he speaks meanwhile: no more stories. He is answered first. As the remark's
+# thinking takes about 1.5 s to choose a story of its own, and he talks with somebody meanwhile, so the story waits. Then he tells the lamp:
+# no more stories. (Told while it still chooses, the thought is let go and there is no story: `thought-theirs-first`.) He is answered first. As the remark's
 # turn comes, whoever words it, and whoever judges if it is done already, must be given both sides of what was said since. What a model
 # makes of that is a count's to say: both are scripted here, and this wording leaves the story unsaid. Run it with
 # `pai-sim run DIR --brain --thought-script thought-waited.thought.json --mind-script thought-waited.model.json`.
 0:05 arrive
 0:08 sit
 0:20 laugh 0:21
-0:22 say Hey Lamp, no more stories for today.
+0:21 say That was a good one.
+0:22 say It really was.
+0:23 say Hey Lamp, no more stories for today.
 0:50 end

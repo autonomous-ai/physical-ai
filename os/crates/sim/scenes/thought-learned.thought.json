@@ -3,8 +3,8 @@
   "turns": [
     {
       "when": "laughed",
-      "first_ms": 300,
-      "every_ms": 5,
+      "first_ms": 50,
+      "every_ms": 1,
       "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: something changed\nthought: nothing\nhabits: nothing\naction selection: a small move\nlearning: nothing\nactions:\n- act: lean"
     },
     {
