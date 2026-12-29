@@ -22,7 +22,8 @@
 //!   the mind says of the pause, as the real one does: where it says that they have finished, or that nobody waits for them, the line is over once they
 //!   have been silent for 0.4 s, and what they say next is a line of its own;
 //! - `wait MS`;
-//! - `expect answered yes|no`: the mind wants to answer; whether a word is heard isn't shown, as the voice has nothing to speak with here; `expect talk-open MS`: `world/state` had a talk open for no longer than that; `expect called yes|no`: the last
+//! - `expect answered yes|no`: the mind wants to answer; whether a word is heard isn't shown, as the voice has nothing to speak with here; `expect answers N`: it wants to just so
+//!   often; `expect answered-in MS`: each time within so many ms of the pause before; `expect talk-open MS`: `world/state` had a talk open for no longer than that; `expect called yes|no`: the last
 //!   `call/verdict` took a line for the lamp's; `expect finished MS`: behind the last pause the
 //!   voice was told within so many ms that they have finished; `expect own-done MS`: behind the first word that others follow, it was said within so many ms that whoever
 //!   asked was done at a pause before that; `expect judged MS`: behind the last
@@ -499,6 +500,8 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
     let (mut open_us, mut open_since) = (0, None);
     let (mut paused_us, mut finished_us, mut answered) = (None, None, false);
     let (mut called, mut was_open) = (None, false);
+    // How many answers it wanted to give, and how long after the pause before it the slowest came.
+    let (mut answers, mut slowest_ms, mut last_pause_us) = (0, None, None);
     // When it was first said that others follow, and of which pause; how long after that the asker was said to be done; and how long behind the last
     // pause it was judged.
     let (mut others_us, mut own_done_ms, mut judged_ms) = (None, None, None);
@@ -538,13 +541,21 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
                 }
                 continue;
             }
-            "they pause" => (paused_us, finished_us, judged_ms) = (Some(*at_us), None, None),
+            "they pause" => {
+                (last_pause_us, paused_us, finished_us, judged_ms) =
+                    (Some(*at_us), Some(*at_us), None, None)
+            }
             // It names its pause: a late answer to the one before is none to this.
             "pause" if said["finished"] == "yes" && said["until_us"].as_u64() == paused_us => {
                 finished_us = finished_us.or(Some(*at_us));
             }
             "verdict" => called = said["called"]["open"].as_bool(),
-            "decision" => answered |= said["said"] == true,
+            "decision" if said["said"] == true => {
+                answered = true;
+                answers += 1;
+                let behind = |paused: u64| (*at_us - paused) / 1_000;
+                slowest_ms = slowest_ms.max(last_pause_us.map(behind));
+            }
             _ => {}
         }
         let mut short = said.clone();
@@ -578,6 +589,8 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
             "answered" => answered == (bar == "yes"),
             "own-done" => own_done_ms.is_some_and(|ms: u64| ms <= most()),
             "judged" => judged_ms.is_some_and(|ms: u64| ms <= most()),
+            "answers" => answers == most(),
+            "answered-in" => slowest_ms.is_some_and(|ms| ms <= most()),
             "called" => called == Some(bar == "yes"),
             "talk-open" => open_us / 1_000 <= most(),
             "finished" => finished_ms.is_some_and(|ms| ms <= most()),

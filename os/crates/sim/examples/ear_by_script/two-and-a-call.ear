@@ -34,4 +34,5 @@ quiet 1400
 says 1000 the van, that was all.
 quiet 3000
 wait 5000
-expect answered yes
+expect answers 2
+expect answered-in 2000

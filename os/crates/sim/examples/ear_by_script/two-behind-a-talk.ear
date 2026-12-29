@@ -31,3 +31,4 @@ says 1000 the car, that was all.
 quiet 3000
 wait 9000
 expect talk-open 25000
+expect answers 1
