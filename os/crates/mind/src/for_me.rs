@@ -659,8 +659,14 @@ fn told_with(heard: &Heard, voices: &mut Voices) -> String {
     } else if before.is_empty() {
         text.push_str("- nothing\n");
     }
-    if let Some((at, score)) = heard.sounds.name_heard() {
-        let sure = crate::call::LEAST_SCORE * 100.0;
+    let sure = crate::call::LEAST_SCORE * 100.0;
+    // A sure sound whose line has no lamp in it isn't told: whoever hears of it takes others' talk for a call. Of seven such lines among people
+    // the judge took three, told of it, and none without, and kept as many calls (the PM's count on #13080, 29 Dec).
+    let in_words = pai_msgs::address::has_name(&heard.words)
+        || (heard.other_reading.as_ref())
+            .is_some_and(|(_, other)| pai_msgs::address::has_name(&other.words));
+    let told_of = |(_, score): &(i64, f32)| in_words || *score < sure;
+    if let Some((at, score)) = heard.sounds.name_heard().filter(told_of) {
         let when = if at < 0 { "before" } else { "after" };
         let _ = writeln!(
             text,
@@ -2138,32 +2144,41 @@ mod tests {
     /// heard at 0.59, and the model, told nothing of it, said the line was somebody else's.
     #[test]
     fn a_sound_near_its_name_is_told_and_no_other_line_changes() {
-        let line = |name| Heard {
+        let line = |name, words: &str| Heard {
             sounds: Sounds {
                 name,
                 ..Sounds::default()
             },
+            words: words.to_owned(),
             ..logo()
         };
-        let without = told(&line(None));
-        for (ms, score, expected) in [
+        let (other, lamp) = ("Calen, how many live there?", "Is the lamp on?");
+        for (words, ms, score, expected) in [
             (
+                other,
                 -120,
                 0.59,
                 "120 ms before the start of this line you heard something much like your name: 59 of 100, and from 90 you are sure.",
             ),
             (
+                lamp,
                 9130,
                 0.95,
                 "9130 ms after the start of this line you heard something much like your name: 95 of 100, and from 90 you are sure.",
             ),
         ] {
-            let with = told(&line(Some((ms, score))));
+            let without = told(&line(None, words));
+            let with = told(&line(Some((ms, score)), words));
             let added = with.lines().find(|l| l.starts_with(expected)).unwrap();
             assert!(added.contains("written down wrong: that happens often"));
             assert!(added.contains("somebody's name"));
             assert_eq!(with.replace(&format!("{added}\n"), ""), without);
         }
+        // A sure one with no lamp in the words is kept from it.
+        assert_eq!(
+            told(&line(Some((0, 0.95)), other)),
+            told(&line(None, other))
+        );
     }
 
     /// "Stop!" heard at 0.96 over a light show and written "So" (the test lamp, 26 Dec).

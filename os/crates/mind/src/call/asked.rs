@@ -102,6 +102,8 @@ pub struct Opening {
     pub names: bool,
     /// Hearing "lamp" may mean an ordinary word in the sentence.
     pub mention: bool,
+    /// With its name written as a call, a greeting before it or not ("Lamp, wake up"): one with its sound.
+    pub written: bool,
 }
 
 pub fn opening(text: &str) -> Opening {
@@ -123,9 +125,11 @@ pub(super) fn opening_of(words: &str, heard: &pai_msgs::HearingLine) -> Opening 
     // A reader makes a word of what beeps in front of it: "Yes. Hey Lamp, who am I?" (the test lamp, 29 Dec). Written as a call it is one with
     // its sound there too, as it always was at a sure one.
     let further_on = within(words, false).is_some();
+    let in_other = other.is_some_and(|other| opening(&other.words).written);
     Opening {
         nearly: own.nearly || nearly || further_on,
         names: own.names || by_itself,
+        written: own.written || in_other,
         ..own
     }
 }
@@ -152,10 +156,12 @@ fn opening_at(text: &str, words_before_name: bool) -> Opening {
     let words = plain(text);
     let (first, next) = first_two(&words);
     let greets = first.is_some_and(|word| GREETINGS.contains(&word));
+    let mention = pai_msgs::address::needs_judge_at(text, words_before_name);
     Opening {
         nearly: greets && next.is_none_or(|word| word.starts_with("la")),
         names: greets && next.is_some_and(|word| NAMES.contains(&word)),
-        mention: pai_msgs::address::needs_judge_at(text, words_before_name),
+        mention,
+        written: !mention && pai_msgs::address::has_name(text),
     }
 }
 
@@ -379,6 +385,7 @@ mod tests {
                 nearly: true,
                 names: true,
                 mention: false,
+                written: text.contains("Lamp"),
             };
             assert_eq!(opening(text), both, "{text}");
         }
