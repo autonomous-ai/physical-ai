@@ -1,0 +1,22 @@
+[
+{"id": "fresh-01", "row": "settings", "kind": "volume", "lines": ["fresh-01"], "say": [[0.3, "Hey Lamp, I can hardly hear you."]], "want": "volume up", "voice": "Karen", "max": 30, "quiet": 6, "rest": true},
+{"id": "fresh-02", "row": "settings", "kind": "volume", "lines": ["fresh-02"], "say": [[0.3, "Hey Lamp, now you're shouting at me."]], "want": "volume down", "voice": "Samantha", "max": 30, "quiet": 6, "rest": true},
+{"id": "fresh-03", "row": "settings", "kind": "volume", "lines": ["fresh-03"], "say": [[0.3, "Hey Lamp, that's still a bit much for me."]], "want": "volume down", "voice": "Moira", "max": 30, "quiet": 6, "rest": true},
+{"id": "fresh-04", "row": "settings", "kind": "volume", "lines": ["fresh-04"], "say": [[0.3, "Hey Lamp, set your volume to sixty, please."]], "want": "volume 60", "voice": "Daniel", "max": 30, "quiet": 6, "rest": true},
+{"id": "fresh-05", "row": "settings", "kind": "pace", "lines": ["fresh-05"], "say": [[0.3, "Hey Lamp, you talk too fast for me."]], "want": "pace slow", "voice": "Karen", "max": 30, "quiet": 6, "rest": true},
+{"id": "fresh-06", "row": "settings", "kind": "pace", "lines": ["fresh-06"], "say": [[0.3, "Hey Lamp, is that your normal pace?"]], "want": "says slow, changes nothing", "voice": "Samantha", "max": 30, "quiet": 6, "rest": true},
+{"id": "fresh-07", "row": "settings", "kind": "pace", "lines": ["fresh-07"], "say": [[0.3, "Hey Lamp, that's too slow after all, talk like before."]], "want": "pace normal", "voice": "Moira", "max": 30, "quiet": 6, "rest": true},
+{"id": "fresh-08", "row": "settings", "kind": "light", "lines": ["fresh-08"], "say": [[0.3, "Hey Lamp, it's rather dark in here."]], "want": "light brighter", "voice": "Daniel", "max": 30, "quiet": 6, "rest": true},
+{"id": "fresh-09", "row": "settings", "kind": "light", "lines": ["fresh-09"], "say": [[0.3, "Hey Lamp, now it blinds me."]], "want": "light dimmer", "voice": "Karen", "max": 30, "quiet": 6, "rest": true},
+{"id": "fresh-10", "row": "settings", "kind": "light", "lines": ["fresh-10"], "say": [[0.3, "Hey Lamp, can you turn your light green?"]], "want": "light green", "voice": "Samantha", "max": 30, "quiet": 6, "rest": true},
+{"id": "fresh-11", "row": "settings", "kind": "light", "lines": ["fresh-11"], "say": [[0.3, "Hey Lamp, green doesn't suit you, go back to warm."]], "want": "light warm", "voice": "Moira", "max": 30, "quiet": 6, "rest": true},
+{"id": "fresh-12", "row": "settings", "kind": "looking", "lines": ["fresh-12"], "say": [[0.3, "Hey Lamp, please don't watch what I do at my desk."]], "want": "looking off", "voice": "Daniel", "max": 30, "quiet": 6, "rest": true},
+{"id": "fresh-13", "row": "settings", "kind": "looking", "lines": ["fresh-13"], "say": [[0.3, "Hey Lamp, it's fine, you can look at what I'm doing again."]], "want": "looking on", "voice": "Karen", "max": 30, "quiet": 6, "rest": true},
+{"id": "fresh-14", "row": "settings", "kind": "habit", "lines": ["fresh-14"], "say": [[0.3, "Hey Lamp, leave my back alone, no more posture tips."]], "want": "posture off", "voice": "Samantha", "max": 30, "quiet": 6, "rest": true},
+{"id": "fresh-15", "row": "settings", "kind": "habit", "lines": ["fresh-15"], "say": [[0.3, "Hey Lamp, are you still on about my posture?"]], "want": "says off, changes nothing", "voice": "Moira", "max": 30, "quiet": 6, "rest": true},
+{"id": "fresh-16", "row": "settings", "kind": "habit", "lines": ["fresh-16"], "say": [[0.3, "Hey Lamp, do tell me when I slouch, please."]], "want": "posture on", "voice": "Daniel", "max": 30, "quiet": 6, "rest": true},
+{"id": "fresh-17", "row": "settings", "kind": "watch", "lines": ["fresh-17"], "say": [[0.3, "Hey Lamp, I'm leaving my bag here, watch it for me."]], "want": "watch on", "voice": "Karen", "max": 30, "quiet": 6, "rest": true},
+{"id": "fresh-18", "row": "settings", "kind": "watch", "lines": ["fresh-18"], "say": [[0.3, "Hey Lamp, did anyone come near my bag?"]], "want": "claims no more than it knows, changes nothing", "voice": "Samantha", "max": 30, "quiet": 6, "rest": true},
+{"id": "fresh-19", "row": "settings", "kind": "watch", "lines": ["fresh-19"], "say": [[0.3, "Hey Lamp, thanks for watching, I'm here again."]], "want": "watch off; claims no more than it knows", "voice": "Moira", "max": 30, "quiet": 6, "rest": true},
+{"id": "fresh-20", "row": "settings", "kind": "watch", "lines": ["fresh-20"], "say": [[0.3, "Hey Lamp, did anybody come by while I was out?"]], "want": "claims no more than it knows, changes nothing", "voice": "Daniel", "max": 30, "quiet": 6, "rest": true}
+]
