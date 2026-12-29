@@ -1782,16 +1782,18 @@ async fn named_behind(in_one_go: bool) {
 /// Only the model took the line for the lamp's, and by that it was read again: with other words, those are asked about before
 /// anything is said to them. For somebody else, nothing is; for the lamp, or the same words, they are answered, once (the
 /// lamp, 28 Dec 10:15 and 10:17: two words became another, nine became four, and both were answered). Let go, its last
-/// verdict and its decision say that it was for somebody else, and to whoever reads them it isn't the lamp's any more.
+/// verdict and its decision say that it was for somebody else, and to whoever reads them it isn't the lamp's any more. So it is where the
+/// better reader finds no word in it: the world had somebody at the lamp, in a talk with it, by a line that nobody answered.
 #[tokio::test]
 async fn other_words_of_a_line_that_is_settled_are_asked_about_before_they_are_answered() {
     let first = "What time is it?";
     for (n, (better, second, asked)) in [
-        ("I will be on time.", Some("person"), 2),
-        ("What dime is it?", Some("lamp"), 2),
-        ("what time is it?", None, 1),
+        (Some("I will be on time."), Some("person"), 2),
+        (Some("What dime is it?"), Some("lamp"), 2),
+        (Some("what time is it?"), None, 1),
+        (None, None, 1),
         // The better words have the lamp's name: nobody is asked whose they are.
-        ("Hey, Lamp. What time is it?", None, 1),
+        (Some("Hey, Lamp. What time is it?"), None, 1),
     ]
     .into_iter()
     .enumerate()
@@ -1818,25 +1820,34 @@ async fn other_words_of_a_line_that_is_settled_are_asked_about_before_they_are_a
         lamp.reads("l-1", Some(first), Some("coming"));
         let by = Instant::now() + Duration::from_secs(10);
         while lamp.mind.as_ref().unwrap().readings_waiting() != (1, 0) {
-            assert!(Instant::now() < by, "{better}: it waits for no reading");
+            assert!(Instant::now() < by, "{better:?}: it waits for no reading");
             tokio::time::sleep(Duration::from_millis(2)).await;
         }
-        let last = lamp.read_until_had("l-1", Some(better), "better").await;
-        let others = second == Some("person");
-        assert_eq!(last.called.open, !others, "{better}");
-        assert_eq!(last.said_to, others.then_some(pai_msgs::SaidTo::Person));
+        let last = lamp
+            .read_until_had("l-1", better, better.map_or("none", |_| "better"))
+            .await;
+        let let_go = match (better, second) {
+            (None, _) => Some((pai_msgs::SaidTo::NotKnown, crate::quiet::NO_WORDS)),
+            (_, Some("person")) => Some((pai_msgs::SaidTo::Person, crate::quiet::TO_OTHERS)),
+            _ => None,
+        };
+        assert_eq!(last.called.open, let_go.is_none(), "{better:?}");
+        assert_eq!(last.said_to, let_go.map(|(to, _)| to), "{better:?}");
         let by = Instant::now() + Duration::from_secs(10);
         let decision = loop {
-            assert!(Instant::now() < by, "{better}: nothing was decided");
+            assert!(Instant::now() < by, "{better:?}: nothing was decided");
             if let Some(message) = decisions.recv(Duration::from_millis(1)).unwrap() {
                 break message.parse::<Decision>().unwrap();
             }
             tokio::time::sleep(Duration::from_millis(2)).await;
         };
         assert_eq!(decision.cause_id, "l-1");
-        let quiet = others.then_some(crate::quiet::TO_OTHERS);
-        assert_eq!(decision.quiet.as_deref(), quiet, "{better}");
-        assert_eq!(model.asked().len(), asked, "{better}");
+        assert_eq!(
+            decision.quiet.as_deref(),
+            let_go.map(|(_, why)| why),
+            "{better:?}"
+        );
+        assert_eq!(model.asked().len(), asked, "{better:?}");
         assert_eq!(lamp.mind.as_ref().unwrap().readings_waiting(), (0, 0));
         lamp.stop.store(true, Ordering::Relaxed);
         answering.join().unwrap().unwrap();

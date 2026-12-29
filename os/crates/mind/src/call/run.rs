@@ -258,8 +258,8 @@ impl Settled {
         self.goes_on(read, None, answering);
     }
 
-    /// [`Self::read_again`] of a line whose better words were said to `others`, if they were. Let go by that, its verdict
-    /// says so with the word that the reading was had: everybody else had it as the lamp's (seven lines of 74, 28 Dec).
+    /// [`Self::read_again`] of a line whose better words were said to `others`, if they were. Let go by that, or as it has no words, its
+    /// verdict says so with the word that the reading was had: everybody else had it as the lamp's (seven lines of 74, 28 Dec).
     fn goes_on(
         &mut self,
         read: MindHearRequest,
@@ -278,8 +278,10 @@ impl Settled {
             && let Some((mind, runtime)) = answering
         {
             let let_go = aloud::goes_on(mind, runtime, read);
-            // Words in need are answered whoever they were said to, and stay the lamp's.
-            if let Some(to) = others.filter(|_| let_go) {
+            // Words in need are answered whoever they were said to, and stay the lamp's. Where it has no words at all, nobody knows
+            // whom it was for.
+            if let_go {
+                let to = others.unwrap_or(pai_msgs::SaidTo::NotKnown);
                 verdict.called = Called {
                     open: false,
                     why: None,
