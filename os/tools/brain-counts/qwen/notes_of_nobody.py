@@ -60,7 +60,7 @@ def notes(text):
 
 
 def count(found):
-    all_of, of, lines, seen, had, writes = collections.Counter(), collections.Counter(), collections.deque(), 0, 0, 0
+    all_of, of, lines, seen, had, writes, chain = collections.Counter(), collections.Counter(), collections.deque(), 0, 0, 0, collections.Counter()
     for at, _, moment, before, world, text, _ in found:
         lines.extend((at, line) for line in heard(moment))
         while lines and at - lines[0][0] > MINUTE:
@@ -72,15 +72,20 @@ def count(found):
         its = notes(text)
         writes += len(its)
         own = re.search(r'Your notes from your last step: "([^"]*)"', before + "\n" + moment)
+        # Does one bring the next (Reviewer 5)? By whether the note it was handed named somebody.
+        handed = bool(own) and somebody(own[1])
+        chain[handed, "of"] += 1
+        chain[handed, "wrote"] += any(map(somebody, its)) or somebody(sees.field(text, "my notes"))
+        chain["first", row] += not handed and any(map(somebody, its))
         for note in its:
             if somebody(note):
                 of[row] += 1
                 seen += sees.somebody(sees.field(text, "the people"))
                 had += bool(own) and somebody(own[1])
-    return all_of, of, writes, seen, had
+    return all_of, of, writes, seen, had, chain
 
 
-def tell(all_of, of, writes, seen, had):
+def tell(all_of, of, writes, seen, had, chain):
     n, every = sum(of.values()), sum(all_of.values())
     print(f"{every} thoughts with nobody there wrote {writes} notes, {n} of them of somebody who is there\n")
     if not n:
@@ -94,6 +99,10 @@ def tell(all_of, of, writes, seen, had):
         if 2 * of[row] >= n and rate >= 2 * other:
             leads.append(row)
     print(f"\n- in the same breath its own `the people:` names somebody in {seen} of {n} · the notes it was handed do in {had} of {n}")
+    for handed, name in ((True, "names somebody"), (False, "doesn't")):
+        if chain[handed, "of"]:
+            print(f"- handed a note that {name}: it writes one that does in {chain[handed, 'wrote']} of {chain[handed, 'of']}, {100 * chain[handed, 'wrote'] / chain[handed, 'of']:.0f} of 100")
+    print("- those for the page, where the one it was handed named nobody, by the newest line: " + " · ".join(f"{row} {chain['first', row]}" for row in ROWS))
     lead = leads[0] if leads else "we don't know"
     print("- " + ("fewer than twenty: too few to say" if n < 20 else f"**{lead}**"))
     return None if n < 20 else lead
@@ -128,6 +137,9 @@ def test():
         often.append((person if n % 5 == 0 else nobody if n % 5 == 2 else "", "today: others talk at the desk" if n % 5 in (0, 1) and n % 3 == 0 else "today: a quiet night", False))
     assert tell(*hour(often, apart=8_000)) == ROWS[0]
     assert somebody("today: others work and talk") and not somebody("today: the others have left") and not somebody("today: no others about") and not somebody("today: they went to sleep")
+    # One brings the next: handed one that names somebody it writes another, and else none.
+    got = hour([('Your notes from your last step: "others talk"\n' if n % 4 else "", "today: others talk" if n % 4 else "today: a grey sky", False) for n in range(40)])
+    assert (got[-1][True, "wrote"], got[-1][True, "of"], got[-1][False, "wrote"], got[-1][False, "of"]) == (30, 30, 0, 10), got[-1]
     assert told(heard(line(', "called": {"open": true, "why": "for_me"}'))) == ROWS[0] and told(heard(unknown)) == ROWS[2] and told(heard("Now.")) == ROWS[3]
     assert tell(*hour([(person, "today: they talked", False)])) is None and notes("actions:\n- note: today: x\n- NOTE: y\n- act: nod") == ["today: x", "y"]
     print("test: green")

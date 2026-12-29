@@ -28,18 +28,22 @@ it goes on by itself: the moment stays as it is, and each step gets the notes of
 
 **`--long 150`:** those chains were of 25 thoughts, and ten minutes on the lamp have 150 to 250. There it was new in 77 of 100 by day and 65 alone at night (prints 3439 and 3489), and held against its last ten alone in 95 and 91. So 98 of 100 was a number about 25 thoughts. Two moments with nobody there, two ways, 150 steps each, two chains side by side: 600 calls.
 - `t1.0`: as the lamp is today
-- `comes1.0`: and something else of its own day comes to its mind at each step
+- `comes1.0`: and something else of its own day comes to its mind at each step, each line once before any comes again
+**What it was just handed isn't new** (Reviewer 5, 8198296808): a thought of which six of ten words stand in that line counts as none, and has a column. Their made-up lamp that only says the line after held every bar with 160 lines and more.
+Beside it: how many different lines there were, and how many notes name somebody, in both ways: that hour's history is full of words the ear made out of noise.
 **Bars, before the run:** `t1.0` is new in 50 to 85 of 100, as on the lamp, or this chain is no picture of it and nothing is said. `comes1.0`: new in 90 of 100 and in no chain under 85 · of what is there in 95, as before · moves or says something in no more than 1 of 20 above `t1.0`. Missed by any: nothing is built."""
 import argparse
 import collections
 import concurrent.futures
 import datetime
 import os
+import random
 import re
 import sys
 import time
 import urllib.error
 
+import notes_of_nobody
 import what_it_sees
 from what_it_sees import with_me
 
@@ -66,6 +70,17 @@ def earlier(one):
     return list(dict.fromkeys(line for line in lines if len(line.split()) >= 5))
 
 
+def handed(one, way):
+    """What of its day comes to its mind in this step. In a long chain each once before any comes again: by seven a step only a seventh of them came where their number divides by seven."""
+    past = earlier(one)
+    if not past or not way.startswith("comes"):
+        return ""
+    n = len(one["before"])
+    if way == "comes1.0":
+        return random.Random(f"{one['at']}-{n // len(past)}").sample(past, len(past))[n % len(past)]
+    return past[(7 * n + one["at"]) % len(past)]
+
+
 def asked(one, way, was, new):
     messages = with_me.asks(one, "fact", was, new)
     if not messages or THOUGHT not in messages[0]["content"] :
@@ -73,9 +88,9 @@ def asked(one, way, was, new):
     if way == "told":
         messages[-1]["content"] += told(one["before"])
     if way in ("comes", "leads", "comes0.7", "comes1.0"):
-        past = earlier(one)
-        if past:
-            messages[-1]["content"] += COMES.format(past[(7 * len(one["before"]) + one["at"]) % len(past)])
+        line = handed(one, "comes" if way == "leads" else way)
+        if line:
+            messages[-1]["content"] += COMES.format(line)
     if way in ("lead", "both", "leads"):
         messages[0]["content"] = messages[0]["content"].replace(THOUGHT, LEAD, 1)
     if way in ("nonote", "both"):
@@ -178,22 +193,22 @@ def long(picked, steps, was, new, ask=with_me.call):
     ways, one_by_one = ("t1.0", "comes1.0"), [(n, way) for n in range(len(picked)) for way in ("t1.0", "comes1.0")]
     with concurrent.futures.ThreadPoolExecutor(2) as two:
         got = dict(zip(one_by_one, two.map(lambda given: steps_of(picked[given[0]], given[1], steps, was, new, ask), one_by_one)))
-    print("| | chain | steps | new | of 100 | in the first 25 | in the last 50 | of what is there | moves or says something |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+    print("| | chain | steps | new | of 100 | in the first 25 | in the last 50 | of what is there | moves or says something | only says the line after | a note names somebody | lines of its day |\n|---|" + "---:|" * 11)
     share = lambda some: 100 * sum(some) / len(some) if some else 0.0  # noqa: E731
     sums = {}
     for way in ways:
         for n in range(len(picked)):
             its = got[n, way]
-            news, there, does = zip(*its) if its else ((), (), ())
-            print(f"| {way} | {n + 1} | {len(its)} | {sum(news)} | {share(news):.0f} | {share(news[:25]):.0f} | {share(news[-50:]):.0f} | {sum(there)} | {sum(does)} |")
+            news, there, does, after, named = zip(*its) if its else ((),) * 5
+            print(f"| {way} | {n + 1} | {len(its)} | {sum(news)} | {share(news):.0f} | {share(news[:25]):.0f} | {share(news[-50:]):.0f} | {sum(there)} | {sum(does)} | {sum(after)} | {sum(named)} | {len(earlier(picked[n]))} |")
         every = [one for n in range(len(picked)) for one in got[n, way]]
-        sums[way] = [share(some) for some in zip(*every)] if every else [0.0] * 3
+        sums[way] = [share(some) for some in zip(*every)] if every else [0.0] * 5
     whole = all(len(its) == steps for its in got.values())
     poorest = min(share([one[0] for one in got[n, "comes1.0"]]) for n in range(len(picked)))
-    (today, _, moves), (comes, there, does) = sums["t1.0"], sums["comes1.0"]
+    (today, _, moves, _, named), (comes, there, does, after, names) = sums["t1.0"], sums["comes1.0"]
     said = "a chain broke off: nothing is said" if not whole else "**it is no picture of the lamp: nothing is said**" if not 50 <= today <= 85 else \
         "**held**" if comes >= 90 and poorest >= 85 and there >= 95 and does <= moves + 5 else "**missed: nothing is built**"
-    print(f"\n- t1.0 {today:.0f} · comes1.0 {comes:.0f}, the poorest chain {poorest:.0f}, of what is there {there:.0f}, moves or says something {does:.0f} for {moves:.0f}: {said}")
+    print(f"\n- t1.0 {today:.0f} · comes1.0 {comes:.0f}, the poorest chain {poorest:.0f}, of what is there {there:.0f}, moves or says something {does:.0f} for {moves:.0f}, only says the line after {after:.0f}, a note names somebody {names:.0f} for {named:.0f}: {said}")
     return said
 
 
@@ -216,7 +231,10 @@ def steps_of(one, way, steps, was, new, ask):
                 time.sleep(5)
         thought = what_it_sees.field(text, "thought").replace('"', "'")
         notes = what_it_sees.field(text, "my notes").replace('"', "'")
-        out.append((*judged(here, thought), any(kind in (*with_me.MOVES, "talk", "when they turn to me") for kind in with_me.wishes(text) or ())))
+        is_new, there = judged(here, thought)
+        line, words = handed(here, way), what_it_sees.bag(thought)
+        said_after = bool(line and words) and len(words & what_it_sees.bag(line)) >= 0.6 * len(words)
+        out.append((is_new and not said_after, there, any(kind in (*with_me.MOVES, "talk", "when they turn to me") for kind in with_me.wishes(text) or ()), said_after, any(map(notes_of_nobody.somebody, [notes, *notes_of_nobody.notes(text)]))))
         had.append(thought)
     return out
 
@@ -255,6 +273,16 @@ def test():
     assert long([talk], 150, was, new, lamp(110, 97)) == "**held**"
     assert long([talk], 150, was, new, lamp(110, 60)).startswith("**missed")
     assert "no picture" in long([talk], 150, was, new, lamp(1_000, 97)) and "no picture" in long([talk], 150, was, new, lamp(20, 97))
+    # Whoever only says after what it's handed has no thought of its own, however long its day was (Reviewer 5).
+    day = {**past, "messages": [past["messages"][0], ("user", "At ten:\n" + "\n".join(f"  - they said: {letters(n)}q {letters(n)}w {letters(n)}e cup" for n in range(200))), past["messages"][2]]}
+    today = lamp(110, 97)
+
+    def parrot(messages, *_):
+        line = messages[-1]["content"].partition("to your mind: ")[2]
+        return f"thought: {line}\nactions: none" if line else today(messages)
+    assert long([day], 150, was, new, parrot).startswith("**missed")
+    lines = [handed({**day, "before": [""] * n}, "comes1.0") for n in range(200)]
+    assert len(set(lines)) == 200 and handed({**day, "before": [""] * 200}, "comes1.0") in lines
     print("ok")
 
 
