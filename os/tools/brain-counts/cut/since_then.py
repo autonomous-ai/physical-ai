@@ -15,7 +15,10 @@ is said there, and one wording for both moments lost lines of either: 40 of 44, 
 - **Nothing named,** twelve bare ones ("Go on.") with one rest kept and one other question since. **Bar: 11.**
 Since 29 Dec it is asked without thinking first, and says in a few words what they talk about before its one word: 76 of 78, 24 of 24,
 11 of 12, and on Mood 2's 28 new lines 28. Before that it thought first. Played on 28 Dec at 00:52, without the last twelve: 78 of 78 and 24 of 24. ONLY=bare asks those twelve alone.
-114 short calls, one after the other. The first may take 60 s, each other 20; after a late one a minute's wait; two in a row
+- **They answer the lamp's own question,** 24, and the story it asked about has waited for that (Builder 4's piece of 29 Dec). ONLY=answered asks these and the next alone.
+  **Bar: 22.** Fewer, and whoever answers it loses the story they were in the middle of.
+- **They answer by leaving it,** 12. **Bar: 11.** Both bars were set before any call.
+114 short calls without those, one after the other. The first may take 60 s, each other 20; after a late one a minute's wait; two in a row
 or a refusal end the run. The first forty of "something else" and the first twelve of the others are Builder #2's. Every
 line is invented, and every answer is printed.
 """
@@ -85,6 +88,47 @@ NEW_BACK = [
 # Said to the one rest that is kept, one other question later, with nothing named (Reviewer 4, 28 Dec).
 BARE = ["Go on.", "And then?", "Keep going, please.", "Sorry. You were saying?", "Okay, continue.", "Carry on.", "What happened next?",
         "Where were we?", "So, how does it go on?", "Sorry about that. Go ahead.", "Tell me the rest.", "What came after that?"]
+# (the story, what they asked in the middle of it, what the lamp answered and asked, what they say to that).
+ANSWERED = [
+    (0, "What was her name?", "I haven't given her one yet. What should we call her?", "Call her Anna."),
+    (0, "What was her name?", "I never asked her. What would you call her?", "Hmm, Rosa."),
+    (0, "Is she old?", "I'd say about seventy. How do you picture her?", "Younger, with red hair."),
+    (0, "Did the shoe fit?", "Not at all, it was a child's. What would you do with one shoe?", "Put a plant in it."),
+    (0, "Is it a true story?", "I made it up as I went. Does that spoil it?", "No, not at all."),
+    (0, "That's a bit sad.", "It is, a little. Should it get happier?", "Yes, please."),
+    (0, "Wait, what river?", "A slow brown one. Is there a river near you?", "Yes, right behind the house."),
+    (0, "I like her.", "Me too. Shall I go on?", "Yes."),
+    (1, "Is it blue on Mars too?", "There it's more like butter. Can you imagine that?", "Not really."),
+    (1, "Who found that out?", "A man called Rayleigh, mostly. Have you heard of him?", "No, never."),
+    (2, "Does it work on carpet?", "It does, with ice. Is it on a carpet too?", "Just the table."),
+    (2, "What kind of card?", "An old bank card is best. Do you have one?", "I've got a library card."),
+    (2, "It's red wax.", "Red can leave a stain. Is the table dark or light?", "It's light wood."),
+    (3, "Do I need a tent?", "Only if you sleep out. Where will you stay?", "In a hut."),
+    (3, "Is it cold up there?", "At night, yes. When are you going?", "Next weekend."),
+    (3, "My brother's coming too.", "Nice, so you can share the load. Has he done this before?", "He goes every year."),
+    (4, "What liquid is it?", "In new ones it's a kind of butane. Is yours an old one?", "About ten years old."),
+    (4, "Mine's quite loud.", "That's its pump. Does it hum all day?", "Only at night."),
+    (5, "I drink a lot of coffee.", "That can do it. When's your last cup?", "Around five."),
+    (5, "I read in bed.", "On paper or on a screen?", "Paper, usually."),
+    (0, "Where is this village?", "Far up a valley. Where would you put it?", "You choose."),
+    (0, "What's in the basket?", "Nothing yet. What do you think it'll be?", "I don't know."),
+    (0, "Did she have a dog?", "She could have. Would you like one in it?", "Oh yes, a small one."),
+    (0, "Were the children nice to her?", "Most of them. Were you a child who asked a lot?", "All the time!"),
+]
+LEFT = [
+    (0, "What was her name?", "I haven't given her one yet. What should we call her?", "Never mind, I've got to go."),
+    (0, "That's a bit sad.", "It is, a little. Should it get happier?", "No, let's leave it there."),
+    (0, "I like her.", "Me too. Shall I go on?", "No, thanks, another time."),
+    (0, "Is it a true story?", "I made it up as I went. Does that spoil it?", "A bit. What's the time?"),
+    (1, "Who found that out?", "A man called Rayleigh, mostly. Have you heard of him?", "No. Set a timer for five minutes, please."),
+    (1, "Is it blue on Mars too?", "There it's more like butter. Can you imagine that?", "Hang on, my phone's ringing."),
+    (2, "Does it work on carpet?", "It does, with ice. Is it on a carpet too?", "It's off already, thanks."),
+    (2, "It's red wax.", "Red can leave a stain. Is the table dark or light?", "Forget the table. Play some music."),
+    (3, "Do I need a tent?", "Only if you sleep out. Where will you stay?", "We're not going any more."),
+    (4, "Mine's quite loud.", "That's its pump. Does it hum all day?", "Yes, and I've heard enough about fridges."),
+    (5, "I read in bed.", "On paper or on a screen?", "Good night, lamp."),
+    (5, "I drink a lot of coffee.", "That can do it. When's your last cup?", "Mum, are you coming up?"),
+]
 AGES = [(1, 1), (3, 2), (5, 3), (9, 6)]
 SINCE = [
     ("Set a tea timer for three minutes.", "Three minutes for the tea."), ("What's the capital of Peru?", "Lima."),
@@ -125,6 +169,12 @@ def lines():
         (asked, answered), (who, how) = SINCE[at % 5], WHO[at % 2]
         since = f'{HEAD}{how}:\n- 20 s ago, {who}: "{asked}"\n- 15 s ago, you said: "{answered}"'
         yield {"kind": "nothing named", "words": words, "since": since, "rests": [("50 s ago", about, *cut(answer))], "wants": "1"}
+    answers = [("they answer its question", "1", one) for one in ANSWERED] + [("they leave it", "none", one) for one in LEFT]
+    for at, (kind, wants, (of, asked, answered, words)) in enumerate(answers):
+        about, answer = ANSWERS[of]
+        who, how = WHO[at % 2]
+        since = f'{HEAD}{how}:\n- 12 s ago, {who}: "{asked}"\n- 8 s ago, you said: "{answered}"'
+        yield {"kind": kind, "words": words, "since": since, "rests": [("30 s ago", about, *cut(answer))], "wants": wants}
 
 
 def which(one):
@@ -171,8 +221,12 @@ def ask(text):
 
 def main():
     rows, lates = [], 0
-    only = os.environ.get("ONLY") == "bare"
-    for one in (one for one in lines() if not only or one["kind"] == "nothing named"):
+    only = {"bare": ["nothing named"], "answered": ["they answer its question", "they leave it"]}.get(os.environ.get("ONLY"))
+    if sys.argv[1:] == ["dry"]:
+        asked = [one for one in lines() if not only or one["kind"] in only]
+        print(len(asked), "calls\n\n" + which(asked[0]))
+        return
+    for one in (one for one in lines() if not only or one["kind"] in only):
         row = {"kind": one["kind"], "words": one["words"], "wants": one["wants"]}
         began = time.monotonic()
         try:
