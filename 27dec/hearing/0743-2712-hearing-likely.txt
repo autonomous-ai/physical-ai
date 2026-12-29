@@ -1,0 +1,4 @@
+
+t1229a-stops30-mic2: 26.3 min, it talks in 30.5; each line counted from 4 beginnings
+somebody's, while it talks                             60 clips   54 lines | 0.35: 54, 0 ms, nine in ten 70 | 0.5: 54, 0 ms, nine in ten 70 | 0.65: 54, 0 ms, nine in ten 100
+nobody's, while it talks                                0 clips    3 lines | 0.35: 3, 20 ms, nine in ten 20 | 0.5: 3, 20 ms, nine in ten 30 | 0.65: 3, 20 ms, nine in ten 30
