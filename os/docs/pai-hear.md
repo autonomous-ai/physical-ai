@@ -175,6 +175,10 @@ want of one (29 Dec). The name's place is then where it stands in the words, as 
 its place. Where it is in neither, nothing says where the caller began, and nothing is cut out: asked without a name, the model had 5 of 40
 requests right (#13122). Known to be for somebody else after all (`to_others`), such a line is left whole.
 
+Whose words are whose needn't be asked where the caller had paused before the others began: the mind then says `yes` for that earlier pause, and
+the line is over there, with what was heard up to it (0.450). That holds only of a line that opens with the call. What the caller says behind that
+pause, before the others, goes with the others' words.
+
 **Called more than once in one line,** each call is cut out in its turn, the first one first. If by words that reach past the
 next call the first one asked for nothing whole, the next one is asked about.
 
