@@ -50,8 +50,8 @@ def rows(name):
                 yield at, topic, body
 
 
-def deeds(told, begin=0):
-    """Its deeds from `begin` on, how many it asked for, and the hours. A thought of just before `begin` is read as well, as the first deed may come of it."""
+def deeds(told, begin=0, end=None):
+    """Its deeds from `begin` on, how many it asked for, and the hours: with both ends given the time between them, less each hole of a minute and more in which nothing at all was recorded. A thought of just before `begin` is read as well, as the first deed may come of it."""
     asked, began, steps, long, before = {}, {}, {}, 0, None
     for at, topic, body in sorted(told, key=lambda one: one[0]):
         if topic == "world/state" or at < begin and topic != "thought/step":
@@ -61,7 +61,7 @@ def deeds(told, begin=0):
             long += at - before if before is not None and at - before < HOLE_MS else 0
             before = at
         if topic == "thought/step":
-            steps[body.get("id")] = body.get("answers") or {}
+            steps[body.get("id")] = (at, body.get("answers") or {})
         elif topic == "act/request":
             action = body.get("action") or {}
             if body.get("from") == "thought" and action.get("kind") not in UNSEEN and not action.get("answers"):
@@ -71,9 +71,12 @@ def deeds(told, begin=0):
     out = []
     for name, (kind, what, cause) in asked.items():
         if name in began:
-            step = steps.get(cause) or {}
-            out.append({"at": began[name], "kind": "a skill" if "-fits-" in name else "says" if kind == "talk" else "its light" if (kind, what) == ("call", "light") else kind, "what": what, "seeing": step.get("seeing", ""), "thought": step.get("thought", "")})
+            thought_at, step = steps.get(cause) or (None, {})
+            out.append({"at": began[name], "thought_at": thought_at, "kind": "a skill" if "-fits-" in name else "says" if kind == "talk" else "its light" if (kind, what) == ("call", "light") else kind, "what": what, "seeing": step.get("seeing", ""), "thought": step.get("thought", "")})
     out.sort(key=lambda one: one["at"])
+    if begin and end:
+        edges = [begin, *sorted(at for at, _, _ in told if begin <= at < end), end]
+        long = end - begin - sum(b - a for a, b in zip(edges, edges[1:]) if b - a >= HOLE_MS)
     return out, len(asked), long / 3_600_000
 
 
@@ -105,8 +108,11 @@ def clock(at):
     return datetime.datetime.fromtimestamp(at / 1000, ZONE).strftime("%H:%M:%S")
 
 
-def tell(told, lines, begin=0):
-    done, asked, hours = deeds(told, begin)
+def tell(told, lines, begin=0, end=None):
+    done, asked, hours = deeds(told, begin, end)
+    if not hours:
+        print("nothing recorded in that time: no number is told by this")
+        return done, collections.Counter()
     kinds = collections.Counter(one["kind"] for one in done)
     again = collections.Counter()
     for n, one in enumerate(done):
@@ -115,7 +121,8 @@ def tell(told, lines, begin=0):
     print("| kind | deeds | an hour | the very same within ten minutes |\n|---|---:|---:|---:|")
     for kind, n in kinds.most_common():
         print(f"| {kind} | {n} | {n / hours:.1f} | {again[kind]} |")
-    gaps = [later["at"] - one["at"] for one, later in zip(done, done[1:])]
+    times = [*([begin] if begin and end else []), *(one["at"] for one in done), *([end] if begin and end else [])]
+    gaps = [b - a for a, b in zip(times, times[1:])]
     print(f"longest without one: {max(gaps, default=0) / 60_000:.0f} min · it began a skill by itself: {kinds['a skill']}")
     each = len(done) / hours if hours else 0
     print("too few for a line" if len(done) < 10 else f"how many: {'held' if 6 <= each <= 12 else 'MISSED'} · said twice: {'held' if not again['says'] else 'MISSED'} · whether they fit: the two readers")
@@ -125,7 +132,8 @@ def tell(told, lines, begin=0):
         unseen = sum(not has_looked(one["at"]) for one in done)
         print(f"*Of {unseen} of the {len(done)} the eyes had not looked within two minutes: there \"nobody in view\" is no proof, and a picture before and behind the hour has to say that the room was empty.*")
         for n, one in enumerate(done, 1):
-            if not is_alone(one["at"]):
+            # What is printed is the thought, and that may be older than the deed: a wish that was kept brings along what it thought beside somebody (Arena, 29 Dec, 19:22).
+            if not is_alone(one["at"]) or one["thought_at"] is not None and not is_alone(one["thought_at"]):
                 print(f"{n}. {clock(one['at'])} · {one['kind']}: somebody was there or it isn't known, so no line")
                 continue
             print(f"{n}. {clock(one['at'])} · {one['kind']}: {one['what']}\n     it saw: {one['seeing']}\n     it thought: {one['thought']}")
@@ -161,6 +169,23 @@ def test():
     early = [(900_000, "thought/step", {"id": "s-9", "answers": {"seeing": "a green vase", "thought": "x"}}), (1_000_100, "act/request", ask("s-9-0", "body", "nod")), (1_000_200, "act/progress", start("s-9-0"))]
     done, _, hours = deeds(early, 1_000_000)
     assert done[0]["seeing"] == "a green vase" and abs(hours * 3_600_000 - 100) < 1, (done, hours)
+    # A wish kept from beside somebody: 100 s before the hour they were there as it thought, and 25 s into it nobody was near the deed (Arena).
+    begin, hour = 10_000_000, 3_600_000
+    there = [world(at, people_in_view=int(at == begin - 100_000)) for at in range(begin - 240_000, begin + hour + 120_000, 1_000)]
+    kept = [(begin - 100_000, "thought/step", {"id": "s-7", "answers": {"seeing": "SECRET", "thought": "SECRET"}}), (begin + 25_000, "act/request", ask("s-7-0", "body", "nod")), (begin + 25_100, "act/progress", start("s-7-0")),
+            (begin + 900_000, "thought/step", {"id": "s-8", "answers": {"seeing": "a clock", "thought": "tick"}}), (begin + 900_100, "act/request", ask("s-8-0", "body", "nod")), (begin + 900_200, "act/progress", start("s-8-0"))]
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        done, _ = tell(there + kept, True, begin, begin + hour)
+    assert len(done) == 2 and "SECRET" not in out.getvalue() and "a clock" in out.getvalue() and "longest without one: 45 min" in out.getvalue(), out.getvalue()
+    # Twelve in a whole hour are twelve an hour; ten minutes without any record aren't of the hour; an empty record tells nothing.
+    twelve = [row for n in range(12) for row in ((begin + 5_000 + 300_000 * n, "act/request", ask(f"t-{n}-0", "body", "nod")), (begin + 5_100 + 300_000 * n, "act/progress", start(f"t-{n}-0")))]
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        tell(there + twelve, False, begin, begin + hour)
+        assert not tell([], False, begin, begin + hour)[0]
+    assert "12.0 an hour" in out.getvalue() and "how many: held" in out.getvalue() and "nothing recorded" in out.getvalue(), out.getvalue()
+    assert abs(deeds([row for row in there if not begin + 600_000 < row[0] < begin + 1_200_000], begin, begin + hour)[2] - 50 / 60) < 1e-6
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         tell(told + [world(at) for at in range(0, 80_000, 500)] + [world(at, people_in_view=1) for at in range(80_000, 100_000, 500)], True)
@@ -182,5 +207,5 @@ if __name__ == "__main__":
     ms = lambda text: datetime.datetime.fromisoformat(text).replace(tzinfo=ZONE).timestamp() * 1000
     begin, end = ms(given.begin) if given.begin else 0, ms(given.to) if given.to else float("inf")
     # The world is read a little beyond both ends, so that the first and the last deed are held against it too.
-    near = lambda at, topic: begin - NEAR_MS <= at < end + NEAR_MS if topic == "world/state" else begin - NEAR_MS * (topic == "thought/step") <= at < end
-    test() if given.test else tell([row for name in given.bus for row in rows(name) if near(row[0], row[1])], given.lines, begin)
+    near = lambda at, topic: begin - 2 * NEAR_MS <= at < end + NEAR_MS if topic == "world/state" else begin - NEAR_MS * (topic == "thought/step") <= at < end
+    test() if given.test else tell([row for name in given.bus for row in rows(name) if near(row[0], row[1])], given.lines, begin, end if given.to else None)
