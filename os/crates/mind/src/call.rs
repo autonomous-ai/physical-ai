@@ -321,6 +321,8 @@ struct Line {
     /// What the model said of it, once asked.
     answer: Option<Answer>,
     said_to: Option<pai_msgs::SaidTo>,
+    /// It was told as a call by the name's sound, and its words didn't bear that out. The lamp still takes itself for spoken to.
+    taken_back: bool,
     /// Its words so far were said to somebody else, as was told last ([`Call::to_others`]).
     to_others: bool,
     /// The line as it was over, with its words: until it is settled, or, where only the model called it, until its better
@@ -506,6 +508,7 @@ impl Call {
             spoke_until_us: None,
             answer: None,
             said_to: None,
+            taken_back: false,
             to_others: false,
             over: None,
             better_comes: false,
@@ -921,11 +924,12 @@ impl Call {
     }
 
     /// It is said now that the line at `index` was for others, or that it wasn't after all. The judge knows better than what
-    /// its first words seemed: one that seemed for the lamp is told anew, and so its light goes, or comes back.
+    /// its first words seemed: one that seemed for the lamp is told anew, and so its light goes, or comes back. So is one that had been told as a
+    /// call by the name's sound: nobody is listened to any longer who talks to somebody else.
     fn is_to_others(&mut self, index: usize, others: bool, now_us: u64) {
         let line = &mut self.lines[index];
         line.to_others = others;
-        if line.seems && !line.judged && !line.calls() {
+        if (line.seems || line.taken_back) && !line.judged && !line.calls() {
             self.more.push(verdict_on(line, false, now_us));
         }
     }
@@ -1677,6 +1681,7 @@ impl Call {
         if by_name && !self.is_named(line) {
             let line = &mut self.lines[index];
             (line.called, line.judged, line.named) = (None, false, false);
+            line.taken_back = true;
         }
     }
 
