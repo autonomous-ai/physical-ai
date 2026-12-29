@@ -72,6 +72,7 @@ msgs/lib.rs Light::LOOKS	plumbing	the names a caller may ask the light for, as L
 msgs/lib.rs NameHeard::AT_THE_START_US	signal	how far into a line the name may begin and still be its opening: pai-mind's own, moved here so that pai-act goes by the same while no mind is there
 msgs/lib.rs NameHeard::BEFORE_US	signal	how long before a line the name may begin and still be its opening: pai-mind's own, moved here so that pai-act goes by the same while no mind is there
 msgs/lib.rs NameHeard::ITS_NAME	plumbing	0.9 as before, in one place: it was pai-name's own bar for `name/heard`
+msgs/lib.rs NameHeard::NEARLY	signal	0.8 as before, pai-mind's bar for a name nearly heard, in one place: pai-gate opens a sleeping lamp's ears by it, and what is written decides; which sounds leave a sleeping lamp hangs on it, so the PM chooses it
 msgs/lib.rs NameHeard::SAID_BEFORE_US	signal	how long before the name's start its "Hey" may begin: pai-mind's own, moved here so that pai-hear hands on the same words
 msgs/lib.rs OwnSound::BREATH_MS	plumbing	How long the old voice's breath sounds; the sound is made to it
 msgs/lib.rs OwnSound::DBFS	signal	how loud a sound with no words is made, the lamp's own and at most a skill's, by a trial heard on a lamp (#849)

@@ -147,6 +147,38 @@ fn nothing_of_a_sleeping_lamp_is_read_outside_before_it_was_spoken_to() {
     }
 }
 
+/// A call that wakes the lamp has its better words too. The mind says "called" by the name's sound while they still speak, and for good only
+/// once the line is over. The lamp asked for the better words at the first, while it still kept the line to itself, and its own "no" was the
+/// last word on it: "coming", and in the same moment "not read".
+#[test]
+fn what_woke_a_sleeping_lamp_is_read_again_by_the_better_reader() {
+    let mut room = Room::read_whole("woke-better");
+    room.clock = Some(monotonic_us());
+    let until_us = room.pricks_up(0.95);
+    room.slept_through(
+        until_us,
+        &[(None, 900), (Some(ITS_NAME), 1_050), (Some(1), 50)],
+    )
+    .unwrap();
+    room.hears(900, true);
+    let line = room.line().unwrap().line;
+    let called = serde_json::json!({"line": line, "called": {"open": true, "why": "name"}, "waited_ms": 1,
+        "at_us": monotonic_us(), "settled": false});
+    room.verdicts.publish_json(monotonic_us(), &called).unwrap();
+    thread::sleep(Duration::from_millis(100));
+    let first = room.over_in_quiet();
+    assert_eq!(first.again, None, "nobody knows yet whom it was for");
+    assert!(room.asked.try_recv().is_err(), "it stays here until then");
+    room.called(&first.line);
+    assert_eq!(room.over().again, Some(ReadAgain::Coming));
+    let better = room.over();
+    assert_eq!(
+        (better.line == first.line, better.again),
+        (true, Some(ReadAgain::Better))
+    );
+    assert!(better.words.unwrap().starts_with("better words"));
+}
+
 /// Something like "stop" is heard over the lamp's last words as it falls asleep: nobody reads that piece, neither quickly nor well, and
 /// that it's unknown is all that is told.
 #[test]
@@ -214,6 +246,8 @@ fn an_ear_that_is_given_nothing_hears_what_there_is() {
     thread::sleep(HearingHeard::LASTS);
     let line = room.over_in_quiet();
     assert!(line.start_us > until_us - 400_000);
+    // Its "Hey Lamp" never came, so whether the name was in it nobody knows: that is told, and no word.
+    assert!(line.words_unknown && line.words.is_none(), "{line:?}");
     // Awake by a hand, nobody is to give it anything.
     room.senses.lock().unwrap().by_its_name = false;
     room.senses(true);
@@ -260,6 +294,8 @@ fn asleep_no_word_is_told_unless_its_name_was_in_it() {
             assert!(told || !line.words_unknown || !line.r#final, "{line:?}");
             if line.r#final {
                 assert_eq!(line.words.is_some(), told, "{name}: {line:?}");
+                // A call in the piece goes with the line: nearly heard, that is what makes it one.
+                assert_eq!(line.sound.unwrap().named, first == ITS_NAME, "{name}");
                 break;
             }
         }

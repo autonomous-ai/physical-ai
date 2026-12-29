@@ -55,7 +55,7 @@ từ lưới khác).
 
 Khi được bảo đi ngủ, bằng lời hay bằng tay, đèn chỉ còn nghe tên của mình ([0.521](../contract/0.521.md)). Lúc đó `pai-sound` phát
 âm thanh của micrô trên `mic2/sleep_audio`, chỉ cho riêng `pai-name`, và không phát gì trên `mic2/audio`. `pai-name` nghe cả hai, với
-cùng mô hình và cùng ngưỡng. Khi nghe đủ chắc tên mình sau lúc đi ngủ, `pai-gate` chỉ mở tai: có
+cùng mô hình và cùng ngưỡng. Khi nghe gần như chắc tên mình (từ 0.8) sau lúc đi ngủ, `pai-gate` chỉ mở tai: có
 phải đèn được gọi hay không thì câu nói cho biết, như lúc thức. Những gì được nói trước đó chỉ `pai-name` có. Nó giữ 6 giây mới nhất
 khi đèn ngủ, và khi tai mở, nó đưa cho `pai-hear` một lần phần âm thanh từ 1,5 giây trước dấu hiệu đầu tiên của tên
 (`hearing/its_name`, [0.543](../contract/0.543.md), `src/asleep.rs`). Nếu một bàn tay đánh thức đèn thì không ai được biết đèn đã ngủ
