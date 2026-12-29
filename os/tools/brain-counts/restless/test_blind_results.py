@@ -1,4 +1,5 @@
 from collections import Counter
+from hashlib import sha256
 from itertools import product
 from pathlib import Path
 import sys
@@ -14,6 +15,63 @@ def day(stamp, size, heard, held=0):
                     f"{'heard' if i <= heard else 'unheard'}" for i in range(1, size + 1))
     return dict(day=stamp, build="a" * 40, openings=size, key=key,
                 rooms16=grades, reviewer5=grades, arena=grades)
+
+
+def frozen(offset):
+    record = day(f"2026-12-{30 + offset}", 24, 0)
+    record["sample"] = f"print-{offset}"
+    chosen = set(range(17 + 4 * offset, 21 + 4 * offset))
+    record["key"] = "\n".join(f"{i:02} a+c {'heard' if i <= 14 or i in chosen else 'unheard'}"
+                               for i in range(1, 25))
+    record["reviewer5"] = "\n".join(f"{i:02} {'Y' if i <= 16 else 'N'}" for i in range(1, 25))
+    record["arena"] = "\n".join(f"{i:02} {'Y' if i in chosen else 'N'}" for i in range(24, 0, -1))
+    for role in results.READERS:
+        header = f"@ {record['day']} {record['build']} {record['sample']} {role}"
+        record[role] = f"{header}\n{record[role]}\nsalt test{offset}\n"
+    return record
+
+
+def manifest(days):
+    return [dict(d, **{r: sha256(d[r].encode()).hexdigest() for r in (*results.READERS, "key")})
+            for d in days]
+
+
+class Seals(unittest.TestCase):
+    def setUp(self):
+        self.days = [frozen(0), frozen(1)]
+        self.seals = manifest(self.days)
+
+    def test_day_and_line_order_do_not_change_count(self):
+        for days in [self.days, self.days[::-1]]:
+            counts = results.count(results.verified(days, self.seals))
+            self.assertEqual(counts["a"], {"Y": 40, "N": 8, "heard": 36})
+
+    def test_swapped_whole_files_and_reused_ballot(self):
+        a, b = self.days
+        for role in (*results.READERS, "key"):
+            with self.subTest(role=role), self.assertRaises(ValueError):
+                results.verified([dict(a, **{role:b[role]}), dict(b, **{role:a[role]})], self.seals)
+        with self.assertRaises(ValueError):
+            results.verified([a, dict(b, arena=a["arena"])], self.seals)
+
+    def test_different_snapshot_or_role_or_newline(self):
+        a, b = self.days
+        for update in [dict(sample=b["sample"]), dict(build="c" * 40), dict(openings=23),
+                       dict(arena=a["reviewer5"]), dict(key=a["key"]+"\n")]:
+            with self.assertRaises(ValueError):
+                results.verified([dict(a, **update), b], self.seals)
+
+    def test_missing_and_duplicate_days(self):
+        with self.assertRaises(ValueError):
+            results.verified(self.days[:1], self.seals)
+        with self.assertRaises(ValueError):
+            results.verified(self.days, self.seals + self.seals)
+
+    def test_bad_header_even_with_its_own_digest(self):
+        a, b = self.days
+        days = [dict(a, arena=b["arena"]), b]
+        with self.assertRaises(ValueError):
+            results.verified(days, manifest(days))
 
 
 class Three(unittest.TestCase):

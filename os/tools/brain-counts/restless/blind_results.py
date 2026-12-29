@@ -1,25 +1,68 @@
 #!/usr/bin/env python3
 """Check the three published readings of a frozen day (#13122, 8174363160).
 
-After checking all three seals and the holder's key against the same snapshot,
-prepare one JSON object per file. Use only the build SHA, ISO local day, count
-of openings on Mirror's a, key from blind_day.py --key and normalized grades.
-For example, with one case:
+python3 -IB blind_results.py --seals SEALS.json DAY1.json [DAY2.json ...]
 
-{"build": "<full commit>", "day": "2026-12-30", "openings": 1,
- "key": "01  a+c  heard",
+Use a separate list of the published seals for exactly the days being counted.
+Take the expected SHA-256 for each reader from their commitment on the issue,
+and the key digest from the holder's independently identified frozen output
+after all three readers have sealed. Never derive this list from the files
+being checked. This verifies the join, not who posted each commitment.
+
+Each DAY file is one object. For example, with one opening:
+{"build": "<full commit>", "day": "2026-12-30", "sample": "<frozen print ref>",
+ "openings": 1, "key": "01  a+c  heard",
  "rooms16": "01 Y", "reviewer5": "01 U", "arena": "01 Y"}
 
-Each string is a table with one numbered line per opening. Y means worth it,
-N better quiet, U unknown. No wording, seals or recordings needed here. Run
-python3 -IB blind_results.py DAY1.json [DAY2.json ...] on complete days only.
+SEALS is a JSON array of those same objects with the four tables replaced by
+their expected lowercase digests. Keep each original UTF-8 table intact,
+including its last newline. Optional first line: @ DAY BUILD SAMPLE ROLE
+(space-separated, role as above). Optional last line: salt TOKEN. Each other
+line is an opening number and Y (worth it), N (quiet) or U (unknown), or
+blind_day.py's key. No words or recordings needed.
 """
 from argparse import ArgumentParser
 from collections import Counter
 from datetime import date
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
+
+
+READERS = ("rooms16", "reviewer5", "arena")
+
+
+def verified(days, seals):
+    """Verify raw inputs before parsing a single vote."""
+    expected = {}
+    for record in seals:
+        stamp = record["day"]
+        if stamp in expected:
+            raise ValueError("duplicate seal day")
+        expected[stamp] = record
+    checked = []
+    for raw in days:
+        day = dict(raw)
+        record = expected.pop(day["day"])
+        if not day["sample"].strip() or any(day[k] != record[k] for k in ("build", "sample", "openings")):
+            raise ValueError("different frozen sample")
+        for role in (*READERS, "key"):
+            text = day[role]
+            if sha256(text.encode("utf-8")).hexdigest() != record[role]:
+                raise ValueError("wrong seal for this day and role")
+            lines = text.splitlines()
+            if lines and lines[0].startswith("@ "):
+                header = f"@ {day['day']} {day['build']} {day['sample']} {role}"
+                if lines.pop(0) != header:
+                    raise ValueError("different sealed header")
+            if lines and re.fullmatch(r"salt \S+", lines[-1]):
+                lines.pop()
+            day[role] = "\n".join(lines)
+        checked.append(day)
+    if expected or not checked:
+        raise ValueError("missing days")
+    return checked
 
 
 def table(text, choices, size):
@@ -61,7 +104,7 @@ def count(days):
         key = table(day["key"], {(g, v) for g in ("a", "a+c")
                                 for v in ("heard", "unheard")}, size)
         readers = [table(day[name], {("Y",), ("N",), ("U",)}, size)
-                   for name in ("rooms16", "reviewer5", "arena")]
+                   for name in READERS]
         for number, (groups, outcome) in key.items():
             verdict = vote(*(r[number][0] for r in readers))
             for group in groups.split("+"):
@@ -87,12 +130,15 @@ def unique_fields(pairs):
 
 def main():
     parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--seals", required=True, type=Path)
     parser.add_argument("days", type=Path, nargs="+")
     args = parser.parse_args()
     try:
-        totals = count(json.loads(path.read_text(), object_pairs_hook=unique_fields) for path in args.days)
+        seals = json.loads(args.seals.read_text(), object_pairs_hook=unique_fields)
+        days = [json.loads(path.read_text(), object_pairs_hook=unique_fields) for path in args.days]
+        totals = count(verified(days, seals))
     except (OSError, AttributeError, TypeError, KeyError, ValueError):
-        raise SystemExit("Check the build, days, openings, key and all three tables. No result.")
+        raise SystemExit("Check the seals, samples, build, days, openings, key and three tables. No result.")
     for group, tally in totals.items():
         print(group, report(tally))
 
