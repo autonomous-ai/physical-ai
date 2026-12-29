@@ -13466,7 +13466,8 @@ async fn how_an_agent_was_last_found_reaches_the_talk() {
             vec![]
         }
         fn work_looks(&self) -> Option<pai_msgs::TaskStatus> {
-            let read = clock::wall_ms().unwrap() - 20 * 60_000;
+            // Half a minute from where "1 min" turns: the mind has read the clock before it asks for this.
+            let read = clock::wall_ms().unwrap() - 20 * 60_000 - 30_000;
             let status = json!({"store_id": self.0.to_string().repeat(32), "run": 1, "settled":[
                 {"task":8,"engine":"codex","state":"idle","settled":true,"at_unix_ms":read+19*60_000}],
                 "tasks": [
