@@ -2656,6 +2656,19 @@ print can still say "here before" where the first failed. And
 than once and the two sums are under 0.30 alike. Between 0.30 and 0.363 the
 eyes can't tell, and say nothing.
 
+- **A different sitter in the same place** (#13080). If a face went
+  missing from a look, a box in the same place can still have its id.
+  With more than one print already kept, the eyes wait for a match at
+  `SAME_PERSON` before adding to that sum again. A print that could keep
+  a face in view cannot by itself confirm a return. If two distinct
+  looks since the gap agree with each other at `SAME_PERSON` and their
+  sum is plainly unlike the old sum, the tracker gives the new sitter
+  a fresh id. The next look can report the difference. Without a missing
+  look, place still carries the id through a poor reading.
+  A line spoken during the change can refer to either id. Each print
+  stays in the recent history once, with its original and current ids.
+  A lookup for the line still needs the prints under that id during
+  the line to agree.
 - **Of all the times they came:** what is held of a person is the sum of
   the prints read of them, so one poor look (turned, or cut by the
   picture's side) doesn't make them a stranger. Somebody missed for once is

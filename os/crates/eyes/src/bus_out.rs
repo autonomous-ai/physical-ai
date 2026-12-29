@@ -464,8 +464,15 @@ impl Ids {
                 let here = &mut self.prints[at];
                 // A single contrary print cannot displace the sitter. With one
                 // print on each side we cannot tell which is the poor one.
-                let theirs = who::likeness(&one_long(&here.print), print) >= who::HOLD_LIKENESS;
-                if here.times > 1 && !theirs {
+                // Holding a continuously visible face takes less evidence
+                // than recognising one after an interruption. Until then
+                // keep the earlier sum intact for the pair comparison.
+                let needed = if here.missing_us.is_some() {
+                    who::SAME_PERSON
+                } else {
+                    who::HOLD_LIKENESS
+                };
+                if here.times > 1 && who::likeness(&one_long(&here.print), print) < needed {
                     let Some(other) = self.replacement(at) else {
                         return;
                     };
@@ -2001,6 +2008,27 @@ mod tests {
         ids.forget_prints();
         assert_eq!(ids.print_of(&said("f1")), None);
         assert_eq!(ids.print_of(&said("f2")), None);
+    }
+
+    #[test]
+    fn a_print_that_only_holds_a_continuous_track_cannot_confirm_a_return() {
+        // A profile between the hold and recognition bars, followed by
+        // a clearer view of the newcomer. Their combined print is unlike.
+        let mut profile = sitter(2);
+        profile[1] = (who::HOLD_LIKENESS + who::SAME_PERSON) / 2.0;
+        profile[2] = (1.0 - profile[1].powi(2)).sqrt();
+        for (missing, second, expected) in [(false, 2, 1), (true, 1, 1), (true, 2, 2)] {
+            let mut ids = occupied();
+            if missing {
+                ids.of(&[], 2);
+            }
+            ids.of(&[SEAT], 3);
+            ids.printed_at(0, &profile);
+            assert_eq!(ids.id_at(0), Some(1));
+            ids.of(&[SEAT], 4);
+            ids.printed_at(0, &sitter(second));
+            assert_eq!(ids.of(&[SEAT], 5), [expected]);
+        }
     }
 
     #[test]
