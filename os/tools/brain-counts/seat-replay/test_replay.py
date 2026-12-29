@@ -71,6 +71,35 @@ def encode(at, topic, body, packed):
     return json.dumps(row) + "\n"
 
 
+def recording(mode):
+    yield json.dumps({"recording": {"format": 1, "boot": "test", "recv_us": 1,
+                                    "recv_unix_ms": 1_798_110_000_000}}) + "\n"
+    topic = "humans/faces/tracked"
+    yield json.dumps({"topic": topic, "declaration": {"type": "faces"}}) + "\n"
+    yield json.dumps({"topic": topic, "notice": "source_back", "n": 1, "recv_us": 1}) + "\n"
+    yield json.dumps({"header": {"topic": "other", "at_unix_ms": 1_798_110_000_000},
+                      "gap": 4, "payload_skipped": 42}) + "\n"
+    counts = {}
+    for at, name, body in stream(9):
+        n = counts[name] = counts.get(name, 0) + 1
+        row = json.loads(encode(at, name, body, True))
+        header = row["header"]
+        header.update(seq=n, boot="first", source="test")
+        if name == topic:
+            if mode in ("lost", "jump") and 5 <= n <= 8:
+                continue
+            if mode in ("lost", "declared") and n == 9:
+                row["gap"] = 4
+            if mode == "reordered" and n in (4, 5):
+                header["seq"] = 9 - n
+            if mode == "duplicate" and n == 5:
+                header["seq"] = 4
+            if mode in ("boot", "source") and n >= 9:
+                header[mode] = "second"
+                header["seq"] -= 8
+        yield json.dumps(row) + "\n"
+
+
 class Replay(unittest.TestCase):
     def replay(self, packed, lines):
         with tempfile.TemporaryDirectory() as folder:
@@ -104,6 +133,7 @@ class Replay(unittest.TestCase):
                             self.assertIn("Malformed input rows: 4", result.stderr)
                     else:
                         self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertIn("Completeness unknown", result.stderr)
                         self.assertEqual(result.stdout.splitlines()[1].split()[0], "76")
                         self.assert_counts(result, [9] * 4)
 
@@ -111,6 +141,18 @@ class Replay(unittest.TestCase):
         rows = [list(map(int, row.split())) for row in result.stdout.splitlines()[-4:]]
         self.assertEqual([(r[0], r[4], r[1]) for r in rows],
                          [(25 * i, 1, n) for i, n in enumerate(openings)])
+
+    def test_recorder(self):
+        for mode in ("lost", "jump", "declared", "duplicate", "reordered", "boot", "source"):
+            with self.subTest(mode=mode):
+                result = self.replay(True, recording(mode))
+                if mode in ("lost", "jump", "declared", "duplicate"):
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn("sequence", result.stderr)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assert_counts(result, [9] * 4)
 
     def test_phase_boundary(self):
         for packed in (False, True):

@@ -16,6 +16,49 @@ ZONE = dt.timezone(dt.timedelta(hours=7))
 TOPICS = {"humans/faces/tracked", "room/presence", "world/state", "room/stood_up", "memory/forgot"}
 
 
+class Record:
+    def __init__(self):
+        self.malformed = self.declared = self.unsequenced = 0
+        self.runs = {}
+
+    def observe(self, row, topic):
+        gap = row.get("gap", 0)
+        if type(gap) is not int or gap < 0:
+            raise ValueError("invalid loss count")
+        self.declared += gap
+        header = row.get("header", row)
+        if "seq" not in header:
+            self.unsequenced += 1
+            return
+        seq = header["seq"]
+        if type(seq) is not int or seq < 1:
+            raise ValueError("invalid sequence number")
+        key = topic, header.get("source"), header.get("boot")
+        # Normally one interval per publisher even for an entire day.
+        runs = self.runs.setdefault(key, [])
+        if runs and runs[-1][1] + 1 == seq:
+            runs[-1][1] = seq
+        else:
+            runs.append([seq, seq])
+
+    def complete(self):
+        # Only the interior of the selected window is known. A late row
+        # can fill a hole, so check after all files, without reordering replay.
+        discontinuities = 0
+        for runs in self.runs.values():
+            runs.sort()
+            discontinuities += sum(a[1] + 1 != b[0] for a, b in zip(runs, runs[1:]))
+        if self.malformed:
+            print("Malformed input rows:", self.malformed, file=sys.stderr)
+        if self.declared or discontinuities:
+            print("Reported missing messages:", self.declared,
+                  "noncontiguous sequence boundaries:", discontinuities, file=sys.stderr)
+        if self.unsequenced:
+            print("Rows without sequence numbers:", self.unsequenced,
+                  "Recorded openings only. Completeness unknown.", file=sys.stderr)
+        return not (self.malformed or self.declared or discontinuities)
+
+
 def messages(path, day, start, stop, stats):
     with path.open("rb") as f:
         packed = f.read(2) == b"\x1f\x8b"
@@ -25,10 +68,15 @@ def messages(path, day, start, stop, stats):
             try:
                 row = json.loads(line)
                 header = row.get("header")
-                if header is not None:
+                if "header" in row:
                     at, topic = header["at_unix_ms"], header["topic"]
-                else:
+                elif "t" in row:
                     at, topic = row["at"], row["t"]
+                elif (row.get("recording", {}).get("format") == 1 or
+                      ("topic" in row and ("declaration" in row or "notice" in row))):
+                    continue  # pai-bus record-all metadata
+                else:
+                    raise ValueError("unknown record")
                 if not isinstance(topic, str) or type(at) is not int or at < 0:
                     raise ValueError("invalid bus envelope")
                 if topic not in TOPICS:
@@ -36,6 +84,7 @@ def messages(path, day, start, stop, stats):
                 when = dt.datetime.fromtimestamp(at / 1000, ZONE)
                 if (day and when.date() != day) or not start <= when.time() < stop:
                     continue
+                stats.observe(row, topic)
                 if header is not None:
                     body = base64.b64decode(row["payload_b64"], validate=True)
                     said = header.get("at_us", at * 1000)
@@ -46,7 +95,7 @@ def messages(path, day, start, stop, stats):
                 prefix = json.dumps([at, said, topic]).encode()[:-1]
                 yield prefix + b"," + body.replace(b"\n", b" ") + b"]\n"
             except (ValueError, KeyError, TypeError, AttributeError, OverflowError, OSError):
-                stats["malformed"] += 1
+                stats.malformed += 1
 
 
 def main():
@@ -75,7 +124,7 @@ def main():
         if not (HERE / "Cargo.lock").exists():
             shutil.copyfile(cwd / "Cargo.lock", HERE / "Cargo.lock")
         command = ["cargo", "run", "-j", "2", "--quiet", "--manifest-path", str(HERE / "Cargo.toml")]
-    stats = {"malformed": 0}
+    stats = Record()
     env = os.environ.copy()
     env.setdefault("CARGO_PROFILE_DEV_DEBUG", "0")
     # The counter emits only a small summary at EOF. Withhold it on any input error.
@@ -90,8 +139,7 @@ def main():
             proc.stdin.close()
         output = proc.stdout.read()
         status = proc.wait()
-    if stats["malformed"]:
-        print("Malformed input rows:", stats["malformed"], file=sys.stderr)
+    if not stats.complete():
         return 1
     if not status:
         sys.stdout.buffer.write(output)
