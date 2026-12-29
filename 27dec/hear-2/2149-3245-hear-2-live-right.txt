@@ -1,0 +1,17 @@
+556 played lines, 267 heard live by the better reader in one piece, 79 sent to it whole
+
+Every word right, by the better reader:
+
+| | live | whole |
+|---|---:|---:|
+| called by its name | 140 of 163 (86) | 58 of 73 (79) |
+| a call at rest | 19 of 23 (83) | 36 of 40 (90) |
+| a call in a talk | 103 of 112 (92) | 16 of 23 (70) |
+| a long one | 11 of 17 (65) | 6 of 10 (60) |
+| a word or two | 2 of 6 (33) | 0 of 0 |
+| into its own words | 14 of 22 (64) | 0 of 0 |
+| without its name | 73 of 87 (84) | 5 of 6 (83) |
+
+the same words in the same voice, both ways: 5; right more often live 2, whole 0, the same 3
+
+live is right in -6 of 100 fewer: AS GOOD

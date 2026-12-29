@@ -1,0 +1,24 @@
+1207 whole readings, 307 of them read
+
+The middle in s, and of how many:
+
+| the line is | alone | beside one | beside two and more |
+|---|---:|---:|---:|
+| under 3 s | 1.14 (121) | 1.12 (8) | 0.82 (2) |
+| 3 to 6 s | 1.26 (67) | - | - |
+| 6 s and more | 1.70 (101) | 1.40 (8) | - |
+| under 6 s | 1.19 (188) | 1.12 (8) | 0.82 (2) |
+
+Under 6 s, by the hour:
+
+| hour | alone | beside one | beside two and more |
+|---|---:|---:|---:|
+| 8 | 1.28 (8) | 1.18 (1) | - |
+| 9 | 1.12 (70) | 0.72 (2) | - |
+| 10 | 1.26 (20) | 1.16 (3) | 0.82 (2) |
+| 11 | 1.20 (32) | - | - |
+| 12 | 1.10 (25) | - | - |
+| 13 | 1.17 (14) | 1.69 (1) | - |
+| 14 | 1.19 (19) | 0.75 (1) | - |
+
+fewer than 20 on one side: it says nothing

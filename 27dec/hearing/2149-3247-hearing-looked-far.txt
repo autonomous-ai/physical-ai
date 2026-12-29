@@ -1,0 +1,21 @@
+
+| played over its voice | 30 |
+|---|---:|
+| the ear had it at its bar | 8 |
+| … and a reader wrote it | 7 |
+| looked at twice | 13 |
+| **the second look: a stop** | **7** |
+| known by a reader or by the second look | 9 |
+
+| its own voice, nothing played, 5.7 min | |
+|---|---:|
+| the ear's hits | 9 |
+| **… that the second look calls a stop** | **2** |
+| … that were not looked at | 2 |
+| hints under the bar, looked at too | 19, 4 of them a stop |
+
+a look took 914 ms in the middle, 1334 at most, 35 looks
+looks that failed: 0; 'no hint is looked at again': 0
+
+its own voice, at most 1 in 10: NOT ENOUGH · played stops, no fewer than were read: HELD
+It came to: NOT ENOUGH, it stays in the record

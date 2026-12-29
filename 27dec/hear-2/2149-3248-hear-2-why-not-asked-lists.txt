@@ -1,0 +1,109 @@
+## t1229g-loud12-tv
+3 calls among others stood open to their end
+
+| | what | lines |
+|---|---|---:|
+| a | answered, and the reader told nothing more | 0 |
+| b | the question had no answer | 2 |
+| c | results came, and none asked again | 0 |
+| never | never asked | 0 |
+| - | asked just before its end | 1 |
+
+| line | its end | | asked | last asked before the end, s | results since | the newest before the end, s | words from the name on | behind the sound, s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| …-line-166 | 20:44:19 | b | 7 | 4.1 | 4 | 0.6 | 34 of 47 | 0.4 |
+| …-line-172 | 20:45:16 | - | 1 | 0.8 | 0 | 0.8 | 3 of 28 | 1.2 |
+| …-line-206 | 20:51:44 | b | 5 | 3.7 | 3 | 0.8 | 40 of 48 | 0.4 |
+
+## t1229g-loud12-many
+3 calls among others stood open to their end
+
+| | what | lines |
+|---|---|---:|
+| a | answered, and the reader told nothing more | 0 |
+| b | the question had no answer | 0 |
+| c | results came, and none asked again | 0 |
+| never | never asked | 0 |
+| - | asked just before its end | 3 |
+
+| line | its end | | asked | last asked before the end, s | results since | the newest before the end, s | words from the name on | behind the sound, s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| …-line-220 | 20:53:55 | - | 2 | 0.1 | 0 | 0.1 | 8 of 15 | 0.9 |
+| …-line-258 | 20:58:53 | - | 2 | 0.5 | 0 | 0.5 | 3 of 5 | 1.3 |
+| …-line-273 | 21:00:38 | - | 1 | 1.3 | 1 | 0.6 | 6 of 8 | 0.9 |
+
+## t1229g-loud12-music
+2 calls among others stood open to their end
+
+| | what | lines |
+|---|---|---:|
+| a | answered, and the reader told nothing more | 0 |
+| b | the question had no answer | 0 |
+| c | results came, and none asked again | 0 |
+| never | never asked | 0 |
+| - | asked just before its end | 2 |
+
+| line | its end | | asked | last asked before the end, s | results since | the newest before the end, s | words from the name on | behind the sound, s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| …-line-139 | 20:36:39 | - | 2 | 0.0 | 0 | 0.0 | 8 of 10 | 0.9 |
+| …-line-155 | 20:40:50 | - | 1 | 0.7 | 0 | 0.7 | 4 of 5 | 0.9 |
+
+## t1229g-far
+1 calls among others stood open to their end
+
+| | what | lines |
+|---|---|---:|
+| a | answered, and the reader told nothing more | 0 |
+| b | the question had no answer | 0 |
+| c | results came, and none asked again | 0 |
+| never | never asked | 0 |
+| - | asked just before its end | 1 |
+
+| line | its end | | asked | last asked before the end, s | results since | the newest before the end, s | words from the name on | behind the sound, s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| …8-line-23 | 20:10:23 | - | 1 | 0.1 | 0 | 0.1 | 5 of 17 | 1.5 |
+
+## t1229g-pm-evening
+8 calls among others stood open to their end
+
+| | what | lines |
+|---|---|---:|
+| a | answered, and the reader told nothing more | 0 |
+| b | the question had no answer | 0 |
+| c | results came, and none asked again | 0 |
+| never | never asked | 0 |
+| - | asked just before its end | 8 |
+
+| line | its end | | asked | last asked before the end, s | results since | the newest before the end, s | words from the name on | behind the sound, s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| …62-line-5 | 19:31:50 | - | 1 | 0.1 | 0 | 0.1 | 2 of 3 | 1.1 |
+| …62-line-8 | 19:32:44 | - | 1 | 0.7 | 0 | 0.7 | 2 of 3 | 1.0 |
+| …2-line-12 | 19:33:41 | - | 2 | 0.4 | 0 | 0.4 | 8 of 10 | 0.7 |
+| …2-line-14 | 19:34:07 | - | 4 | 0.4 | 1 | 0.1 | 8 of 9 | 0.7 |
+| …2-line-17 | 19:35:00 | - | 2 | 1.0 | 1 | 0.8 | 12 of 13 | 0.9 |
+| …2-line-32 | 19:39:24 | - | 2 | 0.8 | 0 | 0.8 | 7 of 7 | 1.0 |
+| …2-line-36 | 19:40:54 | - | 1 | 1.1 | 1 | 0.0 | 4 of 5 | 1.7 |
+| …2-line-40 | 19:42:00 | - | 2 | 0.8 | 1 | 0.0 | 9 of 11 | 0.6 |
+
+## t1229g-its-story20
+8 calls among others stood open to their end
+
+| | what | lines |
+|---|---|---:|
+| a | answered, and the reader told nothing more | 0 |
+| b | the question had no answer | 1 |
+| c | results came, and none asked again | 0 |
+| never | never asked | 0 |
+| - | asked just before its end | 7 |
+
+| line | its end | | asked | last asked before the end, s | results since | the newest before the end, s | words from the name on | behind the sound, s |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| …2-line-65 | 19:46:16 | b | 1 | 4.9 | 6 | 0.3 | 5 of 14 | 0.3 |
+| …2-line-69 | 19:46:56 | - | 1 | 0.1 | 0 | 0.1 | 5 of 7 | 1.0 |
+| …2-line-71 | 19:47:39 | - | 1 | 0.3 | 0 | 0.3 | 3 of 5 | 1.1 |
+| …2-line-80 | 19:49:43 | - | 1 | 0.2 | 0 | 0.2 | 5 of 7 | 0.9 |
+| …-line-102 | 19:53:03 | - | 1 | 0.5 | 0 | 0.5 | 4 of 6 | 1.0 |
+| …-line-105 | 19:53:33 | - | 1 | 1.5 | 2 | 0.2 | 6 of 7 | 0.9 |
+| …-line-116 | 19:55:22 | - | 2 | 0.2 | 0 | 0.2 | 5 of 7 | 1.0 |
+| …-line-119 | 19:56:10 | - | 1 | 0.2 | 0 | 0.2 | 5 of 7 | 1.3 |
+

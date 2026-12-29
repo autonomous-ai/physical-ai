@@ -1,0 +1,9 @@
+| from its last pause to the words | lines | the middle, s | nine in ten | over 1 s |
+|---|---:|---:|---:|---:|
+| live | 84 | 0.30 | 2.36 | 14 |
+| quick | 2060 | 0.18 | 0.42 | 9 |
+| whole, for_me | 28 | 2.09 | 3.26 | 27 |
+| whole, name | 54 | 1.34 | 2.56 | 41 |
+| whole, not called | 136 | 1.43 | 2.20 | 118 |
+
+live is 1.04 s sooner than whole of a line called by its name: THERE IS A WAY
