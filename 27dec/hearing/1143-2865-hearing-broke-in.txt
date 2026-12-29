@@ -1,0 +1,22 @@
+# the 28th
+22 things said by itself whose start is in the record; 15 began where others had the word, as a_word_in.py has it.
+
+| as it began | how many | for how long, in the middle | what stood against it by the world |
+|---|---:|---:|---|
+| told of somebody speaking, 0 of them for under half a second | 5 | 23.2 s (3.9 to 34.6) | a line is open 5 |
+| told of somebody in a pause | 1 | 0.9 s (0.9 to 0.9) | a line is open 1 |
+| a line without a word | 3 | 9.5 s (2.5 to 44.9) | a line is open 3 |
+| right behind somebody | 3 | 0.4 s (0.1 to 2.2) | a line is open 2, somebody speaks, or did just now 1 |
+| not to be told apart | 3 | - | somebody speaks, or did just now 2, a line is open 1 |
+
+The other way round, of the 3 that had room by the world: none began over somebody by the ear's report.
+
+# today, 8:02 to 11:30
+7 things said by itself whose start is in the record; 4 began where others had the word, as a_word_in.py has it.
+
+| as it began | how many | for how long, in the middle | what stood against it by the world |
+|---|---:|---:|---|
+| told of somebody speaking, 0 of them for under half a second | 1 | 11.2 s (11.2 to 11.2) | a line is open 1 |
+| not to be told apart | 3 | - | it waits for an answer 3 |
+
+The other way round, of the 1 that had room by the world: none began over somebody by the ear's report.
