@@ -312,7 +312,7 @@ sounded as they stopped, by their voice alone (`sound.finished`, contract 0.546)
 sentence and doesn't sound like one. Where the ear couldn't say that by then, nobody waits for it. After a "no" it is asked
 again while they stay quiet, and told how often it has waited and how long that has been. That is told of the words it was said of: read better meanwhile, with others for the same sound, they get the first question. A sound without a word is no
 answer to that: at the pause after it the silence still counts from their last word, and it is told how long ago the sound was. From then on two
-questions are asked at once. One is the first one afresh, told how long the silence is now and how they sounded, and nothing of what was answered before:
+questions are asked at once. One is the first one afresh, told how long the silence is now (or, where something sounded without a word, how long ago their last word and that sound were) and how they sounded, and nothing of what was answered before:
 told that it had said "middle", the model repeated itself for 39 of 40 whole lines and didn't look at the words (29 Dec). A "done" to it ends the line.
 The other has a third answer beside "done" and "go on waiting" (`at_a_longer_pause.md`): it is time to say something. The question says what a good listener knows: words that mean something as they stand are whole,
 and whoever looks for a word mostly finds it when they are left alone. That ends the line as
