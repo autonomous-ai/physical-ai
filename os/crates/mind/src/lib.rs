@@ -1175,6 +1175,10 @@ pub trait Senses: Send + Sync + 'static {
     fn answering_now(&self) -> Option<String> {
         None
     }
+    /// Whether the voice itself says that it answers nobody now: not by default, nor once the voice is gone.
+    fn answers_nobody(&self) -> bool {
+        false
+    }
     /// The line whose answer stands still while somebody speaks, and where (`voice/now`'s `silent`): none by default,
     /// while it sounds, or where the voice doesn't say. How many of its characters were heard is none when nobody heard
     /// any of it.

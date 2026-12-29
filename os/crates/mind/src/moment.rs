@@ -1141,7 +1141,12 @@ impl Mind {
         system.push_str(&learned);
         system.push_str(&crate::photo::note(world.as_ref()));
         system.push_str(&lately);
-        let saying = crate::saying_note(world.as_ref());
+        // The world's page tells of an answer for a moment longer than the voice says it, and in just that moment a remark that
+        // waited has its turn: told as still speaking, it wasn't told what they had said since it came to mind.
+        let saying = match self.senses.answers_nobody() {
+            true => String::new(),
+            false => crate::saying_note(world.as_ref()),
+        };
         system.push_str(&saying);
         if let Some(aware) = self.aware(world.as_ref()) {
             system.push_str(&crate::aware_note(&aware));
