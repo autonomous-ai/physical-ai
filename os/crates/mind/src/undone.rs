@@ -188,6 +188,12 @@ pub(crate) fn may_follow(name: &str) -> bool {
     ![crate::acts::STOP, crate::acts::ACT, crate::say_again::NAME].contains(&name)
 }
 
+/// Whether a function takes something of theirs away, or stops work of theirs: that waits until it is known that they don't only want
+/// an older answer. [`crate::acts::takes_away`] is also what is held behind a failed save, and a stop of work isn't.
+pub(crate) fn takes_away(name: &str) -> bool {
+    crate::acts::takes_away(name) || name == crate::tasks::STOP_TASK
+}
+
 /// Whether a function sets, changes or ends something: what the next lines are told of ([`crate::Mind::deeds`]). The
 /// others tell something, or move for a moment.
 pub(crate) fn lasts(name: &str) -> bool {
