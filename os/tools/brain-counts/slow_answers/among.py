@@ -36,6 +36,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import slow
 
 slow.WANTED += ("call/pause", "world/state")
+# Several parts gone at once (Builder 2b on #13122, 29 Dec). None of these is the row: that others talk on in the same line is the lamp's not knowing that whoever asked is done, and a person would answer them.
+TOGETHER = {"others talk, both ways": ("talk on", "others talk"), "the better reading, both ways": ("read again", "read again, waited"),
+            "both of these": ("talk on", "others talk", "read again", "read again, waited"), "all but the line's end and the voice": ("talk on", "others talk", "read again", "read again, waited", "for it?", "words")}
 PARTS = ("talk on", "line over", "read again", "for it?", "read again, waited", "first act", "acts", "words", "others talk", "voice")
 LASTS = 500  # `hearing/turn` is said again every 100 ms while a line is open
 
@@ -224,6 +227,10 @@ def tell(name, some):
         left = [one["all"] - one[part] for one in some]
         out.append(f"| {part} | {sum(one[part] for one in some) / len(some):.0f} | {100 * sum(one[part] for one in some) / max(sum(whole), 1):.0f}% | {sum(one[part] > 500 for one in some)} | "
                    f"{largest[part]} | {s(slow.middle(left))} | {s(slow.middle(left, 0.9))} | {sum(ms > slow.SLOW_MS for ms in left)} |")
+    out += ["", "| gone together | the middle, s | nine in ten | over 4 s |", "|---|---:|---:|---:|"]
+    for what, parts in TOGETHER.items():
+        left = [one["all"] - sum(one[part] for part in parts) for one in some]
+        out.append(f"| {what} | {s(slow.middle(left))} | {s(slow.middle(left, 0.9))} | {sum(ms > slow.SLOW_MS for ms in left)} |")
     return out + [""]
 
 
