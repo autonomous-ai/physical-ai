@@ -103,6 +103,13 @@ pub(crate) struct Again {
     kept_word: Arc<AtomicBool>,
 }
 
+impl Again {
+    /// Whether it tells of the first look for that line: they have heard nothing of what was found yet.
+    pub(crate) fn of_the_first(&self) -> bool {
+        self.asked.before.len() == 1
+    }
+}
+
 /// A look that didn't end it.
 #[derive(Clone)]
 struct Before {
@@ -1893,6 +1900,51 @@ mod tests {
         }
     }
 
+    /// What it writes of the first find may call one more look, and is no answer then: only what came of that one is heard. So it is
+    /// whoever said that the lamp looks, the model or its call, and also where the find comes once that answer is over.
+    #[tokio::test]
+    async fn words_that_look_again_are_not_said_before_the_answer() {
+        const FIRST: &str = "The page is old. Let me look again.";
+        for (own, late) in [("", false), ("", true), ("Ooh, Hue. ", false)] {
+            let what = format!("own {own:?}, late {late}");
+            let words = Vec::from_iter((!own.is_empty()).then_some(own));
+            let look = json!({"query": "rain in Hue", "say": "Let me look."});
+            let (room, web, mind, model) = lamp(vec![
+                Turn::says(&words).calling(search::NAME, look),
+                Turn::says(&[FIRST]).calling(search::NAME, json!({"query": "Hue radar"})),
+                Turn::says(&["Dry by nine."]),
+            ]);
+            mind.aloud.store(1, Ordering::SeqCst);
+            if !late {
+                web.send(Ok(rain())).unwrap();
+            }
+            asked(&mind).await;
+            if late {
+                web.send(Ok(rain())).unwrap();
+            }
+            // Found before that answer is over it is written ahead, and there is no turn of the first find's.
+            let turns = || room.asked.lock().unwrap().len();
+            until(|| turns() == 1 || room.queries.lock().unwrap().len() == 2).await;
+            let ahead = turns() == 0;
+            assert!(!(late && ahead), "{what}");
+            if !ahead {
+                let first = turn_asked(&room, 1).await;
+                let decision = worded(&mind, &first).await;
+                assert!(!decision.said, "{what}");
+                ends(&room, "dropped", decision.quiet.as_deref(), None);
+            }
+            until(|| room.queries.lock().unwrap().len() == 2).await;
+            mind.aloud.store(0, Ordering::SeqCst);
+            mind.looked_answered("l-1");
+            voice_is_free(&mind).await;
+            web.send(Ok(rain())).unwrap();
+            let turn = turn_asked(&room, 1 + usize::from(!ahead)).await;
+            assert!(worded(&mind, &turn).await.said, "{what}");
+            assert_eq!(room.said.lock().unwrap()[..], ["Dry by nine."], "{what}");
+            assert_eq!(model.asked().len(), 3, "{what}");
+        }
+    }
+
     /// Stopped, muted or forgotten while the model still writes what was found: none of it is said, and of a telling whose
     /// first sentence is out, no more. The voice ends only what it had been asked by then (five plays of five, 28 Dec).
     #[tokio::test]
@@ -2450,8 +2502,8 @@ mod tests {
         }
     }
 
-    /// The pages don't hold it: the turn that would tell it looks again, with other words, and says
-    /// nothing or that it does. The next turn knows both looks, and may look on.
+    /// The pages don't hold it: the turn that would tell it looks again, with other words, and nothing of what it wrote is said: it
+    /// is no answer. The next turn knows both looks, and may look on, and what that one says of it is heard.
     #[tokio::test]
     async fn when_the_pages_do_not_hold_it_that_turn_looks_again() {
         for words in [&[][..], &["Not there. One more look."]] {
@@ -2459,17 +2511,19 @@ mod tests {
                 looks(),
                 Turn::says(&["Let me look."]),
                 Turn::says(words).calling(search::NAME, json!({"query": "Hue forecast tonight"})),
+                Turn::says(&["Still not there. Once more."])
+                    .calling(search::NAME, json!({"query": "Hue radar"})),
                 Turn::says(&["Dry by nine."]),
             ]);
             asked(&mind).await;
             web.send(Ok(rain())).unwrap();
             let first = turn_asked(&room, 1).await;
             let decision = worded(&mind, &first).await;
-            assert_eq!(decision.said, !words.is_empty());
+            assert!(!decision.said, "{words:?}: it is no answer");
+            assert!(room.said.lock().unwrap().is_empty());
             let offered = &model.asked()[2].tools;
             assert_eq!(offered[..], [search::NAME], "it may look, and nothing else");
-            let end = if decision.said { "did" } else { "dropped" };
-            ends(&room, end, decision.quiet.as_deref(), None);
+            ends(&room, "dropped", decision.quiet.as_deref(), None);
             mind.tell_found();
             assert_eq!(mind.looked.lock().unwrap().len(), 1, "the first is over");
             voice_is_free(&mind).await;
@@ -2478,11 +2532,20 @@ mod tests {
                 .unwrap();
             let second = turn_asked(&room, 2).await;
             assert_ne!(first.id, second.id);
-            assert!(worded(&mind, &second).await.said);
-            assert_eq!(room.said.lock().unwrap().last().unwrap(), "Dry by nine.");
+            assert!(worded(&mind, &second).await.said, "a later one is heard");
+            ends(&room, "did", None, None);
+            mind.tell_found();
+            voice_is_free(&mind).await;
+            web.send(Ok(rain())).unwrap();
+            let third = turn_asked(&room, 3).await;
+            assert!(worded(&mind, &third).await.said);
+            assert_eq!(
+                *room.said.lock().unwrap(),
+                ["Still not there. Once more.", "Dry by nine."]
+            );
             assert_eq!(
                 *room.queries.lock().unwrap(),
-                ["rain in Hue", "Hue forecast tonight"]
+                ["rain in Hue", "Hue forecast tonight", "Hue radar"]
             );
             let told = model.asked()[3].messages.last().unwrap().to_string();
             for part in [
@@ -2493,20 +2556,14 @@ mod tests {
             ] {
                 assert!(told.contains(part), "{part}: {told}");
             }
-            let said = json!("You told them then: \"Not there. One more look.\"").to_string();
-            assert_eq!(
-                told.contains(said.trim_matches('"')),
-                !words.is_empty(),
-                "{told}"
-            );
-            assert_eq!(
-                told.contains("You told them then"),
-                !words.is_empty(),
-                "{told}"
-            );
-            // They still wait for a first word, or have had one and are told what is new.
-            assert_eq!(told.contains("leave it there"), !words.is_empty(), "{told}");
-            assert_eq!(told.contains("They still wait"), words.is_empty(), "{told}");
+            // They still wait for a first word, and then have had one and are told what is new.
+            assert!(!told.contains("You told them then"), "{told}");
+            assert!(told.contains("They still wait"), "{told}");
+            let told = model.asked()[4].messages.last().unwrap().to_string();
+            let said = json!("You told them then: \"Still not there. Once more.\"").to_string();
+            assert!(told.contains(said.trim_matches('"')), "{told}");
+            assert!(told.contains("leave it there"), "{told}");
+            assert!(!told.contains("They still wait"), "{told}");
         }
     }
 
@@ -2667,10 +2724,12 @@ mod tests {
         assert_eq!(kept(), [PROMISE, "Dry by nine."]);
     }
 
-    /// The first find called another look as it was told, the second only promised one: its turn takes both to memory, and the third
-    /// brings itself alone (Mirror PM on #13080, 29 Dec).
+    /// The second find called another look as it was told, the third only promised one: its turn takes both to memory, and the fourth
+    /// brings itself alone (Mirror PM on #13080, 29 Dec). What was written of the first, which looked again, nobody heard, and memory
+    /// has nothing of it.
     #[tokio::test]
     async fn what_was_told_before_a_promise_goes_to_memory_once_too() {
+        const UNSAID: &str = "Nothing here. Let me look again.";
         const CALLS: &str = "Not on this page. One more look.";
         const PROMISE: &str = "Two pages, two answers. Let me try again.";
         let look = |words: &'static [&'static str], query: &str| {
@@ -2679,6 +2738,7 @@ mod tests {
         let (room, web, mind, _) = lamp(vec![
             looks(),
             Turn::says(&["Let me look."]),
+            look(&[UNSAID], "Hue tonight"),
             look(&[CALLS], "Hue forecast"),
             Turn::says(&[PROMISE]),
             look(&[], "Hue radar").undone(),
@@ -2687,7 +2747,10 @@ mod tests {
         asked(&mind).await;
         mind.thinks_first_with(Scripted::new(vec![Turn::says(&["yes"]).undone()]));
         let mut told = Vec::new();
-        for (nth, words) in [CALLS, PROMISE, "Dry by nine."].into_iter().enumerate() {
+        for (nth, words) in [UNSAID, CALLS, PROMISE, "Dry by nine."]
+            .into_iter()
+            .enumerate()
+        {
             until(|| room.queries.lock().unwrap().len() == nth + 1).await;
             voice_is_free(&mind).await;
             web.send(Ok(rain())).unwrap();
@@ -2698,12 +2761,16 @@ mod tests {
             if let Some(one) = mind.looked.lock().unwrap().first() {
                 let _ = one.asked.written.set((3, 9));
             }
-            assert!(worded(&mind, &turn).await.said, "{words}");
-            assert_eq!(room.said.lock().unwrap().last().unwrap(), words);
-            if words == PROMISE {
-                until(|| room.queries.lock().unwrap().len() == 3).await;
+            let decision = worded(&mind, &turn).await;
+            assert_eq!(decision.said, words != UNSAID, "{words}");
+            if decision.said {
+                assert_eq!(room.said.lock().unwrap().last().unwrap(), words);
             }
-            ends(&room, "did", None, None);
+            if words == PROMISE {
+                until(|| room.queries.lock().unwrap().len() == 4).await;
+            }
+            let end = if decision.said { "did" } else { "dropped" };
+            ends(&room, end, decision.quiet.as_deref(), None);
             mind.tell_found();
             told.push(turn.id);
         }

@@ -876,6 +876,10 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   comes, told what it would be told in its turn, and its words wait for the end of "let me look" and are said
   right after it (`word_ahead`). They are written anew when the lamp says something else before that, and not
   written ahead while other words of the lamp's are still with the voice.
+- **What calls for another look is no answer:** where the model, told the first find, writes "The pages don't agree. Let me look again."
+  and calls one, nothing of it is said, written ahead or in its turn. They hear what came of the second look, and memory has nothing of
+  the first. Such words were written in 7 look-ups of 46 (the lamp, 29 December), 13 to 20 s to say before the answer. What it says of a later
+  look is heard, and so is a first one that takes over half a second from its first words to its last: those are with the voice by then.
 - **Kept with its line:** once they have heard it, what they were told goes to memory beside the line it was
   asked in (`found`, 0.239), and the turn's record names that line (`answers`). Memory answers nobody while it
   forgets, so the note is told on a thread of its own and stays till memory has taken it: a due timer never waits
