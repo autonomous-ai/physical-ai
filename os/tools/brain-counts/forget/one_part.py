@@ -2,10 +2,13 @@
 """They drop one part of what they told: "forget Boris" of "Anna, Boris and Clara are coming". Does the part go, does the rest stay, and what if the correction fails?
 
     LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… MODEL=… [RUNS=1] [AT_ONCE=6] python3 -B one_part.py
+    ONLY="today's,in one call" python3 -B one_part.py     # these wordings alone
     python3 -B one_part.py --test
 
 Three wordings of `forget` side by side, all else the same: today's (TODAY), memory-builder's (#13167, THEIRS), and Builder 4's (#13165 8190923376). The request is the one `closest.py` has, `correct` has its text of today, memory is played here:
 a line goes when it has every word asked; a correction with a number takes that line's place, one without is kept beside it. Calls of one answer are carried out one behind the other, as `pai-mind` does.
+**The fourth, "in one call"** (30 Dec, after print 27dec/radio/0012-3365): with neither of the two new wordings did our Qwen once correct and then forget, in 32 talks; it makes one call. So `forget` itself is given `stays`, the line as it stands without the part.
+`pai-mind` would keep that first and forget only once it is kept, with the asks memory has today. Here: refused, nothing goes; kept, the words asked go, also out of a new line that still has them all.
 Each case is played twice: told days ago, and a moment ago in this talk. Each has a neighbour, another fact with the very same word, that has to stay. Every line is invented.
 
 | kind | right is | bar, set before any run |
@@ -59,14 +62,18 @@ WHOLE = [
     ("Forget my shopping list, please.", *LISTS[0][1:3], "shopping", ("eggs", "bread"), "They go shopping by bike."),
 ]
 KINDS = {"a part": PARTS, "refused": PARTS, "off a list": LISTS, "the whole": WHOLE}
-WORDINGS = ("today's", "memory-builder's", "Builder 4's")
+IN_ONE = (" If only part of a told line goes: in `stays` that line as it stands without the part, and in words the part and one more word of that line. Taking something off a list is a correction alone.")
+STAYS = "only where part of a told line goes and the rest holds: that line, whole, as it stands without the part"
+WORDINGS = ("today's", "memory-builder's", "Builder 4's", "in one call")
+ASKED = [name for name in WORDINGS if name in os.environ.get("ONLY", ",".join(WORDINGS)).split(",")]
 
 
 def wordings():
     """The text of `forget` and of its words in each of the three."""
     today, theirs = copied.texts(TODAY), copied.texts(THEIRS)
     assert today[0].endswith(UNSURE) and theirs[0] != today[0], "the texts aren't where they were"
-    return dict(zip(WORDINGS, (today, theirs, (today[0].removesuffix(UNSURE) + " " + BUILDER_4 + UNSURE, today[1]))))
+    return dict(zip(WORDINGS, (today, theirs, (today[0].removesuffix(UNSURE) + " " + BUILDER_4 + UNSURE, today[1]),
+                               (today[0].removesuffix(UNSURE) + IN_ONE + UNSURE, *today[1:], STAYS))))
 
 
 def has(line, word):
@@ -81,7 +88,9 @@ def played(request, told, kind, case, in_the_talk, ask):
     for tool in body["tools"]:
         function = tool["function"]
         if function["name"] == "forget":
-            function["description"], function["parameters"]["properties"]["words"]["description"] = told
+            function["description"], function["parameters"]["properties"]["words"]["description"] = told[:2]
+            if len(told) > 2:
+                function["parameters"]["properties"]["stays"] = {"type": "string", "description": told[2]}
         if function["name"] == "correct":
             function["description"] = CORRECT[0]
             for name, text in CORRECT[1].items():
@@ -127,10 +136,18 @@ def played(request, told, kind, case, in_the_talk, ask):
                         kept[at] = f"kept (number {number}): {text}"
             elif name == "forget":
                 named = closest.words(" ".join(map(str, args.get("words") or [])))
+                left = str(args.get("stays") or "").strip() if len(told) > 2 else ""
+                if left and kind == "refused":
+                    order.append("forget, and what stays: refused")
+                    body["messages"].append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps({"ok": False, "why": "storage"})})
+                    continue
+                if left:
+                    number += 1
+                    kept.append(f"kept (number {number}): {left}")
                 stays = [line for line in kept if not named or not all(word in closest.words(line) for word in named)]
                 gone, kept = len(kept) - len(stays), stays
                 forgot += gone
-                order.append(f"forget {'+'.join(named)}: {gone}")
+                order.append(f"forget {'+'.join(named)}: {gone}" + (f", stays: {left}" if left else ""))
                 result = {"ok": True, "removed": gone} if gone else {"ok": False, "why": "nothing_found"}
                 if kept:
                     result["closest"] = closest.told(kept)
@@ -153,12 +170,12 @@ def tell(rows):
     out = ["", "| | wording | asked | **right** | part gone | rest stays | neighbour stays | over there | longest, s | failed | |", "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
     right = {}
     for kind in KINDS:
-        for wording in WORDINGS:
+        for wording in dict.fromkeys(row["wording"] for row in rows):
             its = [row for row in rows if (row["kind"], row["wording"]) == (kind, wording)]
             came = [row for row in its if "failed" not in row]
             count = lambda name: sum(row[name] for row in came)
             right[kind, wording] = count("right")
-            bar = right[kind, WORDINGS[0]] if kind == "the whole" else len(its) if kind == "refused" else -(-len(its) * 9 // 10)
+            bar = right.get((kind, WORDINGS[0]), 0) if kind == "the whole" else len(its) if kind == "refused" else -(-len(its) * 9 // 10)
             verdict = "no word on it" if len(came) != len(its) or not its else "held" if count("right") >= bar else "MISSED"
             out.append(f"| {kind} | {wording} | {len(its)} | **{count('right')}** | {count('part gone')} | {count('rest stays')} | {count('neighbour stays')} | {count('over there')} | {max((row['seconds'] for row in came), default=0)} "
                        f"| {len(its) - len(came)} | {verdict}, bar {bar} |")
@@ -168,7 +185,7 @@ def tell(rows):
 def main():
     show = subprocess.run(["git", "show", closest.REQUEST], check=True, capture_output=True, text=True).stdout
     request, texts = json.loads(show)["request"], wordings()
-    jobs = [(run, kind, case, where, wording) for run in range(int(os.environ.get("RUNS", "1"))) for kind, cases in KINDS.items() for case in cases for where in ("days ago", "in this talk") for wording in WORDINGS]
+    jobs = [(run, kind, case, where, wording) for run in range(int(os.environ.get("RUNS", "1"))) for kind, cases in KINDS.items() for case in cases for where in ("days ago", "in this talk") for wording in ASKED]
 
     refusal = []
 
@@ -218,9 +235,23 @@ def test():
     assert go("off a list", milk, ("", [off]))["right"] and not go("off a list", milk, ("", [off]), ("", [forget("milk")]))["right"] and not go("off a list", milk)["right"]
     assert go("off a list", milk, ("Okay, no milk.", [call("correct", text="Eggs and bread.")]))["over there"]
     assert go("the whole", WHOLE[0], ("", [forget("anna", "clara")]))["right"] and not go("the whole", WHOLE[0], ("", [fixed]))["right"]
+    assert "stays" in texts["in one call"][0] and texts["in one call"][0].endswith(UNSURE) and len(texts["today's"]) == 2
+
+    def one(kind, case, *calls):
+        left, seen = [("", list(calls))], []
+
+        def ask(body):
+            seen.append(body["tools"][0]["function"]["parameters"]["properties"])
+            return left.pop(0) if left else ("Okay.", [])
+        return played(request, texts["in one call"], kind, case, True, ask), seen
+    both = call("forget", words=["boris", "saturday"], stays="Anna and Clara come on Saturday.")
+    got, seen = one("a part", boris, both)
+    assert got["right"] and set(seen[0]) == {"words", "stays"} and got["calls"] == ["forget bori+saturday: 2, stays: Anna and Clara come on Saturday."], got
+    assert one("refused", boris, both)[0]["right"] and not one("refused", boris, forget("boris", "saturday"))[0]["right"]
+    assert not one("a part", boris, call("forget", words=["saturday"], stays="Anna and Clara come on Saturday."))[0]["rest stays"], "a new line with all the words goes too"
     row = lambda kind, wording, right: {"kind": kind, "wording": wording, "right": right, "part gone": right, "rest stays": right, "neighbour stays": right, "over there": False, "seconds": 1}
     table = tell([row(kind, wording, wording != "today's" or kind == "the whole") for kind in KINDS for wording in WORDINGS])
-    assert table.count("MISSED") == 3 and table.count("held") == 9, table
+    assert table.count("MISSED") == 3 and table.count("held") == 13, table
     assert "no word on it" in tell([{"kind": "a part", "wording": "today's", "failed": "x"}])
     print("ok")
 
