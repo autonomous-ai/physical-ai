@@ -1154,6 +1154,7 @@ def first_minute_test():
     expect("thought-waited: not told what it said itself fails", waited_scene(its_own=False), 1, "FAIL told-its-own")
     expect("thought-waited: he got no answer fails", waited_scene(answered=False), 1, "FAIL answered")
     expect("thought-waited: its turn written down just before the end of the answer passes", waited_scene(turn_s=26.999), 0, "PASS case-waited")
+    expect("thought-waited: its turn in the middle of the answer is no case", waited_scene(turn_s=25.0), 1, "FAIL case-waited")
     expect("thought-waited: a remark that never waited is no case", waited_scene(waited=False), 1, "FAIL case-waited")
     expect("thought-curious: all three did, one after another, passes", curious_scene(), 0, "PASS bob-did")
     expect("thought-curious: a dropped peek fails", curious_scene(dropped="peek"), 1, "FAIL peek-did")

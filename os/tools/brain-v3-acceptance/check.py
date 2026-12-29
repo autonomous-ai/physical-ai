@@ -4439,9 +4439,9 @@ def scene_thought_waited(messages, report, args, requests):
     given = [m for m in on(messages, "act/turns") if m.payload.get("turn") == "given"]
     turns = [m for m in given if m.payload.get("id") == remark]
     # The answer ends and the next turn is given in the same instant, on two topics, and the recording may have either first. So turn
-    # is held against turn: one is given only when the one before it is over.
+    # is held against turn, and its time against the answer's end, by a tenth of a second: before that the lamp would say two things at once.
     answer = [m for m in given if answers[0].payload.get("ask") and m.payload.get("id") == answers[0].payload["ask"]]
-    after = bool(turns) and bool(answer) and turns[-1].n > answer[0].n
+    after = bool(turns) and bool(answer) and turns[-1].n > answer[0].n and turns[-1].at_us >= answers[0].at_us - 100_000
     if not report.check(after, "case-waited", "the remark's turn came after the exchange"
                         if after else "the remark had its turn before the exchange, or none: the scene's case never came"):
         return
