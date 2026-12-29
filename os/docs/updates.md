@@ -6676,8 +6676,10 @@ and nothing on a lamp starts it.
   how many the installed build has had.
 - **Six for one build, over all calls, however they end.** The count is in
   `/var/lib/lampos-update/voice-checks.json` and is written before the
-  question, so a call broken off has counted it. A newer build starts from
-  nothing. A count that cannot be read, or written, leaves nothing to ask.
+  question, so a call broken off has counted it. It is kept for each build:
+  a newer one starts from nothing, and an earlier one that returns has what it
+  had. A count that cannot be read leaves that build nothing to ask; one that
+  cannot be written, nothing at all.
 - **`--wrong`:** the guest runs the whole question, then changes the first
   digit its reader heard before comparing. It shows that a miss is counted,
   not that the reader would hear a wrong answer as wrong. It succeeds only

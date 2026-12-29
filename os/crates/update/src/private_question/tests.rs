@@ -68,8 +68,11 @@ impl Lamp {
         (said.into_inner(), ended, asked)
     }
 
+    /// The count last written.
     fn count(&self) -> Asked {
-        serde_json::from_slice(&fs::read(self.records().join(COUNT)).unwrap()).unwrap()
+        let all: Vec<Asked> =
+            serde_json::from_slice(&fs::read(self.records().join(COUNT)).unwrap()).unwrap();
+        *all.last().unwrap()
     }
 }
 
@@ -190,4 +193,27 @@ fn a_mismatch_counts_although_the_guest_ends_in_failure() {
     assert!(ended(false, "7 9 answer mismatch\n").unwrap_err().wrong);
     assert!(ended(true, "7 9 answer whole\n").is_ok());
     assert!(!ended(false, "7 9 answer whole\n").unwrap_err().wrong);
+}
+
+#[test]
+fn an_earlier_build_that_returns_has_what_it_had() {
+    let lamp = Lamp::new();
+    for _ in 0..6 {
+        assert_eq!(lamp.call(false, || Ok(())).2, 1);
+    }
+    lamp.build(8);
+    assert_eq!(lamp.call(false, || Ok(())).2, 1);
+    lamp.build(7);
+    let (_, ended, asked) = lamp.call(false, || Ok(()));
+    assert_eq!(asked, 0);
+    assert!(ended.unwrap_err().contains("has had its 6 questions"));
+}
+
+#[test]
+fn after_a_count_that_cannot_be_read_a_newer_build_starts_from_nothing() {
+    let lamp = Lamp::new();
+    fs::write(lamp.records().join(COUNT), "torn").unwrap();
+    assert_eq!(lamp.call(false, || Ok(())).2, 0);
+    lamp.build(8);
+    assert_eq!(lamp.call(false, || Ok(())).2, 1);
 }

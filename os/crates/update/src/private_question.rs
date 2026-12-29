@@ -52,13 +52,23 @@ pub struct Asked {
 }
 
 impl Asked {
+    /// Beside what every other build has had: a build that returns gets no
+    /// new questions. A file that cannot be parsed is begun again.
     fn save(&self, folder: &Path) -> io::Result<()> {
-        write_whole(&folder.join(COUNT), &serde_json::to_vec(self)?, 0o600)
+        let path = folder.join(COUNT);
+        let mut all: Vec<Asked> = match fs::read(&path) {
+            Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_default(),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
+            Err(error) => return Err(error),
+        };
+        all.retain(|other| other.build != self.build);
+        all.push(*self);
+        write_whole(&path, &serde_json::to_vec(&all)?, 0o600)
     }
 }
 
-/// The count for `build`; a newer build starts from nothing. A count that is
-/// there and cannot be read leaves nothing to ask.
+/// The count for `build`, from nothing for one not asked yet. A count that is
+/// there and cannot be read leaves nothing to ask of this build.
 fn counted(folder: &Path, build: u64) -> Asked {
     let none = Asked {
         build,
@@ -71,10 +81,17 @@ fn counted(folder: &Path, build: u64) -> Asked {
         ..none
     };
     match fs::read(folder.join(COUNT)) {
-        Ok(bytes) => match serde_json::from_slice::<Asked>(&bytes) {
-            Ok(count) if count.build == build => count,
-            Ok(_) => none,
-            Err(_) => used_up,
+        Ok(bytes) => match serde_json::from_slice::<Vec<Asked>>(&bytes) {
+            Ok(all) => all
+                .into_iter()
+                .find(|count| count.build == build)
+                .unwrap_or(none),
+            Err(_) => {
+                // Written over, so that a newer build starts from nothing.
+                // Where it cannot be, nothing is asked all the same.
+                let _ = used_up.save(folder);
+                used_up
+            }
         },
         Err(error) if error.kind() == io::ErrorKind::NotFound => none,
         Err(_) => used_up,
