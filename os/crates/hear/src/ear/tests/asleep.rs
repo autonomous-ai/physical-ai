@@ -152,7 +152,7 @@ fn nothing_of_a_sleeping_lamp_is_read_outside_before_it_was_spoken_to() {
 /// last word on it: "coming", and in the same moment "not read".
 #[test]
 fn what_woke_a_sleeping_lamp_is_read_again_by_the_better_reader() {
-    let mut room = Room::read_whole("woke-better");
+    let mut room = Room::new("woke-better");
     room.clock = Some(monotonic_us());
     let until_us = room.pricks_up(0.95);
     room.slept_through(
