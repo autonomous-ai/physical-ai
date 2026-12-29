@@ -395,7 +395,8 @@ rồi ở phần thứ hai là điều đèn nhớ và những gì đang diễn 
 phần thứ nhất và phải đọc lại mọi thứ sau chỗ thay đổi đầu tiên: khi chỉ có một thông điệp, mỗi câu nói nó phải đọc lại cả các
 hàm, phần lớn nhất. Điều đèn nhớ nằm ở phần thứ hai, vì nó đổi theo người đang nói và khi ghi chú trong ngày dài thêm. Các hàm
 lúc có lúc không giữa các câu (hàm riêng của một ứng dụng, `read_work`, `ask_who_set_you_up`) đứng cuối, sau các hàm không
-đổi: ngày 29/12, các hàm lớn thêm từ 25362 lên 25695 byte giữa hai câu làm số token đã biết từ trước ít đi 896. Không từ nào của thông điệp hệ thống bị đổi hay
+đổi: ngày 29/12, các hàm lớn thêm từ 25362 lên 25695 byte giữa hai câu làm số token đã biết từ trước ít đi 896. Khi có câu của nhiều người cùng chờ, các hàm làm việc cho một người vẫn ghi
+tên những câu ấy, nên chúng cũng đổi. Không từ nào của thông điệp hệ thống bị đổi hay
 chuyển chỗ, và `known from before` trong nhật ký cho biết tiết kiệm được bao nhiêu. Dịch vụ riêng của người dùng, vốn có thể
 từ chối thông điệp thứ hai, nhận nguyên một thông điệp.
 
