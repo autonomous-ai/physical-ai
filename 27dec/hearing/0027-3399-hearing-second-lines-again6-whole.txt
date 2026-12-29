@@ -1,0 +1,65 @@
+read: hearing/line 82, call/pause 54, call/verdict 47, world/state 244, speaker/played 7884, voice/saying 135
+6 second sentences, 5 of them taken in some part
+
+| heard as | read right | its own voice sounded as it began | asked "does it go on with your talk" | cases | taken |
+|---|---|---|---|---:|---:|
+| in pieces | no | yes | no | 4 | 3 |
+| in pieces | yes | no | no | 1 | 1 |
+| one line | no | yes | no | 1 | 1 |
+
+01, 20:02:09, TAKEN: "Tell me if" … "that is still true today."
+  20:02:14, piece 2: 5 of 5 words, 0 others; a talk open: yes; over its voice: no
+    at a pause: "That is still true today."
+    in the end: "That is still true today."
+    said to: Lamp; finished: No, Yes; the ear was told: no, yes; goes on with its talk: asked 0 times; TAKEN
+
+02, 20:02:41, TAKEN: "Not the one with" … "the snow, the other one."
+  20:02:42, piece 1: 2 of 4 words, 0 others; a talk open: yes; over its voice: yes
+    it was saying: "Then it goes in the oven and comes out golden. "
+    in the end: "Not the"
+    said to: Lamp; finished: never asked; the ear was told: nothing; goes on with its talk: asked 0 times; TAKEN
+  20:02:46, piece 2: 3 of 5 words, 2 others; a talk open: yes; over its voice: no
+    at a pause: "The snow. The other one."
+    at a pause: "There's no... The other one."
+    in the end: "There's no... The other one."
+    said to: Person; finished: Yes; the ear was told: yes; goes on with its talk: asked 0 times; let go, person
+
+03, 20:03:20, TAKEN: "So what if the" … "weather is bad?"
+  20:03:21, piece 1: 0 of 4 words, 2 others; a talk open: yes; over its voice: yes
+    it was saying: "And it's deep — really deep, way down where it's dark and cold. "
+    at a pause: "Tell me"
+    in the end: no word
+    said to: Lamp; finished: Yes; the ear was told: yes; goes on with its talk: asked 0 times; let go, not_known
+  20:03:25, piece 2: 2 of 3 words, 1 others; a talk open: yes; over its voice: yes
+    it was saying: "The sun lifts the water up and the clouds carry it here. "
+    at a pause: "weather is that?"
+    in the end: "weather is that?"
+    said to: Lamp; finished: No, No, No, No, No, No, No, Yes; the ear was told: no, yes; goes on with its talk: asked 0 times; TAKEN
+
+04, 20:04:15, TAKEN: "Since you" … "know so much, how old is it?"
+  20:04:17, piece 1: 2 of 2 words, 0 others; a talk open: yes; over its voice: yes
+    it was saying: "And a river runs right through it, the Seine. "
+    at a pause: "Since you"
+    in the end: "Since you"
+    said to: Person, Person; finished: No; the ear was told: not_known for others; goes on with its talk: asked 0 times; let go, person
+  20:04:21, piece 2: 6 of 7 words, 0 others; a talk open: yes; over its voice: yes
+    it was saying: "Have you ever been? "
+    at a pause: "so much. How old is it?"
+    at a pause: "so much, how old is it?"
+    in the end: "so much, how old is it?"
+    said to: Lamp, Lamp; finished: No, No, Yes; the ear was told: no, yes; goes on with its talk: asked 0 times; TAKEN
+
+05, 20:05:12, let go: "How do they" … "sleep at night?"
+  20:05:14, piece 1: 0 of 3 words, 0 others; a talk open: yes; over its voice: yes
+    it was saying: "Is there a bug buzzing around you right now? "
+    in the end: no word
+    said to: never asked; finished: never asked; the ear was told: nothing; goes on with its talk: asked 0 times; let go, not_known
+
+06, 20:05:46, TAKEN: "Hm, why does the" … "color change?"
+  20:05:47, piece 1+2: 4 of 6 words, 1 others; a talk open: yes; over its voice: yes
+    it was saying: "Trees go bare, and animals sleep through it, like bears. "
+    at a pause: "Why does that?"
+    at a pause: "Why does that? That? Color change."
+    at a pause: "Why does that? Color change."
+    in the end: "Why does that? Color change."
+    said to: Lamp, Lamp, Lamp; finished: No, No, No, No, Yes, No, No, No, No, Yes; the ear was told: no, yes, no, yes; goes on with its talk: asked 0 times; TAKEN

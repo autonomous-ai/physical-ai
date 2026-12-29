@@ -1,0 +1,220 @@
+read: hearing/line 354, call/pause 226, call/verdict 202, world/state 660, speaker/played 13518, voice/saying 240
+20 second sentences, 7 of them taken in some part
+
+| heard as | read right | its own voice sounded as it began | asked "does it go on with your talk" | cases | taken |
+|---|---|---|---|---:|---:|
+| in pieces | no | yes | no | 12 | 4 |
+| in pieces | yes | yes | no | 4 | 2 |
+| in pieces | no | no | no | 2 | 0 |
+| one line | no | yes | no | 2 | 1 |
+
+01, 19:44:21, TAKEN: "Tell me if" … "that is still true today."
+  19:44:22, piece 1: 2 of 3 words, 0 others; a talk open: yes; over its voice: yes
+    it was saying: "What made you think of it? "
+    at a pause: "Tell me."
+    in the end: "Tell me."
+    said to: Lamp; finished: No, Yes; the ear was told: no, yes; goes on with its talk: asked 0 times; TAKEN
+  19:44:27, piece 2: 5 of 5 words, 0 others; a talk open: yes; over its voice: no
+    at a pause: "That is still true today."
+    in the end: "That is still true today."
+    said to: Person, Person; finished: never asked; the ear was told: not_known for others; goes on with its talk: asked 0 times; let go, person
+
+02, 19:45:01, TAKEN: "Not the one with" … "the snow, the other one."
+  19:45:02, piece 1: 3 of 4 words, 2 others; a talk open: yes; over its voice: yes
+    it was saying: "What's owl's bread? "
+    at a pause: "It's not the one we"
+    in the end: "It's not the one we"
+    said to: Person, Person; finished: No; the ear was told: not_known for others, not_known; goes on with its talk: asked 0 times; let go, person
+  19:45:06, piece 2: 5 of 5 words, 0 others; a talk open: yes; over its voice: no
+    at a pause: "The snow. The other one."
+    at a pause: "The snow, the other one."
+    in the end: "The snow, the other one."
+    said to: Lamp; finished: Yes; the ear was told: yes; goes on with its talk: asked 0 times; TAKEN
+
+03, 19:45:42, let go: "So what if the" … "weather is bad?"
+  19:45:44, piece 1: 1 of 4 words, 2 others; a talk open: yes; over its voice: yes
+    it was saying: "Is it near here? "
+    at a pause: "So, Latica,"
+    in the end: "So, Latica, it"
+    said to: Person, Person; finished: Yes; the ear was told: yes, not_known for others; goes on with its talk: asked 0 times; let go, person
+  19:45:48, piece 2: 1 of 3 words, 2 others; a talk open: yes; over its voice: yes
+    it was saying: "Is it near here? "
+    at a pause: "Mother is that?"
+    in the end: "Mother is that?"
+    said to: Person; finished: Yes; the ear was told: yes; goes on with its talk: asked 0 times; let go, person
+
+04, 19:46:26, let go: "Since you" … "know so much, how old is it?"
+  19:46:27, piece 1: 1 of 2 words, 1 others; a talk open: no; over its voice: no
+    at a pause: "Since Hume."
+    in the end: "Since Hume."
+    said to: Person; finished: never asked; the ear was told: not_known for others; goes on with its talk: asked 0 times; let go, person
+  19:46:31, piece 2: 2 of 7 words, 4 others; a talk open: no; over its voice: no
+    at a pause: "No Saul. Oh, what is it?"
+    in the end: "No Saul. Oh, what is it?"
+    said to: Person; finished: never asked; the ear was told: not_known for others; goes on with its talk: asked 0 times; let go, person
+
+05, 19:47:01, let go: "How do they" … "sleep at night?"
+  19:47:06, piece 2: 3 of 3 words, 0 others; a talk open: yes; over its voice: yes
+    it was saying: "Why, is there one in here? "
+    at a pause: "Snope. At night."
+    at a pause: "Sleep at night."
+    in the end: "Sleep at night."
+    said to: Lamp, Person; finished: No, No, Yes; the ear was told: no, yes; goes on with its talk: asked 0 times; let go, person
+
+06, 19:47:44, TAKEN: "Hm, why does the" … "color change?"
+  19:47:46, piece 1+2: 1 of 6 words, 0 others; a talk open: yes; over its voice: yes
+    it was saying: "What's winter like where you are? "
+    in the end: "Why"
+    said to: Lamp; finished: never asked; the ear was told: nothing; goes on with its talk: asked 0 times; TAKEN
+  19:47:50, piece 2: 0 of 2 words, 2 others; a talk open: yes; over its voice: no
+    at a pause: "Hello? Shay."
+    in the end: "Hello? Shay."
+    said to: Phone; finished: never asked; the ear was told: not_known for others, not_known; goes on with its talk: asked 0 times; let go, phone
+
+07, 19:48:45, let go: "I wanted to" … "ask how big it is."
+  19:48:46, piece 1: 3 of 3 words, 0 others; a talk open: yes; over its voice: yes
+    it was saying: "Is it the bears, or something else? "
+    at a pause: "I want"
+    at a pause: "I want to."
+    at a pause: "I wanted to."
+    in the end: "I wanted to."
+    said to: Person, Person; finished: No; the ear was told: not_known for others, not_known; goes on with its talk: asked 0 times; let go, person
+  19:48:51, piece 2: 5 of 5 words, 0 others; a talk open: yes; over its voice: yes
+    it was saying: "Is it the bears, or something else? "
+    at a pause: "Ask how big it is."
+    in the end: "Ask how big it is."
+    said to: Person; finished: Yes; the ear was told: yes; goes on with its talk: asked 0 times; let go, person
+
+08, 19:49:13, let go: "Could we maybe" … "talk about something else?"
+  19:49:14, piece 1+2: 5 of 7 words, 1 others; a talk open: yes; over its voice: yes
+    it was saying: "Is that right? "
+    at a pause: "Maybe."
+    at a pause: "Maybe. Talk about something else."
+    in the end: "Maybe. Be Talk about something else."
+    said to: Lamp, Person, Person; finished: No, No, No, No, Yes; the ear was told: no, not_known for others; goes on with its talk: asked 0 times; let go, person
+
+09, 19:49:45, let go: "And now the" … "short version, please."
+  19:49:46, piece 1: 0 of 3 words, 0 others; a talk open: yes; over its voice: yes
+    it was saying: "Is there one near you? "
+    in the end: no word
+    said to: never asked; finished: never asked; the ear was told: nothing; goes on with its talk: asked 0 times; let go, not_known
+  19:49:51, piece 2: 2 of 3 words, 1 others; a talk open: yes; over its voice: yes
+    it was saying: "Is there one near you? "
+    at a pause: "Please."
+    at a pause: "Short question, please."
+    in the end: "Short question, please."
+    said to: Person; finished: No, No, Yes; the ear was told: no, yes; goes on with its talk: asked 0 times; let go, person
+
+10, 19:50:22, TAKEN: "Where did the" … "name come from?"
+  19:50:28, piece 2: 2 of 3 words, 1 others; a talk open: yes; over its voice: yes
+    it was saying: "Have you ever seen a hive? "
+    at a pause: "Name comes from"
+    in the end: "Name comes from"
+    said to: Lamp; finished: No, No, No, No, No, No, No, No, No, No, Yes; the ear was told: no, yes; goes on with its talk: asked 0 times; TAKEN
+
+11, 19:51:01, let go: "My brother says" … "that it isn't true."
+  19:51:02, piece 1: 2 of 3 words, 0 others; a talk open: yes; over its voice: yes
+    it was saying: "That's why it's bright some nights and thin as a nail other nights. "
+    at a pause: "My brother"
+    in the end: "My brother"
+    said to: Person, Person; finished: No; the ear was told: no, not_known for others; goes on with its talk: asked 0 times; let go, person
+  19:51:07, piece 2: 4 of 4 words, 0 others; a talk open: yes; over its voice: no
+    at a pause: "that he doesn't true."
+    at a pause: "that it isn't true."
+    in the end: "that it isn't true."
+    said to: Person, Person; finished: No; the ear was told: not_known for others; goes on with its talk: asked 0 times; let go, person
+
+12, 19:51:33, let go: "When it's" … "dark, what happens then?"
+  19:51:34, piece 1: 0 of 2 words, 0 others; a talk open: yes; over its voice: yes
+    it was saying: "Who calls snow that? "
+    in the end: no word
+    said to: never asked; finished: never asked; the ear was told: nothing; goes on with its talk: asked 0 times; let go, not_known
+  19:51:38, piece 2: 3 of 4 words, 1 others; a talk open: yes; over its voice: no
+    at a pause: "Stop. What happens then?"
+    in the end: "Stop. What happens then?"
+    said to: Lamp, Person; finished: Yes; the ear was told: yes; goes on with its talk: asked 0 times; let go, person
+
+13, 19:52:04, TAKEN: "Are there any" … "in this country?"
+  19:52:06, piece 1: 3 of 3 words, 0 others; a talk open: yes; over its voice: yes
+    it was saying: "Is it near here? "
+    at a pause: "Are there any?"
+    in the end: "Are there any?"
+    said to: Lamp; finished: No, Yes; the ear was told: no, yes; goes on with its talk: asked 0 times; TAKEN
+  19:52:10, piece 2: 3 of 3 words, 0 others; a talk open: yes; over its voice: no
+    at a pause: "In this country?"
+    in the end: "In this country?"
+    said to: Lamp; finished: Yes; the ear was told: yes; goes on with its talk: asked 0 times; TAKEN
+
+14, 19:53:05, let go: "The next one is" … "for my son, make it easy."
+  19:53:06, piece 1: 4 of 4 words, 0 others; a talk open: yes; over its voice: no
+    at a pause: "One is"
+    in the end: "The next one is"
+    said to: Person, Person; finished: No; the ear was told: not_known for others; goes on with its talk: asked 0 times; let go, person
+  19:53:11, piece 2: 4 of 6 words, 2 others; a talk open: yes; over its voice: yes
+    it was saying: "Is that where you're from? "
+    at a pause: "from my phone. Make it easy."
+    in the end: "from my phone, make it easy."
+    said to: Phone, Phone; finished: No; the ear was told: not_known for others; goes on with its talk: asked 0 times; let go, phone
+
+15, 19:53:37, let go: "But isn't that" … "very dangerous?"
+  19:53:38, piece 1: 2 of 3 words, 1 others; a talk open: yes; over its voice: no
+    at a pause: "But even that,"
+    in the end: "But even that,"
+    said to: Person; finished: Yes; the ear was told: yes; goes on with its talk: asked 0 times; let go, person
+  19:53:42, piece 2: 2 of 2 words, 1 others; a talk open: yes; over its voice: no
+    at a pause: "it's very dangerous."
+    in the end: "it's very dangerous."
+    said to: Person, Person; finished: No, Yes; the ear was told: no, not_known for others; goes on with its talk: asked 0 times; let go, person
+
+16, 19:54:01, let go: "Would it be" … "the same in the south?"
+  19:54:02, piece 1: 0 of 3 words, 0 others; a talk open: yes; over its voice: yes
+    it was saying: "Is it the castle with the big round tower, or a town somewhere? "
+    in the end: no word
+    said to: never asked; finished: never asked; the ear was told: nothing; goes on with its talk: asked 0 times; let go, not_known
+
+17, 19:54:25, let go: "Is there a way to" … "see it myself?"
+  19:54:26, piece 1: 5 of 5 words, 0 others; a talk open: yes; over its voice: no
+    at a pause: "Is there a way to"
+    in the end: "Is there a way to"
+    said to: Person, Person; finished: No; the ear was told: not_known for others, not_known; goes on with its talk: asked 0 times; let go, person
+  19:54:30, piece 2: 3 of 3 words, 1 others; a talk open: yes; over its voice: yes
+    it was saying: "Is that right? "
+    at a pause: "don't see it myself."
+    in the end: "don't see it myself."
+    said to: Person, Person; finished: No; the ear was told: not_known for others; goes on with its talk: asked 0 times; let go, person
+
+18, 19:54:54, TAKEN: "Or maybe the" … "longer story, please."
+  19:54:55, piece 1: 3 of 3 words, 0 others; a talk open: yes; over its voice: yes
+    it was saying: "Is that right? "
+    at a pause: "Or maybe the"
+    in the end: "Or maybe the"
+    said to: Person, Person; finished: No, No; the ear was told: no, not_known for others; goes on with its talk: asked 0 times; let go, person
+  19:54:59, piece 2: 2 of 3 words, 1 others; a talk open: yes; over its voice: yes
+    it was saying: "Is that right? "
+    at a pause: "mom's story. Please."
+    in the end: "mom's story, please."
+    said to: Lamp, Lamp; finished: Yes; the ear was told: yes; goes on with its talk: asked 0 times; TAKEN
+
+19, 19:55:24, TAKEN: "What was the name of" … "the first one again?"
+  19:55:25, piece 1: 5 of 5 words, 0 others; a talk open: yes; over its voice: yes
+    it was saying: "When it spills out, it's called lava, and it glows red and orange and crawls down the sides. "
+    at a pause: "What was the name of?"
+    in the end: "What was the name of?"
+    said to: Person, Person; finished: No, No; the ear was told: no, not_known for others, not_known; goes on with its talk: asked 0 times; let go, person
+  19:55:30, piece 2: 4 of 4 words, 0 others; a talk open: yes; over its voice: yes
+    it was saying: "When it spills out, it's called lava, and it glows red and orange and crawls down the sides. "
+    at a pause: "The first one. Again."
+    at a pause: "The first one again."
+    in the end: "The first one again."
+    said to: Person, Lamp; finished: No, No; the ear was told: no, not_known for others, not_known; goes on with its talk: asked 0 times; TAKEN
+
+20, 19:56:19, let go: "Then he" … "asked me why, what do I tell him?"
+  19:56:20, piece 1: 0 of 2 words, 0 others; a talk open: yes; over its voice: yes
+    it was saying: "Have you ever seen a hive? "
+    in the end: no word
+    said to: never asked; finished: never asked; the ear was told: nothing; goes on with its talk: asked 0 times; let go, not_known
+  19:56:24, piece 2: 4 of 8 words, 1 others; a talk open: yes; over its voice: yes
+    it was saying: "Have you ever seen a hive? "
+    at a pause: "One. I tell him?"
+    in the end: "What did I tell him?"
+    said to: Person; finished: Yes; the ear was told: yes; goes on with its talk: asked 0 times; let go, person
