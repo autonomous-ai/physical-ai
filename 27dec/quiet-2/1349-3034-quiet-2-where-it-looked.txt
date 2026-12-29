@@ -1,0 +1,10 @@
+ok
+| away from that place for | looks | something was different | of 100 |
+|---|---:|---:|---:|
+| under 2 min | 205 | 13 | 6 |
+| 2 to 10 min | 90 | 11 | 12 |
+| 10 min or more | 74 | 0 | 0 |
+| never there before | 72 | - | - |
+
+finds that fit no look: 19 · places in an hour, each hour: 8, 20, 33, 39, 54
+my guess is wrong: not built

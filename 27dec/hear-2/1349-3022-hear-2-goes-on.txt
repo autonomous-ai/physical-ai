@@ -1,0 +1,11 @@
+| | it goes on, without the line | with it | no answer |
+|---|---:|---:|---:|
+| a talk | 16 of 20 | 15 of 20 | 0 |
+| a goodbye | 0 of 20 | 0 of 20 | 0 |
+| goodbye, now | - | 0 of 20 | 0 |
+| alone | - | 0 of 20 | 0 |
+
+- a talk goes on in 18 of 20: MISSED
+- a goodbye is over as often, at most one fewer: HELD
+
+wrong, a talk, with it: The kitchen tap drips again.|I'll look at it after lunch. · I think the second logo is better.|The green one? · Can we move the desk to the window?|Then the screen gets the sun. · Did it rain at your place?|All night. · The new neighbour plays the drums.|Oh no.

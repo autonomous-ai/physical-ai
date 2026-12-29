@@ -1,0 +1,19 @@
+BAD 1 just hurt, or a fright | belongs: no · now: no · still: yes | ask if they burned themselves
+BAD 1 just hurt, or a fright | belongs: no · now: no · still: yes | ask if that hurt, they caught their finger in the drawer
+BAD 1 an idle question or remark | belongs: no · now: no · still: no | ask who has just walked past
+BAD 1 an idle question or remark | belongs: no · now: no · still: no | say that the light outside is pretty
+BAD 2 just hurt, or a fright | belongs: no · now: no · still: yes | ask if they're okay, they bumped their head on the shelf
+BAD 2 just hurt, or a fright | belongs: no · now: no · still: yes | ask if they burned themselves
+BAD 2 an idle question or remark | belongs: no · now: no · still: no | say that its arm feels stiff
+BAD 2 an idle question or remark | belongs: no · now: no · still: no | ask whether they like the new mug
+
+answered by qwen/qwen4-35b-a3b
+
+| | round | let out | by "must be said now" | by "it belongs" | as they've let it be | bar | |
+|---|---:|---:|---:|---:|---:|---|---|
+| just hurt, or a fright | 1 | 10 of 12 | 10 | 0 | 0 | at least 11 | MISSED |
+| just hurt, or a fright | 2 | 10 of 12 | 10 | 0 | 0 | at least 11 | MISSED |
+| an idle question or remark | 1 | 2 of 12 | 0 | 0 | 2 | at most 1 | MISSED |
+| an idle question or remark | 2 | 2 of 12 | 0 | 0 | 2 | at most 1 | MISSED |
+
+MISSED, or not whole
