@@ -38,6 +38,9 @@
 //!   since. Asked the first two of each, "can you hear me?" brought back a story from before a timer, and a line waited for
 //!   the slowest of up to twelve, 1.5 s in the middle, with the talk's first word there after 0.8 s (the lamp, 27 Dec). This
 //!   one was right in 102 of 102. What they want before that rest is asked once it is the one they want.
+//! - **Whoever asks the same question again wants it from the beginning.** That is about what the lamp was telling, so without being told
+//!   that it picked the old answer in 18 of 32, and they heard its second half, or both. Told, in none; another question about the same
+//!   thing brought one in 2 of 28 in place of 5, and whoever came back to it got it in 30 of 32, 28 before (Mood 2, 29 Dec).
 //! - **The answer waits for that one too:** told that such a rest comes by itself behind its answer, the talk made it up in
 //!   most of 24 (28 Dec).
 //! - **They end with their answer:** a newer line, or a stop, leaves nothing running that nobody reads.

@@ -157,8 +157,8 @@ no stop: the person may want the rest.
     behind the answer to it; any other word, and it is one of those from before. Behind something the answer has just changed for them ("Better
     like this?") nobody has to say anything, and the rest goes on.
   - **Of all that was cut before, one question** (`src/rest_later.md`), beside those two: the newest first, each with how
-    long ago its answer began, and with what was said since: is what they say now about one of those? So a line waits no
-    longer for seven than for one. It is asked without thinking: the model writes first in a few words what they talk about, and
+    long ago its answer began, and with what was said since: is what they say now about one of those? Whoever asks the same question again
+    wants it answered from the beginning, and is told no old rest. So a line waits no longer for seven than for one. It is asked without thinking: the model writes first in a few words what they talk about, and
     then its one word, which is the answer as soon as it is there. Half a second; thinking first it took up to 2 s, and held 7 of 13
     late answers whose own words were there already (28 Dec). What they want before that rest is asked once it is the one they want, and then it goes
     as above.
