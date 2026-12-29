@@ -6,8 +6,8 @@
 BUS as in `asleep_told.py`. Read are `call/verdict`, `hearing/line` and `name/heard`. A false call: its first verdicts say "called" by the name,
 not settled, and the settled one says it wasn't. Until then the lamp believes that somebody talks with it. Printed is how many an hour, for how
 long each held, how sure the sound was, and what stood in the line in its end: "Hey Lamp" and the like, "lamp" somewhere else, other words, or
-none. *Other words* may also be a real call that no reader could write; its sound can't tell. Beside them the calls by a sure sound that stayed calls. Prints the clock and numbers, never a word. Asks no model and writes nothing."""
-import argparse, collections, re, time
+none. And for how long `world/state` had a talk open by it, where none was open before: the thinking goes by that. *Other words* may also be a real call that no reader could write; its sound can't tell. Beside them the calls by a sure sound that stayed calls. Prints the clock and numbers, never a word. Asks no model and writes nothing."""
+import argparse, collections, gzip, re, time
 from asleep_told import BEFORE_US, LAMP, SURE, rows
 from would_open import CALL
 
@@ -52,12 +52,37 @@ def judged(told):
     return out
 
 
+OPEN = re.compile(r'"conversation_open"\s*:\s*(true|false)')
+AT = re.compile(r'^\s*(\d+) |"at"\s*:\s*(\d+)')
+
+
+def talks(path):
+    """(when, whether the world has a talk open), each change of it. The rows are long and many, so they aren't taken apart."""
+    was = None
+    with (gzip.open if path.endswith(".gz") else open)(path, "rt", errors="replace") as lines:
+        for line in lines:
+            if '"world/state"' in line[:900] and (is_ := OPEN.search(line)) and (at := AT.search(line[:900])) and is_[1] != was:
+                was = is_[1]
+                yield int(at[1] or at[2]), was == "true"
+
+
+def stood(changes, at, before_ms=1_500):
+    """For how many seconds the world had a talk open by a call at `at`: None if one was open already, or it never opened one. It is said about
+    once a second."""
+    was = [open_ for when, open_ in changes if when <= at]
+    opens = next((when for when, open_ in changes if at < when <= at + before_ms and open_), None)
+    if was and was[-1] or opens is None:
+        return None
+    ends = next((when for when, open_ in changes if when > opens and not open_), None)
+    return None if ends is None else (ends - opens) / 1000
+
+
 def main():
     parse = argparse.ArgumentParser()
     parse.add_argument("--from", dest="since"), parse.add_argument("--to"), parse.add_argument("bus", nargs="+")
     args = parse.parse_args()
     clock = lambda at, form="%H:%M": time.strftime(form, time.localtime(at / 1000))
-    all_, hours = [], 0
+    all_, hours, world = [], 0, []
     for bus in args.bus:
         told = [row for row in rows(bus) if (not args.since or clock(row[0]) >= args.since) and (not args.to or clock(row[0]) < args.to)]
         seen = collections.Counter(topic for _, _, topic, _ in told)
@@ -67,7 +92,9 @@ def main():
         if missing or unstamped:
             print(f"NOT COUNTED: {where}: " + (f"not in it: {', '.join(missing)}" if missing else f"no stamp in {unstamped} rows"))
             continue
-        all_ += judged(told)
+        found, changes = judged(told), list(talks(bus))
+        world += [stood(changes, one[0]) for one in found if not one[4]]
+        all_ += found
         hours += (told[-1][0] - told[0][0]) / 3_600_000
     if not hours:
         raise SystemExit(2)
@@ -77,6 +104,9 @@ def main():
     if false:
         long_ = sorted(one[1] for one in false)
         print(f"each held {long_[len(long_) // 2]:.1f} s in the middle, {long_[-1]:.1f} s the longest, {sum(long_):.0f} s in all")
+        by_it = sorted(seconds for seconds in world if seconds is not None)
+        print(f"the world had a talk open by {len(by_it)} of them" + (f", {by_it[len(by_it) // 2]:.0f} s in the middle, {by_it[-1]:.0f} s the longest"
+              if by_it else "") + f"; {len(world) - len(by_it)} fell into an open one, or opened none, or there is no world/state")
         print("\n| in the line's words | taken back | the sound at 0.95 or more | stayed a call |\n|---|---:|---:|---:|")
         for name in KINDS:
             of = [one for one in false if one[3] == name]

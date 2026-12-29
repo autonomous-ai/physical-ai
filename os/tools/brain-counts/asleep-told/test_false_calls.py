@@ -1,5 +1,6 @@
 """python3 test_false_calls.py: made-up lines."""
-from false_calls import KINDS, judged
+import json, os, tempfile
+from false_calls import KINDS, judged, stood, talks
 
 S = 1_000_000
 name = lambda s, score: (s * 1000, int(s * S), "name/heard", {"score": score, "ago_ms": 0, "hearing": int(s * S)})
@@ -16,4 +17,14 @@ assert judged([name(50, 0.9), line(50, 51, "x", False), says(50, 51, True, False
 assert judged([name(60, 0.9), line(60, 61, None, False), says(60, 61, True, False), line(60, 62, None), says(60, 63, False, True)])[0][3] == KINDS[3]
 back = [name(70, 0.9), line(70, 71, "x", False), says(70, 71, True, False), says(70, 73, False, False), line(70, 78, "x"), says(70, 79, False, True)]
 assert judged(back)[0][1] == 2.0, "held until it was taken back, not until it was settled"
+with tempfile.TemporaryDirectory() as folder:
+    path = os.path.join(folder, "bus")
+    with open(path, "w") as file:
+        for at, open_ in ((9_000, False), (10_000, False), (11_000, True), (12_000, True), (21_000, False)):
+            head = json.dumps({"topic": "world/state", "at_us": at * 1000})
+            file.write(f"{at} {head}" + json.dumps({"room": "busy", "conversation_open": open_, "at_ms": 5}) + "\n")
+        file.write(json.dumps({"t": "world/state", "at": 30_000, "b": {"conversation_open": True}}) + "\n")
+    changes = list(talks(path))
+assert changes == [(9_000, False), (11_000, True), (21_000, False), (30_000, True)], changes
+assert (stood(changes, 10_400), stood(changes, 12_000), stood(changes, 22_000), stood(changes, 29_500)) == (10.0, None, None, None)
 print("it says what it should")
