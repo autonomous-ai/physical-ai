@@ -19,7 +19,7 @@ It prints counts, seconds and times of day, and the names of the lamp's own acts
 **Bars, written before any run.** They are my first guess at a calm colleague, and somebody who sat beside it has the last word. For each hour in which people were there:
 - unasked moves at most 20, and never more than 3 in one minute · unasked lights at most 12 · lines nobody asked for at most 4
 - 3 of 4 minutes still · of the head's turns at most 1 in 10 to and fro"""
-import argparse, collections, datetime, gzip, json, os, pathlib, re, sys  # noqa: E401
+import argparse, collections, contextlib, datetime, gzip, io, json, os, pathlib, re, sys  # noqa: E401
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("act/request", "act/progress", "attention/focus", "light/show", "speaker/played", "thought/step", "world/state")
@@ -144,6 +144,22 @@ def count(found):
     return sorted(shown), turns, lights, sum(sounded), pieces
 
 
+def holes(found):
+    """[(ms, ms)] in which not one message of the seven topics came for over a minute: `world/state` alone comes every second, so the lamp was off or nobody recorded it."""
+    return [(before[0], after[0]) for before, after in zip(found, found[1:]) if after[0] - before[0] > MINUTE]
+
+
+def by_start(found):
+    """The same messages with every id marked by the hole it came behind: a lamp that starts anew may count its ids anew, and a second `r-1` is no first one."""
+    ends, at = [end for _, end in holes(found)], 0
+    for ms, topic, body in found:
+        while at < len(ends) and ms >= ends[at]:
+            at += 1
+        if at and isinstance(body, dict):
+            body = {**body, **{key: f"{body[key]}#{at}" for key in ("id", "cause") if isinstance(body.get(key), str)}}
+        yield ms, topic, body
+
+
 def clock(ms):
     return datetime.datetime.fromtimestamp(ms / 1000, ZONE).strftime("%H:%M")
 
@@ -167,9 +183,12 @@ def places(found, shown):
 
 
 def show(name, found, begin, end, known):
-    shown, turns, lights, sound, pieces = count(found)
-    hours = (end - begin) / 3_600_000
+    shown, turns, lights, sound, pieces = count(by_start(found))
+    off = holes(found)
+    hours = (end - begin - sum(until - since for since, until in off)) / 3_600_000
     print(f"\n## {name}: {hours:.1f} h\n")
+    if off:
+        print("Left out, as nothing was recorded: " + ", ".join(f"{clock(since)} to {clock(until)}" for since, until in off) + "\n")
     who = collections.Counter((one[3], one[2]) for one in shown)
     long = collections.Counter()
     for since, until, kind, by, _ in shown:
@@ -184,15 +203,16 @@ def show(name, found, begin, end, known):
     for by in sorted({by for by, _ in who}, key=lambda by: (by not in (PERSON, ANSWER), -sum(n for (one, _), n in who.items() if one == by))):
         print(f"| {by} | {who[by, 'moves'] / hours:.1f} | {long[by, 'moves'] / hours:.0f} | {who[by, 'lights'] / hours:.1f} | {who[by, 'lines'] / hours:.1f} |")
     unasked = [one for one in shown if one[3] not in (PERSON, ANSWER)]
-    minutes = range(begin // MINUTE, (end - 1) // MINUTE + 1)
+    silent = {minute for since, until in off for minute in range(since // MINUTE, until // MINUTE + 1)}
+    minutes = [minute for minute in range(begin // MINUTE, (end - 1) // MINUTE + 1) if minute not in silent]
     moves, busy = collections.Counter(one[0] // MINUTE for one in unasked if one[2] == "moves"), set()
     for since, until, *_ in unasked:
         busy.update(range(since // MINUTE, min(until, since + 10 * MINUTE) // MINUTE + 1))
     still = [minute not in busy for minute in minutes]
-    longest = run = 0
-    for one in still:
-        run = run + 1 if one else 0
-        longest = max(longest, run)
+    longest, run, last = 0, 0, None
+    for minute, one in zip(minutes, still):
+        run = (run if last == minute - 1 else 0) + 1 if one else 0
+        longest, last = max(longest, run), minute
     rate = {kind: sum(one[2] == kind for one in unasked) / hours for kind in BARS}
     fro, most = sum(one for _, one in turns), max(moves.values(), default=0)
     print("\n- **Unasked, an hour:** " + " · ".join(f"{kind} {rate[kind]:.1f} (bar {bar}{'' if rate[kind] <= bar else ', missed'})" for kind, bar in BARS.items()))
@@ -225,6 +245,17 @@ def test():
     assert [(place, round(its * 3600), thoughts, moves) for place, its, thoughts, moves in split] == [("with it", 2, 1, 1), ("nobody", 4, 0, 1)], split
     assert [one[:2] for one in shown[:4]] == [(10, 2_010), (3_000, 4_000), (4_000, 4_100), (4_500, 5_000)] and [fro for _, fro in turns] == [False, True, False] and sound == 2, (shown, turns, sound)
     show("a made-up hour", found, 0, 3_600_000, {"look_up"})
+    # The power goes for ten minutes, and the first reflex behind it has the id of the first one before it.
+    reflex = lambda at: (at, *told("r", "done", **{"from": "reflex", "took_ms": 500}))
+    tick = lambda begin, end: [(at, "world/state", "nobody") for at in range(begin, end, 1_000)]
+    day = sorted([*tick(0, 5 * MINUTE), reflex(60_500), *tick(15 * MINUTE, 20 * MINUTE), reflex(16 * MINUTE + 500)], key=lambda row: row[0])
+    assert holes(day) == [(299_000, 900_000)] and len(count(day)[0]) == 1 and len(count(by_start(day))[0]) == 2
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        show("a day with a hole", day, 0, 20 * MINUTE, set())
+    assert "## a day with a hole: 0.2 h" in out.getvalue() and "moves 12.0" in out.getvalue(), out.getvalue()
+    assert "- **Still minutes:** 6 of 8 " in out.getvalue() and "the longest stretch 3 min" in out.getvalue(), out.getvalue()
+    print("OK")
 
 
 def main():
