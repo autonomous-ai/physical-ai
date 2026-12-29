@@ -14403,3 +14403,28 @@ async fn alone_a_gap_in_what_it_knows_ends_its_stay() {
     .await;
     assert_eq!(began, [1, 2, 10]);
 }
+
+/// Its own voice has sounded with nobody there, a timer or a skill: the head let go of what it was on, and only the next thought says where
+/// that is (Light on #13165).
+#[tokio::test]
+async fn alone_the_end_of_its_own_voice_ends_its_stay() {
+    let spoke = || Fresh {
+        said: vec![crate::stream::Said {
+            answers: None,
+            at_us: 7_000_000,
+            text: "Time's up!".into(),
+            cut: false,
+            heard: None,
+            ask: None,
+            own: false,
+            due: true,
+        }],
+        ..Fresh::default()
+    };
+    let (began, told) = begins_at("60", 20, |s| {
+        (if s == 7 { spoke() } else { Fresh::default() }, nobody())
+    })
+    .await;
+    assert_eq!(began, [1, 2, 7]);
+    assert!(told[2].contains(crate::weigh::WEIGHED), "{}", told[2]);
+}

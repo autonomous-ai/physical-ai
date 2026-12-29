@@ -5505,6 +5505,7 @@ impl Stream {
         let mut out = Vec::new();
         // The lamp's own lines are kept awake or not (it answers its name asleep too).
         let mut fresh = fresh;
+        let has_spoken = !fresh.said.is_empty();
         if its_voice_speaks(&view.now) {
             self.voice_us = Some(now_us);
         }
@@ -5814,8 +5815,9 @@ impl Stream {
             self.faced.clone_from(&fresh.cause_id);
             self.cause_id = fresh.cause_id;
         }
-        // Where it has moved to it sees something else, and what came in a gap of its facts nobody has told it.
-        if !fresh.moved.is_empty() || !view.awake {
+        // Where it has moved to it sees something else, its head let go of a thing while its voice sounded, and what came in a gap of its facts
+        // nobody has told it.
+        if !fresh.moved.is_empty() || has_spoken || !view.awake {
             self.stays_until_us = None;
         }
         let was_alone = self.alone || view.nobody_here;
