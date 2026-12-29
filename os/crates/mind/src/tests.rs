@@ -5374,7 +5374,7 @@ async fn the_talker_is_told_what_was_said_to_it_before_this_line() {
     );
     // Its last words are a message of its own before their answer, with how old they are; no more once they have said something.
     let own = json!({"role": "assistant", "content": "What kind?"});
-    let old = json!({"role": "user", "content": "You said that 5 s ago."});
+    let old = json!({"role": "user", "content": "(For you to know: that was 5 s ago.)"});
     assert_eq!(asked[0].messages.len(), 4);
     assert_eq!(asked[0].messages[1..3], [own, old]);
     assert_eq!(asked[1].messages.len(), 2);
@@ -25181,7 +25181,7 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
     };
     assert_eq!(said["content"], "Tea, noted.");
     // Behind what came of its call, as nothing may stand between those two.
-    assert_eq!(old["content"], "You said that 0 s ago.");
+    assert_eq!(old["content"], "(For you to know: that was 0 s ago.)");
     let call = &said["tool_calls"][0];
     assert_eq!(call["function"]["name"], "remember");
     assert_eq!(
