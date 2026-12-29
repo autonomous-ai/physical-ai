@@ -848,7 +848,11 @@ impl Call {
         }
         let before = line.pause.take();
         let other = before.as_ref();
-        if let Some(before) = other.filter(|before| !line.followed && !before.says_the_same(heard))
+        let is_new = |before: &&Pause| !line.followed && !before.says_the_same(heard);
+        // Of words that others spoke in, as was said before anybody knew that the line is the lamp's, the last aren't theirs.
+        if let Some(before) = other
+            .filter(is_new)
+            .filter(|before| before.others_follow.is_none())
         {
             let own = Own::of(before);
             if own.is_theirs() {
