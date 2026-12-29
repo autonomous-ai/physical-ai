@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""The thinking wishes for a look or a move, and the next thought begins as this one ends. Has that one seen where it looks now, or still the picture from before? From the bus; no model, nothing is written.
+
+    python3 -B seen_what_it_looked_for.py --from HH:MM [--to HH:MM] [--day YYYY-MM-DD] FILE_OR_FOLDER...
+    python3 -B seen_what_it_looked_for.py --test
+
+FILES as `restless.py` takes them; read are `act/request`, `act/progress`, `thought/step`, `world/state`. Printed: counts and seconds. No word, no id.
+
+`record.md` tells it of a look: "turn your head there, and the next moment shows what is there". Does it?
+
+**A look** is what it writes behind `look:`, asked as a `body` action; **an act** is one of the library's, some of which look about as well (`scanning`). Of its own: one the thinking asked for with nobody's ask behind it, that began, and ended as done or stopped. Its wish is its end less `took_ms`. `seen_at_us` of a thought is when the
+newest picture it was shown was taken. All of these are on the host's one steady clock; the recorder's own time only checks that.
+
+**The first thought behind the wish** is one of four:
+- *saw it:* its newest picture is from after the end
+- *ended under it:* the end came while it was thinking, so its picture is from before. **The pause (#13165, 8189832483) must not begin behind such a one**
+- *over before the end:* it was thought through while the arm was still under way
+- *no newer picture:* it began after the end and was shown one from before it, or none
+
+**What decides, set before the run:** the first thought saw it in at least half of its looks, or thinking on while it turns is a fault of its own. Fewer than ten looks: no verdict.
+*Not in here:* where its head goes for its `attending` line. That is no act and has no end anybody tells."""
+import argparse, bisect, collections, datetime, os, statistics, sys  # noqa: E401
+
+from restless import KINDS, ZONE, in_them, rows, stretches
+
+SAW, UNDER, OVER, OLD = "saw it", "ended under it", "over before the end", "no newer picture"
+
+
+def moves(found):
+    """[(recorder's ms, wish us, end us, whether it is a look)] of the thinking's own."""
+    own, out = {}, {}
+    for at, topic, body in found:
+        if topic == "act/request" and body.get("from") == "thought" and not body.get("asked_by") and not (body.get("action") or {}).get("answers"):
+            own[body["id"]] = (body.get("action") or {}).get("kind") == "body"
+        elif topic == "act/progress" and KINDS.get(body.get("kind")) == "moves" and body["id"] in own and not body.get("asked_by") and body.get("status") in ("done", "stopped") and body.get("began", True):
+            out.setdefault(body["id"], (at, body["at_us"] - body["took_ms"] * 1000, body["at_us"], own[body["id"]]))
+    return sorted(out.values(), key=lambda one: one[1])
+
+
+def thoughts(found, offset):
+    """[(began us, ended us, newest picture us or None)]: a step is told as it ends, so its end is the recorder's time put on the lamp's clock."""
+    return sorted((body["at_us"], int((at - offset) * 1000), body.get("seen_at_us")) for at, topic, body in found if topic == "thought/step")
+
+
+def offset_of(found, topic):
+    """The recorder's ms less the lamp's own. The least there is: that message was the least time on its way."""
+    own = [at - body["at_us"] / 1000 for at, one, body in found if one == topic]
+    return min(own) if own else None
+
+
+def sort(wish, end, steps):
+    """(which of the four the first thought behind the wish is, seconds from the wish to the end of the first that saw it, how many thoughts were over before that one)."""
+    first = bisect.bisect_right(steps, (wish, float("inf"), 0))
+    behind = steps[first:first + 60]
+    if not behind:
+        return None
+    began, over, seen = behind[0]
+    which = SAW if seen is not None and seen >= end else OVER if over < end else UNDER if began <= end else OLD
+    for n, (_, over, seen) in enumerate(behind):
+        if seen is not None and seen >= end:
+            return which, (over - wish) / 1e6, n
+    return which, None, None
+
+
+def show(found):
+    of = offset_of(found, "act/progress")
+    steps_of = offset_of(found, "thought/step")
+    if of is None or steps_of is None:
+        return print("no moves, or no thoughts, in that time")
+    # A step carries its beginning and is told at its end, so it lies later by what the shortest thought takes. More than that: two clocks.
+    if not -100 <= steps_of - of <= 20_000:
+        return print(f"The two topics don't go by one clock ({(steps_of - of) / 1000:.0f} s apart): no verdict.")
+    steps, its = thoughts(found, of), moves(found)
+    where = stretches(found, "world/state")
+    print(f"{len(steps)} thoughts, {len(its)} looks and acts of its own that ended, {sum(one[3] for one in its)} of them looks.\n")
+    print(f"| | n | {SAW} | {UNDER} | {OVER} | {OLD} | wish to end, middle | to the end of the first thought that saw it, middle | thoughts before that one, middle |\n|---|" + "---:|" * 8)
+    sums = {}
+    for name, is_look in (("looks", True), ("acts", False)):
+        for place in ("all", "nobody", "in the room", "with it"):
+            some = [one for one in its if one[3] == is_look and (place == "all" or in_them(where, [one[0]])[0][place])]
+            sorted_ = [(end - wish, sort(wish, end, steps)) for _, wish, end, _ in some]
+            told = [(took, one) for took, one in sorted_ if one]
+            if not told:
+                continue
+            which = collections.Counter(one[0] for _, one in told)
+            saw = [one for _, one in told if one[1] is not None]
+            sums[name, place] = which
+            middle = lambda values, digits=1: f"{statistics.median(values):.{digits}f}" if values else "-"
+            print(f"| {name}, {place} | {len(told)} | **{which[SAW]}** | {which[UNDER]} | {which[OVER]} | {which[OLD]} | {middle([took / 1e6 for took, _ in told])} s | {middle([one[1] for one in saw])} s | {middle([one[2] for one in saw], 0)} |")
+    all_of = sums.get(("looks", "all"), collections.Counter())
+    n = sum(all_of.values())
+    if n < 10:
+        return print(f"\n{n} looks: no verdict.")
+    return print(f"\n- The first thought behind a look has seen where it looks in {all_of[SAW]} of {n}: " + ("held." if 2 * all_of[SAW] >= n else "**missed, thinking on while it turns is a fault of its own.**"))
+
+
+def test():
+    s = 1_000_000
+    ask = lambda name, at, **more: (at * 1000 + 500_000, "act/request", {"id": name, "from": "thought", "action": {"kind": more.pop("kind", "body")}, **more})
+    end = lambda name, at, took, **more: (int(at * 1000) + 500_000, "act/progress", {"id": name, "status": "done", "kind": "move", "what": "move.look_left", "at_us": int(at * s), "took_ms": took, **more})
+    step = lambda began, over, seen: (int(over * 1000) + 500_000, "thought/step", {"at_us": int(began * s), "seen_at_us": None if seen is None else int(seen * s)})
+    found = sorted([ask("a", 10), end("a", 13, 3000), step(8, 10, 8), step(10.1, 12, 10), step(12.1, 14, 12), step(14.1, 16, 14),    # the first is over before it, the third saw it
+                    ask("b", 20), end("b", 21, 1000), step(20.1, 22, 20), step(22.1, 24, 22),                                          # ended under it
+                    ask("c", 30), end("c", 31, 1000), step(31.5, 33, 31.2),                                                            # saw it at once
+                    ask("d", 40), end("d", 41, 1000), step(41.5, 43, 40.5), step(43.1, 44, None),                                      # an old picture, then none
+                    ask("e", 50, asked_by="l-1"), end("e", 51, 1000), ask("f", 52), end("f", 53, 900, began=False), end("g", 54, 900)], key=lambda row: row[0])
+    its = moves(found)
+    assert [one[2] // s for one in its] == [13, 21, 31, 41] and all(one[3] for one in its), its
+    assert not moves([ask("h", 1, kind="act"), end("h", 2, 900)])[0][3]
+    offset = offset_of(found, "act/progress")
+    assert offset == 500_000
+    steps = thoughts(found, offset)
+    got = [sort(wish, over, steps) for _, wish, over, _ in its]
+    assert [one[0] for one in got] == [OVER, UNDER, SAW, OLD], got
+    assert got[0][1:] == (6.0, 2) and got[1][1:] == (4.0, 1) and got[2][1:] == (3.0, 0) and got[3][1] is None, got
+    # The very moment of the end counts as seen, one before it doesn't.
+    assert sort(0, 100, [(1, 200, 100)])[0] == SAW and sort(0, 100, [(1, 200, 99)])[0] == UNDER and sort(0, 100, [(1, 99, 0)])[0] == OVER and sort(0, 100, [(101, 200, 99)])[0] == OLD
+    import contextlib, io
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        show([*found, *[(at, "world/state", "nobody") for at in range(509_000, 560_000, 1000)]])
+        show([(at + (600_000 if topic == "thought/step" else 0), topic, body) for at, topic, body in found])
+    assert "| looks, all | 4 | **1** | 1 | 1 | 1 |" in out.getvalue() and "| looks, nobody | 4 |" in out.getvalue() and "4 looks: no verdict." in out.getvalue() and "don't go by one clock" in out.getvalue(), out.getvalue()
+    print("OK")
+
+
+def main():
+    given = argparse.ArgumentParser()
+    given.add_argument("files", nargs="*")
+    given.add_argument("--from", dest="begin", default="00:00")
+    given.add_argument("--to", default="23:59")
+    given.add_argument("--day", default=datetime.datetime.now(ZONE).strftime("%Y-%m-%d"))
+    given.add_argument("--test", action="store_true")
+    given = given.parse_args()
+    if given.test:
+        return test()
+    files = [os.path.join(one, name) for one in given.files if os.path.isdir(one) for name in sorted(os.listdir(one)) if ".jsonl" in name] + [one for one in given.files if os.path.isfile(one)]
+    if not files:
+        sys.exit("no file")
+    ms = lambda time: int(datetime.datetime.fromisoformat(f"{given.day}T{time}").replace(tzinfo=ZONE).timestamp() * 1000)
+    found = sorted((row for file in files for row in rows(file) if ms(given.begin) <= row[0] < ms(given.to)), key=lambda row: row[0])
+    return show(found)
+
+
+if __name__ == "__main__":
+    main()
