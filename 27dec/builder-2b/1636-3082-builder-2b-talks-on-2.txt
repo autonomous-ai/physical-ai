@@ -1,0 +1,39 @@
+`name/heard` in the record: 2628 (with none, `no name` says nothing)
+
+15 lines for the lamp with another voice in them; no pause of theirs told before it: 0; kept over 1 s: 8
+
+| | lines | kept over 1 s | kept: middle, s | the longest | quiet: middle | first answer: middle | cut out after: middle |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| cut out | 14 | 7 | 1.5 | 47.0 | 0.8 | 0.8 | 0.8 |
+| quick | 1 | 1 | 9.2 | 9.2 | 0.6 | 0.7 | - |
+| held open | 0 | 0 | - | - | - | - | - |
+| not said | 0 | 0 | - | - | - | - | - |
+| not ended | 0 | 0 | - | - | - | - | - |
+
+too few: 8 kept over 1 s, 10 wanted; read them one by one
+
+  10:53:01  kept 47.0  cut out: quiet 0.4, first answer 0.7, cut out 0.7   84f66-line-309
+  09:16:53  kept 11.9  cut out: quiet 1.4, first answer 0.6, cut out 0.6   e178a-line-229
+  08:57:50  kept 9.2  quick: quiet 0.6, first answer 0.7, cut out -   8e178a-line-56
+  11:07:19  kept 6.8  cut out: quiet 0.8, first answer 0.8, cut out 0.8   84f66-line-378
+  11:42:14  kept 5.8  cut out: quiet 1.0, first answer 0.9, cut out 0.9   84f66-line-606
+  11:49:37  kept 5.6  cut out: quiet 0.5, first answer 0.7, cut out 0.7   84f66-line-682
+  10:45:24  kept 2.2  cut out: quiet 0.5, first answer 0.7, cut out 0.7   84f66-line-249
+  14:39:43  kept 1.5  cut out: quiet 0.6, first answer 1.1, cut out 1.1   4f66-line-1864
+
+## the lamp knew, and the line went on: 7
+
+| | lines | called by |
+|---|---:|---|
+| no name | 4 | name 2, for_me 2 |
+| not asked | 0 |  |
+| no answer | 1 | name 1 |
+| late | 2 | name 2 |
+
+  10:53:01  kept 47.0  no name, called by name: asked whose words 0 times, theirs - after it knew, the line - after that   84f66-line-309
+  09:16:53  kept 11.9  no answer, called by name: asked whose words 11 times, theirs - after it knew, the line - after that   e178a-line-229
+  11:07:19  kept 6.8  no name, called by for_me: asked whose words 0 times, theirs - after it knew, the line - after that   84f66-line-378
+  11:42:14  kept 5.8  late, called by name: asked whose words 5 times, theirs 0.7 after it knew, the line 4.3 after that   84f66-line-606
+  11:49:37  kept 5.6  no name, called by name: asked whose words 0 times, theirs - after it knew, the line - after that   84f66-line-682
+  10:45:24  kept 2.2  late, called by name: asked whose words 1 times, theirs 3.0 after it knew, the line -1.4 after that   84f66-line-249
+  14:39:43  kept 1.5  no name, called by for_me: asked whose words 0 times, theirs - after it knew, the line - after that   4f66-line-1864
