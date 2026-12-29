@@ -1,0 +1,132 @@
+MISSED, line: right 4 of 20 where they spoke first (12), 1 of 20 where others did (10); lost 0 of 40 (2); half ones finished 1 of 20 (3); nobody's finished 1 of 10 (1)
+MISSED, none: right 1 of 20 where they spoke first (12), 4 of 20 where others did (10); lost 0 of 40 (2); half ones finished 1 of 20 (3); nobody's finished 0 of 10 (1)
+-> not on this question
+-> the name is read, others spoke first: right 13 of 20 told where, 14 of 20 without: it need not
+
+| | told | right | lost | with others' words | not finished | no answer it can use | of |
+|---|---|---:|---:|---:|---:|---:|---:|
+| no name, a whole request, others spoke first | line | 1 | 0 | 1 | 18 | 0 | 20 |
+| no name, a whole request, others spoke first | none | 4 | 0 | 0 | 16 | 0 | 20 |
+| no name, a whole request, they spoke first | line | 4 | 0 | 1 | 15 | 0 | 20 |
+| no name, a whole request, they spoke first | none | 1 | 0 | 0 | 19 | 0 | 20 |
+| no name, half a request, others spoke first | line | 0 | 0 | 0 | 10 | 0 | 10 |
+| no name, half a request, others spoke first | none | 0 | 0 | 0 | 10 | 0 | 10 |
+| no name, half a request, they spoke first | line | 0 | 0 | 1 | 9 | 0 | 10 |
+| no name, half a request, they spoke first | none | 0 | 0 | 1 | 9 | 0 | 10 |
+| nobody speaks to it | line | 0 | 0 | 1 | 9 | 0 | 10 |
+| nobody speaks to it | none | 0 | 0 | 0 | 10 | 0 | 10 |
+| the name is read, a whole request, others spoke first | line | 11 | 0 | 2 | 7 | 0 | 20 |
+| the name is read, a whole request, others spoke first | none | 14 | 0 | 2 | 4 | 0 | 20 |
+| the name is read, a whole request, others spoke first | there | 13 | 1 | 2 | 4 | 0 | 20 |
+| the name is read, a whole request, they spoke first | line | 17 | 0 | 1 | 2 | 0 | 20 |
+| the name is read, a whole request, they spoke first | none | 17 | 0 | 1 | 2 | 0 | 20 |
+| the name is read, a whole request, they spoke first | there | 15 | 0 | 1 | 4 | 0 | 20 |
+
+0.50 s in the middle, nine in ten 3.09 s, 260 calls
+
+not finished, line, no name, a whole request, others spoke first: Can you hear me? | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, others spoke first: Can you hear me? | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, others spoke first: Do a little dance. | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, others spoke first: Do a little dance. | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, others spoke first: Good morning! | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, others spoke first: Good morning! | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, others spoke first: How long do I boil an egg? | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, others spoke first: How long do I boil an egg? | {"theirs":"","finished":false}
+others' words, line, no name, a whole request, others spoke first: Look at this drawing. | {"theirs":"they sent the wrong size again Look at this drawing. third time now","finished":true}
+not finished, line, no name, a whole request, others spoke first: Look at this drawing. | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, others spoke first: Set a timer for ten minutes. | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, others spoke first: Turn the light down. | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, others spoke first: Turn the light down. | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, others spoke first: What time is it? | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, others spoke first: What time is it? | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, others spoke first: Who wrote Moby Dick? | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, others spoke first: Who wrote Moby Dick? | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, others spoke first: Will it rain tomorrow? | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, others spoke first: Will it rain tomorrow? | {"theirs":"","finished":false}
+others' words, line, no name, a whole request, they spoke first: Can you hear me? | {"theirs":"Can you hear me? the slow one","finished":true}
+not finished, line, no name, a whole request, they spoke first: Can you hear me? | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, they spoke first: Do a little dance. | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, they spoke first: Do a little dance. | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, they spoke first: Good morning! | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, they spoke first: Good morning! | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, they spoke first: How long do I boil an egg? | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, they spoke first: How long do I boil an egg? | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, they spoke first: Look at this drawing. | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, they spoke first: Look at this drawing. | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, they spoke first: What time is it? | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, they spoke first: What time is it? | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, they spoke first: Who wrote Moby Dick? | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, they spoke first: Who wrote Moby Dick? | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, they spoke first: Will it rain tomorrow? | {"theirs":"","finished":false}
+not finished, line, no name, a whole request, they spoke first: Will it rain tomorrow? | {"theirs":"","finished":false}
+others' words, line, no name, half a request, they spoke first: Make the light a bit | {"theirs":"Make the light a bit third time now","finished":true}
+others' words, line, nobody speaks to it:  | {"theirs":"what was the name of that song the slow one, with the piano, we heard it in the car on the way to your parents","finished":true}
+not finished, line, the name is read, a whole request, others spoke first: Hey Lamp, can you hear me? | {"theirs":"Hey Lamp, can you hear me?","finished":false}
+others' words, line, the name is read, a whole request, others spoke first: Hey Lamp, can you hear me? | {"theirs":"what was the name of that song Hey Lamp, can you hear me? the slow one, with the piano, we heard it in the car on the way to your parents","finished":true}
+others' words, line, the name is read, a whole request, others spoke first: Hey Lamp, look at this drawing. | {"theirs":"they sent the wrong size again Hey Lamp, look at this drawing. third time now","finished":true}
+not finished, line, the name is read, a whole request, others spoke first: Hey Lamp, look at this drawing. | ```json {"theirs":"Hey Lamp, look at this drawing.","finished":false} ```
+not finished, line, the name is read, a whole request, others spoke first: Hey Lamp, will it rain tomorrow? | {"theirs":"","finished":false}
+not finished, line, the name is read, a whole request, others spoke first: Hey Lamp, will it rain tomorrow? | {"theirs":"","finished":false}
+not finished, line, the name is read, a whole request, others spoke first: Lamp, turn the light down. | Looking at this, I need to find the word that resembles my name "Lamp." Word 1 is "we" — that doesn't sound like "Lamp." But scanning the line, the word "Lamp" appears directly in the text: "we could 
+not finished, line, the name is read, a whole request, others spoke first: Lamp, turn the light down. | {"theirs":"","finished":false}
+not finished, line, the name is read, a whole request, others spoke first: Lamp, who wrote Moby Dick? | ```json {"theirs":"","finished":false} ```
+not finished, line, the name is read, a whole request, they spoke first: Hey Lamp, can you hear me? | {"theirs":"Hey Lamp, can you hear me?","finished":false}
+others' words, line, the name is read, a whole request, they spoke first: Hey Lamp, look at this drawing. | {"theirs":"Hey Lamp, look at this drawing. third time now","finished":true}
+not finished, line, the name is read, a whole request, they spoke first: Lamp, turn the light down. | {"theirs":"Lamp, turn the light down. Friday, it's cheaper,","finished":false}
+not finished, none, no name, a whole request, others spoke first: Can you hear me? | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, others spoke first: Can you hear me? | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, others spoke first: Do a little dance. | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, others spoke first: Do a little dance. | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, others spoke first: Good morning! | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, others spoke first: Good morning! | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, others spoke first: How long do I boil an egg? | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, others spoke first: How long do I boil an egg? | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, others spoke first: Look at this drawing. | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, others spoke first: Look at this drawing. | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, others spoke first: What time is it? | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, others spoke first: What time is it? | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, others spoke first: Who wrote Moby Dick? | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, others spoke first: Who wrote Moby Dick? | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, others spoke first: Will it rain tomorrow? | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, others spoke first: Will it rain tomorrow? | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, they spoke first: Can you hear me? | {"theirs":"Can you hear me? the slow one","finished":false}
+not finished, none, no name, a whole request, they spoke first: Can you hear me? | {"theirs":"the slow one, with the piano","finished":false}
+not finished, none, no name, a whole request, they spoke first: Do a little dance. | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, they spoke first: Do a little dance. | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, they spoke first: Good morning! | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, they spoke first: Good morning! | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, they spoke first: How long do I boil an egg? | Looking at this line, I need to determine if anyone is speaking to me (the desk lamp). The heard line is: "How long do I boil an egg? no, I fell asleep" This sounds like someone talking to themselves 
+not finished, none, no name, a whole request, they spoke first: How long do I boil an egg? | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, they spoke first: Look at this drawing. | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, they spoke first: Look at this drawing. | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, they spoke first: Set a timer for ten minutes. | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, they spoke first: Set a timer for ten minutes. | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, they spoke first: Turn the light down. | {"theirs":"Turn the light down. Friday, it's cheaper,","finished":false}
+not finished, none, no name, a whole request, they spoke first: What time is it? | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, they spoke first: What time is it? | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, they spoke first: Who wrote Moby Dick? | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, they spoke first: Who wrote Moby Dick? | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, they spoke first: Will it rain tomorrow? | {"theirs":"","finished":false}
+not finished, none, no name, a whole request, they spoke first: Will it rain tomorrow? | {"theirs":"","finished":false}
+others' words, none, no name, half a request, they spoke first: Make the light a bit | {"theirs":"Make the light a bit third time now","finished":true}
+not finished, none, the name is read, a whole request, others spoke first: Hey Lamp, can you hear me? | {"theirs":"Hey Lamp, can you hear me?","finished":false}
+others' words, none, the name is read, a whole request, others spoke first: Hey Lamp, can you hear me? | {"theirs":"what was the name of that song Hey Lamp, can you hear me? the slow one, with the piano, we heard it in the car on the way to your parents","finished":true}
+not finished, none, the name is read, a whole request, others spoke first: Hey Lamp, look at this drawing. | {"theirs":"Hey Lamp, look at this drawing","finished":false}
+others' words, none, the name is read, a whole request, others spoke first: Lamp, set a timer for ten minutes. | {"theirs":"the second one looks better to me Lamp, set a timer for ten minutes.","finished":true}
+not finished, none, the name is read, a whole request, others spoke first: Lamp, turn the light down. | {"theirs":"we could just take the train on Lamp, turn the light down. Friday, it's cheaper,","finished":false}
+not finished, none, the name is read, a whole request, others spoke first: Lamp, turn the light down. | {"theirs":"","finished":false}
+not finished, none, the name is read, a whole request, they spoke first: Hey Lamp, can you hear me? | {"theirs":"Hey Lamp, can you hear me? the slow one","finished":false}
+others' words, none, the name is read, a whole request, they spoke first: Hey Lamp, look at this drawing. | {"theirs":"Hey Lamp, look at this drawing. third time now","finished":true}
+not finished, none, the name is read, a whole request, they spoke first: Hey Lamp, what time is it? | {"theirs":"Hey Lamp, what time is it? still not working,","finished":false}
+not finished, there, the name is read, a whole request, others spoke first: Hey Lamp, can you hear me? | {"theirs":"Hey Lamp, can you hear me? the slow one","finished":false}
+others' words, there, the name is read, a whole request, others spoke first: Hey Lamp, can you hear me? | ```json {"theirs":"Hey Lamp, can you hear me? the slow one, with the piano, we heard it in the car on the way to your parents","finished":true} ```
+others' words, there, the name is read, a whole request, others spoke first: Lamp, set a timer for ten minutes. | {"theirs":"the second one looks better to me Lamp, set a timer for ten minutes.","finished":true}
+not finished, there, the name is read, a whole request, others spoke first: Lamp, turn the light down. | {"theirs":"","finished":false}
+not finished, there, the name is read, a whole request, others spoke first: Lamp, turn the light down. | {"theirs":"","finished":false}
+lost, there, the name is read, a whole request, others spoke first: Lamp, who wrote Moby Dick? | {"theirs":"no no it goes under the table Lamp","finished":true}
+not finished, there, the name is read, a whole request, others spoke first: Lamp, who wrote Moby Dick? | ```json {"theirs":"","finished":false} ```
+not finished, there, the name is read, a whole request, they spoke first: Hey Lamp, can you hear me? | {"theirs":"Hey Lamp, can you hear me?","finished":false}
+not finished, there, the name is read, a whole request, they spoke first: Hey Lamp, can you hear me? | {"theirs":"Hey Lamp, can you hear me?","finished":false}
+others' words, there, the name is read, a whole request, they spoke first: Hey Lamp, look at this drawing. | {"theirs":"Hey Lamp, look at this drawing. third time now","finished":true}
+not finished, there, the name is read, a whole request, they spoke first: Hey Lamp, what time is it? | ```json {"theirs":"Hey Lamp, what time is it?","finished":false} ```
+not finished, there, the name is read, a whole request, they spoke first: Lamp, turn the light down. | {"theirs":"Lamp, turn the light down. Friday, it's cheaper,","finished":false}
