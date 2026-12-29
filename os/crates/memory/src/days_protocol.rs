@@ -2705,6 +2705,64 @@ mod tests {
         assert_eq!(store.take_unsent(), None);
     }
 
+    /// #13092 finding 3, over the socket: `exchanges_forget` (a forget by
+    /// words in a person's own scope) takes the kept thing remembered only
+    /// from the matching exchange; one also remembered from a line that
+    /// stays keeps that line as its source and stays.
+    #[test]
+    fn a_forget_by_words_takes_what_was_kept_only_from_it() {
+        let (scratch, mut store) = Scratch::new("forget-words-kept");
+        let minh = "p-0123456789abcdef";
+        let send = |store: &mut Days, request: Value| -> Value {
+            serde_json::from_str(&answer(store, request.to_string().as_bytes(), NOW).line).unwrap()
+        };
+        let line = |store: &mut Days, heard: &str| -> u64 {
+            send(
+                store,
+                json!({"op":"append_linked","person":minh,"at_unix_ms":NOW,"heard":heard,"said":"ok","source_ids":[]}),
+            )["id"]
+                .as_u64()
+                .unwrap()
+        };
+        let keep = |store: &mut Days, text: &str, from: &[u64]| -> u64 {
+            send(
+                store,
+                json!({"op":"remember","person":minh,"at_unix_ms":NOW,"text":text,"source_ids":from}),
+            )["id"]
+                .as_u64()
+                .unwrap()
+        };
+        let bike = line(&mut store, "my bicycle is the blue one by the door");
+        let asked = line(&mut store, "please remember the red helmet");
+        keep(
+            &mut store,
+            "The bicycle is the blue one by the door.",
+            &[bike],
+        );
+        keep(
+            &mut store,
+            "The red helmet goes with the bicycle.",
+            &[bike, asked],
+        );
+        let forgot = send(
+            &mut store,
+            json!({"op":"exchanges_forget","person":minh,"about":[["bicycle"]]}),
+        );
+        assert_eq!(forgot["removed"], 1, "{forgot}");
+        let texts = |store: &mut Days| -> Vec<String> {
+            send(store, json!({"op":"kept","person":minh}))["entries"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| entry["text"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert_eq!(texts(&mut store), ["The red helmet goes with the bicycle."]);
+        drop(store);
+        let mut store = scratch.open();
+        assert_eq!(texts(&mut store), ["The red helmet goes with the bicycle."]);
+    }
+
     /// #7771: a forget's answer names the exchanges it removed, by scope
     /// and id, for the voice to delete the same turns on the account; a
     /// forget of everything of a person's leaves their own out (the voice

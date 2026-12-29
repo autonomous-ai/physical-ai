@@ -1404,15 +1404,9 @@ impl Days {
         let meaning = if text.is_empty() { heard } else { text };
         crate::semantic::index(&mut self.semantic, &tx, person, id, meaning);
         let went = match takes {
-            Some((whose, old)) => forget_in(
-                &tx,
-                whose,
-                old,
-                false,
-                self.unsent_asked,
-                &self.epoch,
-                false,
-            )?,
+            Some((whose, old)) => {
+                forget_in(&tx, whose, old, false, self.unsent_asked, &self.epoch, None)?
+            }
             None => None,
         };
         tx.commit()?;
@@ -2741,7 +2735,8 @@ impl Days {
     /// thing's subjects, by their words: lower
     /// case, without accents, a plural its singular), each forgotten as
     /// `forget {id}` of an exchange forgets it: what derives from it goes
-    /// too (its talk notes), never a kept thing (#3113). A forget about a
+    /// too (its talk notes), and a kept thing made only from what goes
+    /// (#13092), never one with another live source (#3113). A forget about a
     /// thing matched kept things and observations only, so recall still
     /// found the talk about it (lamp-06c1, 11 Nov: "forget the recheck
     /// party", then "what happened with the recheck party?"). The room's
@@ -2756,7 +2751,7 @@ impl Days {
         }
         self.forget_mark(person)?;
         let matching = self.exchanges_about(person, &subjects)?;
-        self.forget_each(person, matching)
+        self.forget_each(person, matching, &subjects)
     }
 
     /// The room's own forget by subject (contract 0.105): every exchange,
@@ -2817,7 +2812,7 @@ impl Days {
         }
         let known = asker.filter(|who| pai_msgs::known::is_person_id(who.as_str()));
         self.forget_mark(known.unwrap_or(&person))?;
-        let removed = self.forget_each(&person, matching)?;
+        let removed = self.forget_each(&person, matching, &subjects)?;
         Ok(removed + self.pages_forget(&subjects)?)
     }
 
@@ -2853,8 +2848,14 @@ impl Days {
     }
 
     /// Each of `person`'s records in `matching` forgotten, all in one
-    /// transaction. How many went.
-    fn forget_each(&mut self, person: &Person, matching: Vec<u64>) -> Result<u64> {
+    /// transaction, by the words of `subjects` ([`forget_in`]'s `by_words`).
+    /// How many went.
+    fn forget_each(
+        &mut self,
+        person: &Person,
+        matching: Vec<u64>,
+        subjects: &[Vec<String>],
+    ) -> Result<u64> {
         // Each is forgotten as `forget {id}` forgets it, in turn, but all in
         // one transaction: one commit for the lot, not one a turn. lamp-06c1,
         // 21 Nov: ~101 matching turns took ~15 s at one commit each, far past
@@ -2865,9 +2866,15 @@ impl Days {
         keep_origins(&tx)?;
         let (mut removed, mut gone, mut unsent) = (0, Vec::new(), None);
         for id in matching {
-            if let Some((count, took, kept)) =
-                forget_in(&tx, person, id, true, self.unsent_asked, &self.epoch, true)?
-            {
+            if let Some((count, took, kept)) = forget_in(
+                &tx,
+                person,
+                id,
+                true,
+                self.unsent_asked,
+                &self.epoch,
+                Some(subjects),
+            )? {
                 if count > 0 {
                     removed += 1;
                 }
@@ -2916,7 +2923,7 @@ impl Days {
             selective,
             self.unsent_asked,
             &self.epoch,
-            false,
+            None,
         )?
         else {
             return Ok(0);
@@ -4992,7 +4999,9 @@ pub(crate) type Gone = (String, u64, u64);
 /// `by_words`: one of the many that a forget by words takes ([`Days::exchanges_forget`]'s turns, the room's
 /// kept things): [`keep_origins`] already ran in `tx`, and each version is looked through by itself, so it goes
 /// to what it replaced and never to what replaced it (a kept thing; an observation the walk reaches still goes
-/// in every version, [`walk_versions`]). Named by itself it goes in every version.
+/// in every version, [`walk_versions`]). Named by itself it goes in every version. Its words (the forget's
+/// subjects) are what a kept thing made only from what goes must carry to go with it ([`forget_walk`]): one
+/// without them is what is right now (#13109: the list the struck-off line made stays).
 fn forget_in(
     tx: &Transaction<'_>,
     person: &Person,
@@ -5000,7 +5009,7 @@ fn forget_in(
     selective: bool,
     asked: bool,
     epoch: &str,
-    by_words: bool,
+    by_words: Option<&[Vec<String>]>,
 ) -> Result<Option<Forgotten>> {
     let Some(record) = read_record(tx, person, id)? else {
         return Ok(None);
@@ -5011,8 +5020,8 @@ fn forget_in(
         params![person.as_str(), id],
     )?;
     match by_words {
-        true => older_versions(tx)?,
-        false => versions(tx)?,
+        Some(_) => older_versions(tx)?,
+        None => versions(tx)?,
     }
     // A kept thing or an observation with no distinctive word ("Stop.")
     // takes no walk (#8031): it, its literal copies and the exchanges it
@@ -5061,7 +5070,7 @@ fn forget_in(
     if selective && (record.kind == "observation" || record.kind == "kept") {
         selective_descendants(tx, person)?;
     } else {
-        descendants(tx, None)?;
+        forget_walk(tx, by_words)?;
     }
     for rid in evidence {
         tx.execute("INSERT OR IGNORE INTO doomed VALUES (?1)", [rid])?;
@@ -5073,7 +5082,7 @@ fn forget_in(
         "INSERT OR IGNORE INTO doomed SELECT rid FROM agent_asks WHERE handoff IN (SELECT rid FROM doomed)",
         [],
     )?;
-    if !by_words {
+    if by_words.is_none() {
         keep_origins(tx)?;
     }
     talk_from_doomed(tx)?;
@@ -5476,9 +5485,10 @@ fn literal(text: &str) -> String {
 }
 
 /// What goes with the doomed rows: for a forget (`expiry` None), all that
-/// derives from them and every version, except a kept thing that isn't
-/// itself doomed already (#3113); for expiry, from the first day whose
-/// events no longer hold (`expiry`), what derives from them only.
+/// derives from them and every version, and a kept thing only when every
+/// source it has left goes (#13092; one with another live source stays,
+/// #3113); for expiry, from the first day whose events no longer hold
+/// (`expiry`), what derives from them only.
 pub(crate) fn descendants(db: &Connection, expiry: Option<&str>) -> Result<()> {
     if let Some(event) = expiry {
         // Expiry: a kept thing never expires, even one remembered with its
@@ -5494,15 +5504,47 @@ pub(crate) fn descendants(db: &Connection, expiry: Option<&str>) -> Result<()> {
         // follows those links.
         db.execute("WITH RECURSIVE chain(rid) AS (SELECT rid FROM doomed UNION SELECT s.child FROM sources s JOIN chain c ON s.parent=c.rid JOIN entries e ON e.rid=s.child WHERE e.kind NOT IN ('kept','exchange') AND coalesce(e.category,'') NOT IN ('talk','episode','fact','profile','pattern','ahead','feeling','chapter') AND NOT EXISTS (SELECT 1 FROM event_days d WHERE d.rid=s.child AND d.day>=?1)) INSERT OR IGNORE INTO doomed SELECT rid FROM chain",[event])?;
     } else {
-        // A forget: a kept thing goes only when it is named (the doomed rows
-        // this walk starts from, with their versions), never because it
-        // derives from a doomed row (#3113). With forget-all a
-        // kept thing's sources are its conversation's exchanges, so a named
-        // exchange would take every kept thing said in its conversation. Its
-        // link to the exchange goes by the foreign key, as on expiry. Nor
-        // as a version of a row the walk reached (#8031): a named kept
-        // thing's versions are doomed before the walk ([`Days::forget_here`]).
+        forget_walk(db, None)?;
+    }
+    Ok(())
+}
+/// [`descendants`] for a forget: what derives from the doomed rows and every
+/// version, and a kept thing made only from what goes. `words`, a forget by
+/// words' subjects: such a kept thing goes only when it carries them.
+fn forget_walk(db: &Connection, words: Option<&[Vec<String>]>) -> Result<()> {
+    // A forget: a kept thing goes when it is named (the doomed rows this
+    // walk starts from, with their versions), or when it was made only
+    // from what goes: every `sources` row it has left points at a doomed
+    // row (#13092, "nothing of it is left"). One with any other live
+    // source stays, its link to what goes dropped by the foreign key, as
+    // on expiry (#3113: with forget-all a kept thing's sources are its
+    // conversation's exchanges, so one exchange must not take every kept
+    // thing said in its conversation). Nor does one a live line cites:
+    // its own request line, written after it with it as a source, or a
+    // line it was said again in (#4753), while that line stays. A kept
+    // thing with no source left is reached by
+    // no walk, and a correction (one that replaced another) stays: it is
+    // what is right now, the line that changed it going by its own words
+    // (#13109); so, in a forget by words, does one without them (the list
+    // "Take the milk off the shopping list" made). Never as a version of a row the walk reached (#8031): a
+    // named kept thing's versions are doomed before the walk
+    // ([`Days::forget_here`]). Repeated until nothing more goes: a kept
+    // thing's last source may be one only the walk reaches.
+    loop {
         db.execute("WITH RECURSIVE chain(rid) AS (SELECT rid FROM doomed UNION SELECT s.child FROM sources s JOIN chain c ON s.parent=c.rid JOIN entries e ON e.rid=s.child WHERE e.kind!='kept' UNION SELECT r.newer FROM replacements r JOIN chain c ON r.older=c.rid JOIN entries e ON e.rid=r.newer WHERE e.kind!='kept' UNION SELECT r.older FROM replacements r JOIN chain c ON r.newer=c.rid JOIN entries e ON e.rid=r.older WHERE e.kind!='kept') INSERT OR IGNORE INTO doomed SELECT rid FROM chain",[])?;
+        let made_only_from_doomed: Vec<(i64, String)> = db
+            .prepare("SELECT DISTINCT s.child,e.text FROM doomed d CROSS JOIN sources s ON s.parent=d.rid CROSS JOIN entries e ON e.rid=s.child WHERE e.kind='kept' AND s.child NOT IN (SELECT rid FROM doomed) AND NOT EXISTS (SELECT 1 FROM replacements r WHERE r.newer=s.child) AND NOT EXISTS (SELECT 1 FROM sources u CROSS JOIN entries x ON x.rid=u.child WHERE u.parent=s.child AND x.kind='exchange' AND u.child NOT IN (SELECT rid FROM doomed)) AND NOT EXISTS (SELECT 1 FROM sources o WHERE o.child=s.child AND o.parent NOT IN (SELECT rid FROM doomed))")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut added = 0;
+        for (rid, text) in made_only_from_doomed {
+            if words.is_none_or(|subjects| crate::subjects::about_any(subjects, &text)) {
+                added += db.execute("INSERT OR IGNORE INTO doomed VALUES (?1)", [rid])?;
+            }
+        }
+        if added == 0 {
+            break;
+        }
     }
     Ok(())
 }
@@ -8798,13 +8840,14 @@ mod origin_walk {
 
     /// One exchange's forget as [`forget_in`] did it before
     /// [`origin_sharers`] (a8ae82eece), with its statements as they were:
-    /// the oracle.
+    /// the oracle. Its walk is today's ([`forget_walk`], by the words).
     fn forget_turn_before(
         tx: &Transaction<'_>,
         person: &Person,
         id: u64,
         asked: bool,
         epoch: &str,
+        subjects: &[Vec<String>],
     ) -> Result<Option<Forgotten>> {
         if read_record(tx, person, id)?.is_none() {
             return Ok(None);
@@ -8815,7 +8858,7 @@ mod origin_walk {
             params![person.as_str(), id],
         )?;
         versions(tx)?;
-        descendants(tx, None)?;
+        forget_walk(tx, Some(subjects))?;
         keep_origins(tx)?;
         tx.execute("INSERT OR IGNORE INTO doomed SELECT DISTINCT s.child FROM sources s JOIN entries e ON e.rid=s.child WHERE s.parent IN (SELECT rid FROM doomed) AND e.kind='observation' AND e.category='talk'", [])?;
         tx.execute("INSERT OR IGNORE INTO doomed SELECT DISTINCT t.rid FROM entries t JOIN origins o ON o.rid=t.rid WHERE t.kind='observation' AND t.category='talk' AND EXISTS (SELECT 1 FROM entries d WHERE d.rid IN (SELECT rid FROM doomed) AND d.person=t.person AND coalesce(d.category,'')!='talk' AND (d.id=o.origin OR EXISTS (SELECT 1 FROM origins od WHERE od.rid=d.rid AND od.origin=o.origin)))", [])?;
@@ -8845,7 +8888,7 @@ mod origin_walk {
         let (mut removed, mut gone, mut unsent) = (0, Vec::new(), None);
         for id in matching {
             if let Some((count, took, kept)) =
-                forget_turn_before(&tx, person, id, store.unsent_asked, &store.epoch)?
+                forget_turn_before(&tx, person, id, store.unsent_asked, &store.epoch, &subjects)?
             {
                 if count > 0 {
                     removed += 1;

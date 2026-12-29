@@ -171,34 +171,127 @@ fn forgetting_everything_still_leaves_nothing_of_the_persons() {
     assert!(store.record(&an, theirs).unwrap().is_some());
 }
 
-/// Eighth's P3 on #3127: a forget that starts from the exchange itself (by
-/// its id, as `forget_last` with `kind: exchange` sends it) takes the
-/// observation noticed from it, but the kept thing remembered from it stays,
-/// as `descendants`' forget walk says: it goes only when it is named.
+/// #13092 finding 3: a forget that starts from the exchange itself (by its
+/// id, as `forget_last` with `kind: exchange` sends it) takes the
+/// observation noticed from it and the kept thing remembered only from it:
+/// nothing made of it is left, reopened too. (Eighth's P3 on #3127 kept the
+/// kept thing; the MEMORY row's bar is that nothing of it is left.)
 #[test]
-fn forgetting_an_exchange_keeps_its_kept_thing_and_loses_its_observation() {
+fn forgetting_an_exchange_takes_the_kept_thing_made_only_from_it() {
     let scratch = Scratch::new("exchange");
     let mut store = scratch.open();
     let mai = Person::new("p-0123456789abcdef").unwrap();
     let (said, wedding, colour) = conversation(&mut store, &mai);
-    assert_eq!(store.forget(&mai, said).unwrap(), 2);
-    for id in [said, colour] {
+    assert_eq!(store.forget(&mai, said).unwrap(), 3);
+    for id in [said, colour, wedding] {
         assert!(store.record(&mai, id).unwrap().is_none(), "{id} is gone");
     }
+    assert!(kept_texts(&store, &mai).is_empty());
+    drop(store);
+    let store = scratch.open();
+    assert!(kept_texts(&store, &mai).is_empty());
+    assert!(store.record(&mai, wedding).unwrap().is_none());
+}
+
+/// #13092 finding 3, by words in the person's own scope
+/// (`exchanges_forget`, the voice's forget about a thing): the matching
+/// exchange goes, and so does the kept thing made only from it.
+#[test]
+fn forgetting_exchanges_by_words_takes_the_kept_thing_made_only_from_them() {
+    let scratch = Scratch::new("words");
+    let mut store = scratch.open();
+    let mai = Person::new("p-0123456789abcdef").unwrap();
+    let (said, wedding, colour) = conversation(&mut store, &mai);
+    let other = store
+        .append(&mai, NOW + 2, "The bike is the blue one", "Noted", &[])
+        .unwrap();
+    assert_eq!(
+        store
+            .exchanges_forget(&mai, &[vec!["wedding".to_owned()]])
+            .unwrap(),
+        1
+    );
+    for id in [said, colour, wedding] {
+        assert!(store.record(&mai, id).unwrap().is_none(), "{id} is gone");
+    }
+    assert!(store.record(&mai, other).unwrap().is_some());
+    assert!(kept_texts(&store, &mai).is_empty());
+    drop(store);
+    let store = scratch.open();
+    assert!(kept_texts(&store, &mai).is_empty());
+}
+
+/// #3113's intent, kept under #13092: a kept thing with another live source
+/// (here its own request line, which is not forgotten) stays, by id and by
+/// words, with only the forgotten link gone.
+#[test]
+fn a_kept_thing_with_another_live_source_stays() {
+    let scratch = Scratch::new("second-source");
+    let mut store = scratch.open();
+    let mai = Person::new("p-0123456789abcdef").unwrap();
+    let chat = store
+        .append(
+            &mai,
+            NOW,
+            "My sister's wedding is on Saturday, I love violet",
+            "Lovely",
+            &[],
+        )
+        .unwrap();
+    let asked = store
+        .append(
+            &mai,
+            NOW + 1,
+            "Please remember the wedding is on Saturday",
+            "I will",
+            &[],
+        )
+        .unwrap();
+    let wedding = store
+        .remember_from(
+            &mai,
+            NOW + 2,
+            "Sister's wedding is on Saturday.",
+            &[chat, asked],
+        )
+        .unwrap();
+    assert_eq!(store.forget(&mai, chat).unwrap(), 1);
     let kept = store
         .record(&mai, wedding)
         .unwrap()
         .expect("the wedding stays");
-    assert!(kept.source_ids.is_empty(), "{:?}", kept.source_ids);
+    assert_eq!(kept.source_ids, [asked]);
+    // By words too: an exchange about violet only, the wedding linked to it
+    // and to its own request line.
+    let violet = store
+        .append(&mai, NOW + 3, "Violet is my favourite", "Noted", &[])
+        .unwrap();
+    let scarf = store
+        .remember_from(
+            &mai,
+            NOW + 4,
+            "A violet scarf for the wedding.",
+            &[violet, asked],
+        )
+        .unwrap();
     assert_eq!(
-        kept_texts(&store, &mai),
-        ["Sister's wedding is on Saturday."]
+        store
+            .exchanges_forget(&mai, &[vec!["favourite".to_owned()]])
+            .unwrap(),
+        1
     );
-    // Reopened, the same.
+    assert!(store.record(&mai, violet).unwrap().is_none());
+    assert_eq!(
+        store.record(&mai, scarf).unwrap().unwrap().source_ids,
+        [asked]
+    );
     drop(store);
     let store = scratch.open();
     assert_eq!(
         kept_texts(&store, &mai),
-        ["Sister's wedding is on Saturday."]
+        [
+            "Sister's wedding is on Saturday.",
+            "A violet scarf for the wedding."
+        ]
     );
 }
