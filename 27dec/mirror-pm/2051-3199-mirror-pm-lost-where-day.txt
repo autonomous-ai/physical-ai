@@ -1,0 +1,23 @@
+| where | to the lamp, 0 | others with a near face there, 0 | whose |
+|---|---:|---:|---|
+| known, in time | 0 | 0 |  |
+| known, but only half a second or more after it was settled | 0 | 0 | world, eyes |
+| settled: nobody in view said it | 0 | 0 |  |
+| the eyes had no look at it | 0 | 0 | eyes |
+| only faces too small to be read | 0 | 0 | eyes: the picture |
+| nobody in view for half of it | 0 | 0 | nobody's |
+| no lips read: under a second long | 0 | 0 | eyes |
+| no lips read: three near faces or more | 0 | 0 | eyes |
+| no lips read: soft, under 12 dB | 0 | 0 | eyes (`eaf85abd8d`, on the lamp since 19:26) |
+| no lips read: all turned away | 0 | 0 | nobody's: no lips to see |
+| no lips read, though near, turned to it, loud and long enough | 0 | 0 | eyes |
+| **one face fits, and another in view has no read** | 0 | 0 | **world** |
+| read, and between yes and no | 0 | 0 | eyes: the model |
+| two fit alike | 0 | 0 | eyes: the model |
+| read, and nobody's lips fit: whoever said it is out of the picture, or in passing | 0 | 0 | **world:** could it say nobody? |
+| **by these numbers it's told, and the world told nothing** | 0 | 0 | **world** |
+
+lost, of the lines to the lamp: 0; `pai-world`'s own places 0, the eyes' 0: too few
+
+| clock | s long | dB over the room | near faces | one turned to it | where | known, s after its end |
+|---|---:|---:|---:|---|---|---:|

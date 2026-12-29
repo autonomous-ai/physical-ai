@@ -1,0 +1,47 @@
+118 name/heard, 1272 gate/senses, 119 hearing/line, 84 call/verdict, 405 act/progress
+
+| call | voice | kind | how sure | ears open after | first words after that | "lamp" written | taken | awake after | first sound, from the call's end | door |
+|---|---|---|---:|---:|---:|---|---|---:|---:|---|
+| asleep-moira-01 | Moira | one breath | 0.93 | 3.2 s | 0.7 s | yes | yes | 5.2 s | 1.5 s | answered |
+| asleep-karen-01 | Karen | one breath | 0.93 | 3.1 s | 0.7 s | yes | yes | 4.5 s | 1.6 s | answered |
+| asleep-daniel-01 | Daniel | one breath | 1.00 | 3.2 s | 1.8 s | yes | yes | 5.0 s | 3.0 s | answered |
+| asleep-moira-02 | Moira | one breath | 0.82 | – | – | no | no | – | – | ears shut |
+| asleep-karen-02 | Karen | one breath | 0.98 | 2.8 s | – | no | yes | – | – | no words |
+| asleep-daniel-02 | Daniel | half a second | 0.99 | 5.0 s | – | no | yes | – | – | no words |
+| asleep-moira-03 | Moira | half a second | 0.89 | – | – | no | no | – | – | ears shut |
+| asleep-karen-03 | Karen | half a second | 0.62 | – | – | no | no | – | – | ears shut |
+| asleep-daniel-03 | Daniel | a second and a half | 0.99 | 3.2 s | 4.8 s | no | yes | 4.9 s | 5.6 s | answered |
+| asleep-moira-04 | Moira | a second and a half | 0.90 | 3.2 s | – | no | yes | – | – | no words |
+| asleep-karen-04 | Karen | a second and a half | 0.70 | – | – | no | no | – | – | ears shut |
+| asleep-daniel-04 | Daniel | one breath | 0.98 | 2.7 s | 1.9 s | yes | yes | 4.6 s | 2.7 s | answered |
+| asleep-moira-05 | Moira | one breath | 0.91 | 2.1 s | 1.8 s | yes | yes | 4.5 s | 1.7 s | answered |
+| asleep-karen-05 | Karen | one breath | 0.89 | – | – | no | no | – | – | ears shut |
+| asleep-daniel-05 | Daniel | one breath | 1.00 | 3.6 s | 1.5 s | yes | yes | 5.7 s | 2.1 s | answered |
+| asleep-moira-06 | Moira | one breath | 0.56 | – | – | no | no | – | – | too low |
+| asleep-karen-06 | Karen | half a second | 0.96 | 3.0 s | – | no | yes | – | – | no words |
+| asleep-daniel-06 | Daniel | half a second | 0.97 | 2.6 s | 1.7 s | yes | yes | 4.4 s | 0.7 s | answered |
+| asleep-moira-07 | Moira | half a second | 0.85 | – | – | no | no | – | – | ears shut |
+| asleep-karen-07 | Karen | a second and a half | 0.87 | – | – | no | no | – | – | ears shut |
+| asleep-daniel-07 | Daniel | a second and a half | 1.00 | 2.6 s | – | no | yes | – | – | no words |
+| asleep-moira-08 | Moira | a second and a half | 0.89 | – | – | no | no | – | – | ears shut |
+| asleep-karen-08 | Karen | one breath | 0.86 | – | – | no | no | – | – | ears shut |
+| asleep-daniel-08 | Daniel | one breath | 1.00 | 2.6 s | 1.7 s | yes | yes | 5.0 s | 2.2 s | answered |
+
+24 calls, 0 of them to a lamp that was awake already
+
+| | calls | woken | answered | stopped at |
+|---|---:|---:|---:|---|
+| **all** | 24 | 9 | 9 | too low 1 · ears shut 9 · no words 5 |
+| Moira | 8 | 2 | 2 | too low 1 · ears shut 4 · no words 1 |
+| Karen | 8 | 1 | 1 | ears shut 5 · no words 2 |
+| Daniel | 8 | 6 | 6 | no words 2 |
+| one breath | 12 | 7 | 7 | too low 1 · ears shut 3 · no words 1 |
+| half a second | 6 | 1 | 1 | ears shut 3 · no words 2 |
+| a second and a half | 6 | 1 | 1 | ears shut 3 · no words 2 |
+| sure, 0.9 and more | 14 | 9 | 9 | no words 5 |
+| 0.6 to 0.9 | 9 | 0 | 0 | ears shut 9 |
+| less, or nothing | 1 | 0 | 0 | too low 1 |
+
+from a call's end to its first sound: 2.1 s in the middle, 5.6 s the longest, of 9
+
+bar 22 of 24 woken: 9 of 24, **missed**
