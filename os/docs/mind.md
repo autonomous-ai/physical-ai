@@ -587,7 +587,7 @@ then, in a second one, what it remembers and what is so now (the room, the time,
 behind the first, and reads anew all that stands after the first change: with one message that was the functions too, most of
 what the talk is told, at every line. What it remembers is in the second, as it moves with who speaks and as the day's notes
 grow. The functions that come and go from line to line (an app's own, `read_work`, `ask_who_set_you_up`) stand last, after
-those that stay: on 29 Dec, functions that grew from 25362 to 25695 bytes between two lines left 896 fewer tokens known from before. While several people's lines wait, the functions that one of them asks for still name
+those that stay: on 29 Dec, functions that grew from 25362 to 25695 bytes between two lines left 896 fewer tokens known from before. While several people's lines wait, the functions that act for one person still name
 those lines, so they change too. No word of the
 system message is changed or moved, and `known from before` in the journal shows what it saves. A person's own service, which may refuse a
 second one, is sent it whole.
