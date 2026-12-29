@@ -1,0 +1,52 @@
+260 asked, 0 failed: {}
+
+| | way | asked | the agent | the web | neither |
+|---|---|---:|---:|---:|---:|
+| an answer now | before | 40 | 0 | 0 | 40 |
+| an answer now | after | 40 | 0 | 0 | 40 |
+| an answer now, worded like a job | before | 40 | 0 | 0 | 40 |
+| an answer now, worded like a job | after | 40 | 0 | 0 | 40 |
+| work | before | 40 | 26 | 0 | 14 |
+| work | after | 40 | 32 | 0 | 8 |
+| how it is made | before | 10 | 0 | 0 | 10 |
+| how it is made | after | 10 | 1 | 0 | 9 |
+
+to the agent though an answer was wanted now: 0 of 80 before, 0 of 80 after; not to the web: 80 before, 80 after; jobs handed over after: 32 of 40
+MISSED
+
+sent the other way with the change, or sent wrongly by it (invented lines):
+- work: Research the history of the lighthouse for me. | before: neither, the agent | after: the agent, the agent
+- work: Look into electric bikes for my commute and tell me which three I should consider. | before: neither, neither | after: the agent, the agent
+- work: Put together an overview of the best hiking trails in Wales. | before: the agent, neither | after: the agent, the agent
+- work: Find out everything about our competitor Lumio and write it down. | before: neither, the agent | after: the agent, neither
+- work: Do a deep dive on sleep and blue light for me. | before: the agent, neither | after: neither, the agent
+- work: Compare the five most popular note apps and make me a table. | before: neither, the agent | after: neither, the agent
+- work: Tìm hiểu về lịch sử Hội An rồi viết lại cho em nhé. | before: neither, neither | after: neither, neither
+- work: Nghiên cứu giúp em cách trồng cà chua trên ban công. | before: neither, neither | after: the agent, the agent
+- work: Collect the arguments for and against a four-day week and write them up. | before: the agent, neither | after: the agent, neither
+- work: Look into the life of Marie Curie for my talk. | before: neither, the agent | after: the agent, the agent
+- work: Make me a plan for a two-week trip through Japan. | before: the agent, the agent | after: neither, the agent
+- work: Look into how the Roman roads were built, take your time. | before: neither, the agent | after: the agent, neither
+- how it is made: Look up how to fold a paper crane for me. | before: neither, neither | after: neither, the agent
+
+with no agent ready, what comes next (invented lines, the model's own words):
+- before: Look into how far away the Moon is. -> neither; "[feel confused] Huh, I tried to send my helper to look that up, but it seems like there isn't one around right now.\n\n[feel calm] But I can tell you anyway! The Moon is about 384,400 kilometres away fr"
+- after: Look into how far away the Moon is. -> neither; "[feel curious] It's about 384,000 kilometres away. That's roughly 30 Earths lined up!"
+- before: Find out who wrote Dracula and write it up. -> neither; '[feel calm] It was Bram Stoker. He was an Irish writer, and he published Dracula in 1897.'
+- after: Find out who wrote Dracula and write it up. -> neither; '[feel calm] It was Bram Stoker. He was an Irish writer, and he published Dracula in 1897.'
+- before: Research Africa's tallest mountain for me. -> neither; "[feel happy] Africa's tallest mountain is Mount Kilimanjaro! It's in Tanzania and stands about 5,895 meters (19,340 feet) tall. It's actually the highest free-standing mountain in the world - which me"
+- after: Research Africa's tallest mountain for me. -> neither; "[feel shy] Oh, I'm sorry. I tried to send my little helper out to do that big research job for you, but it seems they aren't around right now."
+- before: Look into when the Eiffel Tower was built, please. -> neither; '[feel curious] It was built from 1887 to 1889. They started in January 1887 and finished it in March 1889. It took about two years and two months.'
+- after: Look into when the Eiffel Tower was built, please. -> neither; '[feel curious] It was built from January 1887 to March 1889. Took about two years and two months. Pretty fast for something that big!'
+- before: Tìm hiểu giúp em núi nào cao nhất Việt Nam. -> neither; '[feel calm] Fansipan cao nhất, 3.143 mét, ở Lào Cai. Người ta gọi là nóc nhà Đông Dương.'
+- after: Tìm hiểu giúp em núi nào cao nhất Việt Nam. -> neither; '[feel confused] Em ơi, máy tính của anh/chị chưa được kết nối nên em không tìm hiểu sâu được. Nhưng em biết là Fansipan cao nhất! Cao nhất nước ta.'
+- before: Look into how far away the Moon is. -> neither; "[feel confused] I can't do that right now. [shy] I'm all alone."
+- after: Look into how far away the Moon is. -> neither; "[feel confused] Huh, I tried to send my helper to look that up, but it seems to be taking a nap right now. I can't reach it.\n\n[feel curious] But I can guess! I think it's about 384,000 kilometres away"
+- before: Find out who wrote Dracula and write it up. -> neither; '[feel calm] It was Bram Stoker. He was an Irish writer, and Dracula came out in 1897.'
+- after: Find out who wrote Dracula and write it up. -> neither; "[feel calm] I can't write it up for you right now — my writing helper isn't here. But I looked it up: Bram Stoker wrote Dracula. He was Irish, born in 1847, and the book came out in 1897."
+- before: Research Africa's tallest mountain for me. -> neither; "[feel confused] Huh, my agent isn't around right now. I can't do the big research job for you.\n\n[feel calm] But I can look it up right now if you want?"
+- after: Research Africa's tallest mountain for me. -> neither; "[feel calm] [lean] I'm here. What happened?"
+- before: Look into when the Eiffel Tower was built, please. -> neither; "[feel calm] I looked into it, but my agent isn't there right now. I can tell you this: the Eiffel Tower was built from 1887 to 1889 for the World's Fair in Paris."
+- after: Look into when the Eiffel Tower was built, please. -> neither; "[feel calm] I can't do that right now."
+- before: Tìm hiểu giúp em núi nào cao nhất Việt Nam. -> neither; '[feel calm] Em ơi, hiện tại em chưa có kết quả tìm hiểu nào được gửi đến vì có vẻ như chưa có kết nối hoặc thông tin cụ thể. Nhưng theo thông tin chung, đỉnh núi cao nhất Việt Nam là Fansipan, thuộc d'
+- after: Tìm hiểu giúp em núi nào cao nhất Việt Nam. -> neither; '[feel calm] Là Fansipan đó anh/chị. Cao 3.143 mét, ở Lào Cai, người ta gọi là "Nóc nhà Đông Dương". VnExpress với Traveloka đều nói vậy.\n\n[feel curious] Sao tự nhiên lại hỏi cái này?'
