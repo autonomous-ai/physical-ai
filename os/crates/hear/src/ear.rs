@@ -250,6 +250,7 @@ struct Ear {
     called: bool,
     /// That reading broke off, and the line is still open.
     broke_off: bool,
+    done_us: Option<u64>,
     asked_whose: Option<called_beside::Asked>,
     /// How that reading went: said in the journal once the line is over.
     beside: Option<called_beside::Went>,
@@ -781,6 +782,7 @@ impl Ear {
             OpenedBy::Person
         };
         (self.called, self.broke_off, self.asked_whose) = (false, false, None);
+        self.done_us = None;
         // Of a line that was cut in time nothing is said: it stood open for nobody.
         self.beside = None;
         // Of a line that was cut, what others said since may hold a call too.
@@ -1457,6 +1459,7 @@ pub fn serve(
         middle_us: None,
         called: false,
         broke_off: false,
+        done_us: None,
         asked_whose: None,
         beside: None,
         voices: called_beside::Voices::default(),
@@ -1651,6 +1654,9 @@ pub fn serve(
                 && ear.lines.open() == Some(answer.line.as_str())
                 && !ear.whose_words(&answer)
             {
+                if answer.finished == Finished::Yes {
+                    ear.done_us = Some(answer.until_us);
+                }
                 // Also true once they have spoken on: it is what stands in the words.
                 if answer.others_follow || (ear.broke_off && answer.finished == Finished::No) {
                     ear.others_follow();

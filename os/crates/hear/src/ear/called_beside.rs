@@ -227,6 +227,17 @@ impl Ear {
 
     /// By the words at a pause, somebody else has spoken on after whoever called the lamp in this line (contract 0.450).
     pub(super) fn others_follow(&mut self) {
+        // The last pause at which whoever called was said to be done, where others had begun by then: theirs end there.
+        if !self.called
+            && let Some(done_us) = self.done_us.take()
+            && self.opened_by_a_call()
+            && self.another(done_us, None)
+        {
+            if let Some(turn) = self.lines.beside(true, monotonic_us()) {
+                self.say_turn(&turn);
+            }
+            return;
+        }
         if !self.called
             && !self.services.asleep.stays_here()
             && let Some(name_us) = self.calls.first().map(|call| call.began_us)
