@@ -30,11 +30,13 @@ import three_models as day_of
 
 SAID_IT, AHEAD, DID_NOT = -0.75, 0.75, -1.75     # speaker.rs
 SOFT_DB, SHORT_MS, BEFORE_MS, LATE_MS = 12, 1000, 1000, 500
+APART_MS, OCCASIONS = 60_000, 10
 KNOWN, LATE_EYES, LATE, NOBODY, NO_LOOK, FAR, PASSING, PASSED, SHORT, MANY, SOFT, AWAY, UNREAD, OTHER, DOUBT, TWO, OUTSIDE, HAD = PLACES = (
     "known, in time", "known half a second or more after it was settled: no lips of theirs had been read by then", "**known half a second or more after it was settled, though their lips had been read by then**", "settled: nobody in view said it", "the eyes had no look at it", "only faces too small to be read",
     "nobody in view for half of it, and no lips of theirs fit", "**nobody in view for half of it, though one's lips fit and nobody else's do**", "no lips read: under a second long", "no lips read: three near faces or more", "no lips read: soft, under 12 dB", "no lips read: all turned away",
     "no lips read, though near, turned to it, loud and long enough", "**one face fits, and another in view has no read**", "read, and between yes and no", "two fit alike",
     "read, and nobody's lips fit: whoever said it is out of the picture, or in passing", "**by these numbers it's told, and the world told nothing**")
+NO_LIPS = (PASSING, FAR, AWAY)      # nobody could see it there
 WHOSE = {LATE_EYES: "eyes", LATE: "**world**", PASSED: "**world:** may less than half be enough?", NO_LOOK: "eyes", FAR: "eyes: the picture", PASSING: "nobody's", SHORT: "eyes", MANY: "eyes", SOFT: "eyes (`eaf85abd8d`, on the lamp since 19:26)", AWAY: "nobody's: no lips to see",
          UNREAD: "eyes", OTHER: "**world**", DOUBT: "eyes: the model", TWO: "eyes: the model", OUTSIDE: "**world:** could it say nobody?", HAD: "**world**"}
 __doc__ += "\n".join(f"{n}. {place.strip('*')}" for n, place in enumerate(PLACES, 1)) + """
@@ -188,10 +190,23 @@ def read(rows, said=None):
     return found, sorted(each)
 
 
+def occasions(each):
+    """On how many separate occasions the lines rest whose speaker's lips could be seen, on how many of these it knew in time at least once, and on how many each time. A new one where nobody had said a
+    line to it for a minute (the PM, 8202193815 on #13165: one talk is one case, however many lines it has)."""
+    talks, last = [], None
+    for at, long, *_, where, _, _ in each:
+        if last is None or at - last > APART_MS:
+            talks.append([])
+        last = max(last or 0, at + long * 1000)
+        if where not in NO_LIPS:
+            talks[-1].append(where == KNOWN)
+    talks = [talk for talk in talks if talk]
+    return len(talks), sum(map(any, talks)), sum(map(all, talks))
+
+
 def could_be_seen(found):
     """Of the lines to the lamp, those where somebody's lips could be seen: how many, how many were known in time, and how many known at all. Where nobody could see it, "I don't know" is the right answer."""
-    no_lips = (PASSING, FAR, AWAY)
-    return (sum(n for (where, to_it), n in found.items() if to_it and where not in no_lips), found[KNOWN, True], sum(found[where, True] for where in (KNOWN, LATE, LATE_EYES)))
+    return (sum(n for (where, to_it), n in found.items() if to_it and where not in NO_LIPS), found[KNOWN, True], sum(found[where, True] for where in (KNOWN, LATE, LATE_EYES)))
 
 
 def show(found, each):
@@ -207,8 +222,9 @@ def show(found, each):
     print(f"\nlost or late, of the lines to the lamp: {all_}; `pai-world`'s own places {ours}, the eyes' {theirs}: " + (
         "too few" if all_ < 10 else "the eyes' first" if theirs * 3 >= all_ * 2 else "`pai-world`'s first" if ours * 3 >= all_ else "both"))
     row, in_time, known = could_be_seen(found)
+    talks, once, always = occasions(each)
     print(f"\nThe row, by Stage's word (8192448988 and 8192749472 on #13165): of the {row} lines to the lamp whose speaker's lips could be seen, known in time {in_time}: " + (
-        "too few" if row < 20 else "held" if in_time * 10 >= row * 9 else "missed") + f"; beside it, in time or later {known}")
+        "too few" if row < 20 or talks < OCCASIONS else "held" if in_time * 10 >= row * 9 else "missed") + f"; beside it, in time or later {known}\nThat is on {talks} occasions, a minute apart; ten make a kind. Known in time at least once on {once}, each time on {always}")
     print("\n| clock | s long | dB over the room | near faces | one turned to it | where | known, s after its end | settled whom it was for, s after its end |\n|---|---:|---:|---:|---|---|---:|---:|")
     for at, long, loud, near, turned, where, known, settled in each:
         clock = datetime.datetime.fromtimestamp(at / 1000, day_of.ZONE).strftime("%H:%M:%S")
@@ -282,6 +298,14 @@ def test():
     # The 29th, both halves, by its two prints: 47 of the 61 could be seen, 3 known in time and 17 in all.
     day = {KNOWN: 3, LATE_EYES: 8, LATE: 6, NOBODY: 1, FAR: 4, PASSING: 7, PASSED: 4, SHORT: 3, MANY: 3, SOFT: 2, AWAY: 3, UNREAD: 1, OTHER: 5, DOUBT: 9, OUTSIDE: 1, HAD: 1}
     assert could_be_seen(collections.Counter({**{(where, True): n for where, n in day.items()}, (KNOWN, False): 99})) == (47, 3, 17) and sum(day.values()) == 61
+    # The 29th's two prints (3446 and 3448) by their clocks, counted by hand before this was written (8202344702): 25 occasions, on 6 known in time once, on 1 each time.
+    clocks = """38723/2.9n 39067/4.2- 39181/47.5n 39238/2.9n 39332/42.8n 41014/2.1n 41022/2.8y 41047/3.1- 41138/0.3n 41140/1.5n 41337/0.7n 42124/15.4- 44254/1.6n 50986/0.9- 51829/6.8- 52003/0.1-
+        52095/7.5n 52131/12n 55380/1.1- 55393/1- 55424/11.2n 55454/5.2n 55460/0.8n 55471/22.3- 56290/5.3n 56305/0.6y 56398/10.6n 57087/10.3n 57120/2.7- 57132/3.4n 57186/2.5n 57469/11.8-
+        57489/1.6- 58646/6.1n 59598/4.5y 59625/2.4y 59670/4.5n 59695/2y 59762/10.1n 60041/3.6y 60087/3.4n 60134/0.1n 60568/16.2y 60586/4.5y 60848/3.9y 60877/6.1n 60887/9.3n 60901/2.3n
+        61183/5n 61194/14.8n 61245/11- 61296/2n 61832/23.2n 61858/26.8n 61898/13.7n 62309/11.6n 62395/1.4n 62500/6.3n 63132/30.1n 63484/57.5n 64042/59.2-"""
+    day = [(float(at) * 1000, float(long), 0, 0, False, {"y": KNOWN, "n": DOUBT, "-": AWAY}[how], None, None) for at, long, how in re.findall(r"(\d+)/([\d.]+)([yn-])", clocks)]
+    assert len(day) == 61 and occasions(day) == (25, 6, 1), occasions(day)
+    assert occasions([]) == (0, 0, 0)
     show(found, each)
     print("the script's own test: green")
 

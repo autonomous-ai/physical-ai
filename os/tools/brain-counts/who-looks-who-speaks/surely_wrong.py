@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lost_where
 import three_models as day_of
 
-ENOUGH = 20
+ENOUGH, APART_MS, OCCASIONS = 20, 60_000, 10
 
 
 def faces_told(names, since, until):
@@ -30,12 +30,18 @@ def faces_told(names, since, until):
     return lost_where.while_said(names, since, until, lambda line: line.get("face") if line.get("seen_by") == "face" else None)
 
 
+def occasions(times):
+    """How many separate times these are, a new one where none had come for a minute (the PM, 8202193815 on #13165)."""
+    times = sorted(times)
+    return sum(not n or at - times[n - 1] > APART_MS for n, at in enumerate(times))
+
+
 def count(rows, told):
     rows, _ = day_of.one_clock([row for row in rows if row[1] is not None])
-    worded, own, entries, day = set(), {}, {}, day_of.Day(rows)
+    worded, own, entries, day = {}, {}, {}, day_of.Day(rows)
     for at, topic, body in rows:
         if topic == day_of.LINE and body.get("final") and body.get("words"):
-            worded.add(body["line"])
+            worded.setdefault(body["line"], at)
         elif topic == day_of.VERDICT and body.get("settled", True):
             own[body["line"]] = body.get("said_to") == "own"
         elif topic == day_of.WORLD:
@@ -44,7 +50,8 @@ def count(rows, told):
                 if not entries.get(name) or entries[name][-1][1] != face:
                     entries.setdefault(name, []).append((at, face))
     found = {"named": 0, "own": 0, "two": 0, "back": 0}
-    for name in worded:
+    named, wrong = [], []
+    for name, said_at in worded.items():
         every = [(at, face and day.who(face, at)) for at, face in [*told.get(name, ()), *entries.get(name, ())]]
         faces = {face for _, face in every if face}
         if not faces:
@@ -53,10 +60,13 @@ def count(rows, told):
         last = (entries.get(name) or told.get(name))[-1]
         last = last[1] and day.who(last[1], last[0])
         found["named"] += 1
+        named.append(said_at)
         kind = "own" if own.get(name) and last else "two" if len(faces) > 1 else "back" if not last else None
         if kind:
             found[kind] += 1
-    return found
+        if kind in ("own", "two"):
+            wrong.append(said_at)
+    return {**found, "occasions": occasions(named), "wrong on": occasions(wrong)}
 
 
 def show(found):
@@ -66,9 +76,10 @@ def show(found):
 | the lamp's own voice, and a face beside it at the end | {found['own']} |
 | one face first and another at the end | {found['two']} |
 | **surely wrong once** | **{wrong}** |
+| … on how many occasions, a minute apart; of | {found['wrong on']}; {found['occasions']} |
 | told and taken back, may have been right | {found['back']} |
 
-""" + ("too few to say anything" if found["named"] < ENOUGH else "missed" if wrong * 10 > found["named"] else "not missed by what can be seen here; whether the names are right it doesn't say"))
+""" + ("too few to say anything" if found["named"] < ENOUGH or found["occasions"] < OCCASIONS else "missed" if wrong * 10 > found["named"] else "not missed by what can be seen here; whether the names are right it doesn't say"))
 
 
 def test():
@@ -82,10 +93,11 @@ def test():
     # Right all along under two ids of one person · the lamp's own · another first · taken back · told at the end alone · its own, and no face at all.
     told = {"l1": [(8, None), (9, "f1b")], "l3": [(28, "f2"), (29, "f1")], "l4": [(39, "f1")], "l7": [(70, "f2")]}
     found = count(sorted(rows, key=lambda row: row[0]), told)
-    assert found == {"named": 5, "own": 1, "two": 1, "back": 1}, found
+    assert found == {"named": 5, "own": 1, "two": 1, "back": 1, "occasions": 1, "wrong on": 1}, found
+    assert [occasions(at) for at in ([], [0, 60_000, 120_000], [120_001, 0, 60_000])] == [0, 1, 2]
     show(found)
-    show({"named": 20, "own": 1, "two": 1, "back": 0})
-    show({"named": 20, "own": 1, "two": 2, "back": 0})
+    show({"named": 20, "own": 1, "two": 1, "back": 0, "occasions": 12, "wrong on": 2})
+    show({"named": 20, "own": 1, "two": 2, "back": 0, "occasions": 12, "wrong on": 2})
     print("\nthe script's own test: green")
 
 
