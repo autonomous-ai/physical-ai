@@ -2841,9 +2841,19 @@ impl Mind {
                 if !std::mem::replace(&mut counted, true) {
                     // From here on: the next answer may be made before this ends.
                     (self.held).looks_back(&line.line, line.said_us(), answer.called > 0);
-                    match self.is_counted_on(turn, line, answer).await {
-                        Some(yes) => counts = yes,
-                        None => return ended::WHOLE,
+                    // One that chose silence and did nothing promised nothing: a look back at a "stop" took a reminder away that
+                    // nobody heard of (30 Dec). A no to what a skill had it say is still asked about below.
+                    if answer.chose_quiet && answer.called == 0 && answer.text.trim().is_empty() {
+                        eprintln!(
+                            "pai-mind: line {}: the look back: none, it chose to stay quiet",
+                            line.line
+                        );
+                        counts = false;
+                    } else {
+                        match self.is_counted_on(turn, line, answer).await {
+                            Some(yes) => counts = yes,
+                            None => return ended::WHOLE,
+                        }
                     }
                 }
                 let undone = match counts {
@@ -6452,8 +6462,7 @@ pub(crate) const WHOLE_SO_FAR: &str = "";
 
 /// Why an answer isn't shown what it has done, none where it is, once its words are out ([`Mind::left_undone`]): one to a person's line,
 /// with functions to call. Not beside a question that waits for their yes ([`asked_first`]), before this line or from
-/// this answer, nor in a care turn, where nothing is to be done but stay with them. Nor one that chose silence and did nothing: it promised
-/// nothing, and a look back at a "stop" took a reminder away that nobody heard of (30 Dec). Nor one whose words aren't kept
+/// this answer, nor in a care turn, where nothing is to be done but stay with them. Nor one whose words aren't kept
 /// (`private_words`): [`undone::counts_on`] sends them to another model.
 fn no_look(line: &Line, ask: &Ask, answer: &Answer) -> Option<&'static str> {
     if answer.stopped.is_some() {
@@ -6462,8 +6471,6 @@ fn no_look(line: &Line, ask: &Ask, answer: &Answer) -> Option<&'static str> {
         Some("a question waits for their yes")
     } else if ask.tools.is_empty() {
         Some("nothing to call")
-    } else if answer.chose_quiet && answer.called == 0 && answer.text.trim().is_empty() {
-        Some("it chose to stay quiet")
     } else if answer.private_words || line.is_note() || line.care {
         // Which of them is nobody's to read in a journal.
         Some("not behind such an answer")

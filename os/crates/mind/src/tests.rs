@@ -22516,6 +22516,64 @@ async fn whoever_chooses_silence_does_nothing_behind_it() {
     }
 }
 
+/// "How about a sip of water?" "Not today, thanks.", and the lamp only keeps quiet: the skill is off till tomorrow all the same.
+#[tokio::test]
+async fn a_no_to_a_skill_that_is_met_with_silence_turns_it_too() {
+    struct Nudged(Mutex<Vec<Own>>);
+    impl Senses for Nudged {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            self.0.lock().unwrap().clone()
+        }
+        fn skills_listed(&self) -> acts::Listed {
+            acts::Listed::of(&json!({"skills": [
+                {"skill": "sip-of-water", "does": "Suggests a sip of water.", "turned": "on", "by_itself": "Suggests a sip of water."}]}))
+        }
+    }
+    let water = |of: &str| Own {
+        ago: Duration::from_secs(4),
+        theirs: false,
+        by: Sayer::default(),
+        text: "How about a sip of water?".into(),
+        cut: false,
+        as_is: false,
+        of: vec![of.to_owned()],
+        unheard: String::new(),
+    };
+    let asked = |ask: &crate::model::Asked| ask.words.contains("What do they tell it with that");
+    let turned = json!({"ok": true, "result": {"skills": {"sip-of-water": "off"}}});
+    let stage = Stage::default().answering(ACT_CALL, Ok(turned)).ending(
+        ACT_CALL,
+        Duration::from_millis(5),
+        Went::Did,
+        None,
+    );
+    let stage = Arc::new(stage);
+    let talk = Scripted::new(vec![
+        Turn::says(&["[quiet]"]),
+        Turn::says(&["nothing"]).undone(),
+        Turn::says(&["Okay, not today."]),
+    ]);
+    let senses = Arc::new(Nudged(Mutex::new(vec![water("skill:sip-of-water")])));
+    let mind = Mind::new(talk, senses, Arc::new(Kept::default()), stage.clone());
+    let thinks = Scripted::new(vec![Turn::says(&["today"]).undone(); 2]);
+    mind.thinks_first_with(thinks.clone());
+    hear(&mind, line("l-1", "Not today, thanks.")).await;
+    let turns: Vec<Value> = (stage.asked().into_iter())
+        .filter(|ask| ask.2["action"]["what"] == acts::TURN_SKILLS)
+        .map(|ask| ask.2["action"]["args"].clone())
+        .collect();
+    assert_eq!(
+        turns,
+        [json!({"skills": ["sip-of-water"], "to": "off_until_tomorrow"})]
+    );
+}
+
 /// The model may leave a call with no words at a look: nothing is said, and the turn is ended.
 #[tokio::test]
 async fn a_call_whose_words_did_not_come_may_be_left_quiet() {
