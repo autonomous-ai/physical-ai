@@ -173,6 +173,11 @@ pub struct Desk {
     ends: Vec<(String, u64)>,
     /// No mind is there to say to whom a line was said.
     nobody_judges: bool,
+    /// The minds there are, each by its own start.
+    minds: Vec<String>,
+    /// Of the unsettled lines those that were over before the mind there is now began: it hasn't heard them, so nothing waits for
+    /// its word. Should it come all the same, it counts.
+    unheard: Vec<String>,
     /// The newest line said to the lamp whose answer nobody has heard yet, and whether that is for good.
     owed: Option<Owed>,
     /// The last remark of its own that was heard.
@@ -481,6 +486,7 @@ impl Desk {
             self.goes_on.clear();
             (self.to_others, self.wordless) = (None, None);
             self.unsettled.clear();
+            self.unheard.clear();
             // Nobody will say of a line only half heard whom it was for.
             self.owed.take_if(|owed| !owed.settled);
             self.called.clear();
@@ -637,13 +643,42 @@ impl Desk {
         }
     }
 
-    /// Whether a mind is there to say it.
-    pub fn is_judged(&mut self, judged: bool) {
-        self.nobody_judges = !judged;
-        if !judged {
-            self.unsettled.clear();
-            self.mind_gone();
+    /// The lines that are over and of which it isn't known yet for whom they were, where something waits for that.
+    pub fn waits_for_a_word(&self) -> Vec<String> {
+        let open = self.talks.as_ref().map(|turn| &turn.line);
+        let over = |line: &&String| Some(*line) != open;
+        let some = !self.asks.is_empty();
+        (self.unsettled.iter().filter(|_| some).filter(over).cloned()).collect()
+    }
+
+    /// The last word on `line` as `pai-world` heard it, which tells it once a second: what the mind said of it can be lost on the way
+    /// here, and it says it once. Comes that one all the same, it finds nothing left to do. `open` as the verdict has it: of a stop it
+    /// is no, and what the gate stops ends by the gate.
+    pub fn told_by_the_world(&mut self, line: &str, open: bool) {
+        if !open {
+            self.no_longer_owed(|one| one == line);
         }
+        self.called.retain(|one| one != line);
+        self.settled(line, open);
+    }
+
+    /// Which minds are there to say it. None, or another than before: what the last one had still to say nobody says. An answer that
+    /// stood still for a line over by then never went on, until somebody spoke again (29 Dec, #13122). One that died is listed for some
+    /// seconds more, so what counts is one that wasn't there before.
+    pub fn judged_by(&mut self, minds: Vec<String>) {
+        self.nobody_judges = minds.is_empty();
+        if minds.is_empty() {
+            self.unsettled.clear();
+            self.unheard.clear();
+            self.mind_gone();
+        } else if !self.minds.is_empty() && minds.iter().any(|mind| !self.minds.contains(mind)) {
+            self.mind_gone();
+            // One still being said the new mind hears to its end.
+            let open = self.talks.as_ref().map(|turn| &turn.line);
+            let over = self.unsettled.iter().filter(|line| Some(*line) != open);
+            self.unheard = over.cloned().collect();
+        }
+        self.minds = minds;
     }
 
     /// A line said to the lamp ends the words it was said over, and what the mind had yet to begin: an answer, as it
@@ -654,6 +689,7 @@ impl Desk {
             return;
         };
         self.unsettled.remove(at);
+        self.unheard.retain(|one| one != line);
         for (at, saying) in self.asks.iter_mut().enumerate() {
             let sounds = at == 0 && saying.words.way.under_way();
             let minds = saying.ask.answers() || saying.ask.own;
@@ -699,6 +735,7 @@ impl Desk {
                 && !there_already(line)
                 && !left_alone(&self.leaves, line, saying)
                 && self.unsettled.contains(line)
+                && !self.unheard.contains(line)
         });
         talks || unsettled
     }
