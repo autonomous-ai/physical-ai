@@ -745,8 +745,8 @@ fn the_better_words_take_no_name_back() {
     assert!(call.to_ask().is_empty());
 }
 
-/// The name that a reading of the open line began with stands, whichever reader writes the end, and however much was said since: of 38 lines
-/// that lost it so in the lists every one was for the lamp, and ten got no answer (29 Dec, #13165). Where the end has the name too, or others
+/// The name that a reading of the open line began with stands, whichever reader writes the end, and however much was said since: of 34 lines
+/// that lost it so in the lists every one was for the lamp, and nine got no answer (29 Dec, #13165). Where the end has the name too, or others
 /// spoke before it, its own words say what it was, and a lamp only spoken of is no name.
 #[test]
 fn a_name_read_while_the_line_was_open_stands_at_its_end() {
