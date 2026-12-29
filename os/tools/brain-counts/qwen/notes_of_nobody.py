@@ -31,7 +31,7 @@ import what_it_sees as sees
 from what_it_sees import with_me
 
 MINUTE = 60_000
-OTHERS, ASLEEP = re.compile(r"\bothers?\b", re.I), re.compile(r"\b(?:went|gone|going) to (?:sleep|bed)\b", re.I)
+OTHERS, ASLEEP = re.compile(r"(?<!\bno )\bothers?\b", re.I), re.compile(r"\b(?:went|gone|going) to (?:sleep|bed)\b", re.I)
 THERE = ("said to somebody else", "said on the phone", "they spoke to themselves", "said to a pet", '"called": {"open": true', '"called":{"open":true')
 NOBODYS = ("nobody spoke", "your own voice", "heard from a radio")
 ROWS = ("as if somebody were there", "as nobody's", "nobody could tell, or no word on it", "no line at all")
@@ -127,7 +127,7 @@ def test():
     for n in range(300):
         often.append((person if n % 5 == 0 else nobody if n % 5 == 2 else "", "today: others talk at the desk" if n % 5 in (0, 1) and n % 3 == 0 else "today: a quiet night", False))
     assert tell(*hour(often, apart=8_000)) == ROWS[0]
-    assert somebody("today: others work and talk") and not somebody("today: the others have left") and not somebody("today: they went to sleep")
+    assert somebody("today: others work and talk") and not somebody("today: the others have left") and not somebody("today: no others about") and not somebody("today: they went to sleep")
     assert told(heard(line(', "called": {"open": true, "why": "for_me"}'))) == ROWS[0] and told(heard(unknown)) == ROWS[2] and told(heard("Now.")) == ROWS[3]
     assert tell(*hour([(person, "today: they talked", False)])) is None and notes("actions:\n- note: today: x\n- NOTE: y\n- act: nod") == ["today: x", "y"]
     print("test: green")

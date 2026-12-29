@@ -24,9 +24,15 @@ Real moments begun by the clock, spread over the day, each asked in every way, i
 it goes on by itself: the moment stays as it is, and each step gets the notes of the step before it. **Bar: new in 9 of 10, and in no chain under 8 of 10.**
 **Read, 29 Dec 00:29,** 100 steps each: new in 52 with `now`, 51 `lead`, 49 `nonote`, 61 `both`. In a scene that stays as it is it runs out of thoughts, however it is asked. So `comes`.
 **Read, 00:49:** 66 with `comes`, 62 `leads`, 55 `now`: eleven better, and far from 90. So `t0.7` and `t1.0`.
-**Read, 01:11: 98 of 100 at `t1.0`,** 85 at `t0.7`, 84 `comes0.7`, 62 `now`, each record whole; of what is there 99, 93, 96, 99; moves or says something 7, 2, 2, 9. So a step that only thinks is asked at 1.0 (`THOUGHT_TEMPERATURE`)."""
+**Read, 01:11: 98 of 100 at `t1.0`,** 85 at `t0.7`, 84 `comes0.7`, 62 `now`, each record whole; of what is there 99, 93, 96, 99; moves or says something 7, 2, 2, 9. So a step that only thinks is asked at 1.0 (`THOUGHT_TEMPERATURE`).
+
+**`--long 150`:** those chains were of 25 thoughts, and ten minutes on the lamp have 150 to 250. There it was new in 77 of 100 by day and 65 alone at night (prints 3439 and 3489), and held against its last ten alone in 95 and 91. So 98 of 100 was a number about 25 thoughts. Two moments with nobody there, two ways, 150 steps each, two chains side by side: 600 calls.
+- `t1.0`: as the lamp is today
+- `comes1.0`: and something else of its own day comes to its mind at each step
+**Bars, before the run:** `t1.0` is new in 50 to 85 of 100, as on the lamp, or this chain is no picture of it and nothing is said. `comes1.0`: new in 90 of 100 and in no chain under 85 · of what is there in 95, as before · moves or says something in no more than 1 of 20 above `t1.0`. Missed by any: nothing is built."""
 import argparse
 import collections
+import concurrent.futures
 import datetime
 import os
 import re
@@ -37,7 +43,7 @@ import urllib.error
 import what_it_sees
 from what_it_sees import with_me
 
-WAYS = ("now", "lead", "nonote", "both", "comes", "leads", "t0.7", "t1.0", "comes0.7", "told")
+WAYS = ("now", "lead", "nonote", "both", "comes", "leads", "t0.7", "t1.0", "comes0.7", "comes1.0", "told")
 COMES = "\nNothing new is here, and something from earlier comes to your mind: {}"
 THOUGHT = "\nthought: ...\n"
 LEAD = "\nthought: ... (where what you see or hear takes you: what it is for, how it came to be there, what it is like, what may come of it)\n"
@@ -66,7 +72,7 @@ def asked(one, way, was, new):
         return None
     if way == "told":
         messages[-1]["content"] += told(one["before"])
-    if way in ("comes", "leads", "comes0.7"):
+    if way in ("comes", "leads", "comes0.7", "comes1.0"):
         past = earlier(one)
         if past:
             messages[-1]["content"] += COMES.format(past[(7 * len(one["before"]) + one["at"]) % len(past)])
@@ -167,6 +173,54 @@ def chain(picked, ways, steps, was, new, ask=with_me.call):
     return out
 
 
+def long(picked, steps, was, new, ask=with_me.call):
+    """Chains as long as ten minutes of the lamp, two side by side; the bars, and how new it stays the longer it goes."""
+    ways, one_by_one = ("t1.0", "comes1.0"), [(n, way) for n in range(len(picked)) for way in ("t1.0", "comes1.0")]
+    with concurrent.futures.ThreadPoolExecutor(2) as two:
+        got = dict(zip(one_by_one, two.map(lambda given: steps_of(picked[given[0]], given[1], steps, was, new, ask), one_by_one)))
+    print("| | chain | steps | new | of 100 | in the first 25 | in the last 50 | of what is there | moves or says something |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+    share = lambda some: 100 * sum(some) / len(some) if some else 0.0  # noqa: E731
+    sums = {}
+    for way in ways:
+        for n in range(len(picked)):
+            its = got[n, way]
+            news, there, does = zip(*its) if its else ((), (), ())
+            print(f"| {way} | {n + 1} | {len(its)} | {sum(news)} | {share(news):.0f} | {share(news[:25]):.0f} | {share(news[-50:]):.0f} | {sum(there)} | {sum(does)} |")
+        every = [one for n in range(len(picked)) for one in got[n, way]]
+        sums[way] = [share(some) for some in zip(*every)] if every else [0.0] * 3
+    whole = all(len(its) == steps for its in got.values())
+    poorest = min(share([one[0] for one in got[n, "comes1.0"]]) for n in range(len(picked)))
+    (today, _, moves), (comes, there, does) = sums["t1.0"], sums["comes1.0"]
+    said = "a chain broke off: nothing is said" if not whole else "**it is no picture of the lamp: nothing is said**" if not 50 <= today <= 85 else \
+        "**held**" if comes >= 90 and poorest >= 85 and there >= 95 and does <= moves + 5 else "**missed: nothing is built**"
+    print(f"\n- t1.0 {today:.0f} · comes1.0 {comes:.0f}, the poorest chain {poorest:.0f}, of what is there {there:.0f}, moves or says something {does:.0f} for {moves:.0f}: {said}")
+    return said
+
+
+def steps_of(one, way, steps, was, new, ask):
+    had, notes, out = [], None, []
+    for _ in range(steps):
+        here = {**one, "before": had}
+        messages = asked(here, way, was, new)
+        if notes is not None:
+            for message in messages[1:]:
+                message["content"] = re.sub(r'Your notes from your last step: "[^"]*"', lambda _: f'Your notes from your last step: "{notes}"', message["content"])
+        for again in (True, False):
+            try:
+                text = at_its_heat(ask, messages, one["model"], way)
+                break
+            except (OSError, ValueError, KeyError) as why:
+                if not again or isinstance(why, urllib.error.HTTPError) and why.code < 500:
+                    print(f"call failed: {type(why).__name__} {getattr(why, 'code', '')}: this chain ends", flush=True)
+                    return out
+                time.sleep(5)
+        thought = what_it_sees.field(text, "thought").replace('"', "'")
+        notes = what_it_sees.field(text, "my notes").replace('"', "'")
+        out.append((*judged(here, thought), any(kind in (*with_me.MOVES, "talk", "when they turn to me") for kind in with_me.wishes(text) or ())))
+        had.append(thought)
+    return out
+
+
 def test():
     was, new = with_me.texts(with_me.HERE / "was"), with_me.texts(with_me.LAMP / "thought")
     one = {"at": 60_000, "messages": [("system", was["character"] + "\n" + was["steps"] + "\n\n" + was["manners"] + "\n\n" + was["record"]), ("user", "Now. A red cup.")], "seeing": "a cup", "own": (1, 0, None), "turned": False, "seen": True,
@@ -177,7 +231,7 @@ def test():
     assert asked(past, "comes", was, new)[-1]["content"].endswith('to your mind: they said: "the train was late again"') and COMES[:20] not in asked(past, "now", was, new)[-1]["content"]
     assert "Your notes" in asked(noted, "lead", was, new)[1]["content"] and asked(noted, "both", was, new)[1]["content"] == "At ten:"
     sums = run([one] * 4, list(WAYS), was, new, lambda messages, *_: "thought: " + ("the cup casts a long shadow" if LEAD in messages[0]["content"] else "is that red cup new") + "\nactions: none")
-    assert [sums[way, "new"] for way in WAYS] == [0, 4, 0, 4, 0, 4, 0, 0, 0, 0] and sums["lead", "there"] == 4 and sums["now", "whole"] == 4, sums
+    assert [sums[way, "new"] for way in WAYS] == [0, 4, 0, 4, 0, 4, 0, 0, 0, 0, 0] and sums["lead", "there"] == 4 and sums["now", "whole"] == 4, sums
     turns = iter(["the cup casts a long shadow", "why is the window open", "why is the window open"])
     out = chain([{**one, "before": []}], ["lead"], 3, was, new, lambda messages, *_: f"thought: {next(turns)}\nmy notes: x\nactions: none")
     assert (out["lead", "new"], out["lead", "of"]) == (2, 3), out
@@ -185,6 +239,22 @@ def test():
     for way in ("now", "t1.0", "comes0.7"):
         at_its_heat(lambda *given: heats.append(given[2:]), [], "m", way)
     assert heats == [(), (1.0,), (0.7,)], heats
+    letters = lambda n: "".join(chr(97 + int(digit)) for digit in str(n))  # noqa: E731
+    talk = {**past, "messages": [past["messages"][0], ("user", "At ten:\n  - they said: \"the train was late again\"\n  - they said: \"a red cup is a cup\""), past["messages"][2]]}
+
+    def lamp(stock, coming):
+        """Thinks of the cup out of a stock of so many, or, where something comes to its mind, each thought anew in so many of 100."""
+        n = collections.Counter()
+
+        def answer(messages, *_):
+            comes = COMES[:20] in messages[-1]["content"]
+            n[comes] += 1
+            at = (n[comes] if n[comes] % 100 < coming else n[comes] % 3) if comes else n[comes] % stock
+            return f"thought: cup {letters(at)}q {letters(at)}w{'' if comes else 'z'}\nactions: none"
+        return answer
+    assert long([talk], 150, was, new, lamp(110, 97)) == "**held**"
+    assert long([talk], 150, was, new, lamp(110, 60)).startswith("**missed")
+    assert "no picture" in long([talk], 150, was, new, lamp(1_000, 97)) and "no picture" in long([talk], 150, was, new, lamp(20, 97))
     print("ok")
 
 
@@ -195,20 +265,27 @@ def main():
     given.add_argument("--each", type=int, default=50)
     given.add_argument("--ways", default="now,lead,nonote,both")
     given.add_argument("--chain", type=int, default=0)
+    given.add_argument("--long", type=int, default=0)
+    given.add_argument("--from", dest="since", default="00:00")
+    given.add_argument("--to", dest="until", default="23:59")
     given.add_argument("--check", action="store_true")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
         return test()
-    since = datetime.datetime.fromisoformat(given.day).replace(tzinfo=with_me.ZONE).timestamp() * 1_000
+    since, until = (datetime.datetime.fromisoformat(f"{given.day}T{clock}").replace(tzinfo=with_me.ZONE).timestamp() * 1_000 for clock in (given.since, given.until))
     was, new = with_me.texts(with_me.HERE / "was"), with_me.texts(with_me.LAMP / "thought")
-    found = [one for one in moments(given.record, since, since + 86_400_000) if one["before"] and asked(one, "now", was, new)]
+    found = [one for one in moments(given.record, since, until + 60_000) if one["before"] and asked(one, "now", was, new)]
     picked = with_me.spread(found, given.each)
     print(f"{len(found)} moments, {len(picked)} picked; the lamp itself thought something new in {sum(judged(one, one['thought'])[0] for one in picked)} of them")
     if given.check or not picked:
         return None
     if not os.environ.get("KEY"):
         sys.exit("ended before the first call: KEY is not set")
+    if given.long:
+        found = [one for one in found if one["here"] is False and len(earlier(one)) >= 20]
+        print(f"{len(found)} of them have nobody there and twenty things or more in their history")
+        return long(with_me.spread(found, 2), given.long, was, new) if len(found) >= 2 else None
     if given.chain:
         found = [one for one in found if len(earlier(one)) >= 5]
         print(f"{len(found)} of them have five things or more in their history")
