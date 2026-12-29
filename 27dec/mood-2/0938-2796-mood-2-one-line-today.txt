@@ -1,0 +1,102 @@
+ok
+23 answers in the journal to whose words they are
+
+## 8e178a-line-56, 08:57:40: open for 20.3 s, its answer sounds 6.8 s behind its end
+  -20.3  line 1: speaking
+  -20.3  line 1: 0 words
+  -20.0  line 1: pausing
+  -19.9  line 1: resumed
+  -19.8  line 1: 1 words
+  -16.6  line 1: call/verdict; for the lamp: True, name
+  -15.0  line 1: pausing
+  -14.8  line 1: 11 words
+  -14.8  line 1: call/pause; finished asked
+  -14.8  line 1: 8 words, asks whose words they are: the name at 7, the first voice not known, the latest not known
+  -14.5  line 1: call/pause; finished no
+  -14.3  line 1: resumed
+  -14.0  line 1: call/pause; finished no
+  -13.3  the mind's answer, whose words: 8 words in the line beside others: they may go on, 1489 ms
+  -13.3  line 1: call/pause; finished no
+  -12.8  line 1: pausing
+  -12.7  line 1: 16 words
+  -12.6  line 1: call/pause; finished asked
+  -12.5  line 1: resumed
+  -12.3  line 1: call/pause; finished no
+  -11.5  line 1: pausing
+  -11.3  line 1: 19 words
+  -11.3  line 1: call/pause; finished asked
+  -11.2  line 1: 7 words, asks whose words they are: the name at 4, the first voice the caller's, the latest not known
+  -10.9  line 1: resumed
+  -10.8  line 1: call/pause; finished yes
+  -10.2  line 1: pausing
+  -10.1  the mind's answer, whose words: 7 words in the line beside others: they may go on, 1035 ms
+  -10.1  line 1: call/pause; finished no
+  -10.1  line 1: 21 words
+  -10.0  line 1: call/pause; finished asked
+  -9.8  line 1: resumed
+  -9.7  line 1: call/pause; finished no
+  -9.7  line 1: 10 words, another_voice True, asks whose words they are: the name at 4, the first voice the caller's, the latest another
+  -9.6  line 1: pausing
+  -9.4  line 1: 22 words
+  -9.3  line 1: call/pause; finished asked
+  -9.1  the mind's answer, whose words: 10 words in the line beside others: they may go on, 592 ms
+  -9.1  line 1: call/pause; finished no
+  -9.1  line 1: resumed
+  -9.0  line 1: call/pause; finished no
+  -7.5  speech for none of these lines: stopped (others_are_talking)
+  -7.5  line 1: pausing
+  -7.3  line 1: 28 words
+  -7.3  line 1: call/pause; finished asked
+  -7.0  line 1: resumed
+  -7.0  line 1: call/pause; finished no
+  -6.3  line 1: pausing
+  -6.1  line 1: 32 words
+  -6.1  line 1: call/pause; finished asked
+  -6.0  line 1: resumed
+  -5.8  line 1: call/pause; finished no
+  -4.3  line 1: pausing
+  -4.1  line 1: 39 words
+  -4.1  line 1: call/pause; finished asked
+  -3.9  line 1: resumed
+  -3.8  line 1: call/pause; finished no
+  -3.7  line 1: pausing
+  -3.7  line 1: resumed
+  -3.6  line 1: 40 words
+  -1.7  line 1: pausing
+  -1.5  line 1: 47 words
+  -1.4  line 1: call/pause; finished asked
+  -1.3  speech for none of these lines: stopped (others_are_talking)
+  -1.2  line 1: resumed
+  -1.2  line 1: call/pause; finished no
+  -1.0  line 1: pausing
+  -0.8  line 1: 48 words
+  -0.8  line 1: call/pause; finished asked
+  -0.5  line 1: 49 words
+  -0.3  line 1: call/pause; finished no
+  -0.0  line 1: call/pause; finished yes
+  -0.0  line 1: ended
+  +0.0  line 1: 49 words, over, again coming
+  +0.0  line 1: call/verdict; for the lamp: False, None
+  +1.0  line 2: speaking
+  +1.0  line 2: 0 words
+  +1.8  line 1: 2 words, over, again better
+  +1.8  line 1: call/verdict; for the lamp: True, name
+  +1.8  line 1: call/verdict, settled; for the lamp: True, name
+  +2.6  line 1: the answer is over: said
+  +2.9  line 2: pausing
+  +3.1  line 2: resumed
+  +3.3  line 2: 6 words
+  +4.0  line 2: pausing
+  +4.3  line 2: resumed
+  +4.4  line 2: 7 words
+  +5.0  line 2: pausing
+  +5.1  line 2: resumed
+  +5.6  line 2: pausing
+  +5.8  line 2: resumed
+  +6.1  line 2: pausing
+  +6.5  line 2: 7 words
+  +6.5  line 2: call/pause; finished asked
+  +6.7  line 2: call/pause; finished yes
+  +6.7  line 2: call/pause; finished not_known, to_others True
+  +6.8  line 2: ended
+  +6.8  speech for line 1: started, asked 4.2 s before

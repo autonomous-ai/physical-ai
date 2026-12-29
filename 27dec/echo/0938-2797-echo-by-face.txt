@@ -1,0 +1,36 @@
+OK
+# today, 8:02 to 9:33
+165 lines of a second and more; one near face all through 0, and its lips fit 0; 0 rows not read
+
+| the line was | lines | has a number |
+|---|---:|---:|
+| 1 to 1.2 s | 22 | 0 |
+| to 2 s | 34 | 7 |
+| to 3 s | 35 | 21 |
+| to 5 s | 35 | 30 |
+| longer | 39 | 39 |
+
+| who said it, by | two lines of one face, one number | one of them without any | two people, one number |
+|---|---:|---:|---:|
+| **the lips** | 0 of 0 | 0 | 0 of 0 |
+| the one face there | 0 of 0 | 0 | 0 of 0 |
+
+by the lips: one number in 9 of 10: TOO FEW · two people with one in at most 1 of 10: TOO FEW
+
+# the 28th, 10:07 to 18:17
+1196 lines of a second and more; one near face all through 115, and its lips fit 25; 0 rows not read
+
+| the line was | lines | has a number |
+|---|---:|---:|
+| 1 to 1.2 s | 118 | 0 |
+| to 2 s | 354 | 20 |
+| to 3 s | 231 | 36 |
+| to 5 s | 207 | 82 |
+| longer | 286 | 232 |
+
+| who said it, by | two lines of one face, one number | one of them without any | two people, one number |
+|---|---:|---:|---:|
+| **the lips** | 1 of 5 | 8 | 0 of 0 |
+| the one face there | 1 of 7 | 84 | 0 of 0 |
+
+by the lips: one number in 9 of 10: TOO FEW · two people with one in at most 1 of 10: TOO FEW

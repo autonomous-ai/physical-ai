@@ -1,0 +1,72 @@
+| pictures with it | thoughts | the whole answer, ms, in the middle | nine in ten | within 2 s |
+|---|---:|---:|---:|---:|
+| all | 2690 | 2265 | 2984 | 344 of 2690 (13 of 100) |
+| 0 | 94 | 1355 | 1934 | 88 of 94 (94 of 100) |
+| 1 | 8 | 2046 | 4317 | 4 of 8 (50 of 100) |
+| 2 | 185 | 2079 | 2712 | 71 of 185 (38 of 100) |
+| 3 | 1 | 3006 | 3006 | 0 of 1 (0 of 100) |
+| 4 | 3 | 1996 | 2120 | 2 of 3 (67 of 100) |
+| 5 | 1 | 2220 | 2220 | 0 of 1 (0 of 100) |
+| 6 | 3 | 2074 | 2285 | 0 of 3 (0 of 100) |
+| 7 | 5 | 2122 | 2640 | 0 of 5 (0 of 100) |
+| 8 | 212 | 2278 | 2976 | 33 of 212 (16 of 100) |
+| 9 | 1857 | 2294 | 3008 | 127 of 1857 (7 of 100) |
+| 10 | 321 | 2339 | 2979 | 19 of 321 (6 of 100) |
+
+| begun by | pictures | thoughts | the whole answer, ms, in the middle | nine in ten | within 2 s |
+|---|---|---:|---:|---:|---:|
+| a sound or a touch | all | 1 | 2264 | 2264 | 0 of 1 (0 of 100) |
+| a sound or a touch | three to eleven | 1 | 2264 | 2264 | 0 of 1 (0 of 100) |
+| somebody's words | all | 204 | 2314 | 3009 | 33 of 204 (16 of 100) |
+| somebody's words | none | 22 | 1460 | 1841 | 22 of 22 (100 of 100) |
+| somebody's words | three to eleven | 182 | 2371 | 3098 | 11 of 182 (6 of 100) |
+| something seen, or else | all | 53 | 2167 | 2879 | 15 of 53 (28 of 100) |
+| something seen, or else | none | 12 | 1431 | 1941 | 11 of 12 (92 of 100) |
+| something seen, or else | three to eleven | 41 | 2322 | 3025 | 4 of 41 (10 of 100) |
+| the clock | all | 2077 | 2251 | 2951 | 273 of 2077 (13 of 100) |
+| the clock | none | 49 | 1280 | 1934 | 46 of 49 (94 of 100) |
+| the clock | one or two | 187 | 2080 | 2723 | 71 of 187 (38 of 100) |
+| the clock | three to eleven | 1841 | 2272 | 2982 | 156 of 1841 (8 of 100) |
+| the clock, with a line heard meanwhile | all | 355 | 2384 | 3036 | 23 of 355 (6 of 100) |
+| the clock, with a line heard meanwhile | none | 11 | 1473 | 2595 | 9 of 11 (82 of 100) |
+| the clock, with a line heard meanwhile | one or two | 6 | 1960 | 2379 | 4 of 6 (67 of 100) |
+| the clock, with a line heard meanwhile | three to eleven | 338 | 2404 | 3058 | 10 of 338 (3 of 100) |
+
+| the world has | it says somebody is there |
+|---|---:|
+| somebody there | 2200 of 2290 (96 of 100) |
+| nobody there | 97 of 400 (24 of 100) |
+| a face was in view 10 to 60 s ago | 4 of 4 (100 of 100) |
+| a face was in view a minute or more ago, or never | 89 of 392 (23 of 100) |
+| a face was in view under 10 s ago | 4 of 4 (100 of 100) |
+| an older picture too, and its words before: nobody named | 15 of 121 (12 of 100) |
+| an older picture too, and its words before: somebody | 3 of 7 (43 of 100) |
+| its own words before: nobody named | 78 of 358 (22 of 100) |
+| its own words before: none | 0 of 3 (0 of 100) |
+| its own words before: somebody | 19 of 39 (49 of 100) |
+| nobody there: it is asked | 93 of 241 (39 of 100) |
+| nobody there: it is asked, a line heard in it | 10 of 26 (38 of 100) |
+| nobody there: it is asked, in a talk, or somebody just spoke to it | 93 of 217 (43 of 100) |
+| nobody there: it is asked, in no talk | 0 of 24 (0 of 100) |
+| nobody there: it is asked, nothing heard in it | 83 of 215 (39 of 100) |
+| nobody there: it only thinks | 4 of 159 (3 of 100) |
+| nobody there: it only thinks, a line heard in it | 3 of 28 (11 of 100) |
+| nobody there: it only thinks, in no talk | 4 of 159 (3 of 100) |
+| nobody there: it only thinks, nothing heard in it | 1 of 131 (1 of 100) |
+| the newest alone, and its words before: nobody named | 63 of 237 (27 of 100) |
+| the newest alone, and its words before: none | 0 of 3 (0 of 100) |
+| the newest alone, and its words before: somebody | 16 of 32 (50 of 100) |
+| with it went: an older picture too | 18 of 128 (14 of 100) |
+| with it went: the newest alone | 79 of 272 (29 of 100) |
+
+| its thoughts | the same as one in the last 10 min | as the one right before | as five or more | word for word |
+|---|---:|---:|---:|---:|
+| all | 708 of 2674 (26 of 100) | 143 of 2674 (5 of 100) | 68 of 2674 (3 of 100) | 191 of 2674 (7 of 100) |
+| it is asked what it wants, so 0.3 | 648 of 2127 (30 of 100) | 140 of 2127 (7 of 100) | 64 of 2127 (3 of 100) | 190 of 2127 (9 of 100) |
+| begun by the clock | 644 of 2419 (27 of 100) | 135 of 2419 (6 of 100) | 66 of 2419 (3 of 100) | 175 of 2419 (7 of 100) |
+| something new | 459 of 1727 (27 of 100) | 98 of 1727 (6 of 100) | 34 of 1727 (2 of 100) | 121 of 1727 (7 of 100) |
+| its note says something else, or nothing | 646 of 2493 (26 of 100) | 115 of 2493 (5 of 100) | 66 of 2493 (3 of 100) | 168 of 2493 (7 of 100) |
+| nothing else new | 249 of 947 (26 of 100) | 45 of 947 (5 of 100) | 34 of 947 (4 of 100) | 70 of 947 (7 of 100) |
+| begun by something that happened | 64 of 255 (25 of 100) | 8 of 255 (3 of 100) | 2 of 255 (1 of 100) | 16 of 255 (6 of 100) |
+| its note says the same already | 62 of 181 (34 of 100) | 28 of 181 (15 of 100) | 2 of 181 (1 of 100) | 23 of 181 (13 of 100) |
+| it only thinks, so 1.0 since 7757a014c1 | 60 of 547 (11 of 100) | 3 of 547 (1 of 100) | 4 of 547 (1 of 100) | 1 of 547 (0 of 100) |
