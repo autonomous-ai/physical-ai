@@ -47,7 +47,7 @@ not decide who should answer or whether to stop the speaker.
 |---|---|
 | `line`, `final`, `start_us`, `words`, `words_unknown`, `until_us` | `pai-hear` identifies the line, timestamps the sound and reports what it understood. |
 | `person_sure` | `pai-hear` asks `pai-ears` how likely the sound is to be a person speaking. |
-| `sound.for_ms`, `sound.heard_by`, `sound.early` | Duration, reader and whether the reading ended early. |
+| `sound.for_ms`, `sound.heard_by`, `sound.early` | Duration and reader. `sound.early` means the whole-line reading returned no words, so the lamp used words heard while the person was still speaking. Some may be wrong or missing. |
 | `sound.voice`, `sound.sure` | `pai-hear` asks `pai-same-voice` on `voices/whose` for a local voice number and the confidence of the match ([0.548](contract/0.548.md)). |
 | `sound.finished` | At a pause, Smart Turn estimates from the voice alone how likely the speaker is to have finished ([0.546](contract/0.546.md)). |
 | `sound.named` | `pai-hear` reads the part up to a possible name separately and reports whether it calls the lamp ([0.547](contract/0.547.md)). |
@@ -316,7 +316,7 @@ what the system had already taken of that one request may still go out.
 
 | Part | Source |
 |---|---|
-| Speech detection | `sonora-agc2` in [the hearing manifest](../crates/hear/Cargo.toml) |
+| Speech detection | [`speech.rs`](../crates/hear/src/speech.rs) uses `sonora-agc2` and, when its model is available, Silero VAD. |
 | End of turn | [Turn handling](../crates/hear/src/turn.rs), `pai-turn-end-wire` and the `pai-turn-end` worker |
 | Streaming and whole-line recognition | [Stream](../crates/hear/src/stream.rs) and [whole line](../crates/hear/src/whole.rs) |
 | Speaker comparison | [Requests](../crates/hear/src/somebody.rs) and [service](../crates/same-voice/src/whose.rs) |
