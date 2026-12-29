@@ -632,8 +632,8 @@ to do, a newer line, not in time (3 s), or that there was none, and why.
 
 **Who wants not to be heard** (`unheard.rs`): "Stop listening for a while, this is private." Left to the talk, the lamp said "Okay. Ears
 shut." and stayed awake. So a question of its own goes beside the talk's request, of the person's words alone (`unheard.md`, on the model that
-thinks first alone): do they want the lamp not to hear them from now on? Nobody waits for
-it. With a yes before the talk's first word the mind itself calls `go_to_sleep`, lets the answer begun meanwhile go, and the talk answers from
+thinks first alone): do they want the lamp not to hear them from now on? In a line called by its name it goes out as the answer is begun, in any other once the
+line is known to be the lamp's. Nobody waits for it. With a yes before the talk's first word the mind itself calls `go_to_sleep`, lets the answer begun meanwhile go, and the talk answers from
 what the call gave back. With a later yes the lamp sleeps once that answer is over, whatever it said, and what they say until then counts as after
 any wish to sleep ("no, stay with us"). Behind the mind's own call the answer isn't looked back at, and what a look already on its way finds waits
 for the question and is let go with a yes: after "Mute your microphone" it had muted the speaker, for when the lamp is awake again. With no yes or no within 3 s nothing is done, and the talk may still say that it doesn't hear while it
@@ -751,6 +751,12 @@ While the model is asked, the talker's first ask of its own model goes out too (
 the person no second wait. That ask is made of what it would be made of after the yes, and it only reads: nothing is
 said, done, kept or written in the day's record, and work that waits for a yes still waits. A yes goes on from what
 the model has written by then.
+
+**Only where the lamp may well be meant** (`Call::may_be_meant`): a talk with it is open, its name was heard in the line, or nearly, or the line is
+known to be the lamp's. Out of nothing, with no name in it, a line is asked first whom it is for, and its answer is begun with the yes, at the pause
+or at its end, together with whether they have finished. Among people nine in ten answers begun ahead were for somebody else and thrown away, 3,028 in four
+hours of a morning, each one paid for (#13122, 29 Dec); of the lamp's own lines 16 in those hours had neither a name nor an open talk, and wait 0.4 s
+longer. Where the world can't say whether a talk is open, it is begun ahead as before. One that was begun, and then they said more, is begun anew.
 
 **Begun over the answer before it** (contract [0.405](contract/0.405.md)): the voice stands still while somebody speaks, and tells how
 much of that answer was heard only once their line is settled. So the talk begun at the pause is told it from where the voice stands
