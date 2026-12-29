@@ -121,27 +121,32 @@ def synthetic_line(group, n, text, choice, offered):
     return "SYNTHETIC " + json.dumps(dict(group=group, case=n, prompt=text, calls=calls))
 
 
-def run(*, synthetic_calls=False):
-    ask = json.loads((HERE / "ask.json").read_text())
-    offered = {t["function"]["name"] for t in ask["tools"]}
-    groups = {k: Counter() for k in ("new-first", "old-first", "explicit")}
+def ask_writer(row):
+    """One synthetic request. The record reader has no model path."""
     models = HERE.parents[2] / "deploy/robots/lamp/models"
     route = next(s.split() for s in models.read_text().splitlines() if s.startswith("pai-thought "))
     base = (os.getenv("URL") or route[2]).rstrip("/").removesuffix("/chat/completions")
     key = os.getenv("KEY") or os.getenv("LAMP_SENSOR_RELAY_KEY")
     if not key:
         sys.exit("Set KEY or LAMP_SENSOR_RELAY_KEY.")
+    body = dict(row, model=os.getenv("MODEL") or route[1], temperature=0.3,
+                stream=False, max_tokens=8000, reasoning_effort="none")
+    req = urllib.request.Request(base + "/chat/completions", json.dumps(body).encode(),
+                                 {"Authorization": "Bearer " + key, "Content-Type": "application/json",
+                                  "User-Agent": "lamp-count/1"})
+    with urllib.request.urlopen(req, timeout=90) as response:
+        return json.load(response)["choices"][0]
+
+
+def run(*, synthetic_calls=False):
+    ask = json.loads((HERE / "ask.json").read_text())
+    offered = {t["function"]["name"] for t in ask["tools"]}
+    groups = {k: Counter() for k in ("new-first", "old-first", "explicit")}
     exposed_pairs = set()
     for group, n, text in prompts():
         row = dict(messages=[ask["system"], {"role": "user", "content": text}], tools=ask["tools"])
-        body = dict(row, model=os.getenv("MODEL") or route[1], temperature=0.3,
-                    stream=False, max_tokens=8000, reasoning_effort="none")
-        req = urllib.request.Request(base + "/chat/completions", json.dumps(body).encode(),
-                                     {"Authorization": "Bearer " + key, "Content-Type": "application/json",
-                                      "User-Agent": "lamp-count/1"})
         try:
-            with urllib.request.urlopen(req, timeout=90) as response:
-                choice = json.load(response)["choices"][0]
+            choice = ask_writer(row)
             names = reply(choice)
             result = classify(names)
             if synthetic_calls:
