@@ -40,3 +40,7 @@ A line of JSON for each question, in `OUT.jsonl`:
 `OUT.jsonl.proxy.log` says which engine answered, and never the words.
 
 **No line says whether the answer is right.** Somebody checks each against the web, near the time in `at`: a weather or a score is right for an hour.
+
+## The day in the query
+
+`PAI_RELAY_KEY=... python3 days.py` searches 28 questions twice, with the month (`December 2026`) and with the day (`29 December 2026`), and prints how old the pages are and whether one has what is so. No model and no lamp: 56 searches, some two minutes. What is so is written in it by hand and holds for a day; after that it stops and says so. `--test` needs no key.
