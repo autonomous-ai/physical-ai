@@ -2,6 +2,7 @@
 """Hands on the lamp: was each one told, once, in order and at once, and did the stop it asks for follow?
 
     python3 -B -I hands.py FILE... [--from HH:MM[:SS]] [--to HH:MM[:SS]] [--times]
+    python3 -B -I hands.py FILE... --sheet A=HH:MM:SS,B=HH:MM:SS,...,end=HH:MM:SS
     python3 -B -I hands.py --test
 
 FILE as for `nobody.py`, whose reader this uses: `bus.jsonl`, its folder, or one of `pai-bus record`; several are one stretch, as is a folder
@@ -17,7 +18,10 @@ No model is asked, nothing is started or written. It prints counts, times of day
   A hand in the tenth of a second in which the lamp began or ended its words may go either way, and is not judged. Nor is any without
   `voice/state` in the record.
 - **Lost on the way:** the words on `controls/touch` are numbered. A number missing between two others was said and isn't in the record.
-- What a hand *was* nobody knows from here: what it was taken for is printed and not judged.
+- What a hand *was* nobody knows from here: what it was taken for is printed and not judged. **With `--sheet` it is known,** from the sheet a person at
+  the lamp went by, with the time each line of it began: A a tap on the head, B a pat, C a slow stroke, D a hand for four seconds and then a tap,
+  E the button for three seconds and then short, F a hand over its words, G the button over its words. In D and E which of the two it was goes by
+  how long it lay there. A hand of F or G with no words under it (the story was over) is set aside and said.
 
 **Bars, set before any run (29 Dec 2026):** 9 of 10 contacts right: told, once, within 200 ms, its stop asked within 200 ms. Not told, or told
 twice: no more than 1 in 100. Fewer than 20 contacts are too few for a verdict."""
@@ -30,6 +34,8 @@ LATE_US, FEW, EDGE_S = 200_000, 20, 0.1
 VOICE = "voice/state"
 nobody.WANTED += (VOICE,)
 MOST = nobody.MOST
+SHEET = {"A": ("a tap", "head"), "B": ("a pat", "head"), "C": ("a slow stroke", "head"), "D": ("a hand that stays, and a tap", "head"),
+         "E": ("the button, long and short", "primary"), "F": ("a hand over its words", "head"), "G": ("the button over its words", "primary")}
 
 
 class Contact:
@@ -64,8 +70,10 @@ class Hands:
             if hand.told_us is None:
                 hand.told_us, hand.told_at = body["stamp"]["at_us"], at
                 hand.late_us = hand.told_us - ((body.get("released_us") if button else None) or body["began_us"])
-            hand.taken = max(hand.taken or "touch", body["gesture"], key=lambda g: MOST.index(g) if g in MOST else len(MOST))
+            hand.taken = "pet" if hand.taken == "pet" else max(hand.taken or "touch", body["gesture"], key=lambda g: MOST.index(g) if g in MOST else len(MOST))
             hand.long_us = max(hand.long_us, (body.get("released_us") or body["observed_us"]) - body["began_us"])
+        elif topic == nobody.PET:
+            self.of(at, body, "head", body["contact_id"]).taken = "pet"
         elif topic == nobody.ASK and (body["action"]["kind"], body["action"].get("what")) == ("stop", "touch"):
             self.asks.append((body.get("said_us"), body["at_us"]))
         elif topic == VOICE:
@@ -132,6 +140,43 @@ def spread(times):
     times = sorted(times)
     at = lambda share: times[min(len(times) - 1, int(share * len(times)))] / 1e3  # noqa: E731
     return f"middle {at(.5):.0f} ms, nine in ten {at(.9):.0f} ms, longest {times[-1] / 1e3:.0f} ms"
+
+
+def meant(line, hand):
+    """What the sheet says this hand was; None: anything, as only the stop is asked."""
+    long = hand.long_us >= {"D": 3_000_000, "E": 2_000_000}.get(line, float("inf"))
+    return {"A": "tap", "B": "pet", "C": "stroke", "D": "hold" if long else "tap", "E": "hold" if long else "tap"}.get(line)
+
+
+def by_sheet(hands, begins):
+    """For each line of the sheet: its hands with what was wrong, and how many had no words under them. `begins`: [(line, second of the day)]."""
+    out = {}
+    for (line, since), (_, until) in zip(begins, begins[1:]):
+        rows, aside = [], 0
+        for hand, wrong in hands.judged():
+            if not since <= (hand.at + 7 * 3600) % 86400 < until:
+                continue
+            if line in "FG" and not hand.over_words:
+                aside += 1
+                continue
+            want = meant(line, hand)
+            more = ["the other source"] if hand.source != SHEET[line][1] else [f"taken for {hand.taken or 'nothing'}, not {want}"] if want and hand.taken != want else []
+            rows.append((hand, wrong + more))
+        out[line] = rows, aside
+    return out
+
+
+def show_sheet(hands, text):
+    begins = [(name.strip(), nobody.seconds(at)) for name, at in (one.split("=") for one in text.split(","))]
+    if begins[-1][0] != "end" or [at for _, at in begins] != sorted(at for _, at in begins) or any(name not in SHEET for name, _ in begins[:-1]):
+        sys.exit("--sheet: lines A to G in the order they were done, and last end=HH:MM:SS")
+    print("| | what the hand did | right | wrong | told after, ms, middle and most |\n|---|---|---:|---|---|")
+    for line, (rows, aside) in by_sheet(hands, begins).items():
+        wrong = collections.Counter(w for _, all_wrong in rows for w in all_wrong)
+        late = sorted(hand.late_us / 1e3 for hand, _ in rows if hand.told_us is not None)
+        print(f"| {line} | {SHEET[line][0]} | {sum(not w for _, w in rows)} of {len(rows)}{f', {aside} set aside' if aside else ''} | "
+              f"{', '.join(f'{k} {v}' for k, v in wrong.most_common()) or 'none'} | {f'{late[len(late) // 2]:.0f}, {late[-1]:.0f}' if late else '–'} |")
+    return 0
 
 
 def show(hands, times):
@@ -238,8 +283,42 @@ def test():
     assert got == want, got
     assert hands.lost() == (1, 0) and len(hands.strays) == 1
     assert {h.long_us for h, w in hands.judged() if not w} == {250_000, 200_000}
+    test_sheet()
     print("ok")
     return 0
+
+
+def test_sheet():
+    """One right and one wrong hand on every line of the sheet."""
+    day = 1_798_474_000 - (1_798_474_000 + 7 * 3600) % 86400
+    hands, n, sequence = Hands(), 0, iter(range(1, 99))
+
+    def hand(at, source, gesture, long_s, stop=False, pet=False):
+        nonlocal n
+        n, began = n + 1, at * 1_000_000
+        told = began + round(long_s * 1e6 if source == "primary" else 20_000)
+        body = {"session_id": "s", "source": source, "contact_id": n, "began_us": began}
+        if source == "head":
+            hands.take(day + at, nobody.TOUCH, {**body, "stamp": {"at_us": told, "sequence": next(sequence)}, "gesture": "touch", "observed_us": told, "released_us": None})
+        if pet:
+            hands.take(day + at + .5, nobody.PET, {"session_id": "s", "contact_id": n})
+        hands.take(day + at + .6, nobody.TOUCH, {**body, "stamp": {"at_us": began + round(long_s * 1e6), "sequence": next(sequence)}, "gesture": gesture,
+                                                "observed_us": began + round(long_s * 1e6), "released_us": began + round(long_s * 1e6)})
+        if stop:
+            hands.take(day + at + .7, nobody.ASK, {"at_us": told + 9_000, "said_us": began, "action": {"kind": "stop", "what": "touch"}})
+
+    hands.take(day, VOICE, {"state": "resting"})
+    for at, *rest in ((110, "head", "tap", .3), (120, "head", "stroke", 1.5), (210, "head", "stroke", 1.6, False, True), (220, "head", "tap", .4), (310, "head", "stroke", 2.0),
+                      (320, "head", "tap", .8), (410, "head", "hold", 4.0), (420, "head", "tap", .3), (430, "head", "stroke", 2.4), (510, "primary", "hold", 3.0), (520, "primary", "tap", .2),
+                      (530, "head", "tap", .2)):
+        hand(at, *rest)
+    hands.take(day + 600, VOICE, {"state": "speaking"})
+    hand(610, "head", "hold", 3.0, True), hand(620, "head", "stroke", 3.0), hand(710, "primary", "tap", .2, True), hand(720, "primary", "tap", .2)
+    hands.take(day + 730, VOICE, {"state": "resting"})
+    hand(740, "primary", "tap", .2)
+    begins = [(line, (k + 1) * 100) for k, line in enumerate("ABCDEFG")] + [("end", 800)]
+    got = {line: (sum(not w for _, w in rows), len(rows), aside) for line, (rows, aside) in by_sheet(hands, begins).items()}
+    assert got == {"A": (1, 2, 0), "B": (1, 2, 0), "C": (1, 2, 0), "D": (2, 3, 0), "E": (2, 3, 0), "F": (1, 2, 0), "G": (1, 2, 1)}, got
 
 
 def main():
@@ -248,6 +327,7 @@ def main():
     args.add_argument("--from", dest="first")
     args.add_argument("--to", dest="last")
     args.add_argument("--times", action="store_true", help="each contact with its time, not only the wrong ones")
+    args.add_argument("--sheet", help="A=HH:MM:SS,...,end=HH:MM:SS: judge by what the person at the lamp was asked to do")
     args.add_argument("--test", action="store_true")
     args = args.parse_args()
     if args.test:
@@ -255,7 +335,7 @@ def main():
     hands = read(args.files, args.first, args.last)
     if hands.first is None:
         sys.exit("nothing of it in these files at that time")
-    return show(hands, args.times)
+    return show_sheet(hands, args.sheet) if args.sheet else show(hands, args.times)
 
 
 if __name__ == "__main__":
