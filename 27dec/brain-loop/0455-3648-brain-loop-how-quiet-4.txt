@@ -1,0 +1,26 @@
+54 places in which something was kept, 20 with a quiet of 3 s and more behind the last no
+
+| seconds | a tenth under | the middle | nine in ten under |
+|---|---:|---:|---:|
+| the quiet it waited for | 1.2 | 12.5 | 53.8 |
+| the longest there was behind the last no | 4.0 | 8.6 | 24.0 |
+
+| of the 20 | |
+|---|---:|
+| heard | 3 |
+| too short for its number | 8 |
+| something else holds it | 9 |
+
+- of the 8 it was too short for, the number came from an earlier remark's no in 4
+
+it was longer than its number by, s: 2 · 3 · 3 · 3 · 3 · 3 · 5 · 5 · 7
+
+| what stood in the way of the others | places |
+|---|---:|
+| nothing that can be seen here | 4 |
+| its voice had another of its own to weigh | 3 |
+| asked again: asked_before | 1 |
+| asked again: late | 1 |
+
+- of these 9: fewer than ten, too few to say
+- **no one cause**

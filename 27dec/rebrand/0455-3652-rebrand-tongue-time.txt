@@ -1,0 +1,10 @@
+tongue-01 no
+tongue-02 yes
+tongue-03 no
+tongue-04 yes
+tongue-05 yes
+tongue-06 yes
+tongue-07 yes
+tongue-08 yes
+tongue-09 no
+tongue-10 no
