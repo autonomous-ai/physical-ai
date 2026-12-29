@@ -24,13 +24,22 @@ the first final start, last settled verdict and clock offset within the
 window. The rows show whether the replay named the speaker at either end
 and whether any face was visible during speech. Columns show whether a
 near face was visible within one second of the start, either side.
+
+The last table selects speech by when it began in the same --compare
+window (inclusive), using the whole replay clock and last settled verdict.
+It keeps lines starting before the window out even if their verdict came
+inside it. The denominator for final face coverage is the face row, including
+lines outside the replay as unknown. Both means a face at both ends, without
+a claim that it was the same person. Use files from one boot only.
 """
 import argparse
 import base64
 import bisect
 import collections
+import contextlib
 import datetime
 import gzip
+import io
 import json
 import pathlib
 import subprocess
@@ -231,7 +240,33 @@ def report(data, lines):
     return columns
 
 
-def compare(data, lines, opening):
+def coverage(data, lines, bounds, ahead):
+    """Count addressed speech by its start, independently of when World or the gate answered."""
+    rows = {label: collections.Counter() for label in ("face", "no face", "no sample")}
+    unplaced = 0
+    for key, addressed in data.addressed.items():
+        if not addressed:
+            continue
+        interval = data.intervals.get(key)
+        if not interval or interval[0] > interval[1]:
+            unplaced += 1
+            continue
+        start, _, typed = interval
+        if typed or not bounds[0] * 1000 <= start + ahead <= bounds[1] * 1000:
+            continue
+        row = rows[data.during(key)]
+        if key not in lines.kept:
+            row["outside replay"] += 1
+            continue
+        first, _, last, _ = lines.kept[key]
+        if first is None:
+            row["neither" if last is None else "last only"] += 1
+        else:
+            row["first only" if last is None else "both"] += 1
+    return rows, unplaced
+
+
+def compare(data, lines, opening, ahead):
     print("\n| addressed lines in whole-day replay | all | face during speech | no face | no sample | no spoken interval |")
     print("|---|---:|---:|---:|---:|---:|")
     whole = {"unnamed": collections.Counter(), "named at either end": collections.Counter()}
@@ -246,6 +281,11 @@ def compare(data, lines, opening):
         print("\n| addressed in selected hours, by whole-day speech interval | all | near at start ±1s | no near | no sample |")
         print("|---|---:|---:|---:|---:|")
         print_counts(opening.table(data, lines), ("near", "no near", "no sample"))
+        print("\n| during addressed speech starting in window | all | both | last only | first only | neither | outside replay |")
+        print("|---|---:|---:|---:|---:|---:|---:|")
+        rows, unplaced = coverage(data, lines, (opening.start, opening.stop), ahead)
+        print_counts(rows, ("both", "last only", "first only", "neither", "outside replay"))
+        print("Addressed IDs with no unique interval across the replay, excluded from window:", unplaced)
 
 
 def print_counts(rows, columns):
@@ -260,6 +300,8 @@ def count(program, files, ends, bounds=None):
         recording = pathlib.Path(folder) / "rec.jsonl"
         opening = Opening(bounds) if bounds else None
         ahead, rows, topics = world.record(files, ends, recording, opening.observe if opening else None)
+        if opening is not None and not ahead and world.clock(files) is None:
+            sys.exit("No World clock anchor for the speech window. No count.")
         if not all(t in topics for t in (world.ws.FACES, world.ws.WORLD, "hearing/line")):
             sys.exit("Need tracked faces, world states and hearing lines for this count.")
         missing = [t for t in (*world.WANTED, "call/verdict") if t not in topics]
@@ -275,7 +317,7 @@ def count(program, files, ends, bounds=None):
         if run.returncode or not lines.kept:
             sys.exit("Replay failed or gave no heard lines. No count.")
     table = report(data, lines)
-    compare(data, lines, opening)
+    compare(data, lines, opening, ahead)
     return table
 
 
@@ -364,9 +406,40 @@ def test_windows():
     }, counts
 
 
+def test_coverage():
+    """A late verdict must neither pull earlier speech in nor push an eligible line out."""
+    data, lines = Evidence(), names.Lines()
+    ahead = 10 * SECOND
+    bounds = (11_000, 15_000)
+    for i, (first, last) in enumerate((("f", "g"), (None, "g"), ("f", None), (None, None), (None, None))):
+        start = (i + 1) * SECOND
+        data.intervals[i] = (start, start + 100_000, False)
+        data.hearing("call/verdict", 8 * SECOND, dict(line=i, settled=True, called={"open": True}))
+        data.look(start, [{"id": "f"}])
+        if i < 4:
+            lines.moment(start, {}, [(i, first)])
+            lines.moment(start + SECOND, {}, [(i, last)])
+    for key, start in (("before", SECOND - 1), ("after", 5 * SECOND + 1),
+                       ("typed", SECOND), ("empty", 1_500_000), ("gap", 2_500_000)):
+        data.intervals[key] = (start, start + 100_000, key == "typed")
+        data.addressed[key] = True
+    data.look(1_500_000, [])
+    data.addressed.update(missing=True, reused=True, room=False)
+    data.intervals["reused"] = None
+    data.index()
+    rows, unplaced = coverage(data, lines, bounds, ahead)
+    assert unplaced == 2
+    assert rows == {
+        "face": {"both": 1, "first only": 1, "last only": 1, "neither": 1, "outside replay": 1},
+        "no face": {"outside replay": 1},
+        "no sample": {"outside replay": 1},
+    }, rows
+
+
 def test(program):
     test_input()
     test_windows()
+    test_coverage()
 
     def category(duration, faces, read_ids=(), end=SECOND):
         data = Evidence()
@@ -405,9 +478,10 @@ def test(program):
     assert data.kind("l") == 0
 
     # Eight lines through the actual replay. A low fit is still a reading.
+    origin = 1_800_000_000_000
     rows = []
     for i, case in enumerate(("absent", "empty", "before", "short", "unread", "partial", "poor", "named")):
-        start = 1_800_000_000_000 + i * 40_000
+        start = origin + i * 40_000
         duration = 500 if case == "short" else 1000
         rows.append((start + duration + 100, "call/verdict", {
             "line": "l-" + str(i), "settled": True, "called": {"open": True}, "at_us": (start + duration + 100) * 1000,
@@ -427,11 +501,19 @@ def test(program):
                                   "confidence": .9, "facing": True, "speaking": speaking})
             if case != "absent":
                 rows.append((start + ms, world.ws.FACES, {"faces": faces}))
-            rows.append((start + ms + 150, world.ws.WORLD, {"people": [], "quiet_hours": False}))
+            rows.append((start + ms + 150, world.ws.WORLD, {
+                "people": [], "quiet_hours": False, "happened": {"entries": [{"at_us": (start + ms + 150) * 1000}]}}))
     with tempfile.TemporaryDirectory() as folder:
         bus = pathlib.Path(folder) / "day.jsonl"
-        bus.write_text("".join(json.dumps(dict(at=at, t=t, b=b)) + "\n" for at, t, b in sorted(rows)))
-        table = count(program, [bus], [None, None], [0, rows[-1][0] + 1000])
+        # Wall time leads the lamp clock. A lookup using the wrong clock would omit all eight.
+        shift = 1_000_000
+        bus.write_text("".join(json.dumps(dict(at=at + shift, t=t, b=b)) + "\n" for at, t, b in sorted(rows)))
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            table = count(program, [bus], [None, None], [origin + shift, rows[-1][0] + shift])
+        print(output.getvalue(), end="")
+        assert "| face | 5 | 0 | 1 | 0 | 4 | 0 |" in output.getvalue()
+        assert "| no face | 2 | 0 | 0 | 0 | 2 | 0 |" in output.getvalue()
+        assert "| no sample | 1 | 0 | 0 | 0 | 1 | 0 |" in output.getvalue()
     assert [row[0] for row in table] == [0, 0, 1, 1, 1, 1, 1, 0, 0, 1, 2]
     assert [row[1] for row in table] == [0, 0, 1, 1, 1, 1, 1, 0, 0, 1, 1]
     assert sum(row[2] for row in table) == 7
