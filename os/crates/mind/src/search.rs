@@ -73,10 +73,11 @@ pub fn tool(says: bool) -> Value {
         "description": "a few words, with the place. For how things stand now add day, month and year; for a price, the country"}});
     // What the person means is independent of whether the app knows the area.
     properties["here"] = json!({"type": "boolean", "description": "true for where you stand"});
-    // The time there is told beside what is found ([`crate::time::Elsewhere`]).
+    // The time there is told beside what is found ([`crate::time::Elsewhere`]). Free to leave out, 11 of 20 questions about another place
+    // named it, and required 20 of 20 (on Qwen, 30 Dec, #13165).
     properties["zone"] = json!({"type": "string",
         "description": "where the place is, unless you stand there: IANA name, such as Europe/London"});
-    let mut required = vec!["query", "here"];
+    let mut required = vec!["query", "here", "zone"];
     let mut description = DESCRIPTION.to_owned();
     if says {
         description.push_str(SAYS);

@@ -89,8 +89,10 @@ pub struct Elsewhere {
 }
 
 impl Elsewhere {
-    /// None for a zone that isn't one, or while the lamp's own clock isn't set.
+    /// None for a zone that isn't one or lies in no country, or while the lamp's own clock isn't set. Asked for a zone for the price of
+    /// gold, the model names `Etc/UTC`: a clock, and no place. Blocking: it reads the system's tables.
     pub fn of(zone: &str) -> Option<Self> {
+        pai_local_time::country_of(zone)?;
         let (home, _) = zone_now()?;
         let there = LocalTime::zone(zone).ok()?;
         matches!(there, LocalTime::Zone(_)).then(|| Self {

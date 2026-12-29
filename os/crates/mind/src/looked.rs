@@ -1806,7 +1806,10 @@ mod tests {
         let needs = |says| search::tool(says)["function"]["parameters"]["required"].clone();
         assert_eq!(
             (needs(true), needs(false)),
-            (json!(["query", "here", "say"]), json!(["query", "here"]))
+            (
+                json!(["query", "here", "zone", "say"]),
+                json!(["query", "here", "zone"])
+            )
         );
         // And only where the call has them it is told that they are spoken for it: left out of a shorter text once, that cost 2.4 s
         // of each look-up (29 Dec).
@@ -2647,7 +2650,7 @@ mod tests {
     }
 
     /// "How warm is it in Lisbon right now?" was told with "early morning", at half past three in the afternoon there (the lamp, 29 Dec,
-    /// #13165). The call names the zone, and the time there stands beside what was found: none for a place here, or a zone that isn't one.
+    /// #13165). The call names the zone, and the time there stands beside what was found: none for a place here, a zone that isn't one, or one that is a clock and no place.
     #[tokio::test]
     async fn the_time_there_stands_beside_what_was_found() {
         // Kiritimati is 14 hours ahead of UTC, Pago Pago 11 behind: at most one shows what the clock of this machine does.
@@ -2662,6 +2665,15 @@ mod tests {
             ),
             (
                 json!({"query": "shops", "here": false, "zone": "Europe/Atlantis"}),
+                false,
+            ),
+            // At most one of the two shows what the clock of this machine does.
+            (
+                json!({"query": "gold", "here": false, "zone": "Etc/GMT+5"}),
+                false,
+            ),
+            (
+                json!({"query": "gold", "here": false, "zone": "Etc/GMT-9"}),
                 false,
             ),
             (
