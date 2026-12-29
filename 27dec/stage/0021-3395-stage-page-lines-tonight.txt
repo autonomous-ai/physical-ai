@@ -1,0 +1,112 @@
+2305 pages; the clocks laid on each other by 1759 steps, -0.4 s apart, nine in ten within 0.0 s
+
+## 19:33 to 23:16: 2248 pages
+
+| the line says | checked | wrong | in 100 | and how | clock of the first and the last | couldn't be checked |
+|---|---:|---:|---:|---|---|---:|
+| how long ago it last moved | 29 | 12 | 41.4 | its joints had turned since 12 | 20:31 to 22:15 | 23 |
+| **that it hasn't moved** | 52 | 14 | 26.9 | its joints had turned 14 | 19:46 to 23:06 | 50 |
+| **that others have talked to each other** | 310 | 38 | 12.3 | nobody had, since the last sign of anybody 38 | 20:07 to 23:07 | 0 |
+| which light it shows | 1099 | 48 | 4.4 | the person's own light: the level alone, so for under 3 s 6 · the light you asked for: the colour, so for under 3 s 5 · the light you asked for: the level alone, so for under 3 s 4 · the light you asked for: the level alone, so for under 1 min 4 · the light you asked for: the level alone, so for under 10 s 4 · your mood's glow: right a moment before, so for under 10 s 4 · the person's own light: the level alone, so for under 10 s 3 · the light you asked for: the colour, so for under 10 s 3 · your mood's glow: the level alone, so for under 3 s 3 · your mood's glow: the colour, so for under 3 s 2 · the light you asked for: the colour, so for under 1 min 2 · the person's own light: the level alone, so for under 1 min 2 · your mood's glow: the level alone, so for under 10 s 2 · your mood's glow: the colour, so for under 10 s 1 · your mood's glow: the level alone, so for under 1 min 1 · your mood's glow: right a moment before, so for under 1 min 1 · the person's own light: the colour, so for under 10 s 1 | 19:35 to 23:12 | 846 |
+| how long ago somebody spoke | 1869 | 31 | 1.7 | it was later 27 · it was longer ago 4 | 20:07 to 22:23 | 32 |
+| in the picture: how long ago somebody spoke | 1913 | 29 | 1.5 | it was later 25 · it was longer ago 4 | 20:07 to 22:23 | 32 |
+| that somebody is turned to it or talking with it | 1587 | 23 | 1.4 | no face turned to it for 10 s, no word to it or of its own for 30 s, no hand 23 | 20:07 to 23:10 | 204 |
+| for how long it has sat the same way | 151 | 2 | 1.3 | its arm had turned since, and it had spoken 2 | 19:39 to 19:39 | 122 |
+| how long ago its last thought was | 290 | 3 | 1.0 | it was longer ago 3 | 19:44 to 20:43 | 4 |
+| in the picture: that a talk with it is open | 1726 | 6 | 0.3 | no word to it or of its own for 30 s, no hand 6 | 20:44 to 22:22 | 65 |
+| how long ago it spoke itself | 1032 | 3 | 0.3 | it was longer ago, and by the page it is silent 3 | 23:10 to 23:10 | 51 |
+| in the picture: the fine dust | 1935 | 4 | 0.2 | another value than was read in the last half minute 4 | 19:38 to 22:32 | 10 |
+| that nobody has answered it | 1041 | 1 | 0.1 | somebody had 1 | 22:11 to 22:11 | 42 |
+| for how long its body has stood so | 1380 | 1 | 0.1 | it hadn't stood so that long 1 | 19:44 to 19:44 | 565 |
+| in the picture: how many are in view | 1721 | 0 | 0.0 |  |  | 224 |
+| in the picture: how many are turned to it | 1720 | 0 | 0.0 |  |  | 224 |
+| in the picture: the carbon dioxide | 1935 | 0 | 0.0 |  |  | 10 |
+| that it sees no face | 1715 | 0 | 0.0 |  |  | 186 |
+| that somebody is here | 1842 | 0 | 0.0 |  |  | 10 |
+| the time | 1945 | 0 | 0.0 |  |  | 0 |
+| how its body stands | 1920 | 0 | 0.0 |  |  | 25 |
+| that somebody is speaking | 518 | 0 | 0.0 |  |  | 4 |
+| for how long somebody has been speaking | 492 | 0 | 0.0 |  |  | 30 |
+| of a line just heard, whether it was said to the lamp | 856 | 0 | 0.0 |  |  | 46 |
+| that it is speaking | 585 | 0 | 0.0 |  |  | 2 |
+| that it has the time to itself | 127 | 0 | 0.0 |  |  | 27 |
+| in the picture: that nobody is here | 54 | 0 | 0.0 |  |  | 1 |
+| for how long somebody has been here | 420 | 0 | 0.0 |  |  | 808 |
+| that a joint met resistance | 5 | 0 | 0.0 |  |  | 34 |
+| in the picture: how long ago a face was seen | 17 | 0 | 0.0 |  |  | 1546 |
+| how many are in view | 1 | 0 | 0.0 |  |  | 0 |
+| how long ago the last face was | 16 | 0 | 0.0 |  |  | 1503 |
+| that it can't make out sounds | 61 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has sat there | 5 | 0 | 0.0 |  |  | 0 |
+| that a part doesn't work: tasks | 0 | – | – | | | 1945 |
+| whether it is dark before its eyes | 0 | – | – | | | 1893 |
+
+| clock | the page said | what was there |
+|---|---|---|
+| 19:44:08 | for 23 s | folded since 0.6 s ← folding since 47.8 s ← standing since 317.4 s ← rising since 322.7 s ← before that folded |
+| 23:10:21 | last, 0 s | played `d-N.N-N-sN` from 77.4 to 74.6 s before; its line: lamp, reply, told -74.6 s from here |
+| 23:10:25 | last, 4 s | played `d-N.N-N-sN` from 81.6 to 78.8 s before; its line: lamp, reply, told -78.8 s from here |
+| 23:10:31 | last, 10 s | played `d-N.N-N-sN` from 87.3 to 84.5 s before; its line: lamp, reply, told -84.5 s from here |
+
+303 of these pages lie where the bus wasn't recorded: not checked.
+
+| told of somebody with it, and nobody was | what the world had | the line being said | its voice | last word to it, before | last word of its own, before | what was judged in the 30 s before |
+|---|---|---|---|---:|---:|---|
+| 20:07:39 | never told | ended, for 79 s | resting, for 66 s | 101 s | 66 s | none |
+| 20:07:43 | never told | ended, for 83 s | resting, for 70 s | 105 s | 70 s | none |
+| 20:29:18 | never told | ended, for 74 s | resting, for 49 s | 74 s | 49 s | none |
+| 20:29:22 | never told | ended, for 78 s | resting, for 53 s | 78 s | 53 s | none |
+| 20:29:25 | never told | ended, for 80 s | resting, for 56 s | 80 s | 56 s | none |
+| 20:29:27 | never told | pausing, for -0 s | resting, for 58 s | 83 s | 58 s | none |
+| 20:29:31 | never told | ended, for 1 s | resting, for 62 s | 86 s | 62 s | none |
+| 20:29:33 | never told | ended, for 4 s | resting, for 64 s | 89 s | 64 s | none |
+| 20:29:36 | never told | ended, for 7 s | resting, for 67 s | 92 s | 67 s | none |
+| 20:43:50 | never told | ended, for 54 s | resting, for 48 s | 55 s | 48 s | none |
+| 20:43:54 | never told | ended, for 58 s | resting, for 52 s | 60 s | 52 s | none |
+| 20:44:00 | never told | pausing, for 1 s | resting, for 58 s | 66 s | 58 s | none |
+| 20:44:02 | never told | pausing, for -0 s | listening, for 0 s | 68 s | 60 s | none |
+| 20:44:05 | never told | resumed, for 0 s | listening, for 3 s | 71 s | 63 s | none |
+| 20:44:10 | never told | resumed, for 0 s | listening, for 8 s | 76 s | 68 s | none |
+| 20:44:14 | never told | resumed, for 2 s | listening, for 12 s | 80 s | 72 s | none |
+| 20:44:18 | never told | pausing, for 0 s | listening, for 16 s | 84 s | 76 s | none |
+| 20:53:24 | never told | pausing, for 0 s | resting, for 69 s | 40 s | 69 s | none |
+| 22:16:53 | never told | ended, for -0 s | resting, for -0 s | 69 s | 52 s | none |
+| 22:18:57 | never told | pausing, for -0 s | listening, for 0 s | 67 s | 63 s | none |
+| 23:10:14 | never told | ended, for 180 s | resting, for 68 s | 72 s | 68 s | none |
+| 23:10:21 | never told | ended, for 187 s | resting, for 75 s | 79 s | 75 s | none |
+| 23:10:25 | never told | ended, for 191 s | resting, for 79 s | 83 s | 79 s | none |
+
+| told as not as it should be, last at | part | s | pages | in its own words | joints that turned meanwhile (1 base, 4 roll, 5 pitch of the head) |
+|---|---|---:|---:|---|---|
+| 19:36:19 | expression | 360 | 48 | waiting for fresh room state | 1, 2, 3, 4, 5 |
+| 19:33:11 | body | 2 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 19:35:39 | expression | 300 | 9 | waiting for fresh room state | 1, 2, 3, 4, 5 |
+| 19:38:45 | body | 1 | 1 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 19:38:51 | body | 0 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 19:59:09 | body | 17 | 6 | head_pitch met resistance and stopped pushing, and has not moved since | 1 |
+| 20:26:42 | body | 1 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 20:27:08 | body | 0 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 20:59:59 | body | 0 | 1 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 21:00:19 | body | 0 | 1 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 21:00:45 | body | 2 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 21:34:23 | body | 49 | 5 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 21:43:49 | body | 57 | 6 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 21:55:52 | body | 17 | 2 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 21:56:52 | body | 16 | 2 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 21:57:23 | body | 17 | 2 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 21:58:46 | body | 18 | 3 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 22:00:18 | body | 1 | 1 | head_pitch met resistance and stopped pushing, and has not moved since | none |
+| 22:01:56 | body | 1 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 22:10:34 | body | 0 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 22:15:47 | body | 1 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 22:22:23 | body | 0 | 2 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 22:22:37 | body | 11 | 4 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 22:24:45 | body | 1 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 22:26:03 | body | 5 | 2 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 22:26:25 | body | 0 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 22:28:04 | body | 1 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 22:28:15 | body | 0 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 22:40:08 | body | 0 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+| 23:03:49 | body | 0 | 1 | head_roll met resistance and stopped pushing, and has not moved since | none |
+
+**Bars:** wrong more than 5 in 100: that it hasn't moved, that others have talked to each other. Pages with at least one wrong line: 170 of 1945 of which something could be checked, met (1 in 5).
