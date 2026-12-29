@@ -236,6 +236,18 @@ def test(world, program):
             assert both(world, program, btw.in_order(by_topic(name), folder), (None, None)) == both(world, program, [name], (None, None)), "one file a topic"
     for is_packed in (False, True):
         with tempfile.TemporaryDirectory(prefix="this-world-test-") as folder:
+            # What nobody here reads is passed over, and a name that only looks like one, within a payload, passes nothing over.
+            name = played(folder, is_packed)
+            alone, kept = both(world, program, [name], (None, None)), name.read_text().splitlines(True)
+            named = lambda topic: json.dumps({"t": topic, "at": 1_798_110_001_000, "b": {}} if not is_packed else {"n": 0, "recv_us": 1_001_000_000, "header": {
+                "topic": topic, "kind": "latest", "enc": "json", "source": "o", "boot": "a" * 16, "seq": 7, "at_us": 1_001_000_000, "at_unix_ms": 1_798_110_001_000},
+                "payload_b64": "e30="}) + "\n"  # noqa: E731
+            name.write_text("".join(kept[:9] + [named("body/joint_states"), named("camera/image")] * 3 + kept[9:]))
+            read = btw.in_order([name], folder)
+            assert not {"body/joint_states", "camera/image"} & {json.loads(line).get("t") or json.loads(line).get("header", {}).get("topic") for line in open(read[0])}
+            assert both(world, program, read, (None, None)) == alone
+    for is_packed in (False, True):
+        with tempfile.TemporaryDirectory(prefix="this-world-test-") as folder:
             that_day, anew, _, _ = both(world, program, [played(folder, is_packed)], (None, None))
         assert all(row["openings"] == row["fresh"] == 9 for row in that_day), that_day
         assert all((row["openings"], row["fresh"]) == (9, 0) for row in anew), anew

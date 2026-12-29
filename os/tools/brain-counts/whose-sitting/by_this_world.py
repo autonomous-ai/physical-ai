@@ -31,7 +31,7 @@ Bars, before any run:
 - fewer than by the lamp's world, else the world's mends don't reach this
 - of those that go on, at most 1 in 20 is one who had been in view beside the one it was, and at most 1 in 20 has the number taken back
 """
-import argparse, base64, datetime, gzip, heapq, importlib.util, json, pathlib, shutil, subprocess, sys, tempfile  # noqa: E401
+import argparse, base64, datetime, gzip, heapq, importlib.util, json, pathlib, re, shutil, subprocess, sys, tempfile  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("whose_sitting", HERE / "whose_sitting.py")
@@ -40,7 +40,7 @@ spec.loader.exec_module(ws)
 
 NOT_READ = ("camera/", "mic2/", "mic/")         # large, and nothing of the world's
 SOURCES = {ws.WORLD: "lamp_world", "body/hand": "body", "body/motors": "body"}       # the world asks who said these
-WANTED = ("humans/faces/tracked", "humans/bodies", "room/presence", "body/now", "body/posture", "gate/senses", "hearing/line", "act/turns")
+WANTED = ("humans/faces/tracked", "humans/bodies/tracked", "room/presence", "body/now", "body/posture", "gate/senses", "hearing/line", "act/turns")
 
 
 def lines(name):
@@ -65,6 +65,20 @@ def lines(name):
             pass
 
 
+# What `pai-world` takes in (`Input::ALL`, bdf4432363), and its own word. The rest of a day is most of it, and is passed over by its name, unread.
+READS = frozenset("""world/state
+    account/state act/progress act/request act/turns air/state attention/focus body/gesture body/hand body/motors body/now body/posture call/open
+    call/verdict consent/state controls/gesture controls/pet controls/state controls/touch controls/touch_state ears/classes ears/sudden
+    expression/state eyes/light gate/hold gate/muted gate/senses hearing/heard hearing/line hearing/turn humans/bodies/tracked humans/doing
+    humans/doing_more humans/doing_now humans/faces/tracked humans/familiar humans/gestures humans/posture light/command light/drawn light/show
+    light/sign light/state memory/forgot memory/forgot_one mind/decision mind/state name/heard robot/health room/activity room/presence room/stood_up
+    schedule/due schedule/next setup/meeting setup/zone speaker/played stop/heard talk/state tasks/progress tasks/sign_in tasks/status update/status
+    voice/line voice/now voice/playout voice/state
+""".split())
+NAMED = re.compile(r'"(?:topic|t)": ?"([^"\\]+)"')
+WHEN = re.compile(r'"(?:at_unix_ms|at)": ?(\d+)')
+
+
 def in_order(names, folder, ends=(None, None)):
     """What lies in the window, all the files as one, in the order the recorder had it: a day may be written as one file a topic, and all faces before all the
     world is no day (Light on #13080, 29 Dec). Two rows of one millisecond told the other way round can turn a sitting begun anew into one kept (Arena, the same
@@ -81,12 +95,16 @@ def in_order(names, folder, ends=(None, None)):
             packed = plain.read(2) == b"\x1f\x8b"
         with (gzip.open if packed else open)(name, "rt", errors="replace") as texts:
             for i, text in enumerate(texts):
+                named, when = NAMED.search(text, 0, 600), WHEN.search(text, 0, 600)
+                if named and named[1] not in READS:
+                    continue
+                if when and (ends[0] is not None and int(when[1]) < ends[0] or ends[1] is not None and int(when[1]) > ends[1]):
+                    at = int(when[1])
+                    continue
                 try:
                     one = json.loads(text)
                     if "recording" in one:
                         openers.append(one["recording"])
-                        continue
-                    if (one.get("header", {}).get("topic") or one.get("t") or "").startswith(NOT_READ):
                         continue
                     at = one["header"]["at_unix_ms"] if "header" in one else one.get("at", at)
                     if at is not None and (ends[0] is not None and at < ends[0] or ends[1] is not None and at > ends[1]):
