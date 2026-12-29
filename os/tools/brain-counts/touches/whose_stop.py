@@ -13,8 +13,8 @@ import argparse, json, os, sys, tempfile  # noqa: E401
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nobody  # noqa: E402
 
-HEARD, VERDICT, TURN = "stop/heard", "call/verdict", "hearing/turn"
-nobody.WANTED += (HEARD, VERDICT, TURN)
+HEARD, VERDICT, TURN, HOLD = "stop/heard", "call/verdict", "hearing/turn", "gate/hold"
+nobody.WANTED += (HEARD, VERDICT, TURN, HOLD)
 
 
 def way(ask):
@@ -41,12 +41,28 @@ def around(rows, second):
 
 
 def show(rows, times):
+    asks = [(at, body) for at, topic, body in rows if topic == nobody.ASK]
+    stops = [(at, body) for at, body in asks if body.get("from") == "gate" and (body.get("action") or {}).get("kind") == "stop"]
+    ends = [(at, str(body.get("from"))) for at, body in asks if (body.get("action") or {}).get("kind") in ("stop", "withdraw")]
+    print(f"in the whole record: {len(asks)} rows of act/request, {len(stops)} stops of the gate's" + f", {sum(topic == HOLD for _, topic, _ in rows)} rows of gate/hold. *With neither topic nothing below says anything*")
     for time in times:
         stops, near = around(rows, nobody.seconds(time))
         if not near:
             print(f"{time}  nothing of it in the record there")
         elif not stops:
-            print(f"{time}  no stop of the gate's: it was somebody else")
+            day = [((at + 7 * 3600) % 86400 - nobody.seconds(time), by) for at, by in ends]
+            others = ", ".join(f"{by} {1000 * ms:+.0f} ms" for ms, by in day if -2 <= ms <= 1)
+            held, was = [], None  # It holds everything for 3 s behind a stop, `why: stop`; the first of these is the stop.
+            for at, topic, body in rows:
+                if topic == HOLD:
+                    ms = 1000 * ((at + 7 * 3600) % 86400 - nobody.seconds(time))
+                    if body.get("why") == "stop" != was and -2000 <= ms <= 1500:
+                        held.append(ms)
+                    was = body.get("why")
+            if held:
+                print(f"{time}  THE GATE by its `gate/hold` alone, {held[0]:+.0f} ms: a stop, by whom isn't in the record")
+                continue
+            print(f"{time}  no stop of the gate's; an end asked by: {others or 'nobody on that topic'}" if asks or any(topic == HOLD for _, topic, _ in rows) else f"{time}  not known")
         for one in stops:
             heard = "no word heard before it" if one["heard_ms"] is None else f"a word that may be a stop {-one['heard_ms']} ms before it, {one['sure']}"
             print(f"{time}  THE GATE, {one['ms']:+d} ms: `{one['what']}`, {one['way']}; {heard}; a line open: {'yes' if one['line'] else 'no'}; the mind had said: {one['judged']}")
@@ -59,10 +75,11 @@ def test():
     say(99.8, HEARD, {"score": 0.7}), say(100.0, nobody.ASK, {"from": "gate", "id": "said-5", "action": {"kind": "stop", "what": "said"}}), say(99.95, VERDICT, {"line": "", "kind": "stop", "called": {"open": False}})
     say(200, nobody.ASK, {"from": "talk", "id": "x", "action": {"kind": "stop", "what": "said"}})
     say(300, TURN, {"state": "speaking"}), say(300.1, nobody.ASK, {"from": "gate", "id": "l-4", "action": {"kind": "stop", "what": "said"}})
+    say(400, HOLD, {"scopes": [], "why": None}), say(400.5, HOLD, {"scopes": ["all"], "why": "stop"}), say(401.5, HOLD, {"scopes": ["all"], "why": "stop"})
     first, _ = around(rows, 100)
     assert (first[0]["way"], first[0]["heard_ms"], first[0]["line"], first[0]["judged"]) == ("a word before any line", -200, False, "stop, by the sound so far, 50 ms before"), first
     assert around(rows, 200) == ([], 1) and around(rows, 300)[0][0]["way"] == "a line's words" and around(rows, 300)[0][0]["line"]
-    show(rows, ["00:01:40", "00:03:20", "00:05:00", "01:00:00"])
+    show(rows, ["00:01:40", "00:03:20", "00:05:00", "00:06:40", "01:00:00"])
     print("ok")
     return 0
 
