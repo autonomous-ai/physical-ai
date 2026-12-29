@@ -1,0 +1,35 @@
+# This branch only, never merged.
+name: eighth-say-gen
+on:
+  push:
+    branches: ['eighth/lamps-wire-ci']
+permissions:
+  contents: read
+jobs:
+  gen:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev pkg-config >/dev/null
+          rustup toolchain install 1.96.0 --profile minimal -c clippy
+          (cd os && cargo fetch --locked)
+          (cd sdk/bridge && cargo +1.96.0 fetch --locked)
+          python -B sdk/reference/gen.py
+          git diff --binary > gen.patch
+          git diff --stat
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gen
+          path: gen.patch
+      - run: |
+          git checkout -- . && git status --short
+          cd sdk/bridge
+          cargo +1.96.0 test --locked --no-fail-fast
+          cargo +1.96.0 clippy --locked --all-targets -- -D warnings
+          cd ../..
+          python -B sdk/reference/gen.py --check
