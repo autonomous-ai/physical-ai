@@ -17493,6 +17493,12 @@ fn a_picture_is_asked_of_the_eyes_and_a_refusal_says_why() {
 fn what_a_search_found_is_told_with_a_price_may_be_out_of_date() {
     assert!(search::TELLING.contains("A price you find may be out of date"));
     assert!(search::TELLING.contains("autonomous.ai's own product page"));
+    // Brief, it still says from when, and that the answer isn't there (Jade, 29 Dec).
+    assert!(search::BRIEF.contains("When what you found is old, still say from when"));
+    assert!(search::BRIEF.contains("a price may be out of date: say so"));
+    assert!(
+        search::BRIEF.contains("isn't in what you found, tell them so, with what you did find")
+    );
 }
 
 /// One talk, at most one said decision (the main test lamp's double hello, 21 Dec 14:20): asked

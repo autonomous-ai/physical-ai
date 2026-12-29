@@ -533,6 +533,9 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
   lại: trong một trăm câu hỏi đầu tiên (26 tháng 12) 11 câu trả lời
   xin phép trong khi vẫn thiếu câu trả lời, và 2 lần nó tự tra lại. Nó được cho biết đã nói gì với họ sau mỗi lần
   tra trước: khi không biết điều đó, nó kể nửa câu trả lời chín lần liền cho một câu hỏi.
+  Khi có trang, lời dặn của lượt kể kết quả kết thúc bằng lời dặn ngắn gọn (`search::BRIEF`), sau các trang và phần
+  dặn trên: chỉ điều trả lời câu hỏi, một hai câu ngắn, vẫn nói từ khi nào và nói khi không có câu trả lời. Khi lời dặn
+  chỉ nằm giữa, đèn đọc 43 từ, 17 giây, cho thời tiết ngày mai (Jade, 29 tháng 12).
 - **Về nơi này** (0.302): hàm có `here`; khu vực là nơi có người đã đặt trong ứng dụng (`setup/place`).
   Mô hình đặt nó cho câu hỏi về nơi đèn đang đứng, và chỉ được cho biết là đã có khu vực, không biết là khu vực nào.
   `pai-mind` đặt tên khu vực và quốc gia trước các từ cần tra, và lượt kể kết quả đọc được chúng, nên lamp nói
