@@ -19,7 +19,7 @@ instead and with the older, longer words of `web_search` beside it. A call the m
 
 Second run, 16:52 (`1652-3090-…`): the control failed, and showed why. Nothing was called, and the answers had today's fixture and the gold price
 with its source: our Qwen's server keeps a function named `web_search` for itself (`talk/asked_again.py` knew it), and only the finished answer comes back. So here it goes by
-another name (WEB), in the function, in the talk's own text and in the agent's words alike.
+the name `pai-mind` gives it on that route (WEB), in the function, in the talk's own text and in the agent's words alike, and with BEHIND it.
 
 Set before any run, of the lines worded for an answer now: with the change at most 2 of 80 go to the agent, and at most 1 more than before,
 and at most 2 of 80 fewer than before go to the web (Reviewer 5). Of the jobs: with the change 36 of 40 go to the agent."""
@@ -28,7 +28,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-WEB = "look_on_the_web"
+# As `pai-mind` asks on this route (`in_its_names`; `os/deploy/robots/lamp/models`).
+WEB, BEHIND = "look_up_web", "\n/no_think"
 ROOT = HERE.parents[3]
 AFTER = "349a7e768031dca8abb1d735973cf407b8bb49db"
 WAYS = {"before": f"{AFTER}^", "after": AFTER}
@@ -97,7 +98,7 @@ def by_another_name(request):
 
 
 def asked(request, line):
-    messages = [*request["messages"][:-1], {**request["messages"][-1], "content": request["messages"][-1]["content"].replace("LINE", line)}]
+    messages = [*request["messages"][:-1], {**request["messages"][-1], "content": request["messages"][-1]["content"].replace("LINE", line) + BEHIND}]
     return {**request, "messages": messages, "model": os.environ.get("TALK"), "stream": False, "max_tokens": 400, **json.loads(os.environ.get("EXTRA", "{}"))}
 
 
@@ -230,7 +231,7 @@ def test():
     assert before != after and "web_search" in after and "web_search" not in before and not re.search(r"[{}]", before + after)
     search = {next(t["function"]["description"] for t in body(commit)["tools"] if t["function"]["name"] == "web_search") for commit in WAYS.values()}
     assert len(search) == 1 and "At once" in search.pop()
-    assert asked(body(AFTER), "What time is it?")["messages"][-1]["content"].endswith("What time is it?")
+    assert asked(body(AFTER), "What time is it?")["messages"][-1]["content"].endswith("What time is it?\n/no_think")
     refused = with_no_agent(body(AFTER), NOBODY_THERE[0])["messages"]
     assert [m["role"] for m in refused[-3:]] == ["user", "assistant", "tool"] and json.loads(refused[-1]["content"])["why"] == "no_agent_there"
     assert len({line for _, line in LINES}) == 65 and len(PLAIN) == len(WORDED_LIKE_A_JOB) == len(JOBS) == 20
