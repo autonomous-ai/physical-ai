@@ -21,10 +21,10 @@ impl Cut {
         more.chars().filter_map(|c| self.next(c)).collect()
     }
 
-    /// No more words come: what is left, if there is anything to say in it.
+    /// No more words come for now: what is left, if there is anything to say in it. Spaces alone stay held, as
+    /// words may still follow them and are counted after them.
     pub fn rest(&mut self) -> Option<String> {
-        let rest = std::mem::take(&mut self.pending);
-        (!rest.trim().is_empty()).then_some(rest)
+        (!self.pending.trim().is_empty()).then(|| std::mem::take(&mut self.pending))
     }
 
     /// Nobody brings the rest any more: what is left if it is a sentence, whole but for the space after it.
@@ -85,5 +85,14 @@ mod tests {
             assert_eq!(of("你好。 今天很暖和。"), ["你好。 ", "今天很暖和。"]);
             assert!(of("").is_empty() && of(" \n ").is_empty());
         }
+    }
+
+    /// Words whole for now, with only spaces held after them: the spaces stay, so what follows keeps its place.
+    #[test]
+    fn spaces_alone_are_not_taken_as_the_rest() {
+        let mut cut = Cut::default();
+        assert_eq!(cut.words("Done.\n\n"), ["Done.\n"]);
+        assert_eq!(cut.rest(), None);
+        assert_eq!(cut.words("It is on. "), ["\nIt is on. "]);
     }
 }

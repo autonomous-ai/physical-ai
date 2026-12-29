@@ -314,6 +314,7 @@ impl Talks {
         let now_us = pai_ipc::monotonic_us();
         let stall_us = u64::try_from(net::STALL.as_micros()).unwrap_or(u64::MAX);
         let failed = TalkPiece {
+            whole_so_far: false,
             unbroken: false,
             talk: lost_of(line),
             n: 1,

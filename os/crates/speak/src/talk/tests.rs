@@ -3,6 +3,7 @@ use crate::stand_in::Sound;
 
 fn piece(n: u32, text: &str, ended: Option<AnswerEnd>) -> TalkPiece {
     TalkPiece {
+        whole_so_far: false,
         unbroken: false,
         talk: "t-1".to_owned(),
         n,
@@ -159,6 +160,28 @@ fn a_talk_is_heard_in_order_whatever_the_service_answers_first() {
         }
     );
     assert_eq!(scene.heard(), [1, 2, 3, 4]);
+}
+
+/// Words with no sentence's end are held for more, until the writer says they are whole for now: then they are asked at
+/// once, and the talk stays open for more.
+#[test]
+fn words_whole_for_now_are_said_before_the_talk_ends() {
+    let mut scene = Scene::new();
+    scene.talk.take(piece(1, "Done", None)).unwrap();
+    scene.talk.take(piece(2, " ", None)).unwrap();
+    scene.ask();
+    assert!(scene.all.is_empty(), "held for more: {:?}", scene.all);
+    let whole = TalkPiece {
+        whole_so_far: true,
+        ..piece(3, "", None)
+    };
+    whole.check().unwrap();
+    scene.talk.take(whole).unwrap();
+    scene.ask();
+    assert_eq!(scene.all, ["Done "]);
+    scene.talk.take(piece(4, "It's on.", WHOLE)).unwrap();
+    scene.ask();
+    assert_eq!(scene.all, ["Done ", "It's on."]);
 }
 
 /// Words come as they are written: it is quiet between them, and it isn't over.
