@@ -3,7 +3,7 @@
 //! newest picture alone, so no step waits for it. The step doesn't say it itself: beside its own
 //! last answers it wrote the old numbers again once the head had turned, 12 times in 13; asked by
 //! itself it was right 14 times in 14 (Builder 4's count, c8031141609 on #12872).
-use crate::stream::{Call, STEP_WITHIN, Who, with_pictures};
+use crate::stream::{Call, STEP_WITHIN, View, Who, with_pictures};
 use pai_mind::model::{Ask, Model};
 use pai_msgs::Place;
 use pai_msgs::head_settle::{Pose, picture_moved};
@@ -14,7 +14,7 @@ use std::sync::Arc;
 pub const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/where.md");
 
 /// The same once it was found: which one was meant, by the picture it was first found in, and PLACE, where it was there. By its words
-/// alone "the small white object" was another white thing 8 times in 10 where both were in view, with these once (29 Dec, #13080;
+/// alone "the small white object" was another white thing in 11 of 20 rooms where both were in view, with these in one (29 Dec, #13080;
 /// `os/tools/brain-counts/qwen/which_one.py`).
 pub const AGAIN: &str = include_str!("../../../deploy/robots/lamp/thought/where-again.md");
 
@@ -30,9 +30,9 @@ pub(crate) struct Then {
 }
 
 impl Then {
-    /// Lets the picture go once whoever was in it has gone: somebody else is `there`, or nobody is here.
-    pub fn keep_nobody_gone(&mut self, there: &Who, nobody_here: bool) {
-        if self.somebody && nobody_here || self.who.gave_way_to(there) {
+    /// Lets the picture go once whoever was in it has gone, as `view` has it ([`Who::has_gone`]).
+    pub fn keep_nobody_gone(&mut self, view: &View) {
+        if self.who.has_gone(self.somebody, view) {
             self.url = None;
         }
     }
