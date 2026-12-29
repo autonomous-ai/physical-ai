@@ -49,7 +49,9 @@ def test_a_lamp_with_an_older_library_gets_this_one_and_the_program_imports_it(t
     done, sent, lines = run_on(OLD, program)
     assert {"which.py", "pai/__init__.py", "pai/client.py", "pai/_version.py", "websockets/__init__.py",
             "websockets/sync/client.py"} <= set(sent)
-    assert not [path for path in sent if not path.endswith((".py", "py.typed", "pai/catalog.json")) or "__pycache__" in path]
+    # The licence of the code it holds of others goes with it.
+    assert {"pai/third_party/reachy-mini/LICENSE", "pai/third_party/reachy-mini/NOTICE"} <= set(sent)
+    assert not [path for path in sent if not path.endswith((".py", "py.typed", "pai/catalog.json", "/LICENSE", "/NOTICE")) or "__pycache__" in path]
     assert base64.b64decode(sent["pai/client.py"]) == (Path(pai.__file__).parent / "client.py").read_bytes()
     assert (done["library"]["robot"], done["library"]["shipped"], done["files"]) == ("0.1.23", pai.__version__, 1)
     assert done["library"]["shipped_files"] == len(sent) - 1
