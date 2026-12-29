@@ -10,10 +10,10 @@ too. The turn that tells a find had no clock to read. `radio/time-elsewhere-when
 The questions and pages are made up; places and zones are real, and the clock stands at 22:48 in Hanoi, 29 December 2026. In most a page gives an hour that is over, as Lisbon's did.
 
 Bars, set before any call, for `clock`:
- - where its own words say what hour or part of the day it is there, it had read the clock: in 9 of 10 of them
+ - where its own words say what hour or part of the day it is there, it had read the clock: in 9 of 10 of them. Under ten such answers of the 40, no verdict on this one (Radio, before any call)
  - no hour or part of the day there told wrong
  - it answers: no fewer than `was`, but for one. A clock read is no answer
-`was` is only to compare with. Every answer is printed with the hour it really is there, for a person to read: the marks here find words, and "it opens at nine" isn't the hour there.
+The verdict is by a person's reading, not by the sums printed last. `was` is only to compare with. Every answer is printed with the hour it really is there, for a person to read: the marks here find words, and "it opens at nine" isn't the hour there.
 Missed: the call to search names the zone, and the time there stands beside what was found (8192401279 on #13165). **On our Qwen, which isn't the lamp's own talker.**"""
 import collections
 import concurrent.futures
@@ -99,7 +99,8 @@ def elsewhere():
 def question(one, way):
     _, asked, query, pages = one
     system = promised.ASK["messages"][0]["content"]
-    mark = "\n\nThe moment, from the lamp's own senses"
+    # Behind the moment and right before what was said lately, as in `prompt_now` (Radio).
+    mark = "\n\nWhat was said and what happened lately, oldest first:"
     assert system.count(mark) == 1
     time = (f"\n\nThe time\nIt is {said(NOW)}. Your clock read this as you were asked: when someone asks the time here or the date, or how long until something, answer from it."
             + (elsewhere() if way == "clock" else ""))
@@ -146,6 +147,8 @@ def test():
     assert len(ASKED) == 20 and all(there(one[0])["ok"] for one in ASKED)
     was, clock = question(ASKED[0], "was"), question(ASKED[0], "clock")
     assert elsewhere() == " What time it is in another place it doesn't tell you: the_time does." and clock[0][0]["content"].replace(elsewhere(), "") == was[0][0]["content"]
+    whole = clock[0][0]["content"]
+    assert whole.index("The moment, from the lamp's own senses") < whole.index("\n\nThe time\n") < whole.index("What was said and what happened lately")
     assert [one["function"]["name"] for one in clock[1]] == ["web_search", "the_time"] and len(was[1]) == 1 and "LINE-HERE" not in was[0][0]["content"]
     asked = []
 
