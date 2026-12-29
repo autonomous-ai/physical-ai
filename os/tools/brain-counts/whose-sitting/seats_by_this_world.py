@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The real `pai-seen` over a day, with the numbers *this* build's `pai-world` gives: both halves as they run together on the lamp.
 
-    python3 -B -I seats_by_this_world.py [--day YYYY-MM-DD] [--from HH:MM] [--to HH:MM] PAI_WORLD SEAT_REPLAY FILE...
+    python3 -B -I seats_by_this_world.py [--day YYYY-MM-DD] [--from HH:MM] [--to HH:MM] [--fullest] PAI_WORLD SEAT_REPLAY FILE...
     python3 -B -I seats_by_this_world.py --test PAI_WORLD SEAT_REPLAY
 
 `../seat-replay` (Rooms 16) runs the real `Seat`, but on the `world/state` the lamp's world said that day. `by_this_world.py` gives the day to this build's
@@ -12,6 +12,9 @@ SEAT_REPLAY is `seat-replay` as it was sent for the PM's Mac, or built there wit
 What the eyes said stays as it was that day, `again` and `unlike` too. The files made here lie in a folder that only this user can open, and are deleted at
 the end. A record with headers keeps them, so a program that began anew is told apart; a plain one can't
 tell that. Rooms 16's reader sees each file first, and where a line is broken or something was lost there is no count. Of the world's words only numbers, passing ids and `near` are written to the second one. Only counts are printed.
+
+`--fullest` counts the two hours again, by themselves, in which two faces or more were in view for longest: a quiet afternoon must not hide what a full room
+does. They're picked by the faces alone, before anything is counted. No bar of its own: the row's stays on the whole day.
 
 Bars, before any run:
 - on the world that day it gives what `seat-replay` gave for that day by itself: else the day was read differently here
@@ -118,7 +121,25 @@ def both(world, program, names, ends, window=()):
     return that_day, anew, [topic for topic in btw.WANTED if topic not in topics], said_of_it
 
 
-def show(that_day, anew, missing, said_of_it):
+def fullest(names, ends, hours=2):
+    """The stretch, by half hours, in which two faces or more were in view for longest, and for how many minutes. None in a day no longer than that."""
+    half, together, last, first = 1_800_000, {}, None, None
+    for name in names:
+        for at, _, topic, body in btw.lines(name):
+            if topic != ws.FACES or ends[0] is not None and at < ends[0] or ends[1] is not None and at >= ends[1]:
+                continue
+            first = at if first is None else first
+            if last and last[1] > 1:
+                together[last[0] // half] = together.get(last[0] // half, 0) + min(max(at - last[0], 0), ws.STALE)
+            last = at, len(json.loads(body).get("faces") or [])
+    if last is None or last[0] - first <= hours * 3_600_000:
+        return None
+    begins = range(first // half, max(first // half, last[0] // half - 2 * hours + 1) + 1)
+    best = max(begins, key=lambda n: sum(together.get(n + k, 0) for k in range(2 * hours)))
+    return best * half, (best + 2 * hours) * half, sum(together.get(best + k, 0) for k in range(2 * hours)) // 60_000
+
+
+def show(that_day, anew, missing, said_of_it, bar=True):
     if said_of_it:
         print(said_of_it)
     print("All the world leans on is in the record." if not missing else f"**Not in the record: {', '.join(missing)}**")
@@ -128,6 +149,8 @@ def show(that_day, anew, missing, said_of_it):
         print("|---" * (len(rows[0]) + 1) + "|")
         for row in rows:
             print("| " + " | ".join(str(value) for value in row.values()) + f" | {100 * row['fresh'] / row['openings']:.1f} |")
+    if not bar:
+        return
     held = all(row["fresh"] * 10 <= row["openings"] for row in anew)
     print(f"\n- by this build's world at most 1 in 10 anew at each offset: {'held' if held else '**missed**'}")
 
@@ -254,6 +277,16 @@ def test(world, program):
     with tempfile.TemporaryDirectory(prefix="this-world-test-") as folder:
         _, anew, _, _ = both(world, program, [played(folder, True, restart=True)], (None, None))
     assert all(row["fresh"] == 1 for row in anew), f"whoever has an id after the eyes began anew isn't who had it before (Arena on #13080): {anew}"
+    with tempfile.TemporaryDirectory(prefix="this-world-test-") as folder:
+        # Five hours from 10:10, one face every second, two of them from 12:40 to 13:20 and, for a minute, at 10:20.
+        name, start = pathlib.Path(folder) / "faces.jsonl", 1_798_110_000_000 // 86_400_000 * 86_400_000 + 3 * 3_600_000 + 600_000
+        two = lambda s: 600 <= s < 660 or 9_000 <= s < 11_400  # noqa: E731
+        name.write_text("".join(json.dumps({"t": ws.FACES, "at": start + s * 1000, "b": {"faces": [{"id": "a"}] + [{"id": "b"}] * two(s)}}) + "\n" for s in range(18_000)))
+        since, to, minutes = fullest([name], (None, None))
+        assert since <= start + 9_000_000 and to >= start + 11_400_000 and to - since == 7_200_000 and minutes == 40, (since, to, minutes)
+        assert fullest([name], (None, start + 7_200_000)) is None, "two hours are no part of two hours"
+        since, to, minutes = fullest([name], (None, start + 8_000_000))
+        assert minutes == 1 and since <= start + 600_000, "only what's in the window"
     for broken in ({"is_packed": True, "lose": True}, {"is_packed": False, "cut": True}):
         with tempfile.TemporaryDirectory(prefix="this-world-test-") as folder:
             try:
@@ -262,7 +295,7 @@ def test(world, program):
                 assert str(no).startswith("No count"), no
             else:
                 raise AssertionError(f"counted although {broken}")
-    print("test: green. Of 9 back again: by the world that day 9 anew, by this build's 0; 1 where the eyes began anew; no count where something was lost or cut; one file a topic is the same day, and so is one sorted by the time sent; each stretch by itself around a power cut")
+    print("test: green. Of 9 back again: by the world that day 9 anew, by this build's 0; 1 where the eyes began anew; no count where something was lost or cut; one file a topic is the same day, and so is one sorted by the time sent; each stretch by itself around a power cut; the fullest two hours are found by the faces")
 
 
 def main():
@@ -273,6 +306,7 @@ def main():
     ask.add_argument("--from", dest="since")
     ask.add_argument("--to")
     ask.add_argument("--day")
+    ask.add_argument("--fullest", action="store_true")
     ask.add_argument("files", nargs="*")
     args = ask.parse_args()
     if args.test:
@@ -281,12 +315,24 @@ def main():
     ends = [datetime.datetime.fromisoformat(f"{day}T{at}:00").replace(tzinfo=ws.ZONE).timestamp() * 1000 if at else None for at in (args.since, args.to)]
     window = ["--day", day, *(["--from", args.since] if args.since else []), *(["--to", args.to] if args.to else [])]
     with tempfile.TemporaryDirectory(prefix="this-world-") as folder:
-        found = both(args.world, args.seats, btw.in_order(args.files, folder, ends), ends, window)
+        read = btw.in_order(args.files, folder, ends)
+        found = both(args.world, args.seats, read, ends, window)
         if len(args.files) > 1 and "t" in next(packed(args.files[0])):
             # Nothing says which of two files had a millisecond first: it counts only if that doesn't matter.
             if both(args.world, args.seats, btw.in_order(args.files[::-1], folder, ends), ends, window)[:2] != found[:2]:
                 sys.exit("No count: it hangs on which of two messages of one millisecond came first, and a plain record can't tell.")
         show(*found)
+        if args.fullest:
+            full = fullest(read, ends)
+            if not full:
+                print("\n**The fullest two hours:** the record isn't longer than that.")
+                return
+            part = [max(full[0], ends[0] or 0), min(full[1], ends[1] or full[1])]
+            since, to = (datetime.datetime.fromtimestamp(at / 1000, ws.ZONE).strftime("%H:%M") for at in part)
+            print(f"\n## The fullest two hours, {since} to {to}: two faces or more in view for {full[2]} minutes of them. Shown, no bar\n")
+            kept = pathlib.Path(folder) / "fullest"
+            kept.mkdir()
+            show(*both(args.world, args.seats, btw.in_order(args.files, kept, part), part, ["--day", day, "--from", since, "--to", to]), bar=False)
 
 
 if __name__ == "__main__":
