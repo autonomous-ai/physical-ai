@@ -1929,12 +1929,89 @@ fn it_goes_on_where_nobody_can_say_what_was_said() {
     let mut room = Room::new();
     room.desk.ask(answer("a"), line("t-a")).unwrap();
     room.steps(4);
-    room.desk.is_judged(false);
+    room.desk.judged_by(Vec::new());
     room.desk.talks(of_line("l-2", TurnState::Speaking, None));
     room.desk
         .talks(of_line("l-2", TurnState::Ended, Some(true)));
     let told = room.steps(3);
     assert_eq!(told, ["a: begun", "a: Cut user_interrupted person 0"]);
+}
+
+/// The mind begins anew while an answer stands still for a line that is over: the new one never heard it and says nothing of it, and
+/// the answer stood still until somebody spoke again (29 Dec, #13122). Nothing waits for that word any more. A line still being said
+/// the new mind hears to its end, and it is waited for. Said all the same, the word counts.
+#[test]
+fn an_answer_goes_on_where_another_mind_never_heard_the_line_it_stands_still_for() {
+    let minds = |boot: &str| vec![boot.to_owned()];
+    let stands = |called: bool| {
+        let mut room = Room::new();
+        room.desk.judged_by(minds("one"));
+        room.desk.ask(answer("a"), line("t-a")).unwrap();
+        room.steps(4);
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        if called {
+            room.desk.judged(&early("l-2"));
+        }
+        room
+    };
+    let over = || of_line("l-2", TurnState::Ended, Some(true));
+    for called in [false, true] {
+        let mut room = stands(called);
+        room.desk.talks(over());
+        room.desk.judged_by(minds("one"));
+        assert_eq!(room.steps(100), ["a: begun"], "the same mind says it yet");
+        // The one that died is still listed for a while.
+        room.desk.judged_by([minds("one"), minds("two")].concat());
+        room.desk.judged_by(minds("two"));
+        assert_eq!(room.steps(100), ["a: begun", "a: Did - - 8"], "{called}");
+
+        let mut room = stands(called);
+        room.desk.judged_by(minds("two"));
+        room.desk.talks(over());
+        assert_eq!(room.steps(100), ["a: begun"], "it heard how it ended");
+        room.desk.judged(&verdict("l-2", false));
+        assert_eq!(room.steps(100), ["a: begun", "a: Did - - 8"], "{called}");
+    }
+    // Its words were read only once the new mind was there: it says that they were for the lamp.
+    let mut room = stands(false);
+    room.desk.talks(over());
+    room.desk.judged_by(minds("two"));
+    room.steps(1);
+    room.desk.judged(&verdict("l-2", true));
+    let told = room.steps(3).to_vec();
+    let cut = |told: &String| told.starts_with("a: Cut user_interrupted person");
+    assert!(told.iter().any(cut), "{told:?}");
+}
+
+/// The mind's word on a line is lost on the way, and it says it once: the answer stood still for good (29 Dec, #13122). `pai-world`
+/// heard it too and tells it once a second. Only lines that are over are asked about, and only while something waits.
+#[test]
+fn the_world_tells_the_word_that_was_lost_on_the_way() {
+    for for_it in [false, true] {
+        let mut room = Room::new();
+        assert!(room.desk.waits_for_a_word().is_empty());
+        room.desk.ask(answer("a"), line("t-a")).unwrap();
+        room.steps(4);
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.desk.judged(&early("l-2"));
+        assert!(room.desk.waits_for_a_word().is_empty(), "still being said");
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(true)));
+        assert_eq!(room.desk.waits_for_a_word(), ["l-2"]);
+        assert_eq!(room.steps(100), ["a: begun"]);
+        room.desk.told_by_the_world("l-2", for_it);
+        assert!(room.desk.waits_for_a_word().is_empty());
+        let told = room.steps(100).to_vec();
+        let cut = told[1].starts_with("a: Cut user_interrupted person");
+        assert_eq!((cut, told.len()), (for_it, 2), "{told:?}");
+        // Whoever isn't answered isn't waited for either: it thinks of nothing.
+        if !for_it {
+            assert_eq!(room.desk.state(), Voice::Resting);
+        }
+        // The mind's own word comes after all: there is nothing left to do.
+        room.desk.judged(&verdict("l-2", false));
+        assert_eq!(room.steps(10), told);
+    }
 }
 
 /// A sound that may be a stop breaks off none of its words, whoever they are for: it goes on until it is known that somebody
