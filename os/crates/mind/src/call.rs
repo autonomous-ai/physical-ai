@@ -304,7 +304,8 @@ pub enum Question {
     /// Whether they have finished at that pause: of words for the lamp, or beside whom they were said to where a talk is open.
     Finished(u64),
     /// Whether its words so far are for the lamp, as they speak on.
-    SoFar,
+    /// The number says which of those asked of that line: an older one's answer is none to it.
+    SoFar(u32),
 }
 
 /// A line as `hearing/turn` gave it.
@@ -400,6 +401,8 @@ struct Line {
     so_far: Option<HearingLine>,
     /// The model is asked about words before those ([`Call::so_far_to_ask`]).
     so_far_asked: bool,
+    /// How many times they were asked about.
+    so_far_number: u32,
     /// Its words so far sounded as if they were for the lamp.
     seems: bool,
     /// At the last look `pai-hear` had told all of it, and its last message wasn't here ([`Call::never_told`]).
@@ -557,6 +560,7 @@ impl Call {
             words_known_us: 0,
             so_far: None,
             so_far_asked: false,
+            so_far_number: 0,
             seems: false,
             missed: false,
         });
@@ -591,9 +595,12 @@ impl Call {
             Question::Finished(at) => of_its_words(at) && !line.heard && line.ended_us.is_none(),
             // One that was asked before the sound called is about the words before it, and is let go ([`Self::take`]), as is one that a
             // pause with words has overtaken.
-            Question::SoFar => {
+            Question::SoFar(number) => {
                 let open = !line.judged || line.by_sound_alone();
-                open && line.so_far_asked && line.asked.is_none() && !line.heard
+                open && line.so_far_asked
+                    && number == line.so_far_number
+                    && line.asked.is_none()
+                    && !line.heard
             }
         }
     }
@@ -618,6 +625,12 @@ impl Call {
     /// Whether the room says that no talk with the lamp is open. Where nobody can tell, both questions go out at once.
     pub fn no_talk_is_open(&mut self, none: bool) {
         self.no_talk = none;
+    }
+
+    /// Which question about its words so far `line` had last ([`Question::SoFar`]).
+    pub fn so_far_number(&self, line: &str) -> u32 {
+        let line = self.lines.iter().find(|known| known.id == line);
+        line.map_or(0, |line| line.so_far_number)
     }
 
     /// The pauses to ask the model about, drained: ask after each [`Call::take`].
@@ -899,6 +912,7 @@ impl Call {
         for line in self.lines.iter_mut().filter(open) {
             if let Some(so_far) = line.so_far.take() {
                 line.so_far_asked = true;
+                line.so_far_number += 1;
                 ask.push(so_far);
             }
         }
@@ -1087,12 +1101,18 @@ impl Call {
         self.to_others(line, until_us, false, now_us)
     }
 
-    /// The model's service has the question about that pause: from now on an answer is being written.
-    pub fn taken(&mut self, line: &str, until_us: u64) {
+    /// The model's service has `question` about a pause: from now on an answer is being written. The line waits for the one whether
+    /// they have finished. For the one whom its words are for only while the other is asked behind it: beside it, that one says nothing of
+    /// whether the other was taken (hear-m2 on #13122, 29 Dec).
+    pub fn taken(&mut self, line: &str, question: Question) {
         let line = self.lines.iter_mut().find(|known| known.id == line);
         let pause = line.and_then(|line| line.pause.as_mut());
-        if let Some(pause) = pause.filter(|pause| pause.until_us == until_us) {
-            pause.taken = true;
+        if let Some(pause) = pause {
+            pause.taken |= match question {
+                Question::Finished(at) => pause.until_us == at,
+                Question::WhomAtAPause(at) => pause.until_us == at && pause.behind,
+                Question::Whom { .. } | Question::SoFar(_) => false,
+            };
         }
     }
 
