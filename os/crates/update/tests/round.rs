@@ -15,7 +15,7 @@ use pai_update::{
     own,
     quiet::Heard,
     round, unit,
-    world::{self, Clock, Disk, Ears, Systemd},
+    world::{self, Clock, Disk, Ears, Systemd, Unproved},
 };
 use ring::{
     rand::SystemRandom,
@@ -426,10 +426,17 @@ impl Systemd for FakeSystemd {
         parts: &BTreeMap<&str, PathBuf>,
         sequence: u64,
         quiet: &mut dyn FnMut() -> bool,
-    ) -> Result<(), String> {
+    ) -> Result<(), Unproved> {
         self.calls.borrow_mut().push(format!("question {sequence}"));
         if !quiet() {
-            return Err("the lamp is talking".into());
+            return Err("the lamp is talking".to_owned().into());
+        }
+        // The question runs to its end and reads other words.
+        if self.root.join("wrong-answer").is_file() {
+            return Err(Unproved {
+                why: "heard other words, failed at verification".into(),
+                wrong: true,
+            });
         }
         assert_eq!(parts.len(), 8);
         assert!(parts.values().all(|p| p.is_dir()));
@@ -439,12 +446,13 @@ impl Systemd for FakeSystemd {
         {
             return Err(format!(
                 "private voice question: build {sequence} attempt 1 failed at hearing"
-            ));
+            )
+            .into());
         }
         if self.root.join("question-fixture").is_file() {
             Ok(())
         } else {
-            Err("no private answer".into())
+            Err("no private answer".to_owned().into())
         }
     }
     fn setup_unit_properties(&mut self, _name: &str) -> Option<String> {

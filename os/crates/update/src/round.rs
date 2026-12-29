@@ -27,6 +27,7 @@
 //!
 //! Without `apply` it stops after step 5 and says what it would do, having
 //! written nothing.
+mod checks;
 pub(crate) mod question;
 mod retire;
 mod wayback;

@@ -1998,6 +1998,20 @@ Every renamed build asks for it or newer (`rollout::LEVEL`, 21 since the old voi
 first, without a grant, even while its product switch is still refused, and
 then says why.
 
+### The private question's count
+
+Before switching to a build of the split voice, the updater asks its voice a
+private question, at most one a round. The switch needs two right answers;
+two wrong ones keep the voice that is there, so at most three questions are
+answered for one build. A wrong answer is one the question's reader read to
+its end and found other than asked. A question that did not finish (no
+reader, no connection, stopped for activity) is not counted and is asked again
+a later round, with no limit. The count is in
+`/var/lib/lampos-update/voice-checks.json`, written before anything acts on
+it: a restart keeps it, a newer build starts from nothing, and a count that
+cannot be read keeps the voice for the build offered. The questions asked
+after a restart of the lamp are not counted.
+
 ### Manual rollback within the renamed layout
 
 Use the commands below only when **both builds use the same renamed

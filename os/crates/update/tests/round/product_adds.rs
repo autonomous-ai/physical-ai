@@ -1776,7 +1776,135 @@ fn question_lamp_with(old_unit: Option<&str>) -> Lamp {
     question_build(&mut lamp, 2, old_unit);
     fs::write(lamp.root.join("voice-fixture"), "").unwrap();
     fs::write(lamp.root.join("question-fixture"), "").unwrap();
+    one_right(&lamp, 2);
     lamp
+}
+
+/// One right answer is in already, so that a test of the switch itself
+/// switches in its first round. The count's own tests take it away.
+fn one_right(lamp: &Lamp, build: u64) {
+    let records = lamp.root.join("var/lib/lampos-update");
+    fs::create_dir_all(&records).unwrap();
+    let count = format!(r#"{{"build":{build},"right":1,"wrong":0}}"#);
+    fs::write(records.join(COUNT), count).unwrap();
+}
+
+const COUNT: &str = "voice-checks.json";
+
+fn uncounted_lamp() -> Lamp {
+    let lamp = question_lamp();
+    fs::remove_file(lamp.root.join("var/lib/lampos-update").join(COUNT)).unwrap();
+    lamp
+}
+
+fn all_questions(lamp: &Lamp) -> usize {
+    let calls = lamp.calls.borrow();
+    calls.iter().filter(|c| c.starts_with("question ")).count()
+}
+
+/// Nothing of the new voice is on the lamp.
+fn kept_the_voice(outcome: &Outcome, lamp: &Lamp) {
+    assert!(matches!(outcome, Outcome::NotQuiet(_)), "{outcome:?}");
+    assert!(!lamp.exists("/etc/systemd/system/pai-hear.service"));
+    assert!(!lamp.calls.borrow().iter().any(|c| c == "reload"));
+}
+
+#[test]
+fn two_right_answers_switch_the_voice_one_question_a_round() {
+    let mut lamp = uncounted_lamp();
+    let first = lamp.round();
+    kept_the_voice(&first, &lamp);
+    assert_eq!(all_questions(&lamp), 1);
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert_eq!(all_questions(&lamp), 2);
+}
+
+#[test]
+fn a_wrong_answer_between_two_right_ones_still_switches() {
+    let mut lamp = uncounted_lamp();
+    let wrong = lamp.root.join("wrong-answer");
+    let first = lamp.round();
+    kept_the_voice(&first, &lamp);
+    fs::write(&wrong, "").unwrap();
+    let second = lamp.round();
+    kept_the_voice(&second, &lamp);
+    fs::remove_file(&wrong).unwrap();
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert_eq!(all_questions(&lamp), 3);
+}
+
+#[test]
+fn two_wrong_answers_keep_the_voice_and_nothing_more_is_asked() {
+    let mut lamp = uncounted_lamp();
+    fs::write(lamp.root.join("wrong-answer"), "").unwrap();
+    for _ in 0..2 {
+        let outcome = lamp.round();
+        kept_the_voice(&outcome, &lamp);
+    }
+    // Even a voice that would now answer is not asked again for this build.
+    fs::remove_file(lamp.root.join("wrong-answer")).unwrap();
+    for _ in 0..3 {
+        let outcome = lamp.round();
+        kept_the_voice(&outcome, &lamp);
+    }
+    assert_eq!(all_questions(&lamp), 2);
+}
+
+#[test]
+fn a_question_that_did_not_finish_is_not_counted() {
+    let mut lamp = uncounted_lamp();
+    let fixture = lamp.root.join("question-fixture");
+    fs::remove_file(&fixture).unwrap();
+    for _ in 0..4 {
+        let outcome = lamp.round();
+        kept_the_voice(&outcome, &lamp);
+    }
+    fs::write(&fixture, "").unwrap();
+    let outcome = lamp.round();
+    kept_the_voice(&outcome, &lamp);
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert_eq!(all_questions(&lamp), 6);
+}
+
+#[test]
+fn a_newer_build_is_counted_from_nothing() {
+    let mut lamp = uncounted_lamp();
+    fs::write(lamp.root.join("wrong-answer"), "").unwrap();
+    for _ in 0..2 {
+        lamp.round();
+    }
+    fs::remove_file(lamp.root.join("wrong-answer")).unwrap();
+    question_build(&mut lamp, 3, None);
+    let first = lamp.round();
+    kept_the_voice(&first, &lamp);
+    assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
+    assert_eq!(all_questions(&lamp), 4);
+}
+
+#[test]
+fn a_count_that_cannot_be_read_keeps_the_voice_for_that_build_only() {
+    let mut lamp = uncounted_lamp();
+    let count = lamp.root.join("var/lib/lampos-update").join(COUNT);
+    fs::write(&count, "{\"build\":2,\"ri").unwrap();
+    let outcome = lamp.round();
+    kept_the_voice(&outcome, &lamp);
+    assert_eq!(all_questions(&lamp), 0);
+    question_build(&mut lamp, 3, None);
+    let first = lamp.round();
+    kept_the_voice(&first, &lamp);
+    assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
+}
+
+#[test]
+fn a_count_that_cannot_be_written_switches_nothing() {
+    let mut lamp = question_lamp();
+    let count = lamp.root.join("var/lib/lampos-update").join(COUNT);
+    fs::remove_file(&count).unwrap();
+    fs::create_dir(&count).unwrap();
+    for _ in 0..3 {
+        let outcome = lamp.round();
+        kept_the_voice(&outcome, &lamp);
+    }
 }
 
 fn question_build(lamp: &mut Lamp, sequence: u64, old_unit: Option<&str>) {
@@ -2209,6 +2337,7 @@ fn a_new_voice_that_does_not_come_up_after_a_restart_gives_way_to_the_old_build(
     assert!(matches!(outcome, Outcome::Refused(_)), "{outcome:?}");
     // A newer one is.
     question_build(&mut lamp, 3, None);
+    one_right(&lamp, 3);
     let outcome = lamp.round();
     assert_eq!(outcome, Outcome::Switched(3), "{:?}", lamp.said);
 }
@@ -2217,6 +2346,7 @@ fn a_new_voice_that_does_not_come_up_after_a_restart_gives_way_to_the_old_build(
 fn a_newer_build_waits_until_the_new_voice_has_answered_after_a_restart() {
     let mut lamp = switched_from_the_old_voice();
     question_build(&mut lamp, 3, None);
+    one_right(&lamp, 3);
     let outcome = lamp.round();
     assert!(matches!(outcome, Outcome::NotQuiet(_)), "{outcome:?}");
     assert!(way_back(&lamp));
@@ -2300,6 +2430,7 @@ fn a_mute_given_after_going_back_is_read_again_by_a_newer_build() {
         r#"{"version":1,"clock_id":"second","muted":true,"through_us":9}"#,
     );
     question_build(&mut lamp, 3, None);
+    one_right(&lamp, 3);
     assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
     assert!(
         !lamp.root.join(CARRIED).exists(),
@@ -2319,6 +2450,7 @@ fn an_unmute_given_by_hand_after_going_back_counts_at_a_newer_build() {
         r#"{"version":1,"clock_id":"second","muted":false,"through_us":9}"#,
     );
     question_build(&mut lamp, 3, None);
+    one_right(&lamp, 3);
     assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
     assert_eq!(voice_record(&lamp)["muted"], false);
 }
@@ -2334,6 +2466,7 @@ fn a_mute_lost_by_a_way_back_that_was_not_ours_is_written_before_the_next_switch
         r#"{"version":1,"clock_id":"second","muted":false,"through_us":9}"#,
     );
     question_build(&mut lamp, 3, None);
+    one_right(&lamp, 3);
     assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
     assert_eq!(voice_record(&lamp)["muted"], true);
 }
@@ -2555,6 +2688,7 @@ fn publish_voice_with(lamp: &mut Lamp, sequence: u64, also: &[(&str, &str, Strin
         units.push((unit, text.clone()));
     }
     publish_at(lamp, sequence, manifest::UPDATER, &binaries, &units);
+    one_right(lamp, sequence);
 }
 
 const OLD_BUILD: &str = "0000000000000000000000000000000000000000000000000000000000000000";

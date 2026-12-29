@@ -15,6 +15,32 @@ use std::{
 
 pub(crate) mod query;
 
+/// Why the private question did not prove the voice. `wrong` is a question
+/// that ran to its end and got other words; anything else did not finish.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Unproved {
+    pub why: String,
+    pub wrong: bool,
+}
+
+impl From<String> for Unproved {
+    fn from(why: String) -> Self {
+        Self { why, wrong: false }
+    }
+}
+
+impl From<&str> for Unproved {
+    fn from(why: &str) -> Self {
+        why.to_owned().into()
+    }
+}
+
+impl From<Unproved> for String {
+    fn from(unproved: Unproved) -> Self {
+        unproved.why
+    }
+}
+
 pub trait Systemd {
     /// Boot the candidate in a separate service manager with no devices.
     fn private_voice(
@@ -22,7 +48,7 @@ pub trait Systemd {
         _parts: &BTreeMap<&str, PathBuf>,
         _sequence: u64,
         _quiet: &mut dyn FnMut() -> bool,
-    ) -> Result<(), String> {
+    ) -> Result<(), Unproved> {
         Err("no private voice guest".into())
     }
     /// Full, untruncated service inventory. Refuse migration if unavailable.
@@ -230,7 +256,7 @@ impl Systemd for Systemctl {
         parts: &BTreeMap<&str, PathBuf>,
         sequence: u64,
         quiet: &mut dyn FnMut() -> bool,
-    ) -> Result<(), String> {
+    ) -> Result<(), Unproved> {
         crate::round::question::run(parts, sequence, quiet)
     }
     fn service_inventory(&mut self) -> Result<String, String> {

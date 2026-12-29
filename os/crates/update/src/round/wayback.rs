@@ -396,6 +396,7 @@ impl super::Run<'_, '_> {
             .world
             .systemd
             .private_voice(&programs, way.journal.build.sequence, &mut || true)
+            .map_err(String::from)
         {
             Ok(()) => Ok(Ok(None)),
             Err(why) if why.ends_with("failed at startup") => Ok(Err(why)),

@@ -1,7 +1,8 @@
 //! Prove the candidate's digital voice before changing a live link.
 //! The guest has its own PID, mount and cgroup namespaces. The candidate
 //! runs under the same unit names as on a lamp, so no bus check changes.
-use super::{Change, Config, Manifest, file_sha256};
+use super::{Change, Config, Manifest, checks, file_sha256};
+use crate::world::Unproved;
 use std::{
     collections::BTreeMap,
     fs, io,
@@ -212,11 +213,16 @@ fn verdict(value: &str, sequence: u64, attempt: u64) -> bool {
     value == format!("{sequence} {attempt} answer whole\n")
 }
 
+/// The guest's reader ran to its end and read other words than were asked.
+fn mismatch(value: &str, sequence: u64, attempt: u64) -> bool {
+    value == format!("{sequence} {attempt} answer mismatch\n")
+}
+
 pub(crate) fn run(
     folders: &BTreeMap<&str, PathBuf>,
     sequence: u64,
     quiet: &mut dyn FnMut() -> bool,
-) -> Result<(), String> {
+) -> Result<(), Unproved> {
     use ring::rand::{SecureRandom, SystemRandom};
     for (part, folder) in folders {
         if !PARTS.contains(part) && *part != "selftest"
@@ -228,7 +234,7 @@ pub(crate) fn run(
     }
     for tool in TOOLS {
         if !Path::new(tool).is_file() {
-            return Err(format!("{QUESTION}: missing {tool}"));
+            return Err(format!("{QUESTION}: missing {tool}").into());
         }
     }
     let mut random = [0u8; 8];
@@ -306,7 +312,7 @@ pub(crate) fn run(
         .as_ref()
         .is_err_and(|e| e.kind() == io::ErrorKind::Interrupted)
     {
-        return Err(format!("{QUESTION}: yielded to activity or low memory"));
+        return Err(format!("{QUESTION}: yielded to activity or low memory").into());
     }
     let reply = result.join("verdict");
     let receipt = reply
@@ -317,6 +323,15 @@ pub(crate) fn run(
         .unwrap_or_default();
     if done.is_ok() && verdict(&receipt, sequence, attempt) {
         return Ok(());
+    }
+    if done.is_ok() && mismatch(&receipt, sequence, attempt) {
+        // Ends as the reading step's failure does, for the way back.
+        return Err(Unproved {
+            why: format!(
+                "{QUESTION}: build {sequence} attempt {attempt} heard other words, failed at verification"
+            ),
+            wrong: true,
+        });
     }
     // Report a closed stage name only, never output from a child.
     let stage = [
@@ -330,9 +345,7 @@ pub(crate) fn run(
     .into_iter()
     .find(|name| receipt == format!("{sequence} {attempt} {name} failed\n"))
     .unwrap_or("guest");
-    Err(format!(
-        "{QUESTION}: build {sequence} attempt {attempt} failed at {stage}"
-    ))
+    Err(format!("{QUESTION}: build {sequence} attempt {attempt} failed at {stage}").into())
 }
 
 pub(super) const FORMER: &str = "pai-voice.service";
@@ -356,6 +369,31 @@ impl super::Run<'_, '_> {
             ));
         }
         let programs = folders(self.config, manifest, changes)?;
+        let folder = self.records.folder().to_owned();
+        let build = manifest.sequence;
+        let mut count = match checks::read(&folder, build) {
+            Ok(count) => count,
+            Err(used_up) => {
+                self.say("the count of private questions cannot be read; this build waits");
+                // Written over, so that a newer build starts from nothing.
+                used_up
+                    .save(&folder)
+                    .map_err(|_| format!("{QUESTION}: the count cannot be written"))?;
+                used_up
+            }
+        };
+        let waits = format!("{QUESTION}: build {build} was answered wrong twice and waits");
+        if count.wrong >= checks::NEEDED {
+            return Err(waits);
+        }
+        if count.right >= checks::NEEDED {
+            self.former_voice = Some(former);
+            return Ok(());
+        }
+        // Before any paid question: a count that cannot be kept is no limit.
+        count
+            .save(&folder)
+            .map_err(|_| format!("{QUESTION}: the count cannot be written"))?;
         let mut quiet = || {
             use crate::quiet::Heard;
             let mut free = true;
@@ -373,13 +411,29 @@ impl super::Run<'_, '_> {
         let result = self
             .world
             .systemd
-            .private_voice(&programs, manifest.sequence, &mut quiet);
+            .private_voice(&programs, build, &mut quiet);
         self.say(&format!(
-            "private voice question for build {} took {} ms",
-            manifest.sequence,
+            "private voice question for build {build} took {} ms",
             began.elapsed().as_millis()
         ));
-        result?;
+        match result {
+            Ok(()) => count.right += 1,
+            Err(unproved) if unproved.wrong => count.wrong += 1,
+            Err(unproved) => return Err(unproved.why),
+        }
+        count
+            .save(&folder)
+            .map_err(|_| format!("{QUESTION}: the count cannot be written"))?;
+        if count.wrong >= checks::NEEDED {
+            self.say(&waits);
+            return Err(waits);
+        }
+        if count.right < checks::NEEDED {
+            return Err(format!(
+                "{QUESTION}: build {build} right {}, wrong {}; asked again next round",
+                count.right, count.wrong
+            ));
+        }
         self.former_voice = Some(former);
         Ok(())
     }
@@ -480,6 +534,14 @@ mod tests {
             "4 17 answer whole\nextra",
         ] {
             assert!(!verdict(bad, 4, 17));
+        }
+        assert!(mismatch("4 17 answer mismatch\n", 4, 17));
+        for other in [
+            "3 17 answer mismatch\n",
+            "4 16 answer mismatch\n",
+            "4 17 verification failed\n",
+        ] {
+            assert!(!mismatch(other, 4, 17));
         }
     }
 
