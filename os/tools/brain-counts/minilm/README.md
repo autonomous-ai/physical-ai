@@ -58,3 +58,38 @@ A not_known ask passes only if nothing is found with a score above 0, the floor 
 - Scale: 49 kept things, 35 and 14 a person; the product compares with up to 200 a person.
 - Spoken words: every question is typed, no hearing errors.
 - Speed on a lamp: the ask times here are the Studio's (macOS, arm64), not a lamp's Linux on ARM.
+
+## Result, 29 Dec 2026 (Mac Studio, macOS)
+
+Base = `first/brain-v3` `7de9657a9b`; 8-bit = `nine/sentence-made-8bit` `0daaaf52da`. Both built through the cargo
+shim on the Mac Studio (`leo@mac-studio-robots.local`), both with MiniLM `minilm-l6-v2-models-2026-12-08` (SHA-256s
+checked by memory), each start line `semantic backend=local`; the 8-bit one with ONNX Runtime 1.30.0's dylib from
+Microsoft's GitHub release (its pinned SHA-256 matched; kept at `~/models/onnxruntime-osx-arm64-1.30.0/` there).
+
+| Kind | Base: first / top 6 | 8-bit: first / top 6 | Bar |
+|---|---|---|---|
+| other_words | 18/20 / 20/20 | 18/20 / 20/20 | met |
+| names | 8/8 / 8/8 | 8/8 / 8/8 | met |
+| old_day | 4/5 / 5/5 | 3/5 / 5/5 | base met; 8-bit misses right first (3 of 5) |
+| vi_to_en | 0/8 / 2/8 | 0/8 / 2/8 | missed |
+| en_to_vi | 1/5 / 1/5 | 1/5 / 1/5 | missed |
+| not_known | 0/8 pass | 0/8 pass | missed |
+| 8-bit vs base | | each kind within 1 | met |
+
+- The same kept thing ranks first for 51 of the 54 asks in both builds. The 8-bit's one lost right first: "a while ago
+  I got rid of something that floats" puts Bram's move (0.122) over his boat (0.119); the base had it 0.116 over 0.112.
+- Other words missed first: "which food gives me a reaction" ranks Orla's coffee over her shellfish allergy (rank 2);
+  "what is my trade" ranks Bram's old boat sale over his clock repair (rank 2). Old day: "who did I say I owe money
+  to" ranks Quill's ladder first, the debt second (both builds).
+- Another language: the model (all-MiniLM-L6-v2) is English. A Vietnamese question ranks the person's Vietnamese kept
+  things first (scores 0.40 to 0.64, higher than most right English answers) whatever it asks; an English question
+  never finds a kept thing said in Vietnamese but by chance ("did I get a bicycle" at 0.06, rank 8).
+- Not known: every one finds something above 0, so under the product's floor each is a hit (top scores 0.06 to 0.17
+  in English, 0.47 for the Vietnamese one). Below every right first answer: base 3 of 8, 8-bit 7 of 8; that number
+  rides on the run's lowest right first score (0.116 base, 0.197 8-bit, the "floats" ask above), not on the model
+  being better at saying no. Right first answers scored as low as 0.12, so no single floor keeps them all and drops
+  the not-known ones.
+- Ask time (the Studio, one question embedded, 49 kept compared): base p50 3.9 ms, max 14.9; 8-bit p50 1.9 ms, max 8.3.
+- Seen while building the count, not a miss of the count: the newest kept thing's vector is found at once but not
+  written to `semantic_vectors` until the next keep (`Local::settle` runs on a keep); finds alone never write it, so
+  a restart before another keep embeds it again. The count waits for all vectors but that one.
