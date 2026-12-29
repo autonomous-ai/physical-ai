@@ -1,0 +1,2 @@
+in it: act/progress 1034, call/pause 108, call/verdict 144, hearing/line 316, hearing/turn 1914, mind/decision 152, speaker/played 35923, voice/saying 453
+46 finds heard, 0 of them with the moment their sound came

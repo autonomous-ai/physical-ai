@@ -1,0 +1,61 @@
+t1229g-asleep24/bus.jsonl.gz: 13 lines with "lamp" told while it slept
+
+| its name told | the line over, s | awake, s | |
+|---|---:|---:|---|
+| 21:56:59 | 1.3 | 1.3 | for the lamp |
+| 21:57:34 | 0.6 | 0.6 | for the lamp |
+| 21:58:23 | 1.4 | 1.4 | for the lamp |
+| 21:58:53 | 2.1 | 2.2 | for the lamp |
+| 22:00:03 | 0.0 | 0.0 | for the lamp |
+| 22:01:46 | 0.7 | 0.7 | for the lamp |
+| 22:03:57 | 0.6 | 0.6 | for the lamp |
+| 22:04:25 | 0.8 | 0.8 | for the lamp |
+| 22:05:34 | 2.1 | 2.1 | for the lamp |
+| 22:06:04 | 0.0 | 0.0 | for the lamp |
+| 22:06:35 | 1.0 | 1.0 | for the lamp |
+| 22:07:13 | 0.0 | 0.0 | for the lamp |
+| 22:08:22 | 1.6 | 1.7 | for the lamp |
+
+t1229g-asleep24b/bus.jsonl.gz: 7 lines with "lamp" told while it slept
+
+| its name told | the line over, s | awake, s | |
+|---|---:|---:|---|
+| 22:22:12 | 0.5 | 0.6 | for the lamp |
+| 22:24:06 | 1.5 | 1.6 | for the lamp |
+| 22:25:50 | 2.3 | 2.3 | for the lamp |
+| 22:26:17 | 2.1 | 2.1 | for the lamp |
+| 22:29:12 | 1.0 | 1.0 | for the lamp |
+| 22:30:00 | 1.3 | 1.4 | for the lamp |
+| 22:32:20 | 0.0 | 0.0 | for the lamp |
+
+t1229g-tv30/bus.jsonl.gz: 10 lines with "lamp" told while it slept
+
+| its name told | the line over, s | awake, s | |
+|---|---:|---:|---|
+| 21:03:42 | 0.7 | 0.8 | for the lamp |
+| 21:09:42 | 16.8 | 16.9 | for the lamp |
+| 21:15:57 | 8.4 | 8.5 | for the lamp |
+| 21:17:45 | 1.6 | 1.7 | for the lamp |
+| 21:24:36 | 1.1 | 1.2 | for the lamp |
+| 21:31:45 | 1.6 | 1.7 | for the lamp |
+| 21:33:21 | 8.3 | 8.4 | for the lamp |
+| 21:34:23 | 1.5 | 1.6 | for the lamp |
+| 21:42:47 | 1.5 | 1.5 | for the lamp |
+| 21:55:31 | 0.4 | 0.5 | for the lamp |
+
+t1229g-tv30b/bus.jsonl.gz: 7 lines with "lamp" told while it slept
+
+| its name told | the line over, s | awake, s | |
+|---|---:|---:|---|
+| 04:28:51 | 2.0 | 2.1 | for the lamp |
+| 04:35:07 | 1.8 | 1.9 | for the lamp |
+| 04:37:14 | 4.5 | 4.5 | for the lamp |
+| 04:39:03 | 1.0 | 1.0 | for the lamp |
+| 04:40:12 | 0.3 | 0.3 | for the lamp |
+| 04:45:26 | 1.2 | 1.2 | for the lamp |
+| 04:47:01 | 0.4 | 0.4 | for the lamp |
+
+37 wakings, the middle 1.3 s behind its name's first telling, the longest 16.9
+over 2 s: 9, bar 5: worth a mend
+would have woken it for nothing: 0 of 33 told before their end, bar 0: held
+never settled: 0
