@@ -1,0 +1,8 @@
+it spoke 38 times; holes of a tenth of a second and more: 3
+  its sound wasn't all there, no line: 2
+  a line, and its sound wasn't all there: 1
+  before a new piece, its sound came later and no line was there: 2; in the middle of a sentence 0, behind a whole one 2, not told 0
+  before a new piece, a line was there, or its sound, or that isn't told: 1; in the middle of a sentence 0, behind a whole one 0, not told 1
+  19:37:27  2.56 s, an answer, 1.1 s into it, 0.0 s into its sentence: its sound came later; speaking (not known)
+  19:41:22  1.86 s, an answer, 1.4 s into it, 0.0 s into its sentence, behind a whole sentence: its sound came later; no line
+  19:42:26  1.05 s, an answer, 1.6 s into it, 0.0 s into its sentence, behind a whole sentence: its sound came later; no line

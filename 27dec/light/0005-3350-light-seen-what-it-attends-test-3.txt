@@ -1,0 +1,36 @@
+
+| two pictures in a row that stand | looks | left the old place after, the middle | nine in ten under | too early, pictures 0.25 s apart | too early, pictures 0.33 s apart | too early, pictures 0.60 s apart |
+|---|---:|---:|---:|---:|---:|---:|
+| a new name | 1 | 1.04 s | 1.04 s | 100 of 100 | 100 of 100 | 80 of 100 |
+
+- too early in at most 1 of 10, at every spacing: too few to say
+
+| behind a new name, 1 looks: the wait ends, of 100 | pictures apart | there | the old place | on its way | stopped, moved on later | none | bar |
+|---|---:|---:|---:|---:|---:|---:|---|
+| two that stand | 0.25 s | 0 | 100 | 0 | 0 | 0 | too few |
+| two that stand | 0.33 s | 0 | 100 | 0 | 0 | 0 | too few |
+| two that stand | 0.60 s | 20 | 80 | 0 | 0 | 0 | too few |
+| left first | 0.25 s | 100 | 0 | 0 | 0 | 0 | too few |
+| left first | 0.33 s | 100 | 0 | 0 | 0 | 0 | too few |
+| left first | 0.60 s | 100 | 0 | 0 | 0 | 0 | too few |
+| left, and not turning | 0.25 s | 100 | 0 | 0 | 0 | 0 | too few |
+| left, and not turning | 0.33 s | 100 | 0 | 0 | 0 | 0 | too few |
+| left, and not turning | 0.60 s | 100 | 0 | 0 | 0 | 0 | too few |
+| the first thought behind a look at a thing | a new name | the same name, found elsewhere |
+|---|---:|---:|
+| saw it | 0 | 0 |
+| an older picture | 1 | 0 |
+| no picture | 0 | 0 |
+| still on its way after 5 s | 0 | 0 |
+
+- a new name: the first thought saw it in 0 of 1 · bar half: too few to say
+- the way 0.8 s in the middle, nine in ten under 0.8 · until a thought that saw it began 2.0 s
+- thoughts begun after the name was said and before the head was sent: 1, in 1 of 1
+
+| the first thought of all, by what began it: had seen it | the clock | something that happened | not said |
+|---|---:|---:|---:|
+| behind a new name, from the name on | 0 of 1 | 0 of 0 | 0 of 0 |
+| the same name, from the sending on | 0 of 0 | 0 of 0 | 0 of 0 |
+
+- of the clock's, behind a new name · bar 9 of 10: too few to say
+test: green

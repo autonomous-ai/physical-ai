@@ -1,0 +1,47 @@
+in it: hearing/line 27721, speaker/played 31789, name/heard 2283, call/verdict 11137
+1143 lines of 2 s of speech and more
+
+| over the room | the lamp's own voice | lines | words | parted | not read | empty | empty, of 100 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| under 8 dB | sounds as it began | 2 | 1 | 0 | 0 | 1 | 50 |
+| under 8 dB | silent | 263 | 230 | 0 | 0 | 33 | 13 |
+| 8 to 14 dB | sounds as it began | 15 | 5 | 0 | 0 | 10 | 67 |
+| 8 to 14 dB | silent | 386 | 332 | 0 | 5 | 49 | 13 |
+| 15 dB and more | sounds as it began | 27 | 14 | 0 | 0 | 13 | 48 |
+| 15 dB and more | silent | 450 | 375 | 0 | 2 | 73 | 16 |
+| not told | sounds as it began | 0 | – | – | – | – | – | 
+| not told | silent | 0 | – | – | – | – | – | 
+under 8 dB: NOT TO BE SAID: 2 and 263 lines
+8 to 14 dB: ITS OWN VOICE DOES IT
+15 dB and more: ITS OWN VOICE DOES IT
+
+of the empty and the unread: a person by the ears, 80 and more, 155 of 186; its name heard at 0.5 and more 68, at 0.3 to 0.5 0
+their second reading: none told 135, none 51
+
+those that began over the lamp's own voice:
+| when | s | dB | what | a person | its name | second reading | its own voice in it, of 100 |
+|---|---:|---:|---|---:|---:|---|---:|
+| 08:58:14 | 2.9 | 16 | empty | 100 | 0.00 | – | 0 |
+| 09:05:57 | 3.1 | 11 | empty | 100 | 0.00 | – | 7 |
+| 09:06:00 | 2.2 | 13 | empty | 99 | 0.00 | – | 0 |
+| 09:15:58 | 2.2 | 8 | empty | 62 | 0.00 | – | 9 |
+| 09:17:22 | 9.4 | 23 | empty | 100 | 0.65 | – | 0 |
+| 11:15:51 | 8.7 | 19 | empty | 100 | 0.00 | – | 1 |
+| 11:46:04 | 12.6 | 19 | empty | 100 | 0.00 | – | 0 |
+| 11:48:53 | 7.5 | 12 | empty | 100 | 0.62 | – | 12 |
+| 14:26:59 | 6.2 | 9 | empty | 99 | 0.80 | – | 0 |
+| 14:28:38 | 6.0 | 10 | empty | 100 | 0.00 | – | 0 |
+| 15:24:14 | 5.1 | 17 | empty | 100 | 0.92 | none | 2 |
+| 15:25:04 | 4.4 | 21 | empty | 100 | 0.00 | – | 4 |
+| 15:58:22 | 2.6 | 9 | empty | 99 | 0.00 | – | 8 |
+| 16:34:49 | 2.4 | 16 | empty | 100 | 0.00 | – | 9 |
+| 16:41:56 | 7.0 | 6 | empty | 99 | 0.00 | – | 0 |
+| 17:00:29 | 3.3 | 10 | empty | 100 | 0.00 | – | 4 |
+| 17:11:35 | 3.8 | 17 | empty | 100 | 0.00 | – | 5 |
+| 17:12:04 | 3.1 | 15 | empty | 100 | 0.00 | – | 35 |
+| 17:12:49 | 7.8 | 11 | empty | 99 | 0.90 | none | 0 |
+| 17:22:20 | 14.3 | 17 | empty | 100 | 0.00 | – | 0 |
+| 17:24:42 | 33.9 | 20 | empty | 100 | 0.00 | – | 12 |
+| 17:32:51 | 2.2 | 18 | empty | 100 | 0.00 | – | 0 |
+| 17:39:15 | 2.5 | 10 | empty | 99 | 0.68 | – | 15 |
+| 17:48:38 | 5.3 | 15 | empty | 100 | 0.00 | – | 0 |

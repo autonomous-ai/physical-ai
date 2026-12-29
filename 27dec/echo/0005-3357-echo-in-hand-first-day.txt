@@ -1,0 +1,10 @@
+69 answers; over 200 ms for nothing: 4. can be that 4
+of all: the first part shorter than 350 ms in 0, held for the next 0; its whole length not told in 0
+for nothing, of all: the middle 117 ms
+
+| when | for nothing, ms | from its first sound until heard | its first part is long | heard behind that being all there | |
+|---|---:|---:|---:|---:|---|
+| 09:01:54 | 301 | 320 | 2160 | -29 | can be that |
+| 09:40:48 | 271 | 292 | 800 | 33 | can be that |
+| 09:17:08 | 243 | 262 | 960 | -1 | can be that |
+| 14:26:50 | 217 | 235 | 720 | 37 | can be that |

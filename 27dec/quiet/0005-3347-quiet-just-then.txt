@@ -1,0 +1,11 @@
+7379 whole thoughts, 404 told of a talk of its own that was left unsaid, 156 of them asked what it wants beside somebody (another reason 156); 30 moments, 180 calls.
+call failed: URLError 
+
+| told as | answers | **the same again** | any talk | no whole record |
+|---|---:|---:|---:|---:|
+| code | 60 | **7** | 10 | 0 |
+| sentence | 59 | **9** | 12 | 0 |
+| kept | 60 | **11** | 12 | 0 |
+
+- sentence: **missed, it wishes the same again oftener**
+- kept: **missed, it wishes the same again oftener**
