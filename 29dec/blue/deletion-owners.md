@@ -4,10 +4,10 @@ From the laptop team (blue), 29 December 2026. Numbers by git; they add up to th
 
 | program | owner | files | lines in / out | yes | asked where |
 |---|---|---:|---:|---|---|
-| control | agent-builder: "pai-control's part for the agents" (8151270986). For the rest of it I find no owner | 10 | 27 / 138 | OPEN | agent-builder: 8151466052, 8155581741, 8156979672, today 8171141024 and 8172233013 (#13038) |
-| tasks | agent-builder (8151270986) | 1 | 3 / 207 | OPEN | as above |
-| search | agent-builder since 29 Dec 9:57 (8172346859) | 2 | 3 / 8 | OPEN | asked today on #13038 |
-| skills | team tc69 (8146271519) | 5 | 12 / 54 | OPEN | team tc69: 8152918847, 8155581741, today 8171184762 and 8172276575 (#13071); the PM: 8159004393, and 8156916818 to Lead V2 |
+| control | agent-builder: "pai-control's part for the agents" (8151270986). For the rest of it I find no owner | 10 | 27 / 138 | YES, 29 Dec 10:15, 8172742661, for `0685e95e03`, the same lines. Not named in it: `turns.finished` no longer goes to an app; asked again | agent-builder: 8151466052, 8155581741, 8156979672, today 8171141024 and 8172233013 (#13038) |
+| tasks | agent-builder (8151270986) | 1 | 3 / 207 | YES, the same | as above |
+| search | agent-builder since 29 Dec 9:57 (8172346859) | 2 | 3 / 8 | OPEN | 8172677409 (#13038) |
+| skills | team tc69 (8146271519) | 5 | 12 / 54 | YES, 29 Dec 10:31, 8173062883, for `0685e95e03`, the same lines | team tc69: 8152918847, 8155581741, today 8171184762 and 8172276575 (#13071); the PM: 8159004393, and 8156916818 to Lead V2 |
 | eyes | team Scholes since 29 Dec 9:59 (8172401020) | 3 | 53 / 64 | OPEN | 8172546320 |
 | cloud | the app team (owners page) | 3 | 12 / 12 | OPEN: two sentences reworded, one unit off a list, one field in a test | the PM: is a word needed? |
 | ring-loop | the light (the owners page names it with pai-light) | 7 | 42 / 38 | OPEN: the name in journal lines and comments, one field in tests | the PM: is a word needed? |
@@ -34,7 +34,7 @@ From the laptop team (blue), 29 December 2026. Numbers by git; they add up to th
 | .github, os/.config, Cargo files, deploy, docs, tools | shared | 63 | 697 / 1512 | READ-OK Reviewer 1; the wiring (bus pages, no-orphans): Bus |  |
 
 **Notes**
-1. **For which head the yeses are.** All yeses and READ-OKs are for `5f2e930f7b` (28 Dec). Compared file by file: in `edf5684504` every program's lines are the same. Only eight files of the SDK (bridge, reference, catalogs) differ, through the join; those are ours, and nobody has read them there yet. What differs: [sdk-join-difference.md](sdk-join-difference.md).
+1. **For which head the yeses are.** Peter-actor's yes and all READ-OKs are for `5f2e930f7b` (28 Dec), agent-builder's and team tc69's yes for `0685e95e03`. Compared file by file: in `edf5684504` every program's lines are the same. Only eight files of the SDK (bridge, reference, catalogs) differ, through the join; those are ours, and nobody has read them there yet. What differs: [sdk-join-difference.md](sdk-join-difference.md).
 2. **What each reader read:** Reviewer 1 the whole (8145363111, 8146550487); Bus the wiring (8144789058, 8146888361); Reviewer 6 the bridge and what was joined by hand (8145090154, 8146908528); Hearing `services/src/serve.rs` and `world/src/read.rs` alone (8145051947, 8146739894). A READ-OK is a reader's word, not an owner's yes.
-3. **Open, in short:** agent-builder (control, tasks, search), team tc69 (skills), team Scholes (eyes), Hearing or whoever has them today (name, stop). For the PM to say whether a word is needed: cloud, ring-loop, ring, and the old voice itself.
+3. **Open, in short, as of 29 Dec 10:50:** agent-builder (search, and `turns.finished` in control), team Scholes (eyes), Hearing or whoever has them today (name, stop). For the PM to say whether a word is needed: cloud, ring-loop, ring, and the old voice itself.
 4. **Not touched at all:** hear, ears, sound, speak, gate, memory, learn, posture, expression, attention, seen, air.
