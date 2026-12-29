@@ -2531,6 +2531,62 @@ async fn others_quicker_than_the_model_are_known_all_the_same() {
     assert!(said.iter().any(|said| said.others_follow), "{said:?}");
 }
 
+/// The line is the lamp's by its words alone, nobody said its name. Whoever asked is judged by their own words there too, and the others'
+/// next pause doesn't close that question: closed, nobody asked it again, nor of the newest words, and the line stayed open.
+#[tokio::test]
+async fn whose_line_is_the_lamps_by_its_words_alone_is_judged_by_their_own_too() {
+    for (name, asks) in [
+        ("own-named", "Hey Lamp, what time is it?"),
+        ("own-unnamed", "What time is it?"),
+    ] {
+        let model = Arc::new(TalksOn {
+            slow: true,
+            ..Default::default()
+        });
+        model.whole.store(true, Ordering::SeqCst);
+        let mut lamp = Lamp::new(name, Some(model.clone()));
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        lamp.room();
+        let theirs_us = pause_with(&mut lamp, "l-1", None, asks);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let mut words = format!("{asks} No, I fell asleep");
+        pause_with(&mut lamp, "l-1", None, &words);
+        let mut said: Vec<CallPause> = Vec::new();
+        let done = |said: &CallPause| said.finished == Finished::Yes;
+        // Once it is known that others follow, they pause again and again, sooner than their own words are judged; then all are quiet.
+        let mut more = 0;
+        for _ in 0..80 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            said.extend(std::iter::from_fn(|| answer(&mut pauses)));
+            if said.iter().any(done) {
+                break;
+            }
+            if more < 12 && said.iter().any(|said| said.others_follow) {
+                more += 1;
+                words.push_str(" again");
+                pause_with(&mut lamp, "l-1", None, &words);
+            }
+        }
+        let told: Vec<_> = said
+            .iter()
+            .map(|said| {
+                (
+                    said.until_us == theirs_us,
+                    said.finished,
+                    said.others_follow,
+                )
+            })
+            .collect();
+        eprintln!(
+            "{name}: {} asks of the model; {told:?}",
+            model.told.lock().unwrap().len()
+        );
+        let done = said.iter().find(|said| done(said));
+        let done = done.unwrap_or_else(|| panic!("{name}: open for 8 s, all quiet for the last 6"));
+        assert_eq!(done.until_us, theirs_us, "{name}");
+    }
+}
+
 /// Nobody can say whether they had finished with their own words: that is said of the pause the line is in, so how it sounded decides and
 /// it doesn't stay open.
 #[tokio::test]

@@ -644,8 +644,9 @@ impl Call {
             }
             Question::Finished(at) => {
                 // In a line that calls the lamp, what was asked before they spoke on says whose the words until then were.
-                let own = |own: &Own| own.is_asked() && own.until_us == at;
-                let own = line.calls() && line.own.iter().any(own);
+                // One that is asked of their own words since others follow is waited for in any line that is the lamp's.
+                let own = |own: &Own| (own.asked || own.open && line.calls()) && own.until_us == at;
+                let own = line.own.iter().any(own);
                 (of_its_words(at) || own) && !line.heard && line.ended_us.is_none()
             }
             // One that was asked before the sound called is about the words before it, and is let go ([`Self::take`]), as is one that a
