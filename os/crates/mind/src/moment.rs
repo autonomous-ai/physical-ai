@@ -1556,7 +1556,7 @@ impl Mind {
             }
         };
         let mut danger = false;
-        // Somebody may be hurt, and it is no danger: a remark, that is said all the same.
+        // Somebody may be hurt, and it is no danger: a remark, that is said all the same, unless they have spoken since.
         let mut worry = false;
         // What is known of others' talk, for a warning that shows later.
         let mut beside = Guest::default();
@@ -1628,22 +1628,20 @@ impl Mind {
         let unfit = if before_theirs
             && to == SaidFor::Own
             && !danger
-            && !worry
             && !beside.cant_wait
             && unfit.is_none()
             && !own_words.is_empty()
         {
             let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
-            match self.may_be_hurt(&lately, &own_words, until).await {
-                Err(Warning) => {
-                    let guest = std::future::ready(beside);
-                    danger = self
-                        .talks_over(guest, wish, &lately, &own_words, until)
-                        .await;
-                    None
-                }
-                Ok(_) => Some(quiet::SUPERSEDED),
+            // "Are you okay?" gets a yes to "may somebody be hurt?" as well, and is no danger: kept behind their question, it would come
+            // after each answer. What is known to be none already isn't asked about again.
+            if !worry && self.may_be_hurt(&lately, &own_words, until).await.is_err() {
+                let guest = std::future::ready(beside);
+                danger = self
+                    .talks_over(guest, wish, &lately, &own_words, until)
+                    .await;
             }
+            (!danger).then_some(quiet::SUPERSEDED)
         } else {
             unfit
         };
