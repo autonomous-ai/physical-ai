@@ -55,9 +55,17 @@ def read(told):
         if body["state"] != "ended":
             was[body["line"]].append((body["since_us"], body["state"] == "goes_on"))
 
+    # Nor for one that is known to have no word so far, from the message that says so, mostly in its first pause and long before it is over and judged. It stays one
+    # when it sounds again, until a word is read (`desk.rs`, `wordless`; there of the newest such line alone).
+    read_so = collections.defaultdict(list)
+    for at, body in of["hearing/turn"]:
+        if body.get("words") is not None:
+            read_so[body["line"]].append((lamp(at), body["words"]))
+
     def there_already(line, moment):
         told = [goes_on for since, goes_on in was[line] if since <= moment]
-        return bool(told) and told[-1]
+        words = [some for since, some in read_so[line] if since <= moment]
+        return bool(told) and told[-1] or bool(words) and not words[-1]
 
     for _, body in of["hearing/turn"]:
         began[body["line"]] = min(began.get(body["line"], body["since_us"]), body["since_us"])
@@ -94,7 +102,7 @@ def read(told):
         moment = ready
         while moment < heard:
             step = min(STEP, heard - moment)
-            now = [line for since, to, line, goes_on in talks if since <= moment < to and not goes_on]
+            now = [line for since, to, line, goes_on in talks if since <= moment < to and not goes_on and (line in its or not there_already(line, moment))]
             unjudged = [line for line in open_ones if began[line] <= moment < settled.get(line, (heard, None))[0] and not there_already(line, moment)]
             if any(line not in its for line in now):
                 why = "they talk"
@@ -150,9 +158,11 @@ def main():
     asks.add_argument("runs", nargs="+")
     args = asks.parse_args()
     clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M")
-    rows = [row for run in args.runs for row in V.rows(run) if args.begins <= clock(row[0]) < args.ends]
+    runs = [[row for row in V.rows(run) if args.begins <= clock(row[0]) < args.ends] for run in args.runs]
+    rows = [row for run in runs for row in run]
     print("in it: " + (", ".join(f"{topic} {count}" for topic, count in sorted(collections.Counter(topic for _, topic, _ in rows).items())) or "nothing"))
-    tell(read(rows))
+    # Each run by itself: two can have a line of the same id.
+    tell([one for run in runs for one in read(run)])
 
 
 if __name__ == "__main__":

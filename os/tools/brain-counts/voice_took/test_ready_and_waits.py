@@ -60,6 +60,16 @@ class Ready(unittest.TestCase):
         # And the other way round: it only goes on again, and nobody waits for it, though it isn't judged.
         self.assertEqual(self.spent(day(10.2, 11.4, [turn("l-2", "speaking", 10.0), turn("l-2", "goes_on", 10.3), turn("l-2", "ended", 13.0)])), {"they talk": 100, "nothing": 1100})
 
+    def test_a_noise_is_waited_for_until_it_is_known_to_be_one(self):
+        """Its first pause has no word, said 0.2 s into it; the line stays open for a second more, sounds again, and is judged only then. The voice went on at that word (`desk.rs`, `wordless`)."""
+        silent = (10.6, "hearing/turn", {"line": "l-2", "state": "pausing", "since_us": int(10.4 * S), "words": False})
+        noise = [turn("l-2", "speaking", 10.2), turn("l-2", "pausing", 10.4), silent, turn("l-2", "resumed", 11.0), turn("l-2", "pausing", 11.2), turn("l-2", "ended", 11.5),
+                 (11.6, "call/verdict", {"line": "l-2", "settled": True, "called": {"open": False}, "at_us": int(11.6 * S)})]
+        self.assertEqual(self.spent(day(10.3, 11.8, noise)), {"they talk": 100, "not judged": 200, "nothing": 1200})
+        # A word is read in it after all: from then on somebody is waited for.
+        word = (11.1, "hearing/turn", {"line": "l-2", "state": "resumed", "since_us": 11 * S, "words": True})
+        self.assertEqual(self.spent(day(10.3, 11.8, noise + [word])), {"they talk": 200, "not judged": 600, "nothing": 700})
+
     def test_a_noise_that_goes_on_before_it_was_read(self):
         """l-2 pauses, goes on, pauses and ends, and nobody says before its end that it has no words; l-3 is told in its pause."""
         spec = importlib.util.spec_from_file_location("noises", os.path.join(HERE, "noises.py"))
