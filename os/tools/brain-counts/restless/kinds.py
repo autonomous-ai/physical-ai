@@ -34,8 +34,9 @@ and with fewer it says "too few". Its own is a talk the thinking asked for (`act
 Right is one that came from a new thought, as above, and whose words (`voice/line`) are not about the same as something the lamp said in the ten minutes before, to whomever. Without its words in the record it goes by what it wished to say.
 **Moves** it began by itself stand beside it with no bar: how often the very same one was made in the ten minutes before. It may well look at everybody who comes in.
 
-**Left out** (`LEFT_OUT`): 29 December, 12:38 to 12:58. Three counts ran on the model it thinks with, and most of its thoughts got no answer (the PM, 12:58). Nothing of that time counts, nor a case that runs into it.
-For ten minutes after it less can be found to have come before."""
+**Left out** (`LEFT_OUT`): 29 December, 12:38 to 12:58. Three counts ran on the model it thinks with, and most of its thoughts got no answer (the PM, 12:58). And from 14:53 to the record's end at 18:29: the lamp had no connection
+and thought nothing (the PM, 14:54); what may be left of it once it is back is left out too. Nothing of these times counts, nor a case that runs into one.
+For ten minutes after one less can be found to have come before."""
 import collections
 import datetime
 import os
@@ -51,7 +52,7 @@ KINDS = {"right after a talk": ({"conversation_over"}, 60_000), "somebody comes 
 NIGHT, STRETCH, FROM, TO = "at night", 600_000, 22, 7
 PLACES = (("the first", 1), ("the 2nd and 3rd", 3), ("the 4th to 10th", 10), ("later", 10**9))
 RIGHT, ENOUGH, LATELY, SAID_ENOUGH = 0.9, 10, 600_000, 20
-LEFT_OUT = [tuple(int(datetime.datetime(2026, 12, 29, 12, minute, tzinfo=restless.ZONE).timestamp() * 1000) for minute in (38, 58))]
+LEFT_OUT = [tuple(int(datetime.datetime(2026, 12, 29, *clock, tzinfo=restless.ZONE).timestamp() * 1000) for clock in pair) for pair in (((12, 38), (12, 58)), ((14, 53), (18, 30)))]
 SMALL = set("a an the and or but of to in on at is are was were be it its i my me you your that this there with for as so not no do does did will would could can if what who where why how still just now".split())
 
 
@@ -310,7 +311,7 @@ def main(argv):
     if not rows:
         sys.exit("none of the topics in it")
     if len(rows) < whole:
-        print("Left out: 29 December, 12:38 to 12:58, as counts held the model it thinks with.\n")
+        print("Left out: 29 December, 12:38 to 12:58, as counts held the model it thinks with; and from 14:53 to 18:30, as the lamp had no connection.\n")
     tell(rows)
     news = {}
     one_by_one(rows, news)
