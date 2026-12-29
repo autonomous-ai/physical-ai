@@ -15,6 +15,9 @@ User=pai
 Group=pai
 Slice=pai-parts.slice
 Nice=5
+# Last when the processor is short, so that a flood on its port costs others little (the Lead, 29 Dec). Never idle scheduling:
+# that can starve it outright. pai-records' weight, no number of its own.
+CPUWeight=5
 # Another port than lite's 7756, so that neither side hears the other (banana, 29 Dec).
 Environment=LAMPS_PORT=7760
 ExecStart=/opt/pai/lamps-trial/pai-lamps --bus-root /run/pai-bus
