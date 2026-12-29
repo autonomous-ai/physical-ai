@@ -49,7 +49,7 @@ use crate::{
 };
 use pai_msgs::{
     CallKind, CallPause, CallVerdict, Called, CalledWhy, EarOpen, Finished, HearingLine,
-    HearingWord, NameHeard, OpenedBy, OverWhat, ReadAgain, StopOver, TurnState, Voice,
+    HearingWord, NameHeard, OpenedBy, OverWhat, ReadAgain, StopLooked, StopOver, TurnState, Voice,
 };
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -85,6 +85,14 @@ pub const NAME_BEFORE_US: u64 = NameHeard::BEFORE_US;
 /// A bare "stop" begun within this of where the lamp's words ended is still for them, and is not
 /// answered (the owner's third, 23 Dec). It calls no line.
 pub const WINDOW_US: u64 = 20_000_000;
+/// A stop word over the lamp's voice in a line nobody could read waits this long, from when it was heard, for its second look
+/// (`stop/looked`, 0.551), and stands without one: on Alex the look came 0.82 to 1.08 s after the word (E25, 29 Dec), its
+/// sound asked of `pai-sound` within 0.3 s.
+const LOOK_WAIT_US: u64 = 1_500_000;
+/// A look is of the stop word heard this near its own time: it counts the model's surest in its last 0.9 s.
+const LOOKED_NEAR_US: u64 = 900_000;
+/// Second looks remembered.
+const LOOKS_KEPT: usize = 8;
 /// A tap calls a line begun no more than this after it was let go: the tap
 /// asks the lamp to listen, and the person may take a breath first.
 pub const TAPPED_BEFORE_US: u64 = 8_000_000;
@@ -383,6 +391,11 @@ struct Line {
     seems: bool,
     /// At the last look `pai-hear` had told all of it, and its last message wasn't here ([`Call::never_told`]).
     missed: bool,
+    /// Its unsure stop words heard over the lamp's voice, each with when its second look is given up on ([`LOOK_WAIT_US`]).
+    /// None once one was heard over nothing it said, which is never looked at.
+    over_its_voice: Option<Vec<(u64, u64)>>,
+    /// Over, nobody could read it, and a second look it waits for tells whether its stop stands ([`Call::nobody_can_say`]).
+    looks_wait: bool,
 }
 
 /// A stop word heard over something to stop, until it is known what it was.
@@ -405,6 +418,8 @@ struct BeforeALine {
     unsure: bool,
     of_words: bool,
     at_us: u64,
+    /// When it was read here.
+    read_us: u64,
 }
 
 /// Was the lamp called? Fed what is read, it gives each line's verdict
@@ -439,6 +454,9 @@ pub struct Call {
     known_first_us: Vec<u64>,
     /// The last stop or pause a model heard before its line had begun.
     before_a_line: Option<BeforeALine>,
+    /// What each second look at a stop word over the lamp's voice kept of it without that voice (`stop/looked`): the word's
+    /// time, and [`StopLooked::alone`].
+    looks: VecDeque<(u64, f32)>,
     /// The newest word heard over a move while the lamp said nothing, which may be let go before its sound is read.
     over_a_move_us: Option<u64>,
     /// The stop words heard that aren't known yet for what they were, the oldest first.
@@ -530,6 +548,14 @@ impl Call {
             so_far_asked: false,
             seems: false,
             missed: false,
+            over_its_voice: match asked {
+                Some(heard) if heard.unsure && !heard.of_words => None,
+                Some(heard) if heard.unsure => {
+                    Some(vec![(heard.at_us, heard.read_us + LOOK_WAIT_US)])
+                }
+                _ => Some(Vec::new()),
+            },
+            looks_wait: false,
         });
         while self.lines.len() > LINES_KEPT {
             self.lines.pop_front();
@@ -1091,6 +1117,7 @@ impl Call {
         self.newest_word_us = self.newest_word_us.max(word_us);
         let unsure = word.is_none();
         let kind = word.unwrap_or(CallKind::Pause);
+        let voiced = over.words;
         let open = self.lines.iter().rposition(|line| line.ended_us.is_none());
         let acts = over.r#move || open.is_some_and(|index| self.lines[index].over_a_move);
         let over = over.words || open.is_some_and(|index| self.lines[index].over_words);
@@ -1121,6 +1148,10 @@ impl Call {
                 }
                 let line = &mut self.lines[index];
                 line.unsure = unsure && (line.unsure || line.asked.is_none());
+                if unsure {
+                    line.over_its_voice = (line.over_its_voice.take().filter(|_| voiced))
+                        .map(|words| [words, vec![(word_us, now_us + LOOK_WAIT_US)]].concat());
+                }
                 line.stop_at_us = Some(now_us);
                 line.sound_open = true;
                 self.ask(index, kind, now_us);
@@ -1131,6 +1162,7 @@ impl Call {
                     unsure,
                     of_words: over,
                     at_us: word_us,
+                    read_us: now_us,
                 });
                 if !unsure {
                     self.say(String::new(), now_us, kind, now_us);
@@ -1655,12 +1687,62 @@ impl Call {
 
     /// The line at `index` is over, and nothing tells what the stop word heard in it was: it was a stop, as one in no
     /// line is. Never a "wait": the lamp is told of that as something somebody said (contract 0.346).
+    ///
+    /// Heard over the lamp's voice in a line nobody could read, it was the person's only if its second look still has it without
+    /// that voice, at the bar it was heard at ([`StopLooked::OVER_ITS_VOICE`]): what was only the lamp's goes in that look. Till
+    /// the look comes the line waits, and with none in time it is a stop.
     fn nobody_can_say(&mut self, index: usize, now_us: u64) {
+        let line = &self.lines[index];
+        if !line.unsure {
+            return;
+        }
+        let kept = if line.wordless && line.unread {
+            self.kept_without_its_voice(line, now_us)
+        } else {
+            Some(true)
+        };
         let line = &mut self.lines[index];
-        if line.unsure {
-            line.asked = None;
-            line.unsure = false;
-            self.ask(index, CallKind::Stop, now_us);
+        line.looks_wait = kept.is_none();
+        match kept {
+            None => {}
+            Some(false) => self.was_no_stop(index),
+            Some(true) => {
+                line.asked = None;
+                line.unsure = false;
+                self.ask(index, CallKind::Stop, now_us);
+            }
+        }
+    }
+
+    /// Whether the second looks keep the stop words over the lamp's voice in `line` without that voice: true where one does,
+    /// where one can't come any more, or where a word was heard over nothing it said; false once each lost its word; None
+    /// while one may still come.
+    fn kept_without_its_voice(&self, line: &Line, now_us: u64) -> Option<bool> {
+        let words = line.over_its_voice.as_deref().unwrap_or_default();
+        if words.is_empty() {
+            return Some(true);
+        }
+        let mut waits = false;
+        for &(word_us, until_us) in words {
+            let look = (self.looks.iter())
+                .filter(|(at_us, _)| at_us.abs_diff(word_us) <= LOOKED_NEAR_US)
+                .min_by_key(|(at_us, _)| at_us.abs_diff(word_us));
+            match look {
+                Some((_, alone)) if *alone >= StopLooked::OVER_ITS_VOICE => return Some(true),
+                Some(_) => {}
+                None if now_us < until_us => waits = true,
+                None => return Some(true),
+            }
+        }
+        (!waits).then_some(false)
+    }
+
+    /// A second look at a stop word over the lamp's voice (`stop/looked`): what it kept of the word heard at `word_us` without
+    /// that voice. A line that waits for it is judged at the next [`Self::take`].
+    pub fn looked(&mut self, word_us: u64, alone: f32) {
+        self.looks.push_back((word_us, alone));
+        while self.looks.len() > LOOKS_KEPT {
+            self.looks.pop_front();
         }
     }
 
@@ -1801,6 +1883,7 @@ impl Call {
         line.asked = None;
         line.unsure = false;
         line.judged = false;
+        (line.over_its_voice, line.looks_wait) = (Some(Vec::new()), false);
     }
 
     /// The gate asked a stop (`act/request`) for what was said, or for the hand that arrived, at `said_us`.
@@ -2014,6 +2097,9 @@ impl Call {
         needs_name: impl Fn(&str) -> bool,
     ) -> Vec<CallVerdict> {
         for index in 0..self.lines.len() {
+            if self.lines[index].looks_wait {
+                self.nobody_can_say(index, now_us);
+            }
             self.asks_at_a_pause(index, now_us);
             self.asks_by_the_model(index, now_us);
         }
@@ -2081,7 +2167,7 @@ impl Call {
                 verdicts.push(verdict_on(line, false, now_us));
             }
             // Last, so what it asked is said before it is told for good.
-            if line.heard && line.judged && !line.settled {
+            if line.heard && line.judged && !line.settled && !line.looks_wait {
                 if line
                     .called
                     .is_some_and(|(called, _)| called.why == Some(CalledWhy::Name))

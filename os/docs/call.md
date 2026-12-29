@@ -43,6 +43,7 @@ the detector missed: the bridge.
 | `voice/line`, `act/progress` | a line that `voice/state` never shows as speech, on purpose: a hello, a remark, a skill's words. `voice/line` tells that it begins, and for which ask, and the voice's outcome for that ask that it is over; so do the next line, an answer that begins, and a voice that starts anew. Until then the lamp speaks, as over an answer. Its words are never read |
 | `body/now`, `body/posture`, `body/lease`, `act/now`, `skills/events` | whether it does what somebody or something set going: a move that plays, standing up or folding, a computer that holds the body and moves it, an act somebody asked for or a program began (also one of light alone), a skill. A stop is for that too, never for its breath (contract 0.128). The first and the third from `pai-body` alone, the fourth from `pai-act` alone |
 | `stop/heard` | a stop or a pause, from the stop model (`word`; without one, whichever the words tell), and what it was said over (`over`: words, a move, both or nothing). From `pai-stop` alone, which holds its bar and says it at once: `pai-gate` holds the motors by it, without this judge |
+| `stop/looked` | the second look at a stop word over the lamp's voice (contract [0.551](contract/0.551.md)): what the stop model kept of it without that voice (`alone`). From `pai-stop` alone. Only a line nobody could read goes by it (below) |
 | `hearing/heard` | up to when `pai-hear` has decided what is in a line and what in none, and the open one: whose a stop word was, or nobody's. And of which line the last message is still to come: one that it has told whole, and whose end isn't here at two looks in a row, was lost on the way. It is taken as one that nobody could read, so it is settled as any other, and nothing waits for it for ever |
 | `hearing/word` | what stands in the sound a stop word was heard in (contract 0.356): the model says what the word was, and no line is waited for. Over the lamp's own voice it is asked what they wanted, by their words alone, and whether it was that voice, with what the ears noticed (`stop_word.md`, `own_word.md`) |
 | `voice/saying`, `speaker/played` | which of its own words sounded while a line, or such a word, was heard: told right beside it. And what it had said before the line that isn't in `world/state` yet, as an answer comes there only once it is over: told last of what was said before |
@@ -198,6 +199,13 @@ by a model, with the words as backup, and `pai-call` decides.
   it is known at once. A word nobody can judge any more (`pai-hear` is gone, or the gate holds for one that was never read
   here) is a stop, said with no line. With no word in the sound it was none (a click). Where nobody could read it in no line, or the model
   gave no answer, it is a stop over a move while the lamp says nothing, and none over its words ([0.403](contract/0.403.md)).
+  A line over with words nobody could read (the internet cut) has only the models to tell: a stop word in it heard over the
+  lamp's voice stands only if its second look (`stop/looked`) keeps it without that voice at the bar it was heard at, 0.7
+  (`StopLooked::OVER_ITS_VOICE`); what was only the lamp's goes in that look, and then the line is judged as any other, by
+  its name. Until the look comes the line waits, at most 1.5 s from the word (`LOOK_WAIT_US`: on Alex the look came 0.82
+  to 1.08 s after it, E25, 29 Dec), and with none in time it is a stop. On E25 md1 a question over the story heard 0.874
+  and kept 0.623 alone; "Stop, stop." heard 0.867 and kept 0.953. A stop word over a move or nothing it says, and any
+  line with words, is judged as before.
   **Where the words name neither** ("So." for a "Stop!" over a light show, the test lamp, 26 Dec),
   they are something else, or they are written wrong. Neither the sound nor the words can tell: the
   name said by itself scores as high as a stop does. So the model that is asked whom the line was said

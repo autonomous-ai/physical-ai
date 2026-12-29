@@ -19855,13 +19855,15 @@ fn a_sound_like_a_stop(words_unknown: bool) -> Vec<pai_msgs::CallVerdict> {
         "who": null, "start_us": start_us, "opened": "person"});
     if words_unknown {
         line["words_unknown"] = json!(true);
+        // Over its words, the second look keeps the word without that voice: a person's.
+        call.looked(heard_us, 0.95);
     }
     call.words(&serde_json::from_value(line).unwrap(), now_us);
     call.take(now_us)
 }
 
 /// A click over a story that is still being written is no stop: the story is said to its end. Where
-/// nobody could read the sound, what the stop model heard stands (Reviewer 4 on #12964, 26 Dec).
+/// nobody could read the sound, what the stop model heard stands, its second look keeping it (Reviewer 4 on #12964, 26 Dec).
 #[tokio::test]
 async fn a_click_over_a_story_still_being_written_ends_nothing() {
     let nights: Vec<String> = (1..=10)

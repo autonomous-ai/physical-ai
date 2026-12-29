@@ -69,6 +69,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `skills/events` | – | `pai-skills` |
 | `speaker/played` | – | `pai-sound` |
 | `stop/heard` | event | `pai-stop` |
+| `stop/looked` | event | `pai-stop` |
 | `talk/state` | kept | `pai-mind` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `voice/care` | – | – |

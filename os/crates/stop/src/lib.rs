@@ -28,7 +28,7 @@ pub const LEAST: f32 = 0.9;
 /// (the PM, #12464). Of 263 words under a voice as loud, 81 reach this bar and
 /// 50 reach [`LEAST`]. Talk reaches it two to three times as often, which costs
 /// something only in the minutes the lamp speaks.
-pub const LEAST_OVER_ITS_VOICE: f32 = 0.7;
+pub const LEAST_OVER_ITS_VOICE: f32 = pai_msgs::StopLooked::OVER_ITS_VOICE;
 /// The bar while a skill or an act moves the lamp, as a dance does, and it doesn't speak.
 /// With the model before this one, of 72 bare "stop"s by computer voices with
 /// room echo, 43 reached it and 27 reached [`LEAST`] (hear-m2, #12464, 24 Dec). Talk reaches it about twice as often, and a wrong

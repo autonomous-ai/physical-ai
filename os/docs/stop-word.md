@@ -1843,6 +1843,7 @@ Nine recordings of the lamp's own microphone, with 280 stops really played to it
 
 - **Where it adds:** of 24 real stops that had reached 0.7 and that neither speech reader could write, it knew 22.
 - **What it can't tell:** words like it. Laid over its voice at four levels, "stopped", "shop" and their like were taken for a stop in 20 to 29 of 100, other words in 2 to 5. So it can never speak against a word that somebody did write.
+- **Who goes by it:** `pai-mind`, in a line nobody could read alone (the internet cut): a stop word heard over the lamp's voice there stands only if the look without that voice keeps it at 0.7, the bar it was heard at, and the line waits up to 1.5 s for the look ([call.md](call.md)). On E25 md1 (Alex, 29 Dec) a question over the story heard 0.874 and kept 0.623 alone; "Stop, stop." heard 0.867 and kept 0.953. Both looks together, the measured 0.524 above, would have kept md1 too (0.77).
 - **It looks once, as the hint comes.** Looked at half a second later, one passage of a story passed for a stop, in 2 of 80 pieces of its own voice.
 - **What was tried besides:** a model taught on what the canceller leaves hears more (204 of 280), and its own voice more often too; the readers given the cleaned sound wrote 73 of 103 for 79 before.
 - `examples/looks_again.rs` runs just this on recordings, and tells how long it takes.
