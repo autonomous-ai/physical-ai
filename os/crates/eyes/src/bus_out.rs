@@ -197,6 +197,9 @@ struct Here {
     seen_us: u64,
     /// Last look missing this face since its last accepted print.
     missing_us: Option<u64>,
+    /// The retained face this track split from and when. Only later
+    /// pictures can show that the split itself was mistaken.
+    split_from: Option<(u32, u64)>,
     /// Those of [`Ids::prints`] who were in one look with them, by their newest ids: other people,
     /// however alike.
     beside: Vec<u32>,
@@ -380,17 +383,23 @@ impl Ids {
         self.gone.drain(..).map(|one| one.told()).collect()
     }
 
-    /// Place alone linked this box over a missing look. Do two different
-    /// pictures since then agree on a print plainly unlike the one before?
-    /// Update the track, keeping the id each picture had for `print_of`.
-    fn replacement(&mut self, at: usize) -> Option<Here> {
+    /// Across a gap, the box alone linked the two faces. Without another
+    /// gap, the only change a pair can establish is a return to the exact
+    /// face we split from. Keep the ids at the looks for `print_of`.
+    fn replacement(&mut self, at: usize) -> Option<(Here, Option<u32>)> {
         let old = &self.prints[at];
-        let missing = old.missing_us?;
+        let (since, restore) = match old.missing_us {
+            Some(missing) => (missing, None),
+            None => {
+                let (previous, split) = old.split_from?;
+                (split, Some(previous))
+            }
+        };
         let mut reads = self
             .read
             .iter()
             .rev()
-            .filter(|read| read.tracked == old.id && read.at_us > missing);
+            .filter(|read| read.tracked == old.id && read.at_us > since);
         let current = reads.next()?;
         let before = reads.find(|read| read.at_us < current.at_us)?;
         if who::likeness(&before.print, &current.print) < who::SAME_PERSON {
@@ -401,8 +410,19 @@ impl Ids {
             .zip(one_long(&current.print))
             .map(|(a, b)| a + b)
             .collect();
-        if who::likeness(&one_long(&old.print), &one_long(&print)) >= who::HOLD_LIKENESS {
+        let pair = one_long(&print);
+        if who::likeness(&one_long(&old.print), &pair) >= who::HOLD_LIKENESS {
             return None;
+        }
+        if let Some(id) = restore {
+            let previous = self.prints.iter().find(|face| face.id == id)?;
+            if previous.told != Some(id)
+                || self.last.contains(&id)
+                || old.beside.contains(&id)
+                || who::likeness(&one_long(&previous.print), &pair) < who::SAME_PERSON
+            {
+                return None;
+            }
         }
         let (old, first) = (old.id, before.at_us);
         let index = self.index_of(old)?;
@@ -422,15 +442,19 @@ impl Ids {
         let new = self.compared_of(id);
         new.prints = moved;
         new.since_us = first;
-        Some(Here {
-            id,
-            told: None,
-            print,
-            times: 2,
-            seen_us: self.looked_us,
-            missing_us: None,
-            beside: Vec::new(),
-        })
+        Some((
+            Here {
+                id,
+                told: None,
+                print,
+                times: 2,
+                seen_us: self.looked_us,
+                missing_us: None,
+                split_from: restore.is_none().then_some((old, self.looked_us)),
+                beside: Vec::new(),
+            },
+            restore,
+        ))
     }
 
     /// The eyes read this print of the face with id `id`, in the last look.
@@ -450,6 +474,7 @@ impl Ids {
             print: print.to_vec(),
         });
         self.compared_of(id).prints += 1;
+        let mut restore = None;
         let mut here = match self.prints.iter().position(|here| here.id == id) {
             None => Here {
                 id,
@@ -458,24 +483,26 @@ impl Ids {
                 times: 1,
                 seen_us: self.looked_us,
                 missing_us: None,
+                split_from: None,
                 beside: Vec::new(),
             },
             Some(at) => {
                 let here = &mut self.prints[at];
                 // A single contrary print cannot displace the sitter. With one
                 // print on each side we cannot tell which is the poor one.
-                // Holding a continuously visible face takes less evidence
-                // than recognising one after an interruption. Until then
-                // keep the earlier sum intact for the pair comparison.
-                let needed = if here.missing_us.is_some() {
+                // Keep an uncertain reading out of either sum while the
+                // identity across a gap can still be corrected. It may
+                // be the first or the second member of the agreeing pair.
+                let needed = if here.missing_us.is_some() || here.split_from.is_some() {
                     who::SAME_PERSON
                 } else {
                     who::HOLD_LIKENESS
                 };
                 if here.times > 1 && who::likeness(&one_long(&here.print), print) < needed {
-                    let Some(other) = self.replacement(at) else {
+                    let Some((other, previous)) = self.replacement(at) else {
                         return;
                     };
+                    restore = previous;
                     other
                 } else {
                     here.missing_us = None;
@@ -498,6 +525,9 @@ impl Ids {
         let print = one_long(&here.print);
         // Whoever it is alike to and who isn't in view, the most alike first.
         let mut alike: Vec<(f32, u32)> = (self.prints.iter())
+            // A correction rejoins only that earlier sum. The rejected
+            // track keeps its own prints, even if a third face looks alike.
+            .filter(|kept| restore.is_none_or(|id| kept.id == id))
             .filter(|kept| !self.last.contains(&kept.id))
             .map(|kept| (who::likeness(&one_long(&kept.print), &print), kept.id))
             .collect();
@@ -2008,6 +2038,87 @@ mod tests {
         ids.forget_prints();
         assert_eq!(ids.print_of(&said("f1")), None);
         assert_eq!(ids.print_of(&said("f2")), None);
+    }
+
+    fn after_split() -> Ids {
+        let mut ids = occupied();
+        ids.of(&[], 2);
+        for t in [3, 4] {
+            ids.of(&[SEAT], t);
+            ids.printed_at(0, &sitter(2));
+        }
+        assert_eq!(ids.of(&[SEAT], 5), [2]);
+        ids
+    }
+
+    #[test]
+    fn only_a_pair_that_recognises_the_original_sitter_can_correct_a_split_in_view() {
+        let mut ids = after_split();
+        // One wrong print (read twice in the same picture) cannot undo the split.
+        ids.printed_at(0, &sitter(1));
+        ids.printed_at(0, &sitter(1));
+        assert_eq!(ids.of(&[SEAT], 6), [2]);
+        // A different pair that doesn't recognise the old sitter cannot either.
+        for t in [7, 8] {
+            ids.of(&[SEAT], t);
+            ids.printed_at(0, &sitter(3));
+            assert_eq!(ids.id_at(0), Some(2));
+        }
+        for t in [9, 10] {
+            assert_eq!(ids.of(&[SEAT], t), [2]);
+            ids.printed_at(0, &sitter(1));
+        }
+        assert_eq!(ids.of(&[SEAT], 11), [3]);
+        assert_eq!(ids.tells_again(), [(3, 1)]);
+        assert_eq!(ids.tells_unlike(), [(3, vec![2])]);
+        // Only the two clear looks and the original pair belong to the old sitter.
+        let restored = ids.prints.iter().find(|here| here.id == 3).unwrap();
+        assert_eq!(restored.times, 4);
+        assert_eq!(one_long(&restored.print), sitter(1));
+        let line = |face: &str| who::SaidBy {
+            face: face.into(),
+            from_us: 9,
+            to_us: 10,
+        };
+        for face in ["f2", "f3"] {
+            assert_eq!(ids.print_of(&line(face)), Some(sitter(1)));
+        }
+        assert_eq!(ids.print_of(&line("f1")), None);
+    }
+
+    #[test]
+    fn a_borderline_look_can_be_either_half_of_the_pair_that_corrects_a_split() {
+        let mut profile = sitter(1);
+        profile[2] = (who::HOLD_LIKENESS + who::SAME_PERSON) / 2.0;
+        profile[1] = (1.0 - profile[2].powi(2)).sqrt();
+        let clear = sitter(1);
+        for (a, b) in [(&profile, &clear), (&clear, &profile)] {
+            let mut ids = after_split();
+            ids.printed_at(0, a);
+            assert_eq!(ids.of(&[SEAT], 6), [2]);
+            ids.printed_at(0, b);
+            assert_eq!(ids.of(&[SEAT], 7), [3]);
+            assert_eq!(ids.tells_again(), [(3, 1)]);
+        }
+    }
+
+    #[test]
+    fn forgetting_or_losing_the_earlier_print_ends_the_possible_correction() {
+        for forget in [false, true] {
+            let mut ids = after_split();
+            ids.printed_at(0, &sitter(1));
+            if forget {
+                ids.forget_prints();
+            } else {
+                ids.prints.retain(|here| here.id != 1);
+            }
+            for t in [6, 7] {
+                ids.of(&[SEAT], t);
+                ids.printed_at(0, &sitter(1));
+                assert_eq!(ids.id_at(0), Some(2));
+            }
+            assert!(ids.tells_again().is_empty());
+        }
     }
 
     #[test]

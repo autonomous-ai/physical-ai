@@ -2663,8 +2663,15 @@ eyes can't tell, and say nothing.
   a face in view cannot by itself confirm a return. If two distinct
   looks since the gap agree with each other at `SAME_PERSON` and their
   sum is plainly unlike the old sum, the tracker gives the new sitter
-  a fresh id. The next look can report the difference. Without a missing
-  look, place still carries the id through a poor reading.
+  a fresh id. The next look can report the difference.
+- **Correcting a mistaken split.** While the box stays in view, two later
+  pictures can identify the original sitter again. The prints must agree
+  with each other and their sum must match the original sitter at
+  `SAME_PERSON` while falling below `HOLD_LIKENESS` for the split track.
+  A reading between the two bars can be either half of this pair.
+  The next look can then say `again` under a new id. Only the clear pair
+  joins the old sum. One poor reading alone cannot reverse the split.
+  Closing the camera or forgetting the old print ends this comparison.
   A line spoken during the change can refer to either id. Each print
   stays in the recent history once, with its original and current ids.
   A lookup for the line still needs the prints under that id during
