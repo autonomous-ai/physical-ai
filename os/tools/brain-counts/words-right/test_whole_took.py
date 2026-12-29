@@ -26,6 +26,7 @@ class Took(unittest.TestCase):
         self.assertIn("{'connected': 1} ; second tries among them 0", text)
         self.assertIn("| 01:09:43 | 01:09:46 | 3.1 | read | yes | 0.75 |", text)
         self.assertIn("| 02:00:00 | none |", text)
+        self.assertIn("| 01 | 3 | 3 | 0.040 | 0.900 | 2 | 0.660 | 0.710 |", text)
 
     def test_a_line_read_in_two_languages_waits_for_the_slower_one(self):
         text = "Dec 30 03:46:20 lamp pai-hear[1]: pai-hear: a whole line of {} s: connected 40 ms, sent 3 ms, answered 610 ms, read 1 ms; {} ms in all\n"

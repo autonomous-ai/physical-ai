@@ -5,7 +5,8 @@ answers that waited 1.5 to 2.2 s for their better reading)
 
 It reads `a whole line of 2.9 s: connected 40 ms, sent 3 ms, answered 610 ms, read 1 ms; 654 ms in all`; behind the length stands `, not read` or `, given up` where it
 failed or nobody waited for it. In a home with two languages a line is read in both, side by side, and the slower one is waited for: two of one length that began
-together, neither a second try, are told as such a pair. A line of the same length begun within 6 s behind a failed one is its second try. `--at` shows what ended in the 8 s behind each time.
+together, neither a second try, are told as such a pair. A line of the same length begun within 6 s behind a failed one is its second try. Then by the hour of the day (Reviewer 1 on #13165, 8201119753: the talk's model takes twice as long at eight in the evening as at three in the night; the server, the relay or the way there?): this reader is another
+service over the same way out. A new connection is the way alone, and what it takes to answer a line under 3 s is the way and that service. `--at` shows what ended in the 8 s behind each time.
 """
 import collections, gzip, re, statistics, sys
 
@@ -75,6 +76,14 @@ def main(arguments):
             pairs.append(sorted((one["took"], other["took"])))
     if pairs:
         print(f"\nread twice side by side, {len(pairs)} lines: the quicker one {statistics.median(p[0] for p in pairs) / 1000:.2f} s in the middle, the slower one, which is waited for, {statistics.median(p[1] for p in pairs) / 1000:.2f}")
+    print("\n| hour | readings | with a new connection | which took, s: the middle | nine in ten | answered, lines under 3 s | the middle | nine in ten |\n|---|---:|---:|---:|---:|---:|---:|---:|")
+    spread = lambda ms: f"{statistics.median(ms) / 1000:.3f} | {sorted(ms)[-(-9 * len(ms) // 10) - 1] / 1000:.3f}" if ms else "- | -"
+    for hour in sorted({int(r["end"] // 3600) for r in read}):
+        of = [r for r in read if r["end"] // 3600 == hour]
+        # A connection that was kept takes a millisecond or two, a new one over the internet at least ten.
+        new = [r["parts"]["connected"] for r in of if (r["parts"].get("connected") or 0) >= 10]
+        answered = [r["parts"]["answered"] for r in of if r["long"] < 3 and r["parts"].get("answered") is not None]
+        print(f"| {hour:02} | {len(of)} | {len(new)} | {spread(new)} | {len(answered)} | {spread(answered)} |")
     if times:
         print("\n| behind | ended | long, s | how | second try | in all, s | " + " | ".join(PARTS) + " |\n|---|---|---:|---|---|---:|" + "---:|" * 4)
     for at in times:
