@@ -5,6 +5,7 @@
     make_list.py scraps > scraps-20.json
     make_list.py hey > hey-8.json
     make_list.py another > another-12.json
+    make_list.py open > open-talk-12.json
 """
 import json
 import sys
@@ -167,6 +168,40 @@ def another():
     for kind, talks in (("an assistant at the screen", screen), ("an assistant in the kitchen", kitchen)):
         for i, (one, two, three, four) in enumerate(talks):
             yield kind, [[0.3, one], [1.2, two], [1.5, three], [1.2, four]], [people[i % 3], A, people[i % 3], A], 45
+
+
+def open_talk():
+    """The talk with the lamp is still open, and they speak to somebody else (`open-talk-12.json`): nine such lines of nine were answered aloud in six plays
+    of the PM's evening, and none of three once the talk was over (hear-m2, 29 December). Six take a call, and it is heard that they do; six speak to
+    somebody who comes in. What they say fits what they had talked about with the lamp, or it would tell nothing. All made up, and taken by mistake, nothing
+    in it sets, sends or keeps anything on the lamp."""
+    calls = [
+        ("how long does it take to boil an egg?", "Hello? Oh, hi Mom.", "No, I'm just making breakfast."),
+        ("what is the capital of Norway?", "Yes, hello?", "We were there last summer, it was lovely."),
+        ("why is the sky blue?", "Hi, it's me.", "I can see it from the window, it's clear here too."),
+        ("how far away is the moon?", "Hello, who is this?", "No, that was the week before."),
+        ("what do bees eat?", "Hey, thanks for calling back.", "The garden is full of them this year."),
+        ("who wrote Romeo and Juliet?", "Yes, speaking.", "We saw it on Friday, the second half was better."),
+    ]
+    comes = [
+        ("how many bones does a person have?", "Come in, the door is open.", "Did it hurt a lot?"),
+        ("what is a haiku?", "Oh, you're back early.", "Was the reading any good?"),
+        ("which is the longest river?", "There you are.", "Did you bring the map?"),
+        ("how do you make pancakes?", "Good morning, sleepyhead.", "Do you want some too?"),
+        ("what is the biggest whale?", "Hey, sit down.", "How was the aquarium?"),
+        ("when did people first fly?", "You're all wet.", "Was the flight late again?"),
+    ]
+    voices = [A, B, C, D]
+    for i, (asks, one, two) in enumerate(calls):
+        yield "a call comes in", [[0.3, "Hey Lamp, " + asks], [11, one], [3, two]], [voices[i % 4]] * 3, 40
+    for i, (asks, one, two) in enumerate(comes):
+        yield "somebody comes in", [[0.3, "Hey Lamp, " + asks], [11, one], [1.5, two]], [voices[i % 4]] * 3, 40
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["open"]:
+    cases.clear()
+    for kind, say, voices, most in open_talk():
+        case(kind, LET_GO, say, voices, rest=True, max=most)
 
 
 if __name__ == "__main__" and sys.argv[1:] == ["another"]:

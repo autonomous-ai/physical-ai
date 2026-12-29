@@ -9,7 +9,7 @@ to be looked at by hand. At the end both prints are joined case by case: right b
 """
 import collections, gzip, json, os, subprocess, sys
 
-FIRST_ASKED = ("goes on", "answers it", "turns to a person")
+FIRST_ASKED = ("goes on", "answers it", "turns to a person", "a call comes in", "somebody comes in")
 
 
 def rows(folder, name):

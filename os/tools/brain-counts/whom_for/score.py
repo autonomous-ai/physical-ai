@@ -4,7 +4,7 @@
 
 Taken: of the ear's lines over the played words the longest was settled as the lamp's, and the lamp said something to that very line. "by another line":
 the lamp answered over these words, but not to that one, a "Hey." cut off before its question, say (Rooms A, 29 Dec): not right, and to be looked at.
-Let go: no line over any of them was, read or not, nothing was said to one, and the last of them was read and settled as not the lamp's. In a case of two parts only what follows the first question counts ("goes on", "answers it", "turns to a person").
+Let go: no line over any of them was, read or not, nothing was said to one, and the last of them was read and settled as not the lamp's. In a case of two parts only what follows the first question counts ("goes on", "answers it", "turns to a person", "a call comes in", "somebody comes in").
 Apart, neither right nor wrong: `not heard`, no words of the last played line reached it, or only of its beginning; `no verdict`, it was read and never settled; `still speaking`, the lamp was as the second part began;
 `no talk to go on`, its first question wasn't answered to the end, or the talk was closed again, so there was nothing to turn away from or to go on with.
 Below the table: how many of the lines wanted as the lamp's could be told how long the last talk is over, by the room as their first words came
@@ -38,7 +38,7 @@ def talk_over_s(room):
     return "from the list" if answers else None
 
 
-FIRST_ASKED = ("goes on", "answers it", "turns to a person")
+FIRST_ASKED = ("goes on", "answers it", "turns to a person", "a call comes in", "somebody comes in")
 lines, settled, replies, speaking, opens, clock, room, room_at = {}, {}, collections.defaultdict(list), [], [], None, None, None
 for one in rows(sys.argv[1], "bus.jsonl"):
     topic, at, body = one["t"], one["at"], one.get("b") or {}
