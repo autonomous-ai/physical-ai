@@ -13,7 +13,11 @@ Start with the last thing that worked. Did the lamp hear a line, decide to answe
 | Did the answer reach speech? | [`pai-speak`](programs/pai-speak.md) accepts `speak/say`, turns the words into samples and sends them on `speaker/play`. | Acceptance means the request reached speech. A pause, stop or cancellation can still intervene. |
 | Did playback advance? | [`pai-sound`](programs/pai-sound.md) reports `speaker/played`. `pai-speak` reports what was said on `voice/line`. | Match the playback report to the request by its `of` field. To check the sound in the room, see the [speaker check](speaker-check.md). |
 
-**From an app**, subscribe to `voice/heard` and `voice/said`. In Software V3
+**To make the lamp speak from an app**, call [`voice/say`](../../sdk/reference/services.md#topic-voice-say).
+The bridge asks `pai-act` for a turn on the app’s behalf. Only `pai-act` and
+`pai-mind` can call the lamp’s private [`speak/say`](../crates/speak/src/serve.rs) action.
+
+**To follow a conversation from an app**, subscribe to `voice/heard` and `voice/said`. In Software V3
 [`pai-bridge`](../../sdk/bridge/src/talk_lines.rs) makes those events from
 `hearing/line` and `voice/line`. Match them by request number when available.
 The raw `hearing/line` stays on the lamp. For a line marked `care` or `harm`,
@@ -42,7 +46,7 @@ Software V2 on customer lamps used `pai-voice.service`. Software V3 retires that
 |---|---|
 | `pai-voice.slice` | A systemd resource group used by [sound](../deploy/product/pai-sound.service), [hearing](../deploy/product/pai-hear.service) and [speech](../deploy/product/pai-speak.service). |
 | `voice/now`, `voice/state`, `voice/phrase`, `voice/saying`, `voice/line` | Topic names retained by `pai-speak`. The prefix does not identify the executable. |
-| `voice/say` in an old trace | The old speech action. For Software V3 look for [`speak/say`](../crates/speak/src/serve.rs). |
+| `voice/say` | Apps still call this through the bridge. On the lamp’s internal bus, Software V3 uses `speak/say`. |
 | `/etc/pai/voice` and `/var/lib/pai/voice` | Configuration and migration paths. The [switch procedure](../tools/brain-v3-arm/lamp_side.py) checks the old mute record. Preserve these files. |
 
 For changes to the interface, use the [numbered contract notes](contract/README.md). Older designs, pilot logs and test commands refer to the revision they describe.

@@ -657,9 +657,9 @@ Brain v3 uses the bus's two kinds:
 - **A topic** is news. One program publishes it, any program may read it, and nobody answers. A topic is `latest` (kept, so a reader that starts later gets the newest value) or `event` (it may be lost when a reader is busy, so it is never the only carrier of something that must not be lost).
 - **A service** is an ask. One program asks another and gets an answer within a deadline ([Services](#services)). A busy reader can miss a topic, but an ask can't go unnoticed.
 
-An [action](#actions) combines a service and topics. In Software V3,
-`pai-speak` serves `speak/say` (type `pai_msgs/Say`). Software V2 used
-`voice/say`. Names such as `voice/line` and `voice/now` remain in use.
+An [action](#actions) combines a service and topics. On the lamp’s internal bus,
+`pai-speak` serves `speak/say` (type `pai_msgs/Say`). Apps still call `voice/say`
+through the bridge. Names such as `voice/line` and `voice/now` remain in use.
 See [the voice path](voice-path.md) for the difference between asking
 for speech and hearing it play.
 
@@ -756,9 +756,9 @@ services and three topics together. It is not a third kind of traffic, and Brain
 ```
 
 The bridge gives your laptop access to the lamp's [topics and services](../../sdk/reference/).
-The private `speak/say` action on the lamp accepts two callers. An SDK
-client uses the bridge's public interface. See the caller table below
-before connecting a program directly to a service.
+To have the lamp say a line, an SDK client calls [`voice/say`](../../sdk/reference/services.md#topic-voice-say).
+[The bridge](../../sdk/bridge/src/services.rs) sends that request through `pai-act`.
+Only `pai-act` and `pai-mind` can call `speak/say` directly on the lamp.
 
 ### Finding programs on the bus
 
