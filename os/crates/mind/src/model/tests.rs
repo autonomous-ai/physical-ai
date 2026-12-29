@@ -366,7 +366,52 @@ async fn a_nearer_server_that_answers_others_keeps_its_place() {
     assert!(model.there().is_some());
 }
 
-/// One that begins an answer and doesn't end it loses that answer, and no other.
+/// A nearer server that lets nobody in, without a word, and the relay's own address silent too, as in an outage of the model
+/// behind both: one question finds out, and those after it are the next model's at once.
+#[tokio::test]
+async fn with_both_addresses_silent_one_question_waits_and_no_other() {
+    let nobody_in = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ((own, own_came, _), (port, _)) = (door_that_is_shut(None).await, door().await);
+    let within = Duration::from_millis(700);
+    let (first, near) = (named("first", own).head_within(within), Near::default());
+    first.follow(near.clone());
+    let first = first.then(named("next", port));
+    says(&near, Some(nobody_in.local_addr().unwrap().port()), 1);
+    assert!(first.nearer().is_some());
+    first.nearest().chat.as_mut().unwrap().1.head_within = within;
+    let by_next = vec!["next".to_owned()];
+    let asked = std::time::Instant::now();
+    assert_eq!(answered_by(&first).await, (whole(), by_next.clone()));
+    assert!(asked.elapsed() >= within * 2, "one at each");
+    assert!(first.is_out() && first.there().is_none());
+    for _ in 0..3 {
+        let asked = std::time::Instant::now();
+        assert_eq!(answered_by(&first).await, (whole(), by_next.clone()));
+        assert!(asked.elapsed() < within);
+    }
+    assert!(
+        own_came.load(Ordering::SeqCst) <= 2,
+        "one at a time beside them"
+    );
+}
+
+/// Silent for good, with the relay's own address there: three questions one after the other, and one of them waits.
+#[tokio::test]
+async fn a_nearer_server_that_never_answers_keeps_one_question_waiting() {
+    let (own, _) = door().await;
+    let (model, near) = follows(own);
+    says(&near, Some(faulty(Fault::NoHead).await), 1);
+    let within = Duration::from_millis(700);
+    assert!(model.nearer().is_some());
+    model.nearest().chat.as_mut().unwrap().1.head_within = within;
+    for waits in [true, false, false] {
+        let asked = std::time::Instant::now();
+        assert_eq!(all(ask(&model, WORDS)).await, whole());
+        assert_eq!(asked.elapsed() >= within, waits);
+    }
+}
+
+/// One that begins an answer and doesn't end it loses that answer, and keeps its place.
 #[tokio::test]
 async fn a_nearer_server_that_breaks_off_loses_one_answer() {
     let (own, _) = door().await;
@@ -375,8 +420,15 @@ async fn a_nearer_server_that_breaks_off_loses_one_answer() {
         says(&near, Some(faulty(fault).await), 1);
         let said = vec![Piece::Text("Ye".into()), Piece::Failed(why.into())];
         assert_eq!(all(ask(&model, WORDS)).await, said, "{fault:?}");
-        assert!(model.there().is_none(), "{fault:?}");
-        assert_eq!(all(ask(&model, WORDS)).await, whole(), "{fault:?}");
+        assert!(
+            model.there().is_some(),
+            "{fault:?}: it had begun, so it's there"
+        );
+        assert_eq!(
+            all(ask(&model, WORDS)).await,
+            said,
+            "{fault:?}: the next goes there"
+        );
     }
 }
 
@@ -389,8 +441,7 @@ async fn a_nearer_server_that_stands_still_loses_one_answer() {
     let mut said = ask(&model, WORDS);
     assert_eq!(said.recv().await, Some(Piece::Text("Ye".into())));
     assert!(matches!(said.recv().await, Some(Piece::Failed(_))));
-    assert!(model.there().is_none());
-    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    assert!(model.there().is_some(), "it had begun, so it's there");
 }
 
 #[test]

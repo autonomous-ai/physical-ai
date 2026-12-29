@@ -804,17 +804,6 @@ impl ChatModel {
         self.nearer().filter(|nearer| !nearer.is_out())
     }
 
-    /// An answer it began never came to its end. If this is the nearer one the next question goes past it, as after silence:
-    /// the model behind both addresses may have been the one that stopped.
-    fn stopped(&self, why: &str) {
-        if self.is_nearer && self.turns(Some("stopped before")).is_none() {
-            eprintln!(
-                "pai-mind: {}: {why}: the next questions go past it until it answers one again",
-                self.told()
-            );
-        }
-    }
-
     /// `chat` can't be reached, or refuses to answer: if it is the nearer one, this one is asked until the
     /// relay has been asked again.
     fn hold(&self, chat: &Self, why: &str) {
@@ -1460,7 +1449,6 @@ impl Model for ChatModel {
                     Ok(Ok(None)) => break,
                     Ok(Err(_)) => {
                         model.leave(nth);
-                        model.stopped("its answer broke off");
                         if !handed_on {
                             return own.gives_way(ask, "stream".into(), taken, tx).await;
                         }
@@ -1470,7 +1458,6 @@ impl Model for ChatModel {
                     Err(_) if left.is_some() => continue,
                     Err(_) => {
                         model.leave(nth);
-                        model.stopped("its answer stood still");
                         if !handed_on {
                             return own.gives_way(ask, "stalled".into(), taken, tx).await;
                         }
@@ -1568,7 +1555,6 @@ impl Model for ChatModel {
                 }
                 Piece::Done
             } else {
-                model.stopped("its answer was cut");
                 if !handed_on {
                     return own.gives_way(ask, "cut".into(), taken, tx).await;
                 }

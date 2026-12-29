@@ -599,8 +599,8 @@ A person's own service, which may refuse a second one, is sent it whole.
 connection of its own, which the warming opens too. When it gives no answer's head in 4 s, no
 connection, a 5xx, or a 401, 403 or 404, the same ask goes to the relay's own address. One that breaks
 off an answer it began loses that one. **With no connection, or refused, it is left alone until the relay has been asked again,** as
-that is the server's own doing. **After silence, or an answer that stopped, only until it answers one:** the model behind both
-addresses may be the one that stopped. The next questions go to the relay's own address, and beside them the nearer one is asked
+that is the server's own doing. **After an answer that stopped midway it keeps its place:** it had begun, so it is there. **After silence it is left only until it answers one:** the model behind both
+addresses may be the one that is silent. The next questions go to the relay's own address, and beside them the nearer one is asked
 the same, one at a time, as with the next model below; and if it has answered another question since the silent one was asked, nothing goes past
 it. Given up for up to ten minutes at each silence, it sent 91 of 100 questions the longer way for two hours, and each answer took about twice as long
 (29 Dec 2026, #13122). Only the relay's own address gives way: never the person's
