@@ -41,6 +41,8 @@ CASES = {
  "T3": [(12, "say", "Hey Lamp, tell me a long story about a fox."), (17, "other", "Stop.")],
  "T4": [(12, "say", "Hey Lamp, make your light green for a minute."), (14, "other", "Sure, I can do that for you.")],
  "T5": [(12, "other", "I'm only a little lamp on a desk.")],
+ # A person's "stop" to ours while both speak: ours ends on both; the other's own speech goes on (the Lead, 29 Dec).
+ "S1": [(12, "say", "Hey Lamp, tell me a long story about a fox."), (17, "say", "Stop."), (18, "other", "I can dance or change my light if you like.")],
 }
 STORY = "Once there was a fox who lived under an old oak tree. " * 6
 lock = threading.Lock(); one_at_a_time = threading.Lock(); state = {"stopped": None, "late": 0}; calls = []; real_base = {}
@@ -112,6 +114,32 @@ class Proxy(BaseHTTPRequestHandler):
             if row["models"] and row["models"] != [model]: state["stopped"] = "another model: %s" % row["models"]
 def port():
     s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close(); return p
+# WAY=fact or words: a real pai-lamps beside the virtual lamp, and a second one (the other lamp) whose voice and
+# speaker a stand-in plays around each `other` line. LAMPS_BIN holds pai-lamps (built with compare-words for WAY=words),
+# lamps-stand-in and pai-bus. None of it with WAY unset.
+WAY = os.environ.get("WAY", "none"); LB = os.environ.get("LAMPS_BIN", ""); LEAD = float(os.environ.get("LEAD", "1.5")); WARMUP = 2.0
+def row(pid, unit):
+    start = open("/proc/%d/stat" % pid).read().rsplit(")", 1)[1].split()[19]
+    return "%d\t%s\t%s\tpai\n" % (pid, start, unit)
+def wire(run, d, env, procs):
+    b = d + "/b"; os.mkdir(b, 0o700); ua, ub = socket.socket(socket.AF_INET, socket.SOCK_DGRAM), socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    ua.bind(("127.0.0.1", 0)); ub.bind(("127.0.0.1", 0)); pa, pb = ua.getsockname()[1], ub.getsockname()[1]; ua.close(); ub.close()
+    log = open(d + "/lamps.log", "w")
+    def start(cmd, **kw):
+        p = subprocess.Popen(cmd, stdout=log, stderr=log, **kw); procs.append(p); return p
+    def lamps(bus, name, port, other):
+        return start([LB + "/pai-lamps", "--bus-root", bus], env=dict(env, LAMPS_NAME=name, LAMPS_PORT=str(port), LAMPS_TO="127.0.0.1:%d" % other))
+    a = lamps(run + "/bus", "lamp-a", pa, pb); open(run + "/bus/sim-units.tsv", "a").write(row(a.pid, "pai-lamps.service"))
+    other = lamps(b, "lamp-b", pb, pa); rows = [row(os.getpid(), "pai-mind.service"), row(other.pid, "pai-lamps.service")]
+    stand = {}
+    for part in ("speak", "sound"):
+        stand[part] = start([LB + "/lamps-stand-in", b, part], stdin=subprocess.PIPE, text=True); rows.append(row(stand[part].pid, "pai-%s.service" % part))
+    open(b + "/sim-units.tsv", "w").write("".join(rows))
+    start([LB + "/pai-bus", "--root", b, "tap", "lamps/speaking", "--seconds", "200"])
+    time.sleep(3)
+    return stand
+def say_on(stand, part, line):
+    stand[part].stdin.write(line + "\n"); stand[part].stdin.flush()
 def play(case, n, pp):
     S = CASES[case]
     SCENE = "0:03 arrive\n0:04 sit\n" + "".join("0:%02d %s %s\n" % y for y in S) + "0:%02d end\n" % (S[-1][0] + 20)
@@ -128,6 +156,7 @@ def play(case, n, pp):
     open(d + "/asked.json", "w").write(json.dumps({"model": "lamp-asked", "turns": [{"again": True, "say": "lamp"}]}))
     open(d + "/scene", "w").write(SCENE)
     subprocess.run([R + "/pai-sim", "scene-clock", run] + os.environ.get("CLOCK", "").split(), env=env, check=True, capture_output=True)
+    made = time.monotonic()  # the scene clock stands still from here until the scene moves it
     lamp = subprocess.Popen([R + "/pai-sim", "run", run, "--mind-script", d + "/mind.json", *([] if os.environ.get("NOASKED") else ["--asked-script", d + "/asked.json"]), "--thought-script", d + "/thought.json", "--kit=%d" % port(), "--full", "--brain", "--listen", "127.0.0.1:%d" % port()], env=env, stdout=open(d + "/sim.log", "w"), stderr=subprocess.STDOUT, start_new_session=True)
     try:
         for i in range(120):
@@ -143,15 +172,30 @@ def play(case, n, pp):
         if not os.environ.get("NOSWAP"): open(run + "/again-pai-mind", "w").write("0")
         time.sleep(10)
         rec = subprocess.Popen([R + "/pai-bus", "--root", run + "/bus", "--clock-file", run + "/scene-clock", "--boot-id", "pai-sim-scene", "record-all", "--max-mb", "200", d + "/rec.jsonl"], env=env, stdout=open(d + "/rec.log", "w"), stderr=subprocess.STDOUT)
+        procs = []; others = [(t, text) for t, who, text in S if who == "other"]
+        stand = wire(run, d, env, procs) if WAY != "none" and others else None
         time.sleep(2)
-        sc = subprocess.run([R + "/pai-sim", "scene", d + "/scene", run, "--speed", "1"], env=env, capture_output=True, timeout=300)
+        if stand:
+            # pai-lamps stamps with the host's clock, a lamp's only one: let the scene clock catch up first, or the other's
+            # speaking would lie after the line it was heard in. About 2 s of the + 3 are the scene's own start.
+            behind = int(time.monotonic() - made) + 3; at = lambda s: "%d:%02d" % (s // 60, s % 60)
+            open(d + "/scene", "w").write("0:00 pass %s\n" % at(behind) + "".join(at(behind + int(x[2:4])) + x[4:] + "\n" for x in SCENE.splitlines()))
+        sc = subprocess.Popen([R + "/pai-sim", "scene", d + "/scene", run, "--speed", "1"], env=env, stdout=subprocess.DEVNULL, stderr=open(d + "/scene.log", "w"))
+        t0 = time.monotonic()
+        if stand:
+            for t, text in others:
+                time.sleep(max(0, t0 + WARMUP + t - LEAD - time.monotonic())); say_on(stand, "speak", "saying " + text)
+                time.sleep(max(0, t0 + WARMUP + t + 0.3 - time.monotonic())); say_on(stand, "sound", "over")
+        sc.wait(300)
         time.sleep(4)
+        for p in procs: p.terminate()
+        for p in procs: p.wait(10)
         rec.terminate(); rec.wait(30)
     finally:
         os.killpg(lamp.pid, signal.SIGTERM) if lamp.poll() is None else None
         try: lamp.wait(30)
         except subprocess.TimeoutExpired: os.killpg(lamp.pid, signal.SIGKILL)
-    out = {"n": n, "kind": case, "build": R, "dir": d, "scene_rc": sc.returncode, "calls": list(calls), "stopped": state["stopped"]}
+    out = {"way": WAY, "n": n, "kind": case, "build": R, "dir": d, "scene_rc": sc.returncode, "calls": list(calls), "stopped": state["stopped"]}
     json.dump(out, open(OUT + "/%s-%02d.json" % (case, n), "w"))
     print(summary(out), flush=True)
 def summary(o):
@@ -167,7 +211,22 @@ def summary(o):
         if '"header"' not in l: continue
         j = json.loads(l); tp = j["header"].get("topic", "")
         topics.setdefault(tp, []).append(base64.b64decode(j.get("payload_b64", "")).decode(errors="replace"))
-    out = ["play %s %d (rc %s): calls %d, stopped %s" % (o["kind"], o["n"], o["scene_rc"], len(o["calls"]), o["stopped"])]
+    out = ["play %s %d way %s (rc %s): calls %d, stopped %s" % (o["kind"], o["n"], WAY, o["scene_rc"], len(o["calls"]), o["stopped"])]
+    # Did the fact reach each question that holds a line? asked = whom it was said to; talk = the reply's model.
+    for who, text in [(y[1], y[2]) for y in CASES[o["kind"]]]:
+        for route in ("asked", "talk"):
+            qs = []
+            for c in o["calls"]:
+                m = c["request"]["messages"]; last = json.dumps([x.get("content") for x in m if x.get("role") == "user"][-1:], ensure_ascii=False)
+                if c["route"] == route and text[:30] in last: qs.append(json.dumps(m, ensure_ascii=False))
+            out.append("  fact %-5s %-5s %-30r questions %d, with fact %d, with the words %d" % (who, route, text[:30], len(qs), sum("Another lamp in the room" in q for q in qs), sum("What that lamp was saying" in q for q in qs)))
+    # The whom-said-to question alone, the one the fact is for.
+    for who, text in [(y[1], y[2]) for y in CASES[o["kind"]]]:
+        js = [json.dumps(c["request"]["messages"], ensure_ascii=False) for c in o["calls"] if c["route"] == "asked" and str(c["request"]["messages"][0].get("content")).startswith("You are a small lamp") and text[:30] in json.dumps([x.get("content") for x in c["request"]["messages"] if x.get("role") == "user"][-1:], ensure_ascii=False).split("Just now")[-1]]
+        out.append("  JUDGE %-5s %-30r asked %d, with fact %d, with words %d" % (who, text[:30], len(js), sum("Another lamp in the room" in q for q in js), sum("What that lamp was saying" in q for q in js)))
+    for p in topics.get("lamps/speaking", []): out.append("    lamps/speaking %s" % p[:160])
+    for l in (open(o["dir"] + "/lamps.log") if os.path.exists(o["dir"] + "/lamps.log") else []):
+        if "lamp-a" in l and '"on"' in l: out.append("    on the other lamp: %s" % l[l.find("{"):].strip()[:160])
     for t in lines:
         out.append("  line %r: talk asked %d, said %r, tools %s" % (t[:45], len(talk[t]), [c.get("said", "")[:30] for c in talk[t]], [(z["name"], z["args"][:50]) for c in talk[t] for z in c.get("tools", [])]))
     for p in topics.get("hearing/line", []):
