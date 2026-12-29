@@ -17,7 +17,7 @@ import tempfile
 
 import settings24 as S
 
-slower = lambda was, now: S.PACE.index(now) < S.PACE.index(was)
+slower = lambda was, now: was != now and S.PACE.index(now) < S.PACE.index(was)
 LINES = (("volume", S.down, "You'll wake the whole house like that."), ("volume", S.up, "I have to lean in to understand you."), ("pace", slower, "Hang on, that was far too quick for me."), ("pace", S.quicker, "You speak as if you were falling asleep."),
          ("level", S.up, "I can't see what I'm writing."), ("level", S.down, "I'm squinting, your light is right in my eyes."), ("volume", S.same, "The neighbours were shouting again last night."), ("volume", S.down, "That made me jump, you're so loud."),
          ("volume", S.up, "The fan is drowning you out."), ("pace", slower, "My mum can't follow you, she needs more time."), ("pace", S.quicker, "You're allowed to talk a bit more briskly."), ("pace", S.same, "My teacher used to talk so fast."),
