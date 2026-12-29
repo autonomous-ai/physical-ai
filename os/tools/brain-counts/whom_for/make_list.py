@@ -1,6 +1,6 @@
 """Whom is a line for? The list for the lamp (night-run.py's form), seven kinds, 50 cases, about 25 minutes. No case leaves anything set.
 
-    make_list.py > lamp-list.json
+    make_list.py > lamp-list.json      others-28.json are its cases for somebody else, lamps-22.json those for the lamp
 """
 import json
 
