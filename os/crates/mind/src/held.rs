@@ -259,6 +259,8 @@ struct Paused {
     offered: bool,
     /// It is what the line answered now cut, or came right after: nothing else was said since.
     just_cut: bool,
+    /// They told it to wait there, and so mean to come back to it. Who only spoke over it has said nothing of the kind.
+    waited: bool,
     /// What the lamp asked them in an answer before it, and whether no line has come since ([`Held::asked_them`]).
     asked: Option<(AskedThem, bool)>,
     /// The line whose answer has said it, as it was written, until the voice tells how that ended ([`Held::said`]).
@@ -282,6 +284,7 @@ impl Paused {
             at_us,
             offered: true,
             just_cut: true,
+            waited,
             asked: None,
             by: None,
         })
@@ -1401,6 +1404,12 @@ impl Held {
         offered(&kept.unwrap_or_default())
     }
 
+    /// As if they had told it to wait in each of those kept.
+    #[cfg(test)]
+    pub(crate) fn they_said_wait(&self) {
+        (self.paused.lock().unwrap().iter_mut()).for_each(|paused| paused.waited = true);
+    }
+
     /// The rest of `decision` waits for what they say to what the lamp `asked` them. That holds for their next line alone.
     pub fn asked_them(&self, decision: &str, asked: AskedThem) {
         if let Ok(mut paused) = self.paused.lock()
@@ -1621,6 +1630,7 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
             if let Some(newer) = newer.as_mut().filter(|newer| newer.told.says(paused)) {
                 newer.told.about.clone_from(&paused.told.about);
                 newer.told.job.clone_from(&paused.told.job);
+                newer.waited |= paused.waited;
                 return false;
             }
             if self.was_heard(paused, last_one, cut.is_some()) {
@@ -1722,6 +1732,7 @@ fn offered(paused: &[Paused]) -> Vec<Rest> {
             decision: paused.told.decision.clone(),
             line: paused.told.line.clone(),
             just_cut: paused.just_cut,
+            waited: paused.waited,
             asked: paused.asked.as_ref().map(|(asked, _)| asked.clone()),
             about: paused.told.about.clone(),
             heard: heard.to_owned(),
@@ -2597,6 +2608,10 @@ moving too, which makes a sound of its own. "
         );
         let next = held.for_the_next(Some(&judged(CallKind::Pause)), 0, &somebody());
         assert!(matches!(next, Some(Cut::Paused(_))), "{next:?}");
+        assert!(
+            held.rests().iter().all(|rest| rest.waited),
+            "they said wait"
+        );
         held
     }
 

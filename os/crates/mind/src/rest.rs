@@ -38,6 +38,9 @@
 //!   since. Asked the first two of each, "can you hear me?" brought back a story from before a timer, and a line waited for
 //!   the slowest of up to twelve, 1.5 s in the middle, with the talk's first word there after 0.8 s (the lamp, 27 Dec). This
 //!   one was right in 102 of 102. What they want before that rest is asked once it is the one they want.
+//! - **And only of those they told it to wait in.** Who says "wait" means to come back; who speaks over it has said nothing of the kind.
+//!   Asked of every one, it held up to 26 of 50 answers that were late, by up to 15.6 s, in played lists of 29 and 30 Dec. Among people on
+//!   the 29th it was asked 40 times and nobody heard an old rest; in the lists 133 times, and none of the five they heard was wanted.
 //! - **Whoever asks the same question again wants it from the beginning.** That is about what the lamp was telling, so without being told
 //!   that it picked the old answer in 18 of 32, and they heard its second half, or both. Told, in none; another question about the same
 //!   thing brought one in 2 of 28 in place of 5, and whoever came back to it got it in 30 of 32, 28 before (Mood 2, 29 Dec).
@@ -97,6 +100,8 @@ pub struct Rest {
     pub line: String,
     /// Nothing else was said since it was cut.
     pub just_cut: bool,
+    /// They told it to wait in the middle of it.
+    pub waited: bool,
     /// They want it, and it waits for what they say to what the lamp asked them.
     pub asked: Option<crate::held::AskedThem>,
     /// What the person had said to it.
@@ -506,6 +511,8 @@ impl Mind {
             let asked = rest.asked.as_ref()?;
             Some((rest.clone(), ask_turns_away(rest, asked, &words)))
         });
+        // Of one they only spoke over they are asked nothing any more: every answer waited for it, and nobody came back to one.
+        let before: Vec<Rest> = (before.into_iter()).filter(|rest| rest.waited).collect();
         let later = (before.last())
             .filter(|_| waiting.is_none())
             .map(|oldest| ask_later(&before, &self.since(oldest, &rests, line), &words));
@@ -645,6 +652,7 @@ mod tests {
             decision: "d-1".to_owned(),
             line: "l-1".to_owned(),
             just_cut: true,
+            waited: false,
             asked: None,
             about: "a story".to_owned(),
             heard: "One \"two\".".to_owned(),
@@ -700,6 +708,7 @@ mod tests {
             decision: "d-1".to_owned(),
             line: "l-1".to_owned(),
             just_cut: false,
+            waited: true,
             asked: None,
             about: about.to_owned(),
             heard: heard.to_owned(),
@@ -750,6 +759,7 @@ mod tests {
             decision: "d-1".to_owned(),
             line: "l-1".to_owned(),
             just_cut: true,
+            waited: false,
             asked: None,
             about: "a story".to_owned(),
             heard: "One day.".to_owned(),
