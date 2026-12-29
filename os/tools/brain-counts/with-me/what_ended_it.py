@@ -16,6 +16,10 @@ And how long it was kept, and how often its voice was asked again.
 - "you have spoken since": then an answer to somebody ends what the lamp had wished to say itself. *What gave way to a question is spared that already, what found no room isn't*
 - never asked again, and let go only as they went: then its bar for room is never reached. It wants a longer quiet than the one in which there was none, and that only grows
 - its voice said no again: then the judge of "do they still talk with each other?" is what decides, and that is `pai-mind`'s
+**Read, 29 Dec 23:15, the whole day of the 29th:** 178 kept, 3 heard. "A newer one took its place" 124, "let go: they spoke to you" 32, gone 6. The first may be no loss at all, as the lamp often wishes for the same in other words. *So a second table: the program keeps one, and each hands its place on.* **Set before its run:**
+- the newer was about something else in half or more: then keeping only one is what loses them
+- else the place's own end is the cause, and by the first print that is "they spoke to you", 32 of some 50. *Known already, so no blind bar.* Any line taken for the lamp's ends it, a false call as well; what gave way to somebody's words is spared that
+"About the same" is six of ten words alike, so one that came back in quite other words counts as another: the first number is rather too high than too low.
 **By the build** (Reviewer 5): what gave way to somebody's words is kept since `bdf4432363`, and was dropped at once before. So `--gave-way` for that build and later ones, and without it for `9f9ff6e4af`. *So it counts fewer than Mirror PM's 37, which asks what a person would notice, and each remark by itself where that takes the matter.*
 If a third or more end as "nobody can say", the count can't tell, and nothing is looked at.
 It prints counts and seconds, no word: the words are only compared."""
@@ -30,10 +34,13 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "qwen"))
+import what_it_sees  # noqa: E402
 import with_me  # noqa: E402
 
 NO_ROOM, GAVE_WAY = {"others_are_talking", "on_a_call"}, {"superseded", "user_interrupted"}
 UNKNOWN = "nobody can say"
+TAKEN = "a newer one took its place"
 AGAIN = re.compile(r"-again-\d+$")
 LET_GO = re.compile(r"your act: (?:talk )?(.*) \(let go, ([^()]*)\)")
 LATER = 15 * 60_000        # a page may tell it this much later; nothing is kept longer than somebody stays
@@ -100,7 +107,7 @@ def kept(told, gone, codes=NO_ROOM):
             continue
         last_at, last = one["codes"][-1]
         why = next((line for line in gone if first <= line[0] <= last_at + LATER and plain(line[1]) == one["words"]), None)
-        newer = next((at for at, other in held if other != root and at > last_at), None)
+        newer = next(((at, other) for at, other in held if other != root and at > last_at), None)
         if one["heard"] and one["heard"] > first:
             how, end = "heard", one["heard"]
         elif why:
@@ -108,15 +115,46 @@ def kept(told, gone, codes=NO_ROOM):
             how, end = f"let go: {why[2]}", why[0]
         elif last not in codes:
             how, end = f"its voice said no at a later try: {last}", last_at
-        elif newer and newer - last_at <= LATER:
-            how, end = "a newer one took its place", newer
+        elif newer and newer[0] - last_at <= LATER:
+            how, end = TAKEN, newer[0]
         else:
             how, end = UNKNOWN, last_at
-        out.append({"at": first, "how": how, "s": (end - first) / 1000, "again": one["tries"] - 1, "no room": sum(code in codes for _, code in one["codes"])})
+        out.append({"root": root, "words": what_it_sees.bag(one["words"]), "by": newer[1] if how == TAKEN else None, "at": first, "how": how, "s": (end - first) / 1000, "again": one["tries"] - 1, "no room": sum(code in codes for _, code in one["codes"])})
     return out
 
 
+def through(found):
+    """The program keeps one remark, so each hands its place to the next until one of them ends: those rows of places, and whether the next was about the same."""
+    by, heirs = {one["root"]: one for one in found}, {one["by"] for one in found}
+    rows = []
+    for one in found:
+        if one["root"] in heirs:
+            continue
+        row = [one]
+        while row[-1]["by"] in by and by[row[-1]["by"]] not in row:
+            row.append(by[row[-1]["by"]])
+        rows.append(row)
+    pairs = [(a, b) for row in rows for a, b in zip(row, row[1:])]
+    same = sum(what_it_sees.alike(a["words"], b["words"]) for a, b in pairs)
+    lost = sum(not any(what_it_sees.alike(one["words"], other["words"]) for other in row[n + 1:]) for row in rows for n, one in enumerate(row[:-1]))
+    print(f"\n{len(found)} remarks, one behind the other in {len(rows)} places kept. The one that took the place was about the same in {same} of {len(pairs)}; {lost} of {len(pairs)} came back later in that place in no words like them")
+    print("| how the place ended | places | different matters in it, in the middle | from its first remark on, s, in the middle |\n|---|---:|---:|---:|")
+    each = collections.Counter(row[-1]["how"] for row in rows)
+    for how, many in each.most_common():
+        its = [row for row in rows if row[-1]["how"] == how]
+        matters = []
+        for row in its:
+            different = []
+            for one in row:
+                if not any(what_it_sees.alike(one["words"], other) for other in different):
+                    different.append(one["words"])
+            matters.append(len(different))
+        print(f"| {how} | {many} | {sorted(matters)[many // 2]} | {sorted((row[-1]['at'] - row[0]['at']) / 1000 + row[-1]['s'] for row in its)[many // 2]:.0f} |")
+    return each, same, lost
+
+
 def tell(found):
+    through(found)
     not_heard = [one for one in found if one["how"] != "heard"]
     print(f"{len(found)} remarks of its own were kept, {len(found) - len(not_heard)} of them heard\n")
     print("| how it ended | remarks | kept for, s, in the middle | its voice asked again: never | once | more often |\n|---|---:|---:|---:|---:|---:|")
@@ -148,6 +186,9 @@ def test():
     out = kept(told, [(9_000, "whose umbrella?", "you have spoken since")], NO_ROOM | GAVE_WAY)
     assert [one["how"] for one in out] == ["let go: you have spoken since", "heard", "its voice said no at a later try: asked_before", "a newer one took its place", "nobody can say"], out
     assert [one["again"] for one in out] == [0, 1, 1, 0, 0] and out[1]["s"] == 20.3 and tell(out) is None
+    twice = [row for n, (name, words) in enumerate((("t1", "the red cup there"), ("t2", "that red cup there"), ("t3", "a bird sings"))) for row in (ask(n * 9_000, name, words), no(n * 9_000 + 1_000, name, "on_a_call"))]
+    each, same, lost = through(kept(twice, [(30_000, "a bird sings", "they spoke to you")]))
+    assert dict(each) == {"let go: they spoke to you": 1} and (same, lost) == (1, 1), (each, same, lost)
     many = [row for n in range(20) for row in (ask(n * 10 ** 7, f"m{n}", f"thing {n}"), no(n * 10 ** 7 + 1_000, f"m{n}", "others_are_talking"))]
     assert tell(kept(many, [(n * 10 ** 7 + 5_000, f"thing {n}", "they went before there was room for it") for n in range(20)])).startswith("let go: they went")
     assert tell(kept(many, [])) is None, "what nobody can say is no cause"
