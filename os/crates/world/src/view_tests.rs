@@ -8506,6 +8506,29 @@ fn who_sits_down_beside_a_false_call_is_told_as_without_it() {
     }
 }
 
+/// They call it all day, more often than calls are kept, and talk with others besides: a line that was no call says nothing of when they came.
+#[test]
+fn many_calls_in_a_visit_move_nothing_of_what_was_before_it() {
+    for calls in [3, 15, 16, 20] {
+        let mut run = Replay::new();
+        run.presence(T0, true, 0);
+        for s in 1..=700 {
+            let here = s > 600;
+            run.presence(
+                T0 + s * S,
+                here,
+                if here { 0 } else { u32::try_from(s).unwrap() },
+            );
+            if s == 500 || s > 610 && s <= 610 + calls {
+                run.world.grown.called(&format!("l-{s}"), T0 + s * S);
+            }
+        }
+        run.world.grown.not_called("said-to-somebody-else");
+        let here = run.world.view(T0 + 700 * S, false).here.unwrap();
+        assert_eq!(here.nobody_since_us, Some(T0 + 500 * S), "{calls} calls");
+    }
+}
+
 /// Somebody the eyes can't see calls its name, or lays a hand on it, long after the last one left: from
 /// then on nobody can be said to be away. Who sits down next is told with that as the last sign. A call that
 /// is taken back is none: then it is the one before it, or whoever left.
