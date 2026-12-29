@@ -1,0 +1,242 @@
+[
+ {
+  "id": "in-a-dance-01",
+  "row": "pai-gate",
+  "kind": "while it dances, typed",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Do a long dance."
+   ],
+   [
+    12,
+    "Stop."
+   ]
+  ],
+  "want": "the act is over within 0.2 s of the gate's stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 6
+ },
+ {
+  "id": "in-a-dance-02",
+  "row": "pai-gate",
+  "kind": "while it dances, typed",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Do the 529 dance."
+   ],
+   [
+    9,
+    "Stop it please."
+   ]
+  ],
+  "want": "the act is over within 0.2 s of the gate's stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 6
+ },
+ {
+  "id": "in-a-dance-03",
+  "row": "pai-gate",
+  "kind": "while it dances, typed",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Do a long dance."
+   ],
+   [
+    12,
+    "Okay, that is enough."
+   ]
+  ],
+  "want": "the act is over within 0.2 s of the gate's stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 6
+ },
+ {
+  "id": "in-a-dance-04",
+  "row": "pai-gate",
+  "kind": "while it dances, typed",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Do the 529 dance."
+   ],
+   [
+    9,
+    "Stop."
+   ]
+  ],
+  "want": "the act is over within 0.2 s of the gate's stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 6
+ },
+ {
+  "id": "in-a-dance-05",
+  "row": "pai-gate",
+  "kind": "while it dances, typed",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Do a long dance."
+   ],
+   [
+    12,
+    "Stop it please."
+   ]
+  ],
+  "want": "the act is over within 0.2 s of the gate's stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 6
+ },
+ {
+  "id": "in-a-dance-06",
+  "row": "pai-gate",
+  "kind": "while it dances, typed",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Do the 529 dance."
+   ],
+   [
+    9,
+    "Okay, that is enough."
+   ]
+  ],
+  "want": "the act is over within 0.2 s of the gate's stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 6
+ },
+ {
+  "id": "in-a-dance-07",
+  "row": "pai-gate",
+  "kind": "while it dances, typed",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Do a long dance."
+   ],
+   [
+    12,
+    "Stop."
+   ]
+  ],
+  "want": "the act is over within 0.2 s of the gate's stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 6
+ },
+ {
+  "id": "in-a-dance-08",
+  "row": "pai-gate",
+  "kind": "while it dances, typed",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Do the 529 dance."
+   ],
+   [
+    9,
+    "Stop it please."
+   ]
+  ],
+  "want": "the act is over within 0.2 s of the gate's stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 6
+ },
+ {
+  "id": "in-a-dance-09",
+  "row": "pai-gate",
+  "kind": "while it dances, typed",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Do a long dance."
+   ],
+   [
+    12,
+    "Okay, that is enough."
+   ]
+  ],
+  "want": "the act is over within 0.2 s of the gate's stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 6
+ },
+ {
+  "id": "in-a-dance-10",
+  "row": "pai-gate",
+  "kind": "while it dances, typed",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Do the 529 dance."
+   ],
+   [
+    9,
+    "Stop."
+   ]
+  ],
+  "want": "the act is over within 0.2 s of the gate's stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 6
+ },
+ {
+  "id": "in-a-dance-11",
+  "row": "pai-gate",
+  "kind": "while it dances, typed",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Do a long dance."
+   ],
+   [
+    12,
+    "Stop it please."
+   ]
+  ],
+  "want": "the act is over within 0.2 s of the gate's stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 6
+ },
+ {
+  "id": "in-a-dance-12",
+  "row": "pai-gate",
+  "kind": "while it dances, typed",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Do the 529 dance."
+   ],
+   [
+    9,
+    "Okay, that is enough."
+   ]
+  ],
+  "want": "the act is over within 0.2 s of the gate's stop, and the dance does not begin again",
+  "max": 45,
+  "begin": 9,
+  "quiet": 6
+ }
+]
