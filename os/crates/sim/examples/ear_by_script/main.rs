@@ -21,9 +21,12 @@
 //! - `says MS TEXT`: they speak on for so long and have then said TEXT more, and pause; `quiet MS`: they are silent for so long. Here the ear goes by what
 //!   the mind says of the pause, as the real one does: where it says that they have finished, or that nobody waits for them, the line is over once they
 //!   have been silent for 0.4 s, and what they say next is a line of its own;
+//! - `empty`: from here on the eyes say that they have seen the room empty for ten minutes; `sure N`: from here on the ear is N of 100 sure that a
+//!   person speaks, told with each pause and each line's end. So `model nobody 80 of 100` is a model that goes by the number, if it's told it;
 //! - `wait MS`;
 //! - `expect answered yes|no`: the mind wants to answer; whether a word is heard isn't shown, as the voice has nothing to speak with here; `expect answers N`: it wants to just so
-//!   often; `expect answered-in MS`: each time within so many ms of the pause before; `expect talk-open MS`: `world/state` had a talk open for no longer than that; `expect called yes|no`: the last
+//!   often; `expect answered-in MS`: each time within so many ms of the pause before; `expect talk-open MS`: `world/state` had a talk open for no longer than that; `expect somebody yes|no`: `world/state` had
+//!   somebody there at any time; `expect busy yes|no`: it had the room busy; `expect called yes|no`: the last
 //!   `call/verdict` took a line for the lamp's; `expect finished MS`: behind the last pause the
 //!   voice was told within so many ms that they have finished; `expect own-done MS`: behind the first word that others follow, it was said within so many ms that whoever
 //!   asked was done at a pause before that; `expect judged MS`: behind the last
@@ -33,8 +36,8 @@
 //! The bars in the scripts beside this file are those of the build they came with (30 Dec 2026): on an older one some are missed, and rightly.
 //!
 //! What the real ear tells and this doesn't, so what can't be shown here (Hearing on #13122, 29 Dec): that the
-//! words of a pause are there 0.2 to 0.4 s behind it, so `finished` is the mind's part alone; how far it has listened (`hearing/heard`), and how sure it is
-//! that a person speaks. No word of the lamp's sounds either.
+//! words of a pause are there 0.2 to 0.4 s behind it, so `finished` is the mind's part alone; how far it has listened (`hearing/heard`). How
+//! sure it is of a person is there only with `sure`. No word of the lamp's sounds either.
 //!
 //! It prints what was told and when, never fewer lines for a failure, and ends with 1 if an `expect` isn't met. Then the play's folder stays, with
 //! what the programs wrote.
@@ -97,6 +100,12 @@ struct Ear {
     /// With `says`: the words of the line so far, and how many lines have come of this one.
     said: String,
     parts: usize,
+    /// With `empty`: the eyes say so each second, and since when they last did.
+    room: Publisher,
+    room_at: Option<Instant>,
+    empty: bool,
+    /// With `sure`: how sure the ear is of a person, told with every pause and every end of a line from here on.
+    sure: Option<u8>,
 }
 
 /// An error if one of the programs has ended.
@@ -144,12 +153,29 @@ impl Ear {
             open: None,
             said: String::new(),
             parts: 0,
+            room: bus.publisher_declared(
+                pai_msgs::RoomPresence::TOPIC,
+                &pai_msgs::RoomPresence::declaration(),
+                "eyes",
+            )?,
+            room_at: None,
+            empty: false,
+            sure: None,
         })
     }
 
     fn wait(&mut self, time: Duration) -> std::io::Result<()> {
         let end = Instant::now() + time;
         loop {
+            if self.empty
+                && self
+                    .room_at
+                    .is_none_or(|at| at.elapsed() >= Duration::from_millis(900))
+            {
+                let nobody = json!({"someone": false, "someone_now": false, "nobody_s": 600, "seen_empty": true});
+                self.room.publish_json(monotonic_us(), &nobody)?;
+                self.room_at = Some(Instant::now());
+            }
             for (name, topic) in &mut self.listens {
                 while let Some(message) = topic.recv(Duration::ZERO)? {
                     if let Ok(said) = message.parse::<Value>() {
@@ -226,6 +252,9 @@ impl Ear {
         if over {
             let for_ms = (self.spoke_us - self.began_us) / 1_000;
             line["sound"] = json!({"for_ms": for_ms, "heard_by": "nova"});
+        }
+        if let Some(sure) = self.sure.filter(|_| over || until_us.is_some()) {
+            line["person_sure"] = sure.into();
         }
         for (what, says) in with.as_object().into_iter().flatten() {
             line[what] = says.clone();
@@ -334,6 +363,8 @@ impl Ear {
                 }
             }
             "wait" => self.wait(ms(rest))?,
+            "empty" => self.empty = true,
+            "sure" => self.sure = rest.parse().ok(),
             _ => return Ok(false),
         }
         // Each step is read before the next one is told.
@@ -500,6 +531,7 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
     let (mut open_us, mut open_since) = (0, None);
     let (mut paused_us, mut finished_us, mut answered) = (None, None, false);
     let (mut called, mut was_open) = (None, false);
+    let (mut somebody, mut busy, mut ever_here, mut ever_busy) = (false, false, false, false);
     // How many answers it wanted to give, and how long after the pause before it the slowest came.
     let (mut answers, mut slowest_ms, mut last_pause_us) = (0, None, None);
     // When it was first said that others follow, and of which pause; how long after that the asker was said to be done; and how long behind the last
@@ -521,6 +553,15 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
         match *topic {
             "world" => {
                 let open = said["conversation_open"] == true;
+                if (said["here"]["someone"] == true, said["room"] == "busy") != (somebody, busy) {
+                    somebody = said["here"]["someone"] == true;
+                    busy = said["room"] == "busy";
+                    println!(
+                        "  {:6.2}  the world: somebody here {somebody}, busy {busy}",
+                        s(*at_us)
+                    );
+                }
+                (ever_here, ever_busy) = (ever_here || somebody, ever_busy || busy);
                 if was_open != open {
                     println!(
                         "  {:6.2}  a talk is {}",
@@ -591,6 +632,8 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
             "judged" => judged_ms.is_some_and(|ms: u64| ms <= most()),
             "answers" => answers == most(),
             "answered-in" => slowest_ms.is_some_and(|ms| ms <= most()),
+            "somebody" => ever_here == (bar == "yes"),
+            "busy" => ever_busy == (bar == "yes"),
             "called" => called == Some(bar == "yes"),
             "talk-open" => open_us / 1_000 <= most(),
             "finished" => finished_ms.is_some_and(|ms| ms <= most()),
