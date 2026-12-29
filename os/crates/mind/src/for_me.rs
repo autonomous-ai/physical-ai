@@ -834,12 +834,21 @@ fn first_word<'a>(text: &'a str, over: bool, asked: &[&str]) -> Option<&'a str> 
 
 /// Asks who the line was said to.
 pub async fn ask(model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
-    ask_in(QUESTION, model, heard).await
+    ask_in(QUESTION, model, heard, std::sync::Arc::new(|_: &str| {})).await
 }
 
-/// The same, in the words of `question`.
-pub async fn ask_in(question: &str, model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
-    let word = one_of(model.ask(asked_in(question, heard)), &To::WORDS).await?;
+/// The same, in the words of `question`; `taken` as the service has it.
+pub async fn ask_in(
+    question: &str,
+    model: &dyn Model,
+    heard: &Heard,
+    taken: Taken,
+) -> Result<To, NoAnswer> {
+    let word = one_of(
+        model.ask_telling(asked_in(question, heard), taken),
+        &To::WORDS,
+    )
+    .await?;
     To::of(&word)
         .filter(|to| match to {
             To::Own => heard.stop_while_speaking(),
@@ -2547,7 +2556,10 @@ mod tests {
             let heard = hear(words, ms, true);
             for question in [YOURS_FIRST, QUESTION] {
                 let model = Scripted::new(vec![Turn::says(&[reply])]);
-                assert_eq!(ask_in(question, &*model, &heard).await, Ok(expected));
+                assert_eq!(
+                    ask_in(question, &*model, &heard, Arc::new(|_: &str| {})).await,
+                    Ok(expected)
+                );
             }
         }
     }
