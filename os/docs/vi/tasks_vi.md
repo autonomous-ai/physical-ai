@@ -5529,6 +5529,21 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   việc 91 trên lamp-ee17 ("Vienna.") được báo hai lần. Test:
   `engine::tests::a_task_whose_run_stays_gone_is_ended_failed_once_across_a_restart`,
   `a_settled_and_told_task_whose_run_is_gone_is_never_ended_again`.
+- **Việc trên đèn bị cắt vì khởi động lại** (board E26, việc 372 trên Alex:
+  một việc Hermes đang làm khi mất điện nằm đó 5 phút sau khi bật lại, rồi
+  kết thúc không có lý do): một việc trên agent của chính đèn (đường trực
+  tiếp), chưa xong và được giao ở lần bật đèn trước, mà lần đọc đầu tiên ở
+  lần bật này thấy run đã mất (`observe_failed`), được kết thúc `failed`
+  ngay ở lần đọc đó, không chờ `GONE_READS` / `GONE_AFTER_MS`
+  (`engine::cut_by_boot`, một dòng journal): lần bật trước đã mang theo
+  gateway và tiến trình của nó, với mọi engine. Lời cuối của nó là
+  `direct::RESTARTED` ("This task ended because the lamp restarted while
+  it was under way. Please ask again."), nên người đã nhờ được báo một
+  lần, kèm lý do. Không chạy tiếp: không engine nào trên đèn giữ được run
+  mà tiến trình đã chết, và gửi lại việc khi không ai nhờ có thể làm hai
+  lần. Việc trên máy tính sống qua lần khởi động lại của đèn và vẫn theo
+  giới hạn cũ. Test:
+  `engine::tests::a_lamp_job_cut_by_a_reboot_ends_on_the_first_read_and_is_told_once`.
 - **Voice** (`agent_tasks`, `task_news`): đọc engine của target của đèn từ
   `{"op":"targets"}` và gọi đúng tên, nên một việc giao không nêu máy nào được
   nói là "OpenClaw on the lamp" và mô tả công cụ nói "OpenClaw here on the
