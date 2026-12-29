@@ -23330,7 +23330,7 @@ async fn a_line_only_the_stream_took_is_none_without_words_in_its_sound() {
 }
 
 /// The lamp took a line for its own by its words, and the better reader found none in it: nobody knows any more that it was to the
-/// lamp, whoever the ears heard, so nobody is asked aloud what they said. A sound like its name with no word is a look alone too. The
+/// lamp, whoever the ears heard, so nobody is asked aloud what they said. The
 /// next line it is called with is answered as ever.
 #[tokio::test]
 async fn a_line_taken_by_words_nobody_said_is_no_line() {
