@@ -752,7 +752,7 @@ A line of self-harm is asked about like any other: the stream hears it from the 
   it?") and in one that was not. The better reader is better at the sentence, and worse at the lamp's own name
   (`os/tools/brain-counts/hear/weigh.py` on `hear-m2/counts-42-calls`).
   A reader writes its own words anew at the end as well: "Hey, Lamp. I didn't get the job." ended as "Hey, ma'am. …" and got no answer. Of 34 lines
-  that had the name only while they were open every one was for the lamp, and nine were let go. Of 31 greetings to somebody else that we played, and some 20 in a
+  that had the name only while they were open every one was for the lamp, and nine were let go. So a "Lamp" that the first reader wrote stands; "Hey Lam", which may as well be a person's name, doesn't. Of 31 greetings to somebody else that we played, and some 20 in a
   day among people, none was read with the lamp's name first and without it at the end (29 December).
   Where others spoke before the name, or the end has the name too, the end's own words say what it was.
 
