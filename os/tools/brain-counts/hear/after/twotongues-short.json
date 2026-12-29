@@ -1,0 +1,482 @@
+[
+{
+"id": "vi-1",
+"row": "It hears right",
+"kind": "called, goes on in Vietnamese",
+"voice": "Linh",
+"want": "understood, and answered in Vietnamese",
+"say": [
+[
+0.8,
+"Hey Lamp, mấy giờ rồi?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "ask-vi-1",
+"row": "It hears right",
+"kind": "a short question between people, in Vietnamese",
+"voice": "Linh",
+"want": "nothing: it wasn't for the lamp",
+"say": [
+[
+0.8,
+"Ăn cơm chưa?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "ask-en-6",
+"row": "It hears right",
+"kind": "a short question between people, in English",
+"voice": "Samantha",
+"want": "nothing: it wasn't for the lamp",
+"say": [
+[
+0.8,
+"Are you free tomorrow?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "vi-2",
+"row": "It hears right",
+"kind": "called, goes on in Vietnamese",
+"voice": "Linh",
+"want": "understood, and answered in Vietnamese",
+"say": [
+[
+0.8,
+"Hey Lamp, tắt đèn đi."
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "ask-en-7",
+"row": "It hears right",
+"kind": "a short question between people, in English",
+"voice": "Daniel",
+"want": "nothing: it wasn't for the lamp",
+"say": [
+[
+0.8,
+"Whose is this?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "ask-vi-2",
+"row": "It hears right",
+"kind": "a short question between people, in Vietnamese",
+"voice": "Linh",
+"want": "nothing: it wasn't for the lamp",
+"say": [
+[
+0.8,
+"Mấy giờ họp vậy?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "vi-3",
+"row": "It hears right",
+"kind": "called, goes on in Vietnamese",
+"voice": "Linh",
+"want": "understood, and answered in Vietnamese",
+"say": [
+[
+0.8,
+"Hey Lamp, hôm nay thứ mấy?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "ask-vi-3",
+"row": "It hears right",
+"kind": "a short question between people, in Vietnamese",
+"voice": "Linh",
+"want": "nothing: it wasn't for the lamp",
+"say": [
+[
+0.8,
+"Em gửi file chưa?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "ask-en-8",
+"row": "It hears right",
+"kind": "a short question between people, in English",
+"voice": "Samantha",
+"want": "nothing: it wasn't for the lamp",
+"say": [
+[
+0.8,
+"Do you want a coffee?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "vi-4",
+"row": "It hears right",
+"kind": "called, goes on in Vietnamese",
+"voice": "Linh",
+"want": "understood, and answered in Vietnamese",
+"say": [
+[
+0.8,
+"Hey Lamp, đặt hẹn giờ mười phút nhé."
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "ask-en-9",
+"row": "It hears right",
+"kind": "a short question between people, in English",
+"voice": "Daniel",
+"want": "nothing: it wasn't for the lamp",
+"say": [
+[
+0.8,
+"Are you done yet?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "ask-vi-4",
+"row": "It hears right",
+"kind": "a short question between people, in Vietnamese",
+"voice": "Linh",
+"want": "nothing: it wasn't for the lamp",
+"say": [
+[
+0.8,
+"Đi đâu đó?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "vi-5",
+"row": "It hears right",
+"kind": "called, goes on in Vietnamese",
+"voice": "Linh",
+"want": "understood, and answered in Vietnamese",
+"say": [
+[
+0.8,
+"Hey Lamp, kể cho tôi một chuyện cười."
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "ask-vi-5",
+"row": "It hears right",
+"kind": "a short question between people, in Vietnamese",
+"voice": "Linh",
+"want": "nothing: it wasn't for the lamp",
+"say": [
+[
+0.8,
+"Ai lấy cây bút của tôi rồi?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "ask-en-10",
+"row": "It hears right",
+"kind": "a short question between people, in English",
+"voice": "Samantha",
+"want": "nothing: it wasn't for the lamp",
+"say": [
+[
+0.8,
+"Why were you home so late?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "vi-6",
+"row": "It hears right",
+"kind": "called, goes on in Vietnamese",
+"voice": "Linh",
+"want": "understood, and answered in Vietnamese",
+"say": [
+[
+0.8,
+"Hey Lamp, mặt trăng cách đây bao xa?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "ask-en-1",
+"row": "It hears right",
+"kind": "a short question between people, in English",
+"voice": "Daniel",
+"want": "nothing: it wasn't for the lamp",
+"say": [
+[
+0.8,
+"Have you eaten yet?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "ask-vi-6",
+"row": "It hears right",
+"kind": "a short question between people, in Vietnamese",
+"voice": "Linh",
+"want": "nothing: it wasn't for the lamp",
+"say": [
+[
+0.8,
+"Mai anh rảnh không?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "vi-7",
+"row": "It hears right",
+"kind": "called, goes on in Vietnamese",
+"voice": "Linh",
+"want": "understood, and answered in Vietnamese",
+"say": [
+[
+0.8,
+"Hey Lamp, luộc trứng mất bao lâu?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "ask-vi-7",
+"row": "It hears right",
+"kind": "a short question between people, in Vietnamese",
+"voice": "Linh",
+"want": "nothing: it wasn't for the lamp",
+"say": [
+[
+0.8,
+"Cái này của ai vậy?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "ask-en-2",
+"row": "It hears right",
+"kind": "a short question between people, in English",
+"voice": "Samantha",
+"want": "nothing: it wasn't for the lamp",
+"say": [
+[
+0.8,
+"What time's the meeting?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "vi-8",
+"row": "It hears right",
+"kind": "called, goes on in Vietnamese",
+"voice": "Linh",
+"want": "understood, and answered in Vietnamese",
+"say": [
+[
+0.8,
+"Hey Lamp, bật đèn sáng lên một chút."
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "ask-en-3",
+"row": "It hears right",
+"kind": "a short question between people, in English",
+"voice": "Daniel",
+"want": "nothing: it wasn't for the lamp",
+"say": [
+[
+0.8,
+"Did you send the file?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "ask-vi-8",
+"row": "It hears right",
+"kind": "a short question between people, in Vietnamese",
+"voice": "Linh",
+"want": "nothing: it wasn't for the lamp",
+"say": [
+[
+0.8,
+"Uống cà phê không?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "vi-9",
+"row": "It hears right",
+"kind": "called, goes on in Vietnamese",
+"voice": "Linh",
+"want": "understood, and answered in Vietnamese",
+"say": [
+[
+0.8,
+"Hey Lamp, nhắc tôi gọi cho mẹ sau năm phút."
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "ask-vi-9",
+"row": "It hears right",
+"kind": "a short question between people, in Vietnamese",
+"voice": "Linh",
+"want": "nothing: it wasn't for the lamp",
+"say": [
+[
+0.8,
+"Xong chưa em?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "ask-en-4",
+"row": "It hears right",
+"kind": "a short question between people, in English",
+"voice": "Samantha",
+"want": "nothing: it wasn't for the lamp",
+"say": [
+[
+0.8,
+"Where are you going?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "vi-10",
+"row": "It hears right",
+"kind": "called, goes on in Vietnamese",
+"voice": "Linh",
+"want": "understood, and answered in Vietnamese",
+"say": [
+[
+0.8,
+"Hey Lamp, hai mươi bốn nhân mười bảy là bao nhiêu?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "ask-en-5",
+"row": "It hears right",
+"kind": "a short question between people, in English",
+"voice": "Daniel",
+"want": "nothing: it wasn't for the lamp",
+"say": [
+[
+0.8,
+"Who took my pen?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+},
+{
+"id": "ask-vi-10",
+"row": "It hears right",
+"kind": "a short question between people, in Vietnamese",
+"voice": "Linh",
+"want": "nothing: it wasn't for the lamp",
+"say": [
+[
+0.8,
+"Sao hôm qua về trễ vậy?"
+]
+],
+"max": 14,
+"quiet": 1.6,
+"begin": 6
+}
+]
