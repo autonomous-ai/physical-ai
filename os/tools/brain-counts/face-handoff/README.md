@@ -301,3 +301,8 @@ at the start and after the fourth print. A split gets no name.
   and `pair` at that phase. An extra visitor belongs only in `pair`.
   A model reading identical histories cannot use that history to
   distinguish a visitor from a wrong split.
+
+`python3 score_visits.py < visits.jsonl` checks all 15 trials, including
+equal histories to the clear control and different histories from the
+real pair. It reports greeting exposure separately. Only a spoken run
+can answer whether a hello was actually said.
