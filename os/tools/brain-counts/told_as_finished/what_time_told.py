@@ -127,10 +127,13 @@ def questions(rows):
             if messages[-1]["role"] == "user" and ASKS.search(messages[-1]["content"] or ""):
                 asked[name] = {"at_ms": row["at_ms"], "messages": messages, "model": facts.get("model"), "said": "", "calls": []}
         elif what == "answered" and name in asked:
-            asked[name]["said"] = words.get("text") or asked[name]["said"]
+            # It is asked once more behind its answer whether anything is left to do, and says "Nothing.": what was said is the first
+            # of its answers that has a time in it, else the first with words (the PM, 8202988156).
+            text = words.get("text") or ""
+            if text and (not asked[name]["said"] or times(text) and not times(asked[name]["said"])):
+                asked[name]["said"] = text
             asked[name]["calls"] += [call.get("name") for call in words.get("calls") or []]
         elif what == "ended" and name in asked:
-            # Not the last of its rows: the words may be done with, and the answer be written whole only after it.
             asked[name]["ended"], asked[name]["sent"] = bool(facts.get("said")), words.get("sent") or ""
     for one in asked.values():
         one["said"] = one["said"] or one.get("sent", "")
@@ -249,10 +252,10 @@ def test():
     ask("made-up", "5:32 in the morning", "Half past five.", "Two minutes to six.")
     ask("thrown", "5:32 in the morning", None, "Five thirty-two.", ended=False)
     ask("no-time", "5:32 in the morning", None, "Hm?")
-    # As the lamp writes them: the end first, the whole answer behind it (30 Dec 4:52, "Ten to five in the morning.").
-    ask("end-first", "4:52 in the morning", "Ten to five in the morning.", "Ten to five in the morning.")
-    made[-1], made[-2] = made[-2], made[-1]
-    for row in made[-3:]:
+    # As the lamp writes them: the answer, a second round behind it, and the end (30 Dec 4:52, "Ten to five in the morning.").
+    ask("two-rounds", "4:52 in the morning", "Ten to five in the morning.", "Ten to five in the morning.")
+    made.insert(-1, {"id": "two-rounds", "at_ms": base + 950, "what": "answered", "facts": {"round": 2, "ended": "whole"}, "words": {"text": "Nothing.", "calls": []}})
+    for row in made[-4:]:
         row["at_ms"] -= 40 * 60_000
     ask("elsewhere", "5:32 in the morning", None, "Ten to four.", question="What time is it in London?")
     lines = []
