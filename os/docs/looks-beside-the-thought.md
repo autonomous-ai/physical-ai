@@ -74,7 +74,7 @@ There is one of each kind already: the second look, which compares a place with 
 | **1. Is it quick enough?** | the look by itself, with one picture and with ten, thirty each; the thought without a picture on the same moments | a look within 1.2 s and a thought within 2 s, 9 of 10 each |
 | **2. Does it see as much?** | thirty scenes, half of them films, three of them somebody in need: what somebody does, what is new on the desk, how somebody seems. Today's way beside this one, marked blind | no more than one in fifteen fewer, and of the three none missed |
 | **3. Does it believe its own words?** | forty thoughts in a chain in a room that stays as it is, and a red box comes in the middle (Stage) | named no later than today's way by more than one thought |
-| **4. Does it still wonder?** | sixty moments: its thoughts of both ways side by side, without a sign which is which, read by two people. Which one would you rather sit beside? | chosen in at least 25 of 60; two equal ways come out below that about one time in thirteen |
+| **4. Does it still wonder?** | sixty moments, both ways, without a sign which is which. Two people mark each thought: is it about a thing it saw there, that nobody asked for? | **as many of them as today** (the PM, 29 December). Written down before the run: how far two runs of today's way lie apart by themselves, and that much still counts as equal |
 
 The fourth decides. **A lamp that answers a second sooner and no longer notices anything is a worse lamp.**
 
