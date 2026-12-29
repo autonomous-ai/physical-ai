@@ -243,8 +243,19 @@ They start with `--bus-root`.
   A forget of one person removes their own page and learned list, and every day's page, the
   room's learned list and every moment, since those can't yet be told apart by person.
   Another person's list stays: it holds what that person said.
-  A forget about one thing (0.105) removes its lines, and a moment about it
-  whole. From each person's learned list it takes the entries about it, and
+  A forget about one thing (0.105), on the bus or the socket, removes the
+  page lines with its words, and a moment about it whole.
+  Any other forget that removed something (by id, selective, `forget_last`,
+  `exchanges_forget`, `forget_said`, the room's `forget_all`; #13092)
+  removes every day's page from the day the oldest of what went was
+  said (ten minutes before it, as a note may come first), and from every
+  person's page each note dated from that day and any line in no form of
+  memory's; when anything went, every person's routines go too, as the night
+  drew them from those pages and writes them again. A note holds words, never
+  an id, so it can't be told apart by what it was of; what was noted before
+  the thing was said can't be of it and stays. Without that time (the legacy
+  store), every day's and person's page goes.
+  From each person's learned list a forget takes the entries about it, and
   those whose number is not below the oldest exchange that went: what was
   learned before that was said stays. `pai-learn` then reads the talk that's
   left from its beginning over what stayed, as a forgotten line may have taken

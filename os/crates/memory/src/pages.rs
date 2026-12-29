@@ -14,7 +14,10 @@
 //!   day's page is removed, once a day.
 //! - **Forgotten with the store:** a forget of everyone removes every page;
 //!   a forget of one person removes their page and every day's page, since
-//!   a day's page can't yet be told apart by person.
+//!   a day's page can't yet be told apart by person. A forget that removed
+//!   anything else removes every day's page and every person's note from the
+//!   day the oldest of it was said ([`Pages::forget_since`]): a note holds
+//!   words, never an id, so it can't be told apart by what it was of (#13092).
 //! - **Tidied at night** by `pai-tasks`, later: it rewrites a day's page and
 //!   folds what it learnt into the person, place and self pages, through
 //!   memory, so the pages keep one writer.
@@ -66,6 +69,9 @@ pub const MOMENTS: &str = "moments";
 /// The most bytes all moments take: at that, one more is refused `full`, and
 /// none kept is dropped for it.
 pub const MOST_MOMENTS_BYTES: u64 = 512 * 1024 * 1024;
+/// A note may be written a little before memory keeps what it was of: a forget's pages go from
+/// this long before the oldest of it ([`Pages::forget_since`]).
+const NOTE_LEAD_MS: u64 = 10 * 60 * 1000;
 /// Before this time (2025-01-01) the lamp's clock isn't set: no note is
 /// written on a day of 1970.
 pub const CLOCK_SET_UNIX_MS: u64 = 1_735_689_600_000;
@@ -1116,6 +1122,81 @@ impl Pages {
         }
         gone += learned;
         Ok(gone)
+    }
+
+    /// Something the store kept was forgotten, the oldest of it said at `from_unix_ms`: every day's page from
+    /// that day on goes, and from every person's page each note of that day on; when any of it went, every
+    /// person's routines too, which the night drew from such pages and writes again. A note can't be of what was said after it, so what is older stays; a room's
+    /// line said by a known person is noted on their page, so every person's page is looked through. Without a
+    /// time nobody can tell, and every day's and person's page goes. A forget about a thing takes its lines by
+    /// its words instead ([`Self::forget_about`]).
+    pub fn forget_since(&self, from_unix_ms: Option<u64>) -> io::Result<()> {
+        let marked = self.mark_forgot();
+        let done = self.forget_since_now(from_unix_ms);
+        // A forget may have reached these, also when it failed part way; the lists move with
+        // [`Self::forget_list`].
+        self.changed(|n| {
+            n.person += 1;
+            n.yesterday += 1;
+            n.today += 1;
+        });
+        done.and(marked)
+    }
+
+    fn forget_since_now(&self, from_unix_ms: Option<u64>) -> io::Result<()> {
+        // Held to the end and counted first, as in [`Self::forget_person`].
+        let mut people = self
+            .people
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *people = people.wrapping_add(1);
+        self.forgot_ms.store(now_unix_ms(), Ordering::Relaxed);
+        // "" is before every day's name.
+        let from = from_unix_ms
+            .map(|at| self.day_name(at.saturating_sub(NOTE_LEAD_MS)))
+            .unwrap_or_default();
+        let mut went = false;
+        for entry in fs::read_dir(self.root.join("days"))? {
+            let entry = entry?;
+            let goes = entry
+                .file_name()
+                .to_str()
+                .and_then(|name| name.strip_suffix(".md"))
+                .is_some_and(|day| is_day_name(day) && day >= from.as_str());
+            if goes && entry.file_type()?.is_file() {
+                fs::remove_file(entry.path())?;
+                went = true;
+            }
+        }
+        for entry in fs::read_dir(self.root.join("people"))? {
+            let file = entry?.path();
+            if file.extension().is_none_or(|kind| kind != "md") {
+                continue;
+            }
+            let page = read_page(&file)?;
+            // A note is `- YYYY-MM-DD what` ([`Self::note_about`]); a routine, `- HH:MM DAYS: what`, goes below.
+            // A line in neither form has no day to tell by, and goes.
+            let goes = |line: &str| {
+                line.strip_prefix("- ").is_some_and(|rest| {
+                    match rest.get(..10).filter(|day| is_day_name(day)) {
+                        Some(day) => day >= from.as_str(),
+                        None => routines::Routine::parse(line).is_none(),
+                    }
+                })
+            };
+            // Routines are drawn from the days' pages too: any page that went takes them.
+            if !went && !page.lines().any(goes) {
+                continue;
+            }
+            let kept: Vec<&str> = page.lines().filter(|line| !goes(line)).collect();
+            let kept = with_routines(&format!("{}\n", kept.join("\n")), &[]);
+            if kept.lines().any(|line| line.starts_with("- ")) {
+                replace(&file, kept.as_bytes())?;
+            } else {
+                remove_if_there(&file)?;
+            }
+        }
+        Ok(())
     }
 
     /// Remove every page: a forget of everything the lamp remembers.

@@ -63,6 +63,9 @@ CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(
 );
 INSERT INTO search(search,rank) VALUES('secure-delete',1);
 CREATE TEMP TABLE IF NOT EXISTS doomed(rid INTEGER PRIMARY KEY);
+-- When the oldest of what `erase` removed was said, for the pages (Days::take_forgot_at, #13092):
+-- this connection's, a time alone, gone with a transaction that is rolled back.
+CREATE TEMP TABLE IF NOT EXISTS erased(at_unix_ms INTEGER NOT NULL);
 -- What a read marked used and the store has not written yet (Days::mark_used, #9390): this
 -- connection's, in memory; written when a conversation closes, at the nightly pass, and on drop.
 CREATE TEMP TABLE IF NOT EXISTS used_now(rid INTEGER PRIMARY KEY, at INTEGER NOT NULL);

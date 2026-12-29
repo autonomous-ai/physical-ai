@@ -3084,6 +3084,19 @@ impl Days {
         self.forgot_from.take()
     }
 
+    /// When the oldest record that went since the last call was said, kept thing and night's item among them; none kept
+    /// after. The pages forget their notes from then on ([`crate::pages::Pages::forget_since`]).
+    pub fn take_forgot_at(&mut self) -> Option<u64> {
+        let at = self
+            .db
+            .query_row("SELECT min(at_unix_ms) FROM erased", [], |r| r.get(0))
+            .ok()
+            .flatten();
+        // Not cleared, the next forget's pages go from an older day: more, never less.
+        let _ = self.db.execute("DELETE FROM erased", []);
+        at
+    }
+
     /// The range of the rows this request's forgets kept for the account's
     /// history ([`crate::history_unsent`]), and none kept after.
     pub fn take_unsent(&mut self) -> Option<(u64, u64)> {
@@ -5853,6 +5866,11 @@ fn doomed_exchanges(tx: &Transaction<'_>) -> Result<Vec<Gone>> {
 }
 
 pub(crate) fn erase(tx: &Transaction<'_>) -> Result<u64> {
+    // The pages' notes have no ids: they go by when it was said ([`Days::take_forgot_at`]).
+    tx.execute(
+        "INSERT INTO erased SELECT min(at_unix_ms) FROM entries WHERE rid IN (SELECT rid FROM doomed) HAVING count(*)>0",
+        [],
+    )?;
     let people: Vec<String> = tx
         .prepare("SELECT DISTINCT person FROM entries WHERE rid IN (SELECT rid FROM doomed)")?
         .query_map([], |r| r.get(0))?
