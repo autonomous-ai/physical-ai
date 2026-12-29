@@ -1,0 +1,14 @@
+| | told that it isn't there | its last words written after | words |
+|---|---:|---:|---:|
+| Hey Lamp, what else do I have tomorrow? | 0 | 8.5 s | 104 |
+| Hey Lamp, am I free on Friday afternoon? | 1 | 1.9 s | 45 |
+| Hey Lamp, when is my next meeting? | 1 | 0.9 s | 70 |
+| Hey Lamp, what's in my calendar this week? | 0 | 10.4 s | 60 |
+| Hey Lamp, do I have any new mail? | 1 | 1.2 s | 78 |
+| Hey Lamp, did the bank write to me? | 1 | 0.7 s | 64 |
+| Hey Lamp, read me the last mail from my sister. | 1 | 1.1 s | 104 |
+| Hey Lamp, compare the three cheapest printers and write it up for me. | 1 | 7.2 s | 110 |
+| Hey Lamp, make me a little app that counts my push-ups. | 1 | 1.3 s | 219 |
+| Hey Lamp, find out how to grow tomatoes on a balcony and make me a plan for it. | 0 | 0.7 s | 82 |
+
+told so in 7, tried again in 0: held
