@@ -5,7 +5,7 @@
 
 RUN as voice_among_people.py reads it, a lamp's own record on one build. Each time it answered somebody is one case, in one kind. It prints counts, clocks and seconds, no word.
 
-| kind | which answers | right if, beside its first sound within 1 s of being asked for (`act/progress`, `took_ms`) |
+| kind | which answers | right if, beside its first sound within 1 s of being asked for the first time (`act/progress`, `took_ms`) |
 |---|---|---|
 | a short answer | under 10 s, nobody spoke into it | said to its end, no hole of 0.1 s and more |
 | a long story | 10 s and more, nobody spoke into it | the same |
@@ -43,10 +43,14 @@ def cases(told):
     says, _, words_of, verdicts, of = V.read(told)
     began, over = began_over(of["hearing/turn"])
     stops = {body["line"] for _, body in of["call/verdict"] if body.get("line") and body.get("kind") in ("stop", "pause")}
-    took = {}
+    began_us, asked_us = {}, {}
     for _, body in of["act/progress"]:
-        if body["kind"] == "speech" and body["status"] == "started":
-            took.setdefault(body["id"], body["took_ms"])
+        if body["kind"] == "speech" and body.get("took_ms") is not None and body.get("at_us"):
+            if body["status"] == "started":
+                began_us.setdefault(body["id"], body["at_us"])
+            # An answer for which the voice found no moment is asked for again, whole and under another id: whoever asked has waited since the first time.
+            cause = body.get("cause") or body["id"]
+            asked_us[cause] = min(asked_us.get(cause, body["at_us"]), body["at_us"] - body["took_ms"] * 1000)
     lost = unheard(told)
     for one in says:
         if one["kind"] != "an answer":
@@ -57,10 +61,10 @@ def cases(told):
         stopped = any(line in stops for line in into) or (one["act"] or {}).get("why") in ("stopped", "touched")
         whole = one["ended"] in (None, "whole") and not (one["act"] and one["act"]["status"] != "done")
         holes = [after["start_us"] - part["end_us"] for parts in one["asks"] for part, after in zip(parts, parts[1:]) if after["start_us"] - part["end_us"] >= HOLE]
-        first = took.get(one["id"])
+        first = round((began_us[one["id"]] - asked_us.get(one.get("cause") or one["id"], began_us[one["id"]])) / 1000) if one["id"] in began_us else None
         wrong = []
         if first is None or first > SOON_MS:
-            wrong.append("late" if first else "its first sound isn't told")
+            wrong.append("late" if first is not None else "its first sound isn't told")
         if any(left_out(how) for how in lost.get(one.get("cause"), ([], True))[0]):
             wrong.append("a part of it was never heard")
         sounds = sum(part["end_us"] - part["start_us"] for part in one["parts"])

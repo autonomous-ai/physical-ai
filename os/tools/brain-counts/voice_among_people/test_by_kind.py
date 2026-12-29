@@ -98,6 +98,12 @@ class ByKind(unittest.TestCase):
         # A person ended it.
         self.assertEqual(self.one(lambda day: second(day, "dropped", "user_interrupted")), ("a short answer", []))
 
+    def test_asked_for_again_it_has_waited_since_the_first_time(self):
+        """The voice found no moment for 8 s, and the answer is asked for anew under another id (Reviewer 1's `loud12-many-07`, 29 December)."""
+        def again(day):
+            day.tell(9.9, "act/progress", id="d-a-p0-s1", kind="speech", what="say", cause="d-a", at_us=int(9.9 * D.S), took_ms=8_000, status="dropped", why="expired")
+        self.assertEqual(self.one(again), ("a short answer", ["late"]))
+
 
 if __name__ == "__main__":
     unittest.main()

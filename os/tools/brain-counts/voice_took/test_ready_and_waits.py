@@ -43,6 +43,15 @@ class Ready(unittest.TestCase):
         before = [(9.0, "speaker/played", {"of": "d-0-s1", "from": 0, "to": 240, "start_us": 9 * S, "end_us": 11 * S, "level": 0.3})]
         self.assertEqual(self.spent(day(10.3, 11.1, before)), {"its own": 700, "nothing": 100})
 
+    def test_asked_for_again_it_has_waited_since_the_first_time(self):
+        """Its sound was there at 1.5 s, somebody else spoke for 9 s, the ask ran out and is made anew: heard at 11 s (`loud12-many-07`, 29 December)."""
+        first = [(1.5, "voice/saying", {"of": "d-1-p0-s1", "at": 0, "words": "x", "from": 0}),
+                 (9.0, "act/progress", {"id": "d-1-p0-s1", "kind": "speech", "status": "dropped", "why": "expired", "cause": "d-1", "at_us": 9 * S, "took_ms": 8_000}),
+                 turn("l-9", "speaking", 1.2), turn("l-9", "ended", 10.9), (10.9, "call/verdict", {"line": "l-9", "settled": True, "called": {"open": False}, "at_us": int(10.9 * S)})]
+        one = day(10.6, 11.0, first)
+        self.assertEqual((one["again"], round(one["maker"]), round(one["waits"])), (1, 500, 9500))
+        self.assertEqual(self.spent(one), {"they talk": 9400, "nothing": 100})
+
     def test_a_noise_that_goes_on_before_it_was_read(self):
         """l-2 pauses, goes on, pauses and ends, and nobody says before its end that it has no words; l-3 is told in its pause."""
         spec = importlib.util.spec_from_file_location("noises", os.path.join(HERE, "noises.py"))

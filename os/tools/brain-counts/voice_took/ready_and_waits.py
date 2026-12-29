@@ -64,9 +64,15 @@ def read(told):
     for at, body in of["act/progress"]:
         if body["kind"] == "speech" and body["status"] == "started" and body.get("cause") in lines:
             first.setdefault(body["cause"], (at, body))
+    # An answer that found no moment is asked for again, whole and under another id: its sound was there the first time, and whoever asked has waited since.
+    asks, asked_us = collections.defaultdict(set), {}
+    for _, body in of["act/progress"]:
+        if body["kind"] == "speech" and body.get("cause") in first and body.get("took_ms") is not None and body["at_us"] <= first[body["cause"]][1]["at_us"]:
+            asks[body["cause"]].add(body["id"])
+            asked_us[body["cause"]] = min(asked_us.get(body["cause"], body["at_us"]), body["at_us"] - body["took_ms"] * 1000)
     for cause, (at, body) in first.items():
-        heard, given = body["at_us"], body["at_us"] - body["took_ms"] * 1000
-        ready = says.get(body["id"])
+        heard, given = body["at_us"], asked_us[cause]
+        ready = min((says[ask] for ask in asks[cause] if ask in says), default=None)
         if ready is None:
             out.append(None)
             continue
@@ -74,7 +80,7 @@ def read(told):
         its, spent, whose = lines[cause], collections.Counter(), {}
         talks = [one for one in talk if one[0] < heard and one[1] > ready]
         open_ones = [line for line, since in began.items() if since < heard and line not in its and line not in there_already and since > ready - 60 * S and settled.get(line, (heard, None))[0] > ready]
-        others = [span for ask, span in sounds.items() if ask != body["id"] and span[0] < heard and span[1] > ready]
+        others = [span for ask, span in sounds.items() if ask not in asks[cause] and span[0] < heard and span[1] > ready]
         moment = ready
         while moment < heard:
             step = min(STEP, heard - moment)
@@ -95,7 +101,7 @@ def read(told):
             moment += step
         # Whoever hears the lamp already waits for no first word.
         behind = any(ask != body["id"] and span[0] < given and span[1] > given - 300_000 for ask, span in sounds.items())
-        out.append({"at": at, "id": body["id"], "behind": behind, "maker": (ready - given) / 1000, "waits": (heard - ready) / 1000, "its": its, "spent": spent,
+        out.append({"at": at, "id": body["id"], "again": len(asks[cause]) - 1, "behind": behind, "maker": (ready - given) / 1000, "waits": (heard - ready) / 1000, "its": its, "spent": spent,
                     "whose": {("no words" if worded.get(line) is False else "never judged" if line not in settled else "for the lamp" if settled[line][1] else "for somebody else"): ms for line, ms in whose.items()}})
     return out
 
@@ -124,7 +130,7 @@ def tell(found):
     for one in sorted(have, key=lambda one: -one["waits"])[:14]:
         clock = datetime.datetime.fromtimestamp(one["at"] / 1000, V.ZONE).strftime("%H:%M:%S")
         print(f"  {clock}  {one['maker']:.0f} + {one['waits']:.0f} ms: " + ", ".join(f"{why} {ms:.0f}" for why, ms in one["spent"].most_common() if ms >= 50)
-              + (f"  ({', '.join(one['whose'])})" if one["whose"] else "") + ("  behind its own" if one["behind"] else "") + f"  {one['id'][-20:]}")
+              + (f"  ({', '.join(one['whose'])})" if one["whose"] else "") + ("  behind its own" if one["behind"] else "") + (f"  asked for {one['again'] + 1} times" if one["again"] else "") + f"  {one['id'][-20:]}")
 
 
 def main():
