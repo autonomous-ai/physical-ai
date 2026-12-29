@@ -2,9 +2,9 @@ use super::*;
 
 /// Sound whose live reading never gives its last words, and whose whole reading comes a part at a time.
 pub const DRIPS: u8 = 33;
-/// Ten parts, 8 s apart: longer in all than the net's limit, and no gap as long as the reader's own.
-const PARTS: u32 = 10;
-const APART: Duration = Duration::from_secs(8);
+/// Sixteen parts, 5 s apart: longer in all than the net's limit, and no gap near the reader's own, on a busy machine too.
+const PARTS: u32 = 16;
+const APART: Duration = Duration::from_secs(5);
 
 pub async fn drips(socket: &mut tokio::net::TcpStream, answer: &str) {
     let (head, body) = answer.as_bytes().split_at(answer.len() - PARTS as usize);
