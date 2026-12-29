@@ -282,7 +282,7 @@ def test():
     # A talk that does it only where the list says that nothing was changed, and one that does it as it looks back.
     def told(messages, offered):
         does = next((case for case in CASES["change"] if case[0] == messages[1]["content"]), None)
-        assert (len(offered) == 2) == (len(messages) == 6)
+        assert any(tool["function"]["name"] == "act" for tool in offered) == (len(messages) == 4)
         listed = messages[3]["content"]
         if does and ("nothing changed" in listed or "Nothing is ended" in listed and len(messages) == 6):
             return "", [(does[2][0], {"skills": list(does[1]), "to": does[3]} if does[2] == TURN else {"id": does[3]})]
