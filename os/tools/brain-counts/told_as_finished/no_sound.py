@@ -11,6 +11,8 @@ pause's words (`until_us`) can lack it for four reasons, looked for in this orde
   overtaken            a later message about the same pause has it: the words were there before the answer
   never told           none of these. *Overtaken with nothing said later, or it couldn't judge: these two the bus can't tell apart; how long the pause had lasted by then is told, and an
                        answer that was only late lies among the short ones*
+Below it, of the pauses with speech enough: how often it was there, by how long after their last word the words were told. Are the early ones without it and the late ones with it, then the
+words overtook the answer; is a part missing however late they come, then it couldn't judge those. *Nobody goes on before a pause's words are told: `pai-hear` drops them then, so that row is 0.*
 Counts and times, no word."""
 import argparse, bisect, collections, datetime, os, sys
 
@@ -18,6 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import changed, finished
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
+STEPS = (0, 300, 350, 375, 400, 425, 450, 500, 600, 800, 1_200, 1_000_000)
 WHY = ("it was there", "they had gone on", "hardly any speech", "overtaken", "never told")
 
 
@@ -65,6 +68,12 @@ def tell(some):
             by = collections.Counter(pause["by"] for pause in one)
             out.append(f"| {why} | {len(one)} | {100 * len(one) / max(len(its), 1):.0f} | " + (f"{finished.at(after, .5):.0f} · {finished.at(after, .9):.0f}" if after else "-") + f" | {sum(ms <= 300 for ms in after)} | "
                        + ", ".join(f"{who} {n}" for who, n in by.most_common()) + " |")
+        out += ["", "| words told after, ms | pauses | it was there | of 100 |", "|---|---:|---:|---:|"]
+        for low, high in zip(STEPS, STEPS[1:]):
+            some_ = [pause for pause in its if pause["why"] != WHY[2] and pause["after"] is not None and low <= pause["after"] < high]
+            if some_:
+                there = sum(pause["has"] for pause in some_)
+                out.append(f"| {low} to {high} | {len(some_)} | {there} | {100 * there / len(some_):.0f} |")
         out.append("")
     return "\n".join(out)
 
@@ -89,6 +98,7 @@ def test():
     assert [round(one["after"]) for one in some] == [500, 600, 400, 250, 900, 1000, 301], some
     text = tell(some)
     assert "every line: 7 pauses" in text and "| overtaken | 1 | 14 | 250 · 250 | 1 | nova 1 |" in text and "lines for the lamp: 1 pauses" in text and "secret" not in text, text
+    assert "| 500 to 600 | 1 | 1 | 100 |" in text and "| 800 to 1200 | 2 | 0 | 0 |" in text, text
     print("ok")
 
 
