@@ -82,14 +82,14 @@ def which(entries, line, start, opened):
     return NONE, None
 
 
-def rows(paths, counts):
+def rows(paths, counts, topics=TOPICS):
     for path in paths:
         path = Path(path)
         if path.is_dir():
             path = path / ("bus.jsonl" if (path / "bus.jsonl").exists() else "bus.jsonl.gz")
         with (gzip.open if path.suffix == ".gz" else open)(path, "rt", encoding="utf-8") as stream:
             for raw in stream:
-                if not any(t in raw for t in TOPICS):
+                if not any(t in raw for t in topics):
                     continue
                 try:
                     row = json.loads(raw)
@@ -97,7 +97,7 @@ def rows(paths, counts):
                     counts["bad rows"] += 1
                     continue
                 topic = row.get("t", row.get("topic"))
-                if topic not in TOPICS:
+                if topic not in topics:
                     continue
                 at = row.get("at", row.get("at_unix_ms"))
                 body = row.get("b", row.get("body"))
