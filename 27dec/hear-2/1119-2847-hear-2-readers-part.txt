@@ -1,0 +1,11 @@
+ok
+16 calls among others, 197 questions about them; 10 left out, no better reading at the end
+
+| from the name on, against the whole reading at the end | all questions | the last one of a line | words, the middle | until the line was over, the middle | it says done |
+|---|---:|---:|---:|---:|---:|
+| the same | 3 | 1 | 1 | 83.6 s | - |
+| more came | 19 | 1 | 1 | 8.7 s | - |
+| too many | 0 | 0 | - | - | - |
+| other words | 175 | 14 | 15 | 22.7 s | - |
+
+- under 20 lines: says nothing yet
