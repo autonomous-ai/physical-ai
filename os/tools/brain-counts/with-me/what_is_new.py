@@ -14,7 +14,11 @@ Each thought of the day with the `world/state` it was worded from. New is what s
 - *the picture*: "different there now"
 **The ways** put these together, the PM's list of 28 December, 20:57, first as it stands and then with one kind after the other taken out.
 
-**How to read it:** a move is counted as left where its thought had something new. So it is what would be left if it said yes as often as it does today and nothing were put off.
+**Really, by its own words,** the first row: since the calm build (`weigh.rs`) a step that isn't asked is told so, "You have weighed all that came", and the program takes its moves out
+of the answer. This row counts the steps told nothing of the kind, and the moves in their answers alone; what it wants to say stays in either. A day of an older build doesn't have the row.
+All other rows are reckoned, from every answer as the model wrote it: of a calm build's day they say nothing about its moves.
+
+**How to read them:** a move is counted as left where its thought had something new. So it is what would be left if it said yes as often as it does today and nothing were put off.
 Asked less often, a wish may wait and come with the next question: then more are left than stand here. It is a floor, no forecast.
 **What it is held against,** the PM's bars: at most 12 moves an hour with nobody there or with others there; with somebody with it 9 of 10 of today's moves and talks where something did happen."""
 import argparse, collections, datetime, json, re, sys  # noqa: E401
@@ -34,6 +38,10 @@ WAYS[BUILT] = WAYS_BUILT
 # As mended (07e9fb5640): there a sentence counts only while the world doesn't call the room busy.
 MENDED = "as mended, 28 December, 22:28"
 WAYS[MENDED] = WAYS_BUILT
+
+REALLY, THINKS, UNKNOWN = "**really, by its own words**", "it only thinks", "its words aren't in the record"
+WEIGHED = "You have weighed all that came"      # `WEIGHED` in `weigh.rs`
+BESIDE = {"nobody is there, says the world", "and the room is busy", THINKS, UNKNOWN}
 
 
 def kind_of(entry):
@@ -74,7 +82,12 @@ def thoughts(folder, since, until):
                     new.add("somebody")
             for_it = {entry.get("n") for entry in entries if entry.get("to_the_lamp") is True}
             messages = of(row, "words", "messages") or []
-            now = changes(told(messages[-1].get("content"), parts) or "") if messages else set()
+            question = told(messages[-1].get("content"), parts) if messages else None
+            now = changes(question or "")
+            if question is None:
+                new.add(UNKNOWN)
+            elif WEIGHED in question:
+                new.add(THINKS)
             if now - seen:
                 new.add("the picture")
             last_n, seen = newest, now
@@ -103,7 +116,13 @@ def count(found):
         sums["alone", place] += alone
         busy = "and the room is busy" in new
         sums["busy", place] += busy
-        for kind in new - {"nobody is there, says the world", "and the room is busy"} or {"nothing"}:
+        sums[UNKNOWN] += UNKNOWN in new
+        sums[THINKS] += THINKS in new
+        really = not new & {THINKS, UNKNOWN}
+        sums[REALLY, place, "asked"] += really
+        sums[REALLY, place, "move"] += really and move
+        sums[REALLY, place, "talk"] += talk
+        for kind in new - BESIDE or {"nothing"}:
             kinds[place, kind] += 1
             kinds[place, kind, "move"] += move
         for way, counts in WAYS.items():
@@ -121,11 +140,14 @@ def show(found):
             continue
         h = hours[place]
         print(f"\n## {place}: {60 * h:.0f} min\n\n| it is asked for | times an hour | moves left, an hour | talks left, an hour |\n|---|---:|---:|---:|")
-        for way in WAYS:
+        for way in ([REALLY] if sums[THINKS] else []) + list(WAYS):
             print(f"| {way} | {sums[way, place, 'asked'] / h:.0f} | {sums[way, place, 'move'] / h:.0f} | {sums[way, place, 'talk'] / h:.1f} |")
         print(f"\nOf its {sums[list(WAYS)[0], place, 'asked']} thoughts {sums['alone', place]} came while the world said that nobody is there, {sums['busy', place]} of these in a busy room.")
         its = {kind: n for (one, kind, *more), n in kinds.items() if one == place and not more}
         print("\nNew, of its thoughts, and with a move of 100: " + " · ".join(f"{kind} {n} ({100 * kinds[place, kind, 'move'] / n:.0f})" for kind, n in sorted(its.items(), key=lambda one: -one[1])))
+
+    if sums[UNKNOWN]:
+        print(f"\n{sums[UNKNOWN]} thoughts whose words aren't in the record: in no \"really\".")
 
 
 def test():
@@ -150,6 +172,13 @@ def test():
     talk[0][2].add("and the room is busy")
     assert count(talk)[1][BUILT, "in the room", "asked"] == 1 and count(talk)[1][MENDED, "in the room", "asked"] == 0
     show(found)
+    calm = [(0, "in the room", {THINKS}, ["act"]), (1_000, "in the room", {"somebody"}, ["act", "talk"]), (2_000, "in the room", {THINKS, "itself"}, ["look", "talk"]), (3_000, "in the room", {UNKNOWN}, ["act"])]
+    _, sums, kinds = count(calm)
+    assert [sums[REALLY, "in the room", one] for one in ("asked", "move", "talk")] == [1, 1, 2] and sums[THINKS] == 2 and sums[UNKNOWN] == 1
+    assert kinds["in the room", "nothing"] == 2 and ("in the room", THINKS) not in kinds
+    show(calm)
+    weighed = re.search(r'pub const WEIGHED: &str = "([^"]*)', source.read_text()) if (source := pathlib.Path(__file__).resolve().parents[3] / "crates/thought/src/weigh.rs").is_file() else None
+    assert weighed is None or weighed[1].startswith(WEIGHED)
 
 
 def main():
@@ -161,7 +190,8 @@ def main():
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
-        return test()
+        test()
+        return print("OK")
     ms = lambda clock: int(datetime.datetime.fromisoformat(f"{given.day}T{clock}").replace(tzinfo=ZONE).timestamp() * 1000)
     found = list(thoughts(given.record, ms(given.begin), ms(given.to)))
     if not found:
