@@ -901,6 +901,8 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   asked in (`found`, 0.239), and the turn's record names that line (`answers`). Memory answers nobody while it
   forgets, so the note is told on a thread of its own and stays till memory has taken it: a due timer never waits
   behind it. One whose look-up began before a forget goes, as what was forgotten may stand in what was found.
+- **Asked in writing** (`typed`): told aloud at once, also to an empty room and in a private one, as the answer to that line was. Nobody in
+  view says nothing of who wrote it: 5 of 5 such finds were let go behind "I'm looking it up" (30 December).
 - **Let go:** by a person's stop, a mute or a forget since the line, a newer line already under way as the look began that
   comes with words, a no or what they went on to say ("what's the weather?", "in Hamburg"): it stands in that answer's place, as for the
   answer's acts, only that the look no longer waits on it before it begins (`looks_in_place_of`; a line begun after the look takes none

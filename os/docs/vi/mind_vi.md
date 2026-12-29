@@ -582,6 +582,8 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
   tra lại." và gọi thêm một lần tra, không lời nào trong đó được nói ra, dù được viết trước hay viết trong lượt của nó. Người ta nghe kết quả của lần
   tra thứ hai, và bộ nhớ không giữ gì của lần đầu. Những lời như thế có trong 7 trên 46 lần tra (đèn thật, 29 tháng 12), nói ra mất 13 đến 20 giây trước câu trả lời.
   Lời về các lần tra sau thì vẫn được nghe; lời của lần đầu cũng vậy nếu từ chữ đầu đến chữ cuối mất hơn nửa giây, vì lúc đó giọng nói đã nhận chúng.
+- **Hỏi bằng cách gõ** (`typed`): được nói thành tiếng ngay, cả khi phòng trống và cả trong phòng riêng, như câu trả lời cho câu đó. Không thấy ai
+  không cho biết gì về người đã gõ: 5 trên 5 kết quả như thế đã bị bỏ sau câu "mình đang tra" (30 tháng 12).
 - **Bỏ:** khi có người bảo dừng, tắt tiếng hoặc bảo quên kể từ câu đó, hoặc khi không còn ai ở đó mà lamp không biết ai đã hỏi:
   không ai nói được người đến sau có phải người đó không.
   Sau ba việc đầu cũng không có lượt tra nào khác được gửi đi, kể cả khi mô hình còn đang viết.

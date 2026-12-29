@@ -77,6 +77,8 @@ pub(crate) struct AskedFor {
     said_us: u64,
     /// Memory's id of who asked, when the lamp knows.
     person: Option<String>,
+    /// They wrote it on the lamp's own page: whether anybody is in the room says nothing of whether they are still there.
+    typed: bool,
     /// The answer's turn that called it, none for one taken up from a mind before: a line after it, already under way
     /// as the look began, that takes it back lets it go ([`Mind::ended_by_them`]), as it would have that answer's acts.
     turn: Option<u64>,
@@ -466,6 +468,7 @@ impl Mind {
             began_us: line.start_us,
             said_us: line.said_us(),
             person,
+            typed: line.why == Some(pai_msgs::CalledWhy::Typed),
             turn: Some(turn),
             over: Over::default(),
             care: line.care,
@@ -599,6 +602,7 @@ impl Mind {
                     began_us: look.since_us,
                     said_us: look.since_us,
                     person: heard["person"].as_str().map(str::to_owned),
+                    typed: false,
                     turn: None,
                     over: Over::default(),
                     care: heard["care"] == true,
@@ -932,14 +936,21 @@ impl Mind {
     fn let_go_of(&self, one: &Looked, world: &Value) -> bool {
         let nobody = world["here"]["someone"] == false && one.found.is_some();
         self.ended_by_them(&one.asked)
-            || nobody && one.asked.person.is_none() && !self.senses.private_room()
+            || nobody
+                && one.asked.person.is_none()
+                && !one.asked.typed
+                && !self.senses.private_room()
     }
 
     /// Whether what is looked up waits for whoever asked, who has gone: nobody is there, or somebody else, who is
     /// not to hear it. Who fetches a coffee meanwhile wants it as they are back. Once it waits, it does until the
     /// known person who asked is in view: whoever else is there first, heard or not recognised yet, may be another.
     /// In a private room everybody may hear everything, so there it waits only while nobody is there.
+    /// Who wrote it is waited for by nothing seen: it is told aloud at once, as the answer to their line was.
     fn waits_for_them(&self, one: &Looked, world: &Value) -> bool {
+        if one.asked.typed {
+            return false;
+        }
         let nobody = world["here"]["someone"] == false;
         if self.senses.private_room() {
             return nobody;
@@ -3526,6 +3537,40 @@ mod tests {
             mind.tell_found();
             assert!(mind.looked.lock().unwrap().is_empty(), "once");
             assert_eq!(room.queries.lock().unwrap().len(), 1);
+        }
+    }
+
+    /// Written on the lamp's own page, with nobody in the room from beginning to end: "I'm looking it up" was said, and 5 of 5 finds were
+    /// let go (core-loop-m2 on #13165, 30 Dec). It is told as the answer was, once, in a private room too. Said aloud by somebody nobody
+    /// knows, who has left, it is let go as before.
+    #[tokio::test]
+    async fn what_was_asked_in_writing_is_told_to_an_empty_room() {
+        for (typed, private) in [(true, false), (true, true), (false, false)] {
+            let (room, web, mind, _) = lamp(vec![
+                looks(),
+                Turn::says(&["Let me look."]),
+                Turn::says(&["Rain until six."]),
+            ]);
+            room.private.store(private, Ordering::SeqCst);
+            *room.world.lock().unwrap() = json!({"here": {"someone": false}, "people": []});
+            let mut said = line("l-1", "will it rain in Hue?");
+            (said.start_us, said.was) = (1_000, None);
+            if typed {
+                said.why = Some(pai_msgs::CalledWhy::Typed);
+            }
+            hear(&mind, said).await;
+            web.send(Ok(rain())).unwrap();
+            if typed {
+                assert!(worded(&mind, &turn_asked(&room, 1).await).await.said);
+                assert_eq!(*room.said.lock().unwrap(), ["Rain until six."]);
+                ends(&room, "did", None, None);
+            }
+            until(|| {
+                mind.tell_found();
+                mind.looked.lock().unwrap().is_empty()
+            })
+            .await;
+            assert_eq!(room.asked.lock().unwrap().len(), usize::from(typed));
         }
     }
 
