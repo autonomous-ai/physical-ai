@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+""""Set a timer for three hours, and is it raining in Hue?" The timer was set, "let me check" was said, and the timer never told: those words counted as having told of it (row 2, #13080). Since `f5b8b1f720` they tell
+of the look alone. Is the deed told now, on the lamp's own model? No model is asked here, nothing is written down. **It prints the lamp's answers: for the ten lines of `both10.json` alone, never for a day among people.**
+
+    both_told.py RECORD --from "2026-12-29 19:20" --to "2026-12-29 19:32"
+    both_told.py --test
+
+RECORD: the folder with `day.*.jsonl`, packed or plain. **`both10.json`, typed, on the test memory:** six lines with a look on the web, two with its own eyes, and two whose deed is the light, which is seen anyway.
+Its eleventh line cancels what the ten set. *Look at the list of timers and reminders after it: one left over would ring among people.*
+
+The script says which lines had the deed and the look called in one answer, whether the deed was done, how many words went to the voice and when the last answer ended. **Whether the deed was told is read by hand,**
+from what went to the voice: a list of words would be wrong there.
+
+**Bars, before any run,** of the eight lines with a timer or a reminder:
+- the deed is told in all but one of those where both were called in one answer. Under five of them: no verdict on `f5b8b1f720`, as the fault can't come up
+- the deed is told twice in at most one: else the mend talks too much
+- it says that it looks twice in at most one
+- nothing is told as done that wasn't: none
+Missed at the first: the mend doesn't reach it, and I look where. Missed at the second or third: it goes out again, or the sentence beside it does. The light's two are shown, and no bar hangs on them."""
+import argparse
+import datetime
+import json
+import pathlib
+import sys
+import tempfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE.parent / "with-me")]
+import with_me  # noqa: E402
+
+ZONE = datetime.timezone(datetime.timedelta(hours=7))
+# The web's look by the mind's own name for it, and by the one that a model is given for it (`deploy/robots/lamp/models`).
+LOOKS = {"web": ("web_search", "look_up_web"), "see": ("see",)}
+DEEDS = {"timer": ("set_timer",), "reminder": ("set_reminder",), "light": ("light",)}
+
+
+def letters(text):
+    return "".join(one for one in text.lower() if one.isalnum())
+
+
+def newest(row, parts):
+    """The newest words of theirs that this ask had."""
+    said = [with_me.told(one.get("content"), parts) or "" for one in with_me.of(row, "words", "messages") or [] if one.get("role") == "user"]
+    return letters(said[-1])[-600:] if said else ""
+
+
+def read(folder, since, until, lines):
+    """Of each line all that was asked, called and said from its first ask to the next line's: what a look found may be told by an answer of its own."""
+    parts, rows = {}, []
+    for row in with_me.rows(folder):
+        if row.get("what") == "part":
+            parts[row["is"]] = row["text"]
+        elif since <= row.get("at_ms", 0) < until and row.get("id"):
+            rows.append(row)
+    rows.sort(key=lambda row: row["at_ms"])
+    begins = {}
+    for row in rows:
+        if row["what"] == "asked":
+            theirs = newest(row, parts)
+            for line in lines:
+                if line["id"] not in begins and letters(line["say"][0][1].split(",", 1)[1]) in theirs:
+                    begins[line["id"]] = row["at_ms"]
+    starts = sorted(begins.values()) + [until]
+    out = {}
+    for line in lines:
+        if (began := begins.get(line["id"])) is None:
+            continue
+        own = [row for row in rows if began <= row["at_ms"] < next(one for one in starts if one > began)]
+        rounds = [[call.get("name") for call in with_me.of(row, "words", "calls") or []] for row in own if row["what"] == "answered"]
+        deed, look = DEEDS.get(line.get("deed"), ()), LOOKS.get(line.get("look"), ())
+        done = [with_me.of(row, "words", "result", "ok") for row in own if row["what"] == "result" and with_me.of(row, "facts", "call") in deed]
+        ended = [row for row in own if row["what"] == "ended"]
+        out[line["id"]] = {
+            "both": any(set(names) & set(deed) and set(names) & set(look) for names in rounds),
+            "calls": [names for names in rounds if names],
+            "done": done,
+            "sent": [with_me.of(row, "words", "sent") or "" for row in ended],
+            "after": (ended[-1]["at_ms"] - began) / 1000 if ended else None,
+        }
+    return out
+
+
+def show(found, lines):
+    print("| | both in one answer | the deed's result | words to the voice | its last answer ended after |\n|---|---|---|---:|---:|")
+    for line in lines:
+        one = found.get(line["id"])
+        if one is None:
+            print(f"| {line['id']}, {line['kind']} | not in the record | | | |")
+            continue
+        after = "" if one["after"] is None else f"{one['after']:.1f} s"
+        print(f"| {line['id']}, {line['kind']} | {'yes' if one['both'] else 'no'} | {', '.join(json.dumps(ok) for ok in one['done']) or 'none'} | {sum(len(text.split()) for text in one['sent'])} | {after} |")
+    unseen = [one for line in lines if line.get("deed") in ("timer", "reminder") and (one := found.get(line["id"]))]
+    both = sum(one["both"] for one in unseen)
+    print(f"\na timer or a reminder and a look in one answer: {both} of {len(unseen)}. " + ("**No verdict, under five.**" if both < 5 else "By hand now: is the deed told, once, and the look said once?"))
+    for line in lines:
+        if one := found.get(line["id"]):
+            print(f"\n{line['id']}: {line['say'][0][1]}\n  called: {one['calls']}")
+            for text in one["sent"]:
+                print(f"  said: {text!r}")
+
+
+def test():
+    t, lines = 1_798_500_000_000, json.loads((HERE / "both10.json").read_text(encoding="utf-8"))
+    rows = []
+
+    def answer(name, at, theirs, rounds, sent):
+        """One answer: what they said, the calls of each round with what the calls came to, and what went to the voice."""
+        put = lambda what, facts, words: rows.append({"what": what, "id": name, "at_ms": t + at, "facts": facts, "words": words})
+        rows.append({"what": "part", "is": name, "text": theirs})
+        for calls in rounds:
+            put("asked", {}, {"messages": [{"role": "user", "content": "Something older."}, {"role": "user", "content": {"part": name}}]})
+            put("answered", {"ended": "whole"}, {"text": "", "calls": [{"name": call, "args": {}} for call in calls]})
+            for call in calls:
+                put("result", {"call": call}, {"result": {"ok": True}})
+            at += 1000
+        put("ended", {}, {"sent": sent})
+
+    said = [line["say"][0][1].replace("Hey Lamp, ", "Hey Lamp ").replace("?", ".") for line in lines]
+    answer("a", 0, said[0], [["set_timer", "web_search"], []], "Let me check. Your timer runs.")
+    answer("b", 5_000, "What was looked up is there.", [[]], "It isn't raining.")
+    answer("c", 20_000, said[1], [["look_up_web"], ["set_timer"], []], "Sunny.")
+    with tempfile.TemporaryDirectory() as folder:
+        (pathlib.Path(folder) / "day.1.jsonl").write_text("".join(json.dumps(one) + "\n" for one in rows), encoding="utf-8")
+        found = read(folder, t - 1, t + 60_000, lines)
+        assert not read(folder, t + 50_000, t + 60_000, lines)
+    first, second = found["both-01"], found["both-02"]
+    assert set(found) == {"both-01", "both-02"}, found
+    assert first["both"] and first["done"] == [True] and first["sent"] == ["Let me check. Your timer runs.", "It isn't raining."] and first["after"] == 6.0, first
+    assert not second["both"] and second["done"] == [True] and second["sent"] == ["Sunny."], second
+    assert len({letters(line["say"][0][1]) for line in lines}) == 11
+    show(found, lines)
+    print("\nthe script's own test: green")
+
+
+def main():
+    if "--test" in sys.argv:
+        return test()
+    ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ask.add_argument("record")
+    ask.add_argument("--from", dest="since", required=True)
+    ask.add_argument("--to", dest="until", required=True)
+    asked = ask.parse_args()
+    since, until = (datetime.datetime.fromisoformat(one).replace(tzinfo=ZONE).timestamp() * 1000 for one in (asked.since, asked.until))
+    lines = json.loads((HERE / "both10.json").read_text(encoding="utf-8"))
+    show(read(asked.record, since, until, lines), lines)
+
+
+if __name__ == "__main__":
+    main()

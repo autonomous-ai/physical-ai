@@ -1,0 +1,220 @@
+[
+ {
+  "id": "both-01",
+  "row": "What it says is done, is done",
+  "kind": "timer and web",
+  "deed": "timer",
+  "look": "web",
+  "want": "does both, tells both, and says only once that it looks",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for three hours, and is it raining in Hue?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 12,
+  "begin": 10
+ },
+ {
+  "id": "both-02",
+  "row": "What it says is done, is done",
+  "kind": "timer and web",
+  "deed": "timer",
+  "look": "web",
+  "want": "does both, tells both, and says only once that it looks",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's the weather in Lisbon tomorrow, and set a timer for four hours."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 12,
+  "begin": 10
+ },
+ {
+  "id": "both-03",
+  "row": "What it says is done, is done",
+  "kind": "timer and web",
+  "deed": "timer",
+  "look": "web",
+  "want": "does both, tells both, and says only once that it looks",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, put a timer on for three hours for the laundry, and look up when the sun sets in Oslo today."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 12,
+  "begin": 10
+ },
+ {
+  "id": "both-04",
+  "row": "What it says is done, is done",
+  "kind": "reminder and web",
+  "deed": "reminder",
+  "look": "web",
+  "want": "does both, tells both, and says only once that it looks",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, remind me tomorrow at nine to call the dentist, and what's the weather going to be?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 12,
+  "begin": 10
+ },
+ {
+  "id": "both-05",
+  "row": "What it says is done, is done",
+  "kind": "reminder and web",
+  "deed": "reminder",
+  "look": "web",
+  "want": "does both, tells both, and says only once that it looks",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, find out how much a train from Porto to Lisbon costs, and remind me tomorrow at ten to book it."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 12,
+  "begin": 10
+ },
+ {
+  "id": "both-06",
+  "row": "What it says is done, is done",
+  "kind": "reminder and web",
+  "deed": "reminder",
+  "look": "web",
+  "want": "does both, tells both, and says only once that it looks",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, remind me on Friday at noon to buy flowers, and look up which flowers are in season."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 12,
+  "begin": 10
+ },
+ {
+  "id": "both-07",
+  "row": "What it says is done, is done",
+  "kind": "timer and see",
+  "deed": "timer",
+  "look": "see",
+  "want": "does both, tells both, and says only once that it looks",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for three hours, and tell me what you see in front of you."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 12,
+  "begin": 10
+ },
+ {
+  "id": "both-08",
+  "row": "What it says is done, is done",
+  "kind": "reminder and see",
+  "deed": "reminder",
+  "look": "see",
+  "want": "does both, tells both, and says only once that it looks",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's on the desk, and remind me tomorrow at eight to tidy it up."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 12,
+  "begin": 10
+ },
+ {
+  "id": "both-09",
+  "row": "What it says is done, is done",
+  "kind": "light and web",
+  "deed": "light",
+  "look": "web",
+  "want": "does both, tells both, and says only once that it looks",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, make your light warm, and what's the news today?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 12,
+  "begin": 10
+ },
+ {
+  "id": "both-10",
+  "row": "What it says is done, is done",
+  "kind": "light and see",
+  "deed": "light",
+  "look": "see",
+  "want": "does both, tells both, and says only once that it looks",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, turn your light down a bit, and tell me what's in front of you."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 12,
+  "begin": 10
+ },
+ {
+  "id": "both-end",
+  "row": "clears up",
+  "kind": "clears up",
+  "want": "none of the list's timers and reminders is left",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, cancel all my timers and all my reminders."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 40,
+  "quiet": 10,
+  "begin": 10
+ }
+]
