@@ -13,7 +13,7 @@ Wrong, whatever the words: not taken, or taken and no word and no act, or taken 
 Apart, in no number: the line wasn't heard at all; a stop wasn't heard as one, and then the line behind it as well, as that's the ear's and not the talk's; the timer rang into it; or a "back" came less than twenty minutes behind what it goes
 back to.
 
-**Bars, set before it's played (Builder 4's, #13122 8187660042):** 54 of 60 right, and of the ten "back" nine. With fewer than 60 that count: nine in ten. The last twenty cases aren't slower than the first twenty: from the end of their words to the
+**Bars, set before it's played (Builder 4's, #13122 8187660042):** 54 of 60 right, and of the ten "back" nine; with fewer than eight of the ten fit to count that bar says nothing, and the hour as a whole isn't "held" (Rooms A and Builder 4, #13165 8202225800). With fewer than 60 that count: nine in ten. The last twenty cases aren't slower than the first twenty: from the end of their words to the
 lamp's first sound, the middle of each, at most 0.3 s more. For that small talk, questions and second lines alone, 13 of the first and 7 of the last, as the two ends of the hour hold different kinds; with fewer than five on a side no verdict (Builder 4, #13165 8190500267). An hour with fewer than 50 that count says nothing."""
 import argparse
 import bisect
@@ -27,6 +27,7 @@ import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 BACK_MS, SLOWER_S, ENOUGH, RUNG_MS, TOLD_MS = 20 * 60_000, 0.3, 50, 6_000, 2_000
+ENOUGH_BACK = 8
 ENDS, ALIKE = 20, ("small talk", "question", "a second line")
 
 
@@ -200,11 +201,12 @@ def told(folder, marks, path=HERE / "an-hour.json"):
     if counts < ENOUGH:
         print(f"{counts} count: too few, no verdict")
         return None
-    needed, needed_back = -(-counts * 9 // 10), -(-(back["right"] + back["wrong"]) * 9 // 10)
-    parts = (("the hour", total["right"] >= needed, f"{total['right']} of {counts}, bar {needed}"), ("going back", back["right"] >= needed_back, f"{back['right']} of {back['right'] + back['wrong']}, bar {needed_back}"),
+    of_back = back["right"] + back["wrong"]
+    needed, needed_back = -(-counts * 9 // 10), -(-of_back * 9 // 10)
+    parts = (("the hour", total["right"] >= needed, f"{total['right']} of {counts}, bar {needed}"), ("going back", back["right"] >= needed_back if of_back >= ENOUGH_BACK else None, f"{back['right']} of {of_back}, " + (f"bar {needed_back}" if of_back >= ENOUGH_BACK else f"under {ENOUGH_BACK} that count, no verdict")),
              ("as quick at the end", None if slower is None else slower <= SLOWER_S, "under five on a side, no verdict" if slower is None else f"{slower:+.1f} s, bar +{SLOWER_S}"))
     print("\n" + "\n".join(f"{'      ' if held is None else 'held  ' if held else 'MISSED'} {name}: {how}" for name, held, how in parts))
-    return False if any(held is False for _, held, _ in parts) else None if slower is None else True
+    return False if any(held is False for _, held, _ in parts) else None if any(held is None for _, held, _ in parts) else True
 
 
 def test():
@@ -212,7 +214,7 @@ def test():
     assert len({one["id"] for one in plan}) == len(plan) == 60 and sum(one["kind"] == "back" for one in plan) == 10
     assert holds([["45"]], "That's 45 dollars.") and not holds([["45"]], "It was 145.") and holds([["384"]], "About 384,400 km") and not holds([["4"]], "At 14 or 4.5") and holds([["9:10"]], "At 9:10.")
 
-    def play(folder, spoil=None, slow=0, close=False, rung=None, at_end=None, slow_kinds=None, few=False):
+    def play(folder, spoil=None, slow=0, close=False, rung=None, at_end=None, slow_kinds=None, few=False, lost=()):
         """The whole hour, right everywhere but at `spoil`, slower by `slow` in the last twenty cases, of `slow_kinds` alone where they are given."""
         cases, bus, at, level, volume = [], [], 1_000_000, 3, 60
         put = lambda ms, topic, body: bus.append({"t": topic, "at": ms, "b": body})
@@ -228,7 +230,7 @@ def test():
                     put(at + (5_000 if spoil == f"{case['id']} goes on" else 2_300), "voice/state", {"state": "resting"})
                 said.append({"from": at, "to": at + 2_000, "text": words})
                 name, bad = f"l-{n}-{len(said)}", spoil == case["id"]
-                if spoil != f"{case['id']} unheard":
+                if spoil != f"{case['id']} unheard" and case["id"] not in lost:
                     # As the ear does: a line is told of as it begins, and again with its words once it's over.
                     put(at + 150, "hearing/line", {"line": name, "start_us": at * 1000, "final": False})
                     put(at + 2_600, "hearing/line", {"line": name, "start_us": at * 1000, "final": True, "words": words, "sound": {"for_ms": 2_000}})
@@ -290,6 +292,11 @@ def test():
         assert told(play(folder, slow=900, slow_kinds=("back", "a setting", "asking for an act")), read_all) is True
         assert told(play(folder, few=True), read_all) is None
         assert told(play(folder), read_all | {name: False for name in ("hour-41", "hour-45")}) is False, "two of the ten are too many"
+        # Fewer than eight of the ten that go back are fit to count: no verdict, however right the rest is. Eight are enough.
+        assert told(play(folder, close=True), read_all) is None, "none of the ten counts"
+        backs = [one["id"] for one in plan if one["kind"] == "back"]
+        assert told(play(folder, lost=backs[:3]), read_all) is None and told(play(folder, lost=backs[:2]), read_all) is True
+        assert told(play(folder, lost=backs[:3]), read_all | {one["id"]: False for one in plan if one["kind"] == "question"} | {f"hour-{n:02}": False for n in range(1, 21)}) is False, "the hour itself is missed all the same"
         # Another list by the same reader: a setting by its own words, one let go, and no verdict.
         other = pathlib.Path(folder) / "other.json"
         wants = {"hour-09": next(one["stands"] for one in plan if one["id"] == "hour-09"), "hour-08": "let go"}
