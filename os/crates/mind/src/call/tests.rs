@@ -3840,9 +3840,16 @@ fn a_stop_told_at_a_pause_is_not_told_again_at_the_lines_end() {
         stop_heard(&mut call, None, 101 * S);
         call.listened(102 * S);
         at_a_pause(&mut call, "l-1", at_the_pause, 102 * S);
-        assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, true)]);
-        call.answered_at_a_pause("l-1", 102 * S, Answer::Asks(CallKind::Stop));
+        // "Stop." is told by its words alone, and nobody is asked for whom it was.
+        let by_words = at_the_pause == "Stop.";
+        if !by_words {
+            assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, true)]);
+            call.answered_at_a_pause("l-1", 102 * S, Answer::Asks(CallKind::Stop));
+        }
         assert_eq!(said(&mut call, 103 * S), [("l-1".into(), false, stop)]);
+        if by_words {
+            assert_eq!(asked_at_pauses(&mut call, 103 * S), [(102 * S, false)]);
+        }
         assert!(!call.sounds("l-1").stop, "what it was is known");
         words(&mut call, "l-1", at_the_end, 140 * S);
         let mut verdicts = call.take(140 * S);
@@ -3866,6 +3873,80 @@ fn a_stop_told_at_a_pause_is_not_told_again_at_the_lines_end() {
         );
         assert_eq!(call.settled_us(), 101 * S);
     }
+}
+
+/// Said over what the lamp says or does, a line that is a stop or a "wait" and nothing else is told as one at its pause, as at
+/// its end, and never as words for others, on which the voice would speak on (Reviewer 1 on #13080, 29 Dec).
+#[test]
+fn a_stop_is_told_at_its_pause_and_never_as_said_to_others() {
+    let (at, others) = (102 * S, Some(Some(true)));
+    let told_others = |call: &mut Call| {
+        assert!(call.answered_at_a_pause("l-1", at, Answer::NotForIt));
+        let said = call.to_others("l-1", at, true, at + S);
+        said.map(|said| said.to_others)
+    };
+    for over in [over_its_words as fn() -> Call, over_a_move] {
+        for (text, kind) in [
+            ("Stop it.", CallKind::Stop),
+            ("Okay. Stop.", CallKind::Stop),
+            ("Wait.", CallKind::Pause),
+        ] {
+            let mut call = over();
+            at_a_pause(&mut call, "l-1", text, at);
+            let stop = [("l-1".into(), false, Some(kind))];
+            assert_eq!(said(&mut call, at), stop, "{text}");
+            assert_eq!(asked_at_pauses(&mut call, at), [(at, false)], "{text}");
+            assert_eq!(
+                told_others(&mut call),
+                None,
+                "{text}: an answer from before"
+            );
+            // Once: not at a pause with the same words, nor at the end.
+            at_a_pause(&mut call, "l-1", text, at + 2 * S);
+            assert_eq!(said(&mut call, at + 2 * S), [], "{text}");
+            words(&mut call, "l-1", text, at + 4 * S);
+            assert_eq!(settled_of(&mut call, at + 4 * S).kind, Some(kind), "{text}");
+        }
+        // Whom these are for is asked, and they may be for others.
+        for text in [
+            "Don't stop.",
+            "Bus stop.",
+            "Stop it, Tom.",
+            "Stop the timer.",
+            "Stop?",
+        ] {
+            let mut call = over();
+            at_a_pause(&mut call, "l-1", text, at);
+            assert_eq!(said(&mut call, at), [], "{text}");
+            assert_eq!(asked_at_pauses(&mut call, at), [(at, true)], "{text}");
+            assert_eq!(told_others(&mut call), others, "{text}");
+        }
+    }
+    // Nor is there anything to stop where the lamp is still, or began to say something else since.
+    let mut still = Call::new();
+    begun(&mut still, "l-1", 100 * S);
+    let mut anew = over_its_words();
+    anew.voice(Voice::Listening, 100 * S + 400 * MS);
+    anew.voice(Voice::Speaking, 101 * S);
+    for mut call in [still, anew] {
+        at_a_pause(&mut call, "l-1", "Stop.", at);
+        assert_eq!(asked_at_pauses(&mut call, at), [(at, true)]);
+        assert_eq!(told_others(&mut call), others);
+    }
+    // Read better at that very pause, it is a stop then, and the answer about the first words says nothing any more.
+    let mut call = over_its_words();
+    at_a_pause(&mut call, "l-1", "Stop bit.", at);
+    assert_eq!(asked_at_pauses(&mut call, at), [(at, true)]);
+    let better = HearingLine {
+        r#final: false,
+        until_us: Some(at),
+        again: Some(ReadAgain::Better),
+        ..final_line("l-1", "Stop it.", 100 * S)
+    };
+    call.words(&better, at + 500 * MS);
+    let stop = [("l-1".into(), false, Some(CallKind::Stop))];
+    assert_eq!(said(&mut call, at + 500 * MS), stop);
+    assert_eq!(told_others(&mut call), None);
 }
 
 /// The stop has already been acted on. That does not settle whose line it was.
