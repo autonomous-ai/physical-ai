@@ -470,7 +470,7 @@ lời ấy có phải một câu hỏi không, kể cả khi chưa nói hết, m
 nói với đèn mới chờ câu trả lời này, và nếu là "yes" thì câu ấy thành `own`.
 Âm giống "stop" chồng lên giọng của chính đèn mà không nằm trong câu nào thì được hỏi hai câu riêng, cùng lúc. Họ muốn gì ở đèn (`stop_word.md`)?
 Câu này chỉ thấy những lời không phải của đèn, tách ra bằng cách so hai văn bản, và có thể trả lời `scrap`: một lời chào hay một mẩu câu không đòi hỏi gì, vì giọng của chính đèn thường bị chép lại thành như vậy. Và đó có phải giọng của chính đèn không (`own_word.md`)? Câu này được
-biết chỗ nào khác với lời đèn, và tai có nhận ra ai đang nói lúc ấy không. "Câu ấy nói với đèn" đúng với "Lamp, stop." nhưng không làm đèn dừng.
+biết chỗ nào khác với lời đèn, và tai có nhận ra ai đang nói lúc ấy không. Cánh tay đứng yên cho đến khi biết kết quả, nên khi câu đầu trả lời rằng không ai muốn gì thì thế là đủ. Mọi trường hợp khác cần cả hai. "Câu ấy nói với đèn" đúng với "Lamp, stop." nhưng không làm đèn dừng.
 Khi tai nhận thấy âm thanh có khả năng là tiếng động hơn là tiếng người nói
 (`person_sure`, [hợp đồng 0.306](../contract/0.306.md)), mô hình được biết khả năng đó và có thể trả lời `nobody`.
 Chẳng hạn, đèn từng nghe tiếng động cơ của mình thành lời. Khi tai nghiêng về tiếng người, hai khả năng ngang nhau
