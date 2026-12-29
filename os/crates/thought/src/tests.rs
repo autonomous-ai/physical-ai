@@ -13137,3 +13137,47 @@ async fn a_line_is_heard_by_what_it_saw_just_before_and_the_next_step_looks_agai
     let blind: Vec<bool> = told.iter().map(|(_, pictures)| *pictures == 0).collect();
     assert!(!blind.windows(2).any(|two| two[0] && two[1]), "{blind:?}");
 }
+
+/// Two others talk, and then something falls: that began the step and not their words, so it looks.
+#[tokio::test]
+async fn what_happens_beside_others_talk_is_looked_at() {
+    let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let view = View {
+        people: 1,
+        world: json!({"people_in_view": 1, "people": [{"face": {"n": 1}, "person": null}]}),
+        ..awake()
+    };
+    let falls = Fresh {
+        events: vec!["a loud crash (sound-9)".into()],
+        cause_id: Some("sound-9".into()),
+        ..heard("did you see the game")
+    };
+    for (n, fresh) in (1_u64..).zip([Fresh::default(), falls]) {
+        let now_us = n * 4_000_000;
+        let frame = Frame {
+            at_us: now_us - 100_000,
+            jpeg: vec![1],
+            changed_pct: None,
+            large: None,
+            pose: None,
+        };
+        stream.poll(
+            now_us,
+            &view,
+            Fresh {
+                frames: vec![frame],
+                ..fresh
+            },
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        stream.poll(now_us + 1_000, &view, Fresh::default());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let asked = model.asked();
+    let moments = asked
+        .iter()
+        .map(|ask| &ask.messages.last().unwrap()["content"]);
+    let falls = (moments.into_iter()).find(|moment| moment.to_string().contains("a loud crash"));
+    assert!(falls.unwrap().is_array(), "it looks: {falls:?}");
+}
