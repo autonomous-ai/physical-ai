@@ -1,0 +1,14 @@
+| of the lines for the lamp | while they speak | after it |
+|---|---:|---:|
+| with joints for it | 46 | 46 |
+| something moved | 39 | 41 |
+| - its answer, or what they asked | 14 | 23 |
+| - the head after a face or a thing | 16 | 14 |
+| - the thinking's own | 15 | 16 |
+| - anything else | 2 | 3 |
+| **only the thinking's** | 9 | 11 |
+| nothing moved | 7 | 5 |
+| to the first move, the middle | 0.0 s | 0.0 s |
+| the same without the thinking's | 0.0 s | 0.0 s |
+
+- After a line, left without any move if the thinking's were gone, at most 1 in 5: 16 of 46, **missed**. *Today, with them: 5.*

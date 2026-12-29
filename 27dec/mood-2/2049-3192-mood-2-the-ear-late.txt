@@ -1,0 +1,7 @@
+1848 pauses
+
+| by whom it was read | pauses | until it asks: middle, nine in ten | the pause: middle, nine in ten | the reader: middle, nine in ten | the way: middle, nine in ten |
+|---|---:|---:|---:|---:|---:|
+| all | 1848 | 425, 720 | 205, 213 | 207, 503 | 7, 12 |
+| nova | 110 | 484, 535 | 205, 213 | 267, 323 | 7, 14 |
+| parakeet | 1738 | 420, 722 | 205, 213 | 204, 503 | 6, 12 |
