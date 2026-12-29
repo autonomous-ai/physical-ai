@@ -24,7 +24,7 @@ Each place goes to what stood there in most of its looks. **Set before the secon
 - *by how much.* The program takes its number as the end reaches it, some tenths of a second behind the no: a quiet that was longer by less than a second is as good as its number, and goes to *too short*
 - *a line that nobody spoke* sets no quiet back since `bdf4432363` (`voices.rs`): `--nobody-spoke` for that build and later ones
 Set before the third run: the same bars.
-- *its voice had another of its own to weigh* (Reviewer 5, 8199765246): `kept_for_room` asks nothing as long as `Stream::saying` has one in it, any talk a step wrote, from its `act/request` until it is settled or said. A place goes there if most of its looks with room fall into one, as with every other row (Arena, 8200639464: one of six had been enough). The parts of a day are read as one, or a talk asked for in one and settled in the next was never busy.
+- *its voice had another of its own to weigh* (Reviewer 5, 8199765246): `kept_for_room` asks nothing as long as `Stream::saying` has one in it, any talk a step wrote, from its `act/request` until it is settled or said. A place goes there if more of its looks with room fall into one than under any other row (Arena, 8200639464: one of six had been enough); where two are even it stands as that, and is nobody's (8201380620). The parts of a day are read as one, or a talk asked for in one and settled in the next was never busy.
 **Read:** half or more busy so, that is the cause, and what goes first is the question. Half or more still "nothing": a red test, and a line in the journal. Under ten: too few to say."""
 import argparse
 import bisect
@@ -42,7 +42,7 @@ import with_me  # noqa: E402
 
 ENOUGH, LOOK, AS_GOOD = 3_000, 2_000, 1_000
 SHORT, OTHER = "too short for its number", "something else holds it"
-BUSY, WAITS, WHO, AGAIN, NOTHING = "its voice had another of its own to weigh", "it waits for somebody", "it can't tell who is there", "asked again", "nothing that can be seen here"
+TIED, BUSY, WAITS, WHO, AGAIN, NOTHING = "two of these as often", "its voice had another of its own to weigh", "it waits for somebody", "it can't tell who is there", "asked again", "nothing that can be seen here"
 
 
 def verdicts(name, asked=None):
@@ -165,7 +165,10 @@ def in_the_way(row, quiet, number, since, until, busy=()):
             way[WHO] += 1
         else:
             way[NOTHING] += 1
-    return way.most_common(1)[0][0] if way else NOTHING
+    if not way:
+        return NOTHING
+    (first, most), *others = way.most_common()
+    return TIED if others and others[0][1] == most else first
 
 
 def steps(name):
@@ -276,6 +279,9 @@ def test():
         assert begins(str(pathlib.Path(folder, "1"))) < begins(str(pathlib.Path(folder, "2")))
         assert [one for part in "12" for one in verdicts(str(pathlib.Path(folder, part)), held)["busy"]] == got["busy"]
         assert got == {"nobodys": {"l-2"}, "theirs": [9_950], "stops": [9_950], "own": [6_500, 9_500], "remarks": [6_500], "busy": [(1_000, 3_000), (5_000, 8_000)]}, got
+    # Forty-six looks with room behind the wait: half of them busy.
+    ties = {tuple(way(behind=(new,), busy=[(1_000, until)])) for until in range(1_100, 9_000, 100)}
+    assert ties == {(WHO,), (TIED,), (BUSY,)}, ties
     assert way(again="late") == {AGAIN + ": late"}
     assert way(before=(ana, ben), behind=()) == {NOTHING}, "turned away, with no face to see, nobody has left"
     # A gap in the looks at the world is no quiet.
