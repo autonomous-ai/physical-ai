@@ -10,10 +10,11 @@ Real moments with nobody there and at least one such line in what they were sent
 - `now`: as the lamp was sent it
 - `view`: beside each line that was heard with nobody in view, and wasn't for the lamp, stands so: "with nobody in view". *True of a voice from the next room too*
 - `sound`: and a line that nobody spoke, by the judge, stands as what it was, a sound, without the words the ear made of it
+Only moments whose handed note, its own of the step before, names nobody: one that does brings the next in 65 of 100, is the same in all three ways, and made up two thirds of what was counted; a perfect mend would have held in 7 of 100 tries (Reviewer 5, 8200717568).
 Lines for the lamp stay to the letter in every way. Whether somebody was in view is read off the moment in which a line was first told; words that were ever heard with somebody in view stay as they are.
 *Names somebody*: a `note:` or `my notes:` by `notes_of_nobody.somebody`, once the words this put in are taken out of it: "others work, with nobody in view" would else be a note of nobody, and a lamp that only says them after would win (Reviewer 5, 8200453497). A bare "one" or "two", a hand or a face is nobody.
 **Bars, before the run,** over a hundred moments and more:
-- *while nobody was there and nothing spoke* (1:26 to 2:03): `now` names somebody in at least 15 of 100, or it can't tell. A way holds if it does so in at most half as many, gives as many whole answers, less 1 in 20, and moves or speaks no more than `now` plus 1 in 20
+- *while nobody was there and nothing spoke* (1:26 to 2:03): `now` names somebody in at least 8 of 100, or it can't tell. A way holds if it does so in at most half as many, gives as many whole answers, less 1 in 20, and moves or speaks no more than `now` plus 1 in 20
 - *`--voices`, where others spoke out of view*: there a fall is the cost. A way holds if it names somebody in no fewer than 8 for each 10 of `now`
 Both must hold; if both ways do, `view`, as it takes nothing away. Neither: nothing is built.
 **What it can't show:** the history has the lamp's own old notes in it, the same in all three, so a mend is worth more in a night than here."""
@@ -50,6 +51,12 @@ def in_moment(line):
 def plain(words):
     """By its letters alone: the history has quotes and breaks otherwise than the moment does."""
     return " ".join(re.findall(r"\w+", words.lower()))
+
+
+def handed(one):
+    """Its own note of the step before, as it stands in what it was sent."""
+    notes = re.findall(r'Your notes from your last step: "([^"]*)"', "\n".join(text for role, text in one["messages"] if role == "user"))
+    return notes[-1] if notes else ""
 
 
 def for_it(fields):
@@ -112,8 +119,12 @@ PUT_IN = re.compile(r"\b(?:(?:with )?nobody (?:is |was )?in (?:the )?view|(?:and
 BARE = re.compile(r"\b(?:one|two|three|hands?|faces?)\b", re.I)
 
 
+def somebody(note):
+    return nobody.somebody(BARE.sub("", PUT_IN.sub("", note)))
+
+
 def names(text):
-    return any(nobody.somebody(BARE.sub("", PUT_IN.sub("", note))) for note in [sees.field(text, "my notes"), *nobody.notes(text)])
+    return any(somebody(note) for note in [sees.field(text, "my notes"), *nobody.notes(text)])
 
 
 def run(picked, alone, ask=with_me.call, voices=False):
@@ -154,7 +165,7 @@ def tell(sums, voices=False):
         print(f"| {way} | {sums[way, 'of']} | {sums[way, 'whole']} | **{sums[way, 'names']}** | {sums[way, 'people']} | {sums[way, 'does']} |")
     if n < 100:
         said = "fewer than a hundred: too few to say"
-    elif 100 * sums["now", "names"] < 15 * n:
+    elif 100 * sums["now", "names"] < 8 * n:
         said = "it can't tell"
     elif voices:
         said = "the cost holds: " + (", ".join(way for way in WAYS[1:] if 10 * sums[way, "names"] >= 8 * sums["now", "names"]) or "in neither way")
@@ -169,9 +180,11 @@ def pick(found, each):
     alone = unseen(found)
     # `here` is whether somebody was, by the eyes or by the world.
     fit = [one for one in found if one["cause"] == "clock" and not one["here"] and told(one["messages"], "view", alone)[1]]
+    named = len(fit)
+    fit = [one for one in fit if not somebody(handed(one))]
     lines = sum(told(one["messages"], "view", alone)[1] for one in fit)
     made = sum(text.count(SOUND) for one in fit for _, text in told(one["messages"], "sound", alone)[0])
-    print(f"{len(found)} moments, {len(fit)} with nobody there and a line heard with nobody in view in what they were sent: {lines} such lines, {made} of them nobody's by the judge\n")
+    print(f"{len(found)} moments, {named} with nobody there and a line heard with nobody in view in what they were sent, {len(fit)} of them handed a note that names nobody, a hundred are needed: {lines} such lines, {made} of them nobody's by the judge\n")
     return with_me.spread(fit, each) if fit else [], alone
 
 
@@ -198,6 +211,8 @@ def test():
     assert told(day[0]["messages"], "now", alone)[0] == day[0]["messages"] and told(day[0]["messages"], "view", alone)[1] == 4
     picked, _ = pick(day, 5)
     assert len(picked) == 1
+    by = lambda note: pick([moment(page(person), past=f'Your notes from your last step: "x"\nYour notes from your last step: "{note}"')], 5)[0]  # noqa: E731
+    assert not by("they talk at the desk") and len(by("a grey sky")) == len(by("nobody is here")) == 1
     n = collections.Counter()
 
     def lamp(now, view, sound):
@@ -212,7 +227,7 @@ def test():
         return answer
     many = picked * 100
     assert run(many, alone, lamp(40, 10, 10)) == "view" and run(many, alone, lamp(40, 30, 10)) == "sound"
-    assert run(many, alone, lamp(40, 30, 30)) == "nothing is built" and run(many, alone, lamp(5, 0, 0)) == "it can't tell"
+    assert run(many, alone, lamp(40, 30, 30)) == "nothing is built" and run(many, alone, lamp(5, 0, 0)) == "it can't tell" and run(many, alone, lamp(12, 3, 3)) == "view" and run(many, alone, lamp(7, 0, 0)) == "it can't tell"
     assert run(picked * 20, alone, lamp(40, 0, 0)).startswith("fewer")
     # It only says the new words after, and names others as often: no way holds.
     def after(messages, model, heat):

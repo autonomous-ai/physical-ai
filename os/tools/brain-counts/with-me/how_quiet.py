@@ -24,7 +24,7 @@ Each place goes to what stood there in most of its looks. **Set before the secon
 - *by how much.* The program takes its number as the end reaches it, some tenths of a second behind the no: a quiet that was longer by less than a second is as good as its number, and goes to *too short*
 - *a line that nobody spoke* sets no quiet back since `bdf4432363` (`voices.rs`): `--nobody-spoke` for that build and later ones
 Set before the third run: the same bars.
-- *its voice had another of its own to weigh* (Reviewer 5, 8199765246): `kept_for_room` asks nothing as long as `Stream::saying` has one in it, any talk a step wrote, from its `act/request` until it is settled or said. A place goes there if all but at most one of its looks with room fall into one: a single look with nothing in the way would have been enough to ask.
+- *its voice had another of its own to weigh* (Reviewer 5, 8199765246): `kept_for_room` asks nothing as long as `Stream::saying` has one in it, any talk a step wrote, from its `act/request` until it is settled or said. A place goes there if most of its looks with room fall into one, as with every other row (Arena, 8200639464: one of six had been enough). The parts of a day are read as one, or a talk asked for in one and settled in the next was never busy.
 **Read:** half or more busy so, that is the cause, and what goes first is the question. Half or more still "nothing": a red test, and a line in the journal. Under ten: too few to say."""
 import argparse
 import bisect
@@ -45,9 +45,11 @@ SHORT, OTHER = "too short for its number", "something else holds it"
 BUSY, WAITS, WHO, AGAIN, NOTHING = "its voice had another of its own to weigh", "it waits for somebody", "it can't tell who is there", "asked again", "nothing that can be seen here"
 
 
-def verdicts(name):
+def verdicts(name, asked=None):
     """Of the bus: the lines judged as nobody's or the lamp's own; when a line was judged to be the lamp's, and when a stop or a wait; when the lamp began to speak, and when with a remark; and from when to when its voice had a talk of the thinking's."""
-    nobodys, theirs, stops, own, remarks, asked, busy, answers = set(), [], [], [], [], {}, [], set()
+    nobodys, theirs, stops, own, remarks, busy = set(), [], [], [], [], []
+    asked = {} if asked is None else asked
+    answers = asked.setdefault("answers", set())
     with (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")) as file:
         for text in file:
             if not any(topic in text for topic in ('"call/verdict"', '"act/progress"', '"act/request"', '"mind/decision"')):
@@ -84,6 +86,17 @@ def verdicts(name):
                         if name in asked:
                             busy.append((asked[name], at))
     return {"nobodys": nobodys, "theirs": theirs, "stops": stops, "own": own, "remarks": remarks, "busy": sorted(busy)}
+
+
+def begins(name):
+    """When the first row of a part was, so that they're read in turn."""
+    with (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")) as file:
+        for text in file:
+            try:
+                return json.loads(text)["at"]
+            except (ValueError, KeyError, TypeError):
+                continue
+    return 0
 
 
 def noise(name, nobodys=frozenset()):
@@ -152,9 +165,6 @@ def in_the_way(row, quiet, number, since, until, busy=()):
             way[WHO] += 1
         else:
             way[NOTHING] += 1
-    if way[BUSY] and way[NOTHING] <= 1:
-        return BUSY
-    del way[BUSY]
     return way.most_common(1)[0][0] if way else NOTHING
 
 
@@ -249,7 +259,7 @@ def test():
     assert tell(day(8_000, 2_000)) is None
     way = lambda **more: {one[4] for one in day(2_000, 6_000, **more)}  # noqa: E731
     assert way(before=(ana, ben)) == {WAITS} and way(before=(ana, ben), behind=(ana, new)) == {NOTHING} and way(behind=(new,)) == {WHO} and way() == {NOTHING} and way(again=True) == {AGAIN + ", and no more on the record"}
-    assert way(busy=[(1_200, 3_000), (3_000, 5_000), (5_000, 9_000)]) == {BUSY} and way(busy=[(1_200, 3_000), (4_000, 9_000)]) == {NOTHING}
+    assert way(busy=[(1_200, 3_000), (3_000, 5_000), (5_000, 9_000)]) == {BUSY} and way(busy=[(1_200, 1_900)]) == {NOTHING} and way(behind=(new,), busy=[(1_200, 1_900)]) == {WHO}
     with tempfile.TemporaryDirectory() as folder:
         name = pathlib.Path(folder, "bus.jsonl")
         name.write_text("\n".join(json.dumps({"at": at, "t": topic, "b": body}) for at, topic, body in [
@@ -258,6 +268,13 @@ def test():
             (9_000, "mind/decision", {"cause": "line", "cause_id": "l-1", "says": ["c-s1"]}), (9_500, "act/progress", {"id": "c-s1", "kind": "speech", "status": "started"}),
             (9_900, "call/verdict", {"line": "l-2", "called": {"open": False}, "said_to": "nobody"}), (9_950, "call/verdict", {"line": "l-3", "called": {"open": False}, "kind": "stop"})]))
         got = verdicts(str(name))
+        # The same in two parts.
+        rows = name.read_text().split("\n")
+        for part, some in (("1", rows[:1]), ("2", rows[1:])):
+            pathlib.Path(folder, part).write_text("\n".join(some))
+        held = {}
+        assert begins(str(pathlib.Path(folder, "1"))) < begins(str(pathlib.Path(folder, "2")))
+        assert [one for part in "12" for one in verdicts(str(pathlib.Path(folder, part)), held)["busy"]] == got["busy"]
         assert got == {"nobodys": {"l-2"}, "theirs": [9_950], "stops": [9_950], "own": [6_500, 9_500], "remarks": [6_500], "busy": [(1_000, 3_000), (5_000, 8_000)]}, got
     assert way(again="late") == {AGAIN + ": late"}
     assert way(before=(ana, ben), behind=()) == {NOTHING}, "turned away, with no face to see, nobody has left"
@@ -281,7 +298,8 @@ def main():
         return test()
     ms = lambda clock: datetime.datetime.fromisoformat(f"{given.day}T{clock}").replace(tzinfo=with_me.ZONE).timestamp() * 1000  # noqa: E731
     bus, gone = [one for name in given.bus for one in kept.of_the_bus(name)], kept.pages(given.record)
-    heard, out = [verdicts(name) for name in given.bus], []
+    asked = {}
+    heard, out = [verdicts(name, asked) for name in sorted(given.bus, key=begins)], []
     every = lambda what: [one for some in heard for one in some[what]]  # noqa: E731
     nobodys = set(every("nobodys")) if given.nobody_spoke else set()
     over, hushed = sorted([*(every("theirs") if given.ends_by_a_line else ()), *every("own")]), sorted([*every("stops"), *every("remarks")])
