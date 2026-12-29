@@ -3162,3 +3162,53 @@ async fn the_judge_is_told_that_another_lamp_was_speaking() {
     }
     drop(answering);
 }
+
+/// Another lamp says "Hey Lamp" and this one hears it: in that time neither the word nor its sound calls by itself. The judge is
+/// told and says whom it was for, and where nobody can say, the lamp wakes: a person may have called just then.
+#[tokio::test]
+async fn in_another_lamps_name_time_the_judge_is_asked_and_the_lamp_wakes_without_one() {
+    for (case, said, heard_sound, called) in [
+        ("another", Some("radio"), false, None),
+        ("person", Some("lamp"), false, Some(CalledWhy::ForMe)),
+        ("no-judge", None, false, Some(CalledWhy::Name)),
+        ("sound", Some("radio"), true, None),
+    ] {
+        let model = said.map(|said| Scripted::new(vec![Turn::says(&[said]); 3]));
+        let judge = model.clone().map(|model| model as Arc<dyn Model>);
+        let mut lamp = Lamp::new(&format!("named-{case}"), judge);
+        lamp.room();
+        let bus = lamp.bus.clone();
+        let mut speaking = bus
+            .publisher_declared(
+                pai_msgs::LampsSpeaking::TOPIC,
+                &pai_msgs::LampsSpeaking::declaration(),
+                "lamps",
+            )
+            .unwrap();
+        let mut names = bus
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        let on = json!({"from": "lamp-b", "on": true, "name": true, "at_us": monotonic_us()});
+        speaking.publish_json(monotonic_us(), &on).unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        if heard_sound {
+            heard_the_name(&mut names).await;
+        }
+        let words = if heard_sound {
+            "What is that?"
+        } else {
+            "Hey Lamp."
+        };
+        lamp.says("l-1", words);
+        let verdict = lamp.settled("l-1").await;
+        assert_eq!(verdict.called.why, called, "{case}: {verdict:?}");
+        if let Some(model) = model {
+            let asked = model.asked();
+            assert!(
+                asked[0].words.contains("said the name Lamp"),
+                "{case}: {}",
+                asked[0].words
+            );
+        }
+    }
+}

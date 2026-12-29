@@ -1201,6 +1201,7 @@ pub fn serve(
             }
         });
         own.read();
+        call.others_say_the_name(own.others.names());
         let mut keep_begun = Vec::new();
         any |= take(&mut lines, &mut counts, |message| {
             match message.parse::<HearingLine>() {

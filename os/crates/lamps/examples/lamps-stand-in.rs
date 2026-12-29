@@ -1,6 +1,7 @@
 //! For `tools/brain-v3-acceptance/run-lamps-wire.py` only: says on one virtual lamp's bus what its
 //! voice, its speaker or its gate would, from lines on standard input, `saying WORDS`,
-//! `private WORDS`, `over` and `stop`. It stays alive, so a reader can see who sent.
+//! `private WORDS`, `over`, `stop`, and for a sentence with its name in it `named WORDS` and `sounding` (its first moment
+//! plays now). It stays alive, so a reader can see who sent.
 use pai_bus::{Bus, monotonic_us};
 use pai_msgs::{ActRequest, GateStop, PlayedEnd, SpeakerPlayed, StopBy, VoiceSaying};
 use std::io::BufRead;
@@ -24,10 +25,11 @@ fn main() -> std::io::Result<()> {
         let line = line?;
         let (what, words) = line.split_once(' ').unwrap_or((line.as_str(), ""));
         said += 1;
-        let of = "say-1".to_owned();
+        let named = matches!(what, "named" | "sounding");
+        let of = if named { "say-name" } else { "say-1" }.to_owned();
         let now = monotonic_us();
         match what {
-            "saying" | "private" => publisher.publish_json(
+            "saying" | "private" | "named" => publisher.publish_json(
                 now,
                 &VoiceSaying {
                     private_read: what == "private",
@@ -38,7 +40,7 @@ fn main() -> std::io::Result<()> {
                     to: None,
                 },
             )?,
-            "over" => publisher.publish_json(
+            "over" | "sounding" => publisher.publish_json(
                 now,
                 &SpeakerPlayed {
                     of: Some(of),
@@ -48,7 +50,7 @@ fn main() -> std::io::Result<()> {
                     end_us: now + 10_000,
                     level: 0.5,
                     coming: Vec::new(),
-                    ended: Some(PlayedEnd::Whole),
+                    ended: (!named).then_some(PlayedEnd::Whole),
                 },
             )?,
             _ => publisher.publish_json(

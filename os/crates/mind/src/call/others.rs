@@ -18,12 +18,15 @@ struct Span {
 #[derive(Default)]
 pub(super) struct Others {
     spans: VecDeque<Span>,
+    /// When each said its own name, which is this lamp's too.
+    names: VecDeque<Span>,
     /// Words, each with when it came.
     words: VecDeque<(u64, String)>,
 }
 
 impl Others {
     pub(super) fn takes(&mut self, told: LampsSpeaking) {
+        let (from, name) = (told.from.clone(), told.on && told.name);
         let under_way = self
             .spans
             .iter_mut()
@@ -42,6 +45,25 @@ impl Others {
             (false, Some(span)) => span.end_us = Some(told.at_us),
             _ => {}
         }
+        let naming = self
+            .names
+            .iter_mut()
+            .rfind(|span| span.from == from && span.end_us.is_none());
+        match (name, naming) {
+            (true, None) => {
+                self.names.push_back(Span {
+                    from,
+                    start_us: told.at_us,
+                    end_us: None,
+                });
+                while self.names.len() > MOST_AT_ONCE {
+                    self.names.pop_front();
+                }
+            }
+            // The comparison's words come with no word of the name.
+            (false, Some(span)) if told.words.is_none() => span.end_us = Some(told.at_us),
+            _ => {}
+        }
         if let Some(words) = told.words {
             self.words.push_back((told.at_us, words));
             while self.words.len() > MOST_AT_ONCE {
@@ -52,7 +74,7 @@ impl Others {
 
     /// Something was lost, or `pai-lamps` started again: an end may never come.
     pub(super) fn lost(&mut self, now_us: u64) {
-        for span in &mut self.spans {
+        for span in self.spans.iter_mut().chain(&mut self.names) {
             span.end_us.get_or_insert(now_us);
         }
     }
@@ -60,14 +82,22 @@ impl Others {
     /// Lets go of what is older than the longest line.
     pub(super) fn forget(&mut self, now_us: u64) {
         let oldest = now_us.saturating_sub(LINE_LONGEST_US);
-        self.spans
-            .retain(|span| span.end_us.is_none_or(|end| end >= oldest));
+        for spans in [&mut self.spans, &mut self.names] {
+            spans.retain(|span| span.end_us.is_none_or(|end| end >= oldest));
+        }
         self.words.retain(|(at, _)| *at >= oldest);
     }
 
     /// The line that ended at `until_us` has been asked about: the words of then go.
     pub(super) fn judged(&mut self, until_us: u64) {
         self.words.retain(|(at, _)| *at > until_us);
+    }
+
+    /// The times in which another lamp said the name: in them its sound and its word call nobody by themselves.
+    pub(super) fn names(&self) -> Vec<(u64, Option<u64>)> {
+        (self.names.iter())
+            .map(|span| (span.start_us, span.end_us))
+            .collect()
     }
 
     fn who(&self, from_us: u64, until_us: u64) -> Vec<&str> {
@@ -91,10 +121,19 @@ impl Others {
         if who.is_empty() {
             return None;
         }
+        let named = self
+            .names
+            .iter()
+            .any(|span| span.start_us <= until_us && span.end_us.is_none_or(|end| end >= from_us));
+        let named = if named {
+            " That lamp said the name Lamp, yours too, while this was heard; a person may have called you in the same moment."
+        } else {
+            ""
+        };
         Some(format!(
             "Another lamp in the room ({}) was speaking out loud as this was heard, and your microphone hears it as it hears a \
              person. Words out of that lamp's mouth are said to nobody here: answer radio for them. A person may have spoken \
-             over it: their words are theirs as ever.",
+             over it: their words are theirs as ever.{named}",
             who.join(", ")
         ))
     }
@@ -129,6 +168,7 @@ mod tests {
             on,
             ms: None,
             words: words.map(str::to_owned),
+            name: false,
             at_us,
         }
     }

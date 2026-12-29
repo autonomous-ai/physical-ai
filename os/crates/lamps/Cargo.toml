@@ -8,6 +8,8 @@ publish.workspace = true
 [dependencies]
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
+# When the lamp's own name sounds in what it says (`own.rs`).
+pai-name = { path = "../name" }
 serde_json.workspace = true
 serde.workspace = true
 rustix = { version = "=1.1.5", features = ["event"] }
