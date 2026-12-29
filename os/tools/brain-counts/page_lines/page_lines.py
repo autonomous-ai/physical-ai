@@ -22,6 +22,8 @@ that, so the two would agree in every mistake. The two clocks are laid on each o
 | a part doesn't work | that part's own topic, come since it was told as down |
 | for how long its body has stood so, somebody has been speaking, it hasn't spoken | `body/posture`, `hearing/turn`, `speaker/played` |
 | that it hasn't moved, how long ago it last did | `body/joint_states`: a joint turned by a tenth of a radian within a second, since then |
+| whether it is dark before its eyes | `eyes/light` within five seconds |
+| of a line just heard, whether it was said to the lamp | the newest `call/verdict` on that very line by then |
 | for how long it has sat the same way | `body/joint_states`: a joint of its arm turned by a tenth of a radian within a second, since then |
 | the numbers in "The picture": in view, turned to it, the last face, words, touch, the air | as the same facts above; `air/state` within half a minute |
 | it has the time to itself, and since when | no line settled as said to it since, no near face turned to it for three seconds; "on your own": no near face |
@@ -36,7 +38,7 @@ import argparse, base64, bisect, collections, datetime, functools, gzip, json, m
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("humans/faces/tracked", "call/verdict", "hearing/line", "hearing/turn", "speaker/played", "voice/saying", "body/posture", "light/drawn", "light/show", "gate/senses", "ears/level",
-          "thought/step", "controls/touch", "voice/state", "tasks/progress", "attention/focus", "body/now", "expression/state", "ears/classes", "diagnostics", "robot/health", "body/joint_states", "voice/line", "act/progress", "room/presence", "air/state", "humans/bodies/tracked")
+          "thought/step", "controls/touch", "voice/state", "tasks/progress", "attention/focus", "body/now", "expression/state", "ears/classes", "diagnostics", "robot/health", "body/joint_states", "voice/line", "act/progress", "room/presence", "air/state", "humans/bodies/tracked", "eyes/light")
 WORLD = "world/state"        # only with `--world`: whole it is 0.7 GB an hour
 # Each part by the name the page has for it, and what it says all the while it works.
 PART = {"body": "body/posture", "voice": "voice/state", "ears": "ears/level", "eyes": "humans/faces/tracked", "gate": "gate/senses", "tasks": "tasks/progress", "attention": "attention/focus",
@@ -90,6 +92,7 @@ def span(found, coarse=False):
 class Bus:
     def __init__(self):
         self.early, self.judged, self.here, self.now = [], [], [], 0
+        self.of_line = collections.defaultdict(list)        # each line's verdicts: when, whether it is taken for said to the lamp, and whether for good
         self.begun, self.calls = {}, []        # when a line was first told as called; and [from, to] of each that was settled as a call
         self.world = None        # (from, to) in ms: only there `world/state` is read
         self.at, self.what = collections.defaultdict(list), collections.defaultdict(list)
@@ -186,6 +189,8 @@ class Bus:
             begun = self.begun.setdefault(body["line"], self.now)
             if body.get("settled"):
                 self.calls.append((begun, self.now))
+        if topic == "call/verdict" and body.get("line"):
+            self.of_line[body["line"]].append((self.now, bool((body.get("called") or {}).get("open")), bool(body.get("settled"))))
         if topic == "call/verdict":
             # As `CallVerdict::to_the_lamp` has it: a stop or a wait is said to the lamp too, and opens nothing (until 29 Dec, 16:40 only what opens counted here).
             opened, halts = bool((body.get("called") or {}).get("open")), body.get("kind") in ("stop", "pause")
@@ -211,6 +216,8 @@ class Bus:
             return lit(body.get("chosen")), lit(asked.get("light")), (asked.get("claim") or {}).get("source") in SIGNS
         if topic == "ears/classes":
             return body.get("status") != "unavailable"
+        if topic == "eyes/light":
+            return body.get("dark")
         if topic == "air/state":
             return body.get("co2_ppm"), body.get("pm2_5")
         if topic == "room/presence":
@@ -399,6 +406,35 @@ def world_had(bus):
             was = someone, begun
 
 
+LINE = re.compile(r'^  - .*?ago: (?:\d+: )?(\{.*\})$')
+
+
+def heard_now(page, at, bus):
+    """Each line the page tells as just heard, against what `call/verdict` had said of it by then: [wrong]. A line is told as its page was made, so a word that came within a second and a half of it is no fault."""
+    under = page.partition("Heard since the last moment:\n")[2].split("\n") if "Heard since the last moment:\n" in page else []
+    for row in under:
+        if not row.startswith("  "):
+            break
+        found = LINE.match(row)
+        try:
+            told = json.loads(found[1]) if found else None
+        except ValueError:
+            told = None
+        known = bus.of_line.get((told or {}).get("line")) if isinstance(told, dict) else None
+        if not known or not isinstance(told.get("called"), dict):
+            yield None
+            continue
+        opened = bool(told["called"].get("open"))
+        by_then = [one for one in known if one[0] <= at - NEAR_MS]
+        lately = [one for one in known if at - NEAR_MS < one[0] <= at + 300]
+        if not by_then:
+            yield "" if lately else None
+        elif opened == by_then[-1][1] or any(opened == one[1] for one in lately):
+            yield ""
+        else:
+            yield ("told as said to it, and that was taken back" if opened else "told as not said to it, and it was") + (", for good" if by_then[-1][2] else ", so far")
+
+
 def in_the_picture(page, at, bus, began):
     """The fields of "The picture: {...}" that a sensor settles: [(kind, wrong)]. The others are counted as unchecked by `what_is_checked.py`."""
     line = next((one for one in page.split("\n") if one.startswith("The picture: ")), None)
@@ -514,6 +550,12 @@ def check(page, at, bus):
     if still:
         low, _ = span(still.groups())
         say("that it hasn't moved", None if low < 5_000 or not bus.around("body/joint_states", at) or at - low < began else "its joints had turned" if bus.moved(at - low + 2_000, at - NEAR_MS) else "")
+    dark = find(r"Before your eyes it (?:has been|is) (dark|light)")
+    if dark:
+        said = bus.around("eyes/light", at, 5_000)
+        say("whether it is dark before its eyes", None if not said or None in said else "" if (dark[1] == "dark") in said else "the eyes say the other")
+    for wrong in heard_now(page, at, bus):
+        say("of a line just heard, whether it was said to the lamp", wrong)
     sat = find(r"You have sat the same way for " + LONG)
     if sat:
         low, _ = span(sat.groups())
@@ -917,6 +959,19 @@ def test():
     coat.take(json.dumps({"t": "call/verdict", "at": t + 160_000, "b": {"settled": True, "line": "l-2", "called": {"open": False}, "kind": "stop"}}).encode())
     coat.settle()
     assert here_(240) == "", here_(240)
+    # Dark, and three lines: one called and taken back at 210 s, one that is the lamp's, one of which nothing is known yet.
+    seen = Bus()
+    for n in range(300):
+        for topic, body in (("gate/senses", {"open": True}), ("eyes/light", {"dark": True})):
+            seen.take(json.dumps({"t": topic, "at": t + n * 1000, "b": body}).encode())
+    for s_, line, open_, settled in ((205, "l-1", True, False), (210, "l-1", False, True), (212, "l-2", True, True)):
+        seen.take(json.dumps({"t": "call/verdict", "at": t + s_ * 1000, "b": {"line": line, "called": {"open": open_}, "settled": settled}}).encode())
+    seen.settle()
+    told_ = lambda one, two: "Before your eyes it has been light for 3 min; before that it was dark.\nHeard since the last moment:\n" + "\n".join(
+        f'  - {n} s ago: {n}: {{"called":{{"open":{str(open_).lower()}}},"line":"l-{n}","words":"x: {{y}}"}}' for n, open_ in ((1, one), (2, two), (3, False))) + "\nYour body: x"
+    assert [wrong for _, wrong in check(told_(True, True), t + 220_000, seen)] == ["the eyes say the other", "told as said to it, and that was taken back, for good", "", None]
+    assert [wrong for _, wrong in check(told_(False, False), t + 220_000, seen)][1:] == ["", "told as not said to it, and it was, for good", None]
+    assert [wrong for _, wrong in check(told_(True, True), t + 211_000, seen)][1] == ""
     # Its arm turns at 230 s, its head at 260 s: "the same way for 1 min" at 280 s is wrong by the arm, "for 30 s" is right though the head turned.
     sitting = Bus()
     for n in range(3000):
