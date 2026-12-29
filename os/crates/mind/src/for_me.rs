@@ -463,7 +463,8 @@ pub(crate) fn waits(
         ago_s: ago_s(asked_us),
         to: None,
     };
-    (world.conversation_open.then(answer).flatten()).or_else(|| is_question(&said.text).then(asked))
+    (world.state.conversation_open.then(answer).flatten())
+        .or_else(|| is_question(&said.text).then(asked))
 }
 
 /// Whose face said it: the person who has it now or had it before, as the eyes give a face they
@@ -1773,7 +1774,7 @@ mod tests {
         ] {
             let mut world = world(look(1), entries);
             for (is_open, wanted) in [(true, open), (false, over)] {
-                world.conversation_open = is_open;
+                world.state.conversation_open = is_open;
                 let waits = waits(&line(None), 102 * S, &world, None);
                 assert_eq!(
                     waits.as_ref().and_then(|waits| waits.ago_s),
