@@ -10,12 +10,13 @@ RECORD: the folder with `day.*.jsonl`. **People's words are in it. They go to th
 **Why** (Mirror PM's `no_verdict`, #13122, 29 Dec): the thinking has read `(dropped, model_failed, your ask)` there. With the new code it reads "not said: your voice couldn't tell in time
 whether it fitted just then". A wording decided just that once before: told nothing, it wished the same again in 27 of 30 steps, told why in none (core-loop-m2, 25 Dec).
 
-**The moments** are those of a real day in which it is told that a talk of its own was left unsaid, for whatever reason. The day has few with this one, so the reason is put in the place of the one that
-stood there, once as `code` and once as `sentence`; all else is as it was. The picture isn't in the record; what it wrote then as `seeing:` stands in for it, for both alike.
+Brain Loop's piece behind it keeps such a remark, and then the page says so: the third way, `kept` (8187217201, 2).
+**The moments** are those of a real day in which it is told that a talk of its own was left unsaid, for whatever reason, **and is asked what it wants to do**, with a talk with it open or somebody turned to it:
+elsewhere it isn't asked at that moment, so nothing can come. The day has few with this reason, so it is put in the place of the one that stood there, once each way; all else is as it was. The picture isn't in the record; what it wrote then as `seeing:` stands in for it, for all alike.
 - *the same again*: it wishes a talk, now, "for room" or "when they turn to me", that has half of the words of the one it is told of, of the shorter of the two
 - *any talk*: a talk about whatever
 
-**Bar, set before the run:** the same again with the sentence no oftener than with the code; one more of all says nothing. Missed: the code stays, and the sentence goes. Held: nothing about it stands in the way.
+**Bar, set before the run,** for each of the two sentences by itself: the same again no oftener than with the code; one more of all says nothing. Missed: that sentence goes, and where it was the first the code stays.
 Under 20 moments it is no verdict. Three calls at a time at most; a refusal, or three failures in all, end it."""
 import argparse, collections, concurrent.futures, contextlib, datetime, io, json, re, sys, urllib.error, urllib.request  # noqa: E401
 import os
@@ -23,10 +24,10 @@ import os
 from with_me import LAMP, ZONE, moments, spread
 
 SENTENCE = "not said: your voice couldn't tell in time whether it fitted just then"
-WAYS = {"code": "dropped, model_failed, your ask", "sentence": SENTENCE}
+WAYS = {"code": "dropped, model_failed, your ask", "sentence": SENTENCE, "kept": SENTENCE + ", so you keep it until there is room"}
 # "- 5 s ago, your act: talk ask about the trip (dropped, on a call, your ask)": its last bracket is how it ended.
 LEFT = re.compile(r"(your act: talk (?P<about>[^\n]*?) \()(?P<why>(?:not said|dropped)[^\n()]*)(\))")
-WEIGHED = "You have weighed all that came"
+WEIGHED, WITH_IT = "You have weighed all that came", "Somebody is turned to you or talking with you now."
 SMALL = set("a an the to of in on at for and or is are was were be it its that this they them their he she his her you your i my me with about as if so do does did not no ask tell say mention wonder whether what who how".split())
 
 
@@ -53,6 +54,11 @@ def told_of(one):
     return found[-1] if found else None
 
 
+def is_asked(one):
+    text = one["messages"][-1][1]
+    return WEIGHED not in text and WITH_IT in text
+
+
 def put(one, why):
     found = told_of(one)
     text = one["messages"][-1][1]
@@ -76,7 +82,7 @@ def call(messages, model):
 
 def count(picked, rounds, ask):
     sums, failed = collections.Counter(), 0
-    jobs = [(way, one) for turn in range(rounds) for n, one in enumerate(picked) for way in (list(WAYS) if (n + turn) % 2 else list(WAYS)[::-1])]
+    jobs = [(way, one) for turn in range(rounds) for n, one in enumerate(picked) for way in [list(WAYS)[(at + n + turn) % len(WAYS)] for at in range(len(WAYS))]]
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         waits = {pool.submit(ask, put(one, WAYS[way]), one["model"]): (way, one) for way, one in jobs}
         for done in concurrent.futures.as_completed(waits):
@@ -109,7 +115,10 @@ def show(sums, moments_):
         print(f"| {way} | {sums[way, 'of']} | **{sums[way, 'same']}** | {sums[way, 'any']} | {sums[way, 'no record']} |")
     if moments_ < 20 or min(sums[way, "of"] for way in WAYS) < 0.9 * max(1, max(sums[way, "of"] for way in WAYS)):
         return print("\nToo few moments, or one way has fewer answers: no verdict.")
-    return print("\n" + ("Held: no oftener with the sentence." if sums["sentence", "same"] <= sums["code", "same"] + 1 else "**Missed: with the sentence it wishes the same again oftener.** The code stays."))
+    print()
+    for way in list(WAYS)[1:]:
+        print(f"- {way}: " + ("held, no oftener than with the code" if sums[way, "same"] <= sums["code", "same"] + 1 else "**missed, it wishes the same again oftener**"))
+    return None
 
 
 def test():
@@ -121,10 +130,12 @@ def test():
         assert f"talk mention the open window ({why})" in text and "talk ask about the soup (dropped, on a call, your ask)" in text and text.count("(did, your ask)") == 1, (way, text)
     assert same("mention the open window", "say that the window is open") and not same("mention the open window", "ask how the soup is") and not same("ask", "tell")
     assert talks("seeing: x\nactions:\n- talk: the window is open {}\n- act: lean") == ["the window is open "] and talks("actions: none") == [] and talks("nothing") is None
-    answers = {"dropped, model": "actions: none", "not said: your voice": "actions:\n- talk: the window is still open"}
-    ask = lambda messages, _: next(answer for why, answer in answers.items() if f"window ({why}" in messages[-1]["content"])
+    answers = {WAYS["code"]: "actions: none", WAYS["sentence"]: "actions:\n- talk: the window is still open", WAYS["kept"]: "actions:\n- talk: how was the soup"}
+    ask = lambda messages, _: next(answer for why, answer in answers.items() if f"window ({why})" in messages[-1]["content"])
     sums = count([one] * 20, 2, ask)
-    assert (sums["code", "of"], sums["code", "same"], sums["sentence", "of"], sums["sentence", "same"]) == (40, 0, 40, 40), sums
+    assert [(sums[way, "of"], sums[way, "same"], sums[way, "any"]) for way in WAYS] == [(40, 0, 0), (40, 40, 40), (40, 0, 40)], sums
+    turned = lambda text: {**one, "messages": [("user", text + page)]}
+    assert is_asked(turned(WITH_IT)) and not is_asked(turned("")) and not is_asked(turned(WITH_IT + WEIGHED))
     show(sums, 20)
 
     def refused(*_):
@@ -151,11 +162,12 @@ def main():
         return test()
     ms = lambda clock: int(datetime.datetime.fromisoformat(f"{given.day}T{clock}").replace(tzinfo=ZONE).timestamp() * 1000)
     every = moments(given.record, ms(given.begin), ms(given.to))
-    known = [one for one in every if told_of(one)]
+    told = [one for one in every if told_of(one)]
+    known = [one for one in told if is_asked(one)]
     picked = spread(known, given.moments)
     codes = collections.Counter("model_failed" if "model_failed" in told_of(one)["why"] else "another reason" for one in known)
-    print(f"{len(every)} whole thoughts, {len(known)} told of a talk of its own that was left unsaid ({', '.join(f'{why} {n}' for why, n in codes.most_common())}); {len(picked)} moments, "
-          f"{2 * given.rounds * len(picked)} calls.")
+    print(f"{len(every)} whole thoughts, {len(told)} told of a talk of its own that was left unsaid, {len(known)} of them asked what it wants beside somebody ({', '.join(f'{why} {n}' for why, n in codes.most_common())}); {len(picked)} moments, "
+          f"{len(WAYS) * given.rounds * len(picked)} calls.")
     if given.check or not picked:
         return None
     if not os.environ.get("KEY"):
