@@ -54,6 +54,9 @@ pub const ENGINE_NOT_HERE: &str = "engine_not_here";
 /// held meanwhile ([`Request::Prepare`] refused with this code), and the
 /// person is told it is being checked.
 pub const START_CHECKING: &str = "start_checking";
+/// A start of the lamp's own refused while a person's work holds the same agent
+/// ([`Engine::persons_work_under_way`]): it ends `dropped` with this code, and the thinking is told so.
+pub const PERSONS_WORK_UNDER_WAY: &str = "persons_work_under_way";
 /// ...not listed by the lamp's own name in all of [`START_WINDOW_MS`]:
 /// `not_sent` with this code, said plainly as not started.
 pub const NOT_STARTED: &str = "not_started";
@@ -3020,6 +3023,12 @@ impl<P: Persistence> Engine<P> {
                         "That very work of the lamp's own is under way.",
                     ));
                 }
+                if cause.is_none() && self.persons_work_under_way(now, &target) {
+                    return Err(err(
+                        PERSONS_WORK_UNDER_WAY,
+                        "A person's work holds that agent.",
+                    ));
+                }
                 let (task, lost) = self.add(&mut next, &new, now, &at, forgotten)?;
                 displaced = lost;
                 task.skill.clone_from(skill);
@@ -4869,6 +4878,19 @@ impl<P: Persistence> Engine<P> {
         own.any(|work| {
             (self.state.tasks.iter()).any(|t| t.id == work.id && t.launch.prompt == words)
         })
+    }
+
+    /// Whether work a person asked of the agent at `target` isn't over: the lamp's own start waits for
+    /// its end, or it is begun in that person's session beside their job, which it may only repeat (task
+    /// 339 on lamp-74ff, 29 Dec). Their work that waits for their answer to a question is still theirs and
+    /// holds it. A skill a person asked for holds nothing, as before.
+    fn persons_work_under_way(&self, now: &Clock, target: &str) -> bool {
+        let told = self.progress(now, &BTreeSet::new(), None).tasks;
+        let mut theirs = told.iter().filter(|work| {
+            work.status == WorkStatus::Started && work.cause.is_some() && work.skill.is_none()
+        });
+        theirs
+            .any(|work| (self.state.tasks.iter()).any(|t| t.id == work.id && alias_of(t) == target))
     }
 
     /// Every task for "tasks now" ([`Recent`]): accepted, and watched, or
@@ -6730,6 +6752,56 @@ mod tests {
         };
         engine.handle(&stop, &clock(3), true).unwrap();
         ask(&mut engine, "a-4", "be a cat", None).unwrap();
+    }
+
+    /// The lamp's own start while a person's job holds its agent would be a second turn in their session,
+    /// beside their job (task 339 on lamp-74ff, 29 Dec): it is refused until that job is over. A skill a
+    /// person asked for holds nothing, nor does their job on another computer.
+    #[test]
+    fn the_lamps_own_start_waits_for_a_persons_job_on_its_agent() {
+        let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
+        let ask_on = |engine: &mut Engine<_>,
+                      id: &str,
+                      skill: Option<&str>,
+                      on: Option<&str>,
+                      line: Option<&str>| {
+            let ask = Request::Start {
+                occasion: None,
+                guard: Guard {
+                    request_id: id.into(),
+                    ..guard(engine, id)
+                },
+                skill: skill.map(str::to_owned),
+                on: on.map(str::to_owned),
+                words: "write a short poem about the sea".into(),
+                cause: line.map(str::to_owned),
+                line_us: line.map(|_| 7),
+                person: None,
+                tell: false,
+            };
+            let said = engine.handle(&ask, &clock(3), true);
+            said.map(|said| said["id"].as_u64().unwrap())
+                .map_err(|why| why.code)
+        };
+        let ask = |engine: &mut Engine<_>, id: &str, skill: Option<&str>, line: Option<&str>| {
+            ask_on(engine, id, skill, None, line)
+        };
+        let held = Err(PERSONS_WORK_UNDER_WAY);
+        // A person's skill holds nothing, nor does their job on another computer.
+        ask(&mut engine, "p-1", Some("act-it-out"), Some("line-1")).unwrap();
+        ask_on(&mut engine, "p-2", None, Some("computer 1"), Some("line-2")).unwrap();
+        ask(&mut engine, "a-1", Some("poem"), None).unwrap();
+        let job = ask(&mut engine, "p-3", None, Some("line-3")).unwrap();
+        assert_eq!(ask(&mut engine, "a-2", Some("news"), None), held);
+        // A person asks beside their own job as before.
+        ask(&mut engine, "p-4", Some("poem"), Some("line-4")).unwrap();
+        let stop = Request::Stop {
+            guard: guard(&engine, "s-1"),
+            id: job,
+            wait_ms: None,
+        };
+        engine.handle(&stop, &clock(3), true).unwrap();
+        ask(&mut engine, "a-3", Some("news"), None).unwrap();
     }
 
     fn start(engine: &Engine<Memory>, id: &str, words: &str, on: Option<&str>) -> Request {
