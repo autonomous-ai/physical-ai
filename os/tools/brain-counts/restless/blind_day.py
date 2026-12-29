@@ -3,14 +3,19 @@
 
 blind_day.py DAY              public context, no wording or outcomes
 blind_day.py --holder DAY     private terminal only, paraphrase anonymously
-blind_day.py --key DAY        only after both readers seal their grades
+blind_day.py --key DAY        only after all three readers seal their grades
 
 Take every opening in Mirror's a. Neither delivery nor the reason for silence
 chooses the order. c is a subset revealed with the key. Never send --holder
 to a file, the counts service or an issue. Use the same frozen input each time.
+
+Arrival means a recorded start of desk presence or a new tracked stay near
+the lamp in the previous minute. It does not say the person is still there.
+Said before is a wording match in earlier recorded speech in the supplied
+day, not a judgment about meaning or proof that someone heard the words.
 """
 from argparse import ArgumentParser
-from bisect import bisect_left, bisect_right
+from bisect import bisect_right
 import json
 from pathlib import Path
 import random
@@ -20,6 +25,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import a_word_in as mirror
 
 
+WORLD_LASTS_MS = 3000  # WorldState::LASTS, crates/msgs/src/world.rs
+
+
 def cohort(rows):
     cases = [m for m in mirror.matters(rows)
              if m["room"] and not m["turned"] and not m["before"]]
@@ -27,24 +35,58 @@ def cohort(rows):
     return cases
 
 
-def arrival(world, recent, elapsed):
-    """Room presence uses host microseconds. A second person's stay is in seconds."""
+def arrival(times, worlds, i, opening):
+    """Use one continuous stretch of world/state and its own monotonic clock."""
+    world = worlds[i]
     here = world.get("here") or {}
-    for age_ms, person in recent:
-        seconds = person.get("here_s")
-        if type(seconds) is int and seconds >= 0 and seconds * 1000 + age_ms < 60_000:
-            return "yes"
     now, since = world.get("at_ms"), here.get("since_us")
     if not here.get("someone") or type(now) is not int or type(since) is not int:
         return "unknown"
-    age = (now + elapsed) * 1000 - since
-    if age < 0 or here.get("unwatched"):
+    # A cached look can predate the first request.
+    elapsed = opening - times[i]
+    if elapsed >= WORLD_LASTS_MS:
         return "unknown"
-    if age < 60_000_000:
-        return "yes"
-    if any(type(p.get("here_s")) is not int for p in world.get("people") or []):
+    now += elapsed
+    start = i
+    while start > 0 and now - worlds[start]["at_ms"] < 60_000:
+        older, newer = worlds[start - 1], worlds[start]
+        if type(older.get("at_ms")) is not int:
+            break
+        delta = newer["at_ms"] - older["at_ms"]
+        if not 0 <= delta < WORLD_LASTS_MS or times[start] - times[start - 1] >= WORLD_LASTS_MS:
+            break
+        if "seq" in older and "seq" in newer and newer["seq"] < older["seq"]:
+            break
+        start -= 1
+    first = worlds[start]["at_ms"]
+    uncertain = now - first < 60_000 or here.get("unwatched")
+    age_us = now * 1000 - since
+    if age_us < 0:
         return "unknown"
-    return "no"
+    # A new World can begin already occupied. The first snapshot by
+    # itself cannot establish that the person just came in.
+    if age_us < 60_000_000 and not here.get("unwatched"):
+        if since // 1000 > first or here.get("nobody_since_us") is not None:
+            return "yes"
+        uncertain = True
+    for j in range(start, i + 1):
+        look = worlds[j]
+        for person in look.get("people") or []:
+            if not person.get("near"):
+                continue
+            seconds = person.get("here_s")
+            if type(seconds) is not int or seconds < 0:
+                uncertain = True
+                continue
+            age = now - look["at_ms"] + seconds * 1000
+            if age >= 60_000:
+                continue
+            # World reports zero seconds even if it has no tracked visit.
+            # Whole seconds are rounded down, so keep the boundary uncertain.
+            if (person.get("visit") or {}).get("id") and age + 1000 <= min(60_000, now - first):
+                return "yes"
+            uncertain = True
+    return "unknown" if uncertain else "no"
 
 
 def wording(body):
@@ -65,7 +107,8 @@ def repeated(text, at, lines, own):
     for when, line in lines:
         if when >= at:
             break
-        if line.get("by") == "person" or line.get("ask") in own:
+        source = line.get("ask") or ""
+        if line.get("by") == "person" or source in own or mirror.AGAIN.sub("", source) in own:
             continue
         old = line.get("text")
         if not isinstance(old, str) or not old.strip() or line.get("private_read") or line.get("withheld") is not None:
@@ -94,7 +137,11 @@ def render(rows, mode):
         elif topic == "act/request" and body.get("id"):
             asks.setdefault(body["id"], (at, body))
         elif topic == "mind/decision":
-            children.setdefault(body.get("cause_id"), set()).update(body.get("says") or [])
+            cause = body.get("cause_id")
+            if cause:
+                linked = children.setdefault(mirror.AGAIN.sub("", cause), set())
+                linked.add(cause)
+                linked.update(body.get("says") or [])
     output = []
     for n, m in enumerate(cases, 1):
         if mode == "key":
@@ -111,16 +158,15 @@ def render(rows, mode):
         visible = visible if type(visible) is int and visible >= 0 else "unknown"
         near = sum(bool(p.get("near")) for p in people)
         facing = sum(bool(p.get("facing")) for p in people)
-        recent = ((opening - times[j], p)
-                  for j in range(bisect_left(times, opening - 60_000), i + 1)
-                  for p in worlds[j].get("people") or [])
-        came = arrival(world, recent, opening - times[i])
+        came = arrival(times, worlds, i, opening)
         at, ask = max((asks[k] for k in sorted(m["asks"]) if asks[k][0] <= opening),
                       key=lambda pair: pair[0])
         text = wording(ask)
         own = set(m["asks"])
         for key in m["asks"]:
-            own.update(children.get(key, ()))
+            root = mirror.AGAIN.sub("", key)
+            own.add(root)
+            own.update(children.get(root, ()))
         previous = repeated(text, opening, lines, own)
         line = (f"{n:02d}  {(opening-at)/1000:.1f} s  in view {visible}, near {near}, "
                 f"facing {facing}  arrived last minute {came}  said before {previous}")

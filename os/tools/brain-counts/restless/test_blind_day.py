@@ -13,7 +13,7 @@ import blind_day as blind
 
 def state(at, visit, age=100, **kw):
     return at, "world/state", dict(at_ms=at, here=dict(someone=True, since_us=visit),
-                                  people=[dict(here_s=age, near=True)], **kw)
+                                  people=[dict(here_s=age, near=True, visit={"id": "stay"})], **kw)
 
 
 def ask(at, name, **kw):
@@ -26,6 +26,8 @@ def day():
         at = 500_000 * (i + 1)
         key = f"private-{i}"
         visit = (at - 100_000) * 1000
+        for seconds in range(61, 0, -1):
+            yield state(at - seconds * 1000, visit, age=100-seconds)
         yield state(at - 100, visit)
         yield ask(at, key)
         yield state(at + 200, visit)
@@ -55,21 +57,27 @@ class TestDay(unittest.TestCase):
         self.assertEqual(data, blind.render([r for r in rows if r[1] in {"act/request", "world/state"}], "blind"))
 
     def test_arrival_on_monotonic_clock_and_second_arrival(self):
-        w = state(300_000, 240_000_000)[2]
-        self.assertEqual(blind.arrival(w, [], 0), "no")
-        self.assertEqual(blind.arrival(w, [(2000, {"here_s": 57})], 0), "yes")
-        self.assertEqual(blind.arrival(w, [(2000, {"here_s": 58})], 0), "no")
-        w["here"]["since_us"] += 1000
-        self.assertEqual(blind.arrival(w, [], 0), "yes")
-        self.assertEqual(blind.arrival(w, [], 1), "no")
-        self.assertEqual(blind.arrival({}, [], 0), "unknown")
-        self.assertEqual(blind.arrival(w, [], -100_000), "unknown")
+        times = list(range(239_000, 301_000, 1000))
+        worlds = [state(at, 240_000_000)[2] for at in times]
+        i = len(times) - 1
+        self.assertEqual(blind.arrival(times, worlds, i, 300_000), "no")
+        worlds[-3]["people"][0]["here_s"] = 57
+        self.assertEqual(blind.arrival(times, worlds, i, 300_000), "yes")
+        worlds[-3]["people"][0]["here_s"] = 58
+        self.assertEqual(blind.arrival(times, worlds, i, 300_000), "no")
+        worlds[-1]["here"]["since_us"] += 1000
+        self.assertEqual(blind.arrival(times, worlds, i, 300_000), "yes")
+        self.assertEqual(blind.arrival(times, worlds, i, 300_001), "no")
+        worlds[-1]["here"]["since_us"] = 301_000_000
+        self.assertEqual(blind.arrival(times, worlds, i, 300_000), "unknown")
+        self.assertEqual(blind.arrival([5], [{}], 0, 5), "unknown")
 
     def test_already_gone_at_opening_and_no_future_look(self):
-        rows = [state(200_000, 5, age=2), ask(201_000, "x"),
-                state(215_000, 5), state(215_001, 5, age=0)]
+        rows = [state(t, 5) for t in range(155_000, 215_000, 1000)]
+        rows.extend([ask(214_990, "x"), state(215_000, 5), state(215_001, 5, age=0)])
+        rows[45] = state(200_000, 5, age=2)
         self.assertIn("arrived last minute yes", blind.render(rows, "blind")[0])
-        rows[0] = state(100_000, 5, age=1)
+        rows[45] = state(200_000, 5)
         self.assertIn("arrived last minute no", blind.render(rows, "blind")[0])
 
     def test_said_before(self):
