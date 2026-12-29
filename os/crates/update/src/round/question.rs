@@ -376,15 +376,11 @@ impl super::Run<'_, '_> {
         }
         let programs = folders(self.config, manifest, changes)?;
         let build = manifest.sequence;
-        // A later build of the new voice: one right answer, and another
-        // round asks again. The way back is another there.
-        if !former {
-            self.ask(&programs, build)?;
-            self.former_voice = Some(former);
-            return Ok(());
-        }
         // The change from the old voice: two right answers before two wrong
-        // ones, asked one after the other, each in a fresh guest.
+        // ones, asked one after the other. A later build of the new voice:
+        // one right answer, and after a wrong one another round asks again.
+        // Each question in a fresh guest.
+        let needed = if former { checks::NEEDED } else { 1 };
         let folder = self.records.folder().to_owned();
         let mut count = match checks::read(&folder, build) {
             Ok(count) => count,
@@ -398,25 +394,34 @@ impl super::Run<'_, '_> {
             }
         };
         let waits = format!("{QUESTION}: build {build} was answered wrong twice and waits");
-        if count.wrong >= checks::NEEDED {
+        if former && count.wrong >= checks::NEEDED {
             return Err(waits);
         }
-        // Before any paid question: a count that cannot be kept is no limit.
-        count
-            .save(&folder)
-            .map_err(|_| format!("{QUESTION}: the count cannot be written"))?;
-        while count.right < checks::NEEDED {
-            match self.ask(&programs, build) {
+        let unkept = |_| format!("{QUESTION}: the count cannot be written");
+        while count.right < needed {
+            if count.asked >= checks::MOST {
+                return Err(format!(
+                    "{QUESTION}: build {build} has had its six questions and waits"
+                ));
+            }
+            // Before the paid question: a count that cannot be kept is no limit.
+            count.asked += 1;
+            count.save(&folder).map_err(unkept)?;
+            let answer = self.ask(&programs, build);
+            match &answer {
                 Ok(()) => count.right += 1,
                 Err(unproved) if unproved.wrong => count.wrong += 1,
-                Err(unproved) => return Err(unproved.why),
+                Err(_) => {}
             }
-            count
-                .save(&folder)
-                .map_err(|_| format!("{QUESTION}: the count cannot be written"))?;
-            if count.wrong >= checks::NEEDED {
-                self.say(&waits);
-                return Err(waits);
+            count.save(&folder).map_err(unkept)?;
+            if let Err(unproved) = answer {
+                if !unproved.wrong || !former {
+                    return Err(unproved.why);
+                }
+                if count.wrong >= checks::NEEDED {
+                    self.say(&waits);
+                    return Err(waits);
+                }
             }
         }
         self.former_voice = Some(former);

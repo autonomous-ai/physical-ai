@@ -1785,7 +1785,7 @@ fn question_lamp_with(old_unit: Option<&str>) -> Lamp {
 fn one_right(lamp: &Lamp, build: u64) {
     let records = lamp.root.join("var/lib/lampos-update");
     fs::create_dir_all(&records).unwrap();
-    let count = format!(r#"{{"build":{build},"right":1,"wrong":0}}"#);
+    let count = format!(r#"[{{"build":{build},"right":1,"wrong":0}}]"#);
     fs::write(records.join(COUNT), count).unwrap();
 }
 
@@ -1852,15 +1852,28 @@ fn two_wrong_answers_keep_the_voice_and_nothing_more_is_asked() {
 
 #[test]
 fn a_question_that_did_not_finish_ends_the_round_and_is_not_counted() {
-    let mut lamp = answering("----y-");
-    for _ in 0..5 {
+    let mut lamp = answering("---y-");
+    for _ in 0..4 {
         let outcome = lamp.round();
         kept_the_voice(&outcome, &lamp);
     }
     // The one right answer is kept: one more is enough.
     answers_are(&lamp, "y");
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
-    assert_eq!(all_questions(&lamp), 7);
+    assert_eq!(all_questions(&lamp), 6);
+}
+
+#[test]
+fn a_build_is_asked_six_times_at_most_however_the_questions_end() {
+    let mut lamp = answering("------y");
+    for _ in 0..10 {
+        let outcome = lamp.round();
+        kept_the_voice(&outcome, &lamp);
+    }
+    assert_eq!(all_questions(&lamp), 6);
+    question_build(&mut lamp, 3, None);
+    answers_are(&lamp, "yy");
+    assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
 }
 
 #[test]
@@ -1893,7 +1906,7 @@ fn a_newer_build_is_counted_from_nothing() {
 }
 
 #[test]
-fn a_later_build_of_the_new_voice_is_asked_once_and_not_counted() {
+fn a_later_build_of_the_new_voice_is_asked_once_a_round_and_six_times_at_most() {
     let mut lamp = switched_from_the_old_voice();
     next_boot(&lamp);
     lamp.round();
@@ -1902,7 +1915,7 @@ fn a_later_build_of_the_new_voice_is_asked_once_and_not_counted() {
     lamp.calls.borrow_mut().clear();
     publish_newer_voice(&mut lamp);
     let _ = fs::remove_file(&count);
-    // Other words twice over: asked again each round, as before the count.
+    // Other words twice over: asked again each round, one question a round.
     answers_are(&lamp, "nnny");
     for _ in 0..3 {
         let outcome = lamp.round();
@@ -1910,14 +1923,23 @@ fn a_later_build_of_the_new_voice_is_asked_once_and_not_counted() {
     }
     assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
     assert_eq!(all_questions(&lamp), 4);
-    assert!(!count.exists());
+    let kept = fs::read_to_string(&count).unwrap();
+    assert!(kept.contains(r#""asked":4,"right":1,"wrong":3"#), "{kept}");
+
+    question_build(&mut lamp, 4, None);
+    answers_are(&lamp, "------y");
+    for _ in 0..10 {
+        let outcome = lamp.round();
+        assert!(matches!(outcome, Outcome::NotQuiet(_)), "{outcome:?}");
+    }
+    assert_eq!(all_questions(&lamp), 10);
 }
 
 #[test]
 fn a_count_that_cannot_be_read_keeps_the_voice_for_that_build_only() {
     let mut lamp = uncounted_lamp();
     let count = lamp.root.join("var/lib/lampos-update").join(COUNT);
-    fs::write(&count, "{\"build\":2,\"ri").unwrap();
+    fs::write(&count, "[{\"build\":2,\"ri").unwrap();
     let outcome = lamp.round();
     kept_the_voice(&outcome, &lamp);
     assert_eq!(all_questions(&lamp), 0);

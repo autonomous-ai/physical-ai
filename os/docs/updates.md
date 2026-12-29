@@ -2001,23 +2001,28 @@ then says why.
 ### The private question's count
 
 Before switching to a build of the split voice, the updater asks its voice a
-private question, each in a fresh guest with new digits.
+private question, each in a fresh guest with new digits. **One build is asked
+six times at most, however the questions end**; after that it waits for a
+newer one.
 
 For the change from the old voice the switch needs two right answers, asked
-one after the other in the same round; two wrong ones keep the old voice, so
-at most three questions are answered for one build. A wrong answer is one the
-question's reader read to its end and found other than asked. A question that
-did not finish (no reader, no connection, stopped for activity) ends the
-round, is not counted and is asked again a later round, with no limit. The
-count is in `/var/lib/lampos-update/voice-checks.json`, written before
-anything acts on it: a restart or a power cut keeps what was answered, a newer
-build starts from nothing, and a count that cannot be read keeps the voice for
-the build offered. A speech service that hears wrongly for some minutes fails
-both tries, and the old voice stays.
+one after the other in the same round; two wrong ones keep the old voice. A
+wrong answer is one the question's reader read to its end and found other than
+asked. A question that did not finish (no reader, no connection, stopped for
+activity) ends the round and is asked again a later round, until the six are
+used. A speech service that hears wrongly for some minutes fails both tries,
+and the old voice stays.
 
-For a later build of the new voice one right answer is enough, and nothing is
-counted: an unproved build is asked again the next round. The questions asked
-after a restart of the lamp are not counted.
+For a later build of the new voice one right answer is enough, and a round
+asks one question at most.
+
+The count is in `/var/lib/lampos-update/voice-checks.json`, written before the
+question and again before anything acts on the answer: a call broken off has
+counted, a right answer is not asked for again, and a count that cannot be
+read or written keeps the voice for the build offered. The count is kept for
+each build: a newer one starts from nothing, and an earlier one that returns
+has what it had. The questions asked after a restart of the lamp are not
+counted.
 
 ### Manual rollback within the renamed layout
 
