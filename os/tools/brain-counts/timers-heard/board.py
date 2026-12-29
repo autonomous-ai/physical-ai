@@ -78,7 +78,8 @@ def judge(row, played):
     lines = [(one["at"], one["b"]["text"]) for one in events if one["t"] == "voice/heard" and one["b"].get("finished", True) and one["b"].get("text")]
     if played.get("said") is not None:
         lines = [(one["from"], one["words"]) for one in played["said"] if not one.get("refused")]
-    said = [(one["at"], one["b"]["text"]) for one in events if one["t"] == "voice/line" and one["b"].get("text") and one["b"].get("by", "lamp") == "lamp"]
+    # A reminder told in its own words, when the model has none in time, is signed by `pai-mind` as a skill's line (30 Dec, 6:33).
+    said = [(one["at"], one["b"]["text"]) for one in events if one["t"] == "voice/line" and one["b"].get("text") and (one["b"].get("by", "lamp") == "lamp" or one["b"].get("own") == "reminder")]
     restart = next((one["at"] for one in events if one["t"] == "restarted"), None)
     dues = [(one["at"], one["b"].get("oldest")) for one in events if one["t"] == "schedule/due"]
     old = {item["id"] for item in next((items for at, items in reversed(lists) if lines and at <= lines[0][0]), [])}
@@ -174,7 +175,7 @@ def tell(*folders):
 def test():
     assert [asked_minute(text) for text in ("at 4:12 pm to", "at 12:05 am", "at 12:05 PM", "at four")] == ["16:12", "00:05", "12:05", None]
 
-    def made(folder, never=(), late=(), mute=(), nameless=(), gone_tomorrow=(), off=(), twice=(), restarted=True, cut=(), behind=0, before_it=None, says="Now {}.", tomorrow=(), silent_first=(), typed=False, scrap=(), taken=(), only=None, pile=(), later=0):
+    def made(folder, never=(), late=(), mute=(), nameless=(), gone_tomorrow=(), off=(), twice=(), restarted=True, cut=(), behind=0, before_it=None, says="Now {}.", tomorrow=(), silent_first=(), typed=False, scrap=(), taken=(), only=None, pile=(), later=0, signed=None):
         rows, number = [], 100
         for n, row in enumerate(LIST):
             zero, its, things = (n + 1 + later) * 1_000_000, [], []
@@ -203,7 +204,7 @@ def test():
                         its.append({"at": zero + s * 1000 + lag, "t": "schedule/due", "b": {"oldest": {"id": number_, "delivery": 1, "late_by_ms": lag}}})
                         its += [{"at": zero + s * 1000 + 100, "t": "voice/line", "b": {"text": before_it}}] * bool(before_it)
                         if row["id"] not in mute:
-                            its.append({"at": zero + s * 1000 + 300, "t": "voice/line", "b": {"text": "Time!" if row["id"] in nameless else says.format(thing["word"])}})
+                            its.append({"at": zero + s * 1000 + 300, "t": "voice/line", "b": {"text": "Time!" if row["id"] in nameless else says.format(thing["word"])} | (signed or {})})
             if restarted and "restart" in row:
                 its.append({"at": zero + row["restart"] * 1000, "t": "restarted", "b": {}})
             if row["id"] in silent_first:
@@ -243,6 +244,8 @@ def test():
                           ({"typed": True}, {}), ({"typed": True, "never": ("clock-01",), "scrap": ("clock-01", "daily-02")}, clocks(9, "held") | {"unmatched": 2}),
                           ({"typed": True, "taken": ("daily-03",)}, {"every day": (9, 10, "held")}),
                           ({"cut": ("clock-07",)}, clocks(9, "no word on it")),
+                          # In the reminder's own words, and a skill's line that is no reminder.
+                          ({"signed": {"by": "skill", "own": "reminder"}}, {}), ({"signed": {"by": "skill"}}, nothing),
                           # Mirror PM's (8202800155): two surely lost are lost, whatever a third is.
                           ({"cut": ("clock-07",), "never": ("clock-01", "clock-02")}, clocks(7, "missed")), ({"cut": ("clock-07",), "never": ("clock-01",)}, clocks(8, "no word on it"))]:
             got = tell(made(folder, **how))
