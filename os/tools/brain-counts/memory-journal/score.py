@@ -18,6 +18,8 @@ Parsed lines (origin/first/brain-v3 b034e5c4f8, os/crates/...):
   M4 memory/src/server.rs:741           "a client did not finish its request in time and was dropped"
   D1 mind/src/bus_door.rs:1932          "pai-mind: memory for L: by words N ms, second answer
                                          there|refused|not there after N ms, vector_wait_us=N"
+     (only when the line has words, bus_door.rs:1907; a line with none asks only the whole
+     recall, :1922, seen as an M2 `recall` op between the line's arrival and its first word)
   D2 mind/src/lib.rs:2482               "pai-mind: line L: ENDED; first words N ms|none,
                                          the end N ms after it came; ..."
   D4 mind/src/bus_door.rs:2085          "pai-mind: decision D for C: said true|false, quiet CODE|-"
@@ -62,7 +64,8 @@ def pct(values, p):
 def score(lines):
     ops, refused, errors = {}, {}, {}
     asked_at = {}  # line id -> journal time of its first D1
-    turns = {}  # heard line id -> time its first word was spoken, answered turns only
+    turns = {}  # heard line id -> (time it came, time its first word was spoken), answered only
+    recalls = []  # journal times of M2 recall ops
     said, quiet = set(), {}  # decisions: causes said, quiet codes
     ended, words_ms, whole_ms, second = {}, [], [], {}
     drops, bus_refused, pages = {}, {}, 0
@@ -83,6 +86,8 @@ def score(lines):
         if o := OP.match(msg):
             op, done = o.group(1), o.group(2)
             ops[op] = ops.get(op, 0) + 1
+            if op == "recall":
+                recalls.append(t)
             if done == "refused":
                 code = f"{op}:{o.group(4) or '?'}"
                 refused[code] = refused.get(code, 0) + 1
@@ -99,7 +104,8 @@ def score(lines):
             ended[code] = ended.get(code, 0) + 1
             if first_ms is None:
                 continue
-            turns.setdefault(line, t - end_ms / 1000 + int(first_ms) / 1000)
+            came = t - end_ms / 1000
+            turns.setdefault(line, (came, came + int(first_ms) / 1000))
         elif c := DECISION.match(msg):
             if c.group(2) == "true":
                 said.add(c.group(1))
@@ -115,10 +121,17 @@ def score(lines):
         elif PAGES.match(msg):
             pages += 1
     answered = len(turns)
-    asked = sum(line in asked_at for line in turns)
     # With short-iso (whole seconds) a tie counts as in time.
     slack = 0 if precise else 1
-    asked_in_time = sum(line in asked_at and asked_at[line] <= spoken + slack for line, spoken in turns.items())
+    worded = {line for line in turns if line in asked_at}
+    # A line with no words logs no D1: its one whole recall is an M2 op between came and spoken.
+    unworded_asked = {
+        line
+        for line, (came, spoken) in turns.items()
+        if line not in worded and any(came - slack <= r <= spoken + slack for r in recalls)
+    }
+    asked = len(worded) + len(unworded_asked)
+    asked_in_time = len(unworded_asked) + sum(asked_at[line] <= turns[line][1] + slack for line in worded)
     kept = sum(n for op, n in ops.items() if op in KEEPS) - sum(
         n for code, n in refused.items() if code.split(":")[0] in KEEPS
     )
@@ -127,6 +140,8 @@ def score(lines):
         "answered": answered,
         "asked": asked,
         "asked_in_time": asked_in_time,
+        "asked_no_words": len(unworded_asked),
+        "with_words": len(worded),
         "ended": ended,
         "by_itself": len(said - turns.keys()),
         "quiet": quiet,
@@ -153,9 +168,10 @@ def report(s):
         "pai-memory (#13094):",
         f"  answered turns (first words spoken): {s['answered']}  ends by code: {s['ended']}",
         f"  memory asked for the line: {s['asked']} of {s['answered']}; before the first word: "
-        f"{s['asked_in_time']} of {s['answered']}",
+        f"{s['asked_in_time']} of {s['answered']} ({s['asked_no_words']} of them lines with no words)",
         f"  spoken by itself (said, no heard line): {s['by_itself']}  quiet by code: {s['quiet']}",
-        f"  kept (append/keep/remember/correct/asked ok): {s['kept']} vs {s['answered']} answered",
+        f"  kept (append/keep/remember/correct/asked ok): {s['kept']} of {s['with_words']} answered turns "
+        "with words (a line with no words is never kept, mind/src/lib.rs:3636)",
         f"  store ops: {dict(sorted(s['ops'].items()))}",
         f"  refused: {s['refused'] or 0}  service errors/timeouts: {s['errors'] or 0}",
         "memory/recall (#13097):",
@@ -187,17 +203,22 @@ SYNTHETIC = """\
 2026-01-05T10:02:03.000000+07:00 lamp pai-memory[2]: pai-bus: drops topic=memory/today publisher=pai-memory subscriber=pai-mind dropped=2 total=2 (dropped since this subscriber's last line; at most one line a minute)
 2026-01-05T10:02:04.000000+07:00 lamp pai-mind[1]: pai-bus: memory/week: a message from pai-x.service as uid 9 refused: this reader takes pai-memory.service as pai-memory alone (1 refused so far)
 2026-01-05T10:02:05.000000+07:00 lamp pai-world[3]: pai-bus: drops topic=world/state publisher=pai-world subscriber=pai-mind dropped=5 total=5 (x)
+2026-01-05T10:03:00.000000+07:00 lamp pai-memory[2]: pai-memory: recall person=p-aaaa ok entries=1 ids=7
+2026-01-05T10:03:02.000000+07:00 lamp pai-mind[1]: pai-mind: line l-5: whole; first words 1200 ms, the end 2500 ms after it came; 0 acts
+2026-01-05T10:04:02.000000+07:00 lamp pai-mind[1]: pai-mind: line l-6: whole; first words 1200 ms, the end 2500 ms after it came; 0 acts
 not a journal line
 """
 
 
 def self_test():
     s = score(SYNTHETIC.splitlines())
-    assert s["answered"] == 2, s
-    assert s["asked"] == 2 and s["asked_in_time"] == 1, s  # l-2's memory came after its first word
+    assert s["answered"] == 4, s
+    # l-1 by D1 in time, l-2 by D1 late, l-5 no words but its recall op in time, l-6 never asked.
+    assert s["asked"] == 3 and s["asked_in_time"] == 2 and s["asked_no_words"] == 1, s
+    assert s["with_words"] == 2, s
     assert s["by_itself"] == 1 and s["quiet"] == {"asked_before": 1}, s
-    assert s["ended"] == {"whole": 2, "model_failed": 1}, s
-    assert s["ops"] == {"recall": 2, "append": 1, "keep": 1}, s
+    assert s["ended"] == {"whole": 4, "model_failed": 1}, s
+    assert s["ops"] == {"recall": 3, "append": 1, "keep": 1}, s
     assert s["kept"] == 1, s  # the refused keep is not kept
     assert s["refused"] == {"keep:storage": 1}, s
     assert s["errors"] == {"timeout": 1}, s
@@ -209,7 +230,7 @@ def self_test():
     assert "disk full" not in text and "p-aaaa" not in text, text
     # Whole-second stamps: within a second counts as in time.
     coarse = [re.sub(r"\.\d+\+07:00", "+0700", line) for line in SYNTHETIC.splitlines()]
-    assert score(coarse)["asked_in_time"] == 1  # l-2's came 2.2 s after its first word
+    assert score(coarse)["asked_in_time"] == 2  # l-2's came 2.2 s after its first word
     print("self-test ok")
 
 
