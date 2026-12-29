@@ -29,7 +29,7 @@ import tempfile
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 WANTED = ("act/request", "act/progress", "thought/step", "world/state")
-NEAR_MS = 120_000
+NEAR_MS, SILENT_MS = 120_000, 5_000
 UNSEEN = {"feel", "note", "web_search", "task", "remember"}
 LATELY_MS, HOLE_MS = 600_000, 60_000
 
@@ -50,14 +50,16 @@ def rows(name):
                 yield at, topic, body
 
 
-def deeds(told):
+def deeds(told, begin=0):
+    """Its deeds from `begin` on, how many it asked for, and the hours. A thought of just before `begin` is read as well, as the first deed may come of it."""
     asked, began, steps, long, before = {}, {}, {}, 0, None
     for at, topic, body in sorted(told, key=lambda one: one[0]):
-        if topic == "world/state":
+        if topic == "world/state" or at < begin and topic != "thought/step":
             continue
         # A minute without a thought or an act is a lamp without power (29 Dec, 10:04 to 10:11), and no time in which it did nothing.
-        long += at - before if before is not None and at - before < HOLE_MS else 0
-        before = at
+        if at >= begin:
+            long += at - before if before is not None and at - before < HOLE_MS else 0
+            before = at
         if topic == "thought/step":
             steps[body.get("id")] = body.get("answers") or {}
         elif topic == "act/request":
@@ -76,7 +78,7 @@ def deeds(told):
 
 
 def alone(told):
-    """Whether nobody was there around a time: the world said so all through the two minutes before and behind it, and not once otherwise."""
+    """Whether nobody was there around a time: the world said so all through the two minutes before and behind it, with no silence of its own longer than some seconds, and not once otherwise (Reviewer 5, 29 Dec, 19:12: one word 100 s before had been enough)."""
     said = []
     for at, topic, body in told:
         if topic == "world/state":
@@ -88,16 +90,23 @@ def alone(told):
 
     def is_alone(at):
         near = said[bisect.bisect_left(clocks, at - NEAR_MS):bisect.bisect_right(clocks, at + NEAR_MS)]
-        return any(when <= at for when, _ in near) and not any(somebody for _, somebody in near)
+        edges = [at - NEAR_MS, *(when for when, _ in near), at + NEAR_MS]
+        return max(b - a for a, b in zip(edges, edges[1:])) <= SILENT_MS and not any(somebody for _, somebody in near)
     return is_alone
+
+
+def looked(told):
+    """Whether the eyes really looked within two minutes of a time: "nobody in view" is written also when they haven't for a while, and `signals.faces` only after a look."""
+    clocks = sorted(at for at, topic, body in told if topic == "world/state" and (body.get("signals") or {}).get("faces") is not None)
+    return lambda at: bisect.bisect_right(clocks, at + NEAR_MS) > bisect.bisect_left(clocks, at - NEAR_MS)
 
 
 def clock(at):
     return datetime.datetime.fromtimestamp(at / 1000, ZONE).strftime("%H:%M:%S")
 
 
-def tell(told, lines):
-    done, asked, hours = deeds(told)
+def tell(told, lines, begin=0):
+    done, asked, hours = deeds(told, begin)
     kinds = collections.Counter(one["kind"] for one in done)
     again = collections.Counter()
     for n, one in enumerate(done):
@@ -112,7 +121,9 @@ def tell(told, lines):
     print("too few for a line" if len(done) < 10 else f"how many: {'held' if 6 <= each <= 12 else 'MISSED'} · said twice: {'held' if not again['says'] else 'MISSED'} · whether they fit: the two readers")
     if lines:
         print("\nfor the two readers: fits, odd, or can't be told")
-        is_alone = alone(told)
+        is_alone, has_looked = alone(told), looked(told)
+        unseen = sum(not has_looked(one["at"]) for one in done)
+        print(f"*Of {unseen} of the {len(done)} the eyes had not looked within two minutes: there \"nobody in view\" is no proof, and a picture before and behind the hour has to say that the room was empty.*")
         for n, one in enumerate(done, 1):
             if not is_alone(one["at"]):
                 print(f"{n}. {clock(one['at'])} · {one['kind']}: somebody was there or it isn't known, so no line")
@@ -140,6 +151,16 @@ def test():
     for more in ({"people_in_view": 1}, {"here": {"someone": True}}, {"here": {}}, {"someone_talking": True}, {"heard": {"spoke_ms_ago": 5_000}}):
         is_alone = alone(quiet + [world(400_001, **more)])
         assert not is_alone(500_000) and not is_alone(300_000) and is_alone(600_000), more
+    # The world falls silent: one word 100 s before, nothing from 70 s before on, a hole behind it, and none at the end of the record.
+    for words in ([world(400_000)], [one for one in quiet if one[0] < 430_000], [one for one in quiet if not 520_000 < one[0] < 530_000], [one for one in quiet if one[0] < 600_000]):
+        assert not alone(words)(500_000), len(words)
+    assert alone([one for one in quiet if not 520_000 < one[0] < 524_000])(500_000)
+    look = looked([world(100_000, signals={"faces": []}), *quiet])
+    assert look(150_000) and not look(400_000)
+    # The thought of the hour's first deed came just before it.
+    early = [(900_000, "thought/step", {"id": "s-9", "answers": {"seeing": "a green vase", "thought": "x"}}), (1_000_100, "act/request", ask("s-9-0", "body", "nod")), (1_000_200, "act/progress", start("s-9-0"))]
+    done, _, hours = deeds(early, 1_000_000)
+    assert done[0]["seeing"] == "a green vase" and abs(hours * 3_600_000 - 100) < 1, (done, hours)
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         tell(told + [world(at) for at in range(0, 80_000, 500)] + [world(at, people_in_view=1) for at in range(80_000, 100_000, 500)], True)
@@ -161,5 +182,5 @@ if __name__ == "__main__":
     ms = lambda text: datetime.datetime.fromisoformat(text).replace(tzinfo=ZONE).timestamp() * 1000
     begin, end = ms(given.begin) if given.begin else 0, ms(given.to) if given.to else float("inf")
     # The world is read a little beyond both ends, so that the first and the last deed are held against it too.
-    near = lambda at, topic: begin - NEAR_MS <= at < end + NEAR_MS if topic == "world/state" else begin <= at < end
-    test() if given.test else tell([row for name in given.bus for row in rows(name) if near(row[0], row[1])], given.lines)
+    near = lambda at, topic: begin - NEAR_MS <= at < end + NEAR_MS if topic == "world/state" else begin - NEAR_MS * (topic == "thought/step") <= at < end
+    test() if given.test else tell([row for name in given.bus for row in rows(name) if near(row[0], row[1])], given.lines, begin)
