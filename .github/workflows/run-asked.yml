@@ -1,7 +1,7 @@
-name: lampOS run, a bridge is no answer
+name: lampOS run, it is still their turn
 on:
   push:
-    branches: ['mirror/run-asked*']
+    branches: ['mirror/run-asked-turn']
 permissions:
   contents: read
 jobs:
@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: f5b8b1f7202ba4bf8d5f46ee5bb937c02cc70e1c
+          ref: d886a3a80a329876d06b95e0e9cc070504e39a35
           fetch-depth: 0
       - uses: actions/checkout@v4
         with:
@@ -31,8 +31,8 @@ jobs:
           CARGO_PROFILE_DEV_DEBUG: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
         run: |
-          cp crates/mind/src/lib.rs /tmp/lib.rs
-          git show c4281547fac1abce46fbff1545788ddb71f148b5:os/crates/mind/src/lib.rs > crates/mind/src/lib.rs
-          echo "== without"; cargo test --locked -p pai-mind --lib what_it_says_as_it_looks 2>&1 | grep -E 'FAILED|test result|panicked|^error|^ *-->|Let me' | tail -20 || true
-          cp /tmp/lib.rs crates/mind/src/lib.rs
-          echo "== with, all of it"; cargo test --locked -p pai-mind 2>&1 | grep -E 'FAILED|test result|panicked|^error|^ *-->|failed|what_it_says_as' | tail -40
+          for f in moment their_turn; do cp crates/mind/src/$f.rs /tmp/$f.rs; git show HEAD~1:os/crates/mind/src/$f.rs > crates/mind/src/$f.rs; done
+          echo "== without"; cargo test --locked -p pai-mind --lib a_worry_goes_before 2>&1 | grep -E 'FAILED|test result|panicked|^error|^ *-->|left|right' | tail -20 || true
+          for f in moment their_turn; do cp /tmp/$f.rs crates/mind/src/$f.rs; done
+          echo "== with, all of it"; cargo test --locked -p pai-mind 2>&1 | tee /tmp/all | grep -E 'FAILED|test result|panicked|^error|^ *-->|failed|a_worry_goes' | tail -40
+          grep -A12 'panicked' /tmp/all | head -60 || true
