@@ -26,6 +26,8 @@ NOBODY = {"no_answer", "not_sent", "not_known", "not_said", "not_reached", "not_
           "no_verdict", "model_failed", "model_empty", "usage_limit", "late", "voice"}
 TOPICS = ("act/request", "act/progress", "hearing/turn", "hearing/line", "call/verdict", "mind/decision", "speaker/played", "voice/saying",
           "tasks/progress", "schedule/due", "body/now")
+# A skill that reads its owner's calendar or mail waits until they are there alone, for up to an hour (`service_read::WAIT`), and tells nothing meanwhile.
+READS, READ_WAITS_S = {"tomorrows-plan", "morning-agenda", "morning-mail"}, 3600
 FAIR_S = 60  # So long before the record ends an ask may still be under way.
 OF = re.compile(r'"of":\s*"([^"]+)"')
 OWED_S = 300  # Something due or a job's word that nobody has told for this long is looked at.
@@ -270,6 +272,9 @@ def judged(rows, day, show):
         # One that was asked for so long isn't over before.
         lasts = (action.get("args") or {}).get("lasts_ms")
         due = max(last_at, asked[ask] + lasts / 1000) if isinstance(lasts, (int, float)) else last_at
+        if action["kind"] == "skill" and action.get("what") in READS and not told:
+            # Its end may lie in the first hole behind it as well.
+            due = min(last_at + READ_WAITS_S, day.seen_to(last_at))
         return f"{one.get('from')}: {action['kind']}", f"{named} · {short(ask)} · last: {last}" + (f" at {clock(last_at)}" if told else "") + moved_on(ask), due
 
     for name, bar, fits in (

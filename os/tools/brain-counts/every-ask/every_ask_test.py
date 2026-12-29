@@ -57,6 +57,17 @@ class EveryAsk(unittest.TestCase):
         self.row(text, "an act with no start told", "50.0", 2, 1, 0)
         self.assertIn("talk: timer · timer · a-2 · last: nothing told of it", text)
 
+    def test_a_skill_that_waits_for_its_owner_has_an_hour(self):
+        waits = ask("10:00:00", "a-1", "skill", "tomorrows-plan")
+        beside = told("10:00:01", "x", "done")
+        # The record ends before the hour is over: nobody can say. Behind it, it's a fault, as any other skill's is at once.
+        self.row(printed(waits, beside, until="10:50:00"), "an act with no start told", "–", 1, 0, 1)
+        text = printed(waits, beside, until="12:00:00")
+        self.row(text, "an act with no start told", "0.0", 1, 1, 0)
+        self.assertIn("tomorrows-plan · a-1", text)
+        self.row(printed(ask("10:00:00", "a-2", "skill", "posture"), beside, until="10:50:00"), "an act with no start told", "0.0", 1, 1, 0)
+        self.row(printed(waits, told("10:40:00", "a-1", "stopped", "run", why="not_owner"), until="12:00:00"), "an act with no start told", "100.0", 1, 0, 0)
+
     def test_what_has_no_end_by_contract(self):
         text = printed(*(ask("10:00:00", f"a-{kind}", kind, "SECRET") for kind in ("note", "feel", "withdraw", "stop")), ask("10:00:00", "f-1", "light", "warm", "expression", cause="feeling"))
         self.row(text, "an act with no start told", "–", 0, 0, 0)
