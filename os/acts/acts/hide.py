@@ -1,33 +1,43 @@
-# Learned from: https://commons.wikimedia.org/wiki/File:Black-tailed_prairie_dog_(Cynomys_ludovicianus)_burrowing.webm, seconds 1.5 to 8, by Eric Kilby, CC BY-SA 2.0
-# Half-second beats. Nose goes under at 2 while the back is still high.
-# Just a sliver at 5, a false start at 7, then the nose comes out first.
+# After the acts team's hide (a prairie dog going under). Half-second beats.
+# Tucked away it breathes; a peek too early sends it back in deeper; the second one stays.
 import random
 
-from pai_act.flow import CURL, Flow, breathe, fill, glow
+from pai_act.flow import CURL, Flow, fill, glow
 
 
 async def hide(robot, size=1.0, speed=1.0):
-    """Lowers its head slowly to one side and looks halfway back: shy."""
+    """Tucks its head down to one side, peeks out, ducks back in, then comes out slowly with its head tilted: shy."""
     side = random.choice((-1, 1))
-    hidden = CURL | {"turn": 21 * side, "shoulder": -6}
-    shy = Flow(
+    hidden = CURL | {"turn": 20 * side, "shoulder": -6, "tilt": 4 * side}
+    snug = hidden | {"elbow": -26, "nod": -14, "tilt": 2 * side}
+    peek = {"elbow": -22, "nod": -2, "turn": 8 * side, "tilt": -5 * side}
+    await Flow(
         body=[
-            (1.4, {"turn": -7 * side, "shoulder": 6, "elbow": 11, "nod": 5}),
-            (2.2, {"turn": 7 * side, "shoulder": 10, "nod": -12}),
-            (4.4, hidden), (6.5, hidden),
-            (7.2, {"nod": -6, "turn": 13 * side}), (8, hidden),
-            (9.5, {"turn": 10 * side, "nod": 1}),
-            (11, {"shoulder": -10, "elbow": -12, "nod": 3}),
-            (11.6, {"nod": 0}), (13, {}),
+            (1.2, {"turn": -6 * side, "shoulder": 3, "elbow": 10, "nod": 5, "tilt": -4 * side}),
+            (2.2, {"turn": 7 * side, "shoulder": 3, "nod": -12, "tilt": 3 * side}),
+            (4.2, hidden),
+            (5.2, snug),
+            (6.1, hidden),
+            (7.3, peek),
+            (8.1, peek),
+            (8.9, hidden),
+            (10, hidden | {"nod": -15}),
+            (11.4, {"shoulder": -4, "elbow": -16, "nod": 3, "turn": 5 * side, "tilt": -8 * side}),
+            (12.6, {"shoulder": -4, "elbow": -14, "nod": 4, "turn": 4 * side, "tilt": -9 * side}),
+            (14.4, {}),
         ],
+        # Out as the head goes under, a little with its breath, up with each peek, out again with the duck.
         light=[
             (0, glow("warm", 0.32)),
-            (0.6, glow("pink", 0.78), 1.2),
-            (2, fill("pink", 2.5, down=True, back=0.015), 0.3),
-            (6.5, breathe("pink", 0.015, 0.24, 1.5), 0.2),
-            (8, fill("pink", 2.6, level=0.62, back=0.015), 0.5),
-            (11, glow("warm", 0.32), 2),
+            (0.2, glow("pink", 0.8), 1),
+            (2, fill("pink", 2.2, level=0.8, down=True, back=0.03), 0.3),
+            (4.2, glow("pink", 0.14), 1),
+            (5.2, glow("pink", 0.03), 0.9),
+            (6.1, fill("pink", 1.2, level=0.5, back=0.03), 0.2),
+            (8.1, glow("pink", 0.03), 0.7),
+            (10, fill("pink", 1.5, level=0.8, back=0.03), 0.3),
+            (12.6, glow("warm", 0.32), 1.8),
         ],
-        beat=random.uniform(0.46, 0.5) / speed, size=size * random.uniform(0.94, 1),
-    )
-    await shy.play(robot, "pink")
+        beat=random.uniform(0.46, 0.5) / speed,
+        size=size * random.uniform(0.94, 1),
+    ).play(robot, "pink", face="shy")

@@ -127,13 +127,18 @@ class Flow:
         if self.seconds > LONGEST_S:
             raise ValueError(f"that takes {self.seconds:.1f} s, and one move is at most {LONGEST_S:.0f} s")
 
-    def play(self, robot: Any, colour: str = "warm") -> asyncio.Task[None]:
-        """The move, and its light beside it. ``colour`` is the light's name for whoever asks what it shows."""
+    def play(self, robot: Any, colour: str = "warm", face: str | None = None) -> asyncio.Task[None]:
+        """The move, and its light beside it. ``colour`` is the light's name for whoever asks what it shows. With a
+        ``face``, one of FACES, the ring is an eye too: it looks where the head is about to go, blinks as the head
+        turns quickly, and its lids go down and up with the head."""
         self._robot, self._going = robot, robot.draw(self.poses, self.step_ms)
         if self.light:
             pictures = min(MOST_PICTURES - 1, math.floor(self.seconds / 0.04))
             step_ms = math.ceil(self.seconds * 1000 / pictures)
             frames = [self.ring(min(self.beats, i * step_ms / 1000 / self.beat)) for i in range(pictures + 1)]
+            if face is not None:
+                eye = _Face(self.poses, self.step_ms / 1000, step_ms / 1000, *FACES[face])
+                frames = [eye.over(shown, i * step_ms / 1000) for i, shown in enumerate(frames)]
             robot.light(colour, frames=frames, step_ms=step_ms, beside=self._going)
         return self._going
 
@@ -162,6 +167,52 @@ class Flow:
                 for i, before in enumerate(shown)
             ]
         return [tuple(round(BRIGHTEST * min(1.0, max(0.0, share))) for share in pixel) for pixel in shown]
+
+
+# How far the upper lid hangs and the lower one is pushed up, as shares of the ring's half, and how much one side hangs more.
+FACES = {
+    "open": (0.0, 0.0, 0.0), "smile": (0.0, 0.7, 0.0), "tease": (0.1, 0.5, 0.35), "puzzled": (0.35, 0.1, 0.75),
+    "shy": (0.55, 0.1, 0.2), "heavy": (0.7, 0.0, 0.4),
+}  # fmt: skip
+LEAD_S, SHUT_S, APART_S = 0.3, 0.26, 1.9  # the eyes ahead of the head; a blink; between two blinks
+
+
+class _Face:
+    def __init__(self, poses: list[dict[str, float]], step_s: float, picture_s: float, upper: float, lower: float, slant: float):
+        self.poses, self.step_s, self.lids = poses, step_s, (upper, lower, slant)
+        self.shut_s = max(SHUT_S, 3 * picture_s)  # so that no blink falls between two pictures
+        self.blinks, quick, over = [], 0.0, (len(poses) - 1) * step_s
+        for n in range(int(over / 0.02)):
+            at = n * 0.02
+            before, quick = quick, math.dist(self._looks(at - 0.05), self._looks(at + 0.05)) / 0.1
+            if before < 25 <= quick and at - (self.blinks[-1] if self.blinks else -APART_S) >= APART_S:
+                self.blinks.append(at)
+
+    def _looks(self, at: float) -> tuple[float, float]:
+        """Degrees to its right, and up: the arm carries the head."""
+        place = min(max(at / self.step_s, 0.0), len(self.poses) - 1)
+        i = min(int(place), len(self.poses) - 2)
+        a, b, k = self.poses[i], self.poses[i + 1], place - i
+        now = {joint: a[joint] + (b[joint] - a[joint]) * k for joint in a}
+        return now["turn"], now["nod"] + now["elbow"] / 2 - now["shoulder"] / 2
+
+    def over(self, shown: list[tuple[int, int, int]], at: float) -> list[tuple[int, int, int]]:
+        (right, up), (soon_right, soon_up) = self._looks(at), self._looks(at + LEAD_S)
+        # Its right is the left of whoever sits in front, and the pixels are counted from there.
+        across = max(-1.0, min(1.0, -((soon_right - right) / 7 + right / 45)))
+        rise = max(-1.0, min(1.0, (soon_up - up) / 9 + up / 50))
+        shut = max((max(0.0, 1 - abs((at - one) / self.shut_s - 0.5) * 2) ** 0.6 for one in self.blinks if 0 < at - one < self.shut_s), default=0.0)
+        hang, push, slant = self.lids
+        k = _ease(min(1.0, at / 0.4, max(0.0, ((len(self.poses) - 1) * self.step_s - at) / 0.4)))  # from the plain ring and back to it
+        droop, out = max(-0.4, min(0.7, -up / 25)), []
+        for i, pixel in enumerate(shown):
+            x, y = math.sin(2 * math.pi * i / PIXELS), math.cos(2 * math.pi * i / PIXELS)
+            top, bottom = min(1.0, 1 - hang - 0.6 * slant * x - 0.6 * droop), -1 + push
+            top, bottom = top + (-0.1 - top) * shut, bottom + (-0.1 - bottom) * shut
+            open_ = min(1.0, max(0.0, (top - y) * 4 + 0.75)) * min(1.0, max(0.0, (y - bottom) * 4 + 0.75))
+            share = (0.05 + 0.95 * open_) * min(1.25, max(0.3, 0.9 + 0.5 * (across * x + rise * y)))
+            out.append(tuple(min(BRIGHTEST, round(c * (1 - k + k * share))) for c in pixel))
+        return out
 
 
 # ---- paints: what the ring shows, by beats since it began and pixel
