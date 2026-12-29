@@ -1,31 +1,57 @@
 """unread.py RUN... : lines in which the ears heard a person and no reader found a word, and what became of them.
 
-RUN: a folder with a list's bus.jsonl (.gz too), or the file itself. Counts and times only, no word that was said.
+RUN: a folder with a list's bus.jsonl (.gz too) or with one file for each topic, or such files themselves. Counts and times only, no word that was said.
 A line is taken once it is over, as its last `hearing/line` has it:
   taken back   the first reader wrote words, the better one read the whole line and found none (`again: none`)
   no word      no reader wrote any, and speech to text didn't fail
 Whether a person spoke is what the ears said of the sound (`person_sure`, contract 0.306), as pai-mind weighs it: likelier than not.
 For whom: `call/verdict`, the last settled one."""
-import collections, json, os, statistics, sys
+import base64, collections, json, os, statistics, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from closing import opened
 
 
-def lines_of(path):
+TOPICS = ("hearing/line", "call/verdict")
+
+
+def said(text):
+    """The topic of one recorded line and its message: as a list's runner writes it, or as `pai-bus record` does."""
+    if not any(topic in text for topic in TOPICS):
+        return None, None
+    row = json.loads(text)
+    head = row.get("header") or {}
+    body = row.get("b", row.get("payload"))
+    if body is None and row.get("payload_b64"):
+        body = json.loads(base64.b64decode(row["payload_b64"]))
+    return head.get("topic", row.get("t")), body if isinstance(body, dict) else None
+
+
+def files_of(run):
+    """A file as it is; of a folder its bus.jsonl, else each file for a topic of its own (the day's record since 29 Dec)."""
+    # Without its ending: `opened` takes the packed one where there is one.
+    if os.path.isfile(run):
+        return [run.removesuffix(".gz")]
+    names = sorted({name.removesuffix(".gz") for name in os.listdir(run) if name.endswith((".jsonl", ".jsonl.gz"))} - {"cases.jsonl"})
+    return [os.path.join(run, name) for name in (["bus.jsonl"] if "bus.jsonl" in names else names)]
+
+
+def lines_of(runs):
+    """Of all files together: a line can stand in one and its verdict in another."""
     lines, verdicts = {}, {}
-    for text in opened(path):
-        head = text[:90]
-        if '"hearing/line"' not in head and '"call/verdict"' not in head:
-            continue
-        body = json.loads(text).get("b") or {}
-        if not body.get("line"):
-            continue
-        if '"call/verdict"' in head:
-            if body.get("settled"):
-                verdicts[body["line"]] = body.get("called") or {}
-        elif body.get("final"):
-            lines[body["line"]] = {**lines.get(body["line"], {}), **body, "words": body.get("words"), "again": body.get("again")}
+    for path in (path for run in runs for path in files_of(run)):
+        with opened(path) as rows:
+            for text in rows:
+                topic, body = said(text)
+                if not body or not body.get("line"):
+                    continue
+                if topic == "call/verdict":
+                    if body.get("settled"):
+                        verdicts[body["line"]] = body.get("called") or {}
+                elif topic == "hearing/line" and body.get("final"):
+                    lines[body["line"]] = {**lines.get(body["line"], {}), **body, "words": body.get("words"), "again": body.get("again")}
+    if lines and not verdicts:
+        sys.exit("lines and not one verdict: a file is missing, and whom they were for would be made up")
     return [(line, verdicts.get(name, {})) for name, line in lines.items()]
 
 
@@ -63,7 +89,7 @@ def near(lines):
 
 
 def main(runs):
-    lines = [one for run in runs for one in lines_of(run if os.path.isfile(run) else run + "/bus.jsonl")]
+    lines = lines_of(runs)
     if not lines:
         sys.exit("no line that was over in there")
     print(f"{len(lines)} lines were over; {sum(kind(line) is None for line, _ in lines)} of them have words.\n")
