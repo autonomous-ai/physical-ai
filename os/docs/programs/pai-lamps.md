@@ -17,6 +17,44 @@ The lamp's word to other lamps on the same network, and theirs to it: UDP on `LA
 - It does not hear a person's words. It learns from `hearing/turn` only that someone spoke.
 - It does not move the lamp or light it.
 
+<!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
+
+## What it reads
+
+| Topic | Kind | Written by |
+|---|---|---|
+| `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
+| `hearing/turn` | kept | `pai-hear` |
+| `speaker/played` | – | `pai-sound` |
+| `voice/saying` | event | `pai-speak` |
+
+## What it writes
+
+| Topic | Kind | Read by |
+|---|---|---|
+| `lamps/heard` | – | – |
+| `lamps/near` | – | – |
+| `lamps/sent` | – | – |
+| `lamps/speaking` | – | `pai-mind` |
+
+## Services and actions
+
+| It answers | Asked by |
+|---|---|
+| `lamps/ask` | – |
+
+No fixed bus service or action called.
+
+## Its code and tests
+
+- Start in [`os/crates/lamps/src/main.rs`](../../../os/crates/lamps/src/main.rs).
+- **On a lamp:** no unit of its own
+- **Tests:** beside the code
+- From `os/` run `cargo test --locked -p pai-lamps`.
+- **Scenes that check a topic it writes:** none
+
+<!-- /facts -->
+
 ## Its code and tests
 
 - **Code:** `os/crates/lamps`; `link.rs` the frames, receipts and limits, `net.rs` whom it listens to, `program.rs` the bus side.

@@ -40,7 +40,7 @@ The hard stops: what the lamp must not do now, whatever any model wants. It can 
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-controls`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-controls`, `pai-lamps`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `gate/hold` | kept | `pai-act`, `pai-body`, `pai-bridge`, `pai-gate`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-world` |
 | `gate/may_say` | kept | `pai-act`, `pai-gate`, `pai-mind`, `pai-speak` |

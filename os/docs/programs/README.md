@@ -28,6 +28,7 @@ The body supervisor and worker share a package.
 | [`pai-health`](pai-health.md) | combines component reports into lamp health | `cargo test --locked -p pai-health` |
 | [`pai-hear`](pai-hear.md) | turns a person’s speech into a timed line | `cargo test --locked -p pai-hear` |
 | [`pai-keeper`](pai-keeper.md) | supervises the lamp’s running parts | `cargo test --locked -p pai-keeper --lib keep::` |
+| [`pai-lamps`](pai-lamps.md) | the lamps on one network, talking | `cargo test --locked -p pai-lamps` |
 | [`pai-learn`](pai-learn.md) | updates people’s notes and summaries of completed days and weeks | `cargo test --locked -p pai-learn` |
 | [`pai-light`](pai-light.md) | chooses and draws the light on the ring | `cargo test --locked -p pai-light --lib` |
 | [`pai-memory`](pai-memory.md) | stores and recalls what the lamp has learned | `cargo test --locked -p pai-memory --lib server::` |
