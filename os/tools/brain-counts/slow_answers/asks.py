@@ -16,6 +16,10 @@ No model, no bus, seconds. `pai-mind` writes one line for each ask of a model, b
 More than one can be so. *What it can't tell:* a line is written as the answer ends, so of a long answer (the talk's own words) the beginning is reckoned too late, and beside one a few are missed. The thinking's steps, if `pai-thought`'s journal is given as well,
 stand in a row of their own and are never counted as beside: they run one behind the other all day, so that one of them is there nearly always. Whether *its* first word comes later in the later stretch says whether our Qwen was slower.
 **Tried** on 10,551 real lines of the virtual lamp's logs before it met a day: each was read. Their times are a scripted model's and say nothing.
+**Read, 29 Dec 20:20:** the service, by "who a line is for", 1.4 times. But the short questions all got later by 150 to 230 ms, whichever of the two models they went to: that looks like the way there and not like a model. And the PM asked why half of "whether a skill fits" is given up. By reading: it's let go and asked anew
+at each word anybody says. *Two tables since then, set before their run:*
+- **the way there:** half or more of what the short kinds got later by was gone before the service had sent its headers. Then no model was slower, and the network or the relay is what to look at. *Headers may also wait for a place in a model's queue, so it's a hint and not a proof*
+- **the question about a skill:** the questions somebody waits for come 1.3 times as late while it's under way, in half of the cells or more. Then it's to wait for a pause of the talk instead of beginning anew at each word. If not, it costs tokens and nobody's time, and is no hurry
 It prints kinds, counts and milliseconds."""
 import argparse
 import bisect
@@ -30,6 +34,8 @@ ZONE = zoneinfo.ZoneInfo("Asia/Ho_Chi_Minh")
 BEGAN = re.compile(r"pai-mind: an ask: (?:(.+?), )?told \d+ bytes, .*?(?:, (\d+) in the answer)?; headers at (\d+) ms, (?:begun at (\d+) ms|not begun)")
 GIVEN_UP = re.compile(r"pai-mind: an ask was given up at (\d+) ms, without a word yet: (?:(.+?), )?told \d+ bytes")
 ENOUGH, SERVICE, LOAD, LATE = 20, 1.3, 1.5, 1_000
+SKILL = "whether a skill fits"   # the thinking's as well: asked anew at each word anybody says, 1,152 times an hour among people, seven of ten given up (29 Dec)
+WAITED = ("who a line is for", "whether they have finished", "whose words they are", "the talk", "whether they want the rest", "whether a guest may", "a small one before its own words")   # somebody waits for these
 STEP = "a step"      # the thinking's, in `pai-thought`'s journal: it writes for a second and more behind its first word, so when it began isn't in its line
 
 
@@ -42,7 +48,7 @@ def at_ms(text):
 
 
 def asks(lines):
-    """[(asked at, ms to its first word or until it was given up, its kind, whether a word came, others beside it)], oldest first."""
+    """[(asked at, ms to its first word or until it was given up, its kind, whether a word came, others beside it, ms to the headers, whether SKILL was under way)], oldest first."""
     out = []
     for text in lines:
         found, up = BEGAN.search(text), GIVEN_UP.search(text)
@@ -50,14 +56,17 @@ def asks(lines):
         if at is None:
             continue
         if up:
-            out.append([at - int(up[1]), int(up[1]), up[2] or "without a name", False])
+            out.append([at - int(up[1]), int(up[1]), up[2] or "without a name", False, None])
         elif found[4]:
-            out.append([at - int(found[4]), int(found[4]), found[1] or "without a name", True])
+            out.append([at - int(found[4]), int(found[4]), found[1] or "without a name", True, int(found[3])])
     out.sort(key=lambda one: one[0])
     small = [one for one in out if one[2] != STEP]
     starts, longest = [one[0] for one in small], max((one[1] for one in small), default=0)
     others = lambda one: sum(other[0] + other[1] > one[0] and other is not one for other in small[bisect.bisect_left(starts, one[0] - longest):bisect.bisect_right(starts, one[0] + one[1])])
-    return [(*one, others(one)) for one in out]
+    skill = [one for one in small if one[2] == SKILL]
+    begins, most = [one[0] for one in skill], max((one[1] for one in skill), default=0)
+    fits = lambda one: any(other[0] + other[1] > one[0] and other is not one for other in skill[bisect.bisect_left(begins, one[0] - most):bisect.bisect_right(begins, one[0] + one[1])])
+    return [(*one[:4], others(one), one[4], fits(one)) for one in out]
 
 
 def middle(numbers, of=0.5):
@@ -85,6 +94,29 @@ def tell(stretches):
         if many >= ENOUGH:
             for name, _ in stretches:
                 print(f"| {kind} | {name} | " + " | ".join(f"{middle(some)} ({len(some)})" if some else "–" for some in (cell[kind, name, n] for n in ("none", "one", "two or more"))) + " |")
+    print("\n| kind | stretch | until the service took it (its headers), ms, in the middle | from there to the first word |\n|---|---|---:|---:|")
+    way = []
+    for kind, many in kinds.most_common():
+        each = [[one for one in its if one[2] == kind and one[3]] for _, its in stretches]
+        if min(map(len, each)) >= ENOUGH:
+            for (name, _), some in zip(stretches, each):
+                print(f"| {kind} | {name} | {middle([one[5] for one in some])} | {middle([one[1] - one[5] for one in some])} |")
+            first, last = each[0], each[-1]
+            whole, there = (middle([of(one) for one in last]) - middle([of(one) for one in first]) for of in (lambda one: one[1], lambda one: one[5]))
+            if whole >= 50:
+                way.append(there / whole)
+    if len(stretches) > 1 and way:
+        print(f"\nof what each kind got later by, from the first stretch to the last, this much was gone before the service had taken it: {100 * middle(way):.0f} of 100 in the middle of {len(way)} kinds")
+    print("\n| somebody waits for it | stretch | while \"whether a skill fits\" was under way | while it wasn't |\n|---|---|---:|---:|")
+    held = []
+    for kind in WAITED:
+        for name, its in stretches:
+            beside_it, without = ([one[1] for one in its if one[2] == kind and one[6] == so] for so in (True, False))
+            if min(len(beside_it), len(without)) >= ENOUGH:
+                held.append(middle(beside_it) / max(middle(without), 1))
+                print(f"| {kind} | {name} | {middle(beside_it)} ({len(beside_it)}) | {middle(without)} ({len(without)}) |")
+    if held:
+        print(f"\n**the question about a skill holds others up:** 1.3 times as late or more in {sum(times >= SERVICE for times in held)} of {len(held)}")
     told = {"the service": [], "our own load": []}
     for kind in kinds:
         if len(stretches) > 1:
@@ -111,7 +143,9 @@ def test():
     crowd = [text for n in range(20) for text in (line(7000 + 10 * n + 0.6, "whether a guest may", 600), line(7000 + 10 * n + 0.7, "who a line is for", 700), line(7000 + 10 * n + 0.9, "the talk", 900))]
     up = ["9000.500 lamp pai-mind[7]: pai-mind: an ask was given up at 1500 ms, without a word yet: whether a guest may, told 900 bytes, functions 0, lines 80", "9001.0 lamp pai-mind[7]: pai-mind: line l-1: whole", "an ask: nonsense"]
     got = asks(early + late + crowd + up)
-    assert len(got) == 101 and got[-1] == (8_999_000.0, 1500, "whether a guest may", False, 0), got[-1]
+    assert len(got) == 101 and got[-1] == (8_999_000.0, 1500, "whether a guest may", False, 0, None, False) and got[0][5] == 195, got[-1]
+    skill = asks([line(1000 + 10 * n + 0.2, "the talk", 200) for n in range(4)] + [line(1010.5, SKILL, 900), line(1030.1, SKILL, 300)])
+    assert [one[6] for one in skill if one[2] == "the talk"] == [False, True, False, True], skill
     assert [one[4] for one in got[:3]] == [0, 0, 0] and {one[4] for one in got[40:100]} == {2}, got[40:44]
     cut = lambda since, until: [one for one in got if since <= one[0] / 1000 < until]
     assert tell([("early", cut(900, 4000)), ("late", cut(4900, 9100))]) == {"the service": (1, 1), "our own load": (1, 1)}
