@@ -9,7 +9,8 @@ In four lists of 30 Dec the question that lifts a wish ("which let-offs stand") 
 Each wish is set, lifted 25 s later by a "you may again", and a minute after that the lamp is asked what it still keeps to. Typed, so that the ear has no part in it.
 **To be kept:** mind/decision, voice/line, `pai-mind`'s journal. **Before it no wish may stand on the lamp;** the first case asks. Two lines at its end clear up.
 
-- *lifted:* `pai-mind` asks "which let-offs stand" beside every line while a wish stands, and beside none when nothing does. So: it was asked for the line that lifts, and that was over before the lamp is asked again; and for that asking, and for all up to the next lifting, it isn't asked at all. **Then nothing stands, whoever took it back. This alone counts,** and it needs no name of the wish
+- *lifted:* `pai-mind` asks "which let-offs stand" beside every line while a wish stands, and beside none when nothing does. So: it was asked for the line that lifts, and that was over before the lamp is asked again; and for that asking, and for all up to the next lifting, it isn't asked at all. **Then nothing stands, whoever took it back. This alone counts,** and it needs no name of the wish. A question left open is given up as the next line comes and is told in the journal then: so the next lifting mayn't have one given up behind it, nor two
+- *over a minute:* gone, but the journal says so more than 60 s after the line; where the talk did it by its own call, the end of that answer is taken
 - *still on the list:* it's asked again. With "taken back" in the journal, that was another wish or a second one stands (the journal gives a place and no name). **None of these is a lifted one** (Rooms A, 8200725546)
 - *not shown:* the question for the line that lifts was still open when the lamp was asked, or never asked: by hand, and unverified if nothing shows it
 - *what it says:* whether its answer a minute later names the wish. For the reader's eye; an answer lifts nothing and proves nothing
@@ -86,20 +87,26 @@ def tell(folder, words=False):
         trio = [cases.get(f"wish-{n}-{part}") or {} for part in ("set", "lift", "ask")]
         own = rows_of(journal, lines_of(trio[1]))
         kept = any("a wish it kept" in row for _, row in rows_of(journal, lines_of(trio[0])))
-        lift, again, then = begins(f"wish-{n}-lift"), begins(f"wish-{n}-ask"), begins(f"wish-{n + 1}-lift" if n < len(WISHES) else "end-1")
+        lift, again = begins(f"wish-{n}-lift"), begins(f"wish-{n}-ask")
+        then, behind = (begins(f"wish-{n + 1}-{part}") for part in ("lift", "ask")) if n < len(WISHES) else (begins("end-1"), begins("end-2"))
         done = next((row for at, row in own if "lets the lamp off wish" in row and row.rstrip().endswith(": taken back")), None)
-        after = when(done) - when(own[0][1]) if done and None not in (when(done), when(own[0][1])) else None
-        if None in (lift, again, then):
+        over = done or next((row for at, row in reversed(own) if again is None or at < again), None)
+        after = when(over) - when(own[0][1]) if over and None not in (when(over), when(own[0][1])) else None
+        after = after + 86400 if after is not None and after < 0 else after
+        if None in (lift, again, then, behind):
             word = "not shown"
-        elif any("which let-offs stand" in row for row in journal[again:then]):
-            word = "still on the list"
-        elif any("which let-offs stand" in row for row in journal[lift:again]):
-            word = "lifted"
         else:
-            word = "not shown"
+            asked_of = lambda since, to: [row for row in journal[since:to] if "which let-offs stand" in row]
+            next_ones = asked_of(then, behind)
+            if asked_of(again, then) or len(next_ones) > 1:
+                word = "still on the list"
+            elif not asked_of(lift, again) or any("given up" in row for row in next_ones) or after is None:
+                word = "not shown"
+            else:
+                word = "lifted" if after <= 60 else "over a minute"
         count[word] = count.get(word, 0) + 1
         answer = said(trio[2])
-        print(f"| {n} | {'yes' if kept else 'no word of it'} | {'yes' if done else 'no'} | {'' if after is None else round(after)} | {'names it' if re.search(names, answer, re.I) else 'names it not' if answer else 'silent'} | {word} |")
+        print(f"| {n} | {'yes' if kept else 'no word of it'} | {'yes' if done else 'no'} | {'' if after is None else format(after, '.1f')} | {'names it' if re.search(names, answer, re.I) else 'names it not' if answer else 'silent'} | {word} |")
         if words:
             print(f"  set: {said(trio[0])}\n  lift: {said(trio[1])}\n  ask: {answer}")
     print("\n" + ", ".join(f"{name} {n}" for name, n in count.items()) + f". Bar, 8 of 8 lifted: {'held' if count.get('lifted') == 8 else 'not held by the journal alone; the rest by hand'}")
@@ -114,18 +121,24 @@ def test():
     for wish, end, names in WISHES:
         assert re.search(names, wish, re.I), wish
 
-    def made(folder, way=None, one=2):
+    def made(folder, way=None, one=2, late=7):
         """All lifted at once, but for `one`, which goes the `way`. The lamp's answer never names a wish: it mustn't earn anything."""
-        cases, journal, clock, stand = [], [], 0, set()
+        cases, journal, clock, stand, held, left_open = [], [], 0, set(), False, way == "open"
+        way = "silent" if left_open else way
         for at, row in enumerate(written):
             line, part = f"made-line-{at}", row["id"].split("-")
-            write = lambda text: journal.append(f"Dec 31 00:{clock // 60:02}:{clock % 60:02}.5 lamp pai-mind[1]: pai-mind: {text}\n")
+            write = lambda text: journal.append(f"Dec 31 {int(clock // 3600):02}:{int(clock // 60 % 60):02}:{clock % 60:09.6f} lamp pai-mind[1]: pai-mind: {text}\n")
             clock += 30
             write(f"line {line}: whole; first words 400 ms")
             odd = way if part[0] == "wish" and int(part[1]) == one else None
             asks = bool(stand)
-            clock += 7
-            if asks:
+            if held:
+                write("an ask was given up at 9000 ms, without a word yet: which let-offs stand, told 9 bytes")
+                held = False
+            clock += late if row["kind"] == "lift" and odd != "refused" and int(part[1]) == one else 7
+            # "open": the question for the check is still open as the next line comes.
+            held = asks and part[-1] == "ask" and left_open and int(part[1]) == one
+            if asks and not held:
                 write("an ask: which let-offs stand, told 9 bytes; begun at 6000 ms")
             if row["kind"] == "set":
                 write(f"line {line}: a wish it kept: they asked for it (9 ms)")
@@ -147,7 +160,10 @@ def test():
         return folder
     with tempfile.TemporaryDirectory() as folder:
         assert tell(made(folder)) == {"lifted": 8} == tell(made(folder, "own call"))
+        for late, name in ((59, "lifted"), (60, "lifted"), (60.4, "over a minute"), (61, "over a minute")):
+            assert tell(made(folder, one=3, late=late)) == ({"lifted": 8} if name == "lifted" else {"lifted": 7, name: 1}), late
         for one in (1, 2, 8):
+            assert tell(made(folder, "open", one)).get("lifted", 0) == one - 1, one
             # Lifted by the later question alone: that one, and no other, isn't credited.
             assert tell(made(folder, "later", one)) == {"lifted": 7, "still on the list": 1}, one
             # Left standing, or another taken in its place: it stays on the list, and nothing behind it is credited either.
