@@ -104,6 +104,26 @@ class Delivered(unittest.TestCase):
                 every_ask.wanted = before
         self.assertIn("| `world/state` | lamp_world, 1 starts | 5 | 5 | 0 | 0 |", out.getvalue())
 
+    def test_by_what_went_on(self):
+        line = lambda seq, after_s, state: said("hearing/turn", "hear", seq, after_s, {"line": "l", "state": state})
+        act = lambda seq, after_s, ident, status, kind, what: said("act/progress", "act", seq, after_s, {"id": ident, "status": status, "kind": kind, "what": what})
+        due = lambda seq, after_s, boot="b1": said("schedule/due", "schedule", seq, after_s, {}, boot)
+        # 20 s of quiet, 12 of a line, 12 of the lamp's words, 15 of a dance; one missing in the talk and two in the dance.
+        rows = [due(n + 1, n + 0.05) for n in range(60) if n not in (25, 50, 51)]
+        rows += [line(n, 20 + n / 10, "speaking") for n in range(120)] + [line(121, 32, "ended")]
+        rows += [act(1, 32, "s", "started", "speech", "say"), act(2, 44, "s", "done", "speech", "say"), act(3, 45, "d", "started", "move", "act.dance_tango"), act(4, 60, "d", "done", "move", "act.dance_tango")]
+        rows += [due(1, 70, "b2"), due(2, 71, "b2"), due(3, 80, "b3")]
+        text = printed(rows)
+        self.assertIn("| `schedule/due` | 24 of 24, 1.0000 | 23 of 24, 0.9583 | 13 of 15, 0.8667 | 1 of 2, counts 0 | not in a record | 0, the longest 0.0 h, counts 0 | 4.71 |", text)
+        self.assertIn("| `act/request` | - | - | - | - | - | - | not to be told from this record |", text)
+        text = printed(rows, "--thinned", "schedule/due")
+        self.assertIn("| `schedule/due` | schedule, 3 starts | thinned by the recorder |", text)
+        self.assertIn("| `schedule/due` | - |", text)
+
+    def test_an_ask_that_was_late_or_never_told_is_wrong_where_it_was_said(self):
+        rows = [ask(n + 1, n, f"a{n}") for n in range(12)] + [turn(n + 1, n + (0.5 if n == 3 else 0.01), f"a{n}" if n != 5 else "other") for n in range(12)] + [world(1, 30)]
+        self.assertIn("| `act/request` | 10 of 12, 0.8333 |", printed(rows))
+
     def test_touches(self):
         touch = lambda seq, after_s, on=True: said("controls/touch", "controls", seq, after_s, {"enabled": on, "gesture": "tap"})
         felt = lambda seq, after_s, kind="touch": said("world/events", "lamp_world", seq, after_s, {"kind": kind})
