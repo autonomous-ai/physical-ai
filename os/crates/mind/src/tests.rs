@@ -27626,6 +27626,83 @@ async fn only_what_may_hurt_and_cant_wait_goes_over_others_talk() {
     }
 }
 
+/// Nobody talks to anybody else, and "somebody may be hurt" is said of the lamp's "Are you okay?", by the wish or, where they have
+/// spoken since, by the finished words alone. It is a warning if the words can't wait or tell of a danger, and without an answer to
+/// that. Else it is a remark, that stands still for whoever begins to speak, and one from before their last words is left out.
+#[tokio::test]
+async fn a_worry_is_no_warning_where_nobody_else_talks() {
+    /// Whether the wish tells of it already, whether it can't wait, and whether it is a danger. "" is no answer.
+    struct Says(bool, &'static str, &'static str);
+    impl model::Model for Says {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let asked = |n: usize| ask.messages[n]["content"].as_str().unwrap_or_default();
+            let is = |question: &str| asked(0) == question.trim_end();
+            let of_the_words = asked(1).ends_with(r#""Are you okay?""#);
+            let answer = if ask.what == "a moment's words" {
+                "Are you okay?"
+            } else if is(include_str!("may_be_hurt.md")) && (self.0 || of_the_words) {
+                "yes"
+            } else if is(include_str!("guest-wait.md")) && of_the_words {
+                self.1
+            } else if is(include_str!("need-danger.md")) && of_the_words {
+                self.2
+            } else {
+                "no"
+            };
+            let (tx, rx) = mpsc::channel(2);
+            if !answer.is_empty() {
+                for piece in [model::Piece::Text(answer.into()), model::Piece::Done] {
+                    let _ = tx.try_send(piece);
+                }
+            }
+            rx
+        }
+    }
+    for (what, wait, danger, warns) in [
+        ("a worry", "no", "no", false),
+        ("it can't wait", "yes", "no", true),
+        ("a danger", "no", "yes", true),
+        ("nobody says if it can wait", "", "no", true),
+        ("nobody says if a danger", "no", "", true),
+    ] {
+        // The finished words are asked about only where they have spoken since.
+        for (by_the_wish, since) in [(true, false), (true, true), (false, true)] {
+            let what = format!("{what}, by the wish {by_the_wish}, they spoke since {since}");
+            let room = Arc::new(Room::default());
+            *room.world.lock().unwrap() = Some(json!({"happened": {"n": 0, "entries": []}}));
+            let stage = Arc::new(Stage {
+                says_end: Some(Went::Did),
+                ..Stage::default()
+            });
+            let mind = Mind::new(
+                Arc::new(Says(by_the_wish, wait, danger)),
+                room,
+                Arc::new(Kept::default()),
+                stage.clone(),
+            );
+            let now_us = crate::clock::now_us();
+            let ended_us = now_us - if since { 10_000_000 } else { 30_000_000 };
+            mind.lines.lock().unwrap().push_back(LineKept {
+                id: "l-1".into(),
+                words: "I'm so tired.".into(),
+                by: Sayer::default(),
+                care: false,
+                ended_us: Some(ended_us),
+                at_us: ended_us,
+            });
+            let talk = json!({"id": "s-7-1", "what": "ask how they are",
+                "args": {(pai_msgs::MindTalk::CHOSEN_US): now_us - 20_000_000}});
+            let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+            let by = std::time::Instant::now() + Duration::from_secs(1);
+            let decision = mind.talk_by(talk, by, |_| {}).await;
+            let said = warns || !since;
+            assert_eq!(decision.said, said, "{what}: {:?}", decision.quiet);
+            let warned = stage.said_warns.lock().unwrap().clone();
+            assert_eq!(warned, vec![warns; usize::from(said)], "{what}");
+        }
+    }
+}
+
 /// "Your train leaves in five minutes!", chosen just before somebody said something to the lamp, while two others talk: it can't
 /// wait and hurts nobody, so it is said at a pause of theirs. A remark that can wait is one from before, and is left out.
 #[tokio::test]
