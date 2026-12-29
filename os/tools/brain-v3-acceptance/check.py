@@ -6393,6 +6393,8 @@ def scene_made_timers(messages, report, args, requests, on_the_second=False):
         in_part = bool(told) and alone(told[0], name) and really_said(messages, told[0]).lower().strip(" .") != name
         if in_part:
             wrong.append("only a part of its name was heard")
+        elif told and on_the_second and any(not its_end_is_told(messages, m) for m in told):
+            wrong.append("the end of its words isn't in the record: no time")
         elif told:
             begun = began_us(messages, told[0])
             pause = next((end for start, end in spans if start <= due_us < end), due_us)
@@ -6405,7 +6407,7 @@ def scene_made_timers(messages, report, args, requests, on_the_second=False):
                 wrong.append(f"told {-after:.1f} s early")
             if begun - pause > (TIMER_TOLD_WITHIN_US if not on_the_second else TOLD_ON_THE_SECOND_US if waited is None else TOLD_BEHIND_ANOTHER_US):
                 wrong.append(f"told {took:.1f} s after its time" + (" and the one before it" if waited else " and their pause" if pause != due_us else ""))
-        one_case(report, name, wrong, f"told once, {took:.1f} s after " + ("the one before it" if waited else "its time") if told and not in_part else "")
+        one_case(report, name, wrong, f"told once, {took:.1f} s after " + ("the one before it" if waited else "its time") if told and not in_part and not wrong else "")
     if late:
         on_time = sum(s <= TOLD_ON_THE_SECOND_US / 1e6 for s in late)
         report.say("INFO", "told-after", f"middle {sorted(late)[len(late) // 2]:.1f} s, longest {max(late):.1f} s, {on_time} of {len(late)} within 0.3 s")
@@ -6499,6 +6501,12 @@ def scene_made_timers_prompt(messages, report, args, requests):
         report.say("INFO", "told-after", f"middle {sorted(late)[len(late) // 2]:.2f} s, longest {max(late):.2f} s")
     if behind:
         report.say("INFO", "told-behind", f"right behind another timer: longest {max(behind):.2f} s after its end, {len(behind)} of them")
+
+
+def its_end_is_told(messages, line):
+    """Whether the end of a `voice/line` that was asked for is told, with how long it took: without it nobody knows when its words began."""
+    return line.payload.get("ask") is None or any(m.payload.get("id") == line.payload["ask"] and m.payload.get("status") in ("done", "stopped") and m.payload.get("took_ms") is not None
+                                                  for m in on(messages, "act/progress"))
 
 
 def began_us(messages, line):

@@ -3497,7 +3497,7 @@ def made_timers_test():
     expect("made-timers: the one called off is counted too", run(), 0, "CASE ok soup: called off: gone, and never told")
     pair = [{"timer": name, "seconds": seconds, "set_s": 14, "off": False} for name, seconds in (("tea", 20), ("soup", 21))]
 
-    def two(first=34.1, second=36.6, scene="made-timers-pairs", heard=None):
+    def two(first=34.1, second=36.6, scene="made-timers-pairs", heard=None, ends=("tea", "soup")):
         """Due at 34 and 35 s; the first one's words take 2 s. `heard`: so many letters of the second's, and then it is cut."""
         r = Recording().world(4.0)
         for n in range(14, 60):
@@ -3505,13 +3505,17 @@ def made_timers_test():
                 {"text": case["timer"], "set_unix_ms": 0, "due_unix_ms": case["seconds"] * 1000} for case in pair if n < 14 + case["seconds"]]})
         for name, began, took in (("tea", first, 2.0), ("soup", second, 2.0)):
             cut = {"status": "stopped", "heard": heard} if name == "soup" and heard is not None else {"status": "done"}
-            r.add(began + took, "act/progress", {"id": f"s-{name}", "kind": "speech", "what": "say", "at_us": int((began + took) * S), "took_ms": int(took * 1000), **cut})
+            if name in ends:
+                r.add(began + took, "act/progress", {"id": f"s-{name}", "kind": "speech", "what": "say", "at_us": int((began + took) * S), "took_ms": int(took * 1000), **cut})
             r.add(began + took, "voice/line", {"text": f"Your {name} timer is done.", "by": "lamp", "ask": f"s-{name}"})
         r.files = {"cases.json": json.dumps({"cases": pair})}
         return r.world(59.0).run(scene, "--cases", "{dir}/cases.json")
     expect("made-timers-pairs: the second right behind the first passes", two(second=36.5), 0, "CASE ok soup: told once, 0.4 s after the one before it")
     expect("made-timers-pairs: a second too late behind it is bad", two(second=37.2), 1, "CASE bad soup: told 1.1 s after its time and the one before it")
     expect("made-timers-pairs: the first one late is bad", two(first=34.6, second=36.7), 1, "CASE bad tea: told 0.6 s after its time")
+    for gone in ("tea", "soup"):
+        expect(f"made-timers-pairs: with the end of {gone}'s words lost nobody knows its time", two(second=36.5, ends={"tea", "soup"} - {gone}), 1,
+               f"CASE bad {gone}: the end of its words isn't in the record: no time")
     expect("made-timers-pairs: the second cut after its first letter isn't told", two(second=36.5, heard=1), 1, "CASE bad soup: told 0 time(s)")
     expect("made-timers: the same is in time where only ten seconds are asked", two(second=37.2, scene="made-timers"), 0, "CASE ok soup: told once")
     expect("made-timers: told twice is bad", run(tells=(35.0, 41.0)), 1, "CASE bad tea: told 2 time(s)")
