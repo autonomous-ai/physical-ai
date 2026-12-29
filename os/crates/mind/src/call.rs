@@ -9,15 +9,16 @@
 //!   one read more than [`TAP_FRESH_US`] after it was let go is not taken. A
 //!   line typed on the lamp or by a paired computer is the same;
 //! - its **name**: `pai-name` heard it at [`LEAST_SCORE`] or more, begun
-//!   during the line or up to [`NAME_BEFORE_US`] before it. When the words mention a lamp
-//!   the judge gets the line as usual. Its words can also open with "Hey Lamp", or
+//!   during the line or up to [`NAME_BEFORE_US`] before it. That is the first sign, for as long
+//!   as its words aren't in: a line that has none with the name is asked about as any other, and
+//!   one without a word gets no answer. Its words can also open with "Hey Lamp", or
 //!   with nearly that where the name was nearly heard ([`NEAR_SCORE`]).
 //!
 //! Any other line is **asked about** once, when its words are in ([`Call::to_ask`]): was it said
 //! to the lamp? The model says ([`Call::answered`]), and no rule of this program's weighs it. How
 //! long ago the lamp spoke, or was called, is for the model to weigh, and calls nothing by itself.
 //! No answer is told apart from a no ([`Answer::NobodyKnows`]). What it says settles the line.
-//! A line over with no word in it is never asked about. A name heard in the sound settles the call, but not the spelling.
+//! A line over with no word in it is never asked about. A name written nearly right, with its sound, settles the call, but not the spelling.
 //! The talk can ask which word in a greeting, if any, stands for that name.
 //!
 //! At a **pause** in a line still open (`hearing/line`'s `until_us`) the same is asked of the words
@@ -333,6 +334,10 @@ struct Line {
     better: bool,
     /// How its words open.
     opening: asked::Opening,
+    /// One of its readings had its name, though a later one may not.
+    written: bool,
+    /// Up to when its words are read, while it is open: a sound of the name before that is judged by them.
+    words_until_us: Option<u64>,
     /// Who opened it, when its words are read (contract 0.114): typed on the
     /// lamp itself, by a hand or by a paired computer, it is for the lamp.
     opened: Option<OpenedBy>,
@@ -507,6 +512,8 @@ impl Call {
             better_known: false,
             better: false,
             opening: asked::Opening::default(),
+            written: false,
+            words_until_us: None,
             opened: None,
             asked: asked.map(|heard| heard.kind),
             unsure: asked.is_some_and(|heard| heard.unsure),
@@ -711,6 +718,12 @@ impl Call {
             taken: false,
         });
         to_ask_at(&mut self.pauses, &heard.line);
+        // The sound was the first sign. Where these words don't bear it out, whom they are for is asked here, as of any line.
+        let worded = heard.words.as_ref().is_some_and(|words| !words.is_empty());
+        if worded && let Some(index) = self.lines.iter().position(|line| line.id == heard.line) {
+            self.lines[index].words_until_us = Some(until_us);
+            self.was_another_name(index);
+        }
     }
 
     /// The words of `heard`, a line still open, call the lamp as soon as they open with its name, as the
@@ -727,7 +740,7 @@ impl Call {
         }
         let line = self.lines.iter_mut().find(|line| line.id == heard.line);
         if let Some(line) = line.filter(|line| !line.heard) {
-            line.opening = opening;
+            line.opens(opening);
         }
     }
 
@@ -1448,6 +1461,10 @@ impl Call {
         let Some(words) = heard.words.as_deref() else {
             line.wordless = true;
             line.unread = heard.words_unknown;
+            // The better reader may have what the quick one didn't, and so may the piece up to the name: until then nobody knows that no word
+            // was said.
+            line.better_comes = heard.again == Some(ReadAgain::Coming);
+            line.opens(asked::opening_of("", heard));
             // There was no word in it, so no stop either: after a click the answer never went on
             // (the test lamp, 25 Dec 19:06). Where that is not known, what the model heard stands.
             if line.unsure && !heard.words_unknown {
@@ -1517,7 +1534,7 @@ impl Call {
                 line.asked = None;
                 line.unsure = false;
                 line.judged = false;
-                line.opening = asked::opening_of(words, heard);
+                line.opens(asked::opening_of(words, heard));
             }
             // It was "wait": said, now that it is known.
             (Some(CallKind::Pause), Some(CallKind::Pause)) if line.unsure => {
@@ -1526,6 +1543,8 @@ impl Call {
                 self.say(id, start_us, CallKind::Pause, now_us);
             }
             (_, Some(kind)) => {
+                // With nothing to stop, "Hey Lamp, stop." is a call like any other.
+                line.opens(asked::opening_of(words, heard));
                 if kind == CallKind::Stop {
                     line.unsure = false;
                 }
@@ -1549,12 +1568,12 @@ impl Call {
                     self.ask(index, kind, now_us);
                 }
             }
-            (None, None) => line.opening = asked::opening_of(words, heard),
+            (None, None) => line.opens(asked::opening_of(words, heard)),
         }
         if let Some(first) = named_first
             && self.lines[index].asked.is_none()
         {
-            self.lines[index].opening = first;
+            self.lines[index].opens(first);
         }
         self.was_another_name(index);
         self.nobody_can_say(index, now_us);
@@ -1580,7 +1599,7 @@ impl Call {
         line.better_comes = false;
         line.better_known = false;
         // The better reader may also know better what was said before the name.
-        line.opening = asked::opening_of(words, heard);
+        line.opens(asked::opening_of(words, heard));
         let same = (line.over.as_ref())
             .is_some_and(|over| same_words(over.words.as_deref().unwrap_or_default(), words));
         let named = self.is_named(&self.lines[index]);
@@ -1610,7 +1629,7 @@ impl Call {
             return false;
         };
         let words = heard.words.as_deref().unwrap_or_default();
-        line.opening = asked::opening_of(words, heard);
+        line.opens(asked::opening_of(words, heard));
         let same = same_words(over.words.as_deref().unwrap_or_default(), words);
         let others = !same && !self.is_named(&self.lines[index]);
         self.lines[index].better = others;
@@ -2035,7 +2054,7 @@ impl Call {
             let Some((called, score)) = self.judge(line, now_us) else {
                 // Its words are read and only the model can still call it:
                 // asked once, and said, so the voice lets the turn go meanwhile.
-                if line.heard && !line.waits && !line.better_known {
+                if line.heard && !line.waits && !line.better_known && !line.wordless {
                     let line = &mut self.lines[index];
                     line.wait_for_answer(&mut self.to_ask);
                     verdicts.push(verdict_on(&self.lines[index], false, now_us));
@@ -2149,18 +2168,24 @@ impl Call {
             .reduce(|best, next| if next.1 > best.1 { next } else { best })
     }
 
-    /// The sound alone can mean an address that the reader missed. A lamp
-    /// mentioned in the sentence explains that sound too: ask whom they meant.
+    /// Whether `line` is a call by the lamp's name. The sound of it is the first sign: it calls at once, and the lamp looks up while they
+    /// still speak. What a line is, its words say: with the name in one of its readings it is a call. Without, whom it is for is asked as of
+    /// any line. Where no word was said, the look was all. Among people the
+    /// name was written in one of 26 lines with so sure a sound, and in 212 of 216 calls (hear-m2 on #13080, 29 Dec).
     ///
-    /// Asleep the ears tell no word of a line in which its name isn't written, and say by its turn that it had some. Only one without any
-    /// is "Lamp?", which its sound calls by itself.
+    /// The words can't say it where nobody could read them, nor asleep: there the ears tell no word of a line in which the name isn't written,
+    /// and say by its turn that it had some. A lamp mentioned in the sentence explains the sound too: ask whom they meant.
     fn is_named(&self, line: &Line) -> bool {
         let withheld = line.asleep && line.wordless && !line.unread && !line.no_word;
-        !(line.opening.mention || withheld)
-            && (line.opening.names
-                || self.best_hearing(line).is_some_and(|(_, score)| {
-                    score >= LEAST_SCORE || line.opening.nearly && score >= NEAR_SCORE
-                }))
+        if line.opening.mention || withheld {
+            return false;
+        }
+        line.opening.names
+            || self.best_hearing(line).is_some_and(|(at, score)| {
+                let read = line.heard || line.words_until_us.is_some_and(|until| at <= until);
+                let sound_calls = !read || line.unread || line.asleep || line.written;
+                score >= LEAST_SCORE && sound_calls || line.opening.nearly && score >= NEAR_SCORE
+            })
     }
 
     /// The verdict on `line` at `now_us`, and the best hearing of the name
@@ -2212,6 +2237,12 @@ impl Call {
 }
 
 impl Line {
+    /// One of its readings opens like this.
+    fn opens(&mut self, opening: asked::Opening) {
+        self.written |= opening.names || opening.written;
+        self.opening = opening;
+    }
+
     /// Asked at a pause with the same words, its answer is already on its way, or here.
     fn wait_for_answer(&mut self, to_ask: &mut Vec<String>) {
         if !self.waits
