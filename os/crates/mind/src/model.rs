@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use std::collections::VecDeque;
 use std::io;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -407,10 +407,12 @@ struct Nearer {
     chat: Option<(String, ChatModel)>,
 }
 
-/// Whether a service refuses to be asked at all ([`ChatModel::is_out`]).
+/// Whether a service refuses to be asked at all, or says nothing ([`ChatModel::is_out`]).
 #[derive(Default)]
 struct Out {
-    now: AtomicBool,
+    now: Mutex<Option<&'static str>>,
+    /// How many questions it had a word on: whoever waits in vain knows by it whether others were answered meanwhile.
+    heads: AtomicU64,
     /// Somebody is finding out whether it still does.
     asked: AtomicBool,
 }
@@ -605,7 +607,7 @@ impl ChatModel {
     }
 
     /// This one gave no answer, for `why`, and nothing of one was handed on: the one behind it answers by `tx` in its
-    /// place. With none there, `why` is told. The next question is asked of this one first, unless it [`Self::is_out`].
+    /// place. With none there, `why` is told. The next question is asked of this one first, unless it is [`Self::out`].
     async fn gives_way(&self, ask: Ask, why: String, taken: Taken, tx: mpsc::Sender<Piece>) {
         let Some(next) = &self.next else {
             let _ = tx.send(Piece::Failed(why)).await;
@@ -629,22 +631,49 @@ impl ChatModel {
         }
     }
 
-    /// It refused the last question it was asked, whatever was asked ([`is_shut`]), and somebody else is there to answer. So
-    /// the next one isn't kept waiting for the same word: it goes past it at once. Silence is no refusal.
+    /// It refused the last question it was asked, whatever was asked ([`is_shut`]), or said nothing to it, and somebody else is
+    /// there to answer: which of the two. So the next one isn't kept waiting for the same: it goes past it at once.
+    fn out(&self) -> Option<&'static str> {
+        let out = self.out.now.lock().unwrap_or_else(PoisonError::into_inner);
+        out.filter(|_| self.not_the_last)
+    }
+
     fn is_out(&self) -> bool {
-        self.not_the_last && self.out.now.load(Ordering::SeqCst)
+        self.out().is_some()
+    }
+
+    /// From now on it is `out`, or isn't. What it was until then.
+    fn turns(&self, out: Option<&'static str>) -> Option<&'static str> {
+        let mut now = self.out.now.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::replace(&mut *now, out)
     }
 
     /// Its word on being asked, in an answer's head.
     fn said(&self, status: u16) {
-        let out = is_shut(status);
-        if self.out.now.swap(out, Ordering::SeqCst) != out && self.not_the_last {
-            let now = if out {
+        self.out.heads.fetch_add(1, Ordering::SeqCst);
+        let out = is_shut(status).then_some("refused before");
+        if self.turns(out) != out && self.not_the_last {
+            let now = if out.is_some() {
                 "refuses to be asked: the next questions go past it until it takes one again"
             } else {
                 "takes questions again"
             };
             eprintln!("pai-mind: {} {now} (status {status})", self.told());
+        }
+    }
+
+    /// It said nothing to a question that was asked when it had had a word on `heads` of them. If it has had one on another
+    /// since, that one question was lost, and it is there.
+    fn said_nothing(&self, heads: u64) {
+        if self.out.heads.load(Ordering::SeqCst) != heads {
+            return;
+        }
+        let out = Some("silent before");
+        if self.turns(out) != out && self.not_the_last {
+            eprintln!(
+                "pai-mind: {} says nothing: the next questions go past it until it answers one again",
+                self.told()
+            );
         }
     }
 
@@ -1279,18 +1308,20 @@ impl Model for ChatModel {
         let own = self.clone();
         tokio::spawn(async move {
             let body = own.body(&ask).to_string();
-            if own.is_out() {
+            if let Some(out) = own.out() {
                 own.asks_whether_it_is_back(body);
-                return own.gives_way(ask, "refused before".into(), taken, tx).await;
+                return own.gives_way(ask, out.into(), taken, tx).await;
             }
             let sizes = sized(&ask);
             let most = ask.most;
             let asked_at = std::time::Instant::now();
+            let heads = own.out.heads.load(Ordering::SeqCst);
             let Some((model, head, nth)) = own.answers(&body, || tx.is_closed()).await else {
                 return;
             };
-            if let Ok(response) = &head {
-                own.said(response.status().as_u16());
+            match &head {
+                Ok(response) => own.said(response.status().as_u16()),
+                Err(_) => own.said_nothing(heads),
             }
             let response = match head {
                 Ok(response) if response.status().is_success() => {
