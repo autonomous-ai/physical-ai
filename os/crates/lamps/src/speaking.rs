@@ -6,7 +6,7 @@
 //! The other side reads who, on or off, and how long; whatever else a frame holds is left there.
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, BTreeSet, VecDeque},
+    collections::{BTreeMap, VecDeque},
     time::{Duration, Instant},
 };
 
@@ -48,12 +48,14 @@ impl Say {
 pub struct Speaking {
     /// The asks under way. Each ends when the speaker says so (`speaker/played`'s `ended`, for one
     /// played out, dropped or failed), by a stop, or with [`Speaking::lost`].
-    asks: BTreeSet<String>,
+    asks: BTreeMap<String, u64>,
     /// Since when, and when it was last said; none while quiet.
     on: Option<(Instant, Instant)>,
     /// Whether its name sounds in it, as last told.
     name: bool,
     stopped: VecDeque<String>,
+    /// Asks let go by a lost message, with when each began: one that goes on sounding is told again.
+    let_go: BTreeMap<String, u64>,
     /// When the speaker last played of an ask under way, or one began.
     played: Option<Instant>,
     /// The number of the last frame.
@@ -62,21 +64,31 @@ pub struct Speaking {
 
 impl Speaking {
     /// A piece of the ask `of` is being said (`voice/saying`).
-    pub fn says(&mut self, of: &str, now: Instant) -> Option<Say> {
+    pub fn says(&mut self, of: &str, at_us: u64, now: Instant) -> Option<Say> {
         if self.stopped.iter().any(|stopped| stopped == of) {
             return None;
         }
-        if self.asks.insert(of.to_owned()) {
+        if !self.asks.contains_key(of) {
+            let began = self.let_go.remove(of).unwrap_or(at_us);
+            self.asks.insert(of.to_owned(), began);
             self.played = Some(now);
         }
         self.tick(now)
     }
 
     /// The speaker played of the ask `of` (`speaker/played`).
-    pub fn played(&mut self, of: &str, now: Instant) {
-        if self.asks.contains(of) {
+    ///
+    /// Says something only of an ask a lost message had let go: that it sounds brings it back.
+    pub fn played(&mut self, of: &str, now: Instant) -> Option<Say> {
+        if let Some(began) = self.let_go.remove(of) {
+            self.asks.insert(of.to_owned(), began);
+            self.played = Some(now);
+            return self.tick(now);
+        }
+        if self.asks.contains_key(of) {
             self.played = Some(now);
         }
+        None
     }
 
     /// The frame's `data` for `say`: numbered, so that one that comes late is known as old, and an "on" with how long it lasts.
@@ -93,25 +105,37 @@ impl Speaking {
     /// The ask `of` is over (`speaker/played`'s `ended`).
     pub fn ended(&mut self, of: &str, now: Instant) -> Option<Say> {
         self.asks.remove(of);
+        self.let_go.remove(of);
         self.tick(now)
     }
 
     /// Something of the voice or the speaker was lost, or one of them started again, so an end may
     /// never come: nothing is taken to be under way until the voice says so.
     pub fn lost(&mut self, now: Instant) -> Option<Say> {
-        self.asks.clear();
+        self.let_go.append(&mut self.asks);
+        while self.let_go.len() > MOST_STOPPED {
+            self.let_go.pop_first();
+        }
         self.tick(now)
     }
 
     /// Whether the ask `of` is being told as speaking.
     pub fn under_way(&self, of: &str) -> bool {
-        self.asks.contains(of)
+        self.asks.contains_key(of)
     }
 
     /// A person said stop: it ends what is told as well.
-    pub fn stop(&mut self, now: Instant) -> Option<Say> {
-        for of in std::mem::take(&mut self.asks) {
-            self.stopped.push_back(of);
+    ///
+    /// It ends what began before they said it, on the gate's clock, and nothing that began after.
+    pub fn stop(&mut self, said_us: u64, now: Instant) -> Option<Say> {
+        for asks in [&mut self.asks, &mut self.let_go] {
+            asks.retain(|of, began| {
+                let stopped = *began <= said_us;
+                if stopped {
+                    self.stopped.push_back(of.clone());
+                }
+                !stopped
+            });
         }
         while self.stopped.len() > MOST_STOPPED {
             self.stopped.pop_front();

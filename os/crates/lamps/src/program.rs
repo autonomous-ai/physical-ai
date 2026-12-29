@@ -178,8 +178,8 @@ impl Program {
 
     /// A piece of what is being said (`voice/saying`): of its words only the comparison's build
     /// tells anything, and never a private read's.
-    fn says(&mut self, saying: &VoiceSaying) {
-        let say = self.own.says(&saying.of, Instant::now());
+    fn says(&mut self, saying: &VoiceSaying, at_us: u64) {
+        let say = self.own.says(&saying.of, at_us, Instant::now());
         self.tell(say);
         // A private read's words are reckoned with nowhere, so no time of them leaves.
         if !saying.private_read {
@@ -206,10 +206,11 @@ impl Program {
     }
 
     /// A person's stop: what this lamp is saying to the others ends.
-    fn stop(&mut self) {
+    fn stop(&mut self, said_us: u64) {
         let now = Instant::now();
-        self.link.cut(now);
-        let say = self.own.stop(now);
+        let ago = Duration::from_micros(monotonic_us().saturating_sub(said_us));
+        self.link.cut(now.checked_sub(ago).unwrap_or(now), now);
+        let say = self.own.stop(said_us, now);
         self.tell(say);
     }
 
@@ -431,7 +432,7 @@ pub fn run(root: PathBuf) -> io::Result<()> {
             if let Ok(saying) = message.parse::<VoiceSaying>()
                 && saying.check().is_ok()
             {
-                program.says(&saying);
+                program.says(&saying, message.header.at_us);
             }
         }
         while let Some(message) = played.recv(Duration::ZERO)? {
@@ -441,7 +442,8 @@ pub fn run(root: PathBuf) -> io::Result<()> {
             {
                 if sound.to > sound.from {
                     program.named.heard(of, sound.to, sound.end_us);
-                    program.own.played(of, Instant::now());
+                    let say = program.own.played(of, Instant::now());
+                    program.tell(say);
                 }
                 if sound.ended.is_some() {
                     let say = program.own.ended(of, Instant::now());
@@ -458,7 +460,7 @@ pub fn run(root: PathBuf) -> io::Result<()> {
             };
             if last_stop.as_deref() != Some(stop.id.as_str()) {
                 last_stop = Some(stop.id.clone());
-                program.stop();
+                program.stop(stop.said());
             }
         }
         program.say();

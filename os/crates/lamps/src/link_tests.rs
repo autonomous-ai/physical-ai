@@ -318,7 +318,7 @@ fn a_persons_stop_ends_what_is_being_said_to_the_others() {
     let mut speaking = text("sp", "", "speaking");
     speaking.data = Some(json!({"act": "speaking", "on": false}));
     a.send(speaking, now).unwrap();
-    a.cut(now);
+    a.cut(now, now);
     let (out, ended) = a.tick(now + ROUND, WALL);
     let ids: Vec<&str> = ended.iter().map(|d| d.id.as_str()).collect();
     assert_eq!(ids, ["begun", "waiting"]);
@@ -388,4 +388,16 @@ fn a_text_nobody_here_reads_gets_no_receipt_however_often_it_comes() {
     b.set_read(true);
     let (heard, receipt) = b.receive(&sent, from, now, 0.0);
     assert!(heard.is_some() && receipt.is_some());
+}
+
+#[test]
+fn a_persons_stop_cuts_no_text_asked_after_they_said_it() {
+    let mut a = lamp("lamp-a");
+    let now = Instant::now();
+    a.send(text("before", "", "shall we?"), now).unwrap();
+    a.send(text("after", "", "well?"), now + ROUND * 2).unwrap();
+    a.cut(now + ROUND, now + ROUND * 2);
+    let (_, ended) = a.tick(now + ROUND * 2, WALL);
+    let ids: Vec<&str> = ended.iter().map(|d| d.id.as_str()).collect();
+    assert_eq!(ids, ["before"]);
 }
