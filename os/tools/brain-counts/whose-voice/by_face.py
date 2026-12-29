@@ -69,7 +69,7 @@ def read(names, since=0, until=1 << 60):
                 lips = (face.get("speaking") or {}).get("lips")
                 if lips and lips.get("fit") is not None:
                     # Said again with every look until the next is read: a second counts once.
-                    reads[face["id"], lips["end_us"]] = (at, lips["fit"])
+                    reads[face["id"], lips["end_us"]] = lips["fit"]
         elif topic == VERDICT:
             if tie is None and body.get("at_us"):
                 soonest.append(at * 1_000 - body["at_us"])
@@ -101,9 +101,10 @@ def count(looks, lines, faces, reads, offset):
     for at, near in looks:
         seen = sorted({who(name, at) for name in near} - {None})
         together.update((a, b) for n, a in enumerate(seen) for b in seen[n + 1:])
-    fits = collections.defaultdict(list)
-    for (name, end_us), (at, fit) in reads.items():
-        fits[who(name, at)].append((end_us, fit))
+    # As the world has it: whose face it was as that second ended, however often and under whichever passing id it is said again.
+    fits = collections.defaultdict(dict)
+    for (name, end_us), fit in reads.items():
+        fits[who(name, (end_us + offset) // 1_000)][end_us] = fit
     said, unresolved = [], 0
     for line in sorted(lines.values(), key=lambda line: line["since"]):
         begin, end = (line["since"] + offset) / 1_000, (line["since"] + offset) / 1_000 + line["ms"]
@@ -113,7 +114,7 @@ def count(looks, lines, faces, reads, offset):
         unresolved += face is None and len(there) >= 3 and all(len(seen) == 1 for seen in there) and None in set().union(*there)
         # A read is of the second that ends with it: more than half of that has to lie in the line, as the world has it.
         inside = lambda us: min(us, line["since"] + line["ms"] * 1_000) - max(us - 1_000_000, line["since"]) > 500_000
-        of_it = sorted(fit for us, fit in fits.get(face, []) if inside(us)) if face else []
+        of_it = sorted(fit for us, fit in fits.get(face, {}).items() if inside(us)) if face else []
         said.append(dict(begin=begin, ms=line["ms"], voice=line["voice"], face=face, lips=bool(of_it) and of_it[(len(of_it) - 1) // 2] > 0))
     pairs = {}
     for how in ("lips", "short", "any"):
@@ -159,7 +160,7 @@ def show(said, pairs, unresolved, bad):
 def test():
     clock = 1_798_500_000_000_000
 
-    def day(wrong, headers, short=0, swap=False, lips=None):
+    def day(wrong, headers, short=0, swap=False, lips=None, again=None):
         """Two people in turns, a line each ten seconds, thirty each; `wrong` lines of the first have the other's number. Every fifth line's number comes only with its better reading."""
         out = []
 
@@ -177,6 +178,8 @@ def test():
             since, first = 10_000_000 + n * 10_000_000, n % 2 == 0
             for look in range(10):
                 put(since + look * 200_000, FACES, dict(faces=[face(("f1" if n % 4 else "f3") if first else "f2", (lips or (lambda n, look: (1.5, 1_000_000)))(n, look)[0], since + (lips or (lambda n, look: (1.5, 1_000_000)))(n, look)[1])]))
+            for late, name in again or []:
+                put(since + late, FACES, dict(faces=[face(name, *[lips(n, 9)[0], since + lips(n, 9)[1]])]))
             voice = (5 if swap and n >= 30 else 7) if first and n // 2 >= wrong else 9
             line = dict(line=f"l{n}", final=True, words="x", start_us=since, sound=dict(for_ms=1_100 if n >= 60 - short else 2_000, voice=voice))
             if n % 5 == 0:
@@ -211,6 +214,9 @@ def test():
     # And a second that lies mostly before the line says nothing of it.
     says, (said, _, _) = day(0, False, lips=lambda n, look: (1.0, 300_000))
     assert not any(line["lips"] for line in said)
+    # Learn's: the same second said again under the face's other passing id is no second one.
+    says, (said, _, _) = day(0, False, lips=lambda n, look: ((-1.0, 1_000_000) if look < 5 else (1.0, 1_900_000)), again=[(2_400_000, "f1"), (2_500_000, "f3")])
+    assert not any(line["lips"] for line in said if line["face"] == "1")
     print("OK")
 
 
