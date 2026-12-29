@@ -7,7 +7,7 @@
 A line is *late* where it isn't over a second after the last played word and most of that time something still sounded as speech, or where it has no end in the
 record at all (held_open.py leaves those out). One that waits for the mind's "in the middle" is the mind's. Heard in pieces, the last piece counts. *Not heard* is a question of which the
 lamp settled no line as said to it within 20 s (`call/verdict`, as Hear 2's words_right.py has it): beside a television or music some line is always open, and taking that for the question's would let
-a deaf ear pass. Also how often the ear began a line with nothing played, for each minute between the questions: with a beep in one list and not in
+a deaf ear pass. Each such question is told with its reason. Also how often the ear began a line with nothing played, for each minute between the questions: with a beep in one list and not in
 the other the two can't be compared. No words. Needs Python 3.12, as words_right.py does."""
 import json, os, pathlib, statistics, sys, tempfile
 
@@ -23,7 +23,7 @@ def read(folder):
     if len(found) != 1:
         raise SystemExit(f"{os.path.basename(folder)}: {len(found)} lists in it, one was expected")
     file = found[0][1]
-    bus, got = bus_of(os.path.dirname(file)), {"asked": 0, "late": [], "no end": [], "not heard": [], "took": [], "nobody": 0, "minutes": 0.0, "judged": 0}
+    bus, got = bus_of(os.path.dirname(file)), {"asked": 0, "late": [], "no end": [], "not heard": [], "took": [], "nobody": 0, "minutes": 0.0, "judged": 0, "why": []}
     for case in cases(file):
         said = [one for one in case["said"] if one.get("from") and one.get("to")]
         if not said:
@@ -44,6 +44,12 @@ def read(folder):
             name = str(case.get("id", "?")).rpartition("-")[2]
             if not mine:
                 got["not heard"].append(name)
+                # Whose miss it is: without its name the ear can have it whole, and the mind says it wasn't for the lamp.
+                own = {line for line, at in begins.items() if one["from"] - LEAD_MS <= at < one["to"]}
+                said_of = [e["b"] for e in verdicts if e["b"].get("line") in own and e["b"].get("settled")]
+                late = any((b.get("called") or {}).get("open") for b in said_of)
+                got["why"].append(f"{name}: " + ("no line began in it" if not own else "taken, but later than 20 s" if late else "a line began, and was judged not for the lamp" if said_of else "a line began, and nobody judged it")
+                                  + (", its name was said" if "lamp" in str(one.get("words", "")).lower() else ", said without its name"))
                 continue
             last = held(events, max(mine, key=begins.get), one["to"])
             if last is None:
@@ -74,6 +80,9 @@ def main(*given):
             a_minute = f"{one['nobody'] / one['minutes']:.1f}" if one["minutes"] > 1 else "-"
             print(f"| {kind} | {when} | {one['asked']} | {len(late)} | {len(one['no end'])} | {len(one['not heard'])} | {statistics.median(one['took']) if one['took'] else 0:.2f} s | {a_minute} |")
             print(f"| | | | *{' '.join(late) or '-'}* | | *{' '.join(one['not heard']) or '-'}* | | |")
+        for when, one in zip(("before", "after"), both):
+            if one["why"]:
+                print(f"| | *not heard, {when}:* {' · '.join(one['why'])} | | | | | | |")
         before, after = (len(one["late"]) + len(one["no end"]) for one in both)
         # One more or less is chance.
         heard = len(both[1]["not heard"]) <= len(both[0]["not heard"]) + 1
@@ -105,6 +114,7 @@ def test():
             file.writelines(json.dumps(one) + "\n" for one in (case(1, True, 400), case(2, True, 6_000), case(3, False, 0)))
         got = read(folder)
     assert (got["asked"], got["late"], got["no end"], got["not heard"]) == (3, ["02"], [], ["03"]), got
+    assert got["why"] == ["03: no line began in it, its name was said"], got["why"]
     print("ok")
 
 
