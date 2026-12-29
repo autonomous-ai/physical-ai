@@ -74,6 +74,16 @@ class Find(unittest.TestCase):
             (state,), (ids,) = U.looks(told), U.looks([row for row in told if row[1] != "talk/state"], by_id=True)
             self.assertEqual({name: state[name] for name in state if name != "by id"}, {name: ids[name] for name in ids if name != "by id"})
 
+    def test_the_question_ends_with_their_last_word(self):
+        """And not where the line was closed, 0.9 s later (print 3705 had each find a second too soon)."""
+        def paused(day):
+            day.tell(7.3, "hearing/turn", line="ask", state="pausing", since_us=int(7.1 * D.S))
+        self.assertEqual(self.one((9, 12), build=paused), ("right", 1.9, 2.0, 2.0, 6.9))
+        def line(day):
+            paused(day)
+            day.tell(8.2, "hearing/line", line="ask", final=True, words="secret", start_us=5 * D.S, sound={"for_ms": 2000})
+        self.assertEqual(self.one((9, 12), build=line), ("right", 2.0, 2.0, 2.0, 7.0))
+
     def test_the_rest_of_a_find_cannot_answer_the_next_question(self):
         def more(day):
             # They finish asking again as the first find is still playing (14 to 16).

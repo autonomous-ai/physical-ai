@@ -64,9 +64,15 @@ def looks(told, by_id=False):
     ended, begun = {}, {}
     for _, body in of["hearing/turn"]:
         begun.setdefault(body["line"], body["since_us"])
-        # The last pause of it: "ended" is told of the same moment.
-        if body["state"] in ("pausing", "ended"):
+        # Their last word is where the last pause began. "Ended" has since when the line was over, up to a second later (`line.rs`: `spoke_us` beside `since_us`).
+        if body["state"] == "pausing":
             ended[body["line"]] = body["since_us"]
+        elif body["state"] == "ended":
+            ended.setdefault(body["line"], body["since_us"])
+    for _, body in of["hearing/line"]:
+        # The line says it itself, as Look-up's `seconds.py` takes it.
+        if body.get("final") and body.get("start_us") and (body.get("sound") or {}).get("for_ms"):
+            ended[body["line"]] = body["start_us"] + body["sound"]["for_ms"] * 1_000
     found = []
     for line, at in sorted(since.items(), key=lambda one: one[1]):
         end = ended.get(line)
