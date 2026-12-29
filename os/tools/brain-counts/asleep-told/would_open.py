@@ -52,6 +52,11 @@ def main():
         if not seen["name/heard"] or not seen["hearing/line"]:
             print(f"NOT COUNTED, no name/heard or no hearing/line in it: {'/'.join(bus.split('/')[-2:])}")
             continue
+        # Without the lamp's own clock beside each row no sound can be put into a line, and every call would seem to have had none.
+        unstamped = sum(not stamp for _, stamp, topic, _ in told if topic in ("name/heard", "hearing/line"))
+        if unstamped:
+            print(f"NOT COUNTED, no stamp in it ({unstamped} rows without at_us): {'/'.join(bus.split('/')[-2:])}")
+            continue
         found, more = calls(told)
         all_, others = all_ + found, others + more
     if not all_:
