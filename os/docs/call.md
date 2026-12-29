@@ -99,7 +99,8 @@ A line is called, in this order:
    isn't open, and the lamp listens to them no longer. A mention
    such as "I bought a new lamp" is asked about as well. With
    no word in it the look was all, once the better reader has none either: until then nothing is settled. The piece up to the name, read by itself
-   (contract 0.547), is one of its readings also there. Where nobody could read it, the sound still calls. Until 29 December a sure sound called by itself: among
+   (contract 0.547), is one of its readings also there. Where nobody could read it, the sound still calls. There also the
+   one that was surely the name only just behind the last sound of the line, as in a bare "Hey Lamp.": with the network gone whoever called had heard nothing (29 December). Until 29 December a sure sound called by itself: among
    people that was about seven answers an hour into their own talk, and the name was written in 1 of 15 such lines, against 210 of 214
    calls (hear-m2, #13080). Or the line's words open with
    "Hey Lamp", "Hi Lamp" or "Hello Lamp" ("lamb" and "lam" count), when
