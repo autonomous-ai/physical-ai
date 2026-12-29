@@ -114,6 +114,8 @@ def why_no_ring(pieces, first):
         have = max(have, end)
     if have < first:
         return f"of the {first / RATE:.2f} s before its words {have / RATE:.2f} are in the record without a gap"
+    if any(start < first < end and level > 0 for start, end, _, _, level in pieces):
+        return "what sounds in the piece its words begin in may be the words alone"
     return f"the {first / RATE:.2f} s before its words were silent"
 
 
@@ -182,7 +184,7 @@ def tellings(found):
         spoke, state = over(others), next((how for since, how in reversed(turns) if since <= at), None)
         waited = behind or spoke or at
         why = ("no telling of its own" if not its else "its sound isn't named here" if not mine else "its start isn't in the record" if heard is None
-               else "the end of the one before it isn't in the record" if any(name not in its and start <= at < end + GOES_ON_US for name, start, end in gaps)
+               else "the end of the one before it isn't in the record" if any(name not in its and (start <= at < end + GOES_ON_US or behind == start) for name, start, end in gaps)
                else "heard before it could be" if heard < waited - KNOWN_US else None)
         if key not in due:
             why = UNKNOWN
@@ -292,6 +294,10 @@ def test():
     one = next(row[2]["of"] for row in made(ten) if row[1] == "voice/saying")
     has(tell([row for row in made(ten) if row[1] != "voice/saying" or row[2]["of"] == one]), rings=1, unseen=9, once=10)
     has(tell([row for row in made(ten) if row[1] != "speaker/played" or not 4_800 <= row[2]["from"] < 5_200]), rings=0, unseen=10, once=10)
+    # The one piece that sounds runs into its words: whose sound it is nobody can tell.
+    edge = round(0.8 * RATE)
+    into = lambda b: {**b, "level": 0.5, "to": b["to"] + 240} if b["to"] == edge else {**b, "level": 0} if b["to"] < edge else b    # noqa: E731
+    has(tell([(at, t, into(b) if t == "speaker/played" else b) for at, t, b in made(ten)]), rings=0, unseen=10)
     # Its first sound is there, and silent.
     has(tell(made(ten, silent=0.8)), rings=0, unseen=0)
     # A sentence that begins anew 0.4 s after its first try: no ring where there was none, and 0.8 s where there was.
@@ -358,6 +364,10 @@ def test():
     out = tell([row for row in pair if not (row[1] == "speaker/played" and row[2]["of"] == "d-1-0" and row[2]["start_us"] >= 131_099_000)])
     has(out, why=[None, "the end of the one before it isn't in the record"])
     assert out[ALONE] == (1, 1), out
+    # The next was due 0.1 s before what is lost: how long after the first one's end it came nobody can tell.
+    pair = made([(130, 130.1), (131.0, 132.2)])
+    out = tell([row for row in pair if not (row[1] == "speaker/played" and row[2]["of"] == "d-1-0" and row[2]["start_us"] >= 131_099_000)])
+    has(out, why=[None, "the end of the one before it isn't in the record"])
     # A later notice says how late it was.
     assert tell(sorted([timeless(row) if two(row) else row for row in late] + [(row[0] + 500, row[1], {**row[2], "stamp": {"at_us": row[2]["stamp"]["at_us"] + 500_000}, "oldest": {**row[2]["oldest"], "late_by_ms": 550}}) for row in late if two(row)],
                        key=lambda row: row[0]))[ALONE] == (12, 10)
