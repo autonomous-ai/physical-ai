@@ -17,7 +17,15 @@ that; a question of whose the words are (`since_name`) is no pause. Each line go
 "Kept": from their last pause to the line's last sound. "Quiet": from that pause to the next sound in the line.
 
 Set before the first run: only lines kept over 1 s count, ten at least, else it says "too few" and the lines are read one by one. The largest group is the cause only
-with half of them or more; else there is no one cause, and it says so."""
+with half of them or more; else there is no one cause, and it says so.
+
+Below it, of the lines that were "cut out" and kept over 1 s: the lamp knew, so what became of it? By the ear's own way (`called_beside.rs`), the first that is so:
+  no name      no sure hearing of the name (`name/heard`) in the line by the first `others_follow`, and no question of whose the words are after it: the ear begins
+               its cutting at the name, so with none it has nowhere to begin
+  not asked    the name was heard, and nobody was asked whose the words are after the lamp knew
+  no answer    that was asked, and no `theirs` came
+  late         `theirs` came: how long after the lamp knew, and how long the line went on after it
+Set before this table's first run: half of them or more in one row is where to look, as there are fewer than ten; it is no cause proven, only a test to be written."""
 import argparse
 import bisect
 import collections
@@ -27,7 +35,9 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import slow
 
-slow.WANTED += ("call/pause",)
+slow.WANTED += ("call/pause", "name/heard")
+ITS_NAME = 0.9  # NameHeard::ITS_NAME
+WAYS = ("no name", "not asked", "no answer", "late")
 GROUPS = ("cut out", "quick", "held open", "not said", "not ended")
 KEPT_MS, ENOUGH = 1_000, 10
 
@@ -44,7 +54,8 @@ def lay_out(told):
 
     if not clocks:
         return []
-    lines = collections.defaultdict(lambda: {"pauses": {}, "answers": collections.defaultdict(list), "cut": [], "other": None, "end": None, "open": False, "sounds": []})
+    lines = collections.defaultdict(lambda: {"pauses": {}, "answers": collections.defaultdict(list), "cut": [], "theirs": [], "whose": [], "why": None, "start": None, "other": None, "end": None, "open": False, "sounds": []})
+    names = [at - body.get("ago_ms", 0) for at, topic, body in told if topic == "name/heard" and body.get("score", 0) >= ITS_NAME]
     for at, topic, body in told:
         name = body.get("line")
         if not name or topic not in ("hearing/line", "hearing/turn", "call/pause", "call/verdict"):
@@ -54,16 +65,23 @@ def lay_out(told):
             if body["state"] in ("speaking", "resumed", "goes_on"):
                 line["sounds"].append(at)
         elif topic == "call/verdict":
+            if body.get("settled"):
+                line["why"] = body["called"].get("why") or line["why"]
             line["open"] |= bool(body.get("settled") and body["called"]["open"])
         elif topic == "call/pause":
             line["answers"][body["until_us"]].append((at, body["finished"]))
             if body.get("theirs") or body.get("others_follow"):
                 line["cut"].append(at)
+                if body.get("theirs"):
+                    line["theirs"].append(at)
                 line["other"] = line["other"] or at
         elif body.get("final"):
+            line["start"] = wall(body["start_us"], at)
             if line["end"] is None and body.get("sound"):
                 line["end"] = wall(body["start_us"] + body["sound"]["for_ms"] * 1000, at)
         else:
+            if body.get("since_name"):
+                line["whose"].append(at)
             if body.get("another_voice"):
                 line["other"] = line["other"] or at
             if body.get("until_us") and not body.get("since_name") and (body.get("words") or "").strip():
@@ -83,6 +101,11 @@ def lay_out(told):
             cut = next((at for at in line["cut"] if at >= own), None)
             one |= {"at": own, "kept": line["end"] - own, "quiet": on and on - own, "answered": answers[0][0] - own if answers else None, "cut": cut and cut - own}
             one["group"] = ("cut out" if cut else "not said" if not real else "quick" if on and on < real[0][0] else "held open" if real[-1][1] == "no" else "not ended")
+            if one["group"] == "cut out":
+                asked, theirs = [at for at in line["whose"] if at >= cut - 1_000], next((at for at in line["theirs"] if at >= cut), None)
+                named = any(line["start"] - 2_000 <= at <= cut for at in names)
+                one |= {"way": "late" if theirs else "no answer" if asked else "not asked" if named else "no name", "why": line["why"], "asked": len(asked),
+                        "theirs": theirs and theirs - cut, "after": theirs and line["end"] - theirs}
         out.append(one)
     return sorted(out, key=lambda one: one["at"])
 
@@ -102,6 +125,14 @@ def tell(some):
             f"the cause: {group}, {most} of {len(long_)}" if 2 * most >= len(long_) else f"no one cause: the largest is {group}, {most} of {len(long_)}", ""]
     for one in sorted(long_, key=lambda one: -one["kept"]):
         out.append(f"  {slow.clock(one['at'])}  kept {s(one['kept'])}  {one['group']}: quiet {s(one['quiet'])}, first answer {s(one['answered'])}, cut out {s(one['cut'])}   {one['line'][-14:]}")
+    knew = [one for one in long_ if one["group"] == "cut out"]
+    out += ["", f"## the lamp knew, and the line went on: {len(knew)}", "", "| | lines | called by |", "|---|---:|---|"]
+    for way in WAYS:
+        these = [one for one in knew if one["way"] == way]
+        out.append(f"| {way} | {len(these)} | {', '.join(f'{why} {n}' for why, n in collections.Counter(one['why'] for one in these).most_common())} |")
+    out.append("")
+    for one in sorted(knew, key=lambda one: -one["kept"]):
+        out.append(f"  {slow.clock(one['at'])}  kept {s(one['kept'])}  {one['way']}, called by {one['why']}: asked whose words {one['asked']} times, theirs {s(one['theirs'])} after it knew, the line {s(one['after'])} after that   {one['line'][-14:]}")
     return "\n".join(out)
 
 
@@ -111,7 +142,9 @@ def main(argv):
     asks.add_argument("--to", dest="ends", default="24:00")
     asks.add_argument("runs", nargs="+")
     args = asks.parse_args(argv)
-    print(tell(lay_out([row for run in args.runs for row in slow.rows(run) if args.begins <= slow.clock(row[0])[:5] < args.ends])))
+    told = [row for run in args.runs for row in slow.rows(run) if args.begins <= slow.clock(row[0])[:5] < args.ends]
+    print(f"`name/heard` in the record: {sum(topic == 'name/heard' for _, topic, _ in told)} (with none, `no name` says nothing)\n")
+    print(tell(lay_out(told)))
 
 
 def test():
@@ -144,7 +177,15 @@ def test():
     assert all(round(one["kept"]) == 7_000 for one in said[:-1]) and [round(one["quiet"]) for one in said[:-1]] == [2_000, 600, 2_000, 2_000, 2_000], said
     assert round(said[0]["cut"]) == 4_000 and round(said[1]["answered"]) == 900
     assert "too few: 5" in tell(said) and "w w" not in tell(said)
-    many = lambda *groups: tell([dict(said[0], group=group, line=f"{n}") for n, group in enumerate(groups)])
+    # What became of it: each of the four, known at 2,900 by the words.
+    follows = lambda name, t: row(t + 2_900, "call/pause", line=name, until_us=us(t + 2_000), finished="no", others_follow=True, at_us=us(t + 2_900))
+    heard = lambda t: row(t + 700, "name/heard", hearing=1, score=0.95, ago_ms=200)
+    theirs = lambda name, t: row(t + 5_600, "call/pause", line=name, until_us=us(t + 4_900), finished="yes", theirs=[0, 1], at_us=us(t + 5_600))
+    knew = lay_out(line("i", 10_000, [], 4_000, other=False, extra=[follows("i", 10_000)]) + line("j", 30_000, [], 4_000, other=False, extra=[follows("j", 30_000), heard(30_000)])
+                   + line("k", 50_000, [], 4_000, extra=[follows("k", 50_000), heard(50_000)]) + line("l", 70_000, [], 4_000, extra=[follows("l", 70_000), heard(70_000), theirs("l", 70_000)]))
+    assert [one["way"] for one in knew] == list(WAYS), knew
+    assert (round(knew[3]["theirs"]), round(knew[3]["after"])) == (2_700, 3_400), knew[3]
+    many = lambda *groups: tell([dict(said[0], group=group, way="late", line=f"{n}") for n, group in enumerate(groups)])
     assert "the cause: quick, 5 of 10" in many(*["quick"] * 5, *["held open"] * 3, *["cut out"] * 2)
     assert "no one cause: the largest is quick, 4 of 10" in many(*["quick"] * 4, *["held open"] * 3, *["cut out"] * 3)
     print("ok")
