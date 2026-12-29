@@ -164,8 +164,28 @@ def test_real_client_forwards_think_fast_to_its_private_producer(host_bridge):
     assert fast.requests[-1]["prompt"] == "Reply OK"
 
 
-def test_words_to_say_are_asked_on_the_bus_and_of_no_socket(host_bridge):
-    """No robot is on this bus. That pai-act gets the words: sdk/bridge/tests/bridge.rs."""
+def test_words_to_say_reach_pai_act_and_its_answer_comes_back(host_bridge):
+    client, speech, _, tasks, _ = host_bridge
+    # Built with the bridge's own tests (sdk/bridge/examples/act_stand_in.rs).
+    stand_in = Path(os.environ["PAI_BRIDGE_BIN"]).parent / "examples/act_stand_in"
+    assert stand_in.is_file(), "cargo test -p lamp-bridge builds the stand-in"
+    bus = tasks.path.parent.parent.parent / "bus"
+    with subprocess.Popen([str(stand_in), str(bus)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as act:
+        try:
+            assert act.stdout.readline() == "ready\n"
+            answer = client.call("voice/say", {"text": "Hello"}, timeout=3)
+            ask = json.loads(act.stdout.readline())
+        finally:
+            act.stdin.close()
+            act.wait(timeout=5)
+    assert answer == {"outcome": "refused", "why": "the lamp is muted"}
+    assert ask["from"] == "program"
+    assert ask["action"]["what"] == "say"
+    assert ask["piece"]["text"] == "Hello"
+    assert speech.requests == []
+
+
+def test_words_to_say_with_no_pai_act_are_told_as_not_said(host_bridge):
     client, speech, _, _, _ = host_bridge
     with pytest.raises(importlib.import_module("pai").ServiceError, match="the voice is not on the bus"):
         client.call("voice/say", {"text": "Hello"}, timeout=3)
