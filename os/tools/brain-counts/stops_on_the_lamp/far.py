@@ -18,9 +18,9 @@ SOFT = "[[volm"
 
 
 def a_line(case):
-    """Whether the ear had a line of somebody open at the word."""
+    """Whether the ear heard somebody at the word. A line is told every 100 ms while it's open, in its pauses too: a pause left over from one before is no word heard."""
     begin, end = case["said"][1]["from"], case["said"][1]["to"]
-    return any(body.get("state") != "ended" and begin <= at <= end + 700 for at, body in stops.heard(case, "hearing/turn"))
+    return any(body.get("state") in ("speaking", "resumed", "goes_on") and begin <= at <= end + 700 for at, body in stops.heard(case, "hearing/turn"))
 
 
 def read(folder):
@@ -58,6 +58,8 @@ def test():
     fewer = lambda held, lines: {f"far-{n:02}": one(n < held, n < lines) for n in range(30)}
     assert [tell(some(15), now) for now in (some(15), fewer(15, 14), fewer(15, 13), fewer(12, 15), fewer(11, 15), some(18))] == ["held", "held", "OUT: the ear began fewer lines", "held", "OUT: fewer stops end the talk", "held"]
     assert tell({"far-01": one(True)}, {"far-01": one(False)}) == "too few pairs, no word"
+    case = lambda *turns: {"said": [{}, {"from": 5000, "to": 5600}], "events": [{"t": "hearing/turn", "at": at, "b": {"state": state}} for at, state in turns]}
+    assert [a_line(case(*one)) for one in ([(5200, "speaking")], [(5200, "pausing"), (5300, "ended")], [(4900, "speaking")], [(6200, "resumed")], [(6400, "speaking")], [])] == [True, False, False, True, False, False]
     print("\nok")
 
 
