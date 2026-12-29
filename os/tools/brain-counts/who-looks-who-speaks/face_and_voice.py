@@ -90,6 +90,14 @@ def test():
     assert dict(found) == {(LOUD, "lines"): 6, (LOUD, "a face was named"): 6, (LOUD, "its own face"): 6, (SOFT, "lines"): 7, (SOFT, "a face was named"): 6, (SOFT, "its own face"): 1,
                            (SOFT, "another, its own in view"): 1, (SOFT, "another, its own not in view"): 1, (SOFT, "that voice has no face yet"): 2}, found
     show(found)
+    # Another sits down where the first was: the world goes on under one `track`, and says that the face is another. A line of the first's voice put on them is wrong, and not "its own".
+    rows, said = rows[:1], {}
+    for n in range(3):
+        line(n, 1, 15, "f1", "f1")
+    line(3, 1, 5, "f3", "f3")
+    for faces, right in ((({"n": 1, "ids": ["f1"]}, {"n": 2, "ids": ["f3"]}), 0), (({"n": 1, "ids": ["f1"]}, {"n": 2, "ids": ["f3"], "was": [1]}), 1)):
+        world = [(zero + 9_000_000 + n, day_of.WORLD, {"people": [{"track": "f1", "ids": ["f1", "f3"], "face": face}], "said": said}) for n, face in enumerate(faces)]
+        assert read(sorted(rows + world, key=lambda row: row[0]))[SOFT, "its own face"] == right
     print("the script's own test: green")
 
 

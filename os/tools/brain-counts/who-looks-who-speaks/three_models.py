@@ -106,7 +106,7 @@ class Day:
     def __init__(self, rows):
         self.looks, self.lines, self.to_it, self.reads, self.track, self.bad = [], {}, {}, {}, {}, 0
         self.moved, offset = {}, []
-        self.said, self.calls, self.turns, self.heads, spoke, self.sounded = {}, {}, [], [], None, []
+        self.place, self.said, self.calls, self.turns, self.heads, spoke, self.sounded = {}, {}, {}, [], [], None, []
         for at, topic, body in rows:
             if topic is None:
                 self.bad += 1
@@ -150,7 +150,14 @@ class Day:
                         self.said[name] = (how, at)
                 for one in body.get("people") or []:
                     for name in one.get("ids") or []:
-                        self.track[name] = one["track"]
+                        self.place[name] = one["track"]
+                        self.track.setdefault(name, one["track"])
+                    # Whose very face it is, where the world says so: whoever sits down where another has just been goes on under that one's `track` and `ids`, and two people would be one here (Learn, 29 Dec,
+                    # #13080). One that was here before has its older numbers beside it.
+                    face = one.get("face") or {}
+                    if face.get("n") is not None:
+                        for name in face.get("ids") or []:
+                            self.track[name] = f"face {(face.get('was') or [face['n']])[0]}"
         # Unix less the lamp's own clock, by what came soonest after its stamp.
         self.offset = min(offset) if offset else None
         self.lines = {name: line for name, line in self.lines.items() if line["ms"] >= 1000}
@@ -303,7 +310,7 @@ def show(day):
         last[line["by"]] = line
     share("two lines after each other of one face by the lips, one number", *same, 0.8)
     share("two faces that were in view together, one number", *other, 0.1, False)
-    print("  - *one face*: under one number of the world's. Where that broke, a person is two here, and nothing is counted of them wrongly.")
+    print("  - *one face*: by the eyes' own number of it, and by its older ones if it was here before. Where that broke, a person is two here.")
 
     print("\n## Called by name: to whom it turned, and who had said it (for Light)\n")
     rows, after = collections.Counter(), collections.defaultdict(list)
@@ -311,10 +318,10 @@ def show(day):
         turn = next((track for when, track in day.turns if at - 200 <= when <= at + 3000), None)
         how = day.said.get(name)
         (seen_by, face), known = how if how else ((None, None), at)
-        whose = day.track.get(face, face)
+        whose = day.place.get(face, face)
         what = ("can't be told" if seen_by not in ("face", "nobody_in_view") else "nobody in view said it, and it had turned to nobody" if seen_by == "nobody_in_view" and turn is None
                 else "**nobody in view said it, and it had turned to somebody**" if seen_by == "nobody_in_view" else "somebody in view said it, and it turned to nobody" if turn is None
-                else "the same person" if day.track.get(turn, turn) == whose else "**somebody else in view said it**")
+                else "the same person" if day.place.get(turn, turn) == whose else "**somebody else in view said it**")
         rows[what] += 1
         after[what].append((known - at) / 1000)
     print("| | calls | known after, middle |\n|---|---:|---:|")
