@@ -1,0 +1,35 @@
+3622 pages, 49 with one of the two wrong, 47 with both.
+
+| what held it | pages | times |
+|---|---:|---:|
+| a call that still stood | 35 | 12 |
+| taken back, its voice still at it | 0 | 0 |
+| taken back, its voice at rest | 13 | 6 |
+| never judged for good | 0 | 0 |
+| its voice at it without a call | 1 | 1 |
+| a line nobody had judged | 0 | 0 |
+| a face held as turned | 0 | 0 |
+| none of these | 0 | 0 |
+| not in the world | 0 | 0 |
+
+| clock | pages | what held it | the world had | called by | since that call, first page | since it was taken back, last page | lines called | each told as called for, and how often |
+|---|---:|---|---|---|---:|---:|---:|---|
+| 08:56:42 to 08:56:46 | 2 | a call that still stood | talk open | name | 1 s |  | 1 | 4 s, 1 |
+| 08:56:48 to 08:56:48 | 1 | taken back, its voice at rest | talk open | name | 7 s | 2 s | 1 | 4 s, 1 |
+| 08:59:34 to 08:59:42 | 4 | a call that still stood | talk open | name | 2 s |  | 1 | 11 s, 1 |
+| 09:15:43 to 09:15:43 | 1 | a call that still stood | talk open | name | 0 s |  | 1 | 0 s, 1 |
+| 09:29:24 to 09:29:31 | 3 | a call that still stood | talk open | name | 1 s |  | 1 | 10 s, 1 |
+| 09:30:00 to 09:30:00 | 1 | a call that still stood | talk open | name | 2 s |  | 1 | 5 s, 1 |
+| 09:30:06 to 09:30:20 | 6 | taken back, its voice at rest | talk open | name | 8 s | 12 s | 2 | 5 s, 1 · 1 s, 1 |
+| 09:30:59 to 09:31:03 | 2 | a call that still stood | talk open | name | 1 s |  | 1 | 6 s, 1 |
+| 09:51:17 to 09:51:17 | 1 | a call that still stood | talk open | name | 2 s |  | 1 | 2 s, 1 |
+| 09:54:12 to 09:54:12 | 1 | a call that still stood | talk open | name | 0 s |  | 1 | 1 s, 1 |
+| 09:54:16 to 09:54:16 | 1 | taken back, its voice at rest | talk open | name | 4 s | 3 s | 1 | 1 s, 1 |
+| 10:58:54 to 10:58:54 | 1 | a call that still stood | talk open | name | 2 s |  | 1 | 5 s, 1 |
+| 11:00:47 to 11:00:57 | 5 | a call that still stood | talk open | name | 2 s |  | 1 | 13 s, 1 |
+| 11:01:00 to 11:01:03 | 2 | taken back, its voice at rest | talk open | name | 15 s | 6 s | 1 | 13 s, 1 |
+| 11:10:20 to 11:10:24 | 2 | a call that still stood | talk open | name | 2 s |  | 1 | 9 s, 1 |
+| 11:10:28 to 11:10:33 | 2 | taken back, its voice at rest | talk open | name | 10 s | 6 s | 1 | 9 s, 1 |
+| 11:12:21 to 11:12:21 | 1 | taken back, its voice at rest | talk open | name | 12 s | 10 s | 1 | 2 s, 1 |
+| 11:13:49 to 11:14:43 | 12 | a call that still stood | talk open | name | 2 s |  | 1 | 62 s, 1 |
+| 11:14:47 to 11:14:47 | 1 | its voice at it without a call | talk open |  |  |  |  |  |
