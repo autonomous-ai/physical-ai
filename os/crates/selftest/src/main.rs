@@ -15,7 +15,7 @@ use std::{
     time::Instant,
 };
 
-const USAGE: &str = "usage: pai-selftest [--occasion factory|first-boot|on-demand] [--dir ABSOLUTE] [--bus-root ABSOLUTE]\n       pai-selftest --check-parts [--bus-root ABSOLUTE]\n       pai-selftest --private-question BUILD ATTEMPT";
+const USAGE: &str = "usage: pai-selftest [--occasion factory|first-boot|on-demand] [--dir ABSOLUTE] [--bus-root ABSOLUTE]\n       pai-selftest --check-parts [--bus-root ABSOLUTE]\n       pai-selftest --private-question BUILD ATTEMPT [--wrong]";
 const HELP: &str = "Checks each part of the lamp within two minutes and says pass, fail,
 not fitted or not checked for each, with one reason. The report is kept in
 --dir (default /var/lib/pai/selftest) and published on robot/selftest.
@@ -24,7 +24,8 @@ not fitted or not checked for each, with one reason. The report is kept in
 services. It prints the result without touching hardware or replacing the report.
 
 --private-question is reserved for the updater’s isolated guest. It exits
-with 0 only after the complete spoken answer is verified.
+with 0 only after the complete spoken answer is verified. For the manual
+test, --wrong introduces a mismatch at the final digit comparison.
 
 Exit status: 0 every part passed or is not fitted, 1 a part failed,
 3 a part could not be checked, 2 the run could not be made (the arguments
@@ -95,15 +96,29 @@ fn absolute(flag: &str, value: &str) -> Result<PathBuf, String> {
     }
 }
 
+fn private_question(args: &[String]) -> Option<(u64, u64, bool)> {
+    let [build, attempt, options @ ..] = args else {
+        return None;
+    };
+    let wrong = match options {
+        [] => false,
+        [flag] if flag == "--wrong" => true,
+        _ => return None,
+    };
+    Some((build.parse().ok()?, attempt.parse().ok()?, wrong))
+}
+
 fn main() -> ExitCode {
     // Its log lines never block it or end it (`pai_ipc::log_relay`).
     let _log = pai_ipc::log_relay::guard();
     let given: Vec<String> = std::env::args().skip(1).collect();
-    if let [flag, sequence, attempt] = given.as_slice()
+    if let [flag, rest @ ..] = given.as_slice()
         && flag == "--private-question"
     {
-        return match (sequence.parse(), attempt.parse()) {
-            (Ok(build), Ok(id)) if private_voice::run(build, id).is_ok() => ExitCode::SUCCESS,
+        return match private_question(rest) {
+            Some((build, id, wrong)) if private_voice::run(build, id, wrong).is_ok() => {
+                ExitCode::SUCCESS
+            }
             _ => ExitCode::from(COULD_NOT_RUN),
         };
     }
@@ -250,6 +265,22 @@ mod tests {
         assert!(args(&["--dir", "relative"]).is_err());
         assert!(args(&["--occasion"]).is_err());
         assert!(args(&["--help"]).unwrap().is_none());
+    }
+
+    #[test]
+    fn wrong_is_only_a_trailing_guest_flag() {
+        let read = |args: &[&str]| {
+            private_question(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+        };
+        assert_eq!(read(&["4", "17"]), Some((4, 17, false)));
+        assert_eq!(read(&["4", "17", "--wrong"]), Some((4, 17, true)));
+        assert_eq!(read(&["4", "17", "--wrong", "--wrong"]), None);
+        assert_eq!(read(&["4", "17", "--other"]), None);
+        assert_eq!(read(&["--wrong", "4", "17"]), None);
+        assert_eq!(read(&["4", "bad", "--wrong"]), None);
+        assert_eq!(read(&["4"]), None);
+        assert!(args(&["--wrong"]).is_err());
+        assert!(args(&["--check-parts", "--wrong"]).is_err());
     }
 
     #[test]

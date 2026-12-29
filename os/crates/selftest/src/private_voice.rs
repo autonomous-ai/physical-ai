@@ -281,7 +281,22 @@ fn matches_pair(heard: &[String], expected: &[String; 2]) -> bool {
     heard == expected
 }
 
-fn answer(attempt: u64, stage: &mut &'static str) -> io::Result<bool> {
+// The manual negative control runs the same listener first. Give the
+// comparator a different first digit, even for a repeated pair. Never
+// turn an actual misread into a match or a reader error into a miss.
+fn verify(read: io::Result<Vec<String>>, expected: &[String; 2], wrong: bool) -> io::Result<bool> {
+    let mut heard = read?;
+    if wrong && let [first, _] = heard.as_mut_slice() {
+        let other = DIGITS
+            .iter()
+            .find(|(name, _)| *name != expected[0])
+            .expect("distinct digits");
+        *first = other.0.into();
+    }
+    Ok(matches_pair(&heard, expected))
+}
+
+fn answer(attempt: u64, wrong: bool, stage: &mut &'static str) -> io::Result<bool> {
     let (question, expected, fixture) = fixture(attempt);
     let bus = Bus::new(Path::new(ROOT))?;
     let mut mic = bus.publisher_declared(Audio::TOPICS[0], &Audio::declaration(), "ears")?;
@@ -451,14 +466,13 @@ fn answer(attempt: u64, stage: &mut &'static str) -> io::Result<bool> {
         }
         if proof.complete() {
             *stage = "verification";
-            let heard = local(&proof.samples)?;
-            return Ok(matches_pair(&heard, &expected));
+            return verify(local(&proof.samples), &expected, wrong);
         }
     }
     Err(io::Error::new(io::ErrorKind::TimedOut, "question"))
 }
 
-pub fn run(sequence: u64, attempt: u64) -> io::Result<()> {
+pub fn run(sequence: u64, attempt: u64, wrong: bool) -> io::Result<()> {
     require(
         fs::read_to_string("/run/systemd/container")?.trim() == "systemd-nspawn"
             && !Path::new("/dev/snd").exists()
@@ -466,7 +480,7 @@ pub fn run(sequence: u64, attempt: u64) -> io::Result<()> {
             && Path::new(ROOT).is_dir(),
     )?;
     let mut stage = "startup";
-    let result = answer(attempt, &mut stage);
+    let result = answer(attempt, wrong, &mut stage);
     fs::write(
         "/result/verdict",
         receipt(sequence, attempt, stage, &result),
@@ -538,6 +552,29 @@ mod tests {
             assert!(!matches_pair(&expected[..1], &expected));
             assert!(!matches_pair(&expected[1..], &expected));
         }
+    }
+
+    #[test]
+    fn deliberate_miss_still_needs_a_completed_read() {
+        for n in 0..100 {
+            let (_, expected, _) = fixture(n);
+            let heard = expected.to_vec();
+            assert!(verify(Ok(heard.clone()), &expected, false).unwrap());
+            let miss = verify(Ok(heard), &expected, true);
+            assert_eq!(
+                receipt(4, n, "verification", &miss),
+                format!("4 {n} answer mismatch\n")
+            );
+            assert!(require(miss.unwrap()).is_err());
+            assert!(!verify(Ok(vec![]), &expected, true).unwrap());
+            assert!(!verify(Ok(vec!["zero".into(), "one".into()]), &expected, true).unwrap());
+        }
+        let (_, expected, _) = fixture(u64::MAX);
+        let error = verify(Err(io::ErrorKind::TimedOut.into()), &expected, true);
+        assert_eq!(
+            receipt(4, 17, "verification", &error),
+            "4 17 verification failed\n"
+        );
     }
 
     #[test]
@@ -698,7 +735,8 @@ mod tests {
 
     #[test]
     fn outside_the_guest_nothing_is_opened() {
-        assert!(run(1, 2).is_err());
+        assert!(run(1, 2, false).is_err());
+        assert!(run(1, 2, true).is_err());
     }
 }
 
