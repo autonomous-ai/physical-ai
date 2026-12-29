@@ -175,6 +175,18 @@ export declare const topics: {
   readonly humans_hands_wanted: Topic<"humans/hands/wanted", HandsWanted>;
   /** How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… */
   readonly humans_posture: Topic<"humans/posture", HumanPosture>;
+  /** At once: `accepted`, and `why` (a short code) only when refused */
+  readonly lamps_ask_reply: Topic<"lamps/ask/reply", LampsAskReply>;
+  /** The private ask `lamps/ask` (stem `pai_msgs/LampsAsk`), from `pai-mind` and `pai-thought` alone: `op` (`tell`), `id`, `text` (one line, at most 400 characters), `to` (one lamp's name; absent, every… */
+  readonly lamps_ask_request: Topic<"lamps/ask/request", LampsAsk>;
+  /** What another lamp said, once: `id`, `from`, `to`, `mine`, `text`, `in_a_row` (which message between lamps since a person spoke), `at_us` */
+  readonly lamps_heard: Topic<"lamps/heard", LampsHeard>;
+  /** The names of the lamps heard from in the last 90 s, said when that changes. */
+  readonly lamps_near: Topic<"lamps/near", LampsNear>;
+  /** Once a text has been said the last time: `id` (the ask's), `got` (the lamps that said they have it), `at_us` */
+  readonly lamps_sent: Topic<"lamps/sent", LampsSent>;
+  /** Another lamp began or stopped speaking: `from`, `on`, `ms` (how long, once it stopped; absent when its end was never heard), `name` (while the name sounds in what it says; said again as that ends),… */
+  readonly lamps_speaking: Topic<"lamps/speaking", LampsSpeaking>;
   /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. */
   readonly light_command: Topic<"light/command", Light>;
   /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only. */
@@ -984,6 +996,24 @@ export type KeyValue = { key: string; value: string };
 
 /** One body point: `x` a share of the frame's width from its left edge, `y` of its height from its top, each 0 to 1, and how sure the model is of it. */
 export type Keypoint = { x: number; y: number; score: number };
+
+/** What a mind asks of `pai-lamps` (`lamps/ask`), answered at once (`LampsAskReply`). */
+export type LampsAsk = { op: "tell" } & { id: string; text: string; to?: string | null };
+
+/** `pai-lamps`' answer, at once. */
+export type LampsAskReply = { accepted: boolean; why?: string | null };
+
+/** What another lamp said (`lamps/heard`), once however often it came. */
+export type LampsHeard = { id: string; from: string; to?: string | null; mine: boolean; text: string; in_a_row: number; at_us: number };
+
+/** The lamps heard from lately (`lamps/near`), said when that changes and kept. */
+export type LampsNear = { lamps: Array<string>; at_us: number };
+
+/** Who has a text that was to be said (`lamps/sent`), once it has been said the last time. */
+export type LampsSent = { id: string; got: Array<string>; at_us: number };
+
+/** Another lamp began or stopped speaking (`lamps/speaking`). */
+export type LampsSpeaking = { from: string; on: boolean; ms?: number | null; words?: string | null; name?: boolean; at_us: number };
 
 /** Who holds the body now, as its lease says (`body/lease`). */
 export type LeaseState = "free" | "held" | "suspended";
