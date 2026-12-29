@@ -8,7 +8,7 @@ Let go: no line over any of them was, read or not, nothing was said to one, and 
 Apart, neither right nor wrong: `not heard`, no words of the last played line reached it, or only of its beginning; `no verdict`, it was read and never settled; `still speaking`, the lamp was as the second part began;
 `no talk to go on`, its first question wasn't answered to the end, or the talk was closed again, so there was nothing to turn away from or to go on with.
 Below the table: how many of the lines wanted as the lamp's could be told how long the last talk is over, by the room as their first words came
-(`talk_over_s` in `for_me.rs`). A case that couldn't says nothing about that fact.
+(`talk_over_s` in `for_me.rs`). A case that couldn't says nothing about that fact. Then the same case by case, for side_by_side.py.
 """
 import collections, gzip, json, os, sys
 
@@ -64,7 +64,7 @@ def was(states, at):
 
 
 APART = ("not heard", "no verdict", "still speaking", "no talk to go on")
-table, told, facts, credited = collections.defaultdict(collections.Counter), [], [], []
+table, told, facts, credited, by_case = collections.defaultdict(collections.Counter), [], [], [], []
 for case in rows(sys.argv[1], "cases.jsonl"):
     said = case["said"]
     part = said[1:] if case["kind"] in FIRST_ASKED else said
@@ -95,6 +95,7 @@ for case in rows(sys.argv[1], "cases.jsonl"):
     unheard = longest not in here or spans[longest]["to"] < (part[-1]["from"] + part[-1]["to"]) / 2
     if want == "taken" and not unheard:
         facts.append(lines[longest].get("over_s"))
+    fact = "not heard" if unheard else lines[longest].get("over_s")
     if part is not said and aimed and was(speaking, part[0]["from"]):
         how = "still speaking"
     elif want != "taken" and (opened or answered):
@@ -108,6 +109,7 @@ for case in rows(sys.argv[1], "cases.jsonl"):
     else:
         how = "right" if longest in settled else "no verdict"
     table[(case["kind"], want)][how] += 1
+    by_case.append((case["id"], how, fact))
     if how != "right":
         told.append((case["id"], how, [settled.get(name) for name in aimed]))
         if how == "no talk to go on":
@@ -127,3 +129,5 @@ for one in credited:
 if facts:
     known = [one for one in facts if one is not None and one != "unknown"]
     print("could be told how long the last talk is over: %d of %d, unknown %d: %s" % (len(known), len(facts), facts.count("unknown"), ", ".join(map(str, known))))
+for name, how, fact in by_case:
+    print("case: %s | %s | %s" % (name, how, "not known" if fact is None else fact))
