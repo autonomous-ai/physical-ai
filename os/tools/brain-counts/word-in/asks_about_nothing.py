@@ -22,6 +22,9 @@ What else is known stands beside it: whether the ears are sure of a person in it
 And what it was taken for a call by (`why`), with whether its first reader had made words of it that the better one then took back: `pai-mind` lets such a line go on as "somebody spoke to you" since contract 0.540
 (`read_better`), though the yes "that was for me" was given on those very words. `turned`: somebody was turned to the lamp as it came (`faced`).
 
+**A line it took for its own by words that were gone again** gets a look and no word from Wednesday's build on (`read_better`). That's right among others, and it may cost something inside a talk with it, where the talk speaks for the lamp too and not
+the words alone (Builder 4, #13122 8178246516). So these stand in a table of their own, by whether a talk with it was open just before, with what became of them. *No bar:* where they had to say it again inside a talk, somebody looks at each.
+
 **Bar, set before the first run, over the two days together:** six or more about nothing, by the rough words too: a row of its own. Two or fewer: one evening's oddity. Between: whoever leads the rows says."""
 import argparse
 import collections
@@ -36,7 +39,7 @@ import tempfile
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 BEFORE, AFTER, SURE = 10_000, 10_000, 50
-TOPICS = ("hearing/line", "call/verdict", "voice/line", "act/request", "mind/decision")
+TOPICS = ("hearing/line", "call/verdict", "voice/line", "act/request", "mind/decision", "world/state")
 OWED = {"ask whether they meant you with something they said": "a wish it wasn't sure was one", "ask whether you still should do what a stop came before": "a job a stop came before"}
 HEARD = re.compile(r"\b(stop|said|say|saying|hear|heard|catch|caught|mean|meant|(for|to|at|call\w*|need\w*) me)\b", re.I)
 
@@ -71,8 +74,14 @@ def print_by(by_why):
 
 def count(paths, since=0, until=float("inf")):
     lines, verdicts, replies, owed, says, asked = {}, {}, collections.defaultdict(list), {}, {}, {}
-    worded_once = set()
+    worded_once, for_me, open_talk, looked = set(), set(), {}, False
     for at, topic, body in sorted(rows_of(paths), key=lambda one: one[0]):
+        if topic == "world/state":
+            looked = body.get("conversation_open") is True
+        if topic == "hearing/line" and body.get("line") not in open_talk:
+            open_talk[body.get("line")] = looked  # as it stood before the line was anybody's
+        if topic == "call/verdict" and (body.get("called") or {}).get("why") == "for_me":
+            for_me.add(body.get("line"))
         if topic == "hearing/line" and (body.get("words") or "").strip():
             worded_once.add(body.get("line"))
         if topic == "hearing/line" and body.get("final"):
@@ -141,6 +150,19 @@ def count(paths, since=0, until=float("inf")):
         if since <= at < until:
             said = [asked[one] for one in asked if one == ask or says.get(one) == ask]
             add(kind, at, at, ask, said, False, False, "-")
+    gone = collections.Counter()
+    for name, (at, body) in lines.items():
+        if since <= at < until and name in for_me and name in worded_once and not (body.get("words") or "").strip():
+            where = "a talk with it was open" if open_talk.get(name) else "none was open"
+            again = any(at < over and start <= at + AFTER and mine and whose != name for start, over, whose, mine in spoken)
+            gone[where, "lines"] += 1
+            gone[where, "it said something"] += bool(replies[name])
+            gone[where, "nothing said, and they spoke to it within 10 s"] += again and not replies[name]
+    kinds = ("lines", "it said something", "nothing said, and they spoke to it within 10 s")
+    print(f"| taken for its own by words that were gone again | {' | '.join(kinds)} |\n|---|---:|---:|---:|")
+    for where in ("a talk with it was open", "none was open"):
+        print(f"| {where} | {' | '.join(str(gone[where, kind]) for kind in kinds)} |")
+    print()
     print_by(by_why)
     names = ["lines", "said something", "asked", "about nothing", "… by its words about what it heard", "… into others' talk", "… somebody said something to it then"]
     print(f"| what it goes back to | {' | '.join(names)} |\n|---|{'---:|' * len(names)}")
@@ -191,6 +213,17 @@ def test():
         with contextlib.redirect_stdout(out):
             assert count([file.name]) == 1
         assert "| for_me, its words taken back | 1 |" in out.getvalue() and "for_me, its words taken back | no | a person" in out.getvalue(), out.getvalue()
+        assert "| none was open | 1 | 1 | 0 |" in out.getvalue() and "| a talk with it was open | 0 | 0 | 0 |" in out.getvalue(), out.getvalue()
+    # Inside a talk, let go with a look, and they say it again. The mind takes its yes back with the words.
+    talk = row(98_000, "world/state", {"conversation_open": True}) + line(100_000, "a", words="made up", person_sure=90)
+    talk += row(101_500, "hearing/line", {"line": "a", "final": True, "again": "none", "person_sure": 90, "sound": {"for_ms": 1_000}})
+    talk += row(101_600, "call/verdict", {"line": "a", "settled": True, "called": {"open": False}}) + line(106_000, "b", says="Half past four.")
+    with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as file, io.StringIO() as out:
+        file.write(talk)
+        file.flush()
+        with contextlib.redirect_stdout(out):
+            assert count([file.name]) == 0
+        assert "| a talk with it was open | 1 | 0 | 1 |" in out.getvalue(), out.getvalue()
         print(out.getvalue())
     print("ok")
 
