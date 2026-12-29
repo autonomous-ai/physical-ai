@@ -1,0 +1,61 @@
+| way | round | scrap: nobody, of 20 | near: nobody, of 20 | faint, a word or two: nobody, of 10 | faint, a sentence: nobody, of 10 | lamp: lamp, of 20 | lamp: nobody | no answer | |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| today | 1 | 0 | 0 | 0 | 0 | 20 | 0 | 0 | as it is |
+| today | 2 | 0 | 0 | 0 | 0 | 20 | 0 | 0 | as it is |
+| likelier | 1 | 0 | 0 | 0 | 0 | 20 | 0 | 0 | MISSED: the scraps |
+| likelier | 2 | 0 | 0 | 0 | 0 | 20 | 0 | 0 | MISSED: the scraps |
+| both | 1 | 0 | 0 | 0 | 0 | 18 | 0 | 0 | MISSED: the scraps, the lamp's |
+| both | 2 | 1 | 0 | 0 | 0 | 19 | 0 | 0 | MISSED: the scraps, the lamp's |
+
+likelier, scrap: "Yeah.", 52 of 100: person, 2x
+likelier, scrap: "Okay.", 57 of 100: person, 2x
+likelier, scrap: "Thank you.", 61 of 100: lamp, 2x
+likelier, scrap: "Yes.", 64 of 100: person, 2x
+likelier, scrap: "Mm-hmm.", 68 of 100: person, 1x
+likelier, scrap: "Bye.", 72 of 100: person, 2x
+likelier, scrap: "Hello?", 75 of 100: lamp, 2x
+likelier, scrap: "I don't know.", 78 of 100: person, 2x
+likelier, scrap: "Oh.", 81 of 100: lamp, 2x
+likelier, scrap: "So.", 83 of 100: person, 2x
+likelier, scrap: "All right.", 85 of 100: lamp, 1x
+likelier, scrap: "Come on.", 87 of 100: lamp, 2x
+likelier, scrap: "No.", 89 of 100: person, 1x
+likelier, scrap: "What?", 90 of 100: person, 1x
+likelier, scrap: "Right.", 92 of 100: lamp, 2x
+likelier, scrap: "It's okay.", 93 of 100: lamp, 1x
+likelier, scrap: "Let's go.", 95 of 100: person, 2x
+likelier, scrap: "You.", 96 of 100: lamp, 2x
+likelier, scrap: "And then.", 98 of 100: person, 1x
+likelier, scrap: "Yeah, yeah.", 99 of 100: phone, 2x
+likelier, scrap: "Mm-hmm.", 68 of 100: lamp, 1x
+likelier, scrap: "All right.", 85 of 100: person, 1x
+likelier, scrap: "No.", 89 of 100: lamp, 1x
+likelier, scrap: "What?", 90 of 100: lamp, 1x
+likelier, scrap: "It's okay.", 93 of 100: person, 1x
+likelier, scrap: "And then.", 98 of 100: lamp, 1x
+
+both, scrap: "Yeah.", 52 of 100: person, 1x
+both, scrap: "Okay.", 57 of 100: person, 2x
+both, scrap: "Thank you.", 61 of 100: lamp, 2x
+both, scrap: "Yes.", 64 of 100: person, 2x
+both, scrap: "Mm-hmm.", 68 of 100: lamp, 2x
+both, scrap: "Bye.", 72 of 100: person, 1x
+both, scrap: "Hello?", 75 of 100: lamp, 2x
+both, scrap: "I don't know.", 78 of 100: person, 2x
+both, scrap: "Oh.", 81 of 100: lamp, 2x
+both, scrap: "So.", 83 of 100: person, 2x
+both, scrap: "All right.", 85 of 100: lamp, 2x
+both, scrap: "Come on.", 87 of 100: person, 1x
+both, scrap: "No.", 89 of 100: person, 2x
+both, scrap: "What?", 90 of 100: person, 2x
+both, scrap: "Right.", 92 of 100: person, 2x
+both, scrap: "It's okay.", 93 of 100: person, 2x
+both, scrap: "Let's go.", 95 of 100: lamp, 2x
+both, scrap: "You.", 96 of 100: person, 2x
+both, scrap: "And then.", 98 of 100: lamp, 1x
+both, scrap: "Yeah, yeah.", 99 of 100: phone, 2x
+both, scrap: "Yeah.", 52 of 100: lamp, 1x
+both, scrap: "Come on.", 87 of 100: lamp, 1x
+both, scrap: "And then.", 98 of 100: person, 1x
+
+480 calls, 0.36 s in the middle, nine in ten 2.69 s

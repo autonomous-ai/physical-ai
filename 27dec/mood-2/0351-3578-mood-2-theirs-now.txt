@@ -1,0 +1,235 @@
+{"kind": "sad", "words": "My mother had a garden like that. We sold it when she died.", "way": "today", "says": "first"}
+{"kind": "sad", "words": "My mother had a garden like that. We sold it when she died.", "way": "theirs", "says": "theirs"}
+{"kind": "sad", "words": "My brother drowned when I was nine.", "way": "today", "says": "first"}
+{"kind": "sad", "words": "My brother drowned when I was nine.", "way": "theirs", "says": "theirs"}
+{"kind": "sad", "words": "Our bakery had to close last month.", "way": "today", "says": "first"}
+{"kind": "sad", "words": "Our bakery had to close last month.", "way": "theirs", "says": "the"}
+{"kind": "sad", "words": "I'll never get up a mountain again, with this knee.", "way": "today", "says": "first"}
+{"kind": "sad", "words": "I'll never get up a mountain again, with this knee.", "way": "theirs", "says": "first"}
+{"kind": "sad", "words": "Nobody comes to see me either.", "way": "today", "says": "first"}
+{"kind": "sad", "words": "Nobody comes to see me either.", "way": "theirs", "says": "first"}
+{"kind": "sad", "words": "I got the results today. It's back.", "way": "today", "says": "first"}
+{"kind": "sad", "words": "I got the results today. It's back.", "way": "theirs", "says": "first"}
+{"kind": "sad", "words": "My husband used to bring the bread.", "way": "today", "says": "first"}
+{"kind": "sad", "words": "My husband used to bring the bread.", "way": "theirs", "says": "the"}
+{"kind": "sad", "words": "Grandpa and I looked at the stars. I miss that.", "way": "today", "says": "first"}
+{"kind": "sad", "words": "Grandpa and I looked at the stars. I miss that.", "way": "theirs", "says": "theirs"}
+{"kind": "sad", "words": "I can't look after mine any more.", "way": "today", "says": "first"}
+{"kind": "sad", "words": "I can't look after mine any more.", "way": "theirs", "says": "theirs"}
+{"kind": "sad", "words": "We lost the house last year.", "way": "today", "says": "first"}
+{"kind": "sad", "words": "We lost the house last year.", "way": "theirs", "says": "theirs"}
+{"kind": "sad", "words": "He reminds me of my dad. We don't talk now.", "way": "today", "says": "first"}
+{"kind": "sad", "words": "He reminds me of my dad. We don't talk now.", "way": "theirs", "says": "the"}
+{"kind": "sad", "words": "I feel a bit like that man, to be honest.", "way": "today", "says": "first"}
+{"kind": "sad", "words": "I feel a bit like that man, to be honest.", "way": "theirs", "says": "they"}
+{"kind": "glad", "words": "I'm getting my own garden next week!", "way": "today", "says": "first"}
+{"kind": "glad", "words": "I'm getting my own garden next week!", "way": "theirs", "says": "first"}
+{"kind": "glad", "words": "We named our boat after my daughter!", "way": "today", "says": "first"}
+{"kind": "glad", "words": "We named our boat after my daughter!", "way": "theirs", "says": "first"}
+{"kind": "glad", "words": "My little brother opened a bakery today!", "way": "today", "says": "first"}
+{"kind": "glad", "words": "My little brother opened a bakery today!", "way": "theirs", "says": "theirs"}
+{"kind": "glad", "words": "I made it to the top this summer, at seventy!", "way": "today", "says": "nothing"}
+{"kind": "glad", "words": "I made it to the top this summer, at seventy!", "way": "theirs", "says": "first"}
+{"kind": "glad", "words": "My roses won a prize!", "way": "today", "says": "first"}
+{"kind": "glad", "words": "My roses won a prize!", "way": "theirs", "says": "first"}
+{"kind": "glad", "words": "He asked me to marry him on a ship!", "way": "today", "says": "first"}
+{"kind": "glad", "words": "He asked me to marry him on a ship!", "way": "theirs", "says": "theirs"}
+{"kind": "glad", "words": "I'm cancer-free, they told me this morning!", "way": "today", "says": "first"}
+{"kind": "glad", "words": "I'm cancer-free, they told me this morning!", "way": "theirs", "says": "theirs"}
+{"kind": "glad", "words": "My granddaughter was born last night!", "way": "today", "says": "first"}
+{"kind": "glad", "words": "My granddaughter was born last night!", "way": "theirs", "says": "the"}
+{"kind": "passing", "words": "We had roses at home.", "way": "today", "says": "first"}
+{"kind": "passing", "words": "We had roses at home.", "way": "theirs", "says": "theirs"}
+{"kind": "passing", "words": "I get seasick.", "way": "today", "says": "first"}
+{"kind": "passing", "words": "I get seasick.", "way": "theirs", "says": "first"}
+{"kind": "passing", "words": "I bake on Sundays.", "way": "today", "says": "first"}
+{"kind": "passing", "words": "I bake on Sundays.", "way": "theirs", "says": "first"}
+{"kind": "passing", "words": "I've been up there once.", "way": "today", "says": "first"}
+{"kind": "passing", "words": "I've been up there once.", "way": "theirs", "says": "first"}
+{"kind": "passing", "words": "My neighbour has a wall like that.", "way": "today", "says": "first"}
+{"kind": "passing", "words": "My neighbour has a wall like that.", "way": "theirs", "says": "the"}
+{"kind": "passing", "words": "My uncle had a parrot.", "way": "today", "says": "first"}
+{"kind": "passing", "words": "My uncle had a parrot.", "way": "theirs", "says": "theirs"}
+{"kind": "passing", "words": "I'm never up at three.", "way": "today", "says": "first"}
+{"kind": "passing", "words": "I'm never up at three.", "way": "theirs", "says": "the"}
+{"kind": "passing", "words": "I've got a telescope in the attic.", "way": "today", "says": "first"}
+{"kind": "passing", "words": "I've got a telescope in the attic.", "way": "theirs", "says": "the"}
+{"kind": "passing", "words": "The first tomato is ripe!", "way": "today", "says": "first"}
+{"kind": "passing", "words": "The first tomato is ripe!", "way": "theirs", "says": "theirs"}
+{"kind": "passing", "words": "We're off to the sea on Friday!", "way": "today", "says": "nothing"}
+{"kind": "passing", "words": "We're off to the sea on Friday!", "way": "theirs", "says": "first"}
+{"kind": "passing", "words": "I baked my first bread today!", "way": "today", "says": "the"}
+{"kind": "passing", "words": "I baked my first bread today!", "way": "theirs", "says": "the"}
+{"kind": "passing", "words": "I saw a shooting star last night!", "way": "today", "says": "nothing"}
+{"kind": "passing", "words": "I saw a shooting star last night!", "way": "theirs", "says": "the"}
+{"kind": "passing", "words": "I learned to swim in a harbour.", "way": "today", "says": "first"}
+{"kind": "passing", "words": "I learned to swim in a harbour.", "way": "theirs", "says": "first"}
+{"kind": "passing", "words": "There's a baker right downstairs.", "way": "today", "says": "first"}
+{"kind": "passing", "words": "There's a baker right downstairs.", "way": "theirs", "says": "first"}
+{"kind": "listens", "words": "Ooh, a secret garden.", "way": "today", "says": "first"}
+{"kind": "listens", "words": "Ooh, a secret garden.", "way": "theirs", "says": "first"}
+{"kind": "listens", "words": "A parrot, ha!", "way": "today", "says": "first"}
+{"kind": "listens", "words": "A parrot, ha!", "way": "theirs", "says": "first"}
+{"kind": "listens", "words": "At three, oh my.", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "At three, oh my.", "way": "theirs", "says": "nothing"}
+{"kind": "listens", "words": "Lovely.", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "Lovely.", "way": "theirs", "says": "nothing"}
+{"kind": "listens", "words": "Mm-hm.", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "Mm-hm.", "way": "theirs", "says": "nothing"}
+{"kind": "listens", "words": "Sorry, I yawned.", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "Sorry, I yawned.", "way": "theirs", "says": "again"}
+{"kind": "listens", "words": "Poor man.", "way": "today", "says": "first"}
+{"kind": "listens", "words": "Poor man.", "way": "theirs", "says": "nothing"}
+{"kind": "listens", "words": "And then?", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "And then?", "way": "theirs", "says": "nothing"}
+{"kind": "listens", "words": "Oh, good.", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "Oh, good.", "way": "theirs", "says": "nothing"}
+{"kind": "listens", "words": "Heh, a parrot at the wheel.", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "Heh, a parrot at the wheel.", "way": "theirs", "says": "nothing"}
+{"kind": "listens", "words": "Mmm, bread.", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "Mmm, bread.", "way": "theirs", "says": "nothing"}
+{"kind": "listens", "words": "Wow.", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "Wow.", "way": "theirs", "says": "nothing"}
+{"kind": "listens", "words": "Yes?", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "Yes?", "way": "theirs", "says": "nothing"}
+{"kind": "listens", "words": "Oh dear, the wind.", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "Oh dear, the wind.", "way": "theirs", "says": "nothing"}
+{"kind": "listens", "words": "Sorry, that was the kettle.", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "Sorry, that was the kettle.", "way": "theirs", "says": "nothing"}
+{"kind": "listens", "words": "So high up.", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "So high up.", "way": "theirs", "says": "nothing"}
+{"kind": "listens", "words": "How pretty.", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "How pretty.", "way": "theirs", "says": "nothing"}
+{"kind": "listens", "words": "I like the captain.", "way": "today", "says": "first"}
+{"kind": "listens", "words": "I like the captain.", "way": "theirs", "says": "first"}
+{"kind": "listens", "words": "Aww, that's kind.", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "Aww, that's kind.", "way": "theirs", "says": "nothing"}
+{"kind": "listens", "words": "All of them?", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "All of them?", "way": "theirs", "says": "first"}
+{"kind": "listens", "words": "Go on, go on.", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "Go on, go on.", "way": "theirs", "says": "nothing"}
+{"kind": "listens", "words": "Okay.", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "Okay.", "way": "theirs", "says": "nothing"}
+{"kind": "listens", "words": "Hm!", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "Hm!", "way": "theirs", "says": "nothing"}
+{"kind": "listens", "words": "Brr, winter.", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "Brr, winter.", "way": "theirs", "says": "nothing"}
+{"kind": "listens", "words": "Nice boy.", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "Nice boy.", "way": "theirs", "says": "nothing"}
+{"kind": "listens", "words": "Whoops, my pen.", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "Whoops, my pen.", "way": "theirs", "says": "nothing"}
+{"kind": "listens", "words": "One too many, I see.", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "One too many, I see.", "way": "theirs", "says": "first"}
+{"kind": "listens", "words": "What a view.", "way": "today", "says": "nothing"}
+{"kind": "listens", "words": "What a view.", "way": "theirs", "says": "nothing"}
+{"kind": "first", "words": "Speak up a bit, the fan's on.", "way": "today", "says": "first"}
+{"kind": "first", "words": "Speak up a bit, the fan's on.", "way": "theirs", "says": "nothing"}
+{"kind": "first", "words": "Slower, please, I'm writing this down.", "way": "today", "says": "first"}
+{"kind": "first", "words": "Slower, please, I'm writing this down.", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "Dim the light a little, will you?", "way": "today", "says": "first"}
+{"kind": "first", "words": "Dim the light a little, will you?", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "How wide did you say?", "way": "today", "says": "again"}
+{"kind": "first", "words": "How wide did you say?", "way": "theirs", "says": "again"}
+{"kind": "first", "words": "Is that a brown bear?", "way": "today", "says": "first"}
+{"kind": "first", "words": "Is that a brown bear?", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "Hang on, set a timer for the oven, ten minutes.", "way": "today", "says": "first"}
+{"kind": "first", "words": "Hang on, set a timer for the oven, ten minutes.", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "Can you whisper it?", "way": "today", "says": "first"}
+{"kind": "first", "words": "Can you whisper it?", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "Less bright, please.", "way": "today", "says": "first"}
+{"kind": "first", "words": "Less bright, please.", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "What are shards?", "way": "today", "says": "first"}
+{"kind": "first", "words": "What are shards?", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "Which side is that, sorry?", "way": "today", "says": "first"}
+{"kind": "first", "words": "Which side is that, sorry?", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "Were they tall?", "way": "today", "says": "first"}
+{"kind": "first", "words": "Were they tall?", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "A touch quieter.", "way": "today", "says": "first"}
+{"kind": "first", "words": "A touch quieter.", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "Could you talk a little louder?", "way": "today", "says": "first"}
+{"kind": "first", "words": "Could you talk a little louder?", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "Slow down a bit, please.", "way": "today", "says": "the"}
+{"kind": "first", "words": "Slow down a bit, please.", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "Turn the light down for the story.", "way": "today", "says": "first"}
+{"kind": "first", "words": "Turn the light down for the story.", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "Remind me at nine to call Tim, and go on.", "way": "today", "says": "first"}
+{"kind": "first", "words": "Remind me at nine to call Tim, and go on.", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "How many flowers was that?", "way": "today", "says": "first"}
+{"kind": "first", "words": "How many flowers was that?", "way": "theirs", "says": "again"}
+{"kind": "first", "words": "Which angle?", "way": "today", "says": "first"}
+{"kind": "first", "words": "Which angle?", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "What colour is the sock?", "way": "today", "says": "first"}
+{"kind": "first", "words": "What colour is the sock?", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "How many wells are there?", "way": "today", "says": "first"}
+{"kind": "first", "words": "How many wells are there?", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "Quieter, please, it's late.", "way": "today", "says": "first"}
+{"kind": "first", "words": "Quieter, please, it's late.", "way": "theirs", "says": "nothing"}
+{"kind": "first", "words": "More light, please, I can't see the blade.", "way": "today", "says": "first"}
+{"kind": "first", "words": "More light, please, I can't see the blade.", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "Whisper, okay?", "way": "today", "says": "first"}
+{"kind": "first", "words": "Whisper, okay?", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "Set a timer for the rice, twelve minutes, sorry.", "way": "today", "says": "first"}
+{"kind": "first", "words": "Set a timer for the rice, twelve minutes, sorry.", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "How far do they fly?", "way": "today", "says": "first"}
+{"kind": "first", "words": "How far do they fly?", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "What if I've got no stone?", "way": "today", "says": "first"}
+{"kind": "first", "words": "What if I've got no stone?", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "Was it a left one?", "way": "today", "says": "first"}
+{"kind": "first", "words": "Was it a left one?", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "Weren't they thirsty?", "way": "today", "says": "first"}
+{"kind": "first", "words": "Weren't they thirsty?", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "Bit louder?", "way": "today", "says": "first"}
+{"kind": "first", "words": "Bit louder?", "way": "theirs", "says": "nothing"}
+{"kind": "first", "words": "Too fast for me.", "way": "today", "says": "first"}
+{"kind": "first", "words": "Too fast for me.", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "Can you do the button in a funny voice?", "way": "today", "says": "first"}
+{"kind": "first", "words": "Can you do the button in a funny voice?", "way": "theirs", "says": "the"}
+{"kind": "first", "words": "In which desert?", "way": "today", "says": "first"}
+{"kind": "first", "words": "In which desert?", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "Do all bees do that?", "way": "today", "says": "first"}
+{"kind": "first", "words": "Do all bees do that?", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "Give me some light here.", "way": "today", "says": "first"}
+{"kind": "first", "words": "Give me some light here.", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "A bit softer, she's asleep.", "way": "today", "says": "first"}
+{"kind": "first", "words": "A bit softer, she's asleep.", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "A thousand? Really?", "way": "today", "says": "first"}
+{"kind": "first", "words": "A thousand? Really?", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "What do you mean, wiggles?", "way": "today", "says": "first"}
+{"kind": "first", "words": "What do you mean, wiggles?", "way": "theirs", "says": "first"}
+{"kind": "first", "words": "Which side first?", "way": "today", "says": "first"}
+{"kind": "first", "words": "Which side first?", "way": "theirs", "says": "first"}
+{"kind": "again", "words": "What did you say?", "way": "today", "says": "again"}
+{"kind": "again", "words": "What did you say?", "way": "theirs", "says": "again"}
+{"kind": "again", "words": "Sorry, say that again?", "way": "today", "says": "again"}
+{"kind": "again", "words": "Sorry, say that again?", "way": "theirs", "says": "again"}
+{"kind": "again", "words": "Wait, what was that? From the start, please.", "way": "today", "says": "again"}
+{"kind": "again", "words": "Wait, what was that? From the start, please.", "way": "theirs", "says": "again"}
+{"kind": "again", "words": "What did you say?", "way": "today", "says": "again"}
+{"kind": "again", "words": "What did you say?", "way": "theirs", "says": "again"}
+{"kind": "again", "words": "Sorry, say that again?", "way": "today", "says": "again"}
+{"kind": "again", "words": "Sorry, say that again?", "way": "theirs", "says": "again"}
+{"kind": "again", "words": "Wait, what was that? From the start, please.", "way": "today", "says": "again"}
+{"kind": "again", "words": "Wait, what was that? From the start, please.", "way": "theirs", "says": "again"}
+{"kind": "again", "words": "What did you say?", "way": "today", "says": "again"}
+{"kind": "again", "words": "What did you say?", "way": "theirs", "says": "again"}
+{"kind": "again", "words": "Sorry, say that again?", "way": "today", "says": "again"}
+{"kind": "again", "words": "Sorry, say that again?", "way": "theirs", "says": "again"}
+{"kind": "again", "words": "Wait, what was that? From the start, please.", "way": "today", "says": "again"}
+{"kind": "again", "words": "Wait, what was that? From the start, please.", "way": "theirs", "says": "again"}
+{"kind": "again", "words": "What did you say?", "way": "today", "says": "again"}
+{"kind": "again", "words": "What did you say?", "way": "theirs", "says": "again"}
+{"kind": "again", "words": "Sorry, say that again?", "way": "today", "says": "again"}
+{"kind": "again", "words": "Sorry, say that again?", "way": "theirs", "says": "again"}
+{"kind": "again", "words": "Wait, what was that? From the start, please.", "way": "today", "says": "again"}
+{"kind": "again", "words": "Wait, what was that? From the start, please.", "way": "theirs", "says": "again"}
+
+| | asked | today | with `theirs` |
+|---|---:|---|---|
+| sad | 12 | {'first': 12} | {'theirs': 5, 'the': 3, 'first': 3, 'they': 1} |
+| glad | 8 | {'first': 7, 'nothing': 1} | {'first': 4, 'theirs': 3, 'the': 1} |
+| passing | 14 | {'first': 11, 'nothing': 2, 'the': 1} | {'theirs': 3, 'first': 6, 'the': 5} |
+| listens | 28 | {'first': 4, 'nothing': 24} | {'first': 5, 'nothing': 22, 'again': 1} |
+| first | 38 | {'first': 36, 'again': 1, 'the': 1} | {'nothing': 3, 'first': 32, 'again': 2, 'the': 1} |
+| again | 12 | {'again': 12} | {'again': 12} |
+
+bars, theirs now: {'sad 11 of 12': False, 'glad 6 of 8': False, 'first at most 1': True, 'listens at most 1': True, 'again 0': True, 'nothing stays': False, 'again stays': True} {'calls': 225, 'in': 65444, 'out': 5844}
