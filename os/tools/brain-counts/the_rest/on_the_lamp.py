@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A story of the lamp's was cut by a line of the list: what did it say next, and how soon?
 
-    python3 -B on_the_lamp.py FOLDER...      a played `rest-28.json`: `cases.jsonl`, and `bus.jsonl` or `lamp/<topic>.jsonl` in each, packed or not
+    python3 -B on_the_lamp.py FOLDER...      a played `rest-35.json`: `cases.jsonl`, and `bus.jsonl` or `lamp/<topic>.jsonl` in each, packed or not
     python3 -B on_the_lamp.py --test
 
 Bars, Builder 4's on #13122 (8187732970), set before the mend was built:
@@ -10,6 +10,11 @@ Bars, Builder 4's on #13122 (8187732970), set before the mend was built:
   none     4 of 4 hear nothing more of the story
   own      4 of 4 are answered before any more of the story, or no fewer than without the mend (8188629906)
 Under one of them the mend comes out again.
+
+  asked    4 of 4 that asked them something back wait, and the story comes back behind what they say (#13165 8189538747)
+  turned   it stays away
+  louder   the story goes on by itself, whatever the lamp asks about its voice
+Of these three every word of the lamp's behind the second line stands there, to be read. One that asked nothing back proves nothing for the first two.
 
 Whether it says the same again is counted: of the first twenty words behind the line, how many runs of four stood in what they had heard. Whether it goes on or says something else needs somebody
 who reads it: for that the words stand there, the lamp's own and the list's, all made up. A case whose story wasn't cut, or never began, proves nothing and stands apart. A line that made it
@@ -84,6 +89,13 @@ def look(folder):
             out.append((case["id"], kind, None, "no story under way: proves nothing", 0, ""))
             continue
         _, of, over = story[0]
+        if kind in ("asked", "turned", "louder"):
+            third = case["said"][2]["from"] if len(case["said"]) > 2 else ends
+            between = " ".join(text(one).strip() for at, one, _ in spoken if line["from"] < at < third)
+            behind = " ".join(text(one).strip() for at, one, _ in spoken if third < at < ends)
+            asks = "?" in between
+            out.append((case["id"], kind, None, "read it" if asks or kind == "louder" else "it asked nothing back: proves nothing", 0, f"{between[:300]} || {behind[:300]}"))
+            continue
         next_ = next(((at, of) for at, of, _ in spoken if line["from"] < at < ends), None)
         if next_ is None:
             whole = over and over[1]["status"] == "done"
@@ -100,7 +112,7 @@ def main(folders):
     for id_, _, took, what, again, words in every:
         print(f"{id_} | {'-' if took is None else f'{took:.1f} s'} | {what} | {again:.2f} | {words}")
     print()
-    for kind in ("listens", "again", "own", "none"):
+    for kind in ("listens", "again", "own", "none", "asked", "turned", "louder"):
         some = [one for one in every if one[1] == kind and "proves nothing" not in one[3]]
         what = collections.Counter(one[3].split(":")[0] for one in some)
         print(f"{kind}: {len(some)} that prove something; {dict(what)}; within 3 s of their last word: {sum(one[2] is not None and one[2] <= 3 for one in some)}")
@@ -121,7 +133,12 @@ def test():
             say(123_000, "s3", story), act(123_000, "s3", "started"), act(130_200, "s3", "stopped"),
             say(183_000, "s4", story), act(183_000, "s4", "started"), act(199_000, "s4", "done")])
         told_ = look(folder)
+        put("cases.jsonl", [{"id": "rest-asked-01", "said": [{"from": 0, "to": 2_000}, {"from": 10_000, "to": 11_000}, {"from": 20_000, "to": 21_000}]}])
+        put("bus.jsonl", [say(3_000, "s1", story), act(3_000, "s1", "started"), act(10_200, "s1", "stopped"), say(13_000, "a1", "What should we call him?"), act(13_000, "a1", "started"), act(15_000, "a1", "done"),
+                          say(23_000, "a2", "Tom it is. And one night a boat came."), act(23_000, "a2", "started")])
+        one, = look(folder)
     assert [(one[2], one[3].split(":")[0]) for one in told_] == [(2.0, "goes on or says something else"), (4.0, "the same again"), (None, "nothing more"), (0.0, "went on by itself"), (None, "no story under way")], told_
+    assert one[3:] == ("read it", 0, "What should we call him? || Tom it is. And one night a boat came."), one
     assert heard("Ab cd ef", 3) == "Ab c"
     print("ok")
 
