@@ -72,6 +72,24 @@ fn pages_the_engine_scored_below_its_own_bar_are_nothing_found() {
     assert!(unscored[0].get("score").is_none());
 }
 
+/// The scores' line has only numbers: pages, scored, the best and how many reached the bar.
+#[test]
+fn the_scores_line_has_numbers_only() {
+    let body = json!({"query": "private words", "results": [
+        {"title": "private", "url": "https://example.org", "score": 0.4},
+        {"title": "t", "url": "https://example.org", "score": 1.73},
+        {"title": "t", "url": "https://example.org"},
+    ]});
+    assert_eq!(
+        scored(&body),
+        "pai-search: scores: 3 pages, 2 scored, best 1.73, 1 at or over 1.5"
+    );
+    assert_eq!(
+        scored(&json!({"results": []})),
+        "pai-search: scores: 0 pages, 0 scored, best none, 0 at or over 1.5"
+    );
+}
+
 #[tokio::test]
 async fn blank_or_expired_questions_never_reach_cloud() {
     let (proxy, listener) = fake();

@@ -151,6 +151,28 @@ fn results(body: &Value) -> Option<Value> {
     Some(json!({"results": items}))
 }
 
+/// The journal's line of the engine's own scores of one search's pages, as they came: how many pages, how many
+/// scored, the best score and how many reached [`HIGH_QUALITY`]. Numbers only, never the question or a page, so that a
+/// lamp run shows the live scores the bar is judged by.
+fn scored(body: &Value) -> String {
+    let pages = body["results"].as_array().map_or(&[][..], Vec::as_slice);
+    let scores: Vec<f64> = pages
+        .iter()
+        .filter_map(|page| page["score"].as_f64())
+        .collect();
+    let best = (scores.iter().copied().reduce(f64::max))
+        .map_or("none".to_owned(), |best| format!("{best:.2}"));
+    let reached = scores
+        .iter()
+        .filter(|&&score| score >= HIGH_QUALITY)
+        .count();
+    format!(
+        "pai-search: scores: {} pages, {} scored, best {best}, {reached} at or over {HIGH_QUALITY}",
+        pages.len(),
+        scores.len()
+    )
+}
+
 async fn answer(provider: &impl Provider, body: &Value, own: bool, deadline: Instant) -> Value {
     let Some(query) = body["query"]
         .as_str()
@@ -164,7 +186,10 @@ async fn answer(provider: &impl Provider, body: &Value, own: bool, deadline: Ins
     }
     let query: String = query.chars().take(256).collect();
     match tokio::time::timeout_at(deadline.into(), provider.search(&query, own)).await {
-        Ok(Ok(body)) => results(&body).unwrap_or_else(|| json!({"why":"failed"})),
+        Ok(Ok(body)) => {
+            eprintln!("{}", scored(&body));
+            results(&body).unwrap_or_else(|| json!({"why":"failed"}))
+        }
         Ok(Err(why)) => json!({ "why": why }),
         Err(_) => json!({"why":"late"}),
     }
