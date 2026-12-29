@@ -141,7 +141,7 @@ pub struct World {
     called_at: Option<u64>,
     /// The line that called it by its name last.
     called_line: Option<String>,
-    /// No talk was open as it was called there: what is one since then is so by that call.
+    /// No talk was open as it was called there, and nobody has judged that line yet: what is one since then is so by that call.
     called_alone: bool,
     heard: said::Said,
     line_heard: said::Said,
@@ -335,6 +335,7 @@ impl World {
         if self.called_line.as_ref() == Some(&verdict.line) {
             self.called_at = None;
         }
+        self.open_lines.drew_in(&verdict.line);
         if self.signals.judged_last(&verdict.line) {
             self.verdict = Some((at_us, false));
             self.signals.verdict(verdict);
@@ -436,12 +437,12 @@ impl World {
             && self.called_line.as_ref() == Some(&verdict.line)
             && self.open_lines.not_called(&verdict.line)
         {
-            (self.called_at, self.called_line) = (None, None);
+            (self.called_at, self.called_line, self.called_alone) = (None, None, false);
         }
     }
 
     fn name_heard(&mut self, line: &str, at_us: u64) {
-        self.called_alone = !self.talk_open(at_us);
+        self.called_alone = !self.talk_before(at_us);
         self.called_at = Some(at_us);
         self.open_lines.called(line);
         self.grown.called(at_us);
@@ -551,6 +552,24 @@ impl World {
             || (self.called_at).is_some_and(|at| now_us.saturating_sub(at) <= CALL_CARRIES_US)
     }
 
+    /// Whether a talk is open that no call alone has opened. That it listens doesn't say so: it does that at the very call this is asked of,
+    /// and may have said it first; the line it listens to is among the open ones. Nor does another call that nobody has judged yet, though the
+    /// lamp thinks of an answer to it.
+    fn talk_before(&self, now_us: u64) -> bool {
+        let called =
+            (self.called_at).is_some_and(|at| now_us.saturating_sub(at) <= CALL_CARRIES_US);
+        let at_it = (self.voice).is_some_and(|(_, voice)| match voice {
+            Voice::Speaking => true,
+            Voice::Thinking => !(called && self.called_alone),
+            Voice::Listening | Voice::Resting => false,
+        });
+        let called = called && !self.called_alone;
+        at_it
+            || self.window_left_us(now_us) >= 1_000
+            || called
+            || self.open_lines.of_a_talk_by_itself(now_us)
+    }
+
     /// The line whose call alone has a talk open: the lamp has said nothing since, and there was none before.
     fn by_a_call_alone(&self, now_us: u64) -> Option<&str> {
         let speaks = (self.voice).is_some_and(|(_, voice)| voice == Voice::Speaking);
@@ -572,12 +591,12 @@ impl World {
             self.line_done(&verdict.line);
             // Its own line's no ends a call: the first words can have its name and the whole ones another's, and people say it to each other
             // too. Also where no word came of it: then the lamp has looked up, and that was all. Another line's no says nothing of it.
+            let called = self.called_line.as_ref() == Some(&verdict.line);
             if verdict.to_the_lamp() == Some(false) {
                 self.open_lines.drew_in(&verdict.line);
-                if self.called_line.as_ref() == Some(&verdict.line) {
-                    self.called_at = None;
-                }
+                self.called_at = self.called_at.filter(|_| !called);
             }
+            self.called_alone &= !called;
         }
         let line = self.pending.iter().position(|line| *line == verdict.line);
         let Some((line, to_it)) = line.zip(verdict.to_the_lamp()) else {

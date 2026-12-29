@@ -1147,6 +1147,78 @@ fn what_began_in_a_false_call_falls_with_it() {
     }
 }
 
+/// The same in the orders a room full of people and four programs give it: the voice says that it listens to that call before the verdict is
+/// read, or thinks of an answer meanwhile; it is taken back at a pause and called again; a second false call comes while the first one stands;
+/// and it is settled as a call and taken back by the line's second reading.
+#[test]
+fn a_false_call_leaves_no_talk_behind_in_any_order() {
+    let turn = |line: &str, state: &str| -> HearingTurn {
+        let turn = serde_json::json!({"line": line, "state": state, "since_us": T0});
+        serde_json::from_value(turn).unwrap()
+    };
+    let verdict = |line: &str, open: bool, settled: bool, again: bool| -> CallVerdict {
+        let mut verdict = serde_json::json!({
+            "line": line, "called": {"open": open}, "waited_ms": 0, "at_us": T0 + S, "settled": settled
+        });
+        if open {
+            verdict["called"]["why"] = "name".into();
+            verdict["kind"] = "start".into();
+        }
+        if again {
+            verdict["again"] = "had".into();
+        }
+        let verdict: CallVerdict = serde_json::from_value(verdict).unwrap();
+        assert!(verdict.check().is_ok(), "{verdict:?}");
+        verdict
+    };
+    let call = |line: &str| verdict(line, true, false, false);
+    let no = |line: &str| verdict(line, false, true, false);
+    for what in ["listens first", "thinks", "again", "two", "second reading"] {
+        let mut world = World::new();
+        world.hearing_turn(&turn("l-1", "speaking"), T0);
+        if what == "listens first" {
+            world.voice_state(&state(Voice::Listening), T0 + S);
+        }
+        world.verdict(&call("l-1"), T0 + S);
+        if what == "again" {
+            world.voice_state(&state(Voice::Listening), T0 + S);
+            world.verdict(&verdict("l-1", false, false, false), T0 + S + S / 4);
+            world.verdict(&call("l-1"), T0 + S + S / 2);
+        }
+        world.hearing_turn(&turn("l-1", "ended"), T0 + 2 * S);
+        if what == "thinks" {
+            world.voice_state(&state(Voice::Thinking), T0 + 2 * S);
+        }
+        world.hearing_turn(&turn("l-2", "speaking"), T0 + 2 * S);
+        if matches!(what, "two" | "thinks") {
+            world.verdict(&call("l-2"), T0 + 2 * S);
+            world.verdict(&no("l-1"), T0 + 2 * S + S / 4);
+            world.hearing_turn(&turn("l-2", "ended"), T0 + 2 * S + S / 2);
+            world.hearing_turn(&turn("l-3", "speaking"), T0 + 2 * S + S / 2);
+            world.verdict(&no("l-2"), T0 + 3 * S);
+        } else if what == "second reading" {
+            world.verdict(&verdict("l-1", true, true, false), T0 + 2 * S + S / 4);
+            world.verdict(&verdict("l-1", false, true, true), T0 + 3 * S);
+        } else {
+            world.verdict(&no("l-1"), T0 + 3 * S);
+        }
+        world.voice_state(&state(Voice::Resting), T0 + 3 * S);
+        let last = if matches!(what, "two" | "thinks") {
+            "l-3"
+        } else {
+            "l-2"
+        };
+        for n in 3..40 {
+            let at = T0 + n * S;
+            world.hearing_turn(&turn(last, "speaking"), at);
+            assert!(
+                !world.snapshot(at, false).conversation_open,
+                "{what}, {n} s"
+            );
+        }
+    }
+}
+
 /// Something sounded like its name and no word was said: the lamp has looked up, and no talk is open by it.
 #[test]
 fn a_false_call_without_a_word_leaves_no_talk_open() {

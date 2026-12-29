@@ -130,6 +130,13 @@ impl OpenLines {
         (self.0.iter()).any(|line| line.is_talk() && line.being_said(now_us))
     }
 
+    /// Whether one of them keeps a talk open that no call alone has made it one of.
+    pub fn of_a_talk_by_itself(&self, now_us: u64) -> bool {
+        (self.0.iter())
+            .filter(|line| line.is_talk() && line.by_the_call.is_none())
+            .any(|line| line.ended || line.being_said(now_us))
+    }
+
     /// Whether one of them keeps the talk open: while it is said, and from its end until it is judged.
     pub fn keep_the_talk(&self, now_us: u64) -> bool {
         (self.0.iter()).any(|line| line.is_talk() && (line.ended || line.being_said(now_us)))
