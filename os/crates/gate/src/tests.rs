@@ -1597,9 +1597,16 @@ fn with_no_ear_there_its_name_alone_wakes_it() {
     gate.turn(&turn("l-1", "speaking", None), 11 * S);
     gate.controls(&pressed(1, true), 12 * S);
     assert!(!gate.senses(12 * S).open, "silent for more than a second");
+    let mut away = pricks_up_its_ears(0.97);
+    away.turn(&turn("l-1", "speaking", None), 11 * S);
+    away.controls(&pressed(1, true), 12 * S);
+    gate.ear_began_again();
     gate.listened(&listened(12 * S, None), 12 * S);
     let senses = gate.senses(12 * S);
     assert!(!senses.open && senses.name, "{senses:?}");
+    // The same one, only not heard for a while, still knows it.
+    away.listened(&listened(12 * S, Some("l-1")), 12 * S);
+    assert!(away.senses(12 * S).open, "{:?}", away.senses(12 * S));
 }
 
 /// Lines are told of only while somebody speaks. In the quiet before one, and while it is judged, the ear is there all the same.
