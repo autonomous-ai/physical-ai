@@ -1,0 +1,27 @@
+# 29 December, the day so far (1119-desk)
+{'body/joint_states': 11223, 'body/gaze_command': 2618, 'world/state': 822, 'mind/state': 1090, 'attention/focus': 1086} · 10850 rows of the thinking
+
+| a new name, by who was there | times | the head turned | the same thing | back to one before | another | looked at the one before, in the middle |
+|---|---:|---:|---:|---:|---:|---:|
+| with me, 0.1 h | 6 | 4 | 4 | 2 | 0 | 37 s |
+| in the room, 0.1 h | 10 | 5 | 7 | 2 | 1 | 44 s |
+
+- 0 of 16 had no name in the record, and go by the place alone
+- the head turned for a new name with somebody there 9 times in 0.2 h, 36.1 an hour · bar 3: too few to say
+
+| why the head turned, with somebody there | times | it ended where the thing lies | the very same words as before | the same thing | back to one before | another |
+|---|---:|---:|---:|---:|---:|---:|
+| let go while the new name was looked for | 1 | 1 | 0 | 0 | 0 | 1 |
+| let go before the new name | 0 | 0 | 0 | 0 | 0 | 0 |
+| straight there | 0 | 0 | 0 | 0 | 0 | 0 |
+| something else between | 8 | 8 | 5 | 5 | 3 | 0 |
+
+| what took the head off the thing | let go while the new name was looked for | let go before the new name | straight there | something else between |
+|---|---:|---:|---:|---:|
+| the thinking names nothing, or a person | 0 | 0 | 0 | 5 |
+| none of these | 0 | 0 | 0 | 2 |
+| its place isn't known yet | 1 | 0 | 0 | 0 |
+| somebody else came into the focus | 0 | 0 | 0 | 1 |
+
+- let go while looked for: 1 of 9 · more than half: too few to say
+- of these for the same thing, or back to one before: 8 of 9 · more than half: too few to say

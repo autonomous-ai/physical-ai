@@ -1,0 +1,20 @@
+# 29 December, the day so far (1119-desk)
+with somebody near, 18 min: asked 161, only thinking 36, moves 38
+
+| it takes somebody to be with it by | they talk to: lamp | they talk to: each_other | they talk to: unknown |
+|---|---:|---:|---:|
+| a talk with it is open | 6 moves of 28 | 8 moves of 19 | 7 moves of 38 |
+| a hand on it | 0 moves of 0 | 0 moves of 0 | 1 moves of 1 |
+| only a face is turned to it | 0 moves of 0 | 6 moves of 39 | 6 moves of 16 |
+| none by world/state | 0 moves of 0 | 0 moves of 0 | 4 moves of 20 |
+
+| its moves, by how long ago its name was called | under 10 s | 10 to 30 s | 30 to 60 s | a minute or more |
+|---|---:|---:|---:|---:|
+| a talk with it is open | 3 | 4 | 4 | 10 |
+| a hand on it | 0 | 0 | 0 | 1 |
+| only a face is turned to it | 0 | 0 | 1 | 11 |
+| none by world/state | 1 | 2 | 1 | 0 |
+
+wishes to speak: while a talk is open, they talk to: lamp: 2 · wishes to speak: in no talk, they talk to: unknown: 5 · wishes to speak: in no talk, they talk to: each_other: 3 · wishes to speak: while a talk is open, they talk to: each_other: 1
+
+neither has a third: the world doesn't know whom they talk to, or it is something else

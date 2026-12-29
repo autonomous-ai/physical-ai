@@ -1,0 +1,30 @@
+# 29 December, the day so far (1119-desk)
+2026-12-29 08:02-10:59, 2.95 h
+     1  near · for_me · other words · answered
+     1  near · name · name written · answered
+     1  near · name · other words · answered
+     8  near · not called · no word · silent
+    49  near · not called · other words · silent
+     2  sure · name · name written · answered
+     4  sure · name · no word · answered
+     1  sure · name · no word · silent
+     9  sure · name · other words · answered
+     2  sure · not called · no word · silent
+    11  sure · not called · other words · silent
+answered without the name, sure: 13, 4.4 an hour
+answered without the name, near: 2, 0.7 an hour
+08:57:40 sure name other words 1.0
+09:01:22 sure name other words 0.98
+09:01:46 sure name other words 0.98
+09:05:34 sure name other words 0.99
+09:15:44 sure name no word 0.94
+09:26:35 sure name other words 1.0
+09:28:39 sure name other words 0.95
+09:31:36 sure name other words 0.99
+09:32:38 sure name no word 0.9
+09:33:57 near name other words 0.72
+09:38:44 sure name other words 0.98
+09:40:46 sure name no word 0.9
+09:54:16 sure name no word 0.94
+10:26:35 near for_me other words 0.72
+10:55:33 sure name other words 0.93
