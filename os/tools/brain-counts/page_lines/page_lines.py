@@ -371,6 +371,28 @@ def light_apart(line, told, bus, at):
     return f"{whose}: {what}, so for {'under 3 s' if age < 3_000 else 'under 10 s' if age < 10_000 else 'under 1 min' if age < 60_000 else 'over 1 min'}"
 
 
+def light_there(page, at, bus):
+    """One row on a page whose light is wrong: what it tells, what the ring drew, now and before, and what had been asked for. Colours and levels alone."""
+    if not dict(check(page, at, bus)).get("which light it shows"):
+        return
+    name = lambda one: "none" if not one else "off" if not one[0] else f"{one[1]} {one[2]}"
+    line = next(line for line in page.split("\n") if "Your light now: " in line)
+    told = re.search(r"now: (?:(off)|([a-z ]+) at level (\d))", line)
+    whose = next((one for one in WHOSE if one in line), "nobody's")
+    since = re.search(r", since ([^,]*?)\.?$", line)
+
+    def lately(topic, show):
+        rows, n = [], bisect.bisect_right(bus.at[topic], at + 300) - 1
+        while n >= 0 and len(rows) < 3 and at - bus.at[topic][n] < 120_000:
+            n = bus.first(topic, n)
+            rows.append(f"{show(bus.what[topic][n])} since {(at - bus.at[topic][n]) / 1000:.1f} s")
+            n -= 1
+        return " ← ".join(rows) or "none"
+
+    asked = lambda one: (f"chosen {name(one[0])}, breathes {name(one[1])}" if one[0] else f"asked {name(one[1])}") + (", a sign over it" if one[2] else "")
+    yield f"| {'off' if told[1] else f'{told[2]} {told[3]}'}, {whose}, since {since[1] if since else 'not told'} | {lately('light/drawn', name)} | {lately('light/show', asked)} |"
+
+
 EARS = {"your ears are shut": "shut", "your ears are only just beginning": "just beginning", "you have too much else to do": "too busy", "nothing comes from your microphone": "no sound",
         "the part of you that tells sounds apart doesn't work": "broken"}
 
@@ -840,6 +862,10 @@ def show(name, mine, bus, shift):
     if whom:
         print("\n| told of somebody with it, and nobody was | what the world had | the line being said | its voice | last word to it, before | last word of its own, before | what was judged in the 30 s before |\n|---|---|---|---|---:|---:|---|")
         print("\n".join(whom[:30]))
+    lights = [f"| {clock(at)}:{at // 1000 % 60:02} {row}" for at, _, text in mine for row in light_there(text, at + shift, bus)]
+    if lights:
+        print("\n| the light told, another was drawn | the page | the ring drew | what had been asked of it |\n|---|---|---|---|")
+        print("\n".join(lights[:60]))
     off = list(told_amiss(mine, bus, shift))
     if off:
         print("\n| told as not as it should be, last at | part | s | pages | in its own words | joints that turned meanwhile (1 base, 4 roll, 5 pitch of the head) |\n|---|---|---:|---:|---|---|")
@@ -884,6 +910,8 @@ def test():
     assert both == {"that somebody is speaking": None, "that nothing has been said": "somebody was speaking just then"}, both
     late = told(1100, "You see no face now. The last one you saw was 2 min ago. Someone last spoke here 9 s ago.")
     assert late["how long ago the last face was"] == "it was longer ago" and late["how long ago somebody spoke"] == "it was longer ago", late
+    rows = list(light_there("Your light now: blue at level 3 of 5, the light you asked for, since 5 s ago.", t + 1_050_000, bus))
+    assert len(rows) == 1 and rows[0].startswith("| blue 3, the light you asked for, since 5 s ago | warm 1 since ") and list(light_there("Your light now: warm at level 1 of 5, the light you asked for, since 5 s ago.", t + 1_050_000, bus)) == [], rows
     off = told(1100, "Your light now: off, your mood's glow, since 5 s ago.")
     assert off == {"which light it shows": "your mood's glow: told off, was on, so for over 1 min"}, off
     low = told(1100, "Your light now: warm at level 3 of 5, the light of the skill x, since 5 s ago.")
