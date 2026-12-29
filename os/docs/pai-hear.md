@@ -93,14 +93,14 @@ reads `relay/near` and leaves a server that failed is one piece for all three th
 
 ## A reading that never comes back
 
-A net under a fault whose cause isn't known: lamps that stopped hearing after their network was away, with no line and no error in the journal until `pai-hear` was begun anew. **It mends nothing.**
+A net under a fault that nobody has shown yet. Two lamps were reported to have stopped hearing after their network was away (29 Dec), with no line and no error in the journal until `pai-hear` was begun anew. **It mends nothing.**
 
 It ends with an error, and its unit begins it anew, only when all three hold:
 - a line that is over has waited for its reading longer than a reading may take by the time limits it has (36 s);
 - no reading has told anything in that time;
 - speech to text opens a connection, asked from a thread of its own. With the net away nothing is ended.
 
-Its journal says so and why. What was being said then is lost. A mute, a closed slide and sleep are the gate's word, not its own, and stand after the new start. A mute drops every reading, so it ends nothing.
+Its unit begins it anew as often as that happens, 5 s apart: systemd never gives up (`StartLimitIntervalSec=0`). Its journal says so and why. What was being said then is lost. A mute, a closed slide and sleep are the gate's word, not its own, and stand after the new start. A mute drops every reading, so it ends nothing.
 
 It does **not** see a lamp on which no line begins any more.
 
