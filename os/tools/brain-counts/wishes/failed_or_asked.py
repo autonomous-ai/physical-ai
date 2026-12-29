@@ -34,9 +34,12 @@ QUESTIONS = (
     ("does their talk go on, can it wait", re.compile(r"others talked near it: their talk goes on"), re.compile(r"goes on: not known|can't wait: not known")),
     ("can the finished words wait", re.compile(r"the finished words can't wait"), re.compile(r"can't wait: not known")),
     ("do they still fit", re.compile(r"whether its own words fit now"), re.compile(r"wasn't known in time|isn't known")),
-    ("is it the same once more", re.compile(r"it has brought this up before|it said just these words|whether it brought this up before"), re.compile(r"no conclusive answer|once more: None|isn't known")),
+    ("are the final words the same once more", re.compile(r"it has brought this up before|it said just these words"), re.compile(r"no conclusive answer|once more: None")),
+    ("had it brought this up before", re.compile(r"whether it brought this up before"), re.compile(r"isn't known")),
     ("is anybody here for it", re.compile(r"nobody is there: somebody here it is for"), re.compile(r"for: not known|hears it: not known")),
 )
+# Asked of finished words alone: with one of these beside it the words were there (Bus, 29 December).
+WRITTEN = {"can the finished words wait", "are the final words the same once more"}
 NO, YES, NONE = "no answer", "answered", "no line"
 
 
@@ -67,6 +70,8 @@ def tell(ends, journal):
     print(f"{len(journal)} small questions in the journal, {sum(one[2] for one in journal)} without an answer\n\n| when | told as | a small question beside it | which had no answer |\n|---|---|---|---|")
     for at, code, _, way, which, shared in ends:
         print(f"| {datetime.datetime.fromtimestamp(at / 1000, ZONE):%H:%M:%S} | `{code}` | {way}{', shared' if shared else ''} | {' · '.join(which) or '-'} |")
+    there = [one for one in ends if WRITTEN & set(one[4])]
+    print(f"\nits words were written by then, by the question itself: {len(there)} of {len(ends)}; of the others it can't be told")
     print("\n| told as | ends | no answer | answered | no line | matters | of these, with one without an answer |\n|---|---:|---:|---:|---:|---:|---:|")
     for code in CODES:
         its = [one for one in ends if one[1] == code]
