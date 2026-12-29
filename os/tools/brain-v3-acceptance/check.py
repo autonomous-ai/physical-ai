@@ -5292,7 +5292,9 @@ def scene_thought_finds_thing(messages, report, args, requests):
     def words(request):
         last = ((request.get("body", request).get("messages") or [{}])[-1]).get("content")
         return " ".join(p.get("text", "") for p in last if isinstance(p, dict)) if isinstance(last, list) else str(last)
-    where = [r for r in args.thought_requests or [] if words(r).startswith("Where is ")]
+    # By its name at first, and once it was found by the picture it was first in (`where.md`, `where-again.md`).
+    where = [r for r in args.thought_requests or [] if words(r).startswith("Where is ") or "Where is that same one" in words(r)]
+    report.check(any("Where is that same one" in words(r) for r in where), "that-same-one", "once found, it is asked for that same one")
     alone = [r for r in where if has_picture(r) and len(r.get("body", r)["messages"]) == 1]
     report.check(bool(where) and len(alone) == len(where), "asked-alone",
                  f"{len(alone)} of {len(where)} question(s) of where it is go with a picture and nothing of the conversation")
