@@ -13,14 +13,17 @@ And how long from the sending to the arrival, and until a thought had a picture 
 **First run, 29 Dec, 8:02 to 14:53: missed,** 157 of 514. Two things that print didn't say (added 23:25): a look gets a new number with each thought, as the thing's place is asked for anew each time, so most may be for *the same name found elsewhere* and not for a new thing;
 and "the longest 5.0 s" was `WITHIN`, where this stops looking. So now by the name (`mind/state`'s `attends.step`), and how many were still on their way then. And for a new name the thought that is easily forgotten: the one that began *before* the head was even sent, as the place was still being asked for.
 
-Bar, set before the run, and Quiet's own for the looks by an act: the first thought saw it in **at least half,** over ten looks and more. Missed: it thinks on with the old picture while its head is already elsewhere, and that is older than the pause.
+**For the piece that makes it wait** (Brain Loop on #13165, 29 Dec, 23:26): what something that happened begins isn't meant to wait, so the first thought by its `cause`, the clock's or a change. And behind a new name the first one is that which begins as the name is said,
+before the head is sent (`BEHIND`: the two are said in one breath). **Its bar: of the clock's first thoughts 9 of 10 saw it, over ten and more, behind a new name.**
+
+Bar, set before the first run, and Quiet's own for the looks by an act: the first thought saw it in **at least half,** over ten looks and more. Missed: it thinks on with the old picture while its head is already elsewhere, and that is older than the pause.
 """
 import argparse, bisect, datetime, pathlib, sys  # noqa: E401
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import same_place_alone as sp  # noqa: E402
 
-ot, STEP, WITHIN, SOON = sp.ot, "thought/step", 5_000, 60_000
+ot, STEP, WITHIN, SOON, BEHIND = sp.ot, "thought/step", 5_000, 60_000, 60
 
 
 def count(rows):
@@ -44,9 +47,9 @@ def count(rows):
             ahead = at - body["at_us"] / 1000       # said as it is stamped; the newest, as the clock begins anew with each start of the lamp
         elif topic == STEP and ahead is not None and body.get("at_us"):
             seen = body.get("seen_at_us")
-            steps.append((body["at_us"] / 1000 + ahead, seen / 1000 + ahead if seen else None))
+            steps.append((body["at_us"] / 1000 + ahead, seen / 1000 + ahead if seen else None, body.get("cause")))
     steps.sort(key=lambda one: one[0])
-    times, began, out = [at for at, _ in poses], [at for at, _ in steps], []
+    times, began, out = [at for at, _ in poses], [at for at, *_ in steps], []
     for (sent, new, named), after in zip(looks, [*(at for at, *_ in looks[1:]), float("inf")]):
         if after - sent < 500:
             continue
@@ -58,10 +61,14 @@ def count(rows):
         its = [one for one in steps[bisect.bisect_left(began, sent):] if one[0] < min(sent + SOON, after)]
         if not its:
             continue
-        saw = [n for n, (_, seen) in enumerate(its) if seen is not None and seen >= arrived]
+        saw = [n for n, (_, seen, _) in enumerate(its) if seen is not None and seen >= arrived]
         first = "no picture" if its[0][1] is None else "saw it" if 0 in saw else "an older picture"
         early = bisect.bisect_left(began, sent) - bisect.bisect_left(began, named) if new and named is not None else 0
-        out.append((arrived - sent, first, its[saw[0]][0] - sent if saw else None, saw[0] if saw else len(its), new, early))
+        # The first behind the name itself, for a new one; behind the sending for one it goes on with.
+        whole = steps[bisect.bisect_left(began, named - BEHIND):] if new and named is not None and named <= sent else its
+        after_it = next((one for one in whole if one[0] < min(sent + SOON, after)), None)
+        by = (after_it[2] or "not said", after_it[1] is not None and after_it[1] >= arrived) if after_it else None
+        out.append((arrived - sent, first, its[saw[0]][0] - sent if saw else None, saw[0] if saw else len(its), new, early, by))
     return out
 
 
@@ -82,25 +89,37 @@ def show(every):
             print(f"- thoughts begun after the name was said and before the head was sent: {sum(one[5] for one in out)}, in {sum(one[5] > 0 for one in out)} of {len(out)}")
 
 
+def by_cause(every):
+    print("\n| the first thought of all, by what began it: had seen it | the clock | something that happened | not said |\n|---|---:|---:|---:|")
+    for name, new in (("behind a new name, from the name on", True), ("the same name, from the sending on", False)):
+        its = [one[6] for one in every if one[4] is new and one[6]]
+        print(f"| {name} | " + " | ".join(f"{sum(saw for cause, saw in its if cause == by)} of {sum(cause == by for cause, _ in its)}" for by in ("clock", "change", "not said")) + " |")
+    clock = [one[6][1] for one in every if one[4] and one[6] and one[6][0] == "clock"]
+    print("\n- of the clock's, behind a new name · bar 9 of 10: " + ("too few to say" if len(clock) < 10 else "held" if sum(clock) * 10 >= len(clock) * 9 else "**missed**"))
+
+
 def test():
     s, names = 1000, ["base_yaw", *sp.ARM]
 
-    def day(*steps, turn=0.5, restart=0, named=8_000):
+    def day(*steps, turn=0.5, restart=0, named=8_000, cause="clock"):
         """Sent at 10 s, there by 11 s; `steps`: began, picture taken, ended (s)."""
         yaw = lambda at: turn * min(max((at - 10 * s) / s, 0), 1)  # noqa: E731
         rows = [(at, ot.JOINTS, {"name": names, "position": [yaw(at), 0.0, 0.0, 0.0, 0.0]}) for at in range(0, 40 * s, 80)]
         rows += [(at, ot.MIND, {"at_us": (at - restart + 7_000) * 1000, "attends": {"to": "thing", "step": "s-1" if at < named else "s-2"}}) for at in range(0, 40 * s, 1000)] + [(1 * s, ot.GAZE, {"thing": {"look": 1}}), (10 * s, ot.GAZE, {"thing": {"look": 2}}), (12 * s, ot.GAZE, {"thing": {"look": 2}})]
-        rows += [(ended * s, STEP, {"at_us": int((began * s - restart + 7_000) * 1000), "seen_at_us": None if seen is None else int((seen * s - restart + 7_000) * 1000)}) for began, seen, ended in steps]
+        rows += [(ended * s, STEP, {"at_us": int((began * s - restart + 7_000) * 1000), "cause": cause, "seen_at_us": None if seen is None else int((seen * s - restart + 7_000) * 1000)}) for began, seen, ended in steps]
         return count(sorted(rows, key=lambda row: row[0]))
-    (way, first, until, before, new, early), = day((9, 8.9, 10.5), (10.5, 10.4, 12), (12, 11.9, 13))
+    (way, first, until, before, new, early, by), = day((9, 8.9, 10.5), (10.5, 10.4, 12), (12, 11.9, 13))
     assert (first, until, before) == ("an older picture", 2_000, 1) and 700 <= way <= 1_000, (way, first, until, before)
     assert day((12, 11.5, 13))[0][1:4] == ("saw it", 2_000, 0) and day((12, None, 13), (13, 12.9, 14))[0][1:4] == ("no picture", 3_000, 1)
     assert day((10.5, 10.4, 12))[0][1:4] == ("an older picture", None, 1)
-    assert (new, early) == (True, 1), "one began at 9 s, named at 8, sent at 10"
-    assert day((9, 8.9, 10.5), (12, 11.9, 13), named=99_000)[0][4:] == (False, 0)
+    assert (new, early, by) == (True, 1, ("clock", False)), "one began at 9 s, named at 8, sent at 10"
+    assert day((9, 8.9, 10.5), (12, 11.9, 13), named=99_000)[0][4:] == (False, 0, ("clock", True))
+    assert day((8, 7.9, 9.9), (12, 11.9, 13))[0][6] == ("clock", False), "it begins in the breath in which the name is said"
+    assert day((12, 11.9, 13), cause="change")[0][6] == ("change", True)
     assert day((12, 11.5, 13), turn=0.05) == [], "it stood there already"
     assert day((12, 11.5, 13), restart=3 * s)[0][1] == "saw it"
     show(day((9, 8.9, 10.5), (10.5, 10.4, 12), (12, 11.9, 13)))
+    by_cause(day((9, 8.9, 10.5), (12, 11.9, 13)))
     print("test: green")
 
 
@@ -116,7 +135,9 @@ def main():
     day = datetime.date.fromisoformat(args.day) if args.day else datetime.datetime.now(ot.ZONE).date()
     since, until = (datetime.datetime.combine(day, datetime.time.fromisoformat(at), ot.ZONE).timestamp() * 1000 for at in (args.since, args.to))
     until += 86_400_000 * (until < since)     # past midnight
-    show(count(sorted((one for name in args.files for one in ot.messages(name, (STEP,)) if since <= one[0] <= until), key=lambda one: one[0])))
+    every = count(sorted((one for name in args.files for one in ot.messages(name, (STEP,)) if since <= one[0] <= until), key=lambda one: one[0]))
+    show(every)
+    by_cause(every)
 
 
 if __name__ == "__main__":
