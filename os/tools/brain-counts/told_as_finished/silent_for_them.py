@@ -124,9 +124,15 @@ def main():
     for n, (bus, journal) in enumerate(args.run, 1):
         rows = [row for row in changed.rows(bus) if inside(row[0])]
         words = sorted((row for row in finished.rows([journal]) if inside(row[0])), key=lambda row: row[0])
+        # A record without one of them has no such line for that reason alone: 22 of 23 lists said 0 so (print 3624).
+        seen = collections.Counter(topic for _, topic, _ in rows)
+        missing = [topic for topic in TOPICS if not seen[topic]] + ([] if words else ["the journal"])
+        if missing:
+            print(f"run {n}: **NOT COUNTED**, missing: {', '.join(missing)}")
+            continue
         its = lay_out(rows, words)
         lost = sum(one["to"] == "not in the journal" for one in its)
-        print(f"run {n}: {len(its)} lines{f', {lost} not in the journal' if lost else ''}")
+        print(f"run {n}: {len(its)} lines{f', {lost} not in the journal' if lost else ''} ({seen['speaker/played']} of its own voice, {sum(topic == 'call/pause' and body.get('to_others') is True for _, topic, body in rows)} words that they're for others)")
         some += its
     if not some or 2 * sum(one["to"] == "not in the journal" for one in some) > len(some):
         sys.exit("**NO RESULT:** no such line, or the journals don't fit the records")
