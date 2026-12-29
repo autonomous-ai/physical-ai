@@ -32,7 +32,6 @@ Pairing does not make the control process the owner of a motor or camera. The de
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/status` | – | `pai-tasks` |
 | `voice/line` | – | `pai-speak` |
-| `voice/turn_record` | – | – |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes

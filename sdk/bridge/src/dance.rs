@@ -128,6 +128,7 @@ pub(crate) async fn call(
         }
         tell(
             &shared,
+            NAME,
             SkillStage::Triggered,
             format!("a program's dance: {what}"),
         );
@@ -140,7 +141,12 @@ pub(crate) async fn call(
                 }
             };
             shared.dancing.end();
-            tell(&shared, SkillStage::Done, words(end.as_ref()));
+            tell(
+                &shared,
+                NAME,
+                SkillStage::Done,
+                words("dance", end.as_ref()),
+            );
         });
         Ok(())
     })
@@ -152,9 +158,10 @@ pub(crate) async fn call(
     })
 }
 
-fn tell(shared: &Shared, stage: SkillStage, why: String) {
+/// Tells the clients on `skills/events` how the lamp's own `skill` goes.
+pub(crate) fn tell(shared: &Shared, skill: &str, stage: SkillStage, why: String) {
     let event = SkillEvent {
-        skill: NAME.to_owned(),
+        skill: skill.to_owned(),
         stage,
         why,
         allowed: None,
@@ -165,7 +172,7 @@ fn tell(shared: &Shared, stage: SkillStage, why: String) {
 }
 
 /// `act/now` and `act/progress`, listened to together.
-fn heard(bus: &Bus) -> io::Result<(Subscriber, Subscriber)> {
+pub(crate) fn heard(bus: &Bus) -> io::Result<(Subscriber, Subscriber)> {
     Ok((
         bus.subscribe(ActNow::TOPIC, WATCHER)?,
         pai_ipc::act_ends::subscribe(bus, WATCHER)?,
@@ -210,7 +217,11 @@ impl Held {
 
 /// Returns once the act `id` is over, with how `pai-act` said it ended, or without that word once
 /// `pai-act` has it no longer ([`Held`]).
-fn until_over(listening: Subscriber, mut ends: Subscriber, id: &str) -> Option<RobotOutcome> {
+pub(crate) fn until_over(
+    listening: Subscriber,
+    mut ends: Subscriber,
+    id: &str,
+) -> Option<RobotOutcome> {
     let mut end = move |within| {
         while let Ok(Some(message)) = ends.recv(within) {
             if let Ok(told) = message.parse::<ActProgress>()
@@ -232,16 +243,16 @@ fn until_over(listening: Subscriber, mut ends: Subscriber, id: &str) -> Option<R
     end(LOOK)
 }
 
-/// What `skills/events` says of the end: a move the body would not make, or a stop, is said as the
+/// What `skills/events` says of the end of a dance or a move, as `of` names it: a move the body would not make, or a stop, is said as the
 /// skill said it, in the words of its `done`.
-fn words(end: Option<&RobotOutcome>) -> String {
+pub(crate) fn words(of: &str, end: Option<&RobotOutcome>) -> String {
     let short = end.and_then(|end| match (end.outcome, end.undone.first()) {
         (Went::Did, None) => None,
         (Went::Did, Some(step)) => Some((step.outcome, Some(&step.why), &step.by)),
         (went, _) => Some((went, end.why.as_ref(), &end.by)),
     });
     let Some((went, why, by)) = short else {
-        return "the dance is over".into();
+        return format!("the {of} is over");
     };
     let went = match went {
         Went::Dropped => "dropped",
@@ -251,7 +262,7 @@ fn words(end: Option<&RobotOutcome>) -> String {
     };
     let why = why.map_or(String::new(), |why| format!(": {why}"));
     let by = by.as_ref().map_or(String::new(), |by| format!(", by {by}"));
-    format!("the dance was {went}{why}{by}")
+    format!("the {of} was {went}{why}{by}")
 }
 
 fn holds(now: &ActNow, id: &str) -> bool {
@@ -266,20 +277,20 @@ fn holds(now: &ActNow, id: &str) -> bool {
         })
 }
 
-/// Whether a call of [`NAME`] is for the lamp's dance, by what `skills/tools` reads: a skill of
+/// Whether a call of `name`, [`NAME`] or [`crate::moves::NAME`], is the lamp's to answer, by what `skills/tools` reads: a skill of
 /// that name is its own, and where the list can't be read the call goes to `pai-skills`, which
 /// alone knows, so that nobody's own dance is ever answered by the lamp's.
-pub(crate) fn is_the_lamps(tools: &Result<Value, String>) -> bool {
+pub(crate) fn is_the_lamps(tools: &Result<Value, String>, name: &str) -> bool {
     tools.as_ref().is_ok_and(|tools| {
         tools["tools"]
             .as_array()
-            .is_some_and(|list| !list.iter().any(|tool| tool["name"] == NAME))
+            .is_some_and(|list| !list.iter().any(|tool| tool["name"] == name))
     })
 }
 
 /// The lamp's skills' tools with the dance among them, as they were listed.
 pub(crate) fn listed(mut tools: Value) -> Value {
-    if is_the_lamps(&Ok(tools.clone()))
+    if is_the_lamps(&Ok(tools.clone()), NAME)
         && let Some(list) = tools["tools"].as_array_mut()
     {
         list.push(json!({
@@ -453,9 +464,12 @@ mod tests {
         let began = Instant::now();
         let heard = until_over(listening, ends, "d1");
         assert!(began.elapsed() < ActNow::LASTS, "it ended by the word");
-        assert_eq!(words(heard.as_ref()), "the dance was failed: would_tip");
+        assert_eq!(
+            words("dance", heard.as_ref()),
+            "the dance was failed: would_tip"
+        );
 
-        let said = |value: Value| words(serde_json::from_value(value).ok().as_ref());
+        let said = |value: Value| words("dance", serde_json::from_value(value).ok().as_ref());
         let step = json!([{"what": "move.draw", "outcome": "dropped", "why": "would_tip"}]);
         assert_eq!(
             said(end("d1", "did", Value::Null, step)),

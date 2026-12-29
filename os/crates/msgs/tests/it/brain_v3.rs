@@ -3237,7 +3237,7 @@ fn an_agents_act_names_its_work_and_never_who_asked() {
         ("pai-control.service", ActFrom::Agent, true),
         ("pai-control.service", ActFrom::Talk, false),
         ("pai-control.service", ActFrom::App, true),
-        ("pai-voice.service", ActFrom::Talk, true),
+        ("pai-voice.service", ActFrom::Talk, false),
         ("pai-voice.service", ActFrom::App, false),
         ("pai-cloud.service", ActFrom::App, true),
         ("pai-cloud.service", ActFrom::Talk, false),

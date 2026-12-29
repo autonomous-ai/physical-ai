@@ -8,7 +8,9 @@
 //! - nine gestures are the library's under other names (v1's): asked under those, and told under the
 //!   program's own;
 //! - an act is asked for its moves alone, as the ring is the program's own to light;
-//! - it may have several moves: the gesture is told `began` with the first and `over` when the act is
+//! - a move of the program's own ends as the body tells it on `body/gesture`; where the body can't,
+//!   as when it went away in the middle, it is told `dropped` with the why of its ask ([`untold`]);
+//! - an act may have several moves: the gesture is told `began` with the first and `over` when the act is
 //!   done, once each, or `dropped`, with why, when something ended it before ([`follow`]);
 //! - each is asked at the program's priority, else `conversation`, as the body takes a gesture that
 //!   names none.
@@ -17,7 +19,10 @@
 //! the body as sent.
 use crate::dance::{Held, LOOK};
 use pai_bus::{Bus, Subscriber};
-use pai_ipc::act_ask::{self, NotDone};
+use pai_ipc::{
+    act_ask::{self, NotDone},
+    act_ends,
+};
 use pai_msgs::{
     ActFrom, ActNow, ActProgress, ActRequest, ActSort, ActStatus, ActionKind, BodyMoveRequest,
     Claim, Drawn, DrawnMove, StepAction,
@@ -25,7 +30,10 @@ use pai_msgs::{
 use serde_json::{Map, Value, json};
 use std::{
     collections::BTreeMap,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -297,6 +305,27 @@ fn follow(
     }
 }
 
+/// Why the move `id` ended without a word of it on `body/gesture`: `pai-act` told its end, as the
+/// body never had it, or nobody knows it, as the body went away with it. `None` where the body told
+/// its end, and once it is `over`.
+fn untold(mut progress: Subscriber, id: &str, over: &AtomicBool) -> Option<String> {
+    while !over.load(Ordering::Acquire) {
+        let Some(message) = progress.recv(LOOK).ok()? else {
+            continue;
+        };
+        let Ok(act) = serde_json::from_slice::<ActProgress>(&message.payload) else {
+            continue;
+        };
+        if act.id != id || matches!(act.status, ActStatus::Waits | ActStatus::Started) {
+            continue;
+        }
+        let why = act.why?;
+        let bodys = message.header.source != ActRequest::READER;
+        return (!bodys || why == act_ends::NOT_KNOWN).then_some(why);
+    }
+    None
+}
+
 /// `body/mood` for `request`; `None` when it is for the body as sent.
 pub(crate) async fn call(
     shared: &Arc<crate::Shared>,
@@ -325,15 +354,13 @@ pub(crate) async fn call(
             ..asked.playing.clone()
         });
     }
-    let progress = match asked.playing.bodys {
-        Some(_) => None,
-        None => match listening(&shared.config.bus) {
-            Ok(listening) => Some(listening),
-            Err(why) => {
-                *shared.gestures.playing() = None;
-                return Err(format!("act/progress, act/now: {why}"));
-            }
-        },
+    let own = asked.playing.bodys.is_some();
+    let (progress, held) = match listening(&shared.config.bus) {
+        Ok(listening) => listening,
+        Err(why) => {
+            *shared.gestures.playing() = None;
+            return Err(format!("act/progress, act/now: {why}"));
+        }
     };
     let request = act(&asked);
     let id = request.id.clone();
@@ -342,10 +369,10 @@ pub(crate) async fn call(
         tokio::task::spawn_blocking(move || act_ask::request(&root, SOURCE, &request, WITHIN))
             .await;
     match done {
-        // Given, or it may have been: the body's word on it frees the place.
+        // Given, or it may have been: its end frees the place.
         Ok(Ok(()) | Err(NotDone::Unknown)) => {
             let (shared, program) = (shared.clone(), asked.playing.program);
-            if let Some((progress, held)) = progress {
+            if !own {
                 tokio::task::spawn_blocking(move || {
                     follow(progress, held, &id, |state, why| {
                         feed.say(match state {
@@ -362,8 +389,25 @@ pub(crate) async fn call(
             }
             tokio::spawn(async move {
                 // The feed is held until its end, so that it is renamed and heard.
-                let _feed = feed;
-                ended(heard, &program).await;
+                let over = Arc::new(AtomicBool::new(false));
+                let done = Arc::clone(&over);
+                let untold = tokio::task::spawn_blocking(move || untold(progress, &id, &done));
+                let body = ended(heard, &program);
+                tokio::pin!(body);
+                tokio::select! {
+                    biased;
+                    () = &mut body => {}
+                    end = untold => match end {
+                        // Free before it is told: the program may ask its next at once.
+                        Ok(Some(why)) => {
+                            *shared.gestures.playing() = None;
+                            return feed.say(dropped(&program, Some(why).filter(|why| why != "busy")));
+                        }
+                        // The body's own word is on its way.
+                        _ => body.await,
+                    },
+                }
+                over.store(true, Ordering::Release);
                 *shared.gestures.playing() = None;
             });
             sent

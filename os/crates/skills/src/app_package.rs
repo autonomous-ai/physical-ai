@@ -55,7 +55,7 @@ pub const GRANTS: [&str; 18] = [
 /// fact kept for the lamp's known person marked with the app (#7415, C166;
 /// granted at install with nothing more asked, the owner's 18 Nov rule).
 pub const REMEMBER_GRANT: &str = "remember";
-/// Lamp Doctor's app-only grants (#8726). Only turn records are available.
+/// Lamp Doctor's app-only grants (#8726). Neither is available on the product.
 pub const TURNS_GRANT: &str = "turns";
 pub const REPORT_GRANT: &str = "report";
 /// The two of them.
@@ -74,7 +74,7 @@ pub fn with_doctor_turns<R>(turns: bool, f: impl FnOnce() -> R) -> R {
     out
 }
 
-/// An app may request turns only when enabled. Report remains unavailable.
+/// Only the compatibility tests can enable turns. Report remains unavailable.
 pub fn doctor_on(grant: &str) -> bool {
     match grant {
         TURNS_GRANT => SEAM.with(std::cell::Cell::get).unwrap_or(false),

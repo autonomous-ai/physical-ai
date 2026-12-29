@@ -28,7 +28,7 @@ class Export(unittest.TestCase):
                     target["name"] = product(target["name"])
         names = {name for name, _ in P["EXPORT"]["inventory"](targets).values()}
         self.assertIn("lamp-update", names)
-        self.assertIn("pai-voice", names)
+        self.assertIn("pai-speak", names)
         self.assertNotIn("pai-update", names)
         relative = "os/deploy/package-binaries.json"
         groups = json.loads((P["SOURCE"] / relative).read_text())

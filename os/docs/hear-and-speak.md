@@ -351,6 +351,7 @@ the first build that has it, asked of git: 7 is `first/build-7-o`, which isn't o
 | The code itself: `pai-control` and `pai-cloud` | `sounds/without-the-old-voice` `802b336d72` | 7 | Sounds |
 | The code itself: `pai-sim`, and the sentences that still name it as something that runs | `mood-2/sim-without-the-old-voice` `6317a64b62` | 7 | Mood 2 |
 | The code itself: `pai-voice-eval` | `echo/voice-eval-alone` `2f2920d103` | 7 | Echo |
+| Retire [`pai-records`](records.md), its service and its hourly timer with `pai-voice`. Keep the file helpers `pai-settings` uses. Leave existing sessions in `/var/lib/pai/voice/sessions` untouched. | [Final removal](https://github.com/autonomous-ai/physical-ai/issues/12992#issuecomment-8099447935) | last of all | dev.sh |
 | The code itself: `pai-update`, and the bundle for developers | `quiet-update-without-voice` `47f059b4cb`, `quiet-bundle-with-the-new-voice` `163b772bf7` | no | Quiet |
 | Asking for the yes to what a skill from the store, an older one or a changed one may do, and having it written down | `welcome/skill-yes-7n-2` `c5f783f470` (0.385) | no | Welcome |
 | How many skills were made, by voice and in the app, in the daily reports: `pai-cloud` asks for `counts`, and `pai-tasks` has no such answer (`reports/skills.rs`) | being written | no | Customize |
@@ -361,6 +362,8 @@ the first build that has it, asked of git: 7 is `first/build-7-o`, which isn't o
 | The body keeps still beside somebody after words of self-harm: the talk asks `pai-act` for stillness, and nobody else gets the body meanwhile | `brain-loop/in-need-7g` `e5cb02ad84` | 7 | Brain Loop, Bus |
 | How long its answers take, in the reports: `pai-cloud` works it out from `hearing/line` and `speaker/played` | none yet | last of all | Bus |
 | A program's note doesn't cut the lamp's answer, and after "good night" it sleeps | `361e049f0c` | 7 | Quiet 2 |
+
+**Before customers get the lamp**, decide how to ask the owner whether to delete old voice diagnostics. Keep them unless the owner explicitly agrees to delete them.
 
 **How the last rows were found:** `os/tools/no-orphans/orphans.py`, run on this branch without the old voice's crate. 32 names then
 have no reader or no writer. Most are in the rows above, or go with the old voice because their readers have another
