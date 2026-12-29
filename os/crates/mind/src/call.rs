@@ -189,8 +189,10 @@ struct Pause {
     middle: bool,
     /// Somebody has spoken since, in the same line.
     over: bool,
-    /// The model is being asked whether they have finished.
+    /// The model is being asked whether they have finished, or will be ([`Self::behind`]).
     asked: bool,
+    /// Whether they have finished is asked once it is known that these words are for the lamp.
+    behind: bool,
     /// When that was last said ([`Call::being_asked`]).
     said_us: Option<u64>,
     /// The model had given no answer the last time as it was asked about this one: nobody waits for it.
@@ -285,6 +287,10 @@ pub struct AtAPause {
     pub to_whom: bool,
     /// They had finished with these very words at a pause before: that isn't asked again.
     pub finished: bool,
+    /// Whether they have finished is asked later, if these words are for the lamp.
+    pub waits: bool,
+    /// Nobody could say whom they are for: whether they have finished is asked all the same, and nobody waits for it.
+    pub unanswered: bool,
 }
 
 /// What the model is asked about a line. Each question belongs to what it is about, and is closed with it
@@ -295,10 +301,11 @@ pub enum Question {
     Whom { better: bool },
     /// The same of its words at the pause that began then.
     WhomAtAPause(u64),
-    /// Whether they have finished at that pause.
+    /// Whether they have finished at that pause: of words for the lamp, or beside whom they were said to where a talk is open.
     Finished(u64),
     /// Whether its words so far are for the lamp, as they speak on.
-    SoFar,
+    /// The number says which of those asked of that line: an older one's answer is none to it.
+    SoFar(u32),
 }
 
 /// A line as `hearing/turn` gave it.
@@ -324,6 +331,13 @@ struct Line {
     /// It was told as a call by the name's sound, and its words didn't bear that out. The lamp takes itself for spoken to until that is told:
     /// once the judge has said at a pause that it isn't for it, whoever it is for, or when the line is settled.
     taken_back: bool,
+    /// Its words since that sound were for the lamp, as the model said of them: it isn't asked again.
+    for_it_so_far: bool,
+    /// The first words told since that sound. The reader is behind the voice, so they are the name's own: of 213 calls it was written there as
+    /// something else in 18, "Thailand" (Builder 4 on #13122, 29 Dec). They don't say whom the rest is for.
+    at_the_sound: Option<String>,
+    /// The newest sound of its name that those words came behind.
+    sounded_us: Option<u64>,
     /// Its words so far were said to somebody else, as was told last ([`Call::to_others`]).
     to_others: bool,
     /// The line as it was over, with its words: until it is settled, or, where only the model called it, until its better
@@ -387,6 +401,8 @@ struct Line {
     so_far: Option<HearingLine>,
     /// The model is asked about words before those ([`Call::so_far_to_ask`]).
     so_far_asked: bool,
+    /// How many times they were asked about.
+    so_far_number: u32,
     /// Its words so far sounded as if they were for the lamp.
     seems: bool,
     /// At the last look `pai-hear` had told all of it, and its last message wasn't here ([`Call::never_told`]).
@@ -468,6 +484,8 @@ pub struct Call {
     beside: Vec<HearingLine>,
     /// Those read better since they were asked about.
     better: Vec<String>,
+    /// No talk with the lamp is open, as the room said at the pause last asked about.
+    no_talk: bool,
 }
 
 impl Call {
@@ -510,6 +528,9 @@ impl Call {
             answer: None,
             said_to: None,
             taken_back: false,
+            for_it_so_far: false,
+            at_the_sound: None,
+            sounded_us: None,
             to_others: false,
             over: None,
             better_comes: false,
@@ -539,6 +560,7 @@ impl Call {
             words_known_us: 0,
             so_far: None,
             so_far_asked: false,
+            so_far_number: 0,
             seems: false,
             missed: false,
         });
@@ -571,7 +593,15 @@ impl Call {
                 at_pause(at) || line.word_asks.iter().any(|(of, _)| *of == at)
             }
             Question::Finished(at) => of_its_words(at) && !line.heard && line.ended_us.is_none(),
-            Question::SoFar => !line.judged && line.asked.is_none(),
+            // One that was asked before the sound called is about the words before it, and is let go ([`Self::take`]), as is one that a
+            // pause with words has overtaken.
+            Question::SoFar(number) => {
+                let open = !line.judged || line.by_sound_alone();
+                open && line.so_far_asked
+                    && number == line.so_far_number
+                    && line.asked.is_none()
+                    && !line.heard
+            }
         }
     }
 
@@ -587,9 +617,39 @@ impl Call {
         std::mem::take(&mut self.beside)
     }
 
+    /// Whether there is a pause to ask about: only then it matters what the room is told as ([`Call::no_talk_is_open`]).
+    pub fn is_at_a_pause(&self) -> bool {
+        !self.pauses.is_empty()
+    }
+
+    /// Whether the room says that no talk with the lamp is open. Where nobody can tell, both questions go out at once.
+    pub fn no_talk_is_open(&mut self, none: bool) {
+        self.no_talk = none;
+    }
+
+    /// Which question about its words so far `line` had last ([`Question::SoFar`]).
+    pub fn so_far_number(&self, line: &str) -> u32 {
+        let line = self.lines.iter().find(|known| known.id == line);
+        line.map_or(0, |line| line.so_far_number)
+    }
+
     /// The pauses to ask the model about, drained: ask after each [`Call::take`].
+    ///
+    /// Of a line that nothing has called, with no talk open, it is asked first whom the words are for, and whether they have
+    /// finished only once they are the lamp's: 84 of 100 such questions were of lines for somebody else, where the answer changes
+    /// nothing (#13122, 29 Dec). It goes by each pause anew: who called the lamp since is asked both at once.
     pub fn pauses_to_ask(&mut self) -> Vec<AtAPause> {
         let mut ask = Vec::new();
+        for line in self.lines.iter().filter(|line| !line.heard) {
+            let known = |pause: &Pause| {
+                let theirs = matches!(pause.to, ToWhom::Asked | ToWhom::Said(Answer::NotForIt));
+                // By the sound of its name alone, they are speaking again: the next pause is asked about.
+                pause.behind && (line.judged && !line.by_sound_alone() || !theirs)
+            };
+            if line.pause.as_ref().is_some_and(known) {
+                to_ask_at(&mut self.pauses, &line.id);
+            }
+        }
         for id in std::mem::take(&mut self.pauses) {
             let Some(line) = self
                 .lines
@@ -601,16 +661,29 @@ impl Call {
             let Some(pause) = &mut line.pause else {
                 continue;
             };
-            let to_whom = (!line.judged || line.unsure) && pause.to == ToWhom::NotKnown;
+            let was_behind = std::mem::take(&mut pause.behind);
+            let to_whom =
+                (!line.judged || line.unsure) && pause.to == ToWhom::NotKnown && !was_behind;
             if to_whom {
                 pause.to = ToWhom::Asked;
                 if line.unsure {
                     line.word_asks.push((pause.until_us, pause.listened_us));
                 }
             }
-            let first = !pause.middle && !pause.asked;
+            let finished = pause.done && !pause.better_comes;
+            let theirs = matches!(pause.to, ToWhom::Asked | ToWhom::Said(Answer::NotForIt));
+            let waits = self.no_talk && !line.judged && !line.unsure && theirs && !finished;
+            pause.behind = waits;
+            if waits && !to_whom {
+                continue;
+            }
+            let first = !pause.middle && !pause.asked && !was_behind;
             pause.asked = true;
-            pause.asked_of = Some(pause.heard.clone());
+            if !waits {
+                pause.asked_of = Some(pause.heard.clone());
+                // Its service has the one question, and not yet this one.
+                pause.taken &= !was_behind;
+            }
             ask.push(AtAPause {
                 line: pause.heard.clone(),
                 until_us: pause.until_us,
@@ -618,7 +691,9 @@ impl Call {
                 waited: pause.waited(),
                 first,
                 to_whom,
-                finished: pause.done && !pause.better_comes,
+                finished,
+                waits,
+                unanswered: was_behind && pause.to == ToWhom::NotKnown,
             });
         }
         ask
@@ -717,6 +792,7 @@ impl Call {
             middle: false,
             over: false,
             asked: false,
+            behind: false,
             said_us: None,
             unwaited: false,
             taken: false,
@@ -725,6 +801,11 @@ impl Call {
         // The sound was the first sign. Where these words don't bear it out, whom they are for is asked here, as of any line.
         let worded = heard.words.as_ref().is_some_and(|words| !words.is_empty());
         if worded && let Some(index) = self.lines.iter().position(|line| line.id == heard.line) {
+            // This pause's answer is newer than any that is still to come of the words before it.
+            let line = &mut self.lines[index];
+            if line.by_sound_alone() {
+                (line.so_far, line.so_far_asked) = (None, false);
+            }
             self.lines[index].words_until_us = Some(until_us);
             self.was_another_name(index);
         }
@@ -788,39 +869,81 @@ impl Call {
             return;
         }
         self.turn(&heard.line, TurnState::Speaking, heard.start_us);
-        let line = self.lines.iter_mut().find(|line| line.id == heard.line);
-        if let Some(line) = line.filter(|line| !line.heard) {
+        let Some(index) = self.lines.iter().position(|line| line.id == heard.line) else {
+            return;
+        };
+        let sounded_us = self.sounded_last(&self.lines[index]);
+        let line = &mut self.lines[index];
+        if line.heard {
+            return;
+        }
+        if line.by_sound_alone() && (line.at_the_sound.is_none() || line.sounded_us != sounded_us) {
+            // Called once more behind other words: what was asked of those says nothing of it.
+            (line.so_far, line.so_far_asked, line.for_it_so_far) = (None, false, false);
+            line.sounded_us = sounded_us;
+            line.at_the_sound.clone_from(&heard.words);
+            return;
+        }
+        // The same words with a stop behind them, or written large, are none beyond the first ones.
+        let first = line.at_the_sound.as_deref();
+        let words = heard.words.as_deref().unwrap_or_default();
+        if first.is_none_or(|first| !same_words(first, words)) {
             line.so_far = Some(heard.clone());
         }
     }
 
     /// The open lines nothing has called yet, with their words so far, to ask whether they are for the lamp: each with the
     /// newest there are, once what was asked before is answered, and no more after a yes, or while the judge has it for somebody
-    /// else's. Ask after each [`Call::take`].
+    /// else's. So are those that only the sound of its name has called, with words that came since: who talks on without a pause gives the
+    /// judge no moment to say whose they are, and the lamp took itself for spoken to for a minute (29 Dec, #13122). Ask after each
+    /// [`Call::take`].
     pub fn so_far_to_ask(&mut self) -> Vec<HearingLine> {
         let open = |line: &&mut Line| {
             let seen = line.seems || line.to_others;
-            let known = line.judged || line.heard || line.asked.is_some() || seen;
-            !known && !line.so_far_asked && line.ended_us.is_none()
+            let known = if line.by_sound_alone() {
+                line.for_it_so_far
+            } else {
+                line.judged || seen
+            };
+            !(known || line.heard || line.asked.is_some() || line.so_far_asked)
+                && line.ended_us.is_none()
         };
         let mut ask = Vec::new();
         for line in self.lines.iter_mut().filter(open) {
             if let Some(so_far) = line.so_far.take() {
                 line.so_far_asked = true;
+                line.so_far_number += 1;
                 ask.push(so_far);
             }
         }
         ask
     }
 
-    /// Whether the words of `line` so far were for the lamp, as the model said by `now_us`. A yes is told, and stands until
-    /// the judge knows better or the line is settled; anything else says nothing.
-    pub fn answered_so_far(&mut self, line: &str, for_it: bool, now_us: u64) {
-        let Some(line) = self.lines.iter_mut().find(|known| known.id == line) else {
+    /// Whether the words of `line` so far were for the lamp, as the model said by `now_us`; none if it said nothing, or can't tell whom they were for. A yes is told, and stands
+    /// until the judge knows better or the line is settled. A no takes back a call by the sound alone, unless its name has been written
+    /// meanwhile; of any other line it says nothing.
+    pub fn answered_so_far(&mut self, line: &str, for_it: Option<bool>, now_us: u64) {
+        let Some(index) = self.lines.iter().position(|known| known.id == line) else {
             return;
         };
-        line.so_far_asked = false;
-        if for_it && !line.judged && line.asked.is_none() {
+        let line = &mut self.lines[index];
+        if !std::mem::take(&mut line.so_far_asked) {
+            return;
+        }
+        if line.by_sound_alone() {
+            // Of words that have come meanwhile the yes says nothing.
+            line.for_it_so_far = for_it == Some(true) && line.so_far.is_none();
+            if for_it == Some(false) && !line.heard && line.asked.is_none() {
+                line.words_until_us = line.words_until_us.max(line.sounded_us);
+                self.was_another_name(index);
+                let line = &mut self.lines[index];
+                if std::mem::take(&mut line.taken_back) {
+                    self.more.push(verdict_on(line, false, now_us));
+                }
+            }
+            return;
+        }
+        if for_it == Some(true) && !line.judged && line.asked.is_none() {
             line.seems = true;
             self.more.push(verdict_on(line, false, now_us));
         }
@@ -904,6 +1027,8 @@ impl Call {
             return None;
         }
         self.pauses.retain(|asked| *asked != line.id);
+        // Nobody was asked whether they have finished: a call in this line still is.
+        pause.asked &= !pause.behind;
         Some(CallPause {
             theirs: None,
             to_others: None,
@@ -976,12 +1101,18 @@ impl Call {
         self.to_others(line, until_us, false, now_us)
     }
 
-    /// The model's service has the question about that pause: from now on an answer is being written.
-    pub fn taken(&mut self, line: &str, until_us: u64) {
+    /// The model's service has `question` about a pause: from now on an answer is being written. The line waits for the one whether
+    /// they have finished. For the one whom its words are for only while the other is asked behind it: beside it, that one says nothing of
+    /// whether the other was taken (hear-m2 on #13122, 29 Dec).
+    pub fn taken(&mut self, line: &str, question: Question) {
         let line = self.lines.iter_mut().find(|known| known.id == line);
         let pause = line.and_then(|line| line.pause.as_mut());
-        if let Some(pause) = pause.filter(|pause| pause.until_us == until_us) {
-            pause.taken = true;
+        if let Some(pause) = pause {
+            pause.taken |= match question {
+                Question::Finished(at) => pause.until_us == at,
+                Question::WhomAtAPause(at) => pause.until_us == at && pause.behind,
+                Question::Whom { .. } | Question::SoFar(_) => false,
+            };
         }
     }
 
@@ -1016,12 +1147,12 @@ impl Call {
     }
 
     /// The model is still being asked of that pause, and gave no answer the last time: what the voice
-    /// is told meanwhile. The asking goes on, and what it brings is told too.
+    /// is told meanwhile, once. The asking goes on, and what it brings is told too.
     pub fn no_answer_yet(&mut self, line: &str, until_us: u64, now_us: u64) -> Option<CallPause> {
         let line = self.lines.iter_mut().find(|known| known.id == line)?;
         let pause = (line.pause.as_mut()).filter(|pause| pause.until_us == until_us)?;
-        pause.unwaited = true;
-        (!line.heard && line.ended_us.is_none()).then(|| CallPause {
+        let told = std::mem::replace(&mut pause.unwaited, true) && !pause.middle;
+        (!told && !line.heard && line.ended_us.is_none()).then(|| CallPause {
             theirs: None,
             to_others: None,
             others_follow: false,
@@ -2112,6 +2243,11 @@ impl Call {
             let line = &mut self.lines[index];
             line.judged = true;
             line.called = Some((called, score));
+            if line.by_sound_alone() {
+                // Words that were there before the sound say nothing of it.
+                (line.so_far, line.so_far_asked, line.for_it_so_far) = (None, false, false);
+                (line.at_the_sound, line.sounded_us) = (None, None);
+            }
             line.named |= kind == Some(CallKind::Start);
             // A computer's line has its settled verdict alone.
             if called.why == Some(CalledWhy::Computer) {
@@ -2183,15 +2319,27 @@ impl Call {
     /// was reported over later. A name before any speech belongs to the first
     /// line that begins in time for it.
     fn best_hearing(&self, line: &Line) -> Option<(u64, f32)> {
+        (self.hearings_in(line)).reduce(|best, next| if next.1 > best.1 { next } else { best })
+    }
+
+    /// When `line` sounded last as if it called the lamp.
+    fn sounded_last(&self, line: &Line) -> Option<u64> {
+        let calls = |score| score >= LEAST_SCORE || line.opening.nearly && score >= NEAR_SCORE;
+        let calls = self.hearings_in(line).filter(|&(_, score)| calls(score));
+        calls.map(|(at_us, _)| at_us).max()
+    }
+
+    /// Every time the name was heard in `line`, or right before it.
+    fn hearings_in(&self, line: &Line) -> impl Iterator<Item = (u64, f32)> {
         // The name that woke it did that, and calls no line: who the next one is for is asked.
-        let woke = |at: u64| {
+        let woke = move |at: u64| {
             self.woke_us
                 .is_some_and(|woke_us| at <= woke_us && line.start_us > woke_us)
         };
         self.hearings
             .iter()
-            .filter(|&&(at, _)| !woke(at))
-            .filter(|&&(at, _)| {
+            .filter(move |&&(at, _)| !woke(at))
+            .filter(move |&&(at, _)| {
                 self.lines
                     .iter()
                     .filter(|known| {
@@ -2209,7 +2357,6 @@ impl Call {
                     .is_some_and(|owner| owner.id == line.id)
             })
             .copied()
-            .reduce(|best, next| if next.1 > best.1 { next } else { best })
     }
 
     /// Whether `line` is a call by the lamp's name. The sound of it is the first sign: it calls at once, and the lamp looks up while they
@@ -2225,7 +2372,8 @@ impl Call {
             return false;
         }
         line.opening.names
-            || self.best_hearing(line).is_some_and(|(at, score)| {
+            // The surest may lie before the words, and a softer one behind them: they call again.
+            || self.hearings_in(line).any(|(at, score)| {
                 let read = line.heard || line.words_until_us.is_some_and(|until| at <= until);
                 // Of a line begun asleep and over once the lamp is awake every word is told, as of any: there too they say what it was.
                 let bare = line.asleep && line.wordless;
@@ -2301,6 +2449,12 @@ impl Line {
             to_ask.push(self.id.clone());
         }
         self.waits = true;
+    }
+
+    /// Called by the lamp's name, which none of its readings has yet.
+    fn by_sound_alone(&self) -> bool {
+        let by_name = (self.called).is_some_and(|(called, _)| called.why == Some(CalledWhy::Name));
+        by_name && !self.written && !self.opening.names
     }
 
     /// It called the lamp, as was said of it.
