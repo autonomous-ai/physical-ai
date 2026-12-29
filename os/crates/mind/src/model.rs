@@ -833,7 +833,6 @@ impl ChatModel {
             if nearer.is_out() {
                 nearer.asks_whether_it_is_back(body.to_owned());
             } else {
-                let heads = nearer.out.heads.load(Ordering::SeqCst);
                 let (head, nth) = nearer.head(body, &gone).await;
                 match &head {
                     Ok(answer) if near::fails(answer.status().as_u16()) => {
@@ -845,7 +844,7 @@ impl ChatModel {
                     }
                     // The model behind both addresses may be the one that is silent: that is no reason to go the longer
                     // way until the relay is asked again.
-                    Err(SILENT) => nearer.said_nothing(heads),
+                    Err(SILENT) => self.hold(&nearer, SILENT),
                     Err(why) => self.hold(&nearer, why),
                 }
                 if gone() {
