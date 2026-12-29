@@ -19,6 +19,23 @@ If it asks which folder to use, tell the lamp. Your answer goes back to the same
 agent once. You can also stop the job. A prompt that needs a click or a key on
 the computer still waits there. See [the handover](contract/0.485.md).
 
+## The agent knows which computer it is on (#13129)
+
+An agent the lamp starts on your computer is told in its brief that it runs on that
+computer, by the name you know it by: the name the lamp says for it, from
+`targets.names.json`, else `office` for that alias or `computer N`, with ` 2`
+added when two would be the same (`Name 2`). It works there directly, on its
+files and apps, and does not look for that computer elsewhere or through
+Harness; other machines you name are still its to use. Your words stay the
+job's goal, unchanged. The line goes only in a job with a brief (a spoken
+`tasks/request` Start); the socket's prepare and confirm add none, and neither
+does an answer typed to the same agent. An agent in the cloud, the lamp's own
+agent, and a job whose target alias was pointed at another machine while it
+waited are not told this. Before, an agent asked to "find Zorbat in Kitsu on the MK1 MacBook
+Pro" looked for that MacBook through Harness while running on it, and said it
+was out of reach. The words are in `handover::on_computer`, put in the brief (`Occasion::prompt`) by
+`Engine::begin_launch`, which every hand-over to a computer goes through.
+
 ## Instructions for an installed robot (#10751)
 
 Hermes and OpenClaw read the installed `/etc/pai/ROBOT.md` text in the
