@@ -122,21 +122,29 @@ def both(world, program, names, ends, window=()):
 
 
 def fullest(names, ends, hours=2):
-    """The stretch, by half hours, in which two faces or more were in view for longest, and for how many minutes. None in a day no longer than that."""
-    half, together, last, first = 1_800_000, {}, None, None
+    """The two whole hours in which two faces or more were in view for longest, and for how many minutes: from the half hours, from the record's first minute
+    and up to its last. The earliest of equals. None in a day no longer than that."""
+    minute, together, last, first = 60_000, [], None, None
     for name in names:
         for at, _, topic, body in btw.lines(name):
             if topic != ws.FACES or ends[0] is not None and at < ends[0] or ends[1] is not None and at >= ends[1]:
                 continue
             first = at if first is None else first
             if last and last[1] > 1:
-                together[last[0] // half] = together.get(last[0] // half, 0) + min(max(at - last[0], 0), ws.STALE)
+                together.append((last[0], min(max(at, last[0]), last[0] + ws.STALE)))
             last = at, len(json.loads(body).get("faces") or [])
-    if last is None or last[0] - first <= hours * 3_600_000:
+    if last is None:
         return None
-    begins = range(first // half, max(first // half, last[0] // half - 2 * hours + 1) + 1)
-    best = max(begins, key=lambda n: sum(together.get(n + k, 0) for k in range(2 * hours)))
-    return best * half, (best + 2 * hours) * half, sum(together.get(best + k, 0) for k in range(2 * hours)) // 60_000
+    # Whole minutes, as the counter takes them; and the window's own edge where the record reaches to within a minute of it.
+    since = int(ends[0]) if ends[0] is not None and first - ends[0] < minute else -(-first // minute) * minute
+    to = int(ends[1]) if ends[1] is not None and ends[1] - last[0] < minute else last[0] // minute * minute
+    length, half = hours * 60 * minute, 30 * minute
+    if to - since <= length:
+        return None
+    begins = sorted({since, to - length, *range(-(-since // half) * half, to - length + 1, half)})
+    within_it = lambda begin: sum(max(min(b, begin + length) - max(a, begin), 0) for a, b in together)  # noqa: E731
+    best = max(begins, key=within_it)
+    return best, best + length, round(within_it(best) / minute)
 
 
 def show(that_day, anew, missing, said_of_it, bar=True):
@@ -278,15 +286,21 @@ def test(world, program):
         _, anew, _, _ = both(world, program, [played(folder, True, restart=True)], (None, None))
     assert all(row["fresh"] == 1 for row in anew), f"whoever has an id after the eyes began anew isn't who had it before (Arena on #13080): {anew}"
     with tempfile.TemporaryDirectory(prefix="this-world-test-") as folder:
-        # Five hours from 10:10, one face every second, two of them from 12:40 to 13:20 and, for a minute, at 10:20.
-        name, start = pathlib.Path(folder) / "faces.jsonl", 1_798_110_000_000 // 86_400_000 * 86_400_000 + 3 * 3_600_000 + 600_000
-        two = lambda s: 600 <= s < 660 or 9_000 <= s < 11_400  # noqa: E731
-        name.write_text("".join(json.dumps({"t": ws.FACES, "at": start + s * 1000, "b": {"faces": [{"id": "a"}] + [{"id": "b"}] * two(s)}}) + "\n" for s in range(18_000)))
-        since, to, minutes = fullest([name], (None, None))
-        assert since <= start + 9_000_000 and to >= start + 11_400_000 and to - since == 7_200_000 and minutes == 40, (since, to, minutes)
-        assert fullest([name], (None, start + 7_200_000)) is None, "two hours are no part of two hours"
-        since, to, minutes = fullest([name], (None, start + 8_000_000))
-        assert minutes == 1 and since <= start + 600_000, "only what's in the window"
+        # One face every second from 10:45 to 18:17 by its own clock, a second one here and there: always two whole hours (Learn on #13122).
+        name, start = pathlib.Path(folder) / "faces.jsonl", 1_798_110_000_000 // 86_400_000 * 86_400_000 + (3 * 60 + 45) * 60_000
+        day, (morning, noon, evening) = 452 * 60, (0, 115 * 60, 435 * 60)
+        def found(two, since=start, to=start + day * 1000, gap=(0, 0)):  # noqa: E306
+            name.write_text("".join(json.dumps({"t": ws.FACES, "at": start + s * 1000, "b": {"faces": [{"id": "a"}] + [{"id": "b"}] * any(a <= s < b for a, b in two)}})
+                                    + "\n" for s in range(day) if not gap[0] <= s < gap[1]))
+            full = fullest([name], (since, to))
+            return full and tuple((at - start) // 60_000 for at in full[:2]) + full[2:]
+        assert found([(morning, morning + 1200)]) == (0, 120, 20), "from the record's own beginning"
+        assert found([(evening, day)]) == (332, 452, 17), "up to its end"
+        assert found([(noon, noon + 2400)]) == (45, 165, 40), "by the half hours"
+        assert found([(900, 1200), (15_300, 15_600)]) == (0, 120, 5) and found([]) == (0, 120, 0), "the earliest of equals"
+        assert found([(0, 2), (11_700, 12_900)], gap=(2, 2_582)) == (105, 225, 20), "a hole in the record isn't somebody"
+        assert found([(morning, morning + 1200)], None, None) == (0, 120, 20) and found([(evening, day)], None, None)[1] == 451, "no window given"
+        assert found([(noon, noon + 2400)], to=start + 7_200_000) is None, "two hours are no part of two hours"
     for broken in ({"is_packed": True, "lose": True}, {"is_packed": False, "cut": True}):
         with tempfile.TemporaryDirectory(prefix="this-world-test-") as folder:
             try:
@@ -327,7 +341,7 @@ def main():
             if not full:
                 print("\n**The fullest two hours:** the record isn't longer than that.")
                 return
-            part = [max(full[0], ends[0] or 0), min(full[1], ends[1] or full[1])]
+            part = full[:2]
             since, to = (datetime.datetime.fromtimestamp(at / 1000, ws.ZONE).strftime("%H:%M") for at in part)
             print(f"\n## The fullest two hours, {since} to {to}: two faces or more in view for {full[2]} minutes of them. Shown, no bar\n")
             kept = pathlib.Path(folder) / "fullest"
