@@ -31,7 +31,7 @@ KNOWN_WORDS = {"arrive", "leave", "sit", "stand", "say", "talk", "speak", "sound
                "mute", "unmute", "touch", "air", "does", "remind", "photo", "print", "restart", "face"}
 CALL = re.compile(r"^(hey |hi |ok |okay )?lamp\b", re.I)
 # As `pai-world` has them (`lib.rs`, `talk.rs`), in seconds: what each word on the page is to mean.
-TALKING, VERDICT, RUN, MINUTE, GONE, NOBODY = 2.0, 30.0, 3, 60.0, 80.0, 15.0
+TALKING, VERDICT, RUN, MINUTE, GONE, NOBODY, QUIET = 2.0, 30.0, 3, 60.0, 80.0, 15.0, 300.0
 FACTS = ("people_in_view", "here", "someone_talking", "talking_to", "room", "heard")
 RIGHT, WRONG, OPEN = "right", "wrong", "open"
 # Stage, 29 Dec, before any number was there: of 100 that were judged this many are right, each fact by itself, as here the senses are.
@@ -114,7 +114,7 @@ def judge(scene, at, picture, slack):
         told, heard = picture.get("talking_to"), [line for line in scene.lines if line[0] <= at + slack]
         last = heard[-1] if heard else None
         if not last or last[1] < at - VERDICT - slack:
-            out["talking_to"] = (WRONG if told == "lamp" else RIGHT, told, "nobody spoke lately")
+            out["talking_to"] = (RIGHT if told == "unknown" else WRONG, told, "nobody spoke lately")
         elif CALL.match(last[2]) and people_since(scene, at) <= NOBODY - slack and at - VERDICT + slack <= last[1] <= at - 2 * slack:
             out["talking_to"] = (RIGHT if told == "lamp" else WRONG, told, "called by its name")
         else:
@@ -122,8 +122,12 @@ def judge(scene, at, picture, slack):
         ends, words = sorted(line[1] for line in scene.lines), sorted(line[1] for line in scene.lines if line[2])
         many = len([end for end in ends if at - MINUTE + slack <= end <= at - slack]) >= RUN
         none = not [end for end in ends if at - MINUTE - 2 * slack <= end <= at + slack]
+        long = at > QUIET + 2 * slack and not [end for end in ends if at - QUIET - 2 * slack <= end <= at + slack]
         room = picture.get("room")
-        out["room"] = (WRONG if room == "busy" and none or room == "quiet" and many else OPEN if not many and not none else RIGHT, room, "many lines" if many else "none for a minute" if none else None)
+# "Unknown" is no answer, so it's neither right nor wrong, but where nobody has spoken for five minutes: that's quiet, by the world's own word.
+        true = "quiet" if long else "busy" if many else "not busy" if none else None
+        wrong = room != "quiet" if long else room == "quiet" if many else room == "busy"
+        out["room"] = (OPEN if true is None else WRONG if wrong else OPEN if room == "unknown" or true == "not busy" else RIGHT, room, true)
         ago, before = (picture.get("heard") or {}).get("spoke_ms_ago"), [end for end in words if end <= at - slack]
         if len(before) == len([end for start, end, said in scene.lines if said and start <= at + slack]):
             true = at - before[-1] if before else None
@@ -261,9 +265,9 @@ def test():
     assert wrong((95, page(**ago))) == [("someone_talking", True)] and wrong((95, page(someone_talking=True, **ago))) == []
     assert wrong((60, page(someone_talking=True, heard={"spoke_ms_ago": 40_000}))) == [("someone_talking", False)]
     late = {"heard": {"spoke_ms_ago": 10_000}}
-    assert wrong((140, page(room="quiet", **late))) == [("room", "many lines")] and wrong((140, page(room="busy", **late))) == []
+    assert wrong((140, page(room="quiet", **late))) == [("room", "busy")] and wrong((140, page(room="busy", **late))) == []
     gone = {"people_in_view": 0, "heard": {"spoke_ms_ago": 70_000}}
-    assert ("room", "none for a minute") in wrong((206, page(room="busy", here={"someone": False}, people_in_view=0, heard={"spoke_ms_ago": 76_000})))
+    assert ("room", "not busy") in wrong((206, page(room="busy", here={"someone": False}, people_in_view=0, heard={"spoke_ms_ago": 76_000})))
     assert wrong((160, page(room="busy", people_in_view=0, heard={"spoke_ms_ago": 30_000}))) == [], "20 s after they left somebody is still here"
     long = text.replace("3:30 end", "6:00 end")
     assert "here" not in dict(wrong((200, page(**gone)), scene=long)) and ("here", False) in wrong((240, page(**gone)), scene=long), "80 s it holds a stay"
