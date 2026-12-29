@@ -185,7 +185,7 @@ fn said(zone: &LocalTime, unix_ms: u64) -> String {
     let hour = by_twelve(hour);
     format!(
         "{hour}:{minute:02} {part}, {weekday} {day} {month} {year}. Said aloud: {} {part}",
-        aloud(hour, minute)
+        by_numbers(hour, minute)
     )
 }
 
@@ -427,7 +427,7 @@ pub fn said_day(zone: &LocalTime, now_ms: u64, at_ms: u64) -> String {
     )
 }
 
-/// A 12-hour time as it is said: "seven thirty-two", "ten past three", "twelve o'clock".
+/// A 12-hour time as it is said of when something is due: "seven thirty-two", "ten past three", "twelve o'clock".
 fn aloud(hour: i64, minute: i64) -> String {
     let next = hour % 12 + 1;
     let hour_word = NUMBERS[hour as usize];
@@ -440,6 +440,16 @@ fn aloud(hour: i64, minute: i64) -> String {
             minute_words(60 - minute),
             NUMBERS[next as usize]
         ),
+        _ => by_numbers(hour, minute),
+    }
+}
+
+/// The same read off by its numbers in every minute, "three ten" as "three eleven": the time it is now. Told "ten past three" at each full
+/// five minutes, the talk said its last answer again, 12 of 17 behind a round one and 1 of 9 behind "three oh six" (the lamp, 30 Dec, #13165).
+fn by_numbers(hour: i64, minute: i64) -> String {
+    let hour_word = NUMBERS[hour as usize];
+    match minute {
+        0 => format!("{hour_word} o'clock"),
         1..=9 => format!("{hour_word} oh {}", NUMBERS[minute as usize]),
         _ => format!("{hour_word} {}", minute_words(minute)),
     }
@@ -839,6 +849,29 @@ mod tests {
 
     fn told_at(zone: &LocalTime, unix_ms: u64) -> String {
         told(zone, unix_ms)
+    }
+
+    /// The time it is now is told in one manner: a round one, still good minutes later, was said again as it was.
+    #[test]
+    fn the_time_now_is_told_by_its_numbers_in_every_minute() {
+        let zone = LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+        for (unix_ms, said) in [
+            (
+                1_798_574_400_000,
+                "It is 3:00 at night, Wednesday 30 December 2026. Said aloud: three o'clock at night.",
+            ),
+            (1_798_574_700_000, "Said aloud: three oh five at night."),
+            (1_798_575_000_000, "Said aloud: three ten at night."),
+            (1_798_575_060_000, "Said aloud: three eleven at night."),
+            (1_798_581_000_000, "Said aloud: four fifty at night."),
+            (1_798_583_400_000, "Said aloud: five thirty in the morning."),
+        ] {
+            let told = told_at(&zone, unix_ms);
+            assert!(told.contains(said), "{told}");
+        }
+        // When something is due stays as it is said of an appointment.
+        let due = due_in_words(&zone, 1_798_574_400_000, 1_798_583_400_000);
+        assert!(due.ends_with("half past five in the morning"), "{due}");
     }
 
     #[test]
