@@ -13,6 +13,8 @@ A move is a wish for one (`with_me.MOVES`), not a move that began: the shares co
 **The second table, 29 Dec, 16:00:** of those that can't be told, 18 of 72, what its own page says had come. *Set before its run:* the one with half of their moves or more, from ten moves on, is looked at first; none: left alone.
 **The third, 16:30:** others talk, 40 of those 68 over the day. *Set before its run:* two thirds of their moves with nobody here, and half of them within two minutes of the voice before: then a voice where nobody is is news as it begins and not at each line.
 **The fourth, 16:45** *(the third said: another door)*: its page says by itself why it is asked. *Set before its run:* the door with half of the moves or more, from ten on, is looked at; none: left alone.
+**The fifth, 17:00** *(the fourth said: all 68 by "something is new")*: in that day's build whatever its second look found was new, how somebody sits too. *Set before its run:* half of the moves or more by what the evening's build no
+longer takes for new: nothing to build. Fewer: left alone, as no cause is left that I could name.
 
 **Set before the run.** Of the moves: half or more go: the build is worth what was said of it, and the evening shows it. Under a third: said so at once, as then the row needs another mend for tomorrow night. Of those still asked by
 something new, the one event with the most moves, if it has a third of them and at least five, is looked at first. Fewer than 30 moves in all: too few."""
@@ -22,6 +24,7 @@ import collections
 import datetime
 import json
 import os
+import re
 import tempfile
 
 import why_it_moved as why
@@ -87,6 +90,37 @@ def mark(found, asks):
 
 def asks_of(folder):
     return [line["at_ms"] for line in rows(folder) if line.get("by") == "stream" and line.get("what") == "asked" and (line.get("facts") or {}).get("round") == 1]
+
+
+THING, PASSED, PASSED_BUSY, SITS, NOTHING = LOOKS = ("a thing or the light", "somebody came or went, the room not busy", "somebody came or went, the room busy", "somebody only sits otherwise", "its look had found nothing")
+
+
+def by_its_look(found):
+    """{what its second look had told as different: [asked, moved]} of those that can't be told by the events, whatever else the page says. In the build of 29 Dec's day each of them was new; from its evening on only the first two are (`Fresh::saw`)."""
+    out, before = {name: [0, 0] for name in LOOKS}, set()
+    for one in sorted(found, key=lambda one: one["at"]):
+        moment = one["messages"][-1][1]
+        lines = why.DIFFERENT.findall(moment)
+        # What was found is told for as long as there is room. New is what the page before hadn't, unless that one brought nothing.
+        fresh = [line for line in lines if line not in before]
+        before = set(lines)
+        if one["talk"] or why.ONLY_THINKS in moment or row(one)[0] != UNKNOWN:
+            continue
+        kinds = set()
+        for line in lines if one.get("again") else fresh:
+            somebody = set(re.findall(r"[a-z]+", line.lower())) & why.differs.SOMEBODY
+            kinds.add(THING if not somebody else SITS if not why.differs.CAME.search(line) else PASSED_BUSY if (one.get("world") or {}).get("room") == "busy" else PASSED)
+        its = out[next((name for name in LOOKS if name in kinds), NOTHING)]
+        its[0], its[1] = its[0] + 1, its[1] + any(kind in MOVES for kind in one["wished"])
+    return out
+
+
+def tell_look(out):
+    print("\n| can't tell by the events; its second look had told | asked | moves |\n|---|---:|---:|")
+    for name, (asked, moved) in out.items():
+        print(f"| {name} | {asked} | {moved} |")
+    total, gone = sum(moved for _, moved in out.values()), out[PASSED_BUSY][1] + out[SITS][1]
+    print("\n" + ("fewer than 10 moves: too few" if total < 10 else "the evening's build has it: nothing to build" if gone * 2 >= total else "left alone: what's left has no cause of its own that I can name"))
 
 
 def tell_page(out):
@@ -191,6 +225,13 @@ def test():
     pages = mark([page(new, look, at=1_000), page(new, look, at=3_000), page(turned, at=4_000), page(event("arrived") + new, look, at=5_000)], [1_000, 2_000, 3_000, 4_000, 5_000])
     assert dict(by_its_page(pages)) == {("something is new", "after a whole one"): [1, 1], ("something is new", "after one that brought nothing"): [1, 1], (SAYS[1][0], "after a whole one"): [1, 0]}, dict(by_its_page(pages))
     tell_page(by_its_page(pages))
+    differs = lambda words: f'this is different there now: "{words}"\n'
+    busy, sits = {"world": {"room": "busy"}}, differs("the man leans forward")
+    looks = [page(sits, look, at=1_000), page(sits, look, at=2_000), page(sits + differs("another person has appeared"), look, at=3_000, **busy), page(differs("another person has left"), look, at=4_000), page(differs("a red box") + differs("the man leans back"), look, at=5_000),
+             page(differs("a red box"), at=6_000, again=True), page(event("arrived") + differs("a cup"), look, at=7_000)]
+    assert by_its_look(looks) == {THING: [2, 1], PASSED: [1, 1], PASSED_BUSY: [1, 1], SITS: [1, 1], NOTHING: [1, 1]}, by_its_look(looks)
+    tell_look(by_its_look(looks))
+    tell_look({**{name: [0, 0] for name in LOOKS}, SITS: [30, 9], THING: [9, 3]})
     # A day as the lamp writes it, through the same reader: a face alone, a talk, a hand on it, and an answer that broke off.
     worlds = ({"facing_lamp": 1}, {"facing_lamp": 1, "conversation_open": True}, {"signals": {"head": {"hand": True}}}, {"facing_lamp": 1})
     with tempfile.TemporaryDirectory() as folder:
@@ -221,7 +262,8 @@ def main():
     tell(*count(found))
     tell_untold(untold(found))
     tell_voices(voices(found))
-    return tell_page(by_its_page(found))
+    tell_page(by_its_page(found))
+    return tell_look(by_its_look(found))
 
 
 if __name__ == "__main__":
