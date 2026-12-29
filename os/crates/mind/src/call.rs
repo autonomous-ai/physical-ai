@@ -1224,7 +1224,7 @@ impl Call {
 
     /// What stands in the sound a stop word was heard in (`hearing/word`), read at `now_us`. True when the model is to be asked
     /// what the word was ([`Self::word_judged`]). It is no line: whoever spoke says the rest in lines of their own. With no
-    /// words in it nobody spoke, and where nobody could read it, nobody is known to have said "stop": over a move the arm
+    /// words in it nobody spoke, and where nobody could read it and nobody was heard speaking in it, nobody is known to have said "stop": over a move the arm
     /// stops all the same, over its words alone it goes on (contract 0.403). But a word in a line is told by that line's own
     /// words then, at its next pause.
     pub fn word_read(&mut self, heard: &HearingWord, now_us: u64) -> bool {
@@ -1259,7 +1259,14 @@ impl Call {
             over_a_move: over_a_move || self.over_a_move_us == Some(word_us),
         });
         if heard.words_unknown {
-            self.word_judged(word_us, Answer::NobodyKnows, now_us);
+            // Somebody was heard speaking in its sound, and the lamp's own voice opens hardly any line: it was their stop, also
+            // where nothing can be read, as offline (Kai, 29 Dec).
+            let answer = if self.noticed(heard.from_us, heard.until_us) {
+                Answer::Asks(CallKind::Stop)
+            } else {
+                Answer::NobodyKnows
+            };
+            self.word_judged(word_us, answer, now_us);
         }
         !heard.words_unknown
     }

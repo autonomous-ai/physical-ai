@@ -3519,7 +3519,7 @@ fn a_stop_word_is_judged_by_the_sound_it_was_heard_in_and_waits_for_no_line() {
     }
 }
 
-/// In no line it stops nothing: with no words in its sound nobody spoke, and where it couldn't be read, or the model gave no
+/// In no line it stops nothing: with no words in its sound nobody spoke, and where it couldn't be read with nobody heard speaking in it, or the model gave no
 /// answer, nobody is known to have (contract 0.403: its own answer was cut off so, with nobody speaking). In a line, that
 /// line's own words tell then. Over a move, while the lamp says nothing, it is a stop all the same ([`what_nobody_can_judge_over_a_move_is_a_stop`]).
 #[test]
@@ -3554,6 +3554,33 @@ fn a_stop_words_sound_that_tells_nothing_is_no_stop_or_its_lines_to_tell() {
             call.settled_us(),
             if line { heard_us - 1 } else { heard_us }
         );
+    }
+}
+
+/// Offline, a person says "stop" over the lamp's trouble line: their line ends unread before the stop word is heard, and the
+/// word's own sound can't be read either (Kai, E25 night, 29 Dec: score 0.786, the answer played to its end). Somebody was heard
+/// speaking in that sound, and the lamp's own voice opens hardly any line: it was a stop. With no line in its sound it is none.
+#[test]
+fn an_unread_stop_word_where_somebody_was_heard_speaking_is_a_stop() {
+    let heard_us = 100 * S;
+    let unknown = HearingWord {
+        words_unknown: true,
+        ..around(heard_us, None)
+    };
+    for (spoke, is) in [
+        (true, vec![(String::new(), false, Some(CallKind::Stop))]),
+        (false, vec![]),
+    ] {
+        let mut call = Call::new();
+        call.voice(Voice::Speaking, 90 * S);
+        if spoke {
+            begun(&mut call, "l-1", heard_us - 1500 * MS);
+            call.turn("l-1", TurnState::Ended, heard_us - 500 * MS);
+            take(&mut call, heard_us - 400 * MS);
+        }
+        assert!(stop_heard(&mut call, None, heard_us));
+        assert!(!call.word_read(&unknown, heard_us + S));
+        assert_eq!(said(&mut call, heard_us + S), is, "spoke {spoke}");
     }
 }
 
