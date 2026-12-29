@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""until_the_find.py [--from HH:MM] [--to HH:MM] RUN... : it said "let me look" and looked on the web. How long was it silent until it told what it found?
+"""until_the_find.py [--by-id] [--from HH:MM] [--to HH:MM] RUN... : it said "let me look" and looked on the web. How long was it silent until it told what it found?
 
 RUN as voice_among_people.py reads it, with act/progress, hearing/line, hearing/turn, speaker/played, talk/state. What it finds is told under an ask of its own, so `by_kind.py` has the words before and never this
 silence. That it looks is told on talk/state (`looking`): for which line, since when, and with which ask it tells what came. Only for the web: a picture, or its memory, isn't told there.
@@ -12,6 +12,8 @@ Of each look, by the sound itself (`speaker/played`), in seconds:
 Where it said nothing before the find, the silence runs from the question's end. Its other sounds are sounds too, a timer's as well: whoever waits hears that it's there.
 talk/state comes about once a second, so the ask of a quick find may never have been told. Then the find is the first that sounds under an id of a find (`found-…`, `looked.rs`) and isn't told as another look's;
 how often that was needed is printed.
+With --by-id it needs no talk/state, but call/verdict: a look is then every find that sounded, and its question the last line called for the lamp that was over before it. So a look whose find was never heard isn't
+seen at all. To hold two builds against each other both want it, if one has no talk/state.
 A look in whose longest silence somebody spoke with words stands apart: it kept still for them.
 
 The bar is the PM's of 30 December: up to 3 s behind "let me look" is what a person does, over 3 s is wrong. So "right" is a longest silence of at most 3 s, with something said before it. And for the same list on
@@ -27,7 +29,7 @@ S = V.S
 MOST = 3.0
 
 
-def looks(told):
+def looks(told, by_id=False):
     told = sorted(told, key=lambda row: row[0])
     of = collections.defaultdict(list)
     for at, topic, body in told:
@@ -41,6 +43,18 @@ def looks(told):
             since[one["line"]] = min(since.get(one["line"], one["since_us"]), one["since_us"])
             if one.get("ask"):
                 asks[one["line"]].add(one["ask"])
+    if by_id:
+        since, asks, over = {}, collections.defaultdict(set), {}
+        called = {body["line"] for _, body in of["call/verdict"] if body.get("line") and body["called"]["open"]}
+        for _, body in of["hearing/turn"]:
+            if body["state"] == "ended" and body["line"] in called:
+                over.setdefault(body["line"], body["since_us"])
+        for start, _, ask in sounds:
+            line = max((line for line, at in over.items() if at <= start), key=over.get, default=None) if ask.startswith("found-") else None
+            # What sounds of it later is its rest, or a second find: the first is what they waited for.
+            if line and line not in since:
+                since[line] = over[line]
+                asks[line].add(ask)
     worded = {body["line"]: bool(body.get("words")) for _, body in of["hearing/line"] if body.get("final")}
     ended, begun = {}, {}
     for _, body in of["hearing/turn"]:
@@ -93,17 +107,19 @@ def main():
     asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     asks.add_argument("--from", dest="begins", default="00:00")
     asks.add_argument("--to", dest="ends", default="24:00")
+    asks.add_argument("--by-id", action="store_true")
     asks.add_argument("runs", nargs="+")
     args = asks.parse_args()
     clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M")
     found = []
     for run in args.runs:
         told = [row for row in V.rows(run) if args.begins <= clock(row[0]) < args.ends]
-        if not any(topic == "talk/state" for _, topic, _ in told):
-            raise SystemExit(f"{run}: no talk/state in it, so it can't be told what it looked for")
-        found += [(os.path.basename(run.rstrip("/"))[:28], one) for one in looks(told)]
+        wants = "call/verdict" if args.by_id else "talk/state"
+        if not any(topic == wants for _, topic, _ in told):
+            raise SystemExit(f"{run}: no {wants} in it, so it can't be told what it looked for")
+        found += [(os.path.basename(run.rstrip("/"))[:28], one) for one in looks(told, args.by_id)]
     many = collections.Counter(kind(one) for _, one in found)
-    print(f"looks on the web: {len(found)}; " + ", ".join(f"{name} {n}" for name, n in many.most_common()))
+    print(f"{'finds that were heard' if args.by_id else 'looks on the web'}: {len(found)}; " + ", ".join(f"{name} {n}" for name, n in many.most_common()))
     print(f"the find known by its kind of id alone: {sum(one['by id'] and one['find'] is not None for _, one in found)}")
     print("\n| of those heard, seconds | middle | nine in ten | longest |\n|---|---:|---:|---:|")
     for name, what in (("first", "the question's end to its first sound"), ("hole", "the longest silence until the find"), ("before", "the last silence before the find"), ("find", "the question's end to the find")):

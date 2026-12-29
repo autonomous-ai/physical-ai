@@ -59,6 +59,20 @@ class Find(unittest.TestCase):
         # Over its words, not in the silence.
         self.assertEqual(self.one((9, 10), build=lambda day: day.somebody("other", 9.2, 9.8))[0], "over 3 s")
 
+    def test_by_the_finds_own_id_it_comes_to_the_same(self):
+        """Where talk/state wasn't recorded. A second find for the same line isn't a second look, and a line that wasn't for the lamp is no question."""
+        def more(day):
+            day.somebody("aside", 8.2, 8.6, lamp=False)
+            day.lamp("rest", 30, 32, "secret rest")
+            for row in day.rows:
+                for key in ("of", "id"):
+                    if row["b"].get(key) == "d-rest-s1":
+                        row["b"][key] = "found-10-p1-s1"
+        for before in (((9, 12),), ((9, 9.4), (13, 13.5)), ((9, 10),)):
+            told = day(*before, build=more)
+            (state,), (ids,) = U.looks(told), U.looks([row for row in told if row[1] != "talk/state"], by_id=True)
+            self.assertEqual({name: state[name] for name in state if name != "by id"}, {name: ids[name] for name in ids if name != "by id"})
+
     def test_it_prints_no_word_and_wants_the_topic(self):
         def printed(rows):
             with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as out:
