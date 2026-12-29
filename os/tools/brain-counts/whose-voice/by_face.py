@@ -46,7 +46,7 @@ def rows(names, since, until):
 
 
 def read(names, since=0, until=1 << 60):
-    looks, lines, track, reads, ties, soonest, bad = [], {}, {}, collections.defaultdict(list), [], [], 0
+    looks, lines, faces, reads, ties, soonest, bad = [], {}, [], {}, [], [], 0
     for row in rows(names, since, until):
         if row is None:
             bad += 1
@@ -68,39 +68,52 @@ def read(names, since=0, until=1 << 60):
             for face in near:
                 lips = (face.get("speaking") or {}).get("lips")
                 if lips and lips.get("fit") is not None:
-                    reads[face["id"]].append((lips["end_us"], lips["fit"]))
+                    # Said again with every look until the next is read: a second counts once.
+                    reads[face["id"], lips["end_us"]] = (at, lips["fit"])
         elif topic == VERDICT:
             if tie is None and body.get("at_us"):
                 soonest.append(at * 1_000 - body["at_us"])
         else:
             for one in body.get("people") or []:
-                for name in one.get("ids") or []:
-                    track[name] = one["track"]
+                # `track` and `ids` go on for whoever sits down where another has just been; their very face doesn't (0.270).
+                very = one.get("face") or {}
+                for name in very.get("ids") or []:
+                    faces.append((name, at, str(very["n"])))
     if not ties and not soonest:
         sys.exit("no stamp of the lamp's clock in it, so nothing can be said")
     # With headers any of them; else what came soonest behind its own stamp.
     offset = sorted(ties)[len(ties) // 2] if ties else min(soonest)
     looks.sort(key=lambda look: look[0])
-    return looks, {name: line for name, line in lines.items() if line.get("ms", 0) >= 1_000}, track, reads, offset, bad
+    return looks, {name: line for name, line in lines.items() if line.get("ms", 0) >= 1_000}, sorted(faces), reads, offset, bad
 
 
-def count(looks, lines, track, reads, offset):
-    who = lambda name: track.get(name, name)
+def count(looks, lines, faces, reads, offset):
+    told = collections.defaultdict(list)
+    for name, at, very in faces:
+        told[name].append((at, very))
+
+    def who(name, at):
+        """Whose very face a passing id was at that time, by the world's telling nearest to it; None where it told of none within two seconds, or of two."""
+        all_ = told.get(name) or []
+        near = {very for _, very in all_[bisect.bisect_left(all_, (at - 2_000, "")):bisect.bisect_right(all_, (at + 2_001, ""))]}
+        return near.pop() if len(near) == 1 else None
     times, together = [at for at, _ in looks], set()
-    for _, near in looks:
-        seen = sorted({str(who(name)) for name in near})
+    for at, near in looks:
+        seen = sorted({who(name, at) for name in near} - {None})
         together.update((a, b) for n, a in enumerate(seen) for b in seen[n + 1:])
     fits = collections.defaultdict(list)
-    for name, all_ in reads.items():
-        fits[str(who(name))] += sorted(all_)
-    said = []
+    for (name, end_us), (at, fit) in reads.items():
+        fits[who(name, at)].append((end_us, fit))
+    said, unresolved = [], 0
     for line in sorted(lines.values(), key=lambda line: line["since"]):
         begin, end = (line["since"] + offset) / 1_000, (line["since"] + offset) / 1_000 + line["ms"]
-        there = [{str(who(name)) for name in near} for _, near in looks[bisect.bisect_left(times, begin):bisect.bisect_right(times, end)]]
+        there = [{who(name, at) for name in near} for at, near in looks[bisect.bisect_left(times, begin):bisect.bisect_right(times, end)]]
         one = there[0] if len(there) >= 3 and len(there[0]) == 1 and all(seen == there[0] for seen in there) else set()
         face = next(iter(one), None)
-        # A read is of the second that ends with it.
-        of_it = sorted(fit for us, fit in fits.get(face, []) if line["since"] + 300_000 <= us <= line["since"] + line["ms"] * 1_000 + 500_000) if face else []
+        unresolved += face is None and len(there) >= 3 and all(len(seen) == 1 for seen in there) and None in set().union(*there)
+        # A read is of the second that ends with it: more than half of that has to lie in the line, as the world has it.
+        inside = lambda us: min(us, line["since"] + line["ms"] * 1_000) - max(us - 1_000_000, line["since"]) > 500_000
+        of_it = sorted(fit for us, fit in fits.get(face, []) if inside(us)) if face else []
         said.append(dict(begin=begin, ms=line["ms"], voice=line["voice"], face=face, lips=bool(of_it) and of_it[(len(of_it) - 1) // 2] > 0))
     pairs = {}
     for how in ("lips", "short", "any"):
@@ -123,11 +136,11 @@ def count(looks, lines, track, reads, offset):
                     two[1] += 1
             last[line["face"]] = line
         pairs[how] = dict(kept=kept, silent=silent, two=two)
-    return said, pairs
+    return said, pairs, unresolved
 
 
-def show(said, pairs, bad):
-    print(f"{len(said)} lines of a second and more; one near face all through {sum(line['face'] is not None for line in said)}, and its lips fit {sum(line['lips'] for line in said)}; {bad} rows not read")
+def show(said, pairs, unresolved, bad):
+    print(f"{len(said)} lines of a second and more; one near face all through {sum(line['face'] is not None for line in said)}, and its lips fit {sum(line['lips'] for line in said)}; one face whose number the world didn't tell {unresolved}; {bad} rows not read")
     print("\n| the line was | lines | has a number |\n|---|---:|---:|")
     for low, high, name in ((1_000, 1_200, "1 to 1.2 s"), (1_200, 2_000, "to 2 s"), (2_000, 3_000, "to 3 s"), (3_000, 5_000, "to 5 s"), (5_000, 1 << 40, "longer")):
         of = [line for line in said if low <= line["ms"] < high]
@@ -146,7 +159,7 @@ def show(said, pairs, bad):
 def test():
     clock = 1_798_500_000_000_000
 
-    def day(wrong, headers, short=0):
+    def day(wrong, headers, short=0, swap=False, lips=None):
         """Two people in turns, a line each ten seconds, thirty each; `wrong` lines of the first have the other's number. Every fifth line's number comes only with its better reading."""
         out = []
 
@@ -154,14 +167,17 @@ def test():
             at = (clock + us) // 1_000
             out.append(json.dumps(dict(header=dict(topic=topic, at_us=us, at_unix_ms=at), payload_b64=base64.b64encode(json.dumps(body).encode()).decode()) if headers else dict(t=topic, at=at, b=body)))
         face = lambda name, fit, end: dict(id=name, ymin=0.2, ymax=0.5, **({} if fit is None else dict(speaking=dict(lips=dict(end_us=end, fit=fit)))))
-        put(1_000_000, WORLD, dict(people=[dict(track=1, ids=["f1", "f3"]), dict(track=2, ids=["f2"])]))
+        # The world tells once a second. In the first one's place sits, all day, one track; `swap` gives it to a new face half way.
+        for second in range(1, 760):
+            very = 8 if swap and second > 305 else 1
+            put(second * 1_000_000, WORLD, dict(people=[dict(track="a", ids=["f1", "f3"], face=dict(n=very, ids=["f1", "f3"])), dict(track="b", ids=["f2"], face=dict(n=2, ids=["f2"]))]))
         for look in range(4):
             put(2_000_000 + look * 200_000, FACES, dict(faces=[face("f1", None, 0), face("f2", None, 0)]))
         for n in range(60):
             since, first = 10_000_000 + n * 10_000_000, n % 2 == 0
             for look in range(10):
-                put(since + look * 200_000, FACES, dict(faces=[face(("f1" if n % 4 else "f3") if first else "f2", 1.5, since + 1_000_000)]))
-            voice = 7 if first and n // 2 >= wrong else 9
+                put(since + look * 200_000, FACES, dict(faces=[face(("f1" if n % 4 else "f3") if first else "f2", (lips or (lambda n, look: (1.5, 1_000_000)))(n, look)[0], since + (lips or (lambda n, look: (1.5, 1_000_000)))(n, look)[1])]))
+            voice = (5 if swap and n >= 30 else 7) if first and n // 2 >= wrong else 9
             line = dict(line=f"l{n}", final=True, words="x", start_us=since, sound=dict(for_ms=1_100 if n >= 60 - short else 2_000, voice=voice))
             if n % 5 == 0:
                 put(since + 2_600_000, LINE, dict(line, sound=dict(for_ms=2_000)))
@@ -177,15 +193,24 @@ def test():
         *all_, bad = read([file.name])
         return show(*count(*all_), bad), count(*all_)
     for headers in (False, True):
-        says, (said, pairs) = day(0, headers)
+        says, (said, pairs, unresolved) = day(0, headers)
         assert says == ("HELD", "HELD") and pairs["lips"]["kept"] == [58, 58], pairs
         assert pairs["any"]["kept"] == [58, 59], "the one out of view counts against it, where no lips are asked"
         assert all(line["voice"] for line in said), "a number that came later counts"
-        assert pairs["short"]["kept"] == [0, 0]
-        says, (_, pairs) = day(8, headers)
+        assert pairs["short"]["kept"] == [0, 0] and unresolved == 0
+        says, (_, pairs, _) = day(8, headers)
         assert says == ("HELD", "MISSED") and pairs["lips"]["kept"] == [57, 58], pairs
-    says, (_, pairs) = day(0, False, short=20)
+    says, (_, pairs, _) = day(0, False, short=20)
     assert pairs["lips"]["kept"] == [38, 38] and pairs["short"]["kept"] == [20, 20], pairs
+    # Learn's: another sits down in the same place and speaks with a voice of their own. That is nobody's number lost.
+    says, (_, pairs, _) = day(0, False, swap=True)
+    assert pairs["lips"]["kept"] == [57, 57], pairs
+    # Learn's: one second of lips, said again with each look, is one. Two say no and one yes: no.
+    says, (said, _, _) = day(0, False, lips=lambda n, look: ((-1.0, 800_000), (-1.0, 1_400_000), (1.0, 1_900_000))[min(look, 2)])
+    assert not any(line["lips"] for line in said)
+    # And a second that lies mostly before the line says nothing of it.
+    says, (said, _, _) = day(0, False, lips=lambda n, look: (1.0, 300_000))
+    assert not any(line["lips"] for line in said)
     print("OK")
 
 
