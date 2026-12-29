@@ -1,0 +1,18 @@
+ok
+with somebody near, 43 min: asked 311, only thinking 195, moves 130
+
+| it takes somebody to be with it by | they talk to: lamp | they talk to: each_other | they talk to: unknown |
+|---|---:|---:|---:|
+| a talk with it is open | 47 moves of 89 | 0 moves of 0 | 75 moves of 177 |
+| a hand on it | 0 moves of 0 | 0 moves of 0 | 0 moves of 0 |
+| only a face is turned to it | 0 moves of 0 | 0 moves of 0 | 0 moves of 0 |
+| none by world/state | 0 moves of 0 | 0 moves of 0 | 8 moves of 45 |
+
+| its moves, by how long ago its name was called | under 10 s | 10 to 30 s | 30 to 60 s | a minute or more |
+|---|---:|---:|---:|---:|
+| a talk with it is open | 36 | 53 | 18 | 15 |
+| a hand on it | 0 | 0 | 0 | 0 |
+| only a face is turned to it | 0 | 0 | 0 | 0 |
+| none by world/state | 1 | 2 | 5 | 0 |
+
+neither has a third: the world doesn't know whom they talk to, or it is something else

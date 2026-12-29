@@ -1,0 +1,21 @@
+test: green
+{'attention/focus': 7475, 'body/joint_states': 94179, 'mind/state': 9977, 'body/gaze_command': 12575} · 8137 rows of the thinking
+
+| a new name, by who was there | times | the head turned | the same thing | back to one before | another | looked at the one before, in the middle |
+|---|---:|---:|---:|---:|---:|---:|
+| with me, 0.4 h | 29 | 16 | 22 | 5 | 2 | 84 s |
+| in the room, 1.1 h | 38 | 15 | 26 | 7 | 5 | 32 s |
+| nobody, 0.6 h | 7 | 3 | 4 | 3 | 0 | 73 s |
+
+- 0 of 74 had no name in the record, and go by the place alone
+- the head turned for a new name with somebody there 31 times in 1.5 h, 20.1 an hour · bar 3: **missed**
+
+| why the head turned, with somebody there | times | it ended where the thing lies | the very same words as before | the same thing | back to one before | another |
+|---|---:|---:|---:|---:|---:|---:|
+| let go while the new name was looked for | 15 | 9 | 9 | 7 | 4 | 4 |
+| let go before the new name | 7 | 5 | 7 | 7 | 0 | 0 |
+| straight there | 0 | 0 | 0 | 0 | 0 | 0 |
+| something else between | 9 | 8 | 9 | 8 | 1 | 0 |
+
+- let go while looked for: 15 of 31 · more than half: no
+- of these for the same thing, or back to one before: 27 of 31 · more than half: yes
