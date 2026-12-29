@@ -1,0 +1,78 @@
+# the first hour of 29 December, 8:02 to 9:01, a rehearsal: whether the script reads the record
+rows: act/request 1542, act/progress 322, mind/decision 32, voice/saying 20, hearing/line 540, call/verdict 213, world/state 2850
+
+## would the lamp's own answer be gone on with, and was the talk open
+08:21:12 person begun 1037 s after its last word, the talk over (it had added something)
+08:57:43 person begun 601 s after its last word, the talk over 
+09:00:48 person begun 29 s after its last word, the talk over 
+behind an answer, over: for the lamp: 1
+behind an answer, over: let go: 3
+behind an answer, over: name: 2
+behind other words, over: let go: 1
+behind other words, over: name: 1
+
+## whom a line was taken for, and did the eyes know who said it
+person 34 {'nobody in view said it': 32, "eyes didn't look": 2}
+nobody 22 {'nobody in view said it': 15, "eyes didn't look": 7}
+phone 9 {'nobody in view said it': 9}
+name, written too 3 {'nobody in view said it': 3}
+typed 1 {"can't tell": 1}
+for_me 1 {'nobody in view said it': 1}
+name, by the sound alone 1 {'nobody in view said it': 1}
+{}
+
+## what eyes and voice said of the lines taken, called and let go
+| | let go | by judge: lamp | called: name
+| lines | 43 | 1 | 1
+| face | 0 | 0 | 0
+| turned known | 0 | 0 | 0
+| nobody in view | 41 | 1 | 1
+| not looked | 2 | 0 | 0
+| voice | 18 | 0 | 1
+| voice that called it <10 min | 5 | 0 | 0
+| others 0..1 s before | 1 | 0 | 0
+| both voices known | 1 | 0 | 0
+| ... of another known voice | 0 | 0 | 0
+| own <15 s before | 0 | 0 | 0
+| others -5..2 s | 16 | 0 | 0
+| others -5..5 s | 32 | 0 | 1
+| others <30 s | 39 | 0 | 1
+| 12 dB and more over the room | 10 | 0 | 1
+| 6 to 11 dB | 21 | 0 | 0
+| shorter than 2 s | 26 | 1 | 0
+
+## softer than the caller
+let go: nobody: 2, in the middle +8 dB against the caller, 8 dB softer or more 1
+let go: person: 12, in the middle -6 dB against the caller, 8 dB softer or more 5
+
+## kept quiet as others talked: did they
+
+let go by the mind: 6, of them 3 while somebody was speaking
+| their last word / their next | under 1 s | 1 to 3 s | 3 to 10 s | 10 to 30 s | over 30 s |
+|---|---:|---:|---:|---:|---:|
+| under 1 s | 0 | 0 | 0 | 0 | 0 |
+| 1 to 3 s | 0 | 0 | 1 | 0 | 0 |
+| 3 to 10 s | 0 | 0 | 0 | 0 | 0 |
+| 10 to 30 s | 0 | 0 | 0 | 0 | 2 |
+| over 30 s | 0 | 0 | 0 | 0 | 0 |
+
+let go by the voice: 0, of them 0 while somebody was speaking
+| their last word / their next | under 1 s | 1 to 3 s | 3 to 10 s | 10 to 30 s | over 30 s |
+|---|---:|---:|---:|---:|---:|
+| under 1 s | 0 | 0 | 0 | 0 | 0 |
+| 1 to 3 s | 0 | 0 | 0 | 0 | 0 |
+| 3 to 10 s | 0 | 0 | 0 | 0 | 0 |
+| 10 to 30 s | 0 | 0 | 0 | 0 | 0 |
+| over 30 s | 0 | 0 | 0 | 0 | 0 |
+
+heard: 1, of them 0 while somebody was speaking
+| their last word / their next | under 1 s | 1 to 3 s | 3 to 10 s | 10 to 30 s | over 30 s |
+|---|---:|---:|---:|---:|---:|
+| under 1 s | 0 | 0 | 0 | 0 | 0 |
+| 1 to 3 s | 0 | 0 | 0 | 0 | 0 |
+| 3 to 10 s | 0 | 0 | 0 | 0 | 0 |
+| 10 to 30 s | 0 | 0 | 0 | 0 | 0 |
+| over 30 s | 0 | 0 | 0 | 0 | 1 |
+
+let go in a silence, ten seconds before and after: 2 of 6
+said into somebody's talk: 0 of 1

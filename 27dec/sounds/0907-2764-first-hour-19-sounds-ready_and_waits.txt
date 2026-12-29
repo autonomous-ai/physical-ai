@@ -1,0 +1,20 @@
+# the first hour of 29 December, 8:02 to 9:01, a rehearsal: whether the script reads the record
+in it: act/progress 322, call/verdict 213, ears/level 35177, hearing/line 540, hearing/turn 2330, mind/decision 32, speaker/played 864, voice/saying 20
+2 answers heard, 2 of them with the moment their sound came
+heard over a second after the ask: 1 of 2; 0 of these while or right after (0.3 s) another line of the lamp's own sounded, so 1 of 2 where nothing of its own did
+from the ask until its sound is here: the middle 330 ms, nine in ten 330
+from there until it is heard: the middle 3837 ms, nine in ten 3837
+
+| waits for | in how many over 0.2 s | over 0.5 s | mean of all, ms | the longest |
+|---|---:|---:|---:|---:|
+| they talk | 1 | 1 | 795 | 1590 |
+| the asker | 0 | 0 | 0 | 0 |
+| not judged | 1 | 1 | 1143 | 2247 |
+| its own | 0 | 0 | 0 | 0 |
+| nothing | 0 | 0 | 55 | 110 |
+
+the lines not judged, where that took over 0.2 s, were in the end: no words 1
+
+the longest:
+  08:58:07  330 + 3837 ms: not judged 2247, they talk 1590  (no words)  f4470d9.81123-434-s1
+  08:45:15  299 + 150 ms: nothing 110  (no words)  f4470d9.81123-179-s1

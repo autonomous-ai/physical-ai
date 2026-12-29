@@ -1,0 +1,46 @@
+# the first hour of 29 December, 8:02 to 9:01, a rehearsal: whether the script reads the record
+1789 pages; the clocks laid on each other by 1354 steps, 0.0 s apart, nine in ten within 0.0 s
+
+## 08:02 to 09:00: 1400 pages
+
+| the line says | checked | wrong | in 100 | and how | clock of the first and the last | couldn't be checked |
+|---|---:|---:|---:|---|---|---:|
+| that a joint met resistance | 12 | 12 | 100.0 | each joint it can mean had turned since 12 | 08:45 to 08:46 | 87 |
+| that it hasn't moved | 21 | 20 | 95.2 | its joints had turned 20 | 08:58 to 08:59 | 6 |
+| that somebody is turned to it or talking with it | 38 | 13 | 34.2 | no face turned to it for 10 s, no word to it or of its own for 30 s, no hand 13 | 08:56 to 08:59 | 0 |
+| **how long ago it last moved** | 1073 | 193 | 18.0 | its joints had turned since 193 | 08:17 to 09:00 | 224 |
+| how long ago it spoke itself | 361 | 2 | 0.6 | it was later, and by the page it is silent 2 | 08:20 to 08:20 | 0 |
+| which light it shows | 1375 | 1 | 0.1 | the light you asked for: the colour, so for under 10 s 1 | 08:19 to 08:19 | 15 |
+| that it sees no face | 1390 | 0 | 0.0 |  |  | 0 |
+| how its body stands | 1390 | 0 | 0.0 |  |  | 0 |
+| for how long its body has stood so | 1104 | 0 | 0.0 |  |  | 286 |
+| how long ago somebody spoke | 1090 | 0 | 0.0 |  |  | 300 |
+| that somebody is speaking | 87 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has been speaking | 82 | 0 | 0.0 |  |  | 5 |
+| that others have talked to each other | 835 | 0 | 0.0 |  |  | 0 |
+| that it has the time to itself | 1027 | 0 | 0.0 |  |  | 297 |
+| that it is speaking | 5 | 0 | 0.0 |  |  | 0 |
+| that nobody has answered it | 353 | 0 | 0.0 |  |  | 0 |
+| that somebody is here | 60 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has been here | 60 | 0 | 0.0 |  |  | 0 |
+| that a part doesn't work: tasks | 0 | – | – | | | 1390 |
+
+| clock | the page said | what was there |
+|---|---|---|
+| 08:20:04 | last, 19 s | played `d-N.N-N-sN` from 19.6 to 11.1 s before; its line: skill, exact, told -19.5 s from here |
+| 08:20:23 | last, 37 s | played `d-N.N-N-sN` from 37.7 to 29.3 s before; its line: skill, exact, told -37.7 s from here |
+
+10 of these pages lie where the bus wasn't recorded: not checked.
+
+| told as not as it should be, last at | part | s | pages | in its own words | joints that turned meanwhile (1 base, 4 roll, 5 pitch of the head) |
+|---|---|---:|---:|---|---|
+| 08:18:14 | body | 120 | 33 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 5 |
+| 08:17:30 | body | 60 | 5 | a joint met resistance and stopped pushing, N times in the last minute | 1 |
+| 08:17:41 | body | 60 | 4 | a joint met resistance and stopped pushing, N times in the last minute | 1, 2, 3, 5 |
+| 08:17:55 | body | 60 | 5 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 5 |
+| 08:18:06 | body | 60 | 5 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 5 |
+| 08:20:23 | body | 33 | 3 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 5 |
+| 08:46:15 | body | 59 | 22 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 4, 5 |
+| 08:57:46 | body | 59 | 22 | a joint met resistance and stopped pushing, N time in the last minute | 1, 2, 3, 5 |
+
+**Bars:** wrong more than 5 in 100: how long ago it last moved. Pages with at least one wrong line: 235 of 1390, met (1 in 5).

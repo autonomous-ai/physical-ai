@@ -1,0 +1,17 @@
+# the first hour of 29 December, 8:02 to 9:01, a rehearsal: whether the script reads the record
+{'attention/focus': 3483, 'body/joint_states': 43968, 'mind/state': 4743, 'body/gaze_command': 5862}
+
+To the right in the picture is more of the base's degrees, as the directions lie closer together so.
+
+| in 1.0 hours | times | an hour |
+|---|---:|---:|
+| looks | 1084 | 1109 |
+| let go | 36 | 37 |
+| let go of, and a look again within 3 s | 23 | 24 |
+| a look more under the same name | 1049 | 1074 |
+| elsewhere in the room, under the same name | 121 | 124 |
+| a look more under a new name | 30 | 31 |
+| elsewhere in the room, under a new name | 14 | 14 |
+| turns of the base | 83 | 85 |
+
+- one thing under one name lies in another direction of the room at 121 of 1049 looks more · bar 1 in 20: **missed**

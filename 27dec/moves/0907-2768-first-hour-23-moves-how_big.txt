@@ -1,0 +1,32 @@
+# the first hour of 29 December, 8:02 to 9:01, a rehearsal: whether the script reads the record
+
+| the nod's goal stood still from | for | the head off its goal | what played in it |
+|---|---:|---:|---|
+| 08:02:22 | 704 s | 1 counts | nothing |
+| 08:16:07 | 22 s | 29 counts | act, one of somebody's own 1 |
+| 08:16:29 | 22 s | 33 counts | move, one of somebody's own 1 |
+| 08:16:51 | 22 s | 30 counts | act, one of somebody's own 6 · move, one of somebody's own 1 |
+| 08:17:14 | 21 s | 22 counts | act, one of somebody's own 1 |
+| 08:18:26 | 12 s | 0 counts | nothing |
+| 08:18:45 | 46 s | 0 counts | act, one of somebody's own 1 |
+| 08:19:57 | 10 s | 0 counts | nothing |
+| 08:48:52 | 74 s | 1 counts | nothing |
+| 08:50:32 | 145 s | 1 counts | nothing |
+| 08:53:20 | 202 s | 0 counts | nothing |
+| 08:57:46 | 14 s | 0 counts | nothing |
+| 08:58:34 | 42 s | 1 counts | nothing |
+
+| nobody told, began | size | fastest | the body said | turned farthest | since the last act ended | that act |
+|---|---:|---:|---|---|---:|---|
+| 08:16:05 | 11 cm | 4 cm/s | stood up | shoulder | 0.8 s | act, one of somebody's own by thought |
+| 08:16:22 | 5 cm | 10 cm/s | followed a thing | base_yaw | 3.7 s | act, one of somebody's own by thought |
+| 08:17:34 | 6 cm | 9 cm/s | followed a thing | head_pitch | 11.1 s | act, one of somebody's own by thought |
+| 08:18:42 | 8 cm | 10 cm/s | followed a thing | base_yaw | 62.7 s | move, one of somebody's own by thought |
+| 08:18:46 | 9 cm | 10 cm/s | followed a thing | base_yaw | 67.5 s | move, one of somebody's own by thought |
+| 08:57:41 | 6 cm | 7 cm/s | followed a thing | base_yaw | 44.9 s | act, one of somebody's own by thought |
+| 08:58:28 | 6 cm | 7 cm/s | followed a thing | base_yaw | 4.8 s | act, one of somebody's own by thought |
+| 08:58:41 | 6 cm | 7 cm/s | followed a thing | base_yaw | 17.6 s | act, one of somebody's own by thought |
+| 08:59:07 | 6 cm | 7 cm/s | followed a thing | base_yaw | 43.4 s | act, one of somebody's own by thought |
+| 08:59:25 | 5 cm | 5 cm/s | followed a thing | base_yaw | 61.4 s | act, one of somebody's own by thought |
+| 09:00:23 | 6 cm | 7 cm/s | followed a thing | base_yaw | 35.7 s | act, one of somebody's own by thought |
+| 09:00:36 | 6 cm | 9 cm/s | followed a thing | base_yaw | 48.4 s | act, one of somebody's own by thought |

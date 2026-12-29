@@ -1,0 +1,22 @@
+# the first hour of 29 December, 8:02 to 9:01, a rehearsal: whether the script reads the record
+joints for 58.6 min
+
+| who asked | moves an hour | of 5 cm or more | size, the middle | 9 of 10 under | fastest, the middle | 9 of 10 under | metres an hour | s an hour |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| thought | 10 | 10 | 13.7 cm | 18.3 | 21 cm/s | 29 | 8.5 | 174 |
+| nobody told | 51 | 12 | 3.7 cm | 6.2 | 5 cm/s | 10 | 4.4 | 232 |
+| its answer | 1 | 1 | 14.0 cm | 14.0 | 25 cm/s | 25 | 0.8 | 16 |
+| not known | 2 | 2 | 10.4 cm | 10.4 | 8 cm/s | 8 | 0.3 | 11 |
+
+| where people were | minutes | still ones | unasked of 5 cm or more, an hour |
+|---|---:|---:|---:|
+| with it | 2 | 0 (0 of 100) | 150 |
+| in the room | 20 | 10 (50 of 100) | 48 |
+| nobody | 35 | 31 (89 of 100) | 5 |
+
+- **Unasked, an hour:** 5 cm or more 25 (bar 12, missed) · 15 cm or more 2 (bar 2, missed) · faster than 30 cm/s 0 (bar 4) · metres 13 (bar 3, missed)
+- **The breath between them:** 0.0 cm within 6 s in the middle, 9 of 10 under 1.2. *No move is counted for it.*
+- **The nod:** its goal stood still for 22.3 of 58.6 min, the longest 704 s
+- **Nobody told, 5 cm or more:** 12, and how long after the last act had ended: 1 s, 4 s, 5 s, 11 s, 18 s, 36 s, 43 s, 45 s, 48 s, 61 s, 63 s, 68 s
+- **Which, the longest way first:** act, one of somebody's own by thought: 10, 14 cm, 21 cm/s · no name by nobody told: 50, 4 cm, 5 cm/s · move, one of somebody's own by not known: 2, 10 cm, 8 cm/s
+- **The ten largest:** 08:45:12 act, one of somebody's own by thought, 18 cm, 17 cm/s · 08:50:05 act, one of somebody's own by thought, 16 cm, 28 cm/s · 08:19:21 act, one of somebody's own by thought, 14 cm, 17 cm/s · 08:52:57 act, one of somebody's own by thought, 14 cm, 19 cm/s · 08:59:40 act, one of somebody's own by thought, 14 cm, 25 cm/s · 08:48:32 act, one of somebody's own by thought, 12 cm, 20 cm/s · 08:56:41 act, one of somebody's own by thought, 12 cm, 21 cm/s · 08:57:59 act, one of somebody's own by thought, 12 cm, 29 cm/s · 08:45:41 act, one of somebody's own by thought, 11 cm, 29 cm/s · 08:16:05 no name by nobody told, 11 cm, 4 cm/s

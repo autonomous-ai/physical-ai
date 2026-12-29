@@ -1,0 +1,27 @@
+# the first hour of 29 December, 8:02 to 9:01, a rehearsal: whether the script reads the record
+messages: light/show 4053, attention/focus 3483, world/state 2850, act/request 1542, thought/step 1360, speaker/played 864, act/progress 322
+
+## 08:02 to 09:01: 1.0 h
+
+| where people were | minutes | thoughts an hour | the thinking's own moves an hour | moves of 100 thoughts |
+|---|---:|---:|---:|---:|
+| with it | 2 | 1049 | 350 | 33 |
+| in the room | 18 | 1378 | 46 | 3 |
+| nobody | 36 | 1522 | 7 | 0 |
+
+| an hour, by who asked | moves | their seconds | lights | lines |
+|---|---:|---:|---:|---:|
+| its answer | 3.1 | 8 | 1.0 | 0.0 |
+| thought | 30.7 | 108 | 11.3 | 1.0 |
+| expression | 0.0 | 0 | 11.3 | 0.0 |
+| a reflex | 11.3 | 4 | 0.0 | 0.0 |
+| not known | 2.0 | 12 | 0.0 | 3.1 |
+
+- **Unasked, an hour:** moves 44.0 (bar 20, missed) · lights 22.5 (bar 12, missed) · lines 4.1 (bar 4, missed)
+- **Still minutes:** 35 of 59 (bar 3 of 4, missed), the longest stretch 11 min
+- **Most unasked moves in one minute:** 8 (bar 3, missed), minutes over 3: 5. The worst five: 08:16 8, 08:45 8, 08:17 6, 08:56 4, 08:58 4
+- **Which moves, unasked:** act, a name not in this repository by thought 27 · move, a name not in this repository by a reflex 11 · move, a name not in this repository by thought 3 · move, a name not in this repository by not known 2
+- **Left out, as the inner half of an act counted already:** move.drawn 20 · light.warm 3
+- **The head turns to somebody:** 0.0 an hour, to and fro 0 of 0 (bar 1 in 10)
+- **Lights shown over the person's own:** expression-feeling 26 · light 11 · expression-called 8 · a skill 6 · pai-act 3 · pai-act-said 1
+- **It sounded:** 14 s an hour

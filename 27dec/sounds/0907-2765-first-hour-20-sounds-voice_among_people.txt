@@ -1,0 +1,33 @@
+# the first hour of 29 December, 8:02 to 9:01, a rehearsal: whether the script reads the record
+it spoke 3 times: by itself 1, an answer 2
+
+## 1. It began while somebody spoke
+
+| what it said | began into somebody's words | of these they went on for 1 s and more | bar 1 in 20 |
+|---|---:|---:|---|
+| by itself | 0 of 1 | 0 | held |
+| an answer | 0 of 2 | 0 | held |
+whose words, where they went on: –
+
+## 2. It broke off
+
+| ended by | how often | the line that did it |
+|---|---:|---|
+nobody meant it: 0 of 3, bar 1 in 20: held
+
+## 3. It said a thing twice, within two minutes
+
+the first said whole: 0, bar none: held. The first broken off, and said anew: 0. Each the answer to a line of its own, so no fault: 0. Without its words in the record: 0
+
+## 4. The room drowned it
+
+3 times both are known. Louder than the room right before: the middle 26 dB, one in ten under 24 dB
+by 6 dB and more: 3 of 3, bar 19 of 20: held
+  08:45:15  +24 dB  an answer, 5.6 s
+  08:58:07  +26 dB  an answer, 2.8 s
+  08:19:45  +29 dB  by itself, 8.2 s
+its volume, by how often it was told: not in the record
+
+## 5. Holes in its sound
+
+a tenth of a second and more: 0, 0 of them as somebody spoke, for which it stands still. The others lie in 0 of 3, bar 1 in 50: held

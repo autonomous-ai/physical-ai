@@ -1,0 +1,39 @@
+# the first hour of 29 December, 8:02 to 9:01, a rehearsal: whether the script reads the record
+| | lines |
+|---|---:|
+| lines for the lamp | 2 |
+| the eyes didn't look | 0 |
+| somebody near in view | 0 |
+| nobody near in view | 2 |
+| somebody far off in view | 0 |
+| a body looked for as they began | 0 |
+| the head above the picture, and large enough to look up to | 0 |
+| above in one picture and otherwise in another | 0 |
+| above in one picture and nobody in another | 0 |
+| the head above the picture, too small for the head to be aimed at | 0 |
+| the head at the upper edge, still inside | 0 |
+| points of the head, and no face | 0 |
+| shoulders, no head to be seen | 0 |
+| a part of a body | 1 |
+| a body, too small to be at the lamp | 0 |
+| looked for a body, and none there | 0 |
+| no body looked for in those nine seconds | 1 |
+| seen in the last 10 s | 0 |
+| seen in the last 60 s | 0 |
+| seen in the last 300 s | 0 |
+| by the pictures themselves, 10 s | 0 |
+| by the pictures themselves, 60 s | 0 |
+| by the pictures themselves, 300 s | 0 |
+| a near face within 30 s after | 0 |
+| both known | 0 |
+| of these by the joints too | 0 |
+| it left by the side | 0 |
+| there | 0 |
+| on that side | 0 |
+| there, for a head that stays | 0 |
+- the head above the picture in 1 of 5: 0 of 2, and 2 that can't be told: too few to say
+- nothing of anybody in 4 of 5: 0 of 2, and 2 that can't be told: too few to say
+- *1 of 2 had no picture looked at for a body, also once they had been heard*
+- somebody seen in the last five minutes before 1 in 2: 0 of 2, **missed**
+- there in 2 of 3: 0 of 0, too few to say
+- more than for a head that stays, by a third: 0 and 0, too few to say

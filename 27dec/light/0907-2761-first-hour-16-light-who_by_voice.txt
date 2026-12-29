@@ -1,0 +1,22 @@
+# the first hour of 29 December, 8:02 to 9:01, a rehearsal: whether the script reads the record
+| | lines |
+|---|---:|
+| lines with words | 71 |
+| with a voice's number | 22 |
+| and it's no guess | 22 |
+| somebody near in view | 0 |
+| the eyes know who said it | 0 |
+| both know | 0 |
+| the same | 0 |
+| nobody in view said it | 61 |
+| and the voice says somebody who is there | 0 |
+| open | 0 |
+| open, and it has a sure number | 0 |
+| open, and the voice says who | 0 |
+| open, two and more near | 0 |
+| open, two and more near, and the voice says who | 0 |
+
+- voices with a face: 0
+- the same in 19 of 20, of at least 20: 0 of 0, **missed**
+- an answer to 1 in 5 of the open ones: 0 of 0, **missed**
+- *the lines nobody in view said, of which the voice says that somebody there did, are its wrong ones too, or the lips'*

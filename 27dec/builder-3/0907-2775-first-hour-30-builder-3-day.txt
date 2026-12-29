@@ -1,0 +1,13 @@
+# the first hour of 29 December, 8:02 to 9:01, a rehearsal: whether the script reads the record
+Its own talk: 0.4 minutes. Stop sounds over it: 0, 0.0 an hour.
+
+| | times | an hour | when |
+|---|---:|---:|---|
+| ended, a reader has the word, somebody noticed | 0 | 0.0 |  |
+| ended, a reader has the word, nobody noticed | 0 | 0.0 |  |
+| **ended, no reader has the word** (bar 1 an hour) | 0 | 0.0 |  |
+| went on, though the better reader has it | 0 | 0.0 |  |
+| went on, the quick reader alone has it | 0 | 0.0 |  |
+| went on, no reader has it | 0 | 0.0 |  |
+
+Ended by a line alone, with no stop sound: 0; 0 of these lines have the word.

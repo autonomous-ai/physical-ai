@@ -1,0 +1,21 @@
+# the first hour of 29 December, 8:02 to 9:01, a rehearsal: whether the script reads the record
+74 lines were over; 65 of them have words.
+
+| what | by the ears | lines | speech in it, s: middle | longest | how sure of a person: middle | for whom |
+|---|---|---:|---:|---:|---:|---|
+| no word | a person | 2 | 4.0 | 5.0 | 99.5 | not for it 2 |
+| no word | a noise | 7 | 0.3 | 1.4 | 0 | not for it 7 |
+
+A person by the ears, against the middle line with words (1.5 s, 8 dB over the room):
+
+| | lines | as long | as loud | both | neither |
+|---|---:|---:|---:|---:|---:|
+| with words | 45 | 51% | 51% | 36% | 33% |
+| without | 2 | 100% | 100% | 100% | 0% |
+
+Read without a word by: nova 2
+
+Each that a person spoke in by the ears, and that was for the lamp:
+
+| line | what | speech in it, s | sure | why |
+|---|---|---:|---:|---|

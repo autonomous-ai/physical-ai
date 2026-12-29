@@ -1,0 +1,38 @@
+# the first hour of 29 December, 8:02 to 9:01, a rehearsal: whether the script reads the record
+
+136 questions, 08:02 to 09:00
+
+| skill | on offer | answered whole | named | clock of the first ones |
+|---|---:|---:|---:|---|
+| stand-up | 136 | 101 | 0 |  |
+| tomorrows-plan | 136 | 101 | 0 |  |
+| not-feeling-well | 136 | 101 | 1 | 08:16 |
+| morning-mail | 136 | 101 | 0 |  |
+| sip-of-water | 136 | 101 | 0 |  |
+| posture | 136 | 101 | 0 |  |
+| wind-down | 136 | 101 | 0 |  |
+| light-out | 136 | 101 | 1 | 08:13 |
+| morning-agenda | 136 | 101 | 0 |  |
+| meal-check | 136 | 101 | 0 |  |
+| stuffy-air | 136 | 101 | 0 |  |
+| rest-your-eyes | 136 | 101 | 0 |  |
+| quiet-focus | 136 | 101 | 0 |  |
+
+Named something that was never on offer: 0, 0 words.
+
+**The fact `CO₂: (?:very )?stuffy`** was told in 0 of them. By the hour:
+
+| hour | told | `stuffy-air` on offer | of these answered whole | "none" | itself | another | let go |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| all | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+How those ended: 
+
+**What became of 2 picks**
+
+| skill | kind | picked | its run ended | what the run asked for | first, last |
+|---|---|---:|---|---|---|
+| light-out |  | 1 | done 1 | nothing | 08:13, 08:13 |
+| not-feeling-well |  | 1 | done 1 | nothing | 08:16, 08:16 |
+
+**Heard twice within an hour: 0** of 0 runs that said something

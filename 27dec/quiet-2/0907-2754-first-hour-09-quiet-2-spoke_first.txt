@@ -1,0 +1,11 @@
+# the first hour of 29 December, 8:02 to 9:01, a rehearsal: whether the script reads the record
+28 wishes of its own to say something, 1 of them began to sound, of 0 no end was told with a reason
+
+| let go unheard, as | things | heard within ten minutes | wished again, never heard | not wished again |
+|---|---:|---:|---:|---:|
+| **they spoke first** | 0 | 0 | 0 | 0 |
+| others were talking | 2 | 0 | 1 | 1 |
+
+steps that left something to the talker: 2, within 30 s behind a remark that they spoke before: 0
+
+each thing let go as they spoke first:

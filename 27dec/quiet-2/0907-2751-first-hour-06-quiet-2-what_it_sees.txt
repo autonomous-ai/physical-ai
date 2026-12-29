@@ -1,0 +1,43 @@
+# the first hour of 29 December, 8:02 to 9:01, a rehearsal: whether the script reads the record
+| pictures with it | thoughts | the whole answer, ms, in the middle | nine in ten | within 2 s |
+|---|---:|---:|---:|---:|
+| all | 1390 | 2186 | 2904 | 414 of 1390 (30 of 100) |
+| 2 | 751 | 1988 | 2593 | 390 of 751 (52 of 100) |
+| 8 | 15 | 2540 | 3566 | 1 of 15 (7 of 100) |
+| 9 | 499 | 2318 | 3068 | 23 of 499 (5 of 100) |
+| 10 | 125 | 2469 | 3242 | 0 of 125 (0 of 100) |
+
+| the world has | it says somebody is there |
+|---|---:|
+| somebody there | 46 of 60 (77 of 100) |
+| nobody there | 9 of 1330 (1 of 100) |
+| a face was in view a minute or more ago, or never | 9 of 1330 (1 of 100) |
+| an older picture too, and its words before: nobody named | 3 of 852 (0 of 100) |
+| an older picture too, and its words before: somebody | 0 of 23 (0 of 100) |
+| its own words before: nobody named | 7 of 1267 (1 of 100) |
+| its own words before: somebody | 2 of 63 (3 of 100) |
+| nobody there: it is asked | 2 of 79 (3 of 100) |
+| nobody there: it is asked, a line heard in it | 0 of 21 (0 of 100) |
+| nobody there: it is asked, in a talk, or somebody just spoke to it | 0 of 15 (0 of 100) |
+| nobody there: it is asked, in no talk | 2 of 64 (3 of 100) |
+| nobody there: it is asked, nothing heard in it | 2 of 58 (3 of 100) |
+| nobody there: it only thinks | 7 of 1251 (1 of 100) |
+| nobody there: it only thinks, a line heard in it | 0 of 29 (0 of 100) |
+| nobody there: it only thinks, in no talk | 7 of 1251 (1 of 100) |
+| nobody there: it only thinks, nothing heard in it | 7 of 1222 (1 of 100) |
+| the newest alone, and its words before: nobody named | 4 of 415 (1 of 100) |
+| the newest alone, and its words before: somebody | 2 of 40 (5 of 100) |
+| with it went: an older picture too | 3 of 875 (0 of 100) |
+| with it went: the newest alone | 6 of 455 (1 of 100) |
+
+| its thoughts | the same as one in the last 10 min | as the one right before | as five or more | word for word |
+|---|---:|---:|---:|---:|
+| all | 337 of 1374 (25 of 100) | 14 of 1374 (1 of 100) | 39 of 1374 (3 of 100) | 52 of 1374 (4 of 100) |
+| it only thinks, so 1.0 since 7757a014c1 | 303 of 1272 (24 of 100) | 5 of 1272 (0 of 100) | 37 of 1272 (3 of 100) | 42 of 1272 (3 of 100) |
+| begun by the clock | 308 of 1259 (24 of 100) | 10 of 1259 (1 of 100) | 38 of 1259 (3 of 100) | 48 of 1259 (4 of 100) |
+| nothing else new | 282 of 1161 (24 of 100) | 5 of 1161 (0 of 100) | 36 of 1161 (3 of 100) | 41 of 1161 (4 of 100) |
+| its note says something else, or nothing | 304 of 1277 (24 of 100) | 14 of 1277 (1 of 100) | 29 of 1277 (2 of 100) | 43 of 1277 (3 of 100) |
+| its note says the same already | 33 of 97 (34 of 100) | 0 of 97 (0 of 100) | 10 of 97 (10 of 100) | 9 of 97 (9 of 100) |
+| something new | 55 of 213 (26 of 100) | 9 of 213 (4 of 100) | 3 of 213 (1 of 100) | 11 of 213 (5 of 100) |
+| it is asked what it wants, so 0.3 | 34 of 102 (33 of 100) | 9 of 102 (9 of 100) | 2 of 102 (2 of 100) | 10 of 102 (10 of 100) |
+| begun by something that happened | 29 of 115 (25 of 100) | 4 of 115 (3 of 100) | 1 of 115 (1 of 100) | 4 of 115 (3 of 100) |

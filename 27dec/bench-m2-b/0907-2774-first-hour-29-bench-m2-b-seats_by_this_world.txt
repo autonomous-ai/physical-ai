@@ -1,0 +1,3 @@
+# the first hour of 29 December, 8:02 to 9:01, a rehearsal: whether the script reads the record
+No count, the record isn't whole. seat-replay: Error: Custom { kind: Other, error: "missing topic, no openings or malformed data; count incomplete" }
+Reported missing messages: 0 noncontiguous sequence boundaries: 2849

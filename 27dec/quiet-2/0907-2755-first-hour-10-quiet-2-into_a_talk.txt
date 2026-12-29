@@ -1,0 +1,10 @@
+# the first hour of 29 December, 8:02 to 9:01, a rehearsal: whether the script reads the record
+27 remarks of its own; their ends: nobody_it_is_for 8, asked_before 8, others_are_talking 5, the_talks 4, heard 1, already_said 1
+kept until there was room: 1, its voice asked 2 times for them, at most 2 for one; heard 0
+after one was let go for others' talk, the next wish came 3.4 s later in the middle, 4 of 5 within 10 s; it was the same thing 3, another 2
+different things among them: 2; of these never heard later either: 2
+rows without one heard: 1; how many remarks in each, the longest first: [5]
+  08:57:51 to 08:59:39: 5, 2 different things
+nobody in view: a step wishes to talk right behind such an end 3 of 12, 25 of 100; else 24 of 1348, 2 of 100
+one: a step wishes to talk right behind such an end 0 of 0; else 0 of 0
+two and more: a step wishes to talk right behind such an end 0 of 0; else 0 of 0
