@@ -7,7 +7,6 @@ use pai_ipc::day_record::DayRecord;
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::{door, route};
 use pai_msgs::JointState;
-use pai_msgs::head_settle::{Head, head_by};
 use pai_msgs::memory_moment;
 use pai_msgs::{
     ActProgress, ActRequest, ActSort, ActStatus, Actor, CallVerdict, HearingLine, MemoryPages,
@@ -829,14 +828,6 @@ fn view(bus: &Bus, known: &mut Known) -> View {
         view.now.chosen(&act);
         view.now.waits(&act);
     }
-    view.turning = (bus.latest(JointState::TOPIC).ok().flatten())
-        .filter(|said| !said.expired)
-        .and_then(|said| Some((said.header.at_us, said.parse::<JointState>().ok()?)))
-        .and_then(|(at_us, joints)| match head_by(&joints, true) {
-            Head::Moving => Some((at_us, true)),
-            Head::Stopped(_) => Some((at_us, false)),
-            Head::Still(_) | Head::Absent => None,
-        });
     // Said each second: one that has stopped is no `pai-tasks` to wait for.
     let heard = |said: &Message| {
         let ago_us = pai_mind::clock::now_us().saturating_sub(said.header.at_us);
@@ -1103,6 +1094,9 @@ fn run(args: Args) -> Result<(), String> {
     // Where the head is sent, so that the thought behind a look has seen what is there (contract 0.558).
     let mut sent = pai_thought::turning::sent(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", pai_msgs::body_command::GAZE_TOPIC))?;
+    // Whether that turn is over. Each word of it in turn and not the newest kept: a scene has two bodies on two clocks (Bus on #13165).
+    let mut joints = subscribe(JointState::TOPIC, JointState::TYPE)?;
+    let mut aim = pai_thought::turning::Aim::default();
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -1644,6 +1638,15 @@ fn run(args: Args) -> Result<(), String> {
                 ));
             }
             let mut view = view(&bus, &mut known);
+            for message in take(&mut joints) {
+                if let Ok(said) = message.parse::<JointState>()
+                    && said.check().is_ok()
+                {
+                    let good_us = message.header.expires_ms.map_or(0, |ms| ms * 1_000);
+                    aim.told(message.header.at_us, good_us, &said);
+                }
+            }
+            view.stands = aim.stands(now);
             view.knows_us = knows_us;
             view.awake &= stepping;
             for message in take(&mut permits) {

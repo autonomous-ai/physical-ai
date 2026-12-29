@@ -6,9 +6,9 @@
 use crate::describe::{SAME_PLACE, same_place};
 use crate::stream::{Frame, View};
 use pai_bus::{Bus, Subscriber, Writer};
-use pai_msgs::Place;
 use pai_msgs::body_command::{GAZE_TOPIC, GAZE_TYPE};
-use pai_msgs::head_settle::{Pose, SETTLE_AT_MOST_US};
+use pai_msgs::head_settle::{Head, Pose, SETTLE_AT_MOST_US, head_by};
+use pai_msgs::{JointState, Place};
 
 /// Who sends the head to what the stream attends to. The bridge writes the same topic, for a computer's aims.
 pub const SENDERS: &[Writer] = &[Writer::new("pai-attention.service", "pai")];
@@ -25,6 +25,31 @@ pub fn sent(bus: &Bus, name: &str) -> std::io::Result<Subscriber> {
 pub fn sent(bus: &Bus, name: &str) -> std::io::Result<Subscriber> {
     let _ = SENDERS;
     bus.subscribe_typed(GAZE_TOPIC, name, GAZE_TYPE)
+}
+
+/// What the body says of the camera's aim (`body/joint_states`).
+#[derive(Default)]
+pub struct Aim {
+    stands: Option<Option<u64>>,
+    good_until_us: u64,
+}
+
+impl Aim {
+    /// Said at `at_us`, and good for `good_us`.
+    pub fn told(&mut self, at_us: u64, good_us: u64, joints: &JointState) {
+        let since = self.stands(at_us).flatten().unwrap_or(at_us);
+        self.stands = match head_by(joints, true) {
+            Head::Moving => Some(None),
+            Head::Stopped(_) => Some(Some(since)),
+            Head::Still(_) | Head::Absent => None,
+        };
+        self.good_until_us = at_us + good_us;
+    }
+
+    /// Since when it stands, or that it turns; none where the body hasn't said so lately.
+    pub fn stands(&self, now_us: u64) -> Option<Option<u64>> {
+        self.stands.filter(|_| now_us <= self.good_until_us)
+    }
 }
 
 /// The way to a thing it has just named and found.
@@ -54,8 +79,6 @@ pub(crate) struct Turning {
     hears: bool,
     /// The newest picture: when it was taken, and how the lamp stood.
     seen: Option<(u64, Option<Pose>)>,
-    /// Since when the body says that the camera's aim doesn't turn.
-    still_us: Option<u64>,
 }
 
 impl Turning {
@@ -135,13 +158,9 @@ impl Turning {
                 Some(_) => way.to_none = 0,
             }
         }
-        match view.turning {
-            Some((_, true)) => self.still_us = None,
-            Some((at_us, false)) => {
-                self.still_us.get_or_insert(at_us);
-            }
+        if view.stands.is_none() {
             // With no body heard nobody can tell when it stands.
-            None => (self.still_us, self.way) = (None, None),
+            self.way = None;
         }
         if let Some(way) = self.way.as_mut().filter(|_| !self.acts.is_empty()) {
             way.free_us = now_us;
@@ -152,14 +171,13 @@ impl Turning {
                 way.leaves = (way.leaves).filter(|stood| same_place(Some(*stood), frame.pose));
             }
         }
-        self.shows(now_us);
+        self.shows(view.stands.flatten(), now_us);
     }
 
     /// Ends what the newest picture shows.
-    fn shows(&mut self, now_us: u64) {
+    fn shows(&mut self, still_us: Option<u64>, now_us: u64) {
         let newest = self.seen;
-        if let (Some(way), Some(still_us), Some((taken_us, _))) = (&self.way, self.still_us, newest)
-        {
+        if let (Some(way), Some(still_us), Some((taken_us, _))) = (&self.way, still_us, newest) {
             // A head that is held never leaves: no longer than the body is given to settle.
             let left =
                 way.leaves.is_none() || now_us.saturating_sub(way.free_us) >= SETTLE_AT_MOST_US;

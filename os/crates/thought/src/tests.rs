@@ -14275,6 +14275,8 @@ async fn a_machine_that_stands_still_doesnt_make_an_answer_late() {
 struct Turn500 {
     fresh: Fresh,
     view: View,
+    /// Whether the camera's aim turns, as the body says it. None: no body is heard.
+    turns: Option<bool>,
 }
 
 /// Turns every half a second from 0.5 s on, a picture just before each: at which turns a thought began. The first of its thoughts writes `line`,
@@ -14299,16 +14301,21 @@ async fn turns_in_which_it_thinks(
     });
     let mut stream = Stream::new(model.clone(), "opening".into());
     let (mut began, mut act) = (Vec::new(), None);
+    let mut aim = crate::turning::Aim::default();
     for turn in 1..=until {
         let now_us = turn * 500_000;
         let mut now = Turn500 {
             fresh: seen_at(now_us, 0.0),
             view: awake(),
+            turns: Some(false),
         };
         now.view.head = Some((now_us, Vec::from_iter(act.clone())));
-        now.view.turning = Some((now_us, false));
         now.fresh.sent = vec![(now_us - 100_000, None)];
         at(turn, act.as_deref(), &mut now);
+        if let Some(turns) = now.turns {
+            aim.told(now_us, 500_000, &joints(if turns { 0.5 } else { 0.0 }));
+        }
+        now.view.stands = aim.stands(now_us);
         let before = model.records.lock().unwrap().len();
         for out in stream.poll(now_us, &now.view, now.fresh) {
             let Out::Step(step, _) = out else { continue };
@@ -14321,6 +14328,44 @@ async fn turns_in_which_it_thinks(
         }
     }
     began
+}
+
+/// Its base turns at `speed`, in radians a second.
+fn joints(speed: f64) -> pai_msgs::JointState {
+    pai_msgs::JointState {
+        name: vec!["base_yaw".into()],
+        position: vec![0.0],
+        velocity: vec![speed],
+        effort: vec![],
+        commanded: vec![],
+    }
+}
+
+/// Since when the aim stands, by each word of the body's: a short turn between two looks begins it anew. A word is good for as long as the body
+/// says, and one that tells no speeds is none.
+#[test]
+fn the_aim_stands_since_its_last_turn_ended() {
+    let mut aim = crate::turning::Aim::default();
+    assert_eq!(aim.stands(0), None);
+    for (at_us, speed) in [(100, 0.0), (180, 0.0), (260, 0.5), (340, 0.0), (420, 0.0)] {
+        aim.told(at_us, 500, &joints(speed));
+        let since = match at_us {
+            ..200 => Some(100),
+            260 => None,
+            _ => Some(340),
+        };
+        assert_eq!(aim.stands(at_us), Some(since), "{at_us}");
+    }
+    assert_eq!((aim.stands(920), aim.stands(921)), (Some(Some(340)), None));
+    // Silent for so long, it may have turned meanwhile.
+    aim.told(1_000, 500, &joints(0.0));
+    assert_eq!(aim.stands(1_000), Some(Some(1_000)));
+    let silent = pai_msgs::JointState {
+        velocity: vec![],
+        ..joints(0.0)
+    };
+    aim.told(1_080, 500, &silent);
+    assert_eq!(aim.stands(1_080), None);
 }
 
 /// A picture of just before `now_us`, its base turned by `yaw`.
@@ -14441,7 +14486,7 @@ async fn the_thought_behind_a_thing_it_named_has_seen_it() {
     let sent = |now: &mut Turn500, turn: u64, yaw: f64, turns: bool, to: bool| {
         now.fresh = seen_at(turn * 500_000, yaw);
         now.fresh.sent = vec![(turn * 500_000 - 100_000, to.then_some(7))];
-        now.view.turning = Some((turn * 500_000, turns));
+        now.turns = Some(turns);
     };
     // Sent at 4, the arm begins at 6 and stands at 8: the first picture from after that is there at 9.
     let began = turns_in_which_it_thinks(named, &[aside], 11, |turn, _, now| {
@@ -14505,8 +14550,7 @@ async fn the_thought_behind_a_thing_it_named_has_seen_it() {
     let began =
         turns_in_which_it_thinks(named, &[aside], 3, |_, _, now| now.fresh.sent.clear()).await;
     assert_eq!(began, [1, 2, 3]);
-    let began =
-        turns_in_which_it_thinks(named, &[aside], 4, |_, _, now| now.view.turning = None).await;
+    let began = turns_in_which_it_thinks(named, &[aside], 4, |_, _, now| now.turns = None).await;
     assert_eq!(began, [1, 3, 4]);
 }
 
@@ -14527,7 +14571,7 @@ async fn a_thing_it_named_waits_for_the_act_before_it() {
             // The arm begins at 12 and stands at 14.
             let yaw = 0.2 * (turn.clamp(11, 14) - 11) as f64;
             now.fresh.frames = seen_at(turn * 500_000, yaw).frames;
-            now.view.turning = Some((turn * 500_000, (12..14).contains(&turn)));
+            now.turns = Some((12..14).contains(&turn));
         })
         .await;
     assert_eq!(began, [1, 15, 16]);

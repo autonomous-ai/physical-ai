@@ -528,9 +528,9 @@ pub struct View {
     pub voice: Option<(u64, Vec<String>)>,
     /// The same of the head.
     pub head: Option<(u64, Vec<String>)>,
-    /// Whether the camera's aim turns, and when the body said so (`body/joint_states`, [`pai_msgs::head_settle::head_by`]). None while no
-    /// body is heard, or it doesn't say how fast it turns.
-    pub turning: Option<(u64, bool)>,
+    /// Since when the camera's aim stands by the body's word, or that it turns ([`crate::turning::Aim`]). None while no body is heard, or it
+    /// doesn't say how fast it turns.
+    pub stands: Option<Option<u64>>,
     /// The talk its voice is in now (`world/state`'s `signals.talk`, contract 0.162).
     pub talk: Option<Talk>,
     /// Somebody here is in need, since when (`signals.in_need_us`, contract 0.339).
@@ -699,7 +699,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         works: None,
         voice: None,
         head: None,
-        turning: None,
+        stands: None,
         talk: Talk::of(state),
         in_need_us: state["signals"]["in_need_us"].as_u64(),
         owes: Owed::of(state),
