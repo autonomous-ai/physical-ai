@@ -1,0 +1,11 @@
+first finals: 1606 | no pause: 328 | missing words: 12 | different words: 193 | same words: 1073
+comparable: 1057 | no fresh state: 16 | no history: 0
+closed: 0 | opened: 2
+switch: 0 | open changed: 0 | open unchanged: 0 | same kind new source: 0
+worlds: 12282 | bad rows: 0 | further finals: 692 | private: 0
+| pause / first final | TALKS_ON | ANSWERS | neither |
+|---|---:|---:|---:|
+| TALKS_ON | 11 | 0 | 0 |
+| ANSWERS | 0 | 27 | 0 |
+| neither | 0 | 0 | 1019 |
+Question switches: 0/1057 comparable, 16 same-word pairs unknown
