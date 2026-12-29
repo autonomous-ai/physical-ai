@@ -235,13 +235,13 @@ fn fixture(attempt: u64) -> (String, [String; 2], Vec<u8>) {
 }
 
 fn local(samples: &[i16]) -> io::Result<Vec<String>> {
-    // The reader knows the vocabulary, never the expected pair. Both
-    // the answer text and the card still have to agree with the ask.
+    // Let the reader report a lone digit instead of forcing it to guess
+    // a second one. Only an exact pair can pass the comparison below.
     let grammar = Path::new(ROOT).join("digits.jsgf");
     fs::write(
         &grammar,
         format!(
-            "#JSGF V1.0;\ngrammar digits;\npublic <pair> = <digit> <digit>;\n<digit> = {};\n",
+            "#JSGF V1.0;\ngrammar digits;\npublic <pair> = <digit> [<digit>];\n<digit> = {};\n",
             DIGITS.map(|(name, _)| name).join(" | ")
         ),
     )?;
@@ -275,6 +275,10 @@ fn listener_words(success: bool, words: &[u8]) -> io::Result<Vec<String>> {
     Ok(tokens(
         std::str::from_utf8(words).map_err(io::Error::other)?,
     ))
+}
+
+fn matches_pair(heard: &[String], expected: &[String; 2]) -> bool {
+    heard == expected
 }
 
 fn answer(attempt: u64, stage: &mut &'static str) -> io::Result<bool> {
@@ -448,7 +452,7 @@ fn answer(attempt: u64, stage: &mut &'static str) -> io::Result<bool> {
         if proof.complete() {
             *stage = "verification";
             let heard = local(&proof.samples)?;
-            return Ok(heard == expected);
+            return Ok(matches_pair(&heard, &expected));
         }
     }
     Err(io::Error::new(io::ErrorKind::TimedOut, "question"))
@@ -527,10 +531,21 @@ mod tests {
     }
 
     #[test]
+    fn a_lone_digit_never_matches_even_when_the_pair_repeats() {
+        for n in 0..100 {
+            let (_, expected, _) = fixture(n);
+            assert!(matches_pair(&expected, &expected));
+            assert!(!matches_pair(&expected[..1], &expected));
+            assert!(!matches_pair(&expected[1..], &expected));
+        }
+    }
+
+    #[test]
     fn unavailable_listener_is_not_a_completed_mismatch() {
         let (_, expected, _) = fixture(17);
         let report = |success, words: &[u8]| {
-            let result = listener_words(success, words).map(|heard| heard == expected);
+            let result =
+                listener_words(success, words).map(|heard| matches_pair(&heard, &expected));
             receipt(4, 17, "verification", &result)
         };
         assert_eq!(report(true, b"seven one\n"), "4 17 answer whole\n");
