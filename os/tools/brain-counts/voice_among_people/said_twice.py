@@ -11,7 +11,7 @@ For each pair, by Mood 2's three cases (#13122, 29 December, 15:34):
   asked, no answer it asked, and none came
   never asked      no such line: to the lamp the first time was somebody else's visit, or the words weren't the very same
 Beside it whether they were the very same, whether the visit is the same (`here.since_us`), who of those in view was there the first time too (by the face's number), and what
-happened in between, by its kind."""
+happened in between, by its kind. Often nobody is in view just as it speaks, so the faces of the two whole visits are laid beside each other too, as far as the record goes."""
 import argparse, collections, datetime, importlib.util, os, re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -81,6 +81,9 @@ def main():
         if first and then:
             since = [(body.get("here") or {}).get("since_us") for body in (first, then)]
             print(f"  the visit: {'not told' if None in since else 'the same' if since[0] == since[1] else 'another'}; people in view {first.get('people_in_view')}, then {then.get('people_in_view')}; faces with a number {len(faces(first))}, then {len(faces(then))}, there both times {len(faces(first) & faces(then))}")
+            if None not in since and since[0] != since[1]:
+                visits = [set().union(*(faces(body) for at, body in worlds if (body.get("here") or {}).get("since_us") == visit)) for visit in since]
+                print(f"  faces with a number in the whole of each visit: {len(visits[0])}, then {len(visits[1])}, the same in both {len(visits[0] & visits[1])}")
             between = {entry["n"]: entry["kind"] for at, body in worlds if before["clock"] <= at <= one["clock"] for entry in (body.get("happened") or {}).get("entries") or [] if before["ends"] < entry["at_us"] <= one["begins"]}
             print("  happened in between: " + (", ".join(f"{kind} {count}" for kind, count in collections.Counter(between.values()).most_common()) or "nothing"))
         else:

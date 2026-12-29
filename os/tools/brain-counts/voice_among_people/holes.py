@@ -11,7 +11,7 @@ Of each hole, by what had been told as it began:
                proof that it was the reason, so where the sound wasn't there either, it says both
   its sound    all of that sentence's sound had come (`voice/saying` with its `to`), or not yet. Only where it hadn't can its maker have been too slow
   where        how far into the ask, and how far into its sentence: at nought the next sentence was begun too late"""
-import argparse, collections, datetime, importlib.util, os, statistics
+import argparse, collections, datetime, importlib.util, os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("voice", os.path.join(HERE, "voice_among_people.py"))
@@ -41,7 +41,9 @@ def lines_at(turns, settled, at):
 
 def holes(told):
     says, _, _, _, of = V.read(told)
-    shift = statistics.median([at * 1000 - body["at_us"] for at, body in of["act/progress"] if body.get("at_us")] or [0])
+    # The lamp's clock against the wall's, by whatever was told nearest: after a power cut the lamp counts anew.
+    clocks = sorted((body["at_us"], at * 1000 - body["at_us"]) for at, body in of["act/progress"] if body.get("at_us"))
+    near = lambda us: min(clocks, key=lambda clock: abs(clock[0] - us))[1] if clocks else 0
     turns, settled = of["hearing/turn"], {}
     for at, body in of["call/verdict"]:
         if body.get("settled") and body.get("line"):
@@ -56,7 +58,7 @@ def holes(told):
                 gap = after["start_us"] - part["end_us"]
                 if gap < HOLE_US or after["from"] != part["to"]:
                     continue
-                at, sample = (part["end_us"] + shift) / 1000, part["to"]
+                at, sample = (part["end_us"] + near(part["end_us"])) / 1000, part["to"]
                 mine = [body for _, body in pieces[part["of"]] if body["from"] <= sample]
                 begin = max((body["from"] for body in mine), default=0)
                 came = [told_at for told_at, body in pieces[part["of"]] if body["from"] == begin and body.get("to") is not None and body["to"] > sample]

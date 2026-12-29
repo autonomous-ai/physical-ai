@@ -48,6 +48,9 @@ class Twice(unittest.TestCase):
     def test_the_visit_and_who_is_there(self):
         self.assertIn("the visit: the same; people in view 1, then 1; faces with a number 1, then 1, there both times 1\n  happened in between: arrived 1", self.told())
         self.assertIn("the visit: another; people in view 1, then 1; faces with a number 1, then 1, there both times 0", self.told(visit=(1, 2), face=(7, 8)))
+        self.assertIn("in the whole of each visit: 1, then 1, the same in both 0", self.told(visit=(1, 2), face=(7, 8)))
+        self.assertIn("in the whole of each visit: 1, then 1, the same in both 1", self.told(visit=(1, 2)))
+        self.assertNotIn("the whole of each visit", self.told())
 
     def test_nearly_the_same_is_said_so(self):
         self.assertIn("4 and 4 words, NOT the very same", self.told(second="mind the secret stairs"))

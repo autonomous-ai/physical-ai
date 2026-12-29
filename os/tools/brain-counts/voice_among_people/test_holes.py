@@ -41,6 +41,19 @@ class Holes(unittest.TestCase):
         self.assertIn("  a line, and its sound wasn't all there: 1\n", self.told(11, (10.0, "pausing", None)))
         self.assertIn("isn't told; no line", self.told(None))
 
+    def test_after_a_power_cut_the_lamp_counts_anew(self):
+        """The same as `a line`, and before it a longer day of another clock, eleven days ahead."""
+        day, before = D.Day(), D.Day()
+        for n in range(3):
+            before.lamp(f"b{n}", 1_000_000 + n * 20, 1_000_002 + n * 20, "said before the cut")
+        for row in before.rows:
+            row["at"] -= 1_003_600_000
+        day.lamp("one", 10, 12, "some words here now", hole=0.4)
+        day.tell(9.9, "voice/saying", of="d-one-s1", at=0, words="some words here now", to=48_000, **{"from": 0})
+        day.tell(10.0, "hearing/turn", line="l", state="pausing", since_us=10 * D.S)
+        _, found = H.holes([(row["at"], row["t"], row["b"]) for row in before.rows + day.rows])
+        self.assertEqual([H.cause(hole) for hole in found], ["a line"])
+
     def test_a_line_that_is_over_counts_until_it_is_settled(self):
         self.assertIn("all its sound was there; over, not settled (no word)", self.told(9.9, (9.0, "ended", False), settled=11))
         self.assertIn("  neither: 1\n", self.told(9.9, (8.0, "ended", False), settled=9))
