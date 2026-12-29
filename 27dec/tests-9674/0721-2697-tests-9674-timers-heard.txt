@@ -1,0 +1,32 @@
+| | how | heard after its time, s | after what it waited for, s | sound before the first word, s | told whole | |
+|---:|---|---:|---:|---:|---:|---|
+| 1 | alone | 0.13 |  |  | 1 |  |
+| 2 | alone | 0.15 |  |  | 1 |  |
+| 3 | alone | 0.14 |  |  | 1 |  |
+| 4 | alone | 0.14 |  |  | 1 |  |
+| 5 | alone | 0.15 |  |  | 1 |  |
+| 6 | alone | 0.17 |  |  | 1 |  |
+| 7 | alone | 0.14 |  |  | 1 |  |
+| 8 | alone | 0.15 |  |  | 1 |  |
+| 9 | alone | 0.17 |  |  | 1 |  |
+| 10 | alone | 0.35 |  |  | 1 |  |
+| 11 | alone | 0.17 |  |  | 1 |  |
+| 12 | while it spoke | 2.62 | 0.02 | 0.80 | 1 |  |
+| 13 | while it spoke | 5.21 | 0.02 | 0.80 | 1 |  |
+| 14 | alone | 0.18 |  |  | 1 |  |
+| 15 | behind another | 2.18 | 0.66 |  | 1 |  |
+| 16 | alone | 0.16 |  |  | 1 |  |
+| 17 | behind another | 1.83 | 1.33 |  | 1 |  |
+
+| | timers | not timed | in time | the middle, s | the longest, s | the bar |
+|---|---:|---:|---:|---:|---:|---|
+| alone | 13 | 0 | 12 | 0.15 | 0.35 | held |
+| behind another | 2 | 0 | 0 | 1.00 | 1.33 | not shown, fewer than 10 |
+| while it spoke | 2 | 0 |  | 0.02 | 0.02 | none |
+
+17 fell due or were told here, 17 should have by the play list.
+
+| all 17 | | the bar |
+|---|---:|---|
+| something sounds before the words | 2 | missed |
+| told whole, once | 17 | held |
