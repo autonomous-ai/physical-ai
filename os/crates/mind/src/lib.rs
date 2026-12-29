@@ -2981,6 +2981,7 @@ impl Mind {
                 .collect();
             // A look says itself what they hear meanwhile, unless the model has just said it.
             // What comes once its words are over is never said.
+            let mut bridges = false;
             if answer.stopped.is_none()
                 && !looks
                 && answer.text[told..].trim().is_empty()
@@ -2993,6 +2994,7 @@ impl Mind {
                     return quiet::CUT;
                 }
                 answer.says_it_looks = first.then(|| answer.text.trim_end().len());
+                bridges = true;
             }
             self.whole_so_far(answer, told).await;
             let before = answer.acts.len();
@@ -3058,7 +3060,10 @@ impl Mind {
             // Old words said again tell nothing of what was done beside them: an old promise is no new one. A move beside
             // them is seen, and needs no word.
             let seen = calls.iter().all(|call| acts::is_a_move(&call.name));
-            let worded = !said.is_empty() && (!repeats || seen);
+            // "Let me check" tells of the look alone, not of the timer set beside it.
+            let tells = !bridges
+                || (calls.iter()).all(|call| search::looks(call) || acts::is_a_move(&call.name));
+            let worded = !said.is_empty() && (!repeats || seen) && tells;
             let (others, came): (Vec<Call>, Vec<Value>) = (calls.iter().cloned())
                 .zip(results.iter().cloned())
                 .filter(|(call, _)| call.name != app_phrases::START_APP)
