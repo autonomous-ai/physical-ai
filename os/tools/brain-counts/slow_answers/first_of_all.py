@@ -40,6 +40,8 @@ a thought under way is let go for theirs if that, reckoned on top of acting firs
 the line, and then the line went uncounted. Mended.
 **Read, 29 Dec 17:16:** on the real day that changed nothing: 58 lines in the morning as before, 81 until 14:53, as row 2 has. 5 of 81 within two seconds.
 **29 Dec, 17:30 (Customize on #13122):** a yes that better words take back counted as a line that waited, and ended the wait of the line before it. The last word on a line holds now, and how many were taken back stands above the table.
+**Read, 29 Dec 17:29, 71 lines, 5 within two seconds:** in 31 the thinking moved about their words. So however quick it gets, it can't be the first in the other 40, and with all that is reckoned above 17 of 71 are in time. *Hence the last
+table, set before its run:* what the row is once the voice comes sooner too. If two seconds sooner isn't nine of ten either, no mend of speed alone makes this row green, and the PM is told so.
 It prints counts and seconds: no word, name, place, line id or time of day."""
 import argparse
 import collections
@@ -60,6 +62,7 @@ ASKED_BY = ("thought", "talk")
 S.WANTED += ("act/request", "thought/step")
 PARTS = ("heard", "waits", "thinks", "begins")
 ACTS_S = 600
+SOONER = (0, 500, 1_000, 1_500, 2_000)
 
 
 def boots(told):
@@ -221,6 +224,13 @@ def show(whole):
             new = [min((one[kind] for kind in ("speech", "move", "light") if one[kind] is not None), default=None) if how == [None] else reckoned(one, *how) for one in whole]
             had = [ms for ms in new if ms is not None]
             print(f"| {name} | {second(S.middle(had) if had else None)} | {sum(ms <= WITHIN for ms in had)} of {len(new)} ({100 * sum(ms <= WITHIN for ms in had) / len(new):.0f} of 100) |")
+        print("\n| reckoned: acting first and let go for theirs, and on top the voice's first word sooner by | in the middle, s | within 2 s |\n|---|---:|---:|")
+        for sooner in SOONER:
+            new = [min((ms for ms in (reckoned({**one, "speech": None}, True, False), None if one["speech"] is None else max(0, one["speech"] - sooner)) if ms is not None), default=None) for one in whole]
+            had = [ms for ms in new if ms is not None]
+            print(f"| {second(sooner)} s | {second(S.middle(had) if had else None)} | {sum(ms <= WITHIN for ms in had)} of {len(new)} ({100 * sum(ms <= WITHIN for ms in had) / len(new):.0f} of 100) |")
+        none = sum(all(one[kind] is None for kind in ("speech", "move", "light")) for one in whole)
+        print(f"\nthe thinking moved about their words in {len(rows)} of {len(whole)}; in the others only the voice, or a move of the talk's, can be the first · nothing at all in 15 s: {none}")
     too = sum(one["too early"] for one in whole)
     print(f"\ntaken in by a thought before it was known whom it's for: **{too} of {len(whole)}** · from the line until that is known: {second(S.middle([one['known'] for one in whole]))} s in the middle, {second(S.middle([one['known'] for one in whole], 0.9))} nine in ten")
     soon = sum(ms is not None and ms <= WITHIN for ms in first)
@@ -297,6 +307,13 @@ def test():
     assert [one["too early"] for one in out] == [False, False, False, True, False, False] and all(abs(one["known"] - 200) < 1 for one in out), out
     assert [None if one["head"] is None else round(one["head"]) for one in out] == [-100, 400, None, None, None, None], out
     assert first == [900, 2_600, None, 1_500, 1_000, 3_000], out
+    import contextlib
+    import io
+    with contextlib.redirect_stdout(io.StringIO()) as said_so:
+        show(out)
+    # 1: moves after 0.9 s · 2: its word after 2.6 · 3: nothing · 5: its light after 1.5 · 7: its word after 1.0 · 8: its word after 3.0
+    assert "| 0.0 s | 1.5 | 3 of 6 (50 of 100) |" in said_so.getvalue() and "| 1.0 s | 1.5 | 5 of 6 (83 of 100) |" in said_so.getvalue(), said_so.getvalue()
+    assert "moved about their words in 2 of 6;" in said_so.getvalue() and "in 15 s: 1" in said_so.getvalue(), said_so.getvalue()
     assert show(out).startswith("not shown") and show(out[:1] * 30) == "held" and show(out[:1] * 26 + out[2:3] * 4) == "missed"
     print("ok")
 
