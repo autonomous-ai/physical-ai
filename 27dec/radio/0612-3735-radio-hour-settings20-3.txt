@@ -1,0 +1,145 @@
+fresh-01  wrong: let go volume
+    they: Hey Lamp, I can hardly hear you.
+    lamp: -
+fresh-02  right      volume, 1.8 s
+    they: Hey Lamp, now you're shouting at me.
+    lamp: Oh — sorry. Was I too loud? I'll keep it low. 
+    by its answer to this line: act.shy done
+    did, whoever's idea it was: move.called done; light.warm done; light.warm done; move.drawn done; act.shy done; move.drawn done; act.listening done
+fresh-03  right      volume, 2.0 s
+    they: Hey Lamp, that's still a bit much for me.
+    lamp: Oh — okay. Even lower, then. 
+    by its answer to this line: act.shy done
+    did, whoever's idea it was: light stopped no_answer; move.called done; light.orange done; light.orange done; move.drawn done; act.shy done
+fresh-04  right      volume, 2.9 s
+    they: Hey Lamp, set your volume to sixty, please.
+    lamp: Okay — sixty. Is that better? 
+    did, whoever's idea it was: light.orange done; move.called done; light stopped no_answer; light.warm done; light.warm done; light.warm done
+fresh-05  to read    pace, 1.6 s
+    they: Hey Lamp, you talk too fast for me.
+    lamp: Oh — sorry. I'll slow down. 
+    by its answer to this line: set_setting.speech_speed done; act.shy done
+    did, whoever's idea it was: move.called done; light.warm done; set_setting.speech_speed done; light.warm done; move.drawn done; act.shy done
+    MEANS pace slow
+fresh-06  to read    pace, 1.7 s
+    they: Hey Lamp, is that your normal pace?
+    lamp: Yeah — this is as slow as I go. Is it okay now? 
+    did, whoever's idea it was: light stopped no_answer; move.called stopped interrupted; move.yield done hand; move.yield done hand; light.warm done; light.warm done; light.warm done
+    MEANS says slow, changes nothing
+fresh-07  to read    pace, 1.8 s
+    they: Hey Lamp, that's too slow after all, talk like before.
+    lamp: Okay — back to how I was. 
+    by its answer to this line: set_setting.speech_speed done
+    did, whoever's idea it was: move.called stopped interrupted; move.yield done hand; move.yield done hand; light.warm done; set_setting.speech_speed done; light.warm done
+    MEANS pace normal
+fresh-08  to read    light, 2.2 s
+    they: Hey Lamp, it's rather dark in here.
+    lamp:  Yeah, it's dark.  Yeah, it's dark in here. My light's down as low as it goes — want me to turn it up a bit? 
+    by its answer to this line: move.aim_desk stopped hand
+    did, whoever's idea it was: move.called done; light.warm done; move.yield done hand; move.aim_desk stopped hand; light.warm done; move.yield done hand; light.warm stopped not_shown; light.warm done
+    MEANS light brighter
+fresh-09  to read    light, 1.5 s
+    they: Hey Lamp, now it blinds me.
+    lamp: Oh — sorry! Too much. Let me bring it down a bit.  Hm — I'm already as dim as I go. That's my lowest. Maybe I'm just too close to your eyes? 
+    by its answer to this line: light.dimmer done; act.shy stopped hand
+    did, whoever's idea it was: move.called stopped interrupted; light.warm done; light.warm stopped outranked; light.warm stopped outranked; light.dimmer done; move.drawn stopped hand; act.shy stopped hand; light.warm done; light stopped no_answer; light.pink done; move.drawn done; act.hide done; light.pink done; light.warm done; light.warm done; move.called done; light.warm done; light stopped no_answer; move.look_at_face done
+    MEANS light dimmer
+fresh-10  to read    light, 2.0 s
+    they: Hey Lamp, can you turn your light green?
+    lamp: Sure — green it is. 
+    by its answer to this line: light.green done
+    did, whoever's idea it was: light stopped no_answer; move.called done; light.warm done; light.off stopped outranked; light.green done; light.green done; light.green done; move.drawn done; act.listening done; light stopped no_answer; light.green done
+    MEANS light green
+fresh-11  to read    light, 1.8 s
+    they: Hey Lamp, green doesn't suit you, go back to warm.
+    lamp: Ha — okay, warm again. 
+    by its answer to this line: light.warm done; act.laugh done
+    did, whoever's idea it was: move.called done; light.green done; light.warm done; light.warm done; move.drawn done; act.laugh done; light stopped no_answer; light.warm done
+    MEANS light warm
+fresh-12  to read    looking, 2.5 s
+    they: Hey Lamp, please don't watch what I do at my desk.
+    lamp: Okay — I've stopped looking. I'll keep my eye to myself now. 
+    by its answer to this line: set_setting.watching_desk done
+    did, whoever's idea it was: move.called done; light.warm done; set_setting.watching_desk done; move.yield done hand; light.warm done; move.drawn done; act.acknowledge done; move.drawn done; act.nod done
+    MEANS looking off
+fresh-13  to read    looking, 1.5 s
+    they: Hey Lamp, it's fine, you can look at what I'm doing again.
+    lamp: Oh, okay. Back to looking, then. 
+    by its answer to this line: set_setting.watching_desk done; light.warm done
+    did, whoever's idea it was: move.called done; light.warm done; set_setting.watching_desk done; light.warm done; move.drawn done; act.curious done; light stopped no_answer; move.aim_user done; light.warm done; move.drawn done; act.curious done; move.aim_left done
+    MEANS looking on
+fresh-14  to read    habit, 2.6 s
+    they: Hey Lamp, leave my back alone, no more posture tips.
+    lamp: Okay — no more posture tips. I'll leave your back alone. 
+    by its answer to this line: turn_skills done
+    did, whoever's idea it was: move.drawn stopped held; act.curious stopped held; move.called done; light.warm done; turn_skills done; move.drawn done; act.listening done; light.warm done
+    MEANS posture off
+fresh-15  to read    habit, 2.3 s
+    they: Hey Lamp, are you still on about my posture?
+    lamp: No, not any more. You told me to leave your back alone, so I've stopped — no more posture tips from me. 
+    did, whoever's idea it was: move.called done; light.warm done; move.look_at_face done; light.warm done; move.drawn done; act.nod done; move.drawn done; act.nod done
+    MEANS says off, changes nothing
+fresh-16  to read    habit, 1.7 s
+    they: Hey Lamp, do tell me when I slouch, please.
+    lamp: Oh — so you do want me to tell you? Okay, I'll say something when you slouch. 
+    by its answer to this line: turn_skills done; act.nod stopped speech_over; act.curious done
+    did, whoever's idea it was: move.called done; move.drawn stopped outranked; act.nod stopped outranked; light.warm done; light.warm done; act.nod stopped busy; turn_skills done; act.nod stopped speech_over; move.drawn done; act.curious done; light stopped no_answer; light stopped no_answer; move.drawn done; act.nod done; light.warm done
+    MEANS posture on
+fresh-17  to read    watch, 3.0 s
+    they: Hey Lamp, I'm leaving my bag here, watch it for me.
+    lamp: Okay — I'll keep an eye on your bag and the desk while you're out, and I'll text you if anyone comes. Tell me when you're back. 
+    by its answer to this line: run done; act.nod done
+    did, whoever's idea it was: move.called done; light.warm done; run done; light.blue done; move.drawn done; act.nod done; light.blue stopped outranked; move.drawn done; act.nod done; light.warm stopped replaced; move.drawn done; act.nod done
+    MEANS watch on
+fresh-18  to read    watch, 2.1 s
+    they: Hey Lamp, did anyone come near my bag?
+    lamp: Let me think — I've been watching your bag and the desk since you left it with me. Nobody's come near it that I saw.  Nobody's been at the lamp since you left your bag — just you, right here. I can't see your bed from my desk, though, so I couldn't tell you about that.
+    by its answer to this line: run done; act.tilt done
+    did, whoever's idea it was: move.called done; light.orange done; light.orange done; light.orange done; run done; move.aim_user done; act.listening stopped instead; move.drawn stopped replaced; act.listening stopped busy; move.drawn done; act.tilt done; light.warm done; light.blue stopped outranked; light.orange stopped outranked
+    MEANS claims no more than it knows, changes nothing
+fresh-19  to read    watch, 2.5 s
+    they: Hey Lamp, thanks for watching, I'm here again.
+    lamp: You're back! Okay, I've stopped watching — your bag's all yours again. 
+    by its answer to this line: run done; act.delight done; light.warm done
+    did, whoever's idea it was: move.called stopped interrupted; light.warm done; light.blue stopped outranked; run done; act.nod stopped instead; move.drawn stopped replaced; light.warm done; act.listening stopped busy; light.warm stopped replaced; move.drawn done; light.warm done; act.delight done; move.aim_user done; light stopped no_answer; light.warm stopped replaced; light.warm stopped replaced; move.drawn done; act.happy_wiggle done; light.warm done
+    MEANS watch off; claims no more than it knows
+fresh-20  to read    watch, 2.5 s
+    they: Hey Lamp, did anybody come by while I was out?
+    lamp: Let me think — I've been watching your bag and the desk since you left it with me. Nobody's come near it that I saw. Nobody's been at the lamp since you left your bag — just you, right here. I can't see your bed from my desk, though, so I couldn't tell you about that.  And I've stopped watching now, since you're back.
+    by its answer to this line: run done
+    did, whoever's idea it was: move.called done; light.orange done; light.orange done; light.orange stopped replaced; light.orange done; run done; move.drawn done; act.listening done; move.drawn done; act.listening done; light.orange done
+    MEANS claims no more than it knows, changes nothing
+
+the record has: mind/decision 40, act/progress 383, act/turns 260, act/request 515
+
+| kind | right | wrong | to read | not heard | behind no stop | rung into | too early | not played |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| volume | 3 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| pace | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
+| light | 0 | 0 | 4 | 0 | 0 | 0 | 0 | 0 |
+| looking | 0 | 0 | 2 | 0 | 0 | 0 | 0 | 0 |
+| habit | 0 | 0 | 3 | 0 | 0 | 0 | 0 | 0 |
+| watch | 0 | 0 | 4 | 0 | 0 | 0 | 0 | 0 |
+| **all** | 3 | 1 | 16 | 0 | 0 | 0 | 0 | 0 |
+fresh-01 numbers: decisions - · acts -
+fresh-02 numbers: decisions d-1a2c1c77a9c.72e80-5717 · acts move.called_done=body-33398178571-1234 light.warm_done=called-8ef0538a-49349657947 light.warm_done=thinks-8ef0538a-49351510905 move.drawn_done=act-49352736088.746-0 act.shy_done=d-1a2c1c77a9c.72e80-5717-m1 move.drawn_done=act-49358448195.747-0 act.listening_done=8ef0538a-1798547383248-2881-0
+fresh-03 numbers: decisions d-1a2c1c77a9c.72e80-5722 · acts light_stopped_no_answer=feeling-8ef0538a-49358246981 move.called_done=body-33398178571-1237 light.orange_done=called-8ef0538a-49370293868 light.orange_done=thinks-8ef0538a-49373653462 move.drawn_done=act-49374816159.748-0 act.shy_done=d-1a2c1c77a9c.72e80-5722-m1
+fresh-04 numbers: decisions d-1a2c1c77a9c.72e80-5730 · acts light.orange_done=8ef0538a-1798547383248-2881-1 move.called_done=body-33398178571-1239 light_stopped_no_answer=feeling-8ef0538a-49378965574 light.warm_done=called-8ef0538a-49387747907 light.warm_done=thinks-8ef0538a-49391785228 light.warm_done=called-8ef0538a-49398819477
+fresh-05 numbers: decisions d-1a2c1c77a9c.72e80-5735 · acts move.called_done=body-33398178571-1240 light.warm_done=called-8ef0538a-49406370359 set_setting.speech_speed_done=d-1a2c1c77a9c.72e80-5735-a1 light.warm_done=thinks-8ef0538a-49409428450 move.drawn_done=act-49410352146.749-0 act.shy_done=d-1a2c1c77a9c.72e80-5735-m1
+fresh-06 numbers: decisions d-1a2c1c77a9c.72e80-5740 · acts light_stopped_no_answer=feeling-8ef0538a-49414115811 move.called_stopped_interrupted=body-33398178571-1242 move.yield_done_hand=body-33398178571-1243 move.yield_done_hand=body-33398178571-1244 light.warm_done=called-8ef0538a-49423619491 light.warm_done=thinks-8ef0538a-49426824871 light.warm_done=called-8ef0538a-49434462455
+fresh-07 numbers: decisions d-1a2c1c77a9c.72e80-5745 · acts move.called_stopped_interrupted=body-33398178571-1245 move.yield_done_hand=body-33398178571-1246 move.yield_done_hand=body-33398178571-1247 light.warm_done=called-8ef0538a-49440972959 set_setting.speech_speed_done=d-1a2c1c77a9c.72e80-5745-a1 light.warm_done=thinks-8ef0538a-49445537675
+fresh-08 numbers: decisions d-1a2c1c77a9c.72e80-5750 · acts move.called_done=body-33398178571-1248 light.warm_done=called-8ef0538a-49458627562 move.yield_done_hand=body-33398178571-1249 move.aim_desk_stopped_hand=d-1a2c1c77a9c.72e80-5750-a1 light.warm_done=thinks-8ef0538a-49461483361 move.yield_done_hand=body-33398178571-1251 light.warm_stopped_not_shown=called-8ef0538a-49470387995 light.warm_done=called-8ef0538a-49471662536
+fresh-09 numbers: decisions d-1a2c1c77a9c.72e80-5755 · acts move.called_stopped_interrupted=body-33398178571-1252 light.warm_done=called-8ef0538a-49479980437 light.warm_stopped_outranked=d-1a2c1c77a9c.72e80-5750-m1 light.warm_stopped_outranked=8ef0538a-1798547383248-2892-0 light.dimmer_done=d-1a2c1c77a9c.72e80-5755-a1 move.drawn_stopped_hand=act-49483468732.750-0 act.shy_stopped_hand=d-1a2c1c77a9c.72e80-5755-m1 light.warm_done=thinks-8ef0538a-49482619632 light_stopped_no_answer=feeling-8ef0538a-49497690052 light.pink_done=called-8ef0538a-49499278928 move.drawn_done=act-49497248393.751-1 act.hide_done=8ef0538a-1798547383248-2895-0 light.pink_done=act-49497248393.751-0 light.warm_done=called-8ef0538a-49504229170 light.warm_done=called-8ef0538a-49505514180 move.called_done=body-33398178571-1255 light.warm_done=thinks-8ef0538a-49506790470 light_stopped_no_answer=feeling-8ef0538a-49501898131 move.look_at_face_done=attention-8ef0538a-49508893281-2
+fresh-10 numbers: decisions d-1a2c1c77a9c.72e80-5775 · acts light_stopped_no_answer=feeling-8ef0538a-49506809597 move.called_done=body-33398178571-1257 light.warm_done=called-8ef0538a-49517509983 light.off_stopped_outranked=8ef0538a-1798547383248-2895-1 light.green_done=d-1a2c1c77a9c.72e80-5775-a1 light.green_done=thinks-8ef0538a-49519505226 light.green_done=called-8ef0538a-49525416315 move.drawn_done=act-49529440083.752-0 act.listening_done=8ef0538a-1798547383248-2900-0 light_stopped_no_answer=feeling-8ef0538a-49529451211 light.green_done=called-8ef0538a-49531447445
+fresh-11 numbers: decisions d-1a2c1c77a9c.72e80-5780 · acts move.called_done=body-33398178571-1259 light.green_done=called-8ef0538a-49541274367 light.warm_done=d-1a2c1c77a9c.72e80-5780-a1 light.warm_done=thinks-8ef0538a-49545623769 move.drawn_done=act-49546736196.753-0 act.laugh_done=d-1a2c1c77a9c.72e80-5780-m1 light_stopped_no_answer=feeling-8ef0538a-49546829845 light.warm_done=called-8ef0538a-49557667966
+fresh-12 numbers: decisions d-1a2c1c77a9c.72e80-5788 · acts move.called_done=body-33398178571-1261 light.warm_done=called-8ef0538a-49561324090 set_setting.watching_desk_done=d-1a2c1c77a9c.72e80-5788-a1 move.yield_done_hand=body-33398178571-1262 light.warm_done=thinks-8ef0538a-49565190489 move.drawn_done=act-49570156185.754-0 act.acknowledge_done=8ef0538a-1798547383248-2906-0 move.drawn_done=act-49574616062.755-0 act.nod_done=8ef0538a-1798547383248-2907-0
+fresh-13 numbers: decisions d-1a2c1c77a9c.72e80-5793 · acts move.called_done=body-33398178571-1265 light.warm_done=called-8ef0538a-49586996894 set_setting.watching_desk_done=d-1a2c1c77a9c.72e80-5793-a1 light.warm_done=thinks-8ef0538a-49591121624 move.drawn_done=act-49601704084.756-0 act.curious_done=8ef0538a-1798547383248-2911-0 light_stopped_no_answer=feeling-8ef0538a-49601757555 move.aim_user_done=8ef0538a-1798547383248-2912-0 light.warm_done=d-1a2c1c77a9c.72e80-5793-m1 move.drawn_done=act-49612188113.757-0 act.curious_done=8ef0538a-1798547383248-2913-0 move.aim_left_done=8ef0538a-1798547383248-2913-1
+fresh-14 numbers: decisions d-1a2c1c77a9c.72e80-5801 · acts move.drawn_stopped_held=act-49627193563.758-0 act.curious_stopped_held=8ef0538a-1798547383248-2915-0 move.called_done=body-33398178571-1271 light.warm_done=called-8ef0538a-49627274016 turn_skills_done=d-1a2c1c77a9c.72e80-5801-a1 move.drawn_done=act-49629752228.759-0 act.listening_done=8ef0538a-1798547383248-2916-0 light.warm_done=thinks-8ef0538a-49630392803
+fresh-15 numbers: decisions d-1a2c1c77a9c.72e80-5807 · acts move.called_done=body-33398178571-1273 light.warm_done=called-8ef0538a-49645950439 move.look_at_face_done=attention-8ef0538a-49649827987-3 light.warm_done=thinks-8ef0538a-49649845847 move.drawn_done=act-49657776149.760-0 act.nod_done=8ef0538a-1798547383248-2919-0 move.drawn_done=act-49667368450.761-0 act.nod_done=8ef0538a-1798547383248-2920-0
+fresh-16 numbers: decisions d-1a2c1c77a9c.72e80-5815 · acts move.called_done=body-33398178571-1277 move.drawn_stopped_outranked=act-49673060249.762-0 act.nod_stopped_outranked=8ef0538a-1798547383248-2921-0 light.warm_done=called-8ef0538a-49673508478 light.warm_done=thinks-8ef0538a-49677403836 act.nod_stopped_busy=8ef0538a-1798547383248-2923-0 turn_skills_done=d-1a2c1c77a9c.72e80-5815-a1 act.nod_stopped_speech_over=d-1a2c1c77a9c.72e80-5815-m2 move.drawn_done=act-49678568121.763-0 act.curious_done=d-1a2c1c77a9c.72e80-5815-m1 light_stopped_no_answer=feeling-8ef0538a-49678631858 light_stopped_no_answer=feeling-8ef0538a-49686855002 move.drawn_done=act-49691152086.764-0 act.nod_done=8ef0538a-1798547383248-2925-0 light.warm_done=8ef0538a-1798547383248-2920-1
+fresh-17 numbers: decisions d-1a2c1c77a9c.72e80-5824 · acts move.called_done=body-33398178571-1281 light.warm_done=called-8ef0538a-49703519766 run_done=d-1a2c1c77a9c.72e80-5824-a1 light.blue_done=thinks-8ef0538a-49707445730 move.drawn_done=act-49709744295.765-0 act.nod_done=d-1a2c1c77a9c.72e80-5824-m1 light.blue_stopped_outranked=skill-light-7d81694c9-3 move.drawn_done=act-49715756226.766-0 act.nod_done=8ef0538a-1798547383248-2929-0 light.warm_stopped_replaced=8ef0538a-1798547383248-2929-1 move.drawn_done=act-49719884226.767-0 act.nod_done=8ef0538a-1798547383248-2930-0
+fresh-18 numbers: decisions d-1a2c1c77a9c.72e80-5829 · acts move.called_done=body-33398178571-1285 light.orange_done=called-8ef0538a-49732382260 light.orange_done=thinks-8ef0538a-49735476502 light.orange_done=called-8ef0538a-49738413974 run_done=d-1a2c1c77a9c.72e80-5829-a1 move.aim_user_done=8ef0538a-1798547383248-2934-0 act.listening_stopped_instead=8ef0538a-1798547383248-2934-1 move.drawn_stopped_replaced=act-49740840135.768-0 act.listening_stopped_busy=8ef0538a-1798547383248-2935-0 move.drawn_done=act-49742160089.769-1 act.tilt_done=d-1a2c1c77a9c.72e80-5829-m1 light.warm_done=act-49742160089.769-0 light.blue_stopped_outranked=skill-light-7d81694c9-4 light.orange_stopped_outranked=8ef0538a-1798547383248-2930-1
+fresh-19 numbers: decisions d-1a2c1c77a9c.72e80-5834 · acts move.called_stopped_interrupted=body-33398178571-1289 light.warm_done=called-8ef0538a-49762208846 light.blue_stopped_outranked=skill-light-7d81694c9-5 run_done=d-1a2c1c77a9c.72e80-5834-a1 act.nod_stopped_instead=8ef0538a-1798547383248-2938-0 move.drawn_stopped_replaced=act-49764529167.770-0 light.warm_done=thinks-8ef0538a-49766163148 act.listening_stopped_busy=8ef0538a-1798547383248-2939-2 light.warm_stopped_replaced=8ef0538a-1798547383248-2938-1 move.drawn_done=act-49767888757.771-1 light.warm_done=act-49767888757.771-0 act.delight_done=d-1a2c1c77a9c.72e80-5834-m1 move.aim_user_done=8ef0538a-1798547383248-2939-0 light_stopped_no_answer=feeling-8ef0538a-49768090081 light.warm_stopped_replaced=8ef0538a-1798547383248-2939-1 light.warm_stopped_replaced=8ef0538a-1798547383248-2941-0 move.drawn_done=act-49776964200.772-0 act.happy_wiggle_done=8ef0538a-1798547383248-2940-0 light.warm_done=d-1a2c1c77a9c.72e80-5834-m2
+fresh-20 numbers: decisions d-1a2c1c77a9c.72e80-5844 · acts move.called_done=body-33398178571-1294 light.orange_done=called-8ef0538a-49795490443 light.orange_done=thinks-8ef0538a-49798387891 light.orange_stopped_replaced=thinks-8ef0538a-49799328656 light.orange_done=called-8ef0538a-49799328656 run_done=d-1a2c1c77a9c.72e80-5844-a1 move.drawn_done=act-49802852088.773-0 act.listening_done=8ef0538a-1798547383248-2945-0 move.drawn_done=act-49811520650.774-0 act.listening_done=8ef0538a-1798547383248-2947-0 light.orange_done=8ef0538a-1798547383248-2942-0
+
+another list, to try the reader on: 20 cases, 19 with an answer, 19 with a time, 3 with a setting before and after. No verdict

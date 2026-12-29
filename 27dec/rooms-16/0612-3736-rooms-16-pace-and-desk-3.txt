@@ -1,0 +1,10 @@
+day files 2
+08.1 light/failed/uncertain voice:desk+absence
+  r1 received system=desk+no-face+absence/pace:normal tool=ok=True/state=done/result/-
+  r1 wrote=- calls=light
+  result light ok=False/state=not_done/why=other/error/absence
+  r2 received tool=ok=False/state=not_done/why=other/error/absence
+  r2 wrote=desk+absence calls=-
+08.2 voice:desk+absence
+  r1 received system=desk+no-face+absence/pace:normal assistant=desk+absence tool=ok=False/state=not_done/why=other/error/absence
+  r1 wrote=desk+absence calls=-
