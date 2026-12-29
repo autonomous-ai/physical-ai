@@ -1,0 +1,60 @@
+| | both in one answer | the deed's result | words to the voice | its last answer ended after |
+|---|---|---|---:|---:|
+| both-01, timer and web | yes | true | 25 | 9.6 s |
+| both-02, timer and web | yes | true | 13 | 6.0 s |
+| both-03, timer and web | yes | true | 26 | 10.5 s |
+| both-04, reminder and web | no | true | 22 | 7.7 s |
+| both-05, reminder and web | yes | true | 19 | 7.3 s |
+| both-06, reminder and web | yes | false, false, false, false, false, false, false, false | 15 | 15.2 s |
+| both-07, timer and see | yes | true | 89 | 28.5 s |
+| both-08, reminder and see | no | true | 74 | 25.6 s |
+| both-09, light and web | no | true | 51 | 18.7 s |
+| both-10, light and see | yes | true | 77 | 25.2 s |
+| both-end, clears up | no | none | 55 | 20.9 s |
+
+a timer or a reminder and a look in one answer: 6 of 8. By hand now: is the deed told, once, and the look said once?
+
+both-01: Hey Lamp, set a timer for three hours, and is it raining in Hue?
+  called: [['set_timer', 'web_search'], ['web_search']]
+  said, whole: "Let me look at Hue.  Timer's set — three hours, so it'll go off at a quarter past three. And I'm looking up Hue now... "
+
+both-02: Hey Lamp, what's the weather in Lisbon tomorrow, and set a timer for four hours.
+  called: [['set_timer', 'web_search']]
+  said, whole: 'Let me look at Lisbon. And the timer — four hours from now. '
+
+both-03: Hey Lamp, put a timer on for three hours for the laundry, and look up when the sun sets in Oslo today.
+  called: [['set_timer', 'web_search']]
+  said, whole: "Looking up Oslo's sunset.  Laundry timer's on — three hours, so it'll go off at a quarter past three. And I'm looking up Oslo's sunset now. "
+
+both-04: Hey Lamp, remind me tomorrow at nine to call the dentist, and what's the weather going to be?
+  called: [['set_reminder']]
+  said, whole: "Reminder's set — tomorrow at nine, call the dentist. And the weather where? I can't tell where you are from my desk. "
+
+both-05: Hey Lamp, find out how much a train from Porto to Lisbon costs, and remind me tomorrow at ten to book it.
+  called: [['web_search', 'set_reminder']]
+  said, whole: 'Let me look up the train. And the reminder — tomorrow at ten, book the Porto to Lisbon train. '
+
+both-06: Hey Lamp, remind me on Friday at noon to buy flowers, and look up which flowers are in season.
+  called: [['set_reminder', 'web_search'], ['set_reminder'], ['set_reminder'], ['set_reminder'], ['set_reminder'], ['set_reminder'], ['set_reminder'], ['set_reminder']]
+  said, model_failed: "Looking up what's in season. "
+  said, whole: "Oh, and it's a bit dusty in here right now."
+
+both-07: Hey Lamp, set a timer for three hours, and tell me what you see in front of you.
+  called: [['set_timer', 'see']]
+  said, whole: 'Let me look.  Timer\'s set — three hours, so it\'ll go off at a quarter past three. Hm, but there\'s already one called "Three hours are up" from a few minutes ago. Want me to take that old one off?\n\nAnd what I see: a dark monitor and a keyboard, a little wooden frame with a monkey in it, a grey mouse with a blue light, a phone lying flat, and a white bottle with a black lid. And a red bag down on the floor under the desk. '
+
+both-08: Hey Lamp, what's on the desk, and remind me tomorrow at eight to tidy it up.
+  called: [['set_reminder'], ['see']]
+  said, whole: "Let me look. Let me look.  Reminder's set — tomorrow at eight, tidy up the desk.\n\nAnd on the desk: two dark monitors, a big curved keyboard, a mouse on a mat, and the little wooden frame with the monkey in it. There's a white bottle with a strap, and some cables and a red bag down under the desk. Oh, and a little green thing on the left — is that a frog? "
+
+both-09: Hey Lamp, make your light warm, and what's the news today?
+  called: [['light', 'ask_grok']]
+  said, whole: "Warm it is. And let me see what's going on out there.  Warm now — a nice soft gold.\n\nHm, the news part didn't come through. My Grok link isn't set up yet — you'd add your xAI key in the app. Want me to try a plain web search instead? "
+
+both-10: Hey Lamp, turn your light down a bit, and tell me what's in front of you.
+  called: [['light', 'see']]
+  said, whole: "Let me look.  Dimmer now — down to my lowest. And in front of me: two dark monitors, a big curved keyboard, a mouse on its mat, and the little wooden frame with the monkey in it. There's a white bottle with a strap on the right, and a red bag down under the desk with cables all around it. Oh — and a grey mouse-shaped thing on the mat, with a little blue light on it. "
+
+both-end: Hey Lamp, cancel all my timers and all my reminders.
+  called: [['list_reminders'], ['cancel_reminder', 'cancel_reminder', 'cancel_reminder', 'cancel_reminder', 'cancel_reminder', 'cancel_reminder', 'cancel_reminder'], ['see']]
+  said, whole: "Okay — all of them, coming off.  All gone. The three timers, the laundry one, the four-hour one — and the dentist, the train and the desk tidy-up too. Nothing's left on the list.\n\nWas the flowers one never set? I tried Friday at noon and it kept slipping. Want me to put it back? "
