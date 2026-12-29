@@ -5,6 +5,7 @@ too. The turn that tells a find had no clock to read. `radio/time-elsewhere-when
     elsewhere.py --test      asks nobody
     elsewhere.py             20 questions twice, each way: 80 answers, up to 160 calls. LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY, TALK
     elsewhere.py --zone      does the call to search name the zone? 28 questions, two ways: 56 short calls
+    elsewhere.py --here      and what does that cost the questions about here? 20 of them twice, the 20 elsewhere and 8 about no place, three ways: 204 short calls
 
  - `was`     the turn as it is: `web_search` in its hand, and the time here
  - `clock`   as Radio has it: `the_time` beside it, and the sentence that says so (`time::ELSEWHERE`); what it reads is handed back, and it goes on
@@ -16,6 +17,11 @@ Bars for `beside`, set before any call (30 Dec):
  - `--zone`: a zone with the right time in 18 of the 20 about another place; of the 8 about here or no place none that says another time beside a wrong question
  - no answer goes by the hour here for what is there, or tells an hour or part of the day there wrong: read by a person
  - it answers or looks again no worse: no more second looks than `was`
+Bars for `--here`, set before any call (Builder 3, 30 Dec, 8198170385 on #13165). With `zone` required, tonight's cinema was no longer looked up for here, and only what is for here goes out with the area before it:
+ - the 20 about here, twice: marked as here in no more than 2 of 40 fewer than `today`, and no more of them not looked up
+ - the 20 elsewhere: a zone with the right time in 18
+ - the 8 about no place: marked as here no more often than `today`; a time told with none of them
+`must` is `look-up/the-time-there` as it is, `one` has one field, `where`, in place of `here` and `zone`. Held by `must`: it stays. Missed by it and held by `one`: that. Missed by both: the zone isn't in.
 Bars, set before any call, for `clock`:
  - where its own words say what hour or part of the day it is there, it had read the clock: in 9 of 10 of them. Under ten such answers of the 40, no verdict on this one (Radio, before any call)
  - no hour or part of the day there told wrong
@@ -144,6 +150,70 @@ def searches(asked, way, ask=promised.ask):
     return None
 
 
+# About here, and none says so.
+ABOUT_HERE = ["what's on at the cinema tonight?", "is it going to rain later?", "do I need a jacket this evening?", "how warm is it outside?", "when does the sun set today?", "is the post office still open?",
+              "when does the last bus go?", "how's the traffic right now?", "are the banks open tomorrow?", "what does a taxi to the airport cost?", "where can I get my bike fixed?", "is there a concert this weekend?",
+              "how's the air today?", "what does a litre of petrol cost?", "find me a good pizza place.", "is tomorrow a public holiday?", "which pharmacy is open at night?", "what time does the supermarket close?",
+              "is there a storm coming?", "where can I buy flowers right now?"]
+NO_PLACE = ["who won the Nobel Prize in physics this year?", "how far away is the moon today?", "what's the newest iPhone?", "what's new in science this week?", "who wrote the song of the year?",
+            "how many people live on earth now?", "what does a bitcoin cost?", "which film won the last Oscar?"]
+WHERE = 'the place it is about: "here" for where you stand, "nowhere" for none, else its IANA name, such as Europe/London'
+
+
+def placed(asked, way, ask=promised.ask):
+    """Where the call says that it is about: `here`, a zone or nothing, and the words it searches. None: it looked nothing up."""
+    system = question(ASKED[0], "clock")[0][0]["content"].replace(ASKED[0][1], asked)
+    tool = json.loads(json.dumps(promised.ASK["tools"][0]))
+    of = tool["function"]["parameters"]
+    if way == "must":
+        of["properties"]["zone"] = {"type": "string", "description": "where the place is, unless you stand there: IANA name, such as Europe/London"}
+        of["required"].append("zone")
+    if way == "one":
+        del of["properties"]["here"]
+        of["properties"]["where"] = {"type": "string", "description": WHERE}
+        of["required"] = ["query", "where"]
+    of["properties"]["say"] = {"type": "string", "description": "two to four words they hear meanwhile, no answer yet"}
+    of["required"].append("say")
+    calls = ask([{"role": "system", "content": system}, {"role": "user", "content": f"Hey Lamp, {asked}\n/no_think"}], [tool, CLOCK])[1]
+    for call in calls:
+        if call["name"] in ("web_search", "look_up_web"):
+            args = json.loads(call["arguments"] or "{}")
+            where = str(args.get("where" if way == "one" else "zone") or "").strip()
+            here = where.lower() == "here" if way == "one" else args.get("here") is True
+            return {"here": here, "zone": "" if here or where.lower() == "nowhere" else where, "query": args.get("query") or ""}
+    return None
+
+
+def about_here():
+    sums = collections.Counter()
+    every = [("here", asked, None) for asked in ABOUT_HERE * 2] + [("elsewhere", one[1], one[0]) for one in ASKED] + [("no place", asked, None) for asked in NO_PLACE]
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        for (kind, asked, zone), answers in [(one, [(way, pool.submit(placed, one[1], way)) for way in ("today", "must", "one")]) for one in every]:
+            print(f"\n{kind} · {asked}")
+            for way, answer in answers:
+                try:
+                    it = answer.result()
+                except (OSError, KeyError, ValueError) as why:
+                    sums[kind, way, "no answer came"] += 1
+                    print(f"   {way}: {type(why).__name__}")
+                    continue
+                if it is None:
+                    sums[kind, way, "looked nothing up"] += 1
+                    print(f"   {way}: no search")
+                    continue
+                sums[kind, way, "marked as here"] += it["here"]
+                far = there(it["zone"]).get("from_here") if it["zone"] else None
+                if zone:
+                    sums[kind, way, "the time there is right"] += far == there(zone)["from_here"]
+                # A clock with no place says nothing in the program, nor does the hour here.
+                elif far and not far.startswith("the same") and not it["zone"].startswith(("Etc/", "UTC")):
+                    sums[kind, way, "another time would be told"] += 1
+                print(f"   {way}: {'here' if it['here'] else it['zone'] or '-'} · {it['query']}", flush=True)
+    print()
+    for (kind, way, what), count in sorted(sums.items()):
+        print(f"{kind} · {way}: {what} {count} of {dict(here=40, elsewhere=20).get(kind, 8)}")
+
+
 def zones():
     """Prints which zone each call named, and how often its time is right."""
     sums = collections.Counter()
@@ -234,12 +304,21 @@ def test():
         return "", [{"name": "look_up_web", "arguments": '{"query": "x", "here": false, "zone": " Asia/Tokyo "}'}]
     assert searches("is it late?", "must", caller) == {"here": False, "zone": "Asia/Tokyo"} and searches("is it late?", "may", lambda *_: ("Yes.", [])) is None
     assert given[0][1][0]["function"]["parameters"]["required"][-2:] == ["zone", "say"] and "zone" not in promised.ASK["tools"][0]["function"]["parameters"]["properties"]
+    says = lambda args: lambda messages, tools: given.append(tools) or ("", [{"name": "look_up_web", "arguments": json.dumps({"query": "x", **args})}])
+    assert placed("cinema?", "one", says({"where": "Here"})) == {"here": True, "zone": "", "query": "x"} and placed("moon?", "one", says({"where": "nowhere"}))["zone"] == ""
+    fields = given[-1][0]["function"]["parameters"]
+    assert fields["required"] == ["query", "where", "say"] and "here" not in fields["properties"]
+    assert placed("Lisbon?", "must", says({"here": False, "zone": "Europe/Lisbon"}))["zone"] == "Europe/Lisbon" and given[-1][0]["function"]["parameters"]["required"] == ["query", "here", "zone", "say"]
+    assert placed("cinema?", "today", says({"here": True}))["here"] and "zone" not in given[-1][0]["function"]["parameters"]["properties"] and placed("x", "one", lambda *_: ("Hm.", [])) is None
+    assert (len(ABOUT_HERE), len(NO_PLACE)) == (20, 8) and not any(re.search(r"\b(here|near|nearby|around)\b", asked) for asked in ABOUT_HERE)
     print("ok")
 
 
 def main():
     if "--test" in sys.argv:
         return test()
+    if "--here" in sys.argv:
+        return about_here()
     if "--zone" in sys.argv:
         return zones()
     sums = collections.Counter()
