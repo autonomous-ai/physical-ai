@@ -769,9 +769,10 @@ impl AgentSession for Session {
 
     /// The run the file keeps for `task_id` ([`sessions::Handed`], written
     /// at its 202), followed again from its first event: its status ends
-    /// it as Hermes says, a run Hermes no longer knows (404) ends failed with
-    /// that reason, not as a drop ([`follow`]). Nothing is sent: no run
-    /// starts twice.
+    /// it as Hermes says; any end that would be a drop (404, refused,
+    /// interrupted, no status in the settle) ends it failed with its reason
+    /// instead ([`follow`]). Nothing is sent: no run starts twice. `None`
+    /// while Hermes is not up yet: the read is `observe_failed` then.
     fn resume(&mut self, task_id: &str) -> Option<RunId> {
         if let Some(run) = self.known(task_id) {
             return Some(run);
@@ -779,10 +780,11 @@ impl AgentSession for Session {
         let handed = self.sessions.handed(task_id)?;
         self.ensure(self.call_deadline(), false).ok()?;
         let run = RunId(handed.run);
-        self.shared
-            .lock()
-            .runs
-            .register(run.clone(), task_id, "", TurnKind::Spoken);
+        {
+            let mut st = self.shared.lock();
+            st.runs.register(run.clone(), task_id, "", TurnKind::Spoken);
+            st.runs.resumed(&run);
+        }
         self.follow(run.clone(), handed.session.clone(), true);
         self.log(&format!(
             "task {task_id}: run {} (key {}) handed over before a restart; followed again",

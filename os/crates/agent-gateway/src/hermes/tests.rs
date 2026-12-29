@@ -747,6 +747,43 @@ fn a_run_hermes_no_longer_knows_after_a_restart_ends_failed() {
     assert_eq!(runs_posted(&f).len(), 1, "nothing sent again");
 }
 
+/// #13137: a picked-up run Hermes answers `interrupted` ends failed with
+/// Hermes' reason, never the drop's words.
+#[test]
+fn a_picked_up_run_hermes_interrupted_ends_failed_not_dropped() {
+    let f = Fake::start();
+    let mut s = ready(&f);
+    let run = s.send(&turn("t1", "x")).unwrap();
+    drop(s);
+    f.restart();
+    let mut s = ready(&f);
+    assert_eq!(s.resume("t1"), Some(run.clone()));
+    match s.wait(&run, 5 * SECOND).unwrap() {
+        Outcome::Failed { why, .. } => {
+            assert_eq!(why, "The gateway restarted before this run settled.")
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// #13137: the gateway refusing connections under a picked-up run ends it
+/// failed with that reason, never the drop's words.
+#[test]
+fn a_picked_up_run_whose_gateway_refuses_ends_failed_not_dropped() {
+    let f = Fake::start();
+    let mut s = ready(&f);
+    let run = s.send(&turn("t1", "x")).unwrap();
+    drop(s);
+    let mut s = ready(&f);
+    assert_eq!(s.resume("t1"), Some(run.clone()));
+    following(&f, &run, 1);
+    f.kill();
+    match s.wait(&run, 5 * SECOND).unwrap() {
+        Outcome::Failed { why, .. } => assert_ne!(why, DROPPED),
+        other => panic!("{other:?}"),
+    }
+}
+
 #[test]
 fn an_unconfirmed_hand_over_is_sent_again_with_its_key_and_replayed() {
     let f = Fake::start();

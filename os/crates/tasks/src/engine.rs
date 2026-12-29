@@ -6037,6 +6037,18 @@ mod tests {
         assert!(engine.progress(&other, &none, None).tasks.is_empty());
     }
 
+    /// A read's job names the task's launch name: a direct Hermes run from
+    /// before a restart is found by it (#13137, `direct::lamp_observe`).
+    #[test]
+    fn a_read_job_names_the_tasks_launch_name() {
+        let (mut engine, _) = opened();
+        let id = accepted(&mut engine, 10);
+        let job = request_read(&mut engine, id, 20);
+        let task = &engine.state.tasks[find(&engine.state, id).unwrap()];
+        assert_eq!(job.name, task.launch.name);
+        assert!(job.name.starts_with("lamp-"), "{}", job.name);
+    }
+
     /// The talk is told what its work is for, what it asks and what came of it; a stopped one's
     /// words are not its end, and a forget takes them and who asked.
     #[test]

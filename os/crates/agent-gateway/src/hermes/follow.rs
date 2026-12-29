@@ -9,7 +9,7 @@
 //! not answering (refused), or no longer knowing the run (404, a restart),
 //! ends it at once with [`crate::DROPPED`]: the person is told to try
 //! again, and nothing is run again. A run picked up again after a restart
-//! of pai-tasks that Hermes no longer knows ends failed with that reason.
+//! of pai-tasks ends failed with the reason instead of any drop.
 //!
 //! A session its turn still holds after the settle (`409
 //! session_active_turn`) is asked for again at each later look; when a drop
@@ -74,8 +74,10 @@ pub(crate) struct Ctx {
     /// The pause between status reads while settling.
     pub poll: Duration,
     /// Picked up again after a restart of pai-tasks
-    /// ([`super::Session::resume`]): Hermes no longer knowing it (404) is
-    /// its end, failed, never a drop that ends the turns queued here.
+    /// ([`super::Session::resume`]): every end that would be a drop (the
+    /// gateway refused, no status in the settle, 404) ends it failed with
+    /// its reason instead ([`Ctx::end`]), never a drop that ends the turns
+    /// queued here.
     pub resumed: bool,
 }
 
@@ -97,8 +99,6 @@ enum Status {
     /// Unanswered (reset, timeout, 5xx): tried again within the settle.
     Retry(String),
     Gone(String),
-    /// Hermes no longer knows the run (404).
-    Unknown(String),
     Refused(String),
 }
 
@@ -127,6 +127,9 @@ impl Ctx {
     }
 
     fn end(&self, id: &RunId, why: &str, dropped: bool) {
+        // A run picked up again after a restart ends failed with its reason,
+        // never as a drop: a drop ends every turn queued since (#13137).
+        let dropped = dropped && !self.resumed;
         let mut st = self.shared.lock();
         st.runs.fail(id, if dropped { DROPPED } else { why });
         if dropped {
@@ -273,7 +276,6 @@ fn to_its_end(ctx: &Ctx, id: &RunId) {
                 ctx.pause(ctx.poll);
             }
             Status::Gone(why) => return ctx.end(id, &why, true),
-            Status::Unknown(why) => return ctx.end(id, &why, !ctx.resumed),
             Status::Refused(why) => return ctx.end(id, &why, false),
         }
     }
@@ -385,7 +387,7 @@ fn status_once(ctx: &Ctx, id: &RunId) -> Status {
             if ended { Status::Ended } else { Status::Live }
         }
         Ok(r) if r.status == 404 => {
-            Status::Unknown(format!("the gateway no longer knows run {}", id.0))
+            Status::Gone(format!("the gateway no longer knows run {}", id.0))
         }
         Ok(r) if matches!(r.status, 401 | 403) => Status::Refused(r.error_words()),
         Ok(r) => Status::Retry(r.error_words()),

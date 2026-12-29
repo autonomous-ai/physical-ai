@@ -7185,9 +7185,14 @@ same as OpenClaw's skills. What is Hermes's own:
   the run it kept for that launch name (`AgentSession::resume`) and follows
   it again from its first event, as this turn: a run that ended meanwhile
   gives its answer at once, one still running is followed to its end, and a
-  run Hermes no longer knows (`404`) ends `failed` with that reason at once
-  (told as any failure; not a drop, which would also end the turns queued
-  since). Nothing is sent again, so nothing runs twice.
+  run Hermes no longer knows (`404`), says `interrupted`, refuses
+  connections or leaves unanswered through the settle ends `failed` with
+  that reason at once (told as any failure; never a drop, which would also
+  end the turns queued since and mark the gateway down). Nothing is sent
+  again, so nothing runs twice. While Hermes is not up yet the session finds
+  no run to pick up (`resume` answers none), so that read is still
+  `observe_failed` and counts toward the store's gone bound (3 reads, 5 min);
+  a later read once it is up picks the run up.
   Only a task with no kept run (or on another engine) still reads
   `observe_failed`. Hermes keeps a finished run's status for polling 1 h in
   memory (`_RUN_STATUS_TTL`) and 24 h in its run-idempotency store

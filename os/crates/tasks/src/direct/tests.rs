@@ -2454,6 +2454,76 @@ fn a_hermes_run_unknown_after_a_restart_fails_and_leaves_queued_tasks() {
     assert_eq!(runs_posted(&server).len(), 2, "nothing sent again");
 }
 
+/// #13137: a picked-up run Hermes answers `interrupted` (its gateway
+/// restarted too) fails with Hermes' reason, not the drop's words; the
+/// next task is still sent.
+#[test]
+fn a_picked_up_hermes_run_interrupted_fails_and_the_next_task_goes() {
+    let (direct, stop, server) = hermes_direct(Duration::from_secs(2), Duration::from_secs(2));
+    let (agent, _run) = hermes_work(&direct, &server, 369);
+    let name = launch(EngineKind::Hermes, "").name;
+    restart(direct, &stop);
+    server.restart();
+    let (direct, stop) = hermes_direct_on(&server, Duration::from_secs(2), Duration::from_secs(2));
+    direct
+        .observe_or_resume(&agent, &name, 369)
+        .expect("picked up");
+    until("failed", || {
+        direct
+            .observe(&agent)
+            .is_some_and(|seen| seen.state == "failed")
+    });
+    let mut other = launch(EngineKind::Hermes, "Look for my keys");
+    other.name = "lamp-370".into();
+    let next = joined(direct.launch_work(Some(370), &other));
+    until("the next task working", || {
+        direct
+            .observe(&next)
+            .is_some_and(|seen| seen.state == "working")
+    });
+    stop.store(true, Ordering::Release);
+    assert_ne!(
+        direct.observe(&agent).unwrap().answer,
+        pai_agent_gateway::DROPPED
+    );
+}
+
+/// #13137: the gateway refusing connections under a picked-up run fails
+/// that task only: a task queued meanwhile is not ended with it (a drop
+/// would end it "try again"), and goes once the gateway is back.
+#[test]
+fn a_picked_up_hermes_run_refused_fails_and_a_queued_task_still_goes() {
+    let (direct, stop, server) = hermes_direct(Duration::from_secs(2), Duration::from_secs(2));
+    let (agent, _run) = hermes_work(&direct, &server, 369);
+    let name = launch(EngineKind::Hermes, "").name;
+    restart(direct, &stop);
+    let (direct, stop) = hermes_direct_on(&server, Duration::from_secs(2), Duration::from_secs(2));
+    direct
+        .observe_or_resume(&agent, &name, 369)
+        .expect("picked up");
+    server.kill();
+    let mut other = launch(EngineKind::Hermes, "Look for my keys");
+    other.name = "lamp-370".into();
+    let next = joined(direct.launch_work(Some(370), &other));
+    until("failed", || {
+        direct
+            .observe(&agent)
+            .is_some_and(|seen| seen.state == "failed")
+    });
+    assert_eq!(
+        direct.observe(&next).unwrap().state,
+        "starting",
+        "still queued"
+    );
+    server.revive();
+    until("the queued task sent", || runs_posted(&server).len() == 2);
+    stop.store(true, Ordering::Release);
+    assert_ne!(
+        direct.observe(&agent).unwrap().answer,
+        pai_agent_gateway::DROPPED
+    );
+}
+
 /// The `POST /v1/runs` the server read (not its runs' `/stop`s).
 fn runs_posted(server: &pai_agent_gateway::hermes::fake::Fake) -> Vec<String> {
     server

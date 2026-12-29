@@ -52,6 +52,9 @@ pub(crate) struct Run {
     pub last_seq: Option<u64>,
     /// Tools started and not completed (Hermes may run several at once).
     open_tools: u32,
+    /// Picked up again after a restart of pai-tasks ([`Runs::resumed`]):
+    /// an interrupted end is a failure with its reason, never a drop.
+    resumed: bool,
 }
 
 impl Run {
@@ -110,7 +113,15 @@ impl Runs {
             ended_at: None,
             last_seq: None,
             open_tools: 0,
+            resumed: false,
         });
+    }
+
+    /// `id` was picked up again after a restart of pai-tasks (#13137).
+    pub(crate) fn resumed(&mut self, id: &RunId) {
+        if let Some(run) = self.get_mut(id) {
+            run.resumed = true;
+        }
     }
 
     pub(crate) fn contains(&self, id: &RunId) -> bool {
@@ -232,7 +243,8 @@ impl Runs {
             // The gateway's shutdown (or a restart before the run settled)
             // ended it: the same words as any drop, never run again.
             "run.interrupted" => {
-                close(run, Closed::Failed(DROPPED.to_owned()));
+                let why = interrupted(run, &s("error"));
+                close(run, Closed::Failed(why));
                 return Applied::Ended;
             }
             // approval.request|responded, run.steered, replay.truncated: a
@@ -275,7 +287,8 @@ impl Runs {
             }
             "cancelled" => close(run, Closed::Aborted),
             "interrupted" => {
-                close(run, Closed::Failed(DROPPED.to_owned()));
+                let why = interrupted(run, &s("error"));
+                close(run, Closed::Failed(why));
             }
             "running" | "waiting_for_approval" | "stopping" => {
                 run.started();
@@ -385,6 +398,19 @@ impl Runs {
             .map(|id| (id.clone(), ()))
             .collect();
         self.list.retain(|r| !gone.contains_key(&r.id));
+    }
+}
+
+/// An interrupted run's failure: the drop's words, or for a run picked up
+/// again after a restart its own reason (a drop would end the turns
+/// queued since, #13137).
+fn interrupted(run: &Run, error: &str) -> String {
+    if !run.resumed {
+        DROPPED.to_owned()
+    } else if error.trim().is_empty() {
+        "the run was interrupted".to_owned()
+    } else {
+        error.to_owned()
     }
 }
 

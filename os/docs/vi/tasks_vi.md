@@ -3878,9 +3878,14 @@ grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần ri�
   chạy đã giữ cho tên launch đó (`AgentSession::resume`) và theo dõi lại nó
   từ sự kiện đầu tiên, như lượt này: lượt đã xong trong lúc đó cho câu trả
   lời ngay, lượt còn chạy được theo tới khi xong, và lượt Hermes không còn
-  biết (`404`) kết thúc `failed` ngay với lý do đó (được báo như mọi thất
-  bại; không phải một lần rớt, vốn cũng kết thúc các lượt đang xếp hàng sau
-  đó). Không gì được gửi lại, nên không gì chạy hai lần. Chỉ việc
+  biết (`404`), báo `interrupted`, từ chối kết nối hay không trả lời suốt
+  thời gian chờ kết thúc `failed` ngay với lý do đó (được báo như mọi thất
+  bại; không bao giờ là một lần rớt, vốn cũng kết thúc các lượt đang xếp
+  hàng sau đó và đánh dấu gateway mất). Không gì được gửi lại, nên không gì
+  chạy hai lần. Khi Hermes chưa lên, phiên không tìm được lượt nào để nhận
+  lại (`resume` trả về không có), nên lần đọc đó vẫn là `observe_failed` và
+  được tính vào mốc "đã mất" của kho (3 lần đọc, 5 phút); một lần đọc sau
+  khi nó đã lên sẽ nhận lại lượt chạy. Chỉ việc
   không có lượt chạy nào được giữ (hoặc trên engine khác) mới vẫn đọc
   `observe_failed`. Hermes giữ trạng thái của lượt đã xong để hỏi 1 giờ trong
   bộ nhớ (`_RUN_STATUS_TTL`) và 24 giờ trong kho idempotency của run
