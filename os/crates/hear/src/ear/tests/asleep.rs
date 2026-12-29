@@ -325,6 +325,16 @@ fn asleep_no_word_is_told_unless_its_name_was_in_it() {
             }
         }
         assert_eq!(words > 0, told, "{name}");
+        let journal = room.journal("run-line-1");
+        let [one] = &journal[..] else {
+            panic!("{name}: {journal:?}");
+        };
+        // Of what a sleeping lamp keeps to itself, not even how many words.
+        assert_eq!(
+            !told,
+            one.ends_with("kept by the sleeping lamp"),
+            "{name}: {one}"
+        );
         let mut last = None;
         while let Some(message) = room.turns.recv(Duration::from_millis(200)).unwrap() {
             let turn: HearingTurn = message.parse().unwrap();

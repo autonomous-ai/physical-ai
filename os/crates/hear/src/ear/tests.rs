@@ -356,6 +356,7 @@ async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, Str
 }
 
 struct Room {
+    name: String,
     root: PathBuf,
     runtime: tokio::runtime::Runtime,
     stop: Arc<AtomicBool>,
@@ -417,6 +418,18 @@ fn gate(senses: &Mutex<Gate>) {
 }
 
 impl Room {
+    /// The journal's lines of `line`, after it has had time to be written.
+    fn journal(&self, line: &str) -> Vec<String> {
+        thread::sleep(Duration::from_millis(100));
+        let name = self.name.clone();
+        let written = crate::line::WRITTEN.lock().unwrap();
+        let of = format!("line {line}: ");
+        (written.iter())
+            .filter(|(by, one)| *by == name && one.starts_with(&of))
+            .map(|(_, one)| one[of.len()..].to_owned())
+            .collect()
+    }
+
     fn new(name: &str) -> Self {
         Self::on(name, FOR_THE_LAMP)
     }
@@ -492,9 +505,13 @@ impl Room {
                 _ => Box::new(NoJudge),
             };
             let turn = Turn::new(judge, crate::speech::Speech::older());
-            thread::spawn(move || {
-                serve(&bus, topics, "run".into(), services, turn, &handle, &stop).unwrap();
-            })
+            thread::Builder::new()
+                // What it writes in the journal is found by it ([`Room::journal`]).
+                .name(name.to_owned())
+                .spawn(move || {
+                    serve(&bus, topics, "run".into(), services, turn, &handle, &stop).unwrap();
+                })
+                .unwrap()
         };
         let by = Instant::now() + Duration::from_secs(10);
         while bus.subscribers(SOUND).unwrap().is_empty() {
@@ -520,6 +537,7 @@ impl Room {
             }
         });
         Self {
+            name: name.to_owned(),
             senses,
             sound: says(SOUND, Audio::declaration()),
             voice: 1,
@@ -693,6 +711,11 @@ fn somebody_speaks_and_their_words_are_on_the_bus() {
     assert!(over.words.is_some() && !over.called.open);
     assert_eq!(over.sound.unwrap().heard_by, Some(HeardBy::Parakeet));
     room.turn_is(TurnState::Ended, Some(true));
+    let journal = room.journal(&over.line);
+    let [one] = &journal[..] else {
+        panic!("{journal:?}");
+    };
+    assert!(one.starts_with("read live by parakeet, "), "{one}");
     // The next line had its connection before it began.
     room.opens();
     room.hears(1_000, true);
@@ -1033,6 +1056,7 @@ fn nothing_is_heard_until_the_gate_says_so_and_a_mute_ends_the_line_without_word
     room.senses(false);
     let over = room.over();
     assert_eq!((over.words, over.words_unknown), (None, false));
+    assert_eq!(room.journal(&over.line), ["shut before it was read"]);
     room.hears(1_000, true);
     assert!(
         room.lines

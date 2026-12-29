@@ -175,19 +175,6 @@ impl Woke {
     }
 }
 
-/// The journal's line of how sure a line's reader was of it: numbers, never a word of it.
-fn read_how_sure(line: &str, by: HeardBy, many: usize, sure: Option<(f64, f64)>) -> String {
-    let by = match by {
-        HeardBy::Nova => "nova",
-        HeardBy::Parakeet => "parakeet",
-    };
-    let sure = sure.map_or_else(
-        || "not said".to_owned(),
-        |(mean, least)| format!("{mean:.2}, least {least:.2}"),
-    );
-    format!("line {line}: read by {by}, {many} words, how sure {sure}")
-}
-
 struct Ear {
     runtime: Handle,
     services: Services,
@@ -827,11 +814,8 @@ impl Ear {
                     second: None,
                 },
             };
-            let tell = |told| match told {
-                Told::Sure(many, sure) => log(&read_how_sure(&line, by, many, sure)),
-                told => {
-                    let _ = tells.send((line.clone(), Heard::First(told)));
-                }
+            let tell = |told| {
+                let _ = tells.send((line.clone(), Heard::First(told)));
             };
             if let Some((sound, ahead)) = reading::read(live, &whole, sounds, tell).await {
                 let _ = tells.send((line, Heard::Sound(sound, ahead)));
@@ -966,8 +950,8 @@ impl Ear {
                     self.held = Some((line, until_us, words, of_two));
                     self.tells_better();
                 }
-                // It is written in the journal where the line is read.
-                Heard::First(Told::Sure(..)) => {}
+                // Written in the journal when the line is over for good.
+                Heard::First(Told::Sure(_, sure)) => self.lines.how_sure(&line, sure),
                 Heard::First(Told::Broke(why)) => log(&format!("line {line}: {why}")),
                 Heard::First(Told::Read(read, of_two)) => self.first(&line, read, of_two),
                 Heard::First(Told::Whole(read, of_two)) => {
@@ -1138,6 +1122,9 @@ impl Ear {
     /// The first words of a line that is over are in. Its last message goes with its sound, which follows at once.
     fn first(&mut self, line: &str, read: Read, of_two: Option<OfTwo>) {
         self.counts.unread += u64::from(read == Read::Failed);
+        if self.services.asleep.had_others(line) {
+            self.lines.kept_asleep(line);
+        }
         if let Some((mut line, mut turn)) = self.lines.read(line, read) {
             // It had words, and nobody is given them: that isn't a line without any, which would wake a sleeping lamp.
             if self.services.asleep.had_others(&line.line) {
