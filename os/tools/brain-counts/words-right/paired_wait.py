@@ -6,7 +6,10 @@
 The middle of 32 waits in one evening against the middle of 32 in another says little: which lines were slow weighs as much as the build. Here each question is held against
 itself. Two waits, both from the end of its clip: `the words`, until its last words stood, and `it is over`, until the ears had ended its line (held_open.py). A question that has no
 such time in one of the two is left out of that row and counted. The span is where the middle difference lies in 95 of 100 fresh draws of the same questions. Quicker or slower is
-said only if the span leaves nothing out on the other side; else it's chance. No words. Python 3.12."""
+said only if the span leaves nothing out on the other side; else it's chance.
+
+The span knows chance between questions and not between evenings: on 29 December one build was "quicker" than itself by 0.2 s, 29 of 32 questions, with another room and another
+hour. So "quicker" is the evening's. To call it the build's, play the old build right before the new one, in the same room. No words. Python 3.12."""
 import os, random, statistics, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -56,7 +59,7 @@ def beside(before, after):
 def main(folders):
     all_of = [waits(folder) for folder in folders]
     names = [os.path.basename(folder.rstrip("/")) for folder in folders]
-    print("| against | wait until | the same questions | before, the middle | after | each against itself, the middle | 95 of 100 | quicker, slower | so |\n|---|---|---:|---:|---:|---:|---:|---:|---|")
+    print("| against | wait until | the same questions | before, the middle | after | each against itself, the middle | 95 of 100 | quicker, slower | that evening |\n|---|---|---:|---:|---:|---:|---:|---:|---|")
     for name, after in zip(names[1:], all_of[1:]):
         same = all_of[0].keys() & after.keys()
         for k, what in enumerate(("the words", "it is over")):
