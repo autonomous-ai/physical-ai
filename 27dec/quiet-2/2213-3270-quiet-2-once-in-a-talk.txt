@@ -1,0 +1,10 @@
+223 lines in talks that somebody opened
+
+| listening, that began | |
+|---|---:|
+| the first of this line | 30 |
+| once more in the same line | 4 |
+| while nobody speaks | 9 |
+| in no talk that somebody opened | 48 |
+
+30 of 100 once more or in silence: once a line, it stays

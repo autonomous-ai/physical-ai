@@ -1,0 +1,29 @@
+| in an open talk | asked | wished to move | for listening | wished to speak |
+|---|---:|---:|---:|---:|
+| its voice answers or speaks | 124 | 53 | 20 | 30 |
+| something is new | 110 | 49 | 16 | 30 |
+| a line was heard, and none for it | 102 | 41 | 8 | 18 |
+| a line heard before, read anew | 0 | 0 | 0 | 0 |
+| nothing new | 298 | 97 | 30 | 72 |
+
+| nothing new, and a line was last heard | asked | wished to move |
+|---|---:|---:|
+| under 5 s | 145 | 44 |
+| 5 to 15 s | 62 | 25 |
+| 15 to 60 s | 91 | 28 |
+| a minute or more, or never | 0 | 0 |
+
+| nothing new, and without the open talk it is | asked | wished to move | for listening | wished to speak |
+|---|---:|---:|---:|---:|
+| still asked: an answer, a hand, a need | 1 | 0 | 0 | 0 |
+| somebody speaks just then, or their line is being read | 236 | 78 | 26 | 59 |
+| only the talk is open | 61 | 19 | 4 | 13 |
+| not known | 0 | 0 | 0 | 0 |
+
+| all of them, by the piece's own conditions | asked | wished to move | for listening | wished to speak |
+|---|---:|---:|---:|---:|
+| no longer asked | 409 | 138 | 37 | 89 |
+| asked as before | 223 | 101 | 37 | 61 |
+| not known | 2 | 1 | 0 | 0 |
+
+40 of 100 with nothing new, 40 of 100 that the piece takes away: between: another day
