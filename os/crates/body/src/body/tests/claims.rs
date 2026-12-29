@@ -2684,6 +2684,28 @@ fn a_name_alone_cannot_undo_a_requested_fold() {
     assert_eq!(was.when(41), 1.0);
 }
 
+/// The fold `pai-act` asks at the lowest rank while the mind can't think (`act/src/fold.rs`) is
+/// nobody's choice: called by its name, offline and so by sound alone, the lamp answers and rises
+/// as from a rest of its own (E25 night, Kai: two calls after that fold, no `called`).
+#[test]
+fn a_name_answers_through_a_fold_nobody_chose() {
+    let line = |now: u64| match now {
+        15..17 => Mood::Listening,
+        17..19 => Mood::Thinking,
+        _ => Mood::Resting,
+    };
+    let heard = |now: u64, asked: Asked| Asked {
+        called: now == 15,
+        ..asked
+    };
+    let was = stood_for(Priority::Idle, 34, &[(2, "fold", None)], line, heard);
+    assert_eq!(was.when(14), 0.0);
+    assert!(
+        was.at.iter().any(|(_, stand)| *stand > 0.0),
+        "the call was not answered"
+    );
+}
+
 /// Contract 0.119: `stand` is done once the lamp is up, and it then stays up past its own clocks'
 /// 10 s; `fold` once it is down, where a face alone doesn't raise it and being spoken to does, for
 /// good. One asked for as it is already is done at once.

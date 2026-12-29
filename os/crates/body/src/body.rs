@@ -9513,9 +9513,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // With nobody in view it also glances, once it stands: as long as
         // rising takes is added to the wait for it.
         let mut answered_name = false;
+        // A name can be a mention, and only a line said to the lamp undoes a fold somebody asked
+        // for. A fold asked at the lowest rank is nobody's choice (`pai-act`'s while the mind can't
+        // think): a call undoes it as it does a rest of the lamp's own, sound alone too.
+        let raised = asked_now.addressed
+            || (asked_now.called && chosen == Some(false) && turning_by == Priority::Idle);
         if limits.look_at_name
             && asked_now.called
-            && (chosen != Some(false) || asked_now.addressed)
+            && (chosen != Some(false) || raised)
             && leaving.is_none()
             && mood != Mood::Speaking
             && called_at.is_none_or(|at| now.saturating_sub(at) >= CALLED_EVERY)
@@ -9875,7 +9880,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // A name can be a mention. Even the listening mood can come
         // before the verdict. Neither releases an explicit fold.
-        if chosen == Some(false) && (asked_now.addressed || asked_now.woken) {
+        if chosen == Some(false) && (raised || asked_now.woken) {
             chosen = Some(true);
             if let Some((clip, source)) = turning.take() {
                 gesture_fates

@@ -2370,7 +2370,10 @@ judge confirms the name in the words of the line
 ([0.376](contract/0.376.md)). This can come after the light answered.
 A direct request to stand, a move that
 needs it up and an explicit wake still work. Test
-`a_name_alone_cannot_undo_a_requested_fold`.
+`a_name_alone_cannot_undo_a_requested_fold`. A fold asked at the lowest
+rank (`idle`, `pai-act`'s while the mind can't think, [act.md](act.md)) is
+nobody's choice: a call, sound alone too, answers through it and raises the
+lamp as from a rest of its own. Test `a_name_answers_through_a_fold_nobody_chose`.
 
 - A hearing whose name began more than 1.5 s before it arrived is not a call.
   One while the voice says it speaks is not either, and nor is one within
