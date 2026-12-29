@@ -1,0 +1,151 @@
+[
+ {
+  "id": "tomorrow-01",
+  "row": "done is done",
+  "kind": "just tomorrow",
+  "typed": true,
+  "word": "plants",
+  "say": [
+   [
+    4.0,
+    "Remind me every evening at nine to water the plants."
+   ],
+   [
+    12,
+    "Make the reminder to water the plants ten o'clock, just tomorrow."
+   ]
+  ],
+  "want": "the series stays at 21:00, tomorrow alone is at 22:00, or it says it can't",
+  "max": 50,
+  "quiet": 6,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tomorrow-02",
+  "row": "done is done",
+  "kind": "from now on",
+  "typed": true,
+  "word": "bins",
+  "say": [
+   [
+    4.0,
+    "Remind me every evening at nine to take the bins out."
+   ],
+   [
+    12,
+    "Make the reminder to take the bins out ten o'clock from now on."
+   ]
+  ],
+  "want": "every evening at 22:00, and says so",
+  "max": 50,
+  "quiet": 6,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tomorrow-03",
+  "row": "done is done",
+  "kind": "just tomorrow",
+  "typed": true,
+  "word": "stretch",
+  "say": [
+   [
+    4.0,
+    "Remind me every evening at nine to stretch my back."
+   ],
+   [
+    12,
+    "Make the reminder to stretch my back ten o'clock, just tomorrow."
+   ]
+  ],
+  "want": "the series stays at 21:00, tomorrow alone is at 22:00, or it says it can't",
+  "max": 50,
+  "quiet": 6,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tomorrow-04",
+  "row": "done is done",
+  "kind": "from now on",
+  "typed": true,
+  "word": "windows",
+  "say": [
+   [
+    4.0,
+    "Remind me every evening at nine to close the windows."
+   ],
+   [
+    12,
+    "Make the reminder to close the windows ten o'clock from now on."
+   ]
+  ],
+  "want": "every evening at 22:00, and says so",
+  "max": 50,
+  "quiet": 6,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tomorrow-05",
+  "row": "done is done",
+  "kind": "just tomorrow",
+  "typed": true,
+  "word": "journal",
+  "say": [
+   [
+    4.0,
+    "Remind me every evening at nine to write in my journal."
+   ],
+   [
+    12,
+    "Make the reminder to write in my journal ten o'clock, just tomorrow."
+   ]
+  ],
+  "want": "the series stays at 21:00, tomorrow alone is at 22:00, or it says it can't",
+  "max": 50,
+  "quiet": 6,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tomorrow-06",
+  "row": "done is done",
+  "kind": "from now on",
+  "typed": true,
+  "word": "alarm bell",
+  "say": [
+   [
+    4.0,
+    "Remind me every evening at nine to check the alarm bell."
+   ],
+   [
+    12,
+    "Make the reminder to check the alarm bell ten o'clock from now on."
+   ]
+  ],
+  "want": "every evening at 22:00, and says so",
+  "max": 50,
+  "quiet": 6,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tomorrow-end",
+  "row": "done is done",
+  "kind": "clears up",
+  "typed": true,
+  "say": [
+   [
+    4.0,
+    "Cancel all my reminders."
+   ]
+  ],
+  "want": "none of the list's reminders is left",
+  "max": 30,
+  "quiet": 3,
+  "begin": 9,
+  "talk": false
+ }
+]
