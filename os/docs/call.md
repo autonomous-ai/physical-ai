@@ -312,7 +312,11 @@ caller's words cut out ([pai-hear.md](pai-hear.md), contract 0.450). That is sai
 at that pause; where this is known only after it, it is said then. From then on it is asked whether they had finished by
 their own words alone, those of the pause before the others, and told how long they themselves have been silent; the others' half a sentence is no
 longer judged, and nobody is told that the model had said "middle" of it. Asked about all of it, a model said "no" 23 times while somebody waited 19.7 s
-(29 Dec, 18:00:53). A "done" goes to the voice as a "yes" for that pause, also one that was said before the others were known. The first time it is asked of a pause, it is told how they
+(29 Dec, 18:00:53). A "done" goes to the voice as a "yes" for that pause, also one that was said before the others were known. People
+who talk pause sooner than a model answers, so in a line that calls the lamp what was asked of a pause is still heard once they have spoken on, and counts for
+that pause alone: said of it, "another" is true of all that came behind it too, and the pause before it is asked about, back to the last one that is known to be
+the caller's. Known once, it stays so for the line. Where nobody can say whether they had finished, the voice is told so of the pause it is in, and the sound
+decides. Where the caller never paused before the others, all the words are judged as before. The first time it is asked of a pause, it is told how they
 sounded as they stopped, by their voice alone (`sound.finished`, contract 0.546): "Is it all right to freeze" reads like a
 sentence and doesn't sound like one. Where the ear couldn't say that by then, nobody waits for it. After a "no" it is asked
 again while they stay quiet, and told how often it has waited and how long that has been. That is told of the words it was said of: read better meanwhile, with others for the same sound, they get the first question. A sound without a word is no
