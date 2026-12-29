@@ -15,6 +15,7 @@ goes with it. *Only the thoughts after its first ten minutes count,* once the la
 - **never late:** fifteen notes to itself of something it means to look at, from ten seconds to twenty minutes from then, twice each (`again.py`): never later than that, 30 of 30
 On 28 December, at 0.3 and in other words, two of these thirty were late, and half a minute or more was chosen in 20 of 30, for a bar of 26. *That bar isn't taken over:* it was a guess at what would be enough, and new thoughts are what it was for. The
 line says now that what it means to look at comes first.
+Beside them, without a bar (Quiet 2): how often it would think in an hour. *A thought every ten seconds is still a living thing; one every two minutes may be too few for what it is to do by itself in an hour.*
 *What it can't show:* a room in which something does happen, whether it then wakes at once (step 1, tested), and a picture that changes by itself, as the light does. **It is asked of the model and not of a lamp: it says whether to build, and makes no number of the row.**"""
 import argparse
 import collections
@@ -102,6 +103,9 @@ def run(moments, ask=with_me.call):
         sums.update(steps=len(steps), read=len(chose), of=len(kept), new=sum(step[2] for step in kept), there=sum(step[3] for step in kept), does=sum(step[4] for step in kept))
         least = min(least, 100 * sum(step[2] for step in kept) // max(len(kept), 1))
         sums["short"] += len(kept) < COUNTED
+    hours = sum(kept[-1][0] - kept[0][0] for steps in got for kept in [[step for step in steps if step[0] >= TEN_MIN]] if len(kept) > 1) / 3600
+    if hours:
+        print(f"\nit would think {(sums['of'] - sum(any(step[0] >= TEN_MIN for step in steps) for steps in got)) / hours:.0f} times an hour, where nothing happens; today it's some 1,400")
     late = ahead(moments, ask)
     on_time = sum(chose is not None and chose <= due for chose, due in late)
     of = lambda what, all_: 100 * sums[what] / max(sums[all_], 1)
