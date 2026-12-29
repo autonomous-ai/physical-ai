@@ -445,6 +445,8 @@ pub struct ChatModel {
     not_the_last: bool,
     /// Every clone's own, at any temperature.
     out: Arc<Out>,
+    /// Told at each answer that begins, for [`Self::next_answer`].
+    answered: Arc<tokio::sync::Notify>,
     /// What is different with it ([`Self::in_the_manner`]).
     manner: Arc<Manner>,
     /// [`Self::the_lamps_own`]. Not a person's own: services differ in the fields' names, and some refuse the other's.
@@ -524,6 +526,7 @@ impl ChatModel {
             nearer: Arc::default(),
             next: None,
             not_the_last: false,
+            answered: Arc::default(),
             out: Arc::default(),
             manner: Arc::default(),
             lamps_own: false,
@@ -870,6 +873,12 @@ impl ChatModel {
     /// The model behind this one, when there is one.
     pub fn behind(&self) -> Option<Arc<Self>> {
         self.next.clone()
+    }
+
+    /// The next answer to an ask, from now on. After a power cut the lamp is up before its network is, so what [`Self::reach`] says at
+    /// start may be over with the first line (E26 on #13122, 29 Dec).
+    pub fn next_answer(&self) -> impl Future<Output = ()> + Send + use<> {
+        Arc::clone(&self.answered).notified_owned()
     }
 
     async fn reached(&self) -> Result<u16, &'static str> {
@@ -1286,6 +1295,7 @@ impl Model for ChatModel {
             let response = match head {
                 Ok(response) if response.status().is_success() => {
                     model.used();
+                    own.answered.notify_waiters();
                     taken(&model.route.model);
                     response
                 }
