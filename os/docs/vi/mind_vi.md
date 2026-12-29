@@ -575,6 +575,10 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
   có kết quả, với đúng những gì nó sẽ được biết ở lượt của mình; lời ấy chờ câu "để mình xem" nói xong rồi được nói
   ngay sau đó (`word_ahead`). Nếu trước đó đèn nói thêm điều khác thì viết lại, và không viết trước khi giọng nói
   còn đang giữ lời khác của đèn.
+- **Lời gọi thêm một lần tra không phải là câu trả lời:** khi mô hình được cho biết kết quả đầu tiên rồi viết "Các trang không khớp nhau. Để mình
+  tra lại." và gọi thêm một lần tra, không lời nào trong đó được nói ra, dù được viết trước hay viết trong lượt của nó. Người ta nghe kết quả của lần
+  tra thứ hai, và bộ nhớ không giữ gì của lần đầu. Những lời như thế có trong 7 trên 46 lần tra (đèn thật, 29 tháng 12), nói ra mất 13 đến 20 giây trước câu trả lời.
+  Lời về các lần tra sau thì vẫn được nghe; lời của lần đầu cũng vậy nếu từ chữ đầu đến chữ cuối mất hơn nửa giây, vì lúc đó giọng nói đã nhận chúng.
 - **Bỏ:** khi có người bảo dừng, tắt tiếng hoặc bảo quên kể từ câu đó, hoặc khi không còn ai ở đó mà lamp không biết ai đã hỏi:
   không ai nói được người đến sau có phải người đó không.
   Sau ba việc đầu cũng không có lượt tra nào khác được gửi đi, kể cả khi mô hình còn đang viết.
