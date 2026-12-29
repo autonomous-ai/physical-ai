@@ -1,0 +1,17 @@
+# 29 December, the day so far (1526)
+NOT IN THE RECORD: world/doing
+turned down as others are talking: 155 · under 10 s 120 · 10 s and more 35
+unread       under 10 s    of 120: no line at all 108 · somebody spoke, unread 6 · a line of nobody's 6
+unread       10 s and more of 35: no line at all 30 · a line of nobody's 4 · somebody spoke, unread 1
+in view      under 10 s    of 120: 0 58 · 1 53 · 2 5 · 3 4
+in view      10 s and more of 35: 1 35
+turned       under 10 s    of 120: nobody in view 58 · turned away 22 · turned to 21 · can't tell 10 · can't tell, turned away 3 · can't tell, turned away, turned to 2 · turned away, turned away 1 · turned away, turned to 1
+turned       10 s and more of 35: turned away 31 · can't tell 3 · turned to 1
+doing now    under 10 s    of 120: none 40 · not known 29 · working 22 · none, unsure 14 · working, unsure 12 · on_a_call, unsure 2 · resting, unsure 1
+doing now    10 s and more of 35: working 20 · working, unsure 7 · none, unsure 4 · on_a_call, unsure 2 · none 1 · resting, unsure 1
+world/doing  under 10 s    of 120: not known 120
+world/doing  10 s and more of 35: not known 35
+activity     under 10 s    of 120: away 62 · at_desk 33 · leaning_in 25
+activity     10 s and more of 35: at_desk 17 · away 10 · leaning_in 8
+sounds       under 10 s    of 120: nothing but the room 94 · White noise 5 · Rattle 4 · Vehicle 3 · Fireworks 2 · Whale vocalization 2 · Rustle 2 · Boat, Water vehicle 2
+sounds       10 s and more of 35: Bicycle 11 · Vehicle 6 · nothing but the room 5 · Rattle 5 · Sidetone 3 · White noise 3 · Fireworks 2

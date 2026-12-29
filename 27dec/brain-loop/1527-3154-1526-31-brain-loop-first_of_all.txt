@@ -1,0 +1,39 @@
+# 29 December, the day so far (1526)
+{'hearing/line': 10578, 'hearing/turn': 57498, 'call/verdict': 4311, 'mind/decision': 461, 'act/progress': 3619, 'act/request': 6777, 'thought/step': 4475} 
+
+| from the end of their words to | lines | came at all | in the middle, s | nine in ten, s | within 2 s |
+|---|---:|---:|---:|---:|---:|
+| its first move, light or word | 58 | 51 | 3.5 | 6.5 | 5 (9 of 100) |
+| its first word | 58 | 47 | 3.3 | 8.0 | 5 (9 of 100) |
+| its first move | 58 | 48 | 4.0 | 8.0 | 0 (0 of 100) |
+| its first light | 58 | 16 | 9.3 | 13.2 | 0 (0 of 100) |
+
+beside it, no bar: its head was on them already as their words ended in 6 of 58, after them in 7 (2.4 s in the middle, 14.0 nine in ten), not by a look of its own for that line in 45
+
+the number of before, anything it did behind their words whatever it was about: 19 of 58 within two seconds
+
+first was: speech 43 · move 7 · light 1
+
+| of 29 lines whose first move or light the thinking asked for | heard | waits | thinks | begins |
+|---|---:|---:|---:|---:|
+| in the middle, s | 0.9 | 2.9 | 2.9 | 0.0 |
+| nine in ten, s | 1.7 | 6.5 | 4.6 | 1.9 |
+
+| the first move about their words came of | lines | waits, in the middle | waits a second or more |
+|---|---:|---:|---:|
+| the first thought behind the line | 15 | 1.8 | 10 |
+| the second | 13 | 3.6 | 13 |
+| a later one | 1 | 10.1 | 1 |
+
+until the first thought behind the line began, whether it moved or not, of 56 lines: 1.8 s in the middle, 3.4 nine in ten
+
+| reckoned, of all lines | in the middle, s | within 2 s |
+|---|---:|---:|
+| as it is, by the parts | 3.5 | 5 of 58 (9 of 100) |
+| acting first | 3.1 | 5 of 58 (9 of 100) |
+| ... and a thought under way is let go for theirs | 2.9 | 12 of 58 (21 of 100) |
+| ... and heard as in the best quarter | 2.9 | 16 of 58 (28 of 100) |
+
+taken in by a thought before it was known whom it's for: **2 of 58** · from the line until that is known: 0.0 s in the middle, 0.8 nine in ten
+
+**Bar, nine of ten within two seconds: missed**

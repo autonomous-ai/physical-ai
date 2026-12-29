@@ -1,0 +1,46 @@
+# 29 December, the day so far (1526)
+Same six rows as named_to_the_end: 33 1 0 0 3 1993
+| raw evidence | all | unnamed at both ends | of these, for lamp | settled no | unsettled or absent |
+|---|---:|---:|---:|---:|---:|
+| no unique interval | 0 | 0 | 0 | 0 | 0 |
+| typed | 0 | 0 | 0 | 0 | 0 |
+| no camera sample | 494 | 494 | 2 | 492 | 0 |
+| samples without a face | 908 | 908 | 25 | 883 | 0 |
+| face only in the preceding second | 114 | 114 | 4 | 110 | 0 |
+| face, line at most half a second | 126 | 126 | 1 | 125 | 0 |
+| face, no qualifying read | 292 | 292 | 12 | 280 | 0 |
+| read on another ID only | 0 | 0 | 0 | 0 | 0 |
+| read on a visible ID, none present for half the looks | 18 | 16 | 0 | 16 | 0 |
+| at least one sustained ID lacks a read | 24 | 23 | 2 | 21 | 0 |
+| all sustained IDs have reads | 54 | 20 | 2 | 18 | 0 |
+| total | 2030 | 1993 | 48 | 1945 | 0 |
+
+| addressed lines in whole-day replay | all | face during speech | no face | no sample | no spoken interval |
+|---|---:|---:|---:|---:|---:|
+| unnamed | 48 | 17 | 27 | 4 | 0 |
+| named at either end | 4 | 4 | 0 | 0 | 0 |
+| total | 52 | 21 | 27 | 4 | 0 |
+Addressed final IDs outside the whole-day replay: 0
+
+| addressed in selected hours, by whole-day speech interval | all | near at start ±1s | no near | no sample |
+|---|---:|---:|---:|---:|
+| named, face | 4 | 4 | 0 | 0 |
+| unnamed, face | 17 | 13 | 4 | 0 |
+| unnamed, no face | 25 | 0 | 25 | 0 |
+| unnamed, no sample | 4 | 1 | 3 | 0 |
+| total | 50 | 18 | 32 | 0 |
+
+| face visible, unassigned at end | lines |
+|---|---:|
+| no overlap | 12 |
+| over half | 4 |
+| speech at most half a second | 1 |
+| total | 17 |
+
+| during addressed speech starting in window | all | both | last only | first only | neither | outside replay |
+|---|---:|---:|---:|---:|---:|---:|
+| face | 21 | 4 | 0 | 0 | 17 | 0 |
+| no face | 25 | 0 | 0 | 0 | 25 | 0 |
+| no sample | 4 | 0 | 0 | 0 | 4 | 0 |
+| total | 50 | 4 | 0 | 0 | 46 | 0 |
+Addressed IDs with no unique interval across the replay, excluded from window: 0

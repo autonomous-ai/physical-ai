@@ -1,0 +1,23 @@
+# 29 December, the day so far (1526)
+A plain record: whether the eyes began anew in between can't be told, and it's taken as if they hadn't. 
+All the world leans on is in the record.
+
+**The real `pai-seen`, by the world that day**
+
+| offset, ms | openings | same | saved other | fresh | later back | expired | ended | unknown | pending | fresh again | fresh unlike | fresh unresolved | anew, of 100 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 441 | 366 | 28 | 47 | 2 | 25 | 4 | 3 | 0 | 0 | 10 | 37 | 10.7 |
+| 25 | 439 | 365 | 27 | 47 | 3 | 25 | 4 | 3 | 0 | 0 | 11 | 36 | 10.7 |
+| 50 | 439 | 365 | 28 | 46 | 2 | 25 | 4 | 3 | 0 | 0 | 10 | 36 | 10.5 |
+| 75 | 437 | 367 | 27 | 43 | 2 | 25 | 5 | 3 | 0 | 0 | 10 | 33 | 9.8 |
+
+**The real `pai-seen`, by this build's world**
+
+| offset, ms | openings | same | saved other | fresh | later back | expired | ended | unknown | pending | fresh again | fresh unlike | fresh unresolved | anew, of 100 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 437 | 360 | 29 | 48 | 2 | 25 | 4 | 3 | 0 | 0 | 10 | 38 | 11.0 |
+| 25 | 435 | 359 | 28 | 48 | 3 | 25 | 4 | 3 | 0 | 0 | 11 | 37 | 11.0 |
+| 50 | 435 | 359 | 29 | 47 | 2 | 25 | 4 | 3 | 0 | 0 | 10 | 37 | 10.8 |
+| 75 | 433 | 361 | 28 | 44 | 2 | 25 | 5 | 3 | 0 | 0 | 10 | 34 | 10.2 |
+
+- by this build's world at most 1 in 10 anew at each offset: **missed**

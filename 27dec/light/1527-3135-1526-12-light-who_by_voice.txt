@@ -1,0 +1,22 @@
+# 29 December, the day so far (1526)
+| | lines |
+|---|---:|
+| lines with words | 2104 |
+| with a voice's number | 508 |
+| and it's no guess | 508 |
+| somebody near in view | 207 |
+| the eyes know who said it | 33 |
+| both know | 9 |
+| the same | 8 |
+| nobody in view said it | 1203 |
+| and the voice says somebody who is there | 0 |
+| open | 179 |
+| open, and it has a sure number | 24 |
+| open, and the voice says who | 7 |
+| open, two and more near | 16 |
+| open, two and more near, and the voice says who | 1 |
+
+- voices with a face: 10 · from the line it was learned by to the one it answers: 0.9 min in the middle, 3 at the most
+- the same in 19 of 20, of at least 20: 8 of 9, **missed**
+- an answer to 1 in 5 of the open ones: 7 of 179, **missed**
+- *the lines nobody in view said, of which the voice says that somebody there did, are its wrong ones too, or the lips'*

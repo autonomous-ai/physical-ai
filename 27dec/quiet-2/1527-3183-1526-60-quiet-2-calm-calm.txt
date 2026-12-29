@@ -1,0 +1,6 @@
+# 29 December, the day so far (1526)
+| | minutes | unasked moves of 5 cm or more | an hour | bar | who asked for them |
+|---|---:|---:|---:|---|---|
+| nobody talks with it, nobody there | 3 | 0 | 0 | too little |  |
+| nobody talks with it, people there | 239 | 115 | 29 | MISSED, 12 | thought 89 · nobody told 16 · attention 9 · a reflex 1 |
+| somebody talks with it | 14 | 12 | 50 | none: 0.2 for each of 56 lines | thought 11 · not known 1 |

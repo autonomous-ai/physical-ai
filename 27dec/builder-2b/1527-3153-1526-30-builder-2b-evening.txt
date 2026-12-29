@@ -1,0 +1,180 @@
+# 29 December, the day so far (1526)
+148890 rows
+
+# lines nobody ever answered
+81 lines were settled as said to the lamp; never answered: 0
+
+| what came of it | lines | codes |
+|---|---:|---|
+| heard | 71 |  |
+| acted | 0 |  |
+| with a newer | 0 |  |
+| taken back | 10 |  |
+| stopped | 0 |  |
+| the voice | 0 |  |
+| the mind | 0 |  |
+| newer unheard | 0 |  |
+| no decision | 0 |  |
+
+let go as not for the lamp: 2665; of these with a sign that it was: name confirmed 0, first taken as for it 37, the same voice called soon after 1, two of these signs 0
+
+spoken for a decision nobody told of: 0, within 30 s after one that was never answered: 0
+
+each that was never answered:
+BAR never answered: 0 of 81, 0.0 in 100, bar 2: held
+
+# until their line is over
+## all: 69 answers, their line over after 0.88 s in the middle, nine in ten 1.78; the whole answer 3.47 s, over 4 s: 30
+
+| part | mean | the middle | nine in ten | the most | over 4 s without it |
+|---|---:|---:|---:|---:|---:|
+| the ear tells | 0.62 | 0.44 | 1.20 | 5.97 | 24 |
+| the mind says | 0.27 | 0.31 | 0.52 | 1.49 | 30 |
+| the mind waits | 0.17 | 0.00 | 0.74 | 1.83 | 29 |
+| the ear closes | 0.04 | 0.03 | 0.04 | 0.35 | 29 |
+| **the mind's two together** | 0.45 | 0.36 | 1.08 | 3.31 | 27 |
+
+| how it ended | answers | line over, the middle | of it the mind's |
+|---|---:|---:|---:|
+| yes | 41 | 0.80 | 0.34 |
+| no, then yes | 13 | 1.35 | 0.94 |
+| no | 3 | 1.78 | 1.34 |
+| not known | 1 | 0.79 | 0.33 |
+| no pause told | 11 | 1.20 | 0.00 |
+
+## somebody else talked meanwhile: 44 answers, their line over after 0.87 s in the middle, nine in ten 1.51; the whole answer 4.59 s, over 4 s: 28
+
+| part | mean | the middle | nine in ten | the most | over 4 s without it |
+|---|---:|---:|---:|---:|---:|
+| the ear tells | 0.64 | 0.41 | 1.20 | 5.97 | 23 |
+| the mind says | 0.28 | 0.30 | 0.51 | 1.49 | 28 |
+| the mind waits | 0.19 | 0.00 | 0.67 | 1.83 | 27 |
+| the ear closes | 0.04 | 0.03 | 0.04 | 0.35 | 28 |
+| **the mind's two together** | 0.46 | 0.36 | 1.04 | 3.31 | 25 |
+
+| how it ended | answers | line over, the middle | of it the mind's |
+|---|---:|---:|---:|
+| yes | 25 | 0.78 | 0.33 |
+| no, then yes | 10 | 1.35 | 0.94 |
+| no | 2 | 7.83 | 1.86 |
+| no pause told | 7 | 1.20 | 0.00 |
+
+## nobody else talked: 25 answers, their line over after 0.94 s in the middle, nine in ten 1.79; the whole answer 2.78 s, over 4 s: 2
+
+| part | mean | the middle | nine in ten | the most | over 4 s without it |
+|---|---:|---:|---:|---:|---:|
+| the ear tells | 0.59 | 0.46 | 0.86 | 1.79 | 1 |
+| the mind says | 0.27 | 0.33 | 0.52 | 0.58 | 2 |
+| the mind waits | 0.15 | 0.00 | 1.02 | 1.19 | 2 |
+| the ear closes | 0.04 | 0.04 | 0.04 | 0.31 | 1 |
+| **the mind's two together** | 0.42 | 0.34 | 1.34 | 1.56 | 2 |
+
+| how it ended | answers | line over, the middle | of it the mind's |
+|---|---:|---:|---:|
+| yes | 16 | 0.90 | 0.37 |
+| no, then yes | 3 | 1.95 | 1.54 |
+| no | 1 | 1.78 | 1.34 |
+| not known | 1 | 0.79 | 0.33 |
+| no pause told | 4 | 1.49 | 0.00 |
+
+
+# taken by their words alone
+42 lines the judge took for the lamp by their words, 2066 it let go
+
+| sign | taken back (10) | kept (32) | let go (2066) |
+|---|---:|---:|---:|
+| the lamp had spoken within 10 s before it | 0 | 9 | 1 in 100 |
+| no line was the lamp's in the minute before | 8 | 18 | 87 in 100 |
+| others had spoken within 10 s before it | 9 | 21 | 85 in 100 |
+| three lines of others or more in the minute before | 10 | 24 | 94 in 100 |
+| a line without a word in the minute before | 7 | 17 | 67 in 100 |
+| one to three words | 5 | 16 | 64 in 100 |
+| under a second of speech | 5 | 12 | 56 in 100 |
+| fewer than 1.5 words a second | 0 | 5 | 9 in 100 |
+| the quick reader heard it | 10 | 18 | 98 in 100 |
+| read again, other words | 10 | 10 | 7 in 100 |
+| read again, the same words | 0 | 5 | 0 in 100 |
+| read again, no words | 0 | 3 | 1 in 100 |
+| its voice has no number | 7 | 20 | 77 in 100 |
+| the voice that last spoke to the lamp | 1 | 4 | 5 in 100 |
+| somebody was turned to the lamp | 0 | 0 | 0 in 100 |
+| nobody in view | 9 | 24 | 83 in 100 |
+| the eyes saw who said it | 0 | 0 | 0 in 100 |
+| the ears under 90 of 100 that it's a person | 4 | 7 | 58 in 100 |
+
+each one it took:
+  08:45:13  kept, heard; 1 words in 0.1 s by parakeet, read again: same words; 1519 s after the lamp's last word; in the minute before 0 for it, 0 not, 0 without a word; voice none, not turned, 0 in view; ears 70; judged after 0.3 s   8e178a-line-28
+  09:04:14  taken back, the mind; 4 words in 2.5 s by parakeet, read again: other words; 133 s after the lamp's last word; in the minute before 0 for it, 7 not, 0 without a word; voice another, not turned, 0 in view; ears 100; judged after 0.8 s   e178a-line-118
+  09:05:51  kept, heard; 1 words in 0.4 s by nova, read again: None; 5 s after the lamp's last word; in the minute before 1 for it, 15 not, 2 without a word; voice none, not turned, 0 in view; ears 93; judged after 0.3 s   e178a-line-140
+  09:42:29  taken back, the mind; 1 words in 0.1 s by parakeet, read again: other words; 98 s after the lamp's last word; in the minute before 0 for it, 10 not, 1 without a word; voice none, not turned, 0 in view; ears 54; judged after 0.0 s   e178a-line-509
+  09:44:31  kept, heard; 1 words in 0.1 s by parakeet, read again: same words; 25 s after the lamp's last word; in the minute before 0 for it, 5 not, 4 without a word; voice none, not turned, 0 in view; ears 37; judged after 0.3 s   e178a-line-524
+  09:44:35  kept, heard; 1 words in 1.1 s by nova, read again: None; over the lamp's own voice; in the minute before 1 for it, 4 not, 4 without a word; voice none, not turned, 0 in view; ears 100; judged after 0.1 s   e178a-line-525
+  09:56:26  kept, heard; 1 words in 0.1 s by parakeet, read again: no words; 114 s after the lamp's last word; in the minute before 0 for it, 8 not, 1 without a word; voice none, not turned, 0 in view; ears 73; judged after 0.1 s   e178a-line-656
+  10:26:36  kept, heard; 2 words in 0.2 s by parakeet, read again: other words; 1805 s after the lamp's last word; in the minute before 0 for it, 4 not, 2 without a word; voice none, not turned, 0 in view; ears 90; judged after 0.9 s   284f66-line-79
+  10:42:01  taken back, the mind; 4 words in 1.1 s by parakeet, read again: other words; 921 s after the lamp's last word; in the minute before 0 for it, 6 not, 0 without a word; voice none, not turned, 0 in view; ears 87; judged after 0.0 s   84f66-line-201
+  10:42:46  kept, heard; 1 words in 1.0 s by parakeet, read again: same words; 965 s after the lamp's last word; in the minute before 1 for it, 9 not, 0 without a word; voice none, not turned, 0 in view; ears 46; judged after 0.4 s   84f66-line-208
+  10:50:09  taken back, the mind; 28 words in 10.6 s by parakeet, read again: other words; 263 s after the lamp's last word; in the minute before 0 for it, 8 not, 1 without a word; voice another, not turned, 2 in view; ears 100; judged after 0.0 s   84f66-line-282
+  10:51:12  kept, heard; 14 words in 4.2 s by parakeet, read again: other words; 333 s after the lamp's last word; in the minute before 0 for it, 9 not, 0 without a word; voice another, not turned, 1 in view; ears 100; judged after 0.2 s   84f66-line-294
+  10:54:03  kept, heard; 13 words in 2.9 s by nova, read again: None; 2 s after the lamp's last word; in the minute before 1 for it, 1 not, 0 without a word; voice the one of its last, not turned, 3 in view; ears 100; judged after 0.8 s   84f66-line-311
+  11:07:27  taken back, the mind; 23 words in 8.1 s by parakeet, read again: other words; 650 s after the lamp's last word; in the minute before 0 for it, 4 not, 0 without a word; voice the one of its last, not turned, 0 in view; ears 100; judged after 0.0 s   84f66-line-378
+  11:07:30  kept, heard; 1 words in 1.7 s by nova, read again: None; 660 s after the lamp's last word; in the minute before 1 for it, 4 not, 0 without a word; voice the one of its last, not turned, 0 in view; ears 100; judged after 0.2 s   84f66-line-379
+  11:11:42  kept, heard; 3 words in 0.6 s by parakeet, read again: same words; 241 s after the lamp's last word; in the minute before 0 for it, 4 not, 0 without a word; voice none, not turned, 0 in view; ears 100; judged after 0.1 s   84f66-line-412
+  11:15:33  kept, heard; 37 words in 18.1 s by parakeet, read again: other words; 206 s after the lamp's last word; in the minute before 0 for it, 4 not, 0 without a word; voice none, not turned, 0 in view; ears 100; judged after 1.3 s   84f66-line-428
+  11:18:55  kept, heard; 4 words in 1.1 s by parakeet, read again: same words; 191 s after the lamp's last word; in the minute before 0 for it, 5 not, 1 without a word; voice none, not turned, 0 in view; ears 98; judged after 0.4 s   84f66-line-446
+  11:19:20  kept, heard; 3 words in 1.6 s by nova, read again: None; 7 s after the lamp's last word; in the minute before 1 for it, 8 not, 1 without a word; voice none, not turned, 0 in view; ears 100; judged after 0.1 s   84f66-line-451
+  11:21:17  kept, heard; 5 words in 1.1 s by nova, read again: None; 5 s after the lamp's last word; in the minute before 0 for it, 4 not, 0 without a word; voice none, not turned, 0 in view; ears 100; judged after 0.4 s   84f66-line-462
+  11:23:48  kept, heard; 10 words in 2.8 s by nova, read again: None; 2 s after the lamp's last word; in the minute before 2 for it, 9 not, 4 without a word; voice the one of its last, not turned, 1 in view; ears 100; judged after 2.0 s   84f66-line-487
+  11:24:12  kept, heard; 8 words in 3.1 s by nova, read again: None; 2 s after the lamp's last word; in the minute before 3 for it, 5 not, 3 without a word; voice another, not turned, 0 in view; ears 100; judged after 0.5 s   84f66-line-488
+  11:25:43  kept, heard; 7 words in 1.5 s by nova, read again: None; 13 s after the lamp's last word; in the minute before 1 for it, 1 not, 0 without a word; voice another, not turned, 1 in view; ears 100; judged after 0.4 s   84f66-line-492
+  11:29:00  kept, heard; 2 words in 0.7 s by nova, read again: None; 4 s after the lamp's last word; in the minute before 0 for it, 0 not, 0 without a word; voice none, not turned, 1 in view; ears 100; judged after 0.9 s   84f66-line-510
+  11:45:46  kept, heard; 1 words in 0.1 s by nova, read again: None; 10 s after the lamp's last word; in the minute before 1 for it, 11 not, 4 without a word; voice none, not turned, 0 in view; ears 96; judged after 0.3 s   84f66-line-640
+  11:48:21  kept, heard; 1 words in 0.4 s by nova, read again: None; 53 s after the lamp's last word; in the minute before 2 for it, 10 not, 7 without a word; voice none, not turned, 0 in view; ears 99; judged after 0.5 s   84f66-line-667
+  11:57:26  kept, heard; 30 words in 17.6 s by parakeet, read again: no words; 434 s after the lamp's last word; in the minute before 0 for it, 5 not, 1 without a word; voice the one of its last, not turned, 0 in view; ears 100; judged after 1.3 s   84f66-line-718
+  12:26:49  kept, heard; 3 words in 1.0 s by parakeet, read again: other words; 546 s after the lamp's last word; in the minute before 0 for it, 10 not, 1 without a word; voice none, not turned, 0 in view; ears 92; judged after 1.0 s   84f66-line-974
+  12:55:39  taken back, the mind; 1 words in 0.1 s by parakeet, read again: other words; 153 s after the lamp's last word; in the minute before 0 for it, 8 not, 1 without a word; voice none, not turned, 0 in view; ears 51; judged after 0.3 s   4f66-line-1257
+  13:04:40  kept, heard; 7 words in 2.3 s by parakeet, read again: other words; 691 s after the lamp's last word; in the minute before 0 for it, 7 not, 1 without a word; voice another, not turned, 0 in view; ears 70; judged after 1.0 s   4f66-line-1316
+  13:06:34  kept, heard; 1 words in 0.1 s by parakeet, read again: other words; 108 s after the lamp's last word; in the minute before 0 for it, 1 not, 0 without a word; voice none, not turned, 0 in view; ears 89; judged after 1.7 s   4f66-line-1323
+  13:06:37  kept, heard; 4 words in 3.0 s by parakeet, read again: other words; 109 s after the lamp's last word; in the minute before 1 for it, 1 not, 0 without a word; voice none, not turned, 0 in view; ears 20; judged after 1.3 s   4f66-line-1324
+  13:31:14  taken back, the mind; 1 words in 0.4 s by parakeet, read again: other words; 485 s after the lamp's last word; in the minute before 0 for it, 4 not, 1 without a word; voice none, not turned, 0 in view; ears 28; judged after 0.4 s   4f66-line-1372
+  13:57:47  taken back, the mind; 2 words in 0.4 s by parakeet, read again: other words; 31 s after the lamp's last word; in the minute before 1 for it, 10 not, 6 without a word; voice none, not turned, 0 in view; ears 99; judged after 1.2 s   4f66-line-1526
+  13:57:59  taken back, the mind; 2 words in 0.1 s by parakeet, read again: other words; 45 s after the lamp's last word; in the minute before 2 for it, 14 not, 8 without a word; voice none, not turned, 0 in view; ears 92; judged after 0.1 s   4f66-line-1532
+  14:00:05  taken back, the mind; 4 words in 2.2 s by parakeet, read again: other words; 168 s after the lamp's last word; in the minute before 0 for it, 12 not, 1 without a word; voice none, not turned, 0 in view; ears 93; judged after 0.8 s   4f66-line-1557
+  14:23:58  kept, heard; 13 words in 6.8 s by nova, read again: None; 214 s after the lamp's last word; in the minute before 0 for it, 4 not, 0 without a word; voice another, not turned, 0 in view; ears 100; judged after 0.5 s   4f66-line-1789
+  14:26:38  kept, heard; 4 words in 2.2 s by parakeet, read again: no words; 152 s after the lamp's last word; in the minute before 0 for it, 2 not, 1 without a word; voice none, not turned, 0 in view; ears 90; judged after 0.3 s   4f66-line-1798
+  14:26:45  kept, heard; 1 words in 0.1 s by nova, read again: None; 1 s after the lamp's last word; in the minute before 1 for it, 2 not, 1 without a word; voice none, not turned, 1 in view; ears 97; judged after 0.1 s   4f66-line-1799
+  14:28:26  kept, heard; 22 words in 7.5 s by parakeet, read again: other words; 81 s after the lamp's last word; in the minute before 0 for it, 6 not, 0 without a word; voice another, not turned, 3 in view; ears 100; judged after 2.8 s   4f66-line-1812
+  14:29:07  kept, heard; 17 words in 12.0 s by parakeet, read again: other words; 20 s after the lamp's last word; in the minute before 1 for it, 7 not, 4 without a word; voice another, not turned, 3 in view; ears 100; judged after 3.7 s   4f66-line-1818
+  14:39:46  kept, heard; 6 words in 2.0 s by parakeet, read again: other words; 630 s after the lamp's last word; in the minute before 0 for it, 6 not, 0 without a word; voice another, not turned, 0 in view; ears 100; judged after 0.8 s   4f66-line-1864
+
+by the hour: 08h 1, 09h 6, 10h 6, 11h 14, 12h 2, 13h 6, 14h 7
+
+# what an answer that stood ready waited for
+80 answers whose waits the journal says, 0 of them with no model asked in it
+
+| waited 500 ms or more for | answers | of 100 | the longest, ms |
+|---|---:|---:|---:|
+| no wait: a new talk's own first words, as the better reading asks something else | 16 | 20.0 | 2189 |
+| the rest | 1 | 1.2 | 1994 |
+| the same request | 0 | 0.0 | 0 |
+| the talk begun | 0 | 0.0 | 0 |
+| their answer | 0 | 0.0 | 0 |
+| **any wait** | 1 | 1.2 | 1994 |
+  07:48:54  no wait: a new talk's own first words, as the better reading asks something else 611 ms   e568bb36e8e178a-line-3
+  07:50:07  no wait: a new talk's own first words, as the better reading asks something else 754 ms   e568bb36e8e178a-line-5
+  08:58:02  no wait: a new talk's own first words, as the better reading asks something else 639 ms   568bb36e8e178a-line-56
+  09:01:28  no wait: a new talk's own first words, as the better reading asks something else 1040 ms   568bb36e8e178a-line-91
+  09:05:39  no wait: a new talk's own first words, as the better reading asks something else 684 ms   68bb36e8e178a-line-136
+  09:26:43  no wait: a new talk's own first words, as the better reading asks something else 1171 ms   68bb36e8e178a-line-344
+  09:28:44  the talk begun 87 ms, no wait: a new talk's own first words, as the better reading asks something else 641 ms   68bb36e8e178a-line-371
+  09:32:19  no wait: a new talk's own first words, as the better reading asks something else 800 ms   68bb36e8e178a-line-402
+  09:38:49  no wait: a new talk's own first words, as the better reading asks something else 674 ms   68bb36e8e178a-line-473
+  09:44:35  the rest 1994 ms   68bb36e8e178a-line-525
+  09:56:27  no wait: a new talk's own first words, as the better reading asks something else 671 ms   68bb36e8e178a-line-656
+  11:49:45  no wait: a new talk's own first words, as the better reading asks something else 975 ms   fb09c64284f66-line-682
+  11:57:26  no wait: a new talk's own first words, as the better reading asks something else 928 ms   fb09c64284f66-line-718
+  12:17:38  no wait: a new talk's own first words, as the better reading asks something else 555 ms   fb09c64284f66-line-911
+  12:52:34  no wait: a new talk's own first words, as the better reading asks something else 582 ms   b09c64284f66-line-1229
+  14:12:49  no wait: a new talk's own first words, as the better reading asks something else 911 ms   b09c64284f66-line-1693
+  14:26:40  no wait: a new talk's own first words, as the better reading asks something else 2189 ms   b09c64284f66-line-1798
+
+0 answers whose waits it doesn't say

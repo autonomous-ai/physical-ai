@@ -1,0 +1,12 @@
+# 29 December, the day so far (1526)
+| in view, after 10 s to 5 min without a word | seconds | from silences | somebody begins within 5 s |
+|---|---:|---:|---:|
+| nobody in view | 2676 | 214 | 699 (26 of 100) |
+| nobody in view, a talk with the lamp open | 115 | 13 | 25 (22 of 100) |
+| one, not turned to the lamp | 624 | 60 | 181 (29 of 100) |
+| one, not turned to the lamp, a talk with the lamp open | 100 | 8 | 16 (16 of 100) |
+| one, turned to the lamp | 33 | 20 | 19 (58 of 100) |
+| one, turned to the lamp, a talk with the lamp open | 5 | 4 | 1 (20 of 100) |
+| two or more in view | 4 | 3 | 3 (75 of 100) |
+
+MISSED: it says no more than the clock

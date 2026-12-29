@@ -1,0 +1,16 @@
+# 29 December, the day so far (1526)
+| | lines |
+|---|---:|
+| runs of the lamp | 1 |
+| lines for the lamp | 50 |
+| somebody near in view | 18 |
+| the eyes didn't look | 0 |
+| nobody near in view | 32 |
+| no near face in the 5 min before | 4 |
+| no joints, or a hole in them | 0 |
+| their place is known | 28 |
+| the head was still on it | 27 |
+| the head had turned away | 1 |
+| - most of that way for: thought | 1 |
+
+- a thing it followed, for 1 in 3 of them: 0 of 28, **missed**

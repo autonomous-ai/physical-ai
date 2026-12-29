@@ -1,0 +1,56 @@
+# 29 December, the day so far (1526)
+70 answers to a line. **38 waited behind another line**: 1.2 s in the middle, 3.2 at nine in ten, 59.5 together
+1 ended while they waited: the other line was for the lamp 1, for others 0, never judged 0 · expired 1
+
+| what came of the other line just before it began | answers | waited, middle |
+|---|---:|---:|
+| nothing of it | 16 | 1.4 |
+| it is said to others | 9 | 1.4 |
+| it is judged | 5 | 0.4 |
+| it leaves the answer alone | 4 | 2.0 |
+| it is over | 3 | 1.0 |
+| it was there already | 1 | 0.6 |
+
+| asked as soon as that line had … words read | they were read before it began | could have gone sooner, middle | together |
+|---|---:|---:|---:|
+| 1 | 14 of 38 | 0.4 | 14.9 |
+| 2 | 11 of 38 | 0.7 | 13.7 |
+| 3 | 10 of 38 | 0.7 | 8.1 |
+| 5 | 7 of 38 | 0.7 | 6.6 |
+
+the line it waited for was for the lamp in the end: **4 of 38**, and 0 were never judged
+
+| waited | words read of the other line by then | could have gone sooner, 3 words | for the lamp | let go by |
+|---:|---:|---:|---|---|
+| 6.3 | 2 | – | no | it is judged |
+| 4.2 | 7 | 3.0 | no | it is said to others |
+| 4.1 | 0 | – | no | nothing of it |
+| 3.2 | 0 | – | no | nothing of it |
+| 3.0 | 6 | 1.7 | no | it is said to others |
+| 2.9 | 0 | – | no | nothing of it |
+| 2.8 | 7 | 0.2 | yes | it leaves the answer alone |
+| 2.7 | 0 | – | no | nothing of it |
+| 2.5 | 1 | – | no | it is said to others |
+| 2.2 | 0 | – | no | nothing of it |
+| 2.0 | 4 | 1.5 | yes | it leaves the answer alone |
+| 1.9 | 0 | – | no | nothing of it |
+| 1.9 | 7 | 0.0 | no | it is said to others |
+| 1.8 | 0 | – | no | it is over |
+| 1.6 | 0 | – | no | nothing of it |
+| 1.4 | 1 | – | yes | it is said to others |
+| 1.4 | 0 | – | no | nothing of it |
+| 1.2 | 0 | – | no | nothing of it |
+| 1.2 | 3 | 0.0 | no | it leaves the answer alone |
+| 1.0 | 0 | – | no | it is over |
+| 0.8 | 0 | – | yes | it leaves the answer alone |
+| 0.8 | 0 | – | no | nothing of it |
+| 0.8 | 0 | – | no | it is judged |
+| 0.8 | 0 | – | no | it is over |
+| 0.7 | 5 | 0.7 | no | it is said to others |
+| 0.7 | 14 | 0.7 | no | nothing of it |
+| 0.7 | 0 | – | no | nothing of it |
+| 0.6 | 0 | – | no | nothing of it |
+| 0.6 | 0 | – | no | it was there already |
+| 0.5 | 0 | – | no | nothing of it |
+
+by the bars set before: **the words come too late as well, nothing is built**
