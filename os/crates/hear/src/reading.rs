@@ -86,6 +86,9 @@ pub enum Told {
     Better(u64, String, Option<OfTwo>),
     /// The line is over and this is how its reading went. The last.
     Read(Read, Option<OfTwo>),
+    /// For the journal, before the [`Told::Read`] of a line read live: how many words that reader had of it, and how sure it was of
+    /// them on average and of the one it was least sure of. Neither from one that doesn't say.
+    Sure(usize, Option<(f64, f64)>),
     /// As [`Told::Read`], of a line that was read whole in one request.
     Whole(Read, Option<OfTwo>),
     /// For the journal: why it wasn't read live to its end.
@@ -211,6 +214,14 @@ pub async fn read(
             write(text, words, after)
         }),
         None => (first, None),
+    };
+    let sure = |second: Option<&Second>, of_two: &Option<OfTwo>, words: &Words| {
+        let second = second.filter(|_| of_two.as_ref().is_some_and(|of| of.language != language));
+        let of = second.map_or(words, Second::words);
+        let many = of
+            .settled()
+            .map_or(0, |text| text.split_whitespace().count());
+        Told::Sure(many, of.sure().zip(of.least()))
     };
     // Whether the words told at this pause are the second language's.
     let mut in_second = false;
@@ -476,6 +487,7 @@ pub async fn read(
                 let read = words.settled().map(|text| write(text, &words, &after));
                 let read = read.map_or(Read::Nothing, Read::Words);
                 let (read, of_two) = surer(second.as_ref(), read, &words, &after);
+                told(sure(second.as_ref(), &of_two, &words));
                 told(Told::Read(read, of_two));
                 return Some((sound, ahead));
             }
@@ -487,6 +499,7 @@ pub async fn read(
             second.answers().await;
         }
         let (read, of_two) = surer(second.as_ref(), Read::Words(all), &words, &after);
+        told(sure(second.as_ref(), &of_two, &words));
         told(Told::Read(read, of_two));
         return Some((sound, ahead));
     }
@@ -757,6 +770,12 @@ mod tests {
 
     /// A line of two seconds of speech with a pause after the first, each heard with 200 ms of quiet after it.
     async fn line(live: impl Into<Live>, whole: &Whole) -> Vec<Told> {
+        let mut told = line_and_sure(live, whole).await;
+        told.retain(|one| !matches!(one, Told::Sure(..)));
+        told
+    }
+
+    async fn line_and_sure(live: impl Into<Live>, whole: &Whole) -> Vec<Told> {
         let (says, sounds) = mpsc::unbounded_channel();
         let (tells, mut told) = mpsc::unbounded_channel();
         let mut all = Vec::new();
@@ -792,8 +811,42 @@ mod tests {
         all
     }
 
+    /// Tells on what a line brings, but for what only the journal gets.
+    fn but_the_journal(tells: &mpsc::UnboundedSender<Told>) -> impl FnMut(Told) {
+        move |one| {
+            if !matches!(one, Told::Sure(..)) {
+                tells.send(one).unwrap();
+            }
+        }
+    }
+
     fn words(words: &str) -> Told {
         Told::Read(Read::Words(words.into()), None)
+    }
+
+    /// How many words the line has and how sure their reader was of them, for the journal: nothing where it says none of that.
+    #[tokio::test]
+    async fn how_sure_a_lines_reader_was_of_its_words_is_told_before_them() {
+        let whole = whole("500 Not asked", "").await;
+        let said = sure_of(&[("May you roy", 0.6), ("hey.", 0.5)]).await;
+        let told = line_and_sure(said, &whole).await;
+        let [.., Told::Sure(many, Some((mean, least))), Told::Read(..)] = &told[..] else {
+            panic!("{told:?}");
+        };
+        // The least of all the line's words, not of its last results alone.
+        assert_eq!((*many, (mean * 1_000.0).round(), *least), (4, 575.0, 0.5));
+        let said = sure_of(&[("May you", 0.3), ("roy hey.", 0.9)]).await;
+        let told = line_and_sure(said, &whole).await;
+        assert!(
+            matches!(&told[..], [.., Told::Sure(4, Some((_, least))), Told::Read(..)] if *least == 0.3),
+            "{told:?}"
+        );
+        let unsaid = live(&["May you roy", "hey."], Then::Stays).await;
+        let told = line_and_sure(Some(unsaid), &whole).await;
+        assert!(
+            matches!(&told[..], [.., Told::Sure(4, None), Told::Read(..)]),
+            "{told:?}"
+        );
     }
 
     #[tokio::test]
@@ -1077,7 +1130,7 @@ mod tests {
             spoke: 1.0,
         })
         .unwrap();
-        let reads = read(live, &whole, sounds, |one| tells.send(one).unwrap());
+        let reads = read(live, &whole, sounds, but_the_journal(&tells));
         let ends = async {
             while !matches!(
                 told.recv().await,
@@ -1102,7 +1155,7 @@ mod tests {
         };
         let (says, sounds) = mpsc::unbounded_channel();
         let (tells, mut told) = mpsc::unbounded_channel();
-        let reads = read(live, &whole, sounds, |one| tells.send(one).unwrap());
+        let reads = read(live, &whole, sounds, but_the_journal(&tells));
         let speaks = async {
             for (since_us, spoke) in [(7, 1.0), (8, 2.2)] {
                 says.send(Sound::Speaks).unwrap();
@@ -1287,9 +1340,7 @@ mod tests {
             spoke: 1.0,
         })
         .unwrap();
-        let reads = read(Some(live).into(), &whole, sounds, |one| {
-            tells.send(one).unwrap()
-        });
+        let reads = read(Some(live).into(), &whole, sounds, but_the_journal(&tells));
         let ends = async {
             while !matches!(
                 told.recv().await,

@@ -230,6 +230,7 @@ impl Asleep {
             | Told::NoWord(_)
             | Told::SinceName(_)
             | Told::NotFollowed
+            | Told::Sure(..)
             | Told::Broke(_) => None,
         };
         if self.has_it(line, with_it, words.map(String::as_str)) {
@@ -280,6 +281,7 @@ impl Asleep {
             | Told::Whole(..)
             | Told::NoWord(_)
             | Told::NotFollowed
+            | Told::Sure(..)
             | Told::Broke(_) => Some(told),
         }
     }
