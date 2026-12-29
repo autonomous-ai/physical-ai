@@ -88,7 +88,7 @@ def since_face(world):
 
 
 def count(found):
-    left, again, late, took = collections.Counter(), collections.Counter(), collections.deque(), []
+    left, again, late, took, lately, short = collections.Counter(), collections.Counter(), collections.deque(), [], collections.deque(), collections.Counter()
     for at, cause, moment, before, world, text, ms in found:
         shown = re.search(r"(Two|\d+) pictures from your camera are attached|Your camera's last (\d+) pictures|Your camera's newest picture", moment)
         pictures = 0 if not shown else 2 if shown[1] == "Two" else int(shown[1] or shown[2] or 1)
@@ -110,7 +110,12 @@ def count(found):
         words = bag(field(text, "thought"))
         while late and at - late[0][0] > TEN_MIN:
             late.popleft()
+        while lately and at - lately[0][0] > TEN_MIN:
+            lately.popleft()
         if len(words) < 2:
+            plain = field(text, "thought").lower()
+            short["no thought line in it" if not plain else "a short one, word for word as in the last ten minutes" if any(plain == past for _, past in lately) else "a short one, not said in the last ten minutes"] += 1
+            lately.append((at, plain))
             continue
         note = re.search(r'Your notes from your last step: "([^"]*)"', before + "\n" + moment)
         same = [past for past in late if alike(words, past[1])]
@@ -123,6 +128,7 @@ def count(found):
             again[row, "five"] += len(same) >= 5
             again[row, "word"] += any(field(text, "thought").lower() == past[2] for past in late)
         late.append((at, words, field(text, "thought").lower()))
+    again.update({("left out", name): n for name, n in short.items()})
     return left, again, sorted(took)
 
 
@@ -140,6 +146,9 @@ def tell(left, again, took):
         print(f"| {row} | {share(left[row, 'saw'], left[row, 'of'])} |")
     whole, same = again["all", "of"], again["all", "same"]
     print(f"\n**new: {whole - same} of {whole}{f', {100 * (whole - same) / whole:.0f} of 100' if whole else ''}** (whole thoughts, asked or not, against the last ten minutes; {len(took) - whole} more had too few words to be held against any)")
+    # What the ones left out could change: all of them new, or none.
+    if len(took) > whole:
+        print("left out: " + " · ".join(f"{name[1]} {n}" for name, n in sorted(again.items()) if name[0] == "left out") + f" · so between {100 * (whole - same) / len(took):.0f} and {100 * (len(took) - same) / len(took):.0f} of 100, whatever they were")
     print("\n| its thoughts | the same as one in the last 10 min | as the one right before | as five or more | word for word |\n|---|---:|---:|---:|---:|")
     for row in [name for name, what in again if what == "of"]:
         print(f"| {row} | " + " | ".join(share(again[row, what], again[row, "of"]) for what in ("same", "last", "five", "word")) + " |")
@@ -179,7 +188,18 @@ def test():
         with tempfile.TemporaryDirectory() as folder:
             pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, rows + more)))
             assert count(thoughts(folder, 0, 10**13))[1]["all", "of"] == many, ended
-    tell(left, again, took)
+    more = []
+    for n, text in enumerate(("thought: hm\nactions: none", "thought: Hm\nactions: none", "actions: none")):
+        more += [{**row, "id": f"t-{n}", "at_ms": 30_000 + n * 1_000} for row in rows[-3:]]
+        more[-1] = {**more[-1], "words": {"text": text}}
+    with tempfile.TemporaryDirectory() as folder:
+        pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, rows + more)))
+        its = count(thoughts(folder, 0, 10**13))
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        tell(*its)
+    assert "**new: 2 of 3, 67 of 100**" in out.getvalue() and "no thought line in it 1" in out.getvalue() and "word for word as in the last ten minutes 1" in out.getvalue() and "between 33 and 83 of 100" in out.getvalue(), out.getvalue()
+    tell(*its)
     print("ok")
 
 
