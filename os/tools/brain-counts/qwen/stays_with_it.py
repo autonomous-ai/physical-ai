@@ -7,7 +7,7 @@ If the thought says itself how long it stays with it, are they new then? (`os/do
     python3 -B stays_with_it.py --test
 
 RECORD, the model, the stand-in for the picture, the four real moments and what is new are `runs_dry.py`'s (Quiet 2): people's words go to the thinking's own model alone, and numbers alone are printed. **Each chain begins where the lamp stood,**
-with all it had thought in the ten minutes before. Then it goes on by its own clock: each record has one line more, `again in`, and the next thought comes that much later, or as soon as the model has answered. The time on its page
+with all it had thought in the ten minutes before. Then it goes on by its own clock: its page asks for one line more, `again in`, and the next thought comes that much later, or as soon as the model has answered. The time on its page
 goes with it. *Only the thoughts after its first ten minutes count,* once the lamp's own 240 are out of the window: that is how it would be from then on.
 **Bars, set before any call. One missed, and it isn't built:**
 - **new in 90 of 100, and in no chain under 80** · of what is there in 95 of 100
@@ -30,18 +30,18 @@ import what_it_sees
 from runs_dry import anew, with_me
 import again
 
-FIELD = ("again in: ... (seconds until you want your next thought if nothing happens, a number: how long you stay with this one. 0 is right away. If you mean to look at something at a time, no later than that. "
-         "Whatever happens begins your next thought at once, so nothing is missed)")
+FIELD = ("You are on your own, so write one line more, between your notes and your actions: \"again in: \" and for how many seconds you stay with this thought before you want your next one, if nothing happens, as a number. "
+         "0 is right away. If you mean to look at something at a time, no later than that. Whatever happens begins your next thought at once, so nothing is missed.\n")
 FIRST, TEN_MIN, COUNTED, MOST = 2.6, 600, 20, 90        # seconds until the next thought as it is today; the window; thoughts of each chain that count; steps at most
 
 
 def lined(messages):
-    """With the line more in the record, before its actions; None where the page isn't as we know it."""
-    page = messages[0]["content"]
-    if again.BEFORE not in page or "eleven short lines" not in page:
+    """With the line asked for on its newest page, behind "you have weighed all that came"; None where that isn't there. The opening stays as it is: with somebody there nothing is different, to the letter."""
+    before, weighed, behind = messages[-1]["content"].partition(runs_dry.ONLY_THINKS)
+    if not weighed:
         return None
-    page = page.replace("eleven short lines", "twelve short lines", 1).replace(again.BEFORE, "\n" + FIELD + again.BEFORE, 1)
-    return [{**messages[0], "content": page}, *messages[1:]]
+    line, _, rest = behind.partition("\n")
+    return [*messages[:-1], {**messages[-1], "content": f"{before}{weighed}{line}\n{FIELD}{rest}"}]
 
 
 def later(messages, seconds, gap):
@@ -124,7 +124,7 @@ def test():
     one = {"at": 60_000, "messages": [("system", page), ("user", 'At ten:\nYour notes from your last step: "x"'), ("user", f"A new moment.\nIt is 23:58 on Tuesday.\n{runs_dry.ONLY_THINKS}.\nNothing new since your last step (2 s ago).")],
            "seeing": "a cup", "model": "m", "before": ["is the red cup new"] * 240, "where": "nobody"}
     messages = later(lined(runs_dry.asked(one, "now", 0, None)), 180, 30)
-    assert "twelve short lines" in messages[0]["content"] and messages[0]["content"].index("again in:") < messages[0]["content"].index("actions:\n- act")
+    assert messages[0]["content"] == page and messages[-1]["content"].index(runs_dry.ONLY_THINKS) < messages[-1]["content"].index("again in:") < messages[-1]["content"].index("Nothing new since")
     assert "It is 00:01 on" in messages[-1]["content"] and "last step (30 s ago)" in messages[-1]["content"] and one["messages"][0][1] == page
     number = iter(range(10_000))
     word = lambda n, of: of + "".join("bcdfghklmn"[int(digit)] + "a" for digit in f"{n:04}")
