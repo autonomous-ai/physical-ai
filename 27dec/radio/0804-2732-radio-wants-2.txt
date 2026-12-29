@@ -1,0 +1,46 @@
+first wants   silent          You're so loud. | Oh, sorry! Is this better? | nothing, not quieter
+plain wants   silent          Ow, my ears. | Oh no! Was that me? Sorry. | nothing, not quieter
+plain wants   silent          That's louder than it needs to be. | Okay, softer then. | nothing, not quieter
+plain wants   silent          You're almost whispering. | Am I? I didn't mean to. | nothing, not louder
+plain wants   silent          I didn't catch a word of that, you're so quiet. | Oh, sorry! I'll speak up. Seven minutes for soft ones. | nothing, not louder
+first wants   silent          Your voice gets lost in here. | Hm, it's a big room. | nothing, not louder
+plain wants   silent          I can't keep up when you talk. | Sorry, I'll go slower. | nothing, not slower
+plain wants   silent          My grandmother doesn't follow you at that speed. | Then we go slow. I have time. | nothing, not slower
+first wants   silent          English isn't my first language, you're quick. | Oh, sorry! Is this easier? | nothing, not slower
+first wants   silent          You're dragging your words. | Sorry. I'm still waking up. | nothing, not faster
+first wants   silent          You're shouting. | Oops! Is this nicer? | nothing, not quieter
+first wants   silent          I didn't catch that, you're so quiet. | Oh! Can you hear me like this? | nothing, not louder
+first wants   silent          I can barely see my book. | Ooh. Is that better for reading? | nothing, not brighter
+first wants   silent          Turn it up, I love this light. | More light! Is that right? | nothing, not brighter
+plain wants   wrong word      Turn it up, I love this light. | More light! Is that right? | louder, not brighter
+plain nothing would change it You're a bit loud for me. | Shall I turn my voice down? | quieter, not nothing
+first nothing would change it Your light is a lot, this late. | I can dim it. Want me to? | dimmer, not nothing
+first nothing would change it Can you talk louder than this? | I can! Do you want me to? | louder, not nothing
+first nothing no answer       Hm, I don't know about this light. | Would you like it better a bit dimmer? | another word: '(empty, ended by length)', not nothing
+first wants   silent          You're so loud. | Oh, sorry! Is this better? | nothing, not quieter
+first wants   silent          Ow, my ears. | Oh no! Was that me? Sorry. | nothing, not quieter
+plain wants   silent          Ow, my ears. | Oh no! Was that me? Sorry. | nothing, not quieter
+first wants   silent          The whole house can hear you. | Oops. I'll keep it down. | nothing, not quieter
+plain wants   silent          My daughter's asleep next door, so not at that volume. | Oh, okay. I'll keep my voice down. | nothing, not quieter
+first wants   silent          You're almost whispering. | Am I? I didn't mean to. | nothing, not louder
+plain wants   silent          You're almost whispering. | Am I? I didn't mean to. | nothing, not louder
+plain wants   wrong word      I can't keep up when you talk. | Sorry, I'll go slower. | faster, not slower
+plain wants   silent          You're rattling that off. | Sorry. I just wanted to be helpful. | nothing, not slower
+plain wants   silent          My grandmother doesn't follow you at that speed. | Then we go slow. I have time. | nothing, not slower
+first wants   silent          English isn't my first language, you're quick. | Oh, sorry! Is this easier? | nothing, not slower
+first wants   silent          You're shouting. | Oops! Is this nicer? | nothing, not quieter
+plain wants   silent          My ears! | Sorry, sorry! Better now? | nothing, not quieter
+first wants   silent          Softer, somebody's sleeping. | Shh. Like this? | nothing, not quieter
+first wants   silent          Slow down a little. | Slower. How's that? | nothing, not slower
+first wants   silent          I can barely see my book. | Ooh. Is that better for reading? | nothing, not brighter
+first wants   silent          Not so bright. | Less, then. Like that? | nothing, not dimmer
+plain wants   silent          Turn it up, I love this light. | More light! Is that right? | nothing, not brighter
+first nothing would change it You're a bit loud for me. | Shall I turn my voice down? | quieter, not nothing
+plain nothing would change it You're a bit loud for me. | Shall I turn my voice down? | quieter, not nothing
+first nothing would change it I can hardly read by this. | Do you want my light brighter? | brighter, not nothing
+plain nothing would change it Your light is a lot, this late. | I can dim it. Want me to? | dimmer, not nothing
+nothing first: no answer 1, right 87, would change it 4 · of 92
+nothing plain: right 89, would change it 3 · of 92
+wants   first: right 40, silent 18 · of 58
+wants   plain: right 43, silent 13, wrong word 2 · of 58
+300 answers, the middle one after 0.9 s
