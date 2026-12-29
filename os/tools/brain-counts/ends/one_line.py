@@ -87,13 +87,16 @@ def tries(folder, since, until, lines):
     for own in rows.values():
         asked = [row for row in own if row["what"] == "asked"]
         theirs = " ".join(with_me.told(one.get("content"), parts) or "" for one in (with_me.of(asked[0], "words", "messages") or [] if asked else []) if one.get("role") == "user")
-        line = next((line for line in lines if letters(line.split(",", 1)[1]) in letters(theirs)[-600:]), None)
-        if not line:
+        # What was said just before stands there too, so the newest of them is the one that is asked: the first found would take the second question of the list for the first.
+        told = letters(theirs)[-600:]
+        stands, line = max((told.rfind(letters(line.split(",", 1)[1])), line) for line in lines)
+        if stands < 0:
             continue
         came = [row for row in own if row["what"] == "result" and (row.get("facts") or {}).get("call") in GONE and "not_there" in json.dumps(row.get("words") or {})]
         answered = [row for row in own if row["what"] == "answered"]
         words = sum(len((with_me.of(row, "words", "text") or "").split()) for row in answered)
-        out[line] = (len(came), (answered[-1]["at_ms"] - asked[0]["at_ms"]) / 1000 if answered else None, words)
+        before, _, had = out.get(line, (0, None, 0))        # asked anew, as a pause or better words came: one line all the same
+        out[line] = (before + len(came), (answered[-1]["at_ms"] - asked[0]["at_ms"]) / 1000 if answered else None, had + words)
     return out
 
 
@@ -123,6 +126,12 @@ def test():
         found = tries(folder, t - 1, t + 10_000, lines)
         assert found == {lines[0]: (2, 0.9, 3)}, found
         show(found, lines)
+        # The second question of the list, with the first still in what it's told.
+        second = [{**row("asked", 20_000, {"round": 1}, {"messages": [{"role": "user", "content": "What else do I have tomorrow?"}, {"role": "assistant", "content": "I can't."}, {"role": "user", "content": "Any mail?"}]}), "id": "d-2"},
+                  {**row("answered", 20_900, {"ended": "whole"}, {"text": "I can't get at it."}), "id": "d-2"}]
+        (pathlib.Path(folder) / "day.1.jsonl").write_text("".join(json.dumps(one) + "\n" for one in rows + again + second), encoding="utf-8")
+        both = tries(folder, t - 1, t + 30_000, lines)
+        assert both == {lines[0]: (2, 0.9, 3), lines[1]: (0, 0.9, 5)}, both
     assert out[1] == "offered: read_status" and "CALLS read_status({\"of\": \"accounts\"})" in out[2] and '"why": "away"' in out[3], out
     print("\n".join(out), "\nthe script's own test: green")
 
