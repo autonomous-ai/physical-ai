@@ -21,10 +21,13 @@ impl Cut {
         more.chars().filter_map(|c| self.next(c)).collect()
     }
 
-    /// No more words come for now: what is left, if there is anything to say in it. Spaces alone stay held, as
-    /// words may still follow them and are counted after them.
+    /// No more words come for now: what is left, if there is anything to say in it. It is a piece as any other, so what follows it
+    /// is no first one: behind "Done" the next sentence was cut after its third word. Spaces alone stay held, as words may
+    /// still follow them and are counted after them.
     pub fn rest(&mut self) -> Option<String> {
-        (!self.pending.trim().is_empty()).then(|| std::mem::take(&mut self.pending))
+        let some = !self.pending.trim().is_empty();
+        self.begun |= some;
+        some.then(|| std::mem::take(&mut self.pending))
     }
 
     /// Nobody brings the rest any more: what is left if it is a sentence, whole but for the space after it.
@@ -85,5 +88,19 @@ mod tests {
             assert_eq!(of("你好。 今天很暖和。"), ["你好。 ", "今天很暖和。"]);
             assert!(of("").is_empty() && of(" \n ").is_empty());
         }
+    }
+
+    /// What was held is said, as its writer says that it is whole for now: that was the first piece, and the next sentence is one.
+    #[test]
+    fn what_follows_the_held_words_is_cut_by_sentences_alone() {
+        let next = "The lamp on your desk is warm now. ";
+        let mut cut = Cut::default();
+        assert!(cut.words("Done ").is_empty());
+        assert_eq!(cut.rest().as_deref(), Some("Done "));
+        assert_eq!(cut.words(next), [next]);
+        // Nothing was held: the first words are still to come.
+        let mut cut = Cut::default();
+        assert_eq!(cut.rest(), None);
+        assert_eq!(cut.words(next), ["The lamp on your ", "desk is warm now. "]);
     }
 }

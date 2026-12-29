@@ -162,7 +162,6 @@ fn a_talk_is_heard_in_order_whatever_the_service_answers_first() {
     assert_eq!(scene.heard(), [1, 2, 3, 4]);
 }
 
-/// Words come as they are written: it is quiet between them, and it isn't over.
 /// Words with no sentence's end are held for more, until the writer says they are whole for now: then they are asked at
 /// once, and the talk stays open for more.
 #[test]
@@ -185,6 +184,7 @@ fn words_whole_for_now_are_said_before_the_talk_ends() {
     assert_eq!(scene.all, ["Done ", "It's on."]);
 }
 
+/// Words come as they are written: it is quiet between them, and it isn't over.
 /// A blank line stands before the look back, and what comes after it has a mark: its place is counted over all that was written.
 #[test]
 fn a_mark_behind_a_blank_line_keeps_its_place() {
