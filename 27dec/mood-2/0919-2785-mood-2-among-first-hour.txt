@@ -1,0 +1,48 @@
+2 answers said aloud; for the lamp and not answered aloud: 0; by topic: {'world/state': 2904, 'act/progress': 322, 'mind/decision': 32, 'hearing/turn': 2341, 'hearing/line': 544, 'call/pause': 378, 'call/verdict': 213}
+
+## all: 2 answers, the middle 17.2 s, nine in ten 17.2 s, over 4 s: 1
+another voice known in the line: 1; acted before a word: 0; since their first pause: the middle 23.0 s, nine in ten 23.0 s
+
+| part | mean, ms | share | in how many over 0.5 s | the largest in | without it: middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| talk on | 4612 | 44% | 1 | 1 | 8.0 | 8.0 | 1 |
+| line over | 928 | 9% | 2 | 0 | 16.0 | 16.0 | 1 |
+| read again | 1028 | 10% | 1 | 0 | 15.4 | 15.4 | 1 |
+| for it? | 14 | 0% | 0 | 0 | 17.2 | 17.2 | 1 |
+| read again, waited | 765 | 7% | 1 | 1 | 17.2 | 17.2 | 1 |
+| first act | 0 | 0% | 0 | 0 | 17.2 | 17.2 | 1 |
+| acts | 0 | 0% | 0 | 0 | 17.2 | 17.2 | 1 |
+| words | 747 | 7% | 2 | 0 | 16.4 | 16.4 | 1 |
+| others talk | 1356 | 13% | 1 | 0 | 14.5 | 14.5 | 1 |
+| voice | 952 | 9% | 1 | 0 | 15.7 | 15.7 | 1 |
+
+## somebody else talked meanwhile: 2 answers, the middle 17.2 s, nine in ten 17.2 s, over 4 s: 1
+another voice known in the line: 1; acted before a word: 0; since their first pause: the middle 23.0 s, nine in ten 23.0 s
+
+| part | mean, ms | share | in how many over 0.5 s | the largest in | without it: middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| talk on | 4612 | 44% | 1 | 1 | 8.0 | 8.0 | 1 |
+| line over | 928 | 9% | 2 | 0 | 16.0 | 16.0 | 1 |
+| read again | 1028 | 10% | 1 | 0 | 15.4 | 15.4 | 1 |
+| for it? | 14 | 0% | 0 | 0 | 17.2 | 17.2 | 1 |
+| read again, waited | 765 | 7% | 1 | 1 | 17.2 | 17.2 | 1 |
+| first act | 0 | 0% | 0 | 0 | 17.2 | 17.2 | 1 |
+| acts | 0 | 0% | 0 | 0 | 17.2 | 17.2 | 1 |
+| words | 747 | 7% | 2 | 0 | 16.4 | 16.4 | 1 |
+| others talk | 1356 | 13% | 1 | 0 | 14.5 | 14.5 | 1 |
+| voice | 952 | 9% | 1 | 0 | 15.7 | 15.7 | 1 |
+
+## nobody else talked: no answer
+
+## `words` in the mind, of the 2 answers whose journal is there
+
+| ms | before it begins | reads | the model | to its first words | to the voice |
+|---|---:|---:|---:|---:|---:|
+| mean | 7 | 379 | 215 | 130 | 15 |
+| the middle | 9 | 661 | 430 | 148 | 18 |
+| nine in ten | 9 | 661 | 430 | 148 | 18 |
+
+
+each answer, the parts over 0.2 s:
+  08:45:12  3.6 s (3.6 at most), 0 in view   line over 632, read again 280, read again, waited 1530, words 702, voice 449   8e178a-line-28
+  08:57:50  17.2 s (23.0 at most), 0 in view, another voice in it   talk on 9224, line over 1224, read again 1777, words 791, others talk 2712, voice 1455   8e178a-line-56

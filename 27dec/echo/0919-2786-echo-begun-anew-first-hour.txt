@@ -1,0 +1,4 @@
+
+day-1229: 59.5 min; since its first telling canceller_begun +0, uncancelled_blocks +0, speaker_ran_dry +0, speaker_lost_samples +0, microphone_stopped +0
+  its voice 0.3 min, 0.0 of them within 4 s behind a beginning anew; lines nobody said over it 1, 0 of them there
+    1798509490558  -             sounding for 3.1 s
