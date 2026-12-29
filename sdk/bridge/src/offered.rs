@@ -258,7 +258,7 @@ pub const ACTIONS: [&str; 2] = ["tasks/run", "voice/say"];
 
 /// The lamp's topics that somebody has looked at and that programs aren't offered, beside those that
 /// stay on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`).
-pub const NOT_OFFERED: [&str; 18] = [
+pub const NOT_OFFERED: [&str; 22] = [
     // An agent's step names no ask, so whose line it came of can't be told.
     "agent/step",
     // What an installed skill's owner is asked by the lamp, and their yes or no.
@@ -275,6 +275,11 @@ pub const NOT_OFFERED: [&str; 18] = [
     "hearing/its_name",
     "hearing/open",
     // Why the ring shows a sign, and of which ask: with that an answer to a line shows that the line was there.
+    // Lamp to lamp: what another lamp said, what this one asks to be said and who had it, and who is here.
+    "lamps/ask",
+    "lamps/heard",
+    "lamps/near",
+    "lamps/sent",
     "light/sign",
     "memory/night",
     "relay/near",
