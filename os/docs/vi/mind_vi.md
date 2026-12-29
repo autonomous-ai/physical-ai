@@ -49,7 +49,7 @@ theo giờ địa phương nếu biết cả thời điểm và giờ hiện t�
 tra cứu tự động trước khi trả lời hoặc lên tiếng vẫn như cũ.
 Khi chỉ hỏi theo ngày và những ngày đó có hơn hai điều, câu trả lời còn nói nó để làm gì (`to_tell`): ai hỏi hai bên đã
 nói chuyện gì thì nghe hai điều quan trọng nhất với họ và được hỏi có muốn nghe tiếp không. Ai muốn nghe hết, hoặc chỉ một
-điều, thì được đúng thế. Kết quả của một `recall` còn được kể lại cùng lượt trao đổi cuối ở câu ngay sau đó, để khi họ nói
+điều, thì được đúng thế. Kết quả của một `recall` còn được kể lại cùng lượt trao đổi cuối (`as_talk`, kèm lượt ấy cách đây bao lâu: khi được hỏi lại "What time is it?", đèn đã nói "Ten past three" suốt mười hai phút) ở câu ngay sau đó, để khi họ nói
 "có" thì đèn có phần còn lại mà kể. Kết quả từ trí nhớ của riêng một người chỉ được kể lại cho chính người đó;
 khi không biết ai đang nói, hoặc đó là người khác, đèn được báo đúng như vậy thay cho nội dung, và kết quả đi tiếp sang câu
 kế: họ nhìn vào đèn, nói lại, và nó vẫn còn đó.
