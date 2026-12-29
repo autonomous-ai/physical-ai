@@ -91,7 +91,7 @@ acts on those; only the comparison reads them.
 connection for the next line is opened there, ahead of the line, and a line read whole goes there too. It has 5 s to
 open, and as long for the words of a whole line; else the relay's own address is asked. One that breaks in a line, or
 doesn't tell its last words, is a live reading that failed, as in 6. Each time it is left alone until the relay has
-been asked again. Only the relay's own address gives way to it, never one the settings pin elsewhere. How a program
+been asked again. What a sleeping lamp keeps from the better reader is no failure: nobody was asked. Only the relay's own address gives way to it, never one the settings pin elsewhere. How a program
 reads `relay/near` and leaves a server that failed is one piece for all three that use it (`pai_ipc::near`).
 
 ## Asleep
