@@ -6,7 +6,7 @@
 One list or several, as `by_call.py` takes them. For each call that woke it, in ms:
   awake        behind the last word of the call (less than 0: it woke at the name, and the question came after)
   to coming    from there until the ear says that it reads the line again with the better reader (`again: coming`)
-  read again   from there until that reading is told (`better`, `none`, `not_read`)
+  read again   from there until that reading is told (`better`, `none`, `not_read`); `before`: it was read again asleep already, so that time is in `awake`
   to the word  from there, or from the waking where nothing was read again, to its first sound (`act/progress`, speech, started)
   all          from the last word of the call to its first sound
 Lists are held against each other over the calls that both answered. Prints times and codes, never a word. Asks no model and writes nothing."""
@@ -33,8 +33,10 @@ def of_calls(cases, told):
         coming = next((one for one in again if one[2] == "coming"), None)
         read = next((one for one in again if coming and one[1] == coming[1] and one[2] != "coming"), None)
         since = read[0] if read else woke
+        # Since the build of 30 Dec a line that the first ear couldn't read goes to the better one while the lamp sleeps, and that can be what wakes it.
+        by_it = any(topic == "hearing/line" and body.get("again") == "coming" and case["from"] <= at < woke for at, topic, body in told)
         out[case["id"]] = {"kind": case["kind"], "awake": case["woke_ms"], "coming": coming and coming[0] - woke, "again": read and read[0] - coming[0],
-                           "how": read[2] if read else "coming" if coming else "-", "word": spoke - since, "all": spoke - case["to"]}
+                           "how": read[2] if read else "coming" if coming else "before" if by_it else "-", "word": spoke - since, "all": spoke - case["to"]}
     return out
 
 

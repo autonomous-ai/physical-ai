@@ -15,6 +15,11 @@ def line(ms, words=None): return ms, "hearing/line", {"line": "l", **({"words": 
 def verdict(ms, called, settled=True): return ms, "call/verdict", {"line": "l", "settled": settled, "called": {"open": called}}
 
 
+# The first ear couldn't read it, and it goes to the better one (since the build of 30 Dec): it is told once more, with what that one had.
+def unread(ms): return ms, "hearing/line", {"line": "l", "final": True, "words_unknown": True, "again": "coming"}
+def better(ms, words=None): return ms, "hearing/line", {"line": "l", "final": True, **({"words": words, "again": "better"} if words else {"words_unknown": True, "again": "not_read"})}
+
+
 def ended(ms, **words): return ms, "hearing/turn", {"line": "l", "state": "ended", **words}
 
 
@@ -32,6 +37,11 @@ WAYS = [
     ("not its name", [*HEARD, verdict(700, True, False), ended(1_500, words=True), *SLEEPS]),
     ("lost at its end", [*HEARD, (900, "hearing/turn", {"line": "l", "state": "speaking", "words": True}), ended(1_500), *SLEEPS]),
     ("its name read", [*HEARD, line(1_500, "the lamp"), *SLEEPS]),
+    ("woke", [*HEARD, ended(1_400), unread(1_500), better(2_500, "hey lamp"), verdict(2_600, True), gate(2_700, AWAKE)]),
+    ("woke", [*HEARD, ended(1_400), unread(1_500), *SLEEPS, better(2_500, "hey lamp"), verdict(2_600, True), gate(2_700, AWAKE)]),
+    ("GATE slept on", [*HEARD, ended(1_400), unread(1_500), *SLEEPS, better(2_500, "hey lamp"), verdict(2_600, True)]),
+    ("not its name", [*HEARD, ended(1_400), unread(1_500), better(2_500, "hey man"), verdict(2_600, False), gate(2_700, ASLEEP)]),
+    ("lost at its end", [*HEARD, ended(1_400), unread(1_500), better(2_500), verdict(2_600, False), gate(2_700, ASLEEP)]),
 ]
 
 
