@@ -25945,7 +25945,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
     let words =
         |all: &[&'static str]| -> Vec<Turn> { all.iter().map(|one| Turn::says(&[*one])).collect() };
     let repeat = Some(moment::quiet::ASKED_BEFORE);
-    let unknown = Some(moment::quiet::MODEL);
+    let unknown = Some(moment::quiet::NO_VERDICT);
     for (what, since, answers_to, answers, asked, quiet) in [
         (
             "left open",
@@ -27086,7 +27086,15 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             None,
         ),
         ("a danger", nobody.clone(), &chosen, Some("no"), true, None),
-        ("no answer", nobody.clone(), &chosen, None, true, unsaid),
+        // Nobody has said then that nobody is here.
+        (
+            "no answer",
+            nobody.clone(),
+            &chosen,
+            None,
+            true,
+            Some(moment::quiet::NO_VERDICT),
+        ),
         (
             "somebody behind it",
             there,
@@ -27205,7 +27213,7 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
     let hangs = || none(crate::model::End::Hang);
     let failed = || none(crate::model::End::Failed);
     let ongoing = Some(moment::quiet::OTHERS_TALK);
-    let unknown = Some(moment::quiet::MODEL);
+    let unknown = Some(moment::quiet::NO_VERDICT);
     for (what, open, asked, answers, quiet) in [
         (
             "a talk, and it can wait",
@@ -27401,7 +27409,8 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
 async fn something_new_waits_while_it_is_their_turn() {
     let word = |word: &str| Turn::says(&[word]);
     let hangs = || word("").ending(crate::model::End::Hang);
-    let (theirs, unknown) = (Some(moment::quiet::THEIR_TURN), Some(moment::quiet::MODEL));
+    let theirs = Some(moment::quiet::THEIR_TURN);
+    let unknown = Some(moment::quiet::NO_VERDICT);
     // `hurt`: whether somebody may be hurt, asked of the wish, and of the finished words where they say something else.
     for (what, asked, hurt, quiet) in [
         ("something new", Some(["no", "no", "yes"]), "no no", theirs),
@@ -36257,7 +36266,7 @@ async fn a_skills_line_is_weighed_as_the_lamps_own_remark_is() {
             "no answer about their talk",
             true,
             ["", "no"],
-            Some(moment::quiet::MODEL),
+            Some(moment::quiet::NO_VERDICT),
         ),
         ("nobody talks", false, ["yes", "no"], None),
     ] {

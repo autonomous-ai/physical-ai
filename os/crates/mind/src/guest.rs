@@ -196,7 +196,7 @@ impl Mind {
         checking: Option<Checking>,
     ) -> Guest {
         let Some(world) = self.world().await else {
-            let quiet = checking.map(|_| quiet::MODEL);
+            let quiet = checking.map(|_| quiet::NO_VERDICT);
             return Guest {
                 quiet,
                 ..Guest::default()
@@ -227,7 +227,7 @@ impl Mind {
         let why = match (goes_on.as_deref(), cant_wait.as_deref()) {
             (Some("no"), _) | (_, Some("yes")) => None,
             (Some("yes"), Some("no")) => Some(quiet::OTHERS_TALK),
-            _ => Some(quiet::MODEL),
+            _ => Some(quiet::NO_VERDICT),
         };
         let can_wait = cant_wait.as_deref() == Some("no");
         let said = told;
@@ -268,7 +268,7 @@ impl Mind {
                 Some("no") => {}
                 _ => {
                     guest.can_wait = false;
-                    guest.quiet = Some(quiet::MODEL);
+                    guest.quiet = Some(quiet::NO_VERDICT);
                 }
             }
             eprintln!(
