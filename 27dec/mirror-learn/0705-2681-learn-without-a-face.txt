@@ -1,0 +1,16 @@
+Missing topics: humans/bodies
+Same six rows as named_to_the_end: 83 0 0 0 1 3377
+| raw evidence | all | unnamed at both ends | of these, for lamp | settled no | unsettled or absent |
+|---|---:|---:|---:|---:|---:|
+| no unique interval | 0 | 0 | 0 | 0 | 0 |
+| typed | 0 | 0 | 0 | 0 | 0 |
+| no camera sample | 915 | 915 | 5 | 909 | 1 |
+| samples without a face | 1809 | 1809 | 68 | 1740 | 1 |
+| face only in the preceding second | 115 | 114 | 0 | 114 | 0 |
+| face, line at most half a second | 145 | 145 | 3 | 142 | 0 |
+| face, no qualifying read | 275 | 275 | 4 | 271 | 0 |
+| read on another ID only | 0 | 0 | 0 | 0 | 0 |
+| read on a visible ID, none present for half the looks | 43 | 40 | 3 | 37 | 0 |
+| at least one sustained ID lacks a read | 50 | 49 | 1 | 48 | 0 |
+| all sustained IDs have reads | 109 | 30 | 1 | 29 | 0 |
+| total | 3461 | 3377 | 85 | 3290 | 2 |
