@@ -95,7 +95,7 @@ def count(found):
             pictures = "no picture" if "No picture from your camera" in moment else "an older picture too" if "the one of" in moment else "the newest alone"
             asked = "only thinks" if "You have weighed all that came" in moment else "is asked"
             heard = "a line heard in it" if "Heard since the last moment:" in moment else "nothing heard in it"
-            talk = "in a talk, or somebody just spoke to it" if world.get("conversation_open") or "talking with you" in moment or "They are talking with you" in moment else "in no talk"
+            talk = "in a talk, or somebody just spoke to it" if world.get("conversation_open") or "Somebody is turned to you or talking with you now." in moment or "They are talking with you, and your voice" in moment else "in no talk"
             for row in (f"nobody there: it {asked}, {talk}", f"nobody there: it {asked}", f"nobody there: it {asked}, {heard}", f"a face was in view {since_face(world)}", f"with it went: {pictures}", f"its own words before: {'none' if not told else 'somebody' if somebody(told[1]) else 'nobody named'}",
                         f"{pictures}, and its words before: {'none' if not told else 'somebody' if somebody(told[1]) else 'nobody named'}"):
                 left[row, "of"] += 1
