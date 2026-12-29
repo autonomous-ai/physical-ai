@@ -5,14 +5,23 @@ The MEMORY row "It still knows after an update or a restart", counted: `pai-memo
 of reads is taken word for word, and the same reads are taken again after each way the program can stop.
 
 ```sh
-# on the Mac Studio, from os/ of this branch (the shim runs it there):
-RCARGO_HOST=studio ~/lamp-rows/v2/rrun 'cargo build --locked --release -p pai-memory --bin pai-memory &&
-  python3 -I tools/brain-counts/memory-same/same.py --new target/release/pai-memory --old OLD_BINARY --out /tmp/memory-same.json'
+# from os/ of this branch; the cargo shim and rrun pick the build Mac (the Mac Studio first while it has room):
+cargo build --locked --release -p pai-memory --bin pai-memory
+~/lamp-rows/v2/rrun 'python3 -I tools/brain-counts/memory-same/same.py --new target/release/pai-memory --old OLD_BINARY
+  --model ~/models/minilm-l6-v2-models-2026-12-08 --out /tmp/memory-same.json'
 python3 -I tools/brain-counts/memory-same/same.py --self-test     # the compare and the lost-write check, no binary
 ```
 
 `OLD_BINARY` is `pai-memory` built the same way from `first/brain-v3-lamp` `8a9fa58543` (a second worktree at that
-commit, built through the same shim). It writes only `--out` and its own temp folders under `/tmp`, which it removes.
+commit, `cargo build` from its `os/`; on the same Mac it lands in `~/rbuild/<that worktree's path>/os/target/release/`).
+`rrun --dry` in each worktree says which Mac it picks; both binaries and the model must be on that one.
+
+`--model DIR` is the product's MiniLM (`model.onnx`, `tokenizer.json`); same.py gives both binaries
+`PAI_MEMORY_SEMANTIC_MODEL` and the two SHA-256s of `os/deploy/product/pai-memory.service` (A at `8a9fa58543` reads the
+same switches), and the run is void unless each binary's start line says `semantic backend=local`. Without `--model`
+memory says it has no model and serves by words. `vector_wait_us` (how long a read waited for the model) is dropped
+from the compare; the reads that carried it are counted as `model_served_reads`. It writes only `--out` and its own
+temp folders under `/tmp`, which it removes.
 
 ## Bars (written before any number)
 
@@ -46,8 +55,8 @@ words, by one day, by a span (`day_from`/`day_to`); `search` by words; `recall` 
   service names its callers (`pai-thought`, `pai-mind`, …), which the kernel says off a lamp's systemd unit; a shell or
   a Mac is refused. The bus test seam (`test-seam`, `bind_for_test`) is in-process only, not in a built binary. The
   count uses the store's own socket (`--socket`, one JSON line per request), as `tests/release_pair.rs` does.
-- Meaning search runs without its model (no MiniLM on the Studio): with `PAI_MEMORY_SEMANTIC=on` and no model,
-  memory says so and serves by words, so the `fused` reads are words and names only.
+- Meaning search runs on the product's MiniLM since 29 Dec (`--model`). The 28 Dec result below ran without it: the
+  `fused` reads were words and names only.
 - `kill -9` is a crash of the process, not of the machine: what SQLite handed to the OS survives it. A real power cut
   drops the OS's unwritten pages too; that needs a lamp or a VM pulled mid-write.
 - Built and run on macOS (the Studio), not a lamp's Linux on ARM with its eMMC.
@@ -66,3 +75,25 @@ a file the older build never made). 108 reads, 75 KB of answers per snapshot.
 | c `kill -9` mid-write | 10/10, integrity `ok`; 5 to 28 writes acknowledged before each cut, none lost; the write in flight was kept in 1 of 10 cuts (round 5) and gone in 9 |
 | d head reads the lamp build's store | 10/10 |
 | d the lamp build reads it again after head (and head's `left_there` row) | 10/10, integrity `ok` |
+
+## Result, 29 Dec 2026 (Mac Studio, macOS, with the meaning model)
+
+B = `first/brain-v3` `9c660b5e32` (this branch's same.py), A = `first/brain-v3-lamp` `8a9fa58543`, both built through
+the cargo shim on the Mac Studio (`leo@mac-studio-robots.local`), both with MiniLM `minilm-l6-v2-models-2026-12-08`
+(SHA-256s checked). Each start line said `semantic backend=local`; 16 reads per snapshot (the `fused` ones) carried
+`vector_wait_us`. All 16 `fused` reads and the 4 `session_open` reads differ from a run without the model (one more
+run, 1 round each, 5 of 5 same). 108 reads, 152 KB of answers per snapshot.
+
+| Case | Same |
+|---|---|
+| a clean stop | 0/10: `fused` "lantern" for Orla, `entries[32]` |
+| b `kill -9` idle | 0/10: the same read |
+| c `kill -9` mid-write | 10/10, integrity `ok`; 5 to 28 writes acknowledged before each cut, none lost; the write in flight was gone in 10 of 10 cuts |
+| d head reads the lamp build's store | 0/10: the same read |
+| d the lamp build reads it again after head | 0/10: the same read, integrity `ok` |
+
+The one miss: the planted process answers Orla's `fused` "lantern" read with her correction ("Orla's bike is red now",
+kept, id 105) at `entries[32]`; after a restart in a, b and d that kept thing is not in the answer, and every later
+restart answers like the first (no other read moves). In c, where the burst writes come before each cut, it stays.
+A restarted on its own store does the same, so it is not head's change. Within one process the read is stable (taken
+again 8 s later, same). Why a restart drops it is not found here.

@@ -2,11 +2,12 @@
 """Does memory still know the same, word for word, after a restart, a crash, a power cut mid-write, an update and the
 way back? Bars and what is not covered: README.md beside this file.
 
-    python3 -I same.py --new NEW_BINARY --old OLD_BINARY [--rounds 10] [--out FILE]
+    python3 -I same.py --new NEW_BINARY --old OLD_BINARY [--model DIR] [--rounds 10] [--out FILE]
     python3 -I same.py --self-test
 
 Talks to `pai-memory --memory-days` on its own socket (one JSON line per request), as tests/release_pair.rs does.
-Every name and word is invented. No network, no model, no lamp.
+Every name and word is invented. No network, no lamp. With --model DIR (model.onnx and tokenizer.json of the product's
+MiniLM) meaning search runs on that model; without it memory says it has no model and serves by words.
 """
 import argparse
 import json
@@ -25,7 +26,10 @@ DAY = 86_400_000
 ORLA, BRAM, CYRUS, BURST = ("p-" + pair * 8 for pair in ("a1", "b2", "c3", "d4"))
 ROOM = "everyone"
 PEOPLE = (ORLA, BRAM, CYRUS, ROOM)
-# The product unit's switches that touch what is kept or read (os/deploy/product/pai-memory.service); no model given.
+# The product unit's switches that touch what is kept or read (os/deploy/product/pai-memory.service); --model adds the
+# model's directory and its two pinned SHA-256s (the same unit's lines).
+MODEL_SHA256 = "6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452"
+TOKENIZER_SHA256 = "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037"
 ENV = {"PAI_MEMORY_TIERS": "shadow", "PAI_MEMORY_SEMANTIC": "on", "PAI_MEMORY_ABOUT_ME_MORE": "on",
        "PAI_MEMORY_ABOUT_ME_THREADS": "on"}
 TOPICS = ["lantern", "kayak", "marmalade", "violin", "greenhouse", "comet"]
@@ -62,6 +66,11 @@ class Memory:
                 if time.monotonic() > until:
                     raise RuntimeError(f"{binary} not ready in 20 s: {self.stderr()}")
                 time.sleep(0.02)
+
+    def semantic_line(self):
+        """What this start said of meaning search: `semantic backend=local`, or why it is off."""
+        text = (self.root / f"start-{self.starts}.stderr").read_text(errors="replace")
+        return next((line for line in text.splitlines() if "semantic" in line), None)
 
     def stderr(self):
         return (self.root / f"start-{self.starts}.stderr").read_text(errors="replace")[-600:]
@@ -170,8 +179,13 @@ def reads(days):
     return out
 
 
-def snapshot(m, days):
+def snapshot(m, days, timed=None):
     snap = {name: m.ask(request) for name, request in reads(days)}
+    # How long a read waited for the model's vector moves every time and is not what memory knows: dropped, and the
+    # reads that had one named in `timed` (only a read the model served has one).
+    for name, answer in snap.items():
+        if answer.pop("vector_wait_us", None) is not None and timed is not None:
+            timed.append(name)
     # The burst person is case c's alone; drop it from the store-wide status so a burst never shows here.
     whole = snap["status"]
     if isinstance(whole.get("people"), list):
@@ -221,7 +235,11 @@ def integrity(root):
 def count(args):
     new, old = pathlib.Path(args.new).resolve(), pathlib.Path(args.old).resolve()
     today = int(time.time() * 1000) // DAY * DAY
-    result = {"new": str(new), "old": str(old), "rounds": args.rounds, "cases": {}}
+    result = {"new": str(new), "old": str(old), "rounds": args.rounds, "model": args.model, "cases": {}}
+    if args.model:
+        ENV.update({"PAI_MEMORY_SEMANTIC_MODEL": str(pathlib.Path(args.model).resolve()),
+                    "PAI_MEMORY_SEMANTIC_MODEL_SHA256": MODEL_SHA256,
+                    "PAI_MEMORY_SEMANTIC_TOKENIZER_SHA256": TOKENIZER_SHA256})
     work = []
 
     def fresh(binary):
@@ -229,8 +247,14 @@ def count(args):
         work.append(root)
         m = Memory(root)
         m.start(binary)
+        said = m.semantic_line()
+        result.setdefault("semantic", {})[str(binary)] = said
+        if args.model and said != "pai-memory: semantic backend=local":
+            raise SystemExit(f"VOID: --model given, yet {binary} says {said!r}")
         days = plant(m, today)
-        base = snapshot(m, days)
+        timed = []
+        base = snapshot(m, days, timed)
+        result.setdefault("model_served_reads", {})[str(binary)] = len(timed)
         again = snapshot(m, days)
         if first_diff(base, again):
             raise SystemExit(f"VOID: one process answers two ways: {first_diff(base, again)}")
@@ -343,6 +367,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--new")
     p.add_argument("--old")
+    p.add_argument("--model", help="the MiniLM model's directory (model.onnx, tokenizer.json)")
     p.add_argument("--rounds", type=int, default=10)
     p.add_argument("--out")
     p.add_argument("--self-test", action="store_true")
