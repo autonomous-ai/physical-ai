@@ -74,6 +74,21 @@ class Find(unittest.TestCase):
             (state,), (ids,) = U.looks(told), U.looks([row for row in told if row[1] != "talk/state"], by_id=True)
             self.assertEqual({name: state[name] for name in state if name != "by id"}, {name: ids[name] for name in ids if name != "by id"})
 
+    def test_the_rest_of_a_find_cannot_answer_the_next_question(self):
+        def more(day):
+            # They finish asking again as the first find is still playing (14 to 16).
+            day.somebody("next", 14.25, 14.95, lamp=True)
+            day.tell(15.5, "talk/state", looking=[{"line": "next", "since_us": 15 * D.S, "ask": "found-10"}])
+            day.lamp("second", 21, 23, "secret second")
+            is_find(day, "second", "found-10")
+
+        told = day(build=more)
+        by_id = [row for row in told if row[1] != "talk/state"]
+        first = [row for row in by_id if row[0] < D.WALL + 20_000]
+        self.assertEqual([one["find"] for one in U.looks(first, by_id=True)], [6.0])
+        self.assertEqual([one["find"] for one in U.looks(by_id, by_id=True)], [6.0, 6.05])
+        self.assertEqual(U.looks(by_id, by_id=True), U.looks(told))
+
     def test_it_prints_no_word_and_wants_the_topic(self):
         def printed(rows):
             with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as out:

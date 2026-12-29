@@ -50,9 +50,13 @@ def looks(told, by_id=False):
         for _, body in of["hearing/turn"]:
             if body["state"] == "ended" and body["line"] in called:
                 over.setdefault(body["line"], body["since_us"])
+        heard = set()
         for start, _, ask in sounds:
-            line = max((line for line, at in over.items() if at <= start), key=over.get, default=None) if ask.startswith("found-") else None
-            # What sounds of it later is its rest, or a second find: the first is what they waited for.
+            # Only the first sound can place a find. A new question may end during the rest of it.
+            if not ask.startswith("found-") or ask in heard:
+                continue
+            heard.add(ask)
+            line = max((line for line, at in over.items() if at <= start), key=over.get, default=None)
             if line and line not in since:
                 since[line] = over[line]
                 asks[line].add(ask)
