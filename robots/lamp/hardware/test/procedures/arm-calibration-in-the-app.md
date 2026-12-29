@@ -124,6 +124,8 @@ counts of its folded place, one of shoulder and elbow reads a quarter turn off
 - Nothing is written before all five joints are done and the arm lies folded and
   still.
 - Never two programs on the servo port.
+- The app never tells the user to pull the plug of a running lamp. If the arm has to
+  be folded with the power off, it shuts the lamp down first.
 
 ## What has been tried
 

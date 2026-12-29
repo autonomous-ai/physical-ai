@@ -86,7 +86,7 @@ lamp_says() { ARM_X=${LAMP_ROOT:-} python3 -c 'import os, sys; exec(os.environ["
 leave_it() {
   if [ -n "$WAY" ] && [ -z "$LAID" ]; then
     echo; echo "The arm stays loose and the lamp does not move it. Lay it all the way down, then run this again."
-    echo "Or pull the plug and plug it in again: then the lamp is as it was before."
+    echo "Or shut the lamp down from the app, unplug it and plug it in again. Then it is as it was before."
   else systemctl reset-failed "$BODY" 2>/dev/null; systemctl start --no-block "$BODY"; fi
 }
 
