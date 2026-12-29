@@ -1417,6 +1417,19 @@ impl Call {
         line.over.as_ref()
     }
 
+    /// The line `id` as it was over, where it has just been said to be for the lamp and isn't settled, as its better words are still out: its
+    /// answer is begun with that yes, as at a pause, and anew if those words are others.
+    pub fn over_with_a_yes(&self, id: &str) -> Option<&HearingLine> {
+        let line = (self.lines.iter()).find(|known| known.id == id && !known.settled)?;
+        let at_its_pause = line.pause.as_ref().and_then(|pause| match pause.to {
+            ToWhom::Said(answer) => Some(answer),
+            _ => None,
+        });
+        let answer = line.answer.or(at_its_pause);
+        let yes = matches!(answer, Some(Answer::ForTheLamp | Answer::ByName));
+        line.over.as_ref().filter(|_| yes && !line.to_others)
+    }
+
     /// Whom the model says the words at that pause were said to: kept for the line over with the
     /// same words, or, if that has come already, its answer. False when it is of another pause than
     /// the line's newest: it says nothing any more.

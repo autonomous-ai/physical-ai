@@ -1423,6 +1423,14 @@ pub fn serve(
                         call.judged_line(&line, answer, said_to);
                         settled.judged_anew(&line, (answer, said_to), answering);
                     }
+                    if let Some((asking, mind)) = asking.zip(mind)
+                        && !mind.has_a_talk_begun(&line)
+                        && let Some(over) = call.over_with_a_yes(&line)
+                        && let Some(yes) = call.if_for_me(&line, clock_now())
+                        && let Some(talk) = aloud::line_of(as_seen(bus, over.clone()), &yes)
+                    {
+                        mind.begin(talk, &asking.runtime);
+                    }
                     if let Some((mind, to)) = mind.zip(to) {
                         mind.was_said_to(&line, to);
                     }
