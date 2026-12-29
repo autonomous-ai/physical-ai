@@ -21,6 +21,7 @@ new is known and nobody has to judge it. Each moment is a step that only thinks,
 | `--rows`: before the box, the look calls something new where nothing is | 1 of 20 at most |
 | the seconds, nine in ten | the look within 1.2, the thought behind it within 2 |
 All of them, or it isn't built. The second decides. *It can't show* the lamp's own light and desk, a day's history behind the moment, somebody in need, or what it's worth to somebody beside it.
+Behind the key stand the looks' own words: what a lamp that is told could never have wondered at (Stage).
 The photos are free and nobody's words are in it, so the thoughts are printed: that's the readers' sheet. Which is which stands at its very end."""
 import argparse
 import base64
@@ -259,6 +260,12 @@ Look at the photo first (its page), and what was drawn into it.
         for letter, way in zip("ABC", ways):
             print(f"   {letter}: {row[way]['thought'] or '(no thought)'}")
     print("\n" * 25 + "Which was which: " + " | ".join(key))
+    print("""
+**And what the looks had said, for one question more** (Stage: what I'd miss first is that it can wonder about something the teller didn't think worth a word). Of the thoughts of `today` and `again` you both marked **w**: how many are about
+something its look hadn't a word on? Those are what a lamp that's told can never think of. No bar: it says how much that is.
+""")
+    for n, (_, _, row) in enumerate(rows, 1):
+        print(f"{n}. " + " · ".join(line.strip() for line in row["look"].splitlines() if line.strip()))
     return sums, held
 
 
