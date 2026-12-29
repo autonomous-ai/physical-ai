@@ -12,7 +12,7 @@ for at, t, b in messages(sys.argv[1], ('hearing/line', 'call/verdict', 'name/hea
         if b.get('final'): x['ends'].append((at, bool(w), bool(b.get('words_unknown')), b.get('again'), s.get('heard_by'), bool(s.get('named'))))
     elif t == 'call/verdict':
         if b.get('settled'): V[b['line']] = (at, b['called'].get('open'), b['called'].get('why'), b.get('score'))
-    elif t == 'voice/line': talk.append((at, b.get('words') or ''))
+    elif t == 'voice/line': talk.append((at, b.get('text') or ''))
 C = collections.Counter(); print('over at  | by | the last end says | second reader | words before | "lamp" in them | sound | dB over room | the lamp spoke within 8 s, with a question')
 for l, x in L.items():
     if not x['ends'] or x['ends'][-1][1]: continue

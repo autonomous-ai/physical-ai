@@ -9,7 +9,7 @@ for at, t, b in messages(A[1], ('hearing/line', 'call/verdict', 'voice/line', 'n
         x = L.setdefault(b['line'], dict(at=at, r=[], end=at, db=None)); x['end'] = at; w = (b.get('words') or '').strip(); x['db'] = (b.get('sound') or {}).get('over_room_db', x['db'])
         if w and w not in x['r']: x['r'].append(w)
     elif t == 'call/verdict':
-        if b['called'].get('open'): V[b['line']] = b['called'].get('why')
+        if b.get('settled'): V[b['line']] = b['called'].get('why') if b['called'].get('open') else None
     elif t == 'name/heard': N.append((at, b.get('score') or 0))
     elif b.get('answers'): S.setdefault(b['answers'], at)
 near = re.compile(r"\b(hey|hi|hello|okay|ok|hay|a)[,.!]? (la[mnpbv]\w*|le[mn]\w*|lo[mn]\w*|lu[mn]\w*|li[mn]\w*|ram\w*|clamp\w*|glam\w*|plan\w*|land\w*)\b", re.I)
