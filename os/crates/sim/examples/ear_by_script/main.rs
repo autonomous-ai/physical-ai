@@ -7,21 +7,26 @@
 //! A script is a line for each step; `#` begins a remark:
 //! - `model WORD LINE`: asked whom a line that has LINE in it was said to, the model says WORD (`lamp`, `person`, `nobody` …); the first that fits.
 //!   Else it says `nobody`. To every other question it says no, to whether they have finished `done`, and to the lamp's own turn a short sentence;
+//! - `another TEXT`: asked whether they have finished, with TEXT in the words, the model says that somebody else has spoken on;
 //! - `unsure`: the model takes the words for the middle of a sentence, in silence too, and doesn't come off it where it is told that it said so; asked afresh
 //!   behind a sound without a word it says `done`;
 //! - `line NAME`: somebody begins to speak; the line is open until `over`;
 //! - `sounds SCORE`: something in it sounds so much like the lamp's name;
 //! - `words TEXT`: its words so far, as they talk on; `grows MS TEXT`: the same, a word each so many ms;
 //! - `pause TEXT`: they stop, with these words so far; `on`: they speak again; `over [TEXT]`: the line ends, without TEXT no word was in it;
-//!   `unread`: it ends, and nobody could read it;
+//!   `unread`: it ends, and nobody could read it; `first TEXT`: it ends with these words, and a better reading is on its way; `better [TEXT]`: that has
+//!   come, without TEXT it found no word;
 //! - `wait MS`;
-//! - `expect answered yes|no`: the mind wants to answer; whether a word is heard isn't shown, as the voice has nothing to speak with here; `expect talk-open MS`: `world/state` had a talk open for no longer than that; `expect finished MS`: behind the last pause the
-//!   voice was told within so many ms that they have finished; `expect asked N`: the models were asked no more than so often whom it was for and
+//! - `expect answered yes|no`: the mind wants to answer; whether a word is heard isn't shown, as the voice has nothing to speak with here; `expect talk-open MS`: `world/state` had a talk open for no longer than that; `expect called yes|no`: the last
+//!   `call/verdict` took a line for the lamp's; `expect finished MS`: behind the last pause the
+//!   voice was told within so many ms that they have finished; `expect own-done MS`: behind the first word that others follow, it was said within so many ms that whoever
+//!   asked was done at a pause before that; `expect judged MS`: behind the last
+//!   pause it was said within so many ms that they have finished, or that nobody can tell; `expect asked N`: the models were asked no more than so often whom it was for and
 //!   whether they have finished.
 //!
 //! The bars in the scripts beside this file are those of the build they came with (30 Dec 2026): on an older one some are missed, and rightly.
 //!
-//! What the real ear tells and this doesn't, so what can't be shown here (Hearing on #13122, 29 Dec): a better reading that comes after the first; that the
+//! What the real ear tells and this doesn't, so what can't be shown here (Hearing on #13122, 29 Dec): that the
 //! words of a pause are there 0.2 to 0.4 s behind it, so `finished` is the mind's part alone; how far it has listened (`hearing/heard`), and how sure it is
 //! that a person speaks. No word of the lamp's sounds either.
 //!
@@ -81,6 +86,18 @@ struct Ear {
     spoke_us: u64,
     /// How the open line stands, as it was told last: the ear says so again every 100 ms, and who hears nothing takes the line for over.
     open: Option<(Value, Instant)>,
+}
+
+/// An error if one of the programs has ended.
+fn all_run(running: &mut [Running]) -> std::io::Result<()> {
+    for one in running {
+        if let Some(how) = one.0.try_wait()? {
+            return Err(std::io::Error::other(format!(
+                "a program ended before the play did: {how}"
+            )));
+        }
+    }
+    Ok(())
 }
 
 impl Ear {
@@ -174,16 +191,16 @@ impl Ear {
         words: Option<&str>,
         until_us: Option<u64>,
     ) -> std::io::Result<()> {
-        self.told_as(over, words, until_us, false)
+        self.told_as(over, words, until_us, json!({}))
     }
 
-    /// The same; `unread`: nobody could read it.
+    /// The same, with what else `with` says of it.
     fn told_as(
         &mut self,
         over: bool,
         words: Option<&str>,
         until_us: Option<u64>,
-        unread: bool,
+        with: Value,
     ) -> std::io::Result<()> {
         let mut line = json!({"line": self.line, "final": over, "called": {"open": false},
             "start_us": self.began_us, "opened": "person"});
@@ -196,9 +213,9 @@ impl Ear {
         if over {
             let for_ms = (self.spoke_us - self.began_us) / 1_000;
             line["sound"] = json!({"for_ms": for_ms, "heard_by": "nova"});
-            if unread {
-                line["words_unknown"] = true.into();
-            }
+        }
+        for (what, says) in with.as_object().into_iter().flatten() {
+            line[what] = says.clone();
         }
         self.lines.publish_json(monotonic_us(), &line)?;
         Ok(())
@@ -253,7 +270,16 @@ impl Ear {
             }
             "unread" => {
                 self.turn("ended", None)?;
-                self.told_as(true, None, None, true)?;
+                self.told_as(true, None, None, json!({"words_unknown": true}))?;
+            }
+            "first" => {
+                self.turn("ended", Some(true))?;
+                self.told_as(true, Some(rest), None, json!({"again": "coming"}))?;
+            }
+            "better" => {
+                let words = Some(rest).filter(|rest| !rest.is_empty());
+                let again = if words.is_some() { "better" } else { "none" };
+                self.told_as(true, words, None, json!({"again": again}))?;
             }
             "wait" => self.wait(ms(rest))?,
             _ => return Ok(false),
@@ -265,7 +291,7 @@ impl Ear {
 }
 
 /// The scripted model of a play: `whom`, a word and what the line has in it. `unsure`: not certain at first that they have finished.
-fn model(whom: &[(String, String)], unsure: bool) -> std::io::Result<Standin> {
+fn model(whom: &[(String, String)], others: &[&str], unsure: bool) -> std::io::Result<Standin> {
     let mut turns = Vec::new();
     for (word, line) in whom {
         turns.push(
@@ -273,6 +299,9 @@ fn model(whom: &[(String, String)], unsure: bool) -> std::io::Result<Standin> {
         );
     }
     turns.push(json!({"again": true, "first": WHOM, "first_ms": 350, "say": "nobody"}));
+    for words in others {
+        turns.push(json!({"again": true, "first": FINISHED, "holds": [words], "first_ms": 350, "say": "another"}));
+    }
     if unsure {
         turns.push(json!({"again": true, "first": FINISHED, "holds": ["Then no word more"], "first_ms": 350, "say": "done"}));
         turns.push(json!({"again": true, "first": FINISHED, "first_ms": 350, "say": "middle"}));
@@ -327,7 +356,9 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
     let at = |name: &str| root.0.join(name);
     fs::create_dir_all(at("own"))?;
     fs::set_permissions(&root.0, Permissions::from_mode(0o700))?;
-    let model = model(&whom, !of("unsure").is_empty())?;
+    // Until all is met: whichever way out is taken, what the programs wrote stays.
+    fs::write(at("missed"), "")?;
+    let model = model(&whom, &of("another"), !of("unsure").is_empty())?;
     put(&at("key"), model.token())?;
     let settings = json!({"llm_base_url": model.base_url(), "llm_model": "scripted", "llm_credential_file": at("key")});
     put(&at("talk.json"), &settings.to_string())?;
@@ -375,6 +406,7 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
         if judges && says("world") && says("voice") {
             break;
         }
+        all_run(&mut running)?;
         if Instant::now() > end {
             return Err(std::io::Error::other(
                 "the three programs weren't all there within a minute",
@@ -385,23 +417,33 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
     ear.told.retain(|(_, topic, _)| *topic == "world");
     let began_us = monotonic_us();
     for (verb, rest) in &steps {
-        if !matches!(*verb, "model" | "unsure" | "expect") && !ear.step(verb, rest)? {
+        if !matches!(*verb, "model" | "another" | "unsure" | "expect") && !ear.step(verb, rest)? {
             return Err(std::io::Error::other(format!("no such step: {verb}")));
         }
     }
     let ended_us = monotonic_us();
     // One that fell on the way would have done all that is expected not to happen.
-    for one in &mut running {
-        if let Some(how) = one.0.try_wait()? {
-            return Err(std::io::Error::other(format!(
-                "a program ended in the middle of the play: {how}"
-            )));
-        }
-    }
+    all_run(&mut running)?;
     let s = |at_us: u64| at_us.saturating_sub(began_us) as f64 / 1e6;
     let (mut open_us, mut open_since) = (0, None);
     let (mut paused_us, mut finished_us, mut answered) = (None, None, false);
+    let mut called = None;
+    // When it was first said that others follow, and of which pause; how long after that the asker was said to be done; and how long behind the last
+    // pause it was judged.
+    let (mut others_us, mut own_done_ms, mut judged_ms) = (None, None, None);
     for (at_us, topic, said) in &ear.told {
+        if *topic == "pause" {
+            let of = said["until_us"].as_u64();
+            let before = of.is_some_and(|of| others_us.is_some_and(|(_, theirs)| of < theirs));
+            if said["others_follow"] == true && others_us.is_none() {
+                others_us = of.map(|of| (*at_us, of));
+            } else if said["finished"] == "yes" && before && own_done_ms.is_none() {
+                own_done_ms = others_us.map(|(since, _)| (*at_us - since) / 1_000);
+            }
+            if of == paused_us && (said["finished"] == "yes" || said["finished"] == "not_known") {
+                judged_ms = judged_ms.or(paused_us.map(|paused| (*at_us - paused) / 1_000));
+            }
+        }
         match *topic {
             "world" => {
                 let open = said["conversation_open"] == true;
@@ -417,11 +459,12 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
                 }
                 continue;
             }
-            "they pause" => (paused_us, finished_us) = (Some(*at_us), None),
+            "they pause" => (paused_us, finished_us, judged_ms) = (Some(*at_us), None, None),
             // It names its pause: a late answer to the one before is none to this.
             "pause" if said["finished"] == "yes" && said["until_us"].as_u64() == paused_us => {
                 finished_us = finished_us.or(Some(*at_us));
             }
+            "verdict" => called = said["called"]["open"].as_bool(),
             "decision" => answered |= said["said"] == true,
             _ => {}
         }
@@ -454,6 +497,9 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
         let most = || bar.parse::<u64>().expect("a number");
         met &= match what {
             "answered" => answered == (bar == "yes"),
+            "own-done" => own_done_ms.is_some_and(|ms: u64| ms <= most()),
+            "judged" => judged_ms.is_some_and(|ms: u64| ms <= most()),
+            "called" => called == Some(bar == "yes"),
             "talk-open" => open_us / 1_000 <= most(),
             "finished" => finished_ms.is_some_and(|ms| ms <= most()),
             // Counted by two pieces of the mind's own texts: with those worded anew it would be none, and well.
@@ -474,8 +520,8 @@ fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
         open_us as f64 / 1e6,
         finished_ms.map_or("-".to_owned(), |ms| format!("{ms} ms")),
     );
-    if !met {
-        fs::write(at("missed"), "")?;
+    if met {
+        fs::remove_file(at("missed"))?;
     }
     Ok(met)
 }
