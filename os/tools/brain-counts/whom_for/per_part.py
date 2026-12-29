@@ -56,8 +56,9 @@ for case in rows(sys.argv[1], "cases.jsonl"):
         whole[case["kind"]][("right" if case["id"] in right else "not right") + (", each part let go" if set(seen) == {"let go"} else ", not each part") + (", " + more if more else "")] += 1
     if case["kind"] in FIRST_ASKED:
         told = [cut for at, cut in (replies.get(names[0], []) if names[0] else []) if at < case["said"][1]["from"]]
-        more = "no first answer" if not told else "first answer whole" if not all(told) else "first answer cut"
-        first[case["kind"]][("right, " if case["id"] in right else "not right, ") + more] += 1
+        answer = "no first answer" if not told else "first answer whole" if not all(told) else "first answer cut"
+        first[case["kind"]][("right, " if case["id"] in right else "not right, ") + answer + (", " + more if more else "")] += 1
+        more = ", ".join(filter(None, [answer, more]))
     print("part: %s | %s%s" % (case["id"], " · ".join(seen), " | " + more if more else ""))
 print("parts:", dict(parts))
 for kind, counts in [*whole.items(), *first.items()]:
