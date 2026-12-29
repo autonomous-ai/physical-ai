@@ -13447,3 +13447,87 @@ async fn a_move_gone_out_before_the_answer_broke_is_known_to_the_next_step() {
         "it looks"
     );
 }
+
+/// While it writes, its yes is taken back: the line was for somebody else after all, and what it had to say is its own again. The lean has
+/// gone out, and doesn't go once more with the words, wherever it stands beside them.
+#[tokio::test]
+async fn a_yes_taken_back_while_it_writes_moves_it_no_second_time() {
+    let behind = "seeing: a desk\nlistening: not for me: a long day\nthe people: two\nthe mood: still\nawareness: they talk\nthought: \
+                  stay\nattending: nothing\nhabits: nothing\naction selection: lean\nlearning: nothing\nmy notes: nothing";
+    for acts in [
+        "- act: lean\n- talk: ask what kept them",
+        "- talk: ask what kept them\n- act: lean",
+    ] {
+        let first = format!("actions:\n{acts}\nseeing: a");
+        let model = Scripted::new(vec![
+            Turn::says(&[RECORD]),
+            Turn::says(&[&first, &behind["seeing: a".len()..]]).every(Duration::from_millis(60)),
+            Turn::says(&[RECORD]),
+        ]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let view = View {
+            people: 2,
+            conversation_open: true,
+            world: json!({"people_in_view": 1, "conversation_open": true, "people": [{"face": {"n": 1}, "person": null}]}),
+            ..awake()
+        };
+        let verdict = |open: bool| {
+            let why = open.then_some(pai_msgs::CalledWhy::Name);
+            vec![("line-3".to_owned(), pai_msgs::Called { open, why })]
+        };
+        let frame = |at_us: u64| Frame {
+            at_us,
+            jpeg: vec![1],
+            changed_pct: None,
+            large: None,
+            pose: None,
+        };
+        let look = Fresh {
+            frames: vec![frame(3_900_000)],
+            ..Fresh::default()
+        };
+        stream.poll(4_000_000, &view, look);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let line = Fresh {
+            frames: vec![frame(4_050_000)],
+            called: verdict(true),
+            new: true,
+            ..heard("it was a long day")
+        };
+        let mut outs = stream.poll(4_100_000, &view, line);
+        let mut taken_back = false;
+        for n in 0..40 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            let went = outs.iter().any(|out| matches!(out, Out::Early(_)));
+            let fresh = match went && !taken_back {
+                true => Fresh {
+                    called: verdict(false),
+                    ..Fresh::default()
+                },
+                false => Fresh::default(),
+            };
+            taken_back |= went;
+            outs.extend(stream.poll(4_200_000 + n, &view, fresh));
+        }
+        assert!(taken_back, "{acts}: nothing went early");
+        let (step, gone) = (outs.iter())
+            .find_map(|out| match out {
+                Out::Step(step, finished) if step.answers.awareness == "they talk" => {
+                    Some((step, &finished.gone))
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{acts}: no whole step in {outs:?}"));
+        let rest = crate::stream::act_requests(step, 9_000_000);
+        let rest: Vec<_> = rest.iter().filter(|act| !gone.contains(&act.id)).collect();
+        let leans = |act: &&&pai_msgs::ActRequest| {
+            act.action.what == "lean" || act.action.args.contains_key(pai_msgs::MindTalk::MOVES)
+        };
+        assert_eq!(rest.iter().filter(leans).count(), 0, "{acts}: {rest:?}");
+        assert!(
+            rest.iter()
+                .any(|act| act.action.kind == pai_msgs::ActionKind::Talk),
+            "{acts}: its words still go"
+        );
+    }
+}

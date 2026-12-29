@@ -5848,7 +5848,13 @@ impl Stream {
                         }
                         theirs = [not_asked, left_out].concat();
                         // A glance goes left, then right, as a person's would.
-                        let mut record = record::packaged(record, running.id % 2 == 1);
+                        // What has gone out already is in no talk's package: a yes taken back meanwhile leaves its words standing, and
+                        // the same lean went once more with them (Mood 2 on #13122).
+                        let went = running.early.as_ref().is_some_and(|acts| !acts.is_empty());
+                        let mut record = match went {
+                            true => record,
+                            false => record::packaged(record, running.id % 2 == 1),
+                        };
                         // Only the receipt this step saw may travel back. A second copy
                         // of the action or a receipt written by the model counts for nothing.
                         let mut still = running
@@ -6067,15 +6073,11 @@ impl Stream {
                                 }
                             }
                             let jobs = skill_requests(&step, now_us, &running.seen, view);
-                            // Those that are the very same: whatever the whole says otherwise goes as it says.
-                            let early = running.early.unwrap_or_default().into_iter();
-                            let gone: Vec<String> = early
-                                .filter(|act| {
-                                    (step.actions.iter().enumerate()).any(|(n, action)| {
-                                        let whole = request(&step, n, action, act.at_us);
-                                        act.id == whole.id && act.action == whole.action
-                                    })
-                                })
+                            // Those that are the very same, wherever they stand by now: whatever the whole says otherwise goes as it says.
+                            let early = running.early.as_deref().unwrap_or_default();
+                            let gone: Vec<String> = (step.actions.iter().enumerate())
+                                .map(|(n, action)| request(&step, n, action, now_us))
+                                .filter(|whole| early.iter().any(|act| act.action == whole.action))
                                 .map(|act| act.id)
                                 .collect();
                             for (n, action) in step.actions.iter().enumerate() {
