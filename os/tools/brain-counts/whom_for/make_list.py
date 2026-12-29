@@ -125,7 +125,7 @@ def hey():
     words = ["What's the capital of Norway?", "What is three plus eight?", "How many days are in March?", "What's a baby swan called?",
              "What's the biggest ocean?", "How do you spell giraffe?", "What colour is a ruby?", "Who wrote Romeo and Juliet?"]
     for i, one in enumerate(words):
-        kind, more = [("hey, a question", {}), ("hey, a question, later", {"alone": 180})][i % 2]
+        kind, more = [("hey and a question", {}), ("hey and a question later", {"alone": 180})][i % 2]
         yield kind, [[0.3, "Hey. " + one]], [[A, B, C, D][i // 2]], 16, more
 
 
