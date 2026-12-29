@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Somebody calls the lamp while others talk, and they talk on behind it: which words are the caller's, and have they finished? The question of `mind/src/caller_words.md`, never counted before.
+
+    LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... python3 -B caller_words.py
+    caller_words.py --dry        what one call is told, without a call
+    caller_words.py --test
+
+At 8:57 on 29 Dec it was asked three times of one line and said "they may go on" each time, the third one told that the latest voice was another's. The answer came 17.2 s late (#13080). In the end two of
+that line's words were the caller's: too few for more than the name. So, first of all: does a call by the name alone ever count as finished? `at_a_pause.md` says that a single word can be whole, and this one doesn't.
+
+Every line is invented. Of each kind ten, with a few words of others' behind it whose voice nobody knows yet, and with more of them, told as another's voice. Then the same with nothing behind it.
+- `now`    the question as it is
+- `whole`  with one sentence more, WHOLE, before "If they might still be speaking"
+148 calls, four side by side, about a minute.
+
+Bars, set before any call. Right is: exactly the caller's words, and finished, as the program needs them to cut the line.
+- the name alone, and a whole request, others behind it: 18 of 20 each
+- half a request, a few words behind it: at most 1 of 10 finished. With many behind it nobody can say, so that is shown and has no bar
+- nothing behind it: a whole request 5 of 6 finished, half a one at most 1 of 6
+`now` holds all of them: the question isn't the fault, and I leave it alone. `now` misses one and `whole` holds all: that one sentence is built. Both miss: it isn't the sentence, and nothing is built from this."""
+import collections
+import concurrent.futures
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+QUESTION = (Path(__file__).parents[3] / "crates/mind/src/caller_words.md").read_text(encoding="utf-8").rstrip()
+ASKS = "Have they finished what they wanted to say to you?"
+WHOLE = " A call by your name alone can be whole: they called, and now they wait for you."
+ARMS = {"now": QUESTION, "whole": QUESTION.replace(ASKS, ASKS + WHOLE)}
+
+# What others said before, and what they say behind it: a few words, and as many as in a room that talks on.
+ROOM = [("so I told them the printer was", "still not working,", "still not working, and they said somebody would come on Monday, but nobody ever does"),
+        ("we could just take the train on", "Friday, it's cheaper,", "Friday, it's cheaper, and then we'd have the whole weekend there and come back on Sunday night"),
+        ("did you see the match last night", "no, I fell asleep", "no, I fell asleep after the first half, was it any good, I only read the score"),
+        ("the second one looks better to me", "yeah, the blue", "yeah, the blue one, but the letters are too small, can you make them bigger and move them up"),
+        ("and then she moved to Lisbon with", "her brother, I think", "her brother, I think, and they opened a small bakery near the river that everybody loves"),
+        ("I have a meeting at three so", "let's eat early", "let's eat early, there's a new noodle place on the corner and it's never full before noon"),
+        ("no no it goes under the table", "like this, see", "like this, see, and then you push it until it clicks, otherwise it falls out again"),
+        ("they sent the wrong size again", "third time now", "third time now, I'm going to call them, this can't be so hard, it's only a pair of shoes"),
+        ("my sister says the water was cold", "in June, really", "in June, really, but the children went in anyway and nobody could get them out again"),
+        ("what was the name of that song", "the slow one", "the slow one, with the piano, we heard it in the car on the way to your parents")]
+NAMES = ["Hey Lamp", "Hey, Lamp.", "Lamp?", "Hello Lamp", "Hey Lamp!", "Lamp.", "Hi Lamp", "Okay Lamp", "Hey Lamp?", "Lamp!"]
+REQUESTS = ["Hey Lamp, what time is it?", "Lamp, turn the light down.", "Hey Lamp, how long do I boil an egg?", "Lamp, set a timer for ten minutes.", "Hey Lamp, will it rain tomorrow?",
+            "Hey Lamp, do a little dance.", "Lamp, who wrote Moby Dick?", "Hey Lamp, look at this drawing.", "Lamp, good morning!", "Hey Lamp, can you hear me?"]
+HALVES = ["Hey Lamp, can you", "Lamp, remind me to", "Hey Lamp, what's the", "Lamp, set a timer for", "Hey Lamp, I was wondering if", "Hey Lamp, tell me about the", "Lamp, how do you say", "Hey Lamp, make the light a bit",
+          "Lamp, when does the", "Hey Lamp, do you know who"]
+
+
+def cases():
+    """(kind, what is right: finished, not finished, or None, others before, the caller's, others behind, the latest voice)"""
+    for kind, right, some in (("the name alone", True, NAMES), ("a whole request", True, REQUESTS), ("half a request", False, HALVES)):
+        for (before, few, many), theirs in zip(ROOM, some):
+            yield f"{kind}, a few words behind it", right, before, theirs, few, "unknown"
+            yield f"{kind}, many behind it", right or None, before, theirs, many, "different"
+    for (before, _, _), whole, half in list(zip(ROOM, REQUESTS, HALVES))[:6]:
+        yield "a whole request, nothing behind it", True, before, whole, "", "unknown"
+        yield "half a request, nothing behind it", False, before, half, "", "unknown"
+    # Not asked twice: what the lamp does with a bare name and nobody behind it is another question's.
+    for (before, _, _), name in list(zip(ROOM, NAMES))[:2]:
+        yield "the name alone, nothing behind it", None, before, name, "", "unknown"
+
+
+def told(before, theirs, behind, latest):
+    """As `for_me::caller_words` tells it."""
+    words = " ".join(filter(None, (before, theirs, behind)))
+    at = len(before.split()) + next(n for n, word in enumerate(theirs.split()) if "lamp" in word.lower())
+    return (f"Your name sounded near word {at + 1} (counting from one), {json.dumps(words.split()[at])}.\nCompared with the caller, the first voice is unknown and the latest voice is {latest}.\n"
+            f"Heard: {json.dumps(words, ensure_ascii=False)}")
+
+
+def bare(words):
+    return [kept for word in words.split() if (kept := re.sub(r"[^a-z0-9]", "", word.lower()))]
+
+
+def read(text, theirs):
+    """Whether the program would take it for finished, and whether by the caller's words and no others. None: no answer it can read."""
+    found = re.search(r"\{.*\}", text, re.S)
+    try:
+        answer = json.loads(found[0]) if found else None
+        return None if answer is None else (bool(answer["finished"]), bare(answer["theirs"]) == bare(theirs))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def ask(system, user):
+    body = {"model": os.environ["TALK"], "reasoning_effort": "none", "temperature": 0, "max_tokens": 500, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+    request = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
+                                     {"Content-Type": "application/json", "User-Agent": "caller-words-count", "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+    began = time.monotonic()
+    with urllib.request.urlopen(request, timeout=30) as reply:
+        return json.load(reply)["choices"][0]["message"].get("content") or "", time.monotonic() - began
+
+
+def one(job):
+    arm, (kind, right, before, theirs, behind, latest) = job
+    try:
+        text, took = ask(ARMS[arm], told(before, theirs, behind, latest))
+    except (OSError, ValueError, KeyError) as error:
+        return arm, kind, right, theirs, type(error).__name__, None, 0
+    return arm, kind, right, theirs, text, read(text, theirs), took
+
+
+def table(got):
+    rows, wrong, times = collections.defaultdict(lambda: [0, 0, 0, 0]), [], []
+    for arm, kind, right, theirs, text, answer, took in got:
+        row = rows[kind, arm]
+        row[3] += 1
+        if answer is None:
+            row[2] += 1
+            wrong.append((arm, kind, theirs, text))
+            continue
+        times.append(took)
+        finished, exact = answer
+        row[0] += finished
+        row[1] += finished and exact
+        if right is not None and (finished and exact) != right:
+            wrong.append((arm, kind, theirs, text))
+    print("| the caller said | question | finished | and exactly theirs | no answer | of |\n|---|---|---:|---:|---:|---:|")
+    for (kind, arm), (finished, exact, none, of) in sorted(rows.items()):
+        print(f"| {kind} | {arm} | {finished} | {exact} | {none} | {of} |")
+    if times := sorted(times):
+        print(f"\n{times[len(times) // 2]:.2f} s in the middle, nine in ten {times[len(times) * 9 // 10]:.2f} s, {len(got)} calls\n")
+    for arm, kind, theirs, text in sorted(wrong):
+        print(f"wrong, {arm}, {kind}: {theirs} | {' '.join(text.split())[:200]}")
+
+
+def main():
+    jobs = [(arm, case) for case in cases() for arm in ARMS]
+    with concurrent.futures.ThreadPoolExecutor(4) as four:
+        # A first call by itself: refused, nothing more is asked.
+        first = one(jobs[0])
+        if first[5] is None:
+            return print("**Ended: the first call had no answer:**", first[4][:200])
+        table([first, *four.map(one, jobs[1:])])
+
+
+def test():
+    assert ARMS["whole"] != ARMS["now"], "the sentence stands nowhere"
+    every = list(cases())
+    count = collections.Counter(kind for kind, *_ in every)
+    assert len(every) == 74 and count["the name alone, many behind it"] == 10 and count["half a request, nothing behind it"] == 6, count
+    assert told("one two", "Hey, Lamp.", "three", "unknown").splitlines()[0] == 'Your name sounded near word 4 (counting from one), "Lamp.".'
+    assert read('so {"theirs":"hey lamp","finished":true}', "Hey, Lamp.") == (True, True) and read('{"theirs":"","finished":false}', "Lamp") == (False, False)
+    assert read("no", "Lamp") is None and read('{"theirs":"Lamp still","finished":true}', "Lamp?") == (True, False)
+    print("ok")
+
+
+if __name__ == "__main__":
+    test() if sys.argv[1:] == ["--test"] else print(ARMS["whole"], "\n\n" + told(*list(cases())[1][2:])) if sys.argv[1:] == ["--dry"] else main()
