@@ -69,6 +69,8 @@ impl Drop for Open {
 pub(crate) struct Asking {
     answer: watch::Receiver<Option<Vec<usize>>>,
     pub(super) producer: AbortHandle,
+    /// Removals the talk withheld on this line. Only its copy can change memory.
+    pub(super) held: Vec<pai_msgs::memory_asked::TakeBack>,
     /// When the next line takes over, the job follows the combined
     /// question. Only the talk attached to that turn changes memory.
     latest: Arc<std::sync::Mutex<Numbered>>,
@@ -105,6 +107,7 @@ impl Asking {
         Self {
             answer: receive,
             producer: producer.abort_handle(),
+            held: Vec::new(),
             latest,
         }
     }
@@ -307,6 +310,9 @@ impl Mind {
                     }
                     continue;
                 };
+                if asking.held.contains(&wish.back) {
+                    continue;
+                }
                 // In doubt since it was read, it is settled with this.
                 mind.settled(&Of {
                     person: wish.back.person.clone(),

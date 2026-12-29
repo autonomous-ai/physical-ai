@@ -218,8 +218,13 @@ Khi kết luận một câu không dành cho đèn, bộ xét gửi người ngh
 3. Mô hình được hỏi với nhân cách, khoảnh khắc, điều bộ nhớ gợi lại, và các hành động nó được nhờ. Nhân cách gồm đèn là ai, thân đèn có những gì, rồi đèn nói thế nào (`PERSONA`). Phần đèn là ai lấy từ `deploy/robots/lamp/thought/character.md` của robot, đúng tệp mở đầu dòng suy nghĩ ([thought.md](../thought.md)), nên câu trả lời, một khoảnh khắc và một `talk` đều cùng một nhân cách. Tệp được gắn sẵn khi build: thiếu tệp thì build lỗi. Thân đèn có những gì nằm trong `body.md` của robot, ngay bên cạnh và cũng được gắn sẵn như vậy, để khi có người hỏi thì đèn biết mình có loa, có mắt, có động cơ chứ không đoán; dòng suy nghĩ chưa đọc tệp này. Cách đèn nói là một tính cách, không phải luật (PM lúc 11:54 và 12:21 trên #12464): một đứa trẻ tò mò, câu ngắn, ấm áp, lời thường ngày, hỏi về thứ ngay trước mặt hoặc thứ nó nhớ rồi lắng nghe, được cho thấy qua vài khoảnh khắc mẫu ("Đó là cà phê à?", "Đi nha sĩ thế nào?") thay vì một danh sách điều không được nói. Khi được nhờ làm một việc mà một hàm của nó làm được, nó gọi hàm đó và nói kèm vài lời; hai trong các khoảnh khắc mẫu là một động tác được nhờ ("lắc lư vui vẻ"). Hai khoảnh khắc nữa cho thấy lúc nó chỉ được gọi tên mà không ai hỏi gì: nó quay sang họ và nói "Mm-hm?" hoặc "Yeah?" (26 tháng 12). Chuyện ngoài kia thì nó tra, và khi tra không ra gì, nó thắc mắc cùng người đó ("Ngồi đây không biết được. Trời đang mưa à?"). Lời dặn cho một khoảnh khắc và một `talk` cũng nói bằng lời thường ngày, và giữ một ranh giới: lời khuyên, cùng sức khỏe, cơ thể và vẻ ngoài của người đó, được để ra ngoài.
 4. Chữ của nó được gửi đi ngay khi đến. Trước những lời đầu tiên, quyết định được phát
    (`said: true`), vì pai-world gán một câu trả lời cho quyết định được nói trước khi câu đó bắt đầu.
-5. Các hành động nó yêu cầu, tất cả, được nhờ các bên hành động, từng cái một, mỗi cái kiểm tra
-   theo luật trước.
+5. Đèn gửi từng yêu cầu theo thứ tự. Nếu việc lưu hoặc cài đặt thất bại hay không được
+   trả lời, đèn chưa gửi yêu cầu xoá hoặc huỷ phía sau trong cùng lượt của mô hình
+   (`earlier_save_failed`). Mô hình thấy cả hai kết quả rồi mới có thể yêu cầu lại.
+   Câu hỏi riêng về những lời dặn đã hết hiệu lực cũng không thể xoá lời dặn đang được giữ lại.
+   Với lời nhắc một lần, đặt lời nhắc mới trước khi huỷ lời nhắc cũ. Trong khi
+   `forget_everything` chờ xác nhận, những yêu cầu sau trong cùng câu trả lời cũng
+   chờ (`forget_pending`). Lệnh dừng vẫn đi trước.
 6. Nếu đã hành động, mô hình được hỏi tiếp, được cho biết hành động ra sao và vẫn có các hàm: nó nói kết quả, hoặc làm
    bước kế ("hủy hẹn giờ" thì đọc các hẹn giờ, rồi hủy một cái). Lượt không gọi hàm nào là lượt cuối; mô hình gọi mãi thì
    dừng sau 8 lượt (`MOST_ROUNDS`). Khi có điều người ta đã dặn đèn từ đó về sau, một câu hỏi nhỏ đi bên cạnh câu trả lời:

@@ -291,8 +291,12 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
 4. Its text goes out as it comes. A function call written as text (`<｜DSML｜…`) is no word of it and is never said: the
    answer has failed there (`model::Words`). Before the first words, the decision is published (`said: true`),
    because pai-world gives a reply to the decision said before it began.
-5. The acts it asked, all of them, are asked of their actors, one by one, each checked against the
-   rules first.
+5. Calls go to their actors in order. If a save or setting fails or gets no reply, a later
+   removal in that model round stays unsent (`earlier_save_failed`). The model sees both
+   results before it can ask again. The separate check for wishes that ended cannot
+   remove a wish held back here. For a one-time reminder, set the replacement before
+   cancelling the old one. While `forget_everything` awaits confirmation, later calls in
+   the answer wait too (`forget_pending`). A stop still goes first.
 6. If it acted, the model is asked again, told what the acts came to and with its functions still there: it words
    that, or takes the next step ("cancel the timer" reads the timers, then cancels one). The round that calls nothing is
    the last; one that never stops is ended after 8 (`MOST_ROUNDS`). Once an answer to a person has said its words, a look
