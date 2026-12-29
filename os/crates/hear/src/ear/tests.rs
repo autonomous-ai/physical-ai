@@ -106,6 +106,7 @@ fn word_of(byte: u8) -> Option<&'static str> {
         called_beside::CALLER | called_beside::BOTH => Some("call"),
         called_beside::NOT_SAID => Some("news"),
         called_beside::HURT => Some("suicide"),
+        called_beside::NAMES => Some("Lamp,"),
         in_a_room::SEVEN => Some("sev"),
         _ => None,
     }

@@ -6,6 +6,8 @@ use pai_msgs::NameHeard;
 pub const RADIO: u8 = 3;
 pub const CALLER: u8 = 4;
 pub const HURT: u8 = 9;
+/// The caller says the lamp's name, as a reader writes it.
+pub const NAMES: u8 = 14;
 /// The live reader of what follows a call goes at this sound.
 pub const BREAKS_OFF: u8 = 11;
 /// The caller beside the radio: the piece has the radio's number, and the caller's voice is told beside it.
@@ -693,6 +695,27 @@ impl WithRadio {
         thread::sleep(Duration::from_millis(50));
     }
 
+    /// Others talk on for a while: `line` stays open, and nobody is asked whose the words are.
+    fn nothing_is_cut(&mut self, line: &HearingLine) {
+        self.speaks(RADIO, 3_000);
+        let until_us = self.room.clock.unwrap() - 500_000;
+        let since = Instant::now();
+        loop {
+            assert!(since.elapsed() < CATCHES_UP, "the ear never came so far");
+            let heard = self.heard.recv(Duration::from_millis(100)).unwrap();
+            if heard
+                .is_some_and(|heard| heard.parse::<HearingHeard>().unwrap().until_us >= until_us)
+            {
+                break;
+            }
+        }
+        while let Some(message) = self.room.lines.recv(Duration::ZERO).unwrap() {
+            let told: HearingLine = message.parse().unwrap();
+            assert!(!told.since_name && !told.r#final, "{told:?}");
+            assert_eq!(told.line, line.line);
+        }
+    }
+
     /// The mind reads the call it is asked about until others follow it, and its words are cut out.
     fn cut(&mut self) -> HearingLine {
         loop {
@@ -700,8 +723,8 @@ impl WithRadio {
             let words = asked.words.as_deref().unwrap();
             let words: Vec<&str> = words.split(' ').collect();
             let name = usize::from(asked.name_in_line.unwrap().word);
-            assert_eq!(words[name], "call");
-            let others = |word: &&str| *word != "call";
+            assert!(["call", "Lamp,"].contains(&words[name]), "{words:?}");
+            let others = |word: &&str| !["call", "Lamp,"].contains(word);
             let from = words[..name].iter().rposition(others).map_or(0, |n| n + 1);
             let to = words[name..].iter().position(others).map(|n| name + n);
             let theirs = to.map(|to| (from as u16, to as u16));
@@ -711,7 +734,13 @@ impl WithRadio {
                 break;
             }
         }
-        self.told(|line| line.r#final && count(line).starts_with("call"))
+        self.told(|line| {
+            line.r#final
+                && line
+                    .words
+                    .as_deref()
+                    .is_some_and(|words| words.contains("call"))
+        })
     }
 }
 
@@ -728,6 +757,93 @@ fn who_called_first_has_finished_though_a_radio_began_after() {
     assert_eq!(count(&theirs), "call 6");
     assert!(!theirs.words_before_name);
     with.radio_after(&[&theirs]);
+}
+
+/// They ask in a quiet room, and no ear is sure of its name: it stands in the words alone. Others begin after, and the mind says at a pause
+/// that they follow. Theirs are cut out all the same: a line stood open for 47 s (29 Dec).
+#[test]
+fn who_called_by_a_name_only_read_has_finished_though_others_began_after() {
+    let mut with = WithRadio::new("beside-read");
+    with.speaks(NAMES, 500);
+    with.speaks(CALLER, 2_500);
+    with.speaks(RADIO, 3_000);
+    let line = with.others_follow();
+    let theirs = with.cut();
+    assert_eq!(theirs.line, line.line);
+    assert_eq!(count(&theirs), "Lamp, 1 call 5");
+}
+
+/// Others spoke first, so where the line begins isn't where the caller does: theirs begin at the name in the words.
+#[test]
+fn a_name_only_read_behind_others_words_has_its_own_place() {
+    let mut with = WithRadio::new("beside-read-behind");
+    with.speaks(RADIO, 2_000);
+    with.speaks(NAMES, 500);
+    with.speaks(CALLER, 2_500);
+    with.speaks(RADIO, 3_000);
+    let line = with.others_follow();
+    let theirs = with.cut();
+    assert_ne!(
+        theirs.line, line.line,
+        "what came before is a line of its own"
+    );
+    assert_eq!(count(&theirs), "Lamp, 1 call 5");
+}
+
+/// A name neither heard nor read: nothing says where they began, and nobody is asked about a word that is no name.
+#[test]
+fn with_no_name_at_all_nothing_is_cut_out() {
+    let mut with = WithRadio::new("beside-unnamed");
+    with.speaks(CALLER, 3_000);
+    with.speaks(RADIO, 3_000);
+    let line = with.others_follow();
+    with.nothing_is_cut(&line);
+}
+
+/// It seemed for the lamp, and then it's known to be for somebody else: a name read in it is a mention, and nothing is cut out.
+#[test]
+fn a_line_that_is_for_others_after_all_is_left_whole() {
+    let mut with = WithRadio::new("beside-taken-back");
+    with.speaks(NAMES, 500);
+    with.speaks(CALLER, 2_500);
+    with.speaks(RADIO, 3_000);
+    with.others_follow();
+    // Of the very pause it is asked about.
+    let asked = with.asked();
+    let answer = CallPause {
+        line: asked.line.clone(),
+        until_us: asked.until_us.unwrap(),
+        finished: Finished::NotKnown,
+        theirs: None,
+        to_others: Some(true),
+        others_follow: false,
+        leaves: None,
+        at_us: with.room.clock.unwrap(),
+    };
+    answer.check().unwrap();
+    (with.room.pauses.publish_json(monotonic_us(), &answer)).unwrap();
+    thread::sleep(Duration::from_millis(50));
+    // What was asked before that may still be answered.
+    with.says(&asked, Finished::Yes, Some((0, 6)));
+    thread::sleep(Duration::from_millis(50));
+    while with.room.lines.recv(Duration::ZERO).unwrap().is_some() {}
+    with.nothing_is_cut(&asked);
+}
+
+/// The name was only read at first, and then they say it so that it is heard: the line is read anew from there.
+#[test]
+fn a_name_heard_later_takes_the_place_of_one_only_read() {
+    let mut with = WithRadio::new("beside-read-then-heard");
+    with.speaks(NAMES, 500);
+    with.speaks(RADIO, 3_000);
+    with.others_follow();
+    let read = with.asked();
+    assert_eq!(read.name_in_line.unwrap().word, 0);
+    let said_us = with.calls(CALLER, 2_000);
+    let heard = with.told(|line| line.since_name && line.name_in_line.unwrap().word > 0);
+    let word = usize::from(heard.name_in_line.unwrap().word);
+    let words = heard.words.as_deref().unwrap();
+    assert_eq!(words.split(' ').nth(word), Some("call"), "{said_us}");
 }
 
 /// A pause at which they are in the middle of it says nothing of others: nobody is asked whose the words are.

@@ -199,6 +199,8 @@ struct Pause {
     unwaited: bool,
     /// Its service has the question.
     taken: bool,
+    /// By the words somebody else has spoken on after them, and whether the hearing was told so ([`Call::others_follow`]).
+    others_follow: Option<bool>,
     /// The model said of these very words that they had finished ([`Call::done_with`]). It holds as long as no other word is
     /// read: a radio that goes on in their line makes one pause after the other, and asked anew at each, a finished question
     /// stayed open for up to 17 s (the PM and core-loop-m2 on #12992, 27 Dec).
@@ -796,6 +798,7 @@ impl Call {
             said_us: None,
             unwaited: false,
             taken: false,
+            others_follow: None,
         });
         to_ask_at(&mut self.pauses, &heard.line);
         // The sound was the first sign. Where these words don't bear it out, whom they are for is asked here, as of any line.
@@ -976,6 +979,8 @@ impl Call {
         }
         let until_us = pause.until_us;
         pause.asked = false;
+        // What an answer before this one said of others doesn't count any more.
+        pause.others_follow = None;
         let nobodys = pause.to == ToWhom::Said(Answer::NotForIt);
         let finished = match finished {
             Finished::No if nobodys => Finished::NotKnown,
@@ -1001,6 +1006,44 @@ impl Call {
             finished,
             at_us: now_us,
         })
+    }
+
+    /// By the words at that pause somebody else has spoken on after whoever spoke first. Told now, if the line is the lamp's as far as
+    /// is known ([`Self::follow_now`]): of two people who talk to each other nothing is to be cut out.
+    pub fn others_follow(&mut self, line: &str, until_us: u64) -> bool {
+        let Some(line) = self.lines.iter_mut().find(|known| known.id == line) else {
+            return false;
+        };
+        let held = line.is_held();
+        let Some(pause) = (line.pause.as_mut()).filter(|pause| pause.is_of(until_us)) else {
+            return false;
+        };
+        pause.others_follow = Some(held);
+        held
+    }
+
+    /// The open lines in which others follow whoever called the lamp, where that it was called is known only now: whom the words are
+    /// for and whether they have finished can be asked at once, and the one answer comes after the other.
+    pub fn follow_now(&mut self, now_us: u64) -> Vec<CallPause> {
+        let open = (self.lines.iter_mut()).filter(|line| !line.heard && line.ended_us.is_none());
+        let known = open.filter(|line| line.is_held());
+        let told = |line: &mut Line| {
+            let pause = line.pause.as_mut()?;
+            (pause.others_follow == Some(false)).then(|| {
+                pause.others_follow = Some(true);
+                CallPause {
+                    theirs: None,
+                    to_others: None,
+                    others_follow: true,
+                    leaves: None,
+                    line: line.id.clone(),
+                    until_us: pause.until_us,
+                    finished: Finished::No,
+                    at_us: now_us,
+                }
+            })
+        };
+        known.filter_map(told).collect()
     }
 
     /// The model said of `asked`, the line as it stood at that pause, that they had finished: not that it is time to say
@@ -2476,6 +2519,15 @@ impl Line {
     /// It called the lamp, as was said of it.
     fn calls(&self) -> bool {
         self.called.is_some_and(|(called, _)| called.open)
+    }
+
+    /// The lamp holds it for its own, as far as is known by now: it called, or its words at this pause were for the lamp.
+    fn is_held(&self) -> bool {
+        let for_it = |pause: &Pause| {
+            let to = pause.to;
+            matches!(to, ToWhom::Said(Answer::ForTheLamp | Answer::ByName))
+        };
+        self.calls() || !self.to_others && self.pause.as_ref().is_some_and(for_it)
     }
 
     /// It asked for a stop or a pause, and that was said.
