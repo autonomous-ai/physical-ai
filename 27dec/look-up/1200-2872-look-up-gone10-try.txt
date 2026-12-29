@@ -1,0 +1,15 @@
+the script's own test: green
+| | told that it isn't there | its last words written after | words |
+|---|---:|---:|---:|
+| Hey Lamp, what else do I have tomorrow? | 2 | 5.0 s | 88 |
+| Hey Lamp, am I free on Friday afternoon? | not in the record | | |
+| Hey Lamp, when is my next meeting? | not in the record | | |
+| Hey Lamp, what's in my calendar this week? | not in the record | | |
+| Hey Lamp, do I have any new mail? | not in the record | | |
+| Hey Lamp, did the bank write to me? | not in the record | | |
+| Hey Lamp, read me the last mail from my sister. | not in the record | | |
+| Hey Lamp, compare the three cheapest printers and write it up for me. | not in the record | | |
+| Hey Lamp, make me a little app that counts my push-ups. | not in the record | | |
+| Hey Lamp, find out how to grow tomatoes on a balcony and make me a plan for it. | not in the record | | |
+
+told so in 1, tried again in 1: **no verdict, under seven**

@@ -1,0 +1,12 @@
+test: green
+| what took the head off the thing | times | an hour | the head turned |
+|---|---:|---:|---:|
+| none of these | 39 | 52 | 23 |
+| the thinking names nothing, or a person | 23 | 31 | 5 |
+| its place isn't known yet | 12 | 16 | 1 |
+| somebody it had there already came into the focus | 9 | 12 | 3 |
+| a talk is open | 5 | 7 | 4 |
+| somebody more came into the focus | 4 | 5 | 2 |
+| somebody called, is heard or speaks | 2 | 3 | 1 |
+
+- in 0.75 h 39 turns away from a thing, 0 by a new number alone · bar half: missed
