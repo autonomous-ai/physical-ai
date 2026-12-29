@@ -6,7 +6,8 @@
 
 For each such line (`thrown away: other_words`): when the words it was answered by were first on the bus (`hearing/line`), and when the mind asked anew. That is the time in
 its row "the same request" before the moment the journal says the old one is thrown away. Between the two nothing new was known: that much sooner it could have begun.
-The bar, set on 29 December before the first run: 0.3 s or more in at least a quarter of them, and of ten at the least, or nothing is built."""
+The bar, set on 29 December before the first run: 0.3 s or more in at least a quarter of them, and of ten at the least, or nothing is built.
+(First run, 29 December, 8:02 to 12:36: 3 of 11.) For those that could have, all that was told of the line stands below, in order: each set of words is a letter, never the words."""
 import argparse
 import gzip
 import os
@@ -18,6 +19,10 @@ import slow
 import waited_for
 
 SOON_MS, FEW = 300, 10
+# What the journal says of a line in kinds, times and numbers alone: only that is printed.
+NO_WORDS = re.compile(r"quiet for \d+ ms|words so far|no new word|at a pause: no answer|: no answer |settled: |talk (?:was )?begun beside|thrown away|is asked no longer|: said ")
+TOPICS = ("hearing/line", "call/pause", "call/verdict")
+slow.WANTED = tuple({*slow.WANTED, *TOPICS})
 SAME_MS = re.compile(r"the same request (\d+) ms")
 
 
@@ -49,12 +54,43 @@ def tell(told, thrown):
     return [(line, at, None if line not in came else at - ms - came[line][0], came.get(line), ms) for line, (at, ms) in sorted(thrown.items(), key=lambda one: one[1])]
 
 
-def say(rows):
+def course(told, texts, line, thrown_at):
+    """All that was told of `line` until its first answer was thrown away, a row each. Words are letters, A the first ones told, and what the journal has in quotes is left out."""
+    rows, names = [], {}
+    for at, topic, body in told:
+        if body.get("line") != line or at > thrown_at + 50:
+            continue
+        if topic == "hearing/line":
+            words = plain(body.get("words"))
+            name = names.setdefault(words, chr(65 + len(names) % 26)) if words else "none"
+            what = f"words {name} ({len(words.split())}), " + ("its end" if body.get("final") else "at a pause" if body.get("until_us") else "open, no pause")
+            what += "".join(f", {key} {body[key]}" for key in ("again", "since_name", "another_voice") if body.get(key))
+        elif topic == "call/pause":
+            what = f"finished: {body.get('finished')}" + "".join(f", {key}" for key in ("to_others", "others_follow") if body.get(key))
+        else:
+            what = f"called {body['called'].get('open')} {body['called'].get('why') or ''}, settled {body.get('settled')}"
+        rows.append((at, topic, what))
+    its = re.compile(rf"{re.escape(line)}(?!\d)")
+    for text in texts:
+        if its.search(text) and NO_WORDS.search(text) and (at := waited_for.when(text)) is not None and at <= thrown_at + 50:
+            rows.append((at, "the journal", re.sub(r'"[^"]*"', '"..."', its.sub("LINE", re.split(r"pai-(?:mind|call): ", text.rstrip("\n"), maxsplit=1)[-1]))[:150]))
+    out = []
+    for at, topic, what in sorted(rows, key=lambda one: one[0]):
+        if not out or out[-1][1:] != (topic, what):
+            out.append((at, topic, what))
+    return out
+
+
+def say(rows, told=(), texts=()):
     known = [one for one in rows if one[2] is not None]
     late = [one for one in known if one[2] >= SOON_MS]
     print(f"{len(rows)} answers begun anew for other words, {len(rows) - len(known)} of them not in the record\n")
     for line, at, gap, how, ms in known:
         print(f"  {slow.clock(at)}  its words there {gap:.0f} ms before it was asked anew, {'at its end' if how[1] else 'while it was open'}, reading: {how[2] or 'the first'}; the new talk's first words after {ms} ms   {line[-22:]}")
+    for line, at, *_ in late:
+        print(f"\n## {line[-22:]}, ms before its first answer was thrown away")
+        for when, topic, what in course(told, texts, line, at):
+            print(f"  {when - at:7.0f}  {topic}  {what}")
     if len(known) < FEW:
         return print(f"\nBAR could have begun {SOON_MS} ms sooner: {len(late)} of {len(known)}, too few to tell")
     print(f"\nBAR could have begun {SOON_MS} ms sooner: {len(late)} of {len(known)}, {'WORTH BUILDING' if 4 * len(late) >= len(known) else 'nothing to build'}")
@@ -68,9 +104,10 @@ def main(argv):
     texts = []
     for name in args.journal:
         with (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")) as file:
-            texts += [text for text in file if "other_words" in text or "waits for" in text]
+            texts += [text for text in file if "-line-" in text and ("pai-mind: " in text or "pai-call: " in text)]
     thrown = anew(texts)
-    say(tell(((at, topic, body) for at, topic, body in slow.rows(args.run) if topic == "hearing/line"), thrown))
+    told = sorted(((at, topic, body) for at, topic, body in slow.rows(args.run) if topic in TOPICS and body.get("line") in thrown), key=lambda one: one[0])
+    say(tell(told, thrown), told, texts)
 
 
 def test():
@@ -84,6 +121,9 @@ def test():
             line(6_000, "b", "secret one"), line(7_400, "b", "secret two", again="better"), line(8_300, "b", "Secret two!", final=True), line(9_500, "b", "secret three", final=True)]
     rows = tell(told, anew(texts))
     assert [(one[0], round(one[2]), one[3][1:]) for one in rows] == [("a", 20, (True, "better")), ("b", 1_000, (False, "better"))], rows
+    told.append((t + 7_500, "call/pause", {"line": "b", "finished": "yes"}))
+    shown = course(sorted(told, key=lambda one: one[0]), [log(t + 7_600, 'line b: said "secret two" there'), log(t + 7_700, 'line b: secret two')], "b", t + 9_000)
+    assert [what for _, _, what in shown] == ["words A (2), open, no pause", "words B (2), open, no pause, again better", "finished: yes", 'line LINE: said "..." there', "words B (2), its end"], shown
     print("ok")
 
 
