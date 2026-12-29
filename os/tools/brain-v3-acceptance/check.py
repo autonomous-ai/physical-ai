@@ -6465,6 +6465,7 @@ def scene_made_timers(messages, report, args, requests, on_the_second=False):
     if behind:
         soon = sum(s <= TOLD_BEHIND_ANOTHER_US / 1e6 for s in behind)
         report.say("INFO", "told-behind", f"right behind another timer: longest {max(behind):.2f} s after its end, {soon} of {len(behind)} within 0.5 s")
+    say_by_what_it_timed(messages, report, (line for case in cases if not case["off"] for line in tells(case["timer"])[:1]))
 
 
 TOLD_ON_THE_SECOND_US = 300_000
@@ -6552,6 +6553,7 @@ def scene_made_timers_prompt(messages, report, args, requests):
         report.say("INFO", "told-after", f"middle {sorted(late)[len(late) // 2]:.2f} s, longest {max(late):.2f} s")
     if behind:
         report.say("INFO", "told-behind", f"right behind another timer: longest {max(behind):.2f} s after its end, {len(behind)} of them")
+    say_by_what_it_timed(messages, report, (line for case in cases if not case["off"] for line in tells(case["timer"])[:1]))
 
 
 def told_of(messages, line, *states):
@@ -6564,6 +6566,13 @@ def its_time_is_told(messages, line):
     """Whether the voice said when it began the words of a `voice/line` that was asked for, and when they were over: without both nobody knows how
     long somebody waited."""
     return line.payload.get("ask") is None or None not in (told_of(messages, line, "started"), told_of(messages, line, "done", "stopped"))
+
+
+def say_by_what_it_timed(messages, report, lines):
+    """Where the voice's own start isn't in the record, a time is only that of the ask: whoever reads the numbers has to know (tests-9674 on #13080, 29 Dec)."""
+    lost = sum(line.payload.get("ask") is not None and told_of(messages, line, "started") is None for line in lines)
+    if lost:
+        report.say("INFO", "timed-by-the-ask", f"{lost} of these had no start told by the voice: their time is when they were asked for, not when they began")
 
 
 def began_us(messages, line):
