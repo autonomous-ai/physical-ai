@@ -8,7 +8,9 @@ use serde_json::Value;
 
 /// Whether an event is something new to weigh. What somebody or something did is, never what the lamp did itself: a move that ended would
 /// bring the next. Nor is a face that came or went, as its number changes with every turn of a head; who has come is `arrived`. Of what
-/// people say to each other only that it gets busy or quiet: in an office a sentence comes every ten seconds. How somebody who is there is
+/// people say to each other only that it gets busy or quiet: in an office a sentence comes every ten seconds. Nor is a line one that was said
+/// turned to the lamp: of 61 in two hours at a desk 56 were for somebody else, and all twelve moves came of those (29 Dec). What it was says
+/// its verdict: for the lamp, and that is new, or nobody could tell, and then it is as well ([`crate::stream::Fresh::faced_lines`]). How somebody who is there is
 /// turned and how near they sit is a fact that stays, and no news: with people at the desk before it these had asked 276 times in 39 minutes, 264
 /// times just after the same one had, and it moved 115 times an hour (29 Dec, #13122). Nor the first time: the world has nothing by which that
 /// could be told, it began 108 visits of three or four people in 19 minutes.
@@ -22,7 +24,6 @@ pub fn is_new(kind: WorldEventKind) -> bool {
         | Kind::HandOn
         | Kind::HandOff
         | Kind::Called
-        | Kind::FacedLine
         | Kind::Conversation
         | Kind::ConversationOver
         | Kind::Laughed
@@ -49,6 +50,7 @@ pub fn is_new(kind: WorldEventKind) -> bool {
         | Kind::FacingAway
         | Kind::Near
         | Kind::MovedBack
+        | Kind::FacedLine
         | Kind::Talking
         | Kind::TalkingOver
         | Kind::Paused

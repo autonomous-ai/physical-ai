@@ -283,6 +283,9 @@ thought of the clock's. With the same before it, what it chose last still stands
   slide, a mute, a part of it that fails, work that has ended, and of what people say to each other only that the room gets busy or
   quiet. Beside that what its second look finds new where it looked before (a thing that came, is gone or changed, and until the room is `busy` who came into the picture or went; never how somebody sits now), the room as it first sees it standing after its eyes were shut, what it looked up, a routine as it falls due, and a
   voice where nobody is, once `call/verdict` says that somebody spoke (not `nobody`, not the lamp's `own`), until the room is `busy`: that nobody is there says only that nobody is at the lamp. **Never what it did itself**, nor a face that came or went by its number alone.
+- **A line said with a face turned to it is no news by that.** Its verdict says what it was (`call/verdict`): one for the lamp is new by its call, one for
+  somebody else is none, and one of which nobody could tell whom it was for is new. Two people at a desk talk past the lamp: of 61 such lines in two
+  hours 56 were for somebody else, and all twelve moves that followed came of those (29 December, #13122). It still thinks at once on each, and is told it.
 - **What somebody is seen to do is new too,** once each time: a yawn, a stretch, a cheer, a drink, a bite, a hand that lets go of its head, and
   music that begins or ends. The world tells these as facts that change and with no event (`Deeds`). A fact that is gone for a moment and there
   again is of the same time, and music nobody can make out just now hasn't ended.
