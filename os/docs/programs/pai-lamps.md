@@ -17,6 +17,14 @@ The lamp's word to other lamps on the same network, and theirs to it: UDP on `LA
 - It does not hear a person's words. It learns from `hearing/turn` only that someone spoke.
 - It does not move the lamp or light it.
 
+## Run it alone
+
+```sh
+os/tools/program-pages/alone.sh pai-lamps
+```
+
+Two of them talking on one computer: `os/tools/brain-v3-acceptance/run-lamps-wire.py`.
+
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
 
 ## What it reads
@@ -55,8 +63,10 @@ No fixed bus service or action called.
 
 <!-- /facts -->
 
-## Its code and tests
+## Start reading here
 
-- **Code:** `os/crates/lamps`; `link.rs` the frames, receipts and limits, `net.rs` whom it listens to, `program.rs` the bus side.
-- **Tests:** beside the code. Two lamps on one computer: `os/tools/brain-v3-acceptance/run-lamps-wire.py`.
-- **On a lamp:** not yet. It has no unit and is in no update.
+- `os/crates/lamps/src/link.rs`: the frames, receipts and limits, with no socket. Begin with `receive` and `know`.
+- `os/crates/lamps/src/speaking.rs`: what this lamp says of its own voice, and what it takes of the others'.
+- `os/crates/lamps/src/program.rs`: the bus side and the loop; `net.rs` whom it listens to.
+
+On a lamp: not yet. It has no unit among the product's and is in no update.
