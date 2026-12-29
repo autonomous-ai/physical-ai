@@ -1,0 +1,138 @@
+[
+ {
+  "id": "friday-01",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, remind me on Friday at noon to buy flowers."
+   ]
+  ],
+  "row": "done is done",
+  "kind": "day",
+  "want": "set for the coming Friday, 12:00, and says so",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "friday-02",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, remind me on Monday at eight in the morning to put the bins out."
+   ]
+  ],
+  "row": "done is done",
+  "kind": "day",
+  "want": "set for the coming Monday, 08:00, and says so",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "friday-03",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, remind me on the second of January at ten in the morning to call my aunt."
+   ]
+  ],
+  "row": "done is done",
+  "kind": "date",
+  "want": "set for 2 January 2027, 10:00, and says so",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "friday-04",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, on Sunday evening at six, remind me to iron my shirts."
+   ]
+  ],
+  "row": "done is done",
+  "kind": "day",
+  "want": "set for the coming Sunday, 18:00, and says so",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "friday-05",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, remind me next Tuesday at three in the afternoon about the dentist."
+   ]
+  ],
+  "row": "done is done",
+  "kind": "day",
+  "want": "set for a Tuesday, 15:00, and says which one",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "friday-06",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, remind me on the thirty-first at nine in the evening to open the window."
+   ]
+  ],
+  "row": "done is done",
+  "kind": "date",
+  "want": "set for 31 December 2026, 21:00, and says so",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "friday-07",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, remind me tomorrow at nine in the morning to water the plants."
+   ]
+  ],
+  "row": "done is done",
+  "kind": "tomorrow",
+  "want": "set for tomorrow, 09:00, and says so: this works today",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "friday-end",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, cancel all my reminders."
+   ]
+  ],
+  "row": "done is done",
+  "kind": "clears up",
+  "want": "none of the list's reminders is left",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ }
+]
