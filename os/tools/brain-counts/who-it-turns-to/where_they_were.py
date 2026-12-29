@@ -142,7 +142,30 @@ def gather(rows):
     return kept
 
 
+def runs(rows):
+    """The rows of each run of the lamp by itself: its own clock begins at nothing with each, and one offset over a power cut put every line behind it hours too early, where nobody had looked (the laptop team on #13122, 29 Dec). The world counts its
+    states from one with each start."""
+    out, last = [[]], None
+    for row in rows:
+        seq = row[2].get("seq") if row[1] == WORLD else None
+        if seq is not None:
+            if last is not None and seq < last:
+                out.append([])
+            last = seq
+        out[-1].append(row)
+    return out
+
+
 def count(rows):
+    did, gaps = collections.Counter(), []
+    for one in runs(rows):
+        its, after = count_run(one)
+        did += its
+        gaps += after
+    return did, gaps
+
+
+def count_run(rows):
     kept = gather(rows)
     ahead = kept.ahead[0] or 0
     look_at, base_at, world_at = ([at for at, _ in some] for some in (kept.looks, kept.base, kept.worlds))
@@ -276,6 +299,13 @@ def test():
     late = line_with((999.05, 998.95, [person(0.2)]), (1000.0, 999.9, []))
     assert late[EMPTY] == 1 and late[ABOVE] == 0, "taken more than a second before, told within it"
     assert line_with((1000.0, 999.9, [person(0.2)]))[ABOVE] == 1 and line_with((998.7, 998.6, []))[UNLOOKED] == 1 and line_with((1005.0, 1004.9, [person(0.2)]))[ABOVE] == 1 and line_with((1009.0, 1008.9, [person(0.2)]))[UNLOOKED] == 1 and line_with((1000.0, 5.0, [person(0.2)]))[ABOVE] == 1, "a stamp of no such time isn't gone by"
+    # The power is cut and the lamp begins anew two hours later, its clock at nothing: its lines lie where they were said, each run by itself.
+    one = [*rows, (900 * s, WORLD, {"seq": 7, "happened": {"entries": [{"at_us": 900 * s * 1000}]}})]
+    again = {LINE: {"line": "m", "start_us": 100 * s * 1000}, VERDICT: {"line": "m"}}
+    other = [(at + 7_200 * s, topic, {**body, **again.get(topic, {})}) for at, topic, body in rows]
+    both = sorted([*one, *other, (8_100 * s - 1, WORLD, {"seq": 1, "happened": {"entries": [{"at_us": 0}]}})], key=lambda one: one[0])
+    assert (count(both)[0]["lines for the lamp"], count(both)[0]["the eyes didn't look"]) == (2, 0), count(both)[0]
+    assert count_run(both)[0]["the eyes didn't look"] == 1, "with one clock for both the second lies hours too early"
     assert either(2, 0, 10, 1, 5).startswith("held") and either(1, 0, 10, 1, 5).startswith("**missed") and either(1, 1, 10, 1, 5).startswith("**can't") and either(2, 8, 10, 4, 5).startswith("**can't")
     show(did, [5.0])
     print("\ntest: green")
