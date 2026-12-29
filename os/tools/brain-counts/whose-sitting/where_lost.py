@@ -2,6 +2,7 @@
 """A near face lost while the lamp turns its head: was it out of the picture at the top, or inside it while the head went fast? From a day's looks and joints. Counts only: no model, no name, no number of a face, no picture.
 
     where_lost.py [--day YYYY-MM-DD] --from HH:MM --to HH:MM FILE...      with humans/faces/tracked and body/joint_states
+    where_lost.py --moments FILE ...the same       writes the moments of *inside, the head slow* to FILE, for somebody to look at who has the pictures
     where_lost.py --test
 
 Which faces: those `lost_in_a_turn.py` counts as *nobody there* 3 s later, and those with *another number* after being unseen for longer than the eyes hold it (`KEPT`). For each look that didn't have the face, from when it was last seen until the new
@@ -19,9 +20,12 @@ And of every near face, lost or not, how often the very next look doesn't have i
 - **blurred**: at least half of the lost are inside with the head fast, and the next look misses a face there three times as often as with the head slow
 - else **neither**, and a film has to say it. So it is where the two stretches say different things
 *Inside with the head fast* is what a blurred picture would look like from here; that it is blurred, only a picture shows.
+**Moments** (`--moments`, for the PM's Builder 3, #13122, 29 Dec): each with a number, from when to when the face wasn't found, and where it should have been then, as shares of the picture. In a mixed order, and without whether the head had turned: that is in `FILE.key`,
+to be opened once all are judged. Both files are for the machine that has the pictures; only the sums leave it.
+
 A new face is told at its second look, so the first look of a new number counts as one without the face.
 """
-import argparse, bisect, collections, datetime, math, pathlib, sys  # noqa: E401
+import argparse, bisect, collections, datetime, math, os, pathlib, random, sys, tempfile  # noqa: E401
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import lost_in_a_turn as lt  # noqa: E402
@@ -84,7 +88,7 @@ class Day:
         return WHERE[2] if fast >= FAST else WHERE[3]
 
 
-def count(rows):
+def count(rows, moments=None):
     lost, did = [], collections.Counter()
     late = next(key[1] for key in lt.count(rows, lost) if isinstance(key, tuple) and key[0] == "late")
     day = Day(rows, late)
@@ -97,6 +101,10 @@ def count(rows):
         without = [day.where(face, seen, at) for at in day.times[bisect.bisect_right(day.times, seen):bisect.bisect_left(day.times, ends)]]
         most, times = collections.Counter(without).most_common(1)[0] if without else (NONE, 1)
         did[what, how, most if times * 2 > len(without) else MIXED] += 1
+        if moments is not None and most == WHERE[3] and times * 2 > len(without):
+            span = day.times[bisect.bisect_right(day.times, seen):bisect.bisect_left(day.times, came or until + 1)]
+            # One place alone, in the middle: two would show by themselves whether the head turned.
+            moments.append((how, span[0], span[-1], day.moved(face, seen, span[len(span) // 2])))
     known = set()
     for (at, faces), (then, some) in zip(day.looks, day.looks[1:]):
         known |= set(faces)
@@ -110,6 +118,21 @@ def count(rows):
             did["looks", where] += 1
             did["missed", where] += face not in some and face not in found
     return did
+
+
+def write(name, moments):
+    """The list, and beside it the key. Always in the same order for the same day."""
+    moments = sorted(moments, key=lambda one: one[1:3])
+    random.Random(1).shuffle(moments)
+    clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, ot.ZONE).strftime("%H:%M:%S.%f")[:-3]  # noqa: E731
+    place = lambda box: f"{(box['xmin'] + box['xmax']) / 2:.2f} across, {(box['ymin'] + box['ymax']) / 2:.2f} down, {box['ymax'] - box['ymin']:.2f} high" if box else "not known"  # noqa: E731
+    lists = {name: ["| nr | not found from | to | where it should be, about | there · turned away · gone · covered |", "|---:|---|---|---|---|"], f"{name}.key": ["| nr | the head |", "|---:|---|"]}
+    for n, (how, first, last, box) in enumerate(moments, 1):
+        lists[name].append(f"| {n} | {clock(first)} | {clock(last)} | {place(box)} | |")
+        lists[f"{name}.key"].append(f"| {n} | {how} |")
+    for path, lines in lists.items():
+        with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
+            file.write("\n".join(lines) + "\n")
 
 
 def verdict(did):
@@ -185,6 +208,17 @@ def test():
     assert did["looks", WHERE[3]] == 27 and not did["missed", WHERE[3]], did
     did = count(day(lambda at: 0.0, ("a", 0.4, 0, 1200)))
     assert (did["looks", WHERE[3]], did["missed", WHERE[3]]) == (5, 1), did
+    # Its moment: from the first look without it to the window's end, with its place; and none of one that is out at the top.
+    moments = []
+    count(day(lambda at: 0.0, ("a", 0.4, 0, 1200), base=turns), moments)
+    (how, first, last, box), = moments
+    assert (how, first, last) == ("in a turn", 1_255, 3_005) and abs(box["ymin"] - 0.4) < 1e-6 and 0.35 < box["xmin"] < 0.45, moments
+    count(day(tilts, ("a", 0.1, 0, 7 * s), base=turns), moments)
+    assert len(moments) == 1, moments
+    with tempfile.TemporaryDirectory() as folder:
+        write(f"{folder}/list", moments * 3)
+        told, key = (pathlib.Path(f"{folder}/list{end}").read_text() for end in ("", ".key"))
+        assert told.count("\n") == key.count("\n") == 5 and "turn |" not in told and key.count("in a turn") == 3, told
     # Learn's two: B stays and A beside it goes, so A is missed; and one new face halfway between two that went stands for one of them.
     def beside(then):
         rows = [(at, ot.JOINTS, {"name": ["base_yaw", "head_pitch", "shoulder", "elbow"], "position": [0.0] * 4}) for at in range(0, s, 50)]
@@ -214,6 +248,7 @@ def main():
     ask.add_argument("--day")
     ask.add_argument("--from", dest="since")
     ask.add_argument("--to")
+    ask.add_argument("--moments", metavar="FILE")
     ask.add_argument("files", nargs="*")
     args = ask.parse_args()
     if args.test:
@@ -223,7 +258,11 @@ def main():
     day = args.day or datetime.datetime.now(ot.ZONE).date().isoformat()
     ends = [datetime.datetime.fromisoformat(f"{day}T{at}:00").replace(tzinfo=ot.ZONE).timestamp() * 1000 for at in (args.since, args.to)]
     rows = (one for name in args.files for one in ot.messages(name, (lt.FACES,)) if one[1] in (lt.FACES, ot.JOINTS) and ends[0] <= one[0] <= ends[1])
-    show(count(sorted(rows, key=lambda one: one[0])))
+    moments = []
+    show(count(sorted(rows, key=lambda one: one[0]), moments))
+    if args.moments:
+        write(args.moments, moments)
+        print(f"- {len(moments)} moments to look at, {sum(one[0] == 'in a turn' for one in moments)} of them in a turn")
 
 
 if __name__ == "__main__":
