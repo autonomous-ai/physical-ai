@@ -250,6 +250,14 @@ impl Ear {
         if let Some(turn) = self.lines.beside(true, monotonic_us()) {
             self.say_turn(&turn);
         }
+        // Called again behind that pause: whoever calls is waited for, as after a cut.
+        if let Some(next_us) = self.calls.first().map(|call| call.began_us) {
+            self.begins_better();
+            if let Some(turn) = self.lines.beside(false, monotonic_us()) {
+                self.say_turn(&turn);
+            }
+            self.hears_whole(Some(next_us), None);
+        }
         true
     }
 
