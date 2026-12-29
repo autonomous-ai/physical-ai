@@ -98,6 +98,35 @@ class Own(unittest.TestCase):
             self.assertEqual([name for name, pcm, _ in cuts if pcm is None], F.IDS[1:4])
             self.assertEqual(cuts[4][1], b"\1\0" * 2400 + b"\2\0" * 1200)
 
+    def test_timing_stays_with_each_clip(self):
+        timing = load("tongue_time")
+        for which in ("tongue", "feeling"):
+            with self.subTest(which=which), tempfile.TemporaryDirectory() as tmp:
+                run = Path(tmp)
+                record(run, which, skip=(2,), twice=(7, 8))
+                path = run / "bus.jsonl"
+                rows = [json.loads(line) for line in path.read_text().splitlines()]
+                with path.open("w") as bus:
+                    for row in rows:
+                        b = row["b"]
+                        if row["t"] == "act/progress":
+                            b["took_ms"] = 1001 if b["id"] == "d-9-0-s1" else 1000
+                        if row["t"] == "speaker/played":
+                            if b["of"] == "d-4-0-s2":
+                                b["ended"] = "dropped"
+                            # Lose one part of answer 6 and the entire second answer to question 8.
+                            if b["of"] == "d-6-0-s2" or b["of"].startswith("d-8-1-"):
+                                continue
+                        print(json.dumps(row), file=bus)
+                ids = [f"{which}-{n:02}" for n in range(1, 11)]
+                cuts = O.answers(run, ids)
+                self.assertEqual([name for name, pcm, _ in cuts if pcm is None], [ids[i] for i in (1, 5, 6, 7)])
+                (run / "sound.jsonl").unlink()  # timing also works on a record without audio
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    timing.timing(run, which)
+                marks = "yes ? yes no yes ? ? ? no yes".split()
+                self.assertEqual(out.getvalue().splitlines(), [f"{case} {mark}" for case, mark in zip(ids, marks)])
+
     def test_the_reader_of_languages_takes_them(self):
         clips, _ = self.cut("tongue")
         self.assertEqual({(rate, len(pcm)) for rate, pcm in clips.values()}, {(16_000, 6400)})
