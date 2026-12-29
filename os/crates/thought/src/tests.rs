@@ -14301,7 +14301,7 @@ async fn turns_in_which_it_thinks(
             view: awake(),
         };
         now.view.head = Some((now_us, Vec::from_iter(act.clone())));
-        now.fresh.sent = vec![None];
+        now.fresh.sent = vec![(now_us - 100_000, None)];
         at(turn, act.as_deref(), &mut now);
         let before = model.records.lock().unwrap().len();
         for out in stream.poll(now_us, &now.view, now.fresh) {
@@ -14433,7 +14433,7 @@ async fn the_thought_behind_a_thing_it_named_has_seen_it() {
     let named = "attending: thing, the mug";
     let sent = |now: &mut Turn500, turn: u64, yaw: f64, to: Option<u32>| {
         now.fresh = seen_at(turn * 500_000, yaw);
-        now.fresh.sent = vec![to];
+        now.fresh.sent = vec![(turn * 500_000 - 100_000, to)];
     };
     // Asked at turn 2, known at 3, sent there at 4. The arm begins at 6, though the pictures of 5 and 6 stand at one place. It stands from 8 on.
     let began = turns_in_which_it_thinks(named, &[aside], 11, |turn, _, now| {
@@ -14459,7 +14459,7 @@ async fn the_thought_behind_a_thing_it_named_has_seen_it() {
     let began = turns_in_which_it_thinks(named, &[nowhere], 5, |_, _, _| {}).await;
     assert_eq!(began, [1, 3, 4, 5]);
     // On the way a face takes the head, or it is never sent: it thinks on, though the head turns all the time.
-    for (until, begins) in [(6, 6), (0, 4)] {
+    for (until, begins) in [(6, 6), (0, 5)] {
         let began = turns_in_which_it_thinks(named, &[aside], 6, |turn, _, now| {
             sent(
                 now,
@@ -14471,6 +14471,13 @@ async fn the_thought_behind_a_thing_it_named_has_seen_it() {
         .await;
         assert_eq!(began[..2], [1, begins], "{until}");
     }
+    // Found at 3, with an aim from before that; one more to no thing, as `pai-attention` doesn't know yet; then it is sent (Bus).
+    let began = turns_in_which_it_thinks(named, &[aside], 10, |turn, _, now| {
+        let yaw = 0.2 * (turn.clamp(5, 7) - 5) as f64;
+        sent(now, turn, yaw, (turn >= 5).then_some(7));
+    })
+    .await;
+    assert_eq!(began, [1, 8, 9, 10]);
     // Nobody sends the head at all.
     let began =
         turns_in_which_it_thinks(named, &[aside], 3, |_, _, now| now.fresh.sent.clear()).await;
@@ -14484,7 +14491,7 @@ async fn a_thing_it_goes_on_looking_at_holds_no_thought_up() {
         "attending: thing, the mug",
         &[r#"{"x": 520, "y": 500}"#],
         12,
-        |turn, _, now| now.fresh.sent = vec![Some(turn as u32)],
+        |turn, _, now| now.fresh.sent = vec![(turn * 500_000 - 100_000, Some(turn as u32))],
     )
     .await;
     assert_eq!(began[1..], (began[1]..=12).collect::<Vec<_>>());
@@ -14493,16 +14500,26 @@ async fn a_thing_it_goes_on_looking_at_holds_no_thought_up() {
 const LOOKS_LEFT: &str = "seeing: a desk\nactions:\n- look: left";
 const ONLY_SEES: &str = "seeing: a desk\nactions: none";
 
-/// It looks left with its first thought, whose answer is there at 2 s. A picture comes each second, taken 0.1 s before it is there. At which
+const SCANS: &str = "seeing: a desk\nactions:\n- act: scanning";
+const TURNS_NOTHING: [&str; 2] = [
+    "seeing: a desk\nactions:\n- light: warm",
+    "seeing: a desk\nactions:\n- talk: ask whose umbrella that is",
+];
+
+/// It does what `first` says with its first thought, whose answer is there at 2 s. A picture comes each second, taken 0.1 s before it is there. At which
 /// seconds its thoughts began.
-async fn began_behind_a_look(mut at_s: impl FnMut(u64, &mut Stream) -> (Fresh, View)) -> Vec<u64> {
-    let mut turns = vec![Turn::says(&[LOOKS_LEFT])];
+async fn began_behind(
+    first: &'static str,
+    mut at_s: impl FnMut(u64, &mut Stream) -> (Fresh, View),
+) -> Vec<u64> {
+    let mut turns = vec![Turn::says(&[first])];
     turns.extend((0..12).map(|_| Turn::says(&[ONLY_SEES])));
     let model = Scripted::new(turns);
     let mut stream = Stream::new(model.clone(), "opening".into());
     let (mut began, mut over) = (Vec::new(), false);
     for s in 1..=9 {
         let (fresh, mut view) = at_s(s, &mut stream);
+        // `pai-act` names it until its end is told.
         over |= fresh.did.iter().any(|did| did.ask == "1-0");
         view.head = Some((
             s * 1_000_000,
@@ -14514,7 +14531,7 @@ async fn began_behind_a_look(mut at_s: impl FnMut(u64, &mut Stream) -> (Fresh, V
             .iter()
             .any(|out| matches!(out, Out::Step(step, _) if !step.actions.is_empty()));
         assert_eq!(looks, s == 2, "{out:?}");
-        tokio::time::sleep(Duration::from_millis(5)).await;
+        let_pass(20).await;
         if model.asked().len() > before {
             began.push(s);
         }
@@ -14555,15 +14572,16 @@ fn look_ended(fresh: Fresh, at_us: u64, went: &str) -> Fresh {
 /// end, whichever end that is. On 29 December the first thought behind a look had seen where it looked in 20 of 147 (#13165).
 #[tokio::test]
 async fn behind_its_own_look_it_waits_for_the_first_picture_from_after_its_end() {
-    for went in [
-        "did",
-        "failed, blocked",
-        "cut, by attention",
-        "dropped, busy",
+    for (does, went) in [
+        (LOOKS_LEFT, "did"),
+        (LOOKS_LEFT, "failed, blocked"),
+        (LOOKS_LEFT, "cut, by attention"),
+        (LOOKS_LEFT, "dropped, busy"),
+        (SCANS, "did"),
     ] {
         // That picture is there already as the end is told, or it is the next one.
         for (ended_us, begins) in [(5_500_000, 6), (5_950_000, 7)] {
-            let began = began_behind_a_look(|s, _| {
+            let began = began_behind(does, |s, _| {
                 let fresh = seen_by(s);
                 let fresh = match s {
                     6 => look_ended(fresh, ended_us, went),
@@ -14572,7 +14590,11 @@ async fn behind_its_own_look_it_waits_for_the_first_picture_from_after_its_end()
                 (fresh, awake())
             })
             .await;
-            assert_eq!(began[..2], [1, begins], "{went}, {ended_us}: {began:?}");
+            assert_eq!(
+                began[..2],
+                [1, begins],
+                "{does}, {went}, {ended_us}: {began:?}"
+            );
         }
     }
 }
@@ -14580,7 +14602,7 @@ async fn behind_its_own_look_it_waits_for_the_first_picture_from_after_its_end()
 /// Whatever happens under the turn begins the next thought at once, as ever. The one behind that is the clock's and waits.
 #[tokio::test]
 async fn what_happens_under_its_own_look_begins_a_thought_at_once() {
-    let began = began_behind_a_look(|s, _| {
+    let began = began_behind(LOOKS_LEFT, |s, _| {
         let mut fresh = seen_by(s);
         if s == 4 {
             fresh.events.push("somebody came in".into());
@@ -14600,7 +14622,7 @@ async fn what_happens_under_its_own_look_begins_a_thought_at_once() {
 #[tokio::test]
 async fn behind_its_own_look_it_waits_for_no_picture_that_cant_come() {
     for what in ["none", "failed", "eyes shut"] {
-        let began = began_behind_a_look(|s, stream| {
+        let began = began_behind(LOOKS_LEFT, |s, stream| {
             let mut view = awake();
             if s < 4 {
                 return (seen_by(s), view);
@@ -14619,5 +14641,14 @@ async fn behind_its_own_look_it_waits_for_no_picture_that_cant_come() {
         })
         .await;
         assert_eq!(began[..2], [1, 4], "{what}: {began:?}");
+    }
+}
+
+/// A light may stand for long and something it says takes its time, and neither turns its head: the next thought begins as ever.
+#[tokio::test]
+async fn behind_what_turns_nothing_it_waits_for_no_end() {
+    for does in TURNS_NOTHING {
+        let began = began_behind(does, |s, _| (seen_by(s), awake())).await;
+        assert_eq!(began[..3], [1, 2, 3], "{does}: {began:?}");
     }
 }

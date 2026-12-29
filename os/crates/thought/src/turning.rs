@@ -92,7 +92,13 @@ impl Turning {
     }
 
     /// What `pai-act` says now, where the head was sent since, and the pictures that came.
-    pub fn sees(&mut self, view: &View, sent: &[Option<u32>], frames: &[Frame], now_us: u64) {
+    pub fn sees(
+        &mut self,
+        view: &View,
+        sent: &[(u64, Option<u32>)],
+        frames: &[Frame],
+        now_us: u64,
+    ) {
         // Had, and no longer named: it is over, though nobody told its end. With no `pai-act` there is nothing to wait for.
         match &view.head {
             Some((said_us, held)) => {
@@ -104,7 +110,7 @@ impl Turning {
             }
             None => self.acts.clear(),
         }
-        for look in sent {
+        for (said_us, look) in sent {
             self.hears = true;
             let another = look.is_some() && *look != self.look;
             self.look = look.or(self.look);
@@ -114,7 +120,11 @@ impl Turning {
                     (way.since_us, way.sent) = (now_us, true);
                 }
                 // Somebody's face or a call has the head now, or had it all along.
-                None if way.sent || way.to_none > 0 => self.way = None,
+                None if way.sent || way.to_none > 0 && *said_us > way.since_us => {
+                    self.way = None;
+                }
+                // Said before the thing was found, it tells nothing (Bus on #13165).
+                None if *said_us <= way.since_us => {}
                 None => way.to_none += 1,
                 Some(_) => way.to_none = 0,
             }

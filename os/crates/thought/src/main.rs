@@ -1340,7 +1340,8 @@ fn run(args: Args) -> Result<(), String> {
             for message in take(&mut sent) {
                 if let Ok(aim) = message.json() {
                     let look = aim["thing"]["look"].as_u64();
-                    fresh.sent.push(look.and_then(|look| u32::try_from(look).ok()));
+                    let look = look.and_then(|look| u32::try_from(look).ok());
+                    fresh.sent.push((message.header.at_us, look));
                 }
             }
             for message in take(&mut went) {
