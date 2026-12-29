@@ -1,0 +1,12 @@
+{'hearing/line': 6526, 'hearing/turn': 31106, 'call/verdict': 2798, 'mind/decision': 226, 'act/progress': 2046, 'act/request': 4685} 
+
+| from the end of their words to | lines | came at all | in the middle, s | nine in ten, s | within 2 s |
+|---|---:|---:|---:|---:|---:|
+| its first move, light or word | 31 | 28 | 2.7 | 5.9 | 8 (26 of 100) |
+| its first word | 31 | 25 | 3.2 | 8.0 | 2 (6 of 100) |
+| its first move | 31 | 28 | 3.4 | 6.5 | 6 (19 of 100) |
+| its first light | 31 | 16 | 8.5 | 12.8 | 2 (6 of 100) |
+
+first was: speech 16 · move 11 · light 1
+
+**Bar, nine of ten within two seconds: missed**
