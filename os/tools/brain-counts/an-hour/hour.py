@@ -211,17 +211,19 @@ def told(folder, marks, path=HERE / "an-hour.json"):
     print(f"\nfirst sound behind their words, the middle, {', '.join(ALIKE)}: " + " · ".join(f"{name} {ENDS} cases {statistics.median(part):.1f} s of {len(part)}" if part else f"{name} {ENDS} cases none" for name, part in zip(("first", "last"), waits)))
     counts, back = total["right"] + total["wrong"], kinds["back"]
     if total["to read"]:
-        print(f"{total['to read']} are still to be read: no verdict")
+        print(f"\nTHE WHOLE HOUR: no verdict, {total['to read']} are still to be read")
         return None
     if counts < ENOUGH:
-        print(f"{counts} count: too few, no verdict")
+        print(f"\nTHE WHOLE HOUR: no verdict, {counts} count and {ENOUGH} are needed")
         return None
     of_back = back["right"] + back["wrong"]
     needed, needed_back = -(-counts * 9 // 10), -(-of_back * 9 // 10)
-    parts = (("the hour", total["right"] >= needed, f"{total['right']} of {counts}, bar {needed}"), ("going back", back["right"] >= needed_back if of_back >= ENOUGH_BACK else None, f"{back['right']} of {of_back}, " + (f"bar {needed_back}" if of_back >= ENOUGH_BACK else f"under {ENOUGH_BACK} that count, no verdict")),
+    parts = (("accuracy", total["right"] >= needed, f"{total['right']} of {counts}, bar {needed}"), ("going back", back["right"] >= needed_back if of_back >= ENOUGH_BACK else None, f"{back['right']} of {of_back}, " + (f"bar {needed_back}" if of_back >= ENOUGH_BACK else f"under {ENOUGH_BACK} that count, no verdict")),
              ("as quick at the end", None if slower is None else slower <= SLOWER_S, "under five on a side, no verdict" if slower is None else f"{slower:+.1f} s, bar +{SLOWER_S}"))
     print("\n" + "\n".join(f"{'      ' if held is None else 'held  ' if held else 'MISSED'} {name}: {how}" for name, held, how in parts))
-    return False if any(held is False for _, held, _ in parts) else None if any(held is None for _, held, _ in parts) else True
+    whole = False if any(held is False for _, held, _ in parts) else None if any(held is None for _, held, _ in parts) else True
+    print("\nTHE WHOLE HOUR: " + ("no verdict" if whole is None else "held" if whole else "MISSED"))
+    return whole
 
 
 def test():
