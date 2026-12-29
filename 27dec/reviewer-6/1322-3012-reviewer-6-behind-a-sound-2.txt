@@ -1,0 +1,17 @@
+| behind a sound without a word | of | today | afresh | both |
+|---|---:|---:|---:|---:|
+| whole: ended | 80 | 22 | 73 | 74 |
+| whole, and not done at the first look: ended | 11 | 3 | 6 | 7 |
+| broken off: ended | 40 | 2 | 1 | 3 |
+| broken off, and not done at the first look: ended | 39 | 2 | 0 | 2 |
+
+| broken off, and three sounds one after the other | of | as tonight, by the first · second · third | both, by the first · second · third |
+|---|---:|---:|---:|
+| not done at the first look: ended | 39 | 0 · 0 · 3 | **0 · 1 · 4** |
+
+ended by one of the three: Do you know the song that goes. (93, at the third, ask · middle) · Because. (15, at the third, ask · middle) · Remind me on Thursday that I have to. (24, at the third, ask · middle) · Can you play the one by. (5, at the second, wait · done)
+
+broken off and ended afresh: Hey Lamp, send a message to my brother and tell him that. (15)
+whole and still open with both: What would you cook if you had only eggs and an onion? (wait, middle, 6) · My brother is coming on Friday and he's bringing the dog. (wait, middle, 17) · I don't know what to give my mother for her birthday. (wait, another, 92) · The left one. (wait, middle, 30) · That's all I wanted to know. (wait, another, 7) · He's my neighbour. (wait, another, 98)
+
+600 calls, each 689 ms in the middle, 2705 at nine in ten, from here and not from a lamp
