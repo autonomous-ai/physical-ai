@@ -9,10 +9,11 @@ No model is asked, no word is printed, nothing is written. Each thought asked wh
 - *its voice answers or speaks*: the page says so · *something is new*: an event that is news (`what_is_left.py`), or a line of the talk told since the last moment · *a line heard before, read anew*: better words for it, and nobody spoke
   again · *nothing new*
 and for the last by how long ago a line was last heard, by anybody.
-**The second table parts those with nothing new** (Arena, 29 Dec, 20:54: the half could be reached with not one wish that taking the open talk away would stop): *still asked all the same*, as there's a hand on it, somebody in need, an
-answer it is looking up, or a line being said or read · *only the talk is open*: these would go · *not known*: the record has no `signals`. So *only the talk is open* is the most that such a mend can take away.
+**The second table parts those with nothing new** (Arena, 29 Dec, 20:54: the half could be reached with not one wish that taking the open talk away would stop): *still asked*, as there's a hand on it, somebody in need, or
+an answer it is at or looking up · *somebody speaks just then* · *only the talk is open* · *not known*: the record has no `signals`. The piece as it is built (`brain-loop/an-open-talk-waits-for-nobody`, `waits_for_it`) takes away the second
+and the third. In the run of 21:01 the second stood under *still asked*, as if a line under way kept the ask: that was proposed and isn't in the piece.
 
-**Set before the run,** and since 29 Dec, 21:00, by *only the talk is open* and not by *nothing new*, which makes it harder to reach: half or more of its wishes for a move there: being asked at each thought is what makes them, and the place to look, after Wednesday, is who really waits in an open talk. Under a third: they come
+**Set before the run,** and since 29 Dec, 21:00, by those two rows together and not by *nothing new*, which makes it harder to reach: half or more of its wishes for a move there: being asked at each thought is what makes them, and the place to look, after Wednesday, is who really waits in an open talk. Under a third: they come
 of what's said, and it stays as it is. Between, or fewer than 40 wishes: another day."""
 import argparse
 import collections
@@ -36,7 +37,7 @@ def row(one):
     return AGAIN if why.section(moment, ANEW).strip() else NOTHING
 
 
-KEEPS, ALONE, UNKNOWN = REASONS = ("still asked all the same", "only the talk is open", "not known")
+KEEPS, SPEAKS, ALONE, UNKNOWN = REASONS = ("still asked: an answer, a hand, a need", "somebody speaks just then, or their line is being read", "only the talk is open", "not known")
 
 
 def reason(one):
@@ -44,8 +45,9 @@ def reason(one):
     signals = one["world"].get("signals")
     if not isinstance(signals, dict):
         return UNKNOWN
-    waits = with_it({**one["world"], "conversation_open": False, "facing_lamp": 0}) or signals.get("looking") or signals.get("talk") or signals.get("line") or one["world"].get("someone_talking") is True
-    return KEEPS if waits else ALONE
+    if with_it({**one["world"], "conversation_open": False, "facing_lamp": 0}) or signals.get("looking") or signals.get("talk"):
+        return KEEPS
+    return SPEAKS if signals.get("line") or one["world"].get("someone_talking") is True else ALONE
 
 
 def is_act(one, act):
@@ -80,10 +82,10 @@ def tell(out, ago, parted, act):
     print(f"\n| nothing new, and without the open talk it is | asked | wished to move | for {act} | wished to speak |\n|---|---:|---:|---:|---:|")
     for name, its in parted.items():
         print(f"| {name} | " + " | ".join(map(str, its)) + " |")
-    total, idle = sum(its[1] for its in out.values()), parted[ALONE][1]
+    total, idle = sum(its[1] for its in out.values()), parted[ALONE][1] + parted[SPEAKS][1]
     if total and parted[UNKNOWN][1] * 10 > total:
         return print("\nmore than one wish in ten not known: no verdict")
-    print("\n" + ("fewer than 40 wishes: another day" if total < 40 else f"{100 * out[NOTHING][1] / total:.0f} of 100 with nothing new, {100 * idle / total:.0f} of 100 by the open talk alone: " + ("being asked at each thought makes them" if idle * 2 >= total else "they come of what's said: it stays" if idle * 3 < total else "between: another day")))
+    print("\n" + ("fewer than 40 wishes: another day" if total < 40 else f"{100 * out[NOTHING][1] / total:.0f} of 100 with nothing new, {100 * idle / total:.0f} of 100 that the piece takes away: " + ("being asked at each thought makes them" if idle * 2 >= total else "they come of what's said: it stays" if idle * 3 < total else "between: another day")))
 
 
 def test():
@@ -98,16 +100,16 @@ def test():
     many = lambda head, line: f"{head} since the last moment:\n  (1 earlier, not told)\n" + f"  - 0 s ago: {line}\n" * 12
     assert [row(page(text)) for text in (many("Heard", '{"text":"so"}'), many("Events", "touch"), "A line you were told before, now read a second time and better:\n  - 2 s ago: so\n")] == [NEWS, NEWS, AGAIN]
     assert ago == {"under 5 s": [0, 0], "5 to 15 s": [1, 1], "15 to 60 s": [0, 0], "a minute or more, or never": [1, 1]}, ago
-    assert parted == {KEEPS: [0, 0, 0, 0], ALONE: [1, 1, 1, 0], UNKNOWN: [1, 1, 1, 0]}, parted
-    for signals, more, why_ in (({"looking": [{"line": "l-1"}]}, {}, KEEPS), ({"head": {"hand": True}}, {}, KEEPS), ({"in_need_us": 5}, {}, KEEPS), ({"line": {"id": "l-2"}}, {}, KEEPS), ({}, {"someone_talking": True}, KEEPS), ({"looking": [], "head": {"hand": False}, "in_need_us": None}, {}, ALONE)):
+    assert parted == {KEEPS: [0, 0, 0, 0], SPEAKS: [0, 0, 0, 0], ALONE: [1, 1, 1, 0], UNKNOWN: [1, 1, 1, 0]}, parted
+    for signals, more, why_ in (({"looking": [{"line": "l-1"}]}, {}, KEEPS), ({"head": {"hand": True}}, {}, KEEPS), ({"in_need_us": 5}, {}, KEEPS), ({"line": {"id": "l-2"}}, {}, SPEAKS), ({}, {"someone_talking": True}, SPEAKS), ({"in_need_us": 5}, {"someone_talking": True}, KEEPS), ({"talk": {"line": "l-1"}}, {}, KEEPS), ({"looking": [], "head": {"hand": False}, "in_need_us": None}, {}, ALONE)):
         assert reason(page("", world={"signals": signals, **more})) == why_, signals
     # Arena's twenty and twenty: half with nothing new, and not one that would go.
     held = [page(event)] * 20 + [page("", world={"signals": {"in_need_us": 5}})] * 20
     out_, ago_, parted_ = count(held, "listening")
-    assert out_[NOTHING][1] == 20 and parted_[ALONE][1] == 0
+    assert out_[NOTHING][1] == 20 and parted_[ALONE][1] == parted_[SPEAKS][1] == 0
     tell(out_, ago_, parted_, "listening")
     tell(out, ago, parted, "listening")
-    tell({VOICE: [9, 9, 3, 0], NEWS: [20, 12, 3, 0], AGAIN: [0, 0, 0, 0], NOTHING: [90, 30, 20, 1]}, ago, {KEEPS: [9, 3, 0, 0], ALONE: [81, 27, 20, 1], UNKNOWN: [0, 0, 0, 0]}, "listening")
+    tell({VOICE: [9, 9, 3, 0], NEWS: [20, 12, 3, 0], AGAIN: [0, 0, 0, 0], NOTHING: [90, 30, 20, 1]}, ago, {KEEPS: [9, 3, 0, 0], SPEAKS: [40, 17, 9, 0], ALONE: [41, 10, 11, 1], UNKNOWN: [0, 0, 0, 0]}, "listening")
     print("ok")
 
 
