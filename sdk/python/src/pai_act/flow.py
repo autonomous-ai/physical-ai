@@ -53,6 +53,10 @@ PECK = {"shoulder": 17, "elbow": -30, "nod": -17}  # forward and down, its nose 
 CURL = {"shoulder": 0, "elbow": -30, "nod": -17}  # its head down over its own foot
 COIL = {"shoulder": -28, "elbow": -30, "nod": 0}  # small and low, looking level
 REAR = {"shoulder": -24, "elbow": -4, "nod": -17}  # drawn back 7 cm, watching
+# A recording's light: how far up and aside its head goes at least for the whole of the light's way, so that a small move
+# isn't a big light; how dim it gets at its lowest; and how much darker its far side is.
+LEAST_UP, LEAST_ASIDE = 12.0, 12.0
+DIMMEST, SIDEWAYS = 0.12, 0.8
 SWINGS = {"sway": 0.0, "throw": 0.6, "dip": 0.0, "side": 1.0}
 """What a shape may have beside its joints, each going smoothly to its next:
 
@@ -162,6 +166,47 @@ class Flow:
                 for i, before in enumerate(shown)
             ]
         return [tuple(round(BRIGHTEST * min(1.0, max(0.0, share))) for share in pixel) for pixel in shown]
+
+
+def lit(
+    robot: Any, name: str, colour: str | Colour, high: str | Colour | None = None, *,
+    rest: float = 0.45, size: float = 1.0, speed: float = 1.0,
+) -> asyncio.Task[None]:  # fmt: skip
+    """A recorded move with its light drawn from the same pictures, so that the two go as one: the ring swells as
+    the head comes up and dims as it sinks, its brighter side goes where the head turns or tips, and it is at ``rest``
+    (0 to 1) where the body is. ``colour`` low down, ``high`` up tall; one alone is the colour throughout."""
+    frames, step_ms = robot.library.recording(name, size=size, speed=speed)
+    going = robot.play(name, size=size, speed=speed)
+    whole = [_carried(frame) for frame in robot.library.recording(name)[0]]
+    ups = max(LEAST_UP, *(up for up, _ in whole))
+    downs = max(LEAST_UP, *(-up for up, _ in whole))
+    asides = max(LEAST_ASIDE, *(abs(aside) for _, aside in whole))
+    seconds = (len(frames) - 1) * step_ms / 1000
+    pictures = max(1, min(MOST_PICTURES - 1, math.floor(seconds / 0.04)))
+    each = math.ceil(seconds * 1000 / pictures)
+    low, tall = (COLOURS[one] if isinstance(one, str) else one for one in (colour, colour if high is None else high))
+
+    def ring(at: float) -> list[tuple[int, int, int]]:
+        i = min(int(at), len(frames) - 1)
+        k, after = min(1.0, at - i), frames[min(i + 1, len(frames) - 1)]
+        up, aside = _carried([a + (b - a) * k for a, b in zip(frames[i], after)])
+        up = up / ups if up > 0 else up / downs
+        level = rest + (1 - rest if up > 0 else rest - DIMMEST) * max(-1.0, min(1.0, up))
+        mixed = tuple(a + (b - a) * _ease((up + 1) / 2) for a, b in zip(low, tall))
+        side = max(-1.0, min(1.0, aside / asides))
+        # Its right is the left of whoever sits in front, and the pixels are counted from there.
+        shares = (level * (1 - SIDEWAYS * abs(side) * (1 + math.copysign(1, side) * math.sin(2 * math.pi * p / PIXELS)) / 2) for p in range(PIXELS))
+        return [tuple(round(BRIGHTEST * min(1.0, max(0.0, c * share))) for c in mixed) for share in shares]
+
+    shown = colour if isinstance(colour, str) else "warm"
+    robot.light(shown, frames=[ring(i * each / step_ms) for i in range(pictures + 1)], step_ms=each, beside=going)
+    return going
+
+
+def _carried(frame: Sequence[float]) -> tuple[float, float]:
+    """How far up a recorded picture holds the head, and how far to its right, in degrees."""
+    way = {joint: frame[place] * sign / COUNTS for joint, (place, sign, *_) in JOINTS.items()}
+    return way["nod"] + (way["shoulder"] + way["elbow"]) / 2, way["turn"] + way["tilt"]
 
 
 # ---- paints: what the ring shows, by beats since it began and pixel

@@ -138,3 +138,33 @@ def test_what_is_wrong_is_said():
         Flow([(1, {"wobble": 3})])
     with pytest.raises(ValueError, match="comes after"):
         Flow([(2, LOW), (2, HIGH)])
+
+
+@pytest.mark.parametrize("name", ["happy_wiggle", "sad", "headshake", "stretching", "scanning"])
+def test_a_recordings_light_goes_with_its_body(name):
+    asks = []
+
+    async def act():
+        flow.lit(Robot(motion.Library(LAMP), asks.append), name, "orange", rest=0.4)
+        await asyncio.sleep(0)
+
+    asyncio.run(act())
+    light = next(ask for ask in asks if "with" in ask)
+    assert light["with"] == next(ask["id"] for ask in asks if "with" not in ask)
+    pictures, step_ms = light["drawn"]["frames"], light["drawn"]["step_ms"]
+    recorded, its_step = motion.Library(LAMP).recording(name)
+    assert 2 <= len(pictures) <= flow.MOST_PICTURES
+    assert 0 <= (len(pictures) - 1) * step_ms - (len(recorded) - 1) * its_step < len(pictures)
+    # As the body stands at either end, so does the light.
+    assert pictures[0] == pictures[-1] == [[48, 16, 0]] * flow.PIXELS
+    bright = [sum(pixel[0] for pixel in picture) for picture in pictures]
+    ways = [flow._carried(recorded[min(len(recorded) - 1, round(i * step_ms / its_step))]) for i in range(len(pictures))]
+    straight = [i for i, (_, aside) in enumerate(ways) if abs(aside) < 3]
+    top, bottom = max(straight, key=lambda i: ways[i][0]), min(straight, key=lambda i: ways[i][0])
+    if ways[top][0] - ways[bottom][0] > 8:
+        assert bright[top] > bright[bottom]
+    # Turned to its right, it is brighter on that side: the left as seen from in front.
+    far = max(range(len(pictures)), key=lambda i: abs(ways[i][1]))
+    if abs(ways[far][1]) > 6:
+        left, right = pictures[far][24][0], pictures[far][8][0]
+        assert (left > right) == (ways[far][1] > 0)
