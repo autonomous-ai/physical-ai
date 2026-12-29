@@ -5910,6 +5910,66 @@ fn a_reminder_without_a_time_is_what_its_function_ends_on() {
     assert_eq!(format!("{before}{after}"), own.description);
 }
 
+/// Every built-in offered to the talk needs a decision about the failed-save
+/// guard. App- and skill-defined names vary by installation.
+#[tokio::test]
+async fn every_builtin_has_a_place_in_the_failed_save_guard() {
+    use crate::app_phrases::tests::{lessons, lessons_help};
+    use std::collections::BTreeSet;
+    let (mind, model, _, _) = remembering(vec![Turn::says(&["Hi."])], Stage::default());
+    hear(&mind, from("7", "Hello.")).await;
+    let mut names: BTreeSet<_> = model.asked()[0].tools.iter().cloned().collect();
+    // Also include the conditional tools that a bare lamp may not offer.
+    let mut tools = acts::tools(&library::todays(), &acts::settings(), &[]);
+    tools.extend(tasks::every_tool());
+    tools.extend([work::tool(), set_up::tool()]);
+    tools.extend(acts::turn_skills(
+        &[("example".into(), "Example".into())],
+        &[],
+    ));
+    tools.extend(app_phrases::functions(&[lessons()], &[lessons_help()]));
+    names.extend(
+        tools
+            .iter()
+            .map(|tool| tool["function"]["name"].as_str().unwrap().to_owned()),
+    );
+    // Probe both positions in a pair. A failed save must protect an old
+    // item. A removal must wait behind a failed save, never a successful one.
+    let held = |first: &str, ok: bool, next: &str| {
+        let call = Call {
+            id: "1".into(),
+            name: first.into(),
+            args: json!({}),
+        };
+        acts::removal_after_failed_save(next, &[call], &[json!({"ok": ok})])
+    };
+    for name in names {
+        let (saves, takes_away) = match name.as_str() {
+            "remember" | "correct" | "from_now_on" | "remind_when" | "remember_face"
+            | "keep_photo_face" | "set_setting" | "make_skill" | "set_timer" | "change_timer"
+            | "set_reminder" | "move_reminder" | "repeat_reminder" | "snooze_reminder" => {
+                (true, false)
+            }
+            "forget" | "forget_everything" | "forget_face" | "not_any_more" | "remove_skill"
+            | "cancel_reminder" | "skip_reminder" => (false, true),
+            "act" | "app_help" | "ask_who_set_you_up" | "go_to_sleep" | "light"
+            | "list_reminders" | "look" | "read_work" | "recall" | "run_skill" | "say_again"
+            | "see" | "set_pose" | "sign_in_computer" | "start_agent_task" | "start_app"
+            | "start_skill" | "status" | "stop" | "stop_agent_task" | "the_calendar"
+            | "the_time" | "turn_skills" | "web_search" => (false, false),
+            _ => {
+                panic!("Does {name} save, take away, or neither? Check removal_after_failed_save.")
+            }
+        };
+        assert_eq!(held(&name, false, "forget"), saves, "after {name}");
+        assert_eq!(held("remember", false, &name), takes_away, "before {name}");
+        assert!(
+            !held("remember", true, &name),
+            "after success, before {name}"
+        );
+    }
+}
+
 #[test]
 fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
     let names = |tools: Vec<Value>| -> Vec<String> {
