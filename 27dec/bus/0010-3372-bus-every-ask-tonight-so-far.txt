@@ -1,0 +1,134 @@
+2026-12-29, recorded: 29T19:35:00 to 29T19:43:22, 29T19:43:50 to 29T19:56:42, 29T19:57:42 to 29T20:01:20, 29T20:01:35 to 29T20:06:39, 29T20:07:19 to 29T20:08:30, 29T20:09:05 to 29T20:28:34, 29T20:29:10 to 29T20:43:08, 29T20:43:31 to 29T20:52:21, 29T20:52:43 to 29T21:00:57, 29T21:01:48 to 29T21:55:42, 29T21:56:01 to 29T22:08:59, 29T22:09:27 to 29T22:20:14, 29T22:20:51 to 29T22:32:35, 29T22:32:56 to 29T23:02:54, 29T23:03:21 to 29T23:09:18, 29T23:10:00 to 29T23:26:53, 29T23:27:19 to 29T23:40:13, 29T23:40:35 to 29T23:51:38, 29T23:52:37 to 30T00:01:22
+messages: act/request 13867, act/progress 9091, hearing/turn 31557, hearing/line 5086, call/verdict 2573, mind/decision 975, speaker/played 160785, voice/saying 2664, tasks/progress 0, schedule/due 10428, body/now 11552
+**Not in this record, so its row says nothing:** tasks/progress
+
+| an ask | its end is there, of 100 | bar | asked | **no end** | can't be told: a switch, the record's end, or the topic wasn't recorded then |
+|---|---:|---|---:|---:|---:|
+| an act that began (`started`) | 100.0 | 100 | 1778 | 0 | 12 |
+| an act that waited and never began | 100.0 | 99 | 145 | 0 | 0 |
+| an act with no start told | 99.8 | 99 | 441 | **1** | 1 |
+| what a part began by itself | 100.0 | 100 | 1555 | 0 | 3 |
+| a line that began (`hearing/turn`) | 100.0 | 99 | 942 | 0 | 2 |
+| a line that is over, for whom it was | 100.0 | 99 | 940 | 0 | 0 |
+| a line that calls, a decision | 100.0 | 99 | 407 | 0 | 7 |
+| an answer that was said, that it is over | 100.0 | 99 | 393 | 0 | 0 |
+| a talk at the speaker (`speaker/played`) | 100.0 | 100 | 446 | 0 | 0 |
+
+## an act with no start told: 1 without an end
+whose: thought: skill 1
+  29T23:03:48  thought: skill · skill tomorrows-plan · 538a-1798547383248-1092-fits-0 · last: nothing told of it
+
+## How they ended: **2 of 2350 failed**, bar 1 in 100; **1 stopped with nobody there to do it**, bar 0 outside a switch
+
+| who asked, what | done | stopped, something had the turn | **stopped, nobody there** | **failed** |
+|---|---:|---:|---:|---:|
+| talk: act | 287 | 95 | 0 | 1 |
+| thought: talk | 3 | 105 | 1 | 0 |
+| thought: body | 54 | 21 | 0 | 1 |
+| expression: light | 841 | 69 | 0 | 0 |
+| thought: act | 214 | 276 | 0 | 0 |
+| thought: call | 113 | 124 | 0 | 0 |
+| talk: light | 25 | 29 | 0 | 0 |
+| talk: talk | 51 | 0 | 0 | 0 |
+| thought: skill | 4 | 22 | 0 | 0 |
+| expression: act | 8 | 3 | 0 | 0 |
+| attention: body | 2 | 1 | 0 | 0 |
+
+| failed: why | times | which | first, last | most in one minute |
+|---|---:|---|---|---|
+| act: `servo` | 1 | act lean 1 | 29T20:42:22, 29T20:42:22 | 1, 29T20:42:00 |
+| body: `asleep` | 1 | body fold 1 | 29T21:04:21, 29T21:04:21 | 1, 29T21:04:00 |
+
+| stopped, nobody there: why | times | which | first, last | most in one minute |
+|---|---:|---|---|---|
+| talk: `model_failed` | 1 | talk 1 | 29T19:47:29, 29T19:47:29 | 1, 29T19:47:00 |
+
+| stopped, something had the turn: why | times | which | first, last | most in one minute |
+|---|---:|---|---|---|
+| act: `busy` | 169 | act listening 79, act lean 26, act happy_wiggle 14, act tilt 10, act curious 9, act playful 8, act sad 8, act nod 4, act droop 3, act doze 2, act laugh 2, act confused 2, act sway 1, act scanning 1 | 29T19:37:27, 30T00:00:25 | 6, 29T20:13:00 |
+| call: `replaced` | 92 | call light 92 | 29T19:39:31, 30T00:00:40 | 7, 29T19:40:00 |
+| light: `not_shown` | 51 | light warm 45, light orange 3, light yellow 1, light blue 1, light white 1 | 29T19:37:47, 29T23:55:26 | 3, 29T19:37:00 |
+| talk: `the_talks` | 46 | talk 46 | 29T19:41:12, 30T00:00:40 | 4, 29T20:14:00 |
+| act: `speech_over` | 44 | act tilt 21, act lean 14, act curious 3, act nod 2, act sway 2, act stretching 1, act happy_wiggle 1 | 29T19:35:32, 29T23:59:00 | 3, 29T23:17:00 |
+| act: `instead` | 39 | act listening 14, act lean 9, act sway 3, act scanning 3, act droop 2, act acknowledge 2, act nod 2, act happy_wiggle 2, act curious 2 | 29T19:36:45, 30T00:00:23 | 2, 29T19:41:00 |
+| act: `hand` | 31 | act lean 11, act listening 6, act acknowledge 5, act curious 2, act nod 1, act doze 1, act sad 1, act confused 1, act droop 1, act laugh 1, act shy 1 | 29T19:38:50, 29T23:55:38 | 4, 29T23:44:00 |
+| act: `outranked` | 30 | act lean 8, act listening 8, act curious 5, act sway 3, act acknowledge 2, act scanning 1, act playful 1, act droop 1, act nod 1 | 29T19:38:30, 29T23:58:51 | 2, 29T20:21:00 |
+| act: `stopped` | 27 | act curious 11, act lean 5, act tilt 3, act happy_wiggle 3, act playful 2, act peek 1, act listening 1, act sway 1 | 29T20:10:05, 29T20:48:49 | 3, 29T20:10:00 |
+| talk: `others_are_talking` | 24 | talk 24 | 29T19:46:20, 29T23:46:18 | 5, 29T23:33:00 |
+| light: `replaced` | 20 | light warm 7, light lift 6, light dim 4, light orange 3 | 29T19:37:17, 30T00:00:54 | 3, 29T19:37:00 |
+| call: `not_shown` | 15 | call light 15 | 29T20:27:47, 29T21:52:37 | 1, 29T20:27:00 |
+| skill: `others_are_talking` | 14 | skill stuffy-air 12, skill quiet-focus 1, skill posture 1 | 29T20:16:18, 29T23:48:36 | 3, 29T23:39:00 |
+| light: `outranked` | 12 | light warm 10, light dim 2 | 29T19:58:16, 29T23:55:38 | 1, 29T19:58:00 |
+| act: `asleep` | 12 | act doze 5, act listening 4, act stretching 2, act acknowledge 1 | 29T21:02:20, 29T21:52:07 | 3, 29T21:02:00 |
+| call: `stop` | 11 | call light 11 | 29T19:38:31, 29T20:48:49 | 2, 29T20:26:00 |
+| act: `withdrawn` | 10 | act happy_wiggle 2, act listening 2, act tilt 2, act peek 1, act stretching 1, act lean 1, act scanning 1 | 29T19:58:29, 29T23:33:29 | 1, 29T19:58:00 |
+| body: `interrupted` | 10 | body fold 10 | 29T19:58:47, 29T22:40:27 | 1, 29T19:58:00 |
+| act: `held` | 9 | act doze 3, act lean 2, act curious 2, act peek 1, act listening 1 | 29T19:50:03, 29T23:58:02 | 1, 29T19:50:00 |
+| light: `speech_over` | 8 | light warm 5, light lift 2, light dim 1 | 29T19:37:23, 29T20:27:17 | 3, 29T19:59:00 |
+| talk: `already_said` | 8 | talk 8 | 29T19:40:37, 29T23:44:58 | 1, 29T19:40:00 |
+| light: `stopped` | 7 | light warm 4, light lift 2, light settle 1 | 29T20:10:05, 29T20:26:22 | 2, 29T20:10:00 |
+| call: `outranked` | 6 | call light 6 | 29T19:37:47, 30T00:00:05 | 1, 29T19:37:00 |
+| talk: `their_turn` | 6 | talk 6 | 29T19:43:00, 29T22:43:56 | 1, 29T19:43:00 |
+| talk: `withdrawn` | 4 | talk 4 | 29T19:42:55, 29T20:48:11 | 2, 29T20:47:00 |
+| skill: `asked_before` | 4 | skill stuffy-air 4 | 29T19:54:13, 29T22:49:41 | 1, 29T19:54:00 |
+| skill: `their_turn` | 4 | skill stuffy-air 3, skill wind-down 1 | 29T20:00:48, 29T20:42:02 | 1, 29T20:00:00 |
+| talk: `asked_before` | 4 | talk 4 | 29T20:21:28, 29T23:24:30 | 1, 29T20:21:00 |
+| talk: `shut` | 4 | talk 4 | 29T21:07:19, 29T21:47:11 | 1, 29T21:07:00 |
+| body: `replaced` | 3 | body shift 1, body aim_left 1, body fold 1 | 29T20:14:13, 29T21:04:10 | 1, 29T20:14:00 |
+| talk: `superseded` | 3 | talk 3 | 29T20:34:09, 29T23:24:59 | 2, 29T23:24:00 |
+| talk: `world_holds` | 3 | talk 3 | 29T21:02:40, 29T21:42:28 | 1, 29T21:02:00 |
+| body: `outranked` | 3 | body aim_user 2, body shift 1 | 29T22:12:42, 29T23:10:43 | 1, 29T22:12:00 |
+| body: `before_ended` | 2 | body aim_desk 2 | 29T19:58:47, 29T20:47:35 | 1, 29T19:58:00 |
+| act: `before_ended` | 2 | act tilt 1, act listening 1 | 29T20:05:25, 29T22:12:42 | 1, 29T20:05:00 |
+| talk: `user_interrupted` | 2 | talk 2 | 29T20:33:56, 29T23:24:50 | 1, 29T20:33:00 |
+| body: `no_face` | 1 | body look 1 | 29T20:00:19, 29T20:00:19 | 1, 29T20:00:00 |
+| act: `interrupted` | 1 | act tilt 1 | 29T20:01:03, 29T20:01:03 | 1, 29T20:01:00 |
+| body: `stopped` | 1 | body aim_user 1 | 29T20:10:05, 29T20:10:05 | 1, 29T20:10:00 |
+| talk: `stopped` | 1 | talk 1 | 29T20:22:29, 29T20:22:29 | 1, 29T20:22:00 |
+| body: `held` | 1 | body fold 1 | 29T20:40:25, 29T20:40:25 | 1, 29T20:40:00 |
+| body: `anti_tip` | 1 | body aim_desk 1 | 29T23:37:29, 29T23:37:29 | 1, 29T23:37:00 |
+
+Two ends that differ: **0**, bar 0
+
+Is it the lamp or the recording? Moves begun with no end: 5 of 1469, of these the body was on to something else in 2. Moves done with no start: 7 of 1190.
+  those with no start: move.drawn 3, act.listening 1, act.tilt 1, act.curious 1, move.fold 1; from the ask to the end, the middle 2835 ms, the longest 8435 ms; on `body/now` all the same: 3
+
+Answers first told as said, then that nobody heard them: 4, 29T20:27:51, 29T20:47:56, 29T22:01:13, 29T22:05:09
+
+No end by contract: a feeling's light 5577, feel 966, note 92, stop 17
+
+## Asked of a private service (`…/done`), the bar: 99 of 100 `ok`
+
+| service | asked by | asked | ok | refused | error | the asker was gone | slowest, clock | not ok: first, last |
+|---|---|---:|---:|---:|---:|---:|---|---|
+| `search/ask` | pai-mind | 54 | 54 | 0 | 0 | 0 | 1.03 s, 29T22:51:56 |  |
+| `search/ask` | pai-thought | 4 | 4 | 0 | 0 | 0 | 0.87 s, 29T23:45:48 |  |
+
+## Owed for more than 5 minutes, bar 0 with somebody there (whether somebody was isn't looked at here)
+
+0
+
+## What the recording itself lost, by the messages' own numbers
+
+- `act/progress`: 385 of 9476
+- `act/request`: 2089 of 15956
+- `body/now`: 5729 of 17281
+- `call/verdict`: 140 of 2717
+- `hearing/line`: 312 of 5399
+- `hearing/turn`: 1384 of 32941
+- `mind/decision`: 42 of 1017
+- `schedule/due`: 5491 of 15919
+- `search/ask/done`: 0 of 58
+- `speaker/played`: 4681 of 165466
+- `voice/saying`: 93 of 2757
+
+**Of the ends that are missing, how many have a hole in their topic's numbers just there** (from the last word of it, until the body was on to something else or for 60 s), and by chance:
+
+| topic | no end | in a hole | ten minutes earlier | ten minutes later |
+|---|---:|---:|---:|---:|
+| `act/progress` | 1 | 0 | 0 | 0 |
+
+In no hole, so the lamp's own: `act/progress` 29T23:03:48
+
+Moments at which three topics or more lost something: 0, with 0 of the 20346 lost messages.
+Pieces of the recording: 19, with a break between two of them: 18, the longest 60.0 s. Of those moments at such a break: 0 of 0.
