@@ -21,7 +21,7 @@ from with_me import MOVES, ZONE, moments
 
 EVENING, WEDNESDAY, STAYS, TALK = ROWS = ("not asked from this evening on", "not asked from Wednesday on", "still asked", "in a talk with it, as before")
 LATELY_MS = 600_000
-DONE, WISHED, UNTOLD = TOLD = ("told that it did it", "only its own wish for it", "nothing of it")
+DONE, FELL, WISHED, UNTOLD = TOLD = ("told that it did it", "told that it was cut or never made", "only its own wish for it", "nothing of it")
 
 
 def when(one, looks):
@@ -61,23 +61,23 @@ def count(found, act):
 def told_so(found, act):
     """Of the wishes for the act within ten minutes of the same: {(in a talk or not, what its page said of that): how many}. Its page is all it was given, the instructions left out."""
     out, last = collections.Counter(), None
-    acts, own = re.compile(rf"your act: \W*(?:[a-z_]+[. ])?{re.escape(act)}\b", re.I), re.compile(rf"^- *(?:act|body) *: *\W*{re.escape(act)}\b", re.I | re.M)
+    acts, own = re.compile(rf"your act: \W*(?:[a-z_]+[. ])?{re.escape(act)}\b(?![. ]?\w)[^\n(]*(\([^)\n]*\))?", re.I), re.compile(rf"^- *(?:act|body) *: *\W*{re.escape(act)}\b", re.I | re.M)
     for one in sorted(found, key=lambda one: one["at"]):
         if why.ONLY_THINKS in one["messages"][-1][1] or not any(does.split(": ", 1)[1].split(" ")[0].split(",")[0].rstrip(".") == act for does in one["does"]):
             continue
         if last is not None and one["at"] - last < LATELY_MS:
             page = "\n".join(words for role, words in one["messages"] if role != "system")
-            out["in a talk" if one["talk"] else "in no talk", DONE if acts.search(page) else WISHED if own.search(page) else UNTOLD] += 1
+            out["in a talk" if one["talk"] else "in no talk", DONE if any(re.search(r"\bdid\b", end) for end in acts.findall(page)) else FELL if acts.search(page) else WISHED if own.search(page) else UNTOLD] += 1
         last = one["at"]
     return out
 
 
 def tell_told(out):
-    print("\n| within ten minutes of the same | " + " | ".join(TOLD) + " |\n|---|---:|---:|---:|")
+    print("\n| within ten minutes of the same | " + " | ".join(TOLD) + " |\n|---|---:|---:|---:|---:|")
     for place in ("in a talk", "in no talk"):
         print(f"| {place} | " + " | ".join(str(out[place, told]) for told in TOLD) + " |")
-    total, untold = sum(out.values()), sum(n for (_, told), n in out.items() if told == UNTOLD)
-    print("\n" + ("too few" if total < 20 else "a fact is missing: it isn't told that it has just done it" if untold * 2 > total else "it's told, and does it again: a choice"))
+    total, untold, done = sum(out.values()), sum(n for (_, told), n in out.items() if told == UNTOLD), sum(n for (_, told), n in out.items() if told == DONE)
+    print("\n" + ("too few" if total < 20 else "a fact is missing: it isn't told that it has just done it" if untold * 2 > total else "it's told that it did it, and does it again: a choice" if done * 2 > total else "neither: most of what it wished for wasn't done, or it has its own wish alone"))
 
 
 def tell(out, again, act):
@@ -101,15 +101,18 @@ def test():
     tell({**out, EVENING: [30, 4]}, 9, "listening")
     did, wish = "What has happened since, oldest first:\n  - 40 s ago, your act: act.listening (did)\n", ("assistant", "actions:\n- act: listening\n")
     # As real pages have it: its own ask with a space behind the kind, any other act with a dot or bare (the first run looked for the dot alone, and found "nothing of it" 68 times of 74).
-    for words in ("act listening (did, your ask)", "act.listening (did)", "listening (cut, replaced)"):
+    # And how it ended stands behind it (Arena, 29 Dec, 18:21: "dropped, busy" had counted as done).
+    for words, told in (("act listening (did, your ask)", DONE), ("act.listening (did)", DONE), ("listening (did, 2 times in a row)", DONE), ("act listening (dropped, busy, your ask)", FELL), ("listening (cut, replaced)", FELL),
+                        ("act listening (nobody can tell whether it was done, your ask)", FELL), ("act listening (dropped, busy, your ask)\n  - 9 s ago, your act: act listening (did, your ask)", DONE)):
         one = told_so([page(1_000, ""), page(2_000, f"  - 40 s ago, your act: {words}\n")], "listening")
-        assert one == {("in no talk", DONE): 1}, (words, one)
+        assert one == {("in no talk", told): 1}, (words, one)
     assert told_so([page(1_000, ""), page(2_000, "your act: act listening_long (did, your ask)")], "listening") == {("in no talk", UNTOLD): 1}
     again_ = [page(1_000, ""), page(2_000, did, talk=True), {**page(3_000, "x"), "messages": [wish, ("user", "x")]}, page(4_000, "your act: nod"), page(5_000, did, "nod"), page(700_000, did)]
     told = told_so(again_, "listening")
     assert told == {("in a talk", DONE): 1, ("in no talk", WISHED): 1, ("in no talk", UNTOLD): 1}, told
     tell_told(told)
-    tell_told({("in a talk", DONE): 30, ("in a talk", WISHED): 0, ("in a talk", UNTOLD): 4, ("in no talk", DONE): 9, ("in no talk", WISHED): 0, ("in no talk", UNTOLD): 1})
+    tell_told(collections.Counter({("in a talk", FELL): 30, ("in a talk", DONE): 9}))
+    tell_told(collections.Counter({("in a talk", DONE): 30, ("in a talk", WISHED): 0, ("in a talk", UNTOLD): 4, ("in no talk", DONE): 9, ("in no talk", WISHED): 0, ("in no talk", UNTOLD): 1}))
     print("ok")
 
 
