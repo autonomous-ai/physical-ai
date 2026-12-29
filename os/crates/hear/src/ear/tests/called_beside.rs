@@ -807,10 +807,12 @@ fn a_line_that_is_for_others_after_all_is_left_whole() {
     with.speaks(NAMES, 500);
     with.speaks(CALLER, 2_500);
     with.speaks(RADIO, 3_000);
-    let line = with.others_follow();
+    with.others_follow();
+    // Of the very pause it is asked about.
+    let asked = with.asked();
     let answer = CallPause {
-        line: line.line.clone(),
-        until_us: line.until_us.unwrap(),
+        line: asked.line.clone(),
+        until_us: asked.until_us.unwrap(),
         finished: Finished::NotKnown,
         theirs: None,
         to_others: Some(true),
@@ -821,7 +823,11 @@ fn a_line_that_is_for_others_after_all_is_left_whole() {
     answer.check().unwrap();
     (with.room.pauses.publish_json(monotonic_us(), &answer)).unwrap();
     thread::sleep(Duration::from_millis(50));
-    with.nothing_is_cut(&line);
+    // What was asked before that may still be answered.
+    with.says(&asked, Finished::Yes, Some((0, 6)));
+    thread::sleep(Duration::from_millis(50));
+    while with.room.lines.recv(Duration::ZERO).unwrap().is_some() {}
+    with.nothing_is_cut(&asked);
 }
 
 /// The name was only read at first, and then they say it so that it is heard: the line is read anew from there.

@@ -1651,9 +1651,6 @@ pub fn serve(
                 && ear.lines.open() == Some(answer.line.as_str())
                 && !ear.whose_words(&answer)
             {
-                if answer.to_others == Some(true) {
-                    ear.to_others();
-                }
                 // Also true once they have spoken on: it is what stands in the words.
                 if answer.others_follow || (ear.broke_off && answer.finished == Finished::No) {
                     ear.others_follow();

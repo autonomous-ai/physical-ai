@@ -240,7 +240,7 @@ impl Ear {
     }
 
     /// The line's words are for somebody else after all. With no name heard in it nobody called: nothing is cut out of it.
-    pub(super) fn to_others(&mut self) {
+    fn to_others(&mut self) {
         if self.called && !self.voices.heard {
             (self.called, self.broke_off, self.asked_whose) = (false, false, None);
         }
@@ -401,6 +401,10 @@ impl Ear {
 
     /// Whether `answer` is about those words. Theirs are cut out, once others' follow.
     pub(super) fn whose_words(&mut self, answer: &CallPause) -> bool {
+        // Said of a pause that is being asked about, it is no answer to that question: it ends it.
+        if answer.to_others == Some(true) {
+            self.to_others();
+        }
         let asked = (self.asked_whose).take_if(|asked| asked.until_us == answer.until_us);
         let Some(asked) = asked else {
             return false;
