@@ -451,9 +451,6 @@ fn why_not_said(code: &str) -> Option<&'static str> {
         }
         "others_are_talking" => Some("not said: they are talking with each other"),
         quiet::NOBODY => Some("not said: nobody is here it is for"),
-        quiet::NO_VERDICT => {
-            Some("not said: your voice couldn't tell in time whether it fitted just then")
-        }
         "their_turn" => {
             Some("not said: you had asked them something, and it was still theirs to answer")
         }
@@ -2561,10 +2558,8 @@ mod tests {
             ),
             ("on_a_call", "not said: they are on the phone"),
             ("nobody_it_is_for", "not said: nobody is here it is for"),
-            (
-                "no_verdict",
-                "not said: your voice couldn't tell in time whether it fitted just then",
-            ),
+            // Bare: told as a sentence it wished the same again no less often (Quiet's count, 30 Dec, #13165).
+            ("no_verdict", "dropped, no_verdict, your ask"),
             ("late", "dropped, late, your ask"),
         ] {
             let talk = ended("run-5-3", "voice", "talk", "dropped", Some(why));
