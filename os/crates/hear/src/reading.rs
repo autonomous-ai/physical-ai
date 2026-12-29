@@ -383,8 +383,8 @@ pub async fn read(
                 // cut out was asked about by nobody.
                 None => match once_more.take() {
                     Some((service, Ok(from))) => since_name = Some(SinceName::new(service, from)),
-                    Some((service, Err(call))) => {
-                        since_name = Some(SinceName::beside(service, whole.clone(), sound.clone(), call));
+                    Some((service, Err(_))) => {
+                        since_name = Some(SinceName::beside(service, whole.clone(), sound.clone(), None));
                     }
                     None => {
                         since_name = None;
@@ -820,6 +820,88 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(300)).await;
         reads.abort();
         (first, asked.load(std::sync::atomic::Ordering::SeqCst))
+    }
+
+    /// The live reading breaks off long after the call. What was said until then is read as one recording again: a live reader works
+    /// through old sound hardly faster than it was spoken, so given all since the call it would be that far behind.
+    #[tokio::test]
+    async fn once_more_long_after_the_call_the_live_reader_is_not_given_all_since_then() {
+        use futures_util::StreamExt;
+        use tokio_tungstenite::tungstenite::Message;
+        const SECOND: usize = 16_000;
+        let (live, better) = (
+            TcpListener::bind("127.0.0.1:0").await.unwrap(),
+            TcpListener::bind("127.0.0.1:0").await.unwrap(),
+        );
+        let live_at = format!("ws://{}/listen", live.local_addr().unwrap());
+        let whole_at = format!("http://{}/whole", better.local_addr().unwrap());
+        let (tell, mut given) = mpsc::unbounded_channel();
+        tokio::spawn(async move {
+            for turn in 0.. {
+                let (socket, _) = live.accept().await.unwrap();
+                let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
+                let mut samples = 0;
+                // The first breaks off with 25 s of it; what the second gets until nothing more comes is what it has to catch up with.
+                while let Ok(Some(Ok(some))) =
+                    tokio::time::timeout(Duration::from_secs(1), socket.next()).await
+                {
+                    if let Message::Binary(sound) = some {
+                        samples += sound.len() / 2;
+                    }
+                    if turn == 0 && samples >= 25 * SECOND {
+                        break;
+                    }
+                }
+                tell.send(samples).unwrap();
+            }
+        });
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = better.accept().await {
+                tokio::spawn(async move {
+                    let (mut got, mut long, mut piece) = (Vec::new(), None, vec![0; 65_536]);
+                    while long.is_none_or(|long| got.len() < long) {
+                        let more = socket.read(&mut piece).await.unwrap();
+                        got.extend_from_slice(&piece[..more]);
+                        if long.is_none()
+                            && let Some(head) = got.windows(4).position(|four| four == b"\r\n\r\n")
+                        {
+                            let text = String::from_utf8_lossy(&got[..head]).to_lowercase();
+                            let body = text.split("content-length: ").nth(1).unwrap();
+                            let body = body.lines().next().unwrap().parse::<usize>().unwrap();
+                            long = Some(head + 4 + body);
+                        }
+                    }
+                    let body = r#"{"results":{"channels":[{"alternatives":[{"transcript":"call",
+                        "words":[{"word":"call","start":0.1,"end":0.4}]}]}]}}"#;
+                    let answer = format!(
+                        "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: {}\r\n\r\n{body}",
+                        body.len()
+                    );
+                    socket.write_all(answer.as_bytes()).await.unwrap();
+                });
+            }
+        });
+        let whole = Whole::new(&service(whole_at)).unwrap();
+        let (to, sounds) = mpsc::unbounded_channel();
+        to.send(Sound::Heard(vec![0; 5 * SECOND])).unwrap();
+        to.send(Sound::Beside {
+            call: Some(4 * SECOND),
+            service: service(live_at),
+        })
+        .unwrap();
+        let reads = tokio::spawn(async move { read(None.into(), &whole, sounds, |_| ()).await });
+        for _ in 0..26 * 5 {
+            to.send(Sound::Heard(vec![0; SECOND / 5])).unwrap();
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert!(given.recv().await.unwrap() >= 25 * SECOND);
+        let again = given.recv().await.unwrap();
+        reads.abort();
+        assert!(
+            again < 5 * SECOND,
+            "{:.1} s of old sound",
+            again as f64 / SECOND as f64
+        );
     }
 
     /// A reader that didn't answer once is asked again right away, with nobody pausing.
