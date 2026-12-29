@@ -1947,6 +1947,14 @@ fn run(args: Args) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    /// As the library's tests wait (`tests::let_pass` there): by turns of the clock, as one long sleep may be due together with the
+    /// scripted model's own on a busy machine.
+    async fn let_pass(ms: u64) {
+        for _ in 0..ms.div_ceil(2) {
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    }
+
     #[tokio::test]
     async fn a_late_room_read_cannot_restore_a_forgotten_wish() {
         let mut last = None;
@@ -2390,7 +2398,7 @@ mod tests {
             let mut ends = SkillEnds::default();
             let mut fresh = Fresh::default();
             stream.poll(1_000_000, &view, Fresh::default());
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            let_pass(20).await;
             stream.poll(2_000_000, &view, Fresh::default());
             assert_eq!(stream.awaiting_skills().collect::<Vec<_>>(), ["run-1-0"]);
             let refusal = |id: &str| -> ActProgress {
@@ -2418,7 +2426,7 @@ mod tests {
             ends.recover(&bus, &stream, "run", 4_000_000, &mut fresh);
             assert_eq!(fresh.did.len(), 1);
             stream.poll(4_000_000, &view, fresh);
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            let_pass(20).await;
             let asked = model.asked();
             assert_eq!(asked.len(), 2);
             let words = &asked[1].words;
