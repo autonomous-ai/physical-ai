@@ -65,7 +65,31 @@ def gather(states):
     return sorted(lines.values(), key=lambda told: told["at_us"]), there, whose, ahead or 0
 
 
+def runs(states):
+    """The states of each run of the lamp by itself: its clock begins at nothing with each, and so do the numbers of its voices and faces. One offset over a power cut put every line behind it hours too early (the laptop team on #13122, 29 Dec).
+    The world counts its states from one with each start."""
+    out, last = [[]], None
+    for at, state in states:
+        seq = state.get("seq")
+        if seq is not None:
+            if last is not None and seq < last:
+                out.append([])
+            last = seq
+        out[-1].append((at, state))
+    return out
+
+
 def count(states):
+    did, voices, gaps = collections.Counter(), 0, []
+    for one in runs(states):
+        its, known, after = count_run(one)
+        did += its
+        voices += known
+        gaps += after
+    return did, voices, sorted(gaps)
+
+
+def count_run(states):
     lines, there, whose, ahead = gather(states)
     times = [at for at, _ in there]
     did, theirs, gaps = collections.Counter(), {}, []
@@ -138,6 +162,13 @@ def test():
     assert (did["both know"], did["the same"], did["open, and it has a sure number"]) == (1, 1, 1), "a number they had before is theirs, and a guess says nothing"
     did, *_ = play(line(1, 7, face=1), line(2, 7), people=people[1:])
     assert did["open, and the voice says who"] == 0, "whoever isn't there said nothing"
+    # The lamp begins anew an hour later, its clock at nothing: the second run's lines lie among its own faces, and a voice's number is another's.
+    def run(first, *lines, people=people):
+        return [(first + 1000 * n, {"seq": n + 1, "people": people, "happened": {"entries": list(lines[max(0, n - 4):n])}}) for n in range(len(lines) + 2)]
+    both = run(0, line(1, 7, face=1), line(2, 7), people=people[:1]) + run(3_600_000, line(1, 7), line(2, 8), people=people)
+    did, voices, _ = count(both)
+    assert (did["somebody near in view"], did["open"], did["open, and the voice says who"], did["open, two and more near"], voices) == (4, 3, 1, 2, 1), did
+    assert count_run(both)[0]["open, two and more near"] == 0, "with one clock they lie in the first run"
     show(*play(line(1, 7, face=1), line(2, 7)))
     print("\ntest: green")
 
