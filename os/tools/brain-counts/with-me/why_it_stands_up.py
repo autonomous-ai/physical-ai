@@ -16,11 +16,13 @@ that it answers them is right, but does anybody there see it stand?
 
 And of those behind a wish of its own (added 30 Dec, 5:35): how many within `BEFORE` s of a `move.fold` that began before that wish, so *it had just begun to lie down*. By prints 3559 and 3560 six of eight. A thought that waits until it has seen what its last act did (`turning.rs`, contract 0.558) shouldn't do that:
 And for each of these (Brain Loop's question, 5:39): how it stood as the thought *began* that the wish came from (`act/request`'s `cause` is its id), by the last `world/state` before, and whether the clock or something that happened had begun it. *Folding* or *standing*: it couldn't know, and the wait mends it if the clock had begun it. *Folded*: it knew.
+*But the wait steps aside where something new is there* (Quiet 2, 30 Dec, 5:51), and outside a talk that is just when it is asked what it wants to do. So a row for each: whether a talk was open as that thought began, and, with `--record` (the folder with `day.*.jsonl`), whether its page said "Something is new since you last chose".
+**The wait mends those by the clock, not lying yet, with nothing new, and no others.** The step's id stands beside it, for whoever wants to look what the new thing was.
 **bar for the first day with it: at most 1 in 10 of the times it got up by its own wish, over ten and more.**
 
 **Bar, set before the run: a kind stands before at least 4 of 5 of the times, and at least three times as often as by chance.** Held: that kind lifts it, and its owner gets it with the times. Missed: the list is said and no more.
 """
-import argparse, bisect, collections, datetime, pathlib, sys  # noqa: E401
+import argparse, bisect, collections, datetime, json, pathlib, sys  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[1] / "who-it-turns-to"))
@@ -58,7 +60,7 @@ def told(rows):
                 if now == "rising":
                     up.append(at)
             stand = now or stand
-            stands.append((at, stand))
+            stands.append((at, stand, body.get("conversation_open") is True))
             if body.get("people_in_view"):
                 faces.append(at)
             state = {"a talk opens": body.get("conversation_open") is True, "a hand is felt": ((body.get("self") or {}).get("hand") or {}).get("pushed") is True,
@@ -90,7 +92,23 @@ def told(rows):
     return sorted(out), up, down
 
 
-def show(rows):
+NEW = "Something is new since you last chose"
+
+
+def pages(record, ids):
+    """{id: whether its page said that something was new} of these steps; no word of a page goes on from here."""
+    import with_me
+    out, anywhere = {}, 0
+    for row in with_me.rows(record):
+        new = NEW in json.dumps(row, ensure_ascii=False)
+        anywhere += new
+        if row.get("id") in ids:
+            out[row["id"]] = out.get(row["id"], False) or new
+    print(f"\n*In the record {anywhere} rows say that something was new.*" + ("" if anywhere else " **None at all, so by this nothing can be said of it.**"))
+    return out if anywhere else {}
+
+
+def show(rows, record=None):
     events, up, down = told(rows)
     kinds = collections.defaultdict(list)
     for at, kind in events:
@@ -119,7 +137,7 @@ def show(rows):
             lifted["by its name" if any(named) else "without its name", "a face in view" if any(abs(at - when) <= BEFORE * 1000 for when in told.faces) else "nobody in view"] += 1
     print("- of those behind a line: " + (" · ".join(f"{name}, {face} {n}" for (name, face), n in lifted.most_common()) or "none"))
     show.lifted = lifted
-    own, again, how = 0, 0, collections.Counter()
+    own, again, how, cases = 0, 0, collections.Counter(), []
     for at in up:
         near = {kind: last(kind, at) for kind in kinds if last(kind, at) is not None}
         wishes = [ago for kind, ago in near.items() if kind.startswith(("asked: act,", "asked: body,", "asked: skill,")) and kind.endswith("by thought")]
@@ -130,12 +148,22 @@ def show(rows):
                 again += 1
                 asked_at, cause, ahead = next(one for one in reversed(told.asks) if one[0] <= at)
                 began_us, by = told.steps.get(cause, (None, "not known"))
-                stood = None if began_us is None or ahead is None else bisect.bisect_right(told.stands, (began_us / 1000 + ahead, "~")) - 1
-                how["not known" if stood is None or stood < 0 else told.stands[stood][1], by] += 1
+                stood = None if began_us is None or ahead is None else bisect.bisect_right(told.stands, (began_us / 1000 + ahead, "~", True)) - 1
+                known = stood is not None and stood >= 0
+                how[told.stands[stood][1] if known else "not known", by] += 1
+                cases.append((at, told.stands[stood][1] if known else "not known", by, told.stands[stood][2] if known else None, cause))
     print(f"- of the {own} for a wish of its own, just after it had begun to lie down: {again}")
     if again:
         print("  - as the thought of that wish began: " + " · ".join(f"it was {stand}, begun by {'the clock' if by == 'clock' else 'something that happened' if by == 'change' else by} {n}" for (stand, by), n in how.most_common()))
-    show.again, show.how = (own, again), dict(how)
+        fresh = pages(record, {case[4] for case in cases}) if record else {}
+        say = lambda so: "not known" if so is None else "yes" if so else "no"  # noqa: E731
+        print("\n| it got up again | as the thought of that wish began, it was | begun by | a talk open | told that something is new | the wait would hold it back | the step |\n|---|---|---|---|---|---|---|")
+        for at, stand, by, talk, cause in cases:
+            new = fresh.get(cause)
+            held_back = False if by != "clock" or stand not in ("standing", "folding") or new else None if new is None else True
+            print(f"| {datetime.datetime.fromtimestamp(at / 1000, ot.ZONE):%H:%M:%S} | {stand} | {by} | {say(talk)} | {say(new)} | {say(held_back)} | {cause} |")
+        print()
+    show.again, show.how, show.cases = (own, again), dict(how), cases
     print(f"\n| told in the {BEFORE} s before | of {len(up)} times | by chance, of 100 folded seconds | |\n|---|---:|---:|---|")
     held = []
     for kind in sorted(kinds, key=lambda kind: -sum(last(kind, at) is not None for at in up)):
@@ -179,8 +207,13 @@ def test():
     knew = lambda began: [*sorted([row for row in sorted(lifted, key=lambda row: row[0]) if row[1] not in (ACT, ASK) and not (row[1] == VERDICT and row[2].get("called"))] + fold[:1] + [((began + 2.9) * s, STEP, {"id": "s-9", "at_us": int((began - 90) * 1e6), "cause": "clock"}), (497 * s, ASK, {"from": "thought", "cause": "s-9", "at_us": int((497 - 90) * 1e6), "action": {"kind": "act"}})], key=lambda row: row[0])]  # noqa: E731
     show(knew(494))
     assert show.how == {("folded", "clock"): 1}, show.how
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        for page, other, want in ((NEW, "x", {"s-9": True}), ("x", NEW, {"s-9": False}), ("x", "x", {})):
+            (pathlib.Path(folder) / "day.1.jsonl").write_text("".join(json.dumps({"id": name, "by": "stream", "what": "facts", "words": {"text": f"a {text} what to do."}}) + "\n" for name, text in (("s-9", page), ("s-8", other))))
+            assert pages(folder, {"s-9"}) == want, (page, other, want)
     show([(at, topic, {"self": {"posture": {"stand": "folding"}}}) if topic == WORLD and 493 * s <= at < 495.5 * s else (at, topic, body) for at, topic, body in knew(494)])
-    assert show.how == {("folding", "clock"): 1}, show.how
+    assert show.how == {("folding", "clock"): 1} and show.cases[0][1:] == ("folding", "clock", False, "s-9"), show.cases
     # Standing already, or folding and up again before it was down, is no standing up from its fold.
     assert told([say(1, "standing"), say(2, "folding"), say(3, "rising")])[1] == []
     print("test: green")
@@ -193,11 +226,12 @@ def main():
     ask.add_argument("--day", required=True)
     ask.add_argument("--from", dest="since", required=True)
     ask.add_argument("--to", required=True)
+    ask.add_argument("--record", help="the folder with day.*.jsonl")
     ask.add_argument("files", nargs="+")
     args = ask.parse_args()
     since, until = (datetime.datetime.combine(datetime.date.fromisoformat(args.day), datetime.time.fromisoformat(at), ot.ZONE).timestamp() * 1000 for at in (args.since, args.to))
     until += 86_400_000 * (until < since)     # past midnight
-    show(ot.need(sorted((one for name in args.files for one in ot.messages(name, (WORLD, ASK, ACT, VERDICT, PLAYED, STEP)) if since <= one[0] <= until), key=lambda one: one[0]), WORLD, ASK, ACT, VERDICT))
+    show(ot.need(sorted((one for name in args.files for one in ot.messages(name, (WORLD, ASK, ACT, VERDICT, PLAYED, STEP)) if since <= one[0] <= until), key=lambda one: one[0]), WORLD, ASK, ACT, VERDICT), args.record)
 
 
 if __name__ == "__main__":
