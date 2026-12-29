@@ -16571,6 +16571,67 @@ async fn the_talk_says_that_it_looks() {
     }
 }
 
+/// "Set a timer, and is it raining in Hue?", with no words beside the calls: "let me check" is of the look alone, and that the timer
+/// is set is told too. A look alone, or a nod beside it, asks for no second round.
+#[tokio::test]
+async fn what_it_says_as_it_looks_is_no_answer_to_what_else_was_asked() {
+    let args = json!({"query": "rain in Hue", "here": false, "say": "Let me check."});
+    for (beside, told) in [
+        (Some(("set_timer", json!({"seconds": 600}))), true),
+        (Some(("act", json!({"name": "nod"}))), false),
+        (None, false),
+    ] {
+        let mut first = Turn::says(&[]);
+        if let Some((name, args)) = &beside {
+            first = first.calling(name, args.clone());
+        }
+        let turns = vec![
+            first.calling(search::NAME, args.clone()),
+            Turn::says(&["Ten minutes, running."]),
+        ];
+        let stage = Stage {
+            settings: acts::settings(),
+            ..Stage::default()
+        }
+        .answering(ACT_CALL, Ok(json!({"ok": true})))
+        .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None)
+        .answering(BODY_MOVE, Ok(json!({"accepted": true})));
+        let (mind, _, _, _) = acting(turns, stage);
+        let (_, out) = hear(&mind, line("l-1", "Ten minutes, and is it raining in Hue?")).await;
+        let out = out.concat();
+        assert!(out.starts_with("Let me check."), "{beside:?}: {out}");
+        assert_eq!(out.contains("running"), told, "{beside:?}: {out}");
+    }
+}
+
+/// "Start my English lesson, and is it raining in Hue?": the program speaks for its part, "let me check" is of the look, and nothing is
+/// left to tell. One round, or the lamp would talk into the program.
+#[tokio::test]
+async fn a_program_and_a_look_leave_nothing_to_tell() {
+    use crate::app_phrases::{START_APP, tests::lessons};
+    let args = json!({"query": "rain in Hue", "here": false, "say": "Let me check."});
+    let turns = vec![
+        Turn::says(&[])
+            .calling(START_APP, json!({"words": "start my english lesson"}))
+            .calling(search::NAME, args),
+        Turn::says(&["Your lesson is running."]),
+    ];
+    let mut apps = app_tools::tests::played(Ok(json!({})));
+    (apps.phrases, apps.takes) = (vec![lessons()], true);
+    let stage = Stage {
+        apps: Some(apps),
+        settings: acts::settings(),
+        ..Stage::default()
+    };
+    let (mind, _, _, _) = acting(turns, stage);
+    let (_, out) = hear(
+        &mind,
+        line("l-1", "Start my English lesson, and is it raining in Hue?"),
+    )
+    .await;
+    assert_eq!(out.concat().trim(), "Let me check.");
+}
+
 /// "Let me look. One second.": what the pages say comes at its break, and then nothing of it is left to say. It came 22 s later,
 /// behind the whole answer (Reviewer 1, 29 Dec, #13080). Also where a second look found it, and where the turn that tells it looks
 /// once more meanwhile. An answer that says more than that it looks goes on to its end.
