@@ -33,6 +33,7 @@ lamp-update harness-on
 lamp-update harness-install
 lamp-update agents-preinstall
 lamp-update back
+lamp-update private-question [--wrong]
 lamp-update apply
 lamp-update writer-probe
 lamp-update writer-refresh
@@ -98,6 +99,10 @@ agents-preinstall  on an image being built, in its root after install --setup on
         skipped (no systemd on an image), so the lamp's first round after setup starts
         the gateway. Ends with 1 unless every part wanted is there. As root, under
         pivot_root (not chroot: the installs need a user namespace).
+private-question  one private voice question of the installed programs, by hand, in a guest
+        with no devices (docs/updates.md); with --wrong the guest changes one heard digit
+        before comparing, to see a miss counted. Each question is paid: it says so before it asks, and one build is
+        asked six times at most over all calls. Switches nothing. As root.
 back    lamp-update-back (installed as /usr/local/lib/lampos/lamp-update-back, started by
         lamp-update.service's failure and its timer): when lamp-update switched to its own
         new build (LAMP_UPDATE_SELF=on) and that build has not confirmed itself, and
@@ -227,6 +232,20 @@ fn main() -> ExitCode {
                 );
                 ExitCode::SUCCESS
             }
+            Err(why) => {
+                eprintln!("lamp-update: {why}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if command == "private-question" {
+        let wrong = match rest {
+            [] => false,
+            [flag] if flag == "--wrong" => true,
+            _ => return usage(),
+        };
+        return match pai_update::private_question::on_the_lamp(wrong) {
+            Ok(()) => ExitCode::SUCCESS,
             Err(why) => {
                 eprintln!("lamp-update: {why}");
                 ExitCode::FAILURE

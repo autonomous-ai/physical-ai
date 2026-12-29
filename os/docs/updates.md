@@ -1837,6 +1837,7 @@ lamp-update harness-on
 lamp-update harness-install
 lamp-update agents-preinstall
 lamp-update back
+lamp-update private-question [--wrong]
 lamp-update apply
 lamp-update writer-probe
 lamp-update writer-refresh
@@ -6661,3 +6662,25 @@ for the other. The current programs also create a reminder and prepare a
 task without launching it. After moving back, the test checks file hashes
 and opens each store twice with the released code. It uses local directory
 renames. The native guest test covers the updater journal and service starts.
+
+## The private voice question, by hand
+
+`sudo lamp-update private-question [--wrong]` asks the installed voice one
+question of two digits in a guest of its own (`systemd-nspawn`, its own
+processes and bus, no microphone or speaker) and reads the answer back with
+`pocketsphinx_continuous`. It switches and retires nothing, no round asks it,
+and nothing on a lamp starts it.
+
+- **It costs money:** the question goes to the lamp's own speech and language
+  services. Before it asks, a call says that it asks one question at most and
+  how many the installed build has had.
+- **Six for one build, over all calls, however they end.** The count is in
+  `/var/lib/lampos-update/voice-checks.json` and is written before the
+  question, so a call broken off has counted it. A newer build starts from
+  nothing. A count that cannot be read, or written, leaves nothing to ask.
+- **`--wrong`:** the guest runs the whole question, then changes the first
+  digit its reader heard before comparing. It shows that a miss is counted,
+  not that the reader would hear a wrong answer as wrong. It succeeds only
+  when the answer is taken for wrong.
+- Nothing is asked or counted when a program or a tool the guest needs is
+  missing. The two tools come with the image, not with a build.
