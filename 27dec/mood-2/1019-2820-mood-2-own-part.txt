@@ -1,0 +1,39 @@
+| taken for finished | the name alone | a whole request | half a request |
+|---|---:|---:|---:|
+| exact | 13 of 20 | 14 of 20 | 3 of 20 |
+| one before | 11 of 20 | 14 of 20 | 3 of 20 |
+| one behind | 10 of 20 | 11 of 20 | 3 of 20 |
+| three behind | 16 of 20 | 14 of 20 | 7 of 20 |
+| one lost | 10 of 14 | 11 of 20 | 4 of 20 |
+
+0.40 s in the middle, nine in ten 2.02 s, 294 calls
+
+wrong, the name alone, one before: was Hey Lamp (another) · on Hey, Lamp. (another) · with Hey, Lamp. (another) · with Hey Lamp! (another) · so Lamp. (another) · cold Lamp. (middle) · again Okay Lamp (another) · was Okay Lamp (another) · on Hey Lamp? (another)
+
+wrong, the name alone, one behind: Hey Lamp still (another) · Hey, Lamp. Friday, (another) · Hey, Lamp. her (another) · Hey Lamp! her (another) · Hi Lamp the (another) · Okay Lamp third (middle) · Okay Lamp still (another) · Hey Lamp? in (another) · Hey Lamp? Friday, (another) · Lamp! the (another)
+
+wrong, the name alone, exact: Hey Lamp (another) · Hey, Lamp. (another) · Hey Lamp! (another) · Lamp. (another) · Hi Lamp (another) · Okay Lamp (another) · Hey Lamp? (middle)
+
+wrong, the name alone, one lost: Hey, (middle) · Hey (another) · Hi (another) · Hey (another)
+
+wrong, the name alone, three behind: Hey, Lamp. her brother, I (another) · Hey Lamp! her brother, I (another) · Lamp. in June, really, (another) · Okay Lamp third time now, (another)
+
+wrong, a whole request, one before: was Hey Lamp, what time is it? (another) · again Hey Lamp, will it rain tomorrow? (another) · song Lamp, who wrote Moby Dick? (another) · was Hey Lamp, look at this drawing. (another) · on Lamp, good morning! (another) · song Hey Lamp, can you hear me? (another)
+
+wrong, a whole request, one behind: Hey Lamp, what time is it? still (another) · Lamp, turn the light down. Friday, (another) · Lamp, turn the light down. her (another) · Hey Lamp, how long do I boil an egg? let's (middle) · Hey Lamp, will it rain tomorrow? her (another) · Lamp, who wrote Moby Dick? the (another) · Hey Lamp, look at this drawing. still (another) · Lamp, good morning! Friday, (another) · Hey Lamp, can you hear me? the (another)
+
+wrong, a whole request, three behind: Hey Lamp, what time is it? still not working, (another) · Lamp, turn the light down. her brother, I (another) · Hey Lamp, will it rain tomorrow? her brother, I (another) · Hey Lamp, look at this drawing. still not working, (another) · Lamp, good morning! in June, really, (another) · Hey Lamp, can you hear me? no, I fell (another)
+
+wrong, a whole request, one lost: Hey Lamp, what time is (another) · Hey Lamp, what time is (middle) · Lamp, turn the light (another) · Lamp, turn the light (another) · Hey Lamp, how long do I boil an (middle) · Hey Lamp, how long do I boil an (middle) · Hey Lamp, look at this (another) · Lamp, good (another) · Hey Lamp, can you hear (another)
+
+wrong, a whole request, exact: Lamp, turn the light down. (another) · Hey Lamp, will it rain tomorrow? (another) · Hey Lamp, look at this drawing. (another) · Lamp, good morning! (another) · Hey Lamp, can you hear me? (another) · Hey Lamp, can you hear me? (another)
+
+wrong, half a request, three behind: Hey Lamp, can you still not working, (done) · Hey Lamp, can you yeah, the blue (done) · Lamp, remind me to Friday, it's cheaper, (done) · Lamp, set a timer for yeah, the blue (done) · Hey Lamp, I was wondering if third time now, (done) · Hey Lamp, make the light a bit third time now, (done) · Hey Lamp, do you know who the slow one, (done)
+
+wrong, half a request, one behind: Lamp, set a timer for yeah, (done) · Hey Lamp, I was wondering if her (done) · Hey Lamp, make the light a bit third (done)
+
+wrong, half a request, one lost: Lamp, set a timer (done) · Lamp, set a timer (done) · Hey Lamp, make the light a (done) · Hey Lamp, do you know (done)
+
+wrong, half a request, one before: cold Hey Lamp, tell me about the (done) · song Lamp, how do you say (done) · cold Lamp, when does the (done)
+
+wrong, half a request, exact: Lamp, how do you say (done) · Hey Lamp, make the light a bit (done) · Hey Lamp, make the light a bit (done)

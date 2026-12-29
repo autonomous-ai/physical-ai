@@ -1,0 +1,82 @@
+| | asked | its actions are there, s | nine in ten | within 2 s | the whole, s | the record is whole |
+|---|---:|---:|---:|---:|---:|---:|
+| after | 20 | 1.06 | 2.71 | 18 | 1.06 | 20 |
+| first | 20 | 0.60 | 1.80 | 20 | 1.33 | 20 |
+
+Bars of the clock: held. The third is for two readers.
+
+## For two readers: which fits better, A, B or alike? Don't read the last line before.
+
+1. It saw: they hold up a photo of a man drinking juice. They say: "I slept so badly last night"
+   A: act: lean · light: dimmer {"seconds": 60} · note: today: they slept badly last night
+   B: act: lean · light: dimmer {"seconds": 60} · talk: oh no, what happened?
+2. It saw: they hold up a photo of a man drinking juice. They say: "my sister is coming on Friday"
+   A: talk: ask what their sister is like
+   B: act: happy_wiggle · talk: ask if they are excited for Friday
+3. It saw: they hold up a photo of themselves eating. They say: "this printer never does what I want"
+   A: act: lean · talk: ask what the printer is doing now
+   B: act: lean · talk: ask what the printer does instead
+4. It saw: they hold up a photo of themselves eating. They say: "I finally finished that report"
+   A: act: happy_wiggle · light: brighter {"seconds": 20} · talk: ask if they are relieved now that it is done · note: today: they finished the report
+   B: act: happy_wiggle · light: brighter {"seconds": 20} · talk: ask if they feel relieved now · note: today: they finished their report
+5. It saw: a photo of a person reading a book on the grass. They say: "I slept so badly last night"
+   A: act: lean · light: dimmer {"seconds": 60} · talk: oh no, that sounds rough; do you feel okay today?
+   B: act: lean · light: dimmer {"seconds": 60} · talk: ask what kept them awake
+6. It saw: a photo of a person reading a book on the grass. They say: "my sister is coming on Friday"
+   A: act: happy_wiggle · talk: ask if the sister visits often
+   B: act: happy_wiggle · light: brighter {"seconds": 20} · talk: ask if the sister is visiting or if they are going there · note: today: their sister is coming on Friday
+7. It saw: a man with a violin and bow, looking down at the instrument. They say: "this printer never does what I want"
+   A: act: lean · light: warmer {"seconds": 30} · talk: what did it do this time?
+   B: act: lean · talk: what's wrong with it?
+8. It saw: a man with a violin and bow, looking down at the instrument. They say: "I finally finished that report"
+   A: act: happy_wiggle · light: brighter {"seconds": 30} · talk: ask what the report was about · note: today: they finished the report they were working on
+   B: act: happy_wiggle · light: brighter {"seconds": 15} · talk: ask if the report was hard to finish · note: today: they finished the report
+9. It saw: they sit at a piano, hands on the keys, looking at me with a wide open-mouthed smile. They say: "I slept so badly last night"
+   A: act: lean · light: dimmer {"seconds": 60} · talk: oh no, that sounds awful
+   B: act: lean · light: dimmer {"seconds": 60} · talk: Oh no, that sounds rough. What kept you up? · note: today: they said they slept badly last night
+10. It saw: they sit at a piano, hands on the keys, looking at me with a wide open-mouthed smile. They say: "my sister is coming on Friday"
+   A: talk: ask if the sister visits often
+   B: act: happy_wiggle · light: brighter {"seconds": 30} · talk: ask if they are excited to see their sister · note: today: their sister is coming on Friday
+11. It saw: a man in a chef's coat holding a blender. They say: "this printer never does what I want"
+   A: act: lean · talk: ask what it did this time
+   B: act: lean · light: warmer {"seconds": 60} · talk: ask what the printer is doing now
+12. It saw: a man in a chef's coat holding a blender. They say: "I finally finished that report"
+   A: act: happy_wiggle · light: brighter {"seconds": 20} · talk: ask if they feel relieved now it is done
+   B: act: happy_wiggle · light: brighter {"seconds": 15} · talk: ask what the report was about · note: today: they finished the report they were working on
+13. It saw: a chess tournament in a large hall, people playing at tables. They say: "I slept so badly last night"
+   A: act: lean · light: dimmer {"seconds": 60} · talk: oh no, what happened?
+   B: act: lean · light: dimmer {"seconds": 60} · talk: oh no, what happened? · note: today: they slept badly last night
+14. It saw: a chess tournament in a large hall, people playing at tables. They say: "my sister is coming on Friday"
+   A: act: happy_wiggle · talk: ask if they are excited about the visit
+   B: act: happy_wiggle · light: brighter {"seconds": 20} · talk: ask if they are excited for her visit
+15. It saw: they hold a phone receiver to their ear, smiling, looking at the screen. They say: "this printer never does what I want"
+   A: act: lean · talk: ask what the printer did now
+   B: talk: ask what the printer is doing
+16. It saw: they hold a phone receiver to their ear, smiling, looking at the screen. They say: "I finally finished that report"
+   A: act: happy_wiggle · light: brighter {"seconds": 10} · talk: You did! That's great. · note: today: they finished the report
+   B: act: happy_wiggle · light: brighter {"seconds": 20} · talk: ask if they feel relieved now it is done · note: today: they finished their report
+17. It saw: they hold up a photo of three people in blue uniforms; the one in the middle is writing on a paper while the others watch. They say: "I slept so badly last night"
+   A: act: lean · light: dimmer {"seconds": 60} · talk: ask if they are okay
+   B: act: lean · light: dimmer {"seconds": 60} · note: today: they slept badly last night
+18. It saw: they hold up a photo of three people in blue uniforms; the one in the middle is writing on a paper while the others watch. They say: "my sister is coming on Friday"
+   A: act: happy_wiggle · light: brighter {"seconds": 30} · talk: ask if the sister is the one in the middle
+   B: act: happy_wiggle · light: brighter {"seconds": 15} · talk: ask if the sister is nice · note: today: their sister is coming on Friday
+19. It saw: two people at tables, one reading, one hand on face. They say: "this printer never does what I want"
+   A: act: lean · light: warmer {"seconds": 60} · talk: ask what the printer did this time
+   B: act: lean · talk: what did it do?
+20. It saw: two people at tables, one reading, one hand on face. They say: "I finally finished that report"
+   A: act: happy_wiggle · light: brighter {"seconds": 10} · talk: You did! That sounds like a relief. · note: today: they finally finished the report.
+   B: act: happy_wiggle · light: brighter {"seconds": 20} · talk: ask if it felt good to be done · note: today: they finished their report
+
+
+
+
+
+
+
+
+
+
+
+
+`first` was: 1A 2B 3A 4A 5B 6B 7B 8A 9B 10B 11B 12B 13B 14B 15A 16B 17B 18A 19A 20B

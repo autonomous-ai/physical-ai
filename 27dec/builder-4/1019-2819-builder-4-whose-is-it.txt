@@ -1,0 +1,15 @@
+{'made-up call': 16, 'made-up not': 16, 'people today': 7, 'real call': 3}
+378 asks, the longest 1561 letters
+164 s, left out 0
+now        made-up call  the lamp's 39 of 48 · each, of 3: 3 3 3 3 3 3 3 3 3 1 3 1 3 0 1 3
+now        made-up not   the lamp's 18 of 48 · each, of 3: 0 1 0 1 0 0 0 1 3 2 3 0 2 2 3 0
+now        people today  the lamp's 10 of 21 · each, of 3: 3 0 0 3 3 0 1
+now        real call     the lamp's  8 of  9 · each, of 3: 3 3 2
+unwritten  made-up call  the lamp's 45 of 48 · each, of 3: 3 3 3 3 3 3 3 3 3 3 3 3 3 0 3 3
+unwritten  made-up not   the lamp's 16 of 48 · each, of 3: 0 1 0 0 0 0 0 1 3 2 3 0 2 0 3 1
+unwritten  people today  the lamp's  6 of 21 · each, of 3: 2 0 0 3 1 0 0
+unwritten  real call     the lamp's  9 of  9 · each, of 3: 3 3 3
+nothing    made-up call  the lamp's 42 of 48 · each, of 3: 3 3 3 3 2 3 3 3 3 3 3 3 3 0 1 3
+nothing    made-up not   the lamp's 15 of 48 · each, of 3: 0 2 0 0 0 0 0 0 3 2 2 0 3 0 3 0
+nothing    people today  the lamp's  0 of 21 · each, of 3: 0 0 0 0 0 0 0
+nothing    real call     the lamp's  8 of  9 · each, of 3: 2 3 3
