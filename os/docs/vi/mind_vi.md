@@ -227,6 +227,11 @@ Khi kết luận một câu không dành cho đèn, bộ xét gửi người ngh
    Với lời nhắc một lần, đặt lời nhắc mới trước khi huỷ lời nhắc cũ. Trong khi
    `forget_everything` chờ xác nhận, chỉ những yêu cầu lưu hoặc xoá phía sau trong cùng
    câu trả lời phải chờ (`forget_pending`). Đèn vẫn có thể tắt ngay. Lệnh dừng vẫn đi trước.
+   Trong một câu trả lời, đèn giữ câu hỏi xác nhận đầu tiên qua các lượt của mô hình.
+   Đèn có thể hỏi lại cùng một việc với cùng một người. Yêu cầu khác nhận
+   `one_question_at_a_time`. Mô hình được nhắc chỉ hỏi câu đầu. Đèn không xếp yêu cầu
+   kia vào hàng chờ để tự làm khi nghe đồng ý. Bộ phận xét câu trả lời vẫn đối chiếu
+   lời người đó nghe được với câu hỏi đã giữ.
 6. Nếu đã hành động, mô hình được hỏi tiếp, được cho biết hành động ra sao và vẫn có các hàm: nó nói kết quả, hoặc làm
    bước kế ("hủy hẹn giờ" thì đọc các hẹn giờ, rồi hủy một cái). Lượt không gọi hàm nào là lượt cuối; mô hình gọi mãi thì
    dừng sau 8 lượt (`MOST_ROUNDS`). Khi có điều người ta đã dặn đèn từ đó về sau, một câu hỏi nhỏ đi bên cạnh câu trả lời:

@@ -3943,7 +3943,10 @@ impl Mind {
             }
             // A pending full forget protects saves and removals across rounds.
             // Independent requests, like turning off the light, still go now.
-            if answer.forget_pending && (acts::saves(&call.name) || acts::takes_away(&call.name)) {
+            if answer.forget_pending
+                && call.name != acts::FORGET_ME
+                && (acts::saves(&call.name) || acts::takes_away(&call.name))
+            {
                 let mut held = acts::not_taken("forget_pending");
                 held["next"] =
                     "Not asked. Wait for their answer about forgetting everything.".into();
@@ -4746,6 +4749,21 @@ impl Mind {
                 their_no = on_no.clone();
             }
         }
+        // Only one question can own the next yes. The writer may rephrase
+        // that same request, but a new target or person needs another turn.
+        let begun = call.args.get(acts::ASKS_THEN).is_some();
+        if let Some(first) = &answer.asks_first {
+            let same = first.whose == whose
+                && matches!(first.of, For::Begun(_)) == begun
+                && first
+                    .call()
+                    .is_some_and(|old| old.name == function && old.args == args);
+            if !same {
+                let mut held = acts::not_taken("one_question_at_a_time");
+                held["next"] = "Not asked. One question at a time. Ask only the first question. This request needs its own question after they answer and will not run by itself.".into();
+                return Yes::Already(held);
+            }
+        }
         let kept = Call {
             id: call.id.clone(),
             name: function.to_owned(),
@@ -4754,7 +4772,7 @@ impl Mind {
         let now_us = clock::now_us();
         answer.forget_pending |= function == acts::FORGET_ME;
         answer.asks_first = Some(Asked {
-            of: if call.args.get(acts::ASKS_THEN).is_some() {
+            of: if begun {
                 For::Begun(kept)
             } else {
                 For::Call {
@@ -6143,7 +6161,8 @@ enum Yes {
     Said,
     /// They said no, to a skill that is told so too ([`acts::ASKS_THEN`]).
     SaidNo,
-    /// It was done with it in this very answer: what the model is told of that.
+    /// The call was already answered, or another question already has this
+    /// turn. Return the result to the writer without asking or acting.
     Already(Value),
     /// More was said since, or the voice let the answer go.
     Cut,
@@ -6208,8 +6227,7 @@ struct Answer {
     which: Option<tasks::AskedWhich>,
     /// What somebody is asked for their yes to in this answer.
     asks_first: Option<Asked>,
-    /// A second question (for example, who set the lamp up) can replace
-    /// asks_first. It cannot release saves or removals in this answer.
+    /// Keep saves and removals on hold through this answer after a full forget request.
     forget_pending: bool,
     /// What they were asked before this line that it can answer.
     was_asked: Option<Asked>,

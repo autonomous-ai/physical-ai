@@ -305,6 +305,11 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    cancelling the old one. While `forget_everything` awaits confirmation, only later
    saves and removals in the answer wait (`forget_pending`). The light can still go
    off at once. A stop still goes first.
+   An answer keeps its first confirmation question across model rounds. The same
+   request for the same person can refresh it. A different request gets
+   `one_question_at_a_time`. The writer is told to ask only the first question.
+   Nothing queues the other call for a later yes. The judge still compares what
+   the person heard with the question that was kept.
 6. If it acted, the model is asked again, told what the acts came to and with its functions still there: it words
    that, or takes the next step ("cancel the timer" reads the timers, then cancels one). The round that calls nothing is
    the last; one that never stops is ended after 8 (`MOST_ROUNDS`). Once an answer to a person has said its words, a look
