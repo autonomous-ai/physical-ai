@@ -17,6 +17,7 @@ What is on trial tonight, by bars set before (Mood 2, 29 Dec, 6:29; mine, 6:38):
  - "let me look" with no look behind it: more than once, and it goes out
  - a promise to look once more, and nothing after it: at most 1 (3 last night), else `21175d9be9` did nothing
  - a look nobody announced behind more than one answer: `21175d9be9` goes out
+ - "The pages don't agree. Let me look again." with a look in it, said before the answer: at most 1 (0 last night; `5fef064dce`). Without this the line below would be green for the wrong words
  - the find is heard within 8 s: 43 of 48
 Whether an answer is right a person reads, against the web. What says that it looks is found by words here, and each such line is shown, so that a person can say where that is wrong."""
 import argparse
@@ -145,7 +146,7 @@ def why_silent(lines, rows):
 def show(lines, times):
     """`times`: when each look-up's find was heard, by when its talk was asked."""
     looked = [one for one in lines if one["looks"]]
-    beside, empty, broken, unasked, silent, heard = [], [], [], [], [], []
+    beside, empty, broken, unasked, silent, muddled, heard = [], [], [], [], [], [], []
     for n, one in enumerate(lines, 1):
         when = times.get(one["at"])
         print(f"\n## {n} · {one['they']}\n   meanwhile, {one['by'][0] + chr(39) + 's' if one['by'] else 'no look'}: {' '.join(one['said'])!r}" + (f" · the find is heard after {when / 1000:.1f} s" if when else ""))
@@ -158,6 +159,8 @@ def show(lines, times):
                 broken.append((n, find["said"][-110:]))
             if at + 1 < len(one["finds"]) and not find["looks"] and find["said"] and not AGAIN.search(find["said"][-120:]) and one["looks"] < 2:
                 unasked.append((n, find["said"][-110:]))
+        if one["finds"] and one["finds"][0]["looks"] and one["finds"][0]["heard"]:
+            muddled.append((n, one["finds"][0]["said"][-110:]))
         if one["looks"] and one["by"] and one["by"][0] == "the talk":
             beside.append(n)
         if not one["looks"] and LOOKS.search(" ".join(one["said"])[-120:]):
@@ -170,14 +173,15 @@ def show(lines, times):
     print(f"| says that it looks, and there is no look | {len(empty)} | more than 1 goes out |")
     print(f"| promises another look, and nothing follows | {len(broken)} | at most 1 |")
     print(f"| another look nobody announced | {len(unasked)} | at most 1 |")
+    print(f"| what it wrote of the first find called another look, and was said all the same | {len(muddled)} | at most 1 |")
     print(f"| written, and never heard | {len(silent)} | to know |")
     print(f"| the find is heard within 8 s | {within} of {len(lines)} | 43 of 48 |")
     if heard:
         print(f"\nheard, the middle {seconds.middle(heard):.1f} s, nine in ten {seconds.middle(heard, 0.9):.1f}; {len(heard)} heard at all")
-    for name, some in (("says that it looks, with no look", empty), ("promises, and nothing follows", broken), ("not announced", unasked), ("written, never heard", silent)):
+    for name, some in (("says that it looks, with no look", empty), ("promises, and nothing follows", broken), ("not announced", unasked), ("written, never heard", silent), ("said before the answer", muddled)):
         for n, words in some:
             print(f"- {name}: {n}: … {words!r}")
-    return {"beside": len(beside), "empty": len(empty), "broken": len(broken), "unasked": len(unasked), "silent": len(silent), "within": within}
+    return {"beside": len(beside), "empty": len(empty), "broken": len(broken), "unasked": len(unasked), "silent": len(silent), "muddled": len(muddled), "within": within}
 
 
 def test():
@@ -222,7 +226,7 @@ def test():
     got = show(found, {t: 7000, t + 40_000: 8500})
     assert [find["heard"] for find in found[-1]["finds"]] == [False, True], found[-1]
     why_silent(found, sorted(bus, key=lambda row: row[0]))
-    assert got == {"beside": 1, "empty": 1, "broken": 2, "unasked": 1, "silent": 1, "within": 1} and len(found) == 6, (got, len(found))
+    assert got == {"beside": 1, "empty": 1, "broken": 2, "unasked": 1, "silent": 1, "muddled": 1, "within": 1} and len(found) == 6, (got, len(found))
     print("\nthe script's own test: green")
 
 
