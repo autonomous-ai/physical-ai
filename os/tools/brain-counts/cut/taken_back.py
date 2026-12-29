@@ -118,7 +118,7 @@ def test(each):
     assert collections.Counter(one["kind"] for one in each) == {"gone": 16, "back": 16} and B.WHICH.count(OVER[0]) == 1, "rest_later.md has other words by now"
     first = B.which(each[0])
     assert "you did set_timer, which" in first and "you did cancel_reminder, which" in first and "Cancel the timer." in first
-    assert sum("cancel_reminder" in one["since"] for one in each if one["kind"] == "back") + sum("light.white" in one["since"] or "light.blue" in one["since"] or "light.off" in one["since"] for one in each if one["kind"] == "back") == 4
+    assert [one["since"].count("which a person had asked for") for one in each] == [2] * 16 + [1] * 8 + [1, 2] * 4
     assert [picked(said) for said in ("They ask it.\nnone\nIt was 1.", "1", "They want it.\n**1**", "They want it.\n2", "")] == ["none", "1", "1", "none", "none"]
     rows = lambda gone, right: [("today", "gone", "1", "none")] * 6 + [("today", "gone", "none", "none")] * 26 + [("today", "back", "1", "1")] * 32 + [
         ("over", "gone", "1" if at < gone else "none", "none") for at in range(32)] + [("over", "back", "1" if at < right else "none", "1") for at in range(32)]
