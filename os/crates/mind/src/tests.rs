@@ -15335,6 +15335,76 @@ async fn nobody_who_wants_no_older_rest_waits_for_the_model_that_thinks() {
     }
 }
 
+/// "Gone, no rice timer now. Three minutes, it'll go off at twenty past twelve": the rest of an answer outlives what is told of the time
+/// since. So the question whether they want it is told how it stands now with what that answer had set, and of a story nothing.
+#[tokio::test]
+async fn an_older_rest_is_told_with_how_it_stands_now_with_what_it_had_set() {
+    let item = |id: u64| {
+        json!({"id": id, "kind": "timer", "text": "tea", "set_unix_ms": 0, "due_unix_ms": 28_800_000,
+            "due_local": "2026-12-27T07:00"})
+    };
+    let gone = "The timer it had set there isn't set any more.";
+    let dark = "Its light now: off.";
+    let timer = || Some(("set_timer", json!({"seconds": 180})));
+    let light = || Some(("light", json!({"to": "red"})));
+    for (set, timers, told) in [
+        (timer(), json!({"items": [item(9)], "more": 0}), Some(gone)),
+        (
+            timer(),
+            json!({"items": [item(5), item(9)], "more": 0}),
+            None,
+        ),
+        // The list has more than it tells, or nobody knows it.
+        (timer(), json!({"items": [item(9)], "more": 1}), None),
+        (timer(), Value::Null, None),
+        (light(), Value::Null, Some(dark)),
+        (None, json!({"items": [], "more": 0}), None),
+    ] {
+        let mut world = standing();
+        world["self"]["timers"] = timers;
+        world["self"]["light"] = json!({"on": false, "colour": "warm", "level": 3, "whose": "lamp", "since_us": 60_000_000, "drawn": true});
+        let first = Turn::says(&["Three minutes. ", "It'll go off at twenty past twelve."]);
+        let first = match &set {
+            Some((name, args)) => first.calling(name, args.clone()),
+            None => first,
+        };
+        let stage = Stage {
+            settings: vec![json!({"name": "light"}), json!({"name": "set_timer"})],
+            ..Stage::default()
+        };
+        let (mind, ..) = acting_in(
+            world,
+            vec![
+                first,
+                Turn::says(&[]),
+                Turn::says(&["It's ten."]),
+                Turn::says(&["Gone."]),
+            ],
+            stage
+                .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"id": 5}})))
+                .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None),
+        );
+        mind.thinks_first_with(Scripted::new(vec![
+            Turn::says(&["no"]),
+            Turn::says(&["nothing"]),
+        ]));
+        let at_once = Scripted::new(vec![
+            Turn::says(&["They ask the time.\nyes"]),
+            Turn::says(&["They ask the time.\nfirst"]),
+            Turn::says(&["They want it off.\nnone\n"]),
+        ]);
+        mind.at_once_with(at_once.clone());
+        hear(&mind, line("l-1", "do that for me")).await;
+        hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
+        hear(&mind, line("l-3", "drop the timer")).await;
+        let asked = format!("{:?}", at_once.asked().last().unwrap().messages);
+        assert!(asked.contains("twenty past twelve"), "{asked}");
+        for line in [gone, dark] {
+            assert_eq!(asked.contains(line), told == Some(line), "{set:?}: {asked}");
+        }
+    }
+}
+
 /// A look on the web sets nothing. "How long does it cook?", asked of an older answer, may bring one: the question about that answer is
 /// waited for as before, or they'd be told what was found in place of the rest they wanted.
 #[tokio::test]

@@ -41,6 +41,10 @@
 //! - **Whoever asks the same question again wants it from the beginning.** That is about what the lamp was telling, so without being told
 //!   that it picked the old answer in 18 of 32, and they heard its second half, or both. Told, in none; another question about the same
 //!   thing brought one in 2 of 28 in place of 5, and whoever came back to it got it in 30 of 32, 28 before (Mood 2, 29 Dec).
+//! - **How it stands now is told beside each of those** ([`stands_now`]). "Gone, no rice timer now. Three minutes, it'll go off at twenty
+//!   past twelve": a rest is kept for ten minutes, and what was done since is told of the last one and a half to five, so nothing said
+//!   that this timer was cancelled (30 Dec). The number of what an answer set is kept with its line, and the world's list says whether
+//!   it is still there. A story had set nothing, and no such line stands there.
 //! - **A deed waits for none of those.** "Set a timer for three minutes" was understood after 0.9 s, and two timers were set only after
 //!   2.5 and 3.9 s, as that question held the talk's calls back with its words (30 Dec); and a timer runs from when it is set. Where the
 //!   talk has called something that lasts they asked for something new, and the older rest is kept as it was. What takes something away
@@ -58,7 +62,7 @@
 //!   asked, and once more right before the rest is said.
 //! - **Not behind a question of the lamp's own** that waits for their yes, or a story would stand between the two.
 use crate::for_me::first_word_of;
-use crate::held::squeezed;
+use crate::held::{Set, squeezed};
 use crate::let_off::quoted;
 use crate::model::{A_WORD, Ask, Model, Piece};
 use crate::{Answer, Line, Mind, Own, Sayer, marks, quiet, undone};
@@ -247,15 +251,41 @@ fn ask_turns_away(rest: &Rest, asked: &crate::held::AskedThem, words: &str) -> A
     a_word(TURNS_AWAY, &told)
 }
 
-/// Which of `rests`, the newest first, `words` want, by what was said `since` the oldest.
-fn ask_later(rests: &[Rest], since: &str, words: &str) -> Ask {
+/// How it stands now with what an answer had `set`, a line for each: that a timer or a reminder isn't set any more, and what the light
+/// shows. Nothing of what the `world` doesn't say, and of one that is still set.
+fn stands_now(set: &[Set], world: Option<&Value>) -> String {
+    let ahead = world.and_then(crate::timers::of);
+    let gone = |id: u64| {
+        let ahead = ahead.as_ref();
+        ahead.is_some_and(|ahead| ahead.more == 0 && ahead.items.iter().all(|item| item.id != id))
+    };
+    let line = |set: &Set| match *set {
+        Set::Timer(id) => {
+            gone(id).then(|| "The timer it had set there isn't set any more.".to_owned())
+        }
+        Set::Reminder(id) => {
+            gone(id).then(|| "The reminder it had set there isn't set any more.".to_owned())
+        }
+        Set::Light => {
+            let light = world.and_then(crate::light_of)?;
+            Some(format!("Its light now: {}.", crate::light_shows(&light)))
+        }
+    };
+    let mut lines: Vec<String> = set.iter().filter_map(line).collect();
+    lines.dedup();
+    lines.iter().map(|line| format!("\n   {line}")).collect()
+}
+
+/// Which of `rests`, the newest first, `words` want, by what was said `since` the oldest and how it `stands` now with what each had set.
+fn ask_later(rests: &[Rest], stands: &[String], since: &str, words: &str) -> Ask {
     let these = match rests.len() {
         1 => "an answer".to_owned(),
         n => format!("{n} answers, the newest first"),
     };
     let told = rests.iter().zip(1..).map(|(rest, n)| {
+        let now = stands.get(n - 1).map_or("", String::as_str);
         format!(
-            "{n}. {}. They had said: {}\n   They heard: {}\n   They have not heard yet: {}",
+            "{n}. {}. They had said: {}\n   They heard: {}\n   They have not heard yet: {}{now}",
             crate::ago(rest.began.elapsed()),
             quoted(&rest.about),
             quoted(&rest.heard),
@@ -506,9 +536,12 @@ impl Mind {
             let asked = rest.asked.as_ref()?;
             Some((rest.clone(), ask_turns_away(rest, asked, &words)))
         });
-        let later = (before.last())
-            .filter(|_| waiting.is_none())
-            .map(|oldest| ask_later(&before, &self.since(oldest, &rests, line), &words));
+        let later = (before.last()).filter(|_| waiting.is_none()).map(|oldest| {
+            let world = self.senses.world();
+            let stands = |rest: &Rest| stands_now(&self.held.set_for(&rest.line), world.as_ref());
+            let stands: Vec<String> = before.iter().map(stands).collect();
+            ask_later(&before, &stands, &self.since(oldest, &rests, line), &words)
+        });
         if just.is_empty() && waiting.is_none() && later.is_none() {
             return None;
         }
@@ -712,7 +745,7 @@ mod tests {
         let text = |ask: Ask| ask.messages[0]["content"].as_str().unwrap().to_owned();
         let since = "What was said:\n- 2 s ago, they said: \"{numbers}\"";
         let two = [rest("the time", "It's ten.", "And sunny."), story.clone()];
-        let of_two = text(ask_later(&two, since, "Louder.\nPlease."));
+        let of_two = text(ask_later(&two, &[], since, "Louder.\nPlease."));
         for told in [
             "in the middle of 2 answers, the newest first, and other",
             "\n1. 0 s ago. They had said: \"the time\"\n",
@@ -723,7 +756,7 @@ mod tests {
             assert!(of_two.contains(told), "{told}\n--\n{of_two}");
         }
         assert!(of_two.ends_with("one word: 1, 2 or none."), "{of_two}");
-        let of_one = text(ask_later(&[story], "", "Louder."));
+        let of_one = text(ask_later(&[story], &[], "", "Louder."));
         assert!(
             of_one.contains("in the middle of an answer, and other"),
             "{of_one}"

@@ -161,7 +161,7 @@ no stop: the person may want the rest.
     wants it answered from the beginning, and is told no old rest. So a line waits no longer for seven than for one. It is asked without thinking: the model writes first in a few words what they talk about, and
     then its one word, which is the answer as soon as it is there. Half a second; thinking first it took up to 2 s, and held 7 of 13
     late answers whose own words were there already (28 Dec). Where the talk has called something that lasts, a timer or a setting, they asked for something
-    new: that waits for this question no longer, and the rest is kept. What takes something away, a forget or a cancel, still waits. What they want before that rest is asked once it is the one they want, and then it goes
+    new: that waits for this question no longer, and the rest is kept. What takes something away, a forget or a cancel, still waits. Beside each older answer that set a timer, a reminder or the light the question is told how that stands now, from `world/state`: that it isn't set any more, or what the light shows. A rest is kept for ten minutes, and what was done since is known for less. What they want before that rest is asked once it is the one they want, and then it goes
     as above.
   - The rest of a sign-in's code is never asked of nor said: its tool gives the code again.
 - **The rest waits while somebody is there who came in since,** as nobody can tell which words are private: it isn't asked of, and

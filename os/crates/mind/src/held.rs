@@ -482,6 +482,35 @@ const PICTURED_KEPT: usize = 128;
 /// Before a skill's name, as `pai-skills` writes whose a line is, and as it stands among what a line was said for.
 pub(crate) const A_SKILLS: &str = "skill:";
 
+/// Something an answer set, of which the world says how it is now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Set {
+    /// By its number on the list of what is still to come.
+    Timer(u64),
+    Reminder(u64),
+    Light,
+}
+
+impl Set {
+    fn of(call: &Call, result: &Value) -> Option<Self> {
+        use pai_schedule::tools;
+        if result["ok"] != true {
+            return None;
+        }
+        if call.name == pai_light::jobs::LIGHT {
+            return Some(Self::Light);
+        }
+        if !tools::changes(&call.name) || crate::acts::takes_away(&call.name) {
+            return None;
+        }
+        let id = result["result"]["id"].as_u64()?;
+        Some(match call.name.as_str() {
+            "set_timer" | tools::CHANGE_TIMER => Self::Timer(id),
+            _ => Self::Reminder(id),
+        })
+    }
+}
+
 /// One thing an answer set, changed or ended.
 #[derive(Clone, Debug)]
 pub(crate) struct Deed {
@@ -578,6 +607,8 @@ pub struct Held {
     skills: Mutex<VecDeque<ASkills>>,
     /// What the last answers set, changed or ended, the newest last: as many as lines are told ([`crate::OWN_MOST`]).
     did: Mutex<VecDeque<Deed>>,
+    /// What each answer of the last [`KEPT_FOR`] set that may have changed since, by its line: as long as a rest of it may be kept.
+    set: Mutex<Vec<(Instant, String, Set)>>,
     /// What the answer to the newest line that asked its memory thought back to.
     thought: Mutex<Vec<ThoughtBack>>,
     /// How many calls the answers made that are kept so ([`Self::did`]), of all lines.
@@ -946,6 +977,13 @@ impl Held {
         let (by, words) = asked.unwrap_or_default();
         let at_us = crate::clock::now_us();
         (self.calls).fetch_add(calls.len() as u64, std::sync::atomic::Ordering::SeqCst);
+        if let Ok(mut set) = self.set.lock() {
+            set.retain(|(at, ..)| at.elapsed() <= KEPT_FOR);
+            let new = calls
+                .iter()
+                .filter_map(|(_, call, result)| Set::of(call, result));
+            set.extend(new.map(|new| (Instant::now(), line.to_owned(), new)));
+        }
         if let Ok(mut did) = self.did.lock() {
             did.extend(calls.into_iter().map(|(ask, call, result)| Deed {
                 line: line.to_owned(),
@@ -1025,6 +1063,19 @@ impl Held {
     pub(crate) fn is_open(&self, of: &[String]) -> Option<bool> {
         let open = self.open.lock().ok()?;
         (open.as_ref().filter(|(line, ..)| of.contains(line))).map(|(.., called)| *called)
+    }
+
+    /// What the answer to `line` set, the newest last.
+    pub(crate) fn set_for(&self, line: &str) -> Vec<Set> {
+        self.set.lock().map_or_else(
+            |_| Vec::new(),
+            |set| {
+                set.iter()
+                    .filter(|(_, of, _)| of == line)
+                    .map(|(.., set)| *set)
+                    .collect()
+            },
+        )
     }
 
     /// What the last answers set, changed or ended, the newest last.

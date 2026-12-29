@@ -894,9 +894,8 @@ pub fn light_of(world: &Value) -> Option<pai_msgs::WorldLight> {
     Some(light)
 }
 
-/// What the light shows now, whose it is and since when, as both models are told it.
-pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
-    use pai_msgs::LightOwner;
+/// What the light shows, by its colour, level and pattern.
+pub(crate) fn light_shows(light: &pai_msgs::WorldLight) -> String {
     let mut shows = if light.light.on {
         let (light, most) = (&light.light, pai_msgs::Light::BRIGHTEST);
         format!("{} at level {} of {most}", light.colour, light.level)
@@ -908,6 +907,13 @@ pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
     {
         shows.push_str(&format!(", {kind}"));
     }
+    shows
+}
+
+/// What the light shows now, whose it is and since when, as both models are told it.
+pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
+    use pai_msgs::LightOwner;
+    let shows = light_shows(light);
     let whose = match (light.whose, &light.skill) {
         (LightOwner::Person, _) => "the person's own light".to_owned(),
         // Told as its own, the thinking takes it back at the next "sorry" in the room.
