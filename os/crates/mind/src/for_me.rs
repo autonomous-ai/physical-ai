@@ -161,6 +161,9 @@ pub struct Heard {
     pub so_far: Option<String>,
     /// What the lamp said, while somebody may still go on with it ([`waits`]). Only for the question whom a line was said to.
     pub waits: Option<Waits>,
+    /// How long the last talk with the lamp has been over, while none is open ([`talk_over_s`]). Only for the question whom a line
+    /// was said to.
+    pub talk_over_s: Option<u64>,
     /// In which language `words` were read, and what the reader told another language had of the same sound (contract 0.540).
     pub other_reading: Option<(String, pai_msgs::OtherReading)>,
 }
@@ -382,6 +385,7 @@ impl Heard {
             asking: false,
             so_far: None,
             waits: None,
+            talk_over_s: None,
             other_reading: line.language.clone().zip(line.other_reading.clone()),
         })
     }
@@ -465,6 +469,23 @@ pub(crate) fn waits(
     };
     (world.state.conversation_open.then(answer).flatten())
         .or_else(|| is_question(&said.text).then(asked))
+}
+
+/// How many seconds the last talk with the lamp has been over, with none open now: since the end of its last answer. None while
+/// one is open, and where nobody knows: it has answered nobody since `pai-world` began, or has said something of its own accord
+/// since and the room's list doesn't go back to its answer any more. Of 17 lines among people that two readers agreed on, the judge
+/// took nine with no talk open and none of those was meant for the lamp; six of the eight others were (#13122, 29 Dec).
+pub(crate) fn talk_over_s(now_us: u64, world: &WorldView) -> Option<u64> {
+    let state = &world.state;
+    if state.conversation_open {
+        return None;
+    }
+    if state.lamp_last_spoke_kind == Some(pai_msgs::SpokeKind::Answer) {
+        return state.lamp_last_spoke_ms_ago.map(|ago| ago / 1_000);
+    }
+    let answer = (world.happened.as_ref()?.entries.iter().rev())
+        .find(|entry| (entry.said.as_ref()).is_some_and(|said| said.answers.is_some()))?;
+    Some(now_us.saturating_sub(answer.at_us) / 1_000_000)
 }
 
 /// Whose face said it: the person who has it now or had it before, as the eyes give a face they
@@ -627,11 +648,21 @@ pub(crate) fn quoted(words: &str) -> String {
 
 /// What the model is told of the line and the room.
 pub fn told(heard: &Heard) -> String {
-    told_with(heard, &mut Voices::default())
+    told_with(heard, &mut Voices::default(), None)
 }
 
-/// The same, with the letters its voices got, for whoever names one of them behind it.
-fn told_with(heard: &Heard, voices: &mut Voices) -> String {
+/// `seconds` as they are told of a talk that is over: "394 s", "21 minutes", "3 hours".
+fn since(seconds: u64) -> String {
+    match seconds {
+        0..600 => format!("{seconds} s"),
+        600..7_200 => format!("{} minutes", seconds / 60),
+        _ => format!("{} hours", seconds / 3_600),
+    }
+}
+
+/// The same, with the letters its voices got, for whoever names one of them behind it, and with how long the last talk with the
+/// lamp is over, for the question whom a line was said to.
+fn told_with(heard: &Heard, voices: &mut Voices, talk_over_s: Option<u64>) -> String {
     let mut text = match heard.view {
         View::Shut => "Your camera is shut, so you can't see who is here.\n".to_owned(),
         View::NotKnown => String::new(),
@@ -658,6 +689,9 @@ fn told_with(heard: &Heard, voices: &mut Voices) -> String {
         let _ = writeln!(text, "- just now, you said: {}", quoted(own));
     } else if before.is_empty() {
         text.push_str("- nothing\n");
+    }
+    if let Some(over_s) = talk_over_s {
+        let _ = writeln!(text, "The last talk with you ended {} ago.", since(over_s));
     }
     let sure = crate::call::LEAST_SCORE * 100.0;
     // A sure sound whose line has no lamp in it isn't told: whoever hears of it takes others' talk for a call. Of seven such lines among people
@@ -803,7 +837,8 @@ pub fn ask_of(heard: &Heard) -> Ask {
 
 /// The same, with the question in the words of `question`.
 fn asked_in(question: &str, heard: &Heard) -> Ask {
-    let (question, text) = (question.trim_end(), told(heard));
+    let question = question.trim_end();
+    let text = told_with(heard, &mut Voices::default(), heard.talk_over_s);
     let Some(nobody) = noise_likelier(heard.person_sure) else {
         return Ask::line(question, &text, Vec::new()).of("who a line is for", A_WORD);
     };
@@ -976,7 +1011,7 @@ pub async fn answers_it(model: &dyn Model, heard: &Heard) -> bool {
         None => "just now".to_owned(),
     };
     let mut voices = Voices::default();
-    let room = told_with(heard, &mut voices);
+    let room = told_with(heard, &mut voices, None);
     let own = quoted(&waits.said);
     // By itself behind the list, and not only in it, where the model had to find it first.
     let (question, behind) = match &waits.to {
@@ -1432,6 +1467,7 @@ mod tests {
             asking: false,
             so_far: None,
             waits: None,
+            talk_over_s: None,
             other_reading: None,
         }
     }
@@ -1803,6 +1839,51 @@ mod tests {
         }
     }
 
+    /// Told only while no talk is open, only where it is known, and only in the question whom a line was said to.
+    #[test]
+    fn the_judge_is_told_how_long_the_last_talk_is_over() {
+        use pai_msgs::SpokeKind;
+        let answer = serde_json::json!({"kind": "said", "at_us": 60 * S, "ref": "a-1",
+            "said": {"text": "It's Monday.", "by": "lamp", "answers": "l-1"}});
+        let remark = serde_json::json!({"kind": "said", "at_us": 90 * S, "ref": "a-2",
+            "said": {"text": "The rain has stopped.", "by": "lamp"}});
+        let over = |entries: serde_json::Value, spoke: Option<(u64, SpokeKind)>, is_open: bool| {
+            let mut world = world(look(1), entries);
+            world.state.conversation_open = is_open;
+            world.state.lamp_last_spoke_ms_ago = spoke.map(|(ago, _)| ago);
+            world.state.lamp_last_spoke_kind = spoke.map(|(_, kind)| kind);
+            talk_over_s(102 * S, &world)
+        };
+        let none = || serde_json::json!([]);
+        let answered = Some((394_000, SpokeKind::Answer));
+        let remarked = Some((12_000, SpokeKind::Other));
+        assert_eq!(over(none(), answered, false), Some(394));
+        assert_eq!(over(none(), answered, true), None, "a talk is open");
+        // What it says of its own accord is no talk: its answer before that is what counts, while the list still has it.
+        let both = serde_json::json!([answer, remark]);
+        assert_eq!(over(both, remarked, false), Some(42));
+        assert_eq!(over(serde_json::json!([remark]), remarked, false), None);
+        assert_eq!(over(none(), None, false), None);
+
+        assert_eq!(
+            [since(599), since(1_260), since(10_800)],
+            ["599 s", "21 minutes", "3 hours"]
+        );
+        let ended = "The last talk with you ended 394 s ago.\n";
+        let heard = Heard {
+            talk_over_s: Some(394),
+            ..logo()
+        };
+        let asked = |heard: &Heard| {
+            let ask = asked_in(YOURS_FIRST, heard);
+            ask.messages[1]["content"].as_str().unwrap().to_owned()
+        };
+        let with = asked(&heard);
+        assert!(with.contains(&format!("{ended}Just now, ")), "{with}");
+        assert_eq!(with.replace(ended, ""), asked(&logo()));
+        assert_eq!(told(&heard), told(&logo()), "whether they have finished");
+    }
+
     /// Asked by itself, only while the lamp waits for an answer, and only a yes makes it the lamp's. A line that is taken for the
     /// lamp's waits for nothing.
     #[tokio::test]
@@ -2130,6 +2211,7 @@ mod tests {
             asking: false,
             so_far: None,
             waits: None,
+            talk_over_s: None,
             other_reading: None,
         };
         assert_eq!(

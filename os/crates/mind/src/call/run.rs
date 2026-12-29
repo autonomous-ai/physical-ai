@@ -562,6 +562,7 @@ impl Asking {
             saying: beside.saying,
             asking: beside.asking,
             waits: for_me::waits(line, now_us, &world, so_far.as_deref()),
+            talk_over_s: for_me::talk_over_s(now_us, &world),
             so_far,
             ..heard
         };

@@ -251,6 +251,8 @@ by a model, with the words as backup, and `pai-call` decides.
 are its own, come back. That holds from the line's start to its *end*, and not only to the last sound of whoever spoke: the words
 are read from all of it. A noise had opened a line, the answer "One oh four at night" began behind that, was read as "104.", and
 the lamp broke it off and said it once more (29 December). The judge itself isn't told of a voice that came behind their last sound.
+While no talk with the lamp is open it is told how long the last one is over, where that is known: of nine lines it took then among people, none was
+meant for the lamp (29 December). A fact and no rule, since "I'm home!" is such a line too.
 Where words of the line had been read before the lamp said anything in it, they are somebody's, and that isn't asked: "Good night." is
 theirs also when the lamp says it back before the line is over.
 
