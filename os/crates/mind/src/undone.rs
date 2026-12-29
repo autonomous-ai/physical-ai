@@ -51,14 +51,25 @@ const STILL: &str =
 /// have just asked them for, you wait for" left an offer out: "Shall I remind you at ten?" was set with no yes, 41 of
 /// 60, and 1 of 60 as it stands (Bench M2 (b), 27 Dec).
 const LOOK: &str = " What they want done, or no longer want, and what you have just said you do, you do now, by its \
-function, without a word. What you have just asked them or offered them, they haven't answered yet: wait for it. If \
-there is nothing to do, answer: nothing.";
+function, without a word. What you have just asked them or offered them, they haven't answered yet: wait for it.";
+/// Behind that where it has called nothing: the wait held for "Oh, sorry! Is this better?" too. Of 32 answers that say it's done and ask
+/// how it is now, 14 were done without this and 31 with it (Qwen, 29 Dec, #13080).
+/// Not where it has called something: that is changed already, and "change it now" could do it twice.
+const ASKS_HOW_IT_IS: &str = " Only \"Is this better?\" or \"Like this?\", behind words that say or show that you changed \
+something, is no such question: they take it as changed, so change it now.";
+const OR_NOTHING: &str = " If there is nothing to do, answer: nothing.";
 
 /// What was done with a line whose answer `called` something, or nothing. Behind an exchange whose look back was ended
 /// it stands alone: with [`LOOK`] too, the next answer said no word, 12 times of 12 (27 Dec).
 pub(crate) fn fact(called: bool) -> String {
     let what = if called { THESE } else { NOTHING };
     format!("{what}{STILL}")
+}
+
+/// What was done, and what the look back is for.
+fn for_the_look(called: bool) -> String {
+    let how_it_is = if called { "" } else { ASKS_HOW_IT_IS };
+    format!("{}{LOOK}{how_it_is}{OR_NOTHING}", fact(called))
 }
 
 /// What a look back is shown: what it said and didn't call anything beside, `own`, where it did so last, and what was
@@ -71,7 +82,7 @@ pub(crate) fn shown(own: Option<&str>, called: bool) -> Vec<Value> {
     });
     (own.map(|said| json!({"role": "assistant", "content": said}))
         .into_iter())
-    .chain([json!({"role": "user", "content": fact(called) + LOOK})])
+    .chain([json!({"role": "user", "content": for_the_look(called)})])
     .collect()
 }
 
@@ -165,7 +176,7 @@ pub fn is_shown(ask: &Ask) -> bool {
         .messages
         .last()
         .and_then(|last| last["content"].as_str());
-    last.is_some_and(|last| last.ends_with(LOOK) || last.ends_with(ends))
+    last.is_some_and(|last| last.ends_with(OR_NOTHING) || last.ends_with(ends))
 }
 
 /// Whether a look back may call a function: any but a stop, which is found as the line comes, and an act. An act is the
@@ -261,6 +272,22 @@ mod tests {
         );
     }
 
+    /// "Is this better?" behind nothing done is no question to wait behind. Where the change was made it isn't told to change it.
+    #[test]
+    fn only_a_look_at_nothing_done_is_told_that_is_this_better_waits_for_nobody() {
+        for (called, times) in [(false, 1), (true, 0)] {
+            let shown = shown(Some("Oh, sorry! Is this better?"), called);
+            let told = shown[1]["content"].as_str().unwrap();
+            assert_eq!(told.matches("so change it now").count(), times, "{called}");
+            assert_eq!(told.contains("would be done twice"), called);
+            let ask = Ask {
+                messages: shown,
+                ..Ask::default()
+            };
+            assert!(is_shown(&ask), "{called}");
+        }
+    }
+
     #[test]
     fn whatever_its_words_promised_may_follow_them_but_a_stop_and_a_gesture() {
         for name in [
@@ -333,7 +360,7 @@ mod tests {
     #[test]
     fn it_is_shown_its_words_and_what_was_done() {
         let own = json!({"role": "assistant", "content": "Okay, at nine."});
-        let look = |called| json!({"role": "user", "content": fact(called) + LOOK});
+        let look = |called| json!({"role": "user", "content": for_the_look(called)});
         assert_eq!(shown(Some(" Okay, at nine. "), false), [own, look(false)]);
         assert_eq!(shown(Some(""), false)[0]["content"], "[quiet]");
         // Words that went with a call are in the talk already, with it.
