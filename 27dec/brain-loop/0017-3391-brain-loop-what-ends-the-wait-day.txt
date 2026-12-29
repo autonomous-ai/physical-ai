@@ -1,0 +1,8 @@
+139 new names behind which the head turned, 132 behind which it didn't
+
+| the wait ends, of 100 | there | the old place | on its way | moved on later | never | behind the arrival, the middle | nine in ten under | no turn: the middle | nine in ten under | never | |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| the body stands | 51 | 9 | 0 | 40 | 0 | 0.71 s | 2.23 s | 2.00 s | 2.15 s | 0 | held |
+| the body stands, an act first | 54 | 6 | 0 | 40 | 0 | 0.73 s | 2.23 s | 2.00 s | 2.25 s | 0 | held |
+
+- **the body stands** is built
