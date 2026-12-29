@@ -428,7 +428,7 @@ impl Mind {
         }
         // How old it is, as the list says it of the same words. Right before the same question, "Ten past three at night." was its answer
         // to "What time is it?" for twelve minutes, seven times running, with the time it is now told above (the lamp, 30 Dec, #13165).
-        talk.push(json!({"role": "user", "content": format!("You said that {}.", ago(said.ago))}));
+        talk.push(json!({"role": "user", "content": format!("(For you to know: that was {}.)", ago(said.ago))}));
         // A newer line ended the look back at it: "I'll remind you at nine", "Thanks", and nobody knew that no reminder
         // was set (Reviewer 1, 27 Dec). Not where it had called a move alone, which is among what happened and not here.
         let open = self.held.is_open(&said.of);
