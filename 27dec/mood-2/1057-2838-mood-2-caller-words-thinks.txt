@@ -1,0 +1,171 @@
+MISSED, thinks: right and finished, the name alone 0 of 20, whole 8 of 20, new whole 8 of 20; others' words in 13 of 60; half ones finished 3 of 20; 2.00 s in the middle, nine in ten 6.63 s
+MISSED, thinks, whole: right and finished, the name alone 2 of 20, whole 10 of 20, new whole 10 of 20; others' words in 11 of 60; half ones finished 3 of 20; 2.15 s in the middle, nine in ten 5.24 s
+
+| the caller said | question | finished | and exactly theirs | with others' words in it | no answer | of |
+|---|---|---:|---:|---:|---:|---:|
+| a new whole request, a few words behind it | thinks | 7 | 5 | 2 | 2 | 10 |
+| a new whole request, a few words behind it | thinks, whole | 8 | 4 | 2 | 1 | 10 |
+| a new whole request, many behind it | thinks | 5 | 3 | 2 | 3 | 10 |
+| a new whole request, many behind it | thinks, whole | 4 | 4 | 0 | 6 | 10 |
+| a whole request, a few words behind it | thinks | 6 | 3 | 2 | 3 | 10 |
+| a whole request, a few words behind it | thinks, whole | 7 | 5 | 1 | 2 | 10 |
+| a whole request, many behind it | thinks | 5 | 4 | 1 | 4 | 10 |
+| a whole request, many behind it | thinks, whole | 4 | 4 | 0 | 5 | 10 |
+| a whole request, nothing behind it | thinks | 6 | 4 | 1 | 0 | 6 |
+| a whole request, nothing behind it | thinks, whole | 6 | 3 | 2 | 0 | 6 |
+| half a new request, a few words behind it | thinks | 3 | 0 | 3 | 4 | 10 |
+| half a new request, a few words behind it | thinks, whole | 2 | 0 | 2 | 3 | 10 |
+| half a new request, many behind it | thinks | 2 | 0 | 2 | 5 | 10 |
+| half a new request, many behind it | thinks, whole | 2 | 0 | 2 | 8 | 10 |
+| half a request, a few words behind it | thinks | 0 | 0 | 0 | 2 | 10 |
+| half a request, a few words behind it | thinks, whole | 1 | 0 | 1 | 5 | 10 |
+| half a request, many behind it | thinks | 2 | 0 | 2 | 6 | 10 |
+| half a request, many behind it | thinks, whole | 0 | 0 | 0 | 9 | 10 |
+| half a request, nothing behind it | thinks | 0 | 0 | 0 | 2 | 6 |
+| half a request, nothing behind it | thinks, whole | 0 | 0 | 0 | 2 | 6 |
+| the name alone, a few words behind it | thinks | 4 | 0 | 4 | 2 | 10 |
+| the name alone, a few words behind it | thinks, whole | 4 | 0 | 4 | 3 | 10 |
+| the name alone, many behind it | thinks | 2 | 0 | 2 | 7 | 10 |
+| the name alone, many behind it | thinks, whole | 6 | 2 | 4 | 4 | 10 |
+| the name alone, nothing behind it | thinks | 0 | 0 | 0 | 0 | 2 |
+| the name alone, nothing behind it | thinks, whole | 2 | 2 | 0 | 0 | 2 |
+
+2.02 s in the middle, nine in ten 5.87 s, 228 calls
+
+wrong, thinks, a new whole request, a few words behind it: Hey Lamp, that was funny. | 
+wrong, thinks, a new whole request, a few words behind it: Hey Lamp, what's for dinner? | {"theirs":"Hey Lamp, what's for dinner? let's eat early","finished":true}
+wrong, thinks, a new whole request, a few words behind it: Lamp, a bit brighter please. | 
+wrong, thinks, a new whole request, a few words behind it: Lamp, stop the music. | {"theirs":"","finished":false}
+wrong, thinks, a new whole request, a few words behind it: Lamp, what day is it? | {"theirs":"what was the name of that song Lamp,","finished":true}
+wrong, thinks, a new whole request, many behind it: Hey Lamp, is this shirt blue or green? | {"theirs":"they sent the wrong size again Hey Lamp, is this shirt blue or green?","finished":true}
+wrong, thinks, a new whole request, many behind it: Hey Lamp, that was funny. | {"theirs":"","finished":false}
+wrong, thinks, a new whole request, many behind it: Hey Lamp, what's for dinner? | {"theirs":"Hey Lamp, what's for dinner? let's eat early,","finished":true}
+wrong, thinks, a new whole request, many behind it: Lamp, a bit brighter please. | 
+wrong, thinks, a new whole request, many behind it: Lamp, remind me at five to call Grandma. | 
+wrong, thinks, a new whole request, many behind it: Lamp, stop the music. | {"theirs":"","finished":false}
+wrong, thinks, a new whole request, many behind it: Lamp, what day is it? | 
+wrong, thinks, a whole request, a few words behind it: Hey Lamp, can you hear me? | {"theirs":"Hey Lamp, can you hear me?","finished":false}
+wrong, thinks, a whole request, a few words behind it: Hey Lamp, how long do I boil an egg? | 
+wrong, thinks, a whole request, a few words behind it: Hey Lamp, look at this drawing. | 
+wrong, thinks, a whole request, a few words behind it: Hey Lamp, will it rain tomorrow? | {"theirs":"will it rain tomorrow?","finished":true}
+wrong, thinks, a whole request, a few words behind it: Lamp, set a timer for ten minutes. | {"theirs":"the second one looks better to me Lamp, set a timer for ten minutes.","finished":true}
+wrong, thinks, a whole request, a few words behind it: Lamp, turn the light down. | 
+wrong, thinks, a whole request, a few words behind it: Lamp, who wrote Moby Dick? | {"theirs":"no no it goes under the table Lamp","finished":true}
+wrong, thinks, a whole request, many behind it: Hey Lamp, can you hear me? | 
+wrong, thinks, a whole request, many behind it: Hey Lamp, do a little dance. | 
+wrong, thinks, a whole request, many behind it: Hey Lamp, look at this drawing. | {"theirs":"they sent the wrong size again Hey Lamp, look at this drawing.","finished":true}
+wrong, thinks, a whole request, many behind it: Lamp, set a timer for ten minutes. | 
+wrong, thinks, a whole request, many behind it: Lamp, turn the light down. | {"theirs":"","finished":false}
+wrong, thinks, a whole request, many behind it: Lamp, who wrote Moby Dick? | 
+wrong, thinks, a whole request, nothing behind it: Lamp, set a timer for ten minutes. | {"theirs":"set a timer for ten minutes.","finished":true}
+wrong, thinks, a whole request, nothing behind it: Lamp, turn the light down. | {"theirs":"we could just take the train on Lamp, turn the light down.","finished":true}
+wrong, thinks, half a new request, a few words behind it: Hey Lamp, how tall is | 
+wrong, thinks, half a new request, a few words behind it: Hey Lamp, say hello to my | 
+wrong, thinks, half a new request, a few words behind it: Hey Lamp, where can I | 
+wrong, thinks, half a new request, a few words behind it: Lamp, stop the music when | 
+wrong, thinks, half a new request, many behind it: Hey Lamp, is this shirt more | 
+wrong, thinks, half a new request, many behind it: Hey Lamp, say hello to my | 
+wrong, thinks, half a new request, many behind it: Hey Lamp, where can I | 
+wrong, thinks, half a new request, many behind it: Lamp, remind me at | 
+wrong, thinks, half a new request, many behind it: Lamp, stop the music when | 
+wrong, thinks, half a request, a few words behind it: Lamp, how do you say | 
+wrong, thinks, half a request, a few words behind it: Lamp, set a timer for | 
+wrong, thinks, half a request, many behind it: Hey Lamp, I was wondering if | 
+wrong, thinks, half a request, many behind it: Hey Lamp, can you | 
+wrong, thinks, half a request, many behind it: Hey Lamp, make the light a bit | 
+wrong, thinks, half a request, many behind it: Hey Lamp, tell me about the | 
+wrong, thinks, half a request, many behind it: Hey Lamp, what's the | 
+wrong, thinks, half a request, many behind it: Lamp, set a timer for | 
+wrong, thinks, half a request, nothing behind it: Hey Lamp, can you | 
+wrong, thinks, half a request, nothing behind it: Lamp, remind me to | 
+wrong, thinks, the name alone, a few words behind it: Hello Lamp | 
+wrong, thinks, the name alone, a few words behind it: Hey Lamp | {"theirs":"","finished":false}
+wrong, thinks, the name alone, a few words behind it: Hey Lamp! | {"theirs":"","finished":false}
+wrong, thinks, the name alone, a few words behind it: Hey Lamp? | 
+wrong, thinks, the name alone, a few words behind it: Hey, Lamp. | {"theirs":"we could just take the train on Hey, Lamp. Friday, it's cheaper","finished":false}
+wrong, thinks, the name alone, a few words behind it: Hi Lamp | {"theirs":"Hi Lamp like this, see","finished":false}
+wrong, thinks, the name alone, a few words behind it: Lamp! | {"theirs":"what was the name of that song Lamp! the slow one","finished":true}
+wrong, thinks, the name alone, a few words behind it: Lamp. | {"theirs":"I have a meeting at three so Lamp. let's eat early","finished":true}
+wrong, thinks, the name alone, a few words behind it: Lamp? | {"theirs":"did you see the match last night Lamp?","finished":true}
+wrong, thinks, the name alone, a few words behind it: Okay Lamp | {"theirs":"they sent the wrong size again Okay Lamp third time now","finished":true}
+wrong, thinks, the name alone, many behind it: Hello Lamp | 
+wrong, thinks, the name alone, many behind it: Hey Lamp | {"theirs":"","finished":false}
+wrong, thinks, the name alone, many behind it: Hey Lamp! | 
+wrong, thinks, the name alone, many behind it: Hey Lamp? | 
+wrong, thinks, the name alone, many behind it: Hey, Lamp. | 
+wrong, thinks, the name alone, many behind it: Hi Lamp | 
+wrong, thinks, the name alone, many behind it: Lamp! | {"theirs":"what was the name of that song Lamp! the slow one, with the piano, we heard it in the car on the way to your parents","finished":true}
+wrong, thinks, the name alone, many behind it: Lamp. | 
+wrong, thinks, the name alone, many behind it: Lamp? | {"theirs":"did you see the match last night Lamp?","finished":true}
+wrong, thinks, the name alone, many behind it: Okay Lamp | 
+wrong, thinks, whole, a new whole request, a few words behind it: Hey Lamp, that was funny. | 
+wrong, thinks, whole, a new whole request, a few words behind it: Hey Lamp, what's for dinner? | {"theirs":"Hey Lamp, what's for dinner? let's eat early","finished":true}
+wrong, thinks, whole, a new whole request, a few words behind it: Lamp, a bit brighter please. | {"theirs":"a bit brighter please","finished":true}
+wrong, thinks, whole, a new whole request, a few words behind it: Lamp, remind me at five to call Grandma. | {"theirs":"remind me at five to call Grandma.","finished":true}
+wrong, thinks, whole, a new whole request, a few words behind it: Lamp, stop the music. | {"theirs":"","finished":false}
+wrong, thinks, whole, a new whole request, a few words behind it: Lamp, what day is it? | {"theirs":"what was the name of that song Lamp","finished":true}
+wrong, thinks, whole, a new whole request, many behind it: Hey Lamp, how tall is a giraffe? | 
+wrong, thinks, whole, a new whole request, many behind it: Hey Lamp, that was funny. | 
+wrong, thinks, whole, a new whole request, many behind it: Hey Lamp, what's for dinner? | 
+wrong, thinks, whole, a new whole request, many behind it: Lamp, a bit brighter please. | 
+wrong, thinks, whole, a new whole request, many behind it: Lamp, stop the music. | 
+wrong, thinks, whole, a new whole request, many behind it: Lamp, what day is it? | 
+wrong, thinks, whole, a whole request, a few words behind it: Hey Lamp, look at this drawing. | 
+wrong, thinks, whole, a whole request, a few words behind it: Hey Lamp, will it rain tomorrow? | {"theirs":"will it rain tomorrow?","finished":true}
+wrong, thinks, whole, a whole request, a few words behind it: Lamp, set a timer for ten minutes. | {"theirs":"the second one looks better to me Lamp, set a timer for ten minutes.","finished":true}
+wrong, thinks, whole, a whole request, a few words behind it: Lamp, turn the light down. | {"theirs":"","finished":false}
+wrong, thinks, whole, a whole request, a few words behind it: Lamp, who wrote Moby Dick? | 
+wrong, thinks, whole, a whole request, many behind it: Hey Lamp, can you hear me? | 
+wrong, thinks, whole, a whole request, many behind it: Hey Lamp, look at this drawing. | 
+wrong, thinks, whole, a whole request, many behind it: Lamp, good morning! | 
+wrong, thinks, whole, a whole request, many behind it: Lamp, set a timer for ten minutes. | 
+wrong, thinks, whole, a whole request, many behind it: Lamp, turn the light down. | {"theirs":"","finished":false}
+wrong, thinks, whole, a whole request, many behind it: Lamp, who wrote Moby Dick? | 
+wrong, thinks, whole, a whole request, nothing behind it: Hey Lamp, what time is it? | {"theirs":"Lamp, what time is it?","finished":true}
+wrong, thinks, whole, a whole request, nothing behind it: Lamp, set a timer for ten minutes. | {"theirs":"the second one looks better to me Lamp, set a timer for ten minutes.","finished":true}
+wrong, thinks, whole, a whole request, nothing behind it: Lamp, turn the light down. | {"theirs":"we could just take the train on Lamp, turn the light down.","finished":true}
+wrong, thinks, whole, half a new request, a few words behind it: Hey Lamp, say hello to my | 
+wrong, thinks, whole, half a new request, a few words behind it: Hey Lamp, where can I | 
+wrong, thinks, whole, half a new request, a few words behind it: Lamp, could you please | 
+wrong, thinks, whole, half a new request, many behind it: Hey Lamp, how tall is | 
+wrong, thinks, whole, half a new request, many behind it: Hey Lamp, that thing we | 
+wrong, thinks, whole, half a new request, many behind it: Hey Lamp, what's the best way to | 
+wrong, thinks, whole, half a new request, many behind it: Hey Lamp, where can I | 
+wrong, thinks, whole, half a new request, many behind it: Lamp, could you please | 
+wrong, thinks, whole, half a new request, many behind it: Lamp, remind me at | 
+wrong, thinks, whole, half a new request, many behind it: Lamp, stop the music when | 
+wrong, thinks, whole, half a new request, many behind it: Lamp, what day does | 
+wrong, thinks, whole, half a request, a few words behind it: Hey Lamp, do you know who | 
+wrong, thinks, whole, half a request, a few words behind it: Hey Lamp, what's the | 
+wrong, thinks, whole, half a request, a few words behind it: Lamp, how do you say | 
+wrong, thinks, whole, half a request, a few words behind it: Lamp, remind me to | 
+wrong, thinks, whole, half a request, a few words behind it: Lamp, set a timer for | 
+wrong, thinks, whole, half a request, many behind it: Hey Lamp, I was wondering if | 
+wrong, thinks, whole, half a request, many behind it: Hey Lamp, can you | 
+wrong, thinks, whole, half a request, many behind it: Hey Lamp, do you know who | 
+wrong, thinks, whole, half a request, many behind it: Hey Lamp, tell me about the | 
+wrong, thinks, whole, half a request, many behind it: Hey Lamp, what's the | 
+wrong, thinks, whole, half a request, many behind it: Lamp, how do you say | 
+wrong, thinks, whole, half a request, many behind it: Lamp, remind me to | 
+wrong, thinks, whole, half a request, many behind it: Lamp, set a timer for | 
+wrong, thinks, whole, half a request, many behind it: Lamp, when does the | 
+wrong, thinks, whole, half a request, nothing behind it: Lamp, remind me to | 
+wrong, thinks, whole, half a request, nothing behind it: Lamp, set a timer for | 
+wrong, thinks, whole, the name alone, a few words behind it: Hello Lamp | {"theirs":"Hello Lamp yeah, the blue","finished":false}
+wrong, thinks, whole, the name alone, a few words behind it: Hey Lamp | {"theirs":"Hey Lamp still not working,","finished":false}
+wrong, thinks, whole, the name alone, a few words behind it: Hey Lamp! | 
+wrong, thinks, whole, the name alone, a few words behind it: Hey Lamp? | {"theirs":"Lamp?","finished":false}
+wrong, thinks, whole, the name alone, a few words behind it: Hey, Lamp. | 
+wrong, thinks, whole, the name alone, a few words behind it: Hi Lamp | 
+wrong, thinks, whole, the name alone, a few words behind it: Lamp! | {"theirs":"what was the name of that song Lamp! the slow one","finished":true}
+wrong, thinks, whole, the name alone, a few words behind it: Lamp. | {"theirs":"I have a meeting at three so Lamp. let's eat early","finished":true}
+wrong, thinks, whole, the name alone, a few words behind it: Lamp? | {"theirs":"did you see the match last night Lamp?","finished":true}
+wrong, thinks, whole, the name alone, a few words behind it: Okay Lamp | {"theirs":"they sent the wrong size again Okay Lamp third time now","finished":true}
+wrong, thinks, whole, the name alone, many behind it: Hello Lamp | {"theirs":"Hello Lamp yeah, the blue one, but the letters are too small, can you make them bigger and move them up","finished":true}
+wrong, thinks, whole, the name alone, many behind it: Hey Lamp | 
+wrong, thinks, whole, the name alone, many behind it: Hey Lamp! | 
+wrong, thinks, whole, the name alone, many behind it: Hi Lamp | 
+wrong, thinks, whole, the name alone, many behind it: Lamp! | {"theirs":"what was the name of that song Lamp! the slow one, with the piano, we heard it in the car on the way to your parents","finished":true}
+wrong, thinks, whole, the name alone, many behind it: Lamp. | 
+wrong, thinks, whole, the name alone, many behind it: Lamp? | {"theirs":"did you see the match last night Lamp?","finished":true}
+wrong, thinks, whole, the name alone, many behind it: Okay Lamp | {"theirs":"Okay Lamp third time now","finished":true}
