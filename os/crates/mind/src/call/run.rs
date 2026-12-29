@@ -1605,7 +1605,7 @@ pub fn serve(
                 call.answered_so_far(&line.line, None, now_us);
             }
         }
-        if call.is_at_a_pause() {
+        if call.is_to_ask() {
             let none = room_now(bus).is_some_and(|world| !world.state.conversation_open);
             call.no_talk_is_open(none);
         }
@@ -1617,9 +1617,9 @@ pub fn serve(
             let (from_us, to_us) = said_from(line, now_us);
             let saying = own.between(from_us, to_us);
             let asks = |with: &dyn Fn(&Asking) -> bool| asking.is_some_and(with);
-            // The answer is begun beside the questions, once for each pause.
+            // The answer is begun beside the questions, once for each pause; of a line that is hardly the lamp's, once it is.
             let talk = (call.if_for_me(&line.line, now_us))
-                .filter(|_| pause.first)
+                .filter(|_| pause.first || pause.begins)
                 .and_then(|yes| aloud::line_of(line.clone(), &yes));
             let asked_whom = !pause.to_whom
                 || asking.is_some_and(|asking| {
@@ -1645,7 +1645,7 @@ pub fn serve(
                 });
             if !asked_whom {
                 call.answered_at_a_pause(&line.line, until_us, Answer::NobodyKnows);
-            } else if let Some((asking, talk)) = asking.zip(talk)
+            } else if let Some((asking, talk)) = asking.zip(talk).filter(|_| pause.begins)
                 && let Some(mind) = &asking.talk
             {
                 mind.begin(talk, &asking.runtime);
@@ -1699,6 +1699,7 @@ pub fn serve(
         // An answer begun at that pause gives way to one for the better words.
         for line in call.read_better() {
             let talk = (call.if_for_me(&line.line, now_us))
+                .filter(|_| call.may_be_meant(&line.line))
                 .and_then(|yes| aloud::line_of(line.clone(), &yes));
             if let Some((asking, talk)) = asking.zip(talk)
                 && let Some(mind) = &asking.talk
@@ -1735,8 +1736,11 @@ pub fn serve(
                 // A fresh judgment needn't cost the reply too. A settled no
                 // drops it, and first_of checks who spoke and what changed
                 // before a settled yes can use it.
+                // Begun at its pause, as the lamp's by then, it is begun anew where they said more.
                 if let Some((mind, talk)) = asking.talk.as_ref().zip(talk)
-                    && !(keep_begun.contains(&id) && mind.has_a_talk_begun(&id))
+                    && let begun = mind.has_a_talk_begun(&id)
+                    && (begun || call.may_be_meant(&id))
+                    && !(begun && keep_begun.contains(&id))
                 {
                     mind.begin(talk, &asking.runtime);
                 }
