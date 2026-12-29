@@ -9,7 +9,9 @@ use serde_json::Value;
 /// Whether an event is something new to weigh. What somebody or something did is, never what the lamp did itself: a move that ended would
 /// bring the next. Nor is a face that came or went, as its number changes with every turn of a head; who has come is `arrived`. Of what
 /// people say to each other only that it gets busy or quiet: in an office a sentence comes every ten seconds. How somebody who is there is
-/// turned and how near they sit is told as a fact, and is new once in their visit ([`Company`]).
+/// turned and how near they sit is a fact that stays, and no news: with people at the desk before it these had asked 276 times in 39 minutes, 264
+/// times just after the same one had, and it moved 115 times an hour (29 Dec, #13122). Nor the first time: the world has nothing by which that
+/// could be told, it began 108 visits of three or four people in 19 minutes.
 pub fn is_new(kind: WorldEventKind) -> bool {
     use WorldEventKind as Kind;
     match kind {
@@ -88,46 +90,6 @@ impl Deeds {
         self.at_us != before.at_us
             || self.times.iter().zip(&before.times).any(more)
             || self.music != before.music
-    }
-}
-
-/// How whoever is there has been seen so far in their visit: turned to the lamp, near it, and further off again. Each is new the first time,
-/// and then it stays, or comes again as somebody works at their desk: of 276 questions that these brought in 39 minutes with people before the
-/// lamp, 264 had been asked by the same within two minutes, and it moved 115 times an hour (29 Dec, #13122).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Company {
-    /// By visit (`people[].visit.id`), the one seen last at the end.
-    seen: std::collections::VecDeque<(String, [bool; 3])>,
-}
-
-impl Company {
-    /// Takes in who is there now: whether somebody is as they weren't yet in this visit.
-    pub fn came(&mut self, world: &Value) -> bool {
-        let people = world["people"].as_array().into_iter().flatten();
-        let mut new = false;
-        for one in people {
-            let visit = crate::stream::visit_of(one);
-            if visit.is_empty() {
-                continue;
-            }
-            let at = self.seen.iter().position(|(id, _)| id == visit);
-            let known = at.and_then(|at| self.seen.remove(at));
-            let (id, mut was) = known.unwrap_or_else(|| (visit.to_owned(), [false; 3]));
-            let is = [
-                one["facing"] == true,
-                one["near"] == true,
-                was[1] && one["near"] == false,
-            ];
-            for (was, is) in was.iter_mut().zip(is) {
-                new |= is && !*was;
-                *was |= is;
-            }
-            self.seen.push_back((id, was));
-        }
-        while self.seen.len() > crate::stream::MOST_KEPT {
-            self.seen.pop_front();
-        }
-        new
     }
 }
 

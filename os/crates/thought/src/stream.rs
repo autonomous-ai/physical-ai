@@ -1167,7 +1167,7 @@ fn how_the_air_is(air: &pai_msgs::WorldAir, now_us: u64) -> String {
 }
 
 /// The name of the visit of `one` of `world/state`'s people: their track from an older `pai-world`, which names none.
-pub(crate) fn visit_of(one: &Value) -> &str {
+fn visit_of(one: &Value) -> &str {
     let visit = one["visit"]["id"].as_str();
     visit.or(one["track"].as_str()).unwrap_or_default()
 }
@@ -2001,7 +2001,6 @@ pub struct Stream {
     /// The routines due that it has been told of.
     due_before: Vec<String>,
     deeds: crate::weigh::Deeds,
-    company: crate::weigh::Company,
     /// It has looked at the world once.
     looked: bool,
     /// Nobody was with it as its last step began. Whoever speaks from behind is somebody there from their first word on, so
@@ -2348,7 +2347,6 @@ impl Stream {
             },
             due_before: Vec::new(),
             deeds: crate::weigh::Deeds::default(),
-            company: crate::weigh::Company::default(),
             looked: false,
             alone: false,
             stirred: false,
@@ -5314,13 +5312,11 @@ impl Stream {
         let busy = view.world["room"] == "busy";
         let nobody = (self.alone || view.nobody_here) && !busy;
         let deed = self.deeds.came(&view.now, &view.world);
-        let turned_or_near = self.company.came(&view.world);
         if fresh.new
             || called
             || due
             || !fresh.found.is_empty()
             || deed
-            || turned_or_near
             || fresh.worded && nobody
             || fresh.passed && !busy
         {
@@ -6077,7 +6073,7 @@ impl Stream {
     }
 
     /// Whether the thought that begins now is asked what it wants to do. While somebody waits for it always, and to wake somebody who hasn't
-    /// stirred; else once there is something new ([`crate::weigh`]), as that somebody turns to it. Asked at each thought for as long as a face was
+    /// stirred; else once there is something new ([`crate::weigh`]), as that somebody calls it. Asked at each thought for as long as a face was
     /// turned its way, it moved 115 times an hour with people at the desk before it (29 Dec, #13122).
     fn is_asked(&self, view: &View, now_us: u64) -> bool {
         view.waits_for_it() || self.weigh.is_due() || self.unanswered(view, now_us).is_some()
