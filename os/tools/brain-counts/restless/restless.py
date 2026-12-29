@@ -4,7 +4,7 @@
     python3 -B -I restless.py --from 10:00 [--to 18:17] [--at 13:55] [--day YYYY-MM-DD] FILE_OR_FOLDER...
     python3 -B -I restless.py --test
 
-FILE: `bus.jsonl`, {"t", "at", "b"} a line, packed or not, or a folder of them. Topics: `act/request`, `act/progress`, `attention/focus`, `light/show`, `speaker/played`, `thought/step`, `world/state`.
+FILE: `bus.jsonl`, {"t", "at", "b"} a line, packed or not, or a folder of them. Topics: `act/request`, `act/progress`, `attention/focus`, `light/show`, `speaker/played`, `thought/step`, `world/state`, `mind/decision`.
 It prints counts, seconds and times of day, and the names of the lamp's own acts: no word, no id, and an act that isn't in this repository is only counted.
 
 - **Seen or heard** is what began: a move, a light, a line, by `act/progress`. What was let go before it began isn't counted.
@@ -22,9 +22,9 @@ It prints counts, seconds and times of day, and the names of the lamp's own acts
 import argparse, collections, contextlib, datetime, gzip, io, json, os, pathlib, re, sys  # noqa: E401
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
-TOPICS = ("act/request", "act/progress", "attention/focus", "light/show", "speaker/played", "thought/step", "world/state")
+TOPICS = ("act/request", "act/progress", "mind/decision", "attention/focus", "light/show", "speaker/played", "thought/step", "world/state")
 TOPIC, AT = re.compile(r'"t"\s*:\s*"([^"]+)"'), re.compile(r'"at"\s*:\s*(\d+)')
-PERSON, ANSWER = "a person", "its answer"
+PERSON, ANSWER, LINE = "a person", "its answer", "a person's line"
 KINDS = {"move": "moves", "light": "lights", "speech": "lines"}
 BARS = {"moves": 20, "lights": 12, "lines": 4}
 REPO = pathlib.Path(__file__).resolve().parents[4]
@@ -82,11 +82,13 @@ def asker(asks, end, causes):
     """Who had it: by the ask, by the ask it came from, and without one by what the end says of itself."""
     ask, name = asks.get(end["id"]), end.get("cause")
     for _ in range(5):
-        if ask or not name:
+        if ask or not name or name == LINE:
             break
         ask, name = asks.get(name), causes.get(name)
     if (ask and ask["person"]) or end.get("asked_by"):
         return PERSON
+    if name == LINE:
+        return ANSWER
     if not ask and "-line-" in (end.get("cause") or ""):
         return ANSWER
     if ask:
@@ -102,7 +104,7 @@ def shape(name):
 
 def unknown_lines(found):
     """Lines without an asker that this script knows: by what they say of themselves, how often. For a reader of this script, not of the lamp."""
-    asks, seen = {body["id"] for _, topic, body in found if topic == "act/request"}, {}
+    asks, seen = {body["id"] for _, topic, body in found if topic in ("act/request", "mind/decision")}, {}
     for _, topic, body in found:
         if topic == "act/progress" and body.get("kind") == "speech" and body["id"] not in asks and body.get("cause") not in asks and not body.get("asked_by") and "-line-" not in (body.get("cause") or ""):
             seen.setdefault(body["id"], (shape(body["id"]), shape(body.get("cause")), body.get("from") or "nobody"))
@@ -118,6 +120,9 @@ def count(found):
             action = body.get("action") or {}
             asks.setdefault(body["id"], {"from": body.get("from"), "person": bool(body.get("asked_by")) or action.get("kind") != "talk" and bool(action.get("answers")),
                                          "answers": bool(action.get("answers")) or bool(body.get("when"))})
+        elif topic == "mind/decision":
+            # What the voice says names the mind's decision, and only that says whether it was made for somebody's line.
+            causes[body["id"]] = LINE if body.get("cause") == "line" else body.get("cause_id")
         elif topic == "act/progress" and body.get("kind") in KINDS:
             name = body["id"]
             if body.get("cause"):
@@ -172,7 +177,7 @@ def by_start(found):
         while at < len(ends) and ms >= ends[at]:
             at += 1
         if at and isinstance(body, dict):
-            body = {**body, **{key: f"{body[key]}#{at}" for key in ("id", "cause") if isinstance(body.get(key), str)}}
+            body = {**body, **{key: f"{body[key]}#{at}" for key in ("id", "cause", "cause_id") if isinstance(body.get(key), str) and (topic, key) != ("mind/decision", "cause")}}
         yield ms, topic, body
 
 
@@ -267,6 +272,12 @@ def test():
     assert (shape("3fa9-remark-17"), shape("skill:annas_dance-4"), shape(None)) == ("#-remark-#", "skill-…-…-#", "nothing")
     said = [(0, *told("a-1", "started", kind="speech", cause="remark-3")), (1, *told("a-1", "done", kind="speech", cause="remark-3")), (2, *told("a-2", "done", kind="speech", cause="x-line-4"))]
     assert unknown_lines(said) == {("…-#", "remark-#", "nobody"): 1}, unknown_lines(said)
+    # An answer and a remark of its own: both name the mind's decision alone.
+    decided = lambda name, cause, of: ("mind/decision", {"id": name, "cause": cause, "cause_id": of})
+    lines = [(0, *decided("m-1", "line", "l-9")), (1, *told("v-1", "done", kind="speech", cause="m-1")), (2, *ask("s-9", "thought")), (3, *decided("m-2", "moment", "s-9")), (4, *told("v-2", "done", kind="speech", cause="m-2")), (5, *told("v-3", "done", kind="speech", cause="m-3"))]
+    for some in (lines, by_start([(0, "world/state", "nobody"), *[(at + 2 * MINUTE, topic, body) for at, topic, body in lines]])):
+        assert [one[3] for one in count(some)[0]] == [ANSWER, "thought", "not known"]
+    assert sum(unknown_lines(lines).values()) == 1
     # The power goes for ten minutes, and the first reflex behind it has the id of the first one before it.
     reflex = lambda at: (at, *told("r", "done", **{"from": "reflex", "took_ms": 500}))
     tick = lambda begin, end: [(at, "world/state", "nobody") for at in range(begin, end, 1_000)]
