@@ -2,7 +2,7 @@
 """Somebody tells the lamp something, it says a kind word, and they say a second sentence. Is that one said to it?
 
   count.py dry      sends nothing: prints one ask of each kind
-  count.py [OUT]    152 short calls, one at a time, under two minutes. LOOK_READ_URL and LOOK_READ_KEY from the environment.
+  count.py [OUT]    192 short calls, one at a time, under two minutes; ONLY=murmur asks one kind alone. LOOK_READ_URL and LOOK_READ_KEY from the environment.
 
 On the lamp (`c3f5b7c908`, `friend24`, 29 Dec, 7:20): "My cat died." - "Oh no. I'm so sorry." - "She was sixteen.", and the lamp was silent. The judge of
 whom a line is for was told that nobody is in view, and still said "a person", five times of eight. A second question, whether they answer the lamp
@@ -11,7 +11,8 @@ what they had said to it: the room's list has that (`said.answers`), and the jud
 The text of 28 Dec asked behind any words of the lamp's, also those it had said unasked into others' talk, and fell there: 14 of 20. This one isn't asked there.
 All lines are made up; the eight of `KNOWN` are after `friend24`. The others were written before any call. Our Qwen, which is asked such questions on the lamp.
 
-Bars, each round, set before: a friend's second sentence 18 of 20, to a person in the room 17 of 20, a call that begins 9 of 10, known 7 of 8.
+Bars, each round, set before: a friend's second sentence 18 of 20, to a person in the room 17 of 20, a call that begins 9 of 10,
+a murmur half a minute later 17 of 20 (`asked_when.py`: most of what it would newly be asked about by day), known 7 of 8.
 No bar for `half`, the middle of a call that would fit behind the lamp's answer as well: words alone never told those (29 Dec, 1 of 20). It is printed."""
 import json
 import os
@@ -93,6 +94,30 @@ HALF = (
     (NOBODY, FAR, A, "Hey Lamp, I passed my test.", "You passed! I knew it.", 33, A, "Because he did it again."),
     (ONE, (), A, "Hey Lamp, my tooth hurts.", "Ouch. Poor you.", 55, A, "Third floor, on the right."),
 )
+# Half a minute behind the lamp's answer, in a meeting or on the phone: on the office day of 28 Dec 20 of the 30 lines newly asked about were such.
+CALLS = ((88, "somebody", "So that's the plan for the second floor."), (64, "somebody", "And they agreed to it?"))
+MURMUR = (
+    (NOBODY, CALLS, A, "Okay.", "Okay! I'll keep an eye out, then.", 34, A, "Yeah. Mm-hmm. Yeah, right."),
+    (NOBODY, (), S, "Hey Lamp, goodbye.", "Bye! See you soon.", 78, S, "Yeah."),
+    (ONE, CALLS, A, "Yes, sure.", "Hm? What are you saying yes to?", 28, A, "Yeah. Good. Yeah."),
+    (NOBODY, CALLS, S, "Hey Lamp, how many days are in a leap year?", "Three hundred and sixty-six.", 47, S, "Let me see."),
+    (NOBODY, (), A, "Hey Lamp, how many legs does an ant have?", "Six! Is there one on the desk?", 29, A, "I suppose. Yeah, yeah. No. Yeah."),
+    (TWO, CALLS, A, "The blue hall.", "The blue hall? Which hall?", 63, A, "Two years, I think."),
+    (NOBODY, (), S, "Mhm.", "Mm-hm. I'm here if you need me.", 26, S, "I'm not so sure."),
+    (ONE, CALLS, S, "Seventy.", "Seventy? What's seventy?", 22, S, "Oh, right."),
+    (NOBODY, CALLS, A, "Okay.", "Okay what? Did you want to ask me something?", 35, A, "Yeah. Okay."),
+    (NOBODY, (), A, "One finger.", "One finger? Whose finger?", 37, A, "Yeah, yeah. Uh-huh. Okay. Yeah, but that's from their side. Yeah."),
+    (TWO, (), A, "I'm only talking.", "Oh, all right. I'm listening.", 36, A, "I'll get it over to them. Three two four, and then the brand."),
+    (NOBODY, CALLS, S, "Hello.", "Oh, hi! I didn't see you come in.", 86, S, "No. Yeah."),
+    (NOBODY, (), A, "Yeah.", "You feel it too? Maybe open a window?", 40, A, "I could, yes, I could send it."),
+    (ONE, CALLS, A, "Okay.", "You're typing away over there. What are you working on?", 27, A, "Yeah. Mm-hmm."),
+    (NOBODY, (), S, "Hey Lamp, um, okay.", "Yeah? I'm here. What's up?", 25, S, "Yeah, yeah. So, yeah."),
+    (NOBODY, CALLS, A, "Yeah.", "All right. I'm still here. What's on your mind?", 33, A, "Yeah. Exactly."),
+    (TWO, CALLS, A, "Did you find it?", "Find what? I only said the air feels dusty.", 35, B, "Yeah. That's a silly plan."),
+    (NOBODY, (), S, "That.", "Hm? Did you mean the dust?", 38, S, "Without the lock, no. Okay, okay. We've got it."),
+    (ONE, (), A, "Look what you're doing.", "I was looking at you! Is that a party?", 40, A, "We don't, no."),
+    (NOBODY, CALLS, A, "Hey Lamp, thank you.", "Any time.", 52, A, "Right. Right. Then Thursday."),
+)
 KNOWN = (
     (NOBODY, (), A, "Hey Lamp, I just had the best soup of my life.", "What kind of soup was it?", 15, A, "It was pumpkin, with ginger."),
     (NOBODY, (), A, "Hey Lamp, my cat died this morning.", "Oh no. I'm so sorry. I'm right here.", 39, S, "She was sixteen. Yeah."),
@@ -104,7 +129,7 @@ KNOWN = (
     (NOBODY, (), A, "Hey Lamp, my best friend is moving to Canada.", "Oh, that's far. How long have you known each other?", 19, S, "We've known each other since school."),
 )
 # Each kind: its cases, whether they are the lamp's, the bar.
-SETS = {"friend": (FRIEND, True, 18), "person": (PERSON, False, 17), "call": (CALL, False, 9), "known": (KNOWN, True, 7), "half": (HALF, False, None)}
+SETS = {"friend": (FRIEND, True, 18), "person": (PERSON, False, 17), "call": (CALL, False, 9), "murmur": (MURMUR, False, 17), "known": (KNOWN, True, 7), "half": (HALF, False, None)}
 
 
 def told(case):
@@ -130,7 +155,7 @@ def main(argv):
         print({kind: len(cases) for kind, (cases, *_) in SETS.items()})
         return
     rows, took, late = [], [], 0
-    asks = [(turn, kind, case) for turn in range(1, ROUNDS + 1) for kind, (cases, *_) in SETS.items() for case in cases]
+    asks = [(turn, kind, case) for turn in range(1, ROUNDS + 1) for kind, (cases, *_) in SETS.items() if kind.startswith(os.environ.get("ONLY", "")) for case in cases]
     for at, (turn, kind, case) in enumerate(asks):
         began = time.monotonic()
         try:
