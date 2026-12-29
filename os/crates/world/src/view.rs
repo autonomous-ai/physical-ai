@@ -46,6 +46,10 @@ const MOTORS_US: u64 = BodyMotors::LASTS.as_micros() as u64;
 pub const HAND_US: u64 = 1_000_000;
 /// The air is said every 5 s: three periods old, it is not known.
 pub const AIR_US: u64 = 15_000_000;
+/// pai-air holds CO₂ unknown while a breath is on its sensor (a 300 ppm step in 5 s, then 30 s calm; a breath on Kai's
+/// held ~100 s, 29 Dec). Known readings either side of an unbroken run of unknown ones no longer than this are one stretch
+/// of air; a sensor that knows nothing for longer ends what was known.
+pub const AIR_HELD_US: u64 = 180_000_000;
 /// At most this many events wait to be said.
 const EVENTS_KEPT: usize = 64;
 /// A change is in `news` this long after it.
@@ -286,6 +290,8 @@ pub(crate) struct Grown {
     air_felt: Option<(u64, AirFeel, Option<u64>)>,
     /// Since when it has been stuffy at all, by that same reading, once that was heard to begin.
     stuffy_since: Option<u64>,
+    /// Since when readings have come with no gap longer than `AIR_US` between them, known or not.
+    air_unbroken_since: Option<u64>,
     /// The newest turn, and when it was said.
     turn: Option<(u64, WorldTurn)>,
     /// Whether someone was at the lamp, by the newest presence, and since
@@ -1528,14 +1534,23 @@ impl World {
     }
 
     /// `air/state`. Not knowing isn't a way the air feels: nothing turns to it, nor from it. So since when is told by the last
-    /// reading that knew.
+    /// reading that knew: no older than `AIR_US`, or than `AIR_HELD_US` when only unknown readings, none `AIR_US` apart,
+    /// came since (pai-air's hold over a breath).
     pub fn air(&mut self, air: &AirState, at_us: u64) {
+        let gap = (self.grown.air).is_none_or(|(at, _)| at_us.saturating_sub(at) > AIR_US);
+        if gap {
+            self.grown.air_unbroken_since = Some(at_us);
+        }
         self.grown.air = Some((at_us, *air));
         if air.feel == AirFeel::Unknown {
             return;
         }
         let stuffy = |feel: AirFeel| matches!(feel, AirFeel::Stuffy | AirFeel::VeryStuffy);
-        let knew = (self.grown.air_felt).filter(|(at, ..)| at_us.saturating_sub(*at) <= AIR_US);
+        let unbroken = self.grown.air_unbroken_since;
+        let knew = (self.grown.air_felt).filter(|(at, ..)| {
+            let old = at_us.saturating_sub(*at);
+            old <= AIR_US || (old <= AIR_HELD_US && unbroken.is_some_and(|since| since <= *at))
+        });
         let since = match knew {
             Some((_, feel, since)) if feel == air.feel => since,
             Some(_) => Some(at_us),
