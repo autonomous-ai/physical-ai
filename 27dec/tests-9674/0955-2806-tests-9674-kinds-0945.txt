@@ -1,0 +1,29 @@
+| kind | cases | right | no thought at all | only "nothing" | one it had before | first thought after, s | wished something | the bar |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| right after a talk | 18 | 0 | 0 | 0 | 18 | 1 | 18 | missed |
+| somebody comes or goes | 18 | 1 | 0 | 0 | 17 | 1 | 18 | missed |
+| a sound | 5 | 3 | 0 | 0 | 2 | 1 | 5 | not shown, fewer than 10 |
+| at night | 0 | 0 | 0 | 0 | 0 |  | 0 | not shown, fewer than 10 |
+
+| thought by thought | thoughts | new, not in the last ten minutes | of 100 | the bar | it acts on | of them new, of 100 | the bar |
+|---|---:|---:|---:|---|---:|---:|---|
+| right after a talk | 348 | 259 | 74 | missed | 97 | 67 | not shown, fewer than 100 |
+| somebody comes or goes | 187 | 129 | 69 | missed | 77 | 58 | not shown, fewer than 100 |
+| a sound | 27 | 20 | 74 | not shown, fewer than 100 | 12 | 67 | not shown, fewer than 100 |
+| at night | 0 | 0 | 0 | not shown, fewer than 100 | 0 | 0 | not shown, fewer than 100 |
+| all the rest | 1704 | 1307 | 77 | missed | 244 | 74 | missed |
+
+| by its place in the case | the first | the 2nd and 3rd | the 4th to 10th | later | under way, left out |
+|---|---|---|---|---|---|
+| right after a talk | 72 of 100 new, 28 from before it, 18 thoughts | 81 of 100 new, 17 from before it, 36 thoughts | 77 of 100 new, 18 from before it, 126 thoughts | 72 of 100 new, 27 from before it, 152 thoughts | 16 |
+| somebody comes or goes | 67 of 100 new, 33 from before it, 18 thoughts | 67 of 100 new, 31 from before it, 36 thoughts | 71 of 100 new, 17 from before it, 115 thoughts |  | 18 |
+| a sound | 80 of 100 new, 20 from before it, 5 thoughts | 70 of 100 new, 20 from before it, 10 thoughts | 88 of 100 new, 12 from before it, 8 thoughts |  | 4 |
+
+| what it acts on, by the kind of act | right after a talk | somebody comes or goes | a sound | all the rest |
+|---|---|---|---|---|
+| note | 56: 80 of 100 from a new thought, 16 the very same act again | 26: 54 of 100 from a new thought, 27 the very same act again | 7: 71 of 100 from a new thought, 14 the very same act again | 178: 76 of 100 from a new thought, 28 the very same act again |
+| talk | 32: 41 of 100 from a new thought, 41 the very same act again | 26: 58 of 100 from a new thought, 58 the very same act again | 5: 60 of 100 from a new thought, 20 the very same act again | 57: 54 of 100 from a new thought, 47 the very same act again |
+| act | 18: 61 of 100 from a new thought, 78 the very same act again | 36: 58 of 100 from a new thought, 78 the very same act again | 4: 50 of 100 from a new thought, 75 the very same act again | 27: 81 of 100 from a new thought, 70 the very same act again |
+| light | 11: 55 of 100 from a new thought, 36 the very same act again | 13: 62 of 100 from a new thought, 62 the very same act again | 2: 50 of 100 from a new thought, 100 the very same act again | 10: 70 of 100 from a new thought, 30 the very same act again |
+| body | 3: 67 of 100 from a new thought, 33 the very same act again | 2: 100 of 100 from a new thought, 0 the very same act again |  | 9: 67 of 100 from a new thought, 11 the very same act again |
+| search | 5: 100 of 100 from a new thought, 0 the very same act again |  |  | 4: 100 of 100 from a new thought, 0 the very same act again |

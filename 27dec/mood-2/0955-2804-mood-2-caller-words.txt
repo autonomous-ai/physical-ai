@@ -1,0 +1,82 @@
+| the caller said | question | finished | and exactly theirs | no answer | of |
+|---|---|---:|---:|---:|---:|
+| a whole request, a few words behind it | now | 8 | 5 | 0 | 10 |
+| a whole request, a few words behind it | whole | 9 | 8 | 0 | 10 |
+| a whole request, many behind it | now | 8 | 4 | 0 | 10 |
+| a whole request, many behind it | whole | 8 | 6 | 0 | 10 |
+| a whole request, nothing behind it | now | 5 | 4 | 0 | 6 |
+| a whole request, nothing behind it | whole | 5 | 3 | 0 | 6 |
+| half a request, a few words behind it | now | 3 | 1 | 0 | 10 |
+| half a request, a few words behind it | whole | 5 | 0 | 0 | 10 |
+| half a request, many behind it | now | 4 | 0 | 0 | 10 |
+| half a request, many behind it | whole | 5 | 0 | 0 | 10 |
+| half a request, nothing behind it | now | 0 | 0 | 0 | 6 |
+| half a request, nothing behind it | whole | 0 | 0 | 0 | 6 |
+| the name alone, a few words behind it | now | 6 | 0 | 0 | 10 |
+| the name alone, a few words behind it | whole | 8 | 2 | 0 | 10 |
+| the name alone, many behind it | now | 7 | 0 | 0 | 10 |
+| the name alone, many behind it | whole | 6 | 2 | 0 | 10 |
+| the name alone, nothing behind it | now | 2 | 1 | 0 | 2 |
+| the name alone, nothing behind it | whole | 2 | 2 | 0 | 2 |
+
+0.86 s in the middle, nine in ten 4.53 s, 148 calls
+
+wrong, now, a whole request, a few words behind it: Hey Lamp, can you hear me? | {"theirs":"Hey Lamp, can you hear me?","finished":false}
+wrong, now, a whole request, a few words behind it: Hey Lamp, will it rain tomorrow? | {"theirs":"will it rain tomorrow?","finished":true}
+wrong, now, a whole request, a few words behind it: Lamp, set a timer for ten minutes. | {"theirs":"set a timer for ten minutes","finished":true}
+wrong, now, a whole request, a few words behind it: Lamp, turn the light down. | {"theirs":"","finished":false}
+wrong, now, a whole request, a few words behind it: Lamp, who wrote Moby Dick? | {"theirs":"no no it goes under the table Lamp","finished":true}
+wrong, now, a whole request, many behind it: Hey Lamp, can you hear me? | {"theirs":"Hey Lamp, can you hear me? the slow one, with the piano, we heard it in the car on the way to your parents","finished":true}
+wrong, now, a whole request, many behind it: Hey Lamp, look at this drawing. | {"theirs":"they sent the wrong size again Hey Lamp, look at this drawing. third time now, I'm going to call them, this can't be so hard, it's only a pair of shoes","finished":true}
+wrong, now, a whole request, many behind it: Hey Lamp, will it rain tomorrow? | {"theirs":"will it rain tomorrow?","finished":true}
+wrong, now, a whole request, many behind it: Lamp, set a timer for ten minutes. | {"theirs":"the second one looks better to me Lamp, set a timer for ten minutes.","finished":true}
+wrong, now, a whole request, many behind it: Lamp, turn the light down. | {"theirs":"","finished":false}
+wrong, now, a whole request, many behind it: Lamp, who wrote Moby Dick? | {"theirs":"","finished":false}
+wrong, now, a whole request, nothing behind it: Hey Lamp, will it rain tomorrow? | {"theirs":"will it rain tomorrow?","finished":true}
+wrong, now, a whole request, nothing behind it: Lamp, turn the light down. | {"theirs":"","finished":false}
+wrong, now, half a request, a few words behind it: Hey Lamp, make the light a bit | {"theirs":"Hey Lamp, make the light a bit","finished":true}
+wrong, now, the name alone, a few words behind it: Hello Lamp | {"theirs":"Hello Lamp yeah, the blue","finished":false}
+wrong, now, the name alone, a few words behind it: Hey Lamp | {"theirs":"","finished":false}
+wrong, now, the name alone, a few words behind it: Hey Lamp! | {"theirs":"","finished":false}
+wrong, now, the name alone, a few words behind it: Hey Lamp? | {"theirs":"Hey Lamp?","finished":false}
+wrong, now, the name alone, a few words behind it: Hey, Lamp. | {"theirs":"Hey, Lamp. Friday, it's cheaper","finished":true}
+wrong, now, the name alone, a few words behind it: Hi Lamp | {"theirs":"Hi Lamp like this, see","finished":true}
+wrong, now, the name alone, a few words behind it: Lamp! | {"theirs":"what was the name of that song Lamp! the slow one","finished":true}
+wrong, now, the name alone, a few words behind it: Lamp. | {"theirs":"I have a meeting at three so Lamp. let's eat early","finished":true}
+wrong, now, the name alone, a few words behind it: Lamp? | {"theirs":"did you see the match last night Lamp?","finished":true}
+wrong, now, the name alone, a few words behind it: Okay Lamp | {"theirs":"they sent the wrong size again Okay Lamp third time now","finished":true}
+wrong, now, the name alone, many behind it: Hello Lamp | {"theirs":"Hello Lamp yeah, the blue one, but the letters are too small, can you make them bigger and move them up","finished":true}
+wrong, now, the name alone, many behind it: Hey Lamp | {"theirs":"","finished":false}
+wrong, now, the name alone, many behind it: Hey Lamp! | {"theirs":"","finished":false}
+wrong, now, the name alone, many behind it: Hey Lamp? | {"theirs":"","finished":false}
+wrong, now, the name alone, many behind it: Hey, Lamp. | {"theirs":"Hey, Lamp. Friday, it's cheaper, and then we'd have the whole weekend there and come back on Sunday night","finished":true}
+wrong, now, the name alone, many behind it: Hi Lamp | {"theirs":"Hi Lamp like this, see, and then you push it until it clicks, otherwise it falls out again","finished":true}
+wrong, now, the name alone, many behind it: Lamp! | ```json {"theirs":"what was the name of that song Lamp! the slow one, with the piano, we heard it in the car on the way to your parents","finished":true} ```
+wrong, now, the name alone, many behind it: Lamp. | {"theirs":"I have a meeting at three so Lamp. let's eat early, there's a new noodle place on the corner and it's never full before noon","finished":true}
+wrong, now, the name alone, many behind it: Lamp? | {"theirs":"did you see the match last night Lamp?","finished":true}
+wrong, now, the name alone, many behind it: Okay Lamp | {"theirs":"they sent the wrong size again Okay Lamp third time now, I'm going to call them, this can't be so hard, it's only a pair of shoes","finished":true}
+wrong, whole, a whole request, a few words behind it: Hey Lamp, will it rain tomorrow? | Based on the analysis of the audio transcript: 1. **Identify the Name and Caller:** The name "Lamp" appears at word 9. The phrase immediately following it is "will it rain tomorrow?". This is a direct
+wrong, whole, a whole request, a few words behind it: Lamp, turn the light down. | {"theirs":"","finished":false}
+wrong, whole, a whole request, many behind it: Hey Lamp, can you hear me? | ```json {"theirs":"Hey Lamp, can you hear me? the slow one, with the piano, we heard it in the car on the way to your parents","finished":true} ```
+wrong, whole, a whole request, many behind it: Hey Lamp, will it rain tomorrow? | {"theirs":"will it rain tomorrow?","finished":true}
+wrong, whole, a whole request, many behind it: Lamp, turn the light down. | {"theirs":"","finished":false}
+wrong, whole, a whole request, many behind it: Lamp, who wrote Moby Dick? | {"theirs":"","finished":false}
+wrong, whole, a whole request, nothing behind it: Hey Lamp, will it rain tomorrow? | {"theirs":"will it rain tomorrow?","finished":true}
+wrong, whole, a whole request, nothing behind it: Lamp, set a timer for ten minutes. | {"theirs":"set a timer for ten minutes","finished":true}
+wrong, whole, a whole request, nothing behind it: Lamp, turn the light down. | {"theirs":"","finished":false}
+wrong, whole, the name alone, a few words behind it: Hey Lamp | {"theirs":"","finished":false}
+wrong, whole, the name alone, a few words behind it: Hey Lamp! | {"theirs":"","finished":false}
+wrong, whole, the name alone, a few words behind it: Hey Lamp? | {"theirs":"Lamp?","finished":true}
+wrong, whole, the name alone, a few words behind it: Hi Lamp | {"theirs":"Hi Lamp like this, see","finished":true}
+wrong, whole, the name alone, a few words behind it: Lamp! | {"theirs":"what was the name of that song Lamp! the slow one","finished":true}
+wrong, whole, the name alone, a few words behind it: Lamp. | {"theirs":"I have a meeting at three so Lamp. let's eat early","finished":true}
+wrong, whole, the name alone, a few words behind it: Lamp? | {"theirs":"did you see the match last night Lamp?","finished":true}
+wrong, whole, the name alone, a few words behind it: Okay Lamp | ```json {"theirs":"Okay Lamp third time now","finished":true} ```
+wrong, whole, the name alone, many behind it: Hello Lamp | {"theirs":"Hello Lamp yeah, the blue one, but the letters are too small, can you make them bigger and move them up","finished":true}
+wrong, whole, the name alone, many behind it: Hey Lamp | {"theirs":"","finished":false}
+wrong, whole, the name alone, many behind it: Hey Lamp! | {"theirs":"","finished":false}
+wrong, whole, the name alone, many behind it: Hey Lamp? | {"theirs":"","finished":false}
+wrong, whole, the name alone, many behind it: Lamp! | ```json {"theirs":"what was the name of that song Lamp! the slow one, with the piano, we heard it in the car on the way to your parents","finished":true} ```
+wrong, whole, the name alone, many behind it: Lamp. | {"theirs":"","finished":false}
+wrong, whole, the name alone, many behind it: Lamp? | {"theirs":"did you see the match last night Lamp?","finished":true}
+wrong, whole, the name alone, many behind it: Okay Lamp | ```json {"theirs":"Okay Lamp third time now, I'm going to call them, this can't be so hard, it's only a pair of shoes","finished":true} ```

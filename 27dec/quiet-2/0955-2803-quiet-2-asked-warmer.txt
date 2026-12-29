@@ -1,0 +1,12 @@
+asked 323, old 135: under 15 s ago 50 · 15 to 60 s ago 29 · the older one was asked too 100 · the same events in both 17
+those with a move or a word: 161, old 72
+by the event in the moment, old of all: paused 95 of 201 · talking 28 of 75 · talking_over 30 of 71 · no event 21 of 63 · health 5 of 22 · called 14 of 22 · conversation 14 of 21 · hand_on 5 of 20 · hand_off 7 of 20 · conversation_over 8 of 18 · arrived 3 of 10 · left 4 of 7 · laughed 1 of 5 · room_busy 4 of 4 · room_quiet 3 of 3
+most of them come back after more than 15 s
+
+334 asked moments with all their words in the record, 60 of them, the lamp itself had 31 new
+| heat | asked | whole | **new** | of what is there | moves or speaks | of these new | no such kind | |
+|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 0.3 | 60 | 60 | **42** | 60 | 10 | 7 | 0 | as it is |
+| 0.7 | 60 | 60 | **48** | 60 | 8 | 6 | 0 | MISSED |
+| 1.0 | 60 | 60 | **49** | 60 | 15 | 15 | 0 | MISSED |
+none goes in
