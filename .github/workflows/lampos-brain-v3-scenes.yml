@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scene: [night-rest, night-rest 2, night-rest 3, night-rest 4, sleep-wakes, sleep-wakes 2]
+        scene: [a, b, c, d, e, f, g, h]
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -27,11 +27,30 @@ jobs:
           if ldd os/target/release/pai-* 2>/dev/null | grep -q "not found"; then
             sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
           fi
+          cat > $RUNNER_TEMP/gaps.py <<'P'
+          import sys
+          sys.path.insert(0, "os/tools/brain-v3-acceptance")
+          import check
+          d = sys.argv[1]
+          m = check.read(d + "/rec.jsonl")
+          words = [(x.at_us, x.recv_us if hasattr(x, "recv_us") else x.at_us) for x in check.on(m, "gate/senses")]
+          may = [(x.at_us, x.payload.get("may")) for x in check.on(m, "gate/may_say")]
+          slept = next(at for at, w in may if w == "set"); woke = next(at for at, w in may if at > slept and w != "set")
+          gaps = sorted(((b[k] - a[k]) / 1e6, k, round((a[0] - slept) / 1e6, 1)) for a, b in zip(words, words[1:]) if slept < a[0] < woke for k in (0, 1))
+          print("longest waits between two words of the gate, asleep (s, by its stamp 0 or as recorded 1, at):", gaps[-6:])
+          for r in check.stepped(check.asked(d + "/brain/thought.asked.jsonl")):
+              us = check.request_us(r)
+              if slept + 1.5e6 < us < woke:
+                  last = max((w[0] for w in words if w[0] <= us), default=0)
+                  text = check.newest_text(r)
+                  print("ask at", round((us - slept) / 1e6, 1), "idle" if any(w in text for w in check.NOTHING_NEW) else "news", "| the gate's last word before it is", round((us - last) / 1e3), "ms old")
+          P
           for n in 1 2; do
-            timeout -k 20 500 python3 -B -I os/tools/brain-v3-acceptance/run-scene.py $(echo "${{ matrix.scene }}" | cut -d" " -f1) --root "$HOME/.p" --no-build > out.txt 2>&1
+            timeout -k 20 500 python3 -B -I os/tools/brain-v3-acceptance/run-scene.py night-rest --root "$HOME/.p" --no-build > out.txt 2>&1
             e=$?; d=$(ls -dt $HOME/.p/rs-* | head -1)
             echo "PLAY ${{ matrix.scene }} $n exit $e"
             grep -aE "^FAIL|case-idle|rests|rings-asleep|fresh-on-wake" "$d/check.log" | cut -c1-240 | sed "s/^/PLAY   /" | sort -u
+            python3 -B $RUNNER_TEMP/gaps.py "$d" 2>&1 | sed "s/^/PLAY   GAP /"
             [ $e -ne 0 ] && tail -4 out.txt | cut -c1-240 | sed "s/^/MORE out /"
           done
           true
