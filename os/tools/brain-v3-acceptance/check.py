@@ -2136,12 +2136,12 @@ def from_the_arrival(requests):
 
 
 # The scene's slow answer, as `thought-cancel.thought.json` scripts it.
-SLOW_ANSWER_US = 8_000_000
+SLOW_ANSWER_US = 6_000_000     # well under `pai-mind`'s FIRST_WITHIN (8 s), where the ask itself is given up
 
 
 def scene_thought_cancel(messages, report, args, requests):
     """A new moment during a step waits for the next one (the PM, 23 Dec 06:50, #12464 c7972389981). The arrival's record
-    comes slowly (8 s, "slow record"); a line heard 1 s into it doesn't cut it. That step ends with its whole record, the
+    comes slowly (6 s, "slow record"); a line heard 1 s into it doesn't cut it. That step ends with its whole record, the
     next ask comes only after it, and its moment carries the line. The slow ask is the first that lists the arrival among
     its events ("- arrived", or since seam 4 "- 0 s ago: arrived": the script's `when`): a clock's step just before it may already have the arrival in its news."""
     steps_well_made(messages, report)
