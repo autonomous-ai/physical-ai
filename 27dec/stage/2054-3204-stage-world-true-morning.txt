@@ -1,0 +1,15 @@
+
+## 2026-12-29, 10:44 to 12:16
+
+| kind | cases | within half a second | of 100 | the middle, ms | nine in ten, ms | not within 2.5 s |
+|---|---:|---:|---:|---:|---:|---:|
+| who is here | 197 | 84 | 43 | 512 | 993 | 8 |
+| who has left | 141 | 72 | 51 | 492 | 1008 | 4 |
+| a full room | 86 | 45 | 52 | 436 | 924 | 4 |
+| what was said | 1038 | 361 | 35 | 655 | 1118 | 0 |
+| what was done | 1077 | 430 | 40 | 588 | 1001 | 45 |
+| how long | 64 | 55 | 86 | – | – | 9 |
+| the air | 1070 | 482 | 45 | 555 | 988 | 0 |
+| **after a forget** | **0** | – | – | – | – | – |
+
+**3673 cases on this lamp, 1529 right.** Under nine of ten: who is here, who has left, a full room, what was said, what was done, how long, the air. Fewer than ten cases: after a forget.
