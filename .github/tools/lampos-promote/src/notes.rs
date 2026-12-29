@@ -19,9 +19,9 @@ pub const ASSET: &str = "NOTES.md";
 pub const PLAIN: &str = "## In plain words";
 /// The longest plain line.
 pub const PLAIN_MOST: usize = 110;
-/// The headings of the page's four tables of switches, and the name each
+/// The headings of the page's three tables of switches, and the name each
 /// is listed under.
-const TABLES: [(&str, &str); 4] = [
+const TABLES: [(&str, &str); 3] = [
     (
         "## The voice: hearing",
         "The voice: hearing, turns and the ring",
@@ -30,7 +30,6 @@ const TABLES: [(&str, &str); 4] = [
         "## The voice: tasks",
         "The voice: tasks, memory, schedule, skills and looks",
     ),
-    ("## The voice's own flags", "The voice's own flags"),
     ("## The other parts", "The other parts"),
 ];
 /// How a row is counted when it is a feature waiting for its check.

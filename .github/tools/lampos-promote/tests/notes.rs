@@ -31,7 +31,7 @@ const PAGE: &str = "\
 | LAMP_BY_DEFAULT | `off` to turn it off; unset, on. On by its code | on (unset) | on (unset) | until |
 | LAMP_OFF_UNSET | `on`; unset, off. Off by its code | — | off (unset) | until |
 
-## The voice's own flags (`lamp-voice serve`)
+## The voice: tasks, memory, schedule, skills and looks
 
 | Switch | Values and default | lamp-4ace (repo unit) | Product unit | Counted as |
 |---|---|---|---|---|
@@ -84,7 +84,7 @@ fn a_row_counted_until_or_now_that_no_product_file_turns_on_is_listed_once() {
     let found = waiting(PAGE, &on);
     let listed: Vec<&str> = found.iter().map(|w| w.switch.as_str()).collect();
     // The units decide, not the page's Product unit cell; off and setting
-    // rows, and rows outside the four tables, are never listed.
+    // rows, and rows outside the three tables, are never listed.
     assert_eq!(
         listed,
         [
@@ -103,7 +103,10 @@ fn a_rows_words_are_its_first_sentence_after_its_values_and_bounded() {
     let found = waiting(PAGE, &turned_on(&product()));
     assert_eq!(found[0].words, "Answers a person who waits.");
     assert_eq!(found[0].part, "The voice: hearing, turns and the ring");
-    assert_eq!(found[5].part, "The voice's own flags");
+    assert_eq!(
+        found[5].part,
+        "The voice: tasks, memory, schedule, skills and looks"
+    );
     let long = format!(
         "| LAMP_LONG | `on`; off. {} | — | — | until |",
         "word ".repeat(80)
@@ -415,8 +418,8 @@ fn on_this_repository_each_switch_is_counted_as_the_product_has_it() {
     let parts: BTreeSet<_> = rows.iter().map(|row| row.part).collect();
     assert_eq!(
         parts.len(),
-        4,
-        "expected all four switch tables, read {parts:?}"
+        3,
+        "expected all three switch tables, read {parts:?}"
     );
     let wrong: Vec<String> = rows
         .iter()
