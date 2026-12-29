@@ -103,6 +103,20 @@ def before_words(pieces, first):
     return first / RATE if have >= first and (loud or not first) else None
 
 
+def why_no_ring(pieces, first):
+    """Why nothing can be said of what sounded before the words that begin at the sample `first`."""
+    if first is None:
+        return "where its words begin isn't in the record"
+    have = 0
+    for start, end, *_ in sorted(pieces):
+        if start > have:
+            break
+        have = max(have, end)
+    if have < first:
+        return f"of the {first / RATE:.2f} s before its words {have / RATE:.2f} are in the record without a gap"
+    return f"the {first / RATE:.2f} s before its words were silent"
+
+
 def tellings(found):
     """What fell due, in order: when, when it was heard, what it waited for, what sounded before its words, how often it was told, and why it isn't timed."""
     seen, due, played, words, speech, turns, says, whole, ends = {}, {}, collections.defaultdict(set), {}, collections.defaultdict(dict), [], {}, set(), {}
@@ -174,6 +188,7 @@ def tellings(found):
             why = UNKNOWN
         out.append({"due": at, "heard": heard, "from": waited, "why": why, "shared": any(len(whose[line]) > 1 for line in mine),
                     "ring": before_words(played[first], words[first]) if first in played and first in words else None,
+                    "no_ring": why_no_ring(played[first], words.get(first)) if first in played else "its sound isn't in the record",
                     "kind": UNKNOWN if key not in due else BEHIND if behind else ITS_OWN if spoke else THEIRS if state in ("speaking", "pausing", "resumed") else ALONE,
                     "told": sum("done" in speech[name] or bool(says.get(name)) and set(says[name]) <= whole for name in its), "ends": [how for name in its for how in speech[name] if how != "started"]})
     return out
@@ -192,7 +207,7 @@ def tell(found, expect=None):
     for n, one in enumerate(all_of_it, 1):
         late = None if one["heard"] is None or one["kind"] == UNKNOWN else (one["heard"] - one["due"]) / 1e6
         after = None if one["heard"] is None or one["from"] == one["due"] or one["kind"] == UNKNOWN else (one["heard"] - one["from"]) / 1e6
-        notes = [one["why"] and f"not timed: {one['why']}", one["shared"] and "one line for two", one["told"] != 1 and "ended: " + (", ".join(one["ends"]) or "not in the record")]
+        notes = [one["why"] and f"not timed: {one['why']}", one["ring"] is None and f"before its words: {one['no_ring']}", one["shared"] and "one line for two", one["told"] != 1 and "ended: " + (", ".join(one["ends"]) or "not in the record")]
         print(f"| {n} | {one['kind']} | {number(late)} | {number(after)} | {number(one['ring'])} | {one['told']} | {' · '.join(note for note in notes if note)} |")
     out = {}
     print("\n| | timers | not timed | in time | the middle, s | the longest, s | the bar |\n|---|---:|---:|---:|---:|---:|---|")
@@ -208,12 +223,14 @@ def tell(found, expect=None):
         if all_its:
             print(f"| {kind} | {len(all_its)} | {len(all_its) - len(its)} | {'' if right is None else right} | {number(statistics.median(waits) if waits else None)} | {number(max(waits, default=None))} | {'none' if right is None else "not shown, not all are there" if not all_there else said(right, len(its)) if len(its) >= RIGHT * (len(all_its) + unknown) else "not shown, too many not timed"} |")
     rings, n = sum((one["ring"] or 0) > 0 for one in all_of_it), len(all_of_it)
+    silent = sum(one["ring"] == 0 or one["ring"] is None and one["no_ring"].endswith("were silent") for one in all_of_it)
+    unseen = n - rings - silent
     once = sum(one["told"] == 1 for one in all_of_it)
     whole = lambda right: f"not shown, fewer than {ENOUGH}" if n < ENOUGH else "missed" if right < n else "held" if all_there else "not shown, not all are there"
     if expect is not None:
         print(f"\n{n} fell due or were told here, {expect} should have by the play list." + ("" if all_there else " **They differ: no bar is held.**"))
-    print(f"\n| all {n} | | the bar |\n|---|---:|---|\n| something sounds before the words | {rings} | {whole(rings)} |\n| told whole, once | {once} | {whole(once)} |")
-    return {**out, "rings": rings, "once": once, "why": [one["why"] for one in all_of_it], "shared": sum(one["shared"] for one in all_of_it)}
+    print(f"\n| all {n} | | the bar |\n|---|---:|---|\n| something sounds before the words | {rings} | {f"not shown, of {unseen} it can't be told" if unseen and not silent else whole(rings)} |\n| told whole, once | {once} | {whole(once)} |")
+    return {**out, "rings": rings, "unseen": unseen, "once": once, "why": [one["why"] for one in all_of_it], "shared": sum(one["shared"] for one in all_of_it)}
 
 
 def test():
@@ -270,7 +287,13 @@ def test():
     has(out, why=[None])
     assert out[ITS_OWN] == (1, None)
     # A sound before the words counts if it was played, whole, and louder than nothing.
-    has(tell(made(ten, ring=0)), rings=0)
+    has(tell(made(ten, ring=0)), rings=0, unseen=0)
+    # Where its words begin isn't told, or a piece of its first sound is lost: it can't be told whether it rang. That is no "no".
+    one = next(row[2]["of"] for row in made(ten) if row[1] == "voice/saying")
+    has(tell([row for row in made(ten) if row[1] != "voice/saying" or row[2]["of"] == one]), rings=1, unseen=9, once=10)
+    has(tell([row for row in made(ten) if row[1] != "speaker/played" or not 4_800 <= row[2]["from"] < 5_200]), rings=0, unseen=10, once=10)
+    # Its first sound is there, and silent.
+    has(tell(made(ten, silent=0.8)), rings=0, unseen=0)
     # A sentence that begins anew 0.4 s after its first try: no ring where there was none, and 0.8 s where there was.
     anew = lambda found, at, **more: sorted(found + [(row[0] + 410 + round(at * 1000), "voice/saying", {"of": row[2]["of"], "words": "tea", "from": round((at + 0.4) * RATE), "at": 0, **more})
                                                      for row in found if row[1] == "voice/saying" and "to" not in row[2]], key=lambda row: row[0])
