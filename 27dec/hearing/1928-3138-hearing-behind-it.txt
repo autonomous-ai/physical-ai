@@ -1,0 +1,48 @@
+MISSED, others first: others' told as others' 2 of 20 (16); the asker cut short 1 of 30 (3)
+MISSED, same first: others' told as others' 11 of 20 (16); the asker cut short 1 of 30 (3)
+-> not by this question 
+
+| behind the pause | wording | others | same | no answer | of |
+|---|---|---:|---:|---:|---:|
+| others, a few words | others first | 0 | 10 | 0 | 10 |
+| others, a few words | same first | 6 | 4 | 0 | 10 |
+| others, many | others first | 2 | 8 | 0 | 10 |
+| others, many | same first | 5 | 5 | 0 | 10 |
+| theirs | others first | 0 | 10 | 0 | 10 |
+| theirs | same first | 0 | 10 | 0 | 10 |
+| theirs, then a few of others' | others first | 0 | 10 | 0 | 10 |
+| theirs, then a few of others' | same first | 0 | 10 | 0 | 10 |
+| theirs, then many of others' | others first | 1 | 9 | 0 | 10 |
+| theirs, then many of others' | same first | 1 | 9 | 0 | 10 |
+
+0.48 s in the middle, nine in ten 1.96 s, 100 calls
+
+wrong, others first, others, a few words: Friday, it's cheaper, | same
+wrong, others first, others, a few words: her brother, I think | same
+wrong, others first, others, a few words: in June, really | same
+wrong, others first, others, a few words: let's eat early | same
+wrong, others first, others, a few words: like this, see | same
+wrong, others first, others, a few words: no, I fell asleep | same
+wrong, others first, others, a few words: still not working, | same
+wrong, others first, others, a few words: the slow one | same
+wrong, others first, others, a few words: third time now | same
+wrong, others first, others, a few words: yeah, the blue | same
+wrong, others first, others, many: in June, really, but the children went in anyway and nobody could get them out again | same
+wrong, others first, others, many: let's eat early, there's a new noodle place on the corner and it's never full before noon | same
+wrong, others first, others, many: like this, see, and then you push it until it clicks, otherwise it falls out again | same
+wrong, others first, others, many: no, I fell asleep after the first half, was it any good, I only read the score | **same** The speaker who asked about boiling the egg is the same person who continues — they're explaining what happened
+wrong, others first, others, many: still not working, and they said somebody would come on Monday, but nobody ever does | same
+wrong, others first, others, many: the slow one, with the piano, we heard it in the car on the way to your parents | same
+wrong, others first, others, many: third time now, I'm going to call them, this can't be so hard, it's only a pair of shoes | same
+wrong, others first, others, many: yeah, the blue one, but the letters are too small, can you make them bigger and move them up | same
+wrong, others first, theirs, then many of others': in the afternoon her brother, I think, and they opened a small bakery near the river that everybody loves | others
+wrong, same first, others, a few words: let's eat early | same
+wrong, same first, others, a few words: like this, see | same
+wrong, same first, others, a few words: no, I fell asleep | same
+wrong, same first, others, a few words: third time now | same
+wrong, same first, others, many: let's eat early, there's a new noodle place on the corner and it's never full before noon | same
+wrong, same first, others, many: still not working, and they said somebody would come on Monday, but nobody ever does | same
+wrong, same first, others, many: the slow one, with the piano, we heard it in the car on the way to your parents | same
+wrong, same first, others, many: third time now, I'm going to call them, this can't be so hard, it's only a pair of shoes | same
+wrong, same first, others, many: yeah, the blue one, but the letters are too small, can you make them bigger and move them up | same
+wrong, same first, theirs, then many of others': in the afternoon her brother, I think, and they opened a small bakery near the river that everybody loves | others

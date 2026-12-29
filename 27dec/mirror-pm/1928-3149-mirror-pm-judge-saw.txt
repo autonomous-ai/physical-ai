@@ -1,0 +1,17 @@
+220 times the judge said something of an earlier remark in these files
+
+| when | subject | asked for by | minutes since | the earlier one | shown | since |
+|---|---|---|---:|---|---:|---:|
+| 09:27:22 | lines on a screen | thought | 68 | found | - | 1 |
+| 09:33:49 | lines on a screen | thought | 6 | found | - | 1 |
+| 09:43:57 | lines on a screen | thought | 10 | not asked, nothing said of it | - | 1 |
+| 11:28:52 | somebody looks tired | thought | 5 | found | - | 2 |
+| 11:39:14 | dust | no ask on the bus | 18 | let go | 1 | 4 |
+| 13:22:03 | dust | no ask on the bus | 103 | perhaps shown | 2 | 2 |
+| 15:22:31 | dust | no ask on the bus | 120 | not asked, nothing said of it | - | 2 |
+| 16:36:59 | dust | no ask on the bus | 74 | perhaps shown | 6 | 2 |
+| 16:40:35 | somebody looks tired | thought | 312 | let go | 7 | 8 |
+
+asked for: found 3 · let go 1 · not asked, nothing said of it 1 · not asked in time 0 · perhaps shown 0
+no ask on the bus, in no verdict: found 0 · let go 1 · not asked, nothing said of it 1 · not asked in time 0 · perhaps shown 2
+fewer than ten repeats that were asked for: too few to say, read one by one

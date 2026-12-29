@@ -1,0 +1,75 @@
+131 wishes to say something by itself, 43 different matters, a pause being 3 s: 1 said before in this visit, 0 wait until somebody turns to it, 0 where nobody can tell whether anybody was there, 42 left.
+
+| of these | how many | right | of 100 | the bar, 9 of 10 |
+|---|---:|---:|---:|---|
+| a. there was room: heard | 17 | 2 | 12 | too few, under 20 |
+| b. heard: there was room as it began | 2 | 1 | 50 | too few, under 20 |
+| c. held back once for others, and room came: heard | 11 | 2 | 18 | too few, under 20 |
+| *a* without what it calls said or answered already | 14 | 2 | 14 | beside it, no bar |
+| no room, or nobody at it: not heard | 25 | 25 | 100 | beside it, no bar |
+
+Heard after there was room: 55.7 s in the middle, 78 s at the longest.
+
+| as the chance came | a | of these, heard | c | of these, heard |
+|---|---:|---:|---:|---:|
+| a face in view | 15 | 2 | 10 | 2 |
+| no face, a body that shows somebody | 2 | 0 | 1 | 0 |
+| no face, a faint body | 0 | 0 | 0 | 0 |
+| no face, a body whose points aren't in the record | 0 | 0 | 0 | 0 |
+| neither, but earlier in that visit | 0 | 0 | 0 | 0 |
+| neither in that visit so far | 0 | 0 | 0 | 0 |
+| the world doesn't say | 0 | 0 | 0 | 0 |
+
+| never heard, by the last code on it | there was room | of these, within 10 s of the wish | others' talk or the like | nobody at it |
+|---|---:|---:|---:|---:|
+| `others_are_talking` | 4 | 0 | 9 | 0 |
+| `the_talks` | 3 | 2 | 6 | 0 |
+| `late` | 3 | 1 | 3 | 0 |
+| `model_failed` | 2 | 2 | 2 | 0 |
+| `their_turn` | 0 | 0 | 3 | 0 |
+| `on_a_call` | 1 | 1 | 1 | 0 |
+| `superseded` | 1 | 1 | 0 | 0 |
+| `withdrawn` | 1 | 0 | 0 | 0 |
+| `already_said` | 0 | 0 | 1 | 0 |
+
+Of c, never heard: 1 where somebody spoke to it, or it took a line for that, before room came, 1 where it had said something else before room came, 1 where a newer wish it held back took the place, 6 with neither. All of them count in c.
+
+| its model was too slow, or failed (`late`, `model_failed`): what came of the matter | there was room | no room, or nobody at it |
+|---|---:|---:|
+| wished for again, and heard | 1 | 0 |
+| wished for again, never heard | 0 | 1 |
+| never wished for again | 5 | 4 |
+Never heard, never any room, and somebody in need at some time in it: 0. They are in no bar.
+
+| its first chance came only in the next visit: left out of a and c | never heard | heard |
+|---|---:|---:|
+| of all | 0 | 0 |
+| of those held back once for others | 0 | 0 |
+
+| the same, with room by the last line with words | how many | heard |
+|---|---:|---:|
+| a | 17 | 2 |
+| c | 11 | 2 |
+
+| in the ten seconds before the chance, since the last line with words | a, of 17 | c, of 11 |
+|---|---:|---:|
+| a line without a word, a person by the ears | 3 | 1 |
+| a line that couldn't be read | 0 | 0 |
+| a face seen speaking | 5 | 2 |
+| a line without a word, nobody by the ears | 1 | 1 |
+| a line without a word, while the lamp itself spoke | 3 | 1 |
+| **one of the first three: perhaps no silence** | 6 | 2 |
+| none of these | 9 | 7 |
+
+| after the chance nobody said words for | a, of 17 | c, of 11 |
+|---|---:|---:|
+| under 3 s | 7 | 5 |
+| 3 to 5 s | 0 | 0 |
+| 5 to 10 s | 4 | 2 |
+| 10 s and more | 6 | 4 |
+
+| of b, what stood against it as it began | nobody had spoken for under 3 s | 3 to 10 s | 10 s and more | not said |
+|---|---:|---:|---:|---:|
+| a line is open | 1 | 0 | 0 | 0 |
+
+Heard, and left out of b as its start or the world then isn't in the record: 0.

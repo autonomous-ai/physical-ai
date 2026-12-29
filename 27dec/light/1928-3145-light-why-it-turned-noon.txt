@@ -1,0 +1,32 @@
+269 turns in 1.5 h, 177 an hour; 0 messages not read
+
+| why | a talk with it is open | busy with each other | neither |
+|---|---:|---:|---:|
+| called | 22 | 11 | 0 |
+| heard | 54 | 152 | 13 |
+| speaking | 7 | 7 | 2 |
+| arrived | 1 | 0 | 0 |
+
+- to and fro within five seconds: 3 of 269
+- turns with a line that was settled: 248, for the lamp 30
+
+**in a busy room only who calls, comes or is turned to it**
+- goes: 84 of 269 · bar at least half: **missed**
+- of these for a line to the lamp, with no other turn near its verdict: 2 · bar at most 1 in 20: held
+- left: 185, 122 an hour · bar at most 60: **missed**
+- of these to and fro: 1 · bar at most 1 in 10: held
+- left by reason: heard 138, called 33, speaking 13, arrived 1
+
+**and nobody for a line, in any room, whose last one was for somebody else, unless turned to it**
+- goes: 121 of 269 · bar at least half: **missed**
+- of these for a line to the lamp, with no other turn near its verdict: 3 · bar at most 1 in 20: held
+- left: 148, 98 an hour · bar at most 60: **missed**
+- of these to and fro: 0 · bar at most 1 in 10: held
+- left by reason: heard 106, called 33, speaking 8, arrived 1
+
+**the same, turned to it or not**
+- goes: 191 of 269 · bar at least half: held
+- of these for a line to the lamp, with no other turn near its verdict: 4 · bar at most 1 in 20: held
+- left: 78, 51 an hour · bar at most 60: held
+- of these to and fro: 0 · bar at most 1 in 10: held
+- left by reason: heard 39, called 33, speaking 5, arrived 1

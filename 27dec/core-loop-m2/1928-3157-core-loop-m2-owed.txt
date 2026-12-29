@@ -1,0 +1,4 @@
+150 places of a line, 2 with the answer to another line behind it
+taken | held, s | the answer waited, s | own remarks that waited | line
+15:27:08 | 25 | 9.1 | 0 | 38
+16:36:15 | 2 | 0.0 | 0 | 552

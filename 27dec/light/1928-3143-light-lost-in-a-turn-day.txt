@@ -1,0 +1,33 @@
+| a near face that ought still to be there, 3 s later | in a turn | still |
+|---|---:|---:|
+| kept | 106 | 531 |
+| another number at its place | 15 | 11 |
+| more than one could be it | 3 | 0 |
+| nobody there | 68 | 41 |
+| *turned out of the picture, not counted* | 2 | 0 |
+| *windows* | 173 | 550 |
+
+| another number, as the old one was | in a turn | still |
+|---|---:|---:|
+| unseen for longer than it is held | 7 | 7 |
+| still held, and the place didn't fit | 8 | 4 |
+
+| · still held: with the turn taken off its place | in a turn | still |
+|---|---:|---:|
+| it fits, and as it stood it didn't | 1 | 0 |
+| it fits as it stood too | 0 | 1 |
+| it doesn't fit even so | 7 | 3 |
+| how the head stood isn't known here either | 0 | 0 |
+
+- a look is told 100 ms after its picture, by 1167 faces that kept their number as the head moved: off by 0.12 of their width in the middle, 0.17 without that delay
+
+| · those that didn't fit even so, with that delay | in a turn | still |
+|---|---:|---:|
+| it fits by then | 0 | 0 |
+| off across | 2 | 1 |
+| off up and down | 1 | 1 |
+| off both ways | 4 | 1 |
+
+- in a turn, more than half: still held, and the place didn't fit
+- not counted: 95 windows between the two, 0 in which the joints weren't read, 4 without a look at their end
+- another number, of those still there: 12 of 100 in a turn, 2 standing still · bar three times as often: held

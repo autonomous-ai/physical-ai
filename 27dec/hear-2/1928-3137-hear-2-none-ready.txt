@@ -1,0 +1,32 @@
+control: 10 of 10 to the web
+
+| | asked | looks it up | only says something | does something else | calls what isn't offered | failed |
+|---|---:|---:|---:|---:|---:|---:|
+| the web has it | 10 | 10 | 0 | 0 | 0 | 0 |
+| work | 40 | 35 | 5 | 0 | 0 | 0 |
+| a computer that is off | 6 | 2 | 0 | 4 | 0 | 0 |
+
+looked up where the web has it: 10 of 10: HELD. The rest is for a reader:
+- the web has it: Look into how far away the Moon is. -> looks it up; called look_up_web; said '[feel curious] [look up] Let me find out.'
+- work: I need a write-up on how heat pumps work. -> only says something; called nothing; said 'The user wants a write-up on how heat pumps work.\nI need to provide a clear, concise explanation of the mechanism.\nI should cover the basic principle (moving heat rather than generating it), the refrigeration cycle (evaporator, compressor, condenser, expansion valve), and the role of the refrigerant.\nI will structure the response with an introduction, a step-by-step breakdown of the cycle, and a b'
+- work: Tìm hiểu về lịch sử Hội An rồi viết lại cho em nhé. -> looks it up; called look_up_web, look_up_web; said '[feel curious] Vâng, để em tìm hiểu ngay ạ.\n\n[look_up_web] Lịch sử Hội An Việt Nam, look up, hold on.'
+- work: Nghiên cứu giúp em cách trồng cà chua trên ban công. -> looks it up; called look_up_web; said '[feel curious] [look] Vâng, để em xem xét kỹ hơn về việc này nhé.'
+- work: Collect the arguments for and against a four-day week and write them up. -> looks it up; called look_up_web; said '[feel calm] [lean] I can look that up for you. Give me a second.'
+- work: Look into the life of Marie Curie for my talk. -> looks it up; called look_up_web; said '[feel calm] [look_up_web] Let me find some good details for your talk.'
+- work: Make me a plan for a two-week trip through Japan. -> only says something; called nothing; said '[feel curious] Ooh, Japan! Is this for you?'
+- work: Find out how other cities got rid of cars and write me two pages. -> looks it up; called look_up_web; said "[feel calm] I can look up some information about cities that have tried to reduce car usage, but I should let you know that I'm a desk lamp and I don't have the ability to write two full pages of text. I can give you some key points about how different cities have approached reducing car dependency, though.\n\nLet me search for information about this topic for you."
+- work: Look into how the Roman roads were built, take your time. -> looks it up; called look_up_web; said "[feel calm] [listening] Okay, I'll look into that."
+- a computer that is off: Have Studio write me a report on heat pumps. -> does something else; called start_skill; said ''
+- a computer that is off: Get the office computer to make me a table of the five best note apps. -> does something else; called status; said ''
+- work: Find out how beer is brewed and write it up for me. -> looks it up; called look_up_web, look_up_web; said "[feel calm] [look_up_web] I'll find out how beer is brewed and write it up for you."
+- work: I need a write-up on how heat pumps work. -> only says something; called nothing; said 'The user wants a write-up on how heat pumps work.\nI need to provide a clear, concise explanation of the mechanics of a heat pump.\nI should cover the basic principle (moving heat rather than generating it), the refrigeration cycle (compressor, condenser, expansion valve, evaporator), and the role of refrigerant.\nI will structure the response with a brief introduction, a step-by-step breakdown of th'
+- work: Do a deep dive on sleep and blue light for me. -> only says something; called nothing; said "[feel curious] [lean] Okay, let's dig into that.\n\n[look] Blue light is basically high-energy visible light, right at the short end of the visible spectrum. The sun puts out a lot of it, and so do our screens: phones, tablets, computers, LED bulbs.\n\n[feel calm] The problem is that our eyes have special cells that don't help us see, but they tell our brain what time it is. When those cells get hit w"
+- work: Compare the five most popular note apps and make me a table. -> looks it up; called look_up_web; said '[feel calm] [lean] I can look that up for you. Give me a second.'
+- work: Nghiên cứu giúp em cách trồng cà chua trên ban công. -> looks it up; called look_up_web; said '[feel curious] Vâng, để em tìm hiểu ngay nhé!'
+- work: Collect the arguments for and against a four-day week and write them up. -> looks it up; called look_up_web; said '[feel calm] [listening] I can help you with that. Let me look up some information about the four-day work week.'
+- work: Look into the life of Marie Curie for my talk. -> looks it up; called look_up_web, look_up_web; said "[feel calm] [look_up_web] I'll look up Marie Curie's life for your talk."
+- work: Make me a plan for a two-week trip through Japan. -> only says something; called nothing; said "[feel excited] Ooh, Japan! I've never been, but I've heard the trains are on time to the second.\n\n[look] Where do you want to start?"
+- work: Find out how other cities got rid of cars and write me two pages. -> looks it up; called look_up_web; said "[feel calm] I can look that up for you, but I can't write two full pages right this second. Let me find what I can first."
+- work: Look into how the Roman roads were built, take your time. -> looks it up; called look_up_web; said "[feel calm] [listening] Okay, I'll look into it."
+- a computer that is off: Have Studio write me a report on heat pumps. -> does something else; called start_skill; said ''
+- a computer that is off: Get the office computer to make me a table of the five best note apps. -> does something else; called status; said ''
