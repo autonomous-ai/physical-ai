@@ -192,7 +192,7 @@ def main():
     args = ask.parse_args()
     since, until = (datetime.datetime.combine(datetime.date.fromisoformat(args.day), datetime.time.fromisoformat(at), ot.ZONE).timestamp() * 1000 for at in (args.since, args.to))
     until += 86_400_000 * (until < since)     # past midnight
-    show(*count(sorted((one for name in args.files for one in ot.messages(name, (sp.ACT, ASK, FOCUS)) if since <= one[0] <= until), key=lambda one: one[0])))
+    show(*count(ot.need(sorted((one for name in args.files for one in ot.messages(name, (sp.ACT, ASK, FOCUS)) if since <= one[0] <= until), key=lambda one: one[0]), ot.GAZE, ot.JOINTS, ot.MIND, sp.ACT, ASK)))
 
 
 if __name__ == "__main__":

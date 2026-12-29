@@ -296,7 +296,7 @@ def main():
     day = datetime.date.fromisoformat(args.day) if args.day else datetime.datetime.now(ot.ZONE).date()
     since, until = (datetime.datetime.combine(day, datetime.time.fromisoformat(at), ot.ZONE).timestamp() * 1000 for at in (args.since, args.to))
     until += 86_400_000 * (until < since)     # past midnight
-    every = count(sorted((one for name in args.files for one in ot.messages(name, (STEP, sp.ACT)) if since <= one[0] <= until), key=lambda one: one[0]))
+    every = count(ot.need(sorted((one for name in args.files for one in ot.messages(name, (STEP, sp.ACT)) if since <= one[0] <= until), key=lambda one: one[0]), ot.GAZE, ot.JOINTS, ot.MIND, STEP))
     show(every)
     by_cause(every)
     begins(every)

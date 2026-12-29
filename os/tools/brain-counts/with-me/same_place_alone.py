@@ -107,7 +107,7 @@ def main():
     since, until = (datetime.datetime.combine(day, datetime.time.fromisoformat(at), ot.ZONE).timestamp() * 1000 for at in (args.since, args.to))
     until += 86_400_000 * (until < since)     # past midnight
     rows = sorted(((one[0], one[2], one[3]) if len(one) == 4 else one for name in args.files for one in ot.messages(name, (WORLD, ACT)) if since <= one[0] <= until), key=lambda one: one[0])
-    show(count(rows))
+    show(count(ot.need(rows, ot.GAZE, ot.JOINTS, WORLD, ACT)))
 
 
 if __name__ == "__main__":

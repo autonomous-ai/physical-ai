@@ -237,6 +237,7 @@ def main():
     day = args.day or datetime.datetime.now(ot.ZONE).date().isoformat()
     ends = [datetime.datetime.fromisoformat(f"{day}T{at}:00").replace(tzinfo=ot.ZONE).timestamp() * 1000 for at in (args.since, args.to)]
     bus = sorted((one for name in args.files for one in ot.messages(name, (WORLD,)) if ends[0] <= one[0] <= ends[1]), key=lambda one: one[0])
+    ot.need(bus, ot.GAZE, ot.MIND, ot.JOINTS)
     told = ot.story(bus)
     thoughts = [row for row in with_me.rows(args.record) if row.get("by") == "stream" and row.get("what") in ("facts", "answered")]
     print(f"{dict(collections.Counter(topic for _, topic, _ in bus))} · {len(thoughts)} rows of the thinking\n")

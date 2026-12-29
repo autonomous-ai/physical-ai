@@ -49,6 +49,16 @@ def messages(name, also=()):
             pass
 
 
+def need(rows, *topics):
+    """`rows`, or the end of it where a topic isn't in the record at all: a count over nothing had said "held" (the hour alone, 30 Dec, print 3494)."""
+    rows = list(rows)
+    lacks = [topic for topic in topics if not any(one[1] == topic for one in rows)]
+    if lacks:
+        print(f"**This record has no {', no '.join(lacks)}: nothing can be said by this count, neither held nor missed.**")
+        raise SystemExit(1)
+    return rows
+
+
 def base_of(body):
     where = dict(zip(body.get("name") or [], body.get("position") or []))
     name = next((name for name in where if "base" in name or name == "yaw"), None)
@@ -191,6 +201,13 @@ def test():
         assert (did["elsewhere in the room, under the same name"], did["elsewhere in the room, under a new name"]) == wants, did
     did = sums(story(play([20, 20, 20], letting_go=True)), 1)
     assert (did["let go"], did["let go of, and a look again within 3 s"], did["elsewhere in the room, under the same name"]) == (3, 2, 0), did
+    assert need([(1, MIND, {})], MIND) == [(1, MIND, {})]
+    try:
+        need([(1, MIND, {})], MIND, GAZE)
+    except SystemExit:
+        pass
+    else:
+        raise AssertionError("it went on without a topic it needs")
     print("\ntest: green")
 
 
@@ -209,6 +226,7 @@ def main():
     ends = [datetime.datetime.fromisoformat(f"{day}T{at}:00").replace(tzinfo=ZONE).timestamp() * 1000 for at in (args.since, args.to)]
     rows = sorted((one for name in args.files for one in messages(name) if ends[0] <= one[0] <= ends[1]), key=lambda one: one[0])
     print(f"{dict(collections.Counter(topic for _, topic, _ in rows))}\n")
+    need(rows, MIND, JOINTS)      # without `body/gaze_command` it goes by `mind/state`
     told = story(rows)
     way = sign(told)
     print("To the right in the picture is more of the base's degrees, as the body has it.\n")
