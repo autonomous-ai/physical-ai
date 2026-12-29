@@ -11620,6 +11620,58 @@ async fn handover_stopping_one_queued_job_leaves_the_other_choosing() {
 }
 
 #[tokio::test]
+async fn a_withdrawn_queued_job_is_journaled_by_its_code_and_id_and_no_words() {
+    // Nova, 29 Dec 22:08:54 (#13103): a look back's stop withdrew a job still being prepared, and as it had no number
+    // neither pai-act nor pai-tasks heard of it: no line said what came of the stop.
+    let held = Handed::answering(Ok(()));
+    let talk = Scripted::new(vec![
+        Turn::says(&[]).calling(START_TASK, json!({"task":"Send the mail"})),
+        Turn::says(&[]).calling(START_TASK, json!({"task":"Find the books"})),
+        Turn::says(&["Okay."]),
+    ]);
+    let mind = Mind::with_tasks(
+        talk,
+        Arc::new(Offered),
+        Arc::new(Kept::default()),
+        Stage::none(),
+        held.clone(),
+    );
+    let (sent, _questions) = mpsc::unbounded_channel();
+    mind.thinks_first_with(Arc::new(PausedJob(sent)));
+    hear(
+        &mind,
+        said_by("l-20", "Send the mail and find the books.", Some(1)),
+    )
+    .await;
+    let both = mind.preparing();
+    let line = said_by("l-21", "Don't send the mail.", Some(1));
+    let ask = mind.task_ask("withdraw".into(), &line, None);
+    let journaled = |args: Value| {
+        let call = crate::model::Call {
+            id: "stop".into(),
+            name: STOP_TASK.into(),
+            args,
+        };
+        let told = mind
+            .stop_preparing(&line, &ask, &call, None, held.as_ref(), &[])
+            .unwrap();
+        crate::tasks::stop_journal(&call, &told)
+    };
+    assert_eq!(journaled(json!({})), "a stop of work: which, 2 going");
+    let id = &both[0].id;
+    assert_eq!(
+        journaled(json!({"queued": id})),
+        format!("a stop of work: not_started, queued {id}")
+    );
+    // Not taken, what the model wrote stays out: it could be any words.
+    assert_eq!(
+        journaled(json!({"queued": "the mail to Anna"})),
+        "a stop of work: no_such_work"
+    );
+    assert_eq!(journaled(json!({})), "a stop of work: not_started");
+}
+
+#[tokio::test]
 async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
     struct KnownOffer;
     impl Senses for KnownOffer {

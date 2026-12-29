@@ -169,6 +169,28 @@ fn what_a_stop_means(code: &str) -> &'static str {
     }
 }
 
+/// How a stop ended, for the journal: its code and the work it named, wherever it was answered. A job still being
+/// prepared is withdrawn here, with no number, so neither `pai-act` nor `pai-tasks` ever hears of it: on Nova (29 Dec
+/// 22:08:54, #13103) a look back's stop left no line anywhere. `queued` is taken from the call only once the stop went
+/// through, when it can only be an ID of ours: any other is the model's own writing, and could be any words. `task` is
+/// the number the call named.
+pub(super) fn stop_journal(call: &crate::model::Call, told: &Value) -> String {
+    let code = (told["stop"].as_str()).or(told["why"].as_str());
+    let mut line = format!("a stop of work: {}", code.unwrap_or("no code"));
+    if let Some(task) = call.args["task"].as_u64() {
+        line.push_str(&format!(", task {task}"));
+    }
+    let taken = told["ok"] == true;
+    let queued = (told["queued"].as_str()).or(call.args["queued"].as_str().filter(|_| taken));
+    if let Some(queued) = queued {
+        line.push_str(&format!(", queued {queued}"));
+    }
+    if let Some(going) = told["going"].as_array() {
+        line.push_str(&format!(", {} going", going.len()));
+    }
+    line
+}
+
 /// What stands beside a stop's answer `told`: what it means, and that work nobody can place is not told as theirs.
 pub(super) fn after_stop(told: &Value) -> String {
     let code = (told["stop"].as_str()).or(told["why"].as_str());

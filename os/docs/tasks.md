@@ -9248,6 +9248,14 @@ asks `tasks/tasks_now` what is going, `tasks/get_task` what each is, and then
   refusal's code (`nothing_running`, `which`, `remote`, `cannot_stop`,
   `not_running`). A stop the engine hasn't confirmed within `TASK_LIMIT` (3.5 s)
   is `unconfirmed`, never told as stopped; the tasks part goes on with it.
+- **The journal says how every stop ended,** wherever it was answered:
+  `pai-mind: line <line>: a stop of work: <code>[, task N][, queued <id>][, K going]`
+  (`tasks::stop_journal`, written where every stop that reaches the work
+  ends, `Mind::act`). A job still being prepared is withdrawn inside
+  `pai-mind` with no number, so `pai-act` and `pai-tasks` never hear of it;
+  before this line such a stop left no trace (Nova, 29 Dec 22:08:54, #13103).
+  No words: `queued` is taken from the call only once the stop went through;
+  `task` is the number the call named.
 - **The end is no news.** Work that ends `stopped_by_person` is not told again by
   the task news (`task_asked::says_stopped_by_person`), also when its stop was
   first told as unconfirmed, but for work on a computer: closed there after the

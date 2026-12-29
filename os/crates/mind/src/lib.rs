@@ -4108,6 +4108,9 @@ impl Mind {
                 let ask = answer.ask_id(at);
                 let (act, mut result) = self.task_call(tasks, call, ask, line, answer, turn).await;
                 if call.name == tasks::STOP_TASK {
+                    // Every stop that reaches the work ends here, also one answered in this part alone ([`tasks::stop_journal`]).
+                    let how = tasks::stop_journal(call, &result);
+                    eprintln!("pai-mind: line {}: {how}", line.line);
                     result["next"] = tasks::after_stop(&result).into();
                 }
                 answer.acts.extend(act);
