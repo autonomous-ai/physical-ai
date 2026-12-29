@@ -264,8 +264,8 @@ impl Looked {
         } else {
             String::new()
         };
-        // What it is to do comes last, after the pages and the look-again guidance, nearest where
-        // the model writes; when pages came, their brevity is the very last ([`search::BRIEF`]).
+        // What it is to do comes after the pages and the look-again guidance, nearest where the model
+        // writes; when pages came, their brevity ends it ([`search::BRIEF`]). [`since_note`] may follow.
         let again = match again.trim() {
             "" => String::new(),
             again => format!("\n{again}"),
@@ -299,14 +299,13 @@ pub(crate) fn of_its_own(found: &Value) -> String {
         .map(|ago| format!(", {}", crate::ago(Duration::from_secs(ago))))
         .unwrap_or_default();
     format!(
-        "You looked something up on the web of your own accord{ago}: {}. {}\nThe newest dated page says how it \
-         stands. A page of another day, or whose date isn't known, doesn't contradict it. When the newest dated \
-         page is too old to hold now, say from when it is.\nTell them now, in one short spoken turn, in your own \
-         voice. {} {}",
+        "You looked something up on the web of your own accord{ago}: {}. {}\nTell them now, in one short spoken \
+         turn, in your own voice. {} The newest dated page says how it stands. A page of another day, or whose \
+         date isn't known, doesn't contradict it. When the newest dated page is too old to hold now, say from \
+         when it is.",
         found["query"],
         came(&json!({"ok": true, "results": found["results"]})),
         search::TELLING,
-        search::BRIEF,
     )
 }
 
@@ -1338,11 +1337,12 @@ mod tests {
         ] {
             assert!(told.contains(part), "{part}: {told}");
         }
-        // The brevity of it is the found text's last words: after the pages and the look-again
-        // guidance, where the model writes (Jade read 43 words of a weather page, 29 Dec).
+        // Its brevity ends the found-answer part, after the pages, the look-again guidance and TELLING
+        // (Jade read 43 words of a weather page, 29 Dec); what was said since may follow it.
         let at = |part: &str| told.rfind(part).unwrap_or_else(|| panic!("{part}: {told}"));
         assert!(at(search::BRIEF) > at("Rain until six"), "{told}");
         assert!(at(search::BRIEF) > at("They still wait"), "{told}");
+        assert!(at("They still wait") < at("Tell them now"), "{told}");
         assert!(at(search::BRIEF) > at(search::TELLING), "{told}");
         assert!(told.contains(&format!("{}\"", search::BRIEF)), "{told}");
         ends(&room, "did", None, None);
@@ -1736,6 +1736,10 @@ mod tests {
                 ask.contains("You told them then") && ask.contains("say only what is new"),
                 "{ask}"
             );
+            // Heard a look before, it still ends with the brevity of what came, after the rest.
+            let at = |part: &str| ask.rfind(part).unwrap_or_else(|| panic!("{part}: {ask}"));
+            assert!(at("say only what is new") < at("Tell them now"), "{ask}");
+            assert!(at(search::TELLING) < at(search::BRIEF), "{ask}");
         }
     }
 
@@ -2085,6 +2089,9 @@ mod tests {
         let told = model.asked()[2].words.clone();
         let knows = |what: &str| told.contains(&format!("Still to come: \"{what}\"."));
         assert!(knows("rain in Hue") != knows("gold price"), "{told}");
+        // What is still to come stands before the brevity of what came.
+        let at = |part: &str| told.rfind(part).unwrap_or_else(|| panic!("{part}: {told}"));
+        assert!(at("Still to come") < at(search::BRIEF), "{told}");
         // Heard, it isn't told as still to come, also before it has left the list.
         ends(&room, "did", None, None);
         let first = room.asked.lock().unwrap()[0].id.clone();
