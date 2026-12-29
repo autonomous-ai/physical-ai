@@ -1,0 +1,32 @@
+
+t1229d-pm-evening
+| its fastest joint, degrees a second | minutes of its voice | lines nobody said | a minute |
+|---|---:|---:|---:|
+| stands | 0.9 | 0 | 0.0 |
+| 5 to 20 | 1.0 | 0 | 0.0 |
+| 20 to 60 | 1.0 | 2 | 1.9 |
+| over 60 | 0.7 | 0 | 0.0 |
+
+t1229c-settings24
+| its fastest joint, degrees a second | minutes of its voice | lines nobody said | a minute |
+|---|---:|---:|---:|
+| stands | 0.5 | 0 | 0.0 |
+| 5 to 20 | 0.7 | 0 | 0.0 |
+| 20 to 60 | 0.4 | 0 | 0.0 |
+| over 60 | 0.3 | 0 | 0.0 |
+
+t1229c-fresh16
+| its fastest joint, degrees a second | minutes of its voice | lines nobody said | a minute |
+|---|---:|---:|---:|
+| stands | 0.1 | 0 | 0.0 |
+| 5 to 20 | 0.2 | 1 | 4.2 |
+| 20 to 60 | 0.2 | 0 | 0.0 |
+| over 60 | 0.1 | 0 | 0.0 |
+
+t1229b-pm-evening
+| its fastest joint, degrees a second | minutes of its voice | lines nobody said | a minute |
+|---|---:|---:|---:|
+| stands | 0.8 | 2 | 2.6 |
+| 5 to 20 | 1.2 | 5 | 4.3 |
+| 20 to 60 | 1.2 | 7 | 5.8 |
+| over 60 | 0.7 | 2 | 3.0 |
