@@ -146,8 +146,8 @@ def show(found, each):
     print(f"\nlost or late, of the lines to the lamp: {all_}; `pai-world`'s own places {ours}, the eyes' {theirs}: " + (
         "too few" if all_ < 10 else "the eyes' first" if theirs * 3 >= all_ * 2 else "`pai-world`'s first" if ours * 3 >= all_ else "both"))
     row, in_time, known = could_be_seen(found)
-    print(f"\nThe row, by Stage's word (8192448988 on #13165): of the {row} lines to the lamp whose speaker's lips could be seen, known in time {in_time}, known in time or later {known}: " + (
-        "too few" if row < 20 else "held" if known * 10 >= row * 9 else "missed"))
+    print(f"\nThe row, by Stage's word (8192448988 and 8192749472 on #13165): of the {row} lines to the lamp whose speaker's lips could be seen, known in time {in_time}: " + (
+        "too few" if row < 20 else "held" if in_time * 10 >= row * 9 else "missed") + f"; beside it, in time or later {known}")
     print("\n| clock | s long | dB over the room | near faces | one turned to it | where | known, s after its end | settled whom it was for, s after its end |\n|---|---:|---:|---:|---|---|---:|---:|")
     for at, long, loud, near, turned, where, known, settled in each:
         clock = datetime.datetime.fromtimestamp(at / 1000, day_of.ZONE).strftime("%H:%M:%S")
