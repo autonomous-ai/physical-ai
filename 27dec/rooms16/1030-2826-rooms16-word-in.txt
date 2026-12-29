@@ -1,0 +1,49 @@
+Attempts 33
+1 already_said
+10 asked_before
+1 heard
+9 nobody_it_is_for
+7 others_are_talking
+5 the_talks
+Original requests 32
+1 already_said → no retry observed
+10 asked_before → no retry observed
+1 heard → no retry observed
+9 nobody_it_is_for → no retry observed
+1 others_are_talking → last: others_are_talking
+5 others_are_talking → no retry observed
+5 the_talks → no retry observed
+Overlapping checks on attempts and retries
+1 attempts assigned speech
+33 attempts with a decision
+33 attempts with a speech end
+1 retry attempts
+
+# 8:02 to 10:24
+Attempts 132
+3 already_said
+26 asked_before
+4 heard
+1 model_failed
+27 nobody_it_is_for
+1 other reason
+53 others_are_talking
+1 superseded
+16 the_talks
+Original requests 118
+3 already_said → no retry observed
+26 asked_before → no retry observed
+3 heard → no retry observed
+1 model_failed → no retry observed
+27 nobody_it_is_for → no retry observed
+1 other reason → no retry observed
+1 others_are_talking → heard on retry
+7 others_are_talking → last: others_are_talking
+32 others_are_talking → no retry observed
+1 superseded → no retry observed
+16 the_talks → no retry observed
+Overlapping checks on attempts and retries
+4 attempts assigned speech
+131 attempts with a decision
+132 attempts with a speech end
+14 retry attempts

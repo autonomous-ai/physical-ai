@@ -1,0 +1,43 @@
+ok
+# today, 8:02 to 10:24
+132 wishes to say something by itself, 48 different matters. Room is somebody at it and 3 s in which nobody spoke.
+
+| its matters | how many | heard | of 100 | wished for, on average | the bar |
+|---|---:|---:|---:|---:|---|
+| there was room | 8 | 2 | 25 | 3.1 times | not judged, under 20 |
+| somebody at it, and no room | 1 | 0 | 0 | 2.0 times | not judged, under 20 |
+| nobody at it | 15 | 2 | 13 | 1.1 times | not judged, under 20 |
+| said before, silence is right | 0 | 0 | 0 | 0.0 times | no bar |
+| it says itself: said, left open or answered | 24 | 0 | 0 | 3.7 times | no bar |
+| kept until they turn to it | 0 | 0 | 0 | 0.0 times | no bar |
+
+Heard where there was room: 426.6 s after the first wish in the middle, 650 s at the longest.
+
+| never heard, by the last word on it | there was room | of these, room within 10 s | no room | nobody at it |
+|---|---:|---:|---:|---:|
+| `nobody_it_is_for` | 1 | 0 | 1 | 12 |
+| `others_are_talking` | 5 | 0 | 0 | 1 |
+
+# the 28th
+529 wishes to say something by itself, 221 different matters. Room is somebody at it and 3 s in which nobody spoke.
+
+| its matters | how many | heard | of 100 | wished for, on average | the bar |
+|---|---:|---:|---:|---:|---|
+| there was room | 132 | 9 | 7 | 2.7 times | missed |
+| somebody at it, and no room | 14 | 9 | 64 | 1.6 times | not judged, under 20 |
+| nobody at it | 37 | 4 | 11 | 1.4 times | missed |
+| said before, silence is right | 4 | 0 | 0 | 7.2 times | no bar |
+| it says itself: said, left open or answered | 34 | 0 | 0 | 1.9 times | no bar |
+| kept until they turn to it | 0 | 0 | 0 | 0.0 times | no bar |
+
+Heard where there was room: 4.6 s after the first wish in the middle, 687 s at the longest.
+
+| never heard, by the last word on it | there was room | of these, room within 10 s | no room | nobody at it |
+|---|---:|---:|---:|---:|
+| `others_are_talking` | 87 | 50 | 2 | 33 |
+| `on_a_call` | 11 | 8 | 2 | 0 |
+| `held` | 13 | 13 | 0 | 0 |
+| `their_turn` | 5 | 3 | 1 | 0 |
+| `withdrawn` | 3 | 3 | 0 | 0 |
+| `user_interrupted` | 2 | 0 | 0 | 0 |
+| `superseded` | 2 | 1 | 0 | 0 |
