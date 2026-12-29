@@ -455,6 +455,12 @@ work of theirs to read, the talk's model has `read_work`, by the work's number (
 That they asked to be told as it ends ("let me know when it's done") is a part of `start_agent_task` (`tell`, contract
 [0.363](contract/0.363.md)) and stays with the work.
 
+**When work is offered.** `start_agent_task` is offered only while an agent can take the work: the lamp's own default engine
+is ready (`tasks/engines`), or a computer of theirs is online with an agent there (`tasks/targets`). Work that names no place
+goes to a remote default first (`pai-tasks`' `goes_to`), so with one set the lamp's own engine doesn't count: that computer
+takes it, or another one online that they can name.
+`web_search`, `stop_agent_task` and `sign_in_computer` stay offered either way (#13122).
+
 **What a stop came to** (`tasks::after_stop`). The code `pai-tasks` answers with comes to the talk with its meaning in
 words, in `next`: that it has stopped, hadn't begun, was over already, goes on where the lamp can't stop it, or that
 nobody knows yet. A code without a sentence of its own is told as not known to have stopped. Work the lamp can't place

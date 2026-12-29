@@ -279,6 +279,11 @@ là thêm một lần nữa ("[bob] And again!"). Lời mà một hành động 
 
 **Kỹ năng cài thêm cần chủ đèn đồng ý** (`skill_yes.rs`, hợp đồng [0.385](../contract/0.385.md)). Trước khi một kỹ năng ai đó nhờ bắt đầu, bộ óc hỏi `pai-control` xem còn vướng gì (`control/skill_yes`). Nếu cần một lời đồng ý thì chưa có gì bắt đầu, và mô hình nói chuyện được biết kỹ năng ấy sẽ làm gì, bằng lời của `pai-control`. Lời đồng ý của chính chủ đèn, cho tất cả những điều đó, được xét như mọi lời đồng ý khác (`asked_first.rs`), được giữ cho đúng các tệp mà kỹ năng có lúc đó, rồi nó mới bắt đầu. Lời đồng ý của người khác không tính; khi chưa ai biết chủ đèn là ai thì hỏi điều đó trước. Một kỹ năng tự muốn bắt đầu được hỏi một lần, khi chủ đèn có mặt (`control/skills_waiting`, `owed.rs`), và lời đồng ý khi ấy không làm gì bắt đầu cả. Câu hỏi và lời xác nhận đã nghe dùng mã ngắn, ổn định, tạo từ toàn bộ tên kỹ năng và mã băm của các tệp. Tên dài 64 ký tự vẫn dùng được và đèn nhận ra cùng một câu hỏi sau khi khởi động lại. Control vẫn kiểm tra toàn bộ tên và mã băm của các tệp.
 
+**Khi nào việc được đưa ra.** `start_agent_task` chỉ được đưa cho mô hình khi có agent nhận được việc: engine mặc định của
+chính đèn đang sẵn sàng (`tasks/engines`), hoặc một máy tính của họ đang trực tuyến và có agent trên đó (`tasks/targets`).
+Việc không nêu nơi làm sẽ đến máy mặc định từ xa trước (`goes_to` của `pai-tasks`), nên khi đã đặt máy đó thì engine của
+chính đèn không được tính: máy đó nhận việc, hoặc một máy khác đang trực tuyến mà họ có thể nêu tên. `web_search`, `stop_agent_task` và `sign_in_computer` vẫn được đưa ra trong mọi trường hợp (#13122).
+
 **Kết quả của một lần dừng** (`tasks::after_stop`). Mã mà `pai-tasks` trả lời đến với cuộc nói chuyện kèm ý nghĩa bằng lời,
 trong `next`: việc đã dừng, chưa hề bắt đầu, đã xong từ trước, vẫn chạy ở nơi đèn không dừng được, hoặc chưa ai biết. Mã
 chưa có câu riêng được kể là chưa biết đã dừng hay chưa. Việc mà đèn không rõ của ai (`asked_by: somebody`) được nói là
