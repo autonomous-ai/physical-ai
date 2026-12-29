@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A remark that found others talking is kept until there is room (`Stream::for_room`). On 29 December 37 were, room came, and two were heard (Mirror PM's `a_word_in.py`, #13122). What ended the others?
 
-    what_ended_it.py --record FOLDER --bus BUS... [--day 2026-12-29] [--from 08:02] [--to 14:53]     # what the lamp wrote down itself: no model, a minute
+    what_ended_it.py --record FOLDER --bus BUS... --day 2026-12-29 --span 08:02-12:38 --span 12:58-17:49 [--gave-way]     # what the lamp wrote down itself: no model, a minute
     what_ended_it.py --test
 
 BUS as the day's record has it, plain or packed (`act/request`, `mind/decision`, `act/progress`); RECORD, the folder with `day.*.jsonl`, where each step's page tells the step what became of its remarks.
@@ -16,6 +16,8 @@ And how long it was kept, and how often its voice was asked again.
 - "you have spoken since": then an answer to somebody ends what the lamp had wished to say itself. *What gave way to a question is spared that already, what found no room isn't*
 - never asked again, and let go only as they went: then its bar for room is never reached. It wants a longer quiet than the one in which there was none, and that only grows
 - its voice said no again: then the judge of "do they still talk with each other?" is what decides, and that is `pai-mind`'s
+**By the build** (Reviewer 5): what gave way to somebody's words is kept since `bdf4432363`, and was dropped at once before. So `--gave-way` for that build and later ones, and without it for `9f9ff6e4af`. *So it counts fewer than Mirror PM's 37, which asks what a person would notice, and each remark by itself where that takes the matter.*
+If a third or more end as "nobody can say", the count can't tell, and nothing is looked at.
 It prints counts and seconds, no word: the words are only compared."""
 import argparse
 import collections
@@ -30,7 +32,8 @@ import tempfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import with_me  # noqa: E402
 
-KEPT = {"others_are_talking", "on_a_call", "superseded", "user_interrupted"}
+NO_ROOM, GAVE_WAY = {"others_are_talking", "on_a_call"}, {"superseded", "user_interrupted"}
+UNKNOWN = "nobody can say"
 AGAIN = re.compile(r"-again-\d+$")
 LET_GO = re.compile(r"your act: (?:talk )?(.*) \(let go, ([^()]*)\)")
 LATER = 15 * 60_000        # a page may tell it this much later; nothing is kept longer than somebody stays
@@ -68,7 +71,7 @@ def plain(words):
     return " ".join(re.findall(r"\w+", words.lower()))
 
 
-def kept(told, gone):
+def kept(told, gone, codes=NO_ROOM):
     """[{how, for how long, tries}] of each wish that was kept."""
     wishes, spoken = {}, {}
     for at, topic, body in sorted(told, key=lambda one: one[0]):
@@ -89,10 +92,10 @@ def kept(told, gone):
                 wishes[root]["heard"] = wishes[root]["heard"] or at
             elif root and body.get("why") and body.get("status") != "done" and (not wishes[root]["codes"] or wishes[root]["codes"][-1][1] != body["why"]):
                 wishes[root]["codes"].append((at, body["why"]))
-    held = sorted((at, root) for root, one in wishes.items() for at, code in one["codes"] if code in KEPT)
+    held = sorted((at, root) for root, one in wishes.items() for at, code in one["codes"] if code in codes)
     out, gone = [], list(gone)
     for root, one in sorted(wishes.items(), key=lambda pair: pair[1]["codes"][0][0] if pair[1]["codes"] else 0):
-        first = next((at for at, code in one["codes"] if code in KEPT), None)
+        first = next((at for at, code in one["codes"] if code in codes), None)
         if first is None:
             continue
         last_at, last = one["codes"][-1]
@@ -103,13 +106,13 @@ def kept(told, gone):
         elif why:
             gone.remove(why)
             how, end = f"let go: {why[2]}", why[0]
-        elif last not in KEPT:
+        elif last not in codes:
             how, end = f"its voice said no at a later try: {last}", last_at
         elif newer and newer - last_at <= LATER:
             how, end = "a newer one took its place", newer
         else:
-            how, end = "nobody can say", last_at
-        out.append({"at": first, "how": how, "s": (end - first) / 1000, "again": one["tries"] - 1, "no room": sum(code in KEPT for _, code in one["codes"])})
+            how, end = UNKNOWN, last_at
+        out.append({"at": first, "how": how, "s": (end - first) / 1000, "again": one["tries"] - 1, "no room": sum(code in codes for _, code in one["codes"])})
     return out
 
 
@@ -125,6 +128,9 @@ def tell(found):
         print(f"\nonly {len(not_heard)} that weren't heard: no verdict")
         return None
     (how, many), = collections.Counter(one["how"] for one in not_heard).most_common(1)
+    if how == UNKNOWN or 3 * each[UNKNOWN] >= len(not_heard):
+        print(f"\n{UNKNOWN}: {each[UNKNOWN]} of {len(not_heard)}. This count can't tell")
+        return None
     print(f"\nthe largest: {how}, {many} of {len(not_heard)}: " + ("**a third or more, so that is looked at**" if 3 * many >= len(not_heard) else "under a third, so there is no one cause"))
     return how if 3 * many >= len(not_heard) else None
 
@@ -138,11 +144,13 @@ def test():
             ask(50_000, "c", "red lamp"), no(51_000, "c", "others_are_talking"), ask(70_000, "c-again-1", "red lamp"), no(71_000, "c-again-1", "asked_before"),
             ask(80_000, "d", "a bird"), no(81_000, "d", "on_a_call"), ask(90_000, "e", "a dog"), no(91_000, "e", "superseded"),
             ask(95_000, "f", "never kept"), no(96_000, "f", "asked_before")]
-    out = kept(told, [(9_000, "whose umbrella?", "you have spoken since")])
+    assert len(kept(told, [])) == 4, "one that gave way was dropped by the build of the 29th"
+    out = kept(told, [(9_000, "whose umbrella?", "you have spoken since")], NO_ROOM | GAVE_WAY)
     assert [one["how"] for one in out] == ["let go: you have spoken since", "heard", "its voice said no at a later try: asked_before", "a newer one took its place", "nobody can say"], out
     assert [one["again"] for one in out] == [0, 1, 1, 0, 0] and out[1]["s"] == 20.3 and tell(out) is None
     many = [row for n in range(20) for row in (ask(n * 10 ** 7, f"m{n}", f"thing {n}"), no(n * 10 ** 7 + 1_000, f"m{n}", "others_are_talking"))]
     assert tell(kept(many, [(n * 10 ** 7 + 5_000, f"thing {n}", "they went before there was room for it") for n in range(20)])).startswith("let go: they went")
+    assert tell(kept(many, [])) is None, "what nobody can say is no cause"
     page = lambda at, text: {"by": "stream", "id": f"s-{at}", "at_ms": at, "what": "asked", "words": {"messages": [{"role": "system", "content": {"part": "p"}}, {"role": "user", "content": text}]}}
     line = '  - 0 s ago, your act: talk ask whose umbrella that is (let go, you have spoken since)'
     with tempfile.TemporaryDirectory() as folder:
@@ -156,18 +164,22 @@ def main():
     given.add_argument("--record")
     given.add_argument("--bus", nargs="+")
     given.add_argument("--day", default="2026-12-29")
-    given.add_argument("--from", dest="begin", default="00:00")
-    given.add_argument("--to", default="23:59")
+    given.add_argument("--span", action="append", default=[], help="HH:MM-HH:MM; added up")
+    given.add_argument("--gave-way", action="store_true")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
         return test()
     ms = lambda clock: datetime.datetime.fromisoformat(f"{given.day}T{clock}").replace(tzinfo=with_me.ZONE).timestamp() * 1000
-    since, until = ms(given.begin), ms(given.to)
-    told = [one for name in given.bus for one in of_the_bus(name) if since <= one[0] <= until]
-    gone = [one for one in pages(given.record) if since <= one[0] <= until + LATER]
-    print(f"{len(told)} lines of the bus; {len(gone)} times a page told that a remark was let go: " + (" · ".join(f"{why} {many}" for why, many in collections.Counter(one[2] for one in gone).most_common()) or "none") + "\n")
-    return tell(kept(told, gone))
+    spans = [[ms(clock) for clock in span.split("-")] for span in given.span or ["00:00-23:59"]]
+    bus, all_gone, codes, found = [one for name in given.bus for one in of_the_bus(name)], pages(given.record), NO_ROOM | GAVE_WAY if given.gave_way else NO_ROOM, []
+    for since, until in spans:
+        told = [one for one in bus if since <= one[0] <= until]
+        gone = [one for one in all_gone if since <= one[0] <= until + LATER]
+        print(f"{len(told)} lines of the bus; {len(gone)} times a page told that a remark was let go: " + (" · ".join(f"{why} {many}" for why, many in collections.Counter(one[2] for one in gone).most_common()) or "none"))
+        found += kept(told, gone, codes)
+    print()
+    return tell(found)
 
 
 if __name__ == "__main__":
