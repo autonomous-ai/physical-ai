@@ -1,0 +1,26 @@
+5 remarks of its own were kept, 1 of them heard
+
+| how it ended | remarks | kept for, s, in the middle | its voice asked again: never | once | more often |
+|---|---:|---:|---:|---:|---:|
+| let go: you have spoken since | 1 | 7 | 1 | 0 | 0 |
+| heard | 1 | 20 | 0 | 1 | 0 |
+| its voice said no at a later try: asked_before | 1 | 20 | 0 | 1 | 0 |
+| a newer one took its place | 1 | 10 | 1 | 0 | 0 |
+| nobody can say | 1 | 0 | 1 | 0 | 0 |
+
+only 4 that weren't heard: no verdict
+20 remarks of its own were kept, 0 of them heard
+
+| how it ended | remarks | kept for, s, in the middle | its voice asked again: never | once | more often |
+|---|---:|---:|---:|---:|---:|
+| let go: they went before there was room for it | 20 | 4 | 20 | 0 | 0 |
+
+the largest: let go: they went before there was room for it, 20 of 20: **a third or more, so that is looked at**
+20 remarks of its own were kept, 0 of them heard
+
+| how it ended | remarks | kept for, s, in the middle | its voice asked again: never | once | more often |
+|---|---:|---:|---:|---:|---:|
+| nobody can say | 20 | 0 | 20 | 0 | 0 |
+
+nobody can say: 20 of 20. This count can't tell
+ok

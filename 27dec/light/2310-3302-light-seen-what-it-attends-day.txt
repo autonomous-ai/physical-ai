@@ -1,0 +1,9 @@
+| the first thought behind a look at a thing | looks |
+|---|---:|
+| saw it | 157 |
+| an older picture | 357 |
+| no picture | 0 |
+
+- from the sending to the arrival 1.6 s in the middle, the longest 5.0
+- until a thought that saw it began 2.4 s, 0 thoughts before it, in the middle · never, before its next look or within a minute: 275
+- the first thought saw it in 157 of 514 · bar half: **missed**

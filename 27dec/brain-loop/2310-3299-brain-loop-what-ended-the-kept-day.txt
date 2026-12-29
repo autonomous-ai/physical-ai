@@ -1,0 +1,20 @@
+11071 lines of the bus; 31 times a page told that a remark was let go: they spoke to you 22 · they went before there was room for it 8 · you have spoken since 1
+12047 lines of the bus; 33 times a page told that a remark was let go: they spoke to you 20 · they went without turning to you 10 · you have spoken since 3
+
+178 remarks of its own were kept, 3 of them heard
+
+| how it ended | remarks | kept for, s, in the middle | its voice asked again: never | once | more often |
+|---|---:|---:|---:|---:|---:|
+| a newer one took its place | 124 | 20 | 96 | 12 | 16 |
+| let go: they spoke to you | 32 | 87 | 19 | 4 | 9 |
+| let go: they went before there was room for it | 6 | 66 | 4 | 1 | 1 |
+| nobody can say | 4 | 0 | 4 | 0 | 0 |
+| its voice said no at a later try: late | 4 | 26 | 0 | 2 | 2 |
+| heard | 3 | 13 | 0 | 1 | 2 |
+| let go: you have spoken since | 1 | 682 | 1 | 0 | 0 |
+| its voice said no at a later try: unsaid | 1 | 4 | 0 | 1 | 0 |
+| its voice said no at a later try: asked_before | 1 | 26 | 0 | 0 | 1 |
+| its voice said no at a later try: model_failed | 1 | 29 | 0 | 0 | 1 |
+| its voice said no at a later try: their_turn | 1 | 7 | 0 | 1 | 0 |
+
+the largest: a newer one took its place, 124 of 175: **a third or more, so that is looked at**

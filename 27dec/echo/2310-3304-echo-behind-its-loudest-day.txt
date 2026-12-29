@@ -1,0 +1,8 @@
+| lines over its voice | how many | mean place | in the upper fifth | lots of chance as high, of 100 |
+|---|---:|---:|---:|---:|
+| scraps without a word | 21 | 0.29 | 2 | 100.0 |
+| without a word, 1 s and more | 17 | 0.31 | 0 | 100.0 |
+| its own words | 3 | 0.16 | 0 | 98.3 |
+| somebody's words | 13 | 0.32 | 1 | 99.3 |
+
+THE ROOM; whether the measure sees its own voice isn't shown here, 3 such lines
