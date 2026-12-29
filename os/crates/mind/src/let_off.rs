@@ -16,7 +16,8 @@
 //! - **Where it brings no answer it is asked once more,** as whether they asked for a wish is ([`crate::asked_for`]): thought about until
 //!   its room was up it said nothing of any wish, and that was taken for "all of them stand". "The meeting is over, you may talk now.",
 //!   "Okay, I'm back.", and it kept quiet of itself from there on (the lamp, 30 Dec, no answer in 3 of 10, known after 65 to 90 s). So the
-//!   second asking doesn't wait for that: it begins as the words of the answer are out and this is still open ([`ends`]).
+//!   second asking doesn't wait for that: it begins as the words of the answer are out and this is still open, and its answer is held until the
+//!   first has come to nothing ([`ends`]).
 //! - **What they went on to say meanwhile** counts with it: "No, wait, not yet.", "When Ben's gone.", "And turn the light
 //!   down." A line whose question is still open is asked again in the next one's of the same person, and its own answer
 //!   counts for nothing then ([`Open`]). One that a line after it took back is over as every act of an answer is.
@@ -202,8 +203,9 @@ fn over(answer: &str, wishes: usize) -> Option<Vec<usize>> {
 }
 
 /// What `line` ends, as places in the list of `most`. Asked once more where no answer came, and beside the first as soon as the words of the
-/// answer are `out` with that still open: that it brings none is known only after a minute, and by then "Okay, I'm back." is long said. Whichever
-/// comes first counts, and both have the time of one, as a job of theirs waits for this too ([`Asking::standing`]). None where neither brought one.
+/// answer are `out` with that still open: that it brings none is known only after a minute. The second one is held until then: a line is judged by
+/// one answer thought through, and not by the quicker of two (Builder 3 on #13165). Both have the time of one, as a job of theirs waits for this
+/// too ([`Asking::standing`]). None where neither brought one.
 async fn ends(
     model: &dyn Model,
     ask: &Ask,
@@ -212,10 +214,19 @@ async fn ends(
     within: Duration,
     out: &Notify,
 ) -> Option<Vec<usize>> {
+    let until = tokio::time::Instant::now() + within;
     let one = |more: &'static str| async move {
+        if !more.is_empty() {
+            // The first one took all there was.
+            if tokio::time::Instant::now() >= until {
+                return None;
+            }
+            eprintln!("pai-mind: line {line}: what it lets the lamp off is asked once more");
+        }
         let began = std::time::Instant::now();
         // Losing the model stream is no more an answer than cancelling it.
-        let answer = answered(model, ask.clone()).await;
+        let answer = tokio::time::timeout_at(until, answered(model, ask.clone())).await;
+        let answer = answer.ok().flatten();
         let ends = answer.and_then(|answer| over(&answer, most));
         if ends.is_none() {
             let ms = began.elapsed().as_millis();
@@ -225,33 +236,27 @@ async fn ends(
         }
         ends
     };
-    let both = async {
-        let (mut first, mut second) = (pin!(one("")), pin!(one(", asked once more")));
-        tokio::select! {
-            biased;
-            ends = &mut first => return match ends {
-                None => second.await,
-                ends => ends,
-            },
-            () = out.notified() => {}
-        }
-        tokio::select! {
-            biased;
-            ends = &mut first => match ends {
-                None => second.await,
-                ends => ends,
-            },
-            ends = &mut second => match ends {
-                None => first.await,
-                ends => ends,
-            },
-        }
-    };
-    let ends = tokio::time::timeout(within, both).await;
-    if ends.is_err() {
-        eprintln!("pai-mind: line {line}: what it lets the lamp off: no answer in time");
+    let (mut first, mut second) = (pin!(one("")), pin!(one(", asked once more")));
+    tokio::select! {
+        biased;
+        ends = &mut first => return match ends {
+            None => second.await,
+            ends => ends,
+        },
+        () = out.notified() => {}
     }
-    ends.ok().flatten()
+    let mut held = None;
+    loop {
+        tokio::select! {
+            biased;
+            ends = &mut first => return match (ends, held) {
+                (None, None) => second.await,
+                (None, Some(held)) => held,
+                (ends, _) => ends,
+            },
+            ends = &mut second, if held.is_none() => held = Some(ends),
+        }
+    }
 }
 
 pub(crate) async fn answered(model: &dyn Model, ask: Ask) -> Option<String> {
@@ -475,24 +480,27 @@ mod tests {
         }
     }
 
-    /// The first hangs, as one that thinks until its room is up does for a minute. The second is there long before that.
+    /// The second is there long before the first is given up, and counts only then. Where the first brings an answer that is the one, though the
+    /// second was quicker and says otherwise.
     #[tokio::test]
-    async fn the_second_asking_doesnt_wait_until_the_first_is_given_up() {
+    async fn the_second_answer_is_held_until_the_first_has_none() {
         use crate::model::{End, Scripted, Turn};
-        for (first, second) in [
-            (Turn::says(&[]).ending(End::Hang), Turn::says(&["1 over"])),
+        let within = Duration::from_millis(400);
+        for (first, ends_so) in [
+            (Turn::says(&[]).ending(End::Hang), vec![0]),
             (
-                Turn::says(&["1 ", "over"]).every(Duration::from_millis(100)),
-                Turn::says(&[]).ending(End::Hang),
+                Turn::says(&["1 ", "stands"]).every(Duration::from_millis(100)),
+                vec![],
             ),
         ] {
-            let model = Scripted::new(vec![first, second]);
+            let hangs = first.end == End::Hang;
+            let model = Scripted::new(vec![first, Turn::says(&["1 over"])]);
             let (out, ask) = (Notify::new(), Ask::default());
             out.notify_one();
-            let within = Duration::from_secs(60);
-            let ends = ends(model.as_ref(), &ask, 1, "l-1", within, &out);
-            let ends = tokio::time::timeout(Duration::from_secs(5), ends).await;
-            assert_eq!(ends.expect("whichever comes first"), Some(vec![0]));
+            let began = std::time::Instant::now();
+            let ends = ends(model.as_ref(), &ask, 1, "l-1", within, &out).await;
+            assert_eq!(ends, Some(ends_so));
+            assert_eq!(began.elapsed() >= within, hangs);
             assert_eq!(model.asked().len(), 2);
         }
     }

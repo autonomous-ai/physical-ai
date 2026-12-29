@@ -32914,14 +32914,12 @@ async fn what_a_line_lets_the_lamp_off_is_taken_back() {
 async fn what_a_line_ends_is_asked_once_more_where_no_answer_came() {
     use pai_msgs::memory_asked::TakeBack;
     let none = || Turn::says(&[]).ending(End::Failed);
-    let hangs = || Turn::says(&[]).ending(End::Hang);
     for (first, second, back) in [
         (none(), Turn::says(&["1 over\n2 stands\n3 stands"]), 1),
-        (hangs(), Turn::says(&["1 over\n2 stands\n3 stands"]), 1),
         (Turn::says(&["Hm."]), Turn::says(&["1 over"]), 1),
         (none(), Turn::says(&["1 stands"]), 0),
         (none(), none(), 0),
-        (Turn::says(&["1 stands"]), hangs(), 0),
+        (Turn::says(&["1 stands"]), Turn::says(&["1 over"]), 0),
     ] {
         let (mind, model, _, stage) = remembering(
             vec![Turn::says(&["Okay, I'm back. How did the meeting go?"])],
