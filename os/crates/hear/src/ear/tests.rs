@@ -28,6 +28,8 @@ use tokio_tungstenite::tungstenite::{
 mod asleep;
 mod called_beside;
 mod in_a_room;
+mod service_gone;
+mod restarted;
 
 /// Smart Turn isn't there: 600 ms of quiet end a line.
 struct NoJudge;
@@ -423,11 +425,11 @@ impl Room {
         let bus = Bus::new(&root).unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
-        let at = listener.local_addr().unwrap();
+        let at = service_gone::through(&runtime, name, listener.local_addr().unwrap());
         let (opens, opened) = mpsc::unbounded_channel();
         runtime.spawn(hearing(listener, opens, slow));
         let reads = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
-        let read_at = reads.local_addr().unwrap();
+        let read_at = service_gone::through(&runtime, name, reads.local_addr().unwrap());
         let (asks, asked) = mpsc::unbounded_channel();
         runtime.spawn(reading(reads, asks, slow));
         let service = |address: String| Service {
@@ -460,10 +462,10 @@ impl Room {
             asleep: Asleep::new(slept.unwrap()),
             also: also.map(str::to_owned),
             door: Door::new(door.unwrap()),
-            live: service(format!("ws://{at}/listen")),
-            by: HeardBy::Parakeet,
-            talk: Some(service(format!("ws://{at}/called"))),
-            whole: service(format!("http://{read_at}/listen")),
+            live: service(service_gone::named(name, "ws", at, "listen")),
+            by: if name.ends_with("nova") { HeardBy::Nova } else { HeardBy::Parakeet },
+            talk: (!name.ends_with("nova")).then(|| service(service_gone::named(name, "ws", at, "called"))),
+            whole: service(service_gone::named(name, "http", read_at, "listen")),
         };
         let stop = Arc::new(AtomicBool::new(false));
         let lines = bus.subscribe(topics.line, "test").unwrap();

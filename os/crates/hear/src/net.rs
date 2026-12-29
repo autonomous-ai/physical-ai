@@ -8,7 +8,8 @@ pub fn address(address: &str, query: &str, secure: &str, plain: &str) -> io::Res
     let uri: Uri = format!("{address}?{query}")
         .parse()
         .map_err(|_| refused())?;
-    let here = matches!(uri.host(), Some("127.0.0.1" | "[::1]"));
+    let here = matches!(uri.host(), Some("127.0.0.1" | "[::1]"))
+        || (cfg!(test) && uri.host() == Some("stt.test"));
     match uri.scheme_str() {
         Some(scheme) if scheme == secure || (scheme == plain && here) => Ok(uri),
         _ => Err(refused()),

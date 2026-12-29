@@ -1,0 +1,341 @@
+diff --git a/os/crates/hear/src/ear/tests.rs b/os/crates/hear/src/ear/tests.rs
+index 430764faf0..cf852ef5c9 100644
+--- a/os/crates/hear/src/ear/tests.rs
++++ b/os/crates/hear/src/ear/tests.rs
+@@ -26,6 +26,7 @@ use tokio_tungstenite::tungstenite::{
+ };
+ 
+ mod asleep;
++mod healthy;
+ mod called_beside;
+ mod in_a_room;
+ mod never_back;
+@@ -448,10 +449,12 @@ impl Room {
+         let runtime = tokio::runtime::Runtime::new().unwrap();
+         let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
+         let at = listener.local_addr().unwrap();
++        let at = healthy::through(&runtime, name, at);
+         let (opens, opened) = mpsc::unbounded_channel();
+         runtime.spawn(hearing(listener, opens, slow));
+         let reads = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
+         let read_at = reads.local_addr().unwrap();
++        let read_at = healthy::through(&runtime, name, read_at);
+         let (asks, asked) = mpsc::unbounded_channel();
+         runtime.spawn(reading(reads, asks, slow));
+         let service = |address: String| Service {
+diff --git a/os/crates/hear/src/ear/tests/healthy.rs b/os/crates/hear/src/ear/tests/healthy.rs
+new file mode 100644
+index 0000000000..14577cdace
+--- /dev/null
++++ b/os/crates/hear/src/ear/tests/healthy.rs
+@@ -0,0 +1,275 @@
++//! eighth, 29 Dec: an hour each with a healthy ear: does the net ever fire? Not for a branch.
++use super::*;
++use std::{
++    collections::HashMap,
++    net::SocketAddr,
++    sync::atomic::{AtomicU64, Ordering as Order},
++};
++use tokio::net::{TcpStream, tcp};
++
++/// How late the wire gives what comes into it, each way.
++static LATE_MS: AtomicU64 = AtomicU64::new(0);
++
++/// The service answers the opening of a connection and nothing after it.
++static SILENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
++async fn pipe(mut from: tcp::OwnedReadHalf, mut to: tcp::OwnedWriteHalf, back: bool) {
++    let (tx, mut rx) = mpsc::unbounded_channel::<(tokio::time::Instant, Vec<u8>)>();
++    tokio::spawn(async move {
++        while let Some((due, bytes)) = rx.recv().await {
++            tokio::time::sleep_until(due).await;
++            if to.write_all(&bytes).await.is_err() {
++                return;
++            }
++        }
++    });
++    let mut buffer = [0; 4096];
++    while let Ok(read @ 1..) = from.read(&mut buffer).await {
++        if back && SILENT.load(Order::Relaxed) && !buffer[..read].starts_with(b"HTTP/1.1 101") {
++            continue;
++        }
++        let due = tokio::time::Instant::now() + Duration::from_millis(LATE_MS.load(Order::Relaxed));
++        if tx.send((due, buffer[..read].to_vec())).is_err() {
++            return;
++        }
++    }
++    // Silent, not gone: the made-up service closes behind its answer, and that close stays on this side.
++    while back && SILENT.load(Order::Relaxed) {
++        tokio::time::sleep(Duration::from_millis(100)).await;
++    }
++}
++
++pub(super) fn through(runtime: &tokio::runtime::Runtime, name: &str, to: SocketAddr) -> SocketAddr {
++    if !name.starts_with("hour") {
++        return to;
++    }
++    let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
++    let at = listener.local_addr().unwrap();
++    runtime.spawn(async move {
++        while let Ok((near, _)) = listener.accept().await {
++            let Ok(far) = TcpStream::connect(to).await else { continue };
++            let ((a, b), (c, d)) = (near.into_split(), far.into_split());
++            tokio::spawn(pipe(a, d, false));
++            tokio::spawn(pipe(c, b, true));
++        }
++    });
++    at
++}
++
++struct Hour {
++    room: Room,
++    world: Publisher,
++    talk: bool,
++    told: Instant,
++    began: Instant,
++    printed: Instant,
++    said: u32,
++    over: HashMap<String, bool>,
++}
++
++impl Hour {
++    fn new(name: &str) -> Self {
++        let room = Room::new(name);
++        let bus = Bus::new(&room.root).unwrap();
++        let world = bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world").unwrap();
++        let mut hour = Hour { room, world, talk: false, told: Instant::now(), began: Instant::now(), printed: Instant::now(), said: 0, over: HashMap::new() };
++        hour.room.senses(true);
++        hour
++    }
++
++    fn going(&self) -> bool {
++        let secs = std::env::var("HOUR_S").map_or(3600, |s| s.parse().unwrap());
++        self.began.elapsed() < Duration::from_secs(secs)
++    }
++
++    fn told(&mut self, what: &str) {
++        let read = self.over.values().filter(|words| **words).count();
++        let restarts = u32::from(self.room.ear.as_ref().unwrap().is_finished());
++        let nearest = crate::stuck::tests::NEAREST_MS.load(Order::Relaxed);
++        let waited = crate::stuck::tests::WAITED_MS.load(Order::Relaxed);
++        println!(
++            "{what} t={}s: said {} ended {} read {read} restarts {restarts}; nearest to firing {nearest} ms of {} ms; longest wait of a reading {waited} ms; most lines waiting at once {}",
++            self.began.elapsed().as_secs(), self.said, self.over.len(), crate::stuck::LIMIT.as_millis(), crate::stuck::tests::AT_ONCE.load(Order::Relaxed)
++        );
++    }
++
++    fn blocks(&mut self, ms: u64, loud: bool) {
++        for _ in 0..ms / 20 {
++            let next = Instant::now() + Duration::from_millis(20);
++            assert!(!self.room.ear.as_ref().unwrap().is_finished(), "THE EAR ENDED");
++            self.room.hears(20, loud);
++            if self.told.elapsed() > Duration::from_millis(700) {
++                let state = serde_json::json!({
++                    "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
++                    "talking_to": "unknown", "voices_recent": 0, "conversation_open": self.talk,
++                    "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
++                    "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1, "people": [],
++                });
++                self.world.publish_json(monotonic_us(), &state).unwrap();
++                self.told = Instant::now();
++            }
++            while let Some(message) = self.room.lines.recv(Duration::ZERO).unwrap() {
++                let line: HearingLine = message.parse().unwrap();
++                if line.r#final {
++                    *self.over.entry(line.line).or_default() |= line.words.is_some();
++                }
++            }
++            if self.printed.elapsed() > Duration::from_secs(300) {
++                self.printed = Instant::now();
++                self.told("SO FAR");
++            }
++            thread::sleep(next.saturating_duration_since(Instant::now()));
++        }
++    }
++
++    fn line(&mut self, speaks_ms: u64) {
++        self.blocks(speaks_ms, true);
++        self.blocks(800, false);
++        self.said += 1;
++        self.blocks(2_200, false);
++    }
++
++    fn end(mut self) {
++        self.blocks(90_000, false);
++        self.told("END");
++    }
++}
++
++#[test]
++#[ignore]
++fn an_hour_of_a_quiet_room() {
++    let mut hour = Hour::new("hour-quiet");
++    while hour.going() {
++        hour.blocks(1_000, false);
++    }
++    hour.end();
++}
++
++#[test]
++#[ignore]
++fn an_hour_of_a_long_talk() {
++    let mut hour = Hour::new("hour-talk");
++    hour.talk = true;
++    let mut i = 0;
++    while hour.going() {
++        i += 1;
++        // Now and then somebody goes on for long, once in a while longer than a line can be.
++        let speaks = match i % 60 {
++            0 => 150_000,
++            20 | 40 => 30_000,
++            _ => 1_000,
++        };
++        hour.line(speaks);
++    }
++    hour.end();
++}
++
++#[test]
++#[ignore]
++fn an_hour_of_a_slow_service() {
++    let mut hour = Hour::new("hour-slow");
++    // Each way, so a question and its answer take twice as long: below, near and above 1 s, 5 s, 15 s and 36 s.
++    let late = [0, 500, 2_000, 4_000, 6_000, 9_000, 12_000, 20_000];
++    let mut i = 0;
++    while hour.going() {
++        LATE_MS.store(late[i % late.len()], Order::Relaxed);
++        hour.talk = (i / late.len()) % 2 == 0;
++        let until = hour.began.elapsed() + Duration::from_secs(120);
++        while hour.began.elapsed() < until && hour.going() {
++            hour.line(1_000);
++        }
++        hour.told(&format!("LATE {} ms talk={}", late[i % late.len()], hour.talk));
++        i += 1;
++    }
++    LATE_MS.store(0, Order::Relaxed);
++    hour.end();
++}
++
++#[test]
++#[ignore]
++fn wordless_lines_in_a_talk() {
++    let mut hour = Hour::new("hour-wordless");
++    hour.talk = true;
++    let mut i = 0;
++    while hour.going() {
++        i += 1;
++        // A fan, a television far off: lines begin and have no word; now and then a person in between.
++        hour.room.voice = if i % 10 == 0 { 1 } else { super::A_CHAIR };
++        hour.line([4_000, 4_000, 30_000, 4_000, 150_000][i % 5]);
++    }
++    hour.end();
++}
++
++#[test]
++#[ignore]
++fn a_service_that_opens_and_says_nothing() {
++    let mut hour = Hour::new("hour-mute-service");
++    for _ in 0..3 {
++        hour.line(1_000);
++    }
++    SILENT.store(true, Order::Relaxed);
++    let mut i = 0;
++    while hour.going() {
++        i += 1;
++        hour.talk = (i / 20) % 2 == 0;
++        hour.line(1_000);
++        if i % 20 == 0 {
++            hour.told(&format!("SILENT talk={}", hour.talk));
++        }
++    }
++    SILENT.store(false, Order::Relaxed);
++    for _ in 0..5 {
++        hour.line(1_000);
++    }
++    hour.end();
++}
++
++/// How late the wire is, changed every two minutes: from a good night to a bad one.
++const NIGHT: [u64; 6] = [100, 800, 2_000, 4_000, 300, 6_000];
++
++impl Hour {
++    fn late_of_the_night(&self) {
++        LATE_MS.store(NIGHT[(self.began.elapsed().as_secs() / 120) as usize % NIGHT.len()], Order::Relaxed);
++    }
++
++    /// Sound and the short breath after it: no three seconds of quiet as after a person's line.
++    fn on_and_on(&mut self, speaks_ms: u64, pause_ms: u64) {
++        self.late_of_the_night();
++        self.blocks(speaks_ms, true);
++        self.blocks(pause_ms, false);
++        self.said += 1;
++    }
++}
++
++/// A television: one sentence hard behind the other, long and short, some with no word, the lamp not spoken to for
++/// most of it.
++#[test]
++#[ignore]
++fn an_hour_of_a_television() {
++    let mut hour = Hour::new("hour-tv");
++    let mut i = 0;
++    while hour.going() {
++        i += 1;
++        hour.talk = (i / 150) % 4 == 3;
++        hour.room.voice = if i % 6 == 0 { super::A_CHAIR } else if i % 9 == 0 { super::TAKES_ITS_TIME } else { 1 };
++        hour.on_and_on([1_500, 4_000, 800, 9_000, 2_500, 700, 20_000][i % 7], [900, 1_200, 700, 1_500, 2_500][i % 5]);
++    }
++    LATE_MS.store(0, Order::Relaxed);
++    hour.end();
++}
++
++/// Music: sound with hardly a gap, so lines run to their longest, most with no word; a person now and then over it.
++#[test]
++#[ignore]
++fn an_hour_of_music() {
++    let mut hour = Hour::new("hour-music");
++    let mut i = 0;
++    while hour.going() {
++        i += 1;
++        hour.talk = (i / 40) % 3 == 2;
++        hour.room.voice = if i % 4 == 0 { 1 } else { super::A_CHAIR };
++        hour.on_and_on([45_000, 3_000, 180_000, 12_000, 1_000, 1_000, 30_000][i % 7], [600, 900, 400, 1_600][i % 4]);
++    }
++    LATE_MS.store(0, Order::Relaxed);
++    hour.end();
++}
+diff --git a/os/crates/hear/src/stuck.rs b/os/crates/hear/src/stuck.rs
+index 1ae38ce4af..61a0bf0c1a 100644
+--- a/os/crates/hear/src/stuck.rs
++++ b/os/crates/hear/src/stuck.rs
+@@ -53,6 +53,15 @@ impl<Id: Eq + Hash + Copy> Stuck<Id> {
+             self.since.entry(*id).or_insert(now);
+         }
+         let long = |since: &Instant| now.duration_since(*since) >= LIMIT;
++        // How near it is: the longest wait, or the time since anything was told, whichever is less.
++        #[cfg(test)]
++        if let Some(waited) = self.since.values().map(|since| now.duration_since(*since)).max() {
++            let quiet = self.came_back.map_or(waited, |at| now.duration_since(at));
++            let order = std::sync::atomic::Ordering::Relaxed;
++            tests::NEAREST_MS.fetch_max(waited.min(quiet).as_millis() as u64, order);
++            tests::WAITED_MS.fetch_max(waited.as_millis() as u64, order);
++            tests::AT_ONCE.fetch_max(self.since.len() as u64, order);
++        }
+         // One behind another is long over while the one before it still tells something: nothing at all must.
+         let stuck = self.since.values().any(long) && self.came_back.as_ref().is_none_or(long);
+         if !stuck {
+@@ -93,9 +102,13 @@ pub fn look(service: Service) -> Receiver<bool> {
+ }
+ 
+ #[cfg(test)]
+-mod tests {
++pub(crate) mod tests {
+     use super::*;
+ 
++    pub static NEAREST_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++    pub static WAITED_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++    pub static AT_ONCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++
+     fn says(answer: Option<bool>) -> impl FnOnce() -> Receiver<bool> {
+         move || {
+             let (tells, told) = channel();
