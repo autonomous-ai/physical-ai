@@ -1,0 +1,12 @@
+29 calls among others, 359 questions; 448 sure hearings of the name in these records
+
+| at its last question | last asked 3 s and more before the end | sooner |
+|---|---:|---:|
+| not answered | 0 of 8 | 0 of 21 |
+| words fell | 0 of 8 | 9 of 21 |
+| named again | 2 of 8 | 4 of 21 |
+| none of these | 6 of 8 | 12 of 21 |
+
+3 s and more: silent for 6.7 s in the middle, 64.7 at the most; words from the name on at the last question 4 in the middle
+
+sooner: silent for 0.6 s in the middle, 2.8 at the most; words from the name on at the last question 4 in the middle
