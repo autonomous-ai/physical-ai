@@ -1983,6 +1983,33 @@ fn an_answer_goes_on_where_another_mind_never_heard_the_line_it_stands_still_for
     assert!(told.iter().any(cut), "{told:?}");
 }
 
+/// The mind's word on a line is lost on the way, and it says it once: the answer stood still for good (29 Dec, #13122). `pai-world`
+/// heard it too and tells it once a second. Only lines that are over are asked about, and only while something waits.
+#[test]
+fn the_world_tells_the_word_that_was_lost_on_the_way() {
+    for for_it in [false, true] {
+        let mut room = Room::new();
+        assert!(room.desk.waits_for_a_word().is_empty());
+        room.desk.ask(answer("a"), line("t-a")).unwrap();
+        room.steps(4);
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.desk.judged(&early("l-2"));
+        assert!(room.desk.waits_for_a_word().is_empty(), "still being said");
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(true)));
+        assert_eq!(room.desk.waits_for_a_word(), ["l-2"]);
+        assert_eq!(room.steps(100), ["a: begun"]);
+        room.desk.told_by_the_world("l-2", for_it);
+        assert!(room.desk.waits_for_a_word().is_empty());
+        let told = room.steps(100).to_vec();
+        let cut = told[1].starts_with("a: Cut user_interrupted person");
+        assert_eq!((cut, told.len()), (for_it, 2), "{told:?}");
+        // The mind's own word comes after all: there is nothing left to do.
+        room.desk.judged(&verdict("l-2", false));
+        assert_eq!(room.steps(10), told);
+    }
+}
+
 /// A sound that may be a stop breaks off none of its words, whoever they are for: it goes on until it is known that somebody
 /// said stop (contract 0.403). In the three seconds after a stop, only what it says of its own accord is held, as ever.
 #[test]

@@ -643,6 +643,21 @@ impl Desk {
         }
     }
 
+    /// The lines that are over and of which it isn't known yet for whom they were, where something waits for that.
+    pub fn waits_for_a_word(&self) -> Vec<String> {
+        let open = self.talks.as_ref().map(|turn| &turn.line);
+        let over = |line: &&String| Some(*line) != open;
+        let some = !self.asks.is_empty();
+        (self.unsettled.iter().filter(|_| some).filter(over).cloned()).collect()
+    }
+
+    /// The last word on `line` as `pai-world` heard it, which tells it once a second: what the mind said of it can be lost on the way
+    /// here, and it says it once. Comes that one all the same, it finds nothing left to do.
+    pub fn told_by_the_world(&mut self, line: &str, to_the_lamp: bool) {
+        self.called.retain(|one| one != line);
+        self.settled(line, to_the_lamp);
+    }
+
     /// Which minds are there to say it. None, or another than before: what the last one had still to say nobody says. An answer that
     /// stood still for a line over by then never went on, until somebody spoke again (29 Dec, #13122). One that died is listed for some
     /// seconds more, so what counts is one that wasn't there before.
