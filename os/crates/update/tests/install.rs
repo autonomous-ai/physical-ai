@@ -4484,7 +4484,7 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
         ),
         (
             "silero_vad_16k_op15.onnx",
-            include_str!("../../silero/src/lib.rs"),
+            include_str!("../../eyes/src/own_speech.rs"),
             "MODEL_FILE: &str = ",
             "MODEL_BYTES: u64 = 1_250_932;",
         ),

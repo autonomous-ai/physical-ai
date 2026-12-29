@@ -8,9 +8,6 @@ hear/line.rs LEVELS_KEPT	plumbing	how many levels of the room are kept from befo
 hear/line.rs LEVEL_US	plumbing	not new, what one ears/level is of: the last 100 ms
 hear/plain.rs KEPT_US	plumbing	how much sound from before a line is kept of the plain microphone: the 300 ms a line begins with, and as long again for blocks on their way
 hear/reading.rs LAST_WORDS	plumbing	the live service's timeout for a line's last words, as pai-voice's; after it the kept sound is read whole, so no word is lost by it
-hear/speech.rs GOES_ON	signal	under this it is speech no longer, by Silero's makers (their neg_threshold, 0.15 under the other); chosen by nobody here
-hear/speech.rs NOBODY	signal	under this Silero hears nobody, the eyes' own OFF_BAR: of 158 short real words from across a room 147 begin a line with it and 121 with the makers' 0.5, of 140 noises 19 and 1 (short.py, apart.py)
-hear/speech.rs OLDER	signal	from this on it is speech, by the echo canceller's own detector: the bar the ear has had in turn.rs, moved
 hear/stream.rs CONNECT	plumbing	a connection's timeout
 hear/stream.rs KEEP_ALIVE	plumbing	the service closes a socket that is quiet for 10 s
 hear/stream.rs MAX_MESSAGE	plumbing	the largest message taken from the service
@@ -30,6 +27,8 @@ hear/turn.rs NO	signal	the end-of-turn model's score that means not done, as pai
 hear/turn.rs NONE_ENDS	reflex	quiet that ends a line when neither the mind nor the model judges it, as pai-voice's
 hear/turn.rs NO_ENDS	reflex	quiet that ends a line the model calls unfinished when the mind says nothing, as pai-voice's
 hear/turn.rs PAUSE_US	signal	no new number: the pause this program has had all along (ASKED_AT), in microseconds; a sentence that began before one was begun while the lamp slept
+hear/turn.rs SPEECH	signal	the speech detector's score for speech, as pai-voice's
+hear/turn.rs SURE	signal	the speech detector's score for sure speech, as pai-voice's
 hear/turn.rs YES	signal	the end-of-turn model's score that means done, as pai-voice's
 hear/turn.rs YES_ENDS	reflex	quiet that ends a line the model calls done when the mind says nothing, as pai-voice's
 hear/whole.rs CONNECT	plumbing	a connection's timeout
