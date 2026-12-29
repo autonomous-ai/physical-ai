@@ -1,0 +1,7 @@
+lines 44, over 0.14 h; with a sound like the name and no talk open: 2 awake, 0 asleep (left out)
+  0.9 and more     1 lines,        3 s by sound
+  0.6 to 0.9       0 lines,        0 s by sound
+  under 0.6        1 lines,        6 s by sound
+by sound          9 s in all,   1.1 min an hour; a line: middle 5.7, nine in ten under 5.7, longest 5.7
+to the end       33 s in all,   3.9 min an hour; a line: middle 20.0, nine in ten under 20.0, longest 20.0
+today           167 s in 24 requests to read a whole line,  20.2 min an hour

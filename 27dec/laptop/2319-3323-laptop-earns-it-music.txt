@@ -1,0 +1,11 @@
+| list | | asked | late | of these with no end | not heard | over after, middle | lines of nobody's a minute |
+|---|---|---:|---:|---:|---:|---:|---:|
+| music | before | 24 | 4 | 0 | 5 | 1.76 s | 9.2 |
+| | | | *08 11 21 22* | | *05 07 14 16 24* | | |
+| music | after | 24 | 0 | 0 | 5 | 0.61 s | 3.9 |
+| | | | *-* | | *02 03 05 10 15* | | |
+| | *not heard, before:* 05: a line began, and was judged not for the lamp, its name was said · 07: a line began, and was judged not for the lamp, its name was said · 14: a line began, and was judged not for the lamp, its name was said · 16: no line began in it, its name was said · 24: a line began, and was judged not for the lamp, its name was said | | | | | | |
+| | *not heard, after:* 02: a line began, and was judged not for the lamp, its name was said · 03: a line began, and was judged not for the lamp, its name was said · 05: a line began, and was judged not for the lamp, its name was said · 10: a line began, and nobody judged it, its name was said · 15: a line began, and was judged not for the lamp, its name was said | | | | | | |
+
+- music: 4 of 24 late before, under 5: nothing to mend, OUT
+- *Beside it, by hand:* `soft15` by levels (compare_soft.py), and whether something beeped in one of a pair and not in the other: then no word from that pair.
