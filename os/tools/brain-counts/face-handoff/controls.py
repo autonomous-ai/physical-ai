@@ -39,12 +39,25 @@ def pictures(folder, detector, recogniser):
         seen.add(digest)
 
 
+def read_counts(path):
+    cases = {}
+    for line in path.read_text().splitlines():
+        ix, hidden, phase, split = map(int, line.split())
+        key = ix, hidden, phase
+        if key in cases or split not in (0, 1) or not 0 <= phase <= 8:
+            raise ValueError("invalid dropout count")
+        cases[key] = split
+    return cases
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("val", type=Path)
     parser.add_argument("models", type=Path)
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--seats-from", type=Path, help="follow splits from a dropout count into Seen")
+    group.add_argument("--recover-from", nargs=2, type=Path, metavar=("OLD", "NEW"),
+                       help="test recovery for splits found only in the second count")
     group.add_argument("--dropout", action="store_true",
                         help="repeat each stable series with one extra missing look")
     args = parser.parse_args()
@@ -62,14 +75,22 @@ def main():
     binary = "dropout" if args.dropout else "box-proof"
     command = ["cargo", "run", "--quiet", "--offline"]
     splits = {}
-    if args.seats_from:
-        for line in args.seats_from.read_text().splitlines():
-            ix, hidden, phase, split = map(int, line.split())
-            if split:
+    if args.seats_from or args.recover_from:
+        old = {}
+        if args.recover_from:
+            base, source = args.recover_from
+            old = read_counts(base)
+        else:
+            source = args.seats_from
+        cases = read_counts(source)
+        if args.recover_from and cases.keys() != old.keys():
+            parser.error("use dropout counts on the same inputs")
+        for (ix, hidden, phase), split in cases.items():
+            if split and not old.get((ix, hidden, phase)):
                 splits.setdefault(ix, []).append([hidden, phase])
         if not splits or not set(splits).issubset(range(len(folders))):
             parser.error("expected splits from dropout")
-        command += ["--", "--seats"]
+        command += ["--", "--recover" if args.recover_from else "--seats"]
     else:
         command += ["--bin", binary]
     with subprocess.Popen(command,

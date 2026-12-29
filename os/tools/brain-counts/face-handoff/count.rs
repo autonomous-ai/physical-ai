@@ -276,13 +276,13 @@ fn run(offset: u64, gap: u64, label: &str, phase: u64, every: u64) {
     );
 }
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("--seats") {
-        rollover::run();
-        return;
-    }
-    if std::env::args().nth(1).as_deref() == Some("--pairs") {
-        pairs::run();
-        return;
+    match std::env::args().nth(1).as_deref() {
+        Some("--seats") => return rollover::run(),
+        Some("--recover") => return rollover::recover(),
+        Some("--pairs") => return pairs::run(false),
+        Some("--stay") => return pairs::run(true),
+        None => (),
+        _ => panic!("unknown mode"),
     }
     let every = pai_eyes::who::RECOGNISE_EVERY.as_micros() as u64 / STEP;
     println!(

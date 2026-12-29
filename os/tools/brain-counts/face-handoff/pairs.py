@@ -56,7 +56,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("movie", type=Path)
     parser.add_argument("models", type=Path)
+    parser.add_argument("--stay", action="store_true",
+                        help="keep the replacement in view with at most one reading of the first sitter")
     args = parser.parse_args()
     cv.setNumThreads(2)
-    subprocess.run(["cargo", "run", "--quiet", "--offline", "--", "--pairs"],
+    subprocess.run(["cargo", "run", "--quiet", "--offline", "--", "--stay" if args.stay else "--pairs"],
                    input=json.dumps(read(args.movie, args.models)[1.]), text=True, check=True)

@@ -11,10 +11,10 @@ fn trial(
     source: &Source,
     from: usize,
     to: usize,
-    gap: usize,
-    dx: u32,
+    (gap, dx): (usize, u32),
     phase: usize,
     delivery: u64,
+    stay: Option<bool>,
 ) {
     let period = who::RECOGNISE_EVERY.as_micros() as usize / STEP as usize;
     let mut desk = Desk::new();
@@ -64,6 +64,41 @@ fn trial(
         }
     }
     let b = last.unwrap();
+    if let Some(inject) = stay {
+        assert!(b.open && !b.old_drink && b.track != a.track);
+        // Repeat the in-view B control from #13080, comment 8170981355.
+        // Never let the reading clock restart. The extra publication
+        // look above also takes one tick.
+        let mut old = false;
+        let mut injected = false;
+        let b_track = b.track.clone();
+        let mut end = b;
+        for i in 0..(8 + LOOKS + 4) {
+            let due = (2 * LOOKS + gap + 1 + i) % period == phase;
+            let value = if (8..8 + LOOKS).contains(&i) && due {
+                let k = if inject && !injected {
+                    injected = true;
+                    from
+                } else {
+                    to
+                };
+                Some(source[0][i - 8][k].as_slice())
+            } else {
+                None
+            };
+            end = desk.sample(Some(150.), value).unwrap();
+            old |= end.open && end.old_drink;
+        }
+        assert_eq!(inject, injected);
+        println!(
+            "{from},{to},{gap},{phase},{delivery},{},{},{},{}",
+            inject as u8,
+            old as u8,
+            end.open as u8,
+            (end.track == b_track) as u8
+        );
+        return;
+    }
     let ok = b.open && if from == to { !gone } else { !b.old_drink };
     let [one, two, signal, any_cut] = comparison::signals(&samples);
     println!(
@@ -82,7 +117,7 @@ fn trial(
     );
 }
 
-pub fn run() {
+pub fn run(staying: bool) {
     let source: Source = serde_json::from_reader(io::stdin().lock()).expect("two sections");
     for section in &source {
         assert_eq!(section.len(), LOOKS);
@@ -92,6 +127,23 @@ pub fn run() {
         }
     }
     let period = who::RECOGNISE_EVERY.as_micros() as usize / STEP as usize;
+    if staying {
+        println!("from,to,gap,phase,delivery,injected,ever_old,open,same_track");
+        for from in 0..3 {
+            for to in (0..3).filter(|to| *to != from) {
+                for gap in [1, 3, 5] {
+                    for phase in 0..period {
+                        for delivery in 0..4 {
+                            for inject in [false, true] {
+                                trial(&source, from, to, (gap, 0), phase, delivery, Some(inject));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return;
+    }
     println!(
         "from,to,gap,dx,phase,delivery,new_id,unlike,again,ever_old,end_old,right,one,two,probe,any_cut,split_ms"
     );
@@ -101,7 +153,7 @@ pub fn run() {
                 for dx in [0, 150] {
                     for phase in 0..period {
                         for delivery in 0..4 {
-                            trial(&source, from, to, gap, dx, phase, delivery);
+                            trial(&source, from, to, (gap, dx), phase, delivery, None);
                         }
                     }
                 }

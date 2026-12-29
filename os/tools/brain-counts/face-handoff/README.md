@@ -225,3 +225,42 @@ The decision is made at look 25, published at 26, and the open sitting
 has lost the drink at 26–29 depending on delivery. A clear reading at
 the same position cannot by itself undo a split. When the original
 World track returns after the empty interval, Seen restores its history.
+
+## Can two clear readings recover an interrupted sitting?
+
+Use this same counter directory over each test head. First freeze two
+dropout files, one from b37f17ee6f and one from 6360f28707, with the
+command above. Use those same two files on every candidate. Re-selecting
+cases after a fix could silently drop one of the failures.
+
+```sh
+cargo build
+python3 -B controls.py "$VAL" "$MODELS" --recover-from "$OUT/b37.txt" "$OUT/636.txt" > "$OUT/return.csv"
+python3 score_recovery.py < "$OUT/return.csv"
+python3 -B pairs.py "$MOVIE" "$MODELS" --stay > "$OUT/stay.csv"
+python3 score_recovery.py --stay < "$OUT/stay.csv"
+```
+
+* **Recovery.** The nine added splits use two clips, across four
+  deliveries each. Verify that the open sitting first lost its marker.
+  Keep the last box visible for four unprinted looks, then use source
+  frames 0 and 2 at the next two sampling slots. These two prints agree
+  at 0.991 and 0.934 respectively in the two clips. The earlier replay of
+  the first 16 frames sampled a mixed pair in the scheduled case.
+  With no more prints, allow four looks for publication and delivery.
+  Require the original World track, visit and open sitting with its
+  drink in all 36 trials. Check that zero or one clear print never
+  restored either the track or the drink.
+* **Replacement.** Use the six ordered film switches at one position,
+  with 1, 3 and 5 empty looks. Require an open sitting for the newcomer
+  without the old drink. Keep the box visible for eight unprinted looks,
+  then play the newcomer's column of the first section, continuing the
+  print clock. Repeat with only the first due print taken from the
+  original sitter. Check every look for a leaked drink and the final
+  open sitting and track after four unprinted looks. All eight phases
+  and four offsets must pass in each case.
+
+At 6360f28707 the recovery check fails as expected (0/36 after two
+clear prints). The replacement checks pass in 576/576 trials each.
+These are controlled extensions of recorded inputs, with no estimate
+of the frequency of a wrong split at a real desk.

@@ -119,6 +119,95 @@ pub fn run() {
     }
 }
 
+/// Compare no new print, one clear print, and two. Keep the final box
+/// visible in all three branches, even at times without a print.
+fn replay(series: &Series, skip: usize, phase: usize, delivery: u64, n: usize) {
+    let (ix, _, looks) = series;
+    assert_eq!(looks.len(), 30);
+    assert!(skip > 2 && skip < looks.len() && phase <= 8);
+    let mut d = Desk::new();
+    d.delivery = Some(delivery);
+    let mut first = None;
+    let mut lost = false;
+    let mut at = None;
+    let mut clear = None;
+    let mut slots = (34..).filter(|i| phase == 8 || i % 8 == phase);
+    let t1 = slots.next().unwrap();
+    let t2 = slots.next().unwrap();
+    for i in 0..=t2 + 4 {
+        let seen = match i {
+            _ if i == skip => d.observe(&[], None),
+            0..30 => step(&mut d, &looks[i], phase == 8 || i % 8 == phase),
+            _ => {
+                let sample = if i == t1 && n >= 1 {
+                    Some(0)
+                } else if i == t2 && n >= 2 {
+                    Some(2)
+                } else {
+                    None
+                };
+                let mut last = looks[29].clone();
+                last.1 = sample.map(|k| looks[k].1.clone().expect("clear reading"));
+                step(&mut d, &last, sample.is_some())
+            }
+        };
+        let Some(r) = seen else { continue };
+        if first.is_none() && r.open {
+            assert!(i < skip);
+            d.seat.sitting_mut().unwrap().saw(
+                &[DoingSeen {
+                    what: Doing::Drinking,
+                    confidence: 1.,
+                }],
+                d.at,
+            );
+            first = Some(r);
+            continue;
+        }
+        let Some(a) = &first else { continue };
+        if i == 33 {
+            lost = r.open && !r.old_drink && r.track != a.track;
+        }
+        if i >= 34 && lost {
+            if r.track == a.track {
+                at.get_or_insert(i);
+            }
+            if r.open && r.old_drink {
+                clear.get_or_insert(i);
+            }
+        }
+        if i == t2 + 4 {
+            let time = |v: Option<usize>| v.map(|t| t.to_string()).unwrap_or_default();
+            println!(
+                "{ix},{skip},{phase},{delivery},{n},{t1},{t2},{},{},{},{},{},{},{}",
+                lost as u8,
+                time(at),
+                time(clear),
+                (a.track == r.track) as u8,
+                (a.visit == r.visit) as u8,
+                r.open as u8,
+                r.old_drink as u8
+            );
+        }
+    }
+}
+
+pub fn recover() {
+    println!(
+        "series,skip,phase,delivery,prints,first,second,lost,world_back,mark_back,track,visit,open,drink"
+    );
+    for line in std::io::stdin().lock().lines() {
+        let series: Series = serde_json::from_str(&line.unwrap()).expect("series");
+        for &(skip, phase) in &series.1 {
+            for delivery in 0..4 {
+                for n in 0..=2 {
+                    replay(&series, skip, phase, delivery, n);
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -153,8 +242,12 @@ mod tests {
             for _ in 0..8 {
                 step(&mut d, &b, true);
             }
-            for _ in 0..8 {
-                let active = step(&mut d, &a, true).unwrap();
+            // A single look alone must never put the old sitting back.
+            // Delivery runs before printing, so follow the print with
+            // a full cycle of unprinted looks while the box stays put.
+            step(&mut d, &a, true);
+            for _ in 0..4 {
+                let active = step(&mut d, &a, false).unwrap();
                 assert_ne!(active.track, before.track);
                 assert!(active.open && !active.old_drink);
             }
