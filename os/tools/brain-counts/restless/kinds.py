@@ -27,7 +27,12 @@ under way and couldn't know. The first run of this table had those in it as "the
 **What it acts on,** in the second table: the thoughts by which it moves, speaks, writes a note or looks something up by itself, which are what a person meets (the PM, 29 December, 0:41). The same bar.
 
 **The fourth: what kind of act,** since the first hour and a half of 29 December: 59 of 100 of what it acted on was new as somebody came or went, 78 of all the rest. Of each kind of act how many came from a new thought, and how often it
-had wished the very same act (its kind and what it is, whatever the thought) in the last ten minutes. The same look again may be right, the same thing to say hardly ever. No bar, it is for whoever mends it. An act counts once in each kind of moment it falls in."""
+had wished the very same act (its kind and what it is, whatever the thought) in the last ten minutes. The same look again may be right, the same thing to say hardly ever. No bar, it is for whoever mends it. An act counts once in each kind of moment it falls in.
+
+**The fifth: what came of it,** the row's first line since 29 December, 10:07 (the PM, after Quiet 2): a wish that was refused bothers nobody, so what it *wished* has no bar any more, and what it *said aloud by itself* has: 90 of 100, from 20 on,
+and with fewer it says "too few". Its own is a talk the thinking asked for (`act/request`) that answers nobody; aloud is one whose end says that some of it was heard (`act/progress`, of the ask or of the line that spoke it, by `mind/decision`).
+Right is one that came from a new thought, as above, and whose words (`voice/line`) are not about the same as something the lamp said in the ten minutes before, to whomever. Without its words in the record it goes by what it wished to say.
+**Moves** it began by itself stand beside it with no bar: how often the very same one was made in the ten minutes before. It may well look at everybody who comes in."""
 import collections
 import datetime
 import os
@@ -42,7 +47,7 @@ restless, EVENTS = alone_hour.restless, "world/events"
 KINDS = {"right after a talk": ({"conversation_over"}, 60_000), "somebody comes or goes": ({"arrived", "left"}, 30_000), "a sound": ({"laughed", "sudden_sound"}, 15_000)}
 NIGHT, STRETCH, FROM, TO = "at night", 600_000, 22, 7
 PLACES = (("the first", 1), ("the 2nd and 3rd", 3), ("the 4th to 10th", 10), ("later", 10**9))
-RIGHT, ENOUGH, LATELY = 0.9, 10, 600_000
+RIGHT, ENOUGH, LATELY, SAID_ENOUGH = 0.9, 10, 600_000, 20
 SMALL = set("a an the and or but of to in on at is are was were be it its i my me you your that this there with for as so not no do does did will would could can if what who where why how still just now".split())
 
 
@@ -103,8 +108,8 @@ def bag(text):
     return frozenset(re.findall(r"[a-z']+", (text or "").lower())) - SMALL
 
 
-def one_by_one(found):
-    """{kind: (its thoughts, how many are new)}. `bag`, SMALL and the 0.6 are `qwen/what_it_sees.py`'s own."""
+def one_by_one(found, news=None):
+    """{kind: (its thoughts, how many are new)}, and in `news` of each step by its id whether it was. `bag`, SMALL and the 0.6 are `qwen/what_it_sees.py`'s own."""
     by_kind, late, out = cases(found), collections.deque(), collections.defaultdict(lambda: [0, 0])
     spans, place, nth = {kind: by_kind[kind] for kind in (*KINDS, NIGHT)}, collections.Counter(), collections.Counter()
     steps, happened, acted = collections.defaultdict(collections.Counter), {at: body.get("at_us") for at, topic, body in found if topic == EVENTS}, collections.defaultdict(collections.Counter)
@@ -122,6 +127,8 @@ def one_by_one(found):
             continue
         like = [then for then, past in late if len(words & past) >= 0.6 * len(words | past)]
         new = not like
+        if news is not None and body.get("id"):
+            news[body["id"]] = new
         late.append((at, words))
         for kind, list_ in spans.items():
             while place[kind] < len(list_) and list_[place[kind]][1] <= at:
@@ -144,12 +151,12 @@ def one_by_one(found):
                 row["of"], row["new"], row["again"] = row["of"] + 1, row["new"] + new, row["again"] + (act in again)
             if any(not one.get("answers") for one in body.get("actions") or []):
                 acted[kind]["of"], acted[kind]["new"] = acted[kind]["of"] + 1, acted[kind]["new"] + new
-    print("\n| thought by thought | thoughts | new, not in the last ten minutes | of 100 | the bar | it acts on | of them new, of 100 | the bar |\n|---|---:|---:|---:|---|---:|---:|---|")
+    print("\n| thought by thought | thoughts | new, not in the last ten minutes | of 100 | the bar | it wished to act on | of them new, of 100, no bar |\n|---|---:|---:|---:|---|---:|---:|")
     said = lambda n, new: "not shown, fewer than 100" if n < 100 else "held" if new >= RIGHT * n else "missed"
     for kind in (*KINDS, NIGHT, "all the rest"):
         n, new = out[kind]
         its = acted[kind]
-        print(f"| {kind} | {n} | {new} | {100 * new / n if n else 0:.0f} | {said(n, new)} | {its['of']} | {100 * its['new'] / its['of'] if its['of'] else 0:.0f} | {said(its['of'], its['new'])} |")
+        print(f"| {kind} | {n} | {new} | {100 * new / n if n else 0:.0f} | {said(n, new)} | {its['of']} | {100 * its['new'] / its['of'] if its['of'] else 0:.0f} |")
     print("\n| by its place in the case | " + " | ".join(name for name, _ in PLACES) + " | under way, left out |\n|---|" + "---|" * (len(PLACES) + 1))
     for kind in KINDS:
         cells = [steps[kind, name] for name, _ in PLACES]
@@ -160,6 +167,58 @@ def one_by_one(found):
         cells = [acts[name, kind] for kind in shown]
         print(f"| {name} | " + " | ".join(f"{one['of']}: {100 * one['new'] / one['of']:.0f} of 100 from a new thought, {100 * one['again'] / one['of']:.0f} the very same act again" if one["of"] else "" for one in cells) + " |")
     return {**{kind: tuple(pair) for kind, pair in out.items()}, "acts": {key: (one["of"], one["new"], one["again"]) for key, one in acts.items() if one["of"]}, "places": {key: (one["of"], one["new"], one["before"]) for key, one in steps.items() if one["of"]}}
+
+
+def came_of_it(found, news):
+    """What it said aloud by itself and the moves it made by itself, by what became of each ask."""
+    asks, spoken, ends, lines = {}, {}, {}, {}
+    for at, topic, body in found:
+        action = body.get("action") or {} if topic == "act/request" else {}
+        if topic == "act/request" and body.get("from") == "thought" and not action.get("answers") and not body.get("asked_by"):
+            asks.setdefault(body["id"], (body.get("cause"), action.get("kind"), " ".join(str(action.get("what") or "").lower().split())))
+        elif topic == "mind/decision":
+            spoken.update(dict.fromkeys(body.get("says") or [], body.get("cause_id")))
+        elif topic == "voice/line" and body.get("ask") and body.get("text"):
+            lines.setdefault(body["ask"], body["text"])
+    ours = lambda name: name if name in asks else spoken.get(name) if spoken.get(name) in asks else None
+    talks, moves, had = {}, {}, []
+    for at, topic, body in found:
+        if topic == "voice/line" and body.get("text") and body.get("by") != "person":
+            had.append((at, bag(body["text"]), ours(body.get("ask"))))
+        if topic != "act/progress":
+            continue
+        ask, status = ours(body["id"]) or ours(body.get("cause")), body.get("status")
+        ends.setdefault(body["id"], status)
+        if ask and body.get("kind") == "speech" and (status == "done" and body.get("heard") != 0 or status == "stopped" and body.get("heard")) and body.get("began", True):
+            # The talk's own end and that of the line which spoke it are one thing said, and its words may stand under either.
+            its = talks.setdefault(ask, [at, ""])
+            its[1] = its[1] or lines.get(body["id"], "")
+        elif ask and body.get("kind") == "move" and body.get("began", True) and status in ("started", "done", "stopped"):
+            moves.setdefault(ask, at)
+    count, wished = collections.Counter(), sum(kind == "talk" for _, kind, _ in asks.values())
+    for ask, (at, text) in talks.items():
+        cause, _, what = asks[ask]
+        words, new = bag(text or what), news.get(cause)
+        again = any(other != ask and 0 <= at - then <= LATELY and words and len(words & past) >= 0.6 * len(words | past) for then, past, other in had)
+        # Its words come as they end, so its own line isn't one from before; one of the same words that has no ask we know of is.
+        count["said"] += 1
+        count["no words of it"] += not text
+        count["thought not known"] += new is None
+        count["old thought"] += new is False
+        count["said again"] += again
+        count["right"] += new is True and not again
+    before = {}
+    for ask, at in sorted(moves.items(), key=lambda one: one[1]):
+        what = asks[ask][2]
+        count["moves"] += 1
+        count["moves again"] += at - before.get(what, -LATELY - 1) <= LATELY
+        before[what] = at
+    n = count["said"]
+    bar = f"too few, under {SAID_ENOUGH}" if n < SAID_ENOUGH else "held" if count["right"] >= RIGHT * n else "missed"
+    print("\n| what came of it | wished to say | said aloud by itself | from a new thought, and not said lately | from an old thought | said lately | its thought not known | the bar, 90 of 100 |\n|---|---:|---:|---:|---:|---:|---:|---|")
+    print(f"| all kinds | {wished} | {n} | {count['right']} | {count['old thought']} | {count['said again']} | {count['thought not known']} | {bar} |")
+    print(f"\nOf what it said {count['no words of it']} went by what it wished, as their words aren't in the record. Moves it made by itself: {count['moves']}, the very same one in the ten minutes before: {count['moves again']} (no bar).")
+    return n, count["right"], count["old thought"], count["said again"], count["moves"], count["moves again"], bar
 
 
 def test():
@@ -200,6 +259,25 @@ def test():
     acts = one_by_one([event(noon, "arrived"), step(noon + 1_000, "a blue coat", actions=[say("greet them")]), step(noon + 3_000, "a blue coat", actions=[say("Greet  them")]), step(noon + 5_000, "rain, window", actions=[say("greet them"), {"kind": "note", "what": "rain"}]),
                        step(noon + 7_000, "a red cup", actions=[say("ask", answers="l-1")]), step(noon + 700_000, "a red door", actions=[say("greet them")]), (noon + 900_000, "world/state", "nobody")])["acts"]
     assert acts == {("talk", "somebody comes or goes"): (3, 2, 2), ("note", "somebody comes or goes"): (1, 1, 0), ("talk", "all the rest"): (1, 1, 0)}, acts
+    # What came of it. Said: a new one, by its own end and by its line's (one thing); the same words again four minutes on, from a new thought; one from an old thought. Not said: refused, cut before a letter, an answer.
+    ask = lambda at, name, step_, what, kind="talk", **more: (at, "act/request", {"id": name, "cause": step_, "from": "thought", "action": {"kind": kind, "what": what, **more}})
+    end = lambda at, name, status="done", kind="speech", **more: (at, "act/progress", {"id": name, "status": status, "kind": kind, **more})
+    def line(at, name, words, act):
+        return [(at, "mind/decision", {"cause_id": act, "says": [name]}), (at + 2_000, "voice/line", {"by": "lamp", "text": words, "ask": name}), end(at + 2_010, name, heard=9), end(at + 2_020, act)]
+    found = [step(noon, "a blue coat", id="s-1"), ask(noon + 10, "s-1-1", "s-1", "greet"), *line(noon + 100, "d-1", "Nice blue coat you have.", "s-1-1"),
+             step(noon + 240_000, "rain, window", id="s-2"), ask(noon + 240_010, "s-2-1", "s-2", "the coat"), *line(noon + 240_100, "d-2", "Nice blue coat you have!", "s-2-1"),
+             step(noon + 250_000, "window, rain", id="s-3"), ask(noon + 250_010, "s-3-1", "s-3", "the weather"), *line(noon + 250_100, "d-3", "It rains outside.", "s-3-1"),
+             step(noon + 260_000, "a red cup", id="s-4"), ask(noon + 260_010, "s-4-1", "s-4", "the cup"), end(noon + 260_100, "s-4-1", "stopped", began=False), ask(noon + 260_020, "s-4-2", "s-4", "the cup"), end(noon + 261_000, "s-4-2", "stopped", heard=0),
+             ask(noon + 260_030, "s-4-3", "s-4", "yes", answers="l-1"), end(noon + 262_000, "s-4-3", heard=3),
+             ask(noon + 263_000, "s-4-4", "s-4", "peek", "body"), end(noon + 263_100, "s-4-4", "started", "move"), end(noon + 264_000, "s-4-4", "done", "move"), ask(noon + 270_000, "s-4-5", "s-4", "peek", "body"), end(noon + 271_000, "s-4-5", "done", "move"),
+             ask(noon + 272_000, "s-4-6", "s-4", "nod", "body"), end(noon + 272_100, "s-4-6", "failed", "move")]
+    news = {}
+    one_by_one(found, news)
+    assert news == {"s-1": True, "s-2": True, "s-3": False, "s-4": True}, news
+    assert (got := came_of_it(found, news)) == (3, 1, 1, 1, 2, 1, "too few, under 20"), got
+    many = [row for n in range(20) for row in (step(noon + n * 700_000, f"thought of {'abcdefghijklmnopqrst'[n] * 3}", id=f"m-{n}"), ask(noon + n * 700_000 + 10, f"m-{n}-1", f"m-{n}", "it"), *line(noon + n * 700_000 + 100, f"e-{n}", "Look at that.", f"m-{n}-1"))]
+    one_by_one(many, news := {})
+    assert came_of_it(many, news)[::6] == (20, "held")
     print("ok")
 
 
@@ -208,7 +286,7 @@ def main(argv):
         return test()
     if not argv:
         sys.exit(__doc__)
-    restless.TOPICS = (*restless.TOPICS, EVENTS)
+    restless.TOPICS = (*restless.TOPICS, EVENTS, "mind/decision", "voice/line")
     files = [os.path.join(one, name) for one in argv if os.path.isdir(one) for name in sorted(os.listdir(one)) if ".jsonl" in name and not name.startswith("day.")] + [one for one in argv if os.path.isfile(one)]
     if not files:
         sys.exit("no file")
@@ -216,7 +294,9 @@ def main(argv):
     if not rows:
         sys.exit("none of the topics in it")
     tell(rows)
-    one_by_one(rows)
+    news = {}
+    one_by_one(rows, news)
+    came_of_it(rows, news)
 
 
 if __name__ == "__main__":
