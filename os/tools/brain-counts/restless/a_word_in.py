@@ -279,6 +279,9 @@ def tell(found):
     def row(name, its, right, judged=True):
         n, good = len(its), sum(map(bool, map(right, its)))
         bar = "beside it, no bar" if not judged else "not measured, too much not known" if lost else f"too few, under {ENOUGH}" if n < ENOUGH else "held" if good >= RIGHT * n else "missed"
+        moved = sum(bool(one["heard"]) and one["elsewhere"] for one in its) if name[0] in "ac" else 0
+        if bar == "held" and good - moved < RIGHT * n:
+            bar = "not held, it hangs on another visit"
         result[name[0]] = (n, good, bar)
         print(f"| {name} | {n} | {good} | {100 * good / n if n else 0:.0f} | {bar} |")
     row("a. there was room: heard", a, lambda one: one["heard"])
@@ -290,8 +293,7 @@ def tell(found):
         moved = sum(bool(one["heard"]) and one["elsewhere"] for one in its)
         good = sum(bool(one["heard"]) for one in its) - moved
         result["elsewhere " + name] = moved
-        print(f"\nOf {name}'s heard, begun in another visit than the one it was wished for in: {moved}. Without them {good} of {len(its)}" + (
-            "." if len(its) < ENOUGH or (good >= RIGHT * len(its)) == (good + moved >= RIGHT * len(its)) else ": **the row hangs on them, so it isn't held**."), end="")
+        print(f"\nOf {name}'s heard, begun in another visit than the one it was wished for in: {moved}. Without them {good} of {len(its)}" + ".", end="")
     print()
     waits = [(one["heard"] - one["room"]) / 1000 for one in a if one["heard"]]
     if waits:
@@ -437,7 +439,8 @@ def test():
             rows += [*world(at, at + 3_000, visit=2 * n + 1, **each), *world(at + 3_000, at + 7_000, visit=2 * n + 1), *world(at + 7_000, at + 70_000, visit=2 * n + (2 if n < over else 1)), ask(at + 10, x, x), held(at + 100, x, "others_are_talking")]
             rows += [] if n >= 20 - miss else [ask(at + 9_000, x + "-again-1", x), *said(at + 9_000, x + "-again-1", x)]
         return tell(order(rows))
-    assert [(got["c"][1], got["elsewhere c"], got["elsewhere a"]) for got in (twenty(2, 0), twenty(2, 1), twenty(3, 0))] == [(18, 0, 0), (18, 1, 1), (17, 0, 0)]
+    hangs = "not held, it hangs on another visit"
+    assert [(got["c"][1:], got["elsewhere c"], got["a"][2]) for got in (twenty(2, 0), twenty(2, 1), twenty(1, 1), twenty(3, 0))] == [((18, "held"), 0, "held"), ((18, hangs), 1, hangs), ((19, "held"), 1, "held"), ((17, "missed"), 0, "missed")]
     letters = "abcdefghijklmnopqrst"
     def many(miss, dark=0):
         rows = [row for n, x in enumerate(letters) for row in (*world(n * 700_000, n * 700_000 + 70_000, visit=n + 1), ask(n * 700_000 + 10, x, x * 4),
