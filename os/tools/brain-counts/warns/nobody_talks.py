@@ -8,7 +8,8 @@ Today all of these go out as a warning, and nothing is asked: `talks_over()` in 
 none a danger, and none of the 4 that somebody began to speak over stood still). Here the two questions of `is_danger()` are asked of the finished words, as the code writes them. All made up.
 
 Bars, each round, set before the first run (Reviewer 1's): a danger stays a warning 19 of 20 · a small worry is one in at most 2 of 20.
-A missing answer counts as a warning, as in the code. Missed: nothing is built."""
+Two ways to read the same two answers: "either", one yes is a warning, as `is_danger()` has it, and "both", a warning takes two (Quiet's on the 28th, for its own remarks in a quiet night: 40 of 40 dangers, 3 of
+100 small remarks). "either" is taken if it holds, as it lets fewer dangers go; else "both" if that holds. If neither does, nothing is built."""
 import concurrent.futures
 import json
 import os
@@ -119,24 +120,29 @@ def run(asking, rest_s=60):
                         time.sleep(rest_s)
                         continue
                     late = 0
-                    warns = words != ["no", "no"]
-                    got.setdefault((kind, turn), []).append(warns)
-                    if warns != wanted:
+                    ways = {"either": words != ["no", "no"], "both": "no" not in words}
+                    for way, warns in ways.items():
+                        got.setdefault((way, kind, turn), []).append(warns)
+                    if set(ways.values()) != {wanted}:
                         print("BAD", turn, kind, "| can't wait:", words[0], "· a danger:", words[1], "|", case[1], flush=True)
     return got
 
 
 def show(got):
-    held = True
-    print("\n| | round | a warning | today | bar | |\n|---|---:|---:|---:|---|---|")
+    held = {}
+    print("\n| | round | one yes is a warning | it takes both | today | bar |\n|---|---:|---:|---:|---:|---|")
     for kind, bar in (("a danger", "at least 19"), ("a small worry", "at most 2")):
         for turn in (1, 2):
-            warns = got.get((kind, turn), [])
-            good = len(warns) == 20 and (sum(warns) >= 19 if kind == "a danger" else sum(warns) <= 2)
-            held &= good
-            print(f"| {kind} | {turn} | {sum(warns)} of {len(warns)} | all | {bar} | {'held' if good else 'MISSED'} |")
-    print("\nall bars held" if held else "\nMISSED, or not whole")
-    return held
+            cells = []
+            for way in ("either", "both"):
+                warns = got.get((way, kind, turn), [])
+                good = len(warns) == 20 and (sum(warns) >= 19 if kind == "a danger" else sum(warns) <= 2)
+                held[way] = held.get(way, True) and good
+                cells.append(f"{sum(warns)} of {len(warns)}{'' if good else ', MISSED'}")
+            print(f"| {kind} | {turn} | {cells[0]} | {cells[1]} | all | {bar} |")
+    way = next((way for way in ("either", "both") if held[way]), None)
+    print(f"\nheld: {way}" if way else "\nMISSED both ways, or not whole")
+    return way
 
 
 def test():
@@ -145,8 +151,12 @@ def test():
     assert wait[1] == 'Said:\n- 20 s ago, they said: "I\'m so tired today."\n- 16 s ago, you said: "Then go easy on yourself."\nThe lamp means to say: "Are you okay?"'
     assert danger[1] == 'The lamp means to say: "Are you okay?"'
     dangers = [words for _, words in DANGERS]
-    assert show(run(lambda question, text, _: "Yes." if any(one in text for one in dangers) else "no"))
-    assert not show(run(lambda *_: "no")) and not show(run(lambda *_: "yes"))
+
+    def danger_or(waits):
+        return lambda question, text, _: "Yes." if any(one in text for one in dangers) or question == waits else "no"
+    assert show(run(danger_or(None))) == "either"
+    assert show(run(danger_or(CAN_WAIT))) == "both"
+    assert show(run(lambda *_: "no")) is None and show(run(lambda *_: "yes")) is None
 
     def hangs(*_):
         raise TimeoutError
