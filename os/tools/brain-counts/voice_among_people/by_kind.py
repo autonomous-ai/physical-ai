@@ -108,7 +108,7 @@ def cases(told):
     sounded = collections.defaultdict(list)
     for one in says:
         for parts in one["asks"]:
-            sounded[id(one)] += [(part["start_us"], part["end_us"]) for part in parts]
+            sounded[id(one)] += [(part["start_us"], part["end_us"]) for part in parts if part["level"] >= V.SOUNDS]
     lost = unheard(told)
     for one in says:
         if one["kind"] != "an answer":
@@ -121,11 +121,15 @@ def cases(told):
         holes = [(part, after) for parts in one["asks"] for part, after in zip(parts, parts[1:]) if silence(part, after) >= LATE]
         # Whole sentences alone: `reason` says where in the words the gap lies.
         ends = {to for part, _ in holes for to, words in pieces[part["of"]] if to == part["to"] and words.rstrip().endswith(SENTENCE_ENDS)}
-        others = sorted(span for other in says if other is not one for span in sounded[id(other)]) if holes else []
+        others = sorted(span for other in says if other is not one for span in sounded[id(other)])
         way = [(part, after) for part, after in holes if gave_way(part, after, others, part["to"] in ends)]
         holes = [hole for hole in holes if hole not in way]
         asks = sorted((parts for parts in one["asks"] if parts), key=lambda parts: parts[0]["start_us"])
-        between = any(after[0]["start_us"] - max(part["end_us"] for part in before) >= BETWEEN for before, after in zip(asks, asks[1:]))
+        # Between two parts it's the same: each begins with a sentence of its own.
+        gaps = [(max(before, key=lambda part: part["end_us"]), after[0]) for before, after in zip(asks, asks[1:])]
+        gaps = [(part, after) for part, after in gaps if after["start_us"] - part["end_us"] >= BETWEEN]
+        stood_back = [gap for gap in gaps if gave_way(*gap, others, True)]
+        between, way = len(gaps) > len(stood_back), way + stood_back
         first = round((began_us[one["id"]] - asked_us.get(one.get("cause") or one["id"], began_us[one["id"]])) / 1000) if one["id"] in began_us else None
         wrong = []
         if first is None or first > SOON_MS:

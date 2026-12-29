@@ -117,6 +117,30 @@ class ByKind(unittest.TestCase):
         # It never breaks into a sentence.
         self.assertEqual(self.one(case("Let me check the ", (10.5, 12.7)))[1], [K.WHERE[False]])
 
+    def test_it_stands_back_between_two_parts_too_and_only_for_what_sounds(self):
+        """Echo on #13165, 30 December. An answer in two parts, 2.6 s apart; and something played in which nothing sounds."""
+        def parts(*own, level=0.3):
+            day = D.Day()
+            day.somebody("ask", 5, 8, lamp=True)
+            day.tell(10, "act/progress", id="d-a-s1", kind="speech", what="say", cause="d-a", at_us=10 * D.S, took_ms=100, status="started")
+            day.tell(9.5, "mind/decision", id="d-a", cause="line", cause_id="ask")
+            for of, since in (("d-a-s1", 10), ("d-a-s2", 14.6)):
+                for tenth in range(20):
+                    start = int((since + tenth / 10) * D.S)
+                    day.tell(since + tenth / 10, "speaker/played", of=of, to=2400 * (tenth + 1), start_us=start, end_us=start + D.S // 10, level=0.3, **{"from": 2400 * tenth})
+                day.tell(since + 2, "act/progress", id=of, kind="speech", what="say", cause="d-a", at_us=int((since + 2) * D.S), took_ms=1, status="done")
+            if own:
+                day.lamp("timer", *own, "secret reminder.")
+            for row in day.rows:
+                if row["t"] == "speaker/played" and row["b"]["of"].startswith("d-timer"):
+                    row["b"]["level"] = level
+            (found,) = (one for one in K.cases([(row["at"], row["t"], row["b"]) for row in day.rows]))
+            return found["wrong"], found["gave_way"]
+        self.assertEqual(parts(), (["a silence between two parts"], 0))
+        self.assertEqual(parts(12.3, 14.3), ([], 1))
+        self.assertEqual(parts(13.2, 14.3), (["a silence between two parts"], 0))
+        self.assertEqual(parts(12.3, 14.3, level=0.0), (["a silence between two parts"], 0))
+
     def test_what_somebody_stopped_is_no_case(self):
         def stop(day):
             day.somebody("stop", 11, 11.5, lamp=False)
