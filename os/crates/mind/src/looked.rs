@@ -1797,15 +1797,6 @@ mod tests {
             (needs(true), needs(false)),
             (json!(["query", "here", "say"]), json!(["query", "here"]))
         );
-        // And only where the call has them it is told that they are spoken for it: left out of a shorter text once, that cost 2.4 s
-        // of each look-up (29 Dec).
-        let speaks = |says| {
-            let text = search::tool(says)["function"]["description"].clone();
-            let text = text.as_str().unwrap();
-            text.contains("they hear while it looks")
-                && text.ends_with("with no call, look nothing up.")
-        };
-        assert_eq!((speaks(true), speaks(false)), (true, false));
         let sees = crate::see::tool().unwrap()["function"]["description"].to_string();
         assert!(sees.contains("they hear while you look"), "{sees}");
     }

@@ -520,8 +520,8 @@ câu hỏi hay kết quả vào nhật ký.
 
 **Cuộc trò chuyện nói rằng nó đang tra, và kể điều tìm được khi đã có** (0.240, `looked.rs`). Lời gọi chỉ
 bắt đầu việc tra, và mang theo câu người đó nghe trong lúc chờ (`say`): chỉ hỏi mô hình một lần, và không có
-"để mình xem" nào mà không tra. Mô tả của hàm cho mô hình biết câu ấy được nói thay cho nó. Trong thời gian thiếu điều này, mô hình của đèn tự nói chín từ thay vì bốn,
-và điều tìm được đến tai người nghe chậm hơn 2,4 giây (29/12). Câu ấy không được nói khi mô hình đã tự viết lời bên cạnh lời gọi. Khi tra xong,
+"để mình xem" nào mà không tra. Mô tả của hàm từng có một ngày cho mô hình biết câu ấy được nói thay cho nó,
+nhưng mô hình của đèn vẫn tự viết lời của mình bên cạnh 28 trong 46 lời gọi (29/12). Câu ấy không được nói khi mô hình đã tự viết lời bên cạnh lời gọi. Khi tra xong,
 `pai-mind` xin `pai-act` một lượt nói, như với lời nhắc đến giờ (`asked_by`, id `found-…`). Không tìm thấy gì cũng được nói ra, và cả lý do khi
 không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc việc tra bị lỗi.
 
