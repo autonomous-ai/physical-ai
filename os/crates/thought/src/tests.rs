@@ -14895,7 +14895,7 @@ async fn the_journal_says_how_its_waits_ended() {
     assert_eq!(
         told.as_deref(),
         Some(
-            "behind an act of its own 1 (a picture ended 1, the head sent elsewhere 0, no body heard 0, else 0; the longest 2500 ms)"
+            "behind an act of its own 1 (a picture ended 1, given up as the arm never left 0, the head sent elsewhere 0, no body heard 0, else 0; the longest 2500 ms)"
         )
     );
     type Case = (&'static str, fn(u64, &mut Turn500));
@@ -14924,4 +14924,34 @@ async fn the_journal_says_how_its_waits_ended() {
     }
     let (_, told) = turns_and_waits("light: warm {\"seconds\": 60}", &[], 4, |_, _, _| {}).await;
     assert_eq!(told, None);
+    // An arm that never left was given up, and that is no picture of the thing (Bus).
+    let aside = r#"{"x": 900, "y": 500}"#;
+    let (_, told) = turns_and_waits(named, &[aside], 9, |turn, _, now| {
+        sent(now, turn, turn >= 4)
+    })
+    .await;
+    let told = told.unwrap();
+    let given_up =
+        "behind a thing it named 1 (a picture ended 0, given up as the arm never left 1,";
+    assert!(told.starts_with(given_up), "{told}");
+    // A look and a name in one breath, and the thing isn't found: it waited behind the act (Quiet).
+    let both = "attending: thing, the mug\nactions:\n- look: desk";
+    let (_, told) = turns_and_waits(both, &["{}"], 10, |turn, act, now| {
+        if turn == 7 {
+            now.fresh.did = ended(act.unwrap(), 3_350_000, "did");
+        }
+        if turn >= 7 {
+            now.view.head = Some((turn * 500_000, vec![]));
+        }
+    })
+    .await;
+    let told = told.unwrap();
+    assert!(
+        told.starts_with("behind an act of its own 1 (a picture ended 1,"),
+        "{told}"
+    );
+    // One whose end nobody ever tells: it stands still, and the journal says so (Quiet).
+    let (began, told) = turns_and_waits("look: desk", &[], 9, |_, _, _| {}).await;
+    let still = "one waits still, behind an act of its own, for 3500 ms";
+    assert_eq!((began, told.as_deref()), (vec![1], Some(still)));
 }

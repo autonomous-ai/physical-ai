@@ -2200,8 +2200,8 @@ pub struct Stream {
     names_anew: bool,
     /// Whether its head is still on the way ([`crate::turning`]).
     turning: crate::turning::Turning,
-    /// Since when a thought of the clock's waits for that, and whether for a thing it named; and those that did.
-    held: Option<(u64, bool)>,
+    /// Since when a thought of the clock's waits for that; and those that did.
+    held: Option<u64>,
     waits: crate::turning::Waits,
     /// The model asked whether a skill fits: its own, thinking first ([`Self::picking_with`]).
     picks: Arc<dyn Model>,
@@ -3120,8 +3120,16 @@ impl Stream {
     }
 
     /// The thoughts that waited until they had seen where its head turned to, since the last time these were taken.
+    /// One that lasts still is told as that each time.
     pub fn take_waits(&mut self) -> crate::turning::Waits {
-        std::mem::take(&mut self.waits)
+        let lasts = self.held.map(|since_us| {
+            let for_us = self.polled_us.saturating_sub(since_us);
+            (self.turning.behind(), for_us / 1_000)
+        });
+        crate::turning::Waits {
+            lasts,
+            ..std::mem::take(&mut self.waits)
+        }
     }
 
     pub fn stepping(&self) -> bool {
@@ -6428,9 +6436,9 @@ impl Stream {
             } else {
                 let clock = due && !self.awaits_a_start(view) && !self.rests(view, now_us);
                 let waits = clock && self.waits_to_see(view, now_us);
-                if waits {
-                    let thing = self.asks_where() || self.turning.is_for_a_thing();
-                    self.held.get_or_insert((now_us, false)).1 |= thing;
+                if waits && self.held.is_none() {
+                    self.held = Some(now_us);
+                    self.turning.is_waited_for();
                 }
                 (clock && !waits).then_some(Cause::Clock)
             };
@@ -6438,13 +6446,13 @@ impl Stream {
                 Some(_) if self.waits_for_larger(view, now_us) => self.pending |= changed,
                 Some(cause) => {
                     self.larger = None;
-                    if let Some((since_us, thing)) = self.held.take() {
+                    if let Some(since_us) = self.held.take() {
                         let end = match cause {
                             Cause::Clock => self.turning.ended(),
                             Cause::Change => crate::turning::End::Else,
                         };
                         let waited_us = now_us.saturating_sub(since_us);
-                        self.waits.ends(thing, end, waited_us);
+                        self.waits.ends(self.turning.behind(), end, waited_us);
                     }
                     self.begin(cause, view, now_us);
                 }
