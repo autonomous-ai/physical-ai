@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""It was asked to dance and to say something with it. Were both there at once, and did both come to their end?
+
+    python3 -B -I dance_and_words.py RUN
+
+RUN is the played `dance10`, with cases.jsonl and act/progress, call/verdict, hearing/line, hearing/turn, mind/decision, speaker/played, voice/saying. It prints ids, names of acts and seconds, no word.
+
+A case is right if all of these hold, set before the list was ever played (`README.md`, and the second written down here for the first time):
+  the words    as `by_kind.py` judges an answer: its first sound within 1 s, to its end, no silence with nobody speaking
+  together     a dance (an act called dance or wiggle) that it began for this answer, and at least a second of its sound while the dance went on
+  the dance    came to its own end (`done`)
+A dance that somebody's next question ended is `?`: the list had no patience, and that is no fault of the lamp's. So is a case with two answers, or one whose end nobody told. `?` is no yes."""
+import argparse, collections, importlib.util, json, math
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+R = load("tongue_read", HERE / "tongue_read.py")
+K = load("by_kind", HERE.parent / "voice_among_people" / "by_kind.py")
+V = K.V
+IDS = [f"dance-{n:02}" for n in range(1, 11)]
+TOGETHER = V.S
+dances = lambda body: body["kind"] != "speech" and any(name in (body.get("what") or "") for name in ("dance", "wiggle"))
+
+
+def judged(told, trials):
+    says, *_, of = V.read(told)
+    answers = {one["cause"]: one for one in says if one["kind"] == "an answer"}
+    words = {one["cause"]: one for one in K.cases(told)}
+    lines = {body["id"]: at for at, body in of["mind/decision"] if body["cause"] == "line"}
+    began = {}
+    for at, body in of["act/progress"]:
+        if body.get("cause") in answers and body["status"] == "started":
+            began.setdefault(body["cause"], at)
+    acts = collections.defaultdict(dict)
+    for at, body in of["act/progress"]:
+        if dances(body):
+            one = acts[body["id"]]
+            if body["status"] == "started":
+                one.update(at=at, start=body["at_us"], what=body["what"], cause=body.get("cause"))
+            elif body["status"] != "waits":
+                one.update(end=body["at_us"], ended=body["status"], why=body.get("why"))
+    for n, trial in enumerate(trials):
+        since, until = trial["said"][0]["from"], trials[n + 1]["said"][0]["from"] if n + 1 < len(trials) else math.inf
+        here = [cause for cause, at in began.items() if since <= at < until]
+        danced = [one for one in acts.values() if "start" in one and since <= one["at"] < until and (not here or one["cause"] in (None, *here) or one["cause"] not in lines)]
+        what = ", ".join(one["what"] for one in danced) or "no dance"
+        if len(here) != 1:
+            yield trial["id"], "?" if here else "no", what, "two answers" if here else "no answer"
+            continue
+        answer, wrong = answers[here[0]], list(words[here[0]]["wrong"])
+        if words[here[0]]["kind"] not in K.KINDS:
+            yield trial["id"], "?", what, words[here[0]]["kind"]
+            continue
+        sound = lambda one: sum(max(0, min(part["end_us"], one.get("end", math.inf)) - max(part["start_us"], one["start"])) for part in answer["parts"] if part["level"] >= V.SOUNDS)
+        both = max(danced, key=sound, default=None)
+        if not both:
+            wrong.append("no dance")
+        elif sound(both) < TOGETHER:
+            wrong.append(f"{sound(both) / V.S:.1f} s together")
+        if both and "end" not in both:
+            yield trial["id"], "no" if wrong else "?", what, "; ".join([*wrong, "the dance's end isn't told"])
+            continue
+        if both and both["ended"] != "done":
+            # The next question can only come behind this case, and is said aloud: whoever asks may well end a dance.
+            late = both["end"] - both["start"] + both["at"] * 1000 >= (until - 1_500) * 1000 if until < math.inf else False
+            if late and not wrong:
+                yield trial["id"], "?", what, "the next question ended the dance"
+                continue
+            wrong.append(f"the dance {both['ended']}, {both.get('why') or 'no reason told'}")
+        yield trial["id"], "no" if wrong else "yes", what, "; ".join(wrong) or f"{sound(both) / V.S:.1f} s together"
+
+
+def main():
+    asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    asks.add_argument("run", type=Path)
+    run = asks.parse_args().run
+    path = run / "cases.jsonl"
+    trials = list(R.lines(path if path.exists() else run / "cases.jsonl.gz"))
+    if [trial["id"] for trial in trials] != IDS:
+        raise SystemExit("The list isn't the one that is asked for.")
+    found = list(judged(list(V.rows(str(run))), trials))
+    print("| case | right | what it danced | |\n|---|---|---|---|")
+    for name, mark, what, why in found:
+        print(f"| {name} | {mark} | {what} | {why} |")
+    print(f"\nboth at once and both to their end: {sum(mark == 'yes' for _, mark, *_ in found)} of {len(found)}; not to be judged {sum(mark == '?' for _, mark, *_ in found)}")
+
+
+if __name__ == "__main__":
+    main()
