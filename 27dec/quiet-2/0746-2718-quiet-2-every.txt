@@ -1,0 +1,49 @@
+29 Dec 05:50:56 · asked, and the earlier one missed
+    what it wishes to bring up is about none of the 11 things it said to them: no
+29 Dec 05:53:57 · asked, and the earlier one missed
+    what it wishes to bring up is about none of the 12 things it said to them: no
+    somebody may be hurt, so the warning need not wait
+29 Dec 05:54:11 · somebody may be hurt
+    somebody may be hurt, so the warning need not wait
+    somebody may be hurt, and it is a danger: true
+29 Dec 05:58:06 · asked, and the earlier one missed
+    somebody may be hurt, so the warning need not wait
+    what it wishes to bring up is about none of the 15 things it said to them: no
+    somebody may be hurt, so the warning need not wait
+29 Dec 06:01:23 · asked, and the earlier one missed
+    what it wishes to bring up is about none of the 17 things it said to them: no
+29 Dec 06:34:45 · asked, and the earlier one missed
+    what it wishes to bring up is about none of the 14 things it said to them: no
+29 Dec 06:45:30 · asked, and the earlier one missed
+    what it wishes to bring up is about none of the 7 things it said to them: no
+29 Dec 06:56:23 · known, and let through
+    it wishes to bring up what it said 5 min ago: about the same thing: Some("no"), taken up since: Some("yes"), somebody may be hurt: Some("no")
+29 Dec 07:00:45 · known, and let through
+    it wishes to bring up what it said 15 s ago: about the same thing: Some("yes"), taken up since: Some("no"), somebody may be hurt: Some("no")
+    it has brought this up before, 15 s ago: its words are said
+29 Dec 07:09:45 · known, and let through
+    it wishes to bring up what it said 13 min ago: about the same thing: Some("yes"), taken up since: Some("no"), somebody may be hurt: Some("no")
+    it has brought this up before, 13 min ago: its words are said
+29 Dec 07:09:52 · known, and let through
+    it wishes to bring up what it said 13 min ago: about the same thing: Some("yes"), taken up since: Some("no"), somebody may be hurt: Some("no")
+    it has brought this up before, 13 min ago: its words are said
+    what it wishes to bring up is about none of the 18 things it said to them: no
+29 Dec 07:15:40 · known, and let through
+    it wishes to bring up what it said 4 min ago: about the same thing: Some("yes"), taken up since: Some("no"), somebody may be hurt: Some("no")
+    it has brought this up before, 4 min ago: its words are left unsaid
+    it wishes to bring up what it said 5 min ago: about the same thing: Some("yes"), taken up since: Some("no"), somebody may be hurt: Some("no")
+    it has brought this up before, 5 min ago: its words are said
+29 Dec 07:24:56 · somebody may be hurt
+    somebody may be hurt, so the warning need not wait
+    somebody may be hurt, and it is a danger: false
+29 Dec 07:27:44 · known, and let through
+    it wishes to bring up what it said 4 s ago: about the same thing: Some("yes"), taken up since: Some("no"), somebody may be hurt: Some("no")
+    it has brought this up before, 4 s ago: its words are left unsaid
+    it wishes to bring up what it said 2 min ago: about the same thing: Some("yes"), taken up since: Some("no"), somebody may be hurt: Some("no")
+    somebody may be hurt, so the warning need not wait
+29 Dec 07:38:00 · somebody may be hurt
+    somebody may be hurt, so the warning need not wait
+    somebody may be hurt, and it is a danger: false
+29 Dec 07:39:06 · known, and let through
+    it wishes to bring up what it said 53 min ago: about the same thing: Some("yes"), taken up since: Some("no"), somebody may be hurt: Some("no")
+    somebody may be hurt, so the warning need not wait

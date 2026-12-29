@@ -1,0 +1,58 @@
+07:27:14 · listening: nothing
+    not told
+07:27:16 · listening: nothing
+    not told
+07:27:19 · listening: not for me: the hum of the room and silence
+    not told
+07:27:22 · listening: for me: they called my name and started talking again
+    not told
+07:27:24 · listening: 
+    the moment: They are talking with you, and your voice is answering them: "Hey Lamp. I think you put on weight. You look heavier today, said".
+    the moment: - 0 s ago, they said to you: "Hey Lamp. I think you put on weight. You look heavier today, said"
+07:27:25 · listening: for me: they called my name and joked that I put on weight
+    the moment: They are talking with you, and your voice is answering them: "Hey Lamp. I think you put on weight. You look heavier today, said".
+    the moment: - 0 s ago: {"called":{"open":true,"why":"name"},"line":"f7242cececc0b74f-line-107","opened":"person","sound":{"for_ms":3810,"heard_by":"parakeet","over_room_db":18,"voice":248263767018},"words":"Hey Lamp. I think you put on weight. You look heavier today, said","your_voice_is_answering_this":true}
+07:27:27 · listening: for me: they said I look heavier
+    before it: - they said to you: "Hey, Lamp. I think you put on weight. You look heavier today."
+    the moment: They are talking with you, and your voice is answering them: "Hey, Lamp. I think you put on weight. You look heavier today.". It has said so far: "Heavier? Hm. Maybe I'm just standing a little lower than usual. Do I look different to you?"
+    the moment: - 2 s ago: they said to you, and that is your voice's to answer: "Hey, Lamp. I think you put on weight. You look heavier today."
+07:27:30 · listening: for me: they joked that I put on weight
+    before it: - they said to you: "Hey, Lamp. I think you put on weight. You look heavier today."
+    the moment: They are talking with you, and your voice is answering them: "Hey, Lamp. I think you put on weight. You look heavier today.". It has said so far: "Heavier? Hm. Maybe I'm just standing a little lower than usual. Do I look different to you?"
+07:27:32 · listening: for me: they joked that I put on weight
+    before it: - they said to you: "Hey, Lamp. I think you put on weight. You look heavier today."
+    the moment: They are talking with you, and your voice is answering them: "Hey, Lamp. I think you put on weight. You look heavier today.". It has said so far: "Heavier? Hm. Maybe I'm just standing a little lower than usual. Do I look different to you?"
+07:27:34 · listening: not for me: they joked about me putting on weight
+    before it: - they said to you: "Hey, Lamp. I think you put on weight. You look heavier today."
+07:27:38 · listening: not for me: my own voice asking if the warm light makes me look bigger
+    before it: - they said to you: "Hey, Lamp. I think you put on weight. You look heavier today."
+07:27:38 · listening: 
+    the moment: - they said to you: "Hey, Lamp. I think you put on weight. You look heavier today."
+07:27:40 · listening: not for me: they are talking to themselves, talking about weight and looking heavier
+    before it: - they said to you: "Hey, Lamp. I think you put on weight. You look heavier today."
+07:27:42 · listening: for me: they said I look heavier, then spoke about it again
+    before it: - they said to you: "Hey, Lamp. I think you put on weight. You look heavier today."
+07:27:46 · listening: for me: they are talking, pausing in the middle of a sentence
+    before it: - they said to you: "Hey, Lamp. I think you put on weight. You look heavier today."
+07:27:49 · listening: not for me: they are talking to someone else about muttering
+    before it: - they said to you: "Hey, Lamp. I think you put on weight. You look heavier today."
+07:27:48 · listening: 
+    the moment: - they said to you: "Hey, Lamp. I think you put on weight. You look heavier today."
+07:27:51 · listening: not for me: muttering to themselves, talking to themselves
+    before it: - they said to you: "Hey, Lamp. I think you put on weight. You look heavier today."
+07:27:53 · listening: not for me: muttering about teasing and muttering to oneself
+    before it: - they said to you: "Hey, Lamp. I think you put on weight. You look heavier today."
+07:27:56 · listening: not for me: talking to each other or on the phone
+    before it: - they said to you: "Hey, Lamp. I think you put on weight. You look heavier today."
+07:27:59 · listening: for me: they said my name, and are speaking now
+    before it: - they said to you: "Hey, Lamp. I think you put on weight. You look heavier today."
+07:28:02 · listening: 
+    the moment: - they said to you: "Hey, Lamp. I think you put on weight. You look heavier today."
+07:28:02 · listening: for me: they said they can't decide between tea and coffee
+    before it: - they said to you: "Hey, Lamp. I think you put on weight. You look heavier today."
+07:28:05 · listening: for me: they said they can't decide between tea and coffee
+    before it: - they said to you: "Hey, Lamp. I think you put on weight. You look heavier today."
+07:28:07 · listening: for me: they said they can't decide between tea and coffee
+    before it: - they said to you: "Hey, Lamp. I think you put on weight. You look heavier today."
+07:28:11 · listening: not for me: they are talking to themselves about tea and coffee
+    before it: - they said to you: "Hey, Lamp. I think you put on weight. You look heavier today."
