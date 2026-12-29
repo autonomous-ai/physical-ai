@@ -1,0 +1,389 @@
+//! `cargo run -p pai-sim --example ear_by_script -- PROGRAMS SCRIPT.ear…`: what people say, as the ear tells it, to the real `pai-mind`, `pai-speak` and
+//! `pai-world` (from the folder PROGRAMS, all three built) on a bus of their own. The virtual lamp's scenes hear a line whole; here it grows word by word,
+//! stops and goes on, and something in it can sound like the lamp's name. The models are scripted. Nothing is heard, played or kept, and no network is used.
+//!
+//! A script is a line for each step; `#` begins a remark:
+//! - `model WORD LINE`: asked whom a line that has LINE in it was said to, the model says WORD (`lamp`, `person`, `nobody` …); the first that fits.
+//!   Else it says `nobody`. To every other question it says no, to whether they have finished `done`, and to the lamp's own turn a short sentence;
+//! - `line NAME`: somebody begins to speak; the line is open until `over`;
+//! - `sounds SCORE`: something in it sounds so much like the lamp's name;
+//! - `words TEXT`: its words so far, as they talk on; `grows MS TEXT`: the same, a word each so many ms;
+//! - `pause TEXT`: they stop, with these words so far; `on`: they speak again; `over [TEXT]`: the line ends, without TEXT no word was in it;
+//! - `wait MS`;
+//! - `expect answered yes|no`; `expect talk-open MS`: `world/state` had a talk open for no longer than that; `expect finished MS`: behind the last pause the
+//!   voice was told within so many ms that they have finished; `expect asked N`: the models were asked no more than so often whom it was for and
+//!   whether they have finished.
+//!
+//! It prints what was told and when, never fewer lines for a failure, and ends with 1 if an `expect` isn't met.
+use pai_bus::{Bus, Publisher, Subscriber, monotonic_us};
+use pai_model_standin::{Script, Standin};
+use pai_msgs::{
+    CallPause, CallVerdict, HearingLine, HearingTurn, MindDecision, NameHeard, VoiceState,
+};
+use serde_json::{Value, json};
+use std::fs::{self, File, Permissions};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// What each question begins with or has in it, in the mind's own texts.
+const WHOM: &str = "Decide who it was said to";
+const FINISHED: &str = "done, middle or another";
+
+struct Running(Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// The folder of one play, gone with it.
+struct Folder(PathBuf);
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+struct Ear {
+    lines: Publisher,
+    turns: Publisher,
+    names: Publisher,
+    listens: Vec<(&'static str, Subscriber)>,
+    /// When, on which topic, what.
+    told: Vec<(u64, &'static str, Value)>,
+    line: String,
+    began_us: u64,
+}
+
+impl Ear {
+    fn on(bus: &Bus) -> std::io::Result<Self> {
+        let topics = [
+            ("world", "world/state", "pai_msgs/WorldState"),
+            ("verdict", CallVerdict::TOPIC, CallVerdict::TYPE),
+            ("pause", CallPause::TOPIC, CallPause::TYPE),
+            ("voice", VoiceState::TOPIC, VoiceState::TYPE),
+            ("decision", MindDecision::TOPIC, MindDecision::TYPE),
+        ];
+        let mut listens = Vec::new();
+        for (name, topic, of) in topics {
+            listens.push((name, bus.subscribe_typed(topic, "ear_by_script", of)?));
+        }
+        Ok(Self {
+            lines: bus.publisher_declared(
+                HearingLine::TOPIC,
+                &HearingLine::declaration(),
+                "hear",
+            )?,
+            turns: bus.publisher_declared(
+                HearingTurn::TOPIC,
+                &HearingTurn::declaration(),
+                "hear",
+            )?,
+            names: bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")?,
+            listens,
+            told: Vec::new(),
+            line: String::new(),
+            began_us: 0,
+        })
+    }
+
+    fn wait(&mut self, time: Duration) -> std::io::Result<()> {
+        let end = Instant::now() + time;
+        loop {
+            for (name, topic) in &mut self.listens {
+                while let Some(message) = topic.recv(Duration::ZERO)? {
+                    if let Ok(said) = message.parse::<Value>() {
+                        self.told.push((monotonic_us(), name, said));
+                    }
+                }
+            }
+            if Instant::now() >= end {
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn turn(&mut self, state: &str, words: Option<bool>) -> std::io::Result<()> {
+        let now_us = monotonic_us();
+        let mut turn = json!({"line": self.line, "state": state, "since_us": now_us});
+        if state == "speaking" {
+            turn["since_us"] = self.began_us.into();
+        }
+        if let Some(words) = words {
+            turn["words"] = words.into();
+        }
+        self.turns.publish_json(now_us, &turn)?;
+        Ok(())
+    }
+
+    fn line(
+        &mut self,
+        over: bool,
+        words: Option<&str>,
+        until_us: Option<u64>,
+    ) -> std::io::Result<()> {
+        let mut line = json!({"line": self.line, "final": over, "called": {"open": false},
+            "start_us": self.began_us, "opened": "person"});
+        if let Some(words) = words {
+            line["words"] = words.into();
+        }
+        if let Some(until_us) = until_us {
+            line["until_us"] = until_us.into();
+        }
+        self.lines.publish_json(monotonic_us(), &line)?;
+        Ok(())
+    }
+
+    /// Does the step `verb`; false where there is no such.
+    fn step(&mut self, verb: &str, rest: &str) -> std::io::Result<bool> {
+        let ms = |text: &str| Duration::from_millis(text.parse().expect("a number of ms"));
+        match verb {
+            "line" => {
+                (self.line, self.began_us) = (rest.to_owned(), monotonic_us());
+                self.turn("speaking", None)?;
+            }
+            "on" => self.turn("speaking", None)?,
+            "sounds" => {
+                let now_us = monotonic_us();
+                let score: f32 = rest.parse().expect("a score");
+                self.names.publish_json(
+                    now_us,
+                    &json!({"score": score, "ago_ms": 0, "hearing": now_us}),
+                )?;
+            }
+            "words" => self.line(false, Some(rest), None)?,
+            "grows" => {
+                let (every, text) = rest.split_once(' ').expect("grows MS TEXT");
+                let ends = text
+                    .match_indices(' ')
+                    .map(|(at, _)| at)
+                    .chain([text.len()]);
+                for end in Vec::from_iter(ends) {
+                    self.turn("speaking", None)?;
+                    self.line(false, Some(&text[..end]), None)?;
+                    self.wait(ms(every))?;
+                }
+            }
+            "pause" => {
+                let now_us = monotonic_us();
+                self.turn("pausing", None)?;
+                self.line(false, Some(rest), Some(now_us))?;
+                self.told.push((now_us, "they pause", Value::Null));
+            }
+            "over" => {
+                let words = Some(rest).filter(|rest| !rest.is_empty());
+                self.turn("ended", Some(words.is_some()))?;
+                self.line(true, words, None)?;
+            }
+            "wait" => self.wait(ms(rest))?,
+            _ => return Ok(false),
+        }
+        // Each step is read before the next one is told.
+        self.wait(Duration::from_millis(40))?;
+        Ok(true)
+    }
+}
+
+/// The scripted model of a play: `whom`, a word and what the line has in it.
+fn model(whom: &[(String, String)]) -> std::io::Result<Standin> {
+    let mut turns = Vec::new();
+    for (word, line) in whom {
+        turns.push(
+            json!({"again": true, "first": WHOM, "holds": [line], "first_ms": 350, "say": word}),
+        );
+    }
+    turns.push(json!({"again": true, "first": WHOM, "first_ms": 350, "say": "nobody"}));
+    turns.push(json!({"again": true, "first": FINISHED, "first_ms": 350, "say": "done"}));
+    turns.push(json!({"again": true, "first": "Answer", "holds": ["yes", "no"], "first_ms": 200, "say": "no"}));
+    turns.push(json!({"again": true, "first_ms": 300, "say": "Here you are."}));
+    let script = Script::parse(&json!({"model": "scripted", "turns": turns}).to_string());
+    Standin::start(script.map_err(std::io::Error::other)?)
+}
+
+fn put(path: &Path, text: &str) -> std::io::Result<()> {
+    fs::write(path, text)?;
+    fs::set_permissions(path, Permissions::from_mode(0o600))
+}
+
+/// Plays `script`; whether every `expect` was met.
+fn play(programs: &Path, script: &Path) -> std::io::Result<bool> {
+    let text = fs::read_to_string(script)?;
+    let steps = Vec::from_iter(
+        (text.lines().map(str::trim))
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .map(|line| {
+                line.split_once(' ')
+                    .map_or((line, ""), |(verb, rest)| (verb, rest.trim()))
+            }),
+    );
+    let of = |verb: &str| {
+        Vec::from_iter(
+            steps
+                .iter()
+                .filter(|(is, _)| *is == verb)
+                .map(|(_, rest)| *rest),
+        )
+    };
+    let whom = Vec::from_iter(of("model").iter().map(|rest| {
+        let (word, line) = rest.split_once(' ').expect("model WORD LINE");
+        (word.to_owned(), line.to_owned())
+    }));
+    // Short: a socket's whole path has a hundred bytes.
+    let root = Folder(PathBuf::from(format!(
+        "/tmp/ear{}-{}",
+        std::process::id(),
+        monotonic_us() % 1_000_000
+    )));
+    let at = |name: &str| root.0.join(name);
+    fs::create_dir_all(at("own"))?;
+    fs::set_permissions(&root.0, Permissions::from_mode(0o700))?;
+    let model = model(&whom)?;
+    put(&at("key"), model.token())?;
+    let settings = json!({"llm_base_url": model.base_url(), "llm_model": "scripted", "llm_credential_file": at("key")});
+    put(&at("talk.json"), &settings.to_string())?;
+    let bus = Bus::new(at("bus"))?;
+    let mut ear = Ear::on(&bus)?;
+    let door = std::net::TcpListener::bind("127.0.0.1:0")?
+        .local_addr()?
+        .to_string();
+    let run = |name: &str, more: &[&std::ffi::OsStr]| -> std::io::Result<Running> {
+        let child = Command::new(programs.join(name))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(at("bus"))
+            .args(more)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(File::create(at(&format!("{name}.log")))?)
+            .spawn()?;
+        Ok(Running(child))
+    };
+    let (talk, own, none) = (at("talk.json"), at("own"), at("none.json"));
+    let _running = [
+        run("pai-world", &["--zone".as_ref(), "UTC".as_ref()])?,
+        run("pai-speak", &["--config".as_ref(), none.as_ref()])?,
+        run(
+            "pai-mind",
+            &[
+                "--listen".as_ref(),
+                door.as_ref(),
+                "--second-config".as_ref(),
+                talk.as_ref(),
+                "--own-keys".as_ref(),
+                own.as_ref(),
+                "--judge".as_ref(),
+                "talk".as_ref(),
+            ],
+        )?,
+    ];
+    // A play that begins before all three are there shows that nothing happens, and looks well.
+    let end = Instant::now() + Duration::from_secs(60);
+    loop {
+        ear.wait(Duration::from_millis(50))?;
+        let says = |topic: &str| ear.told.iter().any(|(_, of, _)| *of == topic);
+        let judges = fs::read_to_string(at("pai-mind.log"))?.contains("call/verdict said once");
+        if judges && says("world") && says("voice") {
+            break;
+        }
+        if Instant::now() > end {
+            return Err(std::io::Error::other(
+                "the three programs weren't all there within a minute",
+            ));
+        }
+    }
+    ear.wait(Duration::from_millis(700))?;
+    ear.told.retain(|(_, topic, _)| *topic == "world");
+    let began_us = monotonic_us();
+    for (verb, rest) in &steps {
+        if !matches!(*verb, "model" | "expect") && !ear.step(verb, rest)? {
+            return Err(std::io::Error::other(format!("no such step: {verb}")));
+        }
+    }
+    let ended_us = monotonic_us();
+    let s = |at_us: u64| at_us.saturating_sub(began_us) as f64 / 1e6;
+    let (mut open_us, mut open_since) = (0, None);
+    let (mut paused_us, mut finished_us, mut answered) = (None, None, false);
+    for (at_us, topic, said) in &ear.told {
+        match *topic {
+            "world" => {
+                let open = said["conversation_open"] == true;
+                if let Some(since) = open_since.take() {
+                    open_us += at_us.saturating_sub(began_us.max(since));
+                }
+                open_since = open.then_some(*at_us);
+                continue;
+            }
+            "voice" => {
+                if said["state"] != "resting" {
+                    println!("  {:6.2}  voice {}", s(*at_us), said["state"]);
+                }
+                continue;
+            }
+            "they pause" => (paused_us, finished_us) = (Some(*at_us), None),
+            "pause" if said["finished"] == "yes" => finished_us = finished_us.or(Some(*at_us)),
+            "decision" => answered |= said["said"] == true,
+            _ => {}
+        }
+        let mut short = said.clone();
+        for field in ["at_us", "until_us", "waited_ms", "ended_us", "id", "text"] {
+            short.as_object_mut().map(|fields| fields.remove(field));
+        }
+        println!(
+            "  {:6.2}  {topic} {}",
+            s(*at_us),
+            if short.is_null() {
+                String::new()
+            } else {
+                short.to_string()
+            }
+        );
+    }
+    open_us += open_since.map_or(0, |since| ended_us.saturating_sub(since.max(began_us)));
+    let counts = |one: &pai_model_standin::Asked| {
+        let first = one.body["messages"][0]["content"].to_string();
+        first.contains(WHOM) || first.contains(FINISHED)
+    };
+    let asked = model.asked().iter().filter(|one| counts(one)).count();
+    let finished_ms = paused_us
+        .zip(finished_us)
+        .map(|(paused, finished)| (finished - paused) / 1_000);
+    let mut met = true;
+    for rest in of("expect") {
+        let (what, bar) = rest.split_once(' ').expect("expect WHAT BAR");
+        let most = || bar.parse::<u64>().expect("a number");
+        met &= match what {
+            "answered" => answered == (bar == "yes"),
+            "talk-open" => open_us / 1_000 <= most(),
+            "finished" => finished_ms.is_some_and(|ms| ms <= most()),
+            "asked" => asked as u64 <= most(),
+            _ => return Err(std::io::Error::other(format!("nothing to expect: {what}"))),
+        };
+    }
+    println!(
+        "{} {}: answered {}, a talk open {:.1} s, finished behind the last pause {}, asked {asked} times",
+        if met { "MET   " } else { "MISSED" },
+        script.file_stem().unwrap_or_default().to_string_lossy(),
+        if answered { "yes" } else { "no" },
+        open_us as f64 / 1e6,
+        finished_ms.map_or("-".to_owned(), |ms| format!("{ms} ms")),
+    );
+    Ok(met)
+}
+
+fn main() -> std::io::Result<()> {
+    let mut args = std::env::args().skip(1).map(PathBuf::from);
+    let programs = args
+        .next()
+        .expect("the folder of pai-mind, pai-speak and pai-world");
+    let mut all = true;
+    for script in args {
+        all &= play(&programs, &script)?;
+    }
+    std::process::exit(i32::from(!all));
+}
