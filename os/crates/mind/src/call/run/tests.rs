@@ -1388,6 +1388,90 @@ async fn an_answer_is_begun_ahead_only_where_the_lamp_may_be_meant() {
     }
 }
 
+/// Said to the lamp out of nothing, and over before the judge's yes: the answer is begun with that yes, while the better words are still
+/// out, and not only once they are there. The same words take it up, others begin it anew, and a "no" begins none.
+#[tokio::test]
+async fn the_yes_begins_the_answer_while_the_better_words_are_still_out() {
+    let words = "what time is it?";
+    for (name, word, better, asks) in [
+        ("yes-same", "lamp", words, vec![words]),
+        (
+            "yes-other",
+            "lamp",
+            "what time is it in Rome?",
+            vec![words, "what time is it in Rome?"],
+        ),
+        ("yes-no", "person", words, vec![]),
+    ] {
+        for paused in [true, false] {
+            let model = Arc::new(AtAPause {
+                to_whom: Scripted::new(vec![
+                    Turn::says(&[&word[..2], &word[2..]])
+                        .every(Duration::from_millis(100));
+                    3
+                ]),
+                finished: Scripted::new(vec![Turn::says(&["done"]); 2]),
+            });
+            let talker = Scripted::new(vec![Turn::says(&["Half past nine."]); 3]);
+            let case = format!("{name}-{paused}");
+            let mut lamp = Lamp::with_talker(&case, Some(model.clone()), Some(talker.clone()));
+            let mut decisions = lamp.bus.subscribe(crate::DECISION_TOPIC, "test").unwrap();
+            let answering = lamp.answering();
+            lamp.room();
+            let start_us = monotonic_us() - 900_000;
+            if paused {
+                let until_us = monotonic_us();
+                let at_a_pause = json!({"line": "l-1", "final": false, "who": null, "start_us": start_us,
+                    "called": {"open": false, "why": null}, "words": words, "until_us": until_us});
+                lamp.lines.publish_json(until_us, &at_a_pause).unwrap();
+            }
+            // As the ear says it, with the line's one beginning.
+            let reads = |lamp: &mut Lamp, words: &str, again: &str| {
+                let by = if again == "better" {
+                    "nova"
+                } else {
+                    "parakeet"
+                };
+                let over = json!({"line": "l-1", "final": true, "who": null, "start_us": start_us,
+                    "called": {"open": false, "why": null}, "words": words, "again": again,
+                    "sound": {"for_ms": 900, "heard_by": by}});
+                lamp.lines.publish_json(monotonic_us(), &over).unwrap();
+            };
+            reads(&mut lamp, words, "coming");
+            // The ear says ten times a second that it is still there.
+            let by = Instant::now() + Duration::from_secs(if asks.is_empty() { 1 } else { 10 });
+            while talker.asked().is_empty() && Instant::now() < by {
+                reads(&mut lamp, words, "coming");
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            assert_eq!(
+                talker.asked().len(),
+                asks.len().min(1),
+                "{case}: before the better words"
+            );
+            let by = Instant::now() + Duration::from_secs(10);
+            let mut had = false;
+            let mut decided = asks.is_empty();
+            while !had || !decided {
+                if !had {
+                    reads(&mut lamp, better, "better");
+                }
+                while let Some(message) = lamp.verdicts.recv(Duration::ZERO).unwrap() {
+                    had |= message.parse::<CallVerdict>().unwrap().again.is_some();
+                }
+                decided |= decisions.recv(Duration::ZERO).unwrap().is_some();
+                assert!(Instant::now() < by, "{case}: never answered");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let asked: Vec<String> = talker.asked().iter().map(|ask| ask.words.clone()).collect();
+            assert_eq!(asked, asks, "{case}");
+            lamp.stop.store(true, Ordering::Relaxed);
+            answering.join().unwrap().unwrap();
+        }
+    }
+}
+
 /// The talker's model has the line while the other one still thinks whom it was said to, where a talk with the lamp is open.
 #[tokio::test]
 async fn the_talk_begins_beside_the_question() {

@@ -761,7 +761,8 @@ the model has written by then.
 
 **Only where the lamp may well be meant** (`Call::may_be_meant`): a talk with it is open, its name was heard in the line, or nearly, or the line is
 known to be the lamp's. Out of nothing, with no name in it, a line is asked first whom it is for, and its answer is begun with the yes, at the pause
-or at its end, together with whether they have finished. Among people nine in ten answers begun ahead were for somebody else and thrown away, 3,028 in four
+or at its end, together with whether they have finished. A yes that comes only once the line is over begins it as well, while its better words are still out: the same words
+take it up, and others begin it anew. Among people nine in ten answers begun ahead were for somebody else and thrown away, 3,028 in four
 hours of a morning, each one paid for (#13122, 29 Dec); of the lamp's own lines 16 in those hours had neither a name nor an open talk, and wait 0.4 s
 longer. Where the world can't say whether a talk is open, it is begun ahead as before. One that was begun, and then they said more, is begun anew.
 
