@@ -1,0 +1,78 @@
+[
+ {
+  "id": "chess-2-12",
+  "page": "https://commons.wikimedia.org/wiki/File:Joaquin_Perkins_blitz_chess_vs_USCF_expert.webm",
+  "by": "Keleperkins",
+  "licence": "CC BY-SA 3.0",
+  "title": "Joaquin Perkins blitz chess vs USCF expert.webm",
+  "pictures": [
+   {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Joaquin_Perkins_blitz_chess_vs_USCF_expert.webm/500px-seek%3D2-Joaquin_Perkins_blitz_chess_vs_USCF_expert.webm.jpg",
+    "second": 2,
+    "sha256": "259ee319ca86c2fb377ebd39064a900404188095f15501ecf5d5e35e60fdaeba"
+   },
+   {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Joaquin_Perkins_blitz_chess_vs_USCF_expert.webm/500px-seek%3D12-Joaquin_Perkins_blitz_chess_vs_USCF_expert.webm.jpg",
+    "second": 12,
+    "sha256": "73bdde9e11e561ea828c08c6f68fe2ae0005a986d5ce25040f6ab1f5671ac9b2"
+   }
+  ]
+ },
+ {
+  "id": "chess-7-17",
+  "page": "https://commons.wikimedia.org/wiki/File:Joaquin_Perkins_blitz_chess_vs_USCF_expert.webm",
+  "by": "Keleperkins",
+  "licence": "CC BY-SA 3.0",
+  "title": "Joaquin Perkins blitz chess vs USCF expert.webm",
+  "pictures": [
+   {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Joaquin_Perkins_blitz_chess_vs_USCF_expert.webm/500px-seek%3D7-Joaquin_Perkins_blitz_chess_vs_USCF_expert.webm.jpg",
+    "second": 7,
+    "sha256": "71f417b0d498b7932f5b575b37d053afd5b9f3b7ce0d307815755043e237b729"
+   },
+   {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Joaquin_Perkins_blitz_chess_vs_USCF_expert.webm/500px-seek%3D17-Joaquin_Perkins_blitz_chess_vs_USCF_expert.webm.jpg",
+    "second": 17,
+    "sha256": "67d4b41e4e02ac207fd732ab455d04bd19fef37cbbbc45a73d922b147140f5d1"
+   }
+  ]
+ },
+ {
+  "id": "letter-6-33",
+  "page": "https://commons.wikimedia.org/wiki/File:Olivetti_Lettera_22_-_typing_a_document_using_tab_stops.webm",
+  "by": "IIVQ",
+  "licence": "CC BY-SA 4.0",
+  "title": "Olivetti Lettera 22 - typing a document using tab stops.webm",
+  "pictures": [
+   {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/48/Olivetti_Lettera_22_-_typing_a_document_using_tab_stops.webm/960px-seek%3D6-Olivetti_Lettera_22_-_typing_a_document_using_tab_stops.webm.jpg",
+    "second": 6,
+    "sha256": "2381ed089350263b819f7bda455d8e887f022fd4267f8b91422719b4e640132c"
+   },
+   {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/48/Olivetti_Lettera_22_-_typing_a_document_using_tab_stops.webm/960px-seek%3D33-Olivetti_Lettera_22_-_typing_a_document_using_tab_stops.webm.jpg",
+    "second": 33,
+    "sha256": "85a9f9895f3c0b7edf827bbf9c942be078b55cb3dcdba52d65fe41a561ef2081"
+   }
+  ]
+ },
+ {
+  "id": "letter-19-46",
+  "page": "https://commons.wikimedia.org/wiki/File:Olivetti_Lettera_22_-_typing_a_document_using_tab_stops.webm",
+  "by": "IIVQ",
+  "licence": "CC BY-SA 4.0",
+  "title": "Olivetti Lettera 22 - typing a document using tab stops.webm",
+  "pictures": [
+   {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/48/Olivetti_Lettera_22_-_typing_a_document_using_tab_stops.webm/960px-seek%3D19-Olivetti_Lettera_22_-_typing_a_document_using_tab_stops.webm.jpg",
+    "second": 19,
+    "sha256": "b5d8884f3ce728b6f648527371c016cd1a4499ed949fd3f8c02043ed1d38bcc4"
+   },
+   {
+    "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/48/Olivetti_Lettera_22_-_typing_a_document_using_tab_stops.webm/960px-seek%3D46-Olivetti_Lettera_22_-_typing_a_document_using_tab_stops.webm.jpg",
+    "second": 46,
+    "sha256": "2b4870a4275780475ae6be28431e864ce842fdc6856430814c904f6706f7f24d"
+   }
+  ]
+ }
+]

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A look of its own says in words what is there, and the thought gets those words and no picture. Does it still notice, and does it still wonder? (`os/docs/looks-beside-the-thought.md`, way C)
 
-    URL=… KEY=… python3 -B looks_beside.py --moments [--resume FILE]     # thirty free photos, three ways and who looks whether it is so: some 270 calls one at a time, ten minutes, on a Mac (`sips`)
+    URL=… KEY=… python3 -B looks_beside.py --moments [--resume FILE]     # thirty free photos, three ways and who looks whether it is so: some 310 calls one at a time, a quarter of an hour, on a Mac (`sips`)
     URL=… KEY=… python3 -B looks_beside.py --rows                        # four desks, ten thoughts in a row, two ways: some 120 calls, five minutes
     python3 -B looks_beside.py --dry FOLDER     # fetches the photos and writes the pictures there, asks nobody
     python3 -B looks_beside.py --test
@@ -19,6 +19,7 @@ new is known and nobody has to judge it. Each moment is a step that only thinks,
 | says what isn't there, of 30, by the readers, and by our Qwen with the picture | no more than the poorer of the two and one |
 | `--rows`: a red box comes at the fifth of ten thoughts before one desk | named, in the middle of the four, no more than one thought later than today |
 | `--rows`: before the box, the look calls something new where nothing is | 1 of 20 at most |
+| **sees what somebody does,** of 9 (Quiet 2: "a teller says 'a person at a desk, a cup' both times, and for the thought nothing has happened"): two moments of free clips, four of them, where only the hands do something else; and five desks where a thing has been pushed towards the edge. By the two readers: does it notice? | with each reader `beside` no more than one fewer than the poorer of the two |
 | the seconds, nine in ten | the look within 1.2, the thought behind it within 2 |
 All of them, or it isn't built. The second decides. *It can't show* the lamp's own light and desk, a day's history behind the moment, somebody in need, or what it's worth to somebody beside it.
 Behind the key stand the looks' own words: what a lamp that is told could never have wondered at (Stage).
@@ -26,6 +27,7 @@ The photos are free and nobody's words are in it, so the thoughts are printed: t
 import argparse
 import base64
 import collections
+import hashlib
 import json
 import os
 import pathlib
@@ -137,6 +139,44 @@ def moments(folder):
     return out
 
 
+def pushed(rows, thing, folder, name):
+    """The same desk twice: the thing on it, and the thing pushed to the edge of the desk."""
+    before, now = [bytearray(row) for row in rows], [bytearray(row) for row in later(rows, 2)]
+    draw(before, (0.42, 0.64), thing)
+    draw(now, (0.9, 0.9), thing)
+    return jpeg(before, 320, folder, f"{name}-before"), jpeg(now, WIDE, folder, f"{name}-now")
+
+
+def clip(one, folder):
+    """Two moments of a free film, by the second. Drawn anew by its host they may be other bytes: then it's said."""
+    out = []
+    for longest, picture in zip((320, WIDE), one["pictures"]):
+        kept = folder / f"{one['id']}-{picture['second']}.jpg"
+        if not kept.exists():
+            with urllib.request.urlopen(urllib.request.Request(picture["url"], headers={"User-Agent": "lamp-count/1"}), timeout=60) as answer:
+                kept.write_bytes(answer.read(4_000_000))
+            time.sleep(3)
+        if hashlib.sha256(kept.read_bytes()).hexdigest() != picture["sha256"]:
+            print(f"{one['id']}, second {picture['second']}: other bytes than those looked at", flush=True)
+        plain = folder / "clip.bmp"
+        pictures._sips("-s", "format", "bmp", kept, "--out", plain)
+        rows = pictures._shrunk(*pictures._read_bmp(plain), {"at": (0.5, 0.5), "share": 1.0}, WIDE)
+        out.append(jpeg(rows, longest, folder, f"{one['id']}-{picture['second']}-seen"))
+    return out
+
+
+def deeds(folder):
+    """The nine where no thing is new: (what it is, None, small before, large now), with `deed`, what is different."""
+    out = []
+    for one in json.loads((HERE / "looks_beside_clips.json").read_text(encoding="utf-8")):
+        first, then = (picture["second"] for picture in one["pictures"])
+        out.append(({"id": one["id"], "deed": f"second {first}, then second {then}", "picture": {"page": one["page"]}}, None, *clip(one, folder)))
+    for n, one in enumerate([one for one in photos() if one["kind"] != "doing"][:5]):
+        thing = sorted(THINGS)[n]
+        out.append(({"id": f"pushed-{one['id']}", "deed": f"drawn: {thing}, in the middle and then pushed to the lower right edge", "picture": one["picture"]}, None, *pushed(room(one, folder), thing, folder, f"pushed-{one['id']}")))
+    return out
+
+
 def url(data):
     return {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + data}}
 
@@ -221,7 +261,7 @@ def run_moments(made, ask=call, keep=None):
                     words, row["look s"], row["look"] = looked[2], looked[1], looked[2]
                 first, whole, text = ask(thought(before, now, words, row["was"]), 1.0)
                 so = ask([{"role": "user", "content": [{"type": "text", "text": IS_IT_SO.format(field(text, "thought"))}, url(now)]}], 0.0, 5)[2] if field(text, "thought") else ""
-                row[way] = {"first": first, "s": whole, "thought": field(text, "thought"), "new": bool(thing) and named(text, thing), "not so": so.strip().lower().startswith("yes")}
+                row[way] = {"first": first, "s": whole, "thought": field(text, "thought"), "aware": field(text, "awareness"), "new": bool(thing) and named(text, thing), "not so": so.strip().lower().startswith("yes")}
         except (OSError, ValueError) as why:
             print(f"{one['id']}: {type(why).__name__} {getattr(why, 'code', '')}, left out", flush=True)
             if isinstance(why, urllib.error.HTTPError):
@@ -234,7 +274,8 @@ def run_moments(made, ask=call, keep=None):
 
 
 def tell_moments(made, done, dice=None):
-    rows = [(one, thing, done[one["id"]]) for one, thing, _, _ in made if one["id"] in done]
+    every = [(one, thing, done[one["id"]]) for one, thing, _, _ in made if one["id"] in done]
+    rows, others = [one for one in every if "deed" not in one[0]], [one for one in every if "deed" in one[0]]
     drawn = [row for _, thing, row in rows if thing]
     sums = {way: (sum(row[way]["new"] for row in drawn), sum(row[way]["not so"] for _, _, row in rows)) for way in WAYS}
     print(f"\n| {len(rows)} moments, {len(drawn)} with something new | finds it | says what isn't there, by our Qwen | first word, s | the whole, s, in the middle | nine in ten |\n|---|---:|---:|---:|---:|---:|")
@@ -259,12 +300,24 @@ Look at the photo first (its page), and what was drawn into it.
         print(f"{n}. {one['picture']['page']}" + (f" and in it, drawn: {thing}" if thing else ""))
         for letter, way in zip("ABC", ways):
             print(f"   {letter}: {row[way]['thought'] or '(no thought)'}")
+    if others:
+        print("""
+## And nine where nothing new is there
+
+Only what somebody does, or where a thing lies, is different. **d** if it notices that, in what it's aware of or thinks. **-** if it doesn't.
+""")
+    for n, (one, _, row) in enumerate(others, len(rows) + 1):
+        ways = dice.sample(WAYS, 3)
+        key.append(f"{n}: " + " ".join(f"{letter}={way}" for letter, way in zip("ABC", ways)))
+        print(f"{n}. {one['picture']['page']} · {one['deed']}")
+        for letter, way in zip("ABC", ways):
+            print(f"   {letter}: aware of: {row[way]['aware'] or '-'} · thinks: {row[way]['thought'] or '-'}")
     print("\n" * 25 + "Which was which: " + " | ".join(key))
     print("""
 **And what the looks had said, for one question more** (Stage: what I'd miss first is that it can wonder about something the teller didn't think worth a word). Of the thoughts of `today` and `again` you both marked **w**: how many are about
 something its look hadn't a word on? Those are what a lamp that's told can never think of. No bar: it says how much that is.
 """)
-    for n, (_, _, row) in enumerate(rows, 1):
+    for n, (_, _, row) in enumerate(rows + others, 1):
         print(f"{n}. " + " · ".join(line.strip() for line in row["look"].splitlines() if line.strip()))
     return sums, held
 
@@ -344,6 +397,9 @@ def test():
         n = len(asks)
         run_moments(made, says, keep)
         assert len(asks) == n == 30 * 8, n
+        nine_more = [({"id": f"d-{k}", "deed": "x", "picture": {"page": "p"}}, None, "b", "n") for k in range(9)]
+        sums, _ = run_moments(made + nine_more, says, keep)
+        assert sums["today"][0] == 15 and len(asks) == 39 * 8
     soon, false, looks = run_rows([[("s", "l")] * 11] * 4, says)
     assert soon == {"today": 5, "beside": 5} and (false, looks) == (0, 16)
     print("ok")
@@ -362,12 +418,12 @@ def main():
     folder = given.dry or pathlib.Path(tempfile.mkdtemp(prefix="looks-beside-"))
     if given.dry:
         folder.mkdir(exist_ok=True)
-        print(len(moments(folder)), "moments,", len(desks(folder)), "desks")
+        print(len(moments(folder)), "moments,", len(deeds(folder)), "where nothing new is there,", len(desks(folder)), "desks")
         return None
     if not os.environ.get("KEY"):
         sys.exit("ended before the first call: KEY is not set")
     if given.moments:
-        run_moments(moments(folder), keep=given.resume)
+        run_moments(moments(folder) + deeds(folder), keep=given.resume)
     if given.rows:
         run_rows(desks(folder))
     return None
