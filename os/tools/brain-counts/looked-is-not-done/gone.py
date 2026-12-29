@@ -137,7 +137,7 @@ def tell(folder):
 
 
 def rows_of(path):
-    """Every row of a recording, or of a folder's cases."""
+    """Every row of a recording, or of cases: a folder of them or their file."""
     path = pathlib.Path(path)
     if path.is_dir():
         return [one for case in cases(path) for one in case.get("events") or []]
@@ -148,9 +148,10 @@ def rows_of(path):
         for text in lines:
             if '"schedule/' in text:
                 try:
-                    out.append(json.loads(text))
+                    row = json.loads(text)
                 except ValueError:
                     continue
+                out += row["events"] if isinstance(row.get("events"), list) else [row]
     return out
 
 
@@ -158,11 +159,12 @@ def look(paths):
     events = sorted((one for path in paths for one in rows_of(path) if one.get("t") in ("schedule/next", "schedule/due") and isinstance(one.get("b"), dict)), key=lambda one: one["at"])
     lists, due, dues, went = timers(events)
     said = [one["b"] for one in events if one["t"] == "schedule/next"]
-    items = [item for body in said for item in body.get("items") or [] if item.get("kind") == "timer"]
+    everything = [item for body in said for item in body.get("items") or []]
+    items, others = [item for item in everything if item.get("kind") == "timer"], {item.get("id") for item in everything if item.get("kind") != "timer"}
     print(f"{len(said)} lists, {len(lists)} of them whole, {sum(b - a > HOLE_MS for (a, _), (b, _) in zip(lists, lists[1:]))} holes of over {HOLE_MS // 1000} s between them; "
           f"schedule/due said {len(dues)} times; {sum(bool(item.get('due_unix_ms') and item.get('set_unix_ms')) for item in items)} of {len(items)} timers' lines have both their times")
     longs = {item["id"]: (item["due_unix_ms"] - item["set_unix_ms"]) / 1000 for item in items if item.get("due_unix_ms") and item.get("set_unix_ms")}
-    numbers = sorted(set().union(*(ids for _, ids in lists)) | set(due), key=lambda n: min([at for at, ids in lists if n in ids] + [due.get(n, float("inf"))])) if lists else []
+    numbers = sorted(set().union(*(ids for _, ids in lists)) | set(due) - others, key=lambda n: min([at for at, ids in lists if n in ids] + [due.get(n, float("inf"))])) if lists else []
     print("\n| | its length, s | in the lists for, s | it left them | fell due |\n|---:|---:|---:|---|---|")
     found = {}
     for n, number in enumerate(numbers, 1):
@@ -237,10 +239,14 @@ def test():
             got = tell(made(folder, **how))
             if not how:
                 assert look([folder]) == {"still there at the end": 1, "taken back": 10}
-                flat = pathlib.Path(folder) / "rec.jsonl.gz"
-                with gzip.open(flat, "wt") as out:
-                    out.writelines(json.dumps(one) + "\n" for one in rows_of(folder))
-                assert look([flat]) == {"still there at the end": 1, "taken back": 10}
+                # Every form it may come in, and a reminder that fell due is no timer (Rebrand, 8174413304).
+                rows, flat = rows_of(folder), pathlib.Path(folder) / "rec.jsonl.gz"
+                first = rows[0]["at"]
+                rows += [{"at": first + 1, "t": "schedule/next", "b": {"more": 0, "items": [{"id": 7, "kind": "reminder"}, {"id": 99, "kind": "timer"}]}}, {"at": first + 9, "t": "schedule/due", "b": {"oldest": {"id": 7}}}]
+                for lines in (rows, [{"id": "a", "events": rows}]):
+                    with gzip.open(flat, "wt") as out:
+                        out.writelines(json.dumps(one) + "\n" for one in lines)
+                    assert look([flat]) == {"still there at the end": 1, "taken back": 10}
             if how == {"undone": (3,)}:
                 assert look([folder]) == {"still there at the end": 1, "taken back": 9, "ran out": 1}
             assert got == want if want else got[0] == 0 and got[2].startswith("no word on it: 10 not known"), (how, got)
