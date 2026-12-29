@@ -825,7 +825,7 @@ fn a_sleeping_lamp_pricks_up_its_ears_until_the_ear_knows_that_nobody_spoke_to_i
     // Somebody is there to judge a line, though nobody is told anything here.
     let mut mind = publisher(StopSettled::TOPIC, StopSettled::declaration()).unwrap();
     let mut listened = publisher(HearingHeard::TOPIC, HearingHeard::declaration()).unwrap();
-    let _gate = Running(
+    let gate = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-gate"))
             .env_clear()
             .env("LAMPOS_CONTAINER", "1")
@@ -840,18 +840,21 @@ fn a_sleeping_lamp_pricks_up_its_ears_until_the_ear_knows_that_nobody_spoke_to_i
             .unwrap(),
     );
     // The ear has listened up to `until_us`, with `line` open there.
+    let tells = std::cell::RefCell::new(|until_us: u64, line: Option<&str>| {
+        let now = pai_bus::monotonic_us();
+        controls.publish_json(now, &slide(false, now)).unwrap();
+        let line = line.map(|id| OpenLine {
+            id: id.into(),
+            start_us: 1,
+        });
+        let heard = HearingHeard { until_us, line };
+        listened.publish_json(now, &heard).unwrap();
+        let _ = mind.alive();
+    });
     let mut says = |until_us: u64, line: Option<&str>, want: (bool, Option<&str>)| {
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
-            let now = pai_bus::monotonic_us();
-            controls.publish_json(now, &slide(false, now)).unwrap();
-            let line = line.map(|id| OpenLine {
-                id: id.into(),
-                start_us: 1,
-            });
-            let heard = HearingHeard { until_us, line };
-            listened.publish_json(now, &heard).unwrap();
-            let _ = mind.alive();
+            (tells.borrow_mut())(until_us, line);
             let said = senses.recv(Duration::from_millis(50)).unwrap();
             let said = said.and_then(|said| said.parse::<GateSenses>().ok());
             if (said.as_ref()).is_some_and(|said| (said.open, said.why.as_deref()) == want) {
@@ -898,6 +901,19 @@ fn a_sleeping_lamp_pricks_up_its_ears_until_the_ear_knows_that_nobody_spoke_to_i
     let turn = serde_json::json!({"line": "l-1", "state": "speaking", "since_us": now});
     turns.publish_json(now, &turn).unwrap();
     says(over_us + 1, Some("l-1"), listens);
+    // The gate gets no time for a while, and the ear is there all along: the call isn't lost.
+    let signal = |name: &str| {
+        let pid = gate.0.id().to_string();
+        let sent = Command::new("kill").args([name, &pid]).status().unwrap();
+        assert!(sent.success(), "{name}");
+    };
+    signal("-STOP");
+    let since = Instant::now();
+    while since.elapsed() < Duration::from_millis(2_500) {
+        (tells.borrow_mut())(over_us + 1, Some("l-1"));
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    signal("-CONT");
     let kept = || std::fs::read_to_string(state.join("mute.json")).unwrap();
     assert!(kept().contains("\"sleep\":true"), "{}", kept());
     // "Lamp?", and no reader could write it.
