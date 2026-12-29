@@ -7,16 +7,15 @@ under it the numbers that decide what is on trial. No model is asked, nothing is
 
 RECORD: the folder with `day.*.jsonl`. BUS as in `seconds.py`: hearing/line voice/state act/request act/progress robot/outcome.
 
-**First over last night, as what it should say there is known:** words of its own beside the call 40 of 46 (Mood 2), heard within 8 s 39 of 48, a promise with nothing after it 4. If it says otherwise, it is
+**First over last night, as what it should say there is known:** words of its own beside the call 40 of 46 (Mood 2), heard within 8 s 39 of 48, a promise with nothing after it 3. If it says otherwise, it is
 the script that is wrong, and tonight isn't read with it.
-*It said 3, not 4 (29 Dec, 8:52).* It had taken a look for kept once its answer was **written**; for the flight to Seoul that third answer was never heard. A promise is kept when they **hear** what came. So
-now each answer of a find is held against the bus: did its turn begin to sound (`act/progress` started, of its own `found-…`)? And it counted 49 questions: one was the mind's own note that it had been
-called and hadn't caught the rest, which nobody asked.
+*A promise is kept when they hear what came,* so each answer is held against the bus: were its words played? And one question was the mind's own note that it had
+been called and hadn't caught the rest, which nobody asked.
 
 What is on trial tonight, by bars set before (Mood 2, 29 Dec, 6:29; mine, 6:38):
  - words of its own beside the call: at most 5 of 48 and the sentence stays · 6 to 24, it helps and isn't enough · more, it goes out
  - "let me look" with no look behind it: more than once, and it goes out
- - a promise to look once more, and nothing after it: at most 1 (4 last night), else `21175d9be9` did nothing
+ - a promise to look once more, and nothing after it: at most 1 (3 last night), else `21175d9be9` did nothing
  - a look nobody announced behind more than one answer: `21175d9be9` goes out
  - the find is heard within 8 s: 43 of 48
 Whether an answer is right a person reads, against the web. What says that it looks is found by words here, and each such line is shown, so that a person can say where that is wrong."""
@@ -87,22 +86,34 @@ def questions(record, since, until):
     return sorted(best.values(), key=lambda one: one["at"])
 
 
+def letters(text):
+    return len("".join(text.split()))
+
+
 def sounded(lines, rows):
-    """Marks each find whose turn began to sound. A turn is the find's that was asked for last before the bus first named it: the next look is called in that one's own answer, so its note comes later."""
-    named, began = {}, set()
+    """Marks each find whose words were played. Which one a turn said is told by its length: `act/progress` tells of its end how many characters were played, spaces left out. **Not by when its id first came
+    up:** a find that comes while the one before still waits takes its place under the same id, so by that seven answers "were never heard" that had been said whole (29 Dec, 9:43). A turn that was cut, or
+    whose length fits none, said the newest find that had been written by its start. Returns how many turns ended whole and fit none: with any, look before believing it."""
+    turns, odd = {}, 0
     for at, topic, body in rows:
-        if topic in seconds.TURN:
-            for name in seconds.FOUND.findall(json.dumps(body)):
-                named.setdefault(name, at)
-            if topic == "act/progress" and str(body.get("id", "")).startswith("found-") and body.get("status") == "started":
-                began.add(body["id"])
-    finds = sorted((find for one in lines for find in one["finds"]), key=lambda find: find["at"])
-    for find in finds:
-        find["heard"] = False
-    for name, at in named.items():
-        of = [find for find in finds if find["at"] <= at]
-        if of and name in began:
-            of[-1]["heard"] = True
+        name = str(body.get("id", ""))
+        if topic == "act/progress" and name.startswith("found-"):
+            turn = turns.setdefault(name, {})
+            if body.get("status") == "started":
+                turn.setdefault("at", at)
+            elif body.get("heard") is not None:
+                turn.update(played=body["heard"], whole=body.get("status") == "done")
+    for one in lines:
+        for find in one["finds"]:
+            find["heard"] = False
+    for turn in sorted((turn for turn in turns.values() if "at" in turn), key=lambda turn: turn["at"]):
+        of = next((one for one in reversed(lines) if one["at"] <= turn["at"] and one["looks"]), None)
+        there = [find for find in of["finds"] if find["at"] <= turn["at"]] if of else []
+        fits = [find for find in there if letters(find["said"]) == turn.get("played") and not find["heard"]]
+        if there:
+            (fits or there)[-1]["heard"] = True
+            odd += bool(turn.get("whole") and not fits)
+    return odd
 
 
 def why_silent(lines, rows):
@@ -139,7 +150,7 @@ def show(lines, times):
         when = times.get(one["at"])
         print(f"\n## {n} · {one['they']}\n   meanwhile, {one['by'][0] + chr(39) + 's' if one['by'] else 'no look'}: {' '.join(one['said'])!r}" + (f" · the find is heard after {when / 1000:.1f} s" if when else ""))
         for at, find in enumerate(one["finds"]):
-            print(f"   told: {find['said']!r}" + (f" · looks {find['looks']} more" if find["looks"] else "") + ("" if find["heard"] else " · **NEVER HEARD**"))
+            print(f"   told: {find['said']!r}" + (f" · looks {find['looks']} more" if find["looks"] else "") + ("" if find["heard"] else (" · never heard, a later one took its place" if any(later["heard"] for later in one["finds"][at + 1:]) else " · **NEVER HEARD**")))
             follows = any(later["heard"] for later in one["finds"][at + 1:])
             if find["said"] and not find["heard"] and not follows:      # one that a later look took the place of is lost to nobody
                 silent.append((n, find["said"][-110:]))
@@ -194,15 +205,24 @@ def test():
     turn("f-6", 161_200, note, "moment", (500, "None. Let me try once more.", look("Again")))
     turn("f-7", 163_200, note, "moment", (500, "Still none.", []))
     turn("l-6", 190_000, "(They said something you didn't catch. Choose as a person would.)", "line", (300, "[quiet]", []))
-    heard = [("f-1", 1200), ("f-2", 41_200), ("f-3", 43_200), ("f-4", 121_200), ("f-5", 123_200), ("f-6", 161_200)]
-    bus = [(t + at + 400, "act/request", {"id": f"found-{name}"}) for name, at in [*heard, ("f-7", 163_200)]] + [(t + at + 900, "act/progress", {"id": f"found-{name}", "status": "started"}) for name, at in heard]
+    # Each turn as the bus tells it. The first of l-7 gave way to the second, under the same id (the Celtics, 29 Dec): the second was heard.
+    turn("l-7", 220_000, "When do they play?", "line", (300, "", look("Checking")))
+    turn("f-8", 221_200, note, "moment", (500, "The page is old. Let me look again.", look("Again")))
+    turn("f-9", 223_000, note, "moment", (500, "On Wednesday.", []))
+    played = [("f-1", 1200, "It is. Let me try again."), ("f-2", 41_200, "Not there. Let me look again."), ("f-3", 43_200, "Porto did."), ("f-4", 121_200, "Yes, till nine."), ("f-5", 123_200, "Till nine."),
+              ("f-6", 161_200, "None. Let me try once more."), ("f-8", 221_200, "On Wednesday.")]
+    bus = [(t + at + 400, "act/request", {"id": f"found-{name}"}) for name, at in [*((name, at) for name, at, _ in played), ("f-7", 163_200)]]
+    for name, at, words in played:
+        starts = t + (224_000 if name == "f-8" else at + 900)
+        bus += [(starts, "act/progress", {"id": f"found-{name}", "status": "started"}), (starts + 800, "act/progress", {"id": f"found-{name}", "status": "done", "heard": letters(words)})]
     with tempfile.TemporaryDirectory() as folder:
         (pathlib.Path(folder) / "day.1.jsonl").write_text("".join(json.dumps(row) + "\n" for row in out), encoding="utf-8")
-        found = questions(folder, t - 1, t + 200_000)
-    sounded(found, sorted(bus, key=lambda row: row[0]))
+        found = questions(folder, t - 1, t + 300_000)
+    assert sounded(found, sorted(bus, key=lambda row: row[0])) == 0
     got = show(found, {t: 7000, t + 40_000: 8500})
+    assert [find["heard"] for find in found[-1]["finds"]] == [False, True], found[-1]
     why_silent(found, sorted(bus, key=lambda row: row[0]))
-    assert got == {"beside": 1, "empty": 1, "broken": 2, "unasked": 1, "silent": 1, "within": 1} and len(found) == 5, (got, len(found))
+    assert got == {"beside": 1, "empty": 1, "broken": 2, "unasked": 1, "silent": 1, "within": 1} and len(found) == 6, (got, len(found))
     print("\nthe script's own test: green")
 
 
@@ -220,8 +240,9 @@ def main():
     # `seconds.read` gives steps from the question's end; the talk's own asking is one of them, so its time names the look-up.
     times = {look["asked at"]: look[seconds.HEARD] for look in seconds.read(asked.record, rows, since, until) if seconds.HEARD in look}
     lines = questions(asked.record, since, until)
-    sounded(lines, rows)
+    odd = sounded(lines, rows)
     show(lines, times)
+    print(f"\nturns said whole whose length fits no answer written: {odd}" + (" · **so what was heard is partly guessed: look first**" if odd else ""))
     why_silent(lines, rows)
 
 
