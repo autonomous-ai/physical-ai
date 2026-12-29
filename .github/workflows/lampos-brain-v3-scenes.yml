@@ -12,22 +12,30 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - run: |
-          for n in 1 2 3 4 5 6 7; do (gh run download 52491844742 -R "$GITHUB_REPOSITORY" -n brain-v3-scenes-$n -D "$RUNNER_TEMP/s$n" >/dev/null 2>&1) & done; wait
-          cd "$RUNNER_TEMP"; for t in $(find . -name "*.tgz" -o -name "*.tar.gz" -o -name "*.zst"); do tar -xf $t -C $(dirname $t); done
-          find . -path "*night-rest*" | head -20 | sed 's/^/LOOK file /'; grep -rl "go to sleep" --include="thought.asked.jsonl*" . | head -5 | sed 's/^/LOOK asked /'
-          cat > look.py <<'P'
-          import json, sys, pathlib, gzip
-          for f in pathlib.Path(".").rglob("thought.asked.jsonl*"):
-              log = f.parent.parent / "check.log"
-              if not log.exists() or "night-rest" not in log.read_text(): continue
-              rows = [json.loads(l) for l in (gzip.open if f.suffix == ".gz" else open)(f, "rt") if l.strip()]
-              print("LOOK", f, len(rows), "asks; keys", sorted(rows[0]))
-              for r in rows:
-                  said = (r.get("body") or r).get("messages") or []
-                  c = said[-1].get("content") if said else ""
+          gh run download 52491844742 -R "$GITHUB_REPOSITORY" -n brain-v3-scenes-7 -D "$RUNNER_TEMP/s7" >/dev/null 2>&1
+          D=$(dirname $(grep -l "night-rest" $RUNNER_TEMP/s7/rs-*/check.log | head -1)); ls -la $D $D/brain | sed 's/^/LOOK /' | cut -c1-120
+          cat > $RUNNER_TEMP/look.py <<'P'
+          import json, sys
+          sys.path.insert(0, "os/tools/brain-v3-acceptance")
+          import check
+          rows = check.asked(sys.argv[1])
+          kept = check.without_said_to_me(rows)
+          print("LOOK rows", len(rows), "kept", len(kept or []), "stepped", len(check.stepped(kept)))
+          shown = 0
+          for r in check.stepped(kept):
+              said = r.get("body", r).get("messages") or []
+              for place, m in enumerate(said):
+                  c = m.get("content")
                   t = c if isinstance(c, str) else " ".join(p.get("text", "") for p in c)
-                  print("LOOK", round((r.get("scene_us") or r.get("at_us") or 0) / 1e6, 1), said[-1].get("role") if said else None, len(said), "| anywhere" if "othing new since" in json.dumps(r) else "|", " / ".join(l.strip()[:70] for l in t.splitlines() if l.strip())[:420])
+                  for line in t.splitlines():
+                      if "othing new since" in line and shown < 8:
+                          shown += 1
+                          print("LOOK line", place + 1, "of", len(said), repr(line[:140]), "| in newest_text:", check.NOTHING_NEW[0] in check.newest_text(r))
           P
-          python3 -I look.py | head -60
+          python3 -B $RUNNER_TEMP/look.py $D/brain/thought.asked.jsonl 2>&1 | tail -20
+          python3 -B -I os/tools/brain-v3-acceptance/check.py night-rest $D/rec.jsonl --thought-asked $D/brain/thought.asked.jsonl 2>&1 | grep -E "case-idle|rests|rings|awake|FAIL|rror" | sed 's/^/LOOK check /' | cut -c1-260
         shell: bash {0}
