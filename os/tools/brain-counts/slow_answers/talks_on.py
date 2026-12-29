@@ -19,6 +19,10 @@ that; a question of whose the words are (`since_name`) is no pause. Each line go
 Set before the first run: only lines kept over 1 s count, ten at least, else it says "too few" and the lines are read one by one. The largest group is the cause only
 with half of them or more; else there is no one cause, and it says so.
 
+"Called": from that pause to the first thing that made the line the lamp's, a sure hearing of its name in it or an open `call/verdict`, whichever came first. **Where that came
+after the pause by more than the 2 s a judge takes, nobody had called yet, as far as anybody could know: the pause may be somebody else's, and "kept" is no wait of an asker.**
+Those lines are told apart, "called later", and are in no other row. Only of lines called by the name: one that is the lamp's by its words is judged when it is over, so there the moment says nothing.
+
 Below it, of the lines that were "cut out" and kept over 1 s: the lamp knew, so what became of it? By the ear's own way (`called_beside.rs`), the first that is so:
   no name      no sure hearing of the name (`name/heard`) in the line by the first `others_follow`, and no question of whose the words are after it: the ear begins
                its cutting at the name, so with none it has nowhere to begin
@@ -38,8 +42,8 @@ import slow
 slow.WANTED += ("call/pause", "name/heard")
 ITS_NAME = 0.9  # NameHeard::ITS_NAME
 WAYS = ("no name", "not asked", "no answer", "late")
-GROUPS = ("cut out", "quick", "held open", "not said", "not ended")
-KEPT_MS, ENOUGH = 1_000, 10
+GROUPS = ("called later", "cut out", "quick", "held open", "not said", "not ended")
+KEPT_MS, ENOUGH, CALLED_MS = 1_000, 10, 2_000
 
 
 def lay_out(told):
@@ -54,7 +58,7 @@ def lay_out(told):
 
     if not clocks:
         return []
-    lines = collections.defaultdict(lambda: {"pauses": {}, "answers": collections.defaultdict(list), "cut": [], "theirs": [], "whose": [], "why": None, "start": None, "other": None, "end": None, "open": False, "sounds": []})
+    lines = collections.defaultdict(lambda: {"pauses": {}, "answers": collections.defaultdict(list), "cut": [], "theirs": [], "called": None, "whose": [], "why": None, "start": None, "other": None, "end": None, "open": False, "sounds": []})
     names = [at - body.get("ago_ms", 0) for at, topic, body in told if topic == "name/heard" and body.get("score", 0) >= ITS_NAME]
     for at, topic, body in told:
         name = body.get("line")
@@ -65,6 +69,8 @@ def lay_out(told):
             if body["state"] in ("speaking", "resumed", "goes_on"):
                 line["sounds"].append(at)
         elif topic == "call/verdict":
+            if body["called"]["open"]:
+                line["called"] = line["called"] or at
             if body.get("settled"):
                 line["why"] = body["called"].get("why") or line["why"]
             line["open"] |= bool(body.get("settled") and body["called"]["open"])
@@ -101,6 +107,11 @@ def lay_out(told):
             cut = next((at for at in line["cut"] if at >= own), None)
             one |= {"at": own, "kept": line["end"] - own, "quiet": on and on - own, "answered": answers[0][0] - own if answers else None, "cut": cut and cut - own}
             one["group"] = ("cut out" if cut else "not said" if not real else "quick" if on and on < real[0][0] else "held open" if real[-1][1] == "no" else "not ended")
+            by_name = next((at for at in names if line["start"] - 2_000 <= at <= line["end"] + 500), None)
+            called = min(at for at in (by_name, line["called"]) if at is not None)
+            one["called"], one["named"] = called - own, by_name and by_name - own
+            if called - own > CALLED_MS and line["why"] == "name":
+                one["group"] = "called later"
             if one["group"] == "cut out":
                 asked, theirs = [at for at in line["whose"] if at >= cut - 1_000], next((at for at in line["theirs"] if at >= cut), None)
                 named = any(line["start"] - 2_000 <= at <= cut for at in names)
@@ -124,7 +135,7 @@ def tell(some):
     out += ["", f"too few: {len(long_)} kept over 1 s, {ENOUGH} wanted; read them one by one" if len(long_) < ENOUGH else
             f"the cause: {group}, {most} of {len(long_)}" if 2 * most >= len(long_) else f"no one cause: the largest is {group}, {most} of {len(long_)}", ""]
     for one in sorted(long_, key=lambda one: -one["kept"]):
-        out.append(f"  {slow.clock(one['at'])}  kept {s(one['kept'])}  {one['group']}: quiet {s(one['quiet'])}, first answer {s(one['answered'])}, cut out {s(one['cut'])}   {one['line'][-14:]}")
+        out.append(f"  {slow.clock(one['at'])}  kept {s(one['kept'])}  {one['group']}: quiet {s(one['quiet'])}, first answer {s(one['answered'])}, cut out {s(one['cut'])}, called {s(one['called'])}, its name heard {s(one['named'])}   {one['line'][-14:]}")
     knew = [one for one in long_ if one["group"] == "cut out"]
     out += ["", f"## the lamp knew, and the line went on: {len(knew)}", "", "| | lines | called by |", "|---|---:|---|"]
     for way in WAYS:
@@ -154,7 +165,8 @@ def test():
 
     def line(name, t, answers, on, other=True, open_=True, extra=()):
         """Asks from t to t + 2,000, told at 2,300; others from `on` to t + 9,000, known at 5,000 as a question of whose words they are."""
-        told = [row(t + 2_300, "hearing/line", line=name, final=False, start_us=us(t), words="w", until_us=us(t + 2_000)),
+        told = [*([row(t + 2_600, "call/verdict", line=name, settled=False, called={"open": True}, at_us=us(t + 2_600))] if name != "m" else []),
+                row(t + 2_300, "hearing/line", line=name, final=False, start_us=us(t), words="w", until_us=us(t + 2_000)),
                 *[row(t + at, "call/pause", line=name, until_us=us(t + 2_000), finished=said, at_us=us(t + at)) for at, said in answers],
                 *[row(at, "hearing/turn", line=name, state="speaking") for at in range(t + on, t + 9_000, 100)],
                 row(t + 9_500, "hearing/line", line=name, final=True, start_us=us(t), words="w", sound={"for_ms": 9_000}),
@@ -171,7 +183,7 @@ def test():
         "not ended": line("e", 90_000, [(2_700, "no"), (3_500, "yes")], 4_000),
     }
     # Not for the lamp; nobody else in it; and one whose own pause was never told.
-    beside = line("f", 110_000, [], 4_000, open_=False) + line("g", 130_000, [], 4_000, other=False) + line("h", 150_000, [], 4_000)[1:]
+    beside = line("f", 110_000, [], 4_000, open_=False) + line("g", 130_000, [], 4_000, other=False) + [one for one in line("h", 150_000, [], 4_000) if one[2].get("until_us") != us(152_000)]
     said = lay_out([one for told in cases.values() for one in told] + beside)
     assert [one["group"] for one in said] == [*cases, "no pause"], said
     assert all(round(one["kept"]) == 7_000 for one in said[:-1]) and [round(one["quiet"]) for one in said[:-1]] == [2_000, 600, 2_000, 2_000, 2_000], said
@@ -185,6 +197,10 @@ def test():
                    + line("k", 50_000, [], 4_000, extra=[follows("k", 50_000), heard(50_000)]) + line("l", 70_000, [], 4_000, extra=[follows("l", 70_000), heard(70_000), theirs("l", 70_000)]))
     assert [one["way"] for one in knew] == list(WAYS), knew
     assert (round(knew[3]["theirs"]), round(knew[3]["after"])) == (2_700, 3_400), knew[3]
+    # Called only at the end of it: the pause was somebody else's.
+    by_its_name = row(19_800, "call/verdict", line="m", settled=True, called={"open": True, "why": "name"}, at_us=us(19_800))
+    late = lay_out([one for one in line("m", 10_000, [], 4_000, extra=[by_its_name, follows("m", 10_000), row(17_000, "name/heard", hearing=1, score=0.95, ago_ms=200)])])
+    assert (late[0]["group"], round(late[0]["named"])) == ("called later", 4_800), late
     many = lambda *groups: tell([dict(said[0], group=group, way="late", line=f"{n}") for n, group in enumerate(groups)])
     assert "the cause: quick, 5 of 10" in many(*["quick"] * 5, *["held open"] * 3, *["cut out"] * 2)
     assert "no one cause: the largest is quick, 4 of 10" in many(*["quick"] * 4, *["held open"] * 3, *["cut out"] * 3)
