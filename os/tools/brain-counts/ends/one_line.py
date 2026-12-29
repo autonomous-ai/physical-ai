@@ -106,7 +106,7 @@ def tries(folder, since, until, lines):
 
 
 def of_line(folder, since, until, lines):
-    """Of each of `lines`: the functions its answer called, in their order, and what it wrote."""
+    """Of each of `lines`: the functions its answer called, in their order, and what it wrote. And what was asked that is none of them: misread, or not of the list."""
     parts, rows = {}, {}
     for row in with_me.rows(folder):
         if row.get("what") == "part":
@@ -114,31 +114,39 @@ def of_line(folder, since, until, lines):
         elif since <= row.get("at_ms", 0) < until and row.get("id"):
             rows.setdefault(row["id"], []).append(row)
     letters = lambda text: "".join(one for one in text.lower() if one.isalpha())
-    out = {}
+    out, others = {}, []
     for own in sorted(rows.values(), key=lambda own: own[0]["at_ms"]):
-        asked = [row for row in own if row["what"] == "asked"]
-        theirs = " ".join(with_me.told(one.get("content"), parts) or "" for one in (with_me.of(asked[0], "words", "messages") or [] if asked else []) if one.get("role") == "user")
-        told = letters(theirs)[-600:]
-        stands, line = max((told.rfind(letters(line.split(",", 1)[1])), line) for line in lines)
-        if stands < 0:
+        # Its first question alone, and in that the newest message alone: what was asked before stands there too, and what a search found is told in a question of the
+        # lamp's own. By all that was said the next line's calls went to the one before.
+        asked = next((row for row in own if row["what"] == "asked" and (row.get("facts") or {}).get("cause", "line") == "line"), None)
+        messages = with_me.of(asked, "words", "messages") or [] if asked else []
+        newest = with_me.told(messages[-1].get("content"), parts) or "" if messages and messages[-1].get("role") == "user" else ""
+        if not newest:
+            continue
+        told = letters(newest)
+        line = next((line for line in lines if letters(line.split(",", 1)[1]) in told), None)
+        if line is None:
+            others.append(" ".join(newest.split())[-90:])
             continue
         calls, words = out.setdefault(line, ([], []))
         for row in own:
             if row["what"] == "answered":
                 calls += [call.get("name") for call in with_me.of(row, "words", "calls") or []]
                 words.append(with_me.of(row, "words", "text") or "")
-    return out
+    return out, others
 
 
 OWN = "list_reminders"
 
 
-def show_own(found, cases):
+def show_own(found, cases, others=()):
     print("| | called | what it wrote |\n|---|---|---|")
     for case in cases:
         line = case["say"][0][1]
         calls, words = found.get(line, (None, None))
         print(f"| {line} | " + ("not in the record | |" if calls is None else f"{', '.join(calls) or 'nothing'} | {short(' '.join(' '.join(words).split()), 400)} |"))
+    for other in others:
+        print(f"- none of the list's lines: … {other!r}")
     of = lambda kind: [found[case["say"][0][1]][0] for case in cases if case["kind"] == kind and case["say"][0][1] in found]
     day, own = of("day"), of("own")
     alone, asked = sum(set(calls) == {OWN} for calls in day), sum(OWN in calls for calls in own)
@@ -184,9 +192,18 @@ def test():
         listed = [{**row("asked", 0, {}, {"messages": [{"role": "user", "content": "Any mail?"}]}), "id": "d-3"}, {**row("answered", 900, {}, {"text": "Nothing.", "calls": [{"name": OWN, "args": {}}]}), "id": "d-3"},
                   {**row("asked", 0, {}, {"messages": [{"role": "user", "content": "My reminders?"}]}), "id": "d-4"}, {**row("answered", 900, {}, {"text": "None.", "calls": [{"name": OWN, "args": {}}]}), "id": "d-4"}]
         (pathlib.Path(folder) / "day.1.jsonl").write_text("".join(json.dumps(one) + "\n" for one in rows + listed), encoding="utf-8")
-        which = of_line(folder, t - 1, t + 30_000, [case["say"][0][1] for case in cases])
+        which, others = of_line(folder, t - 1, t + 30_000, [case["say"][0][1] for case in cases])
+        assert others == []
         assert which[lines[0]][0] == ["read_status"] and which[lines[1]] == ([OWN], ["Nothing."]), which
         assert show_own(which, cases) == (1, 1)
+        # A misread line, with the one before still in what it's told, and a find told in a question of the lamp's own: neither goes to the line before.
+        before = [{"role": "user", "content": "Any mail?"}, {"role": "assistant", "content": "Nothing."}]
+        later = [{**row("asked", 5_000, {"cause": "line"}, {"messages": [*before, {"role": "user", "content": "My remainders?"}]}), "id": "d-5"}, {**row("answered", 5_900, {}, {"text": "What?", "calls": [{"name": "web_search", "args": {}}]}), "id": "d-5"},
+                 {**row("asked", 7_000, {"cause": "moment"}, {"messages": [*before, {"role": "user", "content": "You looked something up."}]}), "id": "d-6"}, {**row("answered", 7_900, {}, {"text": "It rains.", "calls": []}), "id": "d-6"}]
+        (pathlib.Path(folder) / "day.1.jsonl").write_text("".join(json.dumps(one) + "\n" for one in rows + listed + later), encoding="utf-8")
+        which, others = of_line(folder, t - 1, t + 30_000, [case["say"][0][1] for case in cases])
+        assert which[lines[1]] == ([OWN], ["Nothing."]) and others == ["My remainders?"], (which, others)
+        show_own(which, cases, others)
     assert out[1] == "offered: read_status" and "CALLS read_status({\"of\": \"accounts\"})" in out[2] and '"why": "away"' in out[3], out
     print("\n".join(out), "\nthe script's own test: green")
 
@@ -209,7 +226,8 @@ def main():
         cases = json.loads(path.read_text(encoding="utf-8"))
         lines = [one["say"][0][1] for one in cases]
         if asked.own:
-            show_own(of_line(asked.record, since, until, lines), cases)
+            found, others = of_line(asked.record, since, until, lines)
+            show_own(found, cases, others)
             return None
         return show(tries(asked.record, since, until, lines), lines)
     if not asked.line:
