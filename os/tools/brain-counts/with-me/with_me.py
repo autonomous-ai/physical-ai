@@ -135,7 +135,8 @@ def moments(folder, since, until):
                 continue
             seeing = re.search(r"^seeing: *(.+)", text, re.M)
             if place and seeing and messages and all(words is not None for _, words in messages) and since <= at < until:
-                found.append({"at": at, "cause": cause, "model": model, "messages": messages, "where": place, "seeing": seeing[1], "wished": wished, "own": own, "turned": turned, "seen": seen, "here": here, "waits": waits, "talk": talk, "world": world})
+                found.append({"at": at, "cause": cause, "model": model, "messages": messages, "where": place, "seeing": seeing[1], "wished": wished, "own": own, "turned": turned, "seen": seen, "here": here, "waits": waits, "talk": talk, "world": world,
+                              "does": [f"{kind.strip()}: {what.strip().lower()}" for kind, what in re.findall(r"^- *([a-z_ ]+?) *: *(.+)", text.split("actions:")[-1], re.M)]})
             if own and any(one in MOVES for one in wished):
                 own = (own[0], own[1] + 1, at)
     return found
