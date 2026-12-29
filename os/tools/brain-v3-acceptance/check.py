@@ -3031,10 +3031,11 @@ def one_visit(messages, report):
     states = [m for m in on(messages, "world/state") if (m.payload.get("here") or {}).get("someone")]
     if not need(report, states, "somebody-here", "`world/state` with somebody here"):
         return None
-    after = [m for m in on(messages, "world/state") if m.at_us >= states[0].at_us]
+    # By their order: as somebody comes, the world says nobody and then somebody in one and the same moment of the scene's clock.
+    after = [m for m in on(messages, "world/state") if m.n >= states[0].n]
     since = list(dict.fromkeys((m.payload.get("here") or {}).get("since_us") if (m.payload.get("here") or {}).get("someone") else None for m in after))
     report.check(len(since) == 1, "one-visit", "`here` had one beginning all along" if len(since) == 1 else
-                 f"`here` began {len(since)} times, or nobody was here for a while: {[None if s is None else round((s - since[0]) / 1e6, 1) for s in since]} s after the first")
+                 f"`here` began {len(since)} times, or nobody was here for a while: {[None if s is None else round((s - (since[0] or 0)) / 1e6, 1) for s in since]} s after the first")
     told = [m for m in on(messages, "world/events") if m.payload.get("kind") in ("left", "arrived") and m.at_us > states[0].at_us]
     report.check(not told, "nobody-told-anew", "no `left` and no `arrived` after the first one came" if not told
                  else f"told {[m.payload.get('kind') for m in told]} at {ns(told)}")

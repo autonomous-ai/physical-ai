@@ -1363,6 +1363,7 @@ def first_minute_test():
     def two_there(anew_s=None, late_s=0.3, track="scene0", busy=True, open_=False, whom="each_other", talk=False):
         """Two in view from 20 s to 45 s, or all along while they talk."""
         r = Recording()
+        r.add(5.01, "world/state", {"here": {"someone": False}, "people_in_view": 1, "people": []})
         for tenth in range(50, 700, 5):
             at = tenth / 10
             two = lambda t: t >= 20 and (talk or t < 45)
