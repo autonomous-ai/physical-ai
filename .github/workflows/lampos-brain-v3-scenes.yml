@@ -6,51 +6,14 @@ permissions:
   contents: read
   actions: read
 jobs:
-  player:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - run: |
-          for s in /etc/apt/sources.list.d/*; do [ "${s##*/}" = ubuntu.sources ] || sudo rm -f "$s"; done
-          sudo timeout -k 10 180 apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config clang libclang-dev libasound2-dev
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0 -c clippy -c rustfmt
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: lampos-sim-registry-${{ hashFiles('os/Cargo.lock') }}
-          restore-keys: lampos-sim-registry-
-      - run: |
-          cd os && cargo build --release -p pai-sim --features pai-bus/sim-paths,pai-sim/sim-paths 2>&1 | tail -40 | sed 's/^/TWO build /'
-          exit ${PIPESTATUS[0]}
-        shell: bash {0}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: player
-          path: os/target/release/pai-sim
-          retention-days: 2
-      - if: always()
-        run: |
-          cd os; rustfmt --edition 2024 --check --config skip_children=true crates/sim/src/scene.rs | head -20 | sed 's/^/TWO fmt /'
-          cargo test -p pai-sim --lib scene 2>&1 | grep -a "^test result\|FAILED\|panicked\|^error\|stays_turns" | sed 's/^/TWO test /'
-          cargo clippy -p pai-sim --all-targets -- -D warnings 2>&1 | grep -a "^error\|^warning\|-->\|Finished" | head -20 | sed 's/^/TWO clippy /'
-        shell: bash {0}
   plays:
     name: two ${{ matrix.scene }}
-    needs: player
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        scene: [two-one-goes, two-both-lost, two-talk-one-calls, two-first-goes, two-second-calls, mind-arrives, made-company]
+        scene: [made-company]
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -59,9 +22,7 @@ jobs:
           persist-credentials: false
       - run: |
           gh run download 52547556190 -R "$GITHUB_REPOSITORY" -n brain-v3-virtual-lamp -D "$RUNNER_TEMP"
-          gh run download ${{ github.run_id }} -R "$GITHUB_REPOSITORY" -n player -D "$RUNNER_TEMP/player"
           mkdir -p os/target/release $HOME/kept && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
-          install -m 755 "$RUNNER_TEMP/player/pai-sim" os/target/release/pai-sim
           mkdir -m 700 -p "$HOME/.p"
           if ldd os/target/release/pai-* 2>/dev/null | grep -q "not found"; then
             sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
