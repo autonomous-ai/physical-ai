@@ -15,7 +15,7 @@ A visit is named by the face it began with, so each is held against the very loo
 
 **First run, 10:45 to 12:00: missed,** it said somebody in 4 of 46. Half of all began as two were new in one look, as if the eyes had lost everybody at once: then the question is whether the lamp's *own head* had turned.
 - *Its head had turned*: `STILL` degrees and more anywhere between the look they were lost in and the one they came in, there and back too. *Not known* (Learn on #13122) where the joints weren't read within `FRESH` ms
-  before either look, or nobody had been lost: it stands apart, and where it could change the verdict there is none
+  before either look, or for longer than that between them and no turn was seen, or nobody had been lost: it stands apart, and where it could change the verdict there is none
 - *The place in the room*: the same rule, with both boxes put where they lie in the room, across, by how the base stood for each (half the picture is `HALF` degrees; to the right in it is more). Up and down it doesn't ask: the arm moves too
 Bars for that, set before it ran, and for hours that hadn't been looked at: the head had turned in **half** of those that stand · the place in the room right in **19 of 20**, of at least twenty, and says somebody in **half of those that stand**.
 
@@ -62,8 +62,12 @@ def count(rows):
         if any(at - stood(at)[0] > FRESH for at in (since, until)):
             return None
         first = bisect.bisect_left(joints, stood(since))
-        between = [turn for _, turn in joints[first:bisect.bisect_right(joints, (until, float("inf")))]]
-        return max(between) - min(between) >= STILL
+        between = joints[first:bisect.bisect_right(joints, (until, float("inf")))]
+        turns = [turn for _, turn in between]
+        if max(turns) - min(turns) >= STILL:
+            return True
+        # It may have gone there and back where nobody read it.
+        return None if any(after - before > FRESH for (before, _), (after, _) in zip(between, between[1:])) else False
     for at, topic, body in rows:
         if topic == wv.WORLD:
             worlds.append((at, body))
@@ -191,6 +195,9 @@ def test():
     assert {one["turned"] for one in count([row for row in rows if row[1] != ot.JOINTS])[0]} == {None}
     # There and back between two looks is a turn too.
     back = [row for row in first if row[1] != ot.JOINTS] + [(at * 100 - 5, ot.JOINTS, {"name": ["base_yaw"], "position": [0.5 if at == 105 else 0.0]}) for at in range(0, 221)]
+    # A hole in the readings between the looks hides one: then it isn't known.
+    hole = [row for row in back if row[1] != ot.JOINTS or not 10_200 <= row[0] <= 10_800]
+    assert [one["turned"] for one in count(sorted(hole, key=lambda row: row[0]))[0]][2:4] == [None, None]
     assert [one["turned"] for one in count(sorted(back, key=lambda row: row[0]))[0]][2:4] == [True, True]
     print("test: green")
 
