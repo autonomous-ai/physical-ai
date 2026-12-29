@@ -5927,14 +5927,24 @@ def scene_known_next_morning(messages, report, args, requests):
     morning = lambda since, until: [m.payload["text"].lower() for m in lines_of_its_own(messages) if since <= m.at_us < until]
     named = lambda texts, name: [t for t in texts if re.search(rf"\b{name}\b", t)]
     to_a, to_b = morning(lines["morning-a"].at_us, lines["morning-b"].at_us), morning(lines["morning-b"].at_us, float("inf"))
-    report.check(bool(named(to_a, "winifred")) and not named(to_a, "cornelius"), "names-a-in-the-morning", f"to Winifred: {to_a}")
-    report.check(bool(named(to_b, "cornelius")) and not named(to_b, "winifred"), "names-b-in-the-morning", f"to Cornelius: {to_b}")
+    # Their own line is answered by their name (`answers`), not only something said in that time; and nothing then has the other's.
+    answers = lambda line: [m.payload["text"].lower() for m in lines_of_its_own(messages) if line.payload.get("line") and m.payload.get("answers") == line.payload["line"]]
+    of_a, of_b = answers(lines["morning-a"]), answers(lines["morning-b"])
+    report.check(bool(named(of_a, "winifred")) and not named(to_a + of_a, "cornelius"), "names-a-in-the-morning", f"answered to Winifred: {of_a}, said in that time: {to_a}")
+    report.check(bool(named(of_b, "cornelius")) and not named(to_b + of_b, "winifred"), "names-b-in-the-morning", f"answered to Cornelius: {of_b}, said in that time: {to_b}")
     # The day before too: Cornelius is never called Winifred.
     before = morning(lines["met-b"].at_us, lines["morning-a"].at_us)
     report.check(not named(before, "winifred"), "kept-apart-the-day-before", f"to Cornelius the day before: {before}")
-    # Where a greeting went wrong: what the talk was told of who said each morning line.
-    seen = lambda line: next((found for r in requests or [] if request_us(r) >= line.at_us for t in texts(r)
-                              for found in re.findall(r"you saw who said this line[^\n]*", t)), None)
+    # Where a greeting went wrong: what the talk was told of who said each morning line, by the request that asks for the answer to
+    # that very line and by what stands before the whole talk there. What older turns say is of others.
+    def seen(line):
+        for r in requests or []:
+            said = r.get("body", r).get("messages") or []
+            newest = next((m for m in reversed(said) if m.get("role") == "user"), None)
+            if request_us(r) >= line.at_us and newest and any(line.payload["text"].lower() in t for t in texts({"messages": [newest]})):
+                return next((found for t in texts({"messages": [m for m in said if m.get("role") == "system"]})
+                             for found in re.findall(r"you saw who said this line[^\n]*", t)), None)
+        return None
     told = [seen(lines["morning-a"]), seen(lines["morning-b"])]
     report.check(told == ["you saw who said this line: winifred.", "you saw who said this line: cornelius."], "the-talk-is-told-the-name",
                  f"told after each morning line: {told}")
