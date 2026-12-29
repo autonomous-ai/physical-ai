@@ -111,7 +111,7 @@ fn run(args: &Args) -> io::Result<()> {
         .enable_all()
         .build()?;
     let turn = Turn::new(Box::new(judge));
-    ear::serve(
+    let ended = ear::serve(
         &bus,
         args.topics,
         run,
@@ -119,7 +119,10 @@ fn run(args: &Args) -> io::Result<()> {
         turn,
         runtime.handle(),
         &stop,
-    )
+    );
+    // Dropped, it would wait for its thread, which may be the one that never came back.
+    runtime.shutdown_background();
+    ended
 }
 
 fn main() -> ExitCode {

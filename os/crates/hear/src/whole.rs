@@ -25,7 +25,11 @@ use std::{
 
 const CONNECT: Duration = Duration::from_secs(5);
 /// How long the service may send nothing.
-const STALL: Duration = Duration::from_secs(10);
+pub(crate) const STALL: Duration = Duration::from_secs(10);
+/// How long one whole reading may be silent, at most, and then some: a connection's time at the nearer server, then
+/// at the relay the answer's beginning and one wait between two parts of it.
+pub(crate) const MOST: Duration =
+    Duration::from_secs(CONNECT.as_secs() + CONNECT.as_secs() + STALL.as_secs() + STALL.as_secs());
 
 /// One request goes out in pieces of so many bytes, half a second of sound.
 const PIECE: usize = 16_000;
@@ -143,6 +147,8 @@ pub struct Whole {
     service: Service,
     /// Nobody has spoken to the sleeping lamp yet: no sound goes to the better reader from any of its clones.
     stays_here: Arc<AtomicBool>,
+    /// Set, by any of its clones, as a part of an answer comes; whoever asks takes it back ([`Self::came`]).
+    came: Arc<AtomicBool>,
     /// A second language spoken in this home: each line is read in both, and the surer reading is the line.
     also: Option<String>,
 }
@@ -166,7 +172,13 @@ impl Whole {
             service: service.clone(),
             also: None,
             stays_here: Arc::default(),
+            came: Arc::default(),
         })
+    }
+
+    /// Whether a part of an answer came since this was asked last: a slow reading is not a stuck one.
+    pub fn came(&self) -> bool {
+        self.came.swap(false, Ordering::Relaxed)
     }
 
     /// Whether sound is kept from the better reader for now. Asked at the one place where it would go there.
@@ -300,10 +312,17 @@ impl Whole {
         if !answer.status().is_success() {
             return Err(failed(&format!("HTTP {}", answer.status().as_u16())));
         }
-        let body = answer
-            .bytes()
+        // Each part that comes is told (`came`): one that comes a byte at a time is slow, and not stuck.
+        let (mut answer, mut body) = (answer, Vec::new());
+        self.came.store(true, Ordering::Relaxed);
+        while let Some(part) = answer
+            .chunk()
             .await
-            .map_err(|_| failed("the answer broke off"))?;
+            .map_err(|_| failed("the answer broke off"))?
+        {
+            self.came.store(true, Ordering::Relaxed);
+            body.extend_from_slice(&part);
+        }
         let mut answer: serde_json::Value =
             serde_json::from_slice(&body).map_err(|_| failed("no answer it can read"))?;
         let best: Alternative = serde_json::from_value(

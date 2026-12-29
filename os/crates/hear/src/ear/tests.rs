@@ -28,6 +28,7 @@ use tokio_tungstenite::tungstenite::{
 mod asleep;
 mod called_beside;
 mod in_a_room;
+mod never_back;
 
 /// Smart Turn isn't there: 600 ms of quiet end a line.
 struct NoJudge;
@@ -275,7 +276,7 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
                         }
                     }
                     Frame::Text(text) if text.contains("Finalize") => {
-                        if speech.contains(&NEVER_READ) {
+                        if speech.contains(&NEVER_READ) || speech.contains(&never_back::DRIPS) {
                             continue;
                         }
                         if speech.contains(&TAKES_ITS_TIME) {
@@ -348,7 +349,11 @@ async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, Str
                     (_, None) if speech.contains(&in_a_room::UNREAD) => answer("", 0.5),
                     (_, None) => answer(words, 0.5),
                 };
-                let _ = socket.write_all(answer.as_bytes()).await;
+                if speech.contains(&never_back::DRIPS) {
+                    never_back::drips(&mut socket, &answer).await;
+                } else {
+                    let _ = socket.write_all(answer.as_bytes()).await;
+                }
                 break;
             }
         }
@@ -358,8 +363,10 @@ async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, Str
 struct Room {
     root: PathBuf,
     runtime: tokio::runtime::Runtime,
+    /// What reads its lines: one thread, as in `main.rs`.
+    reads: Option<tokio::runtime::Runtime>,
     stop: Arc<AtomicBool>,
-    ear: Option<thread::JoinHandle<()>>,
+    ear: Option<thread::JoinHandle<io::Result<()>>>,
     /// The gate's word, open or shut, and who says it; none: the gate is gone.
     senses: Arc<Mutex<Gate>>,
     sound: Publisher,
@@ -485,16 +492,19 @@ impl Room {
         let stop = Arc::new(AtomicBool::new(false));
         let lines = bus.subscribe(topics.line, "test").unwrap();
         let turns = bus.subscribe(topics.turn, "test").unwrap();
+        let of_one = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
         let ear = {
-            let (bus, stop, handle) = (bus.clone(), stop.clone(), runtime.handle().clone());
+            let (bus, stop, handle) = (bus.clone(), stop.clone(), of_one.handle().clone());
             let judge: Box<dyn Classifier> = match name {
                 HARDLY => Box::<Hardly>::default(),
                 _ => Box::new(NoJudge),
             };
             let turn = Turn::new(judge);
-            thread::spawn(move || {
-                serve(&bus, topics, "run".into(), services, turn, &handle, &stop).unwrap();
-            })
+            thread::spawn(move || serve(&bus, topics, "run".into(), services, turn, &handle, &stop))
         };
         let by = Instant::now() + Duration::from_secs(10);
         while bus.subscribers(SOUND).unwrap().is_empty() {
@@ -529,6 +539,7 @@ impl Room {
             pauses: says(CallPause::TOPIC, CallPause::declaration()),
             root,
             runtime,
+            reads: Some(of_one),
             stop,
             ear: Some(ear),
             lines,
@@ -669,9 +680,12 @@ impl Drop for Room {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
         let ended = self.ear.take().unwrap().join();
+        self.reads.take().unwrap().shutdown_background();
         let _ = std::fs::remove_dir_all(&self.root);
-        if !thread::panicking() {
-            ended.unwrap();
+        if !thread::panicking()
+            && let Err(error) = ended.unwrap()
+        {
+            panic!("{error}");
         }
     }
 }

@@ -91,6 +91,19 @@ doesn't tell its last words, is a live reading that failed, as in 6. Each time i
 been asked again. What a sleeping lamp keeps from the better reader is no failure: nobody was asked. Only the relay's own address gives way to it, never one the settings pin elsewhere. How a program
 reads `relay/near` and leaves a server that failed is one piece for all three that use it (`pai_ipc::near`).
 
+## A reading that never comes back
+
+A net under a fault that nobody has shown yet. Two lamps were reported to have stopped hearing after their network was away (29 Dec), with no line and no error in the journal until `pai-hear` was begun anew. **It mends nothing.**
+
+It ends with an error, and its unit begins it anew, only when all three hold:
+- a line that is over has waited for its reading longer than a reading may take by the time limits it has (60 s: two whole readings, as a line read again takes at most);
+- no reading has told anything in that time;
+- speech to text opens a connection, asked from a thread of its own. With the net away nothing is ended.
+
+Its unit begins it anew as often as that happens, 5 s apart: systemd never gives up (`StartLimitIntervalSec=0`). Its journal says so and why. What was being said then is lost. A mute, a closed slide and sleep are the gate's word, not its own, and stand after the new start. A mute drops every reading, so it ends nothing.
+
+It does **not** see a lamp on which no line begins any more.
+
 ## Asleep
 
 Its name, heard at `NameHeard::OPENS_EARS` or more, opens a sleeping lamp's ears (`gate/senses`, `like_its_name`, [0.543](contract/0.543.md)). What was said until then
