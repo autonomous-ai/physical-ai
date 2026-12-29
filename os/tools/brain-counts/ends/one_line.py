@@ -117,13 +117,13 @@ def test():
         (pathlib.Path(folder) / "day.1.jsonl").write_text("".join(json.dumps(one) + "\n" for one in rows), encoding="utf-8")
         out = read(folder, t - 1, t + 10_000, "Tomorrow")
         assert not read(folder, t - 1, t + 10_000, "yesterday")
-    assert out[1] == "offered: read_status" and "CALLS read_status({\"of\": \"accounts\"})" in out[2] and '"why": "away"' in out[3], out
         lines = ["Hey Lamp, what else do I have tomorrow?", "Hey Lamp, any mail?"]
         again = [{**one, "at_ms": one["at_ms"] + 100, "facts": {"call": "start_skill"}, "words": {"result": {"ok": False, "why": "not_there"}}} for one in rows[-1:] * 2]
         (pathlib.Path(folder) / "day.1.jsonl").write_text("".join(json.dumps(one) + "\n" for one in rows + again), encoding="utf-8")
         found = tries(folder, t - 1, t + 10_000, lines)
         assert found == {lines[0]: (2, 0.9, 3)}, found
         show(found, lines)
+    assert out[1] == "offered: read_status" and "CALLS read_status({\"of\": \"accounts\"})" in out[2] and '"why": "away"' in out[3], out
     print("\n".join(out), "\nthe script's own test: green")
 
 
