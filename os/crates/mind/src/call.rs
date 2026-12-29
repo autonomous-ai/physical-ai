@@ -1461,6 +1461,10 @@ impl Call {
         let Some(words) = heard.words.as_deref() else {
             line.wordless = true;
             line.unread = heard.words_unknown;
+            // The better reader may have what the quick one didn't, and so may the piece up to the name: until then nobody knows that no word
+            // was said.
+            line.better_comes = heard.again == Some(ReadAgain::Coming);
+            line.opens(asked::opening_of("", heard));
             // There was no word in it, so no stop either: after a click the answer never went on
             // (the test lamp, 25 Dec 19:06). Where that is not known, what the model heard stands.
             if line.unsure && !heard.words_unknown {
@@ -2048,7 +2052,7 @@ impl Call {
             let Some((called, score)) = self.judge(line, now_us) else {
                 // Its words are read and only the model can still call it:
                 // asked once, and said, so the voice lets the turn go meanwhile.
-                if line.heard && !line.waits && !line.better_known {
+                if line.heard && !line.waits && !line.better_known && !line.wordless {
                     let line = &mut self.lines[index];
                     line.wait_for_answer(&mut self.to_ask);
                     verdicts.push(verdict_on(&self.lines[index], false, now_us));

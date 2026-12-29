@@ -96,7 +96,8 @@ A line is called, in this order:
    **The sound is the first sign, and the words say what it was.** At the sound the lamp looks up, at once. The line is a call if its name is
    written in one of its readings: "Lamp, wake up", "What's the weather, hey Lamp?". With words and no name it is a line like any other: whom
    it's for is asked, at a pause already, and the judge is told how sure the sound was. So is a mention such as "I bought a new lamp". With
-   no word in it the look was all. Where nobody could read it, the sound still calls. Until 29 December a sure sound called by itself: among
+   no word in it the look was all, once the better reader has none either: until then nothing is settled. The piece up to the name, read by itself
+   (contract 0.547), is one of its readings also there. Where nobody could read it, the sound still calls. Until 29 December a sure sound called by itself: among
    people that was about seven answers an hour into their own talk, and the name was written in 1 of 15 such lines, against 210 of 214
    calls (hear-m2, #13080). Or the line's words open with
    "Hey Lamp", "Hi Lamp" or "Hello Lamp" ("lamb" and "lam" count), when

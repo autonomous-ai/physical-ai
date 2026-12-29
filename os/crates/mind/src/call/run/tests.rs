@@ -2812,13 +2812,41 @@ async fn a_call_whose_words_are_lost_silences_nobody() {
 
 /// "Hey Lamp, what day is it today?" was read as "Taylor. …", its name nearly heard, and let go before the better words were there (the
 /// lamp, 28 Dec, 15:11). Where the ear says that they come, a call is one by them. A line that stays somebody else's is answered by nobody,
-/// and the ear is told that its second reading is had, or it would say it for ever.
+/// and the ear is told that its second reading is had, or it would say it for ever. So it is where the first reader had no word at all at a sure
+/// sound.
 #[tokio::test]
 async fn a_name_nearly_heard_is_judged_once_the_better_words_are_there() {
-    for (name, better, called) in [
-        ("near-call", "Hey Lamp, what day is it today?", true),
-        ("near-other", "Taylor, what day is it today?", false),
-        ("near-same", "Taylor. What day is it today?", false),
+    let first = Some("Taylor. What day is it today?");
+    for (name, first, score, better, called) in [
+        (
+            "near-call",
+            first,
+            0.84,
+            "Hey Lamp, what day is it today?",
+            true,
+        ),
+        (
+            "near-other",
+            first,
+            0.84,
+            "Taylor, what day is it today?",
+            false,
+        ),
+        (
+            "near-same",
+            first,
+            0.84,
+            "Taylor. What day is it today?",
+            false,
+        ),
+        (
+            "none-call",
+            None,
+            0.97,
+            "Hey Lamp, what day is it today?",
+            true,
+        ),
+        ("none-other", None, 0.97, "What day is it today?", false),
     ] {
         let model = Scripted::new(vec![Turn::says(&["person"]), Turn::says(&["person"])]);
         let talker = Scripted::new(vec![Turn::says(&["Monday."])]);
@@ -2828,9 +2856,9 @@ async fn a_name_nearly_heard_is_judged_once_the_better_words_are_there() {
         let mut names = (lamp.bus)
             .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
             .unwrap();
-        let near = json!({"hearing": monotonic_us(), "score": 0.84, "ago_ms": 0});
+        let near = json!({"hearing": monotonic_us(), "score": score, "ago_ms": 0});
         names.publish_json(monotonic_us(), &near).unwrap();
-        lamp.reads("l-1", Some("Taylor. What day is it today?"), Some("coming"));
+        lamp.reads("l-1", first, Some("coming"));
         // The judge has long said "a person" of the first words.
         tokio::time::sleep(Duration::from_millis(400)).await;
         let by = Instant::now() + Duration::from_secs(10);

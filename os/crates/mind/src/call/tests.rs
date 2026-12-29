@@ -4241,6 +4241,80 @@ fn a_sure_sound_calls_with_the_name_written_or_with_nothing_to_read() {
     assert_eq!(why(&mut call, 104 * S), name, "it looks up");
 }
 
+/// The quick reader had no word, and the better one is still reading: whether anything was said isn't known yet. With the name in its words it
+/// is a call; with others it is asked about; with none, or if it never comes, the look was all. Nobody is asked about a line without a word.
+#[test]
+fn a_sure_sound_without_a_word_waits_for_the_better_reader() {
+    let name = Some(CalledWhy::Name);
+    for (better, why, asked) in [
+        (Some("Hey Lamp, what time is it?"), name, 0),
+        (Some("The left one."), None, 1),
+        (None, None, 0),
+    ] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(0.97, 100 * S, 0);
+        assert_eq!(take(&mut call, 101 * S)[0].called.why, name, "it looks up");
+        let coming = HearingLine {
+            again: Some(ReadAgain::Coming),
+            ..no_words("l-1", 100 * S)
+        };
+        call.words(&coming, 102 * S);
+        assert_eq!(call.take(102 * S), [], "nothing is settled yet");
+        assert!(call.to_ask().is_empty());
+        match better {
+            Some(words) => {
+                let sound = HeardSound {
+                    for_ms: 1_000,
+                    over_room_db: None,
+                    heard_by: Some(HeardBy::Nova),
+                    early: false,
+                    voice: None,
+                    finished: None,
+                    named: false,
+                    sure: None,
+                };
+                let better = HearingLine {
+                    again: Some(ReadAgain::Better),
+                    sound: Some(sound),
+                    ..final_line("l-1", words, 100 * S)
+                };
+                call.words(&better, 103 * S);
+            }
+            None => call.no_better_words("l-1"),
+        }
+        let mut told = call.take(103 * S);
+        assert_eq!(call.to_ask().len(), asked, "{better:?}");
+        call.answered("l-1", Answer::NotForIt);
+        told.extend(call.take(104 * S));
+        let settled = Vec::from_iter(told.iter().filter(|verdict| verdict.settled));
+        assert_eq!(settled.len(), 1, "{better:?}");
+        assert_eq!(settled[0].called.why, why, "{better:?}");
+    }
+}
+
+/// No reader had a word of the whole line, and the piece up to the name, read by itself, has a call: that is a name written.
+#[test]
+fn a_line_without_a_word_is_a_call_by_the_piece_that_has_its_name() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    call.heard(0.97, 100 * S, 0);
+    let mut line = no_words("l-1", 100 * S);
+    line.sound = Some(HeardSound {
+        for_ms: 1_000,
+        over_room_db: None,
+        heard_by: Some(HeardBy::Parakeet),
+        early: false,
+        voice: None,
+        finished: None,
+        named: true,
+        sure: None,
+    });
+    call.words(&line, 102 * S);
+    let called = settled_of(&mut call, 102 * S).called;
+    assert_eq!(called.why, Some(CalledWhy::Name));
+}
+
 /// A detector can hear its name inside a sentence even when no word
 /// was written "lamp". The judge gets the sound and the whole sentence.
 #[test]
