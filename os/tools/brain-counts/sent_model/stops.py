@@ -18,7 +18,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 RATE, STEP, CHUNK, FIRST = 16000, 1280, 1760, 31712
-BAR_TODAY = 0.9
+# pai-stop's bars (crates/stop/src/lib.rs): LEAST, and LEAST_OVER_ITS_VOICE for 1.5 s after its own voice.
+BAR, BAR_OVER_ITS_VOICE, VOICE_LASTS_MS = 0.9, 0.7, 1500
 
 
 def session(path):
@@ -60,10 +61,11 @@ def model(spec):
     return Theirs(spec, "stop", {"T": Path("/nowhere/a/b")})
 
 
-def hearings(scores, bar):
-    """said.rs: a hearing begins at the step over the bar, is over under it or after 0.8 s; 1 s is passed over after it."""
+def hearings(scores, bars):
+    """said.rs: a hearing begins at the step over its bar, is over under it or after 0.8 s; 1 s is passed over after it."""
     out, i, n = [], 0, len(scores)
     while i < n:
+        bar = bars[i]
         if scores[i] < bar:
             i += 1
             continue
@@ -132,12 +134,17 @@ def count(topic, folder, listeners, shown):
             near[np.searchsorted(at, a - 300):np.searchsorted(at, b + 1200, "right")] = False
         seconds += np.diff(np.concatenate([[0], ends]))[near].sum() / RATE
         here.update(n for n, (a, _) in enumerate(stops) if at[0] <= a <= at[-1])
-        for name, ear, bar in listeners:
-            for i in hearings(ear.steps(sound.astype(np.float32)), bar):
-                sample = FIRST + STEP * i
-                k = min(int(np.searchsorted(ends, sample)), len(ends) - 1)
-                when = at[k] - (ends[k] - sample) * 1000 / RATE
-                hits[name].append((when, bool(near[k])))
+        spoke = at[own]
+        for name, ear, (quiet, over) in listeners:
+            scores = ear.steps(sound.astype(np.float32))
+            samples = FIRST + STEP * np.arange(len(scores))
+            blocks = np.minimum(np.searchsorted(ends, samples), len(ends) - 1)
+            when = at[blocks] - (ends[blocks] - samples) * 1000 / RATE
+            # Its voice counted at each step: said within 1.5 s before it.
+            last = np.searchsorted(spoke, when, "right") - 1
+            voiced = (last >= 0) & (when - spoke[np.maximum(last, 0)] <= VOICE_LASTS_MS) if len(spoke) else np.zeros(len(scores), bool)
+            for i in hearings(scores, np.where(voiced, over, quiet)):
+                hits[name].append((when[i], bool(near[blocks[i]])))
     out = {"stops_played": len(here), "own_voice_minutes": round(seconds / 60, 1)}
     for name, found in hits.items():
         caught, used = [], set()
@@ -168,7 +175,7 @@ def tried():
         with open(f"{folder}/played.jsonl", "w") as file:
             for a in (5.0, 16.0):
                 file.write(json.dumps(dict(kind="stop", start=t0 + a * 1000, end=t0 + a * 1000 + 200)) + "\n")
-        got = count("mic2_over_voice.jsonl", folder, [("loud", Loud(), 0.9)], played([f"{folder}/played.jsonl"]))
+        got = count("mic2_over_voice.jsonl", folder, [("loud", Loud(), (0.9, 0.9))], played([f"{folder}/played.jsonl"]))
     assert got["stops_played"] == 2 and got["loud"]["one_by_one"] == "10" and got["loud"]["false_on_own_voice"] == 1, got
     print("OK")
 
@@ -184,10 +191,13 @@ def main():
     front_end(a.models)
     with tempfile.TemporaryDirectory() as folder:
         today = Path(folder) / "model.json"
-        today.write_text(json.dumps({"form": "features", "file": str((Path(a.models) / "stop.onnx").resolve()), "stop_grids": 2, "stop_bar": BAR_TODAY}))
-        listeners = [("today", model(today), BAR_TODAY)]
+        today.write_text(json.dumps({"form": "features", "file": str((Path(a.models) / "stop.onnx").resolve()), "stop_grids": 2, "stop_bar": BAR}))
+        listeners = [("today", model(today), (BAR, BAR_OVER_ITS_VOICE))]
     if a.theirs:
-        listeners.append(("theirs", model(a.theirs), json.loads(Path(a.theirs).read_text())["stop_bar"]))
+        spec = json.loads(Path(a.theirs).read_text())
+        if spec.get("form") not in ("features", "audio"):
+            sys.exit('a sent model here is "features" or "audio" alone: no program that came with it is run')
+        listeners.append(("theirs", model(a.theirs), (spec["stop_bar"], spec.get("stop_bar_own_voice", spec["stop_bar"]))))
     shown = played(args[cut + 1:])
     out = {}
     for folder in a.recording:
@@ -199,9 +209,9 @@ def main():
             name = f"{Path(folder).name} {topic.split('.')[0]}"
             out[name] = got
             print(f"{name}: {got['stops_played']} stops played, {got['own_voice_minutes']} min of its own voice ({time.time() - began:.0f} s)")
-            for who, _, bar in listeners:
+            for who, _, (quiet, over) in listeners:
                 g = got[who]
-                print(f"  {who} at {bar}: {g['caught']} caught, {g['false_on_own_voice']} false on its own voice\n    {g['one_by_one']}")
+                print(f"  {who} at {quiet}, over its voice {over}: {g['caught']} caught, {g['false_on_own_voice']} false on its own voice\n    {g['one_by_one']}")
     if a.json:
         Path(a.json).write_text(json.dumps(out))
 
