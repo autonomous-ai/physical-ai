@@ -1,0 +1,21 @@
+called              212 · the lamp took 211 · {'name': 211, 'person': 1}
+meant                68 · the lamp took  53 · {'person': 14, 'for_me': 53, 'not_known': 1}
+others'              69 · the lamp took   4 · {'person': 47, 'for_me': 4, 'phone': 17, 'self': 1}
+made-up call         16 · the lamp took   0 · {'-': 16}
+made-up not          16 · the lamp took   0 · {'-': 16}
+people read, meant    6 · the lamp took   6 · {'for_me': 6}
+people read, not     11 · the lamp took  11 · {'for_me': 11}
+people rest         214 · the lamp took   0 · {'nobody': 67, 'person': 106, 'phone': 39, 'self': 2}
+let go today in all: 1121
+984 asks, the longest 3680 letters
+913 s, left out 0
+an answer took 1.14 s in the middle, one in ten over 4.43 s
+called              ours right 207 of 212 · the lamp 211 of 212 · ours said {'person': 4, 'phone': 1}
+meant               ours right 196 of 204 · the lamp  53 of  68 · ours said {'person': 6, 'phone': 2} · each, of 3: 3 3 3 3 3 3 3 1 1 3 3 3 3 3 3 2 3 3 3 3 3 3 3 3 3 3 2 3 3 3 3 3 3 3 3 3 3 2 3 3 3 3 3 3 3 3 3 3 3 3 2 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3
+others'             ours right 186 of 207 · the lamp  65 of  69 · ours said {'person': 130, 'phone': 54, 'self': 2} · each, of 3: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 3 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 2 0 0 0 0 0 3 2 0 0 0 0 3 1 0 1 0 0 2 0 1 0 0 1 0 0
+made-up call        ours right  42 of  48 · the lamp - · ours said {'person': 5, 'phone': 1} · each, of 3: 3 3 3 3 1 3 3 3 3 3 3 3 3 0 2 3
+made-up not         ours right  37 of  48 · the lamp - · ours said {'person': 22, 'radio': 6, 'phone': 7, 'self': 2} · each, of 3: 0 0 0 0 0 0 0 0 3 1 3 0 1 0 3 0
+people read, meant  ours right  11 of  18 · the lamp   6 of   6 · ours said {'person': 4, 'phone': 3} · each, of 3: 0 3 0 3 3 2
+people read, not    ours right  16 of  33 · the lamp   0 of  11 · ours said {'phone': 11, 'person': 5} · each, of 3: 2 2 0 2 0 1 0 3 3 1 3
+people rest         ours right 197 of 214 · the lamp 214 of 214 · ours said {'person': 69, 'phone': 128}
+wrongly taken among people, reckoned: 94.7, the lamp 11
