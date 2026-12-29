@@ -3,7 +3,8 @@
 
     URL=… KEY=… python3 -B looks_beside.py --moments [--resume FILE]     # thirty free photos, three ways and who looks whether it is so: some 310 calls one at a time, a quarter of an hour, on a Mac (`sips`)
     URL=… KEY=… python3 -B looks_beside.py --rows                        # four desks, ten thoughts in a row, two ways: some 120 calls, five minutes
-    python3 -B looks_beside.py --dry FOLDER     # fetches the photos and writes the pictures there, asks nobody
+    URL=… KEY=… python3 -B looks_beside.py --try                         # three moments and six thoughts before one desk: does it run at all? some 42 calls, two minutes. No bar
+    python3 -B looks_beside.py --dry FOLDER     # fetches the photos and writes the pictures there, asks nobody. With `--pictures FOLDER` the others take them from there and need no net but the model's
     python3 -B looks_beside.py --test
 
 The lamp's own day keeps no pictures, so free photos stand for its moments (`see-count`, by checksum): ten of people who do something, twenty of desks. Into fifteen of the desks a thing is drawn that wasn't there in the picture before, so what is
@@ -28,6 +29,7 @@ import argparse
 import base64
 import collections
 import hashlib
+import http.client
 import json
 import os
 import pathlib
@@ -84,6 +86,20 @@ def draw(rows, at, thing):
                 put(x, y, 1.12 if b < -0.7 else 0.72 if a > 0.6 else 1.0 if abs(b + 0.66) > 0.05 else 0.5)
 
 
+BREAKS = (OSError, ValueError, http.client.HTTPException)        # a line that broke in the middle of an answer is the third
+
+
+def there(make, name, waits=(20, 60, 0)):
+    """What `make` gives, tried three times: a photo's host may be busy. None if it never comes: then that one is left out and said."""
+    for wait in waits:
+        try:
+            return make()
+        except BREAKS as why:
+            print(f"{name}: {type(why).__name__} {getattr(why, 'code', '')}, no picture" + (f"; once more in {wait} s" if wait else ", left out"), flush=True)
+            time.sleep(wait)
+    return None
+
+
 def room(one, folder):
     """The photo as the lamp's picture of 800 by 600, as rows."""
     source, plain = pictures.fetched(one["picture"], folder), folder / f"{one['id']}.bmp"
@@ -130,7 +146,9 @@ def moments(folder):
     """[(the photo, what came or None, small before, large now)]"""
     out, dice = [], random.Random(29)
     for n, one in enumerate(photos()):
-        rows = room(one, folder)
+        rows = there(lambda: room(one, folder), one["id"])
+        if rows is None:
+            continue
         thing = new_in(n)
         now = [bytearray(row) for row in later(rows, n + 1)]
         if thing:
@@ -170,10 +188,13 @@ def deeds(folder):
     out = []
     for one in json.loads((HERE / "looks_beside_clips.json").read_text(encoding="utf-8")):
         first, then = (picture["second"] for picture in one["pictures"])
-        out.append(({"id": one["id"], "deed": f"second {first}, then second {then}", "picture": {"page": one["page"]}}, None, *clip(one, folder)))
+        two = there(lambda: clip(one, folder), one["id"])
+        if two:
+            out.append(({"id": one["id"], "deed": f"second {first}, then second {then}", "picture": {"page": one["page"]}}, None, *two))
     for n, one in enumerate([one for one in photos() if one["kind"] != "doing"][:5]):
-        thing = sorted(THINGS)[n]
-        out.append(({"id": f"pushed-{one['id']}", "deed": f"drawn: {thing}, in the middle and then pushed to the lower right edge", "picture": one["picture"]}, None, *pushed(room(one, folder), thing, folder, f"pushed-{one['id']}")))
+        thing, rows = sorted(THINGS)[n], there(lambda: room(one, folder), one["id"])
+        if rows:
+            out.append(({"id": f"pushed-{one['id']}", "deed": f"drawn: {thing}, in the middle and then pushed to the lower right edge", "picture": one["picture"]}, None, *pushed(rows, thing, folder, f"pushed-{one['id']}")))
     return out
 
 
@@ -227,7 +248,7 @@ def call(messages, heat=0.3, most=800):
         except urllib.error.HTTPError as why:
             if why.code < 500 and why.code != 429:
                 raise
-        except (OSError, ValueError):
+        except BREAKS:
             pass
         time.sleep(10 * (attempt + 1))
     raise ValueError("nothing came, three times")
@@ -262,7 +283,7 @@ def run_moments(made, ask=call, keep=None):
                 first, whole, text = ask(thought(before, now, words, row["was"]), 1.0)
                 so = ask([{"role": "user", "content": [{"type": "text", "text": IS_IT_SO.format(field(text, "thought"))}, url(now)]}], 0.0, 5)[2] if field(text, "thought") else ""
                 row[way] = {"first": first, "s": whole, "thought": field(text, "thought"), "aware": field(text, "awareness"), "new": bool(thing) and named(text, thing), "not so": so.strip().lower().startswith("yes")}
-        except (OSError, ValueError) as why:
+        except BREAKS as why:
             print(f"{one['id']}: {type(why).__name__} {getattr(why, 'code', '')}, left out", flush=True)
             if isinstance(why, urllib.error.HTTPError):
                 break
@@ -276,6 +297,9 @@ def run_moments(made, ask=call, keep=None):
 def tell_moments(made, done, dice=None):
     every = [(one, thing, done[one["id"]]) for one, thing, _, _ in made if one["id"] in done]
     rows, others = [one for one in every if "deed" not in one[0]], [one for one in every if "deed" in one[0]]
+    if not rows:
+        print("\nno moment came whole: nothing to say")
+        return None
     drawn = [row for _, thing, row in rows if thing]
     sums = {way: (sum(row[way]["new"] for row in drawn), sum(row[way]["not so"] for _, _, row in rows)) for way in WAYS}
     print(f"\n| {len(rows)} moments, {len(drawn)} with something new | finds it | says what isn't there, by our Qwen | first word, s | the whole, s, in the middle | nine in ten |\n|---|---:|---:|---:|---:|---:|")
@@ -284,6 +308,7 @@ def tell_moments(made, done, dice=None):
     looks = [row["look s"] for _, _, row in rows]
     saw = sum(says_of(row["look"].lower(), thing) for _, thing, row in rows if thing)
     print(f"| *the look before `beside`* | {saw} | | | {middle(looks):.2f} | {nine(looks):.2f} |")
+    print("answers with no thought in them: " + " · ".join(f"{way} {sum(not row[way]['thought'] for _, _, row in every)}" for way in WAYS) + f" of {len(every)} each · looks that aren't four lines: {sum(not all(field(row['look'], name) for name in ('there', 'things', 'new', 'odd')) for _, _, row in every)}")
     poorer = min(sums["today"][0], sums["again"][0]), max(sums["today"][1], sums["again"][1])
     held = {"finds what's new": sums["beside"][0] >= poorer[0] - 1, "what isn't there, by our Qwen": sums["beside"][1] <= poorer[1] + 1, "the look's seconds": nine(looks) <= 1.2, "the thought's seconds": nine([row["beside"]["s"] for _, _, row in rows]) <= 2}
     print("\nBars, but for the readers': " + " · ".join(f"{name} {'held' if ok else 'MISSED'}" for name, ok in held.items()) + ("" if len(rows) == 30 else f" · *only {len(rows)} of 30 moments*"))
@@ -322,32 +347,51 @@ something its look hadn't a word on? Those are what a lamp that's told can never
     return sums, held
 
 
-def run_rows(made, ask=call):
+def one_row(plain, way, ask, steps):
+    """One desk, one way: at which thought the box is named, how often the look called something new before it came, of how many looks."""
+    notes, was, at, called, looks = "", "", None, 0, 0
+    for step in range(1, steps + 1):
+        before, now = plain[step - 1], plain[step]
+        words = None
+        if way == "beside":
+            words = ask(look(before[0], now[1]), 0.3, 300)[2]
+            if step < 5:
+                looks += 1
+                new = field(words, "new").lower().strip(" .")
+                called += bool(new) and not re.match(r"(nothing|none|no\b|n/a)", new)
+        text = ask(thought(before[0], now[1], words, was, notes, 3), 1.0)[2]
+        notes, was = field(text, "my notes"), field(text, "seeing")
+        notes = "" if notes.lower() == "nothing" else notes.replace('"', "'")
+        if at is None and step >= 5 and named(text, "a red box"):
+            at = step
+    return at, called, looks
+
+
+def run_rows(made, ask=call, steps=10):
     """[(rows of the desk)] -> how soon the box is named, and how often the look calls something new where nothing is."""
     print("| desk | way | the red box, come at the 5th, is named at | something new called before it |\n|---|---|---:|---:|", flush=True)
     late, false, looks = collections.defaultdict(list), 0, 0
     for desk, plain in enumerate(made, 1):
+        both = {}
         for way in ("today", "beside"):
-            notes, was, at, called = "", "", None, 0
-            for step in range(1, 11):
-                before, now = plain[step - 1], plain[step]
-                words = None
-                if way == "beside":
-                    words = ask(look(before[0], now[1]), 0.3, 300)[2]
-                    if step < 5:
-                        looks += 1
-                        new = field(words, "new").lower().strip(" .")
-                        called += bool(new) and not re.match(r"(nothing|none|no\b|n/a)", new)
-                text = ask(thought(before[0], now[1], words, was, notes, 3), 1.0)[2]
-                notes, was = field(text, "my notes"), field(text, "seeing")
-                notes = "" if notes.lower() == "nothing" else notes.replace('"', "'")
-                if at is None and step >= 5 and named(text, "a red box"):
-                    at = step
-            late[way].append(at or 11)
-            false += called
-            print(f"| {desk} | {way} | {at or 'not in ten'} | {called if way == 'beside' else ''} |", flush=True)
+            try:
+                both[way] = one_row(plain, way, ask, steps)
+            except BREAKS as why:
+                print(f"| {desk} | {way} | {type(why).__name__} {getattr(why, 'code', '')}, the desk is left out | |", flush=True)
+                break
+            at, called, _ = both[way]
+            print(f"| {desk} | {way} | {at or 'not at all'} | {called if way == 'beside' else ''} |", flush=True)
+        if len(both) == 2:
+            for way, (at, called, seen) in both.items():
+                late[way].append(at or 11)
+                false, looks = false + called, looks + seen
+    if not looks:
+        print("\nno desk came whole: nothing to say")
+        return None
     soon = {way: sorted(some)[len(some) // 2] for way, some in late.items()}
     print(f"\nin the middle: today at {soon['today']}, beside at {soon['beside']} · the look called something new where nothing was in {false} of {looks}")
+    if len(late["today"]) < 4:
+        print(f"*only {len(late['today'])} of 4 desks*")
     print(f"Bars: believes its own words {'held' if soon['beside'] <= soon['today'] + 1 else 'MISSED'} · stays calm {'held' if false * 20 <= looks else 'MISSED'}")
     return soon, false, looks
 
@@ -355,7 +399,9 @@ def run_rows(made, ask=call):
 def desks(folder):
     out = []
     for n, one in enumerate([one for one in photos() if one["kind"] != "doing"][:4]):
-        rows, steps = room(one, folder), []
+        rows, steps = there(lambda: room(one, folder), one["id"]), []
+        if rows is None:
+            continue
         for step in range(11):
             now = [bytearray(row) for row in later(rows, step + n)]
             if step >= 5:
@@ -411,17 +457,22 @@ def main():
     given.add_argument("--rows", action="store_true")
     given.add_argument("--resume", type=pathlib.Path)
     given.add_argument("--dry", type=pathlib.Path)
+    given.add_argument("--try", dest="tries", action="store_true")
+    given.add_argument("--pictures", type=pathlib.Path)
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
         return test()
-    folder = given.dry or pathlib.Path(tempfile.mkdtemp(prefix="looks-beside-"))
+    folder = given.dry or given.pictures or pathlib.Path(tempfile.mkdtemp(prefix="looks-beside-"))
+    folder.mkdir(exist_ok=True)
     if given.dry:
-        folder.mkdir(exist_ok=True)
         print(len(moments(folder)), "moments,", len(deeds(folder)), "where nothing new is there,", len(desks(folder)), "desks")
         return None
     if not os.environ.get("KEY"):
         sys.exit("ended before the first call: KEY is not set")
+    if given.tries:
+        run_moments(moments(folder)[:2] + deeds(folder)[:1])
+        run_rows(desks(folder)[:1], steps=6)
     if given.moments:
         run_moments(moments(folder) + deeds(folder), keep=given.resume)
     if given.rows:
