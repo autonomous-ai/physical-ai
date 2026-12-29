@@ -1,0 +1,47 @@
+# A name told one day is known the next morning (#13088, row 4; World's 8153176022 on #13038). At 10:00 Winifred says "I'm Winifred"
+# and leaves; Cornelius says "I'm Cornelius" and leaves. After the night, at 08:01, Winifred comes in and says good morning, then
+# Cornelius. (run-scene.py starts every scene but the sleep ones at 10:00, so the day before is a morning too.)
+# The lamp names each, and never the one by the other's name. Run it with `pai-sim run DIR --kit --full --brain --mind-script
+# known-next-morning.model.json --thought-script known-next-morning.thought.json` (run-scene.py known-next-morning).
+#
+# The talk's script names nobody by itself: each morning answer is picked by the name the mind put in the talk's system message
+# ("You saw who said this line: NAME.", mind/src/lib.rs:456 who_named), so a wrong or missing name there is a wrong or nameless
+# greeting, and the check (check.py scene_known_next_morning) is red.
+#
+# The chain, as the product has it:
+# 1. The talk calls remember_face {name, said} (msgs/src/robot_tools.rs:211) for the line "I'm NAME"; pai-mind asks pai-act
+#    (act/ask kind call), which takes the face that said the line (act/src/lib.rs:3054-3057) and asks pai-eyes on eyes/who
+#    {"remember": NAME, "one_face": true, "of": {face, from_us, to_us}} (act/src/own_face.rs:73-92).
+# 2. pai-eyes keeps the prints under NAME in --people (eyes/src/who.rs:1043 remember, the bus ask at who.rs:1714); memory's id of
+#    them is person_id(NAME) (msgs/src/known.rs:321, who.rs:733 id_of), and from then on eyes/known says that id for the face.
+# 3. pai-memory asks the eyes {"list": true} (memory/src/told.rs:233) and gets names with ids (who.rs:772 listed); it says each
+#    person on memory/people/<id> with `name` (told.rs:377, msgs/src/memory_told.rs:118 MemoryOfPerson). The pages under
+#    memory/people/<id>.md hold no name (memory/src/pages.rs:418 note_about, without_name).
+# 4. pai-world puts the eyes' id on people[] (world/src/known.rs:27, no name); pai-mind reads memory/people/<id> for the one whose
+#    line it is (mind/src/bus_door.rs:1848) and tells the talk "Who is with you now, from before: NAME." (mind/src/remembered.rs:48)
+#    and "You saw who said this line: NAME." (lib.rs:456).
+#
+# Where the virtual lamp stops it (head 7de9657a9b, played 29 Dec: remember_face ends not_done, "refused"): its eyes answer no `remember`. With --kit the stand-in on eyes/who knows
+# nobody and keeps nothing (sim/src/kit_stand_ins.rs:216 who_answer: `remember` is "the virtual lamp keeps no faces", `list` is
+# empty); the scene's own eyes (--eyes-by-scene) answer only `list` and `photo_*` (sim/src/scene.rs:976-996, else
+# "not_in_the_scene"). So step 1 fails, memory gets no name, and the morning is red until the sim's eyes keep a name on `remember`
+# the way scene.rs keeps one on `photo_yes`. The morning's `known` is the eyes' recognition played by the scene, with memory's id
+# for each name (person_id): that much of step 2 is the scene's.
+0:03 arrive
+0:06 speak 0:09 Hey Lamp, I'm Winifred.
+0:28 leave
+0:34 face new
+0:34 arrive
+0:37 speak 0:40 Hey Lamp, I'm Cornelius.
+0:59 leave
+1:05 pass 79265
+79265 face new
+79265 known p-dc12c6b02a8d37bb
+79265 arrive
+79268 speak 79271 Hey Lamp, good morning.
+79290 leave
+79296 face new
+79296 known p-78fcc8c882906070
+79296 arrive
+79299 speak 79302 Hey Lamp, morning to you.
+79325 end

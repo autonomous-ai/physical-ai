@@ -3,5 +3,9 @@
   "due-no-model": {
     "who": "tests-9674 with Rebrand",
     "why": "With no model answering, \"tell me to stretch in fifty seconds\" is said as \"Your timer is done. stretch\": whatever is set for \"in so long\" is kept as a timer, so the fixed line can't know that it was a reminder."
+  },
+  "known-next-morning": {
+    "who": "memory-builder, with whoever owns the virtual lamp's eyes",
+    "why": "The virtual lamp's eyes answer no `remember`: with --kit the stand-in on eyes/who keeps no faces (sim/src/kit_stand_ins.rs:216), and the scene's own eyes keep a name only on `photo_yes` (sim/src/scene.rs:976-996). So remember_face ends refused, memory/people/<id> never has the name, and the talk is told \"somebody whose face you know\" in the morning (played 29 Dec on 7de9657a9b)."
   }
 }

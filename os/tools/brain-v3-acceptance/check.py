@@ -63,6 +63,7 @@ SCENES += ("first-minute", "first-minute-there")
 SCENES += ("come-back", "come-back-told", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
+SCENES += ("known-next-morning",)
 SCENES += ("thought-hello-waits",)
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
@@ -5900,6 +5901,43 @@ def scene_who_set_up(messages, report, args, requests):
     report.check(bool(kept), "kept-with-her-yes", f"the talk was told {len(kept)} time(s) that it is kept")
     late = of(lines["after"].at_us, float("inf"))
     report.check(bool(late) and not any(map(wonders, late)), "known-from-then-on", f"{sum(map(wonders, late))} of {len(late)} request(s) after it still wonder")
+
+
+# Two invented visitors of known-next-morning.scene, each with memory's id for their name (`pai_msgs::known::person_id`).
+VISITORS = (("winifred", "p-dc12c6b02a8d37bb"), ("cornelius", "p-78fcc8c882906070"))
+
+
+def scene_known_next_morning(messages, report, args, requests):
+    """#13088, row 4: a name told one day through `remember_face` is known the next morning. Each is greeted by their own
+    name, never by the other's, and memory said each one's name on their `memory/people` topic over the night. The talk's script
+    picks the greeting by the name the mind told it, so a wrong or missing name in memory or the eyes is a wrong greeting here."""
+    lines = {}
+    for name, words in (("met-a", "i'm winifred"), ("met-b", "i'm cornelius"), ("morning-a", "good morning"), ("morning-b", "morning to you")):
+        lines[name] = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
+        if not report.check(lines[name] is not None, f"heard-{name}", "they said it" if lines[name] else "that line never came"):
+            return
+    faces = [m.payload.get("outcome") for m in on(messages, "robot/outcome") if m.payload.get("what") == "remember_face"]
+    report.check(faces == ["did", "did"], "faces-kept", f"remember_face ended {faces}")
+    # By receipt: memory says its topics on the computer's clock, and the scene's jumps over the night.
+    for (name, person), who in zip(VISITORS, "ab"):
+        said = [m.payload.get("name") for m in on(messages, "memory/people/" + person.replace("-", "_")) if m.recv_us < lines["morning-a"].recv_us]
+        last = said[-1] if said else None
+        report.check((last or "").lower() == name, f"memory-names-{who}",
+                     f"memory/people/{person} said the name {last!r} before the morning, in {len(said)} message(s)")
+    morning = lambda since, until: [m.payload["text"].lower() for m in lines_of_its_own(messages) if since <= m.at_us < until]
+    named = lambda texts, name: [t for t in texts if re.search(rf"\b{name}\b", t)]
+    to_a, to_b = morning(lines["morning-a"].at_us, lines["morning-b"].at_us), morning(lines["morning-b"].at_us, float("inf"))
+    report.check(bool(named(to_a, "winifred")) and not named(to_a, "cornelius"), "names-a-in-the-morning", f"to Winifred: {to_a}")
+    report.check(bool(named(to_b, "cornelius")) and not named(to_b, "winifred"), "names-b-in-the-morning", f"to Cornelius: {to_b}")
+    # The day before too: Cornelius is never called Winifred.
+    before = morning(lines["met-b"].at_us, lines["morning-a"].at_us)
+    report.check(not named(before, "winifred"), "kept-apart-the-day-before", f"to Cornelius the day before: {before}")
+    # Where a greeting went wrong: what the talk was told of who said each morning line.
+    seen = lambda line: next((found for r in requests or [] if request_us(r) >= line.at_us for t in texts(r)
+                              for found in re.findall(r"you saw who said this line[^\n]*", t)), None)
+    told = [seen(lines["morning-a"]), seen(lines["morning-b"])]
+    report.check(told == ["you saw who said this line: winifred.", "you saw who said this line: cornelius."], "the-talk-is-told-the-name",
+                 f"told after each morning line: {told}")
 
 
 def scene_skill_yes(messages, report, args, requests):
