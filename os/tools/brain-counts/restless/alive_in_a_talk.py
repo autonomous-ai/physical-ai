@@ -7,7 +7,7 @@
 Asked by Brain Loop on #13122 (29 December): in an open talk the thinking may stop to move by itself; does the lamp then stand dead before somebody who talks with it? FILE: as for `where_it_looked.py`. It prints
 counts: no word, no id, no time.
 
-- **A line:** for the lamp by the settled verdict. Its two parts: *while they speak,* from its first sound until the hearing tells the whole line, as no message says when its last sound was, so a little longer than that; and *after it,* 15 s or until their next line for it.
+- **A line:** for the lamp by the settled verdict. Its two parts: *while they speak,* from their first sound to their last; and *after it,* 15 s or until their next line for it.
 - **A move:** `how_big.py`'s, of 1 cm or more at the lamp's front: that's seen by whoever sits before it, not from the next desk. It counts for a part if it went on in it.
 - **By whose wish:** its answer's, or what they asked of it; the head after a face or a thing, by `pai-attention`, or untold by the bus; the thinking's own; anything else, as a call's look or a reflex.
 - **Only the thinking's:** nothing else moved in that part. *Those are the lines that would have nothing.* What would come in its place, no record can say: so it's the most it can cost.
@@ -36,7 +36,7 @@ def parts(rows):
     lines, verdicts, told = {}, {}, []
     for at, topic, body in rows:
         if topic == LINE and body.get("final") and body.get("start_us"):
-            lines.setdefault(body["line"], (body["start_us"], at / 1000))
+            lines.setdefault(body["line"], (body["start_us"], (body.get("sound") or {}).get("for_ms"), at / 1000))
         elif topic == VERDICT and body.get("settled"):
             verdicts[body["line"]] = bool((body.get("called") or {}).get("open"))
         elif topic == FOCUS and body.get("at_us"):
@@ -54,7 +54,7 @@ def parts(rows):
         return []
     moves = [(start, start + took, whose(by)) for start, by, _, size, _, _, took in how_big.measure(rows)[0] if size >= NEAR_CM]
     spans = [(start, start + (len(path) - 1) / idle.HZ) for start, path in idle.even(how_big.joints(rows))]
-    mine = sorted((clock(start), end) for name, (start, end) in lines.items() if verdicts.get(name))
+    mine = sorted((clock(start), told_at if long is None else clock(start) + long / 1000) for name, (start, long, told_at) in lines.items() if verdicts.get(name))
     out = []
     for n, (began, ended) in enumerate(mine):
         until = min([ended + AFTER_S] + [start for start, _ in mine[n + 1:n + 2]])
@@ -98,7 +98,7 @@ def test():
             rows += [(since, "act/request", {"id": name, "from": "talk" if by == "answer" else by, "action": action}), (since, "act/progress", {"id": name, "kind": "move", "what": "move.look_right", "status": "started"}),
                      (since + 2_000, "act/progress", {"id": name, "kind": "move", "what": "move.look_right", "status": "done"})]
     for n, at in enumerate((100_000, 200_000, 300_000, 400_000, 420_000)):
-        rows += [(at + 3_000, LINE, {"line": f"l{n}", "final": True, "start_us": at * 1000}), (at + 3_600, VERDICT, {"line": f"l{n}", "settled": True, "called": {"open": n < 4}})]
+        rows += [(at + 3_700, LINE, {"line": f"l{n}", "final": True, "start_us": at * 1000, "sound": {"for_ms": 3_000}}), (at + 3_600, VERDICT, {"line": f"l{n}", "settled": True, "called": {"open": n < 4}})]
     seen = parts(sorted(rows, key=lambda row: row[0]))
     assert [(part, its) for part, its, *_ in seen] == [(SPEAKS, set()), (AFTER, {ANSWERS}), (SPEAKS, set()), (AFTER, {THINKS}), (SPEAKS, {HEAD}), (AFTER, set()),
                                                       (SPEAKS, set()), (AFTER, set())], seen
