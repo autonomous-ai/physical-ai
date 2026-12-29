@@ -1,0 +1,20 @@
+8 lines in which it was asked whose words they are, and that are over
+
+| | the middle | nine in ten |
+|---|---:|---:|
+| from the first question to the line's end, s | 3.2 | 14.8 |
+| from the last question to the line's end, s | 3.0 | 9.7 |
+| words the room's reader had more by then | 2.0 | 28.0 |
+| questions in one line | 2.0 | 11.0 |
+
+22 questions, 22 answers told: 1 say which words are theirs, 21 "they may go on", 0 nobody knows
+lines never told which are theirs: 7 of 8; of these the room's reader wrote more words behind the last question in 3
+
+  08:56:43  open 2.7 s, silent at the end 1.4 s and 10 words; asked 2, the latest voice another's in 0: go on, go on   8e178a-line-46
+  08:57:45  open 14.8 s, silent at the end 9.7 s and 28 words; asked 3, the latest voice another's in 1: go on, go on, go on   8e178a-line-56
+  08:59:35  open 6.5 s, silent at the end 5.7 s and -35 words; asked 2, the latest voice another's in 1: go on, go on   8e178a-line-70
+  09:01:27  open 0.6 s, silent at the end 0.6 s and 0 words; asked 1, the latest voice another's in 0: go on   8e178a-line-91
+  09:01:49  open 3.0 s, silent at the end 3.0 s and 0 words; asked 1, the latest voice another's in 0: go on   8e178a-line-96
+  09:16:54  open 11.1 s, silent at the end 0.2 s and 0 words; asked 11, the latest voice another's in 2: go on, go on, go on, go on, go on, go on, go on, go on, go on, go on, go on; others follow was told   e178a-line-229
+  09:26:40  open 3.2 s, silent at the end 3.2 s and 5 words; asked 1, the latest voice another's in 0: theirs; others follow was told   e178a-line-344
+  09:31:01  open 2.1 s, silent at the end 2.1 s and 2 words; asked 1, the latest voice another's in 0: go on   e178a-line-394
