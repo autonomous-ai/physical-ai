@@ -1,0 +1,14 @@
+| | today | fact | effect | look |
+|---|---:|---:|---:|---:|
+| to change: done at once | 20 of 25 | 20 of 25 | 20 of 25 | 21 of 25 |
+| done as it looked back | 0 of 25 | 0 of 25 | 0 of 25 | 1 of 25 |
+| **left undone** | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 |
+| the wrong one, or something else | 5 of 25 | 5 of 25 | 5 of 25 | 3 of 25 |
+| only asked: something was changed | 0 of 13 | 0 of 13 | 0 of 13 | 0 of 13 |
+- `today`: change-1, change-2, change-3, change-6, change-7
+- `fact`: change-1, change-2, change-3, change-6, change-7
+- `effect`: change-1, change-2, change-3, change-6, change-7
+- `look`: change-1, change-2, change-6
+
+**It shows nothing:** today's list leaves fewer than 3 undone. Nothing is built from this run.
+Used: {'calls': 153, 'prompt_tokens': 2869641, 'completion_tokens': 5135}, 0 late, 118 s. The model wasn't let think, as on the lamp.
