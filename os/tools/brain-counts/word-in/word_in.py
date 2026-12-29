@@ -18,9 +18,11 @@ import collections
 import datetime
 import gzip
 import json
+import re
 import sys
 import tempfile
 
+SMALL = set("a an the and or but of to in on at is are was were be it its i my me you your that this there with for as so not no do does did will would could can if what who how still just now ask say tell".split())
 ZONE, MINUTE = datetime.timezone(datetime.timedelta(hours=7)), 60_000
 TOPICS = ("act/request", "act/progress", "world/state")
 
@@ -61,6 +63,30 @@ def where(world):
     return "in the room" if (world.get("people_in_view") or 0) > 0 or lately(of(world, "heard", "spoke_ms_ago"), 2 * MINUTE) else "nobody"
 
 
+def bag(words):
+    return frozenset(re.findall(r"[a-z']+", str(words).lower())) - SMALL
+
+
+def alike(one, other):
+    return bool(one and other) and len(one & other) >= 0.5 * min(len(one), len(other))
+
+
+def things(wishes):
+    """The same thing wished again within five minutes is one thing: `(its wishes, was it said)` each."""
+    out = []
+    for wish in sorted(wishes, key=lambda one: one["at"]):
+        same = next((its for its in reversed(out) if wish["at"] - its[-1]["at"] < 5 * MINUTE and any(alike(wish["bag"], past["bag"]) for past in its)), None)
+        if same is None:
+            out.append([wish])
+        else:
+            same.append(wish)
+    return out
+
+
+def silence(ms):
+    return "not known" if not isinstance(ms, (int, float)) else next((name for most, name in ((1_500, "somebody speaks"), (5_000, "1.5 to 5 s"), (20_000, "5 to 20 s"), (60_000, "20 to 60 s")) if ms < most), "over a minute")
+
+
 def count(paths, since=0, until=float("inf")):
     rows = rows_of(paths)
     there = {topic for _, topic, _ in rows}
@@ -76,7 +102,8 @@ def count(paths, since=0, until=float("inf")):
             if body.get("from") == "thought" and of(body, "action", "kind") == "talk" and body.get("id") not in wishes and since <= ms < until:
                 fresh = world[1] if world and ms - world[0] < 5_000 else None
                 spoke = of(fresh, "heard", "spoke_ms_ago")
-                wishes[body["id"]] = {"at": ms, "where": where(fresh), "speaking": isinstance(spoke, (int, float)) and spoke < 1_500, "end": None, "began": None}
+                wishes[body["id"]] = {"at": ms, "where": where(fresh), "speaking": isinstance(spoke, (int, float)) and spoke < 1_500, "bag": bag(of(body, "action", "what")), "spoke": spoke,
+                                      "open": bool(of(fresh, "conversation_open")), "facing": (of(fresh, "facing_lamp") or 0) > 0, "end": None, "began": None}
         elif body.get("id") in wishes:
             wish = wishes[body["id"]]
             if body.get("began") or body.get("status") == "started":
@@ -98,6 +125,19 @@ def count(paths, since=0, until=float("inf")):
     for its in sorted({its for its, _ in by}, key=lambda its: -sum(by[its, place] for place in order)):
         print(f"| {its} | " + " | ".join(str(by[its, place]) for place in order) + f" | {sum(by[its, place] for place in order)} |")
     print("| *all* | " + " | ".join(str(places[place]) for place in order) + f" | {len(wishes)} |")
+    held = [wish for wish in wishes.values() if wish["end"] and wish["end"][2] == "others_are_talking"]
+    if held:
+        table = collections.Counter((silence(wish["spoke"]), wish["where"]) for wish in held)
+        print(f"\n**Unsaid as others are talking, {len(held)}:** how long nobody had said a word as it wished, and beside it a talk with the lamp open in {sum(wish['open'] for wish in held)}, somebody turned to it in {sum(wish['facing'] for wish in held)}")
+        for long in ("somebody speaks", "1.5 to 5 s", "5 to 20 s", "20 to 60 s", "over a minute", "not known"):
+            if any(table[long, place] for place in order):
+                print(f"- {long}: " + ", ".join(f"{place} {table[long, place]}" for place in order if table[long, place]))
+    each = things(list(wishes.values()))
+    said = [its for its in each if any(wish["end"] and wish["end"][1] == "done" for wish in its)]
+    print(f"\n**Things, not wishes:** the same thing wished again within five minutes counted once: {len(each)}, of them said {len(said)}. Wished for once {sum(len(its) == 1 for its in each)}, "
+          f"twice or three times {sum(2 <= len(its) <= 3 for its in each)}, more often {sum(len(its) > 3 for its in each)}, most {max(len(its) for its in each)} times")
+    last = collections.Counter("no end" if its[-1]["end"] is None else its[-1]["end"][2] for its in each if its not in said)
+    print("What stood before the last try of those never said: " + " · ".join(f"{why} {many}" for why, many in last.most_common()))
     return by
 
 
@@ -113,6 +153,9 @@ def test():
         file.flush()
         by = count([file.name])
     assert by == {("said", "with it"): 1, ("unsaid, stopped: stale", "in the room"): 1, ("broken off, stopped: cut, by person", "nobody"): 1, ("no end in the record", "not known"): 1}, by
+    wish = lambda minute, words: {"at": minute * MINUTE, "bag": bag(words)}
+    assert [len(its) for its in things([wish(0, "ask whose red cup that is"), wish(2, "the red cup, whose?"), wish(3, "it rains outside"), wish(20, "whose red cup is that")])] == [2, 1, 1]
+    assert silence(None) == "not known" and silence(30_000) == "20 to 60 s" and silence(90_000) == "over a minute"
     print("ok")
 
 
