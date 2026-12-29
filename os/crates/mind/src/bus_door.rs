@@ -463,6 +463,10 @@ impl SaidLately {
                             wordless.retain(|(_, known)| known.line != line.line);
                             heard_kept.push_back((at_us, line));
                         } else if line.again == Some(ReadAgain::None) {
+                            // What nobody could read has been read now, and there was no word in it.
+                            for (_, known) in wordless.iter_mut() {
+                                known.words_unknown &= known.line != line.line;
+                            }
                             // The first words stay for who judges whether it is a line all the same
                             // (`aloud::read_better`): to everybody else nobody said them.
                             let first = heard_kept.iter_mut().map(|(_, known)| known);

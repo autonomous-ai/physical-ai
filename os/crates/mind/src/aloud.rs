@@ -557,7 +557,9 @@ pub(crate) fn read_better(mind: &Mind, mut line: Line, read: MindHearRequest) ->
     let care = mind.care_of(&read.words, marked).turn;
     // Its better words were for somebody else, or there were none. Words in need are answered whoever they were said to.
     let in_need = line.care || care && !read.words.trim().is_empty();
-    if read.none_heard && line.why == Some(CalledWhy::ForMe) && !in_need {
+    // Words with `none_heard` are such as were asked about and are somebody else's, whatever called the lamp before.
+    let to_others = !read.words.trim().is_empty();
+    if read.none_heard && (line.why == Some(CalledWhy::ForMe) || to_others) && !in_need {
         // Better words that were for somebody else are no unread ones.
         let sure = (mind.senses.heard_line(&line.line))
             .filter(|_| read.words.trim().is_empty())

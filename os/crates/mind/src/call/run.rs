@@ -578,9 +578,9 @@ impl Asking {
             _ => (Arc::clone(&model), for_me::QUESTION),
         };
         let by_talks = self.talks.is_some() && !heard.sounds.stop;
-        let by_sound = talk
-            .as_ref()
-            .is_some_and(|line| line.why == Some(pai_msgs::CalledWhy::Name));
+        // Asked about by its better words, its sound has called already and is what is in doubt.
+        let by_sound = !better
+            && (talk.as_ref()).is_some_and(|line| line.why == Some(pai_msgs::CalledWhy::Name));
         let for_talk = self.talk.is_some();
         let talk = self.talk.clone().zip(talk);
         let task = self.runtime.spawn(async move {
