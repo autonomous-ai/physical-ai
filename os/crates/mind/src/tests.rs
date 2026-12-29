@@ -24929,6 +24929,45 @@ async fn a_look_back_goes_on_until_nothing_is_left() {
     }
 }
 
+/// What a look back does isn't told, as the words before it did. Behind an answer without a word there were none: a forget
+/// was carried out and nobody heard of it (memory-builder's kit, 29 Dec, #13122).
+#[tokio::test]
+async fn what_a_look_back_did_behind_no_word_is_told() {
+    for says in [None, Some("It's gone.")] {
+        let turns = vec![
+            Turn::says(&says.map_or(vec![], |words| vec![words])),
+            Turn::says(&["nothing"])
+                .calling("forget", json!({"words": ["cake"]}))
+                .undone(),
+            match says {
+                None => Turn::says(&["I've forgotten the cake."]),
+                Some(_) => Turn::says(&["nothing"]).undone(),
+            },
+        ];
+        let stage =
+            Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1})));
+        let (mind, _, _, stage) = acting(turns, stage);
+        let (told, out) = hear(&mind, line("l-1", "Forget about the cake.")).await;
+        assert_eq!(stage.asked().len(), 1, "{says:?}");
+        assert!(told.said, "{says:?}: {told:?}");
+        let heard = out.concat();
+        let told = says.unwrap_or("I've forgotten the cake.");
+        assert_eq!(heard.replace(crate::WHOLE_SO_FAR, "").trim(), told);
+    }
+    // The voice has it too: the answer waits open for the look back.
+    let turns = vec![
+        Turn::says(&[]),
+        Turn::says(&["nothing"])
+            .calling("forget", json!({"words": ["cake"]}))
+            .undone(),
+        Turn::says(&["I've forgotten the cake."]),
+    ];
+    let (mind, _, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    mind.hear_aloud(line("l-2", "Forget about the cake.")).await;
+    let said = format!("{:?}", stage.said.lock().unwrap());
+    assert!(said.contains("I've forgotten the cake."), "{said}");
+}
+
 /// "2", its own "two minutes" heard as a line, got the reminder's sentence again and no call. The look back at it asked for
 /// the reminder that the answer "2" cut had set: it asks as the first line does, and there it is known.
 #[tokio::test]
