@@ -273,6 +273,16 @@ fn an_ear_that_is_given_nothing_hears_what_there_is() {
     assert!(line.start_us > until_us - 400_000);
     // Its "Hey Lamp" never came, so whether the name was in it nobody knows: that is told, and no word.
     assert!(line.words_unknown && line.words.is_none(), "{line:?}");
+    let journal = room.journal(&line.line);
+    let [one] = &journal[..] else {
+        panic!("{journal:?}");
+    };
+    assert!(one.ends_with("; piece never came"), "{one}");
+    // The line was read: what isn't known is whether the name was in it, and nothing is wrong with the reader.
+    assert!(
+        one.starts_with("read live, its name not known, kept by the sleeping lamp"),
+        "{one}"
+    );
     // Awake by a hand, nobody is to give it anything.
     room.senses.lock().unwrap().by_its_name = false;
     room.senses(true);
@@ -325,6 +335,23 @@ fn asleep_no_word_is_told_unless_its_name_was_in_it() {
             }
         }
         assert_eq!(words > 0, told, "{name}");
+        let journal = room.journal("run-line-1");
+        let [one] = &journal[..] else {
+            panic!("{name}: {journal:?}");
+        };
+        // Of what a sleeping lamp keeps to itself, not even how many words.
+        assert_eq!(
+            !told,
+            one.contains("kept by the sleeping lamp"),
+            "{name}: {one}"
+        );
+        if !told {
+            // The name's sound opened the ears for this line: lengths, counts and the greeting, of it and of the piece.
+            let (_, at_its_name) = one.split_once("; at its name: line ").expect(one);
+            assert!(at_its_name.contains(" the name, "), "{one}");
+            assert!(at_its_name.contains("; piece "), "{one}");
+            assert!(at_its_name.contains(", read in time"), "{one}");
+        }
         let mut last = None;
         while let Some(message) = room.turns.recv(Duration::from_millis(200)).unwrap() {
             let turn: HearingTurn = message.parse().unwrap();
@@ -377,13 +404,19 @@ fn each_line_of_a_sleeping_lamp_needs_the_name_itself() {
             assert!(!line.r#final && line.words.is_none(), "{name}: {line:?}");
         }
         room.for_somebody_else(&first.line);
-        loop {
+        let second = loop {
             let line = room.line().expect("it is over");
             assert_eq!(line.words, None, "{name}");
             if line.r#final {
-                break;
+                break line;
             }
-        }
+        };
+        // Other talk: the name's sound did not open the ears for it, and the journal has no number of it.
+        assert_eq!(
+            room.journal(&second.line),
+            ["read live, kept by the sleeping lamp"],
+            "{name}"
+        );
     }
 }
 
