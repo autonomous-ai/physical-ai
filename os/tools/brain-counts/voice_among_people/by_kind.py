@@ -40,12 +40,16 @@ WHERE = {True: "silent behind a whole sentence, nobody there", False: "silent in
 SENTENCE_ENDS = tuple(".!?。！？")          # `Cut::sentence_end`
 
 
-def reason(part, answers, began, until, words_of, pieces):
+def reason(part, after, answers, began, until, words_of, pieces):
     at = part["end_us"]
-    there = [line for line, since in began.items() if line not in answers and since <= at + 150_000 and until.get(line, float("inf")) >= at]
+    there = [line for line, since in began.items() if line not in answers and since <= min(at + 150_000, after["start_us"]) and until.get(line, float("inf")) >= at]
     if there:
         return NOISE if any(words_of.get(line) is False for line in there) else OTHER
-    ended = [words.rstrip().endswith(SENTENCE_ENDS) for to, words in pieces[part["of"]] if to == part["to"]]
+    # Where the record lost sound at that very place, and a piece ends within it, nobody can say on which side of its end the silence lay.
+    ends = [(to, words.rstrip().endswith(SENTENCE_ENDS)) for to, words in pieces[part["of"]] if part["to"] <= to <= after["from"]]
+    if ends and after["from"] > part["to"]:
+        return WHERE[None]
+    ended = [whole for _, whole in ends]
     inside = any(begins < part["to"] < to for begins, to in pieces[part["of"], "spans"])
     return WHERE[ended[-1] if ended else False if inside else None]
 
@@ -95,7 +99,7 @@ def cases(told):
         told_end = one["ended"] is not None or one["act"] is not None
         stopped = any(line in stops for line in into) or (one["act"] or {}).get("why") in ("stopped", "touched")
         whole = one["ended"] in (None, "whole") and not (one["act"] and one["act"]["status"] != "done")
-        holes = [part for parts in one["asks"] for part, after in zip(parts, parts[1:]) if silence(part, after) >= LATE]
+        holes = [(part, after) for parts in one["asks"] for part, after in zip(parts, parts[1:]) if silence(part, after) >= LATE]
         asks = sorted((parts for parts in one["asks"] if parts), key=lambda parts: parts[0]["start_us"])
         between = any(after[0]["start_us"] - max(part["end_us"] for part in before) >= BETWEEN for before, after in zip(asks, asks[1:]))
         first = round((began_us[one["id"]] - asked_us.get(one.get("cause") or one["id"], began_us[one["id"]])) / 1000) if one["id"] in began_us else None
@@ -118,7 +122,7 @@ def cases(told):
         else:
             if not whole:
                 wrong.append("not said to its end")
-            wrong += sorted({reason(part, one["answers"], began, until, words_of, pieces) for part in holes})
+            wrong += sorted({reason(part, after, one["answers"], began, until, words_of, pieces) for part, after in holes})
             if between:
                 wrong.append("a silence between two parts")
         yield {"clock": one["clock"], "kind": "somebody stopped it" if stopped else kind if told_end else "its end isn't in the record", "seconds": sounds / V.S, "again": bool(AGAIN.search(one["id"])), "first": first, "wrong": wrong}

@@ -86,6 +86,19 @@ class ByKind(unittest.TestCase):
         # Its last word was never told: not called a noise.
         self.assertEqual(self.one(lambda day: day.tell(10.1, "hearing/turn", line="open", state="speaking", since_us=int(10.1 * D.S)) or {"hole": 0.4})[1], [K.OTHER])
 
+    def test_a_reason_needs_both_ends_of_the_silence(self):
+        """Rebrand's two: the last message before it is lost, and a noise that begins once it sounds again."""
+        part = lambda start, end, begins, to: {"of": "a", "start_us": start, "end_us": end, "from": begins, "to": to}
+        pieces = {"a": [(33_600, "Let me look."), (60_000, "It is there.")], ("a", "spans"): [(0, 33_600), (33_600, 60_000)]}
+        why = lambda part, after, began={}: K.reason(part, after, set(), began, {}, {"n": False}, pieces)
+        after = part(1_800_000, 1_820_000, 33_600, 34_080)
+        self.assertEqual(why(part(1_380_000, 1_400_000, 33_120, 33_600), after), K.WHERE[True])
+        self.assertEqual(why(part(1_360_000, 1_380_000, 32_640, 33_120), after), K.WHERE[None])
+        self.assertEqual(why(part(1_000_000, 1_020_000, 24_000, 24_480), part(1_100_000, 1_120_000, 24_960, 25_440)), K.WHERE[False])
+        soon = part(1_420_000, 1_440_000, 33_600, 34_080)
+        self.assertEqual(why(part(1_380_000, 1_400_000, 33_120, 33_600), soon, {"n": 1_500_000}), K.WHERE[True])
+        self.assertEqual(why(part(1_380_000, 1_400_000, 33_120, 33_600), soon, {"n": 1_410_000}), K.NOISE)
+
     def test_what_somebody_stopped_is_no_case(self):
         def stop(day):
             day.somebody("stop", 11, 11.5, lamp=False)
