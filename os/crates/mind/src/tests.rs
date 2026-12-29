@@ -2186,6 +2186,12 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     // Asked to do something, it does it, not only says it (#12464, 23 Dec: "do a happy wiggle" and
     // "show me how you look when you're curious" were answered in words and no move was asked).
     assert!(speaking.contains("asks you to do something one of your functions does, you call it"));
+    // Its words go in the answer that calls, so the round after it can go ([`acts::said_already`]): a bare call waited
+    // for the act and a second cloud round before any word, 6 of 8 asks to act (Nova, 29 Dec: first word p90 13.83 s).
+    assert!(speaking.contains("a few words go with it in that same answer, written with the call"));
+    for name in ["happy_wiggle", "curious"] {
+        assert!(speaking.contains(&format!("You call act with {name}, and with it: \"")));
+    }
     // It called for the first command it read, though it was taken back in the same line, and said the
     // opposite: 7 of 16 right, told this 15 (core-loop-m2's count, 26 Dec).
     assert!(speaking.contains("what they take back in the end"));
