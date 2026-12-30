@@ -1,7 +1,7 @@
 """A call among others that stood open to its end: why was nobody asked again whose the words are? By `pai-hear`'s own journal. (#13122, ten, 29 Dec: 19.7 s
 open, asked once at 2.2 s and never again; three holes by the code, and which of them it was the day's build didn't write.)
 
-  why_not_asked.py JOURNAL ... [--bus RUN] [--open 3] [--from HH:MM:SS] [--to HH:MM:SS]     text of the journal, packed or not; RUN: a list's
+  why_not_asked.py JOURNAL ... [--bus RUN] [--open 3] [--from HH:MM:SS] [--to HH:MM:SS] [--without-the-other-lamp]     text of the journal, packed or not; RUN: a list's
                                                                                  folder or a day's, with `hearing/line call/pause`
 
 The line is in builds from `3a7049e278` on (`bdf4432363` has it, `9f9ff6e4af` has not: none in there says nothing). It is told for each such call as it ends:
@@ -20,6 +20,7 @@ asked just before it, as it should be. No word of anybody's is in that journal l
 import collections, datetime, gzip, os, re, sys
 
 from live_or_whole import rows_of
+from other_lamp import its_lines
 from words_right import cases
 
 LINE = re.compile(r"line (\S+), called among others: asked whose words (\d+) times, last (never|[\d.]+ s before its end)(, no answer yet)?; "
@@ -89,6 +90,7 @@ def kind(one, open_s, theirs):
 
 
 def main(arguments):
+    without, arguments = "--without-the-other-lamp" in arguments, [a for a in arguments if a != "--without-the-other-lamp"]
     paths, take, given = [], None, {"--bus": None, "--open": "3", "--from": "00:00:00", "--to": "24:00:00"}
     for a in arguments:
         if take:
@@ -99,6 +101,12 @@ def main(arguments):
             paths.append(a)
     # The same line can stand in two journals.
     found = {(one["line"], one["clock"]): one for one in lines(paths) if given["--from"] <= one["clock"] < given["--to"]}.values()
+    if without:
+        if not given["--bus"]:
+            raise SystemExit("the other lamp's lines are told by their words: --bus")
+        its = its_lines(rows_of([given["--bus"]], ("hearing/line",)))
+        print(f"left out, {sum(one['line'] in its for one in found)} calls that were the other lamp's by their words")
+        found = [one for one in found if one["line"] not in its]
     if not found:
         raise SystemExit("no call among others stood open to its end, or the build doesn't write it (from 3a7049e278 on): it proves nothing")
     theirs = all_theirs(given["--bus"]) if given["--bus"] else None

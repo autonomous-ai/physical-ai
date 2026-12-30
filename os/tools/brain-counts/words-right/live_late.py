@@ -1,6 +1,6 @@
 """In an open talk the better reader hears each line live, and its words are there 0.3 s behind the last pause. In 14 of 84 they took over a second (29 Dec, #13165). Why?
 
-  live_late.py RUN ... --journal JOURNAL [--journal JOURNAL ...] [--day YYYY-MM-DD] [--from HH:MM] [--to HH:MM] [--over 1.0]     RUN: a day's files or a list's folder, `hearing/turn hearing/line`
+  live_late.py RUN ... --journal JOURNAL [--journal JOURNAL ...] [--day YYYY-MM-DD] [--from HH:MM] [--to HH:MM] [--over 1.0] [--without-the-other-lamp]     RUN: a day's files or a list's folder, `hearing/turn hearing/line`
 
 Each line that `nova` heard live, from its last pause to the first of its words told for that pause or for its end, as in live_or_whole.py. The late ones go to the first that fits:
   begun without it   the journal: no live connection as it began
@@ -16,6 +16,7 @@ Beside each its length and how long the line stayed open behind the pause. No wo
 import collections, datetime, gzip, random, statistics, sys
 
 from live_or_whole import ZONE, rows_of
+from other_lamp import its_lines
 
 SAYS = (("begun without it", "no live connection as it began"), ("broke off", "speech to text is gone"), ("broke off", "takes no more sound"), ("not in time", "no last words in time"),
         ("not all of it", "has not had all of the sound"))
@@ -64,6 +65,7 @@ def near(times, within=60_000):
 
 
 def main(arguments):
+    without, arguments = "--without-the-other-lamp" in arguments, [a for a in arguments if a != "--without-the-other-lamp"]
     journals = [b for a, b in zip(arguments, arguments[1:]) if a == "--journal"]
     given, runs, take = {"--journal": None, "--day": None, "--from": "00:00", "--to": "24:00", "--over": "1.0"}, [], None
     for a in arguments:
@@ -84,6 +86,10 @@ def main(arguments):
         raise SystemExit("nothing of pai-hear in that journal: why a line was late would be made up")
     clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, ZONE)
     events = [e for e in rows_of(runs, ("hearing/turn", "hearing/line")) if (not given["--day"] or f"{clock(e['at']):%Y-%m-%d}" == given["--day"]) and given["--from"] <= f"{clock(e['at']):%H:%M}" < given["--to"]]
+    if without:
+        its = its_lines(events)
+        events = [e for e in events if e["b"].get("line") not in its]
+        print(f"left out, {len(its)} lines of the other lamp's by their words")
     lines = list(lines_of(events))
     if not lines:
         raise SystemExit("no line heard live there")
