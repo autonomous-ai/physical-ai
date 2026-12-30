@@ -1,0 +1,17 @@
+351 visits, 13 of them a coming with nobody there; 338 begun anew while somebody was there
+
+| the way | same | other | back | brief | stays | all |
+|---|---:|---:|---:|---:|---:|---:|
+| **undone**: taken for the lost one, and a print or a name undid it | 0 | 0 | 11 | 0 | 1 | 12 |
+| **one more**: all the others are in view: one face more | 0 | 0 | 0 | 7 | 20 | 27 |
+| **two new**: two or more new faces in one look | 0 | 0 | 62 | 35 | 54 | 151 |
+| **two lost**: two or more lost in the same look: it may be either's | 0 | 0 | 30 | 22 | 45 | 97 |
+| **one for one**: one lost, one new, and still not gone on with | 0 | 0 | 35 | 3 | 13 | 51 |
+| all | 0 | 0 | 138 | 67 | 133 | 338 |
+
+- *same*: the same person, by the name
+- *other*: somebody else, by the name
+- *back*: the lost one came back by themselves, so it was another
+- *brief*: gone again within 2 s, nobody else came of it
+- *stays*: no name; the lost one never came back: most likely the same person
+- one for one: the lost one was gone 0.6 s in the middle, 27.4 s nine in ten

@@ -1,0 +1,40 @@
+joints for 85.0 min, 12.0 thoughts a minute
+
+| who asked | moves an hour | of 5 cm or more | size, the middle | 9 of 10 under | fastest, the middle | 9 of 10 under | metres an hour | s an hour |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| thought | 12 | 12 | 10.1 cm | 17.1 | 17 cm/s | 25 | 4.3 | 110 |
+| its answer | 6 | 6 | 14.3 cm | 17.1 | 23 cm/s | 33 | 3.8 | 90 |
+| nobody told | 47 | 6 | 2.9 cm | 8.4 | 3 cm/s | 7 | 2.8 | 147 |
+| not known | 4 | 4 | 10.1 cm | 11.9 | 4 cm/s | 9 | 0.5 | 23 |
+| expression | 1 | 1 | 12.4 cm | 12.4 | 24 cm/s | 24 | 0.4 | 6 |
+| a reflex | 3 | 1 | 2.8 cm | 7.2 | 6 cm/s | 13 | 0.2 | 10 |
+| attention | 1 | 0 | 3.4 cm | 3.4 | 6 cm/s | 6 | 0.1 | 4 |
+
+| where people were | minutes | still ones | unasked of 5 cm or more, an hour |
+|---|---:|---:|---:|
+| with it | 7 | 3 (43 of 100) | 60 |
+| in the room | 69 | 47 (68 of 100) | 21 |
+| nobody | 9 | 7 (78 of 100) | 13 |
+
+| how it stood | minutes | unasked of 5 cm or more, an hour |
+|---|---:|---:|
+| folded | 43 | 6 |
+| standing | 41 | 39 |
+| rising | 1 | 182 |
+| folding | 0 | 0 |
+
+*Began while nobody said how it stood: 0.*
+
+- **Up and down,** 5 cm or more: folded, by not known 5 · stood up, by nobody told 4 · folded, by thought 1, at 09:04:53 folded · 09:31:58 folded · 09:34:34 stood up · 09:35:43 folded · 09:37:27 stood up · 09:42:38 folded · 09:59:09 folded · 10:03:05 stood up · 10:04:57 folded · 10:18:55 stood up
+
+- **Unasked, an hour:** 5 cm or more 23 (bar 12, missed) · 15 cm or more 3 (bar 2, missed) · faster than 30 cm/s 1 (bar 4) · metres 8 (bar 3, missed)
+- **A second lamp was in the room, 6 lines of its:** without the 15 s around each, 5 cm or more 24 an hour, in 83 min. *Neither held nor missed on such a day.*
+- **The breath between them:** 0.0 cm within 6 s in the middle, 9 of 10 under 1.4. *No move is counted for it.*
+- **The nod:** its goal stood still for 43.0 of 85.0 min, the longest 400 s
+  - *Moved the lamp in that time, begin to end, but without a nod:* 1: move.called 1
+  - *Told as played in that time while something else moved the lamp farther:* 2: move.called 1 · move, one of somebody's own 1
+  - *Told as played in that time, and nothing moved:* 0
+- **Nobody told, 5 cm or more:** 9, and how long after the last act had ended: 0 s, 0 s, 1 s, 51 s, 70 s, 72 s, 104 s, 229 s, 832 s
+- **What the body said meanwhile, and the joint that turned farthest:** stood up, shoulder 4 · followed a thing, base_yaw 3 · folded, shoulder 1 · followed a face, shoulder 1
+- **Which, the longest way first:** no name by nobody told: 66, 3 cm, 3 cm/s · act.curious by thought: 4, 17 cm, 21 cm/s · act.listening by thought: 5, 8 cm, 15 cm/s · act.tilt by thought: 3, 8 cm, 22 cm/s · act.scanning by thought: 1, 13 cm, 16 cm/s · move.fold by not known: 5, 10 cm, 4 cm/s · act.lean by thought: 1, 13 cm, 25 cm/s · act.lean by expression: 1, 12 cm, 24 cm/s · move.aim_right by thought: 1, 12 cm, 11 cm/s · move.called by a reflex: 3, 2 cm, 6 cm/s · move.fold by thought: 1, 12 cm, 5 cm/s · move.aim_left by thought: 1, 10 cm, 11 cm/s
+- **The ten largest:** 09:51:29 no name by nobody told, 20 cm, 32 cm/s · 09:51:17 act.curious by thought, 18 cm, 32 cm/s · 09:49:31 act.curious by thought, 17 cm, 21 cm/s · 09:52:11 act.curious by thought, 17 cm, 21 cm/s · 10:19:30 act.curious by thought, 14 cm, 18 cm/s · 10:03:58 act.scanning by thought, 13 cm, 16 cm/s · 09:40:00 act.lean by thought, 13 cm, 25 cm/s · 09:25:17 act.lean by expression, 12 cm, 24 cm/s · 10:18:55 no name by nobody told, 12 cm, 6 cm/s · 09:04:53 move.fold by not known, 12 cm, 4 cm/s
