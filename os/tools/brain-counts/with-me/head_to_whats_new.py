@@ -52,7 +52,7 @@ def found(text):
     if field(text, "changed").lower().startswith("no"):
         return None, ""
     thing = field(text, "thing")
-    how = thing.split(",", 1)[0].strip().lower().strip('".')
+    how = (re.split(r"[\s,]", thing.strip(), maxsplit=1)[0]).lower().strip('".:')
     if field(text, "sure").lower().startswith("no") and how not in ("", "no"):
         return "not sure", ""
     if how == "yes":
@@ -148,6 +148,7 @@ def test():
     assert found("changed: yes\nthing: new, a red cup at the left") == ("new", "new, a red cup at the left") and found("thing: gone, the cup")[0] == "gone" and found("thing: no")[0] is None and found("thing: covered, the cup")[0] is None
     assert found("new: a cup stands there\nthing: yes")[0] == "new" and found("new: the cup is gone\nthing: yes")[0] == "gone" and found("")[0] is None
     assert found("changed: no\nthing: new, a cup")[0] is None and found("thing: new, a cup\nsure: no")[0] == "not sure" and found("thing: no\nsure: no")[0] is None
+    assert found("thing: new cup at the left")[0] == "new" and found("thing: nothing new")[0] is None
     assert found("I think thing: maybe\nthing: gone, a cup\nchanged: yes\nthing: new, a mug") == ("new", "new, a mug")
     assert words("thing, the red cups") & words("new, a red cup at the left") == {"red", "cup"}
 
