@@ -1682,15 +1682,26 @@ impl Mind {
         } else {
             // A known warning goes out even if the question about the room
             // is still unanswered by then. A missing answer is never a warning.
-            let mut guest = std::pin::pin!(self.guest(&own_words, deadline, checking));
+            let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
+            // Its eyes saw a danger: beside the others it is asked of the words too, and what keeps silent leaves the voice its margin.
+            let saw = hurts && past.is_none();
+            let last = if saw { until } else { deadline };
+            let mut seen = None;
+            let look = async {
+                if saw {
+                    seen = Some(self.may_be_hurt(&lately, &own_words, until).await);
+                }
+                Ok(())
+            };
+            let mut guest = std::pin::pin!(self.guest(&own_words, last, checking));
             // Its answer may come before the warning does, and is needed beside it.
             let mut known = None;
-            let turn = self.is_their_turn(their_turn, &own_words, deadline);
+            let turn = self.is_their_turn(their_turn, &own_words, last);
             let asked = async {
                 known = Some(guest.as_mut().await);
                 Ok(())
             };
-            match tokio::try_join!(left_open, asked, turn) {
+            match tokio::try_join!(left_open, asked, turn, look) {
                 Err(Warning) => {
                     let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
                     let guest = async {
@@ -1718,11 +1729,11 @@ impl Mind {
                     }
                 }
                 // Let into their talk because it can't wait, it is a warning to the voice too if somebody may be hurt.
-                Ok((repeat, (), turn)) => {
+                Ok((repeat, (), turn, ())) => {
                     let guest = known.unwrap_or_default();
                     let held = guest.quiet.is_some() && repeat.is_none();
                     let guest = if held && wish != Some(own_words.as_str()) {
-                        self.check_draft(guest, &own_words, deadline).await
+                        self.check_draft(guest, &own_words, last).await
                     } else {
                         guest
                     };
@@ -1731,8 +1742,22 @@ impl Mind {
                     danger = guest.cant_wait
                         && quiet.is_none()
                         && self.may_hurt(&guest, &own_words, until).await;
+                    // What nobody could tell is no reason to keep what its eyes saw, or to let the first word of anybody end it: with no
+                    // clear no it is a warning to the voice (Sounds on #13270, 31 Dec). A small worry is a remark, as without that.
+                    if !danger && matches!(quiet, None | Some(quiet::NO_VERDICT)) {
+                        danger = match seen {
+                            Some(Ok(None)) => true,
+                            Some(Err(Warning)) => {
+                                let guest = std::future::ready(guest.clone());
+                                self.talks_over(guest, wish, &lately, &own_words, until)
+                                    .await
+                            }
+                            Some(Ok(Some(_))) | None => false,
+                        };
+                        worry = seen.is_some() && !danger;
+                    }
                     beside = guest;
-                    quiet
+                    quiet.filter(|_| !danger)
                 }
             }
         };

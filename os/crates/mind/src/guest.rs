@@ -61,7 +61,7 @@ impl Talk {
 }
 
 /// Whether the lamp's own words go into a talk of others.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Guest {
     /// Why they are left unsaid.
     pub(crate) quiet: Option<&'static str>,
