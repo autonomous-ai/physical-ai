@@ -1,7 +1,8 @@
 """A song not among its own, found on English Wikipedia: many articles on old songs carry the tune and its words as a
 LilyPond `<score>` (`\\relative c' { ... } \\addlyrics { ... }`). Only a song the article shows to be free to sing is
 taken: one in a category of traditional, folk or nursery songs, carols or hymns, or one first published before 1930.
-Anything else (a song still under copyright) is not fetched for its words or tune.
+Anything else (a song still under copyright) is not fetched for its words or tune. When MusicBrainz already dates the
+song before 1930 (`names.py`), the article need not show it (`known_free`).
 
 `find(name)` returns a song in the catalogue's form ({title, bpm, lines: [{notes}]}) or None and why."""
 
@@ -226,18 +227,31 @@ def song_of(block: str, title: str) -> dict | None:
     return {"title": title, "bpm": max(40, min(240, bpm)), "found": "wikipedia", "lines": [{"notes": l} for l in lines]}
 
 
-def find(wanted: str, timeout: float = 3.0) -> tuple[dict | None, str]:
-    """The song `wanted` names, from the Wikipedia article on it, or None and why."""
-    hits = get({"action": "query", "list": "search", "srsearch": f"{wanted} song", "srlimit": 2}, timeout)
+def find(wanted: str, timeout: float = 3.0, deadline: float | None = None,
+         known_free: bool = False) -> tuple[dict | None, str]:
+    """The song `wanted` names, from the Wikipedia article on it, or None and why. Each request waits at most
+    `timeout`, and none starts or runs past `deadline` (monotonic) when one is given. `known_free`: the song is
+    already shown free to sing (by MusicBrainz, `names.py`), so the article need not show it too."""
+    import time
+
+    def wait() -> float:
+        if deadline is None:
+            return timeout
+        left = deadline - time.monotonic()
+        if left < 0.3:
+            raise TimeoutError("out of time")
+        return min(timeout, left)
+
+    hits = get({"action": "query", "list": "search", "srsearch": f"{wanted} song", "srlimit": 2}, wait())
     for hit in hits.get("query", {}).get("search", []):
-        page = get({"action": "parse", "page": hit["title"], "prop": "wikitext|categories", "redirects": 1}, timeout)
+        page = get({"action": "parse", "page": hit["title"], "prop": "wikitext|categories", "redirects": 1}, wait())
         parse = page.get("parse") or {}
         text = parse.get("wikitext") or ""
         categories = [c.get("category", "") for c in parse.get("categories", [])]
         blocks = re.findall(r"<score[^>]*>(.*?)</score>", text, re.S)
         if not blocks:
             continue
-        if not free(text, categories):
+        if not known_free and not free(text, categories):
             return None, "that song isn't free to sing"
         for block in blocks:
             song = song_of(block, parse.get("title") or hit["title"])

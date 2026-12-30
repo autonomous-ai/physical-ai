@@ -8,7 +8,7 @@
 | "sing Jingle Bells", "sing Brother John" | that song, by its title or another name it goes by |
 | "sing the chorus of Jingle Bells", "the first two lines of Twinkle Twinkle" | that part alone; a song with no chorus says so |
 | "make up a song about my cat", "sing about David" | a short song the model writes on that theme; the tune is made here |
-| a song it doesn't have, "sing Amazing Grace" | it looks the song up on English Wikipedia (`wiki.py`): an article's LilyPond `<score>` with English words under the tune, taken only when the article shows the song free to sing (a category of traditional, folk or nursery songs, carols or hymns, or first published before 1930); found songs are kept while it runs. Not found: it says so, and offers to make one up |
+| a song it doesn't have, "sing Amazing Grace" | it asks MusicBrainz first (`names.py`, at most 1.5 s, one request a second, a named client) for the work the name means: its title as written and the earliest date of its writers. A work dated 1930 or later (and no traditional song of that name) is not fetched: it says it can't sing that one and offers to make up a song on its theme. Then it looks the song up on English Wikipedia (`wiki.py`) by that title, else by the name as said: an article's LilyPond `<score>` with English words under the tune, taken only when MusicBrainz dates it before 1930 or the article shows the song free to sing (a category of traditional, folk or nursery songs, carols or hymns, or first published before 1930). The whole lookup takes about 6 s at most. Found songs are kept (see Songs). Not found: it says so, and offers to make one up |
 | a touch on the head, "stop" | it stops, and the lines not yet sung are cancelled at the server |
 
 ## How it works
@@ -33,6 +33,10 @@ cap (asked of its owner, #13196).
 Twinkle Twinkle Little Star, Row Row Row Your Boat, Happy Birthday, Mary Had a Little Lamb, Jingle Bells (its chorus)
 and Are You Sleeping. A line may say `"part": "chorus"`. Songs the owner has the rights to can be put on the lamp
 alone, in `/var/lib/pai-apps/sing/mine/` (`SING_MINE`), as the same JSON; they never go in this repository.
+Songs found on Wikipedia are kept through restarts as the same JSON (with the names they were asked by, `also`) in
+`found/` under the unit's own state folder, which systemd names in `STATE_DIRECTORY` (`StateDirectory=paiapp-sing`,
+`/var/lib/paiapp-sing`, deleted when the app is removed): the newest 200. Without that variable, or when it can't be
+written, they are kept only while it runs.
 
 ## Where it sings
 

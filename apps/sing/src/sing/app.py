@@ -57,12 +57,33 @@ def log(line: str) -> None:
 MINE = Path(os.environ.get("SING_MINE", "/var/lib/pai-apps/sing/mine"))
 
 
+CACHE_MOST = 200  # songs found kept on the lamp, the newest
+
+
+def cache_dir() -> Path | None:
+    """Where songs found are kept through restarts: `found/` in the unit's own state folder, which systemd names in
+    `STATE_DIRECTORY` (`StateDirectory=paiapp-%i`, docs/apps.md "On the lamp"); None (no cache) without it."""
+    state = os.environ.get("STATE_DIRECTORY", "").split(":")[0]
+    return Path(state) / "found" if state else None
+
+
+def cached() -> list[Path]:
+    """The cache's song files, newest first, at most CACHE_MOST."""
+    folder = cache_dir()
+    try:
+        paths = sorted(folder.glob("[!.]*.json"), key=lambda p: p.stat().st_mtime, reverse=True) if folder else []
+    except OSError:
+        return []
+    return paths[:CACHE_MOST]
+
+
 def catalog() -> dict:
-    """The songs it has: its own, then the owner's; a file that can't be read is left out and said."""
+    """The songs it has: its own, the owner's, then those found before (the cache); a file that can't be read is
+    left out and said."""
     songs = {}
-    for folder in (SONGS, MINE):
+    for folder in (SONGS, MINE, None):
         try:
-            paths = sorted(folder.glob("[!.]*.json"))
+            paths = sorted(folder.glob("[!.]*.json")) if folder else cached()[::-1]
         except OSError:
             continue
         for path in paths:
@@ -226,6 +247,69 @@ def fitted(lines: list, bpm: int) -> tuple[list, int]:
 FOUND: dict = {}
 # What `score_of` says of a name that is none of its songs: to be looked up.
 LOOK_UP = "look it up"
+LOOKUP_S = 6.0  # the whole lookup: MusicBrainz's name, then Wikipedia
+NAMES_S = 1.5  # MusicBrainz's part of it
+
+
+def keep(song: dict, wanted: str) -> str:
+    """Keep a song found under its `found-<title>` key, with the name it was asked by among its `also`: in FOUND, and
+    in the cache when there is one (a write that fails is said, and the song is kept in FOUND alone). The cache
+    keeps the newest CACHE_MOST."""
+    key = "found-" + plain(song["title"]).replace(" ", "-")[:80]
+    folder = cache_dir()
+    before = FOUND.get(key)
+    if before is None and folder is not None:
+        try:  # found before the last restart: its names are kept too
+            before = json.loads((folder / f"{key}.json").read_text())
+        except (OSError, ValueError):
+            pass
+    also = sorted({*(before or {}).get("also", []), *song.get("also", []), plain(wanted)} - {""})
+    FOUND[key] = song = dict(song, also=also)
+    if folder is None:
+        return key
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        part = folder / f".{key}.part"
+        part.write_text(json.dumps(song))
+        part.replace(folder / f"{key}.json")
+        for old in sorted(folder.glob("[!.]*.json"), key=lambda p: p.stat().st_mtime, reverse=True)[CACHE_MOST:]:
+            old.unlink(missing_ok=True)
+    except OSError as error:
+        log(f"cache: {type(error).__name__}")
+    return key
+
+
+def look_up(wanted: str) -> tuple[dict | None, str, dict | None]:
+    """The song a name means, not among its own: (the song or None, what came of it, MusicBrainz's answer or None).
+    MusicBrainz first (`names.resolve`) for the title it is written under and its year: a work it dates 1930 or
+    later is not fetched ("protected"). Then its own songs by that title ("have"), then Wikipedia (`wiki.find`) by
+    that title and, if no tune is found, by the name as said ("found")."""
+    from sing import names, wiki
+
+    deadline = time.monotonic() + LOOKUP_S
+    try:
+        resolved = names.resolve(wanted, NAMES_S)
+    except Exception as error:
+        log(f"names: {type(error).__name__}")
+        resolved = None
+    if resolved and resolved["free"] is False:
+        return None, "protected", resolved
+    queries = [resolved["title"]] if resolved else []
+    if plain(wanted) not in [plain(q) for q in queries]:
+        queries.append(wanted)
+    songs = {**catalog(), **FOUND}
+    why = "no tune with words found for it"
+    for query in queries:
+        key = find(songs, query)
+        if key:
+            return songs[key], "have", resolved
+        try:
+            song, why = wiki.find(query, 4.0, deadline, known_free=bool(resolved and resolved["free"]))
+        except Exception as error:
+            song, why = None, type(error).__name__
+        if song or why != "no tune with words found for it":
+            break
+    return song, ("found" if song else why), resolved
 
 
 def score_of(args: dict) -> tuple[dict | None, str]:
@@ -497,21 +581,25 @@ async def main() -> None:
                                "your_reply": "a short lead-in, such as 'Here goes!'"}}
 
         async def look_up_and_sing(args: dict) -> None:
-            """The song looked up on Wikipedia (`wiki.find`), kept, and sung; or a line said when it isn't found."""
-            from sing import wiki
-
+            """The song looked up (`look_up`), kept, and sung; or a line said when it isn't found or isn't free."""
             wanted = str(args.get("song") or "")
             t0 = time.monotonic()
             try:
-                song, why = await asyncio.to_thread(wiki.find, wanted, 4.0)
+                song, how, resolved = await asyncio.to_thread(look_up, wanted)
             except Exception as error:
-                song, why = None, type(error).__name__
-            log(f"looked up in {time.monotonic() - t0:.1f} s: {'found' if song else why}")
+                song, how, resolved = None, type(error).__name__, None
+            year = resolved and resolved.get("year")
+            named = "yes" if resolved else "no"
+            log(f"looked up in {time.monotonic() - t0:.1f} s: {how} (named: {named}, year {year})")
+            if how == "protected":
+                await lamp.say("That one is still under copyright, so I can't sing it. "
+                               "I can make up a song about it instead.")
+                return
             if song is None:
                 await lamp.say("I couldn't find the music for that one. I can make up a song about it instead.")
                 return
-            key = "found-" + plain(song["title"]).replace(" ", "-")
-            FOUND[key] = dict(song, also=[plain(wanted)])
+            if how == "found":
+                keep(song, wanted)
             score, said = score_of({**args, "song": song["title"]})
             if score is None:
                 await lamp.say("I found it, but I can't sing that part of it.")
