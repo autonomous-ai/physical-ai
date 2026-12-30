@@ -1,0 +1,181 @@
+"""Read setting-six.json against a single typed play and the writer's day records."""
+import argparse
+from collections import defaultdict
+import gzip
+import json
+from pathlib import Path
+import re
+import sys
+
+CASES = json.loads(Path(__file__).with_name("setting-six.json").read_text())
+
+
+def rows(path):
+    with (gzip.open if path.suffix == ".gz" else open)(path, "rt") as source:
+        for line in source:
+            if line.strip():
+                yield json.loads(line)
+
+
+def obj(value):
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return {}
+    return value if isinstance(value, dict) else {}
+
+
+def tokens(text):
+    return re.findall(r"[^\W_]+", (text or "").casefold())
+
+
+def hidden(row):
+    return any(row.get(k) for k in ("private_read", "withheld", "scope"))
+
+
+def setting(call):
+    if call.get("name") == "light":
+        return "light"
+    if call.get("name") == "set_setting":
+        name = obj(call.get("args")).get("name")
+        return {"speech_speed": "pace", "volume": "volume"}.get(name)
+    return None
+
+
+def measurement(data, kind):
+    """Only bounded values for the requested setting. No raw result or error text."""
+    inner = obj(data.get("result"))
+    def field(key):
+        return data.get(key, inner.get(key))
+
+    def value(v):
+        if kind == "pace" and v in ("normal", "slow", "fast"):
+            return v
+        if kind == "volume" and re.fullmatch(r"(?:100|\d{1,2})", str(v)):
+            return str(v)
+        if kind == "light":
+            match = re.search(r"\blevel ([1-5]) of 5\b", str(v))
+            if match:
+                return match[1]
+        return "?"
+
+    state, effect = data.get("state"), field("effect")
+    if state not in ("done", "started", "not_done", "failed", "cut", "dropped"):
+        state = "?"
+    if effect not in ("already", "changed", "partly", "nothing"):
+        effect = "?"
+    flags = [f"{k}={field(k)}" for k in ("ok", "already", "changed") if isinstance(field(k), bool)]
+    return " ".join([kind, state, f"effect={effect}", value(field("was"))+"->"+value(field("now")), *flags])
+
+
+def trace(events, voices, local):
+    if len(voices) != 1 or any(hidden(b) or b.get("cut") for b in voices):
+        yield "unresolved voice"
+        return
+    voice = voices[0].get("text")
+    if not tokens(voice):
+        yield "unresolved empty voice"
+        return
+    asked, answered = {}, {}
+    for row in events:
+        facts, words = row.get("facts") or row, row.get("words") or row
+        n = facts.get("round")
+        target = asked if row["what"] == "asked" else answered
+        if (not isinstance(n, int) or n in target or hidden(row) or hidden(facts)
+                or not isinstance(words, dict) or hidden(words)):
+            yield "unresolved round or withheld"
+            return
+        target[n] = words
+    if not asked or asked.keys() != answered.keys() or sorted(asked) != list(range(1, len(asked)+1)):
+        yield "unresolved incomplete rounds"
+        return
+
+    spoken, report, calls = [], [], {}
+    called = False
+    for n in sorted(asked):
+        # Only an actual tool input linked to this line's preceding call proves receipt.
+        # A result row alone can precede the words without ever reaching the writer.
+        tools = defaultdict(list)
+        for m in asked[n].get("messages", []):
+            if m.get("role") == "tool" and m.get("tool_call_id"):
+                tools[m["tool_call_id"]].append(obj(m.get("content")))
+        for key, kind in calls.items():
+            values = tools[key]
+            if len(values) != 1 or not values[0]:
+                yield "unresolved tool receipt"
+                return
+            report.append(f"R{n} received "+measurement(values[0], kind))
+        answer = answered[n]
+        text = re.sub(r"\[[^\]]*\]", " ", answer.get("text") or "")
+        start = len(spoken)+1
+        spoken.extend(tokens(text))
+        if len(spoken) >= start:
+            report.append(f"R{n} voice words {start}-{len(spoken)}")
+        calls = {}
+        ids = set()
+        for call in answer.get("calls") or []:
+            key, kind = call.get("id"), setting(call)
+            if not key or key in ids:
+                yield "unresolved call identifier"
+                return
+            ids.add(key)
+            if kind:
+                called = True
+                calls[key] = kind
+                report.append(f"R{n} called {kind}")
+    if spoken != tokens(voice):
+        yield "unresolved voice alignment"
+        return
+    if calls:
+        report.append("no subsequent writer round")
+    elif not called:
+        report.append("no setting call")
+    yield from report
+    if local:
+        yield "voice "+json.dumps(voice)
+
+
+def report(bus, day, local=False):
+    typed, replies = {}, defaultdict(list)
+    for r in bus:
+        topic = r.get("t", r.get("topic"))
+        if topic not in ("hearing/line", "voice/line"):
+            continue
+        b = obj(r.get("b", r.get("body")))
+        key = b.get("line")
+        if topic == "voice/line":
+            replies[b.get("answers")].append({"withheld": True} if hidden(r) else b)
+        elif (key and b.get("final") and not hidden(r) and not hidden(b) and
+              (key.startswith("typed-") or b.get("opened") == "typed" or obj(b.get("called")).get("why") == "typed")):
+            typed[key] = tokens(b.get("words"))
+    expected = [tokens(c["say"][0][1]) for c in CASES]
+    if list(typed.values()) != expected:
+        yield "unresolved: expected exactly the six typed lines in order"
+        return
+    events = defaultdict(list)
+    for r in day:
+        if r.get("by") in ("mind", "talker") and r.get("what") in ("asked", "answered"):
+            f = r.get("facts") or r
+            if f.get("cause") == "line" and f.get("cause_id") in typed:
+                events[f["cause_id"]].append(r)
+    for key, case in zip(typed, CASES):
+        yield case["id"]+" "+case["kind"]
+        yield from ("  "+s for s in trace(events[key], replies[key], local))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--bus", type=Path, required=True)
+    parser.add_argument("--day", type=Path, nargs="+", required=True)
+    parser.add_argument("--local", action="store_true", help="Private terminal only. Show lamp replies.")
+    args = parser.parse_args()
+    if args.local and not sys.stdout.isatty():
+        parser.error("local replies require a terminal")
+    bus = args.bus / "bus.jsonl" if args.bus.is_dir() else args.bus
+    if not bus.exists() and bus.suffix == ".jsonl":
+        bus = bus.with_suffix(".jsonl.gz")
+    files = sorted({p for d in args.day for p in (d.glob("day.*.jsonl*") if d.is_dir() else [d])
+                    if p.name.endswith((".jsonl", ".jsonl.gz"))})
+    for line in report(rows(bus), (r for p in files for r in rows(p)), args.local):
+        print(line)

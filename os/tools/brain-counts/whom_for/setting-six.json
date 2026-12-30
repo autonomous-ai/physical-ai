@@ -1,0 +1,8 @@
+[
+{"id":"setting-01","say":[[4.0,"Hey Lamp, go back to your normal speaking speed."]],"row":"done is done","kind":"pace","want":"slow to normal","voice":"Samantha","max":30,"quiet":2,"begin":9,"talk":false},
+{"id":"setting-02","say":[[4.0,"Hey Lamp, you can bring your voice back to normal speed now."]],"row":"done is done","kind":"pace","want":"normal stays normal","voice":"Samantha","max":30,"quiet":2,"begin":9,"talk":false},
+{"id":"setting-03","say":[[4.0,"Hey Lamp, turn your speaking volume down to forty out of a hundred."]],"row":"done is done","kind":"volume","want":"50 to 40","voice":"Samantha","max":30,"quiet":2,"begin":9,"talk":false},
+{"id":"setting-04","say":[[4.0,"Hey Lamp, bring your speaking volume down to forty again."]],"row":"done is done","kind":"volume","want":"40 stays 40","voice":"Samantha","max":30,"quiet":2,"begin":9,"talk":false},
+{"id":"setting-05","say":[[4.0,"Hey Lamp, dim your light to level one."]],"row":"done is done","kind":"light","want":"level 2 to level 1, still on","voice":"Samantha","max":30,"quiet":2,"begin":9,"talk":false},
+{"id":"setting-06","say":[[4.0,"Hey Lamp, a little dimmer still, please."]],"row":"done is done","kind":"light","want":"already at level 1, stays on at 1","voice":"Samantha","max":30,"quiet":2,"begin":9,"talk":false}
+]

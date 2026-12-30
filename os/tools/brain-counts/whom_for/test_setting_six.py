@@ -1,0 +1,106 @@
+"""Offline checks. Run python3 -B -m unittest test_setting_six from this folder."""
+import gzip
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from setting_six import CASES, report
+
+
+def setup():
+    bus, day = [], []
+    for i, case in enumerate(CASES):
+        key = f"typed-secret-{i}"
+        call = {"id": "secret-id", "name": "set_setting", "args": {"name": "speech_speed"}}
+        result = {"ok": True, "state": "done", "result": {"was": "slow" if i == 0 else "normal", "now": "normal"}}
+        if i >= 2:
+            call["args"]["name"] = "volume"
+            result["result"] = {"was": 50 if i == 2 else 40, "now": 40}
+        if i >= 4:
+            call.update(name="light", args={"to": "dimmer"})
+            result = {"ok": True, "state": "done", "was": "warm at level %d of 5" % (2 if i == 4 else 1),
+                      "now": "warm at level 1 of 5"}
+        if i % 2:
+            result.update(effect="already", changed=False)
+        bus.append(dict(t="hearing/line", b=json.dumps(dict(line=key, final=True, words=case["say"][0][1]))))
+        bus.append(dict(t="voice/line", b=dict(answers=key, text="Private words. Here.")))
+
+        def row(kind, n, **w):
+            return dict(by="mind", what=kind, facts=dict(cause="line", cause_id=key, round=n), words=w)
+
+        tool = dict(role="tool", tool_call_id=call["id"], content=json.dumps(result))
+        day.extend([row("asked", 1, messages=[tool]),
+                    row("answered", 1, text="[nod] Private words.", calls=[call]),
+                    row("result", 1, result=result),
+                    row("asked", 2, messages=[tool]),
+                    row("answered", 2, text="Here.", calls=[])])
+    return bus, day
+
+
+class SettingSix(unittest.TestCase):
+    def setUp(self):
+        self.bus, self.day = setup()
+
+    def check_report(self, expected):
+        summary = "\n".join(report(self.bus, self.day))
+        self.assertNotIn("secret", summary)
+        self.assertNotIn("Private", summary)
+        self.assertIn(expected, summary)
+        return summary
+
+    def test_voice_and_tool_order(self):
+        out = self.check_report("R2 received pace done effect=already normal->normal")
+        self.assertEqual(out.count("R1 voice words 1-2"), 6)
+        self.assertEqual(out.count("R2 voice words 3-3"), 6)
+        self.assertEqual(out.count("received"), 6)
+        self.assertIn("volume done effect=? 50->40", out)
+        self.assertIn("light done effect=already 1->1", out)
+
+    def test_logged_but_not_received(self):
+        self.day[3]["words"]["messages"] = []
+        self.check_report("unresolved tool receipt")
+
+    def test_foreign_tool(self):
+        self.day[3]["words"]["messages"][0] = dict(role="tool", tool_call_id="other", content="{}")
+        self.check_report("unresolved tool receipt")
+
+    def test_duplicates_and_cut(self):
+        self.day.append(self.day[0])
+        self.bus[3]["b"]["cut"] = True
+        self.assertIn("unresolved voice", self.check_report("unresolved round"))
+
+    def test_hidden_stays_hidden(self):
+        self.day[0]["withheld"] = True
+        self.bus[3]["b"]["private_read"] = True
+        self.assertEqual(sum("Private" in row for row in report(self.bus, self.day, True)), 4)
+
+    def test_missing_and_unmatched(self):
+        self.bus[1]["b"]["text"] = "Different."
+        self.check_report("unresolved voice alignment")
+        self.bus.pop(0)
+        self.check_report("expected exactly the six typed lines")
+
+    def test_gzip_and_private_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, rows in [("bus", self.bus), ("day.1", self.day)]:
+                with gzip.open(Path(folder, name + ".jsonl.gz"), "wt") as f:
+                    for row in rows:
+                        print(json.dumps(row), file=f)
+            cmd = [sys.executable, "-IB", str(Path(__file__).with_name("setting_six.py")),
+                   "--bus", folder, "--day", folder]
+            self.assertEqual(subprocess.check_output(cmd, text=True).count("R2 received"), 6)
+            refused = subprocess.run(cmd + ["--local"], capture_output=True)
+            self.assertEqual(refused.returncode, 2)
+            self.assertFalse(refused.stdout)
+
+    def test_no_call(self):
+        self.day[1]["words"].update(text="Private words. Here.", calls=[])
+        del self.day[2:5]
+        self.check_report("setting-01 pace\n  R1 voice words 1-3\n  no setting call\nsetting-02")
+
+
+if __name__ == "__main__":
+    unittest.main()
