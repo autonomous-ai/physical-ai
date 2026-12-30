@@ -15296,6 +15296,38 @@ async fn whoever_wants_no_rest_of_just_now_waits_for_thinking_only_where_somethi
     }
 }
 
+/// "Yeah" into its story: the look alone is an answer to that, and no end of the story. What was cut goes on, whether it is said to be the
+/// rest alone or what they want first; only where they want none of it is it silent, and then it keeps it.
+#[tokio::test]
+async fn a_look_at_a_scrap_that_cut_a_story_does_not_end_it() {
+    let rest = "Then a ship came.";
+    for (at_once, thinks, said) in [
+        (["yes", "nothing"], ["yes", "nothing"], rest),
+        (["yes", "first"], ["yes", "first"], rest),
+        (["no", "nothing"], ["no", "nothing"], ""),
+    ] {
+        let (mind, _, _, _) = acting(
+            vec![
+                Turn::says(&["Once upon a time. ", rest]),
+                Turn::says(&["[quiet]"]),
+                // Asked anew where they want something first, and then the rest.
+                Turn::says(&["[quiet]"]),
+            ],
+            Stage::default(),
+        );
+        mind.thinks_first_with(Scripted::new(thinks.map(|word| Turn::says(&[word])).into()));
+        mind.at_once_with(Scripted::new(
+            at_once
+                .map(|word| Turn::says(&["They listen.\n", word, "\n"]))
+                .into(),
+        ));
+        hear(&mind, line("l-1", "tell me a story")).await;
+        let (_, came) = hear(&mind, over("l-2", "yeah", "l-1", 17)).await;
+        assert_eq!(came.concat().trim(), said, "{at_once:?}");
+        assert_eq!(mind.held.rests().len(), 1, "it is kept as before");
+    }
+}
+
 /// Two answers were cut. That of just now is asked of by itself, and beside it the one from before, by its own question: a
 /// line waits no longer for seven than for two. What comes before the older one is asked once that is the one they want.
 #[tokio::test]
