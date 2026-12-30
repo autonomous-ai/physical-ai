@@ -80,6 +80,17 @@ impl Grey {
             from.saturating_sub(CELL)..(from + 2 * CELL).min(most)
         };
         let (across, along) = (around(x, WIDE), around(y, HIGH));
+        let is_same = |shift: (isize, isize)| {
+            along.clone().step_by(CELL).all(|top| {
+                let mut beside = across.clone().step_by(CELL);
+                beside.all(|left| !self.is_other_in(was, shift, top, left))
+            })
+        };
+        // Nothing differs as they lie: it is where it was. For a thing as bright as what it lies on every way to lay them on each other is as good, the
+        // camera's noise chose one, up to nine points off, and the head would have gone after it each second.
+        if is_same((0, 0)) {
+            return Some((x, y));
+        }
         // Only what both show, however they lie on each other.
         let (inner_across, inner_along) = (inside(&across, WIDE), inside(&along, HIGH));
         let less = CELL as isize - 1;
@@ -89,16 +100,12 @@ impl Grey {
                 let apart = self.apart(was, &inner_across, &inner_along, (*right, *down));
                 (apart, right.abs() + down.abs())
             })?;
-        let same = along.step_by(CELL).all(|top| {
-            let mut beside = across.clone().step_by(CELL);
-            beside.all(|left| !self.is_other_in(was, shift, top, left))
-        });
         let now = (
             x - shift.0 as f32 / WIDE as f32,
             y - shift.1 as f32 / HIGH as f32,
         );
         let within = |at: f32| (0.0..=1.0).contains(&at);
-        (same && within(now.0) && within(now.1)).then_some(now)
+        (is_same(shift) && within(now.0) && within(now.1)).then_some(now)
     }
 
     /// How far the two are from each other there, all points together, with the other one that much to the right and down.
@@ -414,6 +421,32 @@ mod tests {
             let at = ((left + 15) as f32 / 320.0, (top + 17) as f32 / 240.0);
             assert_eq!(mug(left, top).still_at(&mug(left, top), at), Some(at));
             assert_eq!(desk(0, |_, _| None).still_at(&mug(left, top), at), None);
+        }
+    }
+
+    /// The camera's noise moves nothing, however little the thing stands out from the table: each second its place goes to the body.
+    #[test]
+    fn noise_moves_no_thing() {
+        let mut seed = 7_u64;
+        for brighter in [0, 3, 6, 10, 20, 110] {
+            let mut noisy = || {
+                let light = |at: usize| match (at % WIDE, at / WIDE) {
+                    (20..=34, 90..=107) => 120 + brighter,
+                    (_, 0..=75) => 200,
+                    _ => 120,
+                };
+                let points = (0..WIDE * HIGH).map(|at| {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 7;
+                    seed ^= seed << 17;
+                    light(at) + (seed % 7) as u8
+                });
+                Grey(points.collect())
+            };
+            let (was, at) = (noisy(), (27.0 / 160.0, 98.0 / 120.0));
+            for _ in 0..40 {
+                assert_eq!(noisy().still_at(&was, at), Some(at), "{brighter}");
+            }
         }
     }
 
