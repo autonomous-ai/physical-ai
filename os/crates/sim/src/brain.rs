@@ -966,16 +966,21 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
                 open: false,
                 why: None,
             };
-            let (from_us, seen) = (turn.since_us, faced.during(turn.since_us, now_us));
+            let from_us = turn.since_us;
             let (who, face) = mouths.one_during(from_us, now_us).unzip();
+            // Whether they faced it is told of a line that is over alone.
             let so_far = HearingLine {
                 r#final: false,
                 until_us: Some(now_us),
                 who,
                 face,
                 sound: Some(sounded(from_us, now_us)),
-                ..heard_line(turn.line.clone(), &line.text, nobody, seen, from_us)
+                ..heard_line(turn.line.clone(), &line.text, nobody, false, from_us)
             };
+            if let Err(why) = so_far.check() {
+                eprintln!("pai-sim: a pause in a line is passed over ({why})");
+                continue;
+            }
             hearing.publish_json(now_us, &so_far)?;
             continue;
         }
