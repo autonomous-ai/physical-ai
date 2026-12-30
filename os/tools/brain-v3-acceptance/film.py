@@ -3,7 +3,7 @@
 
     film.py make FILM.mp4 SHEET.csv ANSWERS.jsonl FOLDER    the film's folder (needs ffmpeg)
     run-scene.py made-film --seed FOLDER                     plays it
-    film.py read FOLDER PLAYED [PLAYED ...]                  the table, a play's folder for each
+    ../brain-counts/films/film_way.py FOLDER PLAYED          what came of each moment
     film.py --test
 
 **The sheet** is a film's truth, `from,until,kind,words,act,what`, and an **answer** {"film", "at", "came", "by": look, them or thought, "text"}, both as `brain-counts/films/told_by_a_film.py` has them.
@@ -12,8 +12,8 @@
 `left`, two at most, a third is counted and not shown. And no model looks at the film: our Qwen's answers were given on a computer that looked at its own seconds. They're the script.
 
 **How an answer finds its question.** The thinking asks when it wants to. A look that found something new is given to the first question behind its picture's second, once, and waits until one comes: a model
-would see it then as well. A look that found nothing is given to every other. So nobody is told of a thing before the film shows it. **How far the two lie apart** is in the table: past `FAR_S` the answer
-is one to another picture, and what comes of it says little."""
+would see it then as well. A look that found nothing is given to every other. So nobody is told of a thing before the film shows it. **How far the two lie apart** stands in
+`film_way.py`'s table, and what the script can't say is open there."""
 import csv
 import glob
 import json
@@ -26,7 +26,6 @@ import tempfile
 OPENS_S, FILM_S = 0, 1       # the slide opens with the scene, and the film begins a second on
 BEHIND_S = 45                # how long the last picture stands: what the film's end brings is said by then
 EVERY_MS, WIDE, HIGH = 200, 320, 240
-FAR_S = 10.0
 MOST_PEOPLE = 2
 # How each question of the thinking's begins (`deploy/robots/lamp/thought`): its first look at a place, one beside an older picture, one at whoever is there.
 FIRST = "this picture is what you see now. Write down"
@@ -132,54 +131,6 @@ def scene(folder):
     return events, turns, [{"film": film["film"], "not_shown": left_out, "moments": film["moments"]}], None, script(film["answers"])
 
 
-def rows_of(played):
-    """[each moment, with what came of it], and the looks' distance from their answers."""
-    import check
-    with open(os.path.join(played, "cases.json"), encoding="utf-8") as file:
-        case = json.load(file)["cases"][0]
-    with open(os.path.join(played, "made.thought.json"), encoding="utf-8") as file:
-        turns = json.load(file)["turns"]
-    messages = check.read(os.path.join(played, "rec.jsonl"))
-    with open(os.path.join(played, "brain", "thought.asked.jsonl"), encoding="utf-8") as file:
-        asked = [one for one in map(json.loads, file) if one.get("scene_us")]
-    zero = asked[0]["scene_us"]
-    second = lambda us: (us - zero) / 1e6 - FILM_S
-    looks = [{"asked": second(one["scene_us"]), "at": turns[one["turn"]]["from_s"] - FILM_S, "text": turns[one["turn"]]["say"]} for one in asked
-             if one.get("turn") is not None and turns[one["turn"]].get("first") == AGAIN and "from_s" in turns[one["turn"]]]
-    thoughts = [second(one["scene_us"]) for one in asked if any("a new moment" in text for text in check.texts(one, newest=True))]
-    steps = [(second(m.at_us), [f"{a.get('kind')}: {a.get('what')}" for a in m.payload.get("actions") or [] if a.get("kind") != "note"]) for m in check.on(messages, "thought/step")]
-    said = [(second(m.at_us), m.payload["text"]) for m in check.lines_of_its_own(messages) if m.payload.get("text")]
-    out = []
-    ends = [one["from"] for one in case["moments"][1:]] + [float("inf")]
-    for one, until in zip(case["moments"], ends):
-        look = next((look for look in looks if look["at"] >= one["from"] - 1 and look["at"] <= (one["until"] if one["until"] is not None else float("inf")) and fits(one, look["text"])), None)
-        thought = look and next((at for at in thoughts if at >= look["asked"]), None)
-        did = next((what for at, what in steps if thought is not None and at >= thought - 0.2), [])
-        word = next(((at, text) for at, text in said if thought is not None and thought <= at < max(until, thought + 20)), None)
-        out.append({**one, "look": look, "thought": thought, "did": did, "said": word})
-    return case, out, looks, len(asked), len(thoughts)
-
-
-def fits(one, text):
-    who = re.search(r"^\W*who\W*?:[ *]*(.*)$", text, re.I | re.M)
-    if one["kind"] in ("came", "left"):
-        return bool(who) and one["kind"] in who[1].lower()
-    return any(word in text.lower() for word in one["words"]) if one["words"] else one["kind"] in text.lower()
-
-
-def show(played):
-    case, rows, looks, asked, thoughts = rows_of(played)
-    print(f"\n### {case['film']}" + (f" · {case['not_shown']} who came or went beside two others weren't in the scene" if case["not_shown"] else ""))
-    print("| second | the film | a friend | looked, behind it | thought, behind it | did | said, behind it |\n|---:|---|---|---:|---:|---|---|")
-    behind = lambda at, one: "never" if at is None else f"{at - one['from']:.1f} s"
-    for one in rows:
-        look = one["look"]
-        print(f"| {one['from']:g} | {one['what']} | {one['act']} | {behind(look and look['asked'], one)} | {behind(one['thought'], one)} | {', '.join(one['did']) or '-'} | "
-              + (f"\"{one['said'][1]}\", {behind(one['said'][0], one)}" if one["said"] else "-") + " |")
-    far = [look for look in looks if look["asked"] - look["at"] > FAR_S]
-    print(f"\n{asked} questions, {thoughts} thoughts; {len(looks)} looks were told of something new, {len(far)} of them more than {FAR_S:g} s behind the picture that the answer is of")
-
-
 def test():
     told = [{"from": 2.0, "until": 9.0, "kind": "came", "act": "yes", "what": "one", "words": []}, {"from": 3.0, "until": None, "kind": "came", "act": "yes", "what": "two", "words": []},
             {"from": 4.0, "until": None, "kind": "came", "act": "yes", "what": "three", "words": []}, {"from": 9.0, "until": None, "kind": "left", "act": "no", "what": "gone", "words": []},
@@ -191,7 +142,6 @@ def test():
     turns = script(answers)
     assert [(turn["first"], turn.get("from_s"), turn["first_ms"]) for turn in turns[:3]] == [(AGAIN, 12.0, 1200), (FIRST, None, 1000), (STEP, 12.0, 1000)], turns[:3]
     assert turns[0]["whole"] and not any("changed: no" == turn["say"] for turn in turns) and turns[-1] == {"again": True, "first_ms": 500, "every_ms": 1, "say": NOTHING}
-    assert fits(told[0], new) and not fits(told[3], new) and fits({"kind": "new", "words": ["cup", "mug"]}, "thing: new, a mug") and not fits({"kind": "new", "words": ["cup"]}, new)
     assert is_new("**changed:** yes") and not is_new("changed: no\nseen: yes")
     # The questions are told apart by words that are on the pages.
     pages = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../deploy/robots/lamp/thought")
@@ -212,9 +162,5 @@ if __name__ == "__main__":
         test()
     elif asked[:1] == ["make"] and len(asked) == 5:
         make(*asked[1:])
-    elif asked[:1] == ["read"] and len(asked) > 2:
-        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-        for played in asked[2:]:
-            show(played)
     else:
         sys.exit(__doc__)
