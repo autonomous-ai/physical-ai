@@ -231,9 +231,14 @@ impl Turn {
 
     /// The lamp's name, said from `at_us` on, was heard in the open line. Where others spoke in it before, their talk may never pause, and the
     /// line would stay open for as long: from here on it goes on only where both detectors hear a voice. A line that opens with the call goes as ever,
-    /// as the second one misses soft voices from across a room.
+    /// as the second one misses soft voices from across a room: so does one with a breath or a creak before it, which is no speech that would hold a line.
     pub fn called(&mut self, at_us: u64) {
-        self.beside |= self.second.is_some() && self.spoke_before(at_us);
+        self.beside |= self.second.is_some() && self.others_before(at_us);
+    }
+
+    fn others_before(&self, at_us: u64) -> bool {
+        self.from_us()
+            .is_some_and(|from_us| self.spoken_us(from_us, at_us) > 0)
     }
 
     /// For how long somebody spoke in the open line between the two. Only speech that would hold a line counts: of things put down on
@@ -613,7 +618,7 @@ mod tests {
     /// their own quiet. A line that opened with the call, with nobody before it, goes by the first alone, however soft it is; and so does the next line.
     #[test]
     fn called_among_others_a_line_goes_on_only_where_both_hear_a_voice() {
-        for others in [true, false] {
+        for (before, others) in [("others", true), ("nobody", false), ("a creak", false)] {
             let mut heard = Heard::new(Some(1.0));
             let hears = |heard: &mut Heard, blocks: usize, second: bool| {
                 let mut ended = false;
@@ -626,12 +631,19 @@ mod tests {
                 }
                 ended
             };
+            if before == "a creak" {
+                heard.hears(3, 0.9);
+                heard.hears(20, 0.0);
+            }
+            let mut since_us = heard.at * BLOCK_US;
             assert!(!hears(&mut heard, 300, true));
-            let since_us = if others { heard.at * BLOCK_US } else { 0 };
+            if others {
+                since_us = heard.at * BLOCK_US;
+            }
             // As `called` does it, without the model's file.
-            heard.turn.beside |= heard.turn.spoke_before(since_us);
+            heard.turn.beside |= heard.turn.others_before(since_us);
             assert!(!hears(&mut heard, 100, true));
-            assert_eq!(hears(&mut heard, 200, false), others, "{others}");
+            assert_eq!(hears(&mut heard, 200, false), others, "{before}");
             if others {
                 assert!(!hears(&mut heard, 100, true));
                 assert!(!hears(&mut heard, 200, false), "the next line");
