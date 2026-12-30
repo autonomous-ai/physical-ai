@@ -6,10 +6,10 @@
 
 Each window is read by `meter.py`, with what it says of them: whole or not, how many thoughts failed. No model, no word printed.
 **In good time,** as there: without what lies behind a failed thought, so that a lamp that fails doesn't seem to save. Beside it by the clock, and how much of the time was good.
-**Bars (the PM's, set before the door was built), in a good hour of the new one: 80 thoughts, 500 asks in all, 1.5 M tokens read, or fewer.** All of its windows together make the number; each alone is shown, as one may be an empty room.
+**No bar since 30 December, 21:27** (the product owner: "less, but don't lose anything"; 8224008194): what decides is what the lamp knew and did. This says by how much less, and beside it stand the marks of 18:10, 80 thoughts, 500 asks and 1.5 M tokens read in a good hour, told and no more. All of its windows together make the number; each alone is shown, as one may be an empty room.
 - *thoughts* are those begun, as in the page's own 435 and 682 an hour (prints 4300, 4360): one that was cut has cost its asking. How many came whole, were cut, or have no end in the record stands beside
 - *tokens* are those told for each answered ask. One let go is reckoned at the mean of its kind, as in `meter.py`. **An ask that didn't tell its own is no saving:** it's reckoned as many as it had bytes, which no text can be over. With a picture there is no such bound: then the bar is missed if what's known is over it already, and else "not known" (dev.sh, 8219091242)
-- A window that isn't whole, or has less than half of its time good, gives no verdict
+- A window that isn't whole, or has less than half of its time good, says nothing
 - *asked for each answer*: a question that's let go is asked again, so a kind may cost three asks for one answer with no thought more (Reviewer 5, 8219576842). 1.0 is one for one
 **What it can't say:** whether the lamp still notices, and is as alive. Without those rows this one says nothing: a lamp that never asks holds all three."""
 import argparse
@@ -105,7 +105,14 @@ def tell(olds, news):
         if one["untold"]:
             print(f"\n- {name}: {one['untold']} asks didn't tell their tokens; " + (f"{one['open']} of them with a picture or without a size, so there is no bound" if one["most"] is None else f"by their bytes it's {show(one['most'], one['good'])} a good hour at the most"))
     said = verdict(new)
-    print("\n" + " · ".join(f"{name}, {most:,} or fewer: **{'held' if said[name] else 'not known' if said[name] is None else 'MISSED'}**" for name, most in BARS))
+    if old["good"] and new["good"] and not old["wrong"] and not new["wrong"]:
+        less = {name: 1 - (new[name] / new["good"]) / (old[name] / old["good"]) for name, _ in BARS if old[name]}
+        if old["untold"] or new["untold"]:
+            less.pop("tokens", None)
+        print("\n**A good hour, less than before by:** " + " · ".join(f"{name} {100 * less[name]:.0f} of 100" if name in less else f"{name} not known" for name, _ in BARS))
+    else:
+        print("\n**One side isn't whole, or had too little good time: nothing is compared**")
+    print("\nThe marks of 18:10, no bar any more: " + " · ".join(f"{name}, {most:,} or fewer: {'yes' if said[name] else 'not known' if said[name] is None else 'no'}" for name, most in BARS))
     return said
 
 
