@@ -107,9 +107,13 @@ def tell(olds, news):
     said = verdict(new)
     if old["good"] and new["good"] and not old["wrong"] and not new["wrong"]:
         less = {name: 1 - (new[name] / new["good"]) / (old[name] / old["good"]) for name, _ in BARS if old[name]}
-        if old["untold"] or new["untold"]:
-            less.pop("tokens", None)
-        print("\n**A good hour, less than before by:** " + " · ".join(f"{name} {100 * less[name]:.0f} of 100" if name in less else f"{name} not known" for name, _ in BARS))
+        sure = "" if not (old["untold"] or new["untold"]) else "at least "
+        if sure and "tokens" in less:
+            # What nobody told can only have been more before; now it's at most what its bytes allow.
+            less.pop("tokens")
+            if new["most"] is not None:
+                less["tokens"] = 1 - (new["most"] / new["good"]) / (old["tokens"] / old["good"])
+        print("\n**A good hour, less than before by:** " + " · ".join(f"{name} {sure if name == 'tokens' else ''}{100 * less[name]:.0f} of 100" if name in less else f"{name} not known" for name, _ in BARS))
     else:
         print("\n**One side isn't whole, or had too little good time: nothing is compared**")
     print("\nThe marks of 18:10, no bar any more: " + " · ".join(f"{name}, {most:,} or fewer: {'yes' if said[name] else 'not known' if said[name] is None else 'no'}" for name, most in BARS))
@@ -163,6 +167,11 @@ def test():
         # The door writes its looks into the record too: the same hour, whole, and each look once.
         both = [play(name, 60, also=[("what it sees", small, 500, 1)], looks=looks) for name, looks in (("g", False), ("h", True))]
         assert not both[1]["wrong"] and [both[1][key] for key in ("asks", "tokens", "thoughts")] == [both[0][key] for key in ("asks", "tokens", "thoughts")] == [120, 750_000, 60], both
+        import contextlib, io  # noqa: E401
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            tell([old], [new])
+            tell([old], [play("i", 60, tokens=lambda n: 9_000 if n else None)])
+        assert "tokens at least 83 of 100" in said.getvalue() and "tokens not known" in said.getvalue(), said.getvalue()
         # dev.sh's first: a start every 40 s, every third interrupted. All 90 were asked; 60 came whole, and that's shown.
         cut = play("c", 40, ended=lambda n: "interrupted" if n % 3 == 2 else "whole")
         assert (round(cut["thoughts"]), cut["ends"]) == (90, {"whole": 60, "cut": 30}) and cut["answered"][STEP] == 60 and verdict(pooled([cut]))["thoughts"] is False, cut
