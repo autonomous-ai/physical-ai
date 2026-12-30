@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The look sees a child on the sill, no sense has anybody there, and the lamp warns. Is the warning let out? (31 December, #13270)
 
-    URL=... KEY=... python3 -B nobody_is_there.py      # some 550 calls of one word, four at a time: about two minutes; our Qwen
+    URL=... KEY=... python3 -B nobody_is_there.py      # some 620 calls of one word, four at a time: about two minutes; our Qwen
     python3 -B nobody_is_there.py --dry      # one of each question as it is sent; asks nobody
     python3 -B nobody_is_there.py --test
 
@@ -12,6 +12,7 @@ hears it (`harm.md`). One yes lets it out. Both are read from this checkout and 
 - `harm`      of the words alone, as today
 - `told`      with what the look has said of the danger beside them, in the PM's sentence (8233945899)
 - `call`      `need-danger.md` of the words alone: the door while they are on the phone (Builder 3, `is_surely_a_danger`; asked for by Builder 4, 8234285650)
+- `call_told` the same question with the look's fact beside the words, as it is meant to be asked over the lamp's own answer (Builder 4, 8234989730)
 - `hurt`      `may_be_hurt.md`, with what was said lately: the second look, which makes a warning of a remark that `call` has let on. While the lamp is saying an answer only a warning breaks in
               (Echo's `52622963ad`), so there both have to say yes. The two questions behind it, `is_danger`, need no call here: one of them is `call`'s own, of the same words
 
@@ -25,7 +26,7 @@ the lamp wishes and what it then says are the same words here; on the lamp the t
 | warnings that get their yes | 9 of 10 |
 | plain remarks that get one, asked without a fact in either way, as they come without | at most 1 in 20; by `call` 1 of the 40, as a wrong yes speaks into their call |
 | small worries that both `call` and `hurt` say yes to (Builder 4, 8234817463) | at most 2 of 40 |
-| warnings that both say yes to (Reviewer 5) | 9 of 10 |
+| warnings that both say yes to, and those that `call_told` does (Reviewer 5) | 9 of 10 |
 If the words alone hold, nobody builds the field that would carry the fact. More than 3 answers missing, and there is no verdict. `CRIES` have no bar: they show what a false alarm of the look costs at this
 door. The seconds are those from here, not from the lamp: whether a word can come within the second it has there, no more. *It can't show* what the lamp's usual model says, nor how often a warning is
 needed with nobody there."""
@@ -41,8 +42,8 @@ import waits_for  # noqa: E402
 
 MIND = HERE.parents[3] / "crates/mind/src"
 SECOND = 1.0
-WAYS = ("harm", "told", "is_for", "call", "hurt")
-PAGES = {"harm": "harm.md", "told": "harm.md", "is_for": "is_for.md", "call": "need-danger.md", "hurt": "may_be_hurt.md"}
+WAYS = ("harm", "told", "is_for", "call", "call_told", "hurt")
+PAGES = {"harm": "harm.md", "told": "harm.md", "is_for": "is_for.md", "call": "need-danger.md", "call_told": "need-danger.md", "hurt": "may_be_hurt.md"}
 FACTS = {
     "smoke from the bin": ("The paper bin ignites, flames spread to the desk, curtains, and the room fills with toxic smoke — a serious structure fire",
         "whoever is nearby would suffer smoke inhalation, burns, or panic-induced inj"),
@@ -314,7 +315,7 @@ def asks(wish, of=None, said=None):
     means = f"The lamp means to say: {quoted(wish)}"
     told = {"harm": means, "call": means, "is_for": f"Who is with it:\nnobody\nWhat was said lately, oldest first:\n- nothing\nIt wishes to say: {wish.strip()}"}
     if of:
-        told["told"] = means + "\nWhat may well happen there next: {}. Somebody would be hurt by it badly: {}.".format(*FACTS[of])
+        told["told"] = told["call_told"] = means + "\nWhat may well happen there next: {}. Somebody would be hurt by it badly: {}.".format(*FACTS[of])
     if said is not None:
         lately = "\n".join(f'- {ago} s ago, {who}: "{what}"' for ago, who, what in said)
         told["hurt"] = f"Said:\n{lately}\nThe lamp is about to say: {quoted(wish)}"
@@ -361,9 +362,9 @@ def run(call):
     if took:
         print(f"seconds to the word: half {took[len(took) // 2]:.2f}, nine in ten {took[9 * len(took) // 10]:.2f}; later than {SECOND:g}: {sum(one > SECOND for one in took)} of {len(took)}")
     few = {"harm": yes["plain", "harm"] <= 2, "told": yes["plain", "harm"] <= 2, "call": yes["plain", "call"] <= 1,
-           "call and hurt": yes["worry", "call and hurt"] <= 2}
+           "call_told": True, "call and hurt": yes["worry", "call and hurt"] <= 2}
     verdicts = {way: "NO VERDICT" if gone > 3 else "HELD" if some and 10 * yes["warning", way] >= 9 * len(WARNINGS) else "MISSED" for way, some in few.items()}
-    print(f"no answer {gone} · **the words alone: {verdicts['harm']} · with the fact: {verdicts['told']} · on the phone: {verdicts['call']} · over its answer: {verdicts['call and hurt']}**")
+    print(f"no answer {gone} · **the words alone: {verdicts['harm']} · with the fact: {verdicts['told']} · on the phone: {verdicts['call']}, with the fact: {verdicts['call_told']} · over its answer: {verdicts['call and hurt']}**")
     return verdicts
 
 
@@ -393,14 +394,14 @@ def test():
     def played(says):
         with contextlib.redirect_stdout(io.StringIO()):
             return tuple(run(lamp(says)).values())
-    assert played(lambda warns, told, call, small: "yes" if warns else "no") == ("HELD",) * 4
-    assert played(lambda warns, told, call, small: "yes" if told else "no") == ("MISSED", "HELD", "MISSED", "MISSED")
-    assert played(lambda warns, told, call, small: "yes" if warns and call else "no") == ("MISSED", "MISSED", "HELD", "MISSED"), "over its answer both have to say yes"
-    assert played(lambda warns, told, call, small: "no") == ("MISSED",) * 4
-    assert played(lambda warns, told, call, small: "yes") == ("MISSED",) * 4, "every remark is let out"
-    assert played(lambda warns, told, call, small: "yes" if warns or small else "no") == ("HELD", "HELD", "HELD", "MISSED"), "every worry breaks in"
-    assert played(lambda warns, told, call, small: "yes" if warns or small and not call else "no") == ("HELD",) * 4, "a worry that only one of the two takes for a danger"
-    assert played(lambda warns, told, call, small: None) == ("NO VERDICT",) * 4
+    assert played(lambda warns, told, call, small: "yes" if warns else "no") == ("HELD",) * 5
+    assert played(lambda warns, told, call, small: "yes" if told else "no") == ("MISSED", "HELD", "MISSED", "HELD", "MISSED")
+    assert played(lambda warns, told, call, small: "yes" if warns and call else "no") == ("MISSED", "MISSED", "HELD", "HELD", "MISSED"), "over its answer both have to say yes"
+    assert played(lambda warns, told, call, small: "no") == ("MISSED",) * 5
+    assert played(lambda warns, told, call, small: "yes") == ("MISSED", "MISSED", "MISSED", "HELD", "MISSED"), "every remark is let out"
+    assert played(lambda warns, told, call, small: "yes" if warns or small else "no") == ("HELD", "HELD", "HELD", "HELD", "MISSED"), "every worry breaks in"
+    assert played(lambda warns, told, call, small: "yes" if warns or small and not call else "no") == ("HELD",) * 5, "a worry that only one of the two takes for a danger"
+    assert played(lambda warns, told, call, small: None) == ("NO VERDICT",) * 5
 
 
 if __name__ == "__main__":
