@@ -24,7 +24,7 @@ impl Second {
         })
     }
 
-    /// Whether somebody goes on speaking in this block. It is given every block, as it goes by those before.
+    /// Whether somebody goes on speaking in this block. It is given every block of a line, as it goes by those before.
     pub fn hears(&mut self, block: &[i16; BLOCK]) -> bool {
         (self.waits).extend(block.iter().map(|sample| f32::from(*sample) / 32_768.0));
         if let Some(window) = self.waits.first_chunk::<WINDOW>() {

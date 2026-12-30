@@ -279,10 +279,10 @@ impl Turn {
     /// goes on by it, as whoever speaks in it may still do so.
     pub fn hear(&mut self, at_us: u64, block: &[i16; BLOCK], own: Option<bool>) -> Step {
         let score = score(&mut self.vad, block);
-        let second = self
-            .second
-            .as_mut()
-            .is_none_or(|second| second.hears(block));
+        // It rests while no line is open: whoever calls into others' talk does so in an open line, and it hears that from its beginning.
+        let open = self.open.is_some();
+        let second =
+            (self.second.as_mut().filter(|_| open)).is_none_or(|second| second.hears(block));
         let score = self.by_both(score, second);
         let nobodys = own == Some(true) || own.is_none() && self.open.is_none();
         let score = if nobodys { 0.0 } else { score };
@@ -409,6 +409,10 @@ impl Turn {
             self.goes(at_us, block, score)
         } else {
             self.beside = false;
+            // The next line follows nothing of this one.
+            if let Some(second) = &mut self.second {
+                second.forget();
+            }
             self.waits(at_us, block, score)
         }
     }
