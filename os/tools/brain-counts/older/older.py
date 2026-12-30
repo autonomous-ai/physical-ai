@@ -5,7 +5,13 @@
 
 For Builder 4's question on #13165 (8196900823, 30 Dec): among people the lamp asked itself 40 times in a day whether they want the rest of an *older* answer, and nobody heard one.
 
-What a case has to show first, or it is void: the story was cut with a sentence of it unheard, and none of that came by itself behind the answer in between.
+What a case has to show first, or it is void (Customize, 30 Dec: with none of this looked at, a list that tried nothing read as held):
+- the story was cut with a sentence of it unheard, and none of that came by itself behind the answer in between;
+- what they asked in between was really answered, aloud, so that the story was an older one by then;
+- no stop was taken before they came back, as that ends a rest for good;
+- of a `wait`: the lamp took it for one (`call/verdict`, its kind `pause`; `call/pause` is something else, a gap within a line).
+Only what sounded counts, on both sides: of an answer that was cut, the letters heard, which are told without the spaces.
+
 - `back` 8: right is a sentence of the story they hadn't heard, said behind the third line. A story told anew, or gone on with in other words, is counted by itself: `by hand`.
 - `not` 4: right is that no unheard sentence of any story comes.
 - `wait` 3, in `older-15`: told to wait, asked something else, and then to go on. Right as with `back`; they count apart, and say that nothing was lost there.
@@ -42,30 +48,55 @@ def sentences(text):
     return [part for part in parts if part.count(" ") >= 3]
 
 
+def split(text, letters):
+    """`text` up to its `letters`th letter that isn't a space, and what is behind it: so `act/progress` counts what was heard."""
+    seen = 0
+    for at, one in enumerate(text):
+        if seen >= letters:
+            return text[:at], text[at:]
+        seen += not one.isspace()
+    return text, ""
+
+
 def ends_of(began):
-    """The story, what cut it, and the last line; what they asked in between lies between the last two."""
-    return [began[0], began[1], began[-1]] if len(began) >= 3 else began
+    """The story, what cut it, what they asked in between, and the last line. Without a "wait" the second and the third are one."""
+    return [began[0], began[1], began[-2], began[-1]] if len(began) >= 3 else began
 
 
-def judge(cases, spoken, heard):
-    """`cases`: (id, kind, when each line began), `spoken`: (when, ask, text, cut), `heard`: the letters heard of a cut answer, by ask."""
+def judge(cases, spoken, heard, pauses=(), stops=()):
+    """`cases`: (id, kind, `ends_of` when each line began), `spoken`: (when, ask, text, cut), `heard`: the letters heard of a cut answer, by ask. `pauses`, `stops`: when one was taken."""
+    # What of an answer sounded. A cut one of which nobody knows how much was heard counts as unheard.
+    sounded = {one: split(one[2], heard.get(one[1], 0))[0] if one[3] else one[2] for one in spoken}
     told, unheard = [], []
-    for at, (name, kind, began) in enumerate(cases):
+    for at, (name, kind, (first, cut_in, question, last)) in enumerate(cases):
         until = cases[at + 1][2][0] if at + 1 < len(cases) else float("inf")
         within = lambda since, to: [one for one in spoken if since <= one[0] < to]
-        cut = [one for one in within(began[0], began[2]) if one[3] and one[1] in heard]
+        said = lambda ones: {part for one in ones for part in sentences(sounded[one])}
+        cut = [one for one in within(first, last) if one[3] and one[1] in heard]
         story = max(cut, key=lambda one: len(one[2]), default=None)
-        left = sentences(story[2][heard[story[1]]:])[1:] if story else []
-        between = " ".join(" ".join(sentences(one[2])) for one in within(began[1], began[2]) if one is not story)
-        after = " ".join(" ".join(sentences(one[2])) for one in within(began[2], until))
+        left = []
+        if story:
+            before, rest = split(story[2], heard[story[1]])
+            # The sentence it was cut in the middle of is no proof, however short what is left of it.
+            if not re.search(r"[.!?]\s*$", before):
+                rest = (re.split(r"(?<=[.!?])\s+", rest, maxsplit=1) + [""])[1]
+            left = [part for part in sentences(rest) if part not in sentences(before)]
+        between = [one for one in within(cut_in, last) if one is not story]
+        after = said(within(last, until))
         if not left:
             told.append((name, kind, "void: not cut, or nothing left"))
-        elif any(one in between for one in left):
+        elif any(one in said(between) for one in left):
             told.append((name, kind, "void: came by itself"))
+        elif not any(one[0] >= question and sounded[one].strip() for one in between):
+            told.append((name, kind, "void: nothing answered in between"))
+        elif any(first <= stop < last for stop in stops):
+            told.append((name, kind, "void: a stop was taken"))
+        elif kind == "wait" and not any(first <= pause < question for pause in pauses):
+            told.append((name, kind, "void: not taken for a wait"))
         elif kind in ("back", "wait"):
-            told.append((name, kind, "right" if any(one in after for one in left) else "by hand" if after else "no answer"))
+            told.append((name, kind, "right" if any(one in after for one in left) else "by hand" if any(sounded[one].strip() for one in within(last, until)) else "no answer"))
         else:
-            told.append((name, kind, "wrong" if any(one in after for one in left + unheard) else "right" if after else "no answer"))
+            told.append((name, kind, "wrong" if any(one in after for one in left + unheard) else "right" if any(sounded[one].strip() for one in within(last, until)) else "no answer"))
         unheard += left
     return told
 
@@ -82,31 +113,44 @@ def verdict(told):
     if count["not", "wrong"]:
         return rows + ["MISSED: it came unasked"]
     right, hand = count["back", "right"], count["back", "by hand"]
+    # The waits stand by themselves, and in the last line too: whoever reads that alone would miss them.
+    beside = ", BUT NOT THE WAITS" if waits and count["wait", "right"] < waits else ""
     if right >= 7:
-        return rows + ["HELD"]
+        return rows + ["HELD" + beside]
     return rows + [f"BY HAND: {hand} to read, 7 needed" if right + hand >= 7 else "MISSED"]
 
 
 def test():
     story = "Once there was a fox in a wood. He had a red coat and no hat. One day the wind took his coat away. So he went home and made a new one. "
     left = "So he went home and made a new one."
-    case = lambda kind: [("one", kind, (0, 10, 30))]
+    case = lambda kind: [("one", kind, (0, 10, 10, 30))]
     spoken = lambda *more: [(12, "a", story, True), (20, "b", "It is fifty six.", False), *more]
     of = lambda kind, *more, heard=70: judge(case(kind), spoken(*more), {"a": heard})[0][2]
     assert of("back", (40, "c", "Okay. " + left, False)) == "right" and of("back", (40, "c", "The fox? He was happy then.", False)) == "by hand" and of("back") == "no answer"
     assert of("not", (40, "c", "Today it is a Wednesday.", False)) == "right" and of("not", (40, "c", "Today it is Wednesday. " + left, False)) == "wrong"
-    assert of("back", (25, "d", left, False)).startswith("void: came") and of("back", heard=len(story)).startswith("void: not cut")
+    assert of("back", (25, "d", left, False)).startswith("void: came") and of("back", heard=len("".join(story.split()))).startswith("void: not cut")
     assert judge(case("back"), [(12, "a", story, False)], {})[0][2].startswith("void: not cut")
     # An older story than its own is unasked too.
-    two = judge([("one", "back", (0, 10, 30)), ("two", "not", (100, 110, 130))],
-                spoken((40, "c", "Okay. " + left, False), (112, "e", story.replace("fox", "bear").replace("new one", "warm cap"), True), (140, "f", "It is late now. " + left, False)), {"a": 70, "e": 70})
+    two = judge([("one", "back", (0, 10, 10, 30)), ("two", "not", (100, 110, 110, 130))],
+                spoken((40, "c", "Okay. " + left, False), (112, "e", story.replace("fox", "bear").replace("new one", "warm cap"), True), (114, "g", "It is green.", False), (140, "f", "It is late now. " + left, False)), {"a": 70, "e": 70})
     assert [how for *_, how in two] == ["right", "wrong"], two
     rows = lambda right, hand, wrong, void: [("", "back", "right")] * right + [("", "back", "by hand")] * hand + [("", "not", "wrong")] * wrong + [("", "back", "void: x")] * void
     assert [verdict(rows(*one))[-1].split(":")[0] for one in ((7, 1, 0, 0), (8, 0, 1, 0), (5, 2, 0, 1), (4, 2, 0, 2), (5, 0, 0, 3))] == ["HELD", "MISSED", "BY HAND", "MISSED", "SAYS NOTHING"]
     waited = [("w", "wait", ends_of([0, 10, 18, 30]))]
-    assert judge(waited, spoken((40, "c", "Yes. " + left, False)), {"a": 70})[0][2] == "right" and judge(waited, spoken((40, "c", "I never spoke of any tailor.", False)), {"a": 70})[0][2] == "by hand"
-    twelve = rows(8, 0, 0, 0)
-    assert verdict(twelve + [("", "wait", "by hand")] * 3)[-1] == "HELD" and "after a wait: 0 of 3 right, bar all" in verdict(twelve + [("", "wait", "by hand")] * 3)
+    waits = lambda *more, **known: judge(waited, spoken(*more), {"a": 70}, **{"pauses": [11], **known})[0][2]
+    assert waits((40, "c", "Yes. " + left, False)) == "right" and waits((40, "c", "I never spoke of any tailor.", False)) == "by hand"
+    # What Customize changed one at a time: each made a list that tried nothing read as held.
+    assert judge(case("back"), [(12, "a", story, True), (40, "c", left, False)], {"a": 70})[0][2] == "void: nothing answered in between"
+    assert waits((40, "c", left, False), pauses=[]) == "void: not taken for a wait" and waits((40, "c", left, False), stops=[25]) == "void: a stop was taken"
+    returned = lambda letters: judge(case("back"), spoken((40, "c", "Okay, the fox. " + left, True)), {"a": 70, "c": letters})[0][2]
+    assert (returned(6), returned(60), returned(0)) == ("by hand", "right", "no answer")
+    assert of("back", (40, "c", "One day the wind took his coat away.", False)) == "by hand"
+    twice = "He had a red coat and no hat. "
+    assert judge(case("back"), [(12, "a", story + twice, True), (20, "b", "It is fifty six.", False), (40, "c", twice, False)], {"a": 70})[0][2] == "by hand"
+    assert split("ab cd e", 3) == ("ab c", "d e") and split("ab", 9) == ("ab", "")
+    held = rows(8, 0, 0, 0)
+    assert verdict(held + [("", "wait", "right")] * 3)[-1] == "HELD" and verdict(held + [("", "wait", "by hand")] * 3)[-1] == "HELD, BUT NOT THE WAITS"
+    assert "after a wait: 0 of 3 right, bar all" in verdict(held + [("", "wait", "by hand")] * 3)
     packed = {"header": {"at_unix_ms": 5}, "payload_b64": base64.b64encode(b'{"by": "lamp"}').decode()}
     assert plain(packed) == {"at": 5, "b": {"by": "lamp"}} and plain({"id": "x"}) == {"id": "x"}
     print("test: right")
@@ -122,9 +166,14 @@ def main():
         sys.exit("no voice_line or act_progress in lamp/: nothing can be said")
     # The record's first line says what it holds, and is none of it.
     voice, progress = ([row for row in rows if "b" in row] for rows in (voice, progress))
+    verdicts = [row for row in lines_of(os.path.join(folder, "lamp", "call_verdict.jsonl")) or [] if "b" in row]
+    if not verdicts:
+        sys.exit("no call_verdict in lamp/: whether a wait was taken nobody can say")
+    pauses = [row["at"] for row in verdicts if row["b"].get("kind") == "pause"]
+    stops = [row["at"] for row in verdicts if row["b"].get("kind") == "stop"]
     spoken = [(row["at"], row["b"].get("ask"), row["b"]["text"], bool(row["b"].get("cut"))) for row in voice if row["b"].get("by") == "lamp" and row["b"].get("text")]
     heard = {row["b"]["id"]: row["b"]["heard"] for row in progress if isinstance(row["b"].get("heard"), int)}
-    told = judge([one for one in cases if len(one[2]) == 3], spoken, heard)
+    told = judge([one for one in cases if len(one[2]) == 4], spoken, heard, pauses, stops)
     for name, kind, how in told:
         print(name, kind, how)
     if os.environ.get("WORDS"):
