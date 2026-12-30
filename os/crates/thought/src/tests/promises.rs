@@ -142,3 +142,28 @@ async fn what_was_told_to_an_empty_room_is_told_to_them() {
         }
     }
 }
+
+/// A move goes with the words and is for whoever sees it. A light that was turned down stays so.
+#[test]
+fn a_nod_in_an_empty_room_is_no_deed() {
+    let decision = |cause: &str, acts: serde_json::Value| -> pai_msgs::MindDecision {
+        serde_json::from_value(
+            json!({"id": "d-1", "cause": cause, "cause_id": "run-1", "acts": acts, "said": true}),
+        )
+        .unwrap()
+    };
+    let nod = json!({"actor": "body", "verb": "move", "setting": "nod"});
+    let dim = json!({"actor": "light", "verb": "light", "setting": "dim"});
+    for (cause, acts, deed) in [
+        ("moment", json!([]), false),
+        ("moment", json!([nod]), false),
+        ("moment", json!([nod, dim]), true),
+        ("line", json!([dim]), false),
+    ] {
+        assert_eq!(
+            crate::stream::did_something(&decision(cause, acts.clone())),
+            deed,
+            "{cause}: {acts}"
+        );
+    }
+}

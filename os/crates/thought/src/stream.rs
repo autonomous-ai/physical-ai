@@ -2816,6 +2816,13 @@ struct SkillForRoom {
     stepped: bool,
 }
 
+/// Whether its voice did something in a moment that stays done with nobody there, as the light it turned down. A move is there to be seen: nearly every line has one that goes with its words, and
+/// "there was a bang", said with a nod to an empty room, was taken for done.
+pub fn did_something(decision: &pai_msgs::MindDecision) -> bool {
+    decision.cause == pai_msgs::MindCause::Moment
+        && (decision.acts.iter()).any(|act| act.actor != pai_msgs::Actor::Body)
+}
+
 /// Something to be done once that its voice was asked for.
 struct OnceSaid {
     back: pai_msgs::memory_asked::TakeBack,
