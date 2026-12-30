@@ -3200,8 +3200,9 @@ def scene_alone_awake(messages, report, args, requests):
     alone = [m for m in steps(messages) if start < m.at_us <= end]
     times = [start] + [m.at_us for m in alone] + [end]
     gap = max(b - a for a, b in zip(times, times[1:]))
-    report.check(bool(alone) and gap <= ALONE_GAP_MOST_US * args.speed, "keeps-thinking",
-                 f"{len(alone)} step(s) alone, the longest gap {gap / 1e6 / args.speed:.0f} s (scene time)" if alone
+    # The times are the scene's already.
+    report.check(bool(alone) and gap <= ALONE_GAP_MOST_US, "keeps-thinking",
+                 f"{len(alone)} step(s) alone, the longest gap {gap / 1e6:.0f} s (scene time)" if alone
                  else "no step while alone")
     rest = [m for m in alone if not (m.payload.get("actions") or [])]
     share = len(rest) / len(alone) if alone else 0
@@ -3241,13 +3242,18 @@ def scene_sleep_muted(messages, report, args, requests):
     if not report.check(bool(muted), "muted", f"`world/state` muted from {ns(muted[:1])}" if muted
                         else "`world/state` never says muted (the scene's `mute`)"):
         return
-    start, end = muted[0].at_us, messages[-1].at_us
+    start = muted[0].at_us
+    heard_again = events(messages, "unmuted")
+    end = heard_again[0].at_us if heard_again else messages[-1].at_us
     slept = [at for at, asleep in moods(messages) if asleep and start <= at <= end]
     report.check(not slept, "awake-muted", "awake through the muted span" if not slept
                  else f"asleep while muted, from {(slept[0] - start) / 1e6:.1f} s")
     thought = [m for m in steps(messages) if start <= m.at_us <= end]
     # The one that was under way may still end.
     report.check(len(thought) <= 1, "rests-muted", f"{len(thought)} step(s) in {(end - start) / 1e6:.0f} s muted (at most the one under way)")
+    # And it's no thinking that has stopped for good.
+    after = [m for m in steps(messages) if m.at_us > end]
+    report.check(bool(heard_again and after), "thinks-again", f"{len(after)} step(s) once it hears again" if heard_again else "it was never unmuted: the scene doesn't show whether it goes on")
 
 
 def scene_told_to_sleep(messages, report, args, requests):
@@ -9267,9 +9273,10 @@ def scene_thought_saw(messages, report, args, requests):
                  f"{len(seeing)} of {len(during)} ask(s) carry a picture, the first {first_ms:.0f} ms after the camera opened" if seeing
                  else f"none of {len(during)} ask(s) with the camera open carries a picture")
     blind = [r for r in before + after if has_picture(r)]
-    report.check(bool(after) and not blind, "sees-nothing-shut",
-                 f"no picture in the {len(before)} ask(s) before it opened and the {len(after)} after it shut" if after and not blind
-                 else f"{len(blind)} ask(s) with the camera shut carry a picture" if blind else "the stream asked nothing after the camera shut")
+    # Shut, its ears are too, and nothing begins one (#13196, 30 December): none asked is none that sees.
+    report.check(not blind, "sees-nothing-shut",
+                 f"no picture in the {len(before)} ask(s) before it opened and the {len(after)} after it shut" if not blind
+                 else f"{len(blind)} ask(s) with the camera shut carry a picture")
 
 
 FEEL_SETTLES_US = 8_000_000   # the lamp is back at rest a while after a feeling is over; judge its calm then
