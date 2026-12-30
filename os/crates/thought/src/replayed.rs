@@ -273,6 +273,9 @@ struct Counted {
     others: BTreeMap<String, u64>,
     others_let_go: BTreeMap<String, u64>,
     took: BTreeMap<String, (u64, u64)>,
+    /// What looks found where nobody has been since the older picture, and who came or went by a look alone: told with the next thought, and begin none.
+    finds_nobody_there: usize,
+    finds_by_the_look_alone: usize,
     /// Of `--found`: when it was, when a look told it, and when the next thought began.
     found: Vec<Found>,
     from_ms: u64,
@@ -466,6 +469,10 @@ fn print(counted: &Counted) {
     sum["lines_not_for_it"] = lines_not_for_it(counted, an_hour);
     sum["thoughts_by_a_place"]["within_10_s_of_another_thought"] =
         json!(counted.place_after_another);
+    sum["finds_that_begin_none"] = json!({
+        "nobody_was_there": counted.finds_nobody_there,
+        "came_or_went_by_the_look_alone": counted.finds_by_the_look_alone,
+    });
     if !counted.found.is_empty() {
         sum["found"] = found_told(&counted.found);
     }
@@ -783,7 +790,16 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                     at_us: now,
                 }),
                 None if tell.what == A_PLACE => {}
-                None => fresh.saw(&finds(&tell.what, now, tell.since_ms * 1_000)),
+                None => {
+                    // The older picture is the look before, wherever that looked: on the lamp it may be older, and then this holds back less.
+                    let older_us = us(tell.looked_ms.saturating_sub(tell.since_ms));
+                    let mut new = finds(&tell.what, now, tell.since_ms * 1_000);
+                    (new.anybody, new.others) = describer.since(older_us);
+                    let begins = new.anybody && (new.thing || new.others);
+                    counted.finds_nobody_there += usize::from(!new.anybody);
+                    counted.finds_by_the_look_alone += usize::from(new.anybody && !begins);
+                    fresh.saw(&new);
+                }
             }
             told += 1;
         }
@@ -824,7 +840,11 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
             view.timers = stream::timers_told_since(&view.world, false, wall, now, 0);
             view.clock = stream::clock(wall, zone).map(|(minute, weekday, _)| (minute, weekday));
         }
-        if view.awake && !view.world.is_null() && describer.turns(&view, now) {
+        if view.world.is_null() {
+            describer.knows_nobody();
+        }
+        let turned = !view.world.is_null() && describer.turns(&view, now);
+        if view.awake && turned {
             counted.turned_looks.push(now_ms);
             let people = view.world["people"].as_array().into_iter().flatten();
             let near = |one: &Value| one["near"] == true && one["turned"] == "to";
@@ -967,6 +987,8 @@ fn finds(what: &str, now_us: u64, since_us: u64) -> pai_thought::describe::New {
         who,
         at_us: now_us,
         within_us: since_us,
+        anybody: true,
+        others: true,
     }
 }
 
@@ -1139,6 +1161,29 @@ mod tests {
         );
         let counted = count_found(of, &["nothing"], &looks, Some(&[])).await;
         assert_eq!(began(&counted), [(0, "first")]);
+    }
+
+    /// Where nobody has been since the look before, a find begins none, and is counted. Once somebody has been there it does as ever.
+    #[tokio::test]
+    async fn a_find_in_a_room_where_nobody_was_begins_none() {
+        let nobody = |at_s| {
+            let mut world = world(at_s, "fresh", false);
+            world["b"]["people"] = json!([]);
+            world["b"]["people_in_view"] = json!(0);
+            world["b"]["here"]["someone"] = json!(false);
+            world
+        };
+        let empty: Vec<_> = (0..120).map(nobody).collect();
+        let looks = [20, 40, 60, 80, 100];
+        let counted = count_found(empty.clone(), &["nothing"], &looks, Some(&[30, 70])).await;
+        assert!(!began(&counted).iter().any(|(_, word)| *word == "looked"));
+        assert_eq!(counted.finds_nobody_there, 2);
+        let mut passed = empty;
+        for at_s in 62..72 {
+            passed[at_s] = world(at_s as u64, "fresh", false);
+        }
+        let counted = count_found(passed, &["nothing"], &looks, Some(&[30, 70])).await;
+        assert_eq!(counted.finds_nobody_there, 1);
     }
 
     /// Somebody turns to it and smiles: the look that asks for tells it, and not the next by itself, a minute later. A glance asks for none.
