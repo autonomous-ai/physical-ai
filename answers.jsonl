@@ -1,0 +1,5 @@
+{"film": "people-detection", "at": 0.0, "came": 1.3, "by": "look", "text": "seen: An empty room with a wooden floor, white walls and two dark windows."}
+{"film": "people-detection", "at": 21.7, "came": 22.9, "by": "look", "text": "changed: yes\nthing: no\nwho: came, somebody\ndoing: no\nseen: A room, and somebody in it."}
+{"film": "people-detection", "at": 32.2, "came": 33.4, "by": "look", "text": "changed: yes\nthing: no\nwho: came, three people\ndoing: no\nseen: A room with three people."}
+{"film": "people-detection", "at": 41.3, "came": 42.4, "by": "look", "text": "changed: yes\nthing: no\nwho: left, the person in the grey shirt\ndoing: no\nseen: An empty room."}
+{"film": "people-detection", "at": 21.7, "came": 24.5, "by": "thought", "text": "seeing: a room\nlistening: nothing\nthe people: somebody\nthe mood: glad\nawareness: somebody came\nthought: hello\nhabits: nothing\naction selection: greet\nlearning: nothing\nactions:\n- act: happy_wiggle\n- talk: Oh, hello there!"}
