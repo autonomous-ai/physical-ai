@@ -7022,7 +7022,8 @@ impl Stream {
             return Some("event");
         }
         let off = (self.touch_waits).and_then(|at_us| hand_off(&view.world, at_us));
-        if off.is_some() && off != self.touch_told {
+        // The hand that sent it to sleep was a switch: it is told of as it wakes.
+        if off.is_some() && off != self.touch_told && !view.sent_to_sleep {
             return Some("touch");
         }
         // A look has named a thing or somebody that is new here, or gone.
