@@ -119,15 +119,20 @@ def read(told, finds=False):
         if body.get("line") and body["called"]["open"] and not body.get("settled"):
             calls[body["line"]].append(body.get("at_us") or lamp(at))
 
-    def asked_about(moment):
-        """Whose verdict is waited for (`desk.rs`, `quiet`): the newest line's, also once it is settled and an older one isn't (Rebrand on #13196, 30 December, 10:58); that of the one
-        before, where the newest is a voice that was there already; and that of every line in which somebody called."""
+    def goes_on_now(line, moment):
+        told = [goes_on for since, goes_on in was[line] if since <= moment]
+        return bool(told) and told[-1]
+
+    def unjudged_at(moment, open_ones, its, until):
+        """Whose verdict is waited for (`desk.rs`, `quiet`), in its order: every line in which somebody called, whatever else is known of it; the newest line, also once it is settled and an
+        older one isn't; and where that is a voice that was there already, the last one before it that isn't (Rebrand on #13196, 30 December, 10:58 and 11:29)."""
+        waits = [line for line in open_ones if began[line] <= moment < settled.get(line, (until, None))[0]]
+        called = [line for line in waits if any(since <= moment for since in calls.get(line, ()))]
         here = bisect.bisect(starts, moment)
         now = order[max(0, here - 1):here]
-        told = [goes_on for since, goes_on in was[now[0]] if since <= moment] if now else []
-        if told and told[-1]:
-            now = order[max(0, here - 2):here]
-        return {*now, *(line for line, some in calls.items() if min(some) <= moment)}
+        if now and goes_on_now(now[0], moment):
+            now += next(([line] for line in reversed(order[:here - 1]) if not goes_on_now(line, moment)), [])
+        return called + [line for line in now if line in waits and line not in called and not there_already(line, moment, its)]
 
     def read_a_word(line, moment):
         return any(some for since, some in read_so[line] if since <= moment) or any(since <= moment for since in calls.get(line, ()))
@@ -162,7 +167,7 @@ def read(told, finds=False):
         while moment < heard:
             step = min(STEP, heard - moment)
             now = [line for since, to, line, goes_on in talks if since <= moment < to and not goes_on and (line in its or not there_already(line, moment, its))]
-            unjudged = [line for line in open_ones if line in asked_about(moment) and moment < settled.get(line, (heard, None))[0] and not there_already(line, moment, its)]
+            unjudged = unjudged_at(moment, open_ones, its, heard)
             if any(line not in its for line in now):
                 why = "they talk"
                 stood[[line for line in now if line not in its][-1]] += step / 1000
@@ -182,7 +187,7 @@ def read(told, finds=False):
         moment = ready
         while moment < heard:
             now = {line for since, to, line, goes_on in talks if since <= moment < to and not goes_on and (line in its or not there_already(line, moment, its))}
-            now |= {line for line in open_ones if line in asked_about(moment) and moment < settled.get(line, (heard, None))[0] and not there_already(line, moment, its)}
+            now |= set(unjudged_at(moment, open_ones, its, heard))
             if not any(line in its or read_a_word(line, moment) for line in now) and not any(since <= moment < to for since, to in others):
                 break
             moment += STEP

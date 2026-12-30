@@ -117,6 +117,15 @@ class Ready(unittest.TestCase):
         self.assertEqual(self.spent(day(11.6, 12.5, more)), {"they talk": 600, "not judged": 100, "nothing": 200})
         self.assertEqual(self.spent(day(11.6, 12.5, more + [verdict("l-2", 11.0, False)])), {"they talk": 600, "not judged": 300})
 
+    def test_a_call_in_a_voice_that_goes_on_in_parts(self):
+        """Rebrand's two: l-2 is over and awaits its verdict behind two parts of a voice that was there; and the last part itself has a call in it."""
+        verdict = lambda line, at, settled=True: (at, "call/verdict", {"line": line, "settled": settled, "called": {"open": not settled}, "at_us": int(at * S)})
+        parts = [part for line, at in (("l-3", 10.5), ("l-4", 10.8)) for part in (turn(line, "goes_on", at), turn(line, "ended", at + 0.2), verdict(line, at + 0.25))]
+        before = [turn("l-2", "speaking", 10.0), turn("l-2", "ended", 10.4)]
+        self.assertEqual(self.spent(day(11.1, 11.8, before + parts + [verdict("l-2", 11.7)])), {"not judged": 600, "nothing": 100})
+        call = [turn("l-3", "goes_on", 10.5), turn("l-3", "ended", 10.9), verdict("l-3", 10.95), turn("l-4", "goes_on", 11.0), verdict("l-4", 11.1, False), turn("l-4", "ended", 11.3), verdict("l-4", 12.6)]
+        self.assertEqual(self.spent(day(11.4, 12.7, call)), {"not judged": 1200, "nothing": 100})
+
     def test_if_it_waited_for_words(self):
         """Ready at 10.3 beside a voice since 10.2. No word is ever read in it: it begins at once. One is, 0.4 s later: it has talked into that. One was, before: it waits as now."""
         def by(*words, open_=False):
