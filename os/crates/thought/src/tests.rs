@@ -12321,6 +12321,35 @@ async fn a_skill_that_found_no_room_begins_once_nobody_speaks() {
     assert!(!step().contains(kept), "{}", step());
 }
 
+/// Refused as somebody begins to speak, it wasn't enough that nobody had spoken for forty seconds: it isn't asked for again after three, nor after thirty.
+/// The silence it had asked in counted as none, and in a minute it was refused four times more (30 December).
+#[tokio::test]
+async fn a_silence_that_was_not_enough_is_not_enough_a_second_time() {
+    let (_, mut stream) = air_found_no_room().await;
+    let mut ask = String::new();
+    for (at_s, speaking, asks) in [
+        (70, true, false),
+        (110, false, true),
+        // Refused, as they go on.
+        (111, true, false),
+        (114, false, false),
+        (141, false, false),
+        (155, false, true),
+    ] {
+        let mut fresh = Fresh::default();
+        if at_s == 111 {
+            fresh = no_room(&ask);
+            fresh.did[0].what = "stuffy-air".into();
+        }
+        let view = stale(speaking, "stuffy");
+        let began = picked(&mut stream, at_s * 1_000_000, &view, fresh).await;
+        assert_eq!(!began.is_empty(), asks, "{at_s}");
+        if let [fit] = began.as_slice() {
+            ask = fit.act_request().unwrap().id;
+        }
+    }
+}
+
 /// It waits only for as long as it is so: with the window open the air is fine, and nothing is said of it. A stop ends it, and so do a
 /// skill turned off, a forget, and that they went.
 #[tokio::test]
@@ -12942,6 +12971,7 @@ mod gap;
 mod night;
 mod still;
 mod told;
+mod waited;
 mod wake;
 
 #[tokio::test]
@@ -13900,7 +13930,7 @@ async fn what_it_does_about_their_words_goes_out_before_the_record_is_whole() {
             asked
                 .iter()
                 .find(about)
-                .is_some_and(|ask| { ask.words.ends_with("and the eleven lines behind them.\n") }),
+                .is_some_and(|ask| { ask.words.ends_with("and the twelve lines behind them.\n") }),
             "{acts}"
         );
         let went: Vec<_> = (outs.iter())
@@ -14576,8 +14606,13 @@ async fn whatever_has_no_clock_has_a_length() {
         let _call = crate::stream::Call::start(&model, ask, Duration::from_secs(1));
         let_pass(10).await;
     }
+    // And a thought itself, by whichever door it is asked (Builder 2b, 30 December).
+    let mut stream = Stream::new(model, "opening".into());
+    stream.poll(1_000_000, &awake(), Fresh::default());
+    let_pass(10).await;
     let most = kept.0.lock().unwrap().clone();
-    assert_eq!(most, [Some(crate::stream::WRITES_MOST), Some(200)]);
+    let given = Some(crate::stream::WRITES_MOST);
+    assert_eq!(most, [given, Some(200), given]);
 }
 
 /// Its own act that ended begins a thought, and the end of one that another part had asked for is told with the next.
@@ -14787,8 +14822,7 @@ async fn what_waits_for_room_is_said_though_nothing_is_new() {
     assert_eq!(goes_on(&mut stream, 25, &among(false)).await.len(), 1);
 }
 
-/// Who arrives, leaves or is known begins a thought by its event: no fact of `world_differs` says it. A face that comes, goes or turns, and somebody who
-/// comes nearer or moves back, are told with the next one (30 December, #13196).
+/// What a thought always waits for, as an event, and what is only told with the next (the page on #13196, 30 December). A hand and a turn to it are the stream's to tell.
 #[test]
 fn who_arrives_begins_a_thought_and_a_glance_none() {
     use pai_msgs::WorldEventKind as Kind;
@@ -14796,10 +14830,13 @@ fn who_arrives_begins_a_thought_and_a_glance_none() {
         Kind::Arrived,
         Kind::Left,
         Kind::Known,
-        Kind::Called,
-        Kind::Touch,
+        Kind::HandRaised,
+        Kind::SuddenSound,
+        Kind::ConversationOver,
+        Kind::TaskEnded,
+        Kind::SlideOpen,
     ] {
-        assert!(crate::weigh::begins(kind), "{kind:?}");
+        assert!(crate::weigh::always(kind), "{kind:?}");
     }
     for kind in [
         Kind::FaceCame,
@@ -14807,14 +14844,25 @@ fn who_arrives_begins_a_thought_and_a_glance_none() {
         Kind::Facing,
         Kind::FacingAway,
         Kind::FacedLine,
+        Kind::Near,
+        Kind::MovedBack,
         Kind::Talking,
         Kind::Paused,
         Kind::TalkingOver,
+        Kind::Conversation,
+        Kind::Called,
         Kind::Outcome,
-        Kind::Near,
-        Kind::MovedBack,
+        Kind::Laughed,
+        Kind::Air,
+        Kind::RoomBusy,
+        Kind::RoomQuiet,
+        Kind::Touch,
+        Kind::HandOn,
+        Kind::HandOff,
+        Kind::Muted,
+        Kind::SlideShut,
     ] {
-        assert!(!crate::weigh::begins(kind), "{kind:?}");
+        assert!(!crate::weigh::always(kind), "{kind:?}");
     }
 }
 

@@ -27,7 +27,11 @@ thought/record.rs WHEN_THEY_TURN	plumbing	the label the opening gives a talk tha
 thought/stream.rs OTHERS_REST_US	signal	When others have stopped talking: they are thought about once, then, and not at each sentence. The ear's measure of a rest, near the same with 5 s or 20; whatever they do or say to the lamp begins a thought at once
 thought/stream.rs SAID_ROOM	plumbing	the prompt's size limit for the moments it chose to keep, in characters
 thought/stream.rs THOUGHT_TEMPERATURE	signal	how freely the model words a step: a setting of the model, counted at 0.3, 0.7 and 1.0 (#13080). It decides nothing; what it thinks and does stays the model's
-thought/stream.rs WRITES_MOST	safety	the most tokens of a thought, of what it sees, a moment kept, where a thing is and the page of the day: it ends an answer that has no end and nothing else, as the other questions' lengths do; the longest thought of a day had 1,400 letters. Before it a clock ended those that were only slow
+thought/stream.rs WRITES_MOST	safety	the most tokens of a thought, of what it sees, a moment kept and the page of the day: it ends an answer that has no end and nothing else, as the other questions' lengths do; the longest thought of a day had 1,400 letters. Before it a clock ended those that were only slow
 thought/stream.rs Write what was in at most 150 words:	plumbing	The page's length, so that it fits the request. As before: only its name and its days changed.
 thought/stream.rs whole_minute::MINUTE	plumbing	The unit in which how long somebody has sat, and how long ago something was, is told to the question whether a skill fits, so the facts change with the minute and not at each look. Nothing is decided by it.
 thought/taken.rs MOST	plumbing	Room in the question: the most of the skills done that are told, the newest. It decides nothing about whether one is picked.
+thought/waits.rs DAY_MIN	plumbing	the minutes of a day, to reckon how long it is till an hour a thought named
+thought/waits.rs HOURS_MOST	plumbing	how many of its own hours are kept, the first to come: a list a model writes needs an end; no thought of the counted ones named more than one
+thought/waits.rs NAMES	signal	the names of what a sense can tell, given to the model in its record: it chooses among them itself what it waits for, and one it writes that isn't there is passed over. They decide nothing by themselves
+thought/waits.rs minutes::WORDS	plumbing	the numbers as words, to read "again in ten minutes" as what it says: the model writes digits as a rule, and words now and then

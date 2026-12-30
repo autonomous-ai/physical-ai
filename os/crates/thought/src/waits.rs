@@ -1,0 +1,558 @@
+//! What the thinking waits for. It sees, hears and feels all the time without its model, and asks it only to understand something new or to decide about
+//! something it was waiting for (the product owner, 30 December, #13196). What is always such a thing is [`crate::weigh::always`]'s; the rest a thought says itself, on
+//! its record's line `waits for:`, by the names it is given there. Each stands by itself until it has come and a whole thought was told, or until
+//! a thought says "no more" of it: another that is about something else forgets none.
+//!
+//! Its hours are for what does *not* happen ("at 17:50 whether they are back"), and its minutes for when it looks up though nothing came. The words of an
+//! hour are told back to it and begin nothing: no model's wording ever does.
+use pai_mind::now::for_how_long;
+use pai_msgs::WorldEventKind;
+use serde_json::{Value, json};
+
+/// Each by the name the record gives it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum On {
+    Another,
+    Call,
+    Talk,
+    Laughter,
+    Eats,
+    Stretch,
+    Air,
+    Light,
+    Music,
+    Room,
+}
+
+/// `os/deploy/robots/lamp/thought/record.md` lists them in this order.
+pub const NAMES: [(&str, On); 10] = [
+    ("another person", On::Another),
+    ("their call", On::Call),
+    ("their talk", On::Talk),
+    ("laughter", On::Laughter),
+    ("food or drink", On::Eats),
+    ("a stretch", On::Stretch),
+    ("the air", On::Air),
+    ("the light", On::Light),
+    ("music", On::Music),
+    ("the room", On::Room),
+];
+
+impl On {
+    pub fn name(self) -> &'static str {
+        NAMES
+            .iter()
+            .find(|(_, on)| *on == self)
+            .map_or("", |(name, _)| name)
+    }
+
+    fn named(name: &str) -> Option<Self> {
+        NAMES
+            .iter()
+            .find(|(one, _)| *one == name)
+            .map(|(_, on)| *on)
+    }
+
+    /// What an event of the world is the coming of.
+    pub fn of(kind: WorldEventKind) -> Option<Self> {
+        match kind {
+            WorldEventKind::FaceCame => Some(Self::Another),
+            WorldEventKind::Laughed => Some(Self::Laughter),
+            _ => None,
+        }
+    }
+
+    /// What of `world/state` it is held against: another value than the last thought was told, and it has come. Null for one that comes as an event or a line.
+    fn stands(self, world: &Value) -> Value {
+        let more = &world["signals"]["desk"]["seen_more"];
+        match self {
+            Self::Eats => json!([more["drank_times"], more["ate_times"]]),
+            Self::Stretch => json!([more["yawned_us"], more["stretched_us"]]),
+            Self::Air => json!([world["air"]["feel"], world["air"]["dust"]]),
+            Self::Light => json!([
+                world["seen"]["light"]["dark"],
+                (world["self"]["light"]["whose"] == "person").then(|| [
+                    &world["self"]["light"]["on"],
+                    &world["self"]["light"]["colour"],
+                    &world["self"]["light"]["level"]
+                ])
+            ]),
+            Self::Music => json!(world["heard"]["music_playing_s"].is_u64()),
+            Self::Room => world["room"].clone(),
+            Self::Another | Self::Call | Self::Talk | Self::Laughter => Value::Null,
+        }
+    }
+}
+
+/// The line `waits for:` as it is written.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Said {
+    pub names: Vec<On>,
+    /// After how many minutes it looks up by itself.
+    pub again: Option<u32>,
+    /// A minute of the day, and what about it.
+    pub hours: Vec<(u16, String)>,
+    pub over: Vec<On>,
+}
+
+/// Reads it. What is none of its parts is passed over: a name nobody gave it is nothing that could come.
+pub fn read(line: &str) -> Said {
+    let mut said = Said::default();
+    let line = line.trim().trim_matches(['"', '*', '.']);
+    for part in line.split([';', ',']).flat_map(|part| part.split(" and ")) {
+        let part = part.trim_matches(|c: char| c.is_whitespace() || "\"'.()*".contains(c));
+        let small = part.to_lowercase();
+        if let Some(rest) = (small.strip_prefix("again in ")).or(small.strip_prefix("again after "))
+        {
+            said.again = minutes(rest);
+        } else if let Some(name) = small.strip_prefix("no more ") {
+            said.over.extend(On::named(name));
+        } else if let Some(hour) = hour(part) {
+            said.hours.push(hour);
+        } else if let Some(on) = On::named(&small).filter(|on| !said.names.contains(on)) {
+            said.names.push(on);
+        }
+    }
+    said
+}
+
+/// "10", "ten minutes", "half an hour", "2 hours": it writes them all (Quiet 2, 30 December).
+fn minutes(text: &str) -> Option<u32> {
+    const WORDS: [&str; 13] = [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve",
+    ];
+    if text.starts_with("half an hour") {
+        return Some(30);
+    }
+    let mut words = text.split_whitespace();
+    let first = words.next()?;
+    let number = match first {
+        "a" | "an" => 1,
+        "fifteen" => 15,
+        "twenty" => 20,
+        "thirty" => 30,
+        word => {
+            (word.parse().ok()).or(WORDS.iter().position(|one| *one == word).map(|n| n as u32))?
+        }
+    };
+    let unit = words.next();
+    let minutes = match unit {
+        Some(unit) if unit.starts_with("hour") => number.checked_mul(60)?,
+        Some("quarter") => 15,
+        Some(unit) if unit.starts_with("sec") => 1,
+        Some(unit) if unit.starts_with("min") => number,
+        None if first.parse::<u32>().is_ok() => number,
+        _ => return None,
+    };
+    // Not past a day, which it can't mean.
+    (1..=24 * 60).contains(&minutes).then_some(minutes)
+}
+
+/// "at 17:50 whether they are back".
+fn hour(part: &str) -> Option<(u16, String)> {
+    let rest = part.strip_prefix("at ").or(part.strip_prefix("At "))?;
+    let (clock, about) = rest.split_once(' ').unwrap_or((rest, ""));
+    let (hour, minute) = clock.split_once(':')?;
+    let (hour, minute): (u16, u16) = (hour.parse().ok()?, minute.parse().ok()?);
+    (hour < 24 && minute < 60).then(|| (hour * 60 + minute, about.trim().to_owned()))
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Wait {
+    on: On,
+    since_us: u64,
+    /// How it stood for the last whole thought that was told ([`On::stands`]).
+    stood: Value,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Hour {
+    due_us: u64,
+    minute: u16,
+    about: String,
+}
+
+/// All of them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Waits {
+    each: Vec<Wait>,
+    hours: Vec<Hour>,
+    /// When it looks up by itself, and after how many minutes it last said it would.
+    again_us: Option<u64>,
+    minutes: Option<u32>,
+}
+
+/// What of it a thought was begun with, to be let go once that is whole.
+#[derive(Clone, Debug, Default)]
+pub struct Came {
+    pub on: Vec<On>,
+    /// Up to when its hours were over.
+    now_us: u64,
+}
+
+/// As many of its hours as it may keep: the first to come.
+const HOURS_MOST: usize = 8;
+const DAY_MIN: u64 = 24 * 60;
+
+impl Waits {
+    pub fn on(&self, on: On) -> bool {
+        self.each.iter().any(|wait| wait.on == on)
+    }
+
+    /// What has come: of what the world holds by itself, of the rest where `came` says so.
+    pub fn come(&self, world: &Value, came: impl Fn(On) -> bool) -> Vec<On> {
+        let comes = |wait: &&Wait| match wait.on {
+            On::Another | On::Call | On::Talk | On::Laughter => came(wait.on),
+            on => on.stands(world) != wait.stood,
+        };
+        self.each.iter().filter(comes).map(|wait| wait.on).collect()
+    }
+
+    pub fn an_hour_is_due(&self, now_us: u64) -> bool {
+        self.hours.iter().any(|hour| hour.due_us <= now_us)
+    }
+
+    pub fn looks_up(&self, now_us: u64) -> bool {
+        self.again_us.is_some_and(|at| at <= now_us)
+    }
+
+    /// What a thought that begins now is told of, by [`Self::come`].
+    pub fn begins(&self, on: Vec<On>, now_us: u64) -> Came {
+        Came { on, now_us }
+    }
+
+    /// The thought that `came` with it and was given `world` is whole, at `now_us` and the local minute `clock`: what had come has been told, and is waited for no more unless
+    /// `said` names it anew.
+    pub fn told(
+        &mut self,
+        came: &Came,
+        said: Said,
+        world: &Value,
+        clock: Option<u16>,
+        now_us: u64,
+    ) {
+        self.each
+            .retain(|wait| !came.on.contains(&wait.on) && !said.over.contains(&wait.on));
+        self.hours.retain(|hour| hour.due_us > came.now_us);
+        for on in said.names {
+            if !self.on(on) {
+                self.each.push(Wait {
+                    on,
+                    since_us: now_us,
+                    stood: Value::Null,
+                });
+            }
+        }
+        for wait in &mut self.each {
+            wait.stood = wait.on.stands(world);
+        }
+        if let Some(clock) = clock {
+            for (minute, about) in said.hours {
+                let left = (DAY_MIN + u64::from(minute) - u64::from(clock)) % DAY_MIN;
+                // One that has just gone by is no wish for tomorrow.
+                if left == 0 || left > DAY_MIN / 2 {
+                    continue;
+                }
+                self.hours.retain(|hour| hour.minute != minute);
+                self.hours.push(Hour {
+                    due_us: now_us + left * 60_000_000,
+                    minute,
+                    about,
+                });
+            }
+            self.hours.sort_by_key(|hour| hour.due_us);
+            self.hours.truncate(HOURS_MOST);
+        }
+        // Where it says none, or none that can be read, it is as long as it had said before: nothing else begins a thought in an empty room, and one badly written word would leave it
+        // silent for good (Builder 3 on #13196, 30 December).
+        self.minutes = said.again.or(self.minutes);
+        self.again_us = (self.minutes).map(|minutes| now_us + u64::from(minutes) * 60_000_000);
+    }
+
+    /// As it lies on disk over a new start of the program, its times by the wall's clock: none with nothing waited for.
+    pub fn kept(&self, now_us: u64, wall_ms: u64) -> Option<Value> {
+        if *self == Self::default() {
+            return None;
+        }
+        let wall = |at_us: u64| {
+            (wall_ms + at_us.saturating_sub(now_us) / 1_000)
+                .saturating_sub(now_us.saturating_sub(at_us) / 1_000)
+        };
+        let each = |wait: &Wait| json!([wait.on.name(), wall(wait.since_us), wait.stood]);
+        let hours = |hour: &Hour| json!([wall(hour.due_us), hour.minute, hour.about]);
+        Some(json!({
+            "at_ms": wall_ms,
+            "each": self.each.iter().map(each).collect::<Vec<_>>(),
+            "hours": self.hours.iter().map(hours).collect::<Vec<_>>(),
+            "again_ms": self.again_us.map(wall),
+            "minutes": self.minutes,
+        }))
+    }
+
+    /// Taken up again as [`Self::kept`] wrote it, whatever of it can be read: an hour that went by meanwhile is due.
+    pub fn taken_up(kept: &Value, now_us: u64, wall_ms: u64) -> Self {
+        let us = |at: &Value| {
+            let at_ms = at.as_u64()?;
+            let ahead = now_us + at_ms.saturating_sub(wall_ms) * 1_000;
+            Some(ahead.saturating_sub(wall_ms.saturating_sub(at_ms) * 1_000))
+        };
+        let list = |name: &str| kept[name].as_array().into_iter().flatten();
+        let each = list("each").filter_map(|one| {
+            Some(Wait {
+                on: On::named(one[0].as_str()?)?,
+                since_us: us(&one[1])?,
+                stood: one[2].clone(),
+            })
+        });
+        let hours = list("hours").filter_map(|one| {
+            Some(Hour {
+                due_us: us(&one[0])?,
+                minute: u16::try_from(one[1].as_u64()?)
+                    .ok()
+                    .filter(|at| u64::from(*at) < DAY_MIN)?,
+                about: one[2].as_str()?.to_owned(),
+            })
+        });
+        Self {
+            each: each.collect(),
+            hours: hours.take(HOURS_MOST).collect(),
+            again_us: us(&kept["again_ms"]),
+            minutes: kept["minutes"].as_u64().and_then(|n| u32::try_from(n).ok()),
+        }
+    }
+
+    /// The camera, the memory or a person took back what it knew: the words of its hours may be theirs.
+    pub fn forget(&mut self) {
+        *self = Self::default();
+    }
+
+    /// What it is told of it at each thought: what stands, and what has come or is due.
+    pub fn words(&self, came: &[On], now_us: u64) -> String {
+        let mut text = String::new();
+        let names = |some: &mut dyn Iterator<Item = &Wait>| {
+            some.map(|wait| {
+                let long = for_how_long(now_us.saturating_sub(wait.since_us));
+                format!("{}, for {long}", wait.on.name())
+            })
+            .collect::<Vec<_>>()
+            .join("; ")
+        };
+        let has = names(&mut self.each.iter().filter(|wait| came.contains(&wait.on)));
+        if !has.is_empty() {
+            text.push_str(&format!("What you were waiting for has come: {has}.\n"));
+        }
+        for hour in self.hours.iter().filter(|hour| hour.due_us <= now_us) {
+            text.push_str(&format!(
+                "It is {}, and you had wanted to look then{}.\n",
+                clock(hour.minute),
+                about(&hour.about)
+            ));
+        }
+        let still = names(&mut self.each.iter().filter(|wait| !came.contains(&wait.on)));
+        if !still.is_empty() {
+            text.push_str(&format!("You are still waiting for: {still}.\n"));
+        }
+        for hour in self.hours.iter().filter(|hour| hour.due_us > now_us) {
+            text.push_str(&format!(
+                "At {} you want to look{}.\n",
+                clock(hour.minute),
+                about(&hour.about)
+            ));
+        }
+        text
+    }
+}
+
+fn clock(minute: u16) -> String {
+    format!("{:02}:{:02}", minute / 60, minute % 60)
+}
+
+fn about(words: &str) -> String {
+    match words {
+        "" => String::new(),
+        words => format!(" {}", words.replace('"', "'").replace(['\n', '\r'], " ")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const MIN: u64 = 60_000_000;
+
+    #[test]
+    fn the_line_is_read_as_it_is_written() {
+        let said = read("their call, the air; again in 10");
+        assert_eq!(
+            (said.names, said.again),
+            (vec![On::Call, On::Air], Some(10))
+        );
+        let said = read(
+            "\"Another person, music and the room; at 17:50 whether they are back; no more the air; again in 5 minutes\"",
+        );
+        assert_eq!(said.names, [On::Another, On::Music, On::Room]);
+        assert_eq!((said.over, said.again), (vec![On::Air], Some(5)));
+        assert_eq!(said.hours, [(17 * 60 + 50, "whether they are back".into())]);
+        for none in [
+            "",
+            "nothing",
+            "the cat; at 25:00 the bus; again in soon; again in 0",
+        ] {
+            assert_eq!(read(none), Said::default(), "{none}");
+        }
+    }
+
+    #[test]
+    fn a_time_in_words_is_read_too() {
+        for (text, is) in [
+            ("again in ten minutes", Some(10)),
+            ("again in half an hour", Some(30)),
+            ("again in a quarter of an hour", Some(15)),
+            ("again in 2 hours", Some(120)),
+            ("again in an hour", Some(60)),
+            ("again in a minute", Some(1)),
+            ("again in 30 seconds", Some(1)),
+            ("again in 5", Some(5)),
+            ("again in a while", None),
+            ("again in 0", None),
+            ("again in soon", None),
+            ("again in 99999 hours", None),
+        ] {
+            assert_eq!(read(text).again, is, "{text}");
+        }
+    }
+
+    /// The names the program knows are the ones the record gives, each once and in that order.
+    #[test]
+    fn the_record_gives_the_names_it_knows() {
+        let record = include_str!("../../../deploy/robots/lamp/thought/record.md");
+        let line = (record.lines()).find(|line| line.starts_with("waits for: ..."));
+        let names = NAMES.map(|(name, _)| name).join(", ");
+        assert!(
+            line.unwrap()
+                .contains(&format!("by these names: {names}. "))
+        );
+        for (name, on) in NAMES {
+            assert_eq!((On::named(name), on.name()), (Some(on), name));
+        }
+    }
+
+    /// They will be back in ten minutes, and a hand on its head two minutes later begins a thought that is about the hand: it says nothing of the ten minutes, and they stand.
+    #[test]
+    fn a_thought_about_something_else_forgets_none() {
+        let (mut waits, world) = (Waits::default(), json!({"room": "quiet"}));
+        let none = Came::default();
+        let first = read("the room; at 15:10 whether they are back; again in 30");
+        waits.told(&none, first, &world, Some(15 * 60), 0);
+        waits.told(
+            &none,
+            read("nothing; again in 5"),
+            &world,
+            Some(15 * 60 + 2),
+            2 * MIN,
+        );
+        assert!(
+            waits.on(On::Room) && !waits.an_hour_is_due(9 * MIN) && waits.an_hour_is_due(10 * MIN)
+        );
+        assert!(!waits.looks_up(6 * MIN) && waits.looks_up(7 * MIN));
+        // One that names no time looks up again after as long as the one before.
+        let mut silent = waits.clone();
+        silent.told(&none, read("again in a while"), &world, None, 7 * MIN);
+        assert!(!silent.looks_up(11 * MIN) && silent.looks_up(12 * MIN));
+        let told = waits.words(&[], 10 * MIN);
+        assert!(
+            told.contains("It is 15:10, and you had wanted to look then whether they are back.\n"),
+            "{told}"
+        );
+        assert!(
+            told.contains("You are still waiting for: the room, for 10 min.\n"),
+            "{told}"
+        );
+        // The thought that was told of it is whole; one that began before the hour lets it stand.
+        let mut early = waits.clone();
+        early.told(
+            &waits.begins(vec![], 9 * MIN),
+            Said::default(),
+            &world,
+            None,
+            11 * MIN,
+        );
+        assert!(early.an_hour_is_due(11 * MIN));
+        waits.told(
+            &waits.begins(vec![], 10 * MIN),
+            Said::default(),
+            &world,
+            None,
+            11 * MIN,
+        );
+        assert!(!waits.an_hour_is_due(60 * MIN));
+    }
+
+    /// It comes once it is other than the last thought was told, and is over with that; what creeps adds up, and what comes while it thinks isn't lost.
+    #[test]
+    fn what_it_waits_for_comes_once() {
+        let air = |feel: &str| json!({"air": {"feel": feel}});
+        let mut waits = Waits::default();
+        waits.told(
+            &Came::default(),
+            read("the air, laughter"),
+            &air("fresh"),
+            None,
+            0,
+        );
+        assert_eq!(waits.come(&air("fresh"), |_| false), []);
+        assert_eq!(
+            waits.come(&air("fresh"), |on| on == On::Laughter),
+            [On::Laughter]
+        );
+        assert_eq!(waits.come(&air("stuffy"), |_| false), [On::Air]);
+        // A thought that began in fresh air, whatever its end sees.
+        waits.told(&Came::default(), Said::default(), &air("fresh"), None, MIN);
+        assert_eq!(waits.come(&air("stuffy"), |_| false), [On::Air]);
+        let came = waits.begins(vec![On::Air], MIN);
+        waits.told(&came, Said::default(), &air("stuffy"), None, MIN);
+        assert_eq!(waits.come(&air("fresh"), |_| true), [On::Laughter]);
+        waits.told(
+            &Came::default(),
+            read("no more laughter; the air"),
+            &air("stuffy"),
+            None,
+            MIN,
+        );
+        assert_eq!(waits.come(&air("fresh"), |_| true), [On::Air]);
+    }
+
+    /// Over a new start, and a start of the whole lamp, whose own clock begins at nothing: what stood stands, and an hour that went by meanwhile is due.
+    #[test]
+    fn it_is_taken_up_again_after_a_new_start() {
+        let (mut waits, world, wall_ms) = (
+            Waits::default(),
+            json!({"room": "quiet"}),
+            1_800_000_000_000,
+        );
+        assert_eq!(waits.kept(5, wall_ms), None);
+        let line = read("the room; at 15:10 whether they are back; again in 30");
+        waits.told(&Came::default(), line, &world, Some(15 * 60), 100 * MIN);
+        let kept = waits.kept(102 * MIN, wall_ms).unwrap();
+        let again = Waits::taken_up(&kept, 7 * MIN, wall_ms + 3 * 60_000);
+        assert_eq!(again.come(&json!({"room": "busy"}), |_| false), [On::Room]);
+        assert!(again.come(&world, |_| false).is_empty());
+        assert!(!again.an_hour_is_due(12 * MIN - 1) && again.an_hour_is_due(12 * MIN));
+        assert!(!again.looks_up(32 * MIN - 1) && again.looks_up(32 * MIN));
+        let late = Waits::taken_up(&kept, 7 * MIN, wall_ms + 60 * 60_000);
+        assert!(late.an_hour_is_due(7 * MIN) && late.looks_up(7 * MIN));
+        assert_eq!(
+            Waits::taken_up(&json!({"each": [["the cat", 1, 2], 5], "hours": 3}), 1, 1),
+            Waits::default()
+        );
+    }
+
+    #[test]
+    fn an_hour_that_has_just_gone_is_none_for_tomorrow() {
+        let mut waits = Waits::default();
+        for at in ["at 14:58 the bus", "at 15:00 the bus"] {
+            waits.told(&Came::default(), read(at), &json!({}), Some(15 * 60), 0);
+        }
+        assert!(!waits.an_hour_is_due(u64::MAX));
+    }
+}
