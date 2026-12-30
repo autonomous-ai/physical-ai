@@ -660,7 +660,7 @@ def stream_asked(requests):
 
 
 def ask(at_s, text, messages=2):
-    return {"scene_us": int(at_s * S), "body": {"messages": [{"role": "user", "content": "a record: ... action selection: ..."}] * (messages - 1)
+    return {"scene_us": int(at_s * S), "body": {"messages": [{"role": "user", "content": "x"}] * (messages - 1)
                                                 + [{"role": "user", "content": text}]}}
 
 
@@ -3504,6 +3504,7 @@ def age_scene(sight="30 s ago you saw: a red mug", small_look=False, said='  - 1
     r.add(45.0, "gate/senses", {"open": True, "why": "open"})
     r.add(50.0, "voice/heard", {"text": "Hey Lamp, what was I holding?"})
     seen = ask(seen_at, "10:00:20")
+    seen["body"]["messages"][0] = {"role": "system", "content": "Your record: ... action selection: ..."}
     if picture:
         seen["body"]["messages"][-1]["content"] = [{"type": "text", "text": "now"}, {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,AAAA"}}]
     looks = [{"scene_us": int(20.2 * S), "body": {"messages": [{"role": "system", "content": "What is new here?"}, {"role": "user", "content": seen["body"]["messages"][-1]["content"]}]}}] * small_look
