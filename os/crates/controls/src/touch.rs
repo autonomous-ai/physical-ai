@@ -734,7 +734,10 @@ impl Head {
             // as a touch. The arm takes its own move for a push now and then, and a hand of 3.9 s was lost to 0.1 s of one (30 Dec, #13196).
             self.spoiled = false;
             self.counts_from = at;
-            self.petting = Pet::default();
+            // Turns of the pads count across no push; a pet told already stays one to its end, and puts nobody to sleep.
+            if self.petting.petted.is_none() {
+                self.petting = Pet::default();
+            }
         }
         if mask == 0 {
             self.run_began = None;
