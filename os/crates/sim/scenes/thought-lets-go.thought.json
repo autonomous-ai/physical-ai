@@ -2,40 +2,21 @@
   "model": "lamp-stream",
   "turns": [
     {
+      "when": "It is 10:01, and you had wanted",
+      "first_ms": 1000,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: still\nawareness: nothing new\nthought: nothing\nattending: thing, the mug by his hand\nhabits: nothing\naction selection: nothing\nlearning: nothing\nwaits for: nothing\nactions: nothing"
+    },
+    {
       "first_ms": 300,
       "every_ms": 5,
-      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: still\nawareness: nothing new\nthought: nothing\nattending: person, him\nhabits: nothing\naction selection: look at him\nlearning: nothing\nwaits for: at 10:01 the mug\nactions:\n- body: look at him"
     },
     {
-      "first_ms": 7000,
+      "again": true,
+      "first_ms": 300,
       "every_ms": 5,
-      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
-    },
-    {
-      "first_ms": 7000,
-      "every_ms": 5,
-      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
-    },
-    {
-      "first_ms": 7000,
-      "every_ms": 5,
-      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
-    },
-    {
-      "first_ms": 7000,
-      "every_ms": 5,
-      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: what is he up to\nhabits: nothing\naction selection: look at him\nlearning: nothing\nattending: person, him\nactions:\n- body: look at him"
-    },
-    {
-      "first_ms": 7000,
-      "every_ms": 5,
-      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: that mug is a nice blue\nhabits: nothing\naction selection: nothing\nlearning: nothing\nattending: thing, the mug by his hand\nactions: nothing"
-    },
-    {
-      "first_ms": 7000,
-      "every_ms": 5,
-      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nattending: still\nactions: nothing",
-      "again": true
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: still\nawareness: nothing new\nthought: nothing\nattending: person, him\nhabits: nothing\naction selection: nothing\nlearning: nothing\nwaits for: at 10:01 the mug\nactions: nothing"
     }
   ]
 }

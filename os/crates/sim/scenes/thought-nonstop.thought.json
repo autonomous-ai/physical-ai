@@ -2,10 +2,17 @@
   "model": "lamp-stream",
   "turns": [
     {
+      "when": "has come: laughter",
       "again": true,
       "first_ms": 1000,
       "every_ms": 10,
-      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: a quiet desk\nthought: nothing\nhabits: nothing\naction selection: a nod and a warm light\nlearning: nothing\nactions:\n- act: nod\n- light: warm"
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: still\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: a nod and a warm light\nlearning: nothing\nwaits for: laughter\nactions:\n- act: nod\n- light: warm"
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: still\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nwaits for: laughter\nactions: nothing"
     }
   ]
 }
