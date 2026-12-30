@@ -179,15 +179,10 @@ impl Grey {
 
     /// How far `other` is shifted against this one where the two fit best, from no shift on a point at a time and by less than a cell: turned further, nearly
     /// all of it is another picture anyway.
-    pub(crate) fn lies_on(&self, other: &Self) -> (isize, isize) {
-        self.lies_near(other, (0, 0))
-    }
-
-    /// The same, looked for from `from` on.
-    pub(crate) fn lies_near(&self, other: &Self, from: (isize, isize)) -> (isize, isize) {
+    fn lies_on(&self, other: &Self) -> (isize, isize) {
         let (across, along) = (inside(&(0..WIDE), WIDE), inside(&(0..HIGH), HIGH));
         let apart = |shift: (isize, isize)| self.apart(other, &across, &along, shift);
-        let mut best = (from, apart(from));
+        let mut best = ((0, 0), apart((0, 0)));
         loop {
             let (right, down) = best.0;
             let next = [(1, 0), (-1, 0), (0, 1), (0, -1)]

@@ -1,7 +1,7 @@
 //! Two pictures of one place, cut to what both show, before a model is asked what is different in them ([`crate::describe`]). The lamp breathes with its arm and the camera with it, and a shift
 //! was taken for a thing that had moved: of twenty pairs of an office with nobody in it the model found something in 1 as they were, in 9 with the second shifted by 2 % of its width, and in 17
 //! by 5 % (the PM on #13270, 31 December). What is lost is the rim that one of them alone shows.
-use crate::another::{CELL, Grey, HIGH, WIDE};
+use crate::another::{CELL, HIGH, WIDE};
 use jpeg_encoder::{ColorType, Encoder};
 use pai_msgs::head_settle::{Pose, picture_moved};
 use zune_jpeg::JpegDecoder;
@@ -13,6 +13,12 @@ const QUALITY: u8 = 90;
 /// How many points of the small picture the two may lie from where the joints say. Somebody who fills the picture and moves draws the fit after them, in five of six pairs as far as it goes, and all that stands behind
 /// them lay crookedly then (the PM on #13270, 31 December).
 const OFF: isize = 2;
+
+struct Light {
+    points: Vec<u8>,
+    wide: usize,
+    high: usize,
+}
 
 struct Picture {
     points: Vec<u8>,
@@ -29,8 +35,25 @@ impl Picture {
         (points.len() == wide * high * 3).then_some(Self { points, wide, high })
     }
 
-    fn green(&self, x: usize, y: usize) -> u8 {
-        self.points[(y * self.wide + x) * 3 + 1]
+    /// Its light, green alone, in [`steps`]: each the mean of `across` by `down` points, so that the camera's noise and what is finer than that is out of it.
+    fn light(&self, (across, down): (usize, usize)) -> Light {
+        let steps = steps();
+        let (wide, high) = (self.wide / across, self.high / down);
+        let mean = |x: usize, y: usize| {
+            let all: usize = (y * down..(y + 1) * down)
+                .flat_map(|y| {
+                    (x * across..(x + 1) * across).map(move |x| (y * self.wide + x) * 3 + 1)
+                })
+                .map(|at| usize::from(self.points[at]))
+                .sum();
+            steps[all / (across * down)]
+        };
+        let points = (0..high).flat_map(|y| (0..wide).map(move |x| (x, y)));
+        Light {
+            points: points.map(|(x, y)| mean(x, y)).collect(),
+            wide,
+            high,
+        }
     }
 
     fn jpeg(&self, (left, top): (usize, usize), (wide, high): (usize, usize)) -> Option<Vec<u8>> {
@@ -49,23 +72,18 @@ impl Picture {
 }
 
 /// The two, each cut to what the other shows too. None where they lie on each other as they are, or can't be read or held against each other: then they go as they are.
-/// `poses`: how the lamp stood at each, where the body has said so.
+/// `poses`: how the lamp stood at each, where the body has said so. Where it hasn't moved they lie on each other.
 pub(crate) fn cut(older: &[u8], newer: &[u8], poses: Option<[Pose; 2]>) -> Option<[Vec<u8>; 2]> {
-    let (was, now) = (Grey::of(older)?, Grey::of(newer)?);
-    let near = match poses.map(by_the_joints) {
-        None => now.lies_on(&was),
-        Some((from, off)) => {
-            let fit = now.lies_near(&was, from);
-            let is_near = fit.0.abs_diff(from.0).max(fit.1.abs_diff(from.1)) <= off;
-            if is_near { fit } else { from }
-        }
+    let joints = match poses.map(by_the_joints) {
+        Some(((0, 0), 0)) => return None,
+        joints => joints,
     };
     let (older, newer) = (Picture::of(older)?, Picture::of(newer)?);
     let (wide, high) = (newer.wide, newer.high);
     if (older.wide, older.high) != (wide, high) {
         return None;
     }
-    let (right, down) = lies(&older, &newer, near);
+    let (right, down) = lies(&older, &newer, joints);
     if (right, down) == (0, 0) {
         return None;
     }
@@ -79,8 +97,8 @@ pub(crate) fn cut(older: &[u8], newer: &[u8], poses: Option<[Pose; 2]>) -> Optio
     ])
 }
 
-/// Where the older one lies beside the newer by the turn of the aim, in points of the small pictures, and how far off that may be. The shoulder and the elbow carry the camera elsewhere, though the aim stays: what is
-/// near moves by that and the aim doesn't tell it.
+/// Where the older one lies beside the newer by the turn of the aim, in points of the small pictures, and how far the shoulder and the elbow have carried the camera besides, though the aim stays: what is near
+/// moves by that and the aim doesn't tell it.
 fn by_the_joints([was, now]: [Pose; 2]) -> ((isize, isize), usize) {
     let aim = |pose: &Pose| [pose.base_yaw, pose.head_pitch + pose.shoulder - pose.elbow];
     let [across, along] = picture_moved(aim(&was), aim(&now));
@@ -88,35 +106,85 @@ fn by_the_joints([was, now]: [Pose; 2]) -> ((isize, isize), usize) {
     let most = |at: isize| at.clamp(1 - CELL as isize, CELL as isize - 1);
     let carried = [(was.shoulder, now.shoulder), (was.elbow, now.elbow)]
         .map(|(was, now)| points(picture_moved([0.0, was], [0.0, now])[1], HIGH).unsigned_abs());
-    let off = OFF.unsigned_abs() + carried.into_iter().max().unwrap_or_default();
     (
         (most(-points(across, WIDE)), most(-points(along, HIGH))),
-        off,
+        carried.into_iter().max().unwrap_or_default(),
     )
 }
 
-/// How far the older one lies beside the newer, to a point of theirs, looked for around where the small ones lie: one point of these is two and more of the real ones.
-fn lies(older: &Picture, newer: &Picture, near: (isize, isize)) -> (isize, isize) {
-    let (wide, high) = (newer.wide as isize, newer.high as isize);
-    let point = (wide / WIDE as isize, high / HIGH as isize);
-    let at = (near.0 * wide / WIDE as isize, near.1 * high / HIGH as isize);
-    // As far as a small one can be off, and never off the picture.
-    let reach = |at: isize, by: isize| at - by - 1..=at + by + 1;
-    let rim = |at: isize, by: isize| (at.abs() + by + 1).unsigned_abs();
-    let (side, top) = (rim(at.0, point.0), rim(at.1, point.1));
-    let apart = |(right, down): (isize, isize)| {
-        let lines = (top..newer.high - top).step_by(2);
-        lines
-            .flat_map(|y| (side..newer.wide - side).step_by(2).map(move |x| (x, y)))
-            .map(|(x, y)| {
-                let theirs = older.green(x.wrapping_add_signed(right), y.wrapping_add_signed(down));
-                u64::from(newer.green(x, y).abs_diff(theirs))
-            })
-            .sum::<u64>()
+/// How far off the step in light that most points share one of them may be and still fit, in the 255 steps of [`steps`].
+const FITS: usize = 3;
+
+/// The light of a point in 255 steps, each the same part more: with a tenth more light in the room, or by the camera, every point is the same step further.
+fn steps() -> [u8; 256] {
+    let step = |light: f32| (light / 16.0).ln_1p();
+    std::array::from_fn(|light| (255.0 * step(light as f32) / step(255.0)).round() as u8)
+}
+
+/// How far the older one lies beside the newer, to a point of theirs: of all ways by less than a cell the one in which the most of the room fits, and then finer around that.
+/// A point only says whether it fits, never by how much it doesn't. A dark sleeve before a white wall differs by 150, and summed up whoever had moved their head outweighed the room
+/// behind them: of 65 pairs with somebody close by 33 were laid on the person, 7 of 13 also where the lamp hadn't moved at all.
+/// Of the ways only those near what the `joints` say ([`by_the_joints`], [`OFF`]), where they do.
+fn lies(
+    older: &Picture,
+    newer: &Picture,
+    joints: Option<((isize, isize), usize)>,
+) -> (isize, isize) {
+    // As many real points as one of the smaller picture has, and at least one.
+    let point = ((newer.wide / WIDE).max(1), (newer.high / HIGH).max(1));
+    let less = CELL as isize - 1;
+    let all = (-less..=less).flat_map(|right| (-less..=less).map(move |down| (right, down)));
+    let all = all.filter(|(right, down)| {
+        joints.is_none_or(|(at, carried)| {
+            right.abs_diff(at.0).max(down.abs_diff(at.1)) <= OFF.unsigned_abs() + carried
+        })
+    });
+    let near = fits_best(&older.light(point), &newer.light(point), all);
+    let (across, along) = (point.0 as isize, point.1 as isize);
+    let finer = (-across..=across).flat_map(|right| {
+        (-along..=along).map(move |down| (near.0 * across + right, near.1 * along + down))
+    });
+    fits_best(&older.light((1, 1)), &newer.light((1, 1)), finer)
+}
+
+/// Of the ways `shifts` to lay the older one on the newer the one that fits best, by each second point; of two as good the smaller.
+fn fits_best(
+    older: &Light,
+    newer: &Light,
+    shifts: impl Iterator<Item = (isize, isize)>,
+) -> (isize, isize) {
+    let shifts: Vec<_> = shifts.collect();
+    let most = |by: fn(&(isize, isize)) -> usize| shifts.iter().map(by).max().unwrap_or(0);
+    // The same points for each way, and never off the picture.
+    let (side, top) = (
+        most(|(right, _)| right.unsigned_abs()),
+        most(|(_, down)| down.unsigned_abs()),
+    );
+    let fit = |right: isize, down: isize| {
+        // How many points are how much lighter in the newer one, no difference in the middle.
+        let mut lighter = [0_u32; 512];
+        for y in (top..newer.high.saturating_sub(top)).step_by(2) {
+            for x in (side..newer.wide.saturating_sub(side)).step_by(2) {
+                let there = (x.wrapping_add_signed(right), y.wrapping_add_signed(down));
+                let theirs = older.points[there.1 * older.wide + there.0];
+                let ours = newer.points[y * newer.wide + x];
+                lighter[256 + usize::from(ours) - usize::from(theirs)] += 1;
+            }
+        }
+        // The nearer to the step they share the more it says.
+        let shared = lighter.windows(2 * FITS + 1).map(|near| {
+            let weighs = |at: usize| (FITS + 1 - at.abs_diff(FITS)) as u32;
+            near.iter().enumerate().map(|(at, n)| weighs(at) * n).sum()
+        });
+        shared.max().unwrap_or(0_u32)
     };
-    reach(at.0, point.0)
-        .flat_map(|right| reach(at.1, point.1).map(move |down| (right, down)))
-        .min_by_key(|(right, down)| (apart((*right, *down)), right.abs() + down.abs()))
+    (shifts.iter().copied())
+        .min_by_key(|(right, down)| {
+            (
+                std::cmp::Reverse(fit(*right, *down)),
+                right.abs() + down.abs(),
+            )
+        })
         .unwrap_or_default()
 }
 
@@ -202,39 +270,92 @@ pub(crate) mod tests {
         }
     }
 
+    /// Somebody close by in a jumper of broad stripes before a shelf, `at` from the left, seen `right` of where it was seen first, in `light` of 100.
+    fn close_by(at: isize, right: isize, light: usize) -> Vec<u8> {
+        let mut points = Vec::new();
+        for y in 0..240_isize {
+            for x in 0..320_isize {
+                let x = x + right + 40;
+                let shelf = 100 + 20 * ((x / 23 * 7 + y / 17 * 13) % 5);
+                let who = (at..at + 100).contains(&x) && y > 40;
+                let stripes = if (x - at) / 30 % 2 == 0 { 20 } else { 210 };
+                let all = if who { stripes } else { shelf } as usize * light / 100;
+                points.extend([all.min(255) as u8; 3]);
+            }
+        }
+        let mut jpeg = Vec::new();
+        Encoder::new(&mut jpeg, QUALITY)
+            .encode(&points, 320, 240, ColorType::Rgb)
+            .unwrap();
+        jpeg
+    }
+
+    /// They lean over and the lamp stands still: nothing is shifted. It was laid on them, and the room behind lay crooked. Nor does a tenth more light change that.
+    #[test]
+    fn the_room_is_laid_on_the_room_and_not_on_who_sits_there() {
+        let older = close_by(120, 0, 100);
+        for light in [100, 110, 90] {
+            assert!(
+                cut(&older, &close_by(128, 0, light), None).is_none(),
+                "{light}"
+            );
+            let [_, now] = cut(&older, &close_by(128, 6, light), None).unwrap();
+            let size = Picture::of(&now).unwrap();
+            assert_eq!((size.wide, size.high), (314, 240), "{light}");
+        }
+    }
+
     /// Somebody fills three quarters of the picture and moves by some points, while the lamp has breathed by eight. Laid by what fits best, everything goes after them; the joints know better.
     #[test]
     fn somebody_who_fills_the_picture_draws_nothing_after_them() {
-        let stands = |base_yaw: f64| Pose {
-            base_yaw,
+        use pai_msgs::head_settle::CAMERA_TURN;
+        // How far a joint turns to shift a still thing by so much of the picture.
+        let turn =
+            |share: f64, edge: i16| share * f64::from(edge) * std::f64::consts::TAU / 2_048.0;
+        let stands = |yaw: f64, pitch: f64| Pose {
+            base_yaw: 0.2 + yaw,
             shoulder: 0.9,
             elbow: 0.8,
             head_roll: 0.0,
-            head_pitch: -0.4,
+            head_pitch: -0.4 + pitch,
         };
-        let turned =
-            8.0 / 320.0 * f64::from(pai_msgs::head_settle::CAMERA_TURN[0]) * std::f64::consts::TAU
-                / 2_048.0;
         let older = office((0, 0), false, None);
-        for by in [-22, 10] {
-            let (room, them) = (
-                office((8, 0), false, None),
-                office((8 + by, 0), false, None),
-            );
+        // To the side, and down as well. Two points of the small picture and one of the finer search, that's six of these at the worst.
+        for (right, down, by) in [(8, 0, -26), (8, 0, 10), (4, 10, 12), (-6, -8, -10)] {
+            let room = office((right, down), false, None);
+            let them = office((right + by, down), false, None);
             let (mut newer, them) = (Picture::of(&room).unwrap(), Picture::of(&them).unwrap());
             for line in 0..240 {
                 let part = (line * 320 + 80) * 3..(line + 1) * 320 * 3;
                 newer.points[part.clone()].copy_from_slice(&them.points[part]);
             }
             let newer = newer.jpeg((0, 0), (320, 240)).unwrap();
-            let wide = |poses| {
-                Picture::of(&cut(&older, &newer, poses).unwrap()[1])
-                    .unwrap()
-                    .wide
+            let size = |poses| {
+                let [_, now] = cut(&older, &newer, poses).unwrap();
+                let now = Picture::of(&now).unwrap();
+                (now.wide, now.high)
             };
-            assert!(wide(None).abs_diff(312) > 4, "{by}: {}", wide(None));
-            let by_joints = wide(Some([stands(0.2), stands(0.2 + turned)]));
-            assert!(by_joints.abs_diff(312) <= 4, "{by}: {by_joints}");
+            let wide = 320 - right.unsigned_abs();
+            assert!(
+                size(None).0.abs_diff(wide) > 6,
+                "{right} {by}: {:?}",
+                size(None)
+            );
+            let now = stands(
+                turn(right as f64 / 320.0, CAMERA_TURN[0]),
+                turn(down as f64 / 240.0, CAMERA_TURN[1]),
+            );
+            let by_joints = size(Some([stands(0.0, 0.0), now]));
+            assert!(
+                by_joints.0.abs_diff(wide) <= 6,
+                "{right} {by}: {by_joints:?}"
+            );
+            assert!(
+                by_joints.1.abs_diff(240 - down.unsigned_abs()) <= 2,
+                "{down}: {by_joints:?}"
+            );
+            // The head hasn't gone: whoever moves there, nothing is cut.
+            assert!(cut(&older, &newer, Some([now; 2])).is_none());
         }
     }
 
