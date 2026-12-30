@@ -2433,8 +2433,8 @@ struct ForRoom {
     to: Who,
     /// How often its voice has been asked for it again: each time under an id of its own.
     again: u32,
-    /// A step has ended since: what there is to weigh is another moment's.
-    stepped: bool,
+    /// Since when it is kept: the silence it was refused in is no other one by going on ([`Stream::have_stopped_since`]).
+    kept_us: u64,
     /// Somebody spoke before it was said: their answer, which the lamp has spoken since, doesn't end it.
     gave_way: bool,
 }
@@ -2445,8 +2445,8 @@ struct SkillForRoom {
     to: Who,
     /// When it was picked, however often its run was asked for since.
     chosen_us: u64,
-    /// A step has ended since, as for [`ForRoom`].
-    stepped: bool,
+    /// Since when it is kept, as for [`ForRoom`].
+    kept_us: u64,
 }
 
 /// A question whether something has happened that it waits for, under way.
@@ -3529,6 +3529,16 @@ impl Stream {
         (!speaks(&view.now)).then(|| now_us.saturating_sub(self.words_us.unwrap_or(now_us)))
     }
 
+    /// Whether people have stopped talking since something was kept at `kept_us`: nobody has said a word for as long as others who talk with each other are
+    /// waited for. Not each gap between two of their sentences, and not that the silence it was refused in goes on: whoever listens on the phone is silent
+    /// for minutes. It had waited for the end of another thought, and most of these were begun by the refusal itself (#13196, 30 December).
+    fn have_stopped_since(&self, kept_us: u64, now_us: u64) -> bool {
+        self.words_us.is_some_and(|words| {
+            let rested_us = words.saturating_add(OTHERS_REST_US);
+            kept_us < rested_us && rested_us <= now_us
+        })
+    }
+
     /// How long the silence is that something is asked in, or that has just ended.
     fn quiet_so_far_us(&self) -> u64 {
         (self.words_us).map_or(0, |words| self.polled_us.saturating_sub(words))
@@ -3585,7 +3595,7 @@ impl Stream {
         self.for_room = Some(ForRoom {
             again: again.unwrap_or(0),
             to,
-            stepped: false,
+            kept_us: self.polled_us,
             gave_way,
             say,
         });
@@ -3595,10 +3605,11 @@ impl Stream {
     /// What it keeps as others were talking, once that is settled. Nobody speaks, and for longer than it was held to be no room in:
     /// its voice is asked again, which weighs it as any talk of the stream's, by what is so now, and finds the words then. Or it is
     /// let go, as what waits for a turn is ([`Self::kept_until_turned`]).
-    fn kept_for_room(&mut self, view: &View, stepped: bool, now_us: u64) -> Option<Out> {
-        let kept = self.for_room.as_mut()?;
-        kept.stepped |= stepped;
-        let (stepped, not_in_us) = (kept.stepped, self.not_in_us);
+    fn kept_for_room(&mut self, view: &View, now_us: u64) -> Option<Out> {
+        let kept = self.for_room.as_ref()?;
+        // What it gave way to was a question of theirs: behind the answer it's its turn.
+        let another = kept.gave_way || self.have_stopped_since(kept.kept_us, now_us);
+        let not_in_us = self.not_in_us;
         let chosen = kept.say.action.args.get(pai_msgs::MindTalk::CHOSEN_US);
         let chosen_us = chosen.and_then(Value::as_u64).unwrap_or(kept.say.at_us);
         let theirs = Self::is_theirs(&kept.to, view);
@@ -3611,7 +3622,7 @@ impl Stream {
         let answered = view.talk.is_none()
             && !view.world["signals"]["line"].is_object()
             && !line_under_way(&view.world);
-        let room = stepped
+        let room = another
             && self.saying.is_empty()
             && (answered || !gave_way)
             && (self.quiet_us(view, now_us)).is_some_and(|quiet_us| quiet_us > not_in_us);
@@ -3663,7 +3674,7 @@ impl Stream {
             fit,
             to,
             chosen_us,
-            stepped: false,
+            kept_us: now_us,
         });
         true
     }
@@ -3686,13 +3697,11 @@ impl Stream {
     /// The skill it keeps as others were talking, once that is settled: its run is asked for again once there is room by the same
     /// measure as for a remark of its own ([`Self::kept_for_room`]), and only while what it was picked for is so still. Or it is let
     /// go: it can be picked again.
-    fn skill_for_room(&mut self, view: &View, stepped: bool, now_us: u64) -> Option<Out> {
-        let kept = self.skill_waits.as_mut()?;
-        kept.stepped |= stepped;
+    fn skill_for_room(&mut self, view: &View, now_us: u64) -> Option<Out> {
         let kept = self.skill_waits.as_ref()?;
         let theirs = Self::is_theirs(&kept.to, view);
         let misses = kept.to.misses_somebody(&Who::of(&view.world));
-        let room = kept.stepped
+        let room = self.have_stopped_since(kept.kept_us, now_us)
             && self.saying.is_empty()
             && (self.quiet_us(view, now_us)).is_some_and(|quiet_us| quiet_us > self.not_in_us);
         let why = self
@@ -3754,7 +3763,7 @@ impl Stream {
             say,
             to: Who::default(),
             again: 0,
-            stepped: false,
+            kept_us: self.polled_us,
             gave_way: false,
         });
     }
@@ -6101,7 +6110,12 @@ impl Stream {
                 did.went.push_str(", so you keep it until there is room");
             }
             self.saying.retain(|say| say.ask != did.ask);
+            // That it found no room is its own doing and no news: the room is, and then it goes out by itself.
+            let own = self.own;
             self.keep_act(now_us, did);
+            if kept || gave_way {
+                self.own = own;
+            }
         }
         let looks = Vec::<pai_msgs::TalkLook>::deserialize(&view.world["signals"]["looking"]);
         let looks = looks.unwrap_or_default().into_iter().map(|look| look.line);
@@ -6735,7 +6749,6 @@ impl Stream {
             };
             self.due_us = Some(now_us + wait.as_micros() as u64);
         }
-        let stepped = matches!(out.last(), Some(Out::Step(..)));
         out.extend(self.theirs_first(view, now_us));
         // One turned to the lamp as the step ends has what it keeps at once.
         let turned = turned || !kept_before && view.faced;
@@ -6751,13 +6764,13 @@ impl Stream {
         }
         self.keeps_in_sight(view, now_us);
         out.extend(self.kept_until_turned(view, turned, now_us));
-        // The skill first: it was what the lamp had wished for longest. The remark then waits for a step that ended since, as after any
+        // The skill first: it was what the lamp had wished for longest. The remark then waits for another silence, as after any
         // "no room", and is over once the skill has spoken. By the run's own end it would wait for ever where that is never told.
-        let skill = self.skill_for_room(view, stepped, now_us);
+        let skill = self.skill_for_room(view, now_us);
         match (&skill, &mut self.for_room) {
-            (Some(_), Some(remark)) => remark.stepped = false,
+            (Some(_), Some(remark)) => (remark.kept_us, remark.gave_way) = (now_us, false),
             (Some(_), None) => {}
-            (None, _) => out.extend(self.kept_for_room(view, stepped, now_us)),
+            (None, _) => out.extend(self.kept_for_room(view, now_us)),
         }
         out.extend(skill);
         // A summary waiting is swapped in between two steps, before the next starts: a stream
@@ -6817,12 +6830,6 @@ impl Stream {
         }
         if self.own != of.own {
             return Some("own");
-        }
-        // What it keeps until there is room goes out behind a thought that has ended since.
-        let kept = self.for_room.as_ref().is_some_and(|kept| !kept.stepped)
-            || self.skill_waits.as_ref().is_some_and(|kept| !kept.stepped);
-        if kept {
-            return Some("kept");
         }
         // Whether something they asked to be told of has happened got no answer, and is asked again once a thought has ended (core-loop-m2, 30 Dec): after
         // the wait of a thought that failed, or a service in trouble would have a thought behind each question.
