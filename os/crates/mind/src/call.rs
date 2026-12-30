@@ -2239,6 +2239,7 @@ impl Call {
             name_confirmed: false,
             seems_for_it: false,
             again: None,
+            care: false,
         });
     }
 
@@ -2574,6 +2575,7 @@ impl Call {
                 name_confirmed: false,
                 seems_for_it: false,
                 again: None,
+                care: false,
             });
         }
         for index in 0..self.lines.len() {
@@ -2858,6 +2860,7 @@ fn verdict_on(line: &Line, settled: bool, now_us: u64) -> CallVerdict {
             && !called.open
             && line.asked.is_none(),
         again: None,
+        care: false,
     }
 }
 

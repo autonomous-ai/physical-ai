@@ -6351,6 +6351,7 @@ Fields of `CallVerdict` (`crates/msgs/src/brain_v3.rs`):
 | `stop_sound` | boolean (may be absent) | — | `pai-stop` heard what may be a stop in the line, or just before it began (contract 0.122), and this verdict says what it was. |
 | `ended_us` | integer (may be absent) | µs | With `settled`, or on a stop (contract 0.122): when the line ended, the time of a stop asked in it. |
 | `again` | one of `had` (may be absent) | — | The mind has how the line's second reading went (contract 0.265): until this is said, `hearing/line` says it again and again, as an event may be lost. |
+| `care` | boolean (may be absent) | — | With `settled` (contract 0.566): the line belongs to a care turn, as `care` on `hearing/line` has it, whoever it was said to. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -6374,7 +6375,8 @@ Example values (made up from the type, not from a lamp):
   ],
   "stop_sound": true,
   "ended_us": 1,
-  "again": "had"
+  "again": "had",
+  "care": true
 }
 ```
 

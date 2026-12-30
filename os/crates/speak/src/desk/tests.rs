@@ -627,6 +627,7 @@ fn verdict(line: &str, open: bool) -> CallVerdict {
         name_confirmed: false,
         seems_for_it: false,
         again: None,
+        care: false,
     }
 }
 

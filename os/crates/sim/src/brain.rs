@@ -2400,6 +2400,7 @@ mod tests {
                         name_confirmed: false,
                         seems_for_it: false,
                         again: None,
+                        care: false,
                     };
                     verdict.check().unwrap();
                     if call.publish_json(at_us, &verdict).is_err() {

@@ -97,6 +97,21 @@ fn cared(mind: &Mind, heard: HearingLine) -> HearingLine {
     }
 }
 
+/// Whether `line`, by the words that are here of it, belongs to a care turn: what its settled verdict tells the voice, for which
+/// nothing that rings goes before that answer. By the words alone, so it is known without a model, and before the answer is asked for.
+pub(crate) fn is_care(mind: &Mind, line: &str) -> bool {
+    (mind.line_heard(line)).is_some_and(|heard| cared(mind, heard).care)
+}
+
+/// The same of what a second reading made of a line.
+pub(crate) fn says_care(mind: &Mind, read: &MindHearRequest) -> bool {
+    let marked = pai_care::Heard {
+        harm: false,
+        turn: read.care,
+    };
+    mind.care_of(&read.words, marked).turn
+}
+
 /// Reads `call/verdict` until `stop`, and has `mind` answer each line said to the lamp.
 pub fn serve(
     bus: &pai_bus::Bus,

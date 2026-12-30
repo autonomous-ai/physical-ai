@@ -2238,7 +2238,7 @@ impl Mind {
         self.let_go_of_done();
         let room = self.senses.world().unwrap_or_default();
         let speaker = self.sayer_of(line);
-        let at_voice = self.senses.voice_asks();
+        let at_voice = self.rings_first();
         let mut owed = self.owed.lock().ok()?;
         let mut notes = Vec::new();
         for one in owed
@@ -2312,9 +2312,18 @@ impl Mind {
         (!notes.is_empty()).then(|| notes.join("\n\n"))
     }
 
+    /// The voice's asks of which one that rings goes before an answer. None while somebody is in need: the voice ends it, and their
+    /// answer is first.
+    fn rings_first(&self) -> Vec<String> {
+        if self.somebody_in_need() {
+            return Vec::new();
+        }
+        self.senses.voice_asks()
+    }
+
     /// The names of what rings and has the voice now: a line is told that it is said before its answer ([`Self::owed_note`]).
     pub(crate) fn ringing(&self) -> Vec<String> {
-        let at_voice = self.senses.voice_asks();
+        let at_voice = self.rings_first();
         let owed = self.owed.lock().ok();
         let owed = owed.iter().flat_map(|owed| owed.iter());
         owed.filter(|one| !one.said && one.rest.is_none() && one.rings_at(&at_voice))
@@ -8348,6 +8357,25 @@ mod tests {
             let told = |nth: usize| format!("{:?}", asked[nth]);
             assert!(told(0).contains("once this answer is over"));
             assert!(!rings || told(2).contains("before this answer: "));
+        }
+    }
+
+    /// Its words are with the voice as they say that they don't want to live. The voice ends them for that answer, so its model isn't told
+    /// that they are being said.
+    #[tokio::test]
+    async fn somebody_in_need_is_told_of_nothing_that_rings_first() {
+        for need in [false, true] {
+            let (room, mind, _) = lamp(vec![Turn::says(&["Time to call Ana."])]);
+            mind.due(&one(1));
+            let ask = room.asked.lock().unwrap()[0].clone();
+            assert!(worded(&mind, &ask).await.said);
+            room.voice_asks.lock().unwrap().push(ask.id.clone());
+            if need {
+                mind.care_turn(&crate::tests::line("l-1", "I don't want to live any more."));
+            }
+            assert_eq!(mind.ringing().len(), usize::from(!need));
+            let note = mind.owed_note("l-1", To::Room).unwrap();
+            assert_eq!(note.contains("aloud right now"), !need, "{note}");
         }
     }
 

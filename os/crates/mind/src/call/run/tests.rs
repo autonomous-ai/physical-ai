@@ -236,6 +236,35 @@ async fn a_line_with_no_name_is_called_when_the_model_says_it_was_for_the_lamp()
     assert!(asked[0].words.ends_with("said: \"And tomorrow?\""));
 }
 
+/// Words of need are answered whoever they were said to, and first: the settled verdict says so of such a line, called or not, and of
+/// no other. One whose better words say it for the first time has it with the word that they were had.
+#[tokio::test]
+async fn a_settled_verdict_says_that_somebody_is_in_need() {
+    const NEED: &str = "I don't want to live any more.";
+    let model = Scripted::new(vec![
+        Turn::says(&["person"]),
+        Turn::says(&["person"]),
+        Turn::says(&["lamp"]),
+    ]);
+    let mut lamp = Lamp::with_talker(
+        "in-need",
+        Some(model),
+        Some(Scripted::new(Vec::new()) as Arc<dyn Model>),
+    );
+    lamp.room();
+    for (line, words, care) in [
+        ("l-1", "Can you pass me that?", false),
+        ("l-2", NEED, true),
+        ("l-3", "And tomorrow?", false),
+    ] {
+        lamp.says(line, words);
+        let verdict = lamp.settled(line).await;
+        verdict.check().unwrap();
+        assert_eq!(verdict.care, care, "{words}: {verdict:?}");
+        assert_eq!(verdict.called.open, line == "l-3", "{verdict:?}");
+    }
+}
+
 /// With `--judge talk` the talk's model is asked, once, and the stream's not at all. What it says settles the line.
 #[tokio::test]
 async fn the_talks_model_is_asked_once() {
