@@ -1735,6 +1735,42 @@ fn of_two_owed_lines_it_names_the_one_the_mind_answers_first() {
     assert_eq!(room.desk.answers(), None);
 }
 
+/// The newer line is settled only once the older one's answer has begun. It leaves that answer alone, as the mind says before the verdict or behind
+/// it: then the older one is named still. Where the mind says nothing of the kind, it answers both in one, as the newer one's.
+#[test]
+fn a_line_settled_behind_an_answer_it_leaves_alone_is_named_after_it() {
+    let said: MindDecision = serde_json::from_value(
+        json!({"id": "d-1", "cause": "line", "cause_id": "l-1", "said": true}),
+    )
+    .unwrap();
+    let settled = |line: &str, ended_us: u64| CallVerdict {
+        ended_us: Some(ended_us),
+        ..verdict(line, true)
+    };
+    let leaves = CallPause {
+        leaves: Some("l-1".to_owned()),
+        ..so_far("l-2", None)
+    };
+    for (when, named) in [("before", "l-1"), ("behind", "l-1"), ("never", "l-2")] {
+        for its_verdict_first in [true, false] {
+            let mut room = Room::new();
+            if its_verdict_first {
+                room.desk.judged(&settled("l-1", S));
+            }
+            room.desk.decided(&said);
+            room.desk.judged(&settled("l-1", S));
+            if when == "before" {
+                room.desk.so_far(&leaves);
+            }
+            room.desk.judged(&settled("l-2", 2 * S));
+            if when == "behind" {
+                room.desk.so_far(&leaves);
+            }
+            assert_eq!(room.desk.answers(), Some((named, true)), "{when}");
+        }
+    }
+}
+
 /// A call by the name's sound that is taken back while they still speak: from then on the lamp listens to nobody, and what it has to say of its
 /// own waits for that line as for any talk among people.
 #[test]

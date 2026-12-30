@@ -175,8 +175,9 @@ pub struct Desk {
     nobody_judges: bool,
     /// The newest line said to the lamp whose answer nobody has heard yet, and whether that is for good.
     owed: Option<Owed>,
-    /// The line whose answer the mind has begun to give, as it says itself, until that one is over or another line is owed one.
-    given: Option<String>,
+    /// The line whose answer the mind has begun to give, as it says itself, until that one is over, and whether another line is owed
+    /// one since. Then the mind answers both in one, but where it says that the newer line leaves that answer alone.
+    given: Option<(String, bool)>,
     /// The last remark of its own that was heard.
     remark: Option<Remark>,
     /// The lines in which somebody called the lamp, as it stands, and of which it isn't settled yet. More than one, where a
@@ -413,9 +414,9 @@ impl Desk {
             return;
         }
         if decision.said && decision.over.is_none() {
-            self.given = Some(decision.cause_id.clone());
+            self.given = Some((decision.cause_id.clone(), false));
         } else {
-            self.given.take_if(|line| *line == decision.cause_id);
+            self.given.take_if(|(line, _)| *line == decision.cause_id);
             self.no_longer_owed(|line| {
                 decision.cause_id == line || decision.also.iter().any(|also| also == line)
             });
@@ -639,10 +640,8 @@ impl Desk {
             owed.line != verdict.line && (after || newest)
         };
         if !self.owed.as_ref().is_some_and(newer) {
-            // The mind says anew whose answer it gives, now that there is this one.
-            let same = |owed: &Owed| owed.line == verdict.line;
-            if !self.owed.as_ref().is_some_and(same) {
-                self.given = None;
+            if let Some((line, since)) = self.given.as_mut() {
+                *since |= *line != verdict.line;
             }
             self.owed = Some(Owed {
                 line: verdict.line.clone(),
@@ -830,8 +829,19 @@ impl Desk {
         let asked = (self.asks.iter()).filter_map(|saying| saying.ask.line.as_ref());
         let asked = asked.filter_map(|line| line.answers.as_deref()).next();
         let owed = self.owed.as_ref().filter(|owed| owed.settled);
-        let owed = owed.map(|owed| self.given.as_deref().unwrap_or(&owed.line));
-        (asked.map(|line| (line, false))).or(owed.map(|line| (line, true)))
+        let named = owed.map(|owed| match &self.given {
+            Some((line, since))
+                if !since
+                    || self
+                        .leaves
+                        .iter()
+                        .any(|(one, stays)| *one == owed.line && stays == line) =>
+            {
+                line
+            }
+            _ => &owed.line,
+        });
+        (asked.map(|line| (line, false))).or(named.map(|line| (line.as_str(), true)))
     }
 
     /// Where the answer to that line stands, while somebody speaks and it waits: what its end will tell of it if they
