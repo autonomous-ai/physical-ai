@@ -1837,6 +1837,10 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     None => Ok(()),
                 };
+                // Behind what it found, which it is told with; and also of a place where nothing has changed.
+                if let Some(hurt) = describer.sees_hurt() {
+                    fresh.hurts(&hurt);
+                }
                 if let Err(error) = kept.and_then(|()| seen.tick(wall_ms)) {
                     eprintln!("pai-thought: the day's descriptions: {error}");
                 }

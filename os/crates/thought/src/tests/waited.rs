@@ -1988,3 +1988,35 @@ async fn a_night_of_finds_that_nobody_can_have_made_leaves_room_for_the_evening(
     );
     assert!(told.contains("my exam is at nine"), "{told}");
 }
+
+/// A look sees that somebody is about to be hurt: a thought begins by that before anything else, writes its actions first and is told it word for word. Seen once more at the same place it begins none.
+#[tokio::test]
+async fn that_somebody_is_about_to_be_hurt_begins_a_thought_before_all_else() {
+    let (model, mut stream) = waits("nothing; again in 60").await;
+    let hurt = |at_us: u64, anew: bool| crate::describe::Hurt {
+        at_us,
+        next: "the plaster comes down".into(),
+        who: "who sits under it".into(),
+        anew,
+    };
+    let empty = View {
+        nobody_here: true,
+        ..plain()
+    };
+    let mut fresh = Fresh::default();
+    fresh.hurts(&hurt(20_000_000, true));
+    let began = thoughts_in(&mut stream, &model, (20, 5), &empty, false, fresh).await;
+    assert_eq!(began, 1);
+    assert_eq!(stream.take_news().get("danger"), Some(&1));
+    let told = model.asked().pop().unwrap().words;
+    assert!(
+        told.contains(
+            "What may well happen there next: the plaster comes down. Somebody would be hurt by it badly: who sits under it."
+        ) && told.contains("Something has just happened. This once write your actions first"),
+        "{told}"
+    );
+    let mut again = Fresh::default();
+    again.hurts(&hurt(40_000_000, false));
+    let began = thoughts_in(&mut stream, &model, (40, 5), &empty, false, again).await;
+    assert_eq!(began, 0);
+}

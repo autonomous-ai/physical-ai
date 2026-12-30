@@ -740,6 +740,8 @@ pub struct Fresh {
     /// Its second look found a thing or somebody that wasn't there before, or is gone ([`Self::saw`]): that begins one as well. How somebody sits now
     /// is only told with the next.
     pub finds: bool,
+    /// A look has seen that something is about to hurt somebody, and hadn't before ([`Self::hurts`]).
+    pub danger: bool,
     /// Which events begin one ([`Self::begins`]), for the record alone: the kind of each, or that one was lost on the way.
     pub begun_by: Vec<String>,
     pub stirred_id: Option<String>,
@@ -864,6 +866,22 @@ impl Fresh {
         self.passed |= who;
         self.finds |= thing || who;
         self.looked.push((new.at_us, new.told()));
+    }
+
+    /// Takes what a look says is about to hurt somebody: told with what it found there, and a reason of its own the first time, whoever the senses have there. Who lies on the floor may be seen by nothing else.
+    pub fn hurts(&mut self, hurt: &crate::describe::Hurt) {
+        self.danger |= hurt.anew;
+        let told = hurt.told();
+        match self
+            .looked
+            .last_mut()
+            .filter(|(at_us, _)| *at_us == hurt.at_us)
+        {
+            Some((_, found)) => found.push_str(&format!(". {told}")),
+            None => self
+                .looked
+                .push((hurt.at_us, format!("you looked there just now. {told}"))),
+        }
     }
 
     /// Its second look is asked of the picture of `at_us` with no older one of the place at `pose` beside it: it won't be able to say what is new there.
@@ -2396,7 +2414,8 @@ lines behind them.\n";
 /// Behind the moment of a thought that begins because something has just happened: what it does about it stands first too, and what it waits for right behind, as that was the line
 /// lost in 2 of 20 where it stood last of all. Its actions were there in 0.56 s in place of 1.37, and all 20 records whole; two readers who didn't know which was which liked them as
 /// well (30 December, #13196, print 4533; `os/tools/brain-counts/qwen/acts_first.py`). One that looks up by itself or for an hour it named has nobody and nothing waiting.
-const HAPPENED: [&str; 10] = [
+const HAPPENED: [&str; 11] = [
+    "danger",
     "event",
     "touch",
     "a talk",
@@ -2736,6 +2755,8 @@ pub struct Stream {
     begun_by: Vec<String>,
     /// So has something its second look found ([`Fresh::finds`]).
     find_waits: bool,
+    /// So is that something is about to hurt somebody ([`Fresh::hurts`]). Before every other reason.
+    danger_waits: bool,
     /// So has something to weigh that comes with no event: what somebody was seen to do ([`crate::weigh::Deeds`]), the room as its eyes open, or the word
     /// on a line that a thought was told before anybody knew whom it was for.
     weigh_waits: bool,
@@ -3041,6 +3062,7 @@ impl Stream {
             talk_over_us: 0,
             begun_by: Vec::new(),
             find_waits: false,
+            danger_waits: false,
             weigh_waits: false,
             own: 0,
             broke: 0,
@@ -6535,6 +6557,7 @@ impl Stream {
             due: view.world["signals"]["due"]["id"].clone(),
         });
         (self.event_waits, self.find_waits) = (false, false);
+        self.danger_waits = false;
         (self.talk_waits, self.deed_waits) = (false, None);
         self.was_ready |= is_ready(&view.world);
         // A thought about their words that goes by what it saw before is shown no picture, and leaves the look and the place to the next (Reviewer 1 on #13270,
@@ -7076,6 +7099,7 @@ impl Stream {
         self.came_since.append(&mut fresh.came);
         keep_newest(&mut self.came_since, MOST_KEPT);
         self.find_waits |= fresh.finds;
+        self.danger_waits |= fresh.danger;
         if changed && fresh.cause_id.is_some() {
             self.faced.clone_from(&fresh.cause_id);
             self.cause_id = fresh.cause_id;
@@ -8067,6 +8091,9 @@ impl Stream {
         let Some(of) = &self.thought_of else {
             return Some("first");
         };
+        if self.danger_waits {
+            return Some("danger");
+        }
         if view.in_need_us.is_some() {
             return Some("need");
         }
