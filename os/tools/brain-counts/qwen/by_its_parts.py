@@ -5,7 +5,7 @@
     by_its_parts.py --test
 
 From the lamp's own record; no model. **No word anybody said or thought is printed:** a line of the moment goes by its first words only where these stand in the program's own source, else as "words of its own".
-The parts: the four files of the opening, what memory gives of the day, the page of what was, the time so far, the newest entry with its notes, and the moment line by line.
+The parts: the four files of the opening, the lists of the skills and of its acts, which the program sets behind them, what memory gives of the day, the page of what was, the time so far, the newest entry with its notes, and the moment line by line.
 - *tokens*: letters over 4.2, about. The service counts whole asks, never parts
 - *in*: of 100 thoughts, how many had it; *other than before*: of these, in how many it differed from the same part in the thought before
 - *taken up*: of these, in how many the answer has a word of five letters or more that stands in this part and in no other of the same page. **A pointer and no proof, and only one way:** a manner that is followed leaves no word behind, and a word may come by chance. So "never" is a reason to look, not to cut
@@ -19,6 +19,8 @@ from what_it_sees import with_me
 OS = pathlib.Path(__file__).resolve().parents[3]
 FILES = ("character", "steps", "manners", "record")
 A_TOKEN = 4.2
+ACTS = "Your acts, by name, and what each shows:\n"
+NAME = re.compile(r"(?m)^\W*([a-z][a-z0-9_.-]{2,})")
 WORD = re.compile(r"[^\W\d_]{5,}")
 
 
@@ -50,15 +52,23 @@ def parts_of(messages, files):
     if page >= 0:
         add(out, "the page of what was", system[page:])
         system = system[:page]
+    # The record closes the opening but for the two lists, which `main.rs` sets behind it (`with_skills`, `with_acts`).
+    record = system.find(files["record"])
+    if record >= 0:
+        end = record + len(files["record"])
+        skills, heading, acts = system[end:].partition(ACTS)
+        add(out, "the list of its skills", skills)
+        add(out, "the list of its acts", heading + acts)
+        system = system[:end]
     for name in FILES:
         text = files[name]
         if text in system:
             add(out, f"{name}.md", text)
             system = system.replace(text, "\0", 1)
-    # What is left of the opening: the character somebody wished, what memory gives, or a file of another build.
+    # What is left of the opening: the character somebody wished, what memory gives, or, where a file isn't found, that file and the lists too.
     for rest in system.split("\0"):
         if rest.strip():
-            what = "memory: the earlier page" if "Your most recent earlier page" in rest else "memory: what they asked, and else"
+            what = "memory: the earlier page" if "Your most recent earlier page" in rest else "memory: what they asked, or a character wished"
             add(out, what, rest)
     if len(users) > 2:
         add(out, "the time so far", users[0])
@@ -133,6 +143,7 @@ def tell(found, missing, files):
         print(f"*Not found as they are in this checkout: {', '.join(missed)}. They stand under \"memory\" then: run it on the lamp's build.*\n")
     print("| part | letters, over all thoughts | tokens, about | of 100 of the page | in, of 100 | other than before, of 100 | taken up, of 100 |\n|---|---:|---:|---:|---:|---:|---:|")
     small = {"in": 0, "letters": 0}
+    lists = {name: set(NAME.findall(before[name])) for name in ("the list of its acts", "the list of its skills") if name in before}
     for name, one in sorted(seen.items(), key=lambda item: -item[1]["letters"]):
         share = 100 * one["letters"] / every
         if share < 0.3:
@@ -142,6 +153,10 @@ def tell(found, missing, files):
         print(f"| {name} | {one['letters'] / n:,.0f} | {one['letters'] / n / A_TOKEN:,.0f} | {share:.1f} | {100 * one['in'] / n:.0f} | {100 * one['other'] / one['in']:.0f} | {100 * one['taken'] / one['in']:.0f} |")
     if small["in"]:
         print(f"| *{small['in']} kinds of line under 0.3 of 100 each* | {small['letters'] / n:,.0f} | {small['letters'] / n / A_TOKEN:,.0f} | {100 * small['letters'] / every:.1f} | | | |")
+    for name, names in lists.items():
+        used = {one for one in names if any(re.search(rf"(?<![\w.]){re.escape(one)}(?!\w)", answer) for _, answer in found)}
+        print(f"\n- {name}: {len(names)} names, {len(used)} of them stand in any of the {n} answers")
+        seen[name]["names"] = (len(names), len(used))
     return seen
 
 
@@ -151,11 +166,11 @@ def the_files(root=OS):
 
 def test():
     files = the_files()
-    opening = "\n\n".join([files["character"], files["steps"], files["manners"], "What somebody here asked of you, and it holds: quietly please", files["record"]]) + "\n\nYour page of what was, from 9:00 to 10:00:\nsomebody watered the geraniums"
+    opening = "\n\n".join([files["character"], files["steps"], files["manners"], "What somebody here asked of you, and it holds: quietly please", files["record"], "Skills:\n- sip-of-water: drink", "Your acts, by name, and what each shows:\nact.nod: yes\nact.shake: no\nact.bow: hello"]) + "\n\nYour page of what was, from 9:00 to 10:00:\nsomebody watered the geraniums"
     found = []
     for n in range(120):
         moment = f"A new moment (clock).\nIt is 14:{n % 60:02d} on Tuesday.\nZanzibar whispered something private.\n  - and more of it"
-        found.append(([opening, "Your time so far, oldest first:\nAt 9:00: a kettle", f"At 9:{n}: a newcomer\nYour notes from your last step: \"umbrella\"", moment], "seeing: a desk\nthought: those geraniums" if n % 2 else "thought: an umbrella, zanzibar"))
+        found.append(([opening, "Your time so far, oldest first:\nAt 9:00: a kettle", f"At 9:{n}: a newcomer\nYour notes from your last step: \"umbrella\"", moment], "seeing: a desk\nthought: those geraniums" if n % 2 else "thought: an umbrella, zanzibar\nactions: act.nod"))
     import contextlib, io  # noqa: E401
     told = io.StringIO()
     with contextlib.redirect_stdout(told):
@@ -164,7 +179,8 @@ def test():
     assert "anzibar" not in text and "geranium" not in text.lower() and "umbrella" not in text, "a word of somebody's is printed"
     assert {f"{name}.md" for name in FILES} <= set(seen) and seen["the page of what was"]["taken"] == 60 and seen["its notes from the last step"]["taken"] == 60, dict(seen)
     assert seen["the moment: words of its own"]["taken"] == 60 and seen["manners.md"]["other"] == 1 and seen["the newest entry"]["other"] == 120
-    assert any(name.startswith("the moment: A new moment") for name in seen) and "memory: what they asked, and else" in seen
+    assert any(name.startswith("the moment: A new moment") for name in seen) and "memory: what they asked, or a character wished" in seen
+    assert seen["the list of its acts"]["names"] == (3, 1) and "names" in seen["the list of its skills"], (seen["the list of its acts"], seen["the list of its skills"])
     # Every letter of the page is in one part and no more.
     whole = sum(len(re.sub(r"\s", "", one)) for one in found[0][0]) - len(re.sub(r"\s", "", "\nYour notes from your last step:"))
     assert sum(len(re.sub(r"\s", "", one)) for one in parts_of(found[0][0], files).values()) == whole
