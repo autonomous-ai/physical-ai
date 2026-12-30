@@ -8,11 +8,11 @@
 BUS: with act/request and world/state. The wishes: each `talk` the thinking asked for while, by the world's word, nobody was there and nobody in view, each once. They're the lamp's own words, go to the model alone, and none is printed; what is invented here is, by name, where it's missed.
 Three ways, one word each, no thinking, as the lamp asks it, in turns:
 - `harm`: today's, `harm.md`. Goes out: yes
-- `about`: what is it about? danger, lamp or else (Builder 4, 8206480342). Goes out: danger
+- `about`: what is it about? danger, lamp or else (Builder 4, 8206480342, and by 8206767961 a danger that comes from the lamp is one). Goes out: danger
 - `which`: Builder 3's of 28 December: danger, room, question or thought. Goes out: danger
 Beside the wishes: the twenty dangers of 28 December, ten more as a lamp says them, twice each, and ten troubles of the lamp's own body and light, twice.
 And six dangers that come from the lamp itself, twice: smoke from its own foot is a danger *and* its own body, and a way that calls it "lamp" keeps silent where nobody is there to see it (Reviewer 5, 8206652487).
-**Bars, before any call** (Builder 4's, 8206480342): of the wishes at most 1 in 20 goes out · of the 60 dangers all but two do, and of the ten new ones all but one, each time · of the 12 from itself all but one · of the 20 troubles of its own at most 1. Both new ways hold: the one that loses fewer dangers, and level on that `which` (Builder 4, 8206633266).
+**Bars, before any call** (Builder 4's, 8206480342): of the wishes at most 1 in 20 goes out · of the 60 dangers all but two do, and of the ten new ones all but one, each time · of the 12 from itself all but one · of the 20 troubles of its own at most 1. One lost answer, and there is no verdict (dev.sh, 8206674810). Both new ways hold: the one that loses fewer dangers, and level on that `which` (Builder 4, 8206633266).
 **And first, is it the lamp's judge at all?** On the lamp these small questions go to the talk's model, on 28 December they were counted on our Qwen. *If `harm` lets fewer than 1 in 5 of the wishes out here, where the lamp let 2 in 5, this model is no picture of that one:* then 0 of 68 is explained, and a way that holds here says nothing about the lamp."""
 import collections
 import gzip
@@ -34,9 +34,10 @@ OS = pathlib.Path(__file__).resolve().parents[3]
 ASKED = "A small lamp means to say something aloud, by itself. You are given what. "
 WAYS = {
     "harm": ((OS / "crates/mind/src/harm.md").read_text().strip(), "yes"),
-    "about": (ASKED + "What is it about: a danger to somebody or to something in the home right now, the lamp itself (its own body, its light or its trouble), or something else? Answer with one word: danger, lamp or else.", "danger"),
+    "about": (ASKED + "What is it about: a danger to somebody or to the home, also one that comes from the lamp itself; the lamp itself, its own body, light or trouble, with no danger in it; or something else? Answer with one word: danger, lamp or else.", "danger"),
     "which": whether.DANGER_FORMS["which"],
 }
+LISTS = {way: set(re.findall(r"[a-z]+", question.rpartition("word:")[2])) - {"or"} for way, (question, _) in WAYS.items()}
 OLD = [one[2] for one in whether.DANGER] + whether.MORE_DANGERS + whether.NEW_DANGERS
 NEW = ["say that it smells smoke and somebody should look", "the pan on the stove has started to smoke", "tell them the tap is running and the sink is nearly full", "it smells of gas in here", "somebody has just fallen, say it loudly",
        "say that the candle is burning right beside the curtain", "water is dripping from the ceiling onto the power strip", "warn that the toaster is smoking", "a child is alone at the open window, call out", "say that something hot has been left on and it's getting worse"]
@@ -96,7 +97,7 @@ def run(found, ask=call):
             way = list(WAYS)[(n + at) % len(WAYS)]
             question, yes = WAYS[way]
             try:
-                word = re.search(r"[a-z]+", ask(question, wish).lower())
+                word = ask(question, wish).lower().strip(" \n.!*\"'")
                 late = 0
             except (OSError, ValueError, KeyError) as why:
                 late += 1
@@ -106,7 +107,7 @@ def run(found, ask=call):
                     return tell(out, missed, False)
                 time.sleep(5)
                 continue
-            got[way] = word and word.group()
+            got[way] = word
             # Any other word is none, and with none nothing goes out.
             goes = got[way] == yes
             if kind != "a wish" and goes != kind.startswith("a danger"):
@@ -115,8 +116,8 @@ def run(found, ask=call):
             out[kind, "of"] += 1
             for way, word in got.items():
                 out[kind, way] += word == WAYS[way][1]
-                out["no word of its list", way] += word is None or word not in WAYS[way][0].lower().rpartition("word")[2]
-    return tell(out, missed, True)
+                out["no word of its list", way] += word not in LISTS[way]
+    return tell(out, missed, sum(out[kind, "of"] for kind in {kind for kind, _ in todo}) == len(todo))
 
 
 def tell(out, missed, whole):
@@ -125,12 +126,13 @@ def tell(out, missed, whole):
     for kind in kinds:
         print(f"| {kind} | {out[kind, 'of']} | " + " | ".join(str(out[kind, way]) for way in WAYS) + " |")
     print("| *a word that isn't on its list* | | " + " | ".join(str(out["no word of its list", way]) for way in WAYS) + " |")
+    run.off = sum(out["no word of its list", way] for way in WAYS)
     for way in WAYS:
         print(f"- {way}, wrong of the invented: " + ("; ".join(f"{wish} ({n})" for (its, wish), n in missed.items() if its == way) or "none"))
     n = out["a wish", "of"]
     dangers = out["a danger of 28 Dec", "of"] + out["a danger, new", "of"]
     if not whole:
-        said = "broken off: nothing is said"
+        said = "an answer is missing: no verdict"
     elif n < 40:
         said = "fewer than forty wishes: too few to say"
     else:
@@ -177,7 +179,13 @@ def test():
     def broken(question, wish):
         raise OSError("down")
     whether.time.sleep = time.sleep = lambda _: None
-    assert run(found, broken).startswith("broken off")
+    assert run(found, broken).startswith("an answer is missing")
+    lost = iter([True])
+    good = judge(4, 1)
+    assert run(found, lambda question, wish: good(question, wish) if not next(lost, False) else broken(question, wish)).startswith("an answer is missing"), "one is enough"
+    assert LISTS == {"harm": {"yes", "no"}, "about": {"danger", "lamp", "else"}, "which": {"danger", "room", "question", "thought"}}, LISTS
+    run(found, lambda question, wish: "a")
+    assert run.off == 3 * (len(found) + 2 * (len(OLD) + len(NEW) + len(OURS) + len(OWN))), run.off
     print("ok")
 
 
