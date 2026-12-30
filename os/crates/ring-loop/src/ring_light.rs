@@ -47,7 +47,10 @@
 //! (a colour that does not exist, a level outside 1 to 5) is passed over.
 use crate::ring_face::Lit;
 use pai_bus::{Bus, Publisher, Subscriber, Writer};
-use pai_msgs::{Light, LightPattern, LightReached, LightRequest, LightShow, PatternKind, Priority};
+use pai_msgs::{
+    Light, LightPattern, LightReached, LightRequest, LightShow, PatternKind, Priority, SignWhat,
+    VoiceLevel,
+};
 use std::{io, path::Path, time::Duration};
 
 /// The name the ring's owner publishes under.
@@ -289,6 +292,9 @@ pub struct RingLight {
     keep: Option<Keep>,
     /// The request the face shows, until its light is said reached.
     reaching: Option<Reaching>,
+    /// How loud somebody speaks to the lamp, as `pai-hear` says it, and until when that is so.
+    voice: Option<Subscriber>,
+    heard: (u8, u64),
 }
 
 /// A shown request's pattern, and its asker and light, so that only a new
@@ -356,6 +362,10 @@ impl RingLight {
         let mut shown = bus.publisher_declared(state, &Light::declaration(), SOURCE)?;
         shown.expires_after(Some(STATE_LASTS));
         let tests = bus.subscribe_typed(TEST_TOPIC, SOURCE, Light::TYPE)?;
+        let (level, by) = (VoiceLevel::TOPIC, VoiceLevel::WRITERS);
+        let voice = (bus.subscribe_from(level, SOURCE, VoiceLevel::TYPE, by))
+            .inspect_err(|error| eprintln!("pai-light ring: {level} is not heard: {error}"))
+            .ok();
         let mut drawn = bus.publisher_declared(DRAWN_TOPIC, &Light::declaration(), SOURCE)?;
         drawn.expires_after(Some(STATE_LASTS));
         let kept = bus
@@ -396,6 +406,8 @@ impl RingLight {
                 pulses: Vec::new(),
                 reached: None,
                 reaching: None,
+                voice,
+                heard: (0, 0),
                 keep: keep.map(|path| Keep {
                     path: path.to_owned(),
                     written,
@@ -529,6 +541,32 @@ impl RingLight {
         changed
     }
 
+    fn look_at_voice(&mut self, now_us: u64) {
+        let Some(voice) = &mut self.voice else {
+            return;
+        };
+        let lasts_us = VoiceLevel::declaration().lifespan_ms.unwrap_or_default() * 1_000;
+        for _ in 0..MOST_AT_ONCE {
+            let Ok(Some(message)) = voice.recv(Duration::ZERO) else {
+                break;
+            };
+            if let Ok(said) = message.parse::<VoiceLevel>()
+                && !message.expired
+                && said.check().is_ok()
+            {
+                self.heard = (said.level, now_us + lasts_us);
+            }
+        }
+    }
+
+    /// How loud they are, while the light held now is the sign that the lamp listens to them: it was called, or a touch
+    /// opened its ear. None as it thinks, and for a line that may be somebody else's.
+    pub fn voice(&self, now_us: u64) -> Option<u8> {
+        let (level, until_us) = self.heard;
+        let sign = self.sign().filter(|_| now_us < until_us)?;
+        matches!(sign.what, SignWhat::Called | SignWhat::Touched).then_some(level)
+    }
+
     /// Take the person's `light/command` where `pai-light` does not.
     fn look_at_commands(&mut self, now_us: u64) -> Option<Lit> {
         for _ in 0..MOST_AT_ONCE {
@@ -578,6 +616,7 @@ impl RingLight {
             self.looked_at_us = now_us;
             changed = self.look_at_show(now_us);
             changed = self.look_at_commands(now_us).or(changed);
+            self.look_at_voice(now_us);
             for _ in 0..MOST_AT_ONCE {
                 let Ok(Some(message)) = self.tests.recv(Duration::ZERO) else {
                     break;
@@ -913,8 +952,12 @@ pub(crate) mod rig {
 
     /// The ring alone, taking `light/show` from whoever says it.
     pub fn ring(root: &Path, keep: Option<&Path>) -> io::Result<(RingLight, Lit)> {
-        let show = Bus::new(root)?.subscribe_typed(LightShow::TOPIC, SOURCE, LightShow::TYPE)?;
-        RingLight::reading(root, keep, Some(show))
+        let bus = Bus::new(root)?;
+        let show = bus.subscribe_typed(LightShow::TOPIC, SOURCE, LightShow::TYPE)?;
+        let (mut ring, begins) = RingLight::reading(root, keep, Some(show))?;
+        let voice = bus.subscribe_typed(VoiceLevel::TOPIC, SOURCE, VoiceLevel::TYPE)?;
+        ring.voice = Some(voice);
+        Ok((ring, begins))
     }
 
     impl Deref for Rig {
@@ -1403,6 +1446,52 @@ mod tests {
         assert_eq!(ring.tick(until), Lit::of(true, "blue", 2));
         assert_eq!(ring.face(), &light(true, "blue", 2));
         assert_eq!(ring.held(), None, "given back");
+    }
+
+    /// The light goes with a voice only in the sign that the lamp listens to it, and only while it is said how loud that is.
+    #[test]
+    fn only_the_sign_of_a_call_or_a_touch_goes_with_the_voice() {
+        let root = Root::new("light-voice");
+        let (mut ring, _) = Rig::on(&root.0).unwrap();
+        ring.take_requests(&root.0, "boot-test").unwrap();
+        let bus = Bus::new(&root.0).unwrap();
+        let mut asks = bus
+            .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "act")
+            .unwrap();
+        let mut levels = bus
+            .publisher_declared(VoiceLevel::TOPIC, &VoiceLevel::declaration(), "hear")
+            .unwrap();
+        let mut at = 0u64;
+        for (n, (cause, colour, goes)) in [
+            (None, "blue", false),
+            (Some(pai_msgs::ActRequest::CALLED), "green", true),
+            (Some(pai_msgs::ActRequest::THINKS), "pink", false),
+            (Some(pai_msgs::ActRequest::TOUCHED), "cyan", true),
+            (Some(pai_msgs::ActRequest::NOTICED), "red", false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let source = format!("expression-{}", cause.unwrap_or("glow"));
+            let until = at + 10_000_000;
+            let mut ask = request(&source, pai_msgs::Priority::Conversation, until, colour);
+            ask.cause = cause.map(str::to_owned);
+            asks.publish_json(1 + n as u64, &ask).unwrap();
+            assert_eq!(taken(&mut ring, &mut at), Lit::of(true, colour, 4));
+            assert_eq!(ring.voice(at), None, "{cause:?}: nobody speaks");
+            let said = VoiceLevel {
+                level: 90,
+                clock_id: "boot-test".into(),
+                at_us: 1 + n as u64,
+            };
+            levels.publish_json(said.at_us, &said).unwrap();
+            std::thread::sleep(Duration::from_millis(5));
+            at += STEP_US;
+            ring.tick(at);
+            assert_eq!(ring.voice(at), goes.then_some(90), "{cause:?}");
+            at += 250_000;
+            assert_eq!(ring.voice(at), None, "{cause:?}: nobody says it any more");
+        }
     }
 
     /// Resting frames at the ring's 25 ms pace from `at` for `for_us`,

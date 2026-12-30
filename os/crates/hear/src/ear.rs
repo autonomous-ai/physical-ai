@@ -22,8 +22,8 @@ use pai_bus::{Bus, Message, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
     Audio, CallKind, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy,
     HearingHeard, HearingLine, HearingTurn, HearingWord, Level, MicrophoneSound, NameHeard,
-    OpenLine, OpenedBy, RoomSound, SetupLanguage, SpeakerPlayed, StopHeard, VoiceNow, VoiceOf,
-    WhoseVoice, WorldHappened, WorldState,
+    OpenLine, OpenedBy, RoomSound, SetupLanguage, SpeakerPlayed, StopHeard, VoiceLevel, VoiceNow,
+    VoiceOf, WhoseVoice, WorldHappened, WorldState,
 };
 use std::{
     collections::VecDeque,
@@ -262,6 +262,8 @@ struct Ear {
     listens: Option<Publisher>,
     listened_said: Instant,
     listened_line: Option<OpenLine>,
+    /// Who says how loud somebody speaks, for the ring; none beside the old voice.
+    louds: Option<Publisher>,
     counts: Counts,
 }
 
@@ -1189,6 +1191,25 @@ impl Ear {
             self.hears(began_us + n as u64 * BLOCK_US, block, own);
         }
         self.heard_us = until_us;
+        self.say_loud(samples, until_us, own);
+    }
+
+    /// How loud they are who say the line that is open. Over the lamp's own voice nobody can tell.
+    fn say_loud(&mut self, samples: &[i16], at_us: u64, own: Option<bool>) {
+        if own == Some(true) || self.lines.open().is_none() {
+            return;
+        }
+        let (Some(says), Some(clock_id)) = (&mut self.louds, pai_bus::kernel_boot_id()) else {
+            return;
+        };
+        let loud = VoiceLevel {
+            level: VoiceLevel::of(samples),
+            clock_id: clock_id.to_owned(),
+            at_us,
+        };
+        if let Err(error) = says.publish_json(at_us, &loud) {
+            log(&format!("{}: {error}", VoiceLevel::TOPIC));
+        }
     }
 
     /// The piece up to the lamp's name is read by itself, beside the line that begins with it: the two readings lose different names.
@@ -1305,6 +1326,9 @@ pub fn serve(
     let listens = (topics.line == HearingLine::TOPIC)
         .then(|| bus.publisher_declared(HearingHeard::TOPIC, &HearingHeard::declaration(), NAME))
         .transpose()?;
+    let louds = (topics.line == HearingLine::TOPIC)
+        .then(|| bus.publisher_declared(VoiceLevel::TOPIC, &VoiceLevel::declaration(), NAME))
+        .transpose()?;
     let mut ear = Ear {
         slept_us: None,
         named_us: None,
@@ -1359,6 +1383,7 @@ pub fn serve(
         turn_said: Instant::now(),
         heard_us: 0,
         listens,
+        louds,
         listened_said: Instant::now(),
         listened_line: None,
         counts: Counts::default(),
