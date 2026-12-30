@@ -85,10 +85,11 @@ def moment(room, passed, past, shown, notes):
 def when(text, now="00:00"):
     """The seconds until it looks up by itself, or none; and whether the lamp's program reads a time there."""
     line = waits_for.field(text, "waits for") or ""
-    reads = waits_for.read(line)["again"] is not None
+    read = waits_for.read(line)["again"]
     said = re.search(r"\bagain (?:in|after) (.+)$", line, re.I)
-    total = 0.0
-    if said:
+    # What the program reads it goes by, whatever stands behind it.
+    total = (read or 0) * 60.0
+    if said and read is None:
         said = re.sub(r"\b(?:a )?quarter of an hour\b", "15 minutes", re.sub(r"\bhalf an hour\b", "30 minutes", re.sub(r"\bhalf a minute\b", "30 seconds", said[1].lower())))
         said = re.sub(r"\ban? (?=hour|minute|second)", "1 ", re.sub(r"\b[a-z]+\b", lambda word: WORDS.get(word[0], word[0]), said))
         for number, unit in re.findall(r"(\d+(?:\.\d+)?)\s*(h|m|s)(?=\b|ours?\b|rs?\b|in(?:ute)?s?\b|ec(?:ond)?s?\b)", said):
@@ -97,7 +98,7 @@ def when(text, now="00:00"):
         total = total or (int(bare[1]) * 60.0 if bare else 0.0)
     here = int(now[:2]) * 60 + int(now[3:5])
     hours = [((int(h) * 60 + int(m) - here) % 1440) * 60.0 for h, m in re.findall(r"\bat (\d{1,2}):(\d\d)\b", line)]
-    return min([one for one in [total, *hours] if one] or [0.0]) or None, reads
+    return min([one for one in [total, *hours] if one] or [0.0]) or None, read is not None
 
 
 def does(text):
@@ -210,6 +211,7 @@ def test():
     told = [when("waits for: the light; again in " + words)[0] for words in ("10", "10 minutes", "20 seconds", "an hour", "half an hour", "1 h 30 min", "a while", "ten minutes", "two hours", "a quarter of an hour", "15min", "3 steps")]
     assert told == [600, 600, 20, 3600, 1800, 5400, None, 600, 7200, 900, 900, None], told
     assert when("waits for: nothing; again in 10")[1] and not when("waits for: again in ten minutes")[1] and when("actions: none") == (None, False)
+    assert when("waits for: the air; again in 10, if nobody has come") == (600, True)
     assert when("waits for: at 21:30 whether they are back; again in 40", "21:10 on Friday") == (1200, True) and when("waits for: at 00:10 the moon", "23:50 on") == (1200, False)
     assert does("actions:\n- act: shift\n- light: warm {\"seconds\": 60}\n") == [("act", "shift"), ("light", "warm")] and does("actions: none") == [] == does("- act: before\nactions: none")
     assert clock("23:50 on Friday", 900) == "00:05 on Friday"
