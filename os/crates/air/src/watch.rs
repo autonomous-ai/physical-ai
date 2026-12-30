@@ -39,12 +39,15 @@ pub const CALM_READINGS: u32 = 6;
 /// unknown, and so is every reading after it until [`CALM_READINGS`] in a
 /// row are each within [`STEP_PPM`] of the one before. A reading with no
 /// CO2 is not calm. Particles, humidity and temperature are kept as read.
+/// A feel turns worse at once and better only [`AirFeel::BAND_PPM`] under its edge ([`AirFeel::of_co2_after`]).
 #[derive(Debug, Default)]
 pub struct RoomAir {
     /// The CO2 the sensor read last, kept even while it is held unknown.
     before: Option<u16>,
     /// Calm readings in a row since the last step, while holding.
     calm: Option<u32>,
+    /// The feel published last.
+    felt: Option<AirFeel>,
 }
 
 impl RoomAir {
@@ -65,8 +68,9 @@ impl RoomAir {
         }
         if self.calm.is_some() {
             air.co2_ppm = None;
-            air.feel = AirFeel::of_co2(None);
         }
+        air.feel = AirFeel::of_co2_after(air.co2_ppm, self.felt);
+        self.felt = Some(air.feel);
         (air, began)
     }
 }
@@ -720,6 +724,19 @@ mod tests {
             ]
         );
         assert!(began.is_empty());
+    }
+
+    /// Kai on 29 Dec: around 1,200 ppm the feel went fine, stuffy, fine, stuffy within a minute. Once stuffy it stays
+    /// so until the CO2 falls [`AirFeel::BAND_PPM`] under the edge: noise at the edge is one change, and a real fall is still told.
+    #[test]
+    fn noise_at_the_stuffy_edge_is_one_change() {
+        use AirFeel::*;
+        let (got, _) = feels(&[1190, 1210, 1195, 1205]);
+        assert_eq!(got, [Fine, Stuffy, Stuffy, Stuffy]);
+        let (got, _) = feels(&[1210, 1100, 1051, 1049, 1100, 1199, 1200]);
+        assert_eq!(got, [Stuffy, Stuffy, Stuffy, Fine, Fine, Fine, Stuffy]);
+        let (got, _) = feels(&[2010, 1900, 1849, 1600]);
+        assert_eq!(got, [VeryStuffy, VeryStuffy, Stuffy, Stuffy]);
     }
 
     #[test]
