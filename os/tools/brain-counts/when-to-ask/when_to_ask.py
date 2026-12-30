@@ -41,6 +41,8 @@ class Fact:
     due: float = None  # And by when, if it has a time.
     ends: str = ""  # The wish that is over with this.
     more: bool = False  # Its other half is under way.
+    talks: bool = False  # Said within a talk that goes on, and the talk answers it by itself.
+    talk_over: bool = False  # And that talk is over.
     half_of: str = ""  # This is that half, or the word that none will come: nothing more is under way.
     lets_out: bool = False  # There is room to say what was kept.
 
@@ -144,6 +146,8 @@ CASES = [
          acts={"touch0": 1}, most=9),
     Case("one hand, told in three words", "Touch", [Fact("there", 5, "a hand on its head", "touch", of="contact"), Fact("strokes", 6, "it strokes", "touch", of="contact"),
          Fact("holds", 8, "it holds", "touch", of="contact")], acts={"holds": 4}, most=2),
+    Case("a talk of ten sentences, each answered by the talk", "Sounds", [Fact(f"line{n}", 5 + 3 * n, "a line for it", "words", of="a talk", value=n, talks=True) for n in range(10)]
+         + [Fact("over", 45, "the talk is over", "quiet", of="a talk", value="over", talk_over=True)], acts={"line9": 16}, most=3),
     Case("cut, and then stillness", "dev.sh, Brain Loop", [FIRST], acts={"first": 12}, most=2, cut=(0,)),
     Case("twenty minutes without internet", "Radio 4", [FIRST, Fact("comes", 100, "somebody comes", "comes", of="visitor", value="there"),
          Fact("goes", 500, "they have gone", "goes", of="visitor", value="gone"), Fact("back", 1200, "the internet is there again", "sense", of="internet")],
@@ -400,7 +404,7 @@ class AListOfWhatHappened(Design):
         before = fact.like and (fact.like in self.told or any(one.id == fact.like for one, _ in self.under_way))
         if fact.margin:
             self.values[fact.of] = fact.value
-        self.new.append((fact, waited or not (fact.sways or fact.small or fact.meant or before)))
+        self.new.append((fact, waited or not (fact.sways or fact.small or fact.meant or fact.talks or before)))
 
     def asks(self, now):
         late = [wish for wish in self.waits.values() if wish.due is not None and now >= wish.due]

@@ -38,6 +38,7 @@ class Cases(unittest.TestCase):
             ("margin", 0, {"it creeps, and a skill waits for it", "it trembles, and a skill waits for it"}),
             ("like", "", {"a hand over the cup and away, twenty times", "the head turns: never looked there, then back"}),
             ("meant", False, {"its own words ended as meant, ten times", "its own words broke off"}),
+            ("talks", False, {"a talk of ten sentences, each answered by the talk"}),
             ("due", None, THE_HOUR),
             ("ends", "", {"back in ten minutes, and there they are", "a small light turns green, and they wait for it"}),
             ("lets_out", False, {"room for what it had kept"}),
