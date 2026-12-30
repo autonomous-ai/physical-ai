@@ -31,7 +31,8 @@ QUESTIONS = {"clock": STEP, "change": STEP, "skills": "whether a skill fits",
              "once": "whether what they wait for is so"}
 
 
-LOOK = "look"
+# What a build may write down of its own small questions: a look, and since 31 December how somebody near seems (`face.rs`).
+LOOKS = ("look", "face")
 
 
 @dataclass
@@ -166,7 +167,7 @@ def read_record(folder, start_ms, end_ms):
             size = None
         model = facts.get("model")
         cause = facts.get("cause")
-        if cause == LOOK:
+        if cause in LOOKS:
             # The door's build writes each look down as well (30 Dec). The journal has them on every build, by "what it sees": counted there, or one build would have them twice and the other not.
             result.audit["looks, by the journal"] += 1
             continue

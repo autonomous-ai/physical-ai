@@ -14,6 +14,7 @@ Each window is read by `meter.py`, with what it says of them: whole or not, how 
 **What it can't say:** whether the lamp still notices, and is as alive. Without those rows this one says nothing: a lamp that never asks holds all three."""
 import argparse
 import collections
+import gzip
 import pathlib
 import sys
 import tempfile
@@ -136,7 +137,7 @@ def test():
     import json
     base = 1_798_000_200_000 // 3_600_000 * 3_600_000
 
-    def play(name, every, tokens=lambda n: "12000", ended=lambda n: "whole", also=(), looks=False):
+    def play(name, every, tokens=lambda n: "12000", ended=lambda n: "whole", also=(), looks=(), pack=False):
         """An hour with a thought each `every` s; `also`: (question, its sizes, what it says of its tokens, how often)."""
         folder = pathlib.Path(top) / name
         folder.mkdir()
@@ -150,14 +151,15 @@ def test():
                 rows.append({"by": "stream", "what": "answered", "id": f"s{s}", "at_ms": at + 3_000, "facts": {"round": 1, "ended": how}})
             if how == "whole":
                 say(at + 3_000, STEP, "told 40000 bytes, functions 0, lines 9000", usage(tokens(n)))
-            if looks:
-                rows.append({"by": "stream", "what": "asked", "id": f"s{s}-look", "at_ms": at + 500, "facts": {"round": 1, "cause": "look", "model": "qwen", "pictures_kb": 1}})
-                rows.append({"by": "stream", "what": "answered", "id": f"s{s}-look", "at_ms": at + 900, "facts": {"round": 1, "ended": "whole"}})
+            for look in looks:
+                rows.append({"by": "stream", "what": "asked", "id": f"s{s}-{look}", "at_ms": at + 500, "facts": {"round": 1, "cause": look, "model": "qwen", "pictures_kb": 1}})
+                rows.append({"by": "stream", "what": "answered", "id": f"s{s}-{look}", "at_ms": at + 900, "facts": {"round": 1, "ended": "whole"}})
             for what, sizes, told, each in also:
                 if n % each == 0:
                     say(at + 1_000, what, sizes, usage(told))
-        (folder / "day.1.jsonl").write_text("\n".join(map(json.dumps, rows)))
-        (folder / "j.txt").write_text("".join(lines))
+        # Packed under a plain name, as the lamp's files may be.
+        for file, text in (("day.1.jsonl", "\n".join(map(json.dumps, rows))), ("j.txt", "".join(lines))):
+            (folder / file).write_bytes(gzip.compress(text.encode()) if pack else text.encode())
         return read(name, base, base + 3_600_000, folder, [folder / "j.txt"])
     small = "told 900 bytes, functions 0, lines 100"
     with tempfile.TemporaryDirectory() as top:
@@ -165,8 +167,10 @@ def test():
         old, new = play("a", 10), play("b", 60, also=[("the day so far", small, None, 60)])
         assert (round(old["thoughts"]), round(new["thoughts"]), new["tokens"], new["most"]) == (360, 60, 720_000, 721_000) and tell([old], [new]) == held, new
         # The door writes its looks into the record too: the same hour, whole, and each look once.
-        both = [play(name, 60, also=[("what it sees", small, 500, 1)], looks=looks) for name, looks in (("g", False), ("h", True))]
+        both = [play(name, 60, also=[("what it sees", small, 500, 1)], looks=looks) for name, looks in (("g", ()), ("h", ("look", "face")))]
         assert not both[1]["wrong"] and [both[1][key] for key in ("asks", "tokens", "thoughts")] == [both[0][key] for key in ("asks", "tokens", "thoughts")] == [120, 750_000, 60], both
+        packed = play("k", 60, also=[("what it sees", small, 500, 1)], looks=("look", "face"), pack=True)
+        assert {**packed, "sha": 0} == {**both[1], "sha": 0}, packed
         import contextlib, io  # noqa: E401
         with contextlib.redirect_stdout(io.StringIO()) as said:
             tell([old], [new])

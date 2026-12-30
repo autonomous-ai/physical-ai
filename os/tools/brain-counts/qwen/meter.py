@@ -41,13 +41,20 @@ def at_most(text, what, sent):
     return None if sent or what == "a step" or what in WITH_PICTURES or not sizes else sum(map(int, sizes.groups()))
 
 
+def opened(name):
+    """A journal, packed or not: by its first bytes, as the lamp's files may be packed under a plain name (Look-up on #13270, 30 December)."""
+    with open(name, "rb") as file:
+        packed = file.read(2) == b"\x1f\x8b"
+    return (gzip.open if packed else open)(name, "rt", errors="replace")
+
+
 def journal(names, since, until):
     """[(what, tokens read or None, written or None, bytes of pictures or None, on our Qwen)], and what is wrong with the journals"""
     out, given_up, wrong, seen = [], [], [], []
     previous = collections.Counter()
     for name in names:
         times, copies = [], collections.Counter()
-        with (gzip.open(name, "rt", errors="replace") if str(name).endswith(".gz") else open(name, errors="replace")) as file:
+        with opened(name) as file:
             for text in file:
                 try:
                     at = float(text.split(" ", 1)[0]) * 1000
@@ -136,7 +143,7 @@ def minutes(names, since, until):
     """(minutes in which no thought was begun; another question may have been, of how many that the journal tells of)"""
     told = {}
     for name in names:
-        with (gzip.open(name, "rt", errors="replace") if str(name).endswith(".gz") else open(name, errors="replace")) as file:
+        with opened(name) as file:
             for text in file:
                 if MINUTE in text:
                     try:
