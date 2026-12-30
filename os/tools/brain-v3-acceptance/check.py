@@ -5688,8 +5688,17 @@ def scene_thought_lets_go(messages, report, args, requests):
 ACTS_BEFORE_US = 1_000_000   # the script writes for 3 s and more behind the act; a second of it is more than any look of the stream takes
 
 
+def actions_asked_first(report, args):
+    """The thought about his words is asked for its actions before its other lines. The script writes them first either way."""
+    theirs = [said for said in (" ".join(texts(r, newest=True)) for r in args.thought_requests or []) if "a new moment" in said and "it was a long day" in said]
+    first = bool(theirs) and "write your actions first" in theirs[0]
+    report.check(first, "actions-asked-first", "the thought about his words is asked for its actions first" if first
+                 else "it isn't asked for its actions first" if theirs else "no thought was told his words")
+
+
 def scene_thought_acts_first(messages, report, args, requests):
     """He says something to it: the lean is asked of the body before the thought about it is whole, once, and the body does it. By receipt."""
+    actions_asked_first(report, args)
     firsts = [m for m in steps(messages) if any(a.get("what") == "lean" for a in m.payload.get("actions") or [])]
     if not need(report, firsts, "step", "the step that leans"):
         return
@@ -5718,6 +5727,7 @@ def scene_thought_theirs_first(messages, report, args, requests):
     if not need(report, lines, "his-line", "his line, over"):
         return
     said = lines[0].recv_us
+    actions_asked_first(report, args)
     # Its last ask before his words, and no thought that began with it is whole yet as he ends them.
     moments = [request_us(r) for r in args.thought_requests or [] if any("a new moment" in text for text in texts(r, newest=True))]
     before = max((at for at in moments if at < lines[0].at_us), default=None)
