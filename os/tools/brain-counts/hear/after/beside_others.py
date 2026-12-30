@@ -20,7 +20,7 @@ def read(d):
         elif t == 'call/verdict':
             if b.get('settled'): V[b['line']] = ((b.get('called') or {}).get('open'), (b.get('called') or {}).get('why'))
         elif t == 'ears/level': lv.append((at, b['level_db'], b.get('own_voice')))
-        else: sp.append((at, max([k['score'] for k in b['kinds'] if k['name'] in ('Speech', 'Conversation', 'Narration, monologue')], default=0)))
+        else: sp.append((at, max([k['score'] for k in b.get('kinds') or [] if k['name'] in ('Speech', 'Conversation', 'Narration, monologue')], default=0)))
     out = []
     for c in cases(d):
         s = next((s for s in c['said'] if s.get('from')), None)
