@@ -6449,7 +6449,9 @@ impl Stream {
             self.cause_id = fresh.cause_id;
         }
         let was_alone = self.alone || view.nobody_here;
-        let somebody_now = view.awake && !view.nobody_here;
+        // By what it waits for, whoever comes has an event of their own. That somebody is there again, as a face was gone for a moment, began a thought past that list, 7 to 9 an hour
+        // (Builder 2b on #13196, 30 December).
+        let somebody_now = view.awake && !view.nobody_here && !self.only_waited;
         if was_alone && (fresh.stirred || somebody_now) {
             self.stirred = true;
             if !changed && !self.pending && fresh.stirred_id.is_some() {

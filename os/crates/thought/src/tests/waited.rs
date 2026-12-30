@@ -691,3 +691,33 @@ async fn air_waits_for_room() -> (std::sync::Arc<Picks>, Stream) {
     );
     (model, stream)
 }
+
+/// Nobody was there for a moment, and somebody is again, with no word of anybody who came: no thought. Whoever does come has one.
+#[tokio::test]
+async fn that_somebody_is_there_again_begins_none() {
+    let (model, mut stream) = waits("nothing").await;
+    let empty = View {
+        nobody_here: true,
+        ..desk(json!({"here": {"someone": false}, "people": []}))
+    };
+    let gone = Fresh {
+        events: vec!["left (t-1)".into()],
+        begins: true,
+        ..Fresh::default()
+    };
+    let came = Fresh {
+        events: vec!["arrived (t-2)".into()],
+        begins: true,
+        arrived: true,
+        ..Fresh::default()
+    };
+    for (at_s, view, fresh, thoughts) in [
+        (20, &empty, gone, 1),
+        (40, &plain(), Fresh::default(), 0),
+        (60, &empty, Fresh::default(), 0),
+        (80, &plain(), came, 1),
+    ] {
+        let began = thoughts_in(&mut stream, &model, (at_s, 20), view, false, fresh).await;
+        assert_eq!(began, thoughts, "{at_s}");
+    }
+}
