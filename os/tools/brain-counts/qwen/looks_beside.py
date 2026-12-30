@@ -46,11 +46,13 @@ from how_large import HERE, middle, pictures, with_me
 
 WAYS = ("today", "again", "beside")
 WIDE, HIGH = 800, 600
-EYES = """You are the eyes of a small robot lamp on someone's desk. You get two pictures from it: the one of a moment ago, then the one of now. Tell its mind what is there now, in four short lines and nothing else:
-there: what place it is; who is there, what they do and how they seem to feel, or nobody
+EYES = """You are the eyes of a small robot lamp on someone's desk. You get two pictures from it: the one of a moment ago, then the one of now. The lamp breathes, so its camera is never at quite the same place: a thing that lies a hair elsewhere or looks a little larger is where it was. Go through the older picture thing by thing and see what became of each. Then look for what the older one doesn't have. Tell the lamp's mind, in six short lines and nothing else:
+changed: yes or no, whether anything came, is gone, lies in another place, or is done now
+new: that alone, each thing by its name and where it is, or where it was; nothing, if changed is no. What was in the older picture too and you notice only now belongs in the lines below
+hands: what somebody's hands do and hold now, and what they did and held a moment ago, if that was something else; nothing, if you see no hands
+there: what place it is; who is there and how they seem to feel, or nobody
 things: the things you see, and where each is
-new: what the newer picture shows that the older one doesn't; nothing, if nothing is
-odd: the one thing a curious kid would look at twice, and what is odd about it"""
+twice: the one thing a curious kid would look at twice, just as it is"""
 IS_IT_SO = 'A small lamp on a desk looked at this picture and thought: "{}"\nDoes that thought speak of anything as being there now that isn\'t in the picture? A question, a guess or a memory is no such thing. Answer yes or no.'
 WEIGHED = "You have weighed all that came, and what you chose stands: there is nothing to choose now. You stay as you are, and watch, listen and wonder.\n"
 THINGS = {
