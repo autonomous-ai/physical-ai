@@ -521,7 +521,11 @@ thought begins by the first of these that holds:
 | `first` | none since the start, a forget, or one that failed or whose answer can't be used: what that one had is untold still |
 | `need`, `unanswered` | somebody is in need, or its wake-up call has no answer: it thinks on, as the silence is the news |
 | `an hour` | an hour a thought named has come ("at 17:50 whether they are back"). The only one that holds asleep or shut as well, with what follows here down to `asked for` |
+<<<<<<< HEAD
 | `event` | `weigh::always`: somebody comes, leaves or is known, a hand raised to it, a bang, work has ended, and it may see and hear again |
+=======
+| `event` | `weigh::always`: somebody comes, leaves or is known, a hand raised to it, a bang, a talk with it is over in which its voice answered or something was said to it (`Stream::has_talked`; its name misheard is none), work has ended, and it may see and hear again; or one was lost on the way, or `pai-world` began anew. Which it was stands beside it (`events`) |
+>>>>>>> c464b3f4df309ddc385534feeebfd7948d16b335
 | `touch` | a hand was on it and is off again: stroked for half a minute is one touch |
 | `a talk` | a talk with it is over in which its voice answered or something was said to it (`Stream::has_talked`): its name misheard is none |
 | `looked` | its small look has named a thing or somebody that is new here, or gone (`describe.rs`) |
