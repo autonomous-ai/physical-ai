@@ -16,7 +16,7 @@ use pai_msgs::{
     ActNow, ActProgress, ActRequest, ActSort, ActStatus, Acting, AgainHad, BodyLease, BodyNow,
     BodyPosture, CallKind, CallOpen, CallPause, CallVerdict, Called, Diagnostic, Finished,
     GateHold, GateSenses, GateStop, HearingHeard, HearingLine, HearingTurn, HearingWord, Level,
-    LineSource, MindHearRequest, NameHeard, ReadAgain, SaidLine, SkillEvent, StopHeard,
+    LineSource, MindHearRequest, NameHeard, Online, ReadAgain, SaidLine, SkillEvent, StopHeard,
     StopSettled, StopWord, TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState,
     WorldState, WorldView,
 };
@@ -984,6 +984,7 @@ pub fn serve(
     let mut names = bus.subscribe_typed(NameHeard::TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
     let mut touches = bus.subscribe_typed(TouchEvent::TOPIC, SUBSCRIBER, TouchEvent::TYPE)?;
     let mut senses = bus.subscribe_typed(GateSenses::TOPIC, SUBSCRIBER, GateSenses::TYPE)?;
+    let mut online = bus.subscribe_typed(Online::TOPIC, SUBSCRIBER, Online::TYPE)?;
     // Put to sleep since when, by the gate, and its name surely heard last: since when, and told when. By their own time: read late, a
     // name from before the sleep would be one that ended it.
     let (mut slept_us, mut ended_us, mut named_us) = (None, None, None);
@@ -1137,6 +1138,16 @@ pub fn serve(
             match message.parse::<SkillEvent>() {
                 Ok(event) if event.check().is_ok() => {
                     acting.skill(&event, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        // Before the turns: a line begun offline is judged by its sound alone.
+        any |= take(&mut online, &mut counts, |message| {
+            match message.parse::<Online>() {
+                Ok(said) if said.check().is_ok() => {
+                    call.online(said.online);
                     true
                 }
                 _ => false,

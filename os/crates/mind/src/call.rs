@@ -472,6 +472,8 @@ struct Line {
     seems: bool,
     /// At the last look `pai-hear` had told all of it, and its last message wasn't here ([`Call::never_told`]).
     missed: bool,
+    /// The internet couldn't be reached as it began (`robot/online`): no words will come to settle a sound of the name.
+    offline: bool,
 }
 
 /// A stop word heard over something to stop, until it is known what it was.
@@ -501,6 +503,8 @@ struct BeforeALine {
 #[derive(Debug, Default)]
 pub struct Call {
     lines: VecDeque<Line>,
+    /// `robot/online` said last that the internet can't be reached.
+    offline: bool,
     /// Each hearing of the name: when it began, and its score.
     hearings: VecDeque<(u64, f32)>,
     /// Which hearing the newest is of ([`NameHeard::hearing`]).
@@ -635,11 +639,18 @@ impl Call {
             so_far_number: 0,
             seems: false,
             missed: false,
+            // Over the lamp's own words the bar stays: its voice may sound like its name.
+            offline: self.offline && !self.spoke_at(since_us),
         });
         while self.lines.len() > LINES_KEPT {
             self.lines.pop_front();
         }
         self.take_back_pauses();
+    }
+
+    /// What `robot/online` says: false is offline, none is not known.
+    pub fn online(&mut self, online: Option<bool>) {
+        self.offline = online == Some(false);
     }
 
     /// Whether `line` is one of those remembered.
@@ -2663,7 +2674,7 @@ impl Call {
 
     /// When `line` sounded last as if it called the lamp.
     fn sounded_last(&self, line: &Line) -> Option<u64> {
-        let calls = |score| score >= LEAST_SCORE || line.opening.nearly && score >= NEAR_SCORE;
+        let calls = |score| score >= line.bar() || line.opening.nearly && score >= NEAR_SCORE;
         let calls = self.hearings_in(line).filter(|&(_, score)| calls(score));
         calls.map(|(at_us, _)| at_us).max()
     }
@@ -2724,7 +2735,7 @@ impl Call {
                 // Of a line begun asleep and over once the lamp is awake every word is told, as of any: there too they say what it was.
                 let bare = line.asleep && line.wordless;
                 let sound_calls = !read || line.unread || bare || line.written;
-                score >= LEAST_SCORE && sound_calls || line.opening.nearly && score >= NEAR_SCORE
+                score >= line.bar() && sound_calls || line.opening.nearly && score >= NEAR_SCORE
             })
     }
 
@@ -2777,6 +2788,17 @@ impl Call {
 }
 
 impl Line {
+    /// The least a hearing of the name in it scores to call it by its sound: [`LEAST_SCORE`], and
+    /// [`NEAR_SCORE`] for one begun offline, as no words will come to settle it (E25, Kai 30 Dec: calls
+    /// at 0.817 and 0.851 waited 4.5 s and 10.1 s for a line's end). Asleep, the bar that wakes it stays.
+    fn bar(&self) -> f32 {
+        if self.offline && !self.asleep {
+            NEAR_SCORE
+        } else {
+            LEAST_SCORE
+        }
+    }
+
     /// One of its readings opens like this.
     fn opens(&mut self, opening: asked::Opening) {
         self.written |= opening.names || opening.written;
