@@ -193,6 +193,9 @@ struct OwnTime {
     from_start: bool,
     moved: u32,
     last_us: Option<u64>,
+    /// Since when the act goes on in which it last moved. Most gestures hold still for a moment in their middle: what moves behind that in the same act
+    /// is the same move, or `fear` were five (Quiet, 30 Dec, #13196).
+    in_act_us: Option<u64>,
 }
 
 impl OwnTime {
@@ -5576,10 +5579,17 @@ impl Stream {
                 from_start,
                 moved: 0,
                 last_us: None,
+                in_act_us: None,
             });
-            for at_us in &fresh.moved {
-                own.moved += 1;
-                own.last_us = own.last_us.max(Some(*at_us));
+            let mut acts = view.now.doing.iter();
+            let act_us =
+                acts.find_map(|(who, _, since_us, _)| (who == "body").then_some(*since_us));
+            if act_us.is_none() || own.in_act_us != act_us {
+                own.moved += fresh.moved.len() as u32;
+            }
+            own.last_us = own.last_us.max(fresh.moved.iter().max().copied());
+            if !fresh.moved.is_empty() || fresh.moves_us.is_some() {
+                own.in_act_us = act_us;
             }
             // It was under way already as this time began.
             if let Some(at_us) = fresh.moves_us {

@@ -8614,6 +8614,68 @@ async fn what_its_joints_did_is_a_move_whoever_made_it() {
     );
 }
 
+/// A gesture that holds still in its middle is one move, as it was recorded, and the same one played again is a second. Without an act each is one.
+#[tokio::test]
+async fn a_gesture_that_holds_still_in_its_middle_is_one_move() {
+    const S: u64 = 1_000_000;
+    let fear: Vec<(u64, Vec<f64>)> = include_str!("../../body/recordings/fear.csv")
+        .lines()
+        .skip(1)
+        .map(|line| {
+            let row: Vec<f64> = line.split(',').map(|cell| cell.parse().unwrap()).collect();
+            let joints = row[1..].iter().map(|degrees| degrees.to_radians());
+            ((row[0] * 1e6) as u64, joints.collect())
+        })
+        .collect();
+    let long_us = fear.last().unwrap().0;
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 10]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut moves = crate::turning::Moves::default();
+    let still = View {
+        nobody_here: true,
+        ..awake()
+    };
+    stream.poll(S, &still, Fresh::default());
+    let mut begun = 0;
+    for (from_us, an_act, told) in [
+        (10 * S, true, Some(1)),
+        (100 * S, true, Some(2)),
+        (200 * S, false, None),
+    ] {
+        let mut view = still.clone();
+        if an_act {
+            view.now.doing = vec![("body".into(), "act.fear".into(), from_us, true)];
+        }
+        let before = begun;
+        for (at_us, position) in &fear {
+            let joints = pai_msgs::JointState {
+                name: ["a", "b", "c", "d", "e"].map(String::from).to_vec(),
+                position: position.clone(),
+                velocity: vec![],
+                effort: vec![],
+                commanded: vec![],
+            };
+            let mut fresh = Fresh::default();
+            fresh.body_says(from_us + at_us, moves.told(from_us + at_us, &joints));
+            begun += fresh.moved.len();
+            stream.poll(from_us + at_us, &view, fresh);
+        }
+        assert!(begun - before > 1, "it holds still in its middle");
+        let now_us = from_us + long_us + S;
+        until_said(&mut stream, now_us, &still).await;
+        until_said(&mut stream, now_us, &still).await;
+        let words = model.asked().last().unwrap().words.clone();
+        let times = match told.unwrap_or(2 + begun - before) {
+            1 => "once".to_owned(),
+            n => format!("{n} times"),
+        };
+        assert!(
+            words.contains(&format!("you have moved {times}, last")),
+            "{times}: {words}"
+        );
+    }
+}
+
 /// A body that was silent for longer than a second, and stands elsewhere: when it went there nobody knows, and it is no move that anybody saw.
 #[test]
 fn where_it_stands_after_a_silence_of_its_body_is_no_move() {
