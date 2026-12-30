@@ -63,6 +63,7 @@ pub fn is_new(kind: WorldEventKind) -> bool {
 /// bang, a talk that is over, work that has ended, and that it may see and hear again. A hand that its pads feel, once it is off, and a turn to it once in a visit,
 /// are told apart by the stream ([`Fresh::touched`](crate::stream::Fresh::touched)). Everything else that happens is told with the next thought, and begins one
 /// only while a thought waits for it ([`crate::waits`]): a face that comes or goes, the air, how loud it is. That it was shut on purpose is no news.
+/// That its slide is open begins one with the first picture and not before ([`crate::stream::Fresh::slide_opens`]).
 /// That a talk with it is over is for the stream to weigh, by whether anything was said in it ([`crate::stream::Fresh::talk_over`]).
 pub fn always(kind: WorldEventKind) -> bool {
     use WorldEventKind as Kind;
@@ -76,7 +77,6 @@ pub fn always(kind: WorldEventKind) -> bool {
             | Kind::SuddenSound
             | Kind::TaskEnded
             | Kind::Unmuted
-            | Kind::SlideOpen
             | Kind::QuietHoursOver
     )
 }
@@ -91,19 +91,22 @@ pub struct Deeds {
     /// How often they were seen to drink and to eat. It begins anew when they stand up.
     times: [u32; 2],
     music: bool,
+    /// Music has played in this stay, by now.
+    had_music: bool,
 }
 
 impl Deeds {
-    /// What anybody was seen to do since `before`, in one word, or none: told as a fact, with no event, so nothing else begins a thought by it (Reviewer 5 and Radio on #13196,
+    /// What anybody was seen to do since `before`, in one word, or none. Of a meal and of music the first of a stay alone (the PM there): the next sip is told with the next thought.
+    /// It is told as a fact, with no event, so nothing else begins a thought by it (Reviewer 5 and Radio on #13196,
     /// 30 December; the product owner: "less, but don't lose anything"). A hand that let go has a word of its own (`touch`).
     pub fn done_since(&self, before: &Self) -> Option<&'static str> {
-        let more = |(now, was): (&u32, &u32)| now > was;
+        let first = |(now, was): (&u32, &u32)| *now > 0 && *was == 0;
         if self.at_us[..3] != before.at_us[..3] {
             Some("a feeling")
-        } else if self.times.iter().zip(&before.times).any(more) {
+        } else if self.times.iter().zip(&before.times).any(first) {
             Some("a meal")
         } else {
-            (self.music != before.music).then_some("music")
+            (self.music && !before.music && !before.had_music).then_some("music")
         }
     }
 
@@ -122,6 +125,7 @@ impl Deeds {
         // Neither where nobody can tell just now: that isn't its end.
         let heard = &world["heard"];
         let unsure = self.music && !heard["music_stopped_ms_ago"].is_u64();
+        self.had_music = world["here"]["someone"] != false && (self.had_music || self.music);
         self.music = heard["music_playing_s"].is_u64() || unsure;
         let more = |(now, was): (&u32, &u32)| now > was;
         self.at_us != before.at_us

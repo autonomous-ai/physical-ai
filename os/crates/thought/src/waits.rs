@@ -414,7 +414,8 @@ impl Waits {
         }
         // Where it says none, or none that can be read, it is as long as it had said before: nothing else begins a thought in an empty room, and one badly written word would leave it
         // silent for good (Builder 3 on #13196, 30 December).
-        self.minutes = said.again.or(self.minutes);
+        // Where none ever said one it is an hour, the most that a time of its own was meant to be: an empty room is never silent for good (Radio and the PM there).
+        self.minutes = said.again.or(self.minutes).or(Some(60));
         self.again_us = (self.minutes).map(|minutes| now_us + u64::from(minutes) * 60_000_000);
     }
 

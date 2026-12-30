@@ -15067,12 +15067,12 @@ fn who_arrives_begins_a_thought_and_a_glance_none() {
         Kind::Laughed,
         Kind::SuddenSound,
         Kind::TaskEnded,
-        Kind::SlideOpen,
     ] {
         assert!(crate::weigh::always(kind), "{kind:?}");
     }
     for kind in [
         Kind::ConversationOver,
+        Kind::SlideOpen,
         Kind::FaceCame,
         Kind::FaceGone,
         Kind::Facing,
