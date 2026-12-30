@@ -119,7 +119,7 @@ pub enum SpeakerSeen {
 /// One stay of one person at the lamp: a hello is for that, and for no other.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldVisit {
-    /// `visit-<when they came>-<track>`. The same through a look aside, a face lost and found again under another
+    /// `visit-<when they came>-<the passing id they came with>`. The same through a look aside, a face lost and found again under another
     /// passing id, and once the eyes know who it is; another once they come back after having been away.
     pub id: String,
     /// The lamp has said something since they came, and it was heard.
