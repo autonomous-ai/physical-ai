@@ -788,6 +788,9 @@ which is told apart from a no. The journal has the answer as a code, with the li
 
     pai-call: line h-1.2-3 was said to: Person (asked, 310 ms)
 
+Where it was asked beside that whether the line answers what the lamp had asked, the same line of the journal says what came of it: "the judge
+said Person, but it answers what the lamp asked", or "it doesn't answer what the lamp asked".
+
 The address and the model are the stream's own line in the robot's door (`--models`, `/etc/pai/models`), and the key
 is the mind's (`--key-file`). `pai-mind` runs as `pai`, so an owner's `/etc/pai/models` has to be readable by that user (mode 0644):
 with one that only root can read there is nobody to ask, and `pai-mind` says so in its journal as it starts. With either missing the question has no answer, and only the name and a tap call the lamp.

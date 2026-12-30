@@ -613,20 +613,25 @@ impl Asking {
                     None => std::future::pending().await,
                 }
             };
+            // The judge's word by itself, for the journal: beside it stands what the second question made of it.
+            let judged = std::sync::OnceLock::new();
             let answer = tokio::select! {
                 answer = async {
                     let to = async {
                         if by_sound {
+                            let _ = judged.set(Some(for_me::To::Lamp));
                             return Ok::<_, for_me::NoAnswer>(for_me::To::Lamp);
                         }
                         let whom = async {
-                            match for_me::ask_in(question, &*judge, &heard, taken).await {
+                            let said = match for_me::ask_in(question, &*judge, &heard, taken).await {
                                 Err(why) if by_talks && !why.in_reach() => {
                                     eprintln!("pai-call: line {line}: {}: the judge's own model is asked", why.0);
                                     for_me::ask(&*model, &heard).await
                                 }
                                 said => said,
-                            }
+                            };
+                            let _ = judged.set(said.as_ref().ok().copied());
+                            said
                         };
                         // Beside it, whether they answer what the lamp asked, if it waits for that.
                         let whom = for_me::whom_or_answers(whom, for_me::answers_it(&*model, &heard));
@@ -658,7 +663,9 @@ impl Asking {
             let to = answer.as_ref().ok().map(|(to, _)| *to);
             let answer = match answer {
                 Ok((to, named)) => {
-                    eprintln!("pai-call: line {line} was said to: {to:?} (asked, {after} ms)");
+                    let asked = for_me::may_answer(&heard).is_some();
+                    let how = for_me::how_settled(judged.get().copied().flatten(), to, asked);
+                    eprintln!("pai-call: line {line} was said to: {to:?} (asked, {after} ms){how}");
                     match to.asks() {
                         Some(kind) => Answer::Asks(kind),
                         None if named => Answer::ByName,

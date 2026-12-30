@@ -524,6 +524,9 @@ trả lời "không". Nhật ký ghi câu trả lời bằng một mã, kèm mã
 
     pai-call: line h-1.2-3 was said to: Person (asked, 310 ms)
 
+Khi song song có hỏi thêm câu ấy có phải là câu trả lời cho điều đèn đã hỏi không, chính dòng nhật ký đó ghi kết quả: "the judge said
+Person, but it answers what the lamp asked", hoặc "it doesn't answer what the lamp asked".
+
 Địa chỉ và mô hình là dòng của chính dòng suy nghĩ trong cửa của robot (`--models`, `/etc/pai/models`), còn khóa là của
 bộ óc (`--key-file`). `pai-mind` chạy bằng người dùng `pai`, nên tệp `/etc/pai/models` của chủ đèn phải cho người dùng đó đọc (mode 0644): nếu chỉ root đọc được
 thì không có ai để hỏi, và `pai-mind` ghi điều đó vào nhật ký lúc khởi động. Trong khi hỏi, câu trả lời đã được bắt đầu
