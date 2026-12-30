@@ -1,0 +1,11 @@
+aaea564470, lens.py, 30 Dec from 1440
+
+| from the middle of the picture | faces | **shares of the picture for a degree, in 1,000: the middle one** | half of them lie within | if alike everywhere | if a pinhole |
+|---|---:|---:|---|---:|---:|
+| 0.0 to 0.1 | 63 | **8.5** | 8.0 to 9.3 | 7.5 | 4.4 |
+| 0.1 to 0.2 | 30 | **9.8** | 8.4 to 10.8 | 7.5 | 5.9 |
+| 0.2 to 0.3 | 14 | **9.7** | 9.1 to 10.9 | 7.5 | 7.8 |
+| 0.3 to 0.5 | 1 | **2.8** | 2.8 to 2.8 | 7.5 | 12.8 |
+
+108 faces over 572 turns; the head had turned by 24 degrees in the middle
+*Under 20 faces in a row it says little.*
