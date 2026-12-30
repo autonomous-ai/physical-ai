@@ -1,0 +1,20 @@
+fe90e073f1, whom_it_was_said_to.py, t1230n-enough10, untouched, build b7896042ca
+
+| case | right | judged | our words read | others beside them | voice | line begun, s | first · second half read | knew it was speaking | taken for its own before |
+|---|---|---|---:|---:|---|---:|---:|---|---|
+| enough-01 | no | person | 1 of 3 | 2 | not known | 4.4 | 0 of 2 · 1 of 1 | yes | no |
+| enough-02 | no | not_known | 0 of 4 | 0 | not known | 3.3 | 0 of 2 · 0 of 2 | yes | no |
+| enough-03 | yes | for it | 4 of 4 | 0 | not known | 2.9 | 2 of 2 · 2 of 2 | yes | yes |
+| enough-04 | no | person | 4 of 4 | 0 | not known | 2.4 | 2 of 2 · 2 of 2 | yes | no |
+| enough-05 | no | for it | 4 of 7 | 3 | not known | 1.9 | 1 of 4 · 0 of 3 | yes | yes |
+| enough-06 | no | for it | 4 of 4 | 0 | not known | 1.6 | 2 of 2 · 2 of 2 | yes | yes |
+| enough-07 | yes | for it | 6 of 6 | 0 | not known | 3.3 | 3 of 3 · 3 of 3 | yes | yes |
+| enough-08 | no | person | 1 of 4 | 2 | not known | 2.2 | 0 of 2 · 1 of 2 | yes | no |
+| enough-09 | yes | for it | 3 of 4 | 2 | not known | 1.7 | 1 of 2 · 2 of 2 | yes | yes |
+| enough-11 | no | person | 1 of 4 | 1 | not known | 2.3 | 0 of 2 · 1 of 2 | yes | no |
+| enough-12 | yes | for it | 6 of 6 | 0 | not known | 3.8 | 3 of 3 · 3 of 3 | yes | yes |
+| enough-10 | yes | no reason | 2 of 4 | 0 | not known | 4.1 | 0 of 2 · 2 of 2 | yes | no |
+
+half and more of the words missing in 5 lines: 10 of the first halves and 4 of the second gone; begun 3.3 s behind the clip in the middle, the others 2.4. THE BEGINNING
+
+6 settled as not for the lamp: person 4, not_known 1, no reason 1; half and more of the words missing in 5. THE READER
