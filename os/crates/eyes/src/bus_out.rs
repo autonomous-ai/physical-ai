@@ -1721,6 +1721,11 @@ mod tests {
         assert_eq!(last.sees(35.0, Some(40.0), 8), no);
         assert_eq!(last.sees(5.0, None, 1), no);
         assert_eq!(last.sees(5.0, None, 8), yes);
+        // One more was read there, at the lamp, among the second's that say no.
+        let mut last = lamp();
+        assert_eq!(last.sees(35.0, Some(40.0), 8), no);
+        assert_eq!(last.sees(5.0, Some(5.0), 1), no);
+        assert_eq!(last.sees(5.0, None, 8), yes);
         // Too narrow to measure how the head is turned: a no stands, a yes doesn't.
         let small = |lamp: &mut Lamp| {
             lamp.at += 5 * LOOK;
@@ -1749,6 +1754,31 @@ mod tests {
         gone.at += 2_000_000;
         assert_eq!(gone.sees(35.0, None, 4), (None, Some(true)));
         assert!(gone.ids.gaze.kept_words() == 0);
+        // Turned straight to the lamp, their eyes read there too seldom to say anything: the head's turn stands, whatever
+        // each single gaze says (Quiet's rows). Read often enough, the eyes' word goes first.
+        for (every, gazes, degrees, looks_at_it) in [
+            (1, 0, 5.0, true),
+            (1, 1, 5.0, true),
+            (1, 2, 5.0, true),
+            (4, 30, 5.0, true),
+            (1, 1, 40.0, true),
+            (4, 30, 40.0, true),
+            (1, 8, 40.0, false),
+        ] {
+            let mut came = lamp();
+            assert_eq!(came.sees(35.0, Some(40.0), 8), no);
+            // The second in which the last gazes at the screen still count.
+            assert_eq!(came.sees(5.0, None, 5), yes);
+            let mut said = Vec::new();
+            for n in 0..150 {
+                let read = (n % every == 0 && n / every < gazes).then_some(degrees);
+                said.push(came.sees(5.0, read, 1) == yes);
+            }
+            let row = format!("{gazes} gazes of {degrees}, one in {every} looks");
+            assert_eq!(said.ends_with(&[true; 100]), looks_at_it, "{row}");
+            let all = said.iter().all(|yes| *yes);
+            assert_eq!(all, looks_at_it, "{row}");
+        }
         // At the picture's edge the lens turns a straight face: the mark is as much wider there.
         assert!(facing::straight(16.0, 0.0) && !facing::straight(17.0, 0.0));
         assert!(facing::straight(23.0, 1.0) && !facing::straight(25.0, 1.0));

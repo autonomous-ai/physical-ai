@@ -670,8 +670,8 @@ pub struct Head {
 #[derive(Clone, Copy, Debug)]
 struct Word {
     looks: bool,
-    /// The newest look whose gaze was read.
-    read_us: u64,
+    /// The newest gaze away from the lamp of those by which the eyes last said "no": one alone is no word of theirs.
+    away_us: u64,
     straight: Option<bool>,
     /// When the head last came to be turned to the lamp itself.
     came_us: Option<u64>,
@@ -727,18 +727,23 @@ impl Votes {
     /// eyes were never read, and for a "yes" whose head can't be measured: somebody turned right away has no marks to read.
     pub fn told(&mut self, id: u32, now_us: u64, head: Option<Head>) -> Option<bool> {
         let read = self.looking(id, now_us);
-        let newest_us = (self.kept.get(&id)).and_then(|window| window.back().map(|(at, _)| *at));
+        let away_us = (self.kept.get(&id)).and_then(|window| {
+            let away = |(_, angle): &&(u64, f32)| *angle > LOOKING_AT_MOST_DEG;
+            window.iter().rev().find(away).map(|(at, _)| *at)
+        });
         if let Some(looks) = read {
             let word = self.words.entry(id).or_insert(Word {
                 looks,
-                read_us: 0,
+                away_us: 0,
                 straight: None,
                 came_us: None,
             });
             word.looks = looks;
+            if !looks {
+                word.away_us = word.away_us.max(away_us.unwrap_or(0));
+            }
         }
         let word = self.words.get_mut(&id)?;
-        word.read_us = word.read_us.max(newest_us.unwrap_or(0));
         if let Some(head) = head {
             if head.straight && word.straight == Some(false) {
                 word.came_us = Some(now_us);
@@ -750,8 +755,9 @@ impl Votes {
         if read.is_some() {
             return read;
         }
-        // Turned to the lamp since then: a look at it for as long as the head stays so, and no word of the eyes.
-        let came = word.came_us.is_some_and(|came| came > word.read_us);
+        // Turned to the lamp since then: a look at it for as long as the head stays so, and no word of the eyes. A gaze or
+        // two read there, too few to say anything, take nothing from it (Quiet on #13196, 30 Dec).
+        let came = word.came_us.is_some_and(|came| came > word.away_us);
         let Some(head) = head else {
             return (!word.looks && !came).then_some(false);
         };
