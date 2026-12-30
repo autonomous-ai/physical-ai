@@ -46,9 +46,8 @@ def middle(values):
     return values[len(values) // 2] if values else None
 
 
-def turned(x, y, was, now):
-    """How far past each side of the picture something is that stood at (x, y), once the head points to `now` and no longer to `was`: (yaw, pitch) in degrees, left and up positive. A pinhole, 4 to 3.
-    Left, right, top, bottom: above nothing it is past that side, also for what is behind the lens by then."""
+def ray(x, y, was, now):
+    """The direction, right, up and ahead of the lens, of what stood at (x, y), once the head points to `now` and no longer to `was`; and the picture's width at one ahead."""
     wide = 2 * math.tan(math.radians(VIEW / 2))
     right, up, ahead = (x - 0.5) * wide, (0.5 - y) * wide * 0.75, 1.0
     yaw, pitch = map(math.radians, was)
@@ -57,6 +56,19 @@ def turned(x, y, was, now):
     yaw, pitch = map(math.radians, now)
     right, ahead = right * math.cos(yaw) + ahead * math.sin(yaw), ahead * math.cos(yaw) - right * math.sin(yaw)
     up, ahead = up * math.cos(pitch) - ahead * math.sin(pitch), ahead * math.cos(pitch) + up * math.sin(pitch)
+    return right, up, ahead, wide
+
+
+def turned_to(x, y, was, now):
+    """Where in the picture it stands then, 0 to 1 and past it. None behind the lens."""
+    right, up, ahead, wide = ray(x, y, was, now)
+    return (0.5 + right / ahead / wide, 0.5 - up / ahead / wide / 0.75) if ahead > 1e-6 else None
+
+
+def turned(x, y, was, now):
+    """How far past each side of the picture something is that stood at (x, y), once the head points to `now` and no longer to `was`: (yaw, pitch) in degrees, left and up positive. A pinhole, 4 to 3.
+    Left, right, top, bottom: above nothing it is past that side, also for what is behind the lens by then."""
+    right, up, ahead, wide = ray(x, y, was, now)
     side, top = wide / 2 * ahead, wide * 0.375 * ahead
     return -right - side, right - side, up - top, -up - top
 
