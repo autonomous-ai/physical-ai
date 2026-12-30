@@ -145,7 +145,16 @@ def read(told, finds=False):
         return called + [line for line in now if line in waits and line not in called and not there_already(line, moment, its)]
 
     # A call by name with nothing read before it: then the first voice in that line is the asker's, however much more is said.
-    opened = {body["line"] for _, body in of["hearing/line"] if (body.get("called") or {}).get("why") == "name" and not body.get("words_before_name")}
+    # By the whole line alone: a reading from the name on has nothing before it, and doesn't say so (Rebrand on #13196, 30 December, 13:30).
+    whole = {body["line"]: body for _, body in of["hearing/line"] if body.get("final")}
+    named_in = {line for line, body in whole.items() if (body.get("called") or {}).get("why") == "name"}
+    opened = {line for line in named_in if not whole[line].get("words_before_name")}
+
+    def like(line):
+        """What that line of the asker's was like, for the ear's rule of the first 1.8 s."""
+        if line is None or line not in whole:
+            return "not known which"
+        return "short" if speech(line) <= ASKED else "long, opens with its name" if line in opened else "long, words before its name" if line in named_in else "long, no name in it"
 
     # Whose line the voice says it owes an answer to, or gives one: the ear holds the open line against that one alone.
     named = [(body["at_us"], body.get("answers")) for _, body in of["voice/now"]]
@@ -260,14 +269,14 @@ def read(told, finds=False):
             its_number = min((numbered[one] for one in its if one in numbered), default=None)
             # In the order of `pai-hear` (`another_goes_on`): when it could first have asked whose voice the line is, and what it lacked then.
             asked = asks_from(line)
+            # The one of the asker's lines that the ear holds it against is the one the voice names; where that isn't told, the only one there is.
+            until = min(over.get(line, heard), heard)
+            told = {one for at, one in named if one in its and at + GOOD_FOR > (asked or until) and at < until}
+            asker = like(next(iter(told)) if len(told) == 1 else next(iter(its)) if not told and len(its) == 1 else None)
             beside = facts.get("the voice goes on beside")
             why = "said" if beside is not None else "too little speech in it" if asked is None or asked > min(over.get(line, heard), heard) else "the asker has no number yet" if its_number is None or its_number > asked + S // 2 \
-                else "more than the first 1.8 s in the asker's line" if any(speech(one) > ASKED and one not in opened for one in its) \
+                else "not known which of the asker's lines" if asker == "not known which" else "more than the first 1.8 s in the asker's line" if asker in ("long, words before its name", "long, no name in it") \
                 else {True: "both numbers there, and not said", False: "the voice didn't name the asker's line", None: "not known whom the voice named"}[names(its, asked, min(over.get(line, heard), heard))]
-            # What the asker's own line was like, whatever the ear said: is the label "more in it" the ear's own?
-            named_in = [body for _, body in of["hearing/line"] if body["line"] in its and (body.get("called") or {}).get("why") == "name"]
-            asker = "short" if not any(speech(one) > ASKED for one in its) else "long, opens with its name" if any(one in opened for one in its) \
-                else "long, words before its name" if any(body.get("words_before_name") for body in named_in) else "long, no name in it"
             stood_for.append({"why": why, "asker": asker, "asked": None if asked is None else (asked - began[line]) / 1000, "said_after": None if beside is None or asked is None else (beside - asked) / 1000,
                               "from_asked": 0 if asked is None else max(0, min(over.get(line, heard), heard) - max(asked, ready)) / 1000, "first": min(facts, key=facts.get) if facts else "nothing", "beside": (facts["the voice goes on beside"] - began[line]) / 1000 if "the voice goes on beside" in facts else None,
                               "askers_number": None if its_number is None else (its_number - began[line]) / 1000, "its_number": (numbered[line] - began[line]) / 1000 if line in numbered else None,
@@ -317,16 +326,17 @@ def tell_sorted(found):
     if after:
         print(f"where it said so: {middle(after):.1f} s after it could have asked, middle; nine in ten {middle(after, 0.9):.1f}")
     print("\n| the asker's own line | lines | the ear said that it's another's | it didn't |\n|---|---:|---:|---:|")
-    for asker in ("short", "long, opens with its name", "long, words before its name", "long, no name in it"):
+    for asker in ("short", "long, opens with its name", "long, words before its name", "long, no name in it", "not known which"):
         of = [line for line in some if line.get("asker") == asker and line["asked"] is not None]
         print(f"| {asker} | {len(of)} | {sum(line['why'] == 'said' for line in of)} | {sum(line['why'] != 'said' for line in of)} |")
-    print("*By the ear's own rule it says nothing in the last two. Where it did, the label here is wrong.*")
+    print("*By the ear's own rule it says nothing in the two before the last. Where it did, the label here is wrong.*")
     print("*Who else is in a line is known to the ear alone: it's within the last two rows.* The asker's number counts as there if it's on the bus within half a second; the ear has it sooner.")
     # What isn't known could be either of the two beside it: a majority is one only if it stands whichever it was, and there is none only if none could be.
     unknown = many.pop("not known whom the voice named", 0)
+    which = many.pop("not known which of the asker's lines", 0)
     (first, most), either = (many.most_common(1) or [("nothing", 0)])[0], ("both numbers there, and not said", "the voice didn't name the asker's line")
     says = "TOO FEW" if len(some) < 20 else f"THE PIECE: {first}" if most * 2 > len(some) \
-        else "NOT KNOWN: what isn't told of the voice could decide it" if any((many[one] + unknown) * 2 > len(some) for one in either) and unknown else "NO ONE PIECE"
+        else "NOT KNOWN: what isn't told could decide it" if any((many[one] + unknown + which) * 2 > len(some) for one in either) and unknown + which or which and (most + which) * 2 > len(some) else "NO ONE PIECE"
     print(says)
     return says
 

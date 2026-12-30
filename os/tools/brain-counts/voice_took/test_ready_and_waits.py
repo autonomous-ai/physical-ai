@@ -192,6 +192,14 @@ class Ready(unittest.TestCase):
         kind = lambda *told: day(10.3, 13.9, [*told, *other(13.2)])["stood_for"][0]["asker"]
         self.assertEqual([kind(its), kind(line("l-1", 9.8, 1, **name), *long_ask), kind(line("l-1", 9.8, 1, **name, words_before_name=True), *long_ask), kind(its, *long_ask)],
                          ["short", "long, opens with its name", "long, words before its name", "long, no name in it"])
+        # Rebrand's two: a reading from the name on is no line of its own, and what an earlier short line of theirs opens with says nothing of the long one.
+        long_one = line("l-1", 9.8, 1, **name, words_before_name=True)
+        since = (9.7, "hearing/line", {"line": "l-1", "words": "x", "final": False, "sound": {"voice": 1}, **name})
+        self.assertEqual(kind(long_one, since, *long_ask), "long, words before its name")
+        also = [(9.95, "mind/decision", {"id": "d-1", "cause": "line", "cause_id": "l-1", "also": ["l-0"]}), turn("l-0", "speaking", 4), turn("l-0", "ended", 5.6), line("l-0", 5.8, 1, **name)]
+        self.assertEqual(kind(long_one, *long_ask, *also, now(11.9, "l-1")), "long, words before its name")
+        self.assertEqual(kind(long_one, *long_ask, *also, now(11.9, "l-0")), "short")
+        self.assertEqual(kind(long_one, *long_ask, *also), "not known which")
         (said,) = day(10.3, 12.6, [its, *other(13.2, turn("l-2", "goes_on", 12.5))])["stood_for"]
         self.assertEqual((said["why"], round(said["said_after"], -1), round(said["from_asked"], -1)), ("said", 500, 600))
 
