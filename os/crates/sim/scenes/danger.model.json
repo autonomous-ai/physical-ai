@@ -1,0 +1,25 @@
+{
+  "model": "lamp-talk",
+  "turns": [
+    {
+      "first": "does somebody get hurt, or does something burn",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "yes"
+    },
+    {
+      "first": "May somebody there be hurt",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "yes"
+    },
+    {
+      "again": true,
+      "first_ms": 400,
+      "every_ms": 20,
+      "say": "The candle! It's burning the curtain!"
+    }
+  ]
+}

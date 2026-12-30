@@ -1,0 +1,9 @@
+# The lamp tells a long story, and 10 s into it the thinking has a danger to tell: something smells like it is burning. The voice breaks
+# the story off for a warning and goes on with it afterwards; but does anybody ask it to? What makes the thought begin is a laugh, as in
+# `thought-gave-way`: both models are scripted here, so whether the model would is a count's to say. Run it with
+# `run-scene.py warning-over-story`, at real time.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, tell me a long story.
+0:27 laugh 0:28
+1:25 end
