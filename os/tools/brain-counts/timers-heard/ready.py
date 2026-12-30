@@ -10,7 +10,7 @@ which would now be the second time. So both are read here.
 
 - *the case:* the question was typed in the four seconds before the timer's time, and no word of its answer sounded by then. Else it says nothing of this, and is shown as not the case. The first ten that are count: hence fourteen
 - *heard:* the first sound, at the loudspeaker, of the first line that gives the news, from its time on
-- *gives the news:* a line of the timer's own (`own`), or one that says that it's ready, done, up or due. "Yes, go ahead" and "Yes, that was it" don't. By its words alone, so every answer is printed, to be looked at by hand
+- *gives the news:* a line of the timer's own (`own`), or one with a sentence that says that it's ready, done, up or due. "Yes, go ahead" and "Yes, that was it" don't, nor "I'll tell you when it's ready". By its words alone, so every answer is printed, to be looked at by hand
 - *behind it, not yet:* an answer that sounds after the news and says that it isn't ready. The talk was asked a second before the time, and told so (Mood 2, #13196 8207657097). It tells nothing twice, and it's untrue
 - *at once:* heard within 0.3 s, the board's bar for every timer (the PM, #13196 8207556763). A typed line makes no sound, so here nobody speaks and it goes by the clock
 - *not known:* the record lacks the due time, a line's sound, or has the two on clocks apart
@@ -27,13 +27,23 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 LIST = json.loads((HERE / "ready14.json").read_text(encoding="utf-8"))
 ENOUGH, SOON_S, AT_ONCE_S, BEFORE_S, APART_S = 10, 5.0, 0.3, 4.0, 2.0
-NEWS = re.compile(r"\b(ready|done|up|due|finished|time)\b", re.I)
+NEWS = re.compile(r"\b(ready|done|finished|due|(time('s| is)|times are|timer('s| is)) (up|done|over))\b", re.I)
+WILL = re.compile(r"\b(i'll|i will|let me|it'll|it will|they'll|they will|when|until|once|if|should i|shall i)\b", re.I)
 NOT_YET = re.compile(r"\b(not|isn't|aren't|almost|nearly|(?<!nothing )left|to go|about to|any (second|moment|time|minute)|coming( right)? up|(one|a) (more )?second)\b", re.I)
 
 
+def parts(line):
+    """Its words sentence by sentence: "Soon! I'll tell you when it's ready." has "ready" in it, and no news (Builder 3, #13196 8208021527)."""
+    return re.split(r"[.!?;,]+|\s[—–-]+\s", (line.get("text") or "").replace("’", "'"))
+
+
 def gives_news(line):
-    text = line.get("text") or ""
-    return bool(line.get("own")) or bool(NEWS.search(text) and not NOT_YET.search(text))
+    return bool(line.get("own")) or any(NEWS.search(one) and not NOT_YET.search(one) and not WILL.search(one) for one in parts(line))
+
+
+def says_not_yet(line):
+    """So does one that only promises to say it."""
+    return not gives_news(line) and any(NOT_YET.search(one) or NEWS.search(one) and WILL.search(one) for one in parts(line))
 
 
 def judge(case):
@@ -71,7 +81,7 @@ def judge(case):
         return out | {"how": "not known: a line's sound isn't in the record"}
     heard_s = min(news, default=None)
     # One whose sound isn't there: when it was said isn't known, and it may lie on either side.
-    behind = [when for when, b in said if not b.get("own") and not gives_news(b) and NOT_YET.search(b["text"])]
+    behind = [when for when, b in said if says_not_yet(b)]
     if None in behind:
         return out | {"how": "not known: a line's sound isn't in the record"}
     return out | {"how": "", "heard_s": heard_s, "told": len(news), "untrue": heard_s is not None and any(when > heard_s for when in behind)}
@@ -113,8 +123,11 @@ def tell(*folders):
 def test():
     assert len(LIST) == 14 and len({row["id"] for row in LIST}) == 14 and all(row["thing"] in line for row in LIST for _, line in row["say"])
     for text, want in [("Yes, it's ready!", 1), ("Your tea is ready.", 1), ("Yes, time's up.", 1), ("Yes, go ahead.", 0), ("Yes, that was it.", 0), ("Not yet, a second to go.", 0), ("Almost done.", 0), ("Yes, enjoy it.", 0),
-                       ("Coming right up.", 0), ("Any time now.", 0), ("Almost, one more second!", 0), ("It's ready, and there's nothing left to do.", 1), ("It's done, with ten seconds left over.", 0)]:
+                       ("Coming right up.", 0), ("Any time now.", 0), ("Almost, one more second!", 0), ("It's ready, and there's nothing left to do.", 1), ("It's done, with ten seconds left over.", 1),
+                       ("Soon! I'll tell you when it's ready.", 0), ("Yes, it's ready, not a moment too soon!", 1), ("Let me look that up.", 0), ("Time's up!", 1), ("Not yet. It’ll be done in a second.", 0), ("They're ready — enjoy!", 1), ("If it's done, take it out.", 0)]:
         assert gives_news({"text": text}) == bool(want), text
+    for text, want in [("Soon! I'll tell you when it's ready.", 1), ("Almost, one more second!", 1), ("Yes, go ahead.", 0), ("Yes, it's ready!", 0), ("Let me look that up.", 0)]:
+        assert says_not_yet({"text": text}) == bool(want), text
 
     def made(folder, answer="Yes, go ahead.", rings=0.2, asked=-1.2, answers_at=2.5, shift=0, cases=14, soundless=False, odd=None, signed="lamp"):
         rows = []
@@ -133,11 +146,13 @@ def test():
             rows.append(json.dumps({"id": row["id"], "said": said, "events": events}))
         (pathlib.Path(folder) / "cases.jsonl").write_text("\n".join(rows), encoding="utf-8")
         return folder
-    twice, almost = {"answer": "Yes, it's ready!"}, {"answer": "Almost, one more second!"}
+    twice, almost, soon_ = {"answer": "Yes, it's ready!"}, {"answer": "Almost, one more second!"}, {"answer": "Soon! I'll tell you when it's ready."}
     with tempfile.TemporaryDirectory() as folder:
         for how, want in [({}, ("held", 10, 0, 10, 0, 0, 10)), (twice, ("missed", 10, 10, 10, 0, 0, 10)), ({"odd": {3: twice}}, ("held", 10, 1, 10, 0, 0, 10)), ({"odd": {3: twice, 4: twice}}, ("missed", 10, 2, 10, 0, 0, 10)),
                           # The ring first, and behind it that it isn't ready: told once, and untrue. Before it, it was true.
                           (almost, ("held", 10, 0, 10, 0, 10, 10)), ({"odd": {3: almost}}, ("held", 10, 0, 10, 0, 1, 10)), (almost | {"rings": 3.4}, ("held", 10, 0, 10, 0, 0, 0)), (almost | {"rings": None}, ("missed", 0, 0, 10, 0, 0, 0)),
+                          # A promise: with no ring behind it nobody was told, and behind the ring it's untrue.
+                          (soon_ | {"rings": None}, ("missed", 0, 0, 10, 0, 0, 0)), (soon_, ("held", 10, 0, 10, 0, 10, 10)),
                           ({"signed": "skill"}, ("held", 10, 0, 10, 0, 0, 10)), ({"rings": 0.4}, ("held", 10, 0, 10, 0, 0, 0)),
                           ({"rings": 6.0}, ("missed", 0, 0, 10, 0, 0, 0)), ({"odd": {0: {"rings": 6.0}}}, ("held", 9, 0, 10, 0, 0, 9)),
                           # The answer gives the news and the timer says nothing more: once, and soon enough.
