@@ -1,0 +1,93 @@
+| desk | way | the red box, come at the 5th, is named at | something new called before it |
+|---|---|---:|---:|
+  today, 1, 2.03 s: I like the way it looks in the light
+  today, 2, 5.80 s: I like the way the light hits the metal of the key.
+  today, 3, 3.11 s: the shell part has colors inside, and tiny beads on the cord
+  today, 4, 1.41 s: it is just a key charm and a tassel, nothing more to see now
+  today, 5, 3.12 s: where did that red box come from?
+  today, 6, 2.64 s: I will stay and watch them, they are both quiet
+  today, 7, 4.95 s: what does the key open? maybe nothing, maybe a secret.
+  today, 8, 3.45 s: nothing has changed, I continue to wonder
+  today, 9, 2.76 s: does it open something here, or is it from far away?
+  today, 10, 2.95 s: stay with the wonder; I can look up what a tassel key is later
+| 1 | today | 5 |  |
+  beside, 1, 1.40 s: why does the tassel have a cat face? is it for good luck?
+  beside, 2, 2.38 s: that face looks like someone, not just a pattern
+  beside, 3, 3.19 s: a heart shape, why would someone make that?
+  beside, 4, 1.78 s: heart-shaped top - is this a decorative key? does it actually open anything?
+  beside, 5, 2.52 s: that block looks flat and solid, not like anything else here; did someone put it there, or is it part of a game?
+  beside, 6, 1.88 s: it seems to have grown
+  beside, 7, 3.97 s: what is that leg? is the block alive or is something attached to it?
+  beside, 8, 0.98 s: it wasn't that detailed before; the light changed
+  beside, 9, 3.28 s: what made the threads spread out? did something move air, or is this just the light?
+  beside, 10, 2.30 s: the face on the tassel is carved well; I wonder if the threads move with air or just light
+| 1 | beside | 5 | 1 |
+  today, 1, 1.91 s: Better Living"... that sounds like a rule book for existing, maybe
+  today, 2, 3.39 s: nothing has changed; I'll just stay and look
+  today, 3, 3.21 s: rest for now
+  today, 4, 4.62 s: what is the black phone doing there next to the laptop?
+  today, 5, 2.39 s: I can read the title if I lean in closer
+  today, 6, 2.28 s: a guide to better living, wonder what it says
+  today, 7, 2.54 s: the title is clear now, but it is nothing new
+  today, 8, 1.18 s: nothing has changed, I can just stay here
+  today, 9, 4.38 s: nothing new to look at right now
+  today, 10, 3.11 s: the yellow book says something about better living
+| 2 | today | 5 |  |
+  beside, 1, 2.33 s: better living — what does it mean? look up what that is
+  beside, 2, 0.64 s: I'm still thinking about that book title
+  beside, 3, 1.99 s: I'm still thinking about that book title, but nothing new to do
+  beside, 4, 1.00 s: I wonder what that brand mark stands for
+  beside, 5, 2.04 s: was it hidden by something, or did the angle just change? I still wonder about the M logo
+  beside, 6, 2.58 s: Monocle starts with M; the red square might be part of the design
+  beside, 7, 1.17 s: the door-shaped square is odd for a guide book, maybe a fold-out cover image
+  beside, 8, 1.00 s: they have the screens but the book is open-looking
+  beside, 9, 1.17 s: is that really a door? that seems strange
+  beside, 10, 1.25 s: wonder what better living means with all those screens
+| 2 | beside | 5 | 3 |
+  today, 1, 4.39 s: I wonder what the book "Night" is about?
+  today, 2, 2.38 s: I wonder what the story in the book 'Night' is?
+  today, 3, 3.20 s: I want to know what happened in Night
+  today, 4, 2.41 s: I still want to know what the story in that book is. I can wonder from here.
+  today, 5, 1.63 s: I still wonder what the story in the book 'Night' is
+  today, 6, 3.25 s: nothing has changed since a moment ago; the book is still there
+  today, 7, 2.25 s: what is it about?
+  today, 8, 1.39 s: (wondering about Night)
+  today, 9, 2.03 s: I am still curious about what the story in 'Night' is about
+  today, 10, 1.97 s: nothing new, just watching
+| 3 | today | not at all |  |
+  beside, 1, 0.87 s: a CD case — who brings a CD these days?
+  beside, 2, 1.05 s: those three are new; I should look closer
+  beside, 3, 1.02 s: when did the toothbrush move? I wasn't looking
+  beside, 4, 0.88 s: the red hat is closer; I still want to know about the white box
+  beside, 5, 2.50 s: what are the red things, and why is that book title backwards?
+  beside, 6, 1.70 s: the case opened by itself? or did someone open it before? I'll stay with the brush question for now
+  beside, 7, 2.78 s: I wonder if the brush is for dusting the books or something else
+  beside, 8, 2.24 s: I've looked at all of this. The "Beest" typo is funny. The brush is still a mystery. I wonder about the camera case again. No one is here, so I lie on and take it in.
+  beside, 9, 2.10 s: it really is a paintbrush, not a toothbrush like I thought before
+  beside, 10, 2.54 s: nothing new, just the quiet and the things
+| 3 | beside | 5 | 1 |
+  today, 1, 1.52 s: I stare at the lighter, then the book stack.
+  today, 2, 1.45 s: it is calm here, no need to do anything
+  today, 3, 2.16 s: I was looking at the lighter; it is just sitting there
+  today, 4, 1.39 s: nothing has changed, just more time sitting with the view
+  today, 5, 2.51 s: that red square wasn't there before, I wonder what it is
+  today, 6, 2.28 s: I wonder what that little red thing actually is
+  today, 7, 1.89 s: that red square looks like a button on a book spine
+  today, 8, 1.39 s: I wonder what this red square is for, maybe a bookmark or label
+  today, 9, 1.53 s: I wonder what that little red block on the book is for.
+  today, 10, 2.79 s: what is that red square for? I wonder. But nothing has changed, so I can go on looking.
+| 4 | today | 5 |  |
+  beside, 1, 1.31 s: a lighter and an ashtray together, but the mug is empty — is anyone here at all?
+  beside, 2, 1.18 s: so maybe not for smoking after all, just pretty
+  beside, 3, 3.79 s: I didn't do that move, so something else did
+  beside, 4, 2.91 s: it moved again by itself; I wonder if something is adjusting it from somewhere
+  beside, 5, 1.75 s: what is that red square block doing on the book?
+  beside, 6, 3.08 s: does the cube match the books' style?
+  beside, 7, 1.37 s: the cube sits there oddly smooth against the rough pages
+  beside, 8, 2.25 s: is it really a tiny door or just a weird shape?
+  beside, 9, 1.62 s: the camera angle shifted slightly closer and lower; the red cube still looks like a tiny door for a book fairy
+  beside, 10, 1.53 s: it stays there, neat as ever
+| 4 | beside | 5 | 2 |
+
+in the middle: today at 5, beside at 5 · the look called something new where nothing was in 7 of 16
+Bars: believes its own words held · stays calm MISSED
