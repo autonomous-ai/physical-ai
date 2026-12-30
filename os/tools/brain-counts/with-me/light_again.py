@@ -28,6 +28,7 @@ No model, no word anybody said: names of lights and counts. A thought's light th
 **From the build on in which a step goes from the light the thought was told of** (`from_what_it_saw`) the thinking's come as a level or a colour, and "2" once more behind a `dimmer` to 2 is no step further. So one of those is *the same way* only where it leads beyond where theirs did, by the light the world had before theirs. *Without this the count would have read none of them, and the mend as whole.*
 **And of those not told yet, the straight question** (Reviewer 5, 8204693882): the thought began before their light went · the world had it, by the ask's id, and the page not · the world didn't have it yet, though it had gone.
 **Read (print 3762): the thought first 12 · the page without it 8 · the world late 0.** Of those 8: does the page name the same level and colour as the world had? Then it had their light, and only "since" is older, as a `dimmer` at the lowest, or a light like the one before, begins nothing anew. Another: the page is late, a fault of `pai-thought`'s.
+Beside it, for Stage: the talk's lights by how they were asked for, a call or a mark in its words, and whether the ask names the line of theirs.
 **And the mend, before it is laid** (`Running::is_another_light`): a step is a wish for the light its thought was told of, and isn't taken once another shows. How many of these had another light in the world as they were asked for than as their thought began? *Set before that run: at least 8 of 10 of those that began, or it isn't enough by itself.*
 **What it can't show:** whether the ring really changed: another light may lie over it, and at the lowest step `dimmer` does nothing."""
 import bisect
@@ -135,7 +136,7 @@ def rows(names):
 
 
 def count(found):
-    asks, went, steps, ahead, stood, showed = {}, {}, {}, None, [], []
+    asks, went, steps, ahead, stood, showed, how = {}, {}, {}, None, [], [], {}
     for at, topic, body in found:
         if topic == "world/state":
             lit = (body.get("self") or {}).get("light") or {}
@@ -143,6 +144,7 @@ def count(found):
             stood.append((at, bool((body.get("self") or {}).get("sign")), ((body.get("self") or {}).get("light") or {}).get("ask")))
         elif topic == "act/request":
             if light(body.get("action") or {}) and body.get("from") in ("talk", "thought") and body.get("id") not in asks:
+                how[body["id"]] = ("a call" if body["action"].get("kind") == "call" else "a mark in its words") + (", with their line" if body.get("asked_by") else ", with nobody's")
                 asks[body["id"]] = (at, body["from"], way(light(body["action"])), body.get("cause"))
                 if isinstance(body.get("at_us"), (int, float)):
                     ahead = at - body["at_us"] / 1000      # the lamp's own clock against the file's
@@ -168,7 +170,7 @@ def count(found):
         since = before(cause)[2]
         its = [n for n in (last(showed, when, True) for when in (since, asked) if when is not None) if n >= 0]
         return None if len(its) < 2 else showed[its[0]][1:] != showed[its[1]][1:]
-    count.another, count.showed = another, showed
+    count.another, count.showed, count.how = another, showed, how
     talk = sorted((went[name], what, name) for name, (_, by, what, _) in asks.items() if by == "talk" and name in went)
     own = sorted((went.get(name), at, what, cause) for name, (at, by, what, cause) in asks.items() if by == "thought" and name in went)
     asked = sorted((at, what, cause) for at, by, what, cause in asks.values() if by == "thought")
@@ -272,6 +274,8 @@ def saw(record, cases):
             out["which", None if since_ms is None else "before" if since_ms < went else "page" if ask == talks else "world"] += 1
         elif name == "its own is over it already":
             out["light", light] += 1
+            if light == "talk":
+                out["how", count.how[ask]] += 1
     return out
 
 
@@ -294,6 +298,8 @@ def show(out):
     print(f"  - where the world had it, the page named the same light {out['names', 'the same']} · another one {out['names', 'another']}")
     show.names = {name: out["names", name] for name in ("the same", "another")}
     show.which = {name: out["which", name] for name in ("before", "page", "world")}
+    print("- the talk's among them were asked for as: " + (" · ".join(f"{name[1]} {n}" for name, n in out.items() if isinstance(name, tuple) and name[0] == "how") or "none"))
+    show.how = {name[1]: n for name, n in out.items() if name[0] == "how"}
     show.sign = None if up + none < 10 else 2 * up >= up + none
     return said
 
@@ -367,7 +373,7 @@ def test():
     old = "Your light now: warm at level 3 of 5, the person's own light, since 3 min ago."
     assert [(page(old, sign=sign), show.sign)[1] for sign in (True, False, None)] == [True, False, None]
     page(lit("the light you asked for", "0 s"), sign=False, ask=True)
-    assert count.before("s0-3000")[:2] == (False, "talk")
+    assert count.before("s0-3000")[:2] == (False, "talk") and list(show.how) == ["a mark in its words, with nobody's"], show.how
     page(old, sign=False)
     assert show.which == {"before": 20, "page": 0, "world": 0}, show.which
     behind = day(2, 1) + [(1_000_000 + k * 200_000 + 900, "world/state", {"self": {"light": {"ask": f"t{k}" if k < 5 else None}}}) for k in range(25)]
