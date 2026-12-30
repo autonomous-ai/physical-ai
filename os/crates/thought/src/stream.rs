@@ -6300,6 +6300,11 @@ impl Stream {
         self.recent
             .retain(|frame| newest.saturating_sub(frame.at_us) <= keeps);
         self.keep_no_picture_of_who_has_gone(view);
+        // Who has joined stands in the view up to half a second before the event that says so. A thought begun by their face as it turns to the lamp was told that it still waits for
+        // another person, with them before it; and as it had seen them, the event was no news any more, and the wait stood until a third came (`door-kept`, 30 December).
+        if self.more_together(view, now_us) {
+            self.came_since.push(On::Another);
+        }
         let for_them: Vec<String> = self.words_to_it().cloned().collect();
         let they_wait = self.goes_by_what_it_saw(view);
         // By name, so that a new reason is told no such thing by itself: where it sees a place for the first time, or an account was linked, nothing has happened (Echo and Reviewer 1 on
@@ -6407,7 +6412,6 @@ impl Stream {
             about
         });
         *self.news.entry(new).or_default() += 1;
-        self.more_together(view, now_us);
         self.thought_of = Some(ThoughtOf {
             world: ToldWorld::of(&view.world),
             pages: pages(view),

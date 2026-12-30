@@ -1822,3 +1822,37 @@ async fn a_thought_without_a_picture_leaves_a_new_place_to_the_next() {
         0
     );
 }
+
+/// It waits for another person. One comes in and looks at the lamp: that begins a thought before the event says that they have come. It is told that this is who it had waited for, and
+/// waits no more: the event behind it begins no second one.
+#[tokio::test]
+async fn who_joins_has_come_before_the_event_says_so() {
+    let (model, mut stream) = waits("another person; again in 60").await;
+    let two = desk(
+        json!({"people": [{"track": "t-1", "visit": {"id": "v-1"}, "facing": false},
+        {"track": "t-2", "visit": {"id": "v-2"}, "facing": true}]}),
+    );
+    let turns = thoughts_in(&mut stream, &model, (20, 1), &two, false, Fresh::default()).await;
+    assert_eq!(turns, 1);
+    let told = model.asked().pop().unwrap().words;
+    assert!(
+        told.contains("What you were waiting for has come: another person")
+            && !told.contains("You are still waiting for: another person"),
+        "{told}"
+    );
+    let came = Fresh {
+        own: vec!["face_came (t-2)".into()],
+        came: vec![crate::waits::On::Another],
+        ..Fresh::default()
+    };
+    let behind = thoughts_in(&mut stream, &model, (21, 9), &two, false, came).await;
+    assert_eq!(behind, 0);
+    let laughs = Fresh {
+        events: vec!["laughed (t-1)".into()],
+        begins: true,
+        ..Fresh::default()
+    };
+    thoughts_in(&mut stream, &model, (40, 5), &two, false, laughs).await;
+    let told = model.asked().pop().unwrap().words;
+    assert!(!told.contains("another person"), "{told}");
+}
