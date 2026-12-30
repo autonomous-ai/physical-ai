@@ -720,6 +720,9 @@ impl Notice {
         };
         if counted >= most {
             self.most_together = (counted, now_us);
+        } else if together >= most {
+            // As many as ever are there, though the kept history no longer has how they came: nobody has left.
+            self.most_together.1 = now_us;
         }
         more
     }
@@ -2149,6 +2152,60 @@ mod tests {
             assert_eq!(look(420 + minute * 60, 1, 0), None);
         }
         assert_eq!(look(1_150, 1, 1), Some(Why::Arrival));
+    }
+
+    /// Three have sat there for a quarter of an hour, and one looks away and back, with a new number each time. Nobody has joined.
+    #[test]
+    fn three_who_have_sat_there_for_long() {
+        let mut notice = Notice::default();
+        let (mut n, mut number) = (0, 0);
+        let mut there: Vec<String> = Vec::new();
+        let mut look = |at_s: u64, stay: usize, come: usize| {
+            there.truncate(stay);
+            let mut view = company(1, "one", "face_came");
+            let mut entries = Vec::new();
+            for _ in 0..come {
+                (n, number) = (n + 1, number + 1);
+                there.push(format!("t{number}"));
+                entries.push(json!({"n": n, "kind": "face_came", "at_us": at_s * S, "since_us": at_s * S, "ref": there.last()}));
+            }
+            view.people = (there.iter())
+                .map(|track| {
+                    serde_json::from_value(json!({"track": track, "known": false, "near": true,
+                        "facing": true, "speaking": false, "here_s": 0}))
+                    .unwrap()
+                })
+                .collect();
+            view.state.at_ms = at_s * 1_000;
+            view.happened = serde_json::from_value(json!({"n": n, "entries": entries})).unwrap();
+            let here = notice.presence(Some(&view));
+            let faces = None;
+            let own = white(2);
+            let asked = notice.step(
+                at_s * S,
+                "boot",
+                None,
+                here,
+                faces,
+                0.5,
+                all(true),
+                Some(&own),
+            );
+            asked.map(|(why, _)| why)
+        };
+        assert_eq!(look(1, 0, 1), None);
+        assert_eq!(look(10, 1, 1), Some(Why::Arrival));
+        assert_eq!(look(20, 2, 1), Some(Why::Arrival));
+        // They sit there. What else happens has long pushed their coming out of the kept history.
+        for minute in 1..15 {
+            assert_eq!(look(20 + minute * 60, 3, 0), None);
+        }
+        let mut lifts = Vec::new();
+        for turn in 0..60 {
+            lifts.extend(look(900 + turn * 30, 2, 0).map(|_| ("away", turn)));
+            lifts.extend(look(905 + turn * 30, 2, 1).map(|_| ("back", turn)));
+        }
+        assert!(lifts.is_empty(), "{lifts:?}");
     }
 
     #[test]
