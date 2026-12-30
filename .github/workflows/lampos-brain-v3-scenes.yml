@@ -738,7 +738,7 @@ jobs:
         if: matrix.part == 5 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py door-cut --root "$HOME/.p" --no-build
         continue-on-error: true
-      - name: "a danger is told in the middle of a long story, and the story goes on"
+      - name: "what no look has called a danger waits for the end of a long story"
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py warning-over-story --root "$HOME/.p" --no-build
         continue-on-error: true
