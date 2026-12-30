@@ -2036,3 +2036,36 @@ fn one_look_alone_is_no_turn() {
         "they look up as they call"
     );
 }
+
+/// Somebody at a screen beside the lamp, their eyes unread: the head is roughly its way and not
+/// to it. That alone is no reason to look at them, and it still counts for who says a line.
+#[test]
+fn a_head_only_roughly_its_way_is_no_reason_of_its_own_and_still_says_a_line() {
+    let turned = |straight: bool| {
+        with(
+            with(face("a", 0.3, 0.2), "facing", json!(true)),
+            "straight",
+            json!(straight),
+        )
+    };
+    let why = |one: Value| {
+        let mut attention = Attention::new();
+        look(&mut attention, T0, vec![one.clone()]);
+        look(&mut attention, T0 + 300 * MS, vec![one]);
+        focus(&mut attention, T0 + 300 * MS).1
+    };
+    assert_eq!(why(turned(true)), Some(Why::Facing));
+    assert_eq!(why(turned(false)), Some(Why::Arrived));
+    // The eyes' word goes first, both ways.
+    assert_eq!(why(looking(turned(false))), Some(Why::Facing));
+    let away = with(turned(true), "looking", json!(false));
+    assert_eq!(why(away), Some(Why::Arrived));
+    // Eyes that don't say: roughly its way, as before.
+    let older = with(face("a", 0.3, 0.2), "facing", json!(true));
+    assert_eq!(why(older), Some(Why::Facing));
+    // The line is still theirs.
+    let mut attention = Attention::new();
+    look(&mut attention, T0, vec![turned(false)]);
+    attention.line_heard("l1", T0);
+    assert_eq!(focus(&mut attention, T0), on("a", Why::Heard));
+}
