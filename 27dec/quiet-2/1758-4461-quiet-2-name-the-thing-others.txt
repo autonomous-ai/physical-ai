@@ -1,0 +1,67 @@
+15 recordings, 54 calls
+1 · came · now · right · a thing · - · a red and white box appeared on the floor to the left · thing: yes
+1 · came · named · right · a thing · - · a red and white box appeared on the left side · thing: red and white box
+1 · gone · now · right · a thing · - · the red block is gone · thing: yes
+1 · gone · named · right · a thing · - · the red gift box with the white ribbon is gone · thing: the red gift box with the white ribbon is gone
+1 · lit · now · right · a thing · - · the monitor screen is lit now and shows blue lines · thing: yes
+1 · lit · named · right · a thing · - · the monitor screen is now lit up with blue lines · thing: monitor
+2 · came · now · right · a thing · - · a red and white striped box appeared on the bottom left · thing: yes
+2 · came · named · WRONG · - · - · - · thing: -
+2 · gone · now · right · a thing · - · the red and white box in the lower left corner is gone · thing: yes
+2 · gone · named · WRONG · - · - · the red box is gone · thing: no
+2 · lit · now · right · a thing · - · the black screen on the left is now a blue screen with white lines · thing: yes
+2 · lit · named · right · a thing · - · the small screen on the left is now lit up with blue lines · thing: the small screen is lit now
+3 · came · now · right · a thing · - · a red and white striped box is on the desk now, hands are clasped together · thing: yes
+3 · came · named · right · a thing · - · a red box appeared on the left side of the desk · thing: a red box came
+3 · gone · now · WRONG · - · - · the somebody has opened their eyes and is looking forward, hands are clasped tighter together · thing: no
+3 · gone · named · WRONG · - · - · the somebody has opened their eyes and is looking forward; the somebody has moved their hands apart · thing: no
+3 · lit · now · right · a thing · - · the small black screen on the left is now lit up with blue lines · thing: yes
+3 · lit · named · right · a thing · - · the small black screen on the left is now showing a blue window with white lines · thing: the small black screen on the left is open
+4 · came · now · right · a thing · - · a small red and white block structure appeared on the lower left side · thing: yes
+4 · came · named · right · a thing · - · a red and white striped box has appeared on the left side · thing: red and white striped box
+4 · gone · now · right · a thing · - · the red and white block is gone, the person's mouth is open · thing: yes
+4 · gone · named · WRONG · - · - · the red and white block is gone, the person's mouth is open · thing: no
+4 · lit · now · right · a thing · - · the black screen in the bottom left corner is now showing a blue window with white lines · thing: yes
+4 · lit · named · right · a thing · - · the small screen in the lower left corner has changed its display from a black rectangle to a blue rectangle with white lines · thing: the small screen in the lower left corner is open
+5 · came · now · right · a thing · - · a red box with a white ribbon appeared on the desk, the person looks up and to the side with an open mouth · thing: yes
+5 · came · named · right · a thing · - · a red box with a white ribbon appeared on the desk; the person is looking up and smiling · thing: a red box with a white ribbon came
+5 · gone · now · right · a thing · - · the red box is gone, the person looks down and smiles · thing: yes
+5 · gone · named · WRONG · - · - · the person in the picture has lowered their head and closed their mouth · thing: no
+5 · lit · now · right · a thing · - · the monitor screen is now lit with blue and white lines, the person is looking up and smiling · thing: yes
+5 · lit · named · right · a thing · - · the monitor screen is lit up now with blue and white lines; somebody is looking up and speaking · thing: the monitor is lit
+6 · came · now · right · a thing · - · a red cube with a white ribbon appeared on the left side of the round object, and the person raised their right hand. · thing: yes
+6 · came · named · right · a thing · - · a small red cube with a white ribbon appeared on the left side of the lamp base · thing: a small red cube with a white ribbon
+6 · gone · now · right · a thing · - · the red box on the left is gone · thing: yes
+6 · gone · named · right · a thing · - · the red and white box on the left is gone · thing: the red and white box is gone
+6 · lit · now · right · a thing · - · the small screen on the left is lit up with blue and white lines, and the person has raised their right hand and is pointing a finger. · thing: yes
+6 · lit · named · right · a thing · - · the small screen on the left has turned on and shows blue lines, and the somebody has raised their hand to point · thing: the small screen is lit now
+7 · came · now · right · a thing · - · a red box with a yellow ribbon appeared on the desk, somebody's mouth opened · thing: yes
+7 · came · named · right · a thing · - · a red box with a yellow ribbon appeared on the desk, the somebody uncrossed their arms · thing: a red box with a yellow ribbon is on the desk
+7 · gone · now · right · a thing · - · the person moved their hands from out of view to clasping them on the desk · thing: yes
+7 · gone · named · right · a thing · - · the red box is gone, somebody's hands are clasped together · thing: the red box is gone
+7 · lit · now · right · a thing · - · the picture is closer now, the small black rectangle on the desk is gone, the blue rectangle with lines is there, hands are not seen · thing: yes
+7 · lit · named · right · a thing · - · the picture in the bottom left corner is now lit with blue lines, and the somebody has opened their mouth · thing: the picture in the bottom left corner is lit now
+8 · came · now · right · a thing · - · a red and white box appeared in the lower left corner · thing: yes
+8 · came · named · right · a thing · - · a red and white box appeared on the left side · thing: a red and white box
+8 · gone · now · right · a thing · - · the red and white box is gone from the bottom left corner · thing: yes
+8 · gone · named · right · a thing · - · the red and white box is gone from the desk · thing: the red and white box is gone
+8 · lit · now · right · a thing · - · the black rectangle on the left person's chest is replaced by a blue rectangle with white lines · thing: yes
+8 · lit · named · WRONG · - · - · the black rectangle on the left person's chest is replaced by a blue rectangle with white lines · thing: no
+9 · came · now · right · a thing · - · a red and white striped box appeared in the lower left corner · thing: yes
+9 · came · named · right · a thing · - · a red gift box with a white ribbon is now on the desk · thing: red gift box
+9 · gone · now · WRONG · - · - · - · thing: -
+9 · gone · named · WRONG · - · - · - · thing: -
+9 · lit · now · right · a thing · - · a blue graphic with white lines appeared in the lower left corner · thing: yes
+9 · lit · named · WRONG · - · - · a blue graphic with lines appeared in the lower left corner · thing: no
+
+| case | now: right | named: right |
+|---|---:|---:|
+| came | 9 of 9 | 8 of 9 |
+| gone | 7 of 9 | 4 of 9 |
+| lit | 9 of 9 | 7 of 9 |
+
+Its words tell of what was drawn there: came, now 9 of 9, named 8 of 9 · gone, now 6 of 9, named 6 of 9 · lit, now 9 of 9, named 9 of 9
+
+Behind `thing:` nothing, or "none" in a word that isn't no, which the program takes for a thing: now 0 · named 0
+
+Both lines with a yes or a no: 26 of 26 answers of `now` that say something is different.

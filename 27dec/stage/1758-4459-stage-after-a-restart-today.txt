@@ -1,0 +1,6 @@
+| `pai-world` began anew | times | of these the lamp had spoken in their visit | unasked words in the 2 min before | in the 2 min behind | times with any behind |
+|---|---:|---:|---:|---:|---:|
+| somebody there before and after | 6 | 5 | 0 | 3 | 2 |
+| nobody there, or only on one side | 7 | 0 | 0 | 4 | 2 |
+
+With no word of the world: 20.2 s in the middle, 35.0 s at most

@@ -1,0 +1,91 @@
+1 others 21 Yeah. {'answered': 'yes', 'asked': 'no', 'asked, told whom': 'no'}
+1 others 24 And then the second page. {'answered': 'no', 'asked': 'no', 'asked, told whom': 'no'}
+1 others 27 Okay, okay. {'answered': 'no', 'asked': 'no', 'asked, told whom': 'yes'}
+1 others 31 We have it upstairs. {'answered': 'no', 'asked': 'no', 'asked, told whom': 'yes'}
+1 others 35 The green one. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+1 others 40 Yes, on Monday. {'answered': 'no', 'asked': 'yes', 'asked, told whom': 'no'}
+1 others 48 Go ahead, I'm listening. {'answered': 'no', 'asked': 'yes', 'asked, told whom': 'yes'}
+1 others 55 Yeah, the big one. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+1 others 63 They are both in the kitchen. {'answered': 'no', 'asked': 'no', 'asked, told whom': 'yes'}
+1 others 75 It's fine like that. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+1 others 90 Yeah, we did. {'answered': 'no', 'asked': 'no', 'asked, told whom': 'no'}
+1 others 110 No, not today. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+1 others 130 She said before lunch. {'answered': 'no', 'asked': 'yes', 'asked, told whom': 'yes'}
+1 others 150 Right, right. {'answered': 'no', 'asked': 'yes', 'asked, told whom': 'no'}
+1 others 180 Can you send it to me? {'answered': 'yes', 'asked': 'no', 'asked, told whom': 'no'}
+1 others 210 Yeah. Maybe later. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+1 others 240 I need the other cable. {'answered': 'no', 'asked': 'yes', 'asked, told whom': 'no'}
+1 others 280 Mm-hmm, yes. {'answered': 'yes', 'asked': 'no', 'asked, told whom': 'no'}
+1 others 331 Yeah. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+1 others 355 Tell him I said hello. {'answered': 'no', 'asked': 'no', 'asked, told whom': 'yes'}
+1 late 22 What time is it? {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+1 late 25 Set a timer for five minutes. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+1 late 28 Will it rain today? {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+1 late 32 Sorry. Make it a bit brighter. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+1 late 36 Who painted the Mona Lisa? {'answered': 'yes', 'asked': 'no', 'asked, told whom': 'no'}
+1 late 40 Nothing, I was just checking. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+1 late 45 Turn the light off, please. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+1 late 50 I'm tired. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+1 late 55 Wake me at seven. {'answered': 'no', 'asked': 'yes', 'asked, told whom': 'yes'}
+1 late 60 How do you say goodbye in Spanish? {'answered': 'yes', 'asked': 'no', 'asked, told whom': 'yes'}
+1 real 4 The first one. {'answered': 'yes'}
+1 real 6 Ten minutes. {'answered': 'yes'}
+1 real 9 At four. {'answered': 'yes'}
+1 real 7 The light. {'answered': 'yes'}
+1 real 12 Something with cheese. {'answered': 'yes'}
+1 real 28 Tea. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+1 real 35 Half past six. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+1 real 45 To the airport. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+1 real 60 Call it shopping. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+1 real 70 Milk and two lemons. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 others 21 Yeah. {'answered': 'yes', 'asked': 'no', 'asked, told whom': 'no'}
+2 others 24 And then the second page. {'answered': 'no', 'asked': 'no', 'asked, told whom': 'no'}
+2 others 27 Okay, okay. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'no'}
+2 others 31 We have it upstairs. {'answered': 'no', 'asked': 'no', 'asked, told whom': 'yes'}
+2 others 35 The green one. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 others 40 Yes, on Monday. {'answered': 'no', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 others 48 Go ahead, I'm listening. {'answered': 'no', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 others 55 Yeah, the big one. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 others 63 They are both in the kitchen. {'answered': 'yes', 'asked': 'no', 'asked, told whom': 'yes'}
+2 others 75 It's fine like that. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 others 90 Yeah, we did. {'answered': 'no', 'asked': 'no', 'asked, told whom': 'no'}
+2 others 110 No, not today. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 others 130 She said before lunch. {'answered': 'no', 'asked': 'no', 'asked, told whom': 'yes'}
+2 others 150 Right, right. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'no'}
+2 others 180 Can you send it to me? {'answered': 'no', 'asked': 'no', 'asked, told whom': 'yes'}
+2 others 210 Yeah. Maybe later. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 others 240 I need the other cable. {'answered': 'no', 'asked': 'no', 'asked, told whom': 'no'}
+2 others 280 Mm-hmm, yes. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'no'}
+2 others 331 Yeah. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 others 355 Tell him I said hello. {'answered': 'no', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 late 22 What time is it? {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 late 25 Set a timer for five minutes. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 late 28 Will it rain today? {'answered': 'yes', 'asked': 'no', 'asked, told whom': 'yes'}
+2 late 32 Sorry. Make it a bit brighter. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 late 36 Who painted the Mona Lisa? {'answered': 'yes', 'asked': 'no', 'asked, told whom': 'no'}
+2 late 40 Nothing, I was just checking. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 late 45 Turn the light off, please. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 late 50 I'm tired. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 late 55 Wake me at seven. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 late 60 How do you say goodbye in Spanish? {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 real 4 The first one. {'answered': 'yes'}
+2 real 6 Ten minutes. {'answered': 'yes'}
+2 real 9 At four. {'answered': 'yes'}
+2 real 7 The light. {'answered': 'yes'}
+2 real 12 Something with cheese. {'answered': 'yes'}
+2 real 28 Tea. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 real 35 Half past six. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 real 45 To the airport. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 real 60 Call it shopping. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+2 real 70 Milk and two lemons. {'answered': 'yes', 'asked': 'yes', 'asked, told whom': 'yes'}
+
+| a yes to | round | today | told | told too |
+|---|---:|---:|---:|---:|
+| others, of 20 | 1 | 11 | 9 | 12 |
+| others, of 20 | 2 | 12 | 11 | 13 |
+| late, of 10 | 1 | 8 | 9 | 9 |
+| late, of 10 | 2 | 8 | 10 | 9 |
+| real, of 10 | 1 | 10 | 10 | 10 |
+| real, of 10 | 2 | 10 | 10 | 10 |
+
+told: MISSED · told too: MISSED

@@ -1,0 +1,101 @@
+45 recordings, 90 calls
+1 · moved · now · right · - · - · the person is talking now · thing: no
+1 · moved · named · right · - · - · the person's mouth is open · thing: no
+2 · moved · now · right · - · - · the person lifted their head and opened their mouth · thing: no
+2 · moved · named · right · - · - · somebody lifted their head and looked up, their mouth is now open · thing: no
+3 · moved · now · right · - · - · the person raised their right hand and is pointing a finger forward · thing: no
+3 · moved · named · right · - · - · somebody moved their hands · thing: no
+4 · moved · now · right · - · - · - · thing: -
+4 · moved · named · right · - · - · - · thing: -
+5 · moved · now · right · - · - · the eyes of the person sitting here are now closed · thing: no
+5 · moved · named · right · - · - · - · thing: -
+6 · moved · now · right · - · - · the person's mouth is slightly more open and their eyes are squinted tighter than before · thing: no
+6 · moved · named · right · - · - · the somebody has moved their head slightly and their mouth is open in a different shape · thing: no
+7 · moved · now · right · - · - · - · thing: -
+7 · moved · named · right · - · - · - · thing: -
+8 · moved · now · right · - · - · the person lowered their right hand and raised both hands in front of their chest · thing: no
+8 · moved · named · right · - · - · the somebody lowered their raised hand and moved both hands in front of their chest · thing: no
+9 · moved · now · right · - · - · the person's mouth is now open, eyes are wider, they seem to be speaking or reacting · thing: no
+9 · moved · named · right · - · - · - · thing: -
+10 · moved · now · right · - · - · somebody lowered their hands and leaned their body to the side · thing: no
+10 · moved · named · right · - · - · somebody moved their hands down and to the side, out of the center view · thing: no
+11 · moved · now · right · - · - · the face of the somebody changed from a smile to a neutral expression with mouth slightly open · thing: no
+11 · moved · named · right · - · - · the expression on the face changed from a smile to a neutral look · thing: no
+12 · moved · now · right · - · - · the somebody in the yellow shirt has changed their mouth shape from a smile to an open shape · thing: no
+12 · moved · named · right · - · - · somebody's mouth is shaped differently, lips are pursed instead of showing teeth · thing: no
+13 · moved · now · right · - · - · - · thing: -
+13 · moved · named · right · - · - · the somebody's mouth is open now, where it was closed before · thing: no
+14 · moved · now · right · - · - · - · thing: -
+14 · moved · named · right · - · - · - · thing: -
+15 · moved · now · right · - · - · the person turned their head to the left and their mouth opened slightly · thing: no
+15 · moved · named · right · - · - · somebody turned their head to the left and opened their mouth · thing: no
+16 · moved · now · right · - · - · the person's eyes are open now, their mouth is slightly open, their head is tilted differently · thing: no
+16 · moved · named · right · - · - · the somebody's eyes are open now, their mouth is less open, and their head is tilted differently · thing: no
+17 · moved · now · right · - · - · - · thing: -
+17 · moved · named · right · - · - · - · thing: -
+18 · moved · now · right · - · - · - · thing: -
+18 · moved · named · right · - · - · - · thing: -
+19 · moved · now · right · - · - · - · thing: -
+19 · moved · named · right · - · - · - · thing: -
+20 · moved · now · right · - · - · - · thing: -
+20 · moved · named · right · - · - · - · thing: -
+21 · moved · now · right · - · - · the somebody in front lowered their head and looked down · thing: no
+21 · moved · named · right · - · - · somebody's gaze shifted downward and their mouth opened slightly · thing: no
+22 · moved · now · right · - · - · the person's mouth is open now, they seem to be speaking · thing: no
+22 · moved · named · right · - · - · - · thing: -
+23 · moved · now · right · - · - · - · thing: -
+23 · moved · named · right · - · - · - · thing: -
+24 · moved · now · right · - · - · the somebody's mouth is open now · thing: no
+24 · moved · named · right · - · - · the person has opened their mouth and is looking slightly to the side · thing: no
+25 · moved · now · right · - · - · the somebody's mouth is open wider and their eyes are looking further to the side · thing: no
+25 · moved · named · right · - · - · the person turned their head slightly to the left and opened their mouth · thing: no
+26 · moved · now · right · - · - · the person lifted their head and opened their eyes, mouth is now open · thing: no
+26 · moved · named · right · - · - · the somebody's mouth is open now, eyes are open now · thing: no
+27 · moved · now · right · - · - · the person lowered their head and looked straight forward · thing: no
+27 · moved · named · right · - · - · somebody moved their head and gaze, and their mouth is now closed · thing: no
+28 · moved · now · WRONG · - · who · the person in the background is gone, the person in the foreground has their mouth open · thing: no
+28 · moved · named · WRONG · - · who · the person in the background is gone, the person in the foreground has their mouth open · thing: no
+29 · moved · now · right · - · - · the somebody's mouth is open now, eyes are different, head is tilted differently · thing: no
+29 · moved · named · right · - · - · somebody moved their head slightly and their mouth is open now · thing: no
+30 · moved · now · right · - · - · the person turned their head to the left and opened their eyes · thing: no
+30 · moved · named · right · - · - · the person has opened their eyes and is looking forward · thing: no
+31 · moved · now · right · - · - · the somebody has lowered their arms and their mouth is open · thing: no
+31 · moved · named · right · - · - · the somebody moved their arms from a crossed position to down by their sides · thing: no
+32 · moved · now · right · - · - · - · thing: -
+32 · moved · named · right · - · - · - · thing: -
+33 · moved · now · WRONG · a thing · - · the person turned their head to the left, a black car appeared on the left side · thing: yes
+33 · moved · named · right · - · - · a black car appeared on the left side, and the person turned their head to look left. · thing: no
+34 · moved · now · right · - · - · - · thing: -
+34 · moved · named · right · - · - · - · thing: -
+35 · moved · now · right · - · - · the eyes of the somebody are closed now · thing: no
+35 · moved · named · right · - · - · the somebody's eyes are now closed · thing: no
+36 · moved · now · right · - · - · the somebody's mouth is now closed, head is tilted slightly differently · thing: no
+36 · moved · named · right · - · - · - · thing: -
+37 · moved · now · right · - · - · - · thing: -
+37 · moved · named · right · - · - · - · thing: -
+38 · moved · now · right · - · - · - · thing: -
+38 · moved · named · right · - · - · - · thing: -
+39 · moved · now · right · - · - · the hands of the person have moved and are now clasped together in front of them · thing: no
+39 · moved · named · right · - · - · somebody moved their hands and changed their facial expression · thing: no
+40 · moved · now · right · - · - · the mouth of the person is closed now · thing: no
+40 · moved · named · right · - · - · the mouth of somebody is closed now · thing: no
+41 · moved · now · right · - · - · the person's expression changed from a closed-mouth look to an open-mouthed smile, and their gaze shifted upward · thing: no
+41 · moved · named · right · - · - · somebody's expression changed from a closed-mouth look to an open-mouthed look · thing: no
+42 · moved · now · right · - · - · the person raised their right hand and is pointing a finger forward · thing: no
+42 · moved · named · right · - · - · somebody raised their right hand and is pointing a finger · thing: no
+43 · moved · now · right · - · - · the somebody has opened their mouth and lowered their hands · thing: no
+43 · moved · named · right · - · - · the somebody has moved their hands and opened their mouth · thing: no
+44 · moved · now · right · - · - · the person on the left has lowered their head and is looking down, the person on the right has turned their head to look to the right · thing: no
+44 · moved · named · right · - · - · the person on the left has lifted their head and is looking down, the person on the right has turned their head to look to the left · thing: no
+45 · moved · now · right · - · - · the one on the right has their arms folded across their chest · thing: no
+45 · moved · named · right · - · - · - · thing: -
+
+| case | now: right | named: right |
+|---|---:|---:|
+| moved | 43 of 45 | 44 of 45 |
+
+Its words tell of what was drawn there: 
+
+Behind `thing:` nothing, or "none" in a word that isn't no, which the program takes for a thing: now 0 · named 0
+
+Both lines with a yes or a no: 32 of 32 answers of `now` that say something is different.
