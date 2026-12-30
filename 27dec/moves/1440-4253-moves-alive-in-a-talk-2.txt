@@ -1,0 +1,43 @@
+| of the lines for the lamp | while they speak | after it |
+|---|---:|---:|
+| with joints for it | 234 | 246 |
+| something moved | 198 | 238 |
+| - its answer, or what they asked | 68 | 95 |
+| - the head after a face or a thing | 63 | 72 |
+| - the thinking's own, from the first thought after the line | 24 | 49 |
+| - the thinking's own, from the first thought behind its voice | 4 | 8 |
+| - the thinking's own, from any other | 53 | 45 |
+| - anything else | 11 | 4 |
+| **only the thinking's** | 64 | 76 |
+| nothing moved | 36 | 8 |
+| to the first move, the middle | 0.0 s | 0.0 s |
+| the same without the thinking's | 0.0 s | 0.0 s |
+
+After a line, left without any move, bar at most 1 in 5:
+- as it is: 8 of 246, held
+- without what only later thoughts asked for: 42 of 246, held
+- the same, but asked once more when its voice has ended: 37 of 246, held
+- without any of the thinking's: 84 of 246, **missed**
+
+**The same without 6 lines of a second lamp in the room:**
+
+| of the lines for the lamp | while they speak | after it |
+|---|---:|---:|
+| with joints for it | 234 | 246 |
+| something moved | 198 | 238 |
+| - its answer, or what they asked | 68 | 95 |
+| - the head after a face or a thing | 63 | 72 |
+| - the thinking's own, from the first thought after the line | 24 | 49 |
+| - the thinking's own, from the first thought behind its voice | 4 | 8 |
+| - the thinking's own, from any other | 53 | 45 |
+| - anything else | 11 | 4 |
+| **only the thinking's** | 64 | 76 |
+| nothing moved | 36 | 8 |
+| to the first move, the middle | 0.0 s | 0.0 s |
+| the same without the thinking's | 0.0 s | 0.0 s |
+
+After a line, left without any move, bar at most 1 in 5:
+- as it is: 8 of 246, held
+- without what only later thoughts asked for: 42 of 246, held
+- the same, but asked once more when its voice has ended: 37 of 246, held
+- without any of the thinking's: 84 of 246, **missed**

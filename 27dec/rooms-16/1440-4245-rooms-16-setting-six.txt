@@ -1,0 +1,19 @@
+other final lines with words in recording=1
+setting-01 pace
+  unresolved decision
+  unresolved incomplete rounds
+setting-02 pace
+  unresolved decision
+  unresolved incomplete rounds
+setting-03 volume
+  unresolved decision
+  unresolved incomplete rounds
+setting-04 volume
+  unresolved decision
+  unresolved incomplete rounds
+setting-05 light
+  unresolved decision
+  unresolved incomplete rounds
+setting-06 light
+  unresolved decision
+  unresolved incomplete rounds

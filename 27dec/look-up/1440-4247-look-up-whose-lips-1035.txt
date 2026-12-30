@@ -1,0 +1,28 @@
+140 lines of 192 plays, 130 with a face in view, 41 surely wrong
+
+| over the room | with a face in view | surely wrong |
+|---|---:|---:|
+| under 12 dB | 7 | 0, 0 of 100 |
+| 12 dB and more | 122 | 41, 34 of 100 |
+| not known | 1 | 0, 0 of 100 |
+
+1. too few on one side
+
+| seconds of lips | surely wrong |
+|---|---:|
+| 1 | 17 |
+| 2 | 18 |
+| 3 and more | 5 |
+| none in the record | 1 |
+
+2. not by one second alone
+
+| how well they fit | surely wrong |
+|---|---:|
+| -0.75 to 0 | 26 |
+| over 0 | 14 |
+| under -0.75 | 0 |
+| not known | 1 |
+
+3. half or more just over the bar
+

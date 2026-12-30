@@ -1,0 +1,23 @@
+151 lines settled as said to it
+
+| | somebody in view | nobody in view | not known |
+|---|---:|---:|---:|
+| in the words | 80 | 14 | 0 |
+| by the sound alone | 11 | 3 | 0 |
+| by its meaning | 25 | 18 | 0 |
+
+| by the sound alone | in all | a call | no call | not known |
+|---|---:|---:|---:|---:|
+| somebody in view | 11 | 5 | 0 | 6 |
+| nobody in view | 3 | 2 | 0 | 1 |
+
+Nobody has said of these yet whether somebody called:
+- 10:29:37 · sound 0.98 · somebody in view
+- 11:17:46 · sound 0.95 · somebody in view
+- 11:40:35 · sound 0.96 · nobody in view
+- 12:07:09 · sound 1.00 · somebody in view
+- 12:07:34 · sound 1.00 · somebody in view
+- 12:07:52 · sound 1.00 · somebody in view
+- 12:08:57 · sound 0.98 · somebody in view
+
+- by the sound alone, nobody in view: 2 of 2 known were calls · bar 9 of 10, of ten at least: **too few**

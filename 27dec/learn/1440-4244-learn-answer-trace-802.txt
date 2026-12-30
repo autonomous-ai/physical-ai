@@ -1,0 +1,14 @@
+Aligned steps 1742
+pages 1836
+any wrong 35
+checked 460
+flagged 22
+only fault 21
+only withdrawn 22
+only withdrawn and no other fault 21
+distinct lines 1
+distinct withdrawn 1
+flagged excluding withdrawn 0
+any wrong excluding withdrawn 14
+Pages by evidence withdrawn on reread 22
+Page and verdict pairs withdrawn on reread 22

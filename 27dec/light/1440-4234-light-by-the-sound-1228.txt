@@ -1,0 +1,14 @@
+3 lines settled as said to it
+
+| | somebody in view | nobody in view | not known |
+|---|---:|---:|---:|
+| in the words | 0 | 0 | 0 |
+| by the sound alone | 0 | 0 | 0 |
+| by its meaning | 0 | 3 | 0 |
+
+| by the sound alone | in all | a call | no call | not known |
+|---|---:|---:|---:|---:|
+| somebody in view | 0 | 0 | 0 | 0 |
+| nobody in view | 0 | 0 | 0 | 0 |
+
+- by the sound alone, nobody in view: 0 of 0 known were calls · bar 9 of 10, of ten at least: **too few**

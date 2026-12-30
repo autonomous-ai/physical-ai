@@ -1,0 +1,37 @@
+| | lines |
+|---|---:|
+| runs of the lamp | 1 |
+| lines for the lamp | 250 |
+| somebody near in view | 111 |
+| the eyes didn't look | 4 |
+| nobody near in view | 135 |
+| no near face in the 5 min before | 45 |
+| no joints, or a hole in them | 1 |
+| their place is known | 89 |
+| the head was still on it | 69 |
+| the head had turned away | 20 |
+| - most of that way for: thought | 14 |
+| - most of that way for: nobody told | 4 |
+| - most of that way for: its answer | 2 |
+
+- a thing it followed, for 1 in 3 of them: 0 of 89, **missed**
+
+**The same without 6 lines of a second lamp in the room:**
+
+| | lines |
+|---|---:|
+| runs of the lamp | 1 |
+| lines for the lamp | 250 |
+| somebody near in view | 111 |
+| the eyes didn't look | 4 |
+| nobody near in view | 135 |
+| no near face in the 5 min before | 45 |
+| no joints, or a hole in them | 1 |
+| their place is known | 89 |
+| the head was still on it | 69 |
+| the head had turned away | 20 |
+| - most of that way for: thought | 14 |
+| - most of that way for: nobody told | 4 |
+| - most of that way for: its answer | 2 |
+
+- a thing it followed, for 1 in 3 of them: 0 of 89, **missed**

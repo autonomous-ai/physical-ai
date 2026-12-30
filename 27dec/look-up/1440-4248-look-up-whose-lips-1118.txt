@@ -1,0 +1,28 @@
+134 lines of 186 plays, 134 with a face in view, 23 surely wrong
+
+| over the room | with a face in view | surely wrong |
+|---|---:|---:|
+| under 12 dB | 29 | 6, 21 of 100 |
+| 12 dB and more | 105 | 17, 16 of 100 |
+| not known | 0 | 0 |
+
+1. the soft lines aren't what makes it
+
+| seconds of lips | surely wrong |
+|---|---:|
+| 1 | 13 |
+| 2 | 7 |
+| 3 and more | 1 |
+| none in the record | 2 |
+
+2. half or more by one second alone
+
+| how well they fit | surely wrong |
+|---|---:|
+| -0.75 to 0 | 10 |
+| over 0 | 11 |
+| under -0.75 | 0 |
+| not known | 2 |
+
+3. the lips fit in earnest
+
