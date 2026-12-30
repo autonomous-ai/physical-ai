@@ -1999,7 +1999,7 @@ fn a_line_still_open_after_a_minute_waits_for_its_words() {
         call
     };
     let mut call = open_until_the_end();
-    words(&mut call, "l-1", "Hello, Lamp. How many legs has a spider?", end);
+    words(&mut call, "l-1", "Hello, Lamp. What time is it?", end);
     assert_eq!(why(&mut call, end), Some(CalledWhy::Name));
     let mut call = open_until_the_end();
     words(&mut call, "l-1", "Pass me the salt.", end);
