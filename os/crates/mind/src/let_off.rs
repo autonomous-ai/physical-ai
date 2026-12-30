@@ -51,15 +51,39 @@ pub(crate) type AskedOf = (Vec<Wish>, Vec<Of>);
 
 /// What somebody said whose question isn't answered yet, oldest first, each line with its id: their next line is asked
 /// together with it, in its place. Dropped, for that or as something was forgotten, its question is closed at the model too:
-/// its answer would count for nothing.
+/// its answer would count for nothing. One that came to nothing stays, its words with it: they are asked about with the next line
+/// ([`Mind::take_back_let_off`]).
 pub(crate) struct Open {
     pub turn: u64,
     pub face: Option<String>,
     pub voice: Option<u64>,
     pub said: Vec<(String, String)>,
+    /// What they had said before that, when, and nobody could tell what became of it.
+    pub before: Vec<(String, u64)>,
+    /// When the newest of `said` was said.
+    pub said_us: u64,
+    /// What stood as it was asked, by what takes each back.
+    pub of: Vec<pai_msgs::memory_asked::TakeBack>,
+    /// And what was in doubt then.
+    pub of_doubt: Vec<Of>,
     /// The newest forget as what it asks was read: after a later one it is asked no more, and nobody's line takes it along.
     pub forgot_us: u64,
     pub asking: Asking,
+}
+
+impl Open {
+    /// Whether it is known whose words these are, by their face or by their voice.
+    fn is_known(&self) -> bool {
+        self.face.is_some() || self.voice.is_some()
+    }
+
+    /// Whether they are surely the same one's as a line `by` a face and a voice: one of the two is known of both, and the same.
+    fn is_surely_by(&self, by: (&Option<String>, Option<u64>)) -> bool {
+        match (&self.face, by.0) {
+            (Some(one), Some(other)) => one == other,
+            _ => self.voice.is_some() && self.voice == by.1,
+        }
+    }
 }
 
 impl Drop for Open {
@@ -145,6 +169,11 @@ impl Asking {
         }
     }
 
+    /// It is over, and nobody could tell.
+    pub(crate) fn came_to_nothing(&self) -> bool {
+        self.producer.is_finished() && self.answer.borrow().is_none()
+    }
+
     /// Cancellation leaves the question unanswered. Only an answer can
     /// tell the job that every wish still stands.
     pub(crate) async fn removed(&self) -> Option<Vec<usize>> {
@@ -159,8 +188,14 @@ pub(crate) fn quoted(words: &str) -> String {
     format!("\"{words}\"")
 }
 
-/// The question of `words`, with what stands and behind it what is in `doubt`.
-fn ask(wishes: &[Wish], doubt: &[Of], words: &str) -> Ask {
+/// The question of `words`, said at `said_us`, with what stands and behind it what is in `doubt`; and with what they had said `earlier`, each with how
+/// long before: "Talk as much as you like tonight." in one breath with "Good morning." would end for good what was let off for a night.
+fn ask(
+    (wishes, doubt): (&[Wish], &[Of]),
+    words: &str,
+    earlier: &[(String, u64)],
+    said_us: u64,
+) -> Ask {
     // What is to be done once, when something happens, is nothing the lamp keeps to now: "I'm back!" ends no such one.
     let each = wishes.iter().enumerate().filter(|(_, wish)| !wish.once);
     let each = each.map(|(at, wish)| (at, &wish.text));
@@ -171,7 +206,16 @@ fn ask(wishes: &[Wish], doubt: &[Of], words: &str) -> Ask {
     // Each place is filled once: words that look like one stay words.
     let fill = |text: &str, place: &str, with: &str| text.replacen(place, with, 1);
     let (before, after) = QUESTION.split_once("{words}").unwrap_or((QUESTION, ""));
-    let text = fill(before, "{wishes}", &each) + &quoted(words) + after.trim_end();
+    let earlier = earlier.iter().map(|(words, at_us)| {
+        let ago = crate::now::for_how_long(said_us.saturating_sub(*at_us));
+        let words = quoted(words);
+        format!(
+            "{ago} ago the person said to the robot: {words}. Nobody knows yet what became of it.\n"
+        )
+    });
+    let (stands, now) = before.split_once("{earlier}").unwrap_or((before, ""));
+    let earlier = earlier.collect::<String>();
+    let text = fill(stands, "{wishes}", &each) + &earlier + now + &quoted(words) + after.trim_end();
     Ask {
         messages: vec![json!({"role": "user", "content": text})],
         ..Ask::default()
@@ -305,9 +349,32 @@ impl Mind {
         if forgot_us < newest_us {
             return None;
         }
-        let at = (open.iter()).position(|one| one_persons((&one.face, one.voice), by));
+        // Words that wait for their next line wait for somebody known: two whom nobody can tell are taken for one while a question is open, which
+        // is seconds, and not for hours.
+        let same = |one: &Open| match one.asking.came_to_nothing() {
+            true => one.is_surely_by(by),
+            false => one_persons((&one.face, one.voice), by),
+        };
+        let at = open.iter().position(same);
         // Pass the replacement to any waiting job before closing the old stream.
         let mut prior = at.map(|at| open.remove(at));
+        let mut before =
+            (prior.as_mut()).map_or_else(Vec::new, |one| std::mem::take(&mut one.before));
+        if let Some(one) = &mut prior {
+            if one.asking.came_to_nothing() {
+                let words = std::mem::take(&mut one.said).into_iter();
+                let words = words.map(|(_, words)| words).collect::<Vec<_>>();
+                before.push((words.join("\n"), one.said_us));
+            }
+            // They say nothing of what was asked of the lamp since: "be quiet until lunch" isn't over by the "you can talk again" before it. Nor
+            // where the line that asked for it is still asked about itself, nor of a wish in doubt since: ended by them, they'd never be asked
+            // whether they meant it (Radio and Hear 2 on #13165). An older one they would have ended stands then too: they say it once more.
+            if !wishes.iter().all(|wish| one.of.contains(&wish.back))
+                || !doubt.iter().all(|of| one.of_doubt.contains(of))
+            {
+                before.clear();
+            }
+        }
         let mut said = prior
             .as_mut()
             .map_or_else(Vec::new, |one| std::mem::take(&mut one.said));
@@ -315,7 +382,7 @@ impl Mind {
         said.extend(now);
         let words: Vec<_> = said.iter().map(|(_, words)| words.as_str()).collect();
         let (ask, most) = (
-            ask(wishes, doubt, &words.join("\n")),
+            ask((wishes, doubt), &words.join("\n"), &before, line.said_us()),
             wishes.len() + doubt.len(),
         );
         let (id, out) = (line.line.clone(), Arc::new(Notify::new()));
@@ -332,6 +399,10 @@ impl Mind {
             face: line.face.clone(),
             voice: line.told_apart_by().or(known),
             said,
+            before,
+            said_us: line.said_us(),
+            of: wishes.iter().map(|wish| wish.back.clone()).collect(),
+            of_doubt: doubt.to_vec(),
             forgot_us,
             asking: asking.clone(),
         });
@@ -340,7 +411,8 @@ impl Mind {
 
     /// Whether somebody's line is still asked what it lets the lamp off.
     pub(crate) fn asks_let_off(&self) -> bool {
-        (self.let_off_open.lock()).is_ok_and(|open| !open.is_empty())
+        let asks = |one: &Open| !one.asking.came_to_nothing();
+        (self.let_off_open.lock()).is_ok_and(|open| open.iter().any(asks))
     }
 
     /// Whether the answer to `turn`'s question counts: not once a newer one has its words, nor when they were taken back
@@ -352,7 +424,8 @@ impl Mind {
         open.is_ok_and(|open| open.iter().any(counts)) && !self.taken_back(turn)
     }
 
-    /// The answer to `line` is over: what the line let the lamp off is taken back, once that is known.
+    /// The answer to `line` is over: what the line let the lamp off is taken back, once that is known. Where nobody could tell, its words are kept
+    /// and asked about with their next line: they have said it, and needn't say it twice.
     pub(crate) fn take_back_let_off(
         &self,
         turn: u64,
@@ -366,7 +439,13 @@ impl Mind {
         let (line, said_us) = (line.line.clone(), line.said_us());
         asking.out.notify_one();
         tokio::spawn(async move {
-            let over = asking.removed().await.unwrap_or_default();
+            let Some(over) = asking.removed().await else {
+                // Whoever nobody can tell from the next one: their words wait for no line.
+                if let Ok(mut open) = mind.let_off_open.lock() {
+                    open.retain(|one| one.turn != turn || one.is_known());
+                }
+                return;
+            };
             for at in over {
                 // Looked at before each: "No, wait, leave the other one" may come while the first is taken back.
                 if !mind.let_off_counts(turn) {
@@ -449,6 +528,45 @@ mod tests {
                 one_persons((&one.0, one.1), (&other.0, other.1)),
                 same,
                 "{one:?} {other:?}"
+            );
+        }
+    }
+
+    /// What was said earlier stands by itself, with how long ago, and words that look like a place in the question stay words.
+    #[test]
+    fn what_was_said_earlier_is_told_with_its_age() {
+        let wish = Wish {
+            back: pai_msgs::memory_asked::TakeBack::of(None, 1),
+            text: "Say {earlier} and {words}.".into(),
+            secret: false,
+            no_start: false,
+            once: false,
+            until_unix_ms: None,
+        };
+        let earlier = [("Talk as much as you like {wishes} tonight.".to_owned(), 0)];
+        let eight_h = 8 * 3_600 * 1_000_000;
+        for (earlier, told) in [
+            (
+                &earlier[..],
+                "\n8 h ago the person said to the robot: \"Talk as much as you like {wishes} tonight.\". Nobody knows yet what became of it.\nNow the person",
+            ),
+            (&[], "as before.\n\nNow the person"),
+        ] {
+            let ask = ask(
+                (std::slice::from_ref(&wish), &[]),
+                "Good morning.",
+                earlier,
+                eight_h,
+            );
+            let text = ask.messages[0]["content"].as_str().unwrap();
+            assert!(text.contains(told), "{text}");
+            assert!(
+                text.contains("1. \"Say {earlier} and {words}.\"\n"),
+                "{text}"
+            );
+            assert!(
+                text.contains("Now the person says to the robot: \"Good morning.\"\n"),
+                "{text}"
             );
         }
     }

@@ -33191,7 +33191,132 @@ async fn what_a_line_ends_is_asked_once_more_where_no_answer_came() {
         assert_eq!(off, vec![json!(TakeBack::of(Some(ANA), 1)); back], "{told}");
         assert!(thinks.asked().len() <= 2, "{told}");
         assert_eq!(model.asked().len(), 1, "nobody waits for it: {told}");
-        assert!(mind.let_off_open.lock().unwrap().is_empty(), "{told}");
+        assert!(!mind.asks_let_off(), "{told}");
+    }
+}
+
+/// Neither asking brought an answer: what they said isn't lost. It is asked about with their next line, whatever that is, and ends the wish then:
+/// they have said it, and needn't say it twice. Not where somebody else speaks next, nor where they asked something of the lamp since: words from
+/// before a wish end none; nor where nobody can tell whose they were, as whoever comes hours later would be taken for them.
+#[tokio::test]
+async fn what_nobody_could_tell_is_asked_with_their_next_line() {
+    use pai_msgs::memory_asked::TakeBack;
+    let first = "The meeting is over, you may talk now.";
+    let by = |face: Option<&str>, words: &str| Line {
+        face: face.map(str::to_owned),
+        ..from("7", words)
+    };
+    for (whose, next, newer, both) in [
+        (Some("7"), Some("7"), false, true),
+        (Some("7"), Some("8"), false, false),
+        (Some("7"), None, false, false),
+        (None, None, false, false),
+        (Some("7"), Some("7"), true, false),
+    ] {
+        let told = format!("{whose:?}, then {next:?}, a newer wish: {newer}");
+        let (mind, _, senses, stage) = remembering(
+            vec![
+                Turn::says(&["Okay, I'm back."]),
+                Turn::says(&["Ten past two."]),
+            ],
+            Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1}))),
+        );
+        // Ana's own wish stands from the first line on, or is asked between the two.
+        *senses.gone_after.lock().unwrap() = newer.then_some(0);
+        let none = || Turn::says(&[]).ending(End::Failed);
+        let now = if both { "1 over" } else { "1 stands" };
+        let thinks = Scripted::new(vec![none(), none(), Turn::says(&[now])]);
+        mind.thinks_first_with(thinks.clone());
+        hear(&mind, by(whose, first)).await;
+        asked_times(&thinks, 2).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(!mind.asks_let_off(), "nobody asks it any more: {told}");
+        assert!(stage.asked().is_empty(), "{told}");
+        *senses.gone_after.lock().unwrap() = None;
+        let second = Line {
+            line: "l-2".into(),
+            ..by(next, "What time is it?")
+        };
+        hear(&mind, second).await;
+        asked_times(&thinks, 3).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let words = thinks.asked()[2].words.clone();
+        let earlier = format!("s ago the person said to the robot: \"{first}\"");
+        assert_eq!(words.contains(&earlier), both, "{told}: {words}");
+        assert!(!words.contains(first) || both, "{told}: {words}");
+        let now = "Now the person says to the robot: \"What time is it?\"";
+        assert!(words.contains(now), "{words}");
+        let off: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
+        let ends = usize::from(both);
+        assert_eq!(off, vec![json!(TakeBack::of(Some(ANA), 1)); ends], "{told}");
+        // Answered, it is over with that line.
+        let kept = mind.let_off_open.lock().unwrap().len();
+        let waits = whose.is_some() && next != whose;
+        assert_eq!(kept, usize::from(waits), "{told}");
+    }
+}
+
+/// "You may talk now." came to nothing, "And be quiet until lunch." is still being asked about, and that wish is kept meanwhile: with the line after
+/// that, the words from before the wish are asked along no more, as they aren't where nothing was open.
+#[tokio::test]
+async fn words_from_before_a_wish_go_along_with_no_third_line_either() {
+    let first = "The meeting is over, you may talk now.";
+    let (mind, _, senses, _) = remembering(vec![Turn::says(&["Okay."]); 3], Stage::default());
+    // Ana's own wish is asked between the second line and the third.
+    *senses.gone_after.lock().unwrap() = Some(0);
+    let none = || Turn::says(&[]).ending(End::Failed);
+    let hangs = || Turn::says(&[]).ending(End::Hang);
+    // Each is asked once more, as its answer is out.
+    let thinks = Scripted::new(vec![none(), none(), hangs(), hangs(), hangs(), hangs()]);
+    mind.thinks_first_with(thinks.clone());
+    let said = |id: &str, words: &str| Line {
+        line: id.into(),
+        ..from("7", words)
+    };
+    hear(&mind, said("l-1", first)).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(!mind.asks_let_off(), "it came to nothing");
+    hear(&mind, said("l-2", "And be quiet until lunch.")).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(mind.asks_let_off(), "the second is still asked about");
+    let words = |of: &Arc<Scripted>| of.asked().last().unwrap().words.clone();
+    assert!(words(&thinks).contains(first), "{}", words(&thinks));
+    *senses.gone_after.lock().unwrap() = None;
+    hear(&mind, said("l-3", "What time is it?")).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let last = words(&thinks);
+    assert!(last.contains("What time is it?"), "{last}");
+    assert!(!last.contains(first), "{last}");
+}
+
+/// Nor do they end a wish that is in doubt since: they were said before it, and it would be gone without anybody being asked whether they meant it.
+#[tokio::test]
+async fn words_from_before_a_wish_in_doubt_go_along_no_more() {
+    let first = "You can talk again.";
+    for doubted in [false, true] {
+        let (mind, _, _, _) = remembering(vec![Turn::says(&["Okay."]); 2], Stage::default());
+        let none = || Turn::says(&[]).ending(End::Failed);
+        let thinks = Scripted::new(vec![none(), none(), Turn::says(&["1 stands"])]);
+        mind.thinks_first_with(thinks.clone());
+        hear(&mind, from("7", first)).await;
+        asked_times(&thinks, 2).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        if doubted {
+            let of = crate::asked_for::Of {
+                person: Some(ANA.into()),
+                kept: "No jokes at lunch.".into(),
+            };
+            mind.owe_whether_meant("l-0", of, json!({"text": "No jokes at lunch."}));
+        }
+        let second = Line {
+            line: "l-2".into(),
+            ..from("7", "What time is it?")
+        };
+        hear(&mind, second).await;
+        asked_times(&thinks, 3).await;
+        let words = thinks.asked()[2].words.clone();
+        assert_eq!(words.contains("No jokes at lunch."), doubted, "{words}");
+        assert_eq!(words.contains(first), !doubted, "{words}");
     }
 }
 
@@ -33590,6 +33715,10 @@ async fn a_let_off_goes_by_what_was_said_to_it_and_keeps_a_secret() {
             face: line.face.clone(),
             voice: line.voice,
             said: Vec::new(),
+            before: Vec::new(),
+            said_us: 0,
+            of: Vec::new(),
+            of_doubt: Vec::new(),
             forgot_us: 0,
             asking: asking.clone(),
         });
