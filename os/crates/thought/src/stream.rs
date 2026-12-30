@@ -1320,6 +1320,13 @@ struct ThoughtOf {
     /// [`Stream::broke`], and the timer that rang.
     broke: u64,
     due: Value,
+    /// It heard, understood and spoke by then ([`is_ready`]).
+    ready: bool,
+}
+
+/// Its parts have started, so that whoever sits there can talk with it (`self.ready`).
+fn is_ready(world: &Value) -> bool {
+    world["self"]["ready"] == true
 }
 
 /// Who came, as told, and that no eye sees them any more where that is so: they may have gone as it thought about something else, and nobody greets an empty chair (Learn
@@ -6186,6 +6193,7 @@ impl Stream {
             own: self.own,
             broke: self.broke,
             due: view.world["signals"]["due"]["id"].clone(),
+            ready: is_ready(&view.world),
         });
         (self.event_waits, self.find_waits) = (false, false);
         self.talk_waits = false;
@@ -7405,6 +7413,10 @@ impl Stream {
         // A look has named a thing or somebody that is new here, or gone.
         if self.find_waits {
             return Some("looked");
+        }
+        // Whoever set it up may have sat there since before it could say a word, and waits to know whether it hears them: its first hello (`first-minute-there`).
+        if is_ready(&view.world) && !of.ready {
+            return Some("ready");
         }
         if turns_anew(&view.world, &self.turned_told) {
             return Some("turned");

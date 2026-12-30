@@ -1097,3 +1097,29 @@ async fn what_its_voice_did_for_them_is_told_as_that() {
     );
     assert!(told.contains("your act: move.look_at_face (did)"), "{told}");
 }
+
+/// A new lamp starts while whoever set it up sits before it. As it can hear and speak it thinks once: that was no event, and its first hello never came.
+#[tokio::test]
+async fn that_it_is_ready_by_now_begins_one() {
+    let starting = desk(json!({"self": {"ready": false}}));
+    let ready = desk(json!({"self": {"ready": true}}));
+    let turns = vec![waiting("laughter; again in 60"); 9];
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into())
+        .marked("run")
+        .only_for_what_it_waits_for();
+    let quiet = Fresh::default;
+    let mut thought = Vec::new();
+    for (from, view) in [
+        (10, &starting),
+        (20, &starting),
+        (30, &ready),
+        (40, &ready),
+        (50, &starting),
+        (60, &ready),
+    ] {
+        thought.push(thoughts_in(&mut stream, &model, (from, 5), view, false, quiet()).await);
+    }
+    // The last: a part of it had gone and is back with no thought in between, which is nothing it has to understand.
+    assert_eq!(thought, [1, 0, 1, 0, 0, 0]);
+}
