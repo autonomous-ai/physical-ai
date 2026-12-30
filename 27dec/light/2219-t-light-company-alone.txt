@@ -1,0 +1,16 @@
+7b97c2b00a, thinks_it_has_company.py, 30 Dec 01:26 to 02:26
+
+| what it had to go by | minutes | of 100 | asked of its body in it |
+|---|---:|---:|---|
+| a face in view | 0.0 | 0 |  |
+| somebody here, the last sign a voice | 6.9 | 12 | act by thought 11 · body by thought 9 · act by talk 4 |
+| somebody here, the last sign a face | 0.0 | 0 |  |
+| somebody here, the last sign a touch | 0.0 | 0 |  |
+| somebody here, by no sign told | 0.0 | 0 |  |
+| nobody here, a voice within two minutes | 49.1 | 82 | body by thought 6 · act by thought 2 · act by talk 1 |
+| nobody at all | 3.6 | 6 |  |
+
+261 lines heard: the lamp's 6 · somebody else's 95 · no person's 148 · nobody could tell 12
+
+- it knows that it's alone, at most 1 minute in 10 with company: **MISSED**
+- what it hears there is taken for nobody's, 9 in 10: **MISSED**

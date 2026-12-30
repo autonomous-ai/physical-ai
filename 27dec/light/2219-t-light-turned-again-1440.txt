@@ -1,0 +1,25 @@
+0c2f2ab733, turned_for_a_line.py, 29 Dec 08:02 to 17:49, or 30 Dec from 1440
+
+141 turns to somebody asked for, 154 an hour
+
+| why | an hour | of these far off the middle | names a line |
+|---|---:|---:|---:|
+| heard | 124 | 63 | 124 |
+| called | 19 | 4 | 19 |
+| speaking | 5 | 1 | 0 |
+| arrived | 5 | 2 | 0 |
+
+| turns for a line, whose it was | no talk open | · far | a talk open |
+|---|---:|---:|---:|
+| the lamp's | 1 | 1 | 4 |
+| somebody else's | 84 | 52 | 6 |
+| no person's | 7 | 1 | 0 |
+| nobody could tell | 5 | 2 | 7 |
+
+| known before the line, no talk open | turns that fall away | an hour | · far | of the lamp's lines, lose their look | |
+|---|---:|---:|---:|---:|---|
+| the same person was talking with somebody else | 32 of 97 | 35 | 24 | 0 of 1 | not so |
+| the room is busy with itself | 88 of 97 | 96 | 57 | 1 of 1 | not so |
+| the last line in the room was somebody else's | 85 of 97 | 93 | 58 | 1 of 1 | not so |
+
+- no talk open: 91 of 92 that anybody could tell weren't the lamp's · **mostly others' talk**
