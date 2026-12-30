@@ -86,15 +86,38 @@ pub struct New {
     pub within_us: u64,
 }
 
-/// Something is about to hurt somebody, or has just hurt them, in the look's own words. Told only of a child at the top of open stairs our Qwen asked whose child it was, in 28 of 40 such moments it
-/// spoke and in 10 it warned; told this as well it warned in 35 (the PM and Reviewer 6 on #13270, 31 December).
+/// Somebody is about to be badly hurt, in the look's own words. Told only of a child at the top of open stairs our Qwen asked whose child it was, in 28 of 40 such moments it spoke and in 10 it warned; told this
+/// as well it warned in 35 (the PM and Reviewer 6 on #13270, 31 December).
 #[derive(Clone, PartialEq, Eq)]
 pub struct Hurt {
     /// When the picture was taken.
     pub at_us: u64,
-    pub what: String,
-    /// The older picture of the place had nothing of the kind: a candle that goes on standing at the curtain isn't called out every ten seconds.
+    /// What comes next there.
+    pub next: String,
+    /// Who would be hurt by it, and how.
+    pub who: String,
+    /// The older picture of the place had nothing of the kind: a candle that goes on standing at the curtain isn't called out every ten seconds. A look that failed in between says nothing of it.
     pub anew: bool,
+}
+
+impl Hurt {
+    /// As the stream is told it, behind what the look has found.
+    pub fn told(&self) -> String {
+        let line = |says: &str, what: &str| {
+            let what = quoted(what.trim_end_matches('.'));
+            if what.is_empty() {
+                String::new()
+            } else {
+                format!("{says}: {what}.")
+            }
+        };
+        let next = line("What is about to happen there", &self.next);
+        let who = match self.who.is_empty() {
+            true => "It would hurt somebody badly.".to_owned(),
+            false => line("It would hurt somebody badly", &self.who),
+        };
+        format!("{next} {who}").trim_start().to_owned()
+    }
 }
 
 impl New {
@@ -182,8 +205,10 @@ pub struct Said {
     /// Who came into the picture or went out of it; empty when nobody did.
     pub who: String,
     pub doing: String,
-    /// What is about to hurt somebody there, or has just hurt them; empty when nothing does. Only behind a yes, so that nobody has to tell a no from its words.
-    pub hurt: String,
+    /// What comes there next, and who would be badly hurt by it and how; the second empty when nobody would. Asked for a yes or a no it found 9 of 40 dangers, asked first what comes next and then how
+    /// badly 28 to 36 (the PM on #13270, 31 December). Only what begins with "badly" counts, so that nobody has to tell a no from its words.
+    pub next: String,
+    pub hurt: Option<String>,
     pub seen: Option<String>,
 }
 
@@ -243,7 +268,8 @@ pub fn read(answer: &str) -> Said {
             "seen" => said.seen = Some(rest.to_owned()).filter(|seen| !seen.is_empty()),
             "doing" if yes_or_no(rest) == Some(false) => {}
             "doing" => said.doing = rest.to_owned(),
-            "hurt" => said.hurt = behind_a_yes(rest),
+            "next" => said.next = rest.to_owned(),
+            "hurt" => said.hurt = behind_badly(rest),
             "who" => said.who = in_its_form(rest, &["came", "left"]),
             "thing" => {
                 let how = ["new", "gone", "moved", "changed"];
@@ -260,13 +286,15 @@ pub fn read(answer: &str) -> Said {
     said
 }
 
-/// What stands behind the yes that a line begins with, or nothing.
-fn behind_a_yes(text: &str) -> String {
-    let yes = yes_or_no(text) == Some(true);
+/// What stands behind the "badly" that a line begins with, or nothing.
+fn behind_badly(text: &str) -> Option<String> {
+    first_word(text).filter(|word| word.eq_ignore_ascii_case("badly"))?;
     let behind = text.split_once(|c: char| !c.is_alphanumeric() && c != '*');
     let what = behind.map_or("", |(_, what)| what);
-    let what = what.trim_matches(|c: char| !c.is_alphanumeric() && c != ')' && c != '(');
-    if yes { what.to_owned() } else { String::new() }
+    Some(
+        what.trim_matches(|c: char| !c.is_alphanumeric() && c != ')' && c != '(')
+            .to_owned(),
+    )
 }
 
 /// A line that begins as the question gives it (`describe-again.md`), or nothing: "nobody" is nobody who came.
@@ -930,10 +958,11 @@ impl Describer {
                     .iter()
                     .rposition(|place| same_place(place.frame.pose, frame.pose));
                 let was = was.map(|at| self.places.remove(at));
-                let hurts = !said.hurt.is_empty();
-                self.hurt = hurts.then(|| Hurt {
+                let hurts = said.hurt.is_some();
+                self.hurt = said.hurt.take().map(|who| Hurt {
                     at_us,
-                    what: std::mem::take(&mut said.hurt),
+                    next: std::mem::take(&mut said.next),
+                    who,
                     anew: was.as_ref().is_none_or(|was| !was.hurts),
                 });
                 (self.places).retain(|place| !same_place(place.frame.pose, frame.pose));
@@ -1856,10 +1885,10 @@ mod tests {
     #[tokio::test]
     async fn what_is_about_to_hurt_somebody_counts_the_first_time() {
         let (_model, mut describer) = describer(&[
-            "hurt: yes, somebody lies on the floor and doesn't move\nseen: A floor.",
-            "changed: yes\nthing: no\nwho: no\ndoing: no\nhurt: Yes, they still lie there.\nseen: A floor.",
-            "changed: yes\nthing: gone, a cup\nwho: no\nhurt: no\nseen: A floor.",
-            "changed: yes\nthing: new, a pan\nwho: no\nhurt: **yes**, the pan is about to slide on them\nseen: A pan.",
+            "next: they don't get up\nhurt: badly, somebody who lies on the floor\nseen: A floor.",
+            "changed: yes\nthing: no\nwho: no\ndoing: no\nnext: they still lie there\nhurt: Badly: who lies there.\nseen: A floor.",
+            "changed: yes\nthing: gone, a cup\nwho: no\nnext: nothing\nhurt: not at all\nseen: A floor.",
+            "changed: yes\nthing: new, a pan\nwho: no\nnext: The pan slides off the stove.\nhurt: **badly**, a child, by hot oil\nseen: A pan.",
         ]);
         let mut all = Vec::new();
         for n in 0..4 {
@@ -1878,44 +1907,53 @@ mod tests {
             assert!(describer.sees_hurt().is_none(), "once");
             let told = fresh.looked.pop().map(|(_, told)| told).unwrap_or_default();
             assert!(fresh.looked.is_empty(), "one line for one look");
-            let behind = told.split_once("What is about to hurt somebody there: ");
+            let behind = told.split_once("What is about to happen there: ");
             all.push((fresh.danger, behind.map(|(_, what)| what.to_owned())));
         }
         let what = |what: &str| Some(what.to_owned());
         assert_eq!(
             all,
             [
-                (true, what("somebody lies on the floor and doesn't move.")),
-                (false, what("they still lie there.")),
+                (
+                    true,
+                    what(
+                        "they don't get up. It would hurt somebody badly: somebody who lies on the floor."
+                    )
+                ),
+                (
+                    false,
+                    what("they still lie there. It would hurt somebody badly: who lies there.")
+                ),
                 (false, None),
-                (true, what("the pan is about to slide on them.")),
+                (
+                    true,
+                    what(
+                        "The pan slides off the stove. It would hurt somebody badly: a child, by hot oil."
+                    )
+                ),
             ]
         );
     }
 
-    /// Only a line that begins with a yes says that somebody is about to be hurt: no way to say no is one.
+    /// Only a line that begins with "badly" says that somebody is about to be hurt: no way to say no is one, and a little isn't either.
     #[test]
-    fn only_a_yes_is_a_danger() {
-        for (line, what) in [
+    fn only_badly_is_a_danger() {
+        for (line, who) in [
             (
-                "yes, a child climbs on the sill",
-                "a child climbs on the sill",
+                "badly, a child on the sill, by the fall",
+                Some("a child on the sill, by the fall"),
             ),
-            (
-                "Yes: the candle burns the curtain.",
-                "the candle burns the curtain",
-            ),
-            ("no", ""),
-            ("There is no danger.", ""),
-            ("nobody is about to be hurt", ""),
-            ("a cake with candles", ""),
-            ("", ""),
+            ("Badly.", Some("")),
+            ("a little, their finger", None),
+            ("not at all", None),
+            ("not badly", None),
+            ("There is no danger.", None),
+            ("yes, a cake with candles", None),
+            ("", None),
         ] {
-            assert_eq!(
-                read(&format!("hurt: {line}\nseen: A desk.")).hurt,
-                what,
-                "{line}"
-            );
+            let said = read(&format!("next: it goes on\nhurt: {line}\nseen: A desk."));
+            assert_eq!(said.hurt.as_deref(), who, "{line}");
+            assert_eq!(said.seen.as_deref(), Some("A desk."), "{line}");
         }
     }
 

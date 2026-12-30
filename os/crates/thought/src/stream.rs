@@ -880,10 +880,7 @@ impl Fresh {
     /// Takes what a look says is about to hurt somebody: told with what it found there, and a reason of its own the first time, whoever the senses have there. Who lies on the floor may be seen by nothing else.
     pub fn hurts(&mut self, hurt: &crate::describe::Hurt) {
         self.danger |= hurt.anew;
-        let told = format!(
-            "What is about to hurt somebody there: {}.",
-            quoted(hurt.what.trim_end_matches('.'))
-        );
+        let told = hurt.told();
         match self
             .looked
             .last_mut()

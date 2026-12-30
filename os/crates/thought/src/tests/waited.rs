@@ -1995,7 +1995,8 @@ async fn that_somebody_is_about_to_be_hurt_begins_a_thought_before_all_else() {
     let (model, mut stream) = waits("nothing; again in 60").await;
     let hurt = |at_us: u64, anew: bool| crate::describe::Hurt {
         at_us,
-        what: "the plaster is about to fall on them".into(),
+        next: "the plaster comes down".into(),
+        who: "who sits under it".into(),
         anew,
     };
     let empty = View {
@@ -2010,7 +2011,7 @@ async fn that_somebody_is_about_to_be_hurt_begins_a_thought_before_all_else() {
     let told = model.asked().pop().unwrap().words;
     assert!(
         told.contains(
-            "What is about to hurt somebody there: the plaster is about to fall on them."
+            "What is about to happen there: the plaster comes down. It would hurt somebody badly: who sits under it."
         ) && told.contains("Something has just happened. This once write your actions first"),
         "{told}"
     );
