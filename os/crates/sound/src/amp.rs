@@ -148,6 +148,9 @@ fn switch(chip: String, line: u32) -> Option<Switch> {
             .as_output(muted)
             .request();
         held = Some(request.map_err(io::Error::other)?);
+        log(&format!(
+            "it switches the amplifier now, by line {line} of {chip}"
+        ));
         Ok(())
     }))
 }
