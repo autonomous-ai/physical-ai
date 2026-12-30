@@ -34737,3 +34737,56 @@ fn a_hand_that_holds_the_head_still_while_its_goal_goes_on_is_given_way_to_as_be
         );
     }
 }
+
+/// Not to be joined: a bench (Light on #13196). A hand holds the head gently on its way up and lets go: how long until it is where a
+/// head nobody held would be? Held for 6.7 s and more, the second stop at one place is kept as how far it goes, for 5 min.
+#[test]
+#[ignore = "prints how long a head hangs that somebody held and let go"]
+fn how_long_a_head_hangs_that_was_held_and_let_go() {
+    let ms = Duration::from_millis;
+    for (until, whole) in [
+        (4_000u64, 40u64),
+        (6_000, 40),
+        (6_600, 40),
+        (7_000, 40),
+        (9_000, 40),
+        (9_000, 360),
+    ] {
+        let ran = |held: bool| {
+            let (mut lamp, mut clock) = folded(Duration::from_secs(whole));
+            lamp.servos[PITCH].load = 130;
+            lamp.costs = Some((PITCH, 130.0, 0.29));
+            if held {
+                lamp.against = Some((ms(300), ms(until), 30.0, 0.0));
+            }
+            let limits = Limits {
+                wake: true,
+                speed: 100.0,
+                ..giving_way(GiveWay::Return)
+            };
+            let mut seen = Vec::new();
+            let time = clock.time.clone();
+            run(
+                &mut lamp,
+                &mut clock,
+                limits,
+                Some([HOME[0] - 80, HOME[1], HOME[2]]),
+                rest_then_listen(&time),
+                |g| seen.push(g.positions[0]),
+            );
+            seen
+        };
+        let (free, held) = (ran(false), ran(true));
+        let let_go = until as f32 / 1000.0;
+        let back = (0..held.len().min(free.len()))
+            .skip((let_go * 50.0) as usize)
+            .find(|&n| held[n].abs_diff(free[n]) <= 15)
+            .map(|n| n as f32 * 0.02 - let_go);
+        println!(
+            "held to {let_go} s of {whole}: back after {back:?} s; at the end {} counts off",
+            held.last()
+                .zip(free.last())
+                .map_or(0, |(a, b)| a.abs_diff(*b))
+        );
+    }
+}
