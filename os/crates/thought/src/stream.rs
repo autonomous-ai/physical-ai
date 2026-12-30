@@ -6034,6 +6034,13 @@ impl Stream {
             && newest.jpeg.len() <= FRAME_MOST_BYTES
         {
             self.views.sees(newest.at_us, &newest.jpeg);
+            // As long as nothing there is different, that is what it sees now, whenever it last thought.
+            if let Some(saw) = &mut self.last_seeing
+                && newest.at_us.saturating_sub(saw.at_us) >= 1_000_000
+                && let Some(at_us) = self.views.still_as_said()
+            {
+                saw.at_us = at_us;
+            }
         }
         // The newest few wait for the next moment, whichever of them it shows.
         self.recent.extend(
@@ -6345,6 +6352,7 @@ impl Stream {
                                     });
                                 }
                                 self.last_seeing = Some(notice(at_us, seeing));
+                                self.views.is_said();
                             }
                             // The newest picture decides, also when it says nothing of anybody: how
                             // somebody looked goes with them.
@@ -6620,17 +6628,17 @@ impl Stream {
         };
         // Nor does a television that talks on keep them talking: a line that wasn't theirs and came so long after their last says that they have stopped
         // (Mirror PM, 30 December).
-        let of_nobody_there = |n: usize| {
-            matches!(
-                to(self.line_ids.get(n)),
-                Some(SaidTo::Radio | SaidTo::Nobody | SaidTo::Own)
-            )
-        };
+        // One of which nobody has told yet is neither: among the lines of a television there is always one.
         let came = |theirs: bool| {
-            let each = self.lines.iter().enumerate();
-            each.filter(move |(n, _)| of_nobody_there(*n) != theirs)
-                .map(|(_, (at_us, _))| *at_us)
-                .max()
+            let each = self.lines.iter().zip(&self.line_ids);
+            each.filter(move |(_, id)| {
+                to(Some(id)).is_some_and(|to| {
+                    let nobodys = matches!(to, SaidTo::Radio | SaidTo::Nobody | SaidTo::Own);
+                    nobodys != theirs
+                })
+            })
+            .map(|((at_us, _), _)| *at_us)
+            .max()
         };
         let talks_over = came(true)
             .zip(came(false))

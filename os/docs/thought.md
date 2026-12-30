@@ -520,6 +520,8 @@ holds, each held against what the *last* thought had, so that what changes slowl
 | `to weigh` | what somebody is seen to do and that comes with no event (`weigh::Deeds`): a yawn, a cheer, music that begins |
 | `picture` | the camera shows another one (`another.rs`): both small and grey, laid on each other as its breath shifts them, and held cell against cell above the camera's noise. **Much of it, 50 of 100 cells, at once; three once nothing has moved for three seconds,** which finds a thing after the hand has gone. What is smaller, a cup of one cell, its second look finds, which goes by any cell and is cheap (`describe.rs`): the dear question goes by the coarse measure or by what the cheap one has found |
 
+**What it saw is as old as the last picture that still shows it** (`Pictures::still_as_said`): while no cell differs from the picture its words were said of, their time goes on with the newest one. The talk is told them by it, and in a still room no thought comes for minutes (Builder 3, #13196).
+
 *What is new* stands with each thought in the lamp's record (`new`), and the journal counts it once a minute.
 
 **Whose time it is** (`Stream::whose_time`, `View::with_it`, `OwnTime`). A moment says "Somebody is turned to you or talking with you now.", or
