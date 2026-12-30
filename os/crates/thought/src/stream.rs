@@ -6505,6 +6505,10 @@ impl Stream {
         if self.own != of.own {
             return Some("own");
         }
+        // It came and no whole thought was asked about it: that one's answer was no record, or it was known only once it had begun.
+        if self.weigh.is_due() {
+            return Some("unweighed");
+        }
         // What it keeps until there is room goes out behind a thought that has ended since.
         let kept = self.for_room.as_ref().is_some_and(|kept| !kept.stepped)
             || self.skill_waits.as_ref().is_some_and(|kept| !kept.stepped);

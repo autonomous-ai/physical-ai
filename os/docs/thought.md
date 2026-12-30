@@ -512,6 +512,7 @@ holds, each held against what the *last* thought had, so that what changes slowl
 | `line` | a line heard that no thought has been told, whoever it was for, or a better reading of one |
 | `event` | whatever happens, but that somebody talks or has paused, what is said of a line afterwards, how near a face is, and its own work begun (`weigh::begins`) |
 | `own` | an act of its own that ended, words its voice said, an answer it looked up |
+| `unweighed` | something came that no whole thought was asked about (`weigh.rs`): the answer was no record, or whom a line was for was known only once its thought had begun |
 | `kept` | a remark or a skill waits for room: it goes out behind a thought that ended since |
 | a fact's name | what of `world/state` counts (`pai_msgs::world_differs`): no age, no drifting number, nothing the lamp does itself |
 | `a page` | a routine is due, something they asked for, an account linked |
