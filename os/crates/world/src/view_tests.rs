@@ -5215,8 +5215,10 @@ fn a_late_air_reading_keeps_the_time_it_was_sent() {
 fn since_when_the_air_feels_so_is_said_once_it_turned() {
     let mut run = Replay::new();
     let mut since = |at: u64, feel: &str| {
+        let ppm = [("fine", 900), ("stuffy", 1_300)];
+        let ppm = ppm.iter().find(|(of, _)| *of == feel).map(|(_, ppm)| ppm);
         let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null,
-                          "humidity": 40.0, "temperature": 24.0, "co2_ppm": 1_300, "feel": feel });
+                          "humidity": 40.0, "temperature": 24.0, "co2_ppm": ppm, "feel": feel });
         run.feed(Input::Air, "air", at, air);
         run.world.view(at, false).air.unwrap().since_us
     };
@@ -5230,6 +5232,55 @@ fn since_when_the_air_feels_so_is_said_once_it_turned() {
     assert_eq!(since(T0 + 80 * S, "fine"), Some(T0 + 80 * S));
     assert_eq!(since(T0 + 85 * S, "unknown"), None);
     assert_eq!(since(T0 + 90 * S, "fine"), Some(T0 + 80 * S));
+}
+
+/// A reading that hangs about a mark is no other air each time: worse it is at once, and better once the reading is under the mark by more than the sensor may
+/// be off. Since when it is stuffy goes on with it, and what the reading is stays told.
+#[test]
+fn a_reading_that_trembles_about_a_mark_changes_the_air_once() {
+    let mut run = Replay::new();
+    let mut felt = Vec::new();
+    let mut told = Vec::new();
+    let about = [2_010, 1_990, 2_040, 1_905, 2_000, 1_950];
+    let readings = [1_150, 1_160, 1_210, 1_190, 1_120]
+        .into_iter()
+        .chain((0..60).map(|n| about[n % about.len()]))
+        .chain([1_899, 1_890, 1_880, 1_050, 1_040, 650, 640]);
+    for (n, ppm) in readings.enumerate() {
+        let at = T0 + n as u64 * 5 * S;
+        let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null, "humidity": 40.0, "temperature": 24.0,
+                          "co2_ppm": ppm, "feel": pai_msgs::AirFeel::of_co2(Some(ppm)) });
+        run.feed(Input::Air, "air", at, air);
+        let air = run.world.view(at, false).air.unwrap();
+        assert_eq!(air.co2_ppm, Some(ppm));
+        let is = serde_json::to_value(air.feel).unwrap();
+        if felt.last().map(|(_, last, _)| last) != Some(&is) {
+            felt.push((
+                n,
+                is,
+                air.stuffy_since_us.map(|since| (since - T0) / (5 * S)),
+            ));
+        }
+        let news = run.world.take_events();
+        told.extend(
+            news.iter()
+                .filter(|one| one.kind == WorldEventKind::Air)
+                .map(|_| n),
+        );
+    }
+    let each = |n, is: &str, stuffy| (n, json!(is), stuffy);
+    assert_eq!(
+        felt,
+        [
+            each(0, "fine", None),
+            each(2, "stuffy", Some(2)),
+            each(5, "very_stuffy", Some(2)),
+            each(65, "stuffy", Some(2)),
+            each(68, "fine", None),
+            each(70, "fresh", None),
+        ]
+    );
+    assert_eq!(told, [3, 6, 66, 69, 71]);
 }
 
 /// The sensor knows nothing in its first seconds. Air that was stuffy already then wasn't heard to turn.
@@ -9661,7 +9712,7 @@ fn air_nobody_knew_of_has_not_changed() {
             _ => "stuffy",
         };
         let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null, "humidity": 40.0, "temperature": 24.0,
-                          "co2_ppm": (feel != "unknown").then_some(1_300), "feel": feel });
+                          "co2_ppm": (feel != "unknown").then_some(if feel == "fresh" { 500 } else { 1_300 }), "feel": feel });
         run.feed(Input::Air, "air", at, air);
         run.world.view(at, false);
         let news = run.world.take_events();
