@@ -32,21 +32,23 @@ pub struct Amp {
 }
 
 impl Amp {
+    /// It begins switched on, and goes off with the first quiet stretch. After a power-on its first switch-on takes the USB sound board
+    /// away for a second (hw-first on #13274): so that comes here, before anybody speaks, and not with the first word.
     pub fn new(switch: Option<Switch>) -> Self {
         let mut amp = Self {
             switch,
-            on: true,
+            on: false,
             wakes: 0,
             quiet: 0,
         };
-        amp.off();
+        amp.on();
         amp
     }
 
     /// Before each block. `sound`: there is some in hand for it. Whether this block has to be silence all the same, as it still wakes.
     pub fn wakes(&mut self, sound: bool, block: usize) -> bool {
-        if sound && !self.on && self.turns(true) {
-            self.wakes = WAKES;
+        if sound {
+            self.on();
         }
         let waits = self.wakes > 0;
         self.wakes = self.wakes.saturating_sub(block);
@@ -63,6 +65,12 @@ impl Amp {
         self.quiet = self.quiet.saturating_add(block.len());
         if self.quiet >= QUIET {
             self.off();
+        }
+    }
+
+    fn on(&mut self) {
+        if !self.on && self.turns(true) {
+            self.wakes = WAKES;
         }
     }
 
@@ -178,20 +186,21 @@ mod tests {
     }
 
     #[test]
-    fn it_is_off_until_a_sound_which_waits_for_it_and_off_again_after_two_seconds() {
+    fn it_begins_on_and_is_off_after_two_quiet_seconds_until_a_sound_which_waits_for_it() {
         let (mut amp, told) = amp(true);
-        assert_eq!(*told.lock().unwrap(), [false], "off from the start");
-        (0..500).for_each(|_| assert!(!block(&mut amp, false)));
+        assert_eq!(*told.lock().unwrap(), [true], "on from the start");
+        (0..500).for_each(|_| _ = block(&mut amp, false));
+        assert_eq!(*told.lock().unwrap(), [true, false], "nobody spoke");
         // The first sound waits 50 ms, and nothing of it is written before.
         let waited = (0..100).take_while(|_| block(&mut amp, true)).count();
         assert_eq!(waited, WAKES.div_ceil(BLOCK));
-        assert_eq!(*told.lock().unwrap(), [false, true]);
+        assert_eq!(*told.lock().unwrap(), [true, false, true]);
         // A pause between two sentences leaves it on, and the next doesn't wait.
         (0..QUIET / BLOCK - 1).for_each(|_| assert!(!block(&mut amp, false)));
         assert!(!block(&mut amp, true));
-        assert_eq!(told.lock().unwrap().len(), 2);
+        assert_eq!(told.lock().unwrap().len(), 3);
         (0..QUIET / BLOCK).for_each(|_| assert!(!block(&mut amp, false)));
-        assert_eq!(*told.lock().unwrap(), [false, true, false]);
+        assert_eq!(*told.lock().unwrap(), [true, false, true, false]);
         assert!(block(&mut amp, true), "it wakes anew");
         drop(amp);
         assert_eq!(told.lock().unwrap().last(), Some(&false), "and ends off");
@@ -204,7 +213,7 @@ mod tests {
         assert!(!block(&mut stuck, true));
         (0..=QUIET / BLOCK).for_each(|_| assert!(!block(&mut stuck, false)));
         assert!(!block(&mut stuck, true));
-        assert_eq!(*told.lock().unwrap(), [false, true, false, true]);
+        assert_eq!(*told.lock().unwrap(), [true, false, true]);
         let mut none = Amp::new(None);
         assert!(!block(&mut none, true));
     }

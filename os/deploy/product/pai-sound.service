@@ -32,7 +32,7 @@ ExecStartPre=-+/bin/sh -c 'b=$$(/usr/bin/realpath -e /run/pai-bus) || exit 0; cd
 # build that knows nothing of it finds its holder there.
 # Only where it may have the line: a board whose line nobody holds is mute.
 EnvironmentFile=-/run/pai-amp-mute-line
-ExecStartPre=-+/bin/sh -c 'runuser -u pai -- test -w "$${PAI_AMP_MUTE_LINE%%:*}" && systemctl stop lamp-amp-auto.service'
+ExecStartPre=-+/bin/sh -c 'test -z "$$PAI_AMP_MUTE_LINE" || ! setpriv --reuid=pai --regid=pai --init-groups test -w "$${PAI_AMP_MUTE_LINE%%:*}" || systemctl stop lamp-amp-auto.service'
 ExecStart=/opt/pai/sound/current/pai-sound --bus-root /run/pai-bus
 # Its last lines are kept past a power cut when it ends by a fault (docs/install.md, "A fault's last lines").
 ExecStopPost=-+/bin/bash /usr/local/libexec/pai-journal-keep fault %n

@@ -335,7 +335,7 @@ mod tests {
         }
     }
 
-    /// With an amplifier to switch: it is off before anything sounds, no sample of the words goes to the card in the 50 ms behind
+    /// With an amplifier to switch: it goes off when nothing has sounded for two seconds, no sample of the words goes to the card in the 50 ms behind
     /// its switching on, none is lost by that, and two seconds behind the last it is off again.
     #[test]
     fn no_sample_goes_to_an_amplifier_that_is_off_or_still_wakes() {
@@ -364,10 +364,10 @@ mod tests {
         let mut player = Player::default();
         let words = vec![7i16; 24_000];
         let mut played = Vec::new();
-        for look in 0..3_000u64 {
+        for look in 0..5_000u64 {
             clock.store(look * 2_000, Ordering::Relaxed);
             // An ask with no sound of its own is over just before: the words behind it don't slip through in its block.
-            if look == 500 {
+            if look == 1_500 {
                 for (of, samples) in [("none", Vec::new()), ("a", words.clone())] {
                     let play = SpeakerPlay {
                         of: Some(of.into()),
@@ -390,7 +390,7 @@ mod tests {
         );
         let ends = begins + words.len();
         let changes = changes.lock().unwrap();
-        let [(false, 0..=960), (true, on), (false, off)] = changes[..] else {
+        let [(true, 0..=960), (false, _), (true, on), (false, off)] = changes[..] else {
             panic!("{changes:?}");
         };
         let block = RENDER_SAMPLES;
@@ -438,9 +438,9 @@ mod tests {
         let mut words = vec![7i16; 2 * rate];
         words.extend(vec![0i16; 6 * rate]);
         words.extend(vec![7i16; rate]);
-        for look in 0..7_000u64 {
+        for look in 0..8_500u64 {
             clock.store(look * 2_000, Ordering::Relaxed);
-            if look == 100 {
+            if look == 1_500 {
                 player.take(
                     SpeakerPlay {
                         of: Some("a".into()),
@@ -460,7 +460,7 @@ mod tests {
         let begins = out.iter().position(|&sample| sample != 0).unwrap();
         let ends = out.iter().rposition(|&sample| sample != 0).unwrap() + 1;
         let changes = changes.lock().unwrap();
-        assert_eq!(changes.len(), 3, "{changes:?}");
+        assert_eq!(changes.len(), 4, "{changes:?}");
         assert_eq!(ends - begins, words.len());
     }
 }
