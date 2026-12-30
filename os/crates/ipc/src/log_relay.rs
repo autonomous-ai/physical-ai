@@ -33,6 +33,8 @@ use rustix::{
 };
 use std::{
     io,
+    os::unix::process::CommandExt as _,
+    process::Command,
     sync::{
         Arc, OnceLock,
         atomic::{AtomicU64, AtomicUsize, Ordering},
@@ -40,9 +42,18 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// What [`finish`] needs: the pipe's reading end, to see what is still in
-/// it, and how much the relay holds.
-static RELAY: OnceLock<(OwnedFd, Arc<AtomicUsize>)> = OnceLock::new();
+/// What [`finish`] and [`replace_with`] need.
+struct Relay {
+    /// The pipe's reading end, to see what is still in it.
+    read: OwnedFd,
+    /// How much the relay holds.
+    held: Arc<AtomicUsize>,
+    /// The stderr the process was given.
+    real: OwnedFd,
+    /// The pipe's writing end, which stands in for it.
+    write: OwnedFd,
+}
+static RELAY: OnceLock<Relay> = OnceLock::new();
 
 /// Kept for the journal while it does not take lines: at most this much.
 pub const MOST_HELD: usize = 64 * 1024;
@@ -68,6 +79,8 @@ pub fn install() -> io::Result<Arc<AtomicU64>> {
     let held = Arc::new(AtomicUsize::new(0));
     let holding = held.clone();
     let watched = rustix::io::fcntl_dupfd_cloexec(&read, 3)?;
+    let given = rustix::io::fcntl_dupfd_cloexec(&real, 3)?;
+    let write = rustix::io::fcntl_dupfd_cloexec(&write, 3)?;
     // A signal is never the relay thread's: it is made first, before any
     // part blocks SIGTERM in `main` (on lamp-52e6 on 2026-10-15 a standing
     // body stopped 45 ms after "Stopping", without folding).
@@ -75,7 +88,12 @@ pub fn install() -> io::Result<Arc<AtomicU64>> {
         relay_holding(read, real, &counted, &holding)
     })?;
     rustix::stdio::dup2_stderr(&write)?;
-    let _ = RELAY.set((watched, held));
+    let _ = RELAY.set(Relay {
+        read: watched,
+        held,
+        real: given,
+        write,
+    });
     // A panic's message is a process's last words: give the relay the
     // moment it needs to pass them on.
     let before = std::panic::take_hook();
@@ -137,10 +155,26 @@ pub use full_log_test::ends_with_a_full_log;
 /// Wait, at most `longest`, until every line written so far has gone to
 /// the journal: before a process ends, so that its last lines are not lost.
 pub fn finish(longest: Duration) {
-    let Some((read, held)) = RELAY.get() else {
+    let Some(relay) = RELAY.get() else {
         return;
     };
-    finish_on(read, held, longest);
+    finish_on(&relay.read, &relay.held, longest);
+}
+
+/// Become `program`, as its `exec` does, with the stderr this process was given back in its place: the relay ends with this
+/// process, and the next one's first line would go into a pipe nobody reads. The last lines are given half a second first.
+/// Returns only if `program` cannot be started, with why; the relay is in place again then.
+pub fn replace_with(program: &mut Command) -> io::Error {
+    let Some(relay) = RELAY.get() else {
+        return program.exec();
+    };
+    finish(Duration::from_millis(500));
+    if let Err(error) = rustix::stdio::dup2_stderr(&relay.real) {
+        return error.into();
+    }
+    let error = program.exec();
+    let _ = rustix::stdio::dup2_stderr(&relay.write);
+    error
 }
 
 /// [`finish`] for the relay reading `read` and saying what it holds in
