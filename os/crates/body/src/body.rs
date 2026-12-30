@@ -92,8 +92,8 @@ const EASE_STEPS: u16 = 100;
 const EASES_ALLOWED: usize = 3;
 const EASE_MEMORY_STEPS: u64 = 3_000;
 /// How long a head or base joint keeps a stop it met short of its own goal
-/// ([`ReachStop`]) before it tries past it again: five minutes, as a folded
-/// arm tries its fold again (`KeptStop::AGAIN`).
+/// ([`ReachStop`]) before it tries past it again, at the most: five minutes, as
+/// a folded arm tries its fold again (`KeptStop::AGAIN`).
 const REACH_STOP_STEPS: u64 = 15_000;
 
 /// A head or base joint that met resistance where its own goal left it, no
@@ -101,7 +101,10 @@ const REACH_STOP_STEPS: u64 = 15_000;
 /// same side: something it cannot pass. Once could be a hand's short push,
 /// after which the joint must come home. Its way and its goal stay
 /// on this side of where it stopped until it is seen past it, the arm moves,
-/// or [`REACH_STOP_STEPS`] pass. Pushed again two seconds after each stop,
+/// or [`Self::keeps`] is over. Met with nobody's hand on it, as far as the
+/// motors tell, that is as long again as it has stood there: it may have been
+/// a hand all the same, held gently and gone since, and a head that hung on
+/// for five minutes behind it is no answer to that (#13202). Pushed again two seconds after each stop,
 /// lamp-dbda's head pitch, which lifts no farther than about 1,900 while its
 /// listening and speaking poses ask about 1,870, met resistance every 2.5 s
 /// of each answer (33 times in 18 minutes, 21 Dec), and the voice took the
@@ -14551,26 +14554,28 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         first_short[index] = report.steps;
                     }
                     if short && again {
+                        // Alone, it can't know a shelf from a hand that has gone since: kept as long again as it has
+                        // stood there, then tried.
+                        let keeps = if alone {
+                            REACH_STOP_STEPS.min(report.steps - first_short[index])
+                        } else {
+                            REACH_STOP_STEPS
+                        };
                         if reach_stops[index].is_none_or(|stop| stop.at != is.position) {
                             eprintln!(
-                                "pai-body: step {} {} stops at {} short of its goal {}: kept as how far it goes until it is seen past it, the arm moves or 5 min pass",
+                                "pai-body: step {} {} stops at {} short of its goal {}: kept as how far it goes until it is seen past it, the arm moves or {} s pass",
                                 report.steps,
                                 joint.name(),
                                 is.position,
-                                written[index]
+                                written[index],
+                                keeps / 50
                             );
                         }
                         reach_stops[index] = Some(ReachStop {
                             at: is.position,
                             under,
                             since: report.steps,
-                            // Alone, it can't know a shelf from a hand that has gone since: kept as long again as it has
-                            // stood there, then tried.
-                            keeps: if alone {
-                                REACH_STOP_STEPS.min(report.steps - first_short[index])
-                            } else {
-                                REACH_STOP_STEPS
-                            },
+                            keeps,
                             stand,
                             tried,
                         });

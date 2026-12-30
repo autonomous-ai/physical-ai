@@ -285,7 +285,10 @@ past the reach of a stand still rising; its hold begins there and is made longer
 bound. Held at the edge of that reach, the goal stayed 59 counts beyond a hand that held a lagging head gently, for as
 long as the hand was there (`a_heads_goal_does_not_stay_beyond_a_hand_that_holds_it_gently`). Such a hand is given way
 to and not told: a head that sticks reads the same to the motors, and the head's pads say who is there. Stopped twice
-at the same place, the joint keeps it as how far it goes (`reach_stops`), so it may stay short of where it was wanted.
+at the same place, the joint keeps it as how far it goes (`reach_stops`), and tries again after as long as it has stood
+there by then: 2, 5, 9, 17, 33 s and so on, five minutes at the most. So a hand that held it for seven seconds and has gone
+is followed by the head some 7 s later (`a_head_held_and_let_go_comes_back_soon`), and a real end is pushed at 5 times
+in the first minute (`a_head_that_cannot_lift_to_its_pose_tries_it_ever_more_rarely`).
 
 Two loads are the body's own, and never a hand:
 
@@ -4726,15 +4729,16 @@ it as often as they like.
 
 **A head or base joint that stops short of its own goal twice within a
 minute at the same place keeps that stop** (`ReachStop`): its goal stays on
-this side of it until the joint is seen past it, the arm moves or five
-minutes pass, so a pose out of its reach is not pushed at every two seconds
+this side of it until the joint is seen past it, the arm moves or its time is
+over: as long again as it has stood there by then, five minutes at the most
+(with a hand or a load over its bound in it, five minutes at once). So a pose out of its reach is not pushed at every two seconds
 through an answer (#11876). It may be no stop at all. On 23 Dec the test
 lamp's head kept one at 1,736 for five minutes, and ten `perk_up`s in a row
 went 0 of their 90 counts, though the same head reached 1,694 that evening.
 So **the first move that would go past a kept stop tries it once**, the
 lamp's own or an app's. The head gets past, and the stop is forgotten; or it
-meets it again, the stop is kept at once for its five minutes, and no other
-move tries it. A real stop costs one push more, not one a move, and moves
+meets it again, the stop is kept at once, and no other
+move tries it for as long. A real stop costs no push for each move, and moves
 away from it (a nod) still play. The lamp's
 own poses (the moods, its own look) never try it. An app that holds the body
 tries it once with each new look or pose it asks, and not with one it goes on

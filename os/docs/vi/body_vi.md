@@ -57,7 +57,10 @@ tư thế đứng còn đang nâng lên; lần giữ bắt đầu từ đó và 
 bị giữ ở mép tầm đó và nằm quá tay 59 count suốt thời gian tay còn giữ nhẹ một cái đầu bị trễ
 (`a_heads_goal_does_not_stay_beyond_a_hand_that_holds_it_gently`). Tay như vậy được nhường nhưng không được báo: với động
 cơ, đầu bị rít cũng cho số đọc giống hệt, còn cảm ứng trên đầu mới cho biết có ai ở đó. Dừng hai lần ở cùng một chỗ thì
-khớp nhớ đó là mức nó đi được (`reach_stops`), nên có thể nằm thiếu so với chỗ được yêu cầu.
+khớp nhớ đó là mức nó đi được (`reach_stops`), rồi thử lại sau một khoảng dài bằng thời gian nó đã đứng ở đó: giây 2, 5, 9,
+17, 33 và cứ thế, tối đa năm phút. Nhờ vậy một bàn tay giữ bảy giây rồi buông thì khoảng 7 giây sau đầu lại đi tiếp
+(`a_head_held_and_let_go_comes_back_soon`), còn một điểm chặn thật chỉ bị đẩy 5 lần trong phút đầu
+(`a_head_that_cannot_lift_to_its_pose_tries_it_ever_more_rarely`).
 
 ## Tư thế đứng thấp (lamp body v2)
 
@@ -600,7 +603,8 @@ lời của bộ não cũ đã rời khỏi giọng nói, và động tác hợp
 Khi một khớp đầu hoặc đế dừng trước đích của chính nó hai lần trong một
 phút tại cùng một chỗ, thân đèn ghi nhớ điểm dừng đó. Đích của khớp ở lại
 phía bên này cho đến khi khớp được thấy đã vượt qua, cánh tay di chuyển,
-hoặc năm phút trôi qua (#11876). Điểm dừng đó có thể không có thật: ngày
+hoặc hết thời gian ghi nhớ: dài bằng thời gian nó đã đứng ở đó, tối đa năm
+phút (nếu có tay hoặc tải vượt ngưỡng thì năm phút ngay từ đầu; #11876). Điểm dừng đó có thể không có thật: ngày
 23/12, đầu của đèn thử nghiệm bị giữ ở 1.736 suốt năm phút và mười lần
 `perk_up` liên tiếp không nhúc nhích, dù tối đó đầu đã lên tới 1.694.
 
@@ -611,7 +615,7 @@ cầu lúc đó vẫn chạy từ vị trí hiện tại của đầu. Trong hai
 
 Vì vậy, chuyển động đầu tiên muốn vượt qua điểm dừng được thử một lần, dù
 là của đèn hay của ứng dụng. Nếu vượt qua được, điểm dừng bị quên. Nếu gặp
-lại, nó được ghi nhớ ngay thêm năm phút và không chuyển động nào khác thử
+lại, nó được ghi nhớ ngay và trong thời gian đó không chuyển động nào khác thử
 nữa. Các tư thế của chính đèn (tâm trạng, hướng nhìn) không thử. Ứng dụng
 đang giữ thân đèn được thử một lần với mỗi hướng nhìn hoặc tư thế mới, chứ
 không phải với tư thế đang giữ. Khi đèn đang kết thúc phiên chạy, hướng nhìn của ứng dụng không còn được tính: đầu trở về cùng lúc cánh tay gập.

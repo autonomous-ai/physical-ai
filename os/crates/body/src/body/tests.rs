@@ -12723,7 +12723,8 @@ fn a_head_blocked_on_its_way_up_gives_way_and_does_not_end_the_run() {
 }
 
 /// A hand holds the head gently 60 counts short of the top as it wakes, and the head lags its goal by 34, 45 or 49 (the laptop team's
-/// bench on #13202): its goal comes back to the hand and stays there, instead of pushing on from 59 counts past it for the whole time.
+/// bench on #13202): its goal comes back to the hand, and but for a short try ever more rarely it stays there, instead of pushing on from 59
+/// counts past it for the whole time.
 #[test]
 fn a_heads_goal_does_not_stay_beyond_a_hand_that_holds_it_gently() {
     let ms = Duration::from_millis;
@@ -12752,7 +12753,11 @@ fn a_heads_goal_does_not_stay_beyond_a_hand_that_holds_it_gently() {
         assert!(report.eased[0] > 0, "lag {lag}: never held");
         let beyond = |g: &&Glimpse| g.positions[0].saturating_sub(g.goals[0]) > HAND_MOVED;
         let last = seen.iter().rev().take_while(|g| clock_of(g) > ms(10_000));
-        assert_eq!(last.filter(beyond).count(), 0, "lag {lag}: it pushes on");
+        let tries = last.filter(beyond).count();
+        assert!(
+            tries < 50,
+            "lag {lag}: it pushes on for {tries} steps of 500"
+        );
     }
 }
 
@@ -32593,52 +32598,101 @@ fn a_firm_hand_that_blocks_a_joint_in_a_move_is_said_as_a_hand() {
     }
 }
 
+/// When each push at a stop came: given way to, or stopped as a stall.
+fn pushes_at(seen: &[AtStop]) -> Vec<f32> {
+    let mut so_far = 0;
+    let more = seen.iter().filter(|step| {
+        let more = step.3 + step.4 > so_far;
+        so_far = so_far.max(step.3 + step.4);
+        more
+    });
+    more.map(|step| step.0.as_secs_f32()).collect()
+}
+
 /// lamp-dbda, 21 Dec (#11876): its head's pitch lifts no farther than about
 /// 1,900 while the listening and speaking poses ask about 1,870. Pushed again
 /// two seconds after each stop, it met resistance every 2.5 s of an answer,
-/// and the voice took the motor for a person and cut the answer. Here a
-/// minute of listening against a stop 30 counts short of the pose met
-/// resistance 20 times before; now twice (once could be a hand's push), and
-/// from then on neither its goal nor its way goes past where it stopped.
+/// and the voice took the motor for a person and cut the answer: 20 times in
+/// a minute of listening against a stop 30 counts short of the pose. It can't
+/// know that end from a hand that has gone since (#13202), so it tries again,
+/// each time after as long as it has stood there by then: 5 times in that
+/// minute. Between two tries neither its goal nor its way goes past the stop.
 #[test]
-fn a_head_that_cannot_lift_to_its_pose_stops_there_once_and_keeps_that_stop() {
+fn a_head_that_cannot_lift_to_its_pose_tries_it_ever_more_rarely() {
     for mood in [Mood::Listening, Mood::Speaking] {
         let (_, free) = mood_at_a_stop(mood, 60, None, 0);
-        let pose = free.iter().map(|step| step.1).min().unwrap();
-        let stop = pose + 30;
+        let stop = free.iter().map(|step| step.1).min().unwrap() + 30;
         let (report, seen) = mood_at_a_stop(mood, 60, Some(f32::from(stop)), 170);
         assert_eq!(report.stop, Stop::Cancelled, "{mood:?}: {report:?}");
-        assert_eq!(report.eased, [2, 0, 0], "{mood:?}: {report:?}");
-        let gave = seen.iter().position(|step| step.3 == 2).unwrap();
-        for step in &seen[gave..] {
-            assert!(
-                step.1 + STALL_SLACK >= stop,
-                "{mood:?}: at {:?} the goal {} is past the stop {stop}",
-                step.0,
-                step.1
-            );
+        let pushes = pushes_at(&seen);
+        assert_eq!(report.eased, [5, 0, 0], "{mood:?}: {pushes:?}");
+        // Twice to know that it stops there at all, and from then on.
+        let waits: Vec<f32> = pushes.windows(2).map(|two| two[1] - two[0]).collect();
+        for two in waits[1..].windows(2) {
+            assert!(two[1] > 1.8 * two[0], "{mood:?}: {pushes:?}");
         }
+        let beyond = |step: &&AtStop| step.1 + STALL_SLACK < stop;
+        let tries = seen.iter().filter(beyond).count();
+        assert!(tries < 5 * 60, "{mood:?}: past the stop for {tries} steps");
     }
 }
 
-/// The stop may have been a hand or something since taken away, so it is
-/// tried again every five minutes: eleven minutes against one that stays
-/// meet it twice to learn it and once at each try, four times, not 216.
-/// Tried again where it was kept, one meeting keeps it again.
+/// The waits grow to five minutes and no further, however long it stands there: 11 pushes in twenty minutes, not 400.
 #[test]
-fn a_kept_stop_is_tried_again_every_five_minutes() {
+fn a_stop_that_stays_is_tried_every_five_minutes_in_the_end() {
     let (_, free) = mood_at_a_stop(Mood::Listening, 30, None, 0);
     let stop = free.iter().map(|step| step.1).min().unwrap() + 30;
-    let (report, seen) = mood_at_a_stop(Mood::Listening, 660, Some(f32::from(stop)), 170);
+    let (report, seen) = mood_at_a_stop(Mood::Listening, 1_200, Some(f32::from(stop)), 170);
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-    assert_eq!(report.eased, [4, 0, 0], "{report:?}");
-    let at = |count: u16| seen.iter().find(|step| step.3 == count).unwrap().0;
-    let again = at(3) - at(2);
-    let five = TICK * REACH_STOP_STEPS as u32;
-    assert!(
-        again >= five && again < five + Duration::from_secs(5),
-        "{again:?}"
-    );
+    let pushes = pushes_at(&seen);
+    assert_eq!(pushes.len(), 11, "{pushes:?}");
+    let five = (TICK * REACH_STOP_STEPS as u32).as_secs_f32();
+    for two in pushes[8..].windows(2) {
+        let wait = two[1] - two[0];
+        assert!((five..five + 5.0).contains(&wait), "{pushes:?}");
+    }
+}
+
+/// A hand holds the head on its way up, gently, and lets go (Light's bench on #13202): it is back where a head nobody held would be, after
+/// no longer than it had been held, or a few seconds. With a stop kept for five minutes at once it hung there for as long.
+#[test]
+fn a_head_held_and_let_go_comes_back_soon() {
+    let ms = Duration::from_millis;
+    let ran = |until: Option<u64>| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(45));
+        lamp.servos[PITCH].load = 130;
+        lamp.costs = Some((PITCH, 130.0, 0.29));
+        lamp.against = until.map(|until| (ms(300), ms(until), 30.0, 0.0));
+        let limits = Limits {
+            wake: true,
+            speed: 100.0,
+            ..giving_way(GiveWay::Return)
+        };
+        let mut seen = Vec::new();
+        let time = clock.time.clone();
+        let report = run(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some([HOME[0] - 80, HOME[1], HOME[2]]),
+            rest_then_listen(&time),
+            |g| seen.push((clock_of(g), g.positions[0])),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{until:?}: {report:?}");
+        seen
+    };
+    let free = ran(None);
+    for held in [1_500, 4_000, 7_000, 9_000, 12_000, 16_000] {
+        let seen = ran(Some(held));
+        let back = (seen.iter().zip(&free))
+            .find(|(it, free)| it.0 >= ms(held) && it.1.abs_diff(free.1) <= HAND_MOVED)
+            .unwrap_or_else(|| panic!("held for {held} ms, it hangs"));
+        let after = back.0.0 - ms(held);
+        assert!(
+            after <= ms(held.max(6_000)),
+            "held for {held} ms, back after {after:?}"
+        );
+    }
 }
 
 /// The test lamp's evening of 23 Dec: a stop kept at 1,736 that was no stop
@@ -32664,7 +32718,8 @@ fn a_move_gets_past_a_kept_stop_that_is_no_longer_there() {
             |_| None,
         );
         assert_eq!(report.stop, Stop::Cancelled, "held {held}: {report:?}");
-        assert_eq!(report.eased, [2, 0, 0], "held {held}: {report:?}");
+        // By its own tries until then, and none at the move.
+        assert_eq!(report.eased, [4, 0, 0], "held {held}: {report:?}");
         let highest = |from: u64, to: u64| {
             seen.iter()
                 .filter(|step| step.0 >= secs(from) && step.0 < secs(to))
@@ -32690,8 +32745,8 @@ fn a_move_gets_past_a_kept_stop_that_is_no_longer_there() {
     }
 }
 
-/// A stop that is really there costs one push more, not one a move (#11876:
-/// each push can cut an answer): the first move tries it and meets it, and
+/// A stop that is really there costs no push for each move (#11876: each push
+/// can cut an answer): the first move behind its own four tries meets it, and
 /// the four after it stay on this side of it. A move away from it plays.
 #[test]
 fn a_kept_stop_that_is_real_is_tried_by_one_move_only() {
@@ -32719,14 +32774,14 @@ fn a_kept_stop_that_is_real_is_tried_by_one_move_only() {
         );
         assert_eq!(report.stop, Stop::Cancelled, "held {held}: {report:?}");
         assert_eq!(report.gestures, 6, "held {held}: {report:?}");
-        // Twice to learn it, once for the try: as a push given way to, or as
-        // one held until the stall rule stops it.
+        // Its own four by then, and one for the move: as a push given way to,
+        // or as one held until the stall rule stops it.
         assert_eq!(
             report.eased[0] + report.stalls[0],
-            3,
+            5,
             "held {held}: {report:?}"
         );
-        let met = seen.iter().position(|step| step.3 + step.4 == 3).unwrap() + 1;
+        let met = seen.iter().position(|step| step.3 + step.4 == 5).unwrap() + 1;
         for step in &seen[met..] {
             assert!(
                 step.1 + STALL_SLACK >= stop,
