@@ -356,7 +356,10 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    that ends the answer. What it asks there that only tells something (a
    picture, the time somewhere, a list, a recall) is brought and said: "Let me look." else looked at nothing. A stop is left
    out (`undone::may_follow`). An act it calls there is made, and its `say` is not heard: "Can you nod for me?" got
-   "There." and no nod while it was left out (Nova, 30 December, #13107). Behind words nobody counts on no look begins;
+   "There." and no nod while it was left out, its mark dropped (Nova, 30 December, #13107). One its words marked
+   (`[nod] There.`) is left out unless that mark was dropped or failed: the look is told only what was called, and in
+   all 7 look backs that called an act in the test lamp's records of 29-30 December the mark had made it already
+   (Builder 3 on #13287). Behind words nobody counts on no look begins;
    how often a nod of its own idea now comes a second behind words they do count on is not measured (10 of 100 plain
    lines before that question was asked, 27 December). Not in a care turn,
    nor beside a question that waits for their yes.

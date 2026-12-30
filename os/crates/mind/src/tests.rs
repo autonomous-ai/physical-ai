@@ -266,6 +266,8 @@ struct Stage {
     said_marks: Mutex<Vec<Vec<pai_msgs::WordMark>>>,
     /// Each move or light asked of `pai-act`.
     requests: Mutex<Vec<pai_msgs::ActRequest>>,
+    /// How each of those ends on `act/progress`, as soon as it is asked: never by default.
+    requests_end: Option<Went>,
     /// Every act waits behind this one.
     behind: Option<&'static str>,
     /// The voice refuses, with this code.
@@ -554,6 +556,25 @@ impl acts::Actors for Stage {
     fn request(&self, request: &pai_msgs::ActRequest) {
         request.check().unwrap();
         self.requests.lock().unwrap().push(request.clone());
+        if let Some(went) = self.requests_end {
+            self.outcomes.keep(RobotOutcome {
+                ask: request.id.clone(),
+                cause: None,
+                who: Actor::Body,
+                what: format!("act.{}", request.action.what),
+                outcome: went,
+                effect: None,
+                changes: Vec::new(),
+                why: None,
+                by: None,
+                by_ask: None,
+                from: None,
+                at_us: 1,
+                took_ms: 1,
+                undone: Vec::new(),
+                heard: None,
+            });
+        }
     }
     fn take_back(&self, call_id: &str) {
         self.unsaid.lock().unwrap().push(format!("goal-{call_id}"));
@@ -7174,6 +7195,7 @@ fn an_answer(out: mpsc::Sender<String>) -> Answer {
         marks: marks::Marks::default(),
         waiting: Vec::new(),
         marked: 0,
+        marked_acts: Vec::new(),
         begun: Vec::new(),
         lit: Vec::new(),
         set_light: false,
@@ -26813,6 +26835,37 @@ async fn a_nod_a_look_back_calls_is_done_and_its_words_are_not_said() {
     assert_eq!(model.asked().len(), 3);
     let heard = out.concat().replace(crate::WHOLE_SO_FAR, "");
     assert_eq!(heard.trim(), "There.", "{out:?}");
+}
+
+/// "[nod] There.": the mark made the nod, and the look back, told only of what was called, calls it once more. Made
+/// already it isn't made again; a mark that was dropped is made once by the look (Builder 3 on #13287; Nova k=49,
+/// `body act.nod dropped`, 30 Dec).
+#[tokio::test]
+async fn a_nod_its_words_marked_is_made_once() {
+    for (mark, nods) in [(Went::Did, 0), (Went::Dropped, 1)] {
+        let nod = json!({"name": "nod", "say": "There."});
+        let turns = vec![
+            Turn::says(&["[nod] There."]),
+            Turn::says(&["nothing"]).calling(acts::ACT, nod).undone(),
+            Turn::says(&["nothing"]).undone(),
+        ];
+        let stage = Stage {
+            requests_end: Some(mark),
+            ..Stage::default()
+        }
+        .answering(BODY_MOVE, Ok(json!({"accepted": true})));
+        let (mind, _, _, stage) = acting(turns, stage);
+        let (_, out) = hear(&mind, line("l-1", "Can you nod for me?")).await;
+        let marked: Vec<_> = (stage.requests.lock().unwrap().iter())
+            .map(|request| request.action.what.clone())
+            .collect();
+        assert_eq!(marked, ["nod"], "{mark:?}");
+        let asked = stage.asked();
+        let called = asked.iter().filter(|ask| ask.0 == BODY_MOVE.name).count();
+        assert_eq!(called, nods, "{mark:?}");
+        let heard = out.concat().replace(crate::WHOLE_SO_FAR, "");
+        assert_eq!(heard.trim(), "There.", "{mark:?}: {out:?}");
+    }
 }
 
 /// A short reply with no sentence's end ("Done") is whole for the voice as its words stop, while the look back behind them

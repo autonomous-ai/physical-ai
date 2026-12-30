@@ -2513,6 +2513,7 @@ impl Mind {
             held: None,
             feels: 0,
             marked: 0,
+            marked_acts: Vec::new(),
             begun: Vec::new(),
             lit: Vec::new(),
             set_light: false,
@@ -2921,9 +2922,13 @@ impl Mind {
                     }
                     None => return ended::WHOLE,
                 };
-                // A skill's own function by its name there, "run_skill".
+                // A skill's own function by its name there, "run_skill". An act its words marked is made already, or
+                // is being made, and the look isn't told of it: in all 7 look backs that called an act in the test
+                // lamp's records of 29-30 Dec the mark had made it, and called again it nods twice (Builder 3 on
+                // #13287). One whose mark was dropped is made here once: "There." and no nod (Nova, 30 Dec, #13107).
                 let calls: Vec<Call> = (calls.into_iter())
                     .filter(|call| undone::may_follow(&acts::as_run(call.clone(), &skills).name))
+                    .filter(|call| call.name != acts::ACT || !self.was_marked(answer, call))
                     .collect();
                 // What it found waits for whether the lamp goes to sleep, and a newer line for nothing.
                 if !calls.is_empty() {
@@ -3626,6 +3631,17 @@ impl Mind {
         }
     }
 
+    /// Whether the act `call` names was marked in `answer`'s words and its mark wasn't dropped: done, or not over yet.
+    fn was_marked(&self, answer: &Answer, call: &Call) -> bool {
+        let name = call.args["name"].as_str();
+        (answer.marked_acts.iter())
+            .filter(|(act, _)| Some(act.as_str()) == name)
+            .any(|(_, ask)| {
+                (self.actors.outcome(ask, std::time::Instant::now()))
+                    .is_none_or(|end| end.outcome == pai_msgs::Went::Did)
+            })
+    }
+
     /// The marks waiting, asked of pai-act at the phrase that begins at this
     /// character. A trailing feeling has no word to move with.
     fn ask_marked(&self, answer: &mut Answer, at: u32, worded: bool) {
@@ -3725,8 +3741,10 @@ impl Mind {
             }
             if let Some(request) = request {
                 self.actors.request(&request);
-                if matches!(mark, marks::Marked::Light(_)) {
-                    answer.lit.push(request.id);
+                match &mark {
+                    marks::Marked::Light(_) => answer.lit.push(request.id),
+                    marks::Marked::Act(act) => answer.marked_acts.push((act.clone(), request.id)),
+                    _ => {}
                 }
                 answer.acts.extend(mark.act());
             }
@@ -6402,6 +6420,8 @@ struct Answer {
     feels: usize,
     /// How many were asked.
     marked: u32,
+    /// The acts its marks asked, by name, each with its ask.
+    marked_acts: Vec<(String, String)>,
     /// The pictures it saw ([`see`]), by the call that asked for each, until the model is given them.
     pictures: std::collections::HashMap<String, Vec<u8>>,
     /// When its own acts last changed what a picture shows ([`acts::changes_the_view`]), on [`clock::now_us`]'s
