@@ -1,0 +1,14 @@
+
+t1230s-among-30: 8 calls held by the ear
+| call | why it wasn't cut by the words | asked | with half of its words | answers to those | line over, s after its last word | the name |
+|---|---|---:|---:|---:|---:|---:|
+| g-01 | not asked | 0 | 0 | 0 | 7.0 | 0.94 |
+| g-05 | not asked | 0 | 0 | 0 | 18.8 | 0.90 |
+| g-06 | not asked | 0 | 0 | 0 | 13.6 | 0.85 |
+| g-07 | no name | 0 | 0 | 0 | 17.7 | 0.00 |
+| g-10 | no answer | 4 | 3 | 0 | 9.5 | 0.96 |
+| g-17 | no name | 0 | 0 | 0 | 6.0 | 0.00 |
+| g-18 | not asked | 0 | 0 | 0 | 9.7 | 0.88 |
+| g-22 | not asked | 0 | 0 | 0 | 7.3 | 0.99 |
+
+no name 2, not asked 5, not their words 0, no answer 1, not finished 0, answered 0 of 8. NEXT: not asked

@@ -1,0 +1,7 @@
+ICT by start. Nearest-rank p50 / p90 ms. First includes cuts. Whole excludes them.
+First and whole by 2s use ALL starts as divisor. Record edges cannot prove continuity.
+| from – until | starts | first timed | first | first by 2s | whole | whole timed | whole time | whole by 2s | failed | other end | unmatched | conflicts | edges |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 30 16:45:00 – 30 17:00:00 | 142 | 140 | 1552 / 2366 | 105 | 128 | 128 | 3224 / 5719 | 10 | 4 | 10 | 0 | 0 | covered |
+| 30 17:00:00 – 30 18:00:00 | 709 | 670 | 1729 / 2509 | 485 | 602 | 602 | 3122 / 6165 | 40 | 33 | 74 | 0 | 0 | covered |
+Unusable clock/change starts (unplaced included) 0

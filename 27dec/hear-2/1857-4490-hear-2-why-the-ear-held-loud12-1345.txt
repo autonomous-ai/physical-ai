@@ -1,0 +1,13 @@
+
+t1230p-loud12-many: 7 calls held by the ear
+| call | why it wasn't cut by the words | asked | with half of its words | answers to those | line over, s after its last word | the name |
+|---|---|---:|---:|---:|---:|---:|
+| y-01 | not asked | 0 | 0 | 0 | 116.0 | 0.97 |
+| y-02 | not asked | 0 | 0 | 0 | 83.8 | 0.86 |
+| y-03 | not asked | 0 | 0 | 0 | 47.3 | 0.92 |
+| y-04 | not asked | 0 | 0 | 0 | 12.9 | 0.66 |
+| y-05 | no name | 0 | 0 | 0 | 30.7 | 0.00 |
+| y-06 | not asked | 0 | 0 | 0 | 113.5 | 0.85 |
+| y-07 | no name | 0 | 0 | 0 | 38.5 | 0.00 |
+
+no name 2, not asked 5, not their words 0, no answer 0, not finished 0, answered 0 of 7. NEXT: not asked
