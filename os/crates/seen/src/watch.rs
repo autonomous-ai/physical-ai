@@ -301,6 +301,7 @@ mod tests {
         Face {
             pitch: None,
             looking: None,
+            straight: None,
             id: id.into(),
             xmin: 0.3,
             ymin: 0.3,

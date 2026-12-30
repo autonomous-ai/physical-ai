@@ -435,6 +435,7 @@ fn starts_in_a_pause(name: &str, talk: bool) {
                 confidence: 0.99,
                 yaw: None,
                 facing: Some(true),
+                straight: Some(true),
                 pitch: None,
                 looking: None,
                 speaking: Some(pai_msgs::Speaking {

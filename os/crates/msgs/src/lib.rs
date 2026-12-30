@@ -859,9 +859,13 @@ pub struct Face {
     /// left, which is counter-clockwise seen from above as ROS has yaw.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub yaw: Option<f32>,
-    /// Whether the face is turned to the lamp, if that was judged.
+    /// Whether the face is turned to the lamp, if that was judged: roughly its way, somebody at a screen beside it too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub facing: Option<bool>,
+    /// Whether the head is turned to the lamp itself, wherever `facing` is judged: by the 16 degrees of `looking`, a few more
+    /// toward the picture's sides. The head alone, whatever the eyes say. Absent from eyes that don't tell it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub straight: Option<bool>,
     /// How far the head is tipped, in radians, if that was estimated: 0
     /// level, positive tipped down, as ROS has pitch; π/2 when the marks
     /// could not be read (lost: never facing). Only with the eyes'
@@ -4505,6 +4509,7 @@ mod tests {
             confidence: 0.875,
             yaw: Some(-0.25),
             facing: Some(true),
+            straight: Some(false),
             pitch: Some(0.5),
             looking: Some(false),
             follows: None,
@@ -4513,6 +4518,7 @@ mod tests {
             id: "f8".into(),
             yaw: None,
             facing: None,
+            straight: None,
             pitch: None,
             looking: None,
             ..seen.clone()
@@ -4523,7 +4529,7 @@ mod tests {
         // What was not estimated is left out, not written as nothing.
         let text = "{\"faces\":[{\"id\":\"f7\",\"xmin\":0.25,\"ymin\":0.125,\"xmax\":0.5,\
                     \"ymax\":0.625,\"confidence\":0.875,\"yaw\":-0.25,\"facing\":true,\
-                    \"pitch\":0.5,\"looking\":false},\
+                    \"straight\":false,\"pitch\":0.5,\"looking\":false},\
                     {\"id\":\"f8\",\"xmin\":0.25,\"ymin\":0.125,\"xmax\":0.5,\"ymax\":0.625,\
                     \"confidence\":0.875}]}";
         round_trip(&faces, text);

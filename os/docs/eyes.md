@@ -3082,6 +3082,9 @@ process, shows there before any trial waits for it. For each face:
   the lens shows a straight face turned). A face narrower than 7.5% of
   the picture, or with an eye or the nose outside it, has neither: it
   counts for nothing either way;
+- **whether that is to the lamp itself** (`straight`), wherever `facing` is
+  told: within the eyes' own 16 degrees, 24 at the picture's sides
+  (`facing::straight`); the head alone, whatever the eyes say;
 - **whether its eyes look at the lamp** (`looking`), for the largest face
   only, with the NPU's mesh on: `true`, `false` or absent (unknown)
   ([below](#whether-a-face-looks-at-the-lamp-gaze-10529));

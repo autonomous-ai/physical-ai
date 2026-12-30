@@ -143,6 +143,7 @@ mod tests {
         Face {
             pitch: None,
             looking: None,
+            straight: None,
             speaking: None,
             id: format!("f{xmin}"),
             xmin,

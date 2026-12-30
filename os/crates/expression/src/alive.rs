@@ -1743,6 +1743,7 @@ mod routine_tests {
                 vec![Face {
                     pitch: None,
                     looking: None,
+                    straight: None,
                     id: "face".into(),
                     xmin: 0.1,
                     ymin: 0.1,
