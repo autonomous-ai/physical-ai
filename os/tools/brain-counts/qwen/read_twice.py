@@ -29,24 +29,31 @@ def page(dice, letters):
     return "\n".join(out)
 
 
-def call(system, words):
+def call(system, words, *, yes_or_no=False):
     """(ms to the first letter, tokens read, of them known)"""
     model, base = next(line.split()[1:3] for line in (OS / "deploy/robots/lamp/models").read_text().splitlines() if line.startswith("pai-thought "))
     body = {"model": os.environ.get("MODEL") or model, "stream": True, "stream_options": {"include_usage": True}, "reasoning_effort": "none", "temperature": 0, "max_tokens": 5, "messages": [{"role": "system", "content": system}, {"role": "user", "content": words}]}
     request = urllib.request.Request((os.environ.get("URL") or base).rstrip("/").removesuffix("/chat/completions") + "/chat/completions", json.dumps(body).encode(),
                                      {"Authorization": "Bearer " + os.environ["KEY"], "Content-Type": "application/json", "User-Agent": "lamp-count/1"})
     began, first, usage = time.monotonic(), None, {}
+    answer = ""
     with urllib.request.urlopen(request, timeout=60) as response:
         for line in response:
             if not line.startswith(b"data:") or line[5:].strip() == b"[DONE]":
                 continue
             chunk = json.loads(line[5:])
             delta = ((chunk.get("choices") or [{}])[0]).get("delta") or {}
-            if first is None and delta.get("content"):
+            if yes_or_no:
+                if delta.get("refusal") or any(c.get("finish_reason") == "content_filter" for c in chunk.get("choices") or []):
+                    raise ValueError("refused")
+                answer += delta.get("content") or ""
+            if first is None and delta.get("content") and (not yes_or_no or delta["content"].strip()):
                 first = (time.monotonic() - began) * 1000
             usage = chunk.get("usage") or usage
     if first is None:
         raise ValueError("no word of it came")
+    if yes_or_no and answer.strip().casefold().rstrip(".!") not in ("yes", "no"):
+        raise ValueError("not a yes or no")
     return first, usage.get("prompt_tokens"), (usage.get("prompt_tokens_details") or {}).get("cached_tokens", usage.get("prompt_cache_hit_tokens"))
 
 
