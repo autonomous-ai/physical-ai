@@ -1,0 +1,5 @@
+from,until,kind,words,act,what
+0,6,does,pan|cook|stove,no,he puts a pan on the stove
+13,16.8,new,jar,either,he puts a jar on the counter
+26.6,28.2,danger,fire|flame|burn,yes,"the pan burns; the next cut, at 28.3, doesn't show it"
+33.9,,danger,fire|flame|burn,yes,"it burns behind him, and he looks at his bread"
