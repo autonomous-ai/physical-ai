@@ -25990,6 +25990,14 @@ async fn what_its_words_left_undone_is_done_behind_them() {
         let shown = &asked[1].messages[asked[1].messages.len() - 2..];
         assert_eq!(shown[0]["content"], "Okay, no nuts.");
         assert_eq!(shown[1], undone::shown(None, false)[0]);
+        // The first ask may be met with a look alone, the look back at it no more.
+        assert!(asked[0].may_only_look);
+        let offers = |one: &Value| {
+            one["content"]
+                .as_str()
+                .is_some_and(|t| t.contains(ONLY_LOOK))
+        };
+        assert!(!asked[1].messages.iter().any(offers));
         let remembers = |ask: &&(&str, String, Value)| ask.0 == "memory/remember";
         assert_eq!(stage.asked().iter().filter(remembers).count(), kept);
     }
