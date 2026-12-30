@@ -9,6 +9,7 @@ RECORD: the folder of the thinking's day.*.jsonl of that build's memory. JOURNAL
 - *begun*: by the record, which has a step, a skill's question and "is it so" as they are asked, also those let go and a second asking (dev.sh's `picture_meter.py`). The other questions are in the journal alone, as they end or are given up: such a row has a *. A build from before `fourth/pictures-weighed` is silent of some that are given up
 - *tokens read*: the service's own count for each answered one; one that was let go is reckoned as the mean of the answered ones of its question. An upper bound. One that is only given up on the new build is reckoned with today's mean
 - *of them anew*: with a picture all of it (Cloud, 8170617501 on #12192). Without one, a question in the record is held against the one of its kind asked before it within five minutes, and what it begins like that one with is taken as known: if the server still has it. The others, all of it: they are short
+- *no new thought step in N of M minutes*: only a thought is meant. A look or a search may have been asked in such a minute (dev.sh)
 - "–" is not known, and a sum with something unknown in it has a ≥; no saving is said of either
 - *pictures*: as they were sent. By the record for the steps; for the others by the journal's own number where the build writes it, else "–"
 - which questions go to our Qwen: all of pai-thought's by their names, and of pai-mind's those whose answer doesn't tell how much was known from before: the talk's service always tells it. The table names them all, so a wrong one can be seen
@@ -123,7 +124,7 @@ def news(record, since, until):
 
 
 def minutes(names, since, until):
-    """(minutes in which nothing was new and nothing asked, of how many that the journal tells of)"""
+    """(minutes in which no thought was begun; another question may have been, of how many that the journal tells of)"""
     told = {}
     for name in names:
         with (gzip.open(name, "rt", errors="replace") if str(name).endswith(".gz") else open(name, errors="replace")) as file:
@@ -185,8 +186,8 @@ def tell(sides):
         if told:
             begun = f"; of {steps} steps, what was new: " + ", ".join(f"{what} {n}" for what, n in sorted(told.items(), key=lambda of: -of[1])) + (f", not said {one['news'][None]}" if one["news"][None] else "")
         else:
-            begun = f"; of {steps} steps {one['clock']} by the clock, with nothing new, and {one['change']} by a change" if steps else ""
-        print(f"- `{one['sha']}`, {one['hours']:.2f} h: " + ("whole" if not one["wrong"] else "**NOT WHOLE**: " + "; ".join(one["wrong"])) + begun + (f"; nothing asked in {one['minutes'][0]} of {one['minutes'][1]} minutes" if one["minutes"][1] else ""))
+            begun = f"; of {steps} steps {one['clock']} labelled clock and {one['change']} change" if steps else ""
+        print(f"- `{one['sha']}`, {one['hours']:.2f} h: " + ("whole" if not one["wrong"] else "**NOT WHOLE**: " + "; ".join(one["wrong"])) + begun + (f"; no new thought step in {one['minutes'][0]} of {one['minutes'][1]} minutes" if one["minutes"][1] else ""))
     whole = not any(one["wrong"] for one in sides)
     show = lambda value: "–" if value is None else f"{value:,.0f}"  # noqa: E731
     print("\n| our Qwen, an hour | build | begun | answered | tokens read | of them anew | written | pictures, KiB | tokens read, less by | anew, less by |\n|---|---|---:|---:|---:|---:|---:|---:|---:|---:|")
