@@ -928,11 +928,20 @@ pub async fn told_to_stop(
     let Some(remark) = crate::differs::remark(saying, words) else {
         return Ok(None);
     };
+    let began = std::time::Instant::now();
+    // Each says for itself when it answered: one that nobody waited for says nothing.
     let small = |system: &str, what: &'static str, told: String| {
-        one_word(
+        let word = one_word(
             model,
             Ask::line(system.trim_end(), &told, Vec::new()).of(what, A_WORD),
-        )
+        );
+        async move {
+            let word = word.await;
+            let ms = began.elapsed().as_millis();
+            let none = if word.is_ok() { "" } else { ", no answer" };
+            eprintln!("pai-call: a stop word: {what}: after {ms} ms{none}");
+            word
+        }
     };
     let (want, own) = (
         small(
