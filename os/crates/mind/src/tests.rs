@@ -16013,6 +16013,27 @@ async fn the_rest_of_an_answer_comes_alone_or_once_what_was_asked_is_done() {
     }
 }
 
+/// What an answer waits for is asked on the talk's own way, also where it is thought about first: the model for the questions that
+/// nobody waits for is asked nothing.
+#[tokio::test]
+async fn a_rest_cut_just_now_is_thought_about_where_the_talk_is() {
+    let (mind, _, _, _) = acting(
+        vec![
+            Turn::says(&["Once upon a time. ", "Then a ship came."]),
+            Turn::says(&["Sure."]),
+        ],
+        Stage::default(),
+    );
+    let nobody_waits = Scripted::new(Vec::new());
+    let thinks = Scripted::new(vec![Turn::says(&["yes"]), Turn::says(&["nothing"])]);
+    mind.thinks_first_with(nobody_waits.clone());
+    mind.thinks_of_a_rest_with(thinks.clone());
+    hear(&mind, line("l-1", "tell me a story")).await;
+    let (_, came) = hear(&mind, over("l-2", "go on", "l-1", 14)).await;
+    assert_eq!(came.concat().trim(), "Then a ship came.");
+    assert_eq!((thinks.asked().len(), nobody_waits.asked().len()), (2, 0));
+}
+
 /// The talk's own answer is whole before the question's: that is no "no". One that fails leaves the talk's answer, and the
 /// rest is kept for the next line.
 #[tokio::test]

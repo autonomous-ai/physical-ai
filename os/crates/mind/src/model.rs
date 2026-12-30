@@ -725,6 +725,22 @@ impl ChatModel {
         self
     }
 
+    /// The same model on the same connections, thinking a little before it answers, as [`crate::route::thinking_first`]: not told
+    /// how much, this one's own way is a lot. None where nobody knows how it is told to: a model of
+    /// their own may refuse the field.
+    pub fn thinking(mut self) -> Option<Self> {
+        if !self.route.deepseek {
+            return None;
+        }
+        let mut route = Route::clone(&self.route);
+        route
+            .extra
+            .insert("thinking".into(), json!({"type": "enabled"}));
+        route.extra.insert("reasoning_effort".into(), json!("low"));
+        self.route = Arc::new(route);
+        Some(self)
+    }
+
     /// The answer's head waited for at most `within`, for a model another one stands behind.
     pub fn head_within(mut self, within: Duration) -> Self {
         self.head_within = within;
