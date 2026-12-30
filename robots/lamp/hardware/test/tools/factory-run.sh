@@ -19,6 +19,8 @@
 #                                4h the arm stress test (servo-stress.py,
 #                                SERVO_STRESS_MIN minutes, default 25;
 #                                0 records it as not run, never a pass;
+#                                one this lamp passed in the last 30 days
+#                                is kept, kept_stress below;
 #                                BODY_V2=yes: 5 min on lamp body v2's lower
 #                                and high stands, then the lower stand held)
 #   factory-run.sh selftest ID   lamp set up from the app: step 4 (4c4), the
@@ -345,6 +347,9 @@ V2_OWN=(); v2_setup_done=no                 # HAT v2: the lamp's own holders of 
 # Called again after the speaker step: restarting lamp-cmedia-speaker brings
 # the voice back within seconds (lamp-9224, 9 Nov).
 quiet_voice() { systemctl is-active -q $PRE-voice && { voice_on=yes; systemctl stop $PRE-voice; }; }
+# The ring for the kit's own light. lampOS's waking face holds it from power-on until the voice asks for it, so for as long as this run keeps the voice
+# off: the ring stayed dark in 6 of 8 stresses (lamp-4b27, 28 Dec). The next start of the voice brings it back.
+free_ring() { quiet_voice; systemctl stop $PRE-waking 2>/dev/null; }
 # The lamp's body may not start before the run says so: each daemon-reload can have lampos-setup-done.path start every
 # stopped part of a set-up lamp again (lamp-fd08, 10 Dec), with hands in the arm. lamp-updates.sh puts the condition on it
 # before the run's first reload ("hold body"); these two only move the file it looks at, /run's, gone at the next boot.
@@ -374,6 +379,42 @@ same_board() {
     [[ $(journalctl -b "$b" -t systemd-logind -o cat --no-pager 2>/dev/null) == *"System is rebooting."* ]] || return 1
   done < <(journalctl --list-boots --no-pager 2>/dev/null)
   [[ -n $up ]]
+}
+# Whether the full arm and CPU stress this lamp has passed before still counts (the hardware lead, 25 Dec: a lamp that ships does not go through a
+# passed stress twice; a new card is no reason to). The bench Mac finds it on record and sends it (results.py stress, bench/frun.sh, STRESS_KEPT=yes):
+# the last full one of this board, both parts passed, 30 days old at most, no fail since. Here it counts only for the servos, the calibration and
+# the arm it was made with, and only when no stress on this card ended otherwise since. Else 1, and KEPT_WHY; what cannot be read is a no.
+kval() { sed -n "s/^$1=//p" "$HOME_DIR/stress-kept.env" | tail -1; }
+kept_stress() {
+  local k a b d
+  KEPT_WHY=""
+  [[ ${STRESS_KEPT:-no} == yes && -s $HOME_DIR/stress-kept.env ]] || return 1
+  [[ $calibrated == no ]] || { KEPT_WHY="the servos were calibrated in this run"; return 1; }
+  [[ -n $end0 && $(kval KEPT_BOARD) == "$end0" ]] || { KEPT_WHY="it is of another board"; return 1; }
+  [[ $(kval KEPT_HAT) == "$HAT" && $(kval KEPT_ARM) == "$ARM" ]] || { KEPT_WHY="it was made with HAT $(kval KEPT_HAT) and a $(kval KEPT_ARM) arm"; return 1; }
+  [[ -n $servos_now && $(kval KEPT_SERVO_CAL) == "$servos_now" ]] || { KEPT_WHY="the servos do not hold the calibration it was made with"; return 1; }
+  for k in SERVO_FIRMWARE SERVO_MAX_ACCEL; do
+    a=$(kval KEPT_$k)
+    [[ -n $a && $a != *"?"* && $a == "$(sed -n "s/^$k=//p" "$REC" | tail -1)" ]] || { KEPT_WHY="$k is not what it was"; return 1; }
+  done
+  # An arm that was opened since and put together a hole further has the same numbers in its servos (lamp-14d0). What rests on a stop, the head's
+  # pitch, the shoulder and the elbow, has to rest where it did: within the 150 counts after which servo-calibrate.py asks for a calibration.
+  a=$(kval KEPT_REST); a=(${a//,/ })
+  b="$(grep '^BODY_POSES=' "$ENV_FILE" | grep -oE -- '--home [0-9]+' | cut -d' ' -f2) $(grep '^BODY_POSES=' "$ENV_FILE" | grep -oE -- '--folded-arm [0-9]+,[0-9]+' | cut -d' ' -f2)"; b=(${b//,/ })
+  (( ${#a[@]} == 3 && ${#b[@]} == 3 )) || { KEPT_WHY="where the arm rests is not known"; return 1; }
+  for k in 0 1 2; do
+    d=$(( a[k] - b[k] )); (( d <= 150 && d >= -150 )) || { KEPT_WHY="the arm rests at ${b[*]} (head, shoulder, elbow), not at ${a[*]} as then"; return 1; }
+  done
+  # What this card knows and the Mac may not: one that was cut short is in the log only, and the last run here with a verdict has it in its own copy.
+  if [[ -s $DIR/servo-stress.log ]]; then
+    [[ $(grep -E '^[0-9:]+ (start|RESULT): ' "$DIR/servo-stress.log" | tail -1) == *" RESULT: PASS;"* ]] || { KEPT_WHY="the last stress in this card's log did not end in a PASS"; return 1; }
+  fi
+  while read -r d; do
+    a=$(grep -E '^SERVO_STRESS(_CPU_RESULT)?=(PASS|FAIL)' "$d/factory.env" 2>/dev/null) || continue
+    [[ $a != *=FAIL* ]] || { KEPT_WHY="the last stress on this card failed (${d##*/})"; return 1; }
+    break
+  done < <(ls -d "$DIR"/history/*-unset-* 2>/dev/null | sort -r)
+  [[ $(kval SERVO_STRESS) == PASS* && $(kval SERVO_STRESS_CPU_RESULT) == PASS* ]] || { KEPT_WHY="it does not say PASS"; return 1; }
 }
 release_servos() {
   local out st n
@@ -1017,9 +1058,10 @@ quiet_voice; speak_measured factory_checks_done   # said now that every lamp lie
 out=$(python3 "$HOME_DIR/servo-calibrate.py" check 2>&1); rc=$?; echo "$out"
 mapfile -t sv < <(sed -n 's/^RECORD //p' <<<"$out"); rec "${sv[@]}"
 [[ $rc == 0 || $rc == 3 ]] || fail "servo check: $(tail -1 <<<"$out")"
+servos_now=$(sed -n 's/^servo-calibrate: stored //p' <<<"$out" | tail -1); calibrated=no   # for kept_stress
 touch_args=()
 if [[ $rc == 3 || ${CALIBRATE:-no} == yes ]]; then
-  rm -f "$DIR/cal-touch.json"
+  calibrated=yes; rm -f "$DIR/cal-touch.json"
   end_press="the reset button"; [[ $HAT == v2 ]] && end_press="BT_3"
   status "RUNNING servo calibration (press $end_press when done, ${CAL_SECONDS:-300} s at most)"
   speak_id
@@ -1278,17 +1320,24 @@ fi
 # 16 min on 30 Nov, while lamp-dbda passed 25 min at 46 C). lamp-body is
 # stopped: the test owns the servo port. SERVO_STRESS_MIN=0 skips it, recorded
 # as not run, and the run ends PARTLY TESTED, never PASS.
-STRESS_FULL=25
+STRESS_FULL=25; stood=no; kept=""
 SERVO_STRESS_MIN=${SERVO_STRESS_MIN:-$STRESS_FULL}
 if [[ $SERVO_STRESS_MIN == 0 ]]; then
   rec "SERVO_STRESS=NOT RUN (SERVO_STRESS_MIN=0)" "MIC_ROOM_DB=not checked: no arm stress in this run"
   not_tested+=("the arm stress (4h): SERVO_STRESS_MIN=0")
+elif [[ $SERVO_STRESS_MIN == "$STRESS_FULL" ]] && kept_stress; then
+  mapfile -t ss < <(grep '^SERVO_STRESS' "$HOME_DIR/stress-kept.env")
+  rec "${ss[@]}" "FACTORY_4H=PASS" "MIC_ROOM_DB=not checked: no arm stress in this run"
+  kept="the stress of $(kval KEPT_AT)"
+  status "RUNNING 4h servo stress: not again, $kept is kept (same board, servos and arm)$slide_left"
 else
+  [[ -z ${KEPT_WHY:-} ]] || say "4h: the stress on record does not count: $KEPT_WHY"
   status "RUNNING 4h servo stress ($SERVO_STRESS_MIN min${BODY_V2:+, BODY_V2=$BODY_V2})$slide_left"
   # Lamp body v2 (kyle-aus, 14 Dec, lamp-f76a): BODY_V2=yes cycles the lower
   # and high stands for 5 min, then holds the lower stand for the rest, 20 of
   # 25 min, to load the shoulder (kyle-aus, 18 Dec; servo-stress.py says how).
   export BODY_V2=${BODY_V2:-no}
+  free_ring
   speak_measured factory_servo_stress _2
   [[ -f $HOME_DIR/servo-stress.py ]] || fail "no $HOME_DIR/servo-stress.py: copy the kit again (4h)"
   systemctl stop $PRE-body 2>/dev/null; systemctl reset-failed $PRE-body 2>/dev/null
@@ -1312,7 +1361,7 @@ else
   [[ $rc == 0 ]] || { speak factory_servo_stress_fail; fail "servo stress: $(sed -n 's/^RECORD SERVO_STRESS=//p' <<<"$out")"; }
   grep -q '^RECORD SERVO_STRESS_CPU_RESULT=PASS' <<<"$out" ||
     not_tested+=("the CPU stress (4h): $(sed -n 's/^RECORD SERVO_STRESS_CPU_RESULT=//p' <<<"$out")")
-  rec "FACTORY_4H=PASS"
+  rec "FACTORY_4H=PASS"; stood=yes
   # A shorter run says the arm moves well, not that it stays cool: the run ends PARTLY TESTED.
   (( SERVO_STRESS_MIN >= STRESS_FULL )) || not_tested+=("the full $STRESS_FULL min arm stress (4h): SERVO_STRESS_MIN=$SERVO_STRESS_MIN, passed")
   speak factory_servo_stress_pass
@@ -1321,6 +1370,12 @@ fi
 # lamp-body on the new lamp.env (gaze included): a run resumed after a failed
 # step, or a lamp that booted without lamp.env, left it stopped (ff83, 8dbe,
 # 0b32, a0ae on 4 Nov). The first time in this run that it may start.
+if [[ $stood == no ]]; then                  # no stress in this run: what it shows and says is done here
+  free_ring
+  out=$(timeout 90 python3 "$HOME_DIR/servo-stress.py" --ring-only 35 2>&1); echo "$out"   # its seven colours, once
+  mapfile -t ss < <(sed -n 's/^RECORD //p' <<<"$out"); rec ${ss[@]+"${ss[@]}"}
+  speak_measured factory_selftest_stand _2   # "Standing up for a small head move. Stand clear.", not "hands off my arm"
+fi
 body_may_start
 if [[ $own_body == yes ]]; then
   # The kit's own body v2 in place of lampOS's: its installer works the stand out of this lamp.env, starts it, watches it for 20 s, and puts
@@ -1369,7 +1424,7 @@ look=$(look_at); [[ -z $look ]] || rec "LOOK_AT=$look"
 if (( ${#not_tested[@]} )); then
   why=$(printf '%s; ' "${not_tested[@]}"); why=${why%; }
   rec "RESULT_UNSET=PARTLY TESTED: not tested: $why; every other step passed" "RESULT_UNSET_AT=$(date '+%F %T %z')"
-  status "FAIL unset: partly tested, not tested: $why"
+  status "FAIL unset: partly tested, not tested: $why${kept:+; kept: $kept}"
   [[ $spoke_done == yes ]] || speak factory_failed
   exit 1
 fi
@@ -1378,5 +1433,5 @@ rec "RESULT_UNSET=PASS" "RESULT_UNSET_AT=$at" "RESULT_UNSET_KIT=${KIT:-not sent}
 # What would stop its reset now, said with the PASS, not when the person has left: the slide closed, for one.
 why=$(LAMP_GUARD_OWN=factory-run bash "$HOME_DIR/lamp-guard.sh" pass 2>&1 | tail -1)
 [[ $why == "GUARD|ok" ]] && why="" || why=": it would not be reset now: ${why#GUARD|refused|}"
-status "PASS unset$why$usb_late${look:+; WARN look at it: $look}"
+status "PASS unset${kept:+; kept: $kept}$why$usb_late${look:+; WARN look at it: $look}"
 [[ $spoke_done == yes ]] || speak factory_all_done

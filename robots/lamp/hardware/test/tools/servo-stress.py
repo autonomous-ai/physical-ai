@@ -284,6 +284,20 @@ class RingCycle:
         r, g, b = (round(c * RING_LEVEL / 255) for c in rgb)
         return bytes(10) + (bits(g) + bits(r) + bits(b)) * RING_PIXELS + bytes(250)
 
+    @staticmethod
+    def holder():
+        """Who else has the ring's device open: lampOS's waking face or its voice (factory-run.sh, free_ring)."""
+        import glob
+        who = set()
+        for link in glob.glob("/proc/[0-9]*/fd/*"):
+            pid = link.split("/")[2]
+            try:
+                if pid != str(os.getpid()) and os.readlink(link) == RING_DEV:
+                    who.add(open(f"/proc/{pid}/comm").read().strip())
+            except OSError:
+                pass
+        return ", ".join(sorted(who)) or "another writer"
+
     def start(self):
         import fcntl, struct
         try:
@@ -293,7 +307,7 @@ class RingCycle:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)     # lampOS's ring writers take it too
         except OSError:
-            os.close(fd); self.why = "not lit: another writer holds the ring"; return
+            os.close(fd); self.why = f"not lit: {self.holder()} holds the ring"; return
         try:
             fcntl.ioctl(fd, 0x40016b01, struct.pack("B", 0))          # SPI_IOC_WR_MODE: mode 0
             fcntl.ioctl(fd, 0x40016b03, struct.pack("B", 8))          # SPI_IOC_WR_BITS_PER_WORD

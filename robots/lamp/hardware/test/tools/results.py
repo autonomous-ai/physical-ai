@@ -16,6 +16,10 @@
 #                              have for that name, on one line: a name is the
 #                              last four digits of a board's serial number, and
 #                              repeats. bench/frun.sh warns and records them
+#   results.py stress ID END0  the full arm and CPU stress that board passed
+#                              last, as the lines a run keeps instead of doing
+#                              it again (bench/frun.sh sends them, factory-
+#                              run.sh decides); exit 1 and why when none counts
 #   results.py --key KEY[,KEY] those keys of every lamp's last record
 #       --fail, --pass, --since YYYY-MM-DD   only those lamps
 #
@@ -99,14 +103,14 @@ def last_mode(record):
 
 # --- the backend --------------------------------------------------------------
 
-def api_page(page, lamp=None):
+def api_page(page, lamp=None, wait=30):
     q = f"{URL}?device_type=13&limit={PAGE}&page={page}" + (f"&mac={lamp}" if lamp else "")
     try:
         key = open(KEY).read().strip()
     except OSError:
         raise Failed(f"no key in {KEY}")
     # The key goes in a header read from stdin, never on a command line.
-    r = subprocess.run(["curl", "-sS", "-m", "30", "--retry", "2", "-H", "@-", q],
+    r = subprocess.run(["curl", "-sS", "-m", str(wait), "--retry", "2", "-H", "@-", q],
                        input=f"x-api-key: {key}\n", capture_output=True, text=True)
     try:
         return json.loads(r.stdout)["data"]["data"] or []
@@ -114,10 +118,10 @@ def api_page(page, lamp=None):
         raise Failed(f"the backend gave no entries ({(r.stderr or r.stdout).strip()[:120]})")
 
 
-def api_entries(lamp=None):
+def api_entries(lamp=None, wait=30):
     out, page = [], 1
     while True:
-        got = api_page(page, lamp)
+        got = api_page(page, lamp, wait)
         out += got
         if len(got) < PAGE:
             return out
@@ -334,6 +338,84 @@ def boards(lamp, end0):
     return sorted(m for m in seen if m and m != end0)
 
 
+# --- a stress that is not done twice --------------------------------------------
+
+KEPT_DAYS, FULL_MIN = 30, 25     # how long a passed stress counts; what a full one is (factory-run.sh, STRESS_FULL)
+
+
+def cpu_result(p):
+    """A record's verdict on the CPU stress. A kit from before 23 Dec, 16:00, gave none: servo-stress.py's own rule on the numbers it left."""
+    said, run = p.get("SERVO_STRESS_CPU_RESULT") or "", p.get("SERVO_STRESS_CPU") or ""
+    m = re.search(r"SoC \d+ to (\d+) C .*loaded (\d+) % of (\d+) min", run)
+    if said or not m:
+        return said
+    return (f"{'FAIL' if 'load stopped' in run or int(m[2]) < 80 else 'PASS'}: loaded {m[2]} % of {m[3]} min, SoC peak {m[1]} C "
+            "(the CPU rule of 23 Dec on that run's own numbers)")
+
+
+def stress_on_record(lamp, end0):
+    """The full arm and CPU stress this board passed last, as KEY=value lines for a run that keeps it (the hardware lead, 25 Dec: a lamp that ships
+    does not go through a passed stress twice). Failed, and why, when none counts: what cannot be asked or read is a no, and so is any fail since."""
+    rows = [(e.get("payload") or {}, epoch(e.get("date_created")), e) for e in keep_entries(lamp, api_entries(lamp, 10))]    # the other Macs' runs too
+    before = os.path.join(lamp_dir(lamp), "before")
+    files = [r[0] for r in records_here(lamp)] + [os.path.join(before, f) for f in (os.listdir(before) if os.path.isdir(before) else []) if f.endswith(".env")]
+    rows += [(read_env(f), None, {}) for f in files]          # and what the backend does not have yet
+    unnamed = None if boards(lamp, end0) else end0            # an entry that names no board is this one's only where no other has the name
+    rows = [(p, seen, e, p.get("RESULT_UNSET_AT")) for p, seen, e in rows if p.get("MAC_END0", unnamed) == end0]
+    first = {}                                                # when the backend had each run first: a lamp's own clock can be behind
+    for p, seen, _, at in rows:
+        if at and seen:
+            first[at] = min(seen, first.get(at, seen))
+    arm, cpu, bad = [], [], []
+    for p, seen, e, at in rows:
+        clocks = [t for t in (epoch(at), first.get(at) if at else seen) if t]
+        s, c = p.get("SERVO_STRESS") or "", cpu_result(p)
+        if not clocks or "kept" in s:                         # a kept one: the run it is from is on record too
+            continue
+        early, late = min(clocks), max(clocks)                # a pass is as old as it can be, a fail as new
+        m, n = re.search(r"\(asked ([\d.]+) min\)", s), re.search(r"loaded \d+ % of (\d+) min", c)
+        if s.startswith("PASS") and m and float(m[1]) >= FULL_MIN and "SERVO_STRESS_ALL" not in p:
+            arm.append((early, p))
+        if c.startswith("PASS") and n and int(n[1]) >= FULL_MIN:
+            cpu.append((early, c, p))
+        what = (e.get("note") or "") if e.get("overall") == "fail" and not s and not c else ""
+        if s.startswith("FAIL") or re.search("servo|stress", what):
+            bad.append((late, "arm", "the arm stress failed" if s else f"'{what[:40]}' failed"))
+        if c.startswith("FAIL") or re.search("fan|burn", what):
+            bad.append((late, "cpu", "the CPU stress failed" if c else f"'{what[:40]}' failed"))
+        if (p.get("RESULT_UNSET") or "").startswith("FAIL: interrupted") and (p.get("FACTORY_4D") or "").startswith("PASS") and not s.startswith("PASS"):
+            bad += [(late, k, "a run was cut short, perhaps in its stress,") for k in ("arm", "cpu")]
+    now = time.time()
+    for k, passed in (("arm", arm), ("cpu", cpu)):
+        what = "arm" if k == "arm" else "CPU"
+        since = max(passed, key=lambda r: r[0])[0] if passed else 0
+        worse = max((b for b in bad if b[1] == k and b[0] >= since), default=None)
+        if worse:
+            raise Failed(f"{worse[2]} on {when(worse[0])}")
+        if not passed:
+            raise Failed(f"no full {what} stress with a PASS on record for this board")
+        if since > now + 300:
+            raise Failed(f"its last {what} stress with a PASS says {when(since)}: the lamp's clock was ahead, so its age is not known")
+        if since < now - KEPT_DAYS * 86400:
+            raise Failed(f"its last {what} stress with a PASS is of {when(since)}, not of the last {KEPT_DAYS} days")
+    (at, p), (at_cpu, c, q) = max(arm, key=lambda r: r[0]), max(cpu, key=lambda r: r[0])
+    poses = p.get("BODY_POSES") or ""
+    rest = [re.search(r"--%s (\d+(?:,\d+)?)" % k, poses) for k in ("home", "folded-arm")]
+    out = {"KEPT_BOARD": end0, "KEPT_AT": when(at), "KEPT_HAT": (p.get("HAT") or "").split(" ")[0],
+           "KEPT_ARM": "v2" if (p.get("SERVO_STRESS_BODY") or "").startswith("v2") else "v1",
+           "KEPT_REST": f"{rest[0][1].split(',')[0]},{rest[1][1]}" if all(rest) else "",      # head pitch, shoulder, elbow
+           "KEPT_SERVO_CAL": re.sub(r" \(.*", "", p.get("SERVO_CAL") or ""),
+           "KEPT_SERVO_FIRMWARE": p.get("SERVO_FIRMWARE") or "", "KEPT_SERVO_MAX_ACCEL": p.get("SERVO_MAX_ACCEL") or ""}
+    gone = [k for k, v in out.items() if not v or "?" in v]
+    if gone:
+        raise Failed(f"the record of {when(at)} does not say its {', '.join(k[5:] for k in gone)}")
+    out["SERVO_STRESS"] = f"{p['SERVO_STRESS']}; kept from {when(at)}, same board, servos and arm"
+    out["SERVO_STRESS_CPU_RESULT"] = f"{c}; kept from {when(at_cpu)}, same board"
+    out.update((k, v) for k, v in (("SERVO_STRESS_BODY", p.get("SERVO_STRESS_BODY")),
+                                   ("SERVO_STRESS_CPU", q.get("SERVO_STRESS_CPU") or q.get("CPU_STRESS_AFTER_FAN_SWAP"))) if v)
+    return "".join(f"{k}={v}\n" for k, v in out.items())
+
+
 def tests_of(lamp):
     """Every test of one lamp, oldest first, from this Mac: the lamp's records and the backend's entries."""
     out = {}
@@ -435,8 +517,8 @@ def show_keys(args):
 
 def main():
     ap = argparse.ArgumentParser(description="Every lamp's test results (see the header).")
-    ap.add_argument("what", nargs="?", help="save, pull, boards, or a lamp's ID")
-    ap.add_argument("rest", nargs="*", help="save: ID [IP]; boards: ID [END0]")
+    ap.add_argument("what", nargs="?", help="save, pull, boards, stress, or a lamp's ID")
+    ap.add_argument("rest", nargs="*", help="save: ID [IP]; boards: ID [END0]; stress: ID END0")
     ap.add_argument("--key")
     ap.add_argument("--fail", dest="failed", action="store_true")
     ap.add_argument("--pass", dest="passed", action="store_true")
@@ -455,6 +537,15 @@ def main():
         except Failed as e:
             print(f"results: {e}", file=sys.stderr)
             return 2
+        return 0
+    if args.what == "stress":
+        if len(args.rest) != 2:
+            ap.error("stress ID END0")
+        try:
+            print(stress_on_record(lamp_name(args.rest[0]), args.rest[1]), end="")
+        except Failed as e:
+            print(e, file=sys.stderr)
+            return 1
         return 0
     if args.what == "boards":
         if not 1 <= len(args.rest) <= 2:

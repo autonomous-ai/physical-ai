@@ -15,7 +15,7 @@ Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
   connection broke it asks the lamp whether its run is on. A run that is gone without a PASS or FAIL (the plug, a stop) ends the wait
   with exit 1 (`run-look.sh`, `run-watch.sh`), and an update of the lamp's own is waited for 17 minutes at most. It makes the
   spoken prompts an older kit did not have, and starts nothing from a copy of the kit outside git;
-  `BODY_V2=yes`, `SERVO_STRESS_MIN`, `CALIBRATE`, `V2_ANY_BUILD` and `STEPS` as its header says. Without `STEPS` a lamp with the old names
+  `BODY_V2=yes`, `SERVO_STRESS_MIN`, `RETEST`, `CALIBRATE`, `V2_ANY_BUILD` and `STEPS` as its header says. Without `STEPS` a lamp with the old names
   gets `~/.factory-lamp/kit/steps.sh` and a renamed one its own build's, out of this clone (`../tools/steps-for.sh`; it says
   so when a `git fetch` is needed). It sends the kit's commit (`KIT`) and the
   lamp's end0 address (`END0`): a name that this Mac knows on another board is said and recorded, and only another board
