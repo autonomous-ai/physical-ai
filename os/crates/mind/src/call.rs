@@ -333,6 +333,8 @@ pub struct AtAPause {
     pub since_us: u64,
     /// How long no word had come each time the model said they were in the middle of it.
     pub waited: Vec<Duration>,
+    /// The words at a pause before this one, if the model had said there that they had finished: more words came since.
+    pub said_done: Option<String>,
     /// Nothing was asked of this pause yet.
     pub first: bool,
     /// The answer is begun now, beside the questions: the lamp may well be meant ([`Call::may_be_meant`]), and it wasn't begun here yet.
@@ -778,6 +780,11 @@ impl Call {
                 || matches!(pause.to, ToWhom::Said(Answer::ForTheLamp | Answer::ByName));
             let begins = !waits && (first || was_behind && is_the_lamps);
             pause.asked = true;
+            let now = pause.heard.words.as_deref().unwrap_or_default();
+            // Read otherwise since, nobody can say which words came behind it.
+            let said_done = (line.own.iter().rev().find(|own| own.done))
+                .and_then(|own| own.heard.words.clone())
+                .filter(|words| asked::goes_on_behind(now, words));
             if !waits {
                 pause.asked_of = Some(pause.heard.clone());
                 // Its service has the one question, and not yet this one.
@@ -788,6 +795,7 @@ impl Call {
                 until_us: pause.until_us,
                 since_us: pause.quiet_since(),
                 waited: pause.waited(),
+                said_done,
                 first,
                 begins,
                 to_whom,
@@ -812,6 +820,7 @@ impl Call {
                     waited: waited
                         .map(|at| Duration::from_micros(at - own.since_us))
                         .collect(),
+                    said_done: None,
                     first: false,
                     begins: false,
                     to_whom: false,

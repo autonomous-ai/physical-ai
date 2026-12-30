@@ -2632,6 +2632,37 @@ fn words_that_others_spoke_in_are_not_taken_for_the_callers_own() {
     assert_eq!(words, [theirs]);
 }
 
+/// They had finished, and somebody else's words came behind it: at the next pause it is known up to where it had said so, also
+/// where nobody could say anything at one in between. Once it says that they are in the middle of it, the new words are theirs.
+#[test]
+fn a_pause_behind_the_one_they_were_done_at_is_known_as_that() {
+    let theirs = "Hey Lamp, how far is the moon?";
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    let mut paused = |words: &str, at: u64, finished: Finished| {
+        at_a_pause(&mut call, "l-1", words, at);
+        let asked = call.pauses_to_ask();
+        let asked = asked.iter().find(|pause| pause.until_us == at).unwrap();
+        let (said_done, line) = (asked.said_done.clone(), asked.line.clone());
+        if finished == Finished::Yes {
+            call.done_with(&line, at);
+        }
+        call.finished("l-1", at, QUIET, finished, at + S);
+        said_done
+    };
+    assert_eq!(paused(theirs, 102 * S, Finished::Yes), None);
+    let on = format!("{theirs} So I told");
+    let done = Some(theirs.to_owned());
+    assert_eq!(paused(&on, 104 * S, Finished::NotKnown), done);
+    // Its first words are read otherwise there: nobody can say which came behind them.
+    let otherwise = "Hey Lamp, how far is the room? So I told him";
+    assert_eq!(paused(otherwise, 105 * S, Finished::NotKnown), None);
+    let on = format!("{on} him that");
+    assert_eq!(paused(&on, 106 * S, Finished::No), done);
+    let on = format!("{on} it was");
+    assert_eq!(paused(&on, 108 * S, Finished::No), None);
+}
+
 /// Each question belongs to what it is about: the one of a pause to that pause, whether they have finished to the open line,
 /// what its words so far seem to a line that isn't judged. Whom a line that is over was said to is asked to its end.
 #[test]
