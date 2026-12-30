@@ -129,6 +129,23 @@ async fn what_was_told_to_an_empty_room_is_told_to_them() {
             "{yes}: {:?}",
             model.asked.lock().unwrap().last()
         );
+        if back.is_empty() {
+            // It was a dream: with "not yet" said to them there it is waited for as before, and that it once took it to have happened isn't told any more.
+            let before = model.asked.lock().unwrap().len();
+            let more = Fresh {
+                events: vec!["laughed (t-1)".into()],
+                begins: true,
+                ..Fresh::default()
+            };
+            assert!(says(&mut stream, 420, &wish(false), more).await.is_empty());
+            let asked = model.asked.lock().unwrap();
+            assert!(
+                asked.len() > before
+                    && !asked.last().unwrap().contains("nobody was here to hear it"),
+                "{:?}",
+                asked.last()
+            );
+        }
         if let Some(ask) = back.first() {
             assert!(
                 says(&mut stream, 405, &wish(false), ended(ask))

@@ -5953,6 +5953,15 @@ impl Stream {
             true => (self.once_failed.0.saturating_add(1), now_us),
             false => (0, 0),
         };
+        if answer.is_ok() {
+            // It has been asked of each with that beside it, and with somebody here. Told at every question from then on, a dream would be judged anew all afternoon until a yes came
+            // (Reviewer 5 on #13270, 31 December). With no answer it stays.
+            let asked = (self.once_said.iter_mut())
+                .filter(|said| waiting.of.iter().any(|one| one.back == said.back));
+            for said in asked {
+                said.to_nobody = None;
+            }
+        }
         let answer = answer.unwrap_or_default();
         let cause = self.once_id(waiting.n);
         let happened = crate::once::happened(&answer, waiting.of.len());
