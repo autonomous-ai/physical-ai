@@ -1303,6 +1303,33 @@ impl Grown {
     }
 }
 
+/// How far the sensor's carbon dioxide may be off, either way (Sensirion's page of the SEN63C). Two readings in a row differ by 15 at nine in ten.
+const CO2_OFF_PPM: u16 = 100;
+
+/// How the air feels, where it `felt` so a reading before. Worse it is by the reading; better only once the reading is under the mark by more than it may be off:
+/// about 2,000 ppm it had been very stuffy and stuffy in turn 32 times an hour, and each time was an event, a thought and a question (the test lamp, 30 Dec,
+/// #13196). What `air/state` says of a reading stays as it is.
+fn still_feels(felt: AirFeel, air: &AirState) -> AirFeel {
+    let much = |feel: AirFeel| match feel {
+        AirFeel::Unknown => None,
+        AirFeel::Fresh => Some(0),
+        AirFeel::Fine => Some(1),
+        AirFeel::Stuffy => Some(2),
+        AirFeel::VeryStuffy => Some(3),
+    };
+    let most = AirFeel::of_co2(air.co2_ppm.map(|ppm| ppm.saturating_add(CO2_OFF_PPM)));
+    let (Some(is), Some(was), Some(may)) = (much(air.feel), much(felt), much(most)) else {
+        return air.feel;
+    };
+    if was.min(may) <= is {
+        air.feel
+    } else if was <= may {
+        felt
+    } else {
+        most
+    }
+}
+
 impl World {
     /// `body/posture`, from `pai-posture`.
     pub fn posture(&mut self, posture: &BodyPosture, at_us: u64) {
@@ -1562,15 +1589,12 @@ impl World {
 
     /// `air/state`. Not knowing isn't a way the air feels: nothing turns to it, nor from it. So since when is told by the last
     /// reading that knew: no older than `AIR_US`, or than `AIR_HELD_US` when only unknown readings, none `AIR_US` apart,
-    /// came since (pai-air's hold over a breath).
+    /// came since (pai-air's hold over a breath). How it feels goes by [`still_feels`],
+    /// and not by the reading alone.
     pub fn air(&mut self, air: &AirState, at_us: u64) {
         let gap = (self.grown.air).is_none_or(|(at, _)| at_us.saturating_sub(at) > AIR_US);
         if gap {
             self.grown.air_unbroken_since = Some(at_us);
-        }
-        self.grown.air = Some((at_us, *air));
-        if air.feel == AirFeel::Unknown {
-            return;
         }
         let stuffy = |feel: AirFeel| matches!(feel, AirFeel::Stuffy | AirFeel::VeryStuffy);
         let unbroken = self.grown.air_unbroken_since;
@@ -1578,6 +1602,14 @@ impl World {
             let old = at_us.saturating_sub(*at);
             old <= AIR_US || (old <= AIR_HELD_US && unbroken.is_some_and(|since| since <= *at))
         });
+        let mut air = *air;
+        if let Some((_, felt, _)) = knew {
+            air.feel = still_feels(felt, &air);
+        }
+        self.grown.air = Some((at_us, air));
+        if air.feel == AirFeel::Unknown {
+            return;
+        }
         let since = match knew {
             Some((_, feel, since)) if feel == air.feel => since,
             Some(_) => Some(at_us),
