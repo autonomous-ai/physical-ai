@@ -6,6 +6,7 @@ Neither absence proves what happened outside the recording.
 """
 from collections import Counter, defaultdict
 import json
+import re
 
 from story_input import hidden
 
@@ -20,12 +21,17 @@ class Trace:
         self.reused = set()
         self.ids = defaultdict(list)
         self.groups = Counter()
+        self.ends = defaultdict(set)
+        self.voices = defaultdict(list)
+        self.modeled = defaultdict(set)
+        self.own = Counter()
+        self.calls = Counter()
 
     def observe(self, events):
         present = set()
         for event in events:
             topic = event.get("t", event.get("topic"))
-            if topic in ("call/verdict", "mind/decision"):
+            if topic in ("call/verdict", "mind/decision", "voice/line"):
                 body = event.get("b", event.get("body"))
                 if isinstance(body, str):
                     body = json.loads(body)
@@ -40,7 +46,16 @@ class Trace:
             opened = (body.get("called") or {}).get("open")
             if body.get("settled") and isinstance(opened, bool):
                 self.verdicts[body.get("line")].add(opened)
+        elif topic == "voice/line":
+            if body.get("answers") and body.get("by") == "lamp":
+                if body.get("own"):
+                    self.own[body["answers"]] += 1
+                self.voices[body["answers"]].append((body.get("ask"), bool(body.get("cut"))))
         elif body.get("cause") == "line":
+            if body.get("models"):
+                self.modeled[body.get("cause_id")].add(body.get("id"))
+            if body.get("over") in ("whole", "cut"):
+                self.ends[body.get("cause_id"), body.get("over")].add(body.get("id"))
             self.also.update(body.get("also") or [])
             state = "said" if body.get("said") else "quiet"
             if hidden(body):
@@ -76,6 +91,29 @@ class Trace:
         else:
             detail = self.contrast(script, versions, asks[0])
         self.groups[call, state, linked, request, detail] += 1
+
+        if call == "open":
+            self.calls[(request,) + self.voice_counts(key, decisions)] += 1
+
+    def voice_counts(self, key, decisions):
+        # Contract 0.359 reuses an ID at the end. A later part of the same
+        # answer has its own ask (aloud::say_part and moment::say_id).
+        ids = {i for i, _ in decisions if i}
+        said = {i for i, state in decisions if i and state == "said"}
+        reached = set()
+        unlinked = cuts = 0
+        for ask, cut in self.voices[key]:
+            cuts += cut
+            matches = [i for i in ids if ask and re.fullmatch(
+                re.escape(i) + r"(?:-p[0-9]+)?-s[0-9]+", ask)]
+            if len(matches) == 1:
+                reached.add(matches[0])
+            else:
+                unlinked += 1
+        return (len(decisions), len(ids), sum(not i for i, _ in decisions), len(said),
+                len(ids & self.ends[key, "whole"]), len(ids & self.ends[key, "cut"]),
+                len(self.voices[key]), cuts, unlinked, len(reached), len(reached & set(self.ids[key])),
+                len(ids & self.modeled[key]), self.own[key])
 
     def contrast(self, script, versions, words):
         # Token presence alone cannot promote an unmatched input to a pass.

@@ -137,6 +137,11 @@ def main():
         print("runs", len(runs), "with topic", dict(sorted(trace.coverage.items())))
         for group, size in sorted(trace.groups.items()):
             print(size, *group)
+        if trace.calls:
+            print("open calls: count request decision_rows ids missing_id said_ids whole_ids cut_ids"
+                  " voice_rows cut_rows unlinked_rows voiced_ids voiced_round_one_ids model_ids own_rows")
+            for group, size in sorted(trace.calls.items()):
+                print(size, *group)
 
 
 if __name__ == "__main__":

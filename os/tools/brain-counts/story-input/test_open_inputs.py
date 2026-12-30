@@ -35,6 +35,32 @@ class TestOpenInputs(unittest.TestCase):
                                  facts=dict(cause="line", cause_id=key, round=1),
                                  words=dict(messages=messages), withheld=withheld))
 
+    def test_ends_parts_and_duplicate_decisions(self):
+        sys.path.insert(0, str(HERE))
+        from open_inputs import Trace
+        from corrections import corrections
+        trace = Trace(corrections)
+        def decision(name, **fields):
+            trace.observe_body("mind/decision", dict(cause="line", cause_id="q",
+                                                    id=name, said=True, **fields))
+        def voice(ask, line="q", by="lamp", cut=False):
+            trace.observe_body("voice/line", dict(answers=line, by=by, ask=ask, cut=cut))
+        trace.ids["q"] = ["d-1"]
+        decision("d-1")
+        decision("d-1", over="whole", models=["secret-model"])
+        voice("d-1-s1", line="other")
+        voice("d-1-s1", by="skill")
+        voice("d-1-s1")
+        voice("d-1-p2-s1")
+        self.assertEqual(trace.voice_counts("q", trace.decisions["q"]),
+                         (2, 1, 0, 1, 1, 0, 2, 0, 0, 1, 1, 1, 0))
+        decision("d-10", over="cut")
+        voice("d-10-s1", cut=True)
+        voice("d-11-s1")
+        voice(None)
+        self.assertEqual(trace.voice_counts("q", trace.decisions["q"]),
+                         (3, 2, 0, 2, 1, 1, 5, 1, 2, 2, 1, 1, 0))
+
     def test_trace_preserves_counts_and_hides_words_and_ids(self):
         self.add([], opened=False, decision=False)
         self.add([], decision=False, also=True)
@@ -45,6 +71,8 @@ class TestOpenInputs(unittest.TestCase):
         self.add([(2, "see the goat")])
         self.add([(1, "the boat")])
         self.add([(1, "the goat")])
+        self.bus.append(dict(t="voice/line", b=dict(by="lamp", answers="secret-line-5",
+                                                   ask="secret-5-1-s1", text="boat", own="guide")))
         with tempfile.TemporaryDirectory() as folder:
             for name, group in [("cases", self.cases), ("bus", self.bus), ("day.0", self.day)]:
                 with gzip.open(Path(folder, name+".jsonl.gz"), "wt") as f:
@@ -54,8 +82,9 @@ class TestOpenInputs(unittest.TestCase):
             regular = subprocess.check_output(cmd, text=True).splitlines()
             trace = subprocess.check_output(cmd + ["--trace-open"], text=True).splitlines()
         self.assertEqual(trace[1], regular[-1])
-        self.assertEqual(trace[2], "runs 1 with topic {'call/verdict': 1, 'mind/decision': 1}")
-        self.assertCountEqual(trace[3:], [
+        self.assertEqual(trace[2], "runs 1 with topic {'call/verdict': 1, 'mind/decision': 1, 'voice/line': 1}")
+        start = next(n for n, row in enumerate(trace) if row.startswith("open calls:"))
+        self.assertCountEqual(trace[3:start], [
             "1 closed no_decision not_also no_round_one no_unique_text",
             "1 open no_decision also no_round_one no_unique_text",
             "1 open said not_also same_id_repeated no_unique_text",
@@ -64,6 +93,7 @@ class TestOpenInputs(unittest.TestCase):
             "1 open said not_also one_linked new_only",
             "1 open said not_also id_mismatch old_only",
         ])
+        self.assertIn("1 one_linked 1 1 0 1 0 0 1 0 0 1 1 0 1", trace[start+1:])
         self.assertNotRegex(" ".join(trace), "secret|boat|goat")
 
 
