@@ -7,7 +7,8 @@
 Of each line for the lamp whose answer began an act (a move, a pose, a light, a skill; its words are none, nor is an act that its own words are marked with): from their last sound to its first sound, and to the first act.
 Three real people waited 12 to 30 s on 29 December because the act came before any word (print 2019). Since then a move's words stand in its call; no lamp has had that yet.
 Set before any run, for a build that has it (`d502bbf045`) beside one that hasn't, the same lists on both, at least ten such lines on each: a first sign, word or act, within 4 s in nine of ten, and no line in which the act was begun 4 s and more before the first word.
-Its last act of an answer that ends with no word at all counts as the sign and stands apart. It prints counts, clocks, seconds, the kind of the act and the ends of line ids: no word anybody said."""
+Its last act of an answer that ends with no word at all counts as the sign and stands apart. What it leaves out it counts by its reason, as over the 29th it once found no line at all and said nothing of why (30 Dec): `LEFT_OUT`.
+It prints counts, clocks, seconds, the kind of the act and the ends of line ids: no word anybody said."""
 import argparse
 import collections
 import sys
@@ -16,37 +17,63 @@ import among
 import slow
 
 SIGN_S, APART_S, ENOUGH = 4.0, 4.0, 10
+LEFT_OUT = ("no line it answers", "its line has no end", "its line wasn't for the lamp", "marked in its words", "marked, and 1 s and more ahead of the first word", "never told as begun")
 
 
-def signs(told):
-    """For each such line: its end, its first sound and its first act, in ms behind the end; None where there was none."""
+def signs(told, left=None):
+    """`left` counts the acts it leaves out, by why. For each such line: its end, its first sound and its first act, in ms behind the end; None where there was none."""
+    left = collections.Counter() if left is None else left
     told = sorted(told, key=lambda one: one[0])
     ends, starts, decided, opened, acts = {}, {}, {}, set(), collections.defaultdict(list)
     clocks = [at * 1000 - body["at_us"] for at, topic, body in told if topic in ("call/verdict", "act/progress") and body.get("at_us")]
     if not clocks:
         return []
     clock = sorted(clocks)[len(clocks) // 2]
+    lines = {body["line"] for _, topic, body in told if topic == "hearing/line"}
+    first, over = {}, {}
     for at, topic, body in told:
         if topic == "hearing/line" and body.get("final") and body.get("sound") and body["line"] not in ends:
             ends[body["line"]] = (body["start_us"] + body["sound"]["for_ms"] * 1000 + clock) / 1000
         elif topic == "call/verdict" and body.get("settled") and body.get("line"):
             (opened.add if body["called"]["open"] else opened.discard)(body["line"])
         elif topic == "mind/decision" and body.get("cause") == "line":
-            decided.setdefault(body["id"], body["cause_id"])
-        elif topic == "act/progress" and body.get("status") == "started":
-            acts[body["id"]].append(((body["at_us"] + clock) / 1000, body))
-    out = collections.defaultdict(lambda: {"word": None, "act": None, "what": None})
+            # Two lines answered as one: either of them is its line, as among.py has it.
+            decided.setdefault(body["id"], [body["cause_id"], *body.get("also", [])])
+        elif topic == "act/progress":
+            first.setdefault(body["id"], body)
+            when = (body["at_us"] + clock) / 1000
+            if body.get("status") == "started":
+                acts[body["id"]].append((when, body))
+            elif body.get("status") in ("done", "failed", "stopped"):
+                over.setdefault(body["id"], (when, body))
+    # One told of only once it was over has begun by then, as among.py has it.
+    for name, one in over.items():
+        if name not in acts and one[1]["kind"] != "speech":
+            acts[name].append(one)
+    left["never told as begun"] += sum(name not in acts and body["kind"] != "speech" for name, body in first.items())
+    out, marked = collections.defaultdict(lambda: {"word": None, "act": None, "what": None}), []
     for name, some in acts.items():
         at, body = some[0]
-        line = next((one for one in (decided.get(body.get("cause"), body.get("cause")), body.get("asked_by")) if one in ends), None)
+        # Whose it is may stand in the first word told of it alone.
+        whose = [one for told_of in (body, first[name]) for one in [*decided.get(told_of.get("cause"), [told_of.get("cause")]), told_of.get("asked_by")]]
+        line = next((one for one in whose if one in ends), None)
+        if line is None or line not in opened:
+            if body["kind"] != "speech":
+                left["its line wasn't for the lamp" if line else "its line has no end" if any(one in lines for one in whose) else "no line it answers"] += 1
+            continue
         # "d-7-m1" is one marked in its words, and comes with them.
-        if line is None or line not in opened or name.rsplit("-", 1)[-1][:1] in ("m", "f"):
+        if name.rsplit("-", 1)[-1][:1] in ("m", "f"):
+            if body["kind"] != "speech":
+                marked.append((line, at))
             continue
         its, kind = out[line], "word" if body["kind"] == "speech" else "act"
         if its[kind] is None or at < its[kind]:
             its[kind] = at
             if kind == "act":
                 its["what"] = body["what"]
+    for line, at in marked:
+        word = out[line]["word"] if line in out else None
+        left["marked, and 1 s and more ahead of the first word" if word is not None and word - at >= 1_000 else "marked in its words"] += 1
     return sorted(({"line": line, "at": ends[line], "what": its["what"], **{kind: None if its[kind] is None else its[kind] - ends[line] for kind in ("word", "act")}}
                    for line, its in out.items() if its["act"] is not None), key=lambda one: one["at"])
 
@@ -78,11 +105,14 @@ def main(argv):
     asks.add_argument("--lines")
     asks.add_argument("runs", nargs="+")
     args = asks.parse_args(argv)
-    some = signs(row for run in args.runs for row in slow.rows(run) if args.begins <= slow.clock(row[0])[:5] < args.ends)
+    left = collections.Counter()
+    some = signs((row for run in args.runs for row in slow.rows(run) if args.begins <= slow.clock(row[0])[:5] < args.ends), left)
     if args.lines:
         wanted = among.lines_of(args.lines)
-        some = [one for one in some if one["line"] in wanted]
+        whole, some = len(some), [one for one in some if one["line"] in wanted]
+        print(f"of {whole} such lines in the record {len(some)} are on the list")
     print("\n".join(tell(some)[0]))
+    print("\nacts left out, over the whole record: " + "; ".join(f"{why} {left[why]}" for why in LEFT_OUT))
 
 
 def test():
@@ -103,6 +133,18 @@ def test():
     assert tell(many((1_500, 2_000)))[1] is True and tell(many((1_500, 2_000), (9_000, 8_500)))[1] is False
     assert tell(many((7_000, 2_000)))[1] is False, "the act long ahead of the word"
     assert tell(many((None, 2_000)))[1] is True and tell(one)[1] is None
+    # What it leaves out, by why; and one told of only as it was over, one in an answer to two lines, one whose line stands in its first word alone.
+    def why(told):
+        left = collections.Counter()
+        return len(signs(told, left)), {name: count for name, count in left.items() if count}
+    other = lambda told, topic, **new: [(at, of, {**body, **new} if of == topic and body.get("kind") != "speech" else body) for at, of, body in told]
+    assert why(play(1_500, 2_000, open_=False)) == (0, {"its line wasn't for the lamp": 1}) and why(play(1_500, 1_600, mark="m1")) == (0, {"marked in its words": 1})
+    assert why(play(5_500, 2_000, mark="m1")) == (0, {"marked, and 1 s and more ahead of the first word": 1})
+    assert why(other(play(1_500, 2_000), "act/progress", cause="x")) == (0, {"no line it answers": 1}) and why(other(play(1_500, 2_000), "act/progress", status="accepted")) == (0, {"never told as begun": 1})
+    assert why(other(play(1_500, 2_000), "act/progress", status="done")) == (1, {}) == why(other(play(1_500, 2_000), "mind/decision", cause_id="gone", also=["a"]))
+    late = other(play(1_500, 2_000), "act/progress", cause="x")
+    act = next(body for _, topic, body in late if topic == "act/progress" and body["kind"] != "speech")
+    assert why(late + [(base + 2_550, "act/progress", {**act, "status": "accepted", "cause": "d-a"})]) == (1, {})
     print("ok")
 
 
