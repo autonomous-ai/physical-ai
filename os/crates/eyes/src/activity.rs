@@ -11,7 +11,8 @@
 use crate::faces;
 use crate::sitting::Sitting;
 use crate::who::{SAME_PERSON, likeness};
-use pai_msgs::{Activity, RoomActivity, Side, StoodUp};
+use pai_msgs::head_settle::picture_moved;
+use pai_msgs::{Activity, BodyPosture, RoomActivity, Side, StoodUp};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
@@ -74,7 +75,8 @@ const STOOD_RISE: f32 = 0.5;
 const STOOD_AWAY: f32 = 0.6;
 
 /// Whether looks that went from `first` to `last` before the face was lost
-/// are someone standing up: rising, or moving away.
+/// are someone standing up: rising, or moving away. Both looks are where the
+/// head points now ([`Judge::aimed`]), so the head's own turn is no rise.
 fn standing(first: &Look, last: &Look) -> bool {
     first.centre_y - last.centre_y >= STOOD_RISE * first.height
         || last.height <= STOOD_AWAY * first.height
@@ -130,6 +132,14 @@ impl Look {
         }
     }
 
+    /// Carry this place with a turn of the head: `across` a share of the
+    /// picture's width, `down` of its height, `wide` its width per height.
+    fn carry(&mut self, [across, down]: [f32; 2], wide: f32) {
+        self.across += across;
+        self.centre_x += across * wide;
+        self.centre_y += down;
+    }
+
     /// How far apart two faces' centres are.
     fn from(&self, other: &Look) -> f32 {
         (self.centre_x - other.centre_x).hypot(self.centre_y - other.centre_y)
@@ -181,6 +191,13 @@ pub struct Judge {
     sitter: Option<Look>,
     /// The sitter's last looks, for standing up.
     recent: VecDeque<(u64, Look)>,
+    /// Where the camera pointed at the newest look that said so.
+    aim: Option<[f64; 2]>,
+    /// The last look taken with the head not at rest.
+    moved_us: Option<u64>,
+    /// The loss in `leaving` was seen while the head moved: nobody knows yet
+    /// whether they stood up.
+    unsettled: bool,
     /// A face lost as if standing up, when, the sitting it left, and the
     /// side of the picture it was last seen at.
     leaving: Option<(u64, u32, Option<Side>)>,
@@ -235,6 +252,41 @@ impl Judge {
         }
     }
 
+    /// Where the camera pointed (yaw and pitch, radians) as the picture of the
+    /// look at `now_us` was taken, and whether the head was moving then
+    /// (`head_settle`), `None` unknown, before that look is given to
+    /// [`Judge::looked`]; `wide` is the picture's width per height. The sitter's
+    /// place, their sitting's baseline and their last looks are carried along
+    /// with the head's turn, as the faces' ids are (`bus_out.rs`).
+    pub fn aimed(&mut self, now_us: u64, aim: Option<[f64; 2]>, moving: Option<bool>, wide: f32) {
+        let mut turned = false;
+        if let Some(aim) = aim
+            && let Some(was) = self.aim.replace(aim)
+        {
+            turned = (aim[0] - was[0]).hypot(aim[1] - was[1]) > BodyPosture::AIM_STEP;
+            let moved = picture_moved(was, aim);
+            let recent = self.recent.iter_mut().map(|(_, look)| look);
+            for look in (self.sitter.iter_mut())
+                .chain(self.baseline.iter_mut())
+                .chain(self.samples.iter_mut())
+                .chain(recent)
+            {
+                look.carry(moved, wide);
+            }
+        }
+        if turned || moving == Some(true) {
+            self.moved_us = Some(now_us);
+        }
+    }
+
+    /// Whether where the sitter sat is in the picture now, so that a look can
+    /// say whether they are there.
+    fn place_in_picture(&self) -> bool {
+        self.baseline.or(self.sitter).is_some_and(|place| {
+            (0.0..=1.0).contains(&place.across) && (0.0..=1.0).contains(&place.centre_y)
+        })
+    }
+
     /// A look at `now_us`, with every face found in it.
     pub fn looked(&mut self, now_us: u64, faces: &[Look]) {
         self.looked_at = Some(now_us);
@@ -243,6 +295,11 @@ impl Judge {
                 prints.asking = None;
             }
             self.lost(now_us);
+            // Put off while the head moved: this look, at rest and on their
+            // place, found nobody there.
+            if self.moved_us != Some(now_us) && self.place_in_picture() {
+                self.unsettled = false;
+            }
             return;
         };
         let gap = |last: u64| now_us.saturating_sub(last);
@@ -514,6 +571,8 @@ impl Judge {
 
     /// A look with no face near: perhaps they stood up and left.
     fn lost(&mut self, now_us: u64) {
+        let moved = (self.recent.front())
+            .is_some_and(|(from, _)| self.moved_us.is_some_and(|moved| moved >= *from));
         if let (Some(last_at), Some((_, first)), Some((_, last))) =
             (self.last_face, self.recent.front(), self.recent.back())
             && self.lost_said_for != Some(last_at)
@@ -531,7 +590,11 @@ impl Judge {
                 last.across,
                 last.height,
                 if standing(first, last) {
-                    "rising"
+                    if moved {
+                        "rising, put off until the head rests"
+                    } else {
+                        "rising"
+                    }
                 } else {
                     "not standing up"
                 }
@@ -544,6 +607,7 @@ impl Judge {
             && let (Some((_, first)), Some((_, last))) = (self.recent.front(), self.recent.back())
             && standing(first, last)
         {
+            self.unsettled = moved;
             let sitting = self
                 .sitting_from
                 .zip(self.last_face)
@@ -577,6 +641,18 @@ impl Judge {
     /// lost rising, if it did not come back.
     pub fn stood_up(&mut self, now_us: u64) -> Option<StoodUp> {
         let (lost_at, sitting_s, side) = self.leaving?;
+        if self.unsettled {
+            // The head never came to rest on their place before the room was
+            // called empty: no news by then.
+            if self
+                .last_face
+                .is_none_or(|last| now_us.saturating_sub(last) >= AWAY_AFTER_US)
+            {
+                self.leaving = None;
+                self.unsettled = false;
+            }
+            return None;
+        }
         if now_us.saturating_sub(lost_at) < STOOD_GONE_US {
             return None;
         }
@@ -1050,6 +1126,157 @@ mod tests {
         looks(&mut judge, 330, 340, Some(SEATED));
         let new = judge.now(340 * S).unwrap();
         assert_eq!((new.sitting_s, new.baseline), (10, false));
+    }
+
+    /// Looks four a second from 125 s for 5 s, then 3 s more, after `seated`: the
+    /// head turns by `turn` (yaw, pitch; degrees) over the first second; `face`
+    /// gives what a look at `share` of that turn, `look` of them on, sees.
+    /// Whether "stood up" was said.
+    fn through_a_turn(
+        judge: &mut Judge,
+        turn: [f32; 2],
+        face: impl Fn(u32, [f32; 2]) -> Option<Look>,
+    ) -> bool {
+        let mut said = false;
+        for look in 0..32u32 {
+            let share = (look as f32 * 0.25).min(1.0);
+            let to = turn.map(|turn| f64::from((turn * share).to_radians()));
+            let now = 125 * S + u64::from(look) * S / 4;
+            let turning = turn != [0.0, 0.0] && (1..=4).contains(&look);
+            judge.aimed(now, Some(to), Some(turning), 4.0 / 3.0);
+            judge.looked(now, face(look, picture_moved([0.0, 0.0], to)).as_slice());
+            said |= judge.stood_up(now).is_some();
+        }
+        said
+    }
+
+    fn seated_aimed() -> Judge {
+        let mut judge = Judge::default();
+        judge.aimed(0, Some([0.0, 0.0]), Some(false), 4.0 / 3.0);
+        looks(&mut judge, 0, 125, Some(SEATED));
+        judge
+    }
+
+    /// Where the sitter, who has not moved, is in the picture after a turn.
+    fn there(moved: [f32; 2]) -> Look {
+        let mut look = SEATED;
+        look.carry(moved, 4.0 / 3.0);
+        look
+    }
+
+    #[test]
+    fn a_sitter_lost_while_the_head_turns_has_not_stood_up() {
+        for degrees in [15.0, 30.0, 45.0] {
+            for turn in [
+                [degrees, 0.0],
+                [0.0, degrees],
+                [0.0, -degrees],
+                [degrees, degrees],
+            ] {
+                for lost in [2, 3, 4] {
+                    let face =
+                        |look: u32, moved| (look < lost || look >= lost + 4).then(|| there(moved));
+                    let said = through_a_turn(&mut seated_aimed(), turn, face);
+                    assert!(!said, "{turn:?}, lost at look {lost}");
+                    // Never seen again: still nothing they did.
+                    let gone = |look: u32, moved| (look < lost).then(|| there(moved));
+                    let said = through_a_turn(&mut seated_aimed(), turn, gone);
+                    assert!(!said, "{turn:?}, gone at look {lost}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn who_rises_while_the_head_follows_them_up_has_stood_up() {
+        // The head turns up as they rise, so their face stays where it was in the picture.
+        let face = |look: u32, _| (look < 5).then_some(SEATED);
+        assert!(through_a_turn(&mut seated_aimed(), [0.0, -30.0], face));
+        // The same looks with the head at rest: they sat still and were lost.
+        assert!(!through_a_turn(&mut seated_aimed(), [0.0, 0.0], face));
+    }
+
+    /// Row 14 try 5's shape (the face falls 0.28 of its height and shrinks to
+    /// 0.47, then none), `look` quarter seconds into a turn of the head.
+    fn walks_away(look: u32, moved: [f32; 2]) -> Option<Look> {
+        let part = look.min(4) as f32 / 4.0;
+        let mut face = TALL;
+        face.carry(moved, 4.0 / 3.0);
+        face.centre_y += 0.28 * TALL.height * part;
+        face.height *= 1.0 - 0.53 * part;
+        (look < 5).then_some(face)
+    }
+
+    /// A tall face: at 0.47 of it, it is still near enough to be followed.
+    const TALL: Look = Look {
+        height: 0.32,
+        ..SEATED
+    };
+
+    fn seated_tall() -> Judge {
+        let mut judge = Judge::default();
+        judge.aimed(0, Some([0.0, 0.0]), Some(false), 4.0 / 3.0);
+        looks(&mut judge, 0, 125, Some(TALL));
+        judge
+    }
+
+    #[test]
+    fn who_walks_away_as_the_head_turns_has_stood_up_once_it_rests() {
+        assert!(through_a_turn(&mut seated_tall(), [0.0, 0.0], walks_away));
+        assert!(through_a_turn(&mut seated_tall(), [20.0, 0.0], walks_away));
+    }
+
+    #[test]
+    fn what_was_seen_as_the_head_moved_is_nothing_if_they_are_there_when_it_rests() {
+        // Lost as if walking away while the head turns, until look 10; the
+        // first look at rest has them.
+        let mut judge = seated_tall();
+        for look in 0..32u32 {
+            let now = 125 * S + u64::from(look) * S / 4;
+            let turned = (2 * look.min(10)) as f32;
+            let to = [f64::from(turned.to_radians()), 0.0];
+            judge.aimed(now, Some(to), Some(look <= 10), 4.0 / 3.0);
+            let moved = picture_moved([0.0, 0.0], to);
+            let face = match look {
+                0..5 => walks_away(look, moved),
+                5..=10 => None,
+                _ => {
+                    let mut face = TALL;
+                    face.carry(moved, 4.0 / 3.0);
+                    Some(face)
+                }
+            };
+            judge.looked(now, face.as_slice());
+            assert_eq!(judge.stood_up(now), None, "look {look}");
+        }
+    }
+
+    #[test]
+    fn a_head_that_never_rests_on_their_place_tells_nothing() {
+        // Never at rest, then at rest long after: no news by then.
+        let mut judge = seated_tall();
+        for look in 0..160u32 {
+            let now = 125 * S + u64::from(look) * S / 4;
+            judge.aimed(now, Some([0.0, 0.0]), Some(look < 100), 4.0 / 3.0);
+            judge.looked(now, walks_away(look, [0.0, 0.0]).as_slice());
+            assert_eq!(judge.stood_up(now), None, "look {look}");
+        }
+        // At rest, turned so far that their place is not in the picture.
+        assert!(!through_a_turn(&mut seated_tall(), [90.0, 0.0], walks_away));
+    }
+
+    #[test]
+    fn the_sitter_is_followed_at_their_place_after_a_turn_and_not_whoever_is_at_the_old_one() {
+        let mut judge = seated_aimed();
+        let to = [f64::from(40f32.to_radians()), 0.0];
+        judge.aimed(125 * S, Some(to), Some(true), 4.0 / 3.0);
+        let them = there(picture_moved([0.0, 0.0], to));
+        assert!(them.from(&SEATED) > REACH * SEATED.height);
+        assert_eq!(
+            judge.sitter_in(125 * S, &[SEATED, them]).map(|(at, _)| at),
+            Some(1)
+        );
+        assert_eq!(judge.sitter_in(125 * S, &[SEATED]), None);
     }
 
     #[test]

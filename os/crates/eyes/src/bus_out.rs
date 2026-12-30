@@ -842,6 +842,8 @@ pub struct BusOut {
     /// With `PAI_ACTIVITY=on` or `place` (the product's): what the person
     /// at the desk is doing.
     activity: Option<ActivityOut>,
+    /// Whether the head was moving as the next look's picture was taken.
+    head_moving: Option<bool>,
 }
 
 /// `room/activity` and `room/stood_up`, and what they are judged from.
@@ -974,6 +976,7 @@ impl BusOut {
             presence: None,
             familiar: None,
             activity: None,
+            head_moving: None,
             doing_now: None,
         })
     }
@@ -1188,6 +1191,7 @@ impl BusOut {
     /// Whether the lamp's head was moving at this look, `None` unknown, and
     /// how old its frame was (`speaking::Mouths::set_head_moved`).
     pub fn set_head_moved(&mut self, moved: Option<bool>, frame_age_ms: u64) {
+        self.head_moving = moved;
         if let Some(mouths) = self.ids.mouths.as_mut() {
             mouths.set_head_moved(moved, frame_age_ms);
         }
@@ -1303,6 +1307,11 @@ impl BusOut {
         }
         if let Some(activity) = self.activity.as_mut() {
             let looks = Look::all(found, filled);
+            // `ids.of` has taken this look's aim.
+            let wide = filled.0.max(1) as f32 / filled.1.max(1) as f32;
+            activity
+                .judge
+                .aimed(now_us, self.ids.aimed, self.head_moving.take(), wide);
             // This run's first look: the sitting kept from before the
             // restart, taken back only if it finds the sitter (`sitting`).
             if let Some(kept) = activity.kept.take() {
