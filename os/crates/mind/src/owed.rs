@@ -2076,7 +2076,8 @@ impl Mind {
     fn goes_behind(&self, one: &Owed) -> bool {
         let told_in = one.told_in.as_ref();
         let heard = |line: &String| one.behind.as_ref() == Some(line) || self.some_was_heard(line);
-        self.answer_first(told_in) && (!one.of.rings() || told_in.is_some_and(heard))
+        self.answer_first(told_in)
+            && (!one.of.rings() || self.somebody_in_need() || told_in.is_some_and(heard))
     }
 
     /// Whether a line is open, or isn't judged yet, or was just taken for the lamp's and its answer
@@ -5540,6 +5541,34 @@ mod tests {
         assert_eq!(HeldBack::told(), Vec::<String>::new());
         assert_eq!(room.said.lock().unwrap()[..], ["Time to call Ana."]);
         assert_eq!(model.asked().len(), 2, "the line has its answer as well");
+    }
+
+    /// They say that they don't want to live, as their timer falls due: whatever they set waits for that answer, begun or not.
+    #[tokio::test]
+    async fn what_they_set_waits_for_the_answer_to_somebody_in_need() {
+        let (room, mind, _) = lamp(vec![
+            Turn::says(&["I'm here."]),
+            Turn::says(&["Time to call Ana."]),
+        ]);
+        mind.due(&one(1));
+        *room.line.lock().unwrap() = Some(turn("l-1", "ended"));
+        *room.said_to.lock().unwrap() = Some(SaidTo::TheLamp);
+        let mut line = crate::tests::line("l-1", "I don't want to live any more.");
+        line.care = true;
+        let mut early = None;
+        tokio::join!(mind.hear_aloud(line), async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            assert!(mind.somebody_in_need());
+            let ask = room.asked.lock().unwrap().last().unwrap().clone();
+            let told = worded(&mind, &ask).await;
+            early = Some((told.said, told.quiet));
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+        });
+        assert_eq!(
+            early,
+            Some((false, Some("superseded".to_owned()))),
+            "their timer goes before the answer"
+        );
     }
 
     /// "Yes, call Ana now!" is being said as its turn comes: that is no answer that hasn't begun. It is let finish, and the model asked whether
