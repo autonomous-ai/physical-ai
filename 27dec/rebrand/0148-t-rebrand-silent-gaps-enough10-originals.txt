@@ -1,0 +1,6 @@
+0f5bd81b5f, silent_gaps.py, t1230n-enough10, the original files
+
+voice/now=1023 speaker/played=25131 act/progress=762 mind/decision=44
+answers=20 matched=20 interrupted=7
+gaps=7 held_at_start=7 held_later=0 no_hold=0 unknown=0
+unlinked_asks=0 unlinked_gaps=0 other_gaps=0 missing_samples=0
