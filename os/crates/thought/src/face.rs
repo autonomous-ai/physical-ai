@@ -12,7 +12,7 @@ use crate::stream::{Call, Frame, View, quoted, with_pictures};
 use pai_mind::model::{A_WORD, Ask, Model};
 use serde_json::json;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// What the model is asked (`deploy/robots/lamp/thought/them.md`).
 pub const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/them.md");
@@ -295,6 +295,7 @@ impl Faces {
 mod tests {
     use super::*;
     use pai_mind::model::{Scripted, Turn};
+    use std::time::Duration;
 
     const S: u64 = 1_000_000;
 
