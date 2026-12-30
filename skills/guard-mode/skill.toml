@@ -60,6 +60,9 @@ waiting = "You're keeping watch, for whoever turned it on, and who comes counts 
 unshown = "Keeping watch is on, but your blue mark doesn't show just now, and without it you count nobody. Say so in one short line."
 unseeing = "Keeping watch is on, but you can't see the room just now, so nobody counts until you can. Say so in one short line."
 now_paused = "Keeping watch is paused, as a light somebody chose is over your mark: it goes on when it is asked for aloud. Say so in one short line."
+# Before each of these while it is on: for how long it has really counted, the desk empty, its mark shown and its eyes on the room.
+counted = "It was turned on {asked} ago. Since then you have kept watch for {long} in all, the last {since} of it without a break."
+counted_before = "It was turned on {asked} ago. Since then you have kept watch for {long} in all, and not just now."
 not_asked = "I keep an eye on things only when someone asks me out loud, at the lamp."
 no_mark = "I can't show that I'm keeping an eye on things just now, so I won't do it."
 closed = "The privacy switch is closed, so I can't see: I won't keep an eye on things."

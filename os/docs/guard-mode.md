@@ -50,6 +50,14 @@ product's `pai-cloud.service` sets it since 9 Nov (#5752).
   desk to be empty; on with its mark not shown, or with nothing heard from
   its eyes for three seconds, so that nobody counts; or
   paused by their own light (`Watch::stands`). It says nothing of who came.
+  While it is on, it is told first how long ago it was turned on, for how long
+  in all it has counted since, and since when without a break, or that it
+  isn't counting just now. Counted is only the time in which its eyes told of
+  the room, the desk empty once and its mark shown; silent for over three
+  seconds, that was a break, whether anybody asked meanwhile or not (test
+  `asked_how_it_stands_it_knows_since_when_and_for_how_long_it_has_counted`).
+  Without it the lamp said that nobody had come near a bag "since you left
+  it", after 2.4 s of 45 (29 December).
   Anybody may ask, by a typed message too.
 - **It says so, and shows it.** The model says in one short line that it's
   on. While it's on, the ring keeps a faint mark, blue at level 1, asked of

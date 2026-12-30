@@ -727,6 +727,12 @@
             "now_paused": {
               "type": "string"
             },
+            "counted": {
+              "type": "string"
+            },
+            "counted_before": {
+              "type": "string"
+            },
             "not_asked": {
               "type": "string"
             },

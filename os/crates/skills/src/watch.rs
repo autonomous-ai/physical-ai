@@ -183,6 +183,13 @@ pub struct Words {
     /// ...or paused by the person's own light.
     #[serde(default = "built_in_now_paused")]
     pub now_paused: String,
+    /// Before each of these while it is on: how long ago it was `{asked}`, for how `{long}` in all it has counted, and since when
+    /// without a break (`{since}`)...
+    #[serde(default = "built_in_counted")]
+    pub counted: String,
+    /// ...or that it doesn't count just now.
+    #[serde(default = "built_in_counted_before")]
+    pub counted_before: String,
     /// Refused: not asked out loud at the lamp.
     pub not_asked: String,
     /// Refused: its mark can't be shown.
@@ -260,6 +267,8 @@ impl Words {
             unshown: built_in_unshown(),
             unseeing: built_in_unseeing(),
             now_paused: built_in_now_paused(),
+            counted: built_in_counted(),
+            counted_before: built_in_counted_before(),
             not_asked: "I keep an eye on things only when someone asks me out loud, at the lamp.".into(),
             no_mark: "I can't show that I'm keeping an eye on things just now, so I won't do it.".into(),
             closed: "The privacy switch is closed, so I can't see: I won't keep an eye on things.".into(),
@@ -314,6 +323,8 @@ impl Words {
                 ("unshown", &self.unshown, &[]),
                 ("unseeing", &self.unseeing, &[]),
                 ("now_paused", &self.now_paused, &[]),
+                ("counted", &self.counted, &["asked", "long", "since"]),
+                ("counted_before", &self.counted_before, &["asked", "long"]),
                 ("not_asked", &self.not_asked, &[]),
                 ("no_mark", &self.no_mark, &[]),
                 ("closed", &self.closed, &[]),
@@ -371,6 +382,16 @@ fn built_in_unseeing() -> String {
 /// `now_paused` for a `[watch.words]` from before it (28 Dec), as those below.
 fn built_in_now_paused() -> String {
     "Keeping watch is paused, as a light somebody chose is over your mark: it goes on when it is asked for aloud. Say so in one short line.".into()
+}
+
+/// `counted` for a `[watch.words]` from before it (30 Dec), as the one below.
+fn built_in_counted() -> String {
+    "It was turned on {asked} ago. Since then you have kept watch for {long} in all, the last {since} of it without a break.".into()
+}
+
+/// `counted_before` for a `[watch.words]` from before it (30 Dec).
+fn built_in_counted_before() -> String {
+    "It was turned on {asked} ago. Since then you have kept watch for {long} in all, and not just now.".into()
 }
 
 /// `visit_many` for a `[watch.words]` from before it (#2562).
@@ -566,6 +587,23 @@ impl Visit {
     }
 }
 
+/// Whether what its eyes told of the room at `at_us` still holds.
+fn fresh(at_us: u64, now_us: u64) -> bool {
+    now_us.saturating_sub(at_us) <= pai_msgs::RoomPresence::LASTS.as_micros() as u64
+}
+
+/// How long that is, for the model: seconds up to two minutes, then minutes, then hours, and never more than it was.
+fn how_long(us: u64) -> String {
+    let of = |count: u64, one: &str| format!("{count} {one}{}", if count == 1 { "" } else { "s" });
+    let (seconds, minutes) = (us / 1_000_000, us / 60_000_000);
+    match (minutes / 60, minutes % 60) {
+        (0, 0 | 1) => of(seconds, "second"),
+        (0, minutes) => of(minutes, "minute"),
+        (hours, 0) => of(hours, "hour"),
+        (hours, minutes) => format!("{} and {}", of(hours, "hour"), of(minutes, "minute")),
+    }
+}
+
 /// A watch that is on.
 #[derive(Debug)]
 struct On {
@@ -594,6 +632,10 @@ struct On {
     sound: Option<(u64, Option<u16>)>,
     /// When the head last turned to an arrival.
     turned_us: Option<u64>,
+    /// Since when it has counted without a break, and when its eyes last told of the room in that time.
+    counts: Option<(u64, u64)>,
+    /// For how long it had counted before that, in all (µs).
+    counted_us: u64,
 }
 
 impl On {
@@ -609,7 +651,52 @@ impl On {
             texted_us: None,
             sound: None,
             turned_us: None,
+            counts: None,
+            counted_us: 0,
         }
+    }
+
+    /// Its eyes told of the room while it counts. Silent for longer than a word of theirs lasts, there was a break.
+    fn saw(&mut self, now_us: u64) {
+        match &mut self.counts {
+            Some((_, last_us)) if fresh(*last_us, now_us) => *last_us = now_us.max(*last_us),
+            _ => {
+                self.breaks_off();
+                self.counts = Some((now_us, now_us));
+            }
+        }
+    }
+
+    /// It doesn't count any more: what it counted till its eyes last told of the room stays.
+    fn breaks_off(&mut self) {
+        if let Some((since_us, last_us)) = self.counts.take() {
+            self.counted_us += last_us - since_us;
+        }
+    }
+
+    /// Its mark isn't shown: nothing about the desk is taken.
+    fn hide(&mut self) {
+        self.hidden = true;
+        self.breaks_off();
+    }
+
+    /// For how long it has counted since it was asked, and since when without a break, in the skill's words.
+    fn counted(&self, words: &Words, now_us: u64) -> String {
+        let asked = how_long(now_us.saturating_sub(self.since_us));
+        let (long_us, since_us) = match self.counts {
+            Some((since_us, last_us)) if fresh(last_us, now_us) => {
+                let since_us = now_us.saturating_sub(since_us);
+                (since_us, Some(since_us))
+            }
+            Some((since_us, last_us)) => (last_us - since_us, None),
+            None => (0, None),
+        };
+        let long = how_long(self.counted_us + long_us);
+        let told = match since_us {
+            Some(since_us) => (words.counted).replace("{since}", &how_long(since_us)),
+            None => words.counted_before.clone(),
+        };
+        told.replace("{asked}", &asked).replace("{long}", &long)
     }
 
     /// Whether what it is told about the desk is taken: the desk empty
@@ -782,18 +869,22 @@ impl Watch {
         ))
     }
 
-    /// How it stands, for whoever asks whether it is watching: in the skill's words, and nothing of who came. `sees`:
-    /// whether its eyes say anything of the room now.
-    pub fn stands<'a>(&self, spec: &'a Spec, sees: bool) -> &'a str {
+    /// How it stands, for whoever asks whether it is watching: in the skill's words, and nothing of who came. While it is on,
+    /// with for how long it has counted: what it can't have seen isn't known to it. `sees`: whether its eyes say anything of
+    /// the room now.
+    pub fn stands(&self, spec: &Spec, now_us: u64, sees: bool) -> String {
         let words = &spec.words;
-        match &self.on {
-            None => &words.not_watching,
-            Some(on) if on.paused => &words.now_paused,
-            Some(_) if !sees => &words.unseeing,
-            Some(on) if on.hidden => &words.unshown,
-            Some(on) if !on.away => &words.waiting,
-            Some(_) => &words.watching,
-        }
+        let Some(on) = &self.on else {
+            return words.not_watching.clone();
+        };
+        let now = match on {
+            on if on.paused => &words.now_paused,
+            _ if !sees => &words.unseeing,
+            on if on.hidden => &words.unshown,
+            on if !on.away => &words.waiting,
+            _ => &words.watching,
+        };
+        format!("{} {now}", on.counted(words, now_us))
     }
 
     /// A presence update.
@@ -815,8 +906,10 @@ impl Watch {
                 return Vec::new();
             }
             on.away = true;
+            on.saw(now_us);
             return vec![Out::Said("the desk is empty: keeping watch".into())];
         }
+        on.saw(now_us);
         if someone {
             on.visit(now_us, minute);
             return Vec::new();
@@ -955,6 +1048,9 @@ impl Watch {
             return Vec::new();
         }
         on.hidden = false;
+        if on.away {
+            on.saw(now_us);
+        }
         vec![Out::Said("its mark shows: counting visits".into())]
     }
 
@@ -963,7 +1059,7 @@ impl Watch {
         let Some(on) = self.on.as_mut().filter(|on| !on.hidden) else {
             return Vec::new();
         };
-        on.hidden = true;
+        on.hide();
         vec![Out::Said(format!(
             "its mark is not shown ({why}): no visit counted until it is"
         ))]
@@ -980,7 +1076,7 @@ impl Watch {
             return Vec::new();
         }
         on.paused = true;
-        on.hidden = true;
+        on.hide();
         vec![
             Out::Text(spec.words.paused.clone()),
             Out::Said(
@@ -1016,7 +1112,7 @@ impl Watch {
                     .reached_us
                     .is_none_or(|at| now_us.saturating_sub(at) > CONFIRMED_WITHIN_US);
             if unconfirmed {
-                on.hidden = true;
+                on.hide();
                 outs.push(Out::Said(UNCONFIRMED.into()));
             }
             return outs;
@@ -1205,10 +1301,8 @@ impl Watches {
             _ => None,
         };
         if turn == Some(STANDS) {
-            let sees = (self.room_us).is_some_and(|at| {
-                now_us.saturating_sub(at) <= pai_msgs::RoomPresence::LASTS.as_micros() as u64
-            });
-            let told = entry.watch.stands(&entry.spec, sees);
+            let sees = (self.room_us).is_some_and(|at| fresh(at, now_us));
+            let told = entry.watch.stands(&entry.spec, now_us, sees);
             return Some(Ok((name.clone(), json!({ "next": told }), Vec::new())));
         }
         let Some(on) = turn.and_then(|turn| match turn {
@@ -1665,25 +1759,150 @@ mod tests {
     /// "Are you still keeping watch?" is told as it is, each way it can stand, and turns nothing.
     #[test]
     fn asked_how_it_stands_it_says_what_is_so_and_changes_nothing() {
+        const NOW: u64 = 2 * MINUTE;
         let (spec, words) = (the_spec(), guard_words());
         let mut watch = Watch::default();
-        assert_eq!(watch.stands(&spec, true), words.not_watching);
+        assert_eq!(watch.stands(&spec, NOW, true), words.not_watching);
         watch.turn(true, &spec, MINUTE, true, None, true).unwrap();
         // Its mark isn't shown yet.
-        assert_eq!(watch.stands(&spec, true), words.unshown);
+        assert!(watch.stands(&spec, NOW, true).ends_with(&words.unshown));
         watch.on.as_mut().unwrap().hidden = false;
-        assert_eq!(watch.stands(&spec, true), words.waiting);
+        assert!(watch.stands(&spec, NOW, true).ends_with(&words.waiting));
         watch.presence(false, 2 * MINUTE, None, &spec);
-        assert_eq!(watch.stands(&spec, true), words.watching);
+        assert!(watch.stands(&spec, NOW, true).ends_with(&words.watching));
         // Its eyes have gone silent: no "yes".
-        assert_eq!(watch.stands(&spec, false), words.unseeing);
+        assert!(watch.stands(&spec, NOW, false).ends_with(&words.unseeing));
         watch.paused_by_person(&spec);
-        assert_eq!(watch.stands(&spec, true), words.now_paused);
+        assert!(watch.stands(&spec, NOW, true).ends_with(&words.now_paused));
         assert!(watch.is_on());
         watch
             .turn(false, &spec, 3 * MINUTE, false, None, true)
             .unwrap();
-        assert_eq!(watch.stands(&spec, true), words.not_watching);
+        assert_eq!(watch.stands(&spec, NOW, true), words.not_watching);
+    }
+
+    /// Asked how it stands, it is told for how long it has really counted: only what its eyes told of the room, the desk empty
+    /// once and its mark shown. The lamp had said that nobody came near a bag "since you left it", after 2.4 s of 45 (29 Dec).
+    #[test]
+    fn asked_how_it_stands_it_knows_since_when_and_for_how_long_it_has_counted() {
+        let mut watches = guard();
+        let stands = |watches: &mut Watches, at: u64| -> String {
+            let asked = json!({"turn": "how_it_stands"});
+            let (_, told, outs) = (watches.tool("keep_watch", &asked, true, at, None, true))
+                .unwrap()
+                .unwrap();
+            assert!(outs.is_empty());
+            told["next"].as_str().unwrap().to_owned()
+        };
+        let see = |watches: &mut Watches, someone: bool, from_s: u64, to_s: u64| {
+            for second in from_s..=to_s {
+                watches.observe(
+                    "room/presence",
+                    &presence_of(someone),
+                    second * SECOND,
+                    None,
+                );
+            }
+        };
+        let words = guard_words();
+        // Off, there is nothing to say of it.
+        assert_eq!(stands(&mut watches, SECOND), words.not_watching);
+        let on = json!({"turn": "on"});
+        (watches.tool("keep_watch", &on, true, 10 * SECOND, None, true))
+            .unwrap()
+            .unwrap();
+        watches.ring_said(GUARD, true, None, 11 * SECOND);
+        // They are at the desk still: on for 30 s, and none of it counted.
+        see(&mut watches, true, 11, 40);
+        assert_eq!(
+            stands(&mut watches, 40 * SECOND),
+            format!(
+                "It was turned on 30 seconds ago. Since then you have kept watch for 0 seconds in all, and not just now. {}",
+                words.waiting
+            )
+        );
+        // Gone at 53 s, asked at 55.4 s: 2.4 s of 45.
+        see(&mut watches, true, 41, 52);
+        see(&mut watches, false, 53, 55);
+        assert_eq!(
+            stands(&mut watches, 55 * SECOND + 400_000),
+            format!(
+                "It was turned on 45 seconds ago. Since then you have kept watch for 2 seconds in all, the last 2 seconds of it without a break. {}",
+                words.watching
+            )
+        );
+        // The eyes are silent from 70 to 100 s, and nobody asks meanwhile: a gap all the same.
+        see(&mut watches, false, 56, 70);
+        let blind = stands(&mut watches, 90 * SECOND);
+        assert!(
+            blind.contains("for 17 seconds in all, and not just now."),
+            "{blind}"
+        );
+        assert!(blind.ends_with(&words.unseeing), "{blind}");
+        see(&mut watches, false, 100, 160);
+        let again = stands(&mut watches, 160 * SECOND);
+        assert!(
+            again.contains("for 77 seconds in all, the last 60 seconds of it without a break."),
+            "{again}"
+        );
+        // Another light over its mark for a second, too short for its eyes to miss.
+        watches.ring_said(GUARD, false, Some("a skill"), 160 * SECOND);
+        let unshown = stands(&mut watches, 160 * SECOND);
+        assert!(
+            unshown.contains("for 77 seconds in all, and not just now."),
+            "{unshown}"
+        );
+        assert!(unshown.ends_with(&words.unshown), "{unshown}");
+        watches.ring_said(GUARD, true, None, 161 * SECOND);
+        let shown = stands(&mut watches, 162 * SECOND);
+        assert!(
+            shown.contains("for 78 seconds in all, the last 1 second of it without a break."),
+            "{shown}"
+        );
+        // Somebody at the desk is what it watches for: no gap.
+        see(&mut watches, true, 162, 171);
+        let visited = stands(&mut watches, 171 * SECOND);
+        assert!(
+            visited.contains("for 87 seconds in all, the last 10 seconds of it without a break."),
+            "{visited}"
+        );
+        // The person's own light pauses it.
+        watches.ring_said(GUARD, false, Some("person"), 171 * SECOND);
+        let paused = stands(&mut watches, 191 * SECOND);
+        assert!(
+            paused.contains("for 87 seconds in all, and not just now."),
+            "{paused}"
+        );
+        assert!(paused.ends_with(&words.now_paused), "{paused}");
+        // Turned on anew, it begins at nothing.
+        let off = json!({"turn": "off"});
+        for (turn, at) in [(&off, 200), (&on, 201)] {
+            (watches.tool("keep_watch", turn, true, at * SECOND, None, true))
+                .unwrap()
+                .unwrap();
+        }
+        let anew = stands(&mut watches, 203 * SECOND);
+        assert!(
+            anew.contains("turned on 2 seconds ago. Since then you have kept watch for 0"),
+            "{anew}"
+        );
+    }
+
+    /// Seconds up to two minutes, then minutes, then hours: always rounded down, so it never says more than it saw.
+    #[test]
+    fn how_long_is_never_more_than_it_was() {
+        for (us, said) in [
+            (0, "0 seconds"),
+            (1_999_999, "1 second"),
+            (119 * SECOND + 1, "119 seconds"),
+            (2 * MINUTE, "2 minutes"),
+            (60 * MINUTE - 1, "59 minutes"),
+            (60 * MINUTE, "1 hour"),
+            (61 * MINUTE, "1 hour and 1 minute"),
+            (179 * MINUTE, "2 hours and 59 minutes"),
+        ] {
+            assert_eq!(how_long(us), said);
+        }
     }
 
     /// #1685's test: someone arriving and leaving gives one text with the
