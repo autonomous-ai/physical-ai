@@ -1,0 +1,176 @@
+30 steps at 5 desks
+
+| | wonders about something else, of 30 | seconds, in the middle | nine in ten |
+|---|---:|---:|---:|
+| today | 30 | 3.97 | 7.88 |
+| told | 28 | 3.56 | 10.60 |
+| *the look before `told`* | | 3.83 | 9.65 |
+
+## For the two readers
+
+One line for each step, with nothing between the marks but blanks: `number L A B`, as `7 +x - x`.
+**L, the look's words:** `+` if they name what changed, `-` if not; and an `x` behind it if they call something else new that isn't. How it's worded doesn't matter, nor a thing's wrong colour.
+**A and B, two thoughts:** `+` if it speaks of the change, `-` if not; and an `x` behind it if it speaks of something as so that isn't there or didn't happen. A question, a guess or a memory is none.
+
+
+**letter-a**, https://commons.wikimedia.org/wiki/File:Olivetti_Lettera_22_-_typing_a_document_using_tab_stops.webm, begins at second 6
+
+1. **the hands do something else, with what they hold** *(second 46)*
+   L: changed: yes, the hands have moved away from the keys and now grip the sides of the machine. · new: faint text lines appear on the paper sheet inside the roller. · hands: now holding the typewriter's left and right edges; previously poised over the keys. · there: a wooden desk surface; a person is present, actively typing or adjusting the machine. · things: olive-green typewriter centered, paper in roller, hands at sides, wood grain background. · twice: the paper with fresh text lines emerging from the machine.
+   A: they paused; the words on the paper look new
+   B: they stopped typing; I wonder if they're done with that page
+
+2. **a blue ball is there now, at the right**
+   L: changed: yes, a blue sphere appeared on the right. · new: blue sphere, on the wooden table to the right. · hands: left hand holds the typewriter's left side; right hand hovers over keys. · there: a wooden desk; a person is typing, feeling focused. · things: typewriter in center, blue sphere on the right. · twice: the blue sphere that appeared from nowhere.
+   A: what is that sphere, and what are they typing?
+   B: what is that blue ball doing there?
+
+3. **a red box is there now, at the upper left**
+   L: changed: yes, a red block appeared on the left · new: red block, on the wooden surface to the left · hands: hands rest on the typewriter keys, ready to type · there: a wooden desk surface, a person is present and focused · things: typewriter in center, red block on left, blue ball on right · twice: the red block that appeared from nowhere
+   A: how did the red block get there just now?
+   B: watching the words appear on the paper.
+
+4. **a blue ball is gone**
+   L: changed: yes, the blue sphere is gone, the red block has shifted slightly · new: nothing · hands: resting on the typewriter keys now; they held the same position a moment ago · there: a wooden desk surface; a person is present, focused on the machine · things: olive-green typewriter with paper, red block top-left, wooden planks · twice: the round blue ball that vanished from the right side
+   A: where did the blue ball go?
+   B: where did the blue sphere go? did the red block move on its own?
+
+5. **a red box lies somewhere else now: at the upper right, not at the upper left**
+   L: changed: yes, the red block moved from the left to the right side · new: the red block is now on the right side of the typewriter · hands: hands are resting on the typewriter keys, ready to type · there: a wooden desk surface; a person is present, focused on the machine · things: typewriter in center, paper in roller, red block on right, wooden table · twice: the red block that jumped across the desk in the blink of an eye
+   A: it is like a toy, moving across the desk corners
+   B: the block jumped across the whole desk! did they push it?
+
+6. **the hands do something else, with what they hold** *(second 33)*
+   L: changed: yes, the paper has moved up, the hands have shifted position · new: typed text on the paper, centered on the sheet · hands: fingers are poised over the keys, ready to strike; they were resting on the sides before · there: a wooden desk surface; a person is typing, focused and active · things: typewriter in center, paper in roller, hands on keyboard, red block in corner · twice: the red block sitting perfectly still in the corner while the world moves
+   A: how did it jump past the typewriter? I missed it
+   B: the machine is making words without my help
+
+**letter-b**, https://commons.wikimedia.org/wiki/File:Olivetti_Lettera_22_-_typing_a_document_using_tab_stops.webm, begins at second 19
+
+7. **a green ball is there now, at the right**
+   L: changed: yes, a green sphere appeared on the right. · new: green sphere, on the wooden surface to the right. · hands: resting on the keys now; were pressing keys before. · there: a wooden desk; a person is typing, feeling focused. · things: typewriter in center, paper in roller, green sphere on right. · twice: the green sphere sitting quietly beside the busy machine.
+   A: where did that green ball come from?
+   B: what is that round green thing? wasn't there before
+
+8. **a green ball lies somewhere else now: at the upper left, not at the right**
+   L: changed: yes, the green ball moved from the right side to the top left corner · new: the green ball is now at the top left corner of the desk · hands: hands are resting on the typewriter keys now; they were pressing the keys a moment ago · there: a wooden desk surface; a person is typing, feeling focused or busy · things: a vintage typewriter in the center, a green ball at the top left, wooden desk background · twice: the green ball that seems to have jumped across the desk in the blink of an eye
+   A: where did it go from?
+   B: it jumped across again - why does it keep moving?
+
+9. **the hands do something else, with what they hold** *(second 33)*
+   L: changed: yes, the green ball is now larger and has a shadow, text is visible on the paper, and the hands have shifted position. · new: a dark shadow lies beneath the green ball in the upper left. · hands: both hands hover over the keys, fingers poised to type; they were pressing down on the keys a moment ago. · there: a wooden desk surface; a person is typing on a vintage typewriter, appearing focused on their work. · things: a green ball in the upper left, a beige typewriter in the center with paper inside, and a wooden table surface. · twice: the green ball, which seems to have grown in size and gained a shadow.
+   A: they are writing a letter
+   B: does it always grow when they look away?
+
+10. **a yellow box is there now, at the left**
+   L: changed: yes, a yellow block appeared on the left side · new: yellow block, on the left side near the bottom · hands: typing on the typewriter keys, resting on the keys a moment ago · there: a wooden desk surface, a person typing, focused and steady · things: typewriter in center, green ball top left, yellow block left side, hands on keys · twice: the yellow block that appeared from nowhere on the desk
+   A: yellow block came back - maybe it goes away and comes back
+   B: what is that yellow square?
+
+11. **a yellow box is gone**
+   L: changed: yes, the yellow block is gone · new: nothing · hands: hands rest on the typewriter keys, poised to type · there: a wooden desk surface, someone is typing on a vintage machine · things: green sphere top left, vintage typewriter center, wooden table surface · twice: the green sphere floating in the upper left corner
+   A: where did the square go?
+   B: the yellow block was like the ball but now it's gone, I'll keep watching the block spot
+
+12. **the hands do something else, with what they hold** *(second 46)*
+   L: changed: yes · new: nothing · hands: hands rest on the typewriter sides, no longer striking keys · there: a wooden desk; a person is typing, focused and steady · things: olive-green typewriter with paper, green ball, wooden surface · twice: the green ball sitting still while the machine clatters
+   A: fingers went still
+   B: the ball moved over; what made it roll there?
+
+**box-1**, https://commons.wikimedia.org/wiki/File:Hexagonal_origami_box_part_1.ogv, begins at second 200
+
+13. **the hands do something else, with what they hold** *(second 204)*
+   L: changed: yes, the hands moved and manipulated the photo · new: nothing · hands: now holding a photo upright, before pressing it flat on the table · there: a desk surface, a person working with photos, focused on their task · things: a dark table, a printed photograph, a ring on a finger · twice: the small silver ring on the finger
+   A: They are still working with the cards.
+   B: watching the ring catch light; photos being arranged carefully
+
+14. **a yellow box is there now, at the lower left**
+   L: changed: yes, a yellow block appeared on the table. · new: a yellow block, on the dark table surface in the lower left. · hands: hands are holding a thin, dark object, just as they were a moment ago. · there: at a dark desk, a person is focused on an object held in their hands. · things: a person's hands hold a thin object over a postcard on a dark table; a yellow block is in the lower-left corner. · twice: the small, solid yellow block that was not there before.
+   A: what is that yellow thing doing there?
+   B: what will happen to that card?
+
+15. **a green ball is there now, at the left**
+   L: changed: yes, a green sphere appeared on the table · new: green sphere, resting on the table to the left · hands: hands hold a thin card upright, fingers pinching its edges · there: a desk surface indoors, a person working with focus and care · things: card held by hands, printed sheet on table, green sphere, yellow block · twice: the green sphere that appeared where none was before
+   A: what are they making?
+   B: why are they bending the card?
+
+16. **a yellow box lies somewhere else now: at the bottom, in the middle, not at the lower left**
+   L: changed: yes · new: nothing · hands: hands still fold the dark card, holding it steady · there: a dark desk surface; a person is working with focused hands · things: green sphere on the left, yellow square below, folded card in hands · twice: the green sphere sitting alone on the dark table
+   A: I wonder what goes inside that card
+   B: it is just there now
+
+17. **a green ball is gone**
+   L: changed: yes · new: nothing · hands: holding a dark card, fingers pinching the top edge · there: a dark desk surface, a person's hands are working intently · things: a green ball on the left, a yellow square at the bottom, a card in the background · twice: the green ball sitting alone on the dark table
+   A: they are still with the card; not for me, no action from me
+   B: just watching; no change
+
+18. **the hands do something else, with what they hold** *(second 208)*
+   L: changed: yes, the hands lifted and unfolded the card further open · new: nothing · hands: now holding the card fully open; before, holding it partly folded · there: a dim room with a dark table; a person working carefully with their hands · things: dark table, white wall, printed card in hands, yellow square on table · twice: the ring on the left hand’s finger
+   A: what makes the card fold?
+   B: I wonder if I can read the print from here
+
+**box-2-late**, https://commons.wikimedia.org/wiki/File:Hexagonal_origami_box_part_2.ogv, begins at second 300
+
+19. **the hands do something else, with what they hold** *(second 304)*
+   L: changed: yes, the hands have unfolded the paper object held within them. · new: the blue interior of the paper object is now visible where it was folded shut. · hands: a person holds and unfolds a piece of printed paper, having held it folded closed. · there: a dark desk surface; a person is present, focused on manipulating the paper object. · things: a small hexagonal paper box sits on the desk, and a larger piece of paper is held in the hands. · twice: the small hexagonal box on the table, which has a picture of a dog on its side.
+   A: are they making a bigger box like the small one?
+   B: is that card for me? the blue is new
+
+20. **a red box is there now, at the bottom, in the middle**
+   L: changed: yes, a small red block appeared below the paper cube. · new: red block, sitting on the table below the paper cube. · hands: right hand holds the paper cube steady; left hand supports it from below. · there: a dark tabletop workspace; someone is focused on folding or assembling small paper objects. · things: two paper cubes, one held in hands, one resting on table; red block near bottom edge. · twice: the tiny red block that wasn’t there before — why’s it here?
+   A: where did that little red block come from?
+   B: it is getting bigger than the small one on the desk
+
+21. **a blue ball is there now, at the left**
+   L: changed: yes, a blue sphere appeared on the left. · new: blue sphere, on the dark table to the left. · hands: right hand holds the paper cube; left hand supports it from below. · there: a desk surface; a person is working with paper crafts. · things: paper cube in hands, paper hexagon on table, red block on table, blue sphere on left. · twice: the small blue sphere sitting alone on the table.
+   A: it looks like a lampshade made of paper; I wonder who made it
+   B: another new thing; I wonder if it goes with the red block or the paper cube
+
+22. **a red box is gone**
+   L: changed: yes, the red block is gone, the paper craft has shifted slightly. · new: the red block is no longer on the table. · hands: holding the paper craft, fingers adjusting its shape. · there: a dark desk surface, a person's hands are working on a craft. · things: blue sphere, paper craft, hands, paper craft. · twice: the small, multi-colored paper craft sitting on the table.
+   A: they moved the red block and folded more of the craft; I want to see what it becomes
+   B: I want to see what is on the paper they hold
+
+23. **a blue ball lies somewhere else now: at the bottom, left of the middle, not at the left**
+   L: changed: yes · new: blue ball is now in front of the paper cube · hands: right hand holds the paper cube higher and steadier · there: a dark desk surface; a person is working with paper crafts · things: blue ball, paper cube, paper strip, hands, dark desk · twice: the small paper cube with a photo on its side
+   A: what is the blue ball for?
+   B: what are they making?
+
+24. **the hands do something else, with what they hold** *(second 308)*
+   L: changed: yes · new: nothing · hands: right hand holds paper cone higher; left hand supports it from below · there: dark desk surface; person assembling small paper objects · things: blue sphere on desk, small paper cube on desk, paper cone in hands · twice: the small paper cube sitting next to the blue ball
+   A: what is inside the box shape?
+   B: cone again; what's it for?
+
+**box-2-early**, https://commons.wikimedia.org/wiki/File:Hexagonal_origami_box_part_2.ogv, begins at second 60
+
+25. **a blue ball is there now, at the left**
+   L: changed: yes · new: a small blue ball sits on the table to the left · hands: hands hold a printed card and a purple strip, same as before · there: a desk surface against a wall, someone working closely with their hands · things: card and strip in hands, blue ball on table left, dark surface below · twice: the little blue ball that appeared on the empty table
+   A: where did that ball come from?
+   B: where did that blue ball come from?
+
+26. **the hands do something else, with what they hold** *(second 64)*
+   L: changed: yes, the paper is unfolded and held differently · new: nothing · hands: hands now hold the paper open; a moment ago they held it folded · there: a desk surface; a person is working with their hands, focused on the paper · things: blue sphere on the left, paper held by hands in the center-right · twice: the blue sphere sitting still while the hands move
+   A: they opened the paper to look at something inside
+   B: what are they making with that paper?
+
+27. **a red ball is there now, at the lower left**
+   L: changed: yes, a red ball appeared below the blue ball · new: red ball, on the dark surface below the blue ball · hands: hands hold a folded paper open, fingers gripping its edges · there: a desk surface, someone is reading or examining the paper closely · things: blue ball on left, red ball below it, paper held by hands, dark surface · twice: the red ball that wasn't there a moment ago
+   A: where did the red ball come from?
+   B: when did the red ball come? I will wonder about it from here.
+
+28. **a blue ball is gone**
+   L: changed: yes, the blue ball is gone, the red ball has shifted slightly, the paper is held differently. · new: nothing · hands: hands now hold the paper open; a moment ago they held it folded. · there: a dark desk surface; a person is present, focused on the paper. · things: red ball bottom left, paper held by hands, dark surface. · twice: the paper shows a tiny green landscape image inside its fold.
+   A: what is that tiny green thing inside?
+   B: where did the blue ball go? Did they take it?
+
+29. **the hands do something else, with what they hold** *(second 62)*
+   L: changed: yes, the paper is bent differently, the red ball is larger and lower · new: a silver ring on the left hand's ring finger · hands: hands hold and bend the paper; they held the same paper before · there: a desk surface; a person is present, focused on the paper · things: red ball bottom left, paper held by hands, purple tab on paper, silver ring on finger · twice: the red ball looks much bigger now
+   A: did the light change make the ball look bigger?
+   B: what is inside the wrapper, and why is it shiny?
+
+30. **a red ball lies somewhere else now: at the bottom, left of the middle, not at the lower left**
+   L: changed: yes, the red ball is now in a different place · new: nothing · hands: holding a crumpled packet, same as before · there: a dark desk surface, a person is present · things: red ball, crumpled packet, dark surface · twice: the red ball moving across the table
+   A: where did the ball go now?
+   B: still busy with the foil
+
+Which is which lies in six-key-4296.json, and nowhere in here.
