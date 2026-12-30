@@ -1,0 +1,11 @@
+lines of the other lamp with a pose: A 45, B 15
+
+| joint, degrees | A, middle | B, middle | from, to of all |
+|---|---:|---:|---:|
+| base_yaw | -0 | -1 | -26 to 40 |
+| shoulder | 40 | 43 | 27 to 59 |
+| elbow | 34 | 36 | 21 to 58 |
+| head_roll | 0 | 1 | -8 to 7 |
+| head_pitch | -27 | -28 | -39 to -12 |
+
+as much by pushing the names along: 37 of 60, the row as it is among them: NOT SHOWN

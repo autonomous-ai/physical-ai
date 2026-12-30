@@ -1,0 +1,10 @@
+today: 782 lines, 172 with a number, 66 of them only later; the line before to a person: 199 with a number, 43 times there is none; both known 77, the same voice 47
+**all**: 782 lines, 172 with a number, 66 of them only later; the line before to a person: 199 with a number, 43 times there is none; both known 77, the same voice 47
+
+| without a number, each line once | the line itself | the one before, to a person | together |
+|---|---:|---:|---:|
+| the lamp sounded | 0 | 0 | 0 |
+| under 0.5 s | 527 | 125 | 527 |
+| under 1.2 s, like none known | 68 | 31 | 68 |
+| long enough, none | 15 | 10 | 15 |
+the most: under 0.5 s, 527 of 610: ONE CAUSE, more than half
