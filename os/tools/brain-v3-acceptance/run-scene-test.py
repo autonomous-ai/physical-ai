@@ -176,7 +176,8 @@ class Table(unittest.TestCase):
         # `sleep-wakes` wasn't, and its check that each wake starts a fresh conversation left itself out without a word.
         with open(os.path.join(HERE, "check.py"), encoding="utf-8") as source:
             made = {part.split("(")[0]: part for part in re.split(r"^def ", source.read(), flags=re.M)[1:]}
-        reads = [name for name in runner.SCENES if "args.thought_requests" in made.get("scene_" + name.replace("-", "_"), "")]
+        reads = [name for name in runner.SCENES if any(call in made.get("scene_" + name.replace("-", "_"), "")
+                 for call in ("args.thought_requests", "told_once_it_happened("))]
         self.assertGreater(len(reads), 20)
         self.assertEqual([name for name in reads if name not in runner.STREAM_SCENES], [])
 

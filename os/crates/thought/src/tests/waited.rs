@@ -1180,10 +1180,18 @@ async fn that_it_is_ready_by_now_begins_one() {
         (50, &starting),
         (60, &ready),
     ] {
-        thought.push(thoughts_in(&mut stream, &model, (from, 5), view, false, quiet()).await);
+        // They mute it, and it thinks of something else meanwhile.
+        let fresh = match from {
+            50 => Fresh {
+                begins: true,
+                ..quiet()
+            },
+            _ => quiet(),
+        };
+        thought.push(thoughts_in(&mut stream, &model, (from, 5), view, false, fresh).await);
     }
-    // The last: a part of it had gone and is back with no thought in between, which is nothing it has to understand.
-    assert_eq!(thought, [1, 0, 1, 0, 0, 0]);
+    // The last: that it hears again has an event of its own, and this is no other news.
+    assert_eq!(thought, [1, 0, 1, 0, 1, 0]);
 }
 
 /// A bang, and it looks over there: as that look has ended it thinks of what it sees. What that one looks at begins no other, nor does a look at a person or a nod.
@@ -1497,10 +1505,24 @@ async fn a_place_it_has_no_picture_of_begins_a_thought() {
         told.contains("and saw: \"A shelf, and a man with a red box.\""),
         "{told}"
     );
-    let mut fresh = met(105, None);
+    let mut fresh = Fresh::default();
+    fresh.met(105_000_000, None, "A desk with a cup.");
     fresh.meets(105_000_000, None);
     let began = thoughts_in(&mut stream, &model, (110, 10), &plain(), false, fresh).await;
     assert_eq!(began, 0, "a thought was shown that one");
+    // The cup may have been put down since that thought: the next is told of it.
+    let began = thoughts_in(
+        &mut stream,
+        &model,
+        (140, 10),
+        &plain(),
+        false,
+        meets(140, 1.6),
+    )
+    .await;
+    assert_eq!(began, 1);
+    let told = model.asked().pop().unwrap().words;
+    assert!(told.contains("and saw: \"A desk with a cup.\""), "{told}");
 }
 
 /// Alone it looks to its left: one thought for that, though the place is new to its small look too. Whatever that thought looks at in its turn is told with the next, or it would turn from one
