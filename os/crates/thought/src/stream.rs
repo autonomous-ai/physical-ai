@@ -2593,8 +2593,8 @@ pub struct Stream {
     waiting: Option<OnceAsking>,
     /// The facts it was last asked that with, and how many times it was asked.
     waited: (String, u64),
-    /// What its voice was asked to say of it, by its ask, and once that ended, whether they were told it whole.
-    once_said: Vec<(pai_msgs::memory_asked::TakeBack, String, Option<bool>)>,
+    /// What its voice was asked to say of it.
+    once_said: Vec<OnceSaid>,
     /// That question got no answer: it is asked again once the model has answered a step.
     once_missed: bool,
     /// How many of these in a row got none, and when the last of them ended.
@@ -2826,12 +2826,36 @@ struct SkillForRoom {
     stepped: bool,
 }
 
+/// Something to be done once that its voice was asked for.
+struct OnceSaid {
+    back: pai_msgs::memory_asked::TakeBack,
+    ask: String,
+    /// None until the words have ended.
+    end: Option<Told>,
+    /// From when on the question had looked: should nobody have been there to hear it, the next one looks from there again.
+    from_us: Option<u64>,
+    /// The local time at which nobody was there to hear it.
+    to_nobody: Option<String>,
+}
+
+/// How words that somebody had asked for came to their end.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Told {
+    Heard,
+    /// They weren't said whole.
+    Unheard,
+    /// They were, and nobody was here. It was taken off memory's list all the same, and whoever had asked for it never heard of it (Reviewer 5 on #13270, 31 December).
+    ToNobody,
+}
+
 /// A question whether something has happened that it waits for, under way.
 struct OnceAsking {
     call: Call,
     n: u64,
     began: Instant,
     asked_us: u64,
+    /// When the one before it was asked: what has happened is told from there on.
+    from_us: Option<u64>,
     of: Vec<crate::once::Once>,
     withheld: Option<Withheld>,
     forgot_us: u64,
@@ -5861,18 +5885,35 @@ impl Stream {
     /// waits, and once what a skill's question goes by has changed, what they do or what waits. One its voice has been
     /// asked to say is left out until that is over, and for good once somebody heard it.
     fn once(&mut self, now_us: u64, view: &View) {
-        (self.once_said).retain(|(back, _, _)| view.once.iter().any(|one| one.back == *back));
+        (self.once_said).retain(|said| view.once.iter().any(|one| one.back == said.back));
+        // Somebody is here again: what nobody had heard is asked about anew, with all that has happened since before it was said. A dream of the empty room is mostly over by then.
+        if !view.nobody_here {
+            let nobodys =
+                (self.once_said.iter_mut()).filter(|said| said.end == Some(Told::ToNobody));
+            for said in nobodys {
+                said.end = Some(Told::Unheard);
+                self.once_asked_us = self.once_asked_us.into_iter().chain(said.from_us).min();
+                self.waited.0.clear();
+            }
+        }
         if view.closed || self.waiting.is_some() {
             return;
         }
         let said = |one: &&crate::once::Once| {
             (self.once_said.iter())
-                .any(|(back, _, heard)| *back == one.back && *heard != Some(false))
+                .any(|said| said.back == one.back && said.end != Some(Told::Unheard))
         };
-        let of: Vec<_> = (view.once.iter())
+        let mut of: Vec<_> = (view.once.iter())
             .filter(|one| !said(one))
             .cloned()
             .collect();
+        // What came of it may stand nowhere else by now: a bang is over in a moment, and the page of the day takes it out of what is told.
+        for one in &mut of {
+            let nobodys = self.once_said.iter().find(|said| said.back == one.back);
+            if let Some(time) = nobodys.and_then(|said| said.to_nobody.as_ref()) {
+                one.waits.push_str(&crate::once::told_nobody(time));
+            }
+        }
         if of.is_empty() {
             self.once_asked_us = None;
             return;
@@ -5909,7 +5950,7 @@ impl Stream {
             moment.push_str(&format!("Music was playing here, and stopped {ago}.\n"));
         }
         moment.push_str(&self.just_now(now_us, self.once_asked_us));
-        self.once_asked_us = Some(now_us);
+        let from_us = (self.once_asked_us.replace(now_us)).or(self.conversation.until_us());
         let ask = crate::once::ask(&of, moment.trim_end());
         self.waiting = Some(OnceAsking {
             about: self.given(&self.once_id(n), "once", view, now_us, &ask),
@@ -5917,6 +5958,7 @@ impl Stream {
             n,
             began: Instant::now(),
             asked_us: now_us,
+            from_us,
             of,
             withheld: self.withheld,
             forgot_us: view.forgot_us(),
@@ -5926,11 +5968,11 @@ impl Stream {
     /// What was asked for once and somebody has heard, while it is on the list still: it is to be taken back. Each in
     /// its turn, so that one memory won't give up holds up no other.
     pub fn heard_once(&mut self, view: &View) -> Option<pai_msgs::memory_asked::TakeBack> {
-        let at = self.once_said.iter().position(|(back, _, heard)| {
-            *heard == Some(true) && view.once.iter().any(|one| one.back == *back)
-        })?;
+        let done = |said: &OnceSaid| said.end == Some(Told::Heard);
+        let at = (self.once_said.iter())
+            .position(|said| done(said) && view.once.iter().any(|one| one.back == said.back))?;
         let heard = self.once_said.remove(at);
-        let back = heard.0.clone();
+        let back = heard.back.clone();
         self.once_said.push(heard);
         Some(back)
     }
@@ -5966,6 +6008,15 @@ impl Stream {
             true => (self.once_failed.0.saturating_add(1), now_us),
             false => (0, 0),
         };
+        if answer.is_ok() {
+            // It has been asked of each with that beside it, and with somebody here. Told at every question from then on, a dream would be judged anew all afternoon until a yes came
+            // (Reviewer 5 on #13270, 31 December). With no answer it stays.
+            let asked = (self.once_said.iter_mut())
+                .filter(|said| waiting.of.iter().any(|one| one.back == said.back));
+            for said in asked {
+                said.to_nobody = None;
+            }
+        }
         let answer = answer.unwrap_or_default();
         let cause = self.once_id(waiting.n);
         let happened = crate::once::happened(&answer, waiting.of.len());
@@ -5978,8 +6029,14 @@ impl Stream {
             let id = format!("{cause}-{at}");
             self.asked
                 .push_back((id.clone(), format!("talk {}", one.what)));
-            (self.once_said).retain(|(back, _, _)| *back != one.back);
-            (self.once_said).push((one.back.clone(), id.clone(), None));
+            (self.once_said).retain(|said| said.back != one.back);
+            (self.once_said).push(OnceSaid {
+                back: one.back.clone(),
+                ask: id.clone(),
+                end: None,
+                from_us: waiting.from_us,
+                to_nobody: None,
+            });
             out.push(Out::Once(Box::new(pai_msgs::ActRequest {
                 id,
                 at_us: waiting.asked_us,
@@ -6623,9 +6680,14 @@ impl Stream {
             self.seen_on_a_call_us = Some(now_us);
         }
         self.found(now_us);
-        for (_, ask, end) in &mut self.once_said {
-            if let Some((_, heard)) = fresh.ended.iter().rfind(|(ended, _)| ended == ask) {
-                *end = Some(*heard);
+        for said in &mut self.once_said {
+            if let Some((_, heard)) = fresh.ended.iter().rfind(|(ended, _)| *ended == said.ask) {
+                said.end = Some(match (heard, view.nobody_here) {
+                    (false, _) => Told::Unheard,
+                    (true, false) => Told::Heard,
+                    (true, true) => Told::ToNobody,
+                });
+                said.to_nobody = (said.end == Some(Told::ToNobody)).then(|| view.time.clone());
             }
         }
         if let Some(light) = &view.now.light

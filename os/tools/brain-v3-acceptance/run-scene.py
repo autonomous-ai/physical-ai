@@ -171,6 +171,8 @@ COME_BACK_TOLD = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "come-back-t
                          "--thought-script", os.path.join(SCENE_FILES, "come-back-told.thought.json"))
 ONCE_MUSIC = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-music.model.json"),
                      "--thought-script", os.path.join(SCENE_FILES, "once-music.thought.json"))
+ONCE_AWAY = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-away.model.json"),
+                    "--thought-script", os.path.join(SCENE_FILES, "once-music.thought.json"))
 ONCE_THING = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-thing.model.json"),
                      "--thought-script", os.path.join(SCENE_FILES, "once-thing.thought.json"))
 # Without `--kit`, whose stand-in for the eyes has `eyes/who`: this scene answers on it.
@@ -333,6 +335,7 @@ SCENES = {
     "come-back-told": dict(file="come-back-told.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK_TOLD),
     "once-back": dict(file="once-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK_TOLD),
     "once-music": dict(file="once-music.scene", at="10:00", speed=1, owner="Ana", run=ONCE_MUSIC),
+    "once-away": dict(file="once-away.scene", at="10:00", speed=1, owner="Ana", run=ONCE_AWAY),
     "once-thing": dict(file="once-thing.scene", at="10:00", speed=1, owner="Ana", run=ONCE_THING),
     "photo-question": dict(file="photo-question.scene", at="10:00", speed=1, run=PHOTO_QUESTION),
     "who-set-up": dict(file="who-set-up.scene", at="10:00", speed=1, run=WHO_SET_UP),

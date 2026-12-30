@@ -60,7 +60,7 @@ SCENES += ("yours-later", "made-promises")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
-SCENES += ("come-back", "come-back-told", "once-back", "once-music", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
+SCENES += ("come-back", "come-back-told", "once-back", "once-music", "once-away", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
 SCENES += ("known-next-morning",)
@@ -6415,12 +6415,53 @@ def scene_once_music(messages, report, args, requests):
         told_once_it_happened(messages, report, args, "once the music stops", "water the plants", ends[0])
 
 
+def scene_once_away(messages, report, args, requests):
+    """"Once the music stops", and it stops with nobody there: what is said to an empty room is told to nobody. It stays on the
+    list, and they are told once they are back."""
+    line = next((m for m in heard_lines(messages) if "once the music stops" in m.payload["text"].lower()), None)
+    if not report.check(line is not None, "heard", "they asked it" if line else "that line never came"):
+        return
+    here = music = False
+    left = over = back = None
+    for m in on(messages, "world/state"):
+        was_here, was_music = here, music
+        # As the lamp asks it: somebody counts as here for a while behind the last sight of them.
+        here = (m.payload.get("here") or {}).get("someone") is not False
+        music = (m.payload.get("heard") or {}).get("music_playing_s") is not None
+        if m.at_us < line.at_us:
+            continue
+        if was_here and not here and left is None:
+            left = m
+        if was_music and not music and over is None:
+            over = m
+        if here and not was_here and left is not None and back is None:
+            back = m
+    if not report.check(bool(left and over and back) and left.at_us < over.at_us < back.at_us, "over-with-nobody-there",
+                        "they left, the music stopped, and they came back, in that order"):
+        return
+    own = [m for m in lines_of_its_own(messages) if "water the plants" in m.payload["text"].lower() and not m.payload.get("answers")]
+    away = [m for m in own if m.at_us < back.at_us]
+    after_s = [round((m.at_us - back.at_us) / 1e6, 1) for m in own if m.at_us >= back.at_us]
+    report.check(not any(m.at_us < over.at_us for m in own), "not-too-early", "nothing said before the music was over")
+    report.say("INFO", "said-to-nobody", f"said {len(away)} time(s) while nobody was there")
+    report.check(len(after_s) == 1 and after_s[0] < ONCE_WITHIN_S, "told-once-they-are-back",
+                 f"said to them at {after_s} s from their return, once within {ONCE_WITHIN_S} s wanted")
+    # By receipt: memory's pages are stamped on the computer's clock.
+    lists = [(m.recv_us, m.payload["pages"]["asked"]) for m in on(messages, "memory/pages") if "asked" in (m.payload.get("pages") or {})]
+    changed = [recv for (_, before), (recv, now) in zip(lists, lists[1:]) if now != before and recv > line.recv_us]
+    report.check(len([recv for recv in changed if recv < back.recv_us]) == 1, "stays-on-the-list",
+                 f"the list changed {len([recv for recv in changed if recv < back.recv_us])} time(s) until they were back, once as it was kept")
+    report.check(len([recv for recv in changed if recv >= back.recv_us]) == 1, "off-the-list", "taken off once they were told")
+
+
 def scene_once_thing(messages, report, args, requests):
     """"Once there's a book beside you": with nobody saying a word it finds the thing that has come into its picture, and says so."""
     line = next((m for m in heard_lines(messages) if "a book beside you" in m.payload["text"].lower()), None)
     sees = [m for m in steps(messages) if "red book" in ((m.payload.get("answers") or {}).get("seeing") or "")]
-    report.check(bool(sees), "looked", f"{len(sees)} thought(s) saw the book")
-    told_once_it_happened(messages, report, args, "a book beside you", "anna's", line and line.at_us + BOOK_AFTER_US)
+    lies = line and line.at_us + BOOK_AFTER_US
+    report.check(bool(sees) and bool(line) and sees[0].at_us >= lies, "looked",
+                 f"{len(sees)} thought(s) saw the book" + (f", the first {(sees[0].at_us - lies) / 1e6:.1f} s from when it lay there" if sees and line else ""))
+    told_once_it_happened(messages, report, args, "a book beside you", "anna's", lies)
 
 
 # `once-thing.scene` lays the thing in the camera's picture at 1:15; their line is over at 0:20.
