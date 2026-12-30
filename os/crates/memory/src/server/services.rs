@@ -152,8 +152,10 @@ impl Operation {
             // with who said it once the eyes know them (`whose`) and what was
             // looked up for it once that is told (`found`).
             Self::Remember if unit == Some(MIND.unit) => match op {
-                // In place of a kept thing, by the number a recall gave it (0.239).
-                None | Some("remember") if object.contains_key("replaces") => {
+                // In place of a kept thing, by the number a recall gave it (0.239), or by its words.
+                None | Some("remember")
+                    if object.contains_key("replaces") || object.contains_key("words") =>
+                {
                     object.insert("op".into(), "correct".into());
                 }
                 // What somebody says again in the same words is one kept thing, of the last time.

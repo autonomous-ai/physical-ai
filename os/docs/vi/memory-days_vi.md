@@ -427,6 +427,16 @@ cả một lượt hội thoại, điều chỉ được nói mà chưa từng �
 điều đã giữ (`days::replaceable`): trước đó câu đã kể vẫn còn hiệu lực bên cạnh lời
 sửa, và lần gợi lại tìm thấy cả điều cũ lẫn điều mới (M4, kit-nova-1229). Lượt bị
 thay thế thành lịch sử; quên theo chữ của điều cũ để lại lời sửa không có chữ đó.
+Lời sửa không có số (`correct` với `words` thay cho `replaces`, 1 đến 6 chữ, mỗi chữ
+tối đa 64 byte; có cả hai hay không có cái nào thì là `bad_request`) thay vào chỗ của
+câu duy nhất trong `shown` còn hiệu lực, đã giữ hay đã nói, có đủ mọi chữ ấy trong điều
+người đó đã kể (`heard` của một lượt, không bao giờ là `said` của đèn; chữ của một điều
+đã giữ), mỗi chữ tìm như một lần quên theo chữ tìm nó (`crate::subjects`), và không do
+một người đã biết khác với `speaker` nói, hay giữ làm của riêng người đó
+(`Days::told_line_about`). Không có câu nào, hay có hai câu (chỉ số mới nói được là câu
+nào: một điều vừa được nói vừa được giữ là hai câu), thì bị từ chối `not_one`, không ghi gì, và `pai-mind` giữ
+điều đúng như thường. Trên Nova cả 8 lời sửa đều không có số, và câu đã kể vẫn còn hiệu
+lực bên cạnh mỗi lời sửa (M4, kit-nova-1229, 30/12, #13090).
 
 Khi `recall_v2` hỏi một ngày hay một khoảng ngày mà không có từ khóa, các ghi
 chú đang giữ được ưu tiên chiếm chỗ trong số kết quả có hạn trước các lượt hội

@@ -32840,6 +32840,43 @@ async fn a_correction_takes_the_old_ones_place() {
     }
 }
 
+/// With no number, by the words that name it: memory finds the one shown line with them all, and
+/// the model is told it in its words. 8 corrections of 8 on Nova came with no number, and the told
+/// line stayed current beside each (M4, kit-nova-1229, 30 Dec, #13090). Not found, it is kept plainly.
+#[tokio::test]
+async fn a_correction_with_no_number_goes_by_its_words() {
+    let args = json!({"text": "Her sister is Hannah.", "words": ["sister"]});
+    for (reply, asks) in [
+        (Ok(json!({"ok": true, "id": 9, "replaced": 4})), 1),
+        (Err("refused".to_owned()), 2),
+    ] {
+        let stage = Stage::default().answering(acts::MEMORY_REMEMBER, reply);
+        let (mind, model, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(crate::remembered::CORRECT, args.clone()),
+                Turn::says(&["Hannah, then."]),
+            ],
+            stage,
+        );
+        hear(&mind, from("7", "no, my sister is Hannah")).await;
+        let asked = stage.asked();
+        assert_eq!(asked.len(), asks, "{asked:?}");
+        let first = &asked[0].2;
+        assert_eq!(
+            (&first["words"], &first["shown"], first.get("replaces")),
+            (&json!(["sister"]), &json!([4]), None)
+        );
+        let told = model.asked()[1].messages.last().unwrap()["content"].clone();
+        let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
+        assert!(told.get("replaced").is_none(), "{told}");
+        if asks == 1 {
+            assert_eq!(told["was"], "her sister is Eva", "{told}");
+        } else {
+            assert!(asked[1].2.get("words").is_none(), "{:?}", asked[1]);
+        }
+    }
+}
+
 /// What memory can't hold whole is kept nowhere, and the model hears why, so it can say it shorter: a
 /// correction isn't asked again as a plain keep either.
 #[tokio::test]
