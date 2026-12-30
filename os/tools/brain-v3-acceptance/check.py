@@ -62,7 +62,7 @@ SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
 SCENES += ("come-back", "come-back-told", "once-back", "once-music", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
-SCENES += ("danger-told", "danger-home")
+SCENES += ("danger-told", "danger-home", "danger-asked")
 SCENES += ("asked-from-then-on",)
 SCENES += ("known-next-morning",)
 SCENES += ("thought-hello-waits",)
@@ -6222,6 +6222,16 @@ def scene_danger_told(messages, report, args, requests):
     after_s = (lines[0].at_us - told[0]) / 1e6
     report.check(0 <= after_s <= WARNED_WITHIN_S, "called-out-soon", f"{after_s:.1f} s after the thinking was told, at most {WARNED_WITHIN_S}")
     was_heard(messages, report, lines[0])
+
+
+def scene_danger_asked(messages, report, args, requests):
+    """As they ask it what time it is. Their question has its one answer, and the danger is called out all the same."""
+    line = next((m for m in heard_lines(messages) if "what time is it" in m.payload["text"].lower()), None)
+    if not report.check(line is not None, "asked", "they asked it" if line else "that line never came"):
+        return
+    answers = [m for m in lines_of_its_own(messages) if "after ten" in m.payload["text"].lower()]
+    report.check(len(answers) == 1, "answered-once", f"their question was answered {len(answers)} time(s)")
+    scene_danger_told(messages, report, args, requests)
 
 
 def scene_danger_home(messages, report, args, requests):

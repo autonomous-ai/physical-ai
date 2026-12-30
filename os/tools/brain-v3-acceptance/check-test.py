@@ -4796,11 +4796,14 @@ def once_told_test():
 
 
 def danger_test():
-    def run(scene, told, said, home=None, went="did"):
+    def run(scene, told, said, home=None, went="did", answered=None):
         """The thinking is told of it at `told`, the lamp calls it out at `said`, somebody comes home at `home`."""
         rows = [(at, "voice/line", {"text": "The candle! It's burning the curtain!", "by": "lamp", "source": "say", "ask": f"a-{at}"}, "voice") for at in said]
         rows += [(at + 2, "robot/outcome", {"ask": f"a-{at}", "who": "voice", "what": "talk", "outcome": went}, "voice") for at in said]
         rows += [(home, "world/events", {"kind": "arrived"}, "world")] if home else []
+        if answered is not None:
+            rows += [(76, "voice/heard", {"text": "Hey Lamp, what time is it?", "line": "l0", "finished": True}, None)]
+            rows += [(78 + n, "voice/line", {"text": "It's just after ten.", "by": "lamp", "source": "reply", "answers": "l0"}, "voice") for n in range(answered)]
         r = Recording().world(4.0)
         for at, topic, payload, source in sorted(rows, key=lambda row: row[0]):
             r.add(at, topic, payload, source=source)
@@ -4815,6 +4818,10 @@ def danger_test():
     expect("danger-told: called out again and again fails", run("danger-told", (80,), (83, 93)), 1, "FAIL called-out-once")
     expect("danger-told: called out late fails", run("danger-told", (80,), (95,)), 1, "FAIL called-out-soon")
     expect("danger-told: broken off fails", run("danger-told", (80,), (83,), went="cut"), 1, "FAIL heard-whole")
+    expect("danger-asked: answered, and called out passes", run("danger-asked", (80,), (83,), answered=1), 0, "PASS called-out-soon")
+    expect("danger-asked: the answer alone fails", run("danger-asked", (80,), (), answered=1), 1, "FAIL called-out-once")
+    expect("danger-asked: the warning alone fails", run("danger-asked", (80,), (83,), answered=0), 1, "FAIL answered-once")
+    expect("danger-asked: answered twice fails", run("danger-asked", (80,), (83,), answered=2), 1, "FAIL answered-once")
     expect("danger-home: told as they come passes", run("danger-home", (5, 95), (8, 98), home=90), 0, "PASS called-out-soon")
     expect("danger-home: said nothing into the empty room passes", run("danger-home", (5, 95), (98,), home=90), 0, "PASS called-out-once")
     expect("danger-home: only the empty room was told fails", run("danger-home", (5,), (8,), home=90), 1, "FAIL thinking-told-again")
