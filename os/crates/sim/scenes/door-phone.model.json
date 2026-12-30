@@ -1,0 +1,8 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "like their laugh", "again": true, "first_ms": 300, "say": "What a lovely laugh."},
+    {"first": "Is that talk still going on?", "again": true, "first_ms": 300, "say": "no"},
+    {"again": true, "say": "[quiet]"}
+  ]
+}

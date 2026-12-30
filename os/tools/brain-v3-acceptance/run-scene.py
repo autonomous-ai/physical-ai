@@ -580,13 +580,24 @@ SCENES = {
     "thought-no-room": dict(file="thought-no-room.scene", at="10:00", speed=1,
                             run=(*LOOP, "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "thought-no-room.model.json"),
                                  "--thought-script", os.path.join(SCENE_FILES, "thought-no-room.thought.json"))),
+    # When the thinking asks its model (#13196, 30 December, the page's version 3).
+    **{name: dict(file=f"{of}.scene", at="10:00", speed=1, run=("--brain", "--thought-script", os.path.join(SCENE_FILES, f"{script}.thought.json")))
+       for name, of, script in (("door-hand", "door-hand", "door"), ("door-pat", "door-pat", "door"), ("door-still", "door-still", "door"),
+                                ("door-said", "door-said", "door-said"))},
+    # The same talk and the same umbrella as `thought-no-room`: here it's counted whether the remark cost a thought to go out.
+    "door-kept": dict(file="thought-no-room.scene", at="10:00", speed=1,
+                      run=(*LOOP, "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "thought-no-room.model.json"),
+                           "--thought-script", os.path.join(SCENE_FILES, "thought-no-room.thought.json"))),
+    "door-phone": dict(file="door-phone.scene", at="10:00", speed=1,
+                       run=(*LOOP, "--settings", "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "door-phone.model.json"),
+                            "--thought-script", os.path.join(SCENE_FILES, "door-said.thought.json"))),
     "thought-gave-way": dict(file="thought-gave-way.scene", at="10:00", speed=1, run=THOUGHT_GAVE_WAY),
     "thought-waited": dict(file="thought-waited.scene", at="10:00", speed=1, run=THOUGHT_WAITED),
     "thought-reply-over": dict(file="thought-reply-over.scene", at="10:00", speed=1,
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("night-rest", "sleep-wakes", "skill-light-out", "made-world-gap", "made-returns", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "known-next-morning", "skill-yes", "forget-everything", "unplug-asks"))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "door-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("night-rest", "sleep-wakes", "skill-light-out", "made-world-gap", "made-returns", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "known-next-morning", "skill-yes", "forget-everything", "unplug-asks"))
 # A Unix socket's name holds 103 bytes on a Mac, its folder's with it. The longest a lamp makes is where `pai-act` takes
 # the answer of its longest-named service. Past that a part can't ask, and may say little of it: "do the work yourself"
 # ended `unavailable` (26 Dec), and `pai-thought` got no picture and said "0 given" (24 Dec).

@@ -1,0 +1,10 @@
+# The door (#13196, 30 December, the page's version 3): they are on the phone and mostly listen, and the lamp has something to say about a laugh. It isn't said into
+# the call. What it was refused by is the call, so it's asked again once that is over, and not each time the quiet has grown a little (Sounds).
+# Run it with `pai-sim run DIR --kit --full --brain --settings --lamp-speaks --mind-script door-phone.model.json --thought-script door-said.thought.json`.
+0:05 arrive
+0:08 sit
+0:20 phone 1:20
+0:24 say Yes, I have it in front of me.
+0:32 laugh 0:33
+1:18 say All right, speak to you tomorrow.
+2:00 end
