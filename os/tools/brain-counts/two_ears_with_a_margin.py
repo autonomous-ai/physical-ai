@@ -10,7 +10,7 @@ Calls: a piece counts as heard from 0.2 s before the call begins to 1.6 s after 
   17 names           said over its voice, all three sounds (sound1227-names)
 False: hearings in stretches with its own voice, all three sounds, away from every line somebody played. A second hearing within 2 s is the same one. Only while it speaks: something was played in the second before.
 The bar, set on 27 December and by banana before this: 34 of 42 calls, at most 6 false in 62 minutes."""
-import base64, collections, csv, json, os, subprocess, sys, tempfile
+import csv, json, os, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np, soundfile as sf
 from scipy.signal import resample_poly
@@ -42,21 +42,6 @@ def wav(path):
     return slow(x, rate)
 
 
-def topics(folder):
-    """A bus record: the two microphone sounds end to end, the played pieces laid by their own times on the same clock, from their ids' levels only if the sound itself is kept."""
-    out = {}
-    for name in ("mic2_audio", "mic2_over_voice"):
-        parts, first = [], None
-        for row in open(at(folder, name + ".jsonl")):
-            row = json.loads(row)
-            if "payload_b64" in row:
-                head, _, pcm = base64.b64decode(row["payload_b64"]).partition(b"\n")
-                first = first or row["header"]["at_us"]
-                parts.append(np.frombuffer(pcm, "<i2"))
-        out[name] = np.concatenate(parts)
-    return out, first
-
-
 def spans(folder_lines):
     return [(a - 0.5, b + 2.5) for a, b in folder_lines]
 
@@ -72,14 +57,11 @@ for name in ("names", "alone"):
     facts[name] = [(float(r["from_s"]), float(r["to_s"])) for r in lines]
     for s, f in (("audio", "mic2_audio"), ("over_voice", "mic2_over_voice"), ("played", "played")):
         work.append((f"{name}.{s}", wav(at(d, f + ".flac"))))
-for name in ("t2-1231", "t2-1315"):
+for name in ("t2-1315",):  # another of that day is left out: people were played there too, and nobody kept when
     for s, f in (("audio", "mic2-audio"), ("over_voice", "mic2-over_voice"), ("played", "played")):
         work.append((f"{name}.{s}", wav(at(name, f + ".flac"))))
-    try:
-        wall = float(sum(float(x) * k for x, k in zip(open(at(name, "clock.txt")).read().split("wall ")[1].split(":"), (3600, 60, 1))))
-        facts[name] = [((r["start"] + 7 * 3600) % 86400 - wall, (r["end"] + 7 * 3600) % 86400 - wall) for r in map(json.loads, open(at(name, "played-by-mac.jsonl")))]
-    except FileNotFoundError:
-        facts[name] = []
+    wall = float(sum(float(x) * k for x, k in zip(open(at(name, "clock.txt")).read().split("wall ")[1].split(":"), (3600, 60, 1))))
+    facts[name] = [((r["start"] + 7 * 3600) % 86400 - wall, (r["end"] + 7 * 3600) % 86400 - wall) for r in map(json.loads, open(at(name, "played-by-mac.jsonl")))]
 sound = dict(work)
 with ThreadPoolExecutor(6) as pool:
     S = dict(zip((n for n, _ in work), pool.map(scores, work)))
@@ -124,19 +106,19 @@ def first(name, bar):
 over = [(a, b) for a, b in facts["names"][:18]]
 hit = lambda heard, lines: sum(any(a - .2 <= t <= b + 1.2 for t in heard) for a, b in lines)
 print(f"\n{len(over)} names over its voice, all three sounds: today from 0.5 {hit(first('names', .5), over)}, from 0.9 {hit(first('names', .9), over)}")
-print("\n| from | margin | names of %d | " % len(over) + " | ".join(f"false, {n}" for n in ("alone", "t2-1231", "t2-1315", "names")) + " | minutes it spoke | in 62 min |\n|---|---|---:|" + "---:|" * 6)
+print("\n| from | margin | names of %d | " % len(over) + " | ".join(f"false, {n}" for n in ("alone", "t2-1315", "names")) + " | minutes it spoke | in 62 min |\n|---|---|---:|" + "---:|" * 5)
 def speaks(name):
     x = np.abs(sound[name + ".played"].astype(int)); n = len(x) // 16_000
     level = x[:n * 16_000].reshape(n, -1).max(1) >= 200
     clear = np.array([not any(a <= i <= b for a, b in spans(facts[name])) for i in range(n)])
     return (level & clear).sum() / 60
-minutes = sum(speaks(n) for n in ("alone", "t2-1231", "t2-1315", "names"))
+minutes = sum(speaks(n) for n in ("alone", "t2-1315", "names"))
 for how in ("today 0.5", "today 0.9", *((b, m) for b in BARS for m in (False, True))):
     row = []
-    for n in ("alone", "t2-1231", "t2-1315", "names"):
+    for n in ("alone", "t2-1315", "names"):
         heard = first(n, float(how.split()[1])) if isinstance(how, str) else second(n, *how)
         play = sound[n + ".played"]
         row.append(sum(not any(a <= t <= b for a, b in spans(facts[n])) and np.abs(play[int(max(0, t - 1) * 16_000):int(t * 16_000)].astype(int)).max(initial=0) >= 200 for t in heard))
     names = "" if isinstance(how, str) else hit(second("names", *how), over)
     print(f"| {how if isinstance(how, str) else how[0]} | {'' if isinstance(how, str) else ('0.3' if how[1] else 'none')} | {names} | " + " | ".join(map(str, row)) + f" | {minutes:.1f} | {sum(row) * 62 / minutes:.0f} |")
-print("\nhow sure the ear is of the played sound itself, highest:", {n: round(float(S[n + '.played'][:, 1].max()), 2) for n in ("alone", "t2-1231", "t2-1315", "names")})
+print("\nhow sure the ear is of the played sound itself, highest:", {n: round(float(S[n + '.played'][:, 1].max()), 2) for n in ("alone", "t2-1315", "names")})
