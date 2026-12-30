@@ -459,9 +459,16 @@ pub async fn read(
         return Some((sound, ahead));
     }
     let (read, of_two, why) = whole_read(whole, &sound).await;
-    // A new connection failed too: a reading still out from before the break would only be waited for.
+    // A new connection failed too: a reading still out from before the break would only be waited for. One that has
+    // answered already, after the loop last looked, is kept.
     if read == Read::Failed && ahead_of.is_some() {
-        ahead = Ahead::new();
+        let mut done = Ahead::new();
+        while let Some(read) = ahead.try_join_next() {
+            if let Ok(read) = read {
+                done.spawn(std::future::ready(read));
+            }
+        }
+        ahead = done;
     }
     if let Some(why) = why {
         told(Told::Broke(why));
@@ -1264,7 +1271,9 @@ mod tests {
         );
     }
 
-    /// What the reading begun at the pause had answered before the network went is kept.
+    /// What the reading begun at the pause had answered before the network went is kept. The live reading is up at the
+    /// pause, so that reading rides the kept connection, and the line is over at once: it answers while the live reading
+    /// waits for its last words, which never come, after the loop has stopped looking at it.
     #[tokio::test]
     async fn a_second_reading_that_answered_before_the_cut_is_kept() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1291,6 +1300,7 @@ mod tests {
         });
         let whole = Whole::new(&service(address)).unwrap();
         assert!(whole.read(&[0; 16_000]).await.unwrap().is_some());
+        let live = live(&[], Then::Hangs).await;
         let (to, sounds) = mpsc::unbounded_channel();
         for sound in [
             Sound::Heard(vec![0; 32_000]),
@@ -1299,17 +1309,23 @@ mod tests {
                 since_us: 1,
                 spoke: 2.0,
             },
+            Sound::Over { spoke: 2.0 },
         ] {
             to.send(sound).unwrap();
         }
-        let (tells, _told) = mpsc::unbounded_channel();
-        let reads = read(None.into(), &whole, sounds, |one| drop(tells.send(one)));
-        let over = async {
-            tokio::time::sleep(Duration::from_millis(500)).await;
-            to.send(Sound::Over { spoke: 2.0 }).unwrap();
-        };
-        let (read, ()) = tokio::join!(tokio::time::timeout(Duration::from_secs(3), reads), over);
+        let (tells, mut told) = mpsc::unbounded_channel();
+        let reads = read(Some(live).into(), &whole, sounds, |one| {
+            drop(tells.send(one))
+        });
+        let read = tokio::time::timeout(Duration::from_secs(5), reads).await;
         let (_, mut ahead) = read.expect("the first reading waited").unwrap();
+        // The line's own read went out on a new connection and failed, so the loop never saw the second one answer.
+        let mut last = None;
+        while let Ok(one) = told.try_recv() {
+            assert!(!matches!(one, Told::Better(..)), "the loop saw it answer");
+            last = Some(one);
+        }
+        assert_eq!(last, Some(Told::Whole(Read::Failed, None)));
         let second = ahead.join_next().await.expect("it was let go").unwrap();
         assert!(matches!(second.0, Read::Words(_)));
     }
