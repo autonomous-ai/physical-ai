@@ -84,7 +84,7 @@ on it held 30 of 67 answers for over half a second, and none of those lines was 
 
 | what waits | why |
 |---|---|
-| an answer nobody has heard yet | **whoever asked goes on.** Over a day of real people (29 December, 70 answers) it would have begun 21 sooner without the wait: 4 of these into the asker's own next words, 4 into a line for the lamp, up to 7 more into a voice nobody could place, and 13 would have stood still again after 0.4 s. For a line that is over alone it would have been 3 of 70 |
+| an answer nobody has heard yet | **whoever asked goes on.** Over a day of real people (29 December, 70 answers) it would have begun 21 sooner without the wait: 12 of these into the wrong words (the asker's own next ones, a line for the lamp, or a voice nobody could place), and 13 would have stood still again within two seconds. With "only beside what is known by then to be another's voice" it would have been none sooner, and for lines that are over alone 3 of 70 |
 | words that somebody spoke into | they may have said "stop" or "no, wait", and that word comes only after the line |
 | what rings at its time | whoever spoke may be in need, and is answered first |
 | a remark of the lamp's own | it doesn't go into the talk of two people |
