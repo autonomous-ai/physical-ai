@@ -85,6 +85,9 @@ pub struct Before {
     pub ago_s: u64,
     pub who: Who,
     pub words: String,
+    /// Whom it was for, by the last word on it: only of somebody's line that wasn't the lamp's. Only for the question whom a
+    /// line was said to ([`asked_in`]).
+    pub to: Option<pai_msgs::SaidTo>,
 }
 
 /// What the lamp said, and nobody has said a word since: a question of its own, or what it answered somebody.
@@ -301,6 +304,17 @@ impl Heard {
             let list = world.happened.iter().flat_map(|list| &list.entries);
             list.filter(move |entry| entry.at_us <= over_us)
         };
+        // By the last word on the line, which may stand in an entry of its own and say that it was the lamp's after all.
+        let to = |entry: &pai_msgs::Happened| {
+            let list = world.happened.as_ref()?;
+            if list.to_the_lamp(entry) != Some(false) {
+                return None;
+            }
+            let its = list.entries.iter().rev();
+            its.filter(|one| one.r#ref.is_some() && one.r#ref == entry.r#ref)
+                .find(|one| one.judged.is_some() || one.heard.is_some())?
+                .said_to
+        };
         let before = entries().filter_map(|entry| {
             let (who, words) = match (&entry.heard, &entry.said) {
                 (Some(heard), _) if entry.r#ref.as_ref() != Some(&line.line) => {
@@ -319,6 +333,7 @@ impl Heard {
                 ago_s,
                 who,
                 words,
+                to: to(entry),
             })
         });
         let voice = line.sound.and_then(|sound| sound.voice);
@@ -627,11 +642,25 @@ pub(crate) fn quoted(words: &str) -> String {
 
 /// What the model is told of the line and the room.
 pub fn told(heard: &Heard) -> String {
-    told_with(heard, &mut Voices::default())
+    told_with(heard, &mut Voices::default(), false)
+}
+
+/// Whom an earlier line was for, behind "said". Nothing of a line that nobody could tell of, or that was no person's.
+fn said_to(to: Option<pai_msgs::SaidTo>) -> &'static str {
+    use pai_msgs::SaidTo;
+    match to {
+        Some(SaidTo::Person) => ", to another person",
+        Some(SaidTo::Phone) => ", on the phone",
+        Some(SaidTo::Themselves) => ", to themselves",
+        Some(SaidTo::Pet) => ", to a pet",
+        Some(SaidTo::Radio) => ", on a radio or a television",
+        Some(SaidTo::Own | SaidTo::Nobody | SaidTo::NotKnown) | None => "",
+    }
 }
 
 /// The same, with the letters its voices got, for whoever names one of them behind it.
-fn told_with(heard: &Heard, voices: &mut Voices) -> String {
+/// `whom`: with whom each earlier line was for.
+fn told_with(heard: &Heard, voices: &mut Voices, whom: bool) -> String {
     let mut text = match heard.view {
         View::Shut => "Your camera is shut, so you can't see who is here.\n".to_owned(),
         View::NotKnown => String::new(),
@@ -652,7 +681,8 @@ fn told_with(heard: &Heard, voices: &mut Voices) -> String {
     for said in &before {
         let who = voices.told(&said.who);
         let words = quoted(&said.words);
-        let _ = writeln!(text, "- {} s ago, {who} said: {words}", said.ago_s);
+        let to = said_to(said.to.filter(|_| whom));
+        let _ = writeln!(text, "- {} s ago, {who} said{to}: {words}", said.ago_s);
     }
     if let Some(own) = &heard.so_far {
         let _ = writeln!(text, "- just now, you said: {}", quoted(own));
@@ -807,7 +837,12 @@ pub fn ask_of(heard: &Heard) -> Ask {
 
 /// The same, with the question in the words of `question`.
 fn asked_in(question: &str, heard: &Heard) -> Ask {
-    let (question, text) = (question.trim_end(), told(heard));
+    // Behind six lines of others the judge was told six times that somebody said something, and that nobody is in view: of 54
+    // lines it took wrongly on 30 Dec, 26 were a murmur among people with no talk open (#13196). It had known of each line whom it
+    // was for. A sound like a stop has more words in its question, counted without this.
+    let whom = !heard.sounds.stop;
+    let text = told_with(heard, &mut Voices::default(), whom);
+    let question = question.trim_end();
     let Some(nobody) = noise_likelier(heard.person_sure) else {
         return Ask::line(question, &text, Vec::new()).of("who a line is for", A_WORD);
     };
@@ -1004,7 +1039,7 @@ pub async fn answers_it(model: &dyn Model, heard: &Heard) -> bool {
         None => "just now".to_owned(),
     };
     let mut voices = Voices::default();
-    let room = told_with(heard, &mut voices);
+    let room = told_with(heard, &mut voices, false);
     let own = quoted(&waits.said);
     // By itself behind the list, and not only in it, where the model had to find it first.
     let (question, behind) = match &waits.to {
@@ -1377,7 +1412,62 @@ mod tests {
             ago_s,
             who,
             words: words.into(),
+            to: None,
         }
+    }
+
+    /// What the lamp knows of the lines before goes into the question whom the next one is for, by the last word on each. A line that
+    /// was the lamp's after all, one nobody could tell of, and every other question stay as they were.
+    #[test]
+    fn the_judge_is_told_whom_the_lines_before_were_for() {
+        let no = serde_json::json!({"open": false});
+        let said = |at: u64, id: &str, to: Option<&str>| {
+            let mut entry = serde_json::json!({"kind": "heard", "at_us": at * S, "since_us": (at - 1) * S, "ref": id,
+                "heard": {"faced": false, "words": format!("Words of {id}."), "called": no}});
+            if let Some(to) = to {
+                entry["said_to"] = to.into();
+            }
+            entry
+        };
+        let later = |at: u64, id: &str, called: serde_json::Value, to: Option<&str>| {
+            let mut entry = serde_json::json!({"kind": "judged", "at_us": at * S, "since_us": at * S, "ref": id, "judged": called});
+            if let Some(to) = to {
+                entry["said_to"] = to.into();
+            }
+            entry
+        };
+        let world = world(
+            look(0),
+            serde_json::json!([
+                said(80, "l-1", Some("person")),
+                said(82, "l-2", Some("phone")),
+                said(84, "l-3", Some("not_known")),
+                said(86, "l-4", Some("person")),
+                later(
+                    87,
+                    "l-4",
+                    serde_json::json!({"open": true, "why": "for_me"}),
+                    None
+                ),
+                said(88, "l-5", None),
+                later(89, "l-5", no.clone(), Some("radio")),
+            ]),
+        );
+        let mut heard = Heard::of(&line(None), 102 * S, &world).unwrap();
+        let asked = |heard: &Heard| ask_of(heard).messages[1].to_string();
+        let text = asked(&heard);
+        for told in [
+            "somebody said, to another person: \\\"Words of l-1.",
+            "somebody said, on the phone: \\\"Words of l-2.",
+            "somebody said: \\\"Words of l-3.",
+            "somebody said: \\\"Words of l-4.",
+            "somebody said, on a radio or a television: \\\"Words of l-5.",
+        ] {
+            assert!(text.contains(told), "{told} in {text}");
+        }
+        assert!(!super::told(&heard).contains("to another person"));
+        heard.sounds.stop = true;
+        assert!(!asked(&heard).contains("to another person"));
     }
 
     /// As it was counted (`tools/brain-counts/goes_on`).
