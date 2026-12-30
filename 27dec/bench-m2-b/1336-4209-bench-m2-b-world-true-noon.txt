@@ -1,0 +1,25 @@
+Moves at rest, which the world keeps no end of, left out of "what was done": 0
+
+## 2026-12-30, 12:40 to 13:11
+
+| kind | cases | occasions | within half a second | of 100 | the middle, ms | nine in ten, ms | not within 2.5 s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **who is here** | **0** | – | – | – | – | – | – |
+| who has left | 2 | 1 | 2 | 100 | 5 | 5 | 0 |
+| **a full room** | **0** | – | – | – | – | – | – |
+| what was said | 356 | 4 | 356 | 100 | 5 | 8 | 0 |
+| what was done | 58 | 9 | 58 | 100 | 3 | 6 | 0 |
+| how long | 30 | 4 | 30 | 100 | – | – | 0 |
+| the air | 366 | 4 | 366 | 100 | 2 | 4 | 0 |
+| **after a forget** | **0** | – | – | – | – | – | – |
+
+Occasions if each change of the number parted them: who has left 1
+
+**812 cases on this lamp, 812 right.** Under nine of ten: none. Fewer than ten occasions: who is here, who has left, a full room, what was said, what was done, how long, the air, after a forget.
+
+Wordless speech ends confirmed only by self.last within 500 ms, already included in what was done: 0
+Talk ends confirmed only by mind/decision and an uncut said within 500 ms, already included in what was done: 0
+
+| Age | Input since minute | Matched at minute | Matches at state | Only with 50 ms allowance | Miss |
+|---|---|---|---:|---:|---:|
+| seen | no | yes | 30 | 0 | 0 |

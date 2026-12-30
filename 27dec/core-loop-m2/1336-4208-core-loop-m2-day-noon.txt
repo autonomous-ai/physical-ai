@@ -1,0 +1,10 @@
+2026-12-30, 12:40 to 13:11
+  30 s and more after its last word
+    one or two words  taken   0 of   111,  0.0 in 100 · taken back in the end 0 · answered aloud 0
+    three to six      taken   0 of    38,  0.0 in 100 · taken back in the end 0 · answered aloud 0
+    seven and more    taken   0 of    28,  0.0 in 100 · taken back in the end 0 · answered aloud 0
+  within 30 s after its last word
+    one or two words  taken   0 of     0,  0.0 in 100 · taken back in the end 0 · answered aloud 0
+    three to six      taken   0 of     0,  0.0 in 100 · taken back in the end 0 · answered aloud 0
+    seven and more    taken   0 of     0,  0.0 in 100 · taken back in the end 0 · answered aloud 0
+ALL STRETCHES, a bare word or two, 30 s and more after its last word: taken 0 of 111. On 29 December, 8:02 to 14:53: 21 of 1151. As few or fewer by chance alone: 14 in 100.

@@ -1,0 +1,55 @@
+456 whole thoughts
+
+## with me: 1 min
+
+| it is asked for | times an hour | moves left, an hour | talks left, an hour |
+|---|---:|---:|---:|
+| **really, by its own words** | 62 | 0 | 0.0 |
+| every thought, as today | 1058 | 0 | 0.0 |
+| the list as it stands | 373 | 0 | 0.0 |
+| … without a face | 373 | 0 | 0.0 |
+| … without itself | 373 | 0 | 0.0 |
+| … without a line between others | 62 | 0 | 0.0 |
+| … without the picture | 62 | 0 | 0.0 |
+| as built, 28 December, 21:33 | 373 | 0 | 0.0 |
+| as mended, 28 December, 22:28 | 62 | 0 | 0.0 |
+
+Of its 17 thoughts 17 came while the world said that nobody is there, 17 of these in a busy room.
+
+New, of its thoughts, and with a move of 100: nothing 11 (0) · a line between others 6 (0) · somebody 1 (0) · itself 1 (0)
+
+## in the room: 25 min
+
+| it is asked for | times an hour | moves left, an hour | talks left, an hour |
+|---|---:|---:|---:|
+| **really, by its own words** | 120 | 29 | 24.0 |
+| every thought, as today | 989 | 197 | 24.0 |
+| the list as it stands | 454 | 74 | 12.0 |
+| … without a face | 454 | 74 | 12.0 |
+| … without itself | 396 | 65 | 12.0 |
+| … without a line between others | 108 | 22 | 0.0 |
+| … without the picture | 46 | 7 | 0.0 |
+| as built, 28 December, 21:33 | 355 | 62 | 12.0 |
+| as mended, 28 December, 22:28 | 158 | 31 | 2.4 |
+
+Of its 412 thoughts 366 came while the world said that nobody is there, 242 of these in a busy room.
+
+New, of its thoughts, and with a move of 100: nothing 223 (23) · a line between others 143 (16) · itself 43 (12) · the picture 27 (22) · the room 10 (10) · somebody 9 (22) · a face 4 (0)
+
+## nobody: 2 min
+
+| it is asked for | times an hour | moves left, an hour | talks left, an hour |
+|---|---:|---:|---:|
+| **really, by its own words** | 219 | 110 | 73.1 |
+| every thought, as today | 987 | 256 | 73.1 |
+| the list as it stands | 329 | 110 | 36.6 |
+| … without a face | 329 | 110 | 36.6 |
+| … without itself | 292 | 110 | 36.6 |
+| … without a line between others | 146 | 73 | 36.6 |
+| … without the picture | 37 | 37 | 36.6 |
+| as built, 28 December, 21:33 | 292 | 110 | 36.6 |
+| as mended, 28 December, 22:28 | 292 | 110 | 36.6 |
+
+Of its 27 thoughts 27 came while the world said that nobody is there, 0 of these in a busy room.
+
+New, of its thoughts, and with a move of 100: nothing 18 (22) · a line between others 6 (33) · the picture 3 (33) · itself 2 (50) · somebody 1 (100)

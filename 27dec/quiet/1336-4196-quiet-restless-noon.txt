@@ -1,0 +1,28 @@
+messages: light/show 1876, attention/focus 1841, world/state 1602, call/verdict 470, thought/step 457, act/request 129, act/progress 93, mind/decision 16
+
+## 12:40 to 13:11: 0.5 h
+
+| where people were | minutes | thoughts an hour | the thinking's own moves an hour | moves of 100 thoughts |
+|---|---:|---:|---:|---:|
+| with it | 0 | 0 | 0 | 0 |
+| in the room | 3 | 917 | 38 | 4 |
+| words heard, nobody known here | 26 | 873 | 11 | 1 |
+| nobody | 2 | 1024 | 37 | 4 |
+
+| an hour, by who asked | moves | their seconds | lights | lines |
+|---|---:|---:|---:|---:|
+| thought | 15.5 | 127 | 7.7 | 0.0 |
+| a reflex | 13.6 | 4 | 0.0 | 0.0 |
+| expression | 0.0 | 0 | 11.6 | 0.0 |
+| not known | 5.8 | 33 | 1.9 | 0.0 |
+| a call that was none | 1.9 | 2 | 0.0 | 0.0 |
+
+- **Unasked, an hour:** moves 36.8 (bar 20, missed) · lights 21.3 (bar 12, missed) · lines 0.0 (bar 4)
+- **How it stood:** standing 20 min, 1017 thoughts and 46 unasked moves an hour · folded 11 min, 653 thoughts and 17 unasked moves an hour · rising 0 min, 1030 thoughts and 172 unasked moves an hour · folding 0 min, 195 thoughts and 0 unasked moves an hour · began while nobody said how: 0
+- **Still minutes:** 19 of 31 (bar 3 of 4, missed), the longest stretch 10 min
+- **Most unasked moves in one minute:** 5 (bar 3, missed), minutes over 3: 1. The worst five: 13:04 5, 13:03 3, 13:00 2, 13:05 2, 12:40 1
+- **Which moves, unasked:** move, a name not in this repository by a reflex 5 · move, a name not in this repository by not known 3 · act.scanning by thought 3 · move.called by a reflex 2 · act.listening by thought 2 · move, a name not in this repository by thought 1 · act.curious by thought 1 · act.lean by thought 1 · move.called by a call that was none 1
+- **Left out, as the inner half of an act counted already:** move.drawn 5
+- **The head turns to somebody:** 0.0 an hour, to and fro 0 of 0 (bar 1 in 10)
+- **Lights shown over the person's own:** light 5 · expression-called 4 · expression-notice 2 · a skill 1 · pai-act 1
+- **It sounded:** 0 s an hour

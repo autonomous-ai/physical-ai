@@ -1,0 +1,53 @@
+10889 pages; the clocks laid on each other by 457 steps, 0.0 s apart, nine in ten within 0.0 s
+
+## 12:40 to 13:10: 477 pages
+
+| the line says | checked | wrong | in 100 | and how | clock of the first and the last | couldn't be checked |
+|---|---:|---:|---:|---|---|---:|
+| in the picture: that a talk with it is open | 1 | 1 | 100.0 | no word to it or of its own for 30 s, no hand 1 | 13:08 to 13:08 | 0 |
+| that somebody is turned to it or talking with it | 1 | 1 | 100.0 | no face turned to it for 10 s, no word to it or of its own for 30 s, no hand 1 | 13:08 to 13:08 | 0 |
+| that it hasn't moved | 42 | 39 | 92.9 | its joints had turned 39 | 13:08 to 13:10 | 4 |
+| **how long ago it last moved** | 386 | 123 | 31.9 | its joints had turned since 123 | 12:50 to 13:06 | 21 |
+| of a line just heard, whether it was said to the lamp | 227 | 1 | 0.4 | told as said to it, and that was taken back, so far 1 | 13:08 to 13:08 | 6 |
+| how long ago somebody spoke | 458 | 1 | 0.2 | it was longer ago 1 | 13:05 to 13:05 | 0 |
+| in the picture: how many are in view | 477 | 0 | 0.0 |  |  | 0 |
+| in the picture: how many are turned to it | 477 | 0 | 0.0 |  |  | 0 |
+| in the picture: how long ago somebody spoke | 477 | 0 | 0.0 |  |  | 0 |
+| in the picture: that nobody is here | 430 | 0 | 0.0 |  |  | 0 |
+| in the picture: the carbon dioxide | 477 | 0 | 0.0 |  |  | 0 |
+| in the picture: the fine dust | 477 | 0 | 0.0 |  |  | 0 |
+| that it sees no face | 458 | 0 | 0.0 |  |  | 0 |
+| the time | 477 | 0 | 0.0 |  |  | 0 |
+| that somebody is speaking | 128 | 0 | 0.0 |  |  | 0 |
+| how its body stands | 477 | 0 | 0.0 |  |  | 0 |
+| which light it shows | 476 | 0 | 0.0 |  |  | 1 |
+| that others have talked to each other | 457 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has been speaking | 125 | 0 | 0.0 |  |  | 3 |
+| in the picture: how long ago a face was seen | 471 | 0 | 0.0 |  |  | 6 |
+| how long ago the last face was | 452 | 0 | 0.0 |  |  | 6 |
+| that somebody is here | 47 | 0 | 0.0 |  |  | 0 |
+| for how long somebody has been here | 47 | 0 | 0.0 |  |  | 0 |
+| for how long it has sat the same way | 155 | 0 | 0.0 |  |  | 53 |
+| that it has the time to itself | 154 | 0 | 0.0 |  |  | 299 |
+| how long ago its last thought was | 194 | 0 | 0.0 |  |  | 0 |
+| for how long its body has stood so | 450 | 0 | 0.0 |  |  | 27 |
+| for how long somebody has sat there | 19 | 0 | 0.0 |  |  | 0 |
+| that a joint met resistance | 22 | 0 | 0.0 |  |  | 1 |
+| the same, by a body without a face alone | 1 | 0 | 0.0 |  |  | 0 |
+| how long ago it spoke itself | 0 | – | – | | | 8 |
+| that a part doesn't work: tasks | 0 | – | – | | | 477 |
+| that nobody has answered it | 0 | – | – | | | 8 |
+| whether it is dark before its eyes | 0 | – | – | | | 477 |
+
+| told of somebody with it, and nobody was | what the world had | the line being said | its voice | last word to it, before | last word of its own, before | what was judged in the 30 s before |
+|---|---|---|---|---:|---:|---|
+| 13:08:30 | never told | resumed, for -0 s | listening, for 0 s | never | never | none |
+
+| told as not as it should be, last at | part | s | pages | in its own words | joints that turned meanwhile (1 base, 4 roll, 5 pitch of the head) |
+|---|---|---:|---:|---|---|
+| 13:10:56 | board | 1980 | 458 | the disk is filling up: N% of it is free | 1, 2, 3, 4, 5 |
+| 12:44:11 | board | 420 | 19 | the disk is filling up: N% of it is free | 1, 2, 3, 4, 5 |
+| 13:04:57 | body | 60 | 19 | head_pitch met resistance and stopped pushing, and has not moved since | 1 |
+| 13:05:12 | body | 60 | 4 | head_pitch met resistance and stopped pushing, and has not moved since | 1, 4 |
+
+**Bars:** wrong more than 5 in 100: how long ago it last moved. Pages with at least one wrong line: 164 of 477 of which something could be checked, MISSED (1 in 5).

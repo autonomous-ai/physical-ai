@@ -1,0 +1,30 @@
+the thinking's record: 2138 rows in the window, 30 Dec 12:40:01 to 30 Dec 13:10:56
+
+it stood up 4 times, and lay folded 11 min
+
+| it stood up at | what had been told in the 10 s before, and how long before |
+|---|---|
+| 12:50:55 | asked: body, by thought 0.6 |
+| 12:59:41 | a move started: act.scanning, asked by an id 1.0 · asked: act, by thought 1.1 · asked: note, by thought 1.1 · a line, not the lamp's, settled 5.1 · a line, not the lamp's, not settled yet 5.1 |
+| 13:00:13 | a move started: act.curious, asked by an id 0.6 · asked: act, by thought 0.6 · a line, not the lamp's, settled 2.4 · a line, not the lamp's, not settled yet 2.4 |
+| 13:03:46 | a line, not the lamp's, settled 0.3 · a line, not the lamp's, not settled yet 0.3 · a move started: a name not in this repository, asked by an id 1.0 · a move waits: move.aim_down, asked by an id 1.1 · asked: act, by thought 1.1 · asked: body, by thought 1.1 · asked: feel, by thought 1.1 |
+
+- **what the code names as lifting it:** a wish of its own, for an act, a move or a skill 4, of 4
+- of those behind a line: none
+- of those behind a line, the other lamp's by its words: 0
+- of the 4 for a wish of its own, just after it had begun to lie down: 0
+
+| told in the 10 s before | of 4 times | by chance, of 100 folded seconds | |
+|---|---:|---:|---|
+| a line, not the lamp's, not settled yet | 3 | 74 |  |
+| a line, not the lamp's, settled | 3 | 74 |  |
+| asked: act, by thought | 3 | 0 |  |
+| asked: body, by thought | 2 | 0 |  |
+| asked: note, by thought | 1 | 9 |  |
+| asked: feel, by thought | 1 | 17 |  |
+| a move started: act.scanning, asked by an id | 1 | 0 |  |
+| a move started: act.curious, asked by an id | 1 | 0 |  |
+| a move waits: move.aim_down, asked by an id | 1 | 0 |  |
+| a move started: a name not in this repository, asked by an id | 1 | 0 |  |
+
+- a kind before 4 of 5, and three times chance: too few to say
