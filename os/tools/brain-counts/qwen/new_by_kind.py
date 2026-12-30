@@ -19,8 +19,8 @@ Prints numbers alone, never a word. What a thought is, and when it is new agains
 | nobody there | *alone*, or *at night*, by which hours are given. Words the ear makes out of an empty room don't put anybody there |
 
 **With `--bus`** (world/doing world/state) a second table (Quiet 2, #13196, set on 30 Dec, 18:55, before any run). Two things are read off the lamp's senses and no longer off its thoughts:
-- *somebody works* is also whoever the eyes read as working or reading in the last 15 s (`world/doing`), though others talk behind them. Until then a word anywhere in the room within half a minute made a talk of it, and five hours of an office had five such occasions.
-- a scene goes on while `world/state` has somebody in view, or nobody, all the time, and no thought of another kind came between. By the thoughts alone a gap of a minute begins a new one, and a lamp that thinks fifty times an hour would make fifty occasions of one still hour.
+- *somebody works* is also whoever the eyes read as working or reading just then (`world/doing`, which holds for 3 s), though others talk behind them. Until then a word anywhere in the room within half a minute made a talk of it, and five hours of an office had five such occasions.
+- a scene goes on unless `world/state` shows for a minute that it was otherwise, somebody gone or somebody there, and no thought of another kind came between. **Where nothing was recorded nobody knows, and that begins no scene** (Arena, 8221891685: with half the recording missing 6 occasions were 27); is it missing for more than a tenth of the time asked for, there is no table. By the thoughts alone a gap of a minute begins a new one, and a lamp that thinks fifty times an hour would make fifty occasions of one still hour.
 
 *There* is as the thinking has it (`View::nobody_here`): a face in view, or `here.someone`. When something happened is when a thought had it for the first time.
 **A kind with fewer than ten occasions counts 0** (the PM's ruling, 8202193815 on #13165; till 30 Dec, 05:38, it was ten thoughts). An occasion (Reviewer 5, 8202070901): thoughts of one moment hang together, and sixteen in one minute are no sixteen cases. A new one begins with a thought of a kind that has not been for a minute, thoughts that came to nothing counted as well (`goes_on`), for *a sound* with each
@@ -95,8 +95,31 @@ def senses(files):
 
 
 def at_work(works, at):
+    # Said each second for as long as it is so, and good for three (`WorldDoing::LASTS`).
     n = bisect.bisect_right(works, (at, True))
-    return n > 0 and works[n - 1][1] and at - works[n - 1][0] <= 15_000
+    return n > 0 and works[n - 1][1] and at - works[n - 1][0] <= 3_000
+
+
+def was_otherwise(last, at, seen, there):
+    """Whether the senses show, between `last` and `at`, a minute with somebody in view where nobody was, or the other way round. One is kept of each 10 s."""
+    run = None
+    for when, in_view in there[bisect.bisect_right(there, (last, True)):bisect.bisect_left(there, (at, False))]:
+        if in_view == seen:
+            run = None
+        elif run is None or when - run[1] > 20_000:
+            run = when, when
+        else:
+            run = run[0], when
+        if run and run[1] - run[0] >= MINUTE - 10_000:
+            return True
+    return False
+
+
+def missing(there, begin, end):
+    """The share of the time from `begin` to `end` of which `world/state` isn't among the files."""
+    have = {when // 10_000 for when, _ in there if begin <= when < end}
+    slots = range(int(begin // 10_000) + 1, int(end // 10_000))
+    return sum(slot not in have for slot in slots) / max(1, len(slots))
 
 
 def kinds(found, named, whoever=COMES, credited=None, lost=(), works=(), there=()):
@@ -129,7 +152,7 @@ def kinds(found, named, whoever=COMES, credited=None, lost=(), works=(), there=(
         if len(words) >= 2:
             since, last, before = began.get(kind, (None, None, None))
             its = {"a sound": sound, "somebody comes or goes": comes}.get(kind)
-            stays = last is not None and (goes_on(last, at, seen, lost) or just == kind and goes_on(last, at, seen, there))
+            stays = last is not None and (goes_on(last, at, seen, lost) or just == kind and bool(there) and not was_otherwise(last, at, seen, there))
             first = not stays or at - since >= sees.TEN_MIN or before != its
             began[kind] = (at if first else since, at, its)
             if first and credited is not None and kind == "somebody comes or goes":
@@ -263,8 +286,16 @@ def test():
     say = [(*few[21][:4], {**one, "heard": {"spoke_ms_ago": 1_000}}, *few[21][5:]) if n == 21 else each for n, each in enumerate(few)]
     works = lambda these, **more: count(kinds(these, {}, **more))[2]["somebody works"]  # noqa: E731
     assert [works(few), works(few, there=view), works(few, there=gone), works(say, there=view)] == [50, 6, 7, 7], [works(few), works(few, there=view), works(few, there=gone), works(say, there=view)]
-    # Others talk behind somebody who types: they work, by the eyes and for 15 s.
-    noisy = [(at, 0, 0, 0, {**one, "heard": {"spoke_ms_ago": 1_000}}, "thought: a grey sky", 0) for at in (0, 10_000, 40_000)]
+    # Others talk behind somebody who types: they work, by the eyes, and only for as long as that is said.
+    assert at_work([(0, True)], 3_000) and not at_work([(0, True)], 3_001)
+    # Arena's: half the recording is missing, or all of it is another hour's. That nobody knows is no scene, and it is said.
+    half = [one for one in view if one[0] < 1_800_000]
+    assert works(few, there=half) == 6 and round(missing(half, 0, 3_600_000), 1) == 0.5 and missing(view, 0, 3_600_000) == 0
+    assert missing([(at + 3_600_000, yes) for at, yes in view], 0, 3_600_000) == 1
+    # Out of view for half a minute, or for two moments far apart with nothing known between, is no minute.
+    blink = [(at, not 1_000_000 < at < 1_030_000) for at, _ in view]
+    assert works(few, there=blink) == 6 and works(few, there=[(at, at not in (1_000_000, 1_200_000)) for at in (*range(0, 1_000_001, 10_000), *range(1_200_000, 3_600_000, 10_000))]) == 6
+    noisy = [(at, 0, 0, 0, {**one, "heard": {"spoke_ms_ago": 1_000}}, "thought: a grey sky", 0) for at in (0, 2_000, 40_000)]
     assert [kind for _, _, kind, _ in kinds(noisy, {}, works=[(0, True)])] == ["somebody works", "somebody works", "people talk"] and [kind for _, _, kind, _ in kinds(noisy[:1], {}, works=[(0, False)])] == ["people talk"]
     # Over a boundary it counts once in both windows together.
     parts = [day([(at, "a grey sky", empty) for at in range(0, 300, 20)], without=[without])[1][2]["nobody there"] for without in ((0, 1_150_000), (1_150_000, 10**13))]
@@ -298,10 +329,16 @@ if __name__ == "__main__":
         print(f"\n**{sum(at in seen for at in its)} of the {len(its)} occasions with a face in view.** One without is a case only if somebody in the room says so.")
         if "--bus" in sys.argv:
             works, there = senses(sys.argv[sys.argv.index("--bus") + 1:])
-            inside_ = [(at, yes) for at, yes in works if inside(at)]
-            if not works or not there:
-                sys.exit("NOTHING READ of world/doing or world/state: is the bus of that time among the files?")
-            print(f"\nBy the senses (`--bus`); the eyes said what somebody does {len(inside_)} times, working or reading in {100 * sum(yes for _, yes in inside_) / max(1, len(inside_)):.0f} of 100:\n")
-            tell(*count(kinds(found, named, lost=lost, works=works, there=there), out))
+            # Without a time given it is the thoughts' own.
+            begin, end = max(since, found[0][0] if found else since), min(sees.clock("--to", "2099-01-01 00:00"), found[-1][0] if found else since)
+            inside_ = [yes for at, yes in works if begin <= at < end and inside(at)]
+            gone, seen_ = missing(there, begin, end), sum(in_view for at, in_view in there if begin <= at < end)
+            if gone > 0.1:
+                print(f"\nBy the senses (`--bus`): NO TABLE, `world/state` is missing for {100 * gone:.0f} of 100 of that time. Is its bus among the files?")
+            elif seen_ >= 6 and not inside_:
+                print("\nBy the senses (`--bus`): NO TABLE, somebody was in view and there is no `world/doing` of that time.")
+            else:
+                print(f"\nBy the senses (`--bus`); `world/state` is missing for {100 * gone:.0f} of 100; the eyes said what somebody does {len(inside_)} times, working or reading in {100 * sum(inside_) / max(1, len(inside_)):.0f} of 100:\n")
+                tell(*count(kinds(found, named, lost=lost, works=works, there=there), out))
         print("\nAs it was till 30 Dec, 11:00, with each face that came or went; no row stands on it:\n")
         tell(*count(kinds(found, named, FACES_TOO, lost=lost), out))
