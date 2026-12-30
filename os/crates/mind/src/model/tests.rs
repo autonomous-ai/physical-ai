@@ -19,6 +19,8 @@ const WORDS: &str = "words";
 const HALF: &str = "half";
 const NOTHING: &str = "nothing";
 const SLOW: &str = "slow";
+/// Its head a second late: in time at the relay's nearer server ([`NEAR_HEAD_WITHIN`]).
+const A_SECOND_LATE: &str = "a-second-late";
 const FINISH_AT_LIMIT: &str = "finish-at-limit";
 
 /// A door that speaks HTTP/2 without TLS: its port, and how many connections came.
@@ -59,6 +61,9 @@ async fn door_that_goes() -> (u16, Arc<AtomicUsize>, Arc<tokio::sync::Notify>) {
                         let said = String::from_utf8(said).unwrap();
                         if said.contains(NOTHING) {
                             return std::future::pending().await;
+                        }
+                        if said.contains(A_SECOND_LATE) {
+                            tokio::time::sleep(Duration::from_secs(1)).await;
                         }
                         if said.contains(SLOW) {
                             let past = THERE_AFTER + THERE_WITHIN + Duration::from_millis(500);
@@ -398,6 +403,35 @@ async fn with_both_addresses_silent_one_question_waits_and_no_other() {
         own_came.load(Ordering::SeqCst) <= 2,
         "one at a time beside them"
     );
+}
+
+/// A dead nearer server holds a line for [`NEAR_HEAD_WITHIN`], not for the 4 s a person's own model has: then the relay's own
+/// address is asked (#13112, 31 Dec: headers at 5812 ms). One that begins within it is the one that answers.
+#[tokio::test]
+async fn a_nearer_server_has_its_own_head_bound() {
+    let (own, own_came) = door().await;
+    let (model, near) = follows(own);
+    says(&near, Some(faulty(Fault::NoHead).await), 1);
+    let asked = std::time::Instant::now();
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    let took = asked.elapsed();
+    assert!(took >= NEAR_HEAD_WITHIN, "{took:?}");
+    assert!(took < NEAR_HEAD_WITHIN + Duration::from_secs(1), "{took:?}");
+    assert_eq!(own_came.load(Ordering::SeqCst), 1);
+
+    let ((own, own_came), (there, there_came)) = (door().await, door().await);
+    let (model, near) = follows(own);
+    says(&near, Some(there), 1);
+    let asked = std::time::Instant::now();
+    assert_eq!(all(ask(&model, A_SECOND_LATE)).await, whole());
+    assert!(asked.elapsed() >= Duration::from_secs(1));
+    assert_eq!(
+        own_came.load(Ordering::SeqCst),
+        0,
+        "the nearer one answered in time"
+    );
+    assert_eq!(there_came.load(Ordering::SeqCst), 1);
+    assert!(model.there().is_some());
 }
 
 /// Silent for good, with the relay's own address there: three questions one after the other, and one of them waits.
