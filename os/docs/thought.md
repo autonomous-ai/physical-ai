@@ -859,9 +859,15 @@ the day.
   the lamp that somebody pushed or turned it on the desk; then everything it sees is new, once for each place.
 - **The pictures kept for it:** the last one written down of each place, small, of the newest 32 places, in this
   program's memory alone. A closed camera (the slide, a mute) and a forget end them all at once. One with somebody in it stays while nobody is
-  there, so what came to an empty desk is new, and goes once they have left and somebody else is there. While the seat is never empty, only another name makes it somebody else, and a new number of a face doesn't. After nobody was here (`here`, not an empty picture, as while the head is turned away) whoever comes may be somebody else:
+  there, so what came to an empty desk is new, and goes once they have left and somebody else is there. After nobody was here (`here`, not an empty picture, as while the head is turned away) whoever comes may be somebody else:
   only one it knows again by face or memory keeps the older picture, and by a body alone, before or after, nobody is (`Describer::in_view`). *That one is known again will seldom be seen:* of 825 first looks
   after an empty room 814 had a body alone (29 December). Somebody is back only once the world says so, as a faint body comes and goes in an empty room.
+- **Whose picture may go out beside whose (changed on 30 December, for the test lamp alone).** Until then the lamp promised: *a picture of you is never sent
+  to its model beside a picture of somebody else.* **Now it is so only where it knows both of you by name, or where nobody was there in between.** Does somebody
+  take your place while the seat is never empty, and it can't name one of you two, the small look sends your older picture, small, together with the newest one of them: with each look there, until one has found something changed and written the place down anew (a "no" leaves it), or a forget, the slide or a mute ends it. *Why:* a face gets a new number whenever somebody only looks down and up,
+  337 in 51 minutes, and each let every picture go; so half of the looks at a desk with people had nothing to find a new cup by. What the steps themselves are shown keeps the
+  old promise (`Stream`, `gave_way_to`). **No customer gets this before the product owner and the Lead have read this paragraph and decided it for them.** What may keep the promise whole:
+  the people in the older picture blanked out; not measured yet (the PM on #13196, 8224738839).
 - **Of what kind it is** the model says in fields of their own (30 December, the PM on #13196): `thing:` how (`new`, `gone`, `moved`, `changed`) and which, or no; `who:` `came` or `left` and who, or no; `doing:` what they do now. A `thing:` or `who:` that begins in no such way is none. On the lamp a mere yes stood for no thing at all in 15 of 22, and a name has to be found. All is told as before. What is a reason to ask the
   thinking what it wants to do (`Fresh::saw`): a thing, always; who came or went, until the room is `busy`, and a thing that changed with them is no reason of its own, as whoever
   goes lays something bare; how somebody sits, never. In an
