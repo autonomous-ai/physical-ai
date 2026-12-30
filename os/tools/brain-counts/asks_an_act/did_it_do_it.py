@@ -164,8 +164,9 @@ def judge(run_cases, bus):
             open_.append(told)
         elif not done:
             wrong.append("not done")
-        # A light may take two asks that belong together, on and warm: there the same one twice.
-        times = max(collections.Counter(one["what"] for one in own).values(), default=0) if want not in DOES else len(own)
+        # Coming on and what it's to be are one wish. Two steps besides that are one too many, by whatever name: "dimmer" and a level.
+        comes_on = sum(one["what"] == "light.on" for one in own)
+        times = max(comes_on, len(own) - comes_on)
         if times > 1:
             wrong.append(f"{times} times")
         if others:
@@ -263,6 +264,9 @@ def test():
     assert day(off)[7]["why"] == "besides: light.off"
     level = day(named(of=["light.dimmer"], to=["light.2"]))
     assert level[5]["right"] == "yes" and day(warm("light.3"))[2]["why"] == "besides: light.3"
+    twice = day(lambda rows: rows + [(at[5] + 3_300, "act/progress", {"id": "d-l5-9", "status": "done", "kind": "light", "what": "light.5", "asked_by": "l5"})])
+    assert twice[5]["why"] == "2 times", twice[5]
+    assert day(warm("light.yellow"))[2]["why"] == "2 times"
     louder = day(lambda rows: [row if row[1:] != ("world/state", shows(True, "warm", 2)) else (*row[:2], shows(True, "warm", 5)) for row in named(of=["light.dimmer"], to=["light.5"])(rows)])
     assert "not done" in louder[5]["why"], louder[5]
     assert day(warm("light"))[2]["right"] == "?" and day(named(of=["light.on"], to=["light.blue"]))[10]["right"] == "?"
