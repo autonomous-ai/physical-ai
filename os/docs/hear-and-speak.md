@@ -251,7 +251,9 @@ line end, the samples), always 24 kHz, one channel, 16 bits, 20 ms a block. The 
   nothing in hand, ...`. *Never came* is a stretch in the middle whose sound never arrived, a later one being there (the
   ask ends `failed`). *Paused* is silence while nothing more was in hand and the ask wasn't over: its sound came too late,
   or the voice stood still on purpose (somebody talked); `pai-speak`'s journal beside it says which. That one ends
-  `whole`. Silence before an ask's first sample isn't counted, and an ask without either leaves no line. Until
+  `whole`. Silence before an ask's first sample isn't counted, an ask without either leaves no line, and an ask that is
+  dropped (somebody talked over it) leaves none either. The line is printed on the microphone's thread, never on the
+  card's, where a slow journal would make a gap of its own. Until
   30 December only the running total of the first kind was kept (`speaker_lost_samples`), and the second nowhere.
 
 - **A lost message can't keep the lamp talking.** Each piece goes once, as the bus says whether it arrived. What
