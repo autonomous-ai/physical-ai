@@ -209,6 +209,10 @@ is not done when the thought is for somebody else, when something in it has chan
 news, when it asks or offers something they weren't asked or offered, when the words only \
 promised it for later, or when they were cut off before it. Answer with one word: yes or no.";
 
+/// The same of what somebody asked to be told once ([`Talk::asked`]). Asked [`DID_IT`], a promise passed for the
+/// reminder: "yes" for two that had only been promised, one of them never told (`once-heard10`, a real lamp, 31 Dec).
+const REMINDED: &str = include_str!("reminded.md");
+
 /// What was said by both sides since the step that chose a `talk` began, or since their last line, when that came
 /// before: its answer may be what the thought is of.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -360,14 +364,18 @@ impl Mind {
         });
         let can = self.tasks.is_some();
         let thought = format!("{}{}", what_to_say(talk, can), its_work(talk, can));
-        let asked = format!(
-            "{}The thought, {}: \"{}\"",
-            said.collect::<String>(),
-            crate::ago(since.chosen),
-            thought.replace('"', "'")
-        );
-        let ask = crate::model::Ask::line(DID_IT, &asked, Vec::new())
-            .of("whether it did it", crate::model::A_WORD);
+        let said = said.collect::<String>();
+        let thought = thought.replace('"', "'");
+        let (question, asked, name) = if talk.asked.is_some() {
+            let asked = format!("{said}The reminder: \"{thought}\"");
+            (REMINDED.trim_end(), asked, "whether they were reminded")
+        } else {
+            let chosen = crate::ago(since.chosen);
+            let asked = format!("{said}The thought, {chosen}: \"{thought}\"");
+            (DID_IT, asked, "whether it did it")
+        };
+        let ask =
+            crate::model::Ask::line(question, &asked, Vec::new()).of(name, crate::model::A_WORD);
         Some(self.model.ask(ask))
     }
 
