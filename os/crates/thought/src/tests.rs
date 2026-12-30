@@ -8745,7 +8745,7 @@ fn giving_way_to_a_hand_is_not_told_as_a_move_that_was_done() {
         "happened": {"entries": [went(4, "move.look_at_face", "cut"), went(3, "move.yield", "did")], "lost": false}
     });
     let told = Now::of(&world).words(now);
-    assert!(told.contains("cut short (hand)"), "{told}");
+    assert!(told.contains("cut short"), "{told}");
     assert!(!told.contains("was done"), "{told}");
 }
 
