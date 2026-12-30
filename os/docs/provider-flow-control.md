@@ -1,5 +1,7 @@
 # Provider output capacity
 
+> **Version note.** This describes the earlier voice provider and its test commands. See [the Software V3 reply path](programs/pai-mind.md).
+
 The coordinator keeps at most 720,000 queued PCM samples (30 seconds at 24 kHz).
 That is a backlog limit, not a maximum answer duration. Before this change a
 fast answer could overflow the limit and end the directed session. Pausing IPC

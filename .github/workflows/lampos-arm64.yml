@@ -746,6 +746,8 @@ jobs:
         id: unit_smoke
         continue-on-error: true
         timeout-minutes: 8
+        env:
+          SMOKE_COUNT: ${{ runner.temp }}/unit-smoke-count
         run: |
           python3 -B os/tools/unit-smoke/test_smoke.py
           sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=60 install -y --no-install-recommends systemd-container
@@ -753,6 +755,7 @@ jobs:
       - name: report product unit startup before artifact upload
         env:
           SMOKE_OUTCOME: ${{ steps.unit_smoke.outcome }}
+          SMOKE_COUNT: ${{ runner.temp }}/unit-smoke-count
           # Record the first confirmed train pass here in UTC, then enforce after seven days.
           FIRST_GREEN_TRAIN_UTC: ''
         run: python3 -I os/tools/unit-smoke/report.py

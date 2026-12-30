@@ -52,6 +52,7 @@ fn line(talk: &str) -> TalkPiece {
 
 fn piece(talk: &str, n: u32, text: &str, ended: Option<AnswerEnd>) -> TalkPiece {
     TalkPiece {
+        whole_so_far: false,
         unbroken: false,
         talk: talk.to_owned(),
         n,
@@ -88,9 +89,19 @@ fn what_was_set_breaks_into_news_and_ends_a_remark() {
     }
 }
 
+/// "Let me look. One second.": what was found comes at the break, and the mind takes the bridge back. The find is said whole,
+/// and nothing comes behind it.
+#[test]
+fn a_bridge_taken_back_in_its_break_says_nothing_behind_what_came() {
+    for due in [8, 55, 94] {
+        play(due, false, false, Says::Bridge);
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Says {
     Answer,
+    Bridge,
     News,
     Remark,
     Warning,
@@ -107,8 +118,9 @@ fn play(due: u64, stop: bool, unbroken: bool, says: Says) {
     let mut player = Player::default();
     let text = "Once upon a winter morning the owl woke. It snowed. Then it rained. Then came spring. The end.";
     let mut story = answer("story");
-    story.line.as_mut().unwrap().answers = (says == Says::Answer).then(|| "l-1".into());
-    story.answers_nobody = says != Says::Answer;
+    story.line.as_mut().unwrap().answers =
+        matches!(says, Says::Answer | Says::Bridge).then(|| "l-1".into());
+    story.answers_nobody = !matches!(says, Says::Answer | Says::Bridge);
     story.own = matches!(says, Says::Remark | Says::Warning);
     story.warns = says == Says::Warning;
     story.between = says == Says::News;
@@ -147,6 +159,9 @@ fn play(due: u64, stop: bool, unbroken: bool, says: Says) {
             call.sound(n, &[99; 2401]);
             call.sounded(n);
         }
+        if says == Says::Bridge && first.is_some_and(|started| tick == started + 2) {
+            assert!(desk.cancel("story"));
+        }
         if stop && first.is_some_and(|started| tick == started + 2) {
             desk.stop(&GateStop {
                 id: "stop".into(),
@@ -181,7 +196,8 @@ fn play(due: u64, stop: bool, unbroken: bool, says: Says) {
             match event {
                 Tell::Begun { ask, .. } => order.push(ask.id),
                 Tell::Over(end) => {
-                    let cut = stop || says == Says::Remark && end.ask.id == "story";
+                    let there = matches!(says, Says::Remark | Says::Bridge);
+                    let cut = stop || there && end.ask.id == "story";
                     assert_eq!(
                         end.outcome,
                         if cut { Went::Cut } else { Went::Did },
@@ -206,11 +222,18 @@ fn play(due: u64, stop: bool, unbroken: bool, says: Says) {
         );
         return;
     }
-    if says == Says::Remark {
-        assert_eq!(ends, ["story", "timer"]);
+    if matches!(says, Says::Remark | Says::Bridge) {
+        // The end of one taken back is told once what sounds in its break is over.
+        let taken_back = says == Says::Bridge;
+        let in_order = if taken_back {
+            ["timer", "story"]
+        } else {
+            ["story", "timer"]
+        };
+        assert_eq!(ends, in_order);
         let at = heard.iter().position(|v| *v == 99).unwrap();
         assert!(breaks.contains(&at) && heard[..at] == expected[..at]);
-        assert!(heard[at..].iter().all(|sample| *sample == 99));
+        assert!(heard[at..] == [99; 2401]);
         return;
     }
     assert_eq!(ends, ["timer", "story"]);
@@ -1619,6 +1642,60 @@ fn an_older_line_settled_later_takes_no_newer_ones_place() {
     room.desk.talks(of_line("l-3", TurnState::Speaking, None));
     room.desk.judged(&settled("l-3", 3 * S));
     assert_eq!(room.desk.answers(), Some(("l-3", true)));
+}
+
+/// One sentence cut in two after the name (29 Dec, 18:20): the second half is settled first. Then the first one is called
+/// after all, and the first verdict that says so tells no end, as it isn't settled. It took the newer one's place, whose
+/// answer waited for one to the older that never came, and the lamp said nothing for three minutes.
+#[test]
+fn an_older_line_called_late_takes_no_settled_ones_place() {
+    let over = |line: &str, since_us: u64| {
+        Some(HearingTurn {
+            since_us,
+            ..of_line(line, TurnState::Ended, Some(true)).unwrap()
+        })
+    };
+    let settled = |line: &str, ended_us: u64| CallVerdict {
+        ended_us: Some(ended_us),
+        ..verdict(line, true)
+    };
+    for noise in [false, true] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        room.desk.talks(over("l-1", 2 * S));
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.desk.talks(over("l-2", 3 * S));
+        room.desk.judged(&settled("l-2", 3 * S));
+        if noise {
+            room.desk.talks(of_line("l-3", TurnState::Speaking, None));
+        }
+        room.desk.judged(&early("l-1"));
+        assert_eq!(room.desk.answers(), Some(("l-2", true)), "{noise}");
+        room.desk.judged(&settled("l-1", 2 * S));
+        assert_eq!(room.desk.answers(), Some(("l-2", true)), "{noise}");
+        // Who calls it in a new line is the one it answers next.
+        room.desk.talks(of_line("l-4", TurnState::Speaking, None));
+        room.desk.judged(&early("l-4"));
+        room.desk.talks(over("l-4", 5 * S));
+        room.desk.judged(&settled("l-4", 5 * S));
+        assert_eq!(room.desk.answers(), Some(("l-4", true)), "{noise}");
+    }
+}
+
+/// A call by the name's sound that is taken back while they still speak: from then on the lamp listens to nobody, and what it has to say of its
+/// own waits for that line as for any talk among people.
+#[test]
+fn a_call_taken_back_in_an_open_line_is_listened_to_no_longer() {
+    let mut room = Room::new();
+    room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+    room.desk.judged(&early("l-1"));
+    assert_eq!(room.desk.state(), Voice::Listening);
+    room.desk.judged(&CallVerdict {
+        settled: false,
+        ..verdict("l-1", false)
+    });
+    assert_eq!(room.desk.state(), Voice::Resting);
+    assert_eq!(room.desk.answers(), None);
 }
 
 /// What is due or was looked up, asked while somebody speaks, in each order it can come beside their verdict (Arena on

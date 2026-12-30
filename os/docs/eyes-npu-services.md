@@ -1,5 +1,7 @@
 # Camera and inference services
 
+> **Software V3.** `pai-voice.service` in the [caller list](../crates/eyes/src/who_callers.rs) is a legacy permission. The entries below describe the allowed identities. For current speech services see the [voice path](voice-path.md).
+
 The eyes' who socket is gone: its callers ask `eyes/who` and `eyes/known` (#10152).
 Each row gives the service, the type stem under `pai_msgs/`, the kernel
 unit and user allowed to call, and the JSON body inside a service request.

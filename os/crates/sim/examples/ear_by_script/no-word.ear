@@ -1,0 +1,8 @@
+# Something sounded like its name, and nobody said a word: the look was all.
+line a
+sounds 0.97
+wait 600
+over
+wait 9000
+expect answered no
+expect talk-open 2000

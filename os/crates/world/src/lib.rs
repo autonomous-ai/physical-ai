@@ -13,6 +13,7 @@ mod listening;
 mod open_line;
 pub mod read;
 pub mod replay;
+mod said;
 mod same_body;
 mod signals;
 mod speaker;
@@ -44,7 +45,7 @@ use pai_msgs::{
     AgentState, CallKind, CallVerdict, CalledWhy, Faces, FacesAged, GateSenses, HearingLine,
     HumanFamiliar, LineBy, LineSource, OverWhat, OwnVoiceEvidence, PhotoAsk, ReadAgain,
     RoomPresence, SaidLine, SlideState, SoundClasses, SpeakerPlayed, SpokeKind, TalkingTo,
-    TaskStatus, Voice, VoiceMute, VoicePlayout, VoiceState, WorldState,
+    TaskStatus, Voice, VoiceMute, VoiceState, WorldState,
 };
 
 /// The voice's follow-on window after the lamp's words
@@ -140,8 +141,10 @@ pub struct World {
     called_at: Option<u64>,
     /// The line that called it by its name last.
     called_line: Option<String>,
-    heard_at: Option<u64>,
-    line_heard_at: Option<u64>,
+    /// No talk was open as it was called there, and nobody has judged that line yet: what is one since then is so by that call.
+    called_alone: bool,
+    heard: said::Said,
+    line_heard: said::Said,
     /// The lines said aloud that nobody has judged yet.
     pending: VecDeque<String>,
     /// The newest lines settled as said to the lamp, and when: who said one may be known only after that.
@@ -311,6 +314,7 @@ impl World {
         let judged_us = judged
             .and_then(|at| self.to_it.remove(at))
             .map(|(_, at)| at);
+        self.grown.not_called(&verdict.line);
         // The first since then that was for the lamp and still is.
         let later = (self.to_it.iter())
             .map(|(_, at)| *at)
@@ -332,13 +336,18 @@ impl World {
         if self.called_line.as_ref() == Some(&verdict.line) {
             self.called_at = None;
         }
+        self.open_lines.drew_in(&verdict.line);
         if self.signals.judged_last(&verdict.line) {
             self.verdict = Some((at_us, false));
             self.signals.verdict(verdict);
         }
-        let over = verdict.over.contains(&OverWhat::Words);
-        self.talk.for_somebody_else(at_us, over);
-        if let Some(later_us) = later_us {
+        if said::nobodys(verdict) {
+            self.talk.nobodys(self.to_it.iter().map(|(_, at)| *at));
+        } else {
+            let over = verdict.over.contains(&OverWhat::Words);
+            self.talk.for_somebody_else(at_us, over);
+        }
+        if let Some(later_us) = later_us.filter(|_| !said::nobodys(verdict)) {
             self.talk.for_the_lamp(later_us);
         }
     }
@@ -421,10 +430,28 @@ impl World {
         }
     }
 
+    /// The mind takes back the call in a line while it is still being said: its words were for somebody else. It ends there, or the page
+    /// would tell of somebody talking with the lamp until they are through, 5 and 11 seconds among people (29 Dec, #13080). Its name
+    /// later in that line is a call again. That the line only may be for it, or has a stop in it, says nothing of the call.
+    fn not_called(&mut self, verdict: &CallVerdict) {
+        let no = !verdict.settled
+            && !verdict.called.open
+            && verdict.kind.is_none()
+            && !verdict.seems_for_it;
+        if no
+            && self.called_line.as_ref() == Some(&verdict.line)
+            && self.open_lines.not_called(&verdict.line)
+        {
+            (self.called_at, self.called_line, self.called_alone) = (None, None, false);
+            self.grown.not_called(&verdict.line);
+        }
+    }
+
     fn name_heard(&mut self, line: &str, at_us: u64) {
+        self.called_alone = !self.talk_before(at_us);
         self.called_at = Some(at_us);
         self.open_lines.called(line);
-        self.grown.called(at_us);
+        self.grown.called(line, at_us);
     }
 
     pub fn voice_state(&mut self, state: &VoiceState, at_us: u64) {
@@ -486,12 +513,9 @@ impl World {
                 _ => {}
             }
         }
-        if words {
-            self.heard_at = Some(at_us);
-            if line.r#final {
-                self.line_heard_at = Some(at_us);
-            }
-        }
+        let over = line.r#final;
+        self.heard.told(&line.line, words, over, at_us);
+        self.line_heard.told(&line.line, words && over, over, at_us);
     }
 
     /// Nothing more is to come of `line`: it keeps no talk open any more.
@@ -534,6 +558,31 @@ impl World {
             || (self.called_at).is_some_and(|at| now_us.saturating_sub(at) <= CALL_CARRIES_US)
     }
 
+    /// Whether a talk is open that no call alone has opened. That it listens doesn't say so: it does that at the very call this is asked of,
+    /// and may have said it first; the line it listens to is among the open ones. Nor does another call that nobody has judged yet, though the
+    /// lamp thinks of an answer to it.
+    fn talk_before(&self, now_us: u64) -> bool {
+        let called =
+            (self.called_at).is_some_and(|at| now_us.saturating_sub(at) <= CALL_CARRIES_US);
+        let at_it = (self.voice).is_some_and(|(_, voice)| match voice {
+            Voice::Speaking => true,
+            Voice::Thinking => !(called && self.called_alone),
+            Voice::Listening | Voice::Resting => false,
+        });
+        let called = called && !self.called_alone;
+        at_it
+            || self.window_left_us(now_us) >= 1_000
+            || called
+            || self.open_lines.of_a_talk_by_itself(now_us)
+    }
+
+    /// The line whose call alone has a talk open: the lamp has said nothing since, and there was none before.
+    fn by_a_call_alone(&self, now_us: u64) -> Option<&str> {
+        let speaks = (self.voice).is_some_and(|(_, voice)| voice == Voice::Speaking);
+        let alone = self.called_alone && !speaks && self.window_left_us(now_us) < 1_000;
+        self.called_line.as_deref().filter(|_| alone)
+    }
+
     /// Whether it is known that nobody in view said `line`.
     fn said_unseen(&self, line: &str) -> bool {
         matches!(
@@ -546,6 +595,15 @@ impl World {
     fn judged(&mut self, verdict: &CallVerdict, at_us: u64) {
         if verdict.settled {
             self.line_done(&verdict.line);
+            // Its own line's no ends a call: the first words can have its name and the whole ones another's, and people say it to each other
+            // too. Also where no word came of it: then the lamp has looked up, and that was all. Another line's no says nothing of it.
+            let called = self.called_line.as_ref() == Some(&verdict.line);
+            if verdict.to_the_lamp() == Some(false) {
+                self.open_lines.drew_in(&verdict.line);
+                self.grown.not_called(&verdict.line);
+                self.called_at = self.called_at.filter(|_| !called);
+            }
+            self.called_alone &= !called;
         }
         let line = self.pending.iter().position(|line| *line == verdict.line);
         let Some((line, to_it)) = line.zip(verdict.to_the_lamp()) else {
@@ -573,14 +631,11 @@ impl World {
             self.who_is_here(at_us);
         }
         self.verdict = Some((at_us, to_it));
-        // Its own line's no ends a call: the first words can have its name and the whole ones another's,
-        // and people say it to each other too. Any other line's no says nothing of it.
-        if !to_it && self.called_line.as_ref() == Some(&verdict.line) {
-            self.called_at = None;
-        }
+        // Words that nobody said are no talk between people. A beep read as a short word every 2.7 s had an empty room "busy" in 93 of
+        // 100 looks (29 Dec, #13080); this takes away only those of which the verdict says so.
         if to_it {
             self.talk.for_the_lamp(at_us);
-        } else {
+        } else if !said::nobodys(verdict) {
             let over = verdict.over.contains(&OverWhat::Words);
             self.talk.for_somebody_else(at_us, over);
         }
@@ -617,11 +672,6 @@ impl World {
         if line.source == LineSource::Reply {
             self.words_end(at_us, Some(kind));
         }
-    }
-
-    /// The lamp's sound playing: its words last at least this long.
-    pub fn playout(&mut self, _playout: &VoicePlayout, at_us: u64) {
-        self.words_end(at_us, None);
     }
 
     /// Sound extends the conversation only for the ask whose words the voice told.
@@ -739,9 +789,10 @@ impl World {
             Some((at, true)) if fresh(at, SEEN_US) => 1u8.min(people_in_view),
             _ => 0,
         };
-        let someone_talking = self.heard_at.is_some_and(|at| fresh(at, TALKING_US))
+        let someone_talking = (self.heard.last_us()).is_some_and(|at| fresh(at, TALKING_US))
             || self.speech_score_at.is_some_and(|at| fresh(at, TALKING_US));
-        let voices_recent = u8::from(self.line_heard_at.is_some_and(|at| fresh(at, VOICES_US)));
+        let voices_recent =
+            u8::from((self.line_heard.last_us()).is_some_and(|at| fresh(at, VOICES_US)));
         let nobody_long = match self.presence {
             Some((at, Some(since))) if fresh(at, PRESENCE_US) => {
                 now_us.saturating_sub(since) > CALL_CARRIES_US

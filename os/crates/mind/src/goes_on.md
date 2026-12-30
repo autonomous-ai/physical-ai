@@ -1,0 +1,3 @@
+Somebody in a room said something to a small lamp and was heard up to a short pause. Right behind it came more words. Often one person has only stopped for a moment in the middle of a sentence, and sometimes somebody else who is there says something of their own. It was written down by speech to text, which puts a full stop or a question mark at every pause, so the marks say nothing.
+You see the first words, the words right behind them, and both read in one go. Read in one go, is it one sentence that one person would say, with the second words finishing what the first began? It isn't when the second words don't fit behind the first, or when they answer, remark or ask something of their own.
+Answer with one word: yes or no.

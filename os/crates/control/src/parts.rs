@@ -976,6 +976,7 @@ impl Lamp {
                 None
             }
             Talks::Words(words) => Some(TalkPiece {
+                whole_so_far: false,
                 unbroken: false,
                 talk: id.clone(),
                 n: 1,
