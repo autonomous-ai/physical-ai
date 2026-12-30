@@ -1,49 +1,41 @@
-//! How somebody who is there seems, as a friend at the desk would notice it: a smile, a laugh, tired or sad. A question of its own, of the
-//! newest picture alone (`them.md`; the product owner on #13196, 30 December: "less, but don't lose anything").
+//! Whether somebody near smiles or laughs, or looks at the lamp as they turn to it. A question of its own, of the newest picture alone (`them.md`; the product owner on
+//! #13196, 30 December: "less, but don't lose anything").
 //!
-//! The small look ([`crate::describe`]) sees a smile as well and writes it into its prose, where no program reads it. As a line more of that
-//! question it got lost: beside an older picture it is asked what is *new*, and of a face that goes on it said "no", tired 0 of 10 and sad 1,
-//! where the same faces asked by one picture were 8 and 8 (print 4543).
+//! The small look ([`crate::describe`]) sees a smile as well and writes it into its prose, where no program reads it. As a line more of that question it got lost: beside an
+//! older picture it is asked what is *new*, and of a face that goes on it says "no" (print 4543). By one picture a smile or a laugh was found 40 times in 40, the same both
+//! times 66 times in 66, and wrongly in 5 of 86 pictures of somebody who only talks (prints 4548 and 4551).
 //!
-//! It is a guess by one picture and told as one, and it says what somebody seems, never who they are.
+//! The question offers "tired" and "sad" as well, and nothing is made of them here: it said so of 27 of those 86, every third ordinary face. They stay in the question as it was counted
+//! with them: with fewer words to choose from it may say "smiles" of whom it calls tired now.
 use crate::another::Grey;
 use crate::record::labelled;
 use crate::stream::{Call, Frame, View, quoted, with_pictures};
 use pai_mind::model::{A_WORD, Ask, Model};
 use serde_json::json;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// What the model is asked (`deploy/robots/lamp/thought/them.md`).
 pub const PROMPT: &str = include_str!("../../../deploy/robots/lamp/thought/them.md");
 
-/// What a friend would notice, by what it comes to: "tired" at one look and "sad" at the next of the same face is one thing to have noticed, as
-/// a picture often can't tell them apart.
+/// What it makes something of. A smile and a laugh are one thing to have noticed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Noticed {
     LooksAtIt,
     Glad,
-    Unwell,
 }
 
 impl Noticed {
-    /// By the words that the question offers, and which it is; anything else is none. "Looks tired" is no look at the lamp.
+    /// By the words that the question offers, and which it is; anything else is none, also "looks at the screen".
     fn of(part: &str) -> Option<(Self, String)> {
         let mut words = part
             .split(|c: char| !c.is_alphanumeric())
             .filter(|word| !word.is_empty())
             .map(str::to_ascii_lowercase);
-        let mut word = words.next()?;
-        if word == "looks" {
-            let next = words.next()?;
-            if next == "at" {
-                return (words.next()? == "you").then_some((Self::LooksAtIt, word));
-            }
-            word = next;
-        }
+        let word = words.next()?;
         let what = match word.as_str() {
             "smiles" | "laughs" => Self::Glad,
-            "tired" | "sad" => Self::Unwell,
+            "looks" if words.next()? == "at" && words.next()? == "you" => Self::LooksAtIt,
             _ => return None,
         };
         Some((what, word))
@@ -61,14 +53,21 @@ fn noticed(line: &str) -> Vec<(Noticed, String, &str)> {
         }
         c == ',' && deep == 0
     })
-    .filter_map(|part| Noticed::of(part).map(|(what, word)| (what, word, part.trim())))
+    .filter_map(|part| {
+        let (what, word) = Noticed::of(part)?;
+        Some((what, word, part.trim_matches([' ', '"'])))
+    })
     .collect()
 }
 
-/// What its `them:` line says; none where there is no such line, and then nothing is known.
+/// What it says: behind its `them:`, or its last line whole, as it left the label out in 194 of 218 answers. None where it says nothing, and then nothing is known.
 fn read(answer: &str) -> Option<&str> {
-    let mut lines = answer.lines().filter_map(labelled);
-    lines.find_map(|(label, rest)| (label == "them").then_some(rest))
+    let mut lines = answer.lines().map(str::trim);
+    let line = lines.rfind(|line| !line.is_empty() && !line.starts_with("```"))?;
+    Some(match labelled(line) {
+        Some((label, rest)) if label == "them" => rest,
+        _ => line,
+    })
 }
 
 /// What it noticed that it hadn't before.
@@ -295,6 +294,7 @@ impl Faces {
 mod tests {
     use super::*;
     use pai_mind::model::{Scripted, Turn};
+    use std::time::Duration;
 
     const S: u64 = 1_000_000;
 
@@ -337,27 +337,30 @@ mod tests {
         panic!("never ended");
     }
 
-    /// A smile is noticed once, until a look says that it is over; "tired" and then "sad" is one thing to have noticed, and told.
+    /// A smile is noticed once, until a look says that it is over, with the label or without; a laugh behind it is told alone. Of whoever seems tired nothing is made.
     #[tokio::test]
-    async fn what_a_friend_would_notice_is_noticed_once() {
+    async fn a_smile_is_noticed_once() {
         let looks = [
             (
                 "them: smiles at you (at the left, in red)",
                 Some(("smiles at you (at the left, in red)", true)),
             ),
-            ("them: laughs", Some(("laughs", false))),
-            ("them: laughs", None),
-            ("them: no", None),
             (
-                "**them:** Looks tired (at the desk), looks at you",
-                Some(("Looks tired (at the desk)", true)),
+                "laughs (the one: at the left)",
+                Some(("laughs (the one: at the left)", false)),
             ),
-            ("them: sad", Some(("sad", false))),
-            ("them: looks at the screen", None),
-            ("I see a desk.", None),
+            ("them: \"laughs (at the left)\"", None),
+            ("no", None),
             (
-                "them: smiles at you, tired",
-                Some(("smiles at you, tired", true)),
+                "**them:** tired (at the desk), laughs, looks at you",
+                Some(("laughs", true)),
+            ),
+            ("them: sad", None),
+            ("looks at the screen", None),
+            ("", None),
+            (
+                "them: \"smiles at you\", \"looks tired\"",
+                Some(("smiles at you", true)),
             ),
             ("them: hurt", None),
         ];
@@ -386,7 +389,7 @@ mod tests {
         let cost = faces.take_cost();
         assert_eq!(
             (cost.asked, cost.new, cost.begun, cost.failed),
-            (10, 5, 3, 1)
+            (10, 4, 3, 1)
         );
         assert!(
             model.asked()[0]
@@ -451,7 +454,7 @@ mod tests {
     /// A forget or a closed camera: the picture under way and what was noticed go.
     #[tokio::test]
     async fn a_forget_leaves_nothing() {
-        let (_model, mut faces) = faces(&["them: tired", "them: tired"]);
+        let (_model, mut faces) = faces(&["laughs", "laughs"]);
         faces.in_view(&view(true, None), false, S);
         assert!(faces.show(&frame(S), S));
         assert!(ended(&mut faces).await.is_some());

@@ -19,6 +19,8 @@ picture it named glad in 19 of 20, tired and sad in 8 of 10; upset 5 and hurt 4,
 
 **Bars, before any run (the PM's; the two of `talks` are mine, in the PM's measure of 2 in 43):** glad, tired and sad named in 8 of 10 each · the same family both times in 9 of 10 · a plain face not well in none · somebody who only talks, not well in at most 4 of
 86 looks, and a find in at most 4 of 43 pairs, where a friend may see a smile come up as well · readable in 49 of 50. "Looks at you" has no bar: the program takes it only of a face that the eyes say has turned to it.
+**Read (prints 4548, 4551):** glad 40 of 40, the same both times 66 of 66, and in 5 of 86 of who only talks, new in the second in 1 of 43. Tired or sad 35 of 40, *but also in 27 of the 86 and 2 of 12 plain faces: missed.* "Looks at you" in 52 of
+the 86. So the program takes glad alone, and "looks at you" beside the eyes' own word (the PM on #13270).
 *It can't show* a face as far away as at the desk, the lamp's own camera and light, or whether somebody who looks tired is. The people are posing, most of them."""
 import argparse, base64, collections, json, os, pathlib, re, statistics, sys, tempfile, time, urllib.error, urllib.request  # noqa: E401
 
@@ -35,11 +37,12 @@ ASKED = {"glad": ("smiles", "laughs"), "tired": ("tired",), "sad": ("sad",)}
 
 
 def kinds(answer):
-    """The kinds in its line, each part as the program reads it; None without the line or with another word there."""
-    said = [found[1].strip() for line in answer.splitlines() if (found := re.match(r"^\W*them\W*?:[ *]*(.*)$", line.strip(), re.I))]
-    if len(said) != 1:
+    """The kinds in its last line, behind `them:` or without it (left out in 194 of 218 answers, print 4548); None where nothing in it can be read."""
+    lines = [line.strip() for line in answer.splitlines() if line.strip() and not line.strip().startswith("```")]
+    if not lines:
         return None
-    parts = [re.findall(r"[^\W_]+", part.lower()) for part in re.sub(r"\([^)]*\)", "", said[0]).split(",")]
+    said = re.sub(r"(?i)^\W*them\W*?:", "", lines[-1])
+    parts = [re.findall(r"[^\W_]+", part.lower()) for part in re.sub(r"\([^)]*\)", "", said).split(",")]
     if not parts[0] or parts[0][0] == "no":
         return set()
     return {one for words in parts if (one := kind_of(words))} or None
@@ -147,8 +150,8 @@ def show(sums, took):
 
 def test():
     assert kinds("them: smiles at you (the one at the left, in red), tired") == {"smiles", "tired"} and kinds("**them:** No.") == set() and kinds("them: hurt") is None
-    assert kinds("them: looks tired, looks at the screen") == {"tired"} and kinds("them: Looks at you.") == {"looks"}
-    assert kinds("seen: x") is None and kinds("them: a nice person") is None
+    assert kinds("them: looks tired, looks at the screen") == {"tired"} and kinds("them: \"Looks at you\".") == {"looks"} and kinds("laughs (the one at the left)") == {"laughs"} and kinds("no") == set()
+    assert kinds("") is None and kinds("them: a nice person") is None
     assert all(word in PROMPT for word in ("looks at you", "smiles at you", "laughs", "tired", "sad"))
     faces = json.loads((HERE / "them.json").read_text(encoding="utf-8"))["pictures"]
     assert collections.Counter(one["kind"] for one in faces) == {**dict.fromkeys(("smiles", "laughs", "tired", "sad", "upset", "hurt"), 10), "plain": 6} and len({one["sha256"] for one in faces}) == 66
