@@ -14556,6 +14556,45 @@ async fn an_answer_that_is_being_written_may_finish() {
     assert_eq!(ended(stuck).await, (Err("no word in time".into()), 0));
 }
 
+/// Its own act that ended begins a thought, and the end of one that another part had asked for is told with the next.
+#[tokio::test]
+async fn an_act_of_another_part_begins_no_thought() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 10]);
+    let mut stream = Stream::new(model.clone(), "opening".into())
+        .marked("run")
+        .only_when_something_is_new();
+    let ends = |ask: &str| Fresh {
+        did: vec![crate::stream::Did {
+            at_us: 1_000_000,
+            ask: ask.into(),
+            what: format!("move.of_{}", ask.split('-').next().unwrap()),
+            went: "did".into(),
+        }],
+        ..Fresh::default()
+    };
+    let view = awake();
+    for (at_s, fresh, begins, what) in [
+        (10, Fresh::default(), 1, "the first"),
+        (30, ends("attention-7"), 0, "the head turned to a face"),
+        (50, ends("run-1-0"), 1, "its own act"),
+        (
+            70,
+            ends("runner-1-0"),
+            0,
+            "of a name that begins as its own",
+        ),
+    ] {
+        let began = thoughts_in(&mut stream, &model, (at_s, 15), &view, false, fresh).await;
+        assert_eq!(began, begins, "{what}");
+    }
+    let asked = model.asked();
+    assert!(
+        asked[1].words.contains("move.of_attention"),
+        "{}",
+        asked[1].words
+    );
+}
+
 /// Its model is asked once for each thing that is new, and not again while nothing is (the product owner, 30 December, #13196).
 #[tokio::test]
 async fn it_asks_its_model_only_when_something_is_new() {

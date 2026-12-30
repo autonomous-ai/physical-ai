@@ -3204,10 +3204,20 @@ impl Stream {
         }
     }
 
+    /// Whether a step of this run asked for the act `ask`. One that no part ever saw has no id.
+    fn has_asked(&self, ask: &str) -> bool {
+        ask.is_empty() || self.run.is_empty() || ask.starts_with(&format!("{}-", self.run))
+    }
+
     /// Puts `what`, that was so at `at_us`, in the list in the place it came at.
     fn happens(&mut self, came_us: u64, at_us: u64, what: What) {
-        // What the world told, whom a line was for, and what its second look saw begin their thought by themselves, or none.
-        let begun = matches!(what, What::World(_) | What::Heard(_) | What::Looked(_));
+        // What the world told, whom a line was for, and what its second look saw begin their thought by themselves, or none. Nor does an act that no step asked
+        // for: a head that turned to a face, in 30 of 40 such thoughts of an hour (Reviewer 1 on #13196, 30 December). All are told with the next.
+        let begun = match &what {
+            What::World(_) | What::Heard(_) | What::Looked(_) => true,
+            What::Act(act) => !self.has_asked(&act.did.ask),
+            _ => false,
+        };
         self.own += u64::from(!begun);
         let place =
             (self.past.iter().rposition(|past| past.came_us <= came_us)).map_or(0, |n| n + 1);

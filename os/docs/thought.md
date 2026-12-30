@@ -512,7 +512,7 @@ holds, each held against what the *last* thought had, so that what changes slowl
 | `line` | a line heard that no thought has been told, or a better reading of one: at once if it was for the lamp or for themselves, or nobody could tell; **what others say to each other, on a phone or out of a radio once nobody has said a word for ten seconds**, all of it together, and so one of which nobody told whom it was for (a television that talks on keeps nobody talking); one that nobody said never, but it is told with the next (`Stream::a_line_counts`) |
 | `event` | whatever happens, but that somebody talks or has paused, what is said of a line afterwards, a face that comes, goes or turns, somebody who comes nearer or moves back, a line said facing it, and its own work begun (`weigh::begins`) |
 | `looked` | its second look found a thing or somebody that is new or gone; how somebody sits now is told with the next thought and begins none |
-| `own` | an act of its own that ended, words its voice said, an answer it looked up |
+| `own` | an act that a step of its own had asked for and that ended (`Stream::has_asked`; one of another part, as the head that turned to a face, is told with the next thought), words its voice said, an answer it looked up |
 | `kept` | a remark or a skill waits for room: it goes out behind a thought that ended since |
 | `asked for` | whether something they asked to be told of has happened got no answer: it is asked again behind this thought |
 | a fact's name | what of `world/state` counts (`pai_msgs::world_differs`): no age, no drifting number, nothing the lamp does itself |
