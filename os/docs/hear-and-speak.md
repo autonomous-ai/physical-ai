@@ -33,6 +33,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | `act/request`, a stop, from `pai-gate` | Somebody said or pressed stop, or laid a hand on its head while it speaks: it ends its words |
 | `hearing/turn` | Somebody begins a line: the connection to its voice is opened, and from then on it is silent, until it is known what the line was. A line without words was nothing, and it goes on |
 | `call/verdict` | Whom that line was for. For the lamp: its words are over, and the mind answers; until that is heard it thinks. For somebody else: it goes on, and begins the sentence that was broken off once more ([0.476](contract/0.476.md)) A call that isn't settled holds what it was saying, in each part of a parted line. If the bus says that a verdict was lost before this one (`gap`), or that another mind sends it than before, it waits for none of those before: that may have been the last word on it. A mind that wasn't there before never heard a line that was over by then, so what stood still for one goes on as soon as the bus lists it, though nobody speaks any more. A word lost on the way is taken from `world/state`, where `pai-world` keeps it with the line (`happened`), once a second |
+| `call/pause` | What the mind makes of a line at a pause in it. Is it for somebody else (`to_others`), a ready answer waits for that line no more, unless it turns out to be for the lamp after all |
 | `mind/decision` | A line that gets no words: it thinks no longer |
 | `speaker/played` | How much was really heard, and when, and how loud the next moments are (0.291) |
 | `relay/near`, from `pai-cloud` alone | Where the relay has a nearer server for the voice (contract 0.309, below) |
@@ -45,6 +46,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | `voice/line` | A line said as written as it begins, a talk once it is over |
 | `voice/phrase` | Where each marked phrase sounds, and that the words it is in are over. `of` is the line a talk answers. For a remark, and for a line said as written, it is the ask. `pai-act` holds each marked move and light by that name. An answer nobody heard tells neither |
 | `voice/saying` | Each piece of its words before it sounds, and where it lies in the ask's sound, in the samples `speaker/played` counts (0.292). By it `pai-stop` and `pai-name` know the lamp's own "stop" and "Hey Lamp" |
+| `voice/now` | Which line it is answering, from when that is settled as said to the lamp until its answer is over; whether that answer is still owed, stands still, and how far it was heard. On a change and once a second |
 | `voice/state` | `listening`, `thinking`, `speaking` or `resting`. Listening: somebody says a line that is known to be for the lamp. Thinking: that line is over, and nobody has heard its answer yet. Whether anybody at all is heard is on `hearing/turn` |
 
 **What a person set rings before its words** ([0.468](contract/0.468.md); `own_sound.rs`, `ring` of `speak/say`: `timer` or `wake_up`, asked by
@@ -123,12 +125,22 @@ owed and with the answer itself, and has no memory of its own: a newer line said
 behind an answer that was over before the verdict came nothing is owed. The mind offers what rings again behind it. What ends says `user_interrupted`, as by any line, and nothing here tells more. Where
 that verdict is lost, `world/state` tells the line once a second, and `in_need_us` with it: what rings then ends as well.
 
+**How an answer is cut** (`cut.rs`). Each piece is made into sound by itself, two at a time. A piece ends with its sentence. Only the
+first may end sooner, behind its fourth word, so that it is heard while the rest is written. The words behind it are held until
+their sentence ends, or until their writer says that they are whole for now (`whole_so_far`, [0.554](contract/0.554.md)): it stops to look
+something up, and "Let me check the weather" is said to its end meanwhile. Until 30 December "weather" waited for the find: 19 of 21
+silences in the middle of a sentence, in 460 answers of one night on a real lamp (#13196).
+
+**A voice that breaks off within a sentence** ends the answer as failed. What had come of that sentence is still said, and what they
+heard of it is told (`heard`, `voice/line`), so `pai-mind` says that the rest is lost, and not that it has no answer. A sentence that
+broke off before its turn isn't said at all.
+
 **A piece that comes late** leaves a pause, as the sentence before it has ended. If the talk's writer is gone, its end
 is told as failed.
 
 **The relay's nearer server:** while `pai-cloud` names one, the lamp's own voice is asked there, in the same voice and
 model. When a sentence can't begin there, the same voice makes it at the relay's own address, and nobody is told that
-a voice was given up. One that breaks off loses that sentence, as at any address, and the rest of the answer is made
+a voice was given up. One that breaks off in a sentence ends the answer there, as at any address (below), and what is asked next is made
 at the relay's own. A server that failed is left alone until the relay has been asked again; a refusal of the ask
 itself, such as a 429, is no failure of the server. A voice of the person's own never goes there
 (`setting::with_nearer`).
@@ -234,8 +246,8 @@ line end, the samples), always 24 kHz, one channel, 16 bits, 20 ms a block. The 
 | `last` | Nothing more comes of it. With `from` it says how long the ask was, so a lost end is known too |
 | `drop` | No sound with it: what is still in hand of `of` is not played, nor any block of it that arrives later. Without an `of`: everything. A `pai-speak` that starts says that first, until it is answered: one that died in a sentence left it without an end, and all that came after would wait behind it |
 
-**`speaker/played`**: event, about every 20 ms while it sounds; `pai-sound` writes, `pai-speak`, `pai-hear`, `pai-stop`,
-`pai-expression` and `pai-world` read.
+**`speaker/played`**: event, about every 20 ms while it sounds; `pai-sound` writes, `pai-speak` and `pai-hear` read, and whoever goes by
+what is heard (the [list](programs/pai-sound.md)).
 
 | Field | |
 |---|---|
@@ -252,15 +264,15 @@ line end, the samples), always 24 kHz, one channel, 16 bits, 20 ms a block. The 
   knows nothing of, as after a start of its own, it ends as `failed`. When `pai-speak` starts, it says `drop` for
   everything first.
 
-- **It is what was heard.** `voice/line`, `voice/phrase`, the words a cut answer got to, and what `pai-stop` takes for
-  the lamp's own word all follow from it, and none is an estimate from when the words were written.
+- **It is what was heard.** `voice/line`, `voice/phrase` and the words a cut answer got to all follow from it, and none is an
+  estimate from when the words were written. Within a sentence the word it got to is reckoned from how long each takes.
 - **`pai-speak` keeps the sound that is ahead,** and hands over only a little at a time, so that a stop has little to
-  drop: at least 100 ms, so that a busy moment makes no gap in a word. A drop takes that back too, and the card itself
+  drop: 160 ms, of which at least 120 are really in hand, so that a busy moment makes no gap in a word. A drop takes that back too, and the card itself
   holds at most 40 ms.
 - **Software V2 recordings** may use `voice/playout`. In Software V3, follow
   `speaker/played` by the ask ID in `of`.
-- **Its own sounds with no words**, "hm?" and the breath it falls asleep with, are acts of the library (0.304):
-  `pai-mood` asks for one as a hand taps the head, is about to put the lamp to sleep or wakes it, and `pai-act` has `pai-speak`
+- **Its own sounds with no words**, "hm?", "mmm?" out of a sleep and the breath it falls asleep with, are acts of the library (0.304):
+  `pai-expression` asks for one as a hand taps the head, is about to put the lamp to sleep or wakes it, and `pai-act` has `pai-speak`
   make its sound (`sound`). They are no speech, and any words end them.
 - **Other sounds** go the same way, through `pai-speak`: a recording, a paired computer's sound, the self-test's tone.
   A skill's, a computer's and set-up's are asked of `pai-act` as a talk with `args.file`, and take the voice's turn as words do.
