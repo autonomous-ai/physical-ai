@@ -6,7 +6,7 @@
     told_by_a_film.py --test
 
 **A sheet** has the line `from,until,kind,words,act,what` and then one for each moment (the form of 31 December, #13270): the second at which it can first be told from the picture; the last one at which it can still be seen, or
-nothing for the film's end; its kind, one of `KINDS`; words of which any one, whole or with an "s", shows that this is meant, as `cup|mug`; whether a friend would say or do something: yes, no or either. With no moment, nothing
+nothing for the film's end; its kind, one of `KINDS`; words of which any one, whole or in a regular form ("cups", "sitting", "smoking"), shows that this is meant, as `cup|mug`; whether a friend would say or do something: yes, no or either. With no moment, nothing
 happens in the film. `talks` is Mirror PM's reader's and passed over here.
 **An answer:** {"film": NAME, "at": second of its newest picture, "came": second at which it was there, "by": look, them or thought, "text": as the model gave it}.
 **How long a film is** has to be known: {"film": NAME, "long": seconds} among the answers, or `from_s` and `to_s` of it in a .jsonl beside the sheets. A picture from outside it is refused.
@@ -61,9 +61,16 @@ def sheet(name):
     return sorted(moments, key=lambda one: one["from"]), wrong
 
 
+def forms(word):
+    """It and its regular forms: cup, cups; sit, sits, sitting; smoke, smoked, smoking."""
+    if word[-1:].lower() == "e":
+        return re.escape(word[:-1]) + "(?:e|es|ed|ing)"
+    return re.escape(word) + ("(?:" + re.escape(word[-1]) + "?(?:ed|ing)|e?s)?" if word[-1:].isalpha() else "")
+
+
 def says(words, text):
-    """Whether one of them stands in it whole, or as several: "cups", and no "cupboard"."""
-    return any(re.search(r"(?<!\w)" + re.escape(one) + r"(?:e?s)?(?!\w)", text, re.I) for one in words)
+    """Whether one of them stands in it whole, in any of its `forms`: "burning" for "burn", and no "cupboard" for "cup"."""
+    return any(re.search(r"(?<!\w)" + forms(one) + r"(?!\w)", text, re.I) for one in words)
 
 
 def parsed(text):
@@ -329,6 +336,8 @@ def test():
     later = [two[0], {**two[1], "from": 20.0}]
     assert [row["found"] for row in one(later, seen, look("f", 22, 23, who="came, a second one"))[0]] == [3.0, 3.0]
     assert not says(["cup"], "a cupboard") and not says(["cup"], "a teacup") and says(["cup"], "two cups") and says(["tea cup"], "a tea cup.")
+    assert all(says([word], text) for word, text in (("sit", "they are sitting"), ("burn", "it burned"), ("smoke", "smoking a lot"), ("dish", "two dishes"), ("fall", "falls"), ("GAS", "a gas can")))
+    assert not any(says([word], text) for word, text in (("cut", "a cute dog"), ("car", "take care"), ("pan", "a pane"), ("smok", "smoke"), ("fire", "a firefighter"), ("sit", "the site")))
     assert not any(readable("look", text) for text in ("changed:", "changed: \nthing: no", "", "changed: no\nThat is all.")) and readable("look", "seen: A desk.\nhurt: no") and readable("look", "changed: no\nface: none")
     assert not readable("thought", "actions:") and readable("thought", "actions: none") and readable("thought", "actions:\n- talk: hi") and not readable("them", "them:")
 
