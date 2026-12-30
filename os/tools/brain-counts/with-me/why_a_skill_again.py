@@ -17,7 +17,8 @@ SLIGHT = set("outcome said sign task_began face_came face_gone facing facing_awa
 EVENTS = set("""arrived left known touch hand_on hand_off called conversation conversation_over laughed hand_raised room_quiet room_busy sudden_sound air muted unmuted slide_shut slide_open quiet_hours
 quiet_hours_over health task_ended petted""".split())
 FOR_IT = ("they said to you", "said to you, to stop or to wait", "nobody could tell whom it was said to")
-NOT_FOR_IT = ("heard in the room", "said to somebody else", "said on the phone", "said to a pet", "heard from a radio", "your own voice", "nobody spoke", "they said")
+UNTOLD = ("heard in the room", "they said")
+NOT_FOR_IT = ("said to somebody else", "said on the phone", "said to a pet", "heard from a radio", "your own voice", "nobody spoke")
 FACTS = [("Nobody else is in view", "alone in view or not"), ("Someone is here with you", "somebody here"), ("Someone has been here", "somebody here"), ("Someone has been sitting", "sitting at the desk"),
          ("Someone has sat", "sitting at the desk"), ("Whoever sat at the desk", "stood up"), ("Someone has just stood up", "stood up"), ("Stuffiness", "the air"), ("CO₂", "a reading of the air"), ("PM2.5", "a reading of the air"),
          ("The air is dusty", "the air"), ("Fine dust", "the air"), ("What you saw before", "what it saw"), ("The picture", "what it saw"), ("Your body", "its own body"), ("A hand is pushing", "a hand on it"),
@@ -40,7 +41,7 @@ WAYS = {"as today": lambda why: True,
 def kind_of(entry):
     words = entry.split(': "')[0]
     if ': "' in entry:
-        return "a line for it" if words in FOR_IT else "a line to themselves" if words == "they spoke to themselves" else "a line not for it" if words in NOT_FOR_IT else "its own"
+        return "a line for it" if words in FOR_IT else "a line to themselves" if words == "they spoke to themselves" else "a line, for whom isn't told" if words in UNTOLD else "a line not for it" if words in NOT_FOR_IT else "its own"
     name = re.match(r"[a-z_]+", entry)
     name = name[0] if name else ""
     return f"event {name}" if name in EVENTS else "a slight event" if name in SLIGHT else "its own"
@@ -120,9 +121,9 @@ def show(found, hours):
 def test():
     import pathlib, tempfile  # noqa: E401
     assert [kind_of(one) for one in ('they said to you: "x"', 'heard in the room: "x"', "facing (f)", "petted (head)", "you nodded", 'you said: "x"', 'said to somebody else: "they said to you"', 'they spoke to themselves: "x"')] == \
-        ["a line for it", "a line not for it", "a slight event", "event petted", "its own", "its own", "a line not for it", "a line to themselves"]
+        ["a line for it", "a line, for whom isn't told", "a slight event", "event petted", "its own", "its own", "a line not for it", "a line to themselves"]
     moment = lambda *entries, sat="4 min", ppm=800: f"Your day so far, oldest first:\n- x\n\nNow:\nIt is 10:00.\nSomeone has been sitting at the desk for {sat}.\nCO₂: {ppm} ppm.\nJust now, oldest first:\n" + "".join(f"  - {ago} ago, {what}\n" for ago, what in entries)
-    heard, turn, pat = 'heard in the room: "secret words"', "facing (f)", "touch (head)"
+    heard, turn, pat = 'said to somebody else: "secret words"', "facing (f)", "touch (head)"
     system = "these are your skills, each with what it is for:\n- sip-of-water: a hint\n- stand-up: a hint\n"
     asks = [(0, system, moment(), "none"), (10, system, moment(("2 s", heard), sat="5 min", ppm=810), "none"), (20, system, moment(("12 s", heard), ("1 s", turn)), None),
             (30, system, moment(("22 s", heard), ("11 s", turn), ("1 s", pat)), "sip-of-water: now"), (40, system.replace("- sip-of-water: a hint\n", ""), moment(("32 s", heard)), "none"),
