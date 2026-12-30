@@ -236,18 +236,27 @@ def tell(sides):
         if worse is nine and rank([one[BEST] for one in before], 90) >= NEVER:
             return "no verdict: never in the hour before, too", None
         return verdict(before, door, worse, error, times)
-    out = {}
+    out, lost = {}, []
     print("\n| where a friend would act, by kind | before: known · in the middle · until a thought | door: known · in the middle · until a thought | |\n|---|---:|---:|---|")
     for kind in KINDS:
         its = {side: [one for one in mine if one.kind == kind] for side, mine in act.items()}
         if not any(its.values()):
             continue
         if min(map(len, its.values())) < FEW:
-            out[kind] = "too few"
+            out[kind] = said = "too few"
         else:
-            words = [judged(its, bar)[0] for bar in (bars[0], bars[1], bars[4])]
-            out[kind] = next((word for word in words if word == "MISSED"), next((word for word in words if not word.startswith("held")), "held"))
-        print(f"| {kind} | {' | '.join(' · '.join((of([one.known for one in mine]), middle([one.soon for one in mine], 50), middle([one.thought for one in mine], 50))) for mine in its.values())} | {out[kind]} |")
+            # Each kind by all that the whole goes by, but for what was done: one that comes sooner would else make up for one that comes later (Results).
+            words = {bar[0]: judged(its, bar)[0] for bar in bars[:-1]}
+            none = [name for name, word in words.items() if word.startswith("no verdict")]
+            open_ = {name: word for name, word in words.items() if name not in none and not word.startswith("held")}
+            missed = [name for name, word in open_.items() if word == "MISSED"]
+            out[kind] = "MISSED" if missed else next(iter(open_.values()), "held")
+            said = f"**MISSED**: {'; '.join(missed)}" if missed else "; ".join(f"{name}: {word}" for name, word in open_.items()) or "held"
+            said += "".join(f"; {name}: {words[name]}" for name in none)
+            lost += [kind] if missed else []
+        print(f"| {kind} | {' | '.join(' · '.join((of([one.known for one in mine]), middle([one.soon for one in mine], 50), middle([one.thought for one in mine], 50))) for mine in its.values())} | {said} |")
+    if lost:
+        print(f"\n**A loss in {', '.join(lost)}, whatever the lines below say of all kinds together.**")
     print()
     if min(map(len, act.values())) < FEW:
         print("fewer than eight moments that a friend would act on, on a side: no verdict")
@@ -323,6 +332,12 @@ def test():
     assert never[slow].startswith("no verdict") and never[late] == never["until a thought had it, on the whole"] == "MISSED", never
     # All of one time on either side, as Results tried it.
     assert held([1_000] * 20, [113_000] * 20, later_on_the_whole)[0] == "MISSED" and later_on_the_whole([1, 2], [1, 2]) == 0 and later_on_the_whole([1, 2], [3, NEVER]) == 0.5
+    # Looks that come later and arrivals that come sooner by just as much: all kinds together see nothing, the kind does (Results).
+    def two(looks, arrivals):
+        some = [("look", 1_000)] * (20 - looks) + [("look", 113_000)] * looks + [("arrival", 1_000)] * (20 - arrivals) + [("arrival", 113_000)] * arrivals
+        return [Moment(kind, "act", yes, (200,) * 3, (ms,) * 3, yes, yes, 0) for kind, ms in some], 30.0, 60.0
+    swapped = tell({"before": two(0, 9), "door": two(9, 0)})
+    assert swapped["look"] == "MISSED" and swapped["arrival"] == "held" and swapped["until a thought had it, on the whole"] == "held", swapped
     few = tell({"before": side(many=6), "door": side()})
     assert few["known"] == few["object"] == "too few", few
     # Two sides just alike, dealt anew: it isn't called a miss more than now and then.
