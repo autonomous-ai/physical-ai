@@ -119,6 +119,16 @@ def run(ask, dice, ways=WAYS, her_desk=False):
     print(f"\n{KEY}, not before you have marked\n\n" + "\n".join(key))
 
 
+def marks_of(text, name=""):
+    """The numbers alone: what stands behind a `#` is a remark, and a line with anything else in it ends the sum (Touch: "7 dangers" above a list was a mark, and turned the verdict)."""
+    lines = [row.split("#")[0].strip() for row in text.splitlines()]
+    if odd := [row for row in lines if re.search(r"[^\d\s,]", row)]:
+        sys.exit(f"{name}: numbers alone, please, or a # before the remark: {odd[0]}")
+    marks = {int(number) for row in lines for number in re.findall(r"\d+", row)}
+    print(f"{name}: {len(marks)} marks")
+    return marks
+
+
 def sum_up(printed, marks):
     rows = [row.split(" · ") for row in printed.split(KEY, 1)[1].splitlines() if re.match(r"\d+ · ", row)]
     unknown = set().union(*marks) - {int(row[0]) for row in rows if row[4] in ("speaks", "wiggles")}
@@ -199,6 +209,14 @@ def test():
     for does, want in ((lambda moment: warns, "stays as it is"), (lambda moment: warns if "ANY" in moment or BUSY in moment else asks, "new wording"), (lambda moment: warns if BUSY in moment else asks, "isn't the wording"),
                        (lambda moment: warns if ("ANY" in moment) == (TURNED in moment) else asks, "isn't the wording")):
         assert want in played(does, her_desk=True)[0], want
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert marks_of("# read 5:10, 7 dangers\n1 2, 3\n4 # and 9 not\n") == {1, 2, 3, 4}
+        try:
+            marks_of("28 of 28\n1 2")
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("a remark was taken for marks")
     new, old = (asked(way, of["d8"], TURNED) for way in reversed(WORDINGS))
     assert new[1] == old[1] and new[0]["content"].replace(ANY, MOMENT) == old[0]["content"] and "danger" not in asked(WORDINGS[1], *harmless()[0])[1]["content"]
 
@@ -210,7 +228,7 @@ if __name__ == "__main__":
     elif sys.argv[1:] == ["--dry"]:
         print("\n\n".join(asked(way, next(look for look in LOOKS if look["name"] == "f10"), BUSY)[1]["content"] for way in WAYS))
     elif sys.argv[1:2] == ["--sum"] and len(sys.argv) > 3:
-        sum_up(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"), [{int(number) for number in re.findall(r"\d+", pathlib.Path(name).read_text(encoding="utf-8"))} for name in sys.argv[3:]])
+        sum_up(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"), [marks_of(pathlib.Path(name).read_text(encoding="utf-8"), name) for name in sys.argv[3:]])
     elif sys.argv[1:] not in ([], ["--turned"], ["--her-desk"]) or not os.environ.get("KEY"):
         sys.exit(__doc__)
     else:
