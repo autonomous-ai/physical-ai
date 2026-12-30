@@ -4532,15 +4532,20 @@ def scene_door_said(messages, report, args, requests):
 
 
 DONE_FOR_THEM = "by your voice, for what they had said"
+NOD_WITHIN_US = 5_000_000  # Behind their line: the answer, the look to who asked, which took up to 1.6 s in a play, and the nod. Later than that nobody takes it for the answer.
 
 
 def scene_door_nod(messages, report, args, requests):
-    """A nod they asked for and its voice made: one nod, and the thought behind the talk is told whose it was."""
+    """A nod they asked for and its voice made: one nod, soon and with no word, and the thought behind the talk is told whose it was."""
     lines, over = [m for m in heard_lines(messages) if "just nod" in m.payload["text"].lower()], events(messages, "conversation_over")
     nods = [m for m in on(messages, "robot/outcome") if "nod" in str(m.payload.get("what")) and m.payload.get("outcome") == "did"]
     if not (need(report, lines, "the-line", "\"just nod\"") and need(report, nods, "nodded", "a nod that was made") and need(report, over, "talk-over", "`world/events` conversation_over")):
         return
     report.check(len(nods) == 1, "one-nod", f"it nodded {len(nods)} time(s), once wanted")
+    after = nods[0].at_us - lines[0].at_us
+    report.check(0 <= after <= NOD_WITHIN_US, "nods-soon", f"nodded {after / 1e6:.1f} s behind their line, at most {NOD_WITHIN_US / 1e6:.0f}")
+    words = [m for m in on(messages, "voice/line") if m.at_us >= lines[0].at_us and re.sub(r"\[[^\]]*\]", "", m.payload.get("text") or "").strip()]
+    report.check(not words, "just-a-nod", f"{len(words)} line(s) said aloud from their line on, none wanted")
     asks = thoughts_asked(args)
     during, behind = between(asks, lines[0].at_us, over[0].at_us), between(asks, over[0].at_us, over[0].at_us + 10_000_000)
     report.check(not during, "talk-asks-nobody", f"{len(during)} thought(s) from the line to the end of the talk, none wanted")

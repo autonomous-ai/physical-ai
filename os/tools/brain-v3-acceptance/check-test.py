@@ -1102,6 +1102,10 @@ def first_minute_test():
     expect("door-nod: a nod told with nothing of whose fails", door("door-nod", [(41.2, "1 s ago, your act: act.nod (did)")], *asked), 1, "FAIL told-whose")
     expect("door-nod: a second nod fails", door("door-nod", [(41.2, whose)], *asked, (44.0, "robot/outcome", {"ask": "run-3-0", "who": "body", "what": "act.nod", "outcome": "did"})), 1, "FAIL one-nod")
     expect("door-nod: a thought in the talk fails", door("door-nod", [(30.0, whose), (41.2, whose)], *asked), 1, "FAIL talk-asks-nobody")
+    late = [(at + 18, topic, body) if topic == "robot/outcome" else (at, topic, body) for at, topic, body in asked]
+    expect("door-nod: a nod 19 s behind the line fails", door("door-nod", [(41.2, whose)], *late), 1, "FAIL nods-soon")
+    expect("door-nod: a nod and a word fails", door("door-nod", [(41.2, whose)], *asked, (21.5, "voice/line", {"text": "Okay."})), 1, "FAIL just-a-nod")
+    expect("door-nod: the mark of the nod is no word", door("door-nod", [(41.2, whose)], *asked, (20.9, "voice/line", {"text": "[nod]"})), 0, "PASS just-a-nod")
     expect("door-nod: no thought behind the talk fails", door("door-nod", [], *asked), 1, "FAIL thought-behind-it")
     expect("door-still: a thinking that never thought is no still one", door("door-still", []), 1, "FAIL it-thinks")
     out = (40.0, "voice/line", {"text": "Whose green umbrella is that?"})
