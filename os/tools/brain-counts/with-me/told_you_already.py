@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""D7 on #13196, "it told me the same thing twice": what the lamp says by itself, nobody having asked: how often is it something it said within the hour before, in the same words or in others? And had the thought that wished
+it been told that? Told and said again is one fault, never told is another. No model is asked; clocks and numbers are printed, no word.
+
+    told_you_already.py --bus FILE... --record RECORD --day 2026-12-30 --from 08:02 --to 18:00 [--pairs FILE]
+    told_you_already.py --test
+    topics: mind/decision voice/line
+
+A remark is one of the thinking's that was said and began to sound (`lost_remarks.said`), with all its lines. **The same thing** goes by the words that carry it (`alike`): at least two of them in common, and half of
+the shorter one's. It's a measure for this count and nothing for a lamp. On thirty pairs made up by hand before any record was read it is right in as many as the first line of the print says: it takes two remarks about one thing for
+the same, whatever each says of it, and misses one that shares no word with the first. So `--pairs FILE` writes the words of each pair found, for a reader **on the Mac the record lies on**; only its user can read that file.
+**Told:** the first remark's words stood in what the thought behind the second was given (at least the first forty letters of one of its lines).
+
+**Bar, set before any run** (Quiet, 30 December, 21:05): at most 1 of 10 remarks says again what was said within the hour. Under ten remarks: too few to say. **It has to find what
+is known:** on 30 December at 16:38:46, 16:40:42 and 16:47:57 the lamp told of its full disk; fewer than two of those as said again, and the measure is no good for this record. It knows the plain words of English alone. *What it can't say:* whether saying it again was right: "it rings in a minute" and then "it rings now" is
+no repeat to anybody, a disk that fills up is by the second time."""
+import argparse, collections, datetime, json, os, pathlib, re, sys  # noqa: E401
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import lost_remarks  # noqa: E402
+from with_me import ZONE, told as text_of, of, rows  # noqa: E402
+
+HOUR = 3_600_000
+BANDS = (("under 2 min", 120_000), ("2 to 10 min", 600_000), ("10 to 60 min", HOUR))
+# Words that stand in any remark and carry none.
+PLAIN = set("""a about after again all also always am an and any are as at away back be been before bit but by can come could day did do does done down each even ever every few for from get getting go going good got had has
+have he hello her here hey hi him his how i if in into is it its just keep know let like little look looking looks lot maybe me might mine more much my need new nice no not now of off oh ok okay on one only or other our out over
+own please quite really right say see she should so some something still sure take than thank thanks that the their them then there these they thing think this those though to today too try up us very want was we well were what when
+where which while who why will with would yes yet you your yours you're i'm it's that's there's let's don't can't i'll i've we're they're""".split())
+
+
+def carries(text):
+    """The words that carry a remark, each by its first five letters: "filling" and "fills" are one."""
+    words = re.findall(r"[^\W\d_]+(?:'[a-z]+)?", text.lower())
+    return {word.split("'")[0][:5] for word in words if word not in PLAIN and len(word) > 2}
+
+
+def alike(one, other):
+    a, b = carries(one), carries(other)
+    both = len(a & b)
+    return both >= 2 and 2 * both >= min(len(a), len(b))
+
+
+PAIRS = (
+    (True, "My disk is almost full, by the way.", "I'm running out of space, my disk is nearly full."),
+    (True, "The air's got stuffy in here.", "It's stuffy, the air could do with an open window."),
+    (True, "Your tea's getting cold.", "Don't forget your tea, it's cold by now."),
+    (True, "Time for a stretch, you've sat a while.", "You've sat for ages. A stretch would do you good."),
+    (True, "My head's stuck, it won't turn.", "Something holds my head, I can't turn it."),
+    (True, "Have a sip of water?", "A sip of water would be good now."),
+    (True, "It's raining outside, take an umbrella.", "Rain again. An umbrella wouldn't hurt."),
+    (True, "Your meeting starts at three.", "The meeting at three starts soon."),
+    (True, "I like that blue cup.", "That's a pretty blue cup you have there."),
+    (True, "The light's low, shall I turn it brighter?", "It's getting dark, I could turn brighter light on."),
+    (True, "You look tired, take a rest.", "Tired? A short rest might help."),
+    (True, "There's a new plant on the desk!", "Is that plant on the desk new?"),
+    (True, "The door slammed, was that the wind?", "That was the wind and the door, I think."),
+    (True, "It's late, time for bed.", "Bed soon? It's getting late."),
+    (True, "My camera can't see a thing.", "I can't see, something's wrong with my camera."),
+    (False, "Your tea's getting cold.", "The air's got stuffy in here."),
+    (False, "I like that blue cup.", "There's a new plant on the desk!"),
+    (False, "Good morning, Ana!", "How was your trip to the sea?"),
+    (False, "Welcome back!", "Did the meeting go well?"),
+    (False, "That was a long call.", "Your meeting starts at three."),
+    (False, "Is that a new jacket?", "You look tired, take a rest."),
+    (False, "What are you reading?", "What are you drawing there?"),
+    (False, "The sun's out at last.", "It's raining outside, take an umbrella."),
+    (False, "Bless you!", "That sounded like a good laugh."),
+    (False, "You've got a visitor.", "Time for a stretch, you've sat a while."),
+    (False, "Those headphones look comfy.", "The headphones are off, so I'll say hi."),
+    (False, "Your red pen rolled off the desk.", "That red book looks heavy."),
+    (False, "Lunch smells good.", "Did you have lunch with Ben?"),
+    (False, "I heard thunder.", "I heard somebody at the door."),
+    (False, "A bird sat at the window.", "The window's open, it's cold."),
+)
+
+
+def remarks(bus):
+    """[(ms it began, ms of its last line, the thought's id, its lines)] of what nobody asked for and was said, oldest first."""
+    ends, lines = lost_remarks.said(bus), collections.defaultdict(list)
+    for at, topic, body in bus:
+        if topic == "voice/line" and body.get("ask") and not body.get("answers") and (body.get("text") or "").strip():
+            lines[body["ask"]].append((at, body["text"].strip()))
+    found = {}
+    for _, topic, body in bus:
+        name = lost_remarks.step(body.get("cause_id")) if topic == "mind/decision" and body.get("cause") == "moment" and body.get("said") is True else None
+        its = sorted(line for ask in body.get("says") or [] for line in lines.get(ask, [])) if name in ends else []
+        if its:
+            found[name] = (its[0][0], its[-1][0], name, [text for _, text in its])
+    return sorted(found.values())
+
+
+def given(folder, names):
+    """{the thought's id: all it was given, None where a part of it isn't in the record}"""
+    parts, out = {}, {}
+    for row in rows(folder):
+        if row.get("what") == "part":
+            parts[row["is"]] = row["text"]
+        elif row.get("what") == "asked" and row.get("id") in names and row["id"] not in out:
+            each = [text_of(one.get("content"), parts) for one in of(row, "words", "messages") or []]
+            out[row["id"]] = None if None in each or not each else "\n".join(each)
+    return out
+
+
+def was_told(first, whole):
+    if whole is None:
+        return "not known"
+    flat = lambda text: " ".join(text.replace('"', "'").split())
+    whole = flat(whole)
+    return "told" if any(flat(line)[:40] in whole for line in first) else "never told"
+
+
+def count(all_, begin, whole):
+    """[(ms, ms since the first, "the very same words" or "in other words", told?, the first's lines, its own)] of each remark from `begin` on that says again what one of the hour before did, the nearest."""
+    out = []
+    for n, (at, _, name, lines) in enumerate(all_):
+        if at < begin:
+            continue
+        for before, _, _, first in reversed(all_[:n]):
+            if at - before > HOUR:
+                break
+            text, was = " ".join(lines), " ".join(first)
+            if alike(text, was) or text.lower() == was.lower():
+                out.append((at, at - before, "the very same words" if text.lower() == was.lower() else "in other words", was_told(first, whole.get(name)), first, lines))
+                break
+    return out
+
+
+def tell(found, of_all):
+    print("| after | said again | the very same words | in other words | the thought was told of the first | never told | not known |\n|---|---:|---:|---:|---:|---:|---:|")
+    low = 0
+    for name, most in BANDS:
+        its = [one for one in found if low <= one[1] < most or most == HOUR and one[1] == HOUR]
+        low = most
+        print(f"| {name} | {len(its)} | " + " | ".join(str(sum(one[at] == what for one in its)) for at, what in ((2, "the very same words"), (2, "in other words"), (3, "told"), (3, "never told"), (3, "not known"))) + " |")
+    clock = lambda ms: datetime.datetime.fromtimestamp(ms / 1000, ZONE).strftime("%H:%M:%S")
+    print("\n" + (" · ".join(f"{clock(at)} after {ago / 60_000:.0f} min, {'same words' if 'very' in how else 'other words'}, {told}" for at, ago, how, told, *_ in found) or "none"))
+    verdict = f"{len(found)} of {of_all} remarks said again what was said within the hour: "
+    verdict += "too few to say" if of_all < 10 else "HELD" if 10 * len(found) <= of_all else "MISSED"
+    print("\n" + verdict)
+    return verdict
+
+
+def how_good():
+    right = sum(alike(one, other) is same for same, one, other in PAIRS)
+    return right, f"the measure is right in {right} of {len(PAIRS)} made-up pairs: of {sum(same for same, *_ in PAIRS)} that say the same it finds {sum(same and alike(one, other) for same, one, other in PAIRS)}, and takes {sum(not same and alike(one, other) for same, one, other in PAIRS)} others for it"
+
+
+def test():
+    right, said = how_good()
+    print(said)
+    assert right >= 26, [(same, one, other) for same, one, other in PAIRS if alike(one, other) is not same]
+    bus, at = [], 10_000_000
+    def say(minutes, name, *lines, asked=False):
+        start = at + minutes * 60_000
+        bus.extend((start + 1_000 * n, "voice/line", {"ask": f"{name}-s", "text": line, **({"answers": "l-1"} if asked else {})}) for n, line in enumerate(lines))
+        bus.append((start + 9_000, "mind/decision", {"cause": "line" if asked else "moment", "cause_id": f"{name}-0", "said": True, "says": [f"{name}-s"]}))
+    say(0, "t-1", "My disk is almost full, by the way.")
+    say(1, "t-2", "My disk is almost full, by the way.")
+    say(9, "t-3", "I'm running out of space.", "My disk is nearly full.")
+    say(20, "t-4", "Welcome back!")
+    say(30, "t-5", "My disk is almost full.", asked=True)
+    say(90, "t-6", "My disk is nearly full.")
+    all_ = remarks(bus)
+    assert [name for *_, name, _ in all_] == ["t-1", "t-2", "t-3", "t-4", "t-6"], all_
+    whole = {"t-2": 'you said: "My disk is almost full, by the way."', "t-3": "nothing of it"}
+    found = count(all_, 0, whole)
+    # Behind an hour it's no repeat any more, and an answer is none.
+    assert [(ago // 60_000, how, told) for _, ago, how, told, *_ in found] == [(1, "the very same words", "told"), (8, "in other words", "never told")], found
+    assert tell(found, len(all_)).endswith("too few to say") and tell(found, 20).endswith("HELD") and tell(found, 19).endswith("MISSED")
+    assert was_told(["x"], None) == "not known" and count(all_, at + 5 * 60_000, whole) == found[1:]
+
+
+def main():
+    asked = argparse.ArgumentParser()
+    asked.add_argument("--bus", nargs="*", default=[])
+    asked.add_argument("--record")
+    asked.add_argument("--from", dest="begin", default="08:02")
+    asked.add_argument("--to", default="18:00")
+    asked.add_argument("--day", default=datetime.datetime.now(ZONE).strftime("%Y-%m-%d"))
+    asked.add_argument("--pairs")
+    asked.add_argument("--test", action="store_true")
+    asked = asked.parse_args()
+    if asked.test:
+        test()
+        return print("OK")
+    ms = lambda clock: int(datetime.datetime.strptime(f"{asked.day} {clock}", "%Y-%m-%d %H:%M").replace(tzinfo=ZONE).timestamp() * 1000)
+    begin, end = ms(asked.begin), ms(asked.to)
+    lost_remarks.real_talk.WANTED = ("mind/decision", "voice/line")
+    # The hour before is read too: what was said in it may be said again.
+    all_ = remarks([row for name in asked.bus for row in lost_remarks.real_talk.rows(name) if begin - HOUR <= row[0] < end])
+    own = [one for one in all_ if one[0] >= begin]
+    if not own:
+        sys.exit("NOTHING READ: no remark of its own in that time")
+    found = count(all_, begin, given(asked.record, {one[2] for one in own}))
+    print(how_good()[1] + "\n")
+    tell(found, len(own))
+    if asked.pairs:
+        with open(os.open(asked.pairs, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as to:
+            to.writelines(json.dumps({"at": at, "min": round(ago / 60_000, 1), "told": told, "first": first, "again": lines}, ensure_ascii=False) + "\n" for at, ago, _, told, first, lines in found)
+    return None
+
+
+if __name__ == "__main__":
+    main()
