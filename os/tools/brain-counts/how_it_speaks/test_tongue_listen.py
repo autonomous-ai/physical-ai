@@ -34,7 +34,7 @@ class Tongue(unittest.TestCase):
         self.folder = run.parent / "cut"
         with contextlib.redirect_stdout(io.StringIO()):
             O.main(run, self.folder, "tongue")
-        scripts = json.loads(L.LIST.read_text())
+        scripts = json.loads(Path(L.__file__).with_name("tongue10.json").read_text())
         for language, ids in [("de", [1, 3, 7, 9]), ("vi", [2, 6, 10])]:
             events = []
             def ask(text):
@@ -89,6 +89,22 @@ class Tongue(unittest.TestCase):
         with self.assertRaises(EOFError):
             L.listen(self.folder, "de", interrupted, lambda _: None)
         self.assertFalse((self.folder / "de.json").exists())
+
+    def test_the_list_that_is_all_vietnamese(self):
+        """Ten more, none of them tonight's; one listener hears them all, and nobody is asked for the other language."""
+        first, more = L.questions(), L.questions("tongue10vi")
+        self.assertEqual({language for language, _ in more.values()}, {"vi"})
+        self.assertFalse({ask for _, ask in first.values()} & {ask for _, ask in more.values()})
+        heard = []
+        for name in more:
+            (self.folder / f"{name}.wav").touch()
+        L.listen(self.folder, "vi", lambda text: heard.append(text) or "r", lambda _: None, "tongue10vi")
+        self.assertEqual(len(heard), 10)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            L.score(self.folder, "tongue10vi")
+        self.assertIn("10 of 10 right, 0 wrong, 0 open", out.getvalue())
+        with self.assertRaises(ValueError):
+            L.score(self.folder)
 
     def test_corrupt_or_wrong_language_marks(self):
         for bad in ["{}", {"tongue-02": "right"}, {"tongue-01": "yes"}, {"unknown": "right"}]:

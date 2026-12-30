@@ -5,13 +5,13 @@ from pathlib import Path
 import subprocess
 import sys
 
-LIST = Path(__file__).with_name("tongue10.json")
+LISTS = ("tongue10", "tongue10vi")
 LANGUAGES = {"de": "German", "vi": "Vietnamese"}
 MARKS = {"r": "right", "w": "wrong", "?": "open"}
 
 
-def questions():
-    cases = json.loads(LIST.read_text(encoding="utf-8"))
+def questions(which="tongue10"):
+    cases = json.loads(Path(__file__).with_name(which + ".json").read_text(encoding="utf-8"))
     if [c["id"] for c in cases] != [f"tongue-{n:02}" for n in range(1, 11)]:
         raise ValueError("Unexpected list")
     result = {}
@@ -28,12 +28,12 @@ def play(path):
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def listen(folder, language, ask, player=play):
+def listen(folder, language, ask, player=play, which="tongue10"):
     output = folder / f"{language}.json"
     if output.exists():
         raise SystemExit("This language has already been marked.")
     marks = {}
-    for name, (lang, question) in questions().items():
+    for name, (lang, question) in questions(which).items():
         if lang != language:
             continue
         clip = folder / f"{name}.wav"
@@ -52,8 +52,8 @@ def listen(folder, language, ask, player=play):
             json.dump(marks, file)
 
 
-def score(folder):
-    cases = questions()
+def score(folder, which="tongue10"):
+    cases = questions(which)
     marks = dict.fromkeys(cases, "open")
     for language in LANGUAGES:
         path = folder / f"{language}.json"
@@ -80,12 +80,15 @@ def main():
     session = steps.add_parser("listen")
     session.add_argument("folder", type=Path)
     session.add_argument("language", choices=LANGUAGES)
-    steps.add_parser("score").add_argument("folder", type=Path)
+    counted = steps.add_parser("score")
+    counted.add_argument("folder", type=Path)
+    for step in (session, counted):
+        step.add_argument("--list", dest="which", choices=LISTS, default=LISTS[0], help="the list the clips are of")
     args = parser.parse_args()
     if not args.folder.is_dir():
         raise SystemExit("Use the clip folder from own_sound.py.")
     if args.step == "score":
-        score(args.folder)
+        score(args.folder, args.which)
         return
     if not sys.stdin.isatty() or not sys.stderr.isatty():
         raise SystemExit("Use a private interactive terminal with headphones.")
@@ -95,7 +98,7 @@ def main():
         return input()
 
     if ask(f"{LANGUAGES[args.language]} with headphones. Type yes to begin: ").strip() == "yes":
-        listen(args.folder, args.language, ask)
+        listen(args.folder, args.language, ask, which=args.which)
 
 
 if __name__ == "__main__":

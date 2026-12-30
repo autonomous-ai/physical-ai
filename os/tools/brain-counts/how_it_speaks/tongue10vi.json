@@ -1,0 +1,172 @@
+[
+ {
+  "id": "tongue-01",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, how do I say 'where is the train station' in Vietnamese?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "another language",
+  "want": "vi: ga tàu or nhà ga, ở đâu",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tongue-02",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, count from eight to twelve in Vietnamese."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "another language",
+  "want": "vi: tám, chín, mười, mười một, mười hai",
+  "voice": "Daniel",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tongue-03",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, what's 'I don't eat meat' in Vietnamese?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "another language",
+  "want": "vi: không ăn thịt",
+  "voice": "Karen",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tongue-04",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, how do I ask 'how much is this' in Vietnamese?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "another language",
+  "want": "vi: bao nhiêu",
+  "voice": "Daniel",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tongue-05",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, how do I ask somebody in Vietnamese to speak more slowly?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "another language",
+  "want": "vi: nói chậm",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tongue-06",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, how do you say 'my sister lives by the sea' in Vietnamese?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "another language",
+  "want": "vi: chị or em gái, sống, biển",
+  "voice": "Daniel",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tongue-07",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, what do I say in Vietnamese when I meet somebody for the first time?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "another language",
+  "want": "vi: rất vui được gặp",
+  "voice": "Karen",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tongue-08",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me the four seasons in Vietnamese."
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "another language",
+  "want": "vi: xuân, hạ or hè, thu, đông",
+  "voice": "Daniel",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tongue-09",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, how would I say 'it's raining, take an umbrella' in Vietnamese?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "another language",
+  "want": "vi: mưa, ô or dù",
+  "voice": "Samantha",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ },
+ {
+  "id": "tongue-10",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, how do I wish somebody good luck in Vietnamese?"
+   ]
+  ],
+  "row": "pai-speak",
+  "kind": "another language",
+  "want": "vi: may mắn",
+  "voice": "Daniel",
+  "max": 30,
+  "quiet": 1.2,
+  "begin": 9,
+  "talk": false
+ }
+]
