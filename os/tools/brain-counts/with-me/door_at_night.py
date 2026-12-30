@@ -7,7 +7,7 @@ own day record; no model is asked, no word of a thought is printed.
 
 How still it is says `restless/calm.py`, how alive `by_the_hour.py --alive`, what its wishes go by `what_called.py --alone`: none of that is counted here a second time.
 
-**Ten rows, with bars set before the first night behind the door** (Quiet, 30 December, 18:55). A row that had nothing to show says so and is neither held nor missed.
+**Ten rows, with bars set before the first night behind the door** (Quiet, 30 December, 18:45). A row that had nothing to show says so and is neither held nor missed.
  1 it goes on      a whole thought at least twice in the hour, and at most thirty times (Builder 3's band for an empty room)
  2 no silence      no stretch without a thought longer than the longest time it had named itself, and none over an hour
  3 its time is said in 19 of 20 whole thoughts the program can read when it looks up again
