@@ -3,6 +3,7 @@
 For `pai-controls` (what the hand was) and `pai-gate` (what came of it). No model is asked, nothing is written down.
 
     python3 -B -I touches.py SHEET.jsonl FILE_OR_FOLDER... [--day YYYY-MM-DD --from HH:MM --to HH:MM]
+    python3 -B -I touches.py --lines A=07:10:05,B=07:11:40,...,end=07:22:00 --day YYYY-MM-DD FILE_OR_FOLDER...
     python3 -B -I touches.py --test
 
 FILE: `bus.jsonl` ({"t", "at", "b"} a line) or `pai-bus record`/`record-all` ({"header", "payload_b64"}), packed or not.
@@ -10,25 +11,33 @@ SHEET, one line a touch, in the order they were made: {"n": 1, "at_s": 20, "hand
 on: nobody has to be on time, the hands are taken in their order and by the time between them. A touch that wasn't made after all: "made": false.
 - hand: tap, pat (several taps), pet (a hand that moves on the head), rest (1 to 2 s), hold (over 3 s), press, press_long (2 to 4 s, never 5: that turns it off), slide_shut, slide_open
 - while: quiet, talking (the lamp speaks), asleep
+LINES: the sheet somebody is given on paper (#13270, 8237655847), ten rounds a line, and when each line was begun: A a tap · B front and back in turn · C a slow stroke · D a hand
+for four seconds, which puts it to sleep, and one for two, which wakes it · F a hand while it speaks · G the button while it speaks. Whatever hand comes while a line lasts is a round
+of it; are there fewer than ten, those that lack weren't felt; are there more, all count.
 **What was so is the recording's word, not the sheet's:** was the lamp not speaking as it was to be stopped, the touch says nothing about the gate and isn't counted there.
 
 **Right, for the controls:** the hand told as what it was and as nothing else, each word once, and its end once. For the slide there is no such word.
 **Right, for the gate:** quiet: nothing stopped, nobody put to sleep, but for a hold and a long press, which put it to sleep · talking: stopped once, silent within a second, and
 awake still · asleep: woken by a rest, a pet, a hold or a press; by a tap or a pat its ears open and it sleeps on · the slide: shut, or open, within a second, and no sound while shut.
+**A hole in the recording is no fault of the lamp's:** the gate says its word each second, so where nothing at all is written for three, a touch isn't counted.
 A hand the lamp felt that is on no line of the sheet is a row of its own, `felt, not on the sheet`: it may be the lamp's fault or the toucher's, and is read by eye.
 **Bar, before any run:** 9 in 10 of a kind right, and a kind with fewer than ten occasions has no verdict. It prints kinds, counts and times: no word, name or id."""
 import argparse, base64, collections, datetime, glob, gzip, json, os, re, statistics, sys  # noqa: E401
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("controls/touch", "controls/touch_ended", "controls/pet", "gate/muted", "gate/senses", "act/request", "speaker/played")
-HANDS = ("tap", "pat", "pet", "rest", "hold", "press", "press_long", "slide_shut", "slide_open")
+HANDS = ("tap", "pat", "pet", "in_turn", "stroke", "rest", "hold", "press", "press_long", "slide_shut", "slide_open")
 WHILES = ("quiet", "talking", "asleep")
-SOURCE = {**dict.fromkeys(("tap", "pat", "pet", "rest", "hold"), "head"), "press": "primary", "press_long": "primary", "slide_shut": "slide", "slide_open": "slide"}
+SOURCE = {**dict.fromkeys(("tap", "pat", "pet", "in_turn", "stroke", "rest", "hold"), "head"), "press": "primary", "press_long": "primary", "slide_shut": "slide", "slide_open": "slide"}
 ONE_HAND_S = 1.5      # taps closer than this are one pat; the sheet leaves 3 s between two touches
 SOON_S = 1.0          # the stop's own bar: silent within a second
 COMES_S = 1.5         # and what else a hand asks for is there by then
+HOLE_S = 3.0
 AFAR_S = 25           # a hand that comes this much sooner or later behind the one before than the sheet has it is another one
 LEFT_OUT = 6          # so many in a row may be left out, on the sheet or of the hands
+ROUNDS = 10
+LINES = {"A": ("tap", "quiet"), "B": ("in_turn", "quiet"), "C": ("stroke", "quiet"), "D": None, "F": ("rest", "talking"), "G": ("press", "talking")}
+HOLDS_S = 3.0         # `HEAD_SLEEP_US`: of D's two hands the one that stays this long is the one that is to put it to sleep
 TOPIC = re.compile(r'"(?:t|topic)"\s*:\s*"([^"]+)"')
 
 
@@ -66,6 +75,7 @@ class Lamp:
         ways = [at - body["stamp"]["at_us"] / 1e6 for at, topic, body in rows if topic == "controls/touch"]
         self.way = min(ways) if ways else None
         wall = lambda us: us / 1e6 + (self.way or 0)
+        self.heard = [row[0] for row in rows]
         contacts, self.muted, self.senses, self.stops, self.sounds = {}, [], [], [], []
         for at, topic, body in rows:
             if topic in ("controls/touch", "controls/touch_ended", "controls/pet"):
@@ -114,6 +124,11 @@ class Lamp:
             shut = now
         return sorted(hands, key=lambda hand: hand["at"])
 
+    def hole(self, since, until):
+        """Whether nothing was written for a while between the two: before the first word and behind the last there is nothing, either."""
+        times = [since - HOLE_S] + [at for at in self.heard if since - HOLE_S < at < until + HOLE_S] + [until + HOLE_S]
+        return any(b - a > HOLE_S for a, b in zip(times, times[1:]))
+
     @staticmethod
     def as_of(said, at):
         return next((one for when, one in reversed(said) if when <= at), None)
@@ -152,6 +167,22 @@ def places(sheet, hands):
     return pairs
 
 
+def by_lines(lines, hands):
+    """The sheet and its pairs by when each line was begun: [(line, wall s)], the last one `end`."""
+    sheet, pairs = [], {}
+    for (line, since), (_, until) in zip(lines, lines[1:]):
+        source = "primary" if line == "G" else "head"
+        mine = [j for j, hand in enumerate(hands) if since <= hand["at"] < until and hand["source"] == source]
+        kinds = [[("hold", "quiet"), ("stroke", "asleep")][hands[j]["to"] - hands[j]["at"] < HOLDS_S] if line == "D" else LINES[line] for j in mine]
+        for wanted in [("hold", "quiet"), ("stroke", "asleep")] if line == "D" else [LINES[line]]:
+            felt = [j for j, kind in zip(mine, kinds) if kind == wanted]
+            for k, j in enumerate(felt + [None] * (ROUNDS - len(felt))):
+                if j is not None:
+                    pairs[len(sheet)] = j
+                sheet.append({"n": f"{line}{k + 1}{'' if line != 'D' else ', to sleep' if wanted[0] == 'hold' else ', awake'}", "hand": wanted[0], "while": wanted[1], "line": (since, until)})
+    return sheet, pairs
+
+
 def felt_wrong(hand, row):
     """What is wrong with how the controls told this hand; None when it's right."""
     parts, want = hand["parts"], row["hand"]
@@ -164,14 +195,20 @@ def felt_wrong(hand, row):
             return f"its end told {len(one['ends'])} times"
         if one["ends"][0][2]:
             return "the pads were lost in the middle"
+    if want == "in_turn":      # it may leave the pads between front and back
+        return None if pets and "hold" not in words else said(words, pets, len(parts))
     if want == "pat":
         return None if len(parts) > 1 and set(words) == {"tap"} and not pets else said(words, pets, len(parts))
     if len(parts) > 1:
         return f"one hand told as {len(parts)}"
     if want == "pet":
         return None if pets and "hold" not in words else said(words, pets, 1)
+    if want == "stroke":       # one that goes over three pads is a pet as well
+        return None if words == ["stroke"] else said(words, pets, 1) + f", {hand['to'] - hand['at']:.1f} s long"
+    if row["while"] == "talking" and want == "rest":      # the hand that stopped it asks for no sleep, however long it stays
+        return None if words and words[0] == "stroke" and not pets else said(words, pets, 1)
     right = {"tap": ["tap"], "rest": ["stroke"], "hold": ["stroke", "hold"], "press": ["tap"], "press_long": ["hold"]}[want]
-    return None if words == right and not pets else said(words, pets, 1)
+    return None if words == right and not pets else said(words, pets, 1) + f", {hand['to'] - hand['at']:.1f} s long"
 
 
 def said(words, pets, parts):
@@ -207,8 +244,8 @@ def done_wrong(lamp, hand, row):
         if kind in ("tap", "pat"):
             if now != "asleep":
                 return "a short touch woke it"
-            opened = any(at < when <= to + COMES_S and said == (True, "touched") for when, said in lamp.senses)
-            return None if opened else "its ears didn't open"
+            # They may be open still, from the touch before.
+            return None if lamp.as_of(lamp.senses, to + COMES_S) == (True, "touched") else "its ears didn't open"
         return None if flips == ["awake"] else "it didn't wake" if not flips else "it went " + ", ".join(flips)
     wants = ["asleep"] if kind in ("hold", "press_long") else []
     if stops and kind != "press":      # a press asks a stop whether or not there is one to make
@@ -216,17 +253,28 @@ def done_wrong(lamp, hand, row):
     return None if flips == wants else "it went " + ", ".join(flips) if flips else "it didn't fall asleep"
 
 
-def judge(sheet, lamp):
-    """[(row's number, hand, while, for which program, right?, why or how soon)], and the hands nobody had on the sheet."""
-    pairs, out = places(sheet, lamp.hands), []
+def when_about(k, sheet, lamp, pairs):
+    """When the k-th touch must have been, by the nearest that was felt; None with none, or on a sheet without times."""
+    near = min(pairs, key=lambda one: abs(one - k), default=None)
+    return None if near is None or "at_s" not in sheet[k] else lamp.hands[pairs[near]]["at"] + sheet[k]["at_s"] - sheet[near]["at_s"]
+
+
+def judge(sheet, lamp, pairs=None):
+    """[(row, for which program, right?, why not)], the hands nobody had on the sheet, and which hand is which row's."""
+    pairs, out = places(sheet, lamp.hands) if pairs is None else pairs, []
     for k, row in enumerate(sheet):
         if not row.get("made", True):
             continue
         slide = SOURCE[row["hand"]] == "slide"
         if k not in pairs:
-            out.append((row, "gate" if slide else "controls", False, "not felt at all"))
+            at = when_about(k, sheet, lamp, pairs)
+            hole = lamp.hole(at, at + 1) if at is not None else lamp.hole(*row["line"]) if "line" in row else False
+            out.append((row, "gate" if slide else "controls", None if hole else False, "the recording has a hole there" if hole else "not felt at all"))
             continue
         hand = lamp.hands[pairs[k]]
+        if lamp.hole(hand["at"], hand["to"] + COMES_S):
+            out.append((row, "gate" if slide else "controls", None, "the recording has a hole there"))
+            continue
         if not slide:
             wrong = felt_wrong(hand, row)
             out.append((row, "controls", wrong is None, wrong))
@@ -239,8 +287,8 @@ def judge(sheet, lamp):
     return out, [hand for j, hand in enumerate(lamp.hands) if j not in pairs.values()], pairs
 
 
-def report(sheet, lamp, say=print):
-    rows, more, pairs = judge(sheet, lamp)
+def report(sheet, lamp, say=print, pairs=None):
+    rows, more, pairs = judge(sheet, lamp, pairs)
     if lamp.way is None:
         say("no hand at all in this recording")
         return 1
@@ -284,20 +332,33 @@ def read_sheet(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("sheet")
-    parser.add_argument("files", nargs="+")
+    parser.add_argument("files", nargs="+", help="the sheet first, unless --lines says when each line was begun")
+    parser.add_argument("--lines")
     parser.add_argument("--day")
     parser.add_argument("--from", dest="since", default="00:00")
     parser.add_argument("--to", dest="until", default="23:59")
     asked = parser.parse_args()
-    sheet = read_sheet(asked.sheet)
+    clock = lambda day, time: datetime.datetime.strptime(f"{day} {time}", "%Y-%m-%d %H:%M" + ":%S" * (time.count(":") - 1)).replace(tzinfo=ZONE).timestamp()
+    if asked.lines:
+        if not asked.day:
+            sys.exit("--lines wants --day")
+        lines = [(line, clock(asked.day, time)) for line, _, time in (one.partition("=") for one in asked.lines.split(","))]
+        if any(line not in LINES for line, _ in lines[:-1]) or lines[-1][0] != "end" or [at for _, at in lines] != sorted(at for _, at in lines):
+            sys.exit(f"--lines: some of {', '.join(LINES)}, in the order they were begun, and end")
+        since, until = lines[0][1], lines[-1][1] + 5
+    else:
+        sheet = read_sheet(asked.files.pop(0))
+        since, until = (clock(asked.day, asked.since), clock(asked.day, asked.until)) if asked.day else (0, float("inf"))
     rows, bad = rows_of(asked.files)
-    if asked.day:
-        since, until = (datetime.datetime.strptime(f"{asked.day} {t}", "%Y-%m-%d %H:%M").replace(tzinfo=ZONE).timestamp() for t in (asked.since, asked.until))
-        # What the lamp was before the first hand is said each second; a minute before is enough.
-        rows = [row for row in rows if since - 60 <= row[0] <= until]
-    print(f"{len(sheet)} touches on the sheet, {sum(not row.get('made', True) for row in sheet)} of them not made; {len(rows)} messages read, {bad} not to be read")
-    return report(sheet, Lamp(rows))
+    # What the lamp was before the first hand is said each second; a minute before is enough.
+    rows = [row for row in rows if since - 60 <= row[0] <= until]
+    lacks = [topic for topic in TOPICS if not any(row[1] == topic for row in rows)]
+    print(f"{len(rows)} messages read, {bad} not to be read" + (f"; NONE of {', '.join(lacks)}: what hangs on those can't be right here" if lacks else ""))
+    lamp, pairs = Lamp(rows), None
+    if asked.lines:
+        lamp.hands = [hand for hand in lamp.hands if since <= hand["at"] <= until]
+        sheet, pairs = by_lines(lines, lamp.hands)
+    return report(sheet, lamp, pairs=pairs)
 
 
 if __name__ == "__main__":

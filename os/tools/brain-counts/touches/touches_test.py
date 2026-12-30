@@ -26,6 +26,11 @@ class Made:
                 self.touch(row["at_s"] + late(k), row, self.spoil.get(row["n"]))
         for at in more:
             self.hand(at, "head", [(0.3, ["tap"])])
+        # The gate says each second how it is, as on a lamp.
+        ends = max(row[0] for row in self.rows) - WALL + 10
+        for topic in ("gate/muted", "gate/senses"):
+            said = sorted((row for row in self.rows if row[1] == topic), key=lambda row: row[0])
+            self.rows += [(at, topic, [row for row in said if row[0] <= at][-1][2]) for at in (WALL + k + 0.37 for k in range(-4, int(ends)))]
         self.rows.sort(key=lambda row: row[0])
 
     @staticmethod
@@ -71,17 +76,17 @@ class Made:
         if wrong == "not felt":
             return
         source = "primary" if kind.startswith("press") else "head"
-        contacts = {"tap": [(0.3, ["tap"])], "pat": [(0.2, ["tap"])] * 3, "pet": [(1.6, ["stroke"])], "rest": [(1.6, ["stroke"])], "hold": [(3.6, ["stroke", "hold"])],
+        contacts = {"tap": [(0.3, ["tap"])], "pat": [(0.2, ["tap"])] * 3, "pet": [(1.6, ["stroke"])], "in_turn": [(1.4, ["stroke"])], "stroke": [(2.0, ["stroke"])], "rest": [(1.6, ["stroke"])], "hold": [(3.6, ["stroke", "hold"])],
                     "press": [(0.3, ["tap"])], "press_long": [(2.6, ["hold"])]}[kind]
         if wrong == "told as a rest":
             contacts = [(contacts[0][0], ["stroke"])]
         if wrong == "told as two":
             contacts = contacts * 2
-        self.hand(at, source, contacts, pet=(kind == "pet") != (wrong == "the other pet"), ends={"no end": 0, "two ends": 2}.get(wrong, 1), twice=wrong == "twice")
+        self.hand(at, source, contacts, pet=(kind in ("pet", "in_turn")) != (wrong == "the other pet"), ends={"no end": 0, "two ends": 2}.get(wrong, 1), twice=wrong == "twice")
         if (now == "talking" or kind == "press" and now == "quiet" or wrong == "stopped for nothing") and wrong != "never stopped":
             for _ in range(2 if wrong == "stopped twice" else 1):
                 self.said(at + 0.05 if source == "head" else at + 0.35, "act/request", {"id": "x", "from": "gate", "action": {"kind": "stop", "what": "touch"}})
-        sleeps, wakes = kind in ("hold", "press_long") and now == "quiet", now == "asleep" and kind in ("rest", "press", "hold", "pet")
+        sleeps, wakes = kind in ("hold", "press_long") and now == "quiet", now == "asleep" and kind in ("rest", "stroke", "press", "hold", "pet")
         if sleeps and wrong != "stays awake":
             self.turns(at + contacts[0][0], "asleep")
         if wakes and wrong != "sleeps on":
@@ -137,9 +142,41 @@ def main():
     expect("three that weren't felt are those three, and no other moves up", {n for n, of in wrongs(got) if of == "controls"} == {17, 18, 30} and not more, (wrongs(got), len(more)))
     got, more, _ = read(long, late=lambda k: slips[k], more=(305,))
     expect("a hand that nobody made is told, and moves no other", len(more) == 1 and not wrongs(got), (len(more), wrongs(got)))
+    # A recording that stops, or lacks a stretch, says nothing of the lamp there.
+    rows = [row for row in Made(long).rows if not WALL + 97 < row[0] < WALL + 125 and row[0] < WALL + 400]
+    got = {(row["n"], of): (ok, why) for row, of, ok, why in touches.judge(long, touches.Lamp(rows))[0]}
+    expect("a hole in the recording, and its end, are held against nobody", {one[0] for one in wrongs(got).values()} == {None} and (12, "controls") in wrongs(got) and (50, "controls") in wrongs(got)
+           and all(97 < 10 * (n - 1) + 5 and 10 * (n - 1) < 128 or n > 39 for n, _ in wrongs(got)), wrongs(got))
+    pair = [{"n": 1, "at_s": 0, "hand": "hold", "while": "quiet"}, {"n": 2, "at_s": 10, "hand": "tap", "while": "asleep"}, {"n": 3, "at_s": 14, "hand": "tap", "while": "asleep"}]
+    made = Made(pair, spoil={3: "ears stay shut"})       # open from the tap before, and said no second time
+    got = {(row["n"], of): (ok, why) for row, of, ok, why in touches.judge(pair, touches.Lamp([row for row in made.rows if not (row[1] == "gate/senses" and row[0] > WALL + 15.9)] + [(WALL + 16.5, "gate/muted", {"muted": True, "reason": "sleep"}), (WALL + 18.5, "gate/muted", {"muted": True, "reason": "sleep"})]))[0]}
+    expect("ears that are open still from the tap before are open", got[3, "gate"][0] is True, got[3, "gate"])
     struck = [{**row, **({"made": False} if row["n"] == 5 else {})} for row in sheet]
     got, more, _ = read(struck, spoil={5: "never made"})
     expect("one struck out on the sheet is no occasion", (5, "controls") not in got and not more and not wrongs(got), (wrongs(got), more))
+    # The sheet on paper: six lines, ten rounds each.
+    def paper(spoil=None, short=0, more=()):
+        rows, at, lines = [], 10, []
+        for line in "ABCDFG":
+            lines.append((line, WALL + at - 2))
+            for _ in range(10 - (short if line == "A" else 0) + (2 if line in more else 0)):
+                for hand, now in [("hold", "quiet"), ("stroke", "asleep")] if line == "D" else [touches.LINES[line]]:
+                    rows.append({"n": f"{line}{sum(r['n'][0] == line and r['hand'] == hand for r in rows) + 1}{hand[0]}", "at_s": at, "hand": hand, "while": now})
+                    at += 6.5 if hand == "hold" else 9
+        made = touches.Lamp(Made(rows, spoil=spoil).rows)
+        wanted, pairs = touches.by_lines(lines + [("end", WALL + at)], made.hands)
+        out, left, _ = touches.judge(wanted, made, pairs)
+        return {(row["n"], of): (ok, why) for row, of, ok, why in out}, left
+    got, left = paper()
+    expect("the paper's six lines, all right: 70 for the controls, 70 for the gate", len(got) == 140 and not wrongs(got) and not left, (len(got), wrongs(got), len(left)))
+    got, left = paper(short=1)
+    expect("a line with nine hands in it lacks one", list(wrongs(got).values()) == [(False, "not felt at all")], wrongs(got))
+    got, left = paper(more=("F",))
+    expect("rounds done once more all count", len(got) == 144 and not wrongs(got), (len(got), wrongs(got)))
+    got, left = paper(spoil={"D3h": "stays awake"})
+    expect("one that doesn't fall asleep: wrong as that, and the hand behind it says nothing of waking", got["D3, to sleep", "gate"][0] is False and got["D3, awake", "gate"][0] is None and len(wrongs(got)) == 2, wrongs(got))
+    got, left = paper(spoil={"F4r": "talks on", "G2p": "never stopped", "B5i": "the other pet"})
+    expect("each line's own fault is found on its line", set(wrongs(got)) == {("F4", "gate"), ("G2", "gate"), ("B5", "controls")}, wrongs(got))
     # The verdicts, and both ways of keeping a record.
     said = []
     ten = sheet_of(10)
