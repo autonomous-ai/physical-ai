@@ -105,7 +105,7 @@ def late_phase(first, last, took):
     return "after_last"
 
 
-def measure(rows, start, end, history, kind, exclude=None, by_length=None):
+def measure(rows, start, end, history, kind, exclude=None, by_length=None, phases=None):
     sums, times = defaultdict(Counter), defaultdict(list)
     past = deque()
     was_open = None
@@ -136,7 +136,7 @@ def measure(rows, start, end, history, kind, exclude=None, by_length=None):
             labels.append("first after open talk")
         frames = "unknown" if pictures is None else "0" if not pictures else "1-2" if pictures <= 2 else "3+"
         labels.append("frames " + frames)
-        if by_length is not None:
+        if by_length is not None or phases is not None:
             if not whole:
                 size = "incomplete" if reply else "missing"
             else:
@@ -144,6 +144,12 @@ def measure(rows, start, end, history, kind, exclude=None, by_length=None):
             first_known = (type(first) is int and type(ms) is int and 0 <= first <= ms
                            and (last is None or type(last) is int and first <= last <= ms))
             for key in (("all", "all"), (frames, "all"), (frames, size)):
+                if phases is not None:
+                    samples = phases.setdefault(key, [])
+                    if whole and late_phase(first, last, took) != "unknown_phase":
+                        samples.append((first, last - first, took - last, fresh))
+                if by_length is None:
+                    continue
                 group = by_length.setdefault(key, Counter())
                 group["starts"] += 1
                 group["first_unknown"] += not first_known
@@ -216,6 +222,35 @@ def length_report(groups):
     for (frames, size), c in sorted(groups.items()):
         cells = [c[k] for k in ("starts", "first_unknown", "first_fast", "whole", "fast", "fresh_fast")]
         print("", frames, size, *cells, f"{c['history_fast']}/{c['history']}", "", sep=" | ")
+
+
+def breakdown(samples):
+    """Keep the observed time after first text. Never subtract from a later phase."""
+    mean = [sum(column) / len(samples) for column in zip(*samples)]
+    wait, stream, tail = mean[:3]
+    actual = saved = capped = instant = still_late = 0
+    for first, during, after, fresh in samples:
+        rest = during + after
+        actual += fresh and first + rest <= LIMIT_MS
+        saved += fresh and max(0, first - 700) + rest <= LIMIT_MS
+        capped += fresh and min(first, 300) + rest <= LIMIT_MS
+        instant += fresh and rest <= LIMIT_MS
+        still_late += rest > LIMIT_MS
+    return wait, stream, tail, actual, saved, capped, instant, still_late
+
+
+def phase_report(groups, starts):
+    print("Whole replies with ordered timestamps only. Mean ms before, during and after text add to mean total.")
+    print("Timing scenarios hold the rest of each reply fixed. Neither a speed prediction nor a truth check.")
+    print("| pictures | characters | timed | before | during | after | total | fresh by 2s now | first up to 700ms sooner | first by 300ms | first at 0 | still late at 0, any freshness |")
+    print("|---|---|" + "---:|" * 10)
+    for (frames, size), samples in sorted(groups.items()):
+        if not samples:
+            continue
+        wait, stream, tail, *counts = breakdown(samples)
+        means = [f"{value:.1f}" for value in (wait, stream, tail, wait + stream + tail)]
+        print("", frames, size, len(samples), *means, *counts, "", sep=" | ")
+    print("Starts without complete phase times", starts - len(groups.get(("all", "all"), [])), "of", starts)
 
 
 def test():
@@ -323,6 +358,26 @@ def test():
     with contextlib.redirect_stdout(stream):
         length_report(groups)
     assert "private" not in stream.getvalue()
+    # Two replies just reach the limit in the two different scenarios.
+    # A cut and a reversed stamp never contribute to a hypothetical pass.
+    rows = []
+    for i, (first, last, took) in enumerate([(800, 2500, 2700), (1300, 2900, 3000),
+                                            (2100, 4101, 4101), (1200, 500, 1600)]):
+        step = sample(i, start+i*5000, ["yellow paper", "purple grass", "green trees", "blue bell"][i], ms=took)
+        step[2]["facts"].update(first_ms=first, last_ms=last)
+        rows.extend(step)
+    phases = {}
+    measure(rows + partial, start, end, start-TEN_MIN, "all", phases=phases)
+    known = phases["all", "all"]
+    assert len(known) == 3
+    means_and_counts = breakdown(known)
+    assert round(sum(means_and_counts[:3]) * 3) == 9801
+    assert means_and_counts[3:] == (0, 1, 1, 2, 1), means_and_counts
+    assert breakdown([(1500, 1999, 1, False)])[3:] == (0, 0, 0, 0, 0)
+    stream = io.StringIO()
+    with contextlib.redirect_stdout(stream):
+        phase_report(phases, 5)
+    assert "2 of 5" in stream.getvalue() and "yellow paper" not in stream.getvalue()
     print("D4 fixture checks passed")
 
 
@@ -336,6 +391,7 @@ def main():
     parser.add_argument("--history-from", help="earliest time to use from the same build that day")
     parser.add_argument("--exclude", nargs=2, metavar=("START", "END"), help="omit asks in [START, END), HH:MM")
     parser.add_argument("--by-length", action="store_true", help="split timing by pictures and complete reply length")
+    parser.add_argument("--phases", action="store_true", help="show the three mean delays and first-text scenarios")
     args = parser.parse_args()
     start, end = timestamp(args.day, args.start), timestamp(args.day, args.to)
     if end <= start:
@@ -352,13 +408,16 @@ def main():
             parser.error("History cannot begin after the count.")
     rows = (row for folder in args.record for row in with_me.rows(folder))
     groups = {} if args.by_length else None
-    sums, times, audit = measure(rows, start, end, history, args.kind, exclude, groups)
+    phases = {} if args.phases else None
+    sums, times, audit = measure(rows, start, end, history, args.kind, exclude, groups, phases)
     print(args.day, args.start, args.to, "UTC+7")
     if exclude:
         print("Excluded from totals", *args.exclude, "asks", audit["excluded"])
     report(sums, times, audit, args.kind)
     if groups:
         length_report(groups)
+    if phases:
+        phase_report(phases, sums[args.kind]["asked"])
     if not sums[args.kind]["asked"]:
         raise SystemExit("No Qwen stream requests in this window. No score.")
 
