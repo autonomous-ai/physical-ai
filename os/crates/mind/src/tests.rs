@@ -16262,6 +16262,62 @@ async fn only_an_older_rest_that_they_told_to_wait_is_asked_of() {
     }
 }
 
+/// Says `0` where it is asked of two cut answers together, which it keeps, and "no" to all else.
+struct OfTwo(&'static str, std::sync::Mutex<Option<String>>);
+
+impl crate::model::Model for OfTwo {
+    fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<Piece> {
+        let words = format!("{:?}", ask.messages);
+        let of_two = words.contains("2 answers, the newest first");
+        let word = if of_two { self.0 } else { "no" };
+        if of_two {
+            *self.1.lock().unwrap() = Some(words);
+        }
+        Scripted::new(vec![Turn::says(&["They say which.\n", word, "\n"])]).ask(ask)
+    }
+}
+
+/// Two stories were cut, the first with a "wait" and the second only spoken over. Both are asked of, the newer first, and whichever they
+/// mean goes on word for word, and the other doesn't: "the end of the gardener" brought the dragon's behind it (`older-15`, 30 Dec).
+#[tokio::test]
+async fn of_two_cut_stories_the_one_they_mean_goes_on_and_no_other() {
+    let (woke, found) = ("Then it woke.", "Then she found a key.");
+    for (number, words, said) in [
+        ("1", "I want the end of the gardener", found),
+        ("2", "I want the end of the dragon", woke),
+        ("none", "is it raining", "No."),
+    ] {
+        let (mind, _, _, _) = acting(
+            vec![
+                Turn::says(&["A dragon slept. ", woke]),
+                Turn::says(&["A gardener dug. ", found]),
+                Turn::says(&["It's ten."]),
+                Turn::says(&["No."]),
+            ],
+            Stage::default(),
+        );
+        mind.thinks_first_with(
+            // None of one cut just now, and nothing else before the older one.
+            Scripted::new(vec![Turn::says(&["nothing"]); 8]),
+        );
+        let which = Arc::new(OfTwo(number, std::sync::Mutex::default()));
+        mind.at_once_with(which.clone());
+        hear(&mind, line("l-1", "tell me of a dragon")).await;
+        hear(&mind, over("l-2", "now one of a gardener", "l-1", 14)).await;
+        mind.held.they_said_wait();
+        hear(&mind, over("l-3", "what time is it", "l-2", 14)).await;
+        let (_, came) = hear(&mind, line("l-4", words)).await;
+        assert_eq!(came.concat().trim(), said, "{number}");
+        let asked = which.1.lock().unwrap().take().expect("asked of both");
+        let (gardener, dragon) = (asked.find("A gardener dug."), asked.find("A dragon slept."));
+        assert!(
+            gardener < dragon && gardener.is_some(),
+            "the newer first: {asked}"
+        );
+        assert!(asked.contains("one word: 1, 2 or none"), "{asked}");
+    }
+}
+
 /// A look on the web sets nothing. "How long does it cook?", asked of an older answer, may bring one: the question about that answer is
 /// waited for as before, or they'd be told what was found in place of the rest they wanted.
 #[tokio::test]

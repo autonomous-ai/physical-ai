@@ -558,8 +558,11 @@ impl Mind {
             let asked = rest.asked.as_ref()?;
             Some((rest.clone(), ask_turns_away(rest, asked, &words)))
         });
-        // Of one they only spoke over they are asked nothing any more: every answer waited for it, and nobody came back to one.
-        let before: Vec<Rest> = (before.into_iter()).filter(|rest| rest.waited).collect();
+        // Where they only spoke over them they are asked nothing any more: every answer waited for it, and nobody came back to one. Is one there
+        // that they told to wait, they are asked of all, each with its number: "the end of the gardener" had none, so the dragon's was named,
+        // the only one there was, and they heard that as well (30 Dec).
+        let asks = before.iter().any(|rest| rest.waited);
+        let before = if asks { before } else { Vec::new() };
         let later = (before.last())
             .filter(|_| waiting.is_none())
             .map(|oldest| ask_later(&before, &self.since(oldest, &rests, line), &words));
