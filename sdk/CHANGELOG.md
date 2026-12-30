@@ -26,8 +26,9 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `say` for think fast and think slow | 0.1.48 |
 | `pai program deploy` takes the library along to an older lamp | 0.1.46 |
 
-## 0.1.113rc17.dev0 · not released
+## 0.1.113rc17 · not released
 
+- It has everything listed under 0.1.113rc16 too, which was never published.
 - The address `pai robot new` prints shows the lamp. It was an empty page until you opened a room.
 - Without Chrome, `pai env open` says which browser to install, and no longer to fix the environment's source. `pai env test` says when your robot is in another environment, and how to open yours again.
 - `pai env submit` says when a room is on the site but not registered on your computer, and how to bring it back. It called such a room practice only (#13182). For `home-gym` and `shadow-story` it names the rooms the site scores, `my-home-gym` and `shadow-theatre`. `pai env ls` shows rooms you opened from the site as scored.
