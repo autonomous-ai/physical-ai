@@ -183,9 +183,9 @@ impl Talk {
 
 /// A time in which nobody is with the lamp ([`View::with_it`]): since when, how often its body has moved in it, by whoever's wish,
 /// and when last. Told, or it doesn't know how restless it has been: on 28 December it moved some 1,900 times among people who were
-/// busy with each other. A glance ends that time, and the count with it. A move is an act that ended, and its
-/// head come to rest pointing elsewhere with no act under way: with its base swung round 40 degrees a moment ago the lamp was told that
-/// it had last moved nine minutes ago (29 Dec, #13080). In the same words: with a sentence of its own for the looks it had fewer new thoughts.
+/// busy with each other. A glance ends that time, and the count with it. A move is one that its joints tell of ([`crate::turning::Moves`]), whoever made it. Until
+/// 30 December it was an act that had ended, or its base come to rest elsewhere: a head that nodded for somebody's face and a lamp that got up were none,
+/// and of 743 pages that said it hadn't moved 83 were wrong, on a morning on which it took itself for stuck (#13196).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct OwnTime {
     since_us: u64,
@@ -193,46 +193,12 @@ struct OwnTime {
     from_start: bool,
     moved: u32,
     last_us: Option<u64>,
-    /// Which way it pointed at rest, by its base; none while an act has the body, and until it rests after one.
-    rests: Option<f64>,
-    /// Until when an act was seen to have it: a picture from before that comes later.
-    acts_until_us: u64,
-    /// The base in the newest picture, and when that was taken.
-    seen: Option<(u64, f64)>,
+    /// Since when the act goes on in which it last moved. Most gestures hold still for a moment in their middle: what moves behind that in the same act
+    /// is the same move, or `fear` were five (Quiet, 30 Dec, #13196).
+    in_act_us: Option<u64>,
 }
 
 impl OwnTime {
-    /// Which way the head stood in a picture. The base alone: the arm's joints breathe.
-    fn stood(&mut self, at_us: u64, base_yaw: f64) {
-        use pai_msgs::head_settle::{STILL_RADIANS_A_SECOND, picture_moved};
-        let before = self.seen.replace((at_us, base_yaw));
-        if at_us <= self.acts_until_us {
-            self.rests = None;
-            return;
-        }
-        #[allow(clippy::cast_precision_loss)]
-        let still = before.is_some_and(|(was_us, was)| {
-            let seconds = at_us.saturating_sub(was_us) as f64 / 1e6;
-            seconds > 0.0 && (base_yaw - was).abs() <= STILL_RADIANS_A_SECOND * seconds
-        });
-        if !still {
-            return;
-        }
-        let elsewhere = |was: f64| {
-            picture_moved([was, 0.0], [base_yaw, 0.0])[0].abs() > crate::describe::SAME_PLACE
-        };
-        match self.rests {
-            Some(was) if !elsewhere(was) => {}
-            was => {
-                if was.is_some() {
-                    self.moved += 1;
-                    self.last_us = self.last_us.max(Some(at_us));
-                }
-                self.rests = Some(base_yaw);
-            }
-        }
-    }
-
     fn told(&self, somebody_here: bool, turn_seen: bool, now_us: u64) -> String {
         let who = match (somebody_here, turn_seen) {
             (true, true) => {
@@ -738,8 +704,9 @@ pub struct Fresh {
     /// The world's changes: each starts a step at once, or the next one as soon as the running
     /// one ends.
     pub events: Vec<String>,
-    /// When each move of its body's ended, whoever had asked for it.
+    /// When each move of its body's began, whoever had asked for it, and when it was last seen to go on ([`Self::body_says`]).
     pub moved: Vec<u64>,
+    pub moves_us: Option<u64>,
     /// Events told in the next moment that are never a change (all but the eleven kinds that
     /// [`pai_msgs::WorldEventKind::starts_a_step`]): the lamp's own (how its act went), so a
     /// step's own nod doesn't start the next step, and the many a busy room's talk brings.
@@ -835,6 +802,17 @@ pub struct Fresh {
 }
 
 impl Fresh {
+    /// Takes what its joints said at `at_us` of its moving.
+    pub fn body_says(&mut self, at_us: u64, moved: crate::turning::Moved) {
+        use crate::turning::Moved;
+        if moved == Moved::Begins {
+            self.moved.push(at_us);
+        }
+        if moved != Moved::Stands {
+            self.moves_us = self.moves_us.max(Some(at_us));
+        }
+    }
+
     /// Takes what its second look found different. A thing that came, is gone or is otherwise than before may be a reason to do something,
     /// and so may who came into the picture or went, until the room is busy: then a thing that changed with them is none of its own, as whoever
     /// goes lays something bare each time. How somebody sits now, who was there already, is told as well and is none.
@@ -5629,21 +5607,22 @@ impl Stream {
                 from_start,
                 moved: 0,
                 last_us: None,
-                rests: None,
-                acts_until_us: 0,
-                seen: None,
+                in_act_us: None,
             });
-            if view.now.doing.iter().any(|(who, ..)| who == "body") {
-                own.acts_until_us = now_us;
+            let mut acts = view.now.doing.iter();
+            let act_us =
+                acts.find_map(|(who, _, since_us, _)| (who == "body").then_some(*since_us));
+            if act_us.is_none() || own.in_act_us != act_us {
+                own.moved += fresh.moved.len() as u32;
             }
-            for frame in &fresh.frames {
-                if let Some(pose) = frame.pose {
-                    own.stood(frame.at_us, pose.base_yaw);
-                }
+            own.last_us = own.last_us.max(fresh.moved.iter().max().copied());
+            if !fresh.moved.is_empty() || fresh.moves_us.is_some() {
+                own.in_act_us = act_us;
             }
-            for at_us in &fresh.moved {
-                own.moved += 1;
-                own.last_us = own.last_us.max(Some(*at_us));
+            // It was under way already as this time began.
+            if let Some(at_us) = fresh.moves_us {
+                own.moved = own.moved.max(1);
+                own.last_us = own.last_us.max(Some(at_us));
             }
             own
         });

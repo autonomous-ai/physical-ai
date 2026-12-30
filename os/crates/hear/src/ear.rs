@@ -963,7 +963,14 @@ impl Ear {
                     self.tells_better();
                 }
                 // Written in the journal when the line is over for good.
-                Heard::First(Told::Sure(_, sure)) => self.lines.how_sure(&line, sure),
+                Heard::First(Told::Sure(_, sure, none)) => {
+                    // Not of what a sleeping lamp heard: when somebody's words began there is nobody's to know.
+                    let asleep = &self.services.asleep;
+                    if !asleep.stays_here() && !asleep.had_others(&line) {
+                        log(&format!("line {line}: nothing read so far: {none}"));
+                    }
+                    self.lines.how_sure(&line, sure);
+                }
                 Heard::First(Told::Broke(why)) => log(&format!("line {line}: {why}")),
                 Heard::First(Told::Read(read, of_two)) => self.first(&line, read, of_two),
                 Heard::First(Told::Whole(read, of_two)) => {

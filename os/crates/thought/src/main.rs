@@ -522,13 +522,6 @@ fn spoke_first(why: &str) -> bool {
 fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fresh) {
     let told = pai_mind::looked::was_told(outcome);
     fresh.ended.push((outcome.ask.clone(), told));
-    // What an act of its own is drawn with ends too, and is no second move.
-    let moved = outcome.who == Actor::Body
-        && outcome.what != "move.drawn"
-        && matches!(outcome.outcome, Went::Did | Went::Cut);
-    if moved && !fresh.did.iter().any(|did| did.ask == outcome.ask) {
-        fresh.moved.push(now_us);
-    }
     // What was said is told by its words (`voice/line`), cut short or not.
     if outcome.who == Actor::Voice && matches!(outcome.outcome, Went::Did | Went::Cut) {
         return;
@@ -1145,6 +1138,7 @@ fn run(args: Args) -> Result<(), String> {
     // Whether that turn is over. Each word of it in turn and not the newest kept: a scene has two bodies on two clocks (Bus on #13165).
     let mut joints = subscribe(JointState::TOPIC, JointState::TYPE)?;
     let mut aim = pai_thought::turning::Aim::default();
+    let mut moves = pai_thought::turning::Moves::default();
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -1663,6 +1657,7 @@ fn run(args: Args) -> Result<(), String> {
                 {
                     let good_us = message.header.expires_ms.map_or(0, |ms| ms * 1_000);
                     aim.told(at_us, good_us, &said);
+                    fresh.body_says(at_us, moves.told(at_us, &said));
                 }
             }
             view.stands = aim.stands(read_us);
@@ -2539,20 +2534,6 @@ mod tests {
             outcome.check().unwrap();
             outcome
         };
-        // A gesture ends twice, as itself and as what it is drawn with, in either order: it moved once. What never began is no move.
-        let ends = [
-            ended("run-9-0", "body", "act.curious", "did", None),
-            ended("act-1-d", "body", "move.drawn", "did", None),
-            ended("run-9-1", "body", "move.nod", "dropped", Some("busy")),
-            ended("run-9-2", "light", "light.blue", "did", None),
-        ];
-        for order in [[0, 1, 2, 3], [1, 0, 3, 2]] {
-            let mut fresh = Fresh::default();
-            for n in order {
-                outcome_told(&ends[n], "run", 9, &mut fresh);
-            }
-            assert_eq!(fresh.moved, [9]);
-        }
         let mut fresh = Fresh::default();
         for outcome in [
             ended("run-4-0", "body", "move.nod", "did", None),
