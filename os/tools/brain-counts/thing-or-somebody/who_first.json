@@ -1,0 +1,71 @@
+{
+ "from": "github.com/intel-iot-devkit/sample-videos, CC BY 4.0",
+ "url": "https://raw.githubusercontent.com/intel-iot-devkit/sample-videos/master/{film}.mp4",
+ "sha256": {
+  "classroom": "a69bd5e39ff0e74286d13bcbfdadddd307b85decd2d9853db7518e0028785e31",
+  "face-demographics-walking": "91af68da819a9c0caab06c6c21414e6ebdb378ff28fee90e1f937165bc1007c6",
+  "face-demographics-walking-and-pause": "d88ab9aa03634f66f8815db3dc940e1cdd80b098440effb20882e814fd206bf5",
+  "one-by-one-person-detection": "a5964aa259099a482a8b360ffc2c57b5a30f84d5919236a4dad01f8e929ac07c",
+  "people-detection": "18ffe8672d741e3e29c9d891d22c59d453720b086c25b35c88b393d55f92f693",
+  "store-aisle-detection": "3526fee39cac70d6366471e4324a6d63b337c8f8ab99c015521bee0d60ed6e04"
+ },
+ "pairs": {
+  "only moved": [
+   ["classroom", 0, 8],
+   ["classroom", 2, 12],
+   ["classroom", 6, 17],
+   ["classroom", 14, 20],
+   ["classroom", 18, 24],
+   ["classroom", 22, 30],
+   ["classroom", 0, 23],
+   ["classroom", 9, 23],
+   ["face-demographics-walking-and-pause", 5, 9],
+   ["face-demographics-walking-and-pause", 6, 14],
+   ["face-demographics-walking-and-pause", 30, 34],
+   ["face-demographics-walking-and-pause", 31, 38],
+   ["face-demographics-walking-and-pause", 57, 61],
+   ["face-demographics-walking-and-pause", 59, 66],
+   ["face-demographics-walking", 4, 7],
+   ["face-demographics-walking", 20, 23],
+   ["face-demographics-walking", 38, 40],
+   ["face-demographics-walking", 54, 56],
+   ["one-by-one-person-detection", 9, 17],
+   ["one-by-one-person-detection", 25, 40],
+   ["one-by-one-person-detection", 53, 63],
+   ["one-by-one-person-detection", 77, 81],
+   ["one-by-one-person-detection", 97, 115],
+   ["one-by-one-person-detection", 125, 132],
+   ["store-aisle-detection", 14, 15],
+   ["store-aisle-detection", 29, 35],
+   ["people-detection", 2, 4]
+  ],
+  "came": [
+   ["face-demographics-walking-and-pause", 1, 8],
+   ["face-demographics-walking-and-pause", 24, 36],
+   ["face-demographics-walking-and-pause", 50, 62],
+   ["face-demographics-walking", 0, 6],
+   ["face-demographics-walking", 14, 22],
+   ["face-demographics-walking", 32, 40],
+   ["face-demographics-walking", 50, 56],
+   ["one-by-one-person-detection", 3, 12],
+   ["one-by-one-person-detection", 21, 30],
+   ["one-by-one-person-detection", 47, 57],
+   ["one-by-one-person-detection", 72, 78],
+   ["store-aisle-detection", 11, 13]
+  ],
+  "left": [
+   ["face-demographics-walking-and-pause", 12, 22],
+   ["face-demographics-walking-and-pause", 38, 46],
+   ["face-demographics-walking-and-pause", 62, 69],
+   ["face-demographics-walking", 7, 12],
+   ["face-demographics-walking", 23, 27],
+   ["face-demographics-walking", 40, 44],
+   ["face-demographics-walking", 56, 60],
+   ["one-by-one-person-detection", 14, 21],
+   ["one-by-one-person-detection", 40, 46],
+   ["one-by-one-person-detection", 62, 73],
+   ["one-by-one-person-detection", 80, 89],
+   ["people-detection", 18, 20]
+  ]
+ }
+}
