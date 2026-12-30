@@ -1,0 +1,133 @@
+
+## t1230s-among-30
+14 lines read a second time
+| it ended as | better |
+|---|---:|
+| lines | 14 |
+
+how long: 0.36 s in the middle, nine in ten 1.18, the longest 2.1; within 2 s 13 of 14
+
+| the words | lines |
+|---|---:|
+| none could be read at first, some the second time | 0 |
+| some at first, and there were none | 0 |
+| the same | 2 |
+| one word other | 2 |
+| two or three | 0 |
+| four and more | 10 |
+| *its name only in the second* | 5 |
+| *its name only in the first* | 0 |
+
+| settled before it | once it was had | lines |
+|---|---|---:|
+| the lamp | the lamp | 10 |
+| not the lamp | not the lamp | 4 |
+
+lines that hold only what was played: 7, 100 words. Wrong in the first reading 44, in the second 34. Nearer 4, as near 2, further off 1
+
+lines with others' words in them, too: of the played ones, how many are missing: 5, 75 words. Wrong in the first reading 42, in the second 23. Nearer 4, as near 1, further off 0
+
+## t1230d-loud12-many
+3 lines read a second time
+| it ended as | better |
+|---|---:|
+| lines | 3 |
+
+how long: 1.35 s in the middle, nine in ten 1.42, the longest 1.4; within 2 s 3 of 3
+
+| the words | lines |
+|---|---:|
+| none could be read at first, some the second time | 0 |
+| some at first, and there were none | 0 |
+| the same | 0 |
+| one word other | 0 |
+| two or three | 1 |
+| four and more | 2 |
+| *its name only in the second* | 0 |
+| *its name only in the first* | 0 |
+
+| settled before it | once it was had | lines |
+|---|---|---:|
+| the lamp | the lamp | 3 |
+
+lines that hold only what was played: 1, 9 words. Wrong in the first reading 2, in the second 1. Nearer 1, as near 0, further off 0
+
+lines with others' words in them, too: of the played ones, how many are missing: 1, 9 words. Wrong in the first reading 2, in the second 2. Nearer 0, as near 1, further off 0
+
+## t1229g-its-story20
+2 lines read a second time
+| it ended as | better |
+|---|---:|
+| lines | 2 |
+
+how long: 0.19 s in the middle, nine in ten 0.36, the longest 0.4; within 2 s 2 of 2
+
+| the words | lines |
+|---|---:|
+| none could be read at first, some the second time | 0 |
+| some at first, and there were none | 0 |
+| the same | 1 |
+| one word other | 0 |
+| two or three | 1 |
+| four and more | 0 |
+| *its name only in the second* | 1 |
+| *its name only in the first* | 0 |
+
+| settled before it | once it was had | lines |
+|---|---|---:|
+| the lamp | the lamp | 2 |
+
+lines that hold only what was played: 2, 13 words. Wrong in the first reading 2, in the second 1. Nearer 1, as near 1, further off 0
+
+## t1229d-friend24
+12 lines read a second time
+| it ended as | better | not_read |
+|---|---:|---:|
+| lines | 11 | 1 |
+
+how long: 0.12 s in the middle, nine in ten 1.46, the longest 1.6; within 2 s 12 of 12
+
+| the words | lines |
+|---|---:|
+| none could be read at first, some the second time | 0 |
+| some at first, and there were none | 0 |
+| the same | 2 |
+| one word other | 5 |
+| two or three | 3 |
+| four and more | 1 |
+| *its name only in the second* | 3 |
+| *its name only in the first* | 0 |
+
+| settled before it | once it was had | lines |
+|---|---|---:|
+| the lamp | the lamp | 12 |
+
+lines that hold only what was played: 11, 99 words. Wrong in the first reading 15, in the second 2. Nearer 8, as near 2, further off 1
+
+## all together
+31 lines read a second time
+| it ended as | better | not_read |
+|---|---:|---:|
+| lines | 30 | 1 |
+
+how long: 0.28 s in the middle, nine in ten 1.42, the longest 2.1; within 2 s 30 of 31
+
+| the words | lines |
+|---|---:|
+| none could be read at first, some the second time | 0 |
+| some at first, and there were none | 0 |
+| the same | 5 |
+| one word other | 7 |
+| two or three | 5 |
+| four and more | 13 |
+| *its name only in the second* | 9 |
+| *its name only in the first* | 0 |
+
+| settled before it | once it was had | lines |
+|---|---|---:|
+| the lamp | the lamp | 27 |
+| not the lamp | not the lamp | 4 |
+
+lines that hold only what was played: 21, 221 words. Wrong in the first reading 63, in the second 38. Nearer 14, as near 5, further off 2
+
+lines with others' words in them, too: of the played ones, how many are missing: 6, 84 words. Wrong in the first reading 44, in the second 25. Nearer 4, as near 2, further off 0

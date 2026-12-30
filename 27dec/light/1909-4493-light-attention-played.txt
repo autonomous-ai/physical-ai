@@ -1,0 +1,29 @@
+## 14:40 to 15:35
+33924 pictures in 55.0 min, 0 holes, 0 lines not read
+
+| an hour | as it was | with the narrow mark |
+|---|---:|---:|
+| somebody else is the focus: called | 28 | 28 |
+| somebody else is the focus: heard | 101 | 108 |
+| somebody else is the focus: speaking | 4 | 4 |
+| somebody else is the focus: facing | 137 | 58 |
+| somebody else is the focus: arrived | 32 | 34 |
+| **the head is given a face, where it had none** | **287** | **221** |
+| of these, more than half way from the middle to the side | 147 | 96 |
+| turns asked for (`act/request`) | 154 | 151 |
+| of 100 of the time it follows a face | 16 | 14 |
+
+## 15:51 to 16:50
+37382 pictures in 59.0 min, 0 holes, 0 lines not read
+
+| an hour | as it was | with the narrow mark |
+|---|---:|---:|
+| somebody else is the focus: called | 18 | 19 |
+| somebody else is the focus: heard | 83 | 96 |
+| somebody else is the focus: speaking | 4 | 6 |
+| somebody else is the focus: facing | 77 | 23 |
+| somebody else is the focus: arrived | 32 | 35 |
+| **the head is given a face, where it had none** | **174** | **131** |
+| of these, more than half way from the middle to the side | 121 | 82 |
+| turns asked for (`act/request`) | 121 | 120 |
+| of 100 of the time it follows a face | 9 | 9 |
