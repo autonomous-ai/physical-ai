@@ -2341,6 +2341,9 @@ pub struct Stream {
     heard_us: Option<u64>,
     /// Since when it can't think, and whether for want of the world: else it can't reach its model.
     gap: Option<(u64, bool)>,
+    /// Since when its eyes and ears are shut on purpose, and when they opened last: nobody knows what was said or done in between.
+    shut_us: Option<u64>,
+    opened_us: Option<u64>,
     /// The history's length when a summary last failed: tried again only once it grows.
     summary_failed_at: Option<usize>,
     /// Since the last whole step, each with when it came.
@@ -2655,6 +2658,8 @@ impl Stream {
             over: None,
             hushed: None,
             gap: None,
+            shut_us: None,
+            opened_us: None,
             summary_failed_at: None,
             events: Vec::new(),
             lines: Vec::new(),
@@ -4623,6 +4628,28 @@ impl Stream {
         }
     }
 
+    /// Its eyes and ears were shut because somebody wanted it so, and are open again. That is told as it is: without a word on it an hour asleep read
+    /// "nothing has been said for 1 h" (Welcome on #13196, 30 Dec).
+    fn opens_again(&mut self, closed: bool, now_us: u64, fresh: &mut Fresh) {
+        if closed {
+            self.shut_us.get_or_insert(now_us);
+            return;
+        }
+        let Some(since_us) = self.shut_us.take() else {
+            return;
+        };
+        let long = for_how_long(now_us.saturating_sub(since_us));
+        if long == "0 s" {
+            return;
+        }
+        self.opened_us = Some(now_us);
+        if self.last_whole_us.is_some() {
+            fresh.own.push(format!(
+                "for {long} your eyes and ears were shut, as somebody wanted it: you don't know what was in between"
+            ));
+        }
+    }
+
     /// Lets the described picture go once somebody in it has gone and somebody else is there, or nobody is: a picture of who
     /// isn't there any more would go out with every step. Whoever only joins them ends nothing.
     fn keep_no_picture_of_who_has_gone(&mut self, view: &View) {
@@ -5987,6 +6014,7 @@ impl Stream {
             self.due_us = None;
         }
         let from_start = !std::mem::replace(&mut self.looked, true);
+        self.opens_again(view.closed, now_us, &mut fresh);
         self.own_time = (!view.with_it()).then(|| {
             let mut own = self.own_time.unwrap_or(OwnTime {
                 since_us: now_us,
@@ -6332,6 +6360,8 @@ impl Stream {
         let words = self.voices.last_us();
         let began = *self.listens_us.get_or_insert(now_us);
         self.words_us = words.max(self.spoke_us).max(self.voice_us).or(Some(began));
+        // Whether anything was said while its ears were shut nobody knows.
+        self.words_us = self.words_us.max(self.opened_us);
         for heard in fresh.heard {
             self.happens(now_us, heard.at_us, What::Heard(heard));
         }
