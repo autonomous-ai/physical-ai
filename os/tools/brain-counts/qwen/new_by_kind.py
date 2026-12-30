@@ -2,6 +2,7 @@
 """The seven kinds of `pai-thought`'s row on the board, each with its own number: how many of its thoughts were new? From the lamp's own record; no model is asked.
 
     new_by_kind.py RECORD --from "2026-12-29 19:35" --to "2026-12-30 00:10" [--without "2026-12-30 01:26" "2026-12-30 02:27"]... [--bus FILE...]
+    new_by_kind.py RECORD --stretch "2026-12-31 13:30" "2026-12-31 14:30" --stretch "2026-12-31 16:00" "2026-12-31 19:05" [--without ...] --bus FILE...
     new_by_kind.py --test
 
 Prints numbers alone, never a word. What a thought is, and when it is new against its last ten minutes, is `what_it_sees.py`'s, beside this: each is held against *all* of the last ten minutes, of whatever kind.
@@ -21,6 +22,8 @@ Prints numbers alone, never a word. What a thought is, and when it is new agains
 **With `--bus`** (world/doing world/state) a second table (Quiet 2, #13196, set on 30 Dec, 18:55, before any run). Two things are read off the lamp's senses and no longer off its thoughts:
 - *somebody works* is also whoever the eyes read as working or reading just then (`world/doing`, which holds for 3 s), though others talk behind them. Until then a word anywhere in the room within half a minute made a talk of it, and five hours of an office had five such occasions.
 - **what goes on between two thoughts** is read off `world/state` as well, every reading of it, by the same table (30 Dec, 22:55, before any run behind the door; Arena's twelve talks with a quiet between them were three, 8226067622 on #13270). A scene is over once it was another kind for a minute, whether a thought fell into that or not; and a talk that no thought fell into is one: what comes after it is *right after a talk*, one occasion for each talk. **Where nothing was recorded nobody knows, and that begins no scene and ends none; so with `world/state` missing for more than a tenth of the time there is no table, nor one without `world/doing` where somebody was in view**
+
+**`--stretch`,** once for each time that one and the same build of the lamp ran, by the senses alone: each is counted by itself, of its own thoughts and its own part of the bus, and only then are the numbers added. In one run over all of it the build between would have its say, by a thought or a talk just before the second stretch (Arena, 8230214649 on #13270). `--without` is for what was played *within* a stretch: it isn't counted and still heard. Lacks one of them its senses, there is no sum.
 
 *There* is as the thinking has it (`View::nobody_here`): a face in view, or `here.someone`. When something happened is when a thought had it for the first time.
 **A kind with fewer than ten occasions counts 0** (the PM's ruling, 8202193815 on #13165; till 30 Dec, 05:38, it was ten thoughts). An occasion (Reviewer 5, 8202070901): thoughts of one moment hang together, and sixteen in one minute are no sixteen cases. A new one begins with a thought of a kind that has not been for a minute, thoughts that came to nothing counted as well (`goes_on`), for *a sound* with each
@@ -80,22 +83,47 @@ def goes_on(last, at, seen, lost):
     return all(b - a <= MINUTE for a, b in zip(times, times[1:]))
 
 
-def senses(files):
-    """([(when, whether they work)] by the eyes, [(when, whether anybody is in view)] one a 10 s, and to the moment the kinds that last (`runs`) and the talks with it), of the bus."""
+def read(files):
+    """([(when, whether they work)] by the eyes, [(when, the world)]) of the bus, in order."""
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "restless"))
     import real_talk
     real_talk.WANTED = ("world/doing", "world/state")
-    works, there, worlds = [], {}, []
+    works, worlds = [], []
     for name in files:
         for at, topic, body in real_talk.rows(name):
             if topic == "world/doing":
                 works.append((at, body.get("kind") in ("working", "reading")))
             else:
-                there[at // 10_000] = at, (body.get("people_in_view") or 0) > 0
                 worlds.append((at, {name: body.get(name) for name in ("people_in_view", "heard", "here", "conversation_open")}))
-    works.sort()
-    worlds.sort(key=lambda one: one[0])
+    return sorted(works), sorted(worlds, key=lambda one: one[0])
+
+
+def made_of(works, worlds):
+    """(works, [(when, whether anybody is in view)] one a 10 s, and to the moment the kinds that last (`runs`) and the talks with it)."""
+    there = {at // 10_000: (at, (world["people_in_view"] or 0) > 0) for at, world in worlds}
     return works, sorted(there.values()), runs((at, lasting(world, at, works)) for at, world in worlds), talks(at for at, world in worlds if world["conversation_open"])
+
+
+def senses(files):
+    return made_of(*read(files))
+
+
+def no_table(there, works, begin, end):
+    """Why the senses of that time can't be counted by, or nothing."""
+    if missing(there, begin, end) > 0.1:
+        return f"NO TABLE, `world/state` is missing for {100 * missing(there, begin, end):.0f} of 100 of that time. Is its bus among the files?"
+    if sum(in_view for at, in_view in there if begin <= at < end) >= 6 and not any(begin <= at < end for at, _ in works):
+        return "NO TABLE, somebody was in view and there is no `world/doing` of that time."
+
+
+def by_stretches(found, named, lost, bus, spans, without=()):
+    """[(why there is no table, or None, its count)] of each stretch by itself, as if nothing had been recorded before it and behind it."""
+    out = []
+    for begin, end in spans:
+        within = lambda rows: [row for row in rows if begin <= row[0] < end]  # noqa: E731,B023
+        works, there, lasts, had = made_of(*map(within, bus))
+        out.append((no_table(there, works, begin, end), count(kinds(within(found), named, lost=within(lost), works=works, lasts=lasts, had=had), without)))
+    return out
 
 
 def at_work(works, at):
@@ -382,6 +410,16 @@ def test():
         assert [scenes(65, every=every, later=later)[2]["people talk"] for every in (120, 124, 125)] == [3, 3, 12], later
     # The thoughts in one talk are one, though they lie minutes apart; and a quiet of under a minute ends nothing.
     assert scenes(0, open_until=120)[2]["in a talk"] == 3 and scenes(0, open_until=80, thinks=(5, 70))[2]["in a talk"] == 3
+    # Two stretches of one build, and another build between them that has a thought, a talk and a sitter just before the second (Arena, 8230214649): nothing of it is counted, and nothing of it changes what is.
+    def split(between):
+        world = lambda s: {**one, "conversation_open": between and 1_790 <= s < 1_800, "heard": {"spoke_ms_ago": 90_000}}  # noqa: E731
+        bus = [(s * 1_000, True) for s in range(3_600)], [(s * 1_000, world(s)) for s in range(3_600)]
+        its = [(s * 1_000, 0, 0, 0, {**one, "happened": {"entries": []}}, f"thought: {word} cup, {word} sky", 0) for s, word in ((100, "red"), (200, "green"), (1_810, "yellow"), (1_900, "purple"))]
+        its += [(1_795_000, 0, 0, 0, world(1_795), "thought: yellow cup, yellow sky", 0)] if between else []
+        return by_stretches(sorted(its, key=lambda one: one[0]), {}, [], bus, [(0, 600_000), (1_800_000, 3_600_000)])
+    alone, beside = split(False), split(True)
+    assert alone == beside and [(why, sums[0]["somebody works"], sums[1]["somebody works"], sums[2]["somebody works"]) for why, sums in alone] == [(None, 2, 2, 1)] * 2, (alone, beside)
+    assert by_stretches([], {}, [], ([], []), [(0, 600_000)])[0][0].startswith("NO TABLE")
     # Over a boundary it counts once in both windows together.
     parts = [day([(at, "a grey sky", empty) for at in range(0, 300, 20)], without=[without])[1][2]["nobody there"] for without in ((0, 1_150_000), (1_150_000, 10**13))]
     assert sum(parts) == 1, parts
@@ -394,6 +432,19 @@ if __name__ == "__main__":
     else:
         clock = lambda text: sees.datetime.datetime.strptime(text, "%Y-%m-%d %H:%M").replace(tzinfo=with_me.ZONE).timestamp() * 1_000  # noqa: E731
         out = [(clock(sys.argv[n + 1]), clock(sys.argv[n + 2])) for n, word in enumerate(sys.argv) if word == "--without"]
+        spans = [(clock(sys.argv[n + 1]), clock(sys.argv[n + 2])) for n, word in enumerate(sys.argv) if word == "--stretch"]
+        if spans:
+            if "--bus" not in sys.argv or any(end <= begin for begin, end in spans) or any(a[1] > b[0] for a, b in zip(sorted(spans), sorted(spans)[1:])):
+                sys.exit("--stretch needs --bus, and each stretch behind the one before")
+            its = by_stretches(list(sees.thoughts(sys.argv[1], min(spans)[0], max(end for _, end in spans))), events(sys.argv[1]), nothing(sys.argv[1]), read(sys.argv[sys.argv.index("--bus") + 1:]), sorted(spans), out)
+            for (begin, end), (why, sums) in zip(sorted(spans), its):
+                print(f"\n{' to '.join(sees.datetime.datetime.fromtimestamp(at / 1_000, with_me.ZONE).strftime('%H:%M') for at in (begin, end))}, by the senses, by itself:\n")
+                print(why) if why else tell(*sums)
+            print("\n**All of them, added:**\n")
+            if any(why for why, _ in its):
+                sys.exit("NO SUM: one of them has no table")
+            tell(*(sum((sums[n] for _, sums in its), collections.Counter()) for n in range(3)))
+            sys.exit()
         found = list(sees.thoughts(sys.argv[1], sees.clock("--from", "2026-01-01 00:00"), sees.clock("--to", "2099-01-01 00:00")))
         named = events(sys.argv[1])
         credited = {}
@@ -417,11 +468,9 @@ if __name__ == "__main__":
             # Without a time given it is the thoughts' own.
             begin, end = max(since, found[0][0] if found else since), min(sees.clock("--to", "2099-01-01 00:00"), found[-1][0] if found else since)
             inside_ = [yes for at, yes in works if begin <= at < end and inside(at)]
-            gone, seen_ = missing(there, begin, end), sum(in_view for at, in_view in there if begin <= at < end)
-            if gone > 0.1:
-                print(f"\nBy the senses (`--bus`): NO TABLE, `world/state` is missing for {100 * gone:.0f} of 100 of that time. Is its bus among the files?")
-            elif seen_ >= 6 and not inside_:
-                print("\nBy the senses (`--bus`): NO TABLE, somebody was in view and there is no `world/doing` of that time.")
+            gone, why = missing(there, begin, end), no_table(there, [one for one in works if inside(one[0])], begin, end)
+            if why:
+                print(f"\nBy the senses (`--bus`): {why}")
             else:
                 print(f"\nBy the senses (`--bus`); `world/state` is missing for {100 * gone:.0f} of 100; the eyes said what somebody does {len(inside_)} times, working or reading in {100 * sum(inside_) / max(1, len(inside_)):.0f} of 100:\n")
                 tell(*count(kinds(found, named, lost=lost, works=works, lasts=lasts, had=had), out))
