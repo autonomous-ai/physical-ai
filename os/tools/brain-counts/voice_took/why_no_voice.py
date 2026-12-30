@@ -59,7 +59,7 @@ def test():
     line = lambda name, words, ms, voice=None, db=10, **more: (1, "hearing/line", {"line": name, "words": words, "final": True, "sound": {"for_ms": ms, "over_room_db": db, **({"voice": voice} if voice else {})}, **more})
     got = lines_of([line("a", "yes", 300), line("b", "oh no", 700, voice=5), line("c", "what time is it", 900), (2, "hearing/line", {"line": "d", "words": "x", "final": False, "voices": [{"of": "c", "voice": 5}, {"of": "b", "voice": None}]}), line("e", "", 400), line("t", "typed words", 400, opened="typed")])
     assert got == [{"many": 1, "ms": 300, "db": 10, "numbered": False}, {"many": 2, "ms": 700, "db": 10, "numbered": False}, {"many": 4, "ms": 900, "db": 10, "numbered": True}], got
-    some = lambda short, long_: lines_of([line(n, "yes", 300) for n in range(short)] + [line(f"l{n}", "yes", 800, db=None) for n in range(long_)])
+    some = lambda short, long_: lines_of([line(f"s{n}", "yes", 300) for n in range(short)] + [line(f"l{n}", "yes", 800, db=None) for n in range(long_)])
     assert [tell(some(*many)) for many in ((20, 20), (30, 10), (25, 15), (10, 10))] == ["THE PROGRAM OR THE VOICES", "TOO LITTLE SPEECH, no voice model helps", "BETWEEN", "TOO FEW"]
     print("ok")
 
