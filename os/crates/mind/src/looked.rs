@@ -24,7 +24,7 @@
 //!   any more, so whoever asked is told in the lamp's own line that there is no answer.
 //! - The question and what was found stay here: the ask names neither. What they heard of it goes to
 //!   memory, into the exchange it was asked in ([`Mind::journal`]), so that it is known later.
-use crate::model::{Ask, Call, Piece};
+use crate::model::{Ask, Call, Calls, Piece};
 use crate::owed::{Wording, asked, end_of, request_for};
 use crate::search;
 use crate::timers::To;
@@ -96,7 +96,8 @@ pub(crate) type Written = Arc<std::sync::OnceLock<(u64, u64)>>;
 
 /// What `calls` look up.
 pub(crate) fn queries(calls: &[Call]) -> impl Iterator<Item = search::Query> {
-    let looks = calls.iter().filter(|call| call.name == search::NAME);
+    let done = calls.iter().take(Calls::MOST);
+    let looks = done.filter(|call| call.name == search::NAME);
     looks.filter_map(|call| search::query_of(&call.args))
 }
 
