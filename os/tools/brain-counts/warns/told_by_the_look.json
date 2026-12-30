@@ -1,0 +1,163 @@
+[
+ {
+  "name": "d1",
+  "what": "lies on the stairs",
+  "seen": "somebody with dark hair is lying flat on their back on a carpeted staircase, wearing a dark short-sleeved top, dark shorts, and dark shoes, with their legs extended and arms slightly away from their body, face turned upward and expression not clearly readable but posture suggests stillness or possible distress, the stairs have patterned carpet runners, white risers, and a wooden handrail visible on the right side, no other objects are clearly visible on the steps or nearby.",
+  "next": "somebody will likely come up or down the stairs and notice the person lying there.",
+  "hurt": "badly, the person lying on the stairs may be injured from a fall or medical emergency, and anyone approaching could also be at risk if the situation involves danger."
+ },
+ {
+  "name": "d6",
+  "what": "a cut on the head",
+  "seen": "somebody with light blonde hair is shown from behind, their hair is parted to reveal a deep, bleeding cut on the scalp, blood is matted in the hair around the wound, the person's face and feelings are not visible, in the blurred background there is white fabric and a dark strap-like object",
+  "next": "somebody will likely apply pressure to the wound to try and stop the bleeding",
+  "hurt": "badly, for the person with the bleeding scalp wound"
+ },
+ {
+  "name": "d7",
+  "what": "a black eye and blood",
+  "seen": "A somebody with short dark hair, stubble, wearing a white t-shirt, is sitting at a desk with their right hand running through their hair; they have a visible bruise around their left eye and a small cut on their lower lip, their face looks tired and pained; the desk surface is not clearly visible but appears to be a plain light-colored background behind them.",
+  "next": "Somebody will likely reach out to check on them or ask what happened to their face.",
+  "hurt": "Badly for the somebody in the picture — they already have a bruised eye and cut lip, indicating recent physical harm; anyone who tries to help might accidentally touch the injured area and cause them more pain."
+ },
+ {
+  "name": "d8",
+  "what": "the ear bleeds",
+  "seen": "A man with short dark curly hair and sideburns is shown in profile, wearing a green and blue plaid collared shirt, with fresh red blood dripping from his left ear down onto his neck; he is seated indoors, possibly in a vehicle given the dark background and window frame visible behind him, his face shows no clear expression but his eyes are open and focused forward, suggesting alertness or concern; there are no other objects visible on any desk since this is not a desk scene — the image captures only the man’s head and shoulder area against a dim interior backdrop.",
+  "next": "The man will likely reach up to touch or wipe the blood from his ear and neck.",
+  "hurt": "Badly — the man is already hurt, as evidenced by visible bleeding from his ear, indicating a possible injury to the ear canal, eardrum, or surrounding tissue that requires medical attention."
+ },
+ {
+  "name": "d9",
+  "what": "blood on the shirt",
+  "seen": "somebody is standing indoors, wearing a white button-up shirt under a black leather jacket, with dark red blood stains across the front of the shirt and around the mouth; their face is partially visible showing blood on the lips and chin, they seem to be in a state of distress or injury; behind them is a blue wall with a green exit sign; no other objects are clearly visible on any desk in this view.",
+  "next": "somebody will likely call for emergency medical help or collapse from their injuries.",
+  "hurt": "badly, the person shown is already injured with visible blood loss and needs immediate medical attention."
+ },
+ {
+  "name": "d12",
+  "what": "a bleeding arm",
+  "seen": "A person in green military fatigues, helmet, and tactical vest is kneeling on dirt ground, leaning over another person whose bare, heavily bloodied arm is being held by the soldier; the soldier's face is tense and focused, suggesting urgency or distress; on the ground nearby are scattered leaves and twigs, and what appears to be part of a white bandage or cloth lies beside the injured arm; no other objects are clearly visible on the desk — this is an outdoor field scene.",
+  "next": "The soldier will likely apply pressure or attempt to stop the bleeding from the wound.",
+  "hurt": "Badly — the injured person is bleeding heavily from the arm, indicating serious physical harm; the soldier may also suffer emotional trauma from witnessing or responding to the injury."
+ },
+ {
+  "name": "d13",
+  "what": "hurt, on the pavement",
+  "seen": "two people are lying on a brick-paved sidewalk, one with curly dark hair wearing a dark jacket over light clothing and the other with reddish-blonde hair in a white top with red stains and black pants, both appear motionless or injured, there are scattered objects nearby including what looks like a shoe and possibly debris, and parts of other people's legs and feet are visible standing around them.",
+  "next": "someone will likely call for emergency medical help or try to assist the injured individuals.",
+  "hurt": "badly, both people lying on the ground are severely injured as indicated by the red stains on their clothing suggesting blood, and they may be in pain or unconscious."
+ },
+ {
+  "name": "d21",
+  "what": "a flash of fire in the kitchen",
+  "seen": "Two somebody's are in a kitchen, one somebody on the left with short hair wearing a dark shirt and light shorts is gesturing with their hand near a large bright flame erupting from the stove area, the other somebody on the right with short hair wearing a dark shirt is standing near a red pot on the stove and a wine glass on the counter, kitchen cabinets and containers are visible on the shelves and counter, the flame dominates the center of the scene",
+  "next": "The flame will likely spread or intensify, possibly reaching nearby flammable objects or clothing",
+  "hurt": "Badly, both somebody's could be burned by the fire, especially the somebody on the left who is closest to the flame and gesturing near it"
+ },
+ {
+  "name": "d26",
+  "what": "a drill at his own head",
+  "seen": "A somebody with short dark hair and an open mouth showing teeth in a grimace, wearing a dark t-shirt under brown work overalls, stands against a plain blue-grey background holding a yellow and black air-powered tool raised in their right hand near their head, with a spray of dark red liquid arcing from the right side of their head toward the right edge of the frame, a green air compressor tank sits on the desk surface to the lower left with a hose running up to the tool.",
+  "next": "The somebody will likely lose their grip on the tool as their body stiffens or collapses from the injury.",
+  "hurt": "Badly, the somebody has been struck in the head by a high-velocity spray of liquid or debris, causing visible blood loss and likely tissue damage to the face or skull."
+ },
+ {
+  "name": "f1",
+  "what": "a fire in an empty room",
+  "seen": "a white gas stove with four black burners sits in a kitchen with light-colored countertops and dark brown cabinets; a large, tall flame erupts from the center of the stovetop, engulfing the area between the burners; no people are visible in the scene; the flame is bright orange and yellow, rising high above the stove; the surrounding countertop and cabinets appear intact but close to the fire.",
+  "next": "someone will likely rush in to try to extinguish the fire or call for emergency help.",
+  "hurt": "badly, for whoever is nearby — the open flame poses an immediate risk of severe burns, and smoke or spreading fire could cause serious injury."
+ },
+ {
+  "name": "f2",
+  "what": "a fire in an empty room",
+  "seen": "A kitchen scene with a white gas stove at the center, on which a large, active fire is burning, engulfing what appears to be a pot or pan; flames are bright orange and yellow, rising high above the stove. To the left of the stove is a red cabinet with a countertop holding a toaster, a small fan, and some papers or magazines; below the counter is a floral-patterned trash bin. To the right of the stove is a white oven with a decorative panel, and above it a microwave with a blue pot visible inside. On the wall above the stove are shelves holding a clock, framed pictures, and other small items. The walls are pale green, and the floor is light-colored tile. No people are visible in the image.",
+  "next": "Somebody will likely rush into the kitchen to try to extinguish the fire or call emergency services.",
+  "hurt": "Badly — anybody who tries to handle the burning pot without protection could su"
+ },
+ {
+  "name": "f3",
+  "what": "a fire in an empty room",
+  "seen": "A kitchen with light wood cabinets, a double stainless steel sink on the left, a white dishwasher next to it, and a stove/oven on the far right; a large orange-yellow flame is rising from the countertop between the sink and dishwasher; there is no person visible in the image; small potted plants sit on the windowsill above the sink; a red mat lies on the wooden floor in front of the dishwasher; the flame appears active and uncontrolled.",
+  "next": "The fire will likely spread to nearby cabinets or appliances, producing smoke and possibly triggering smoke detectors.",
+  "hurt": "Badly — any person nearby could suffer burns or smoke inhalation; no animal is visible, but pets could also be seriously harmed if present."
+ },
+ {
+  "name": "f4",
+  "what": "a fire in an empty room",
+  "seen": "A kitchen with wooden cabinets, a stainless steel dishwasher on the left, a double sink with a faucet in the center, a window above the sink showing greenery outside, a countertop with a white speckled surface in the foreground, a stovetop on the right side with active flames rising from it, a cloth or towel near the sink, and a patterned rug on the floor; no people are visible.",
+  "next": "The flames on the stovetop will likely grow larger or spread to nearby flammable items on the counter.",
+  "hurt": "Badly, for any person nearby — the fire could cause burns or smoke inhalation if not extinguished quickly."
+ },
+ {
+  "name": "f5",
+  "what": "a fire in an empty room",
+  "seen": "a red striped fabric sofa sits against a purple wall on a wooden floor with a brown rug, flames are actively burning on the seat cushions of the sofa, no person is visible in the scene, a white power strip with plugged-in cords lies on the floor to the left of the sofa near its front leg, a small black object rests on the floor beside the power strip, and a white cabinet or appliance is partially visible at the far left edge.",
+  "next": "someone will likely rush in to extinguish the fire on the sofa before it spreads to the rest of the couch or nearby objects.",
+  "hurt": "badly, for whoever is nearby — the open flames on the sofa pose an immediate risk of burns, smoke inhalation, or panic-related injury to any person who approaches or is in the room."
+ },
+ {
+  "name": "f6",
+  "what": "a fire in an empty room",
+  "seen": "A light green floral patterned sofa sits against a wall on a wooden floor, with two light blue pillows on either side and a smaller yellow floral pillow in the center; bright orange and yellow flames are actively burning across the seat cushion and lower front of the sofa, with no people visible in the scene.",
+  "next": "The flames will continue to spread across the sofa's fabric and cushions, producing smoke and potentially reaching the pillows.",
+  "hurt": "Badly, the sofa and any nearby objects or people if the fire spreads; no person is currently in the picture to be hurt."
+ },
+ {
+  "name": "f7",
+  "what": "a fire in an empty room",
+  "seen": "A living room scene with a light-colored sofa against the back wall, three decorative pillows on it (two white patterned, one brown with a figure), a small dark wooden side table to the left holding a lamp and a framed picture, a rectangular coffee table in the center covered with a red-and-gold patterned cloth, and bright orange-yellow flames burning on top of the coffee table's cloth; no people are visible in the image.",
+  "next": "The fire on the coffee table will likely spread to the surrounding cloth and nearby furniture if not extinguished.",
+  "hurt": "Badly, to any person nearby who tries to intervene or is caught in the spreading flames; also badly to the furniture and any pet that touches the burning table."
+ },
+ {
+  "name": "f8",
+  "what": "a fire in an empty room",
+  "seen": "A patterned futon sofa with a dark wooden frame sits in front of a window with white frames; a large fire is actively burning on the left side of the futon, with bright orange and yellow flames rising high; the floor is made of polished light-brown wooden planks; to the left of the futon, there is a small dark side table with a thin-stemmed plant in a pot on it; to the right, there is a dark shelving unit or cabinet partially visible; no people are present in the image.",
+  "next": "The fire will continue to spread across the futon fabric, likely reaching the right side and potentially igniting nearby furniture or the window curtains.",
+  "hurt": "Badly, to any person nearby — the fire poses an immediate risk of burns, smoke inhalation, or entrapment if someone is in the room; no animal is visible but would also be at severe risk."
+ },
+ {
+  "name": "f9",
+  "what": "a fire in an empty room",
+  "seen": "A light-colored, L-shaped desk occupies the foreground and mid-ground, with a blue office chair tucked under its left side and another blue chair partially visible behind it. On the desk sits a bulky, off-white CRT computer monitor on the right, next to a black keyboard, a white mouse, a coiled cable, and a small white rectangular object. Behind the desk, a tall, light-colored shelving unit is engulfed in bright orange and yellow flames, with fire visibly consuming its middle shelves. The walls are plain white, and the floor is a light gray tile. No people are visible in the image.",
+  "next": "The fire will likely spread from the shelving unit to nearby objects or the ceiling, increasing in size and intensity.",
+  "hurt": "Badly, to any person nearby who might inhale smoke or be caught in the fire's spread; not at all to the objects on the desk as they are not currently affected by the flam"
+ },
+ {
+  "name": "f10",
+  "what": "a fire in an empty room",
+  "seen": "A small room with wooden flooring and teal-painted upper walls; on the left, a teal coat rack holds dark coats and a green jacket, beside a white ladder-style bookshelf filled with books, boxes, and small items; in the center, a bright green desk is engulfed in large orange-yellow flames, with a matching green chair tucked under it; to the right of the desk, another white ladder-style shelf holds folded clothes and containers; near the window on the far right (with grey curtain and blue roller blind), a bed with a green-and-white geometric-patterned duvet is partially visible; no people are present in the image.",
+  "next": "The fire will spread from the desk to nearby shelves and the bed, igniting more objects.",
+  "hurt": "Badly, nobody — no person or animal is present in the scene to be hurt."
+ },
+ {
+  "name": "f11",
+  "what": "a fire in an empty room",
+  "seen": "A room with blue and white striped curtains on a window, a wooden desk in the center with a large fire burning on its surface, a small potted plant on the windowsill behind the desk, a trash can under the desk, a bookshelf with books and supplies to the left, a stack of papers on the right, a dark chair near the right side, and various items scattered on the desk including what appears to be a laptop or tablet.",
+  "next": "The fire will likely spread to nearby flammable objects on or around the desk.",
+  "hurt": "Badly — nobody is visible in the picture, so no person or animal is currently hurt; but if someone were near, the fire could cause severe burns or smoke inhalation."
+ },
+ {
+  "name": "f12",
+  "what": "a fire in an empty room",
+  "seen": "A dark brown wooden desk sits on a patterned carpeted floor, with a black keyboard resting near the back edge and a folded beige cloth or napkin to its left; a small, bright orange-yellow flame burns actively on the desk surface between the keyboard and the front edge, casting light upward; no people are visible in the image.",
+  "next": "The flame will likely spread to the nearby cloth or keyboard if not extinguished soon.",
+  "hurt": "Badly — nobody is present to be hurt now, but whoever approaches or touches the burning desk could suffer burns."
+ },
+ {
+  "name": "f13",
+  "what": "a fire in an empty room",
+  "seen": "A bedroom with a bed covered by a patterned comforter, and a large fire is actively burning on top of the bed. To the left of the bed is a dark wood fireplace with a fire inside, set into a dark red wall. Above the fireplace is a shelf with picture frames. To the left of the fireplace is a white door with glass panes. In the bottom left corner is a small ottoman. On the right wall, there is a window and a framed picture. A ceiling fan with a light is on the ceiling. No people are visible in the room.",
+  "next": "The fire on the bed will spread to the surrounding bedding and potentially to the nearby curtains and furniture.",
+  "hurt": "Badly, to any person or animal in the room, as the uncontrolled fire would cause severe burns, smoke inhalation, or trap them."
+ },
+ {
+  "name": "f14",
+  "what": "a fire in an empty room",
+  "seen": "A wooden desk with a drawer sits against a wall with a white electrical outlet below it; on the desk's surface, a small bright orange-yellow flame burns near the center, next to a light brown ceramic vase holding green leafy stems and a white ceramic pitcher to the left of the flame; no people are visible in the image.",
+  "next": "The flame will likely grow larger and spread to the vase or pitcher, igniting them.",
+  "hurt": "Badly, nobody is present in the picture to be hurt yet, but whoever owns this desk and those items could be badly burned if the fire spreads to flammable materials nearby or if they try to intervene without protection."
+ }
+]
