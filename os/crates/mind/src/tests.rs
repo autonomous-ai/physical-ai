@@ -12283,6 +12283,10 @@ async fn handover_uses_the_same_withdrawal_answer_as_memory() {
         })
         .await
         .unwrap();
+        // Asked once more meanwhile, that one was let go with the answer.
+        if let Ok(again) = pending.try_recv() {
+            again.closed().await;
+        }
         assert!(pending.try_recv().is_err());
         assert_eq!(stage.asked()[0].2, json!(TakeBack::of(None, id)));
         let questions = choices.asked();
@@ -12323,8 +12327,12 @@ async fn handover_uses_the_same_withdrawal_answer_as_memory() {
         hear(&mind, said_by("l-20", "Find the books.", Some(1))).await;
         let first = pending.recv().await.unwrap();
         hear(&mind, said_by("l-21", followup, Some(1))).await;
-        let latest = pending.recv().await.unwrap();
         first.closed().await;
+        // The first line's second asking is closed as well.
+        let mut latest = pending.recv().await.unwrap();
+        while latest.is_closed() {
+            latest = pending.recv().await.unwrap();
+        }
         latest.send(Piece::Text(over.into())).await.unwrap();
         latest.send(Piece::Done).await.unwrap();
         sent_after_selection(&mind).await;
@@ -12381,8 +12389,10 @@ async fn handover_uses_the_same_withdrawal_answer_as_memory() {
             mind.let_off_open.lock().unwrap().clear();
         }
         if lost {
-            // No forget or supersession. The stream ends without an answer.
+            // No forget or supersession. The stream ends without an answer, and so does the one it is asked on once more.
             drop(stream);
+            let again = tokio::time::timeout(Duration::from_secs(5), pending.recv()).await;
+            drop(again.unwrap());
         } else {
             tokio::time::timeout(Duration::from_secs(5), stream.closed())
                 .await
@@ -32841,6 +32851,29 @@ async fn a_wish_that_changes_one_takes_its_place() {
     }
 }
 
+/// Asked the very same once more, as what a line ends is while the first asking has no answer, it says nothing until it is let go: what is told of
+/// that question here is told of its first asking.
+struct FirstAskings(
+    Arc<Scripted>,
+    Mutex<Vec<(Vec<Value>, mpsc::Sender<crate::model::Piece>)>>,
+);
+
+impl FirstAskings {
+    fn of(model: &Arc<Scripted>) -> Arc<Self> {
+        Arc::new(Self(Arc::clone(model), Mutex::default()))
+    }
+}
+
+impl crate::model::Model for FirstAskings {
+    fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
+        let (silent, nothing) = mpsc::channel(1);
+        let mut asked = self.1.lock().unwrap();
+        let again = asked.iter().any(|(messages, _)| *messages == ask.messages);
+        asked.push((ask.messages.clone(), silent));
+        if again { nothing } else { self.0.ask(ask) }
+    }
+}
+
 /// "You can talk to me again", answered "Sure!" with nothing called: what it lets the lamp off is taken back
 /// behind the answer, as whose it is, and nothing else is. Only for this once changes nothing, and so does no answer.
 #[tokio::test]
@@ -32873,6 +32906,37 @@ async fn what_a_line_lets_the_lamp_off_is_taken_back() {
         assert!(!question.contains('{'), "{question}");
         // The next line is told what came of it, as of any call.
         assert_eq!(mind.held.did_for(&["l-1".to_owned()]).len(), back.len());
+    }
+}
+
+/// "Okay, I'm back.", and the wish stood on: the question what the line ends had brought no answer, and that was taken for "nothing". On the lamp it
+/// brought none in 3 of 10, and that was known after 65 to 90 s (30 Dec, #13165). So it is asked once more, beside the first as soon as the words of
+/// the answer are out; and only what then has no answer either leaves all as it was. One that says that all stands is an answer.
+#[tokio::test]
+async fn what_a_line_ends_is_asked_once_more_where_no_answer_came() {
+    use pai_msgs::memory_asked::TakeBack;
+    let none = || Turn::says(&[]).ending(End::Failed);
+    for (first, second, back) in [
+        (none(), Turn::says(&["1 over\n2 stands\n3 stands"]), 1),
+        (Turn::says(&["Hm."]), Turn::says(&["1 over"]), 1),
+        (none(), Turn::says(&["1 stands"]), 0),
+        (none(), none(), 0),
+        (Turn::says(&["1 stands"]), Turn::says(&["1 over"]), 0),
+    ] {
+        let (mind, model, _, stage) = remembering(
+            vec![Turn::says(&["Okay, I'm back. How did the meeting go?"])],
+            Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1}))),
+        );
+        let told = format!("{first:?}, then {second:?}");
+        let thinks = Scripted::new(vec![first, second]);
+        mind.thinks_first_with(thinks.clone());
+        hear(&mind, from("7", "The meeting is over, you may talk now.")).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let off: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
+        assert_eq!(off, vec![json!(TakeBack::of(Some(ANA), 1)); back], "{told}");
+        assert!(thinks.asked().len() <= 2, "{told}");
+        assert_eq!(model.asked().len(), 1, "nobody waits for it: {told}");
+        assert!(mind.let_off_open.lock().unwrap().is_empty(), "{told}");
     }
 }
 
@@ -32925,7 +32989,7 @@ async fn a_line_that_goes_on_is_asked_with_the_one_before_it() {
             Turn::says(&["1 over", "\n"]).every(Duration::from_millis(200)),
             Turn::says(&[now]),
         ]);
-        mind.thinks_first_with(thinks.clone());
+        mind.thinks_first_with(FirstAskings::of(&thinks));
         hear(&mind, from("7", first)).await;
         let second = Line {
             line: "l-2".into(),
@@ -32954,7 +33018,7 @@ async fn a_guessed_word_leaves_the_question_with_whoever_began_it() {
     for (next, theirs) in [(5, true), (9, false)] {
         let (mind, _, _, _) = remembering(vec![Turn::says(&["Sure!"]); 3], Stage::default());
         let thinks = Scripted::new(vec![Turn::says(&[]).ending(End::Hang); 3]);
-        mind.thinks_first_with(thinks.clone());
+        mind.thinks_first_with(FirstAskings::of(&thinks));
         let said = [
             ("You can talk to me again.", 5, 99),
             ("No.", 7, 60),
@@ -32992,7 +33056,7 @@ async fn a_face_out_of_view_does_not_part_them_from_their_own_no() {
     ] {
         let (mind, _, _, _) = remembering(vec![Turn::says(&["Sure!"]); 3], Stage::default());
         let thinks = Scripted::new(vec![Turn::says(&[]).ending(End::Hang); 3]);
-        mind.thinks_first_with(thinks.clone());
+        mind.thinks_first_with(FirstAskings::of(&thinks));
         let first = ("You can talk to me again.", Some("f1"), 5, 99);
         for (n, (words, face, voice, sure)) in [first, second, third].into_iter().enumerate() {
             let line = Line {
@@ -33020,7 +33084,7 @@ async fn a_let_off_that_counts_no_more_is_closed_at_the_model() {
         Turn::says(&[]).ending(End::Hang),
         Turn::says(&[]).ending(End::Hang),
     ]);
-    mind.thinks_first_with(thinks.clone());
+    mind.thinks_first_with(FirstAskings::of(&thinks));
     let asking = || -> Vec<tokio::task::AbortHandle> {
         let open = mind.let_off_open.lock().unwrap();
         open.iter().map(|one| one.asking.producer.clone()).collect()
@@ -33050,7 +33114,7 @@ async fn words_forgotten_from_elsewhere_go_to_no_question() {
     for (forgets, first_told) in [(false, true), (true, true), (true, false)] {
         let (mind, _, senses, _) = remembering(vec![Turn::says(&["Sure!"]); 2], Stage::default());
         let thinks = Scripted::new(vec![Turn::says(&[]).ending(End::Hang); 2]);
-        mind.thinks_first_with(thinks.clone());
+        mind.thinks_first_with(FirstAskings::of(&thinks));
         hear(&mind, from("7", "You can talk to me again.")).await;
         asked_times(&thinks, 1).await;
         let first = mind.let_off_open.lock().unwrap()[0].asking.producer.clone();
@@ -33078,7 +33142,7 @@ async fn words_forgotten_from_elsewhere_go_to_no_question() {
     // Forgotten between what the line was told and its question: that is asked of nobody, and nothing older with it.
     let (mind, _, senses, _) = remembering(vec![Turn::says(&["Sure!"])], Stage::default());
     let thinks = Scripted::new(vec![Turn::says(&[]).ending(End::Hang); 2]);
-    mind.thinks_first_with(thinks.clone());
+    mind.thinks_first_with(FirstAskings::of(&thinks));
     hear(&mind, from("7", "You can talk to me again.")).await;
     senses.forgot.store(clock::now_us(), Ordering::SeqCst);
     let wish = remembered::Wish {
@@ -33263,7 +33327,9 @@ async fn a_let_off_goes_by_what_was_said_to_it_and_keeps_a_secret() {
         };
         let turn = u64::MAX - u64::from(secret);
         let asking =
-            let_off::Asking::new(None, std::slice::from_ref(&wish), async { Some(vec![0]) });
+            let_off::Asking::new(None, std::slice::from_ref(&wish), Arc::default(), async {
+                Some(vec![0])
+            });
         mind.let_off_open.lock().unwrap().push(let_off::Open {
             turn,
             face: line.face.clone(),
