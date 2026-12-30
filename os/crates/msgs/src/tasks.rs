@@ -408,7 +408,7 @@ pub struct TaskWork {
     /// way [`Self::NOT_STOPPED`], even once its stop failure was heard.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
-    /// The number of that word (or [`Self::NEVER_BEGAN`]) while whoever asked
+    /// The number of that word (or [`Self::NEVER_BEGAN`], or [`Self::UNDER_WAY`]) while whoever asked
     /// for the work aloud has not been told it: whoever tells it gives the
     /// number back (`tasks/work_told`). Absent once it was told, when there is
     /// nothing to tell, or the chosen delivery is silent.
@@ -436,6 +436,10 @@ pub struct TaskWork {
 impl TaskWork {
     /// The number of the word that it never reached its agent.
     pub const NEVER_BEGAN: u64 = 0;
+    /// The number of the word that work still `started` goes on (a while after it was asked
+    /// for): how it goes, never what came of it, which has its own number as it ends. No
+    /// observation has it.
+    pub const UNDER_WAY: u64 = u64::MAX;
     /// The `why` of work that goes on though a person asked for its stop: it
     /// couldn't be stopped (contract 0.333).
     pub const NOT_STOPPED: &str = "not_stopped";

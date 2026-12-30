@@ -693,6 +693,9 @@ const WAITS_THERE: &str = "waits for you at your computer, and can only be answe
 /// Of work whose agent ended its turn with a question.
 const STOPPED_TO_ASK: &str = "has stopped with a question and waits for your answer";
 const DONE: &str = "is done";
+/// Of work still at it, not ended: what comes of it is told when it ends.
+const UNDER_WAY: &str =
+    "is still under way and not done yet; what comes of it is told when it ends";
 
 /// Who does it: a skill or other work.
 fn by(skill: bool) -> &'static str {
@@ -712,6 +715,8 @@ fn work_item(work: &TaskWork, theirs: bool) -> Value {
         (WorkStatus::Failed, _) => "failed",
         (WorkStatus::Unsure, _) => crate::work::UNSURE,
         (WorkStatus::Stopped, _) => crate::work::STOPPED,
+        // Its word while it goes on ([`TaskWork::UNDER_WAY`]): not its end.
+        (WorkStatus::Started, _) => UNDER_WAY,
         _ => DONE,
     };
     let words = |words: &Option<String>| words.clone().filter(|_| theirs);
@@ -723,6 +728,10 @@ fn work_item(work: &TaskWork, theirs: bool) -> Value {
         "text": words(&work.note)});
     if work.skill.is_some() && work.cause.is_none() {
         item["origin"] = "The lamp chose this skill.".into();
+    }
+    // Its word while it goes on ([`TaskWork::UNDER_WAY`]) has nothing of its own to tell.
+    if work.untold == Some(TaskWork::UNDER_WAY) && work.note.is_none() {
+        item["text"] = "no result yet: it goes on".into();
     }
     if theirs && work.status == WorkStatus::Done && work.note.is_some() {
         match work.then {
@@ -7923,6 +7932,14 @@ mod tests {
         let item = work_item(&goes_on, false);
         assert_eq!(item["stands"], crate::work::NOT_STOPPED);
         assert!(item["why"].is_null(), "a code is no word for them");
+        // Its word while it goes on is how it goes, never "done".
+        let under_way = TaskWork {
+            status: WorkStatus::Started,
+            note: None,
+            untold: Some(TaskWork::UNDER_WAY),
+            ..of(None)
+        };
+        assert_eq!(work_item(&under_way, true)["stands"], UNDER_WAY);
     }
 
     /// While somebody is in need, news of work waits, and a reminder they asked for is told.

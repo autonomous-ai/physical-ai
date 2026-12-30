@@ -315,6 +315,9 @@ struct Dispatch {
     /// ([`TaskWork::NEVER_BEGAN`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     told: Option<Audit>,
+    /// When they were told that it goes on ([`TaskWork::UNDER_WAY`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    under_way_told: Option<Audit>,
 }
 impl Dispatch {
     fn prepared() -> Self {
@@ -329,6 +332,7 @@ impl Dispatch {
             joined: None,
             joined_on: None,
             told: None,
+            under_way_told: None,
         }
     }
 }
@@ -662,6 +666,10 @@ pub const GONE_READS: u32 = 3;
 /// task 85 read `working` for 3.75 h, its run gone, a read failing every
 /// 120 s across restarts, and held every later hand-over behind it.
 pub const GONE_AFTER_MS: u64 = 5 * 60_000;
+/// Work still at it this long after its start was confirmed (`Dispatch::confirmed`, on the
+/// store's own clock) owes whoever asked a word of how it goes ([`TaskWork::UNDER_WAY`]), once
+/// (E15: "tells you how it goes").
+pub const UNDER_WAY_AFTER_MS: u64 = 60_000;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Receipt {
@@ -3423,6 +3431,7 @@ impl<P: Persistence> Engine<P> {
         }
         let told = match word {
             TaskWork::NEVER_BEGAN => &mut task.dispatch.told,
+            TaskWork::UNDER_WAY => &mut task.dispatch.under_way_told,
             word => {
                 let seen = find_observation(task, word)?;
                 &mut task.observations[seen].told
@@ -4727,6 +4736,21 @@ impl<P: Persistence> Engine<P> {
             .filter(|stop| status == WorkStatus::Started && stop.given_up.is_some());
         let news = failed_stop.filter(|stop| theirs && stop.late && !stop.failure_told);
         let untold = untold.or_else(|| news.and_then(|stop| stop.given_up));
+        // Agent work still at it [`UNDER_WAY_AFTER_MS`] after its start, with no word of its own
+        // yet (no question, no end, nothing taken up again), owes whoever asked one word of how it
+        // goes, once; what came of it is told as it ends. A silent delivery has none.
+        let under_way = !before
+            && theirs
+            && task.skill.is_none()
+            && status == WorkStatus::Started
+            && waits_for.is_none()
+            && !stop_requested
+            && current.is_none()
+            && !matches!(then, Some(pai_msgs::TaskAnswer::Silent))
+            && task.dispatch.under_way_told.is_none()
+            && started.boot_id == now.boot_id
+            && now.monotonic_ms.saturating_sub(started.monotonic_ms) >= UNDER_WAY_AFTER_MS;
+        let untold = untold.or_else(|| under_way.then_some(TaskWork::UNDER_WAY));
         if before {
             let seen_now = current.map(|seen| &seen.observed.boot_id);
             let owed = asked.owed || seen_now == Some(&now.boot_id);
@@ -4875,6 +4899,10 @@ impl<P: Persistence> Engine<P> {
             let under_way = work.status == WorkStatus::Started && work.waits_for.is_none();
             if under_way && let Some(queued) = agent.and_then(&waits) {
                 work.waits_for = Some(WaitsFor::Turn);
+                // Not begun at its agent: no word of how it goes yet.
+                if work.untold == Some(TaskWork::UNDER_WAY) {
+                    work.untold = None;
+                }
                 work.blocked_by = queued.blocked_by.filter(|id| open.contains(id));
             }
         }
@@ -6346,6 +6374,65 @@ mod tests {
             assert_eq!(done.untold.is_some(), mode != Silent);
             assert_eq!(done.cause, None);
         }
+    }
+
+    #[test]
+    fn work_going_on_a_minute_owes_one_word_of_how_it_goes() {
+        let (mut engine, _) = opened();
+        let id = accepted(&mut engine, 10);
+        let asked = engine.state.tasks[0].asked.as_mut().unwrap();
+        (asked.cause, asked.line_us) = (Some("line-1".into()), 10_000);
+        let none = BTreeSet::new();
+        let work =
+            |engine: &Engine<Memory>, at| engine.progress(&clock(at), &none, None).tasks[0].clone();
+        let before = work(&engine, 10 + UNDER_WAY_AFTER_MS - 1);
+        assert_eq!((before.status, before.untold), (WorkStatus::Started, None));
+        let going = work(&engine, 10 + UNDER_WAY_AFTER_MS);
+        assert_eq!(
+            (going.status, going.untold),
+            (WorkStatus::Started, Some(TaskWork::UNDER_WAY))
+        );
+        assert_eq!(going.note, None, "how it goes, not what came of it");
+        let told = engine
+            .work_told(STORE, id, TaskWork::UNDER_WAY, &clock(70_000))
+            .unwrap();
+        assert_eq!(told["told"], true);
+        assert_eq!(work(&engine, 200_000).untold, None, "once, not twice");
+        let end = observe(&mut engine, id, "The report is filed.", 210_000);
+        let done = work(&engine, 210_001);
+        assert_eq!((done.status, done.untold), (WorkStatus::Done, Some(end)));
+        assert_ne!(end, TaskWork::UNDER_WAY);
+    }
+
+    #[test]
+    fn work_over_within_a_minute_or_unasked_owes_no_word_of_how_it_goes() {
+        let none = BTreeSet::new();
+        let (mut engine, _) = opened();
+        let id = accepted(&mut engine, 10);
+        let asked = engine.state.tasks[0].asked.as_mut().unwrap();
+        (asked.cause, asked.line_us) = (Some("line-1".into()), 10_000);
+        let end = observe(&mut engine, id, "Done.", 30_000);
+        let done = engine.progress(&clock(10 + UNDER_WAY_AFTER_MS), &none, None);
+        assert_eq!(done.tasks[0].untold, Some(end), "its end only");
+        engine
+            .work_told(STORE, id, end, &clock(10 + UNDER_WAY_AFTER_MS))
+            .unwrap();
+        // Taken up again once told, long after its line: still no word of how it goes.
+        engine.state.tasks[0].taken_up = true;
+        let again = engine.progress(&clock(10 * UNDER_WAY_AFTER_MS), &none, None);
+        assert_eq!(
+            (again.tasks[0].status, again.tasks[0].untold),
+            (WorkStatus::Started, None)
+        );
+        // Nobody asked aloud, or they asked for its stop: nothing of how it goes.
+        let (mut engine, _) = opened();
+        let id = accepted(&mut engine, 10);
+        engine.state.tasks[0].asked.as_mut().unwrap().line_us = 10_000;
+        let at = clock(10 + UNDER_WAY_AFTER_MS);
+        assert_eq!(engine.progress(&at, &none, None).tasks[0].untold, None);
+        engine.state.tasks[0].asked.as_mut().unwrap().cause = Some("line-1".into());
+        let stopping = engine.progress(&at, &BTreeSet::from([id]), None);
+        assert_eq!(stopping.tasks[0].untold, None);
     }
 
     #[test]

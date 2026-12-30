@@ -8280,6 +8280,17 @@ used only to say it.
   back (`tasks/work_told`) once they heard it. Its harness is then
   [closed](#closing-a-finished-harness-1390-serve---close-told-on-in-the-product-unit).
   Who is told, and what a cut does, is in [0.261](contract/0.261.md).
+  Agent work (no skill) asked for aloud, still `started`, waiting for
+  nobody (nor for its turn at its agent), with no word of its own yet, a
+  minute (`engine::UNDER_WAY_AFTER_MS`, 60 s) after its start was confirmed
+  has `untold` [`TaskWork::UNDER_WAY`] (`u64::MAX`, no observation): one
+  word of how it goes, never its result. `tasks/work_told` with it keeps
+  `dispatch.under_way_told`, so it is owed once, and "tasks now" doesn't
+  count it as told; its end is told as before. Not for work from before
+  this start, a stop asked for, a silent delivery, or `no_news` (E15,
+  #13102; tests
+  `work_going_on_a_minute_owes_one_word_of_how_it_goes`,
+  `work_over_within_a_minute_or_unasked_owes_no_word_of_how_it_goes`).
 - **What an agent asks the person** (`ask_person`, contract [0.312](contract/0.312.md)).
   `person_asks.rs` keeps the question, in memory: `tasks/ask_person` and
   `tasks/asked` from `pai-control`, `tasks/answer_ask` from `pai-act`. On

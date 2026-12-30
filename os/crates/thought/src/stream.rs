@@ -341,6 +341,8 @@ impl Owed {
                                 OwedFrom::AskedThere(untold.is_none())
                             }
                             (Some(_), Some(Person)) => OwedFrom::Question,
+                            // How it goes, from the lamp: its agent said nothing yet.
+                            (Some(pai_msgs::TaskWork::UNDER_WAY), None) => OwedFrom::Agent,
                             (Some(_), None) => OwedFrom::AgentSaid(work.status),
                             (None, Some(Person)) => OwedFrom::TheirAnswer,
                             (None, None) => OwedFrom::Agent,

@@ -3782,11 +3782,20 @@ fn owner<C: Clock>(
                     );
                     // The voice told this task's news: kept for "tasks now",
                     // also when nothing is written (without `--close-told`).
+                    // A word of how it goes is no news of its end.
+                    let under_way = matches!(
+                        &work.request,
+                        Request::WorkTold {
+                            word: pai_msgs::TaskWork::UNDER_WAY,
+                            ..
+                        }
+                    );
                     if let (
                         Request::Told { id, .. } | Request::WorkTold { id, .. },
                         Ok(_),
                         Some(record),
                     ) = (&work.request, &answer, tasks_now.as_mut())
+                        && !under_way
                     {
                         record.told(*id, unix_ms());
                     }
