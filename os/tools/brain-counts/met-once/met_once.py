@@ -12,6 +12,8 @@ with "hi", "hello", "hey", "good morning" and the like or has "welcome back" in 
 
 **Bars, set before any run (30 Dec 2026), from ten sittings on; under that nothing is held or missed:**
   greeted twice   0     two hellos of its own within ten minutes in one sitting. Two people may each have had one: such are shown by themselves, with a second face told
+  … over a `left`  shown, no bar     two within ten minutes with nobody there in between: whoever is away for a minute and comes back is just who would be greeted twice, and it
+                         may have been somebody else (Stage on #13196, 30 Dec)
   not at all      1 in 10 at most     somebody turned to it, and it neither said nor did anything of its own, nor answered, within 10 s
 How well it greets, and whether a nod was enough, no script can say. A person who comes while another is there is no sitting of their own: `arrived` isn't said of them."""
 import argparse, gzip, json, re, time  # noqa: E401
@@ -75,11 +77,24 @@ def sittings(told):
             now["did"] = now["did"] or (at if now["turned"] else None)
     if now:
         out.append(now)
-    return [one | {"ended": one["ended"] or last} for one in out if (one["ended"] or last) - one["began"] >= PASSES_S]
+    return [one | {"ended": one["ended"] or last} for one in out]
+
+
+def long_ones(all_of):
+    return [one for one in all_of if one["ended"] - one["began"] >= PASSES_S]
 
 
 def twice(one):
     return any(b - a <= AGAIN_S for a, b in zip(one["hellos"], one["hellos"][1:]))
+
+
+def over_a_left(all_of):
+    """The hellos that came within ten minutes of the last one of the sitting before, short ones and all: (when, how long after the other, how long nobody was there)."""
+    out = []
+    for was, one in zip(all_of, all_of[1:]):
+        if was["hellos"] and one["hellos"] and one["hellos"][0] - was["hellos"][-1] <= AGAIN_S:
+            out.append((one["hellos"][0], one["hellos"][0] - was["hellos"][-1], one["began"] - was["ended"]))
+    return out
 
 
 def missed(one):
@@ -89,7 +104,8 @@ def missed(one):
     return one["did"] is None or one["did"] - one["turned"] > SOON_S
 
 
-def show(all_of):
+def show(every):
+    all_of = long_ones(every)
     clock = lambda at: time.strftime("%H:%M:%S", time.localtime(at))  # noqa: E731
     for one in all_of:
         turned = f"turned after {one['turned'] - one['began']:.0f} s" if one["turned"] else "never turned"
@@ -102,6 +118,9 @@ def show(all_of):
     print(f"{len(all_of)} sittings of {PASSES_S} s and more, in {len(turned)} somebody turned to it")
     held = lambda ok, of: "few" if of < FEW else "held" if ok else "MISSED"  # noqa: E731
     print(f"greeted twice within ten minutes: {two}, of them {alone} with no second face told (bar 0: {held(two == 0, len(all_of))})")
+    again = over_a_left(every)
+    print(f"greeted again within ten minutes of a hello, with nobody there in between: {len(again)}, no bar" + "".join(
+        f"\n  {clock(at)}  {after:.0f} s after the other, {away:.0f} s with nobody there" for at, after, away in again))
     print(f"turned to it, and nothing within {SOON_S} s: {none} of {len(turned)} (bar 1 in 10: {held(none * 10 <= len(turned), len(turned))})")
 
 
@@ -117,9 +136,12 @@ def test():
            event(950, "arrived"), event(960, "left"),  # passes by
            event(1000, "arrived"), event(1005, "facing"), line(1007, "Hey, ten past two.", answers="l-1"), line(1300, "Welcome back!"), event(1400, "left"),  # an answer is no hello
            event(2000, "arrived"), line(2003, "Good morning."), event(2030, "facing"), event(2100, "left")]  # greeted before they turned
-    got = sittings(day)
+    got = long_ones(sittings(day))
     assert [(twice(one), missed(one), len(one["hellos"])) for one in got] == [(True, False, 2), (False, True, 0), (False, False, 0), (False, True, 0), (False, False, 1), (False, False, 1)], got
-    assert not sittings([line(1, "Hello!")])
+    assert not sittings([line(1, "Hello!")]) and not over_a_left(sittings(day))
+    # Away for twenty seconds and greeted again (Stage); and one greeted anew after a quarter of an hour.
+    back = [event(0, "arrived"), line(4, "Hello!"), event(300, "left"), event(320, "arrived"), line(324, "Hi!"), event(400, "left"), event(1300, "arrived"), line(1304, "Hello again!")]
+    assert over_a_left(sittings(back)) == [(324, 320, 20)] and not any(map(twice, sittings(back)))
     print("ok")
 
 
