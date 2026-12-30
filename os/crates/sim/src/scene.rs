@@ -82,6 +82,7 @@
 //!   the camera's newest frame, the kit's test picture, given to the stream on `camera/glimpse` by the eyes' own code.
 //!   Before the first, no camera: the stream sees nothing. A scene with either plays at real time, since a permission's
 //!   life is the host's.
+//! - `camera thing`: from then on something new lies in that picture, low on its right.
 //! - `far`, `near`: they stand across the room, their face a tenth of the picture tall, or at the desk again. Said after
 //!   they arrive; whoever arrives is at the desk.
 //! - `look away`, `look back`: their face turns from the lamp, or back to it
@@ -413,6 +414,8 @@ pub enum Act {
     Touch,
     /// The camera's permission: open (true) or shut.
     Camera(bool),
+    /// Something new lies in the camera's picture from now on.
+    CameraThing,
     Stand,
     Leave,
     /// Their face turned away from the lamp (true), or back to it.
@@ -579,6 +582,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("touch", "") => Act::Touch,
             ("camera", "open") => Act::Camera(true),
             ("camera", "shut") => Act::Camera(false),
+            ("camera", "thing") => Act::CameraThing,
             ("laugh", until) => match time_of(until) {
                 Some(until) if until > at => Act::Laugh(until),
                 _ => return Err(bad("laugh takes the time the laugh ends, after its own")),
@@ -664,7 +668,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, camera thing, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
                 ));
             }
         };
@@ -1521,6 +1525,39 @@ impl Camera {
     }
 }
 
+/// The picture with a red thing in it, low on its right, an eighth of it wide and high.
+fn with_a_thing(jpeg: &[u8]) -> Option<Vec<u8>> {
+    use zune_jpeg::{
+        JpegDecoder,
+        zune_core::{colorspace::ColorSpace, options::DecoderOptions},
+    };
+    let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGB);
+    let mut decoder = JpegDecoder::new_with_options(jpeg, options);
+    let mut rgb = decoder.decode().ok()?;
+    let (width, height) = decoder.dimensions()?;
+    for row in (rgb.chunks_exact_mut(width * 3))
+        .skip(height * 3 / 4)
+        .take(height / 8)
+    {
+        for point in (row.chunks_exact_mut(3))
+            .skip(width * 3 / 4)
+            .take(width / 8)
+        {
+            point.copy_from_slice(&[200, 20, 20]);
+        }
+    }
+    let mut out = Vec::new();
+    jpeg_encoder::Encoder::new(&mut out, 90)
+        .encode(
+            &rgb,
+            u16::try_from(width).ok()?,
+            u16::try_from(height).ok()?,
+            jpeg_encoder::ColorType::Rgb,
+        )
+        .ok()?;
+    Some(out)
+}
+
 /// How a scene is played.
 #[derive(Clone, Debug, Default)]
 pub struct Options {
@@ -1877,6 +1914,13 @@ fn play_paced(
                         camera.set(*open);
                     }
                     clock.leave_slide(if *open { Slide::Open } else { Slide::Closed })?;
+                }
+                Act::CameraThing => {
+                    if let Some(camera) = &mut out.camera {
+                        camera.picture = with_a_thing(&camera.picture).ok_or_else(|| {
+                            io::Error::other("nothing can be laid in the test picture")
+                        })?;
+                    }
                 }
                 Act::Air(reading) => {
                     air = stimuli::air_of(reading).map(|reading| (reading, now_us));
@@ -2466,11 +2510,11 @@ fn mutes(events: &[Event]) -> bool {
     events.iter().any(|event| matches!(event.act, Act::Mute(_)))
 }
 
-/// Whether the scene has a camera (`camera open`, `camera shut`).
+/// Whether the scene has a camera (`camera open`, `camera shut`, `camera thing`).
 fn uses_the_camera(events: &[Event]) -> bool {
     events
         .iter()
-        .any(|event| matches!(event.act, Act::Camera(_)))
+        .any(|event| matches!(event.act, Act::Camera(_) | Act::CameraThing))
 }
 
 /// How much of the scene until `at` a `pass` let go by unplayed.
@@ -3605,6 +3649,36 @@ mod tests {
         assert!((Duration::from_millis(900)..Duration::from_millis(1_200)).contains(&said[1].0));
         assert!((Duration::from_millis(2_900)..Duration::from_millis(3_200)).contains(&said[2].0));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The thing is in the picture afterwards, in its place alone, bright enough on its own to be found.
+    #[test]
+    fn a_thing_is_laid_in_the_test_picture() {
+        assert!(uses_the_camera(
+            &parse("0 camera thing\n0:01 end\n").unwrap()
+        ));
+        let grey = |jpeg: &[u8]| {
+            use zune_jpeg::zune_core::{colorspace::ColorSpace, options::DecoderOptions};
+            let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::Luma);
+            let mut decoder = zune_jpeg::JpegDecoder::new_with_options(jpeg, options);
+            let grey = decoder.decode().unwrap();
+            (grey, decoder.dimensions().unwrap())
+        };
+        let card = crate::kit_stand_ins::test_card().unwrap();
+        let ((was, size), (is, now)) = (grey(&card), grey(&with_a_thing(&card).unwrap()));
+        assert_eq!(size, now);
+        let (width, height) = size;
+        // The mean apart over an eighth by an eighth, from this corner on.
+        let apart = |left: usize, top: usize| {
+            let points = (top..top + height / 8)
+                .flat_map(|y| (left..left + width / 8).map(move |x| y * width + x));
+            let (sum, n) = points.fold((0i64, 0i64), |(sum, n), at| {
+                (sum + i64::from(is[at]) - i64::from(was[at]), n + 1)
+            });
+            (sum / n).abs()
+        };
+        assert!(apart(width * 3 / 4, height * 3 / 4) > 16);
+        assert!(apart(width / 4, height / 4) < 4);
     }
 
     /// A face that comes in at a side is there for a second, wholly in the picture, then in the middle; a plain `arrive`

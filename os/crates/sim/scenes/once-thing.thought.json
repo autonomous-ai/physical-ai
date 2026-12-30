@@ -17,21 +17,27 @@
       "say": "1: a book, none is seen: not yet"
     },
     {
-      "when": "It is 10:01",
-      "again": true,
-      "first_ms": 800,
+      "first": "the one you last wrote down, and the one you see now",
+      "first_ms": 500,
       "every_ms": 5,
-      "say": "seeing: a red book on the desk, beside the mug\nlistening: nothing\nthe people: them\nthe mood: calm\nawareness: a book has come to the desk\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+      "say": "changed: yes\nnew: a red book lies on the desk\nthing: yes\nwho: no\nseen: A desk with a mug, and a red book beside it."
     },
     {
-      "when": "It is 10:02",
+      "first": "the one you last wrote down, and the one you see now",
       "again": true,
-      "first_ms": 800,
+      "first_ms": 500,
       "every_ms": 5,
-      "say": "seeing: a red book on the desk, beside the mug\nlistening: nothing\nthe people: them\nthe mood: calm\nawareness: a book has come to the desk\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+      "say": "changed: no\nnew:\nthing:\nwho:\nseen:"
     },
     {
-      "when": "It is 10:03",
+      "first": "this picture is what you see now",
+      "again": true,
+      "first_ms": 500,
+      "every_ms": 5,
+      "say": "seen: A desk with a mug on it."
+    },
+    {
+      "when": "red book",
       "again": true,
       "first_ms": 800,
       "every_ms": 5,

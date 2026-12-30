@@ -5980,15 +5980,14 @@ def scene_once_music(messages, report, args, requests):
 
 
 def scene_once_thing(messages, report, args, requests):
-    """"Once there's a book beside you": with nobody saying a word it looks, as somebody waits for a thing. The book is there from the
-    first whole minute of the scene's clock after they asked."""
+    """"Once there's a book beside you": with nobody saying a word it finds the thing that has come into its picture, and says so."""
     line = next((m for m in heard_lines(messages) if "a book beside you" in m.payload["text"].lower()), None)
     sees = [m for m in steps(messages) if "red book" in ((m.payload.get("answers") or {}).get("seeing") or "")]
     report.check(bool(sees), "looked", f"{len(sees)} thought(s) saw the book")
     told_once_it_happened(messages, report, args, "a book beside you", "anna's", line and line.at_us + BOOK_AFTER_US)
 
 
-# `once-thing.thought.json` sees the book from 10:01 on, a minute into the scene, which begins at 10:00; their line is over at 0:20.
+# `once-thing.scene` lays the thing in the camera's picture at 1:00; their line is over at 0:20.
 BOOK_AFTER_US = 40_000_000
 
 
