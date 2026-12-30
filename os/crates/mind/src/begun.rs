@@ -269,6 +269,8 @@ struct Around {
     jobs: Vec<String>,
     /// The skills that are off or paused; none where nobody knows, as the list didn't come in time.
     paused: Option<Vec<crate::acts::SkillState>>,
+    /// What rings and has the voice, by name ([`Mind::ringing`]): the answer is told that it is said before it.
+    ringing: Vec<String>,
 }
 
 impl Around {
@@ -284,6 +286,9 @@ impl Around {
             Some("something_done")
         } else if self.jobs != now.jobs {
             Some("a_job")
+        } else if self.ringing != now.ringing {
+            // Begun at a pause and told that it is to give the news itself, it would give it behind the ring, once more.
+            Some("a_ring")
         } else if (now.paused.as_deref())
             .is_some_and(|now| now != self.paused.as_deref().unwrap_or_default())
         {
@@ -438,6 +443,7 @@ impl Mind {
         jobs.dedup();
         Around {
             jobs,
+            ringing: self.ringing(),
             paused: skills.map(|skills| crate::acts::paused(skills, clock::now_us())),
             forgot_us: self.senses.forgot_us(),
             calls: self.held.calls(),
@@ -1455,6 +1461,7 @@ mod begun_again {
             room: Room::of(None, Vec::new(), String::new()),
             jobs: Vec::new(),
             paused: Some(Vec::new()),
+            ringing: Vec::new(),
         };
         for (now, then, why) in [
             ("where are my keys?", around(0, 0), None),
