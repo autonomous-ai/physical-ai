@@ -21,8 +21,8 @@
 #                                0 records it as not run, never a pass;
 #                                one this lamp passed in the last 30 days
 #                                is kept, kept_stress below;
-#                                BODY_V2=yes: 5 min on lamp body v2's lower
-#                                and high stands, then the lower stand held)
+#                                a v2 arm, what new lamps ship with: 5 min on
+#                                its lower and high stands, then the lower one held)
 #   factory-run.sh selftest ID   lamp set up from the app: step 4 (4c4), the
 #                                ring judged within 4 s, not checked allowed
 #                                only for touch_by_hand and storage (#3530);
@@ -228,7 +228,7 @@ if [[ $MODE == unset ]]; then
   done
   rm -f "$DIR/measure.jsonl"                  # measure.py adds to it; the run before has its own copy in history/
   # and what a run writes only when there is something to say
-  sed -i -E '/^(SERVO_CAL_NEEDED|LOOK_AT|DAC_DROPPED|PWM5_REBOOT|BODY_V2_FROM|BODY_V2_STAND|MAC_END0_OTHERS)=/d' "$REC"
+  sed -i -E '/^(SERVO_CAL_NEEDED|LOOK_AT|DAC_DROPPED|PWM5_REBOOT|BODY_V2_FROM|BODY_V2_STAND|LAMP_ENV_ASIDE|MAC_END0_OTHERS)=/d' "$REC"
 fi
 rec "LAMP_ID=$ID" "HOSTNAME=$(hostname)" \
     "BUILD=$(jq -r .installed.sequence /var/lib/lampos-update/state.json)" \
@@ -818,9 +818,8 @@ fi
 # open that makes the softvol control). Delete the drop-in for the default.
 status "RUNNING speaker level"
 SPEAKER_LEVEL=${SPEAKER_LEVEL:-100%}
-# HAT v2 basic (a USB DAC): the DAC's own level, 70 % (the hardware lead, 23 Dec: "for hat v2 with
-# usb dac, set volume 70% in alsamixer"); hatv2-setup.sh sets it again and stores it.
-export DAC_LEVEL=${DAC_LEVEL:-70%}
+# HAT v2 basic (a USB DAC): the DAC's own level goes by its make (hatv2/dac.sh, level_of: the AB17X at step 111, 92 in alsamixer,
+# the hardware lead, 30 Dec), or is DAC_LEVEL when that is given; hatv2-setup.sh sets it again and stores it.
 # The lamp volume (the softvol over -30..0 dB, 0-100), kept by alsactl store
 # and read back into the record: 70 on every lamp, in tests and as shipped
 # (kyle-aus, 2 Dec; review #12331 found the default still at 100). The
@@ -877,8 +876,8 @@ else
   # whatever its make (the one USB card that plays and is not the camera or the
   # voice mic; so far the AB17X, 001f:0b23), and names it lamp_dac. The prompts
   # play there, through a softvol on the HDMI card at LAMP_VOLUME as lampOS's
-  # speaker will (asound-basic.conf), the DAC's own level (if it has one) at
-  # 100%, and the amp unmuted while lamp_dac plays.
+  # speaker will (asound-basic.conf), the DAC's own level (if it has one) as
+  # it ships (DAC_LEVEL), and the amp unmuted while lamp_dac plays.
   V2_AUDIO=$DIR/hat-v2-audio
   mkdir -p "$V2_AUDIO/bin"
   if [[ -e /proc/asound/Lite ]]; then
@@ -1010,7 +1009,7 @@ EOF
         sleep 0.5
       done
       (( tries == 0 )) || rec "DAC_DROPPED=yes: card lamp_dac gone as its level was set, back after $tries tries (0.5 s apart)"
-      lvl="$(amixer -c lamp_dac sget "$DAC_CTL" | grep Playback | grep -o '\[[0-9]*%\]' | head -1 | tr -d '[]') (asked $DAC_LEVEL; HAT v2 basic: the DAC's $DAC_CTL)"
+      lvl="$(amixer -c lamp_dac sget "$DAC_CTL" | grep Playback | grep -oE '\[[0-9]+%\]( \[[-0-9.]+dB\])?' | head -1 | tr -d '[]') (asked $DAC_LEVEL; HAT v2 basic: the DAC's $DAC_CTL)"
     else
       lvl="none (HAT v2 basic: the DAC has no level of its own)"
     fi
@@ -1091,21 +1090,30 @@ fi
 
 # Which arm the lamp has (24 Dec). Lamp body v2 is another arm, not only another pose: the kit calibrates every rest pose
 # to the same counts, so on a v2 arm the v1 stand (head pitch 1772) looks at the table, and a v1 arm cannot reach the
-# lower stand. What tells them apart is how far the head pitch servo can go: 738-892 to 2099-2466 on every v2 arm
-# measured, 1172-1441 to 2861-3090 on every v1 arm (99 calibrations of 75 lamps), nothing between. So the arm decides
-# which stands are stressed, not the word given at the start.
+# lower stand. The head pitch servo's own limits tell them apart (lamp-names.sh, lamp_arm). New lamps ship with body v2 (the
+# hardware lead, 30 Dec: "from now on hw team ship body v2 by default"), and nothing is to be said at the start for either: the
+# arm decides which stands are stressed, written and shipped, whatever the start said.
 lim=$(sed -n 's/^RECORD SERVO_CAL=.* 5:-\{0,1\}[0-9]*\/\([0-9]*-[0-9]*\).*/\1/p; s/^servo-calibrate: limits .*head pitch \([0-9]*-[0-9]*\).*/\1/p' <<<"$out" | tail -1)
-ARM=unknown
-if [[ $lim =~ ^([0-9]+)-([0-9]+)$ ]]; then
-  lo=${BASH_REMATCH[1]} hi=${BASH_REMATCH[2]}
-  if (( lo >= 600 && lo < 1000 && hi < 2650 )); then ARM=v2; elif (( lo > 1100 && hi > 2650 && hi < 3300 )); then ARM=v1; fi
-fi
+ARM=$(lamp_arm "$lim"); lo=${lim%-*} hi=${lim#*-}
 rec "ARM=$ARM (head pitch servo ${lim:-not read})"
-[[ $ARM != unknown ]] || fail "the arm is neither v1 nor v2: the head pitch servo goes ${lim:-?} (v2: 738-892 to 2099-2466, v1: 1172-1441 to 2861-3090). Calibrate again (CALIBRATE=yes)"
-if [[ $ARM == v2 && ${BODY_V2:-no} != yes ]]; then
-  say "a v2 arm: BODY_V2=yes from here on"; BODY_V2=yes; rec "BODY_V2_FROM=the arm (the run was started without BODY_V2=yes)"
-elif [[ $ARM == v1 && ${BODY_V2:-no} == yes ]]; then
-  fail "BODY_V2=yes on a v1 arm (head pitch servo $lim): it cannot reach the v2 stands. Start again without it"
+[[ $ARM != unknown ]] || fail "the arm is neither v1 nor v2: the head pitch servo goes ${lim:-?} (v2: 738-892 to 2099-2475, v1: 1172-1441 to 2861-3090). Calibrate again (CALIBRATE=yes)"
+BODY_V2=no; v1_arm=""
+if [[ $ARM == v2 ]]; then BODY_V2=yes; say "a v2 arm: tested on its own stands"
+else
+  # It goes on as ever, on the v1 stands: every v2 one is out of its reach, and its head servo would press against its end there.
+  v1_arm="; WARN a v1 arm, and new lamps ship with body v2: ask the lead before it is packed"
+  say "a v1 arm: tested on its own stands"
+fi
+# lamp.env can hold another arm's stand: an arm that was changed comes calibrated to the same rest, so nothing before this says so. A v1 arm never gets
+# to a v2 stand, and would press against its end for the whole stress ("ensure it wont harm any issue to servo of body v1", the lead, 30 Dec). Such a
+# lamp.env is set aside with lampOS's note of a stand it has just lowered, before anything moves, and step 1 measures this arm's own.
+if [[ $(lamp_stand_is "$lim") == too-far ]]; then
+  aside=$(date +%Y%m%d%H%M%S)
+  for f in "$ENV_FILE.v2-stand-pending" "$ENV_FILE"; do
+    [[ ! -e $f && ! -L $f ]] || mv "$f" "$f.before-arm-$aside" || fail "$f has another arm's stand and could not be set aside: nothing may drive this arm there"
+  done
+  say "lamp.env has a stand that this $ARM arm cannot reach: set aside (lamp.env.before-arm-$aside), and measured again"
+  rec "LAMP_ENV_ASIDE=$(date '+%F %T %z'): its stand was out of this $ARM arm's reach (head pitch servo $lim), so another arm's"
 fi
 # Whether this lampOS's body can hold a v2 arm's lower stand (its help is read whole, then looked through: a grep that stops early ends the writer).
 body_takes_v2() {
@@ -1114,10 +1122,10 @@ body_takes_v2() {
   [[ -x $bin && $("$bin" --help 2>&1) == *'--body v2'* ]]
 }
 # 18890, 20540 and 21233 cannot: a v2 arm looks at the table there. The kit's own body v2 (tools/body-v2) holds the stand on 21233, and lampOS's
-# rename knows it and carries its stand over (migration/host/body_v2.rs). A HAT v2 lamp gets it from this run, put on where the run starts the
-# lamp's body, further on: this run's mark holds such a lamp on the build of its card, and there is no card image after 21233's (25 Dec). So does
-# a lamp that has it already. A HAT v1 lamp updates itself to a build that can. Any other v2 arm is refused now, not after half an hour;
-# V2_ANY_BUILD=yes counts only for one that would be.
+# rename knows it and carries its stand over (migration/host/body_v2.rs). Every lamp with a v2 arm gets it from this run, put on where the run starts
+# the lamp's body, further on: with either HAT, since body v2 is what ships (30 Dec; lamp-9adf, a HAT v1, has stood on it since 16 Dec). On an older
+# build nothing holds it, and such a lamp is refused now, not after half an hour; V2_ANY_BUILD=yes counts only for one that would be. It comes out of its
+# next updates on the v1 stand all the same (lamp-0a1f, 30 Dec): factory env once more after them, or bench/stand.sh, gives it its own.
 OWN_BODY_V2=/etc/systemd/system/lamp-body.service.d/zz-hw-body-v2.conf
 own_fits() {   # it came with the kit (bench/frun.sh), and is made for the lampOS this lamp runs: its install.sh asks the same
   local for_build; for_build=$(cat "$HOME_DIR/body-v2/lamp-body.commit" 2>/dev/null)
@@ -1140,12 +1148,12 @@ if [[ $ARM == v1 && $PRE == lamp && -f $OWN_BODY_V2 ]]; then
   rm -f "$OWN_BODY_V2"; systemctl daemon-reload; quiet_voice; systemctl stop $PRE-voice
   say "a v1 arm: the kit's own body v2, on this lamp from before, is taken off"; rec "BODY_V2_STAND=none: a v1 arm now, and the kit's own body v2 was taken off"
 elif [[ $ARM == v2 && $PRE == lamp ]] && ! body_takes_v2; then
-  if [[ $HAT == v2 || -f $OWN_BODY_V2 ]] && own_fits; then
+  if own_fits; then
     own_body=yes; say "a v2 arm on a build that cannot hold its stand: the kit's own body v2 goes on at the end of this run"
   elif [[ ! -f $OWN_BODY_V2 && ${V2_ANY_BUILD:-no} != yes ]]; then
     build=$(jq -r .installed.sequence /var/lib/lampos-update/state.json)
-    if [[ $HAT != v2 ]]; then why="Let it update itself: sudo bash $HOME_DIR/lamp-updates.sh free, then off and on, and wait until it is on the new build. Then start again"
-    elif [[ $build == 21233 ]]; then why="The kit's own body v2, which holds it on 21233, did not come with the kit: start the run with bench/frun.sh, which sends it, and says so when this Mac has no copy (tools/body-v2/README.md)"
+    if [[ $build == 21233 ]]; then why="The kit's own body v2, which holds it on 21233, did not come with the kit: start the run with bench/frun.sh, which sends it, and says so when this Mac has no copy (tools/body-v2/README.md)"
+    elif [[ $HAT != v2 ]]; then why="Let it update itself: sudo bash $HOME_DIR/lamp-updates.sh free, then off and on, and wait until it is on the new build. Then start again"
     else why="Flash it with the card image of build 21233 (release lamp-v2-image-21233): there the kit's own body v2 holds it"; fi
     fail "this lamp has a v2 arm, and build $build cannot hold its lower stand by itself (23970 and later can). $why. V2_ANY_BUILD=yes tests it as it is, never a PASS"
   fi
@@ -1189,7 +1197,7 @@ if ! grep -q ^BODY_POSES= "$ENV_FILE" 2>/dev/null; then
   # only stop there and strain, and lampOS stays 20 counts inside them (body.rs, OWN_RANGE_MARGIN). Everywhere else it is the v1
   # stand, as before.
   low=()
-  if [[ $PRE == pai && ${BODY_V2:-no} == yes && ${BODY_V2_LOWER:-431,1,-994} == 431,1,-994 ]] && grep -q -- --low-stand "$HOME_DIR/steps.sh"; then
+  if [[ $PRE == pai && $BODY_V2 == yes && ${BODY_V2_LOWER:-431,1,-994} == 431,1,-994 ]] && grep -q -- --low-stand "$HOME_DIR/steps.sh"; then
     help=$("$MEASURE" --help 2>&1)
     if [[ $help == *--low-stand* ]]; then
       up=$(grep -o 'pitch [0-9]*;' <<<"$out" | head -1 | tr -dc 0-9); up=$(( ${up:-0} - 994 ))
@@ -1249,15 +1257,15 @@ assert all(0 <= v <= 4095 for v in new), new
 print(",".join(map(str, new)))
 PY
 }
-# Lamp body v2 in lampOS (kyle-aus, 24 Dec: lamp-bde1 stood on the v1 stand, its head to the table): BODY_V2=yes
-# writes the lower stand the stress holds (BODY_V2_LOWER, offsets from rest: the head pitched up) and --body v2
+# Lamp body v2 in lampOS (kyle-aus, 24 Dec: lamp-bde1 stood on the v1 stand, its head to the table): a v2 arm gets
+# the lower stand the stress holds (BODY_V2_LOWER, offsets from rest: the head pitched up) and --body v2
 # (the servos let go when folded), when this lampOS's body takes them: its --help names --body v2, and a stand
 # pitched under the 1670 floor takes the floor down with it there. lamp-body is restarted on it further on.
 # 18890, 20540 and 21233 have no such option: their body does not start with it, and stops half way up on the lower
 # stand without it. There lamp.env keeps the v1 stand, and the kit's own body v2 has the lower one in a file of its own
 # (own_body, above). Without it a v2 arm looks at the table, which is not a lamp to ship: the run ends PARTLY TESTED and
 # says so (until 24 Dec it ended PASS).
-if [[ ${BODY_V2:-no} == yes ]]; then
+if [[ $BODY_V2 == yes ]]; then
   [[ -L $ENV_FILE ]] && ENV_FILE=$(readlink -f "$ENV_FILE")   # sed -i would replace the link, not the file behind it
   if body_takes_v2; then
     v2s=$(low_stand "${BODY_V2_LOWER:-431,1,-994}") || fail "body v2: the lower stand cannot be worked out from $ENV_FILE"
@@ -1287,7 +1295,7 @@ if [[ ${BODY_V2:-no} == yes ]]; then
         *) fail "body v2: $OWN_POSES is from before this calibration and could not be written again" ;;
       esac
     else
-      not_tested+=("the lower stand in lampOS: build $(jq -r .installed.sequence /var/lib/lampos-update/state.json) cannot hold it, so this v2 arm stands on the v1 stand, its head to the table")
+      not_tested+=("the lower stand in lampOS: build $(jq -r .installed.sequence /var/lib/lampos-update/state.json) cannot hold it, so this v2 arm stands on the v1 stand, its head to the table. Once the lamp has updated itself: factory env again, which gives it its own")
     fi
   fi
 fi
@@ -1332,11 +1340,12 @@ elif [[ $SERVO_STRESS_MIN == "$STRESS_FULL" ]] && kept_stress; then
   status "RUNNING 4h servo stress: not again, $kept is kept (same board, servos and arm)$slide_left"
 else
   [[ -z ${KEPT_WHY:-} ]] || say "4h: the stress on record does not count: $KEPT_WHY"
-  status "RUNNING 4h servo stress ($SERVO_STRESS_MIN min${BODY_V2:+, BODY_V2=$BODY_V2})$slide_left"
-  # Lamp body v2 (kyle-aus, 14 Dec, lamp-f76a): BODY_V2=yes cycles the lower
-  # and high stands for 5 min, then holds the lower stand for the rest, 20 of
-  # 25 min, to load the shoulder (kyle-aus, 18 Dec; servo-stress.py says how).
-  export BODY_V2=${BODY_V2:-no}
+  status "RUNNING 4h servo stress ($SERVO_STRESS_MIN min, on the $ARM arm's stands)$slide_left"
+  # Lamp body v2 (kyle-aus, 14 Dec, lamp-f76a): a v2 arm (BODY_V2=yes, from
+  # the arm itself, above) cycles the lower and high stands for 5 min, then holds
+  # the lower stand for the rest, 20 of 25 min, to load the shoulder (kyle-aus,
+  # 18 Dec; servo-stress.py says how).
+  export BODY_V2
   free_ring
   speak_measured factory_servo_stress _2
   [[ -f $HOME_DIR/servo-stress.py ]] || fail "no $HOME_DIR/servo-stress.py: copy the kit again (4h)"
@@ -1433,5 +1442,5 @@ rec "RESULT_UNSET=PASS" "RESULT_UNSET_AT=$at" "RESULT_UNSET_KIT=${KIT:-not sent}
 # What would stop its reset now, said with the PASS, not when the person has left: the slide closed, for one.
 why=$(LAMP_GUARD_OWN=factory-run bash "$HOME_DIR/lamp-guard.sh" pass 2>&1 | tail -1)
 [[ $why == "GUARD|ok" ]] && why="" || why=": it would not be reset now: ${why#GUARD|refused|}"
-status "PASS unset${kept:+; kept: $kept}$why$usb_late${look:+; WARN look at it: $look}"
+status "PASS unset${kept:+; kept: $kept}$why$usb_late$v1_arm${look:+; WARN look at it: $look}"
 [[ $spoke_done == yes ]] || speak factory_all_done

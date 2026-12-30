@@ -11,12 +11,12 @@
 # rename on the v1 stand, its head to the table. So nothing that is written below is ever changed, the drop-in's text and the modes included.
 set -u
 ID=${1:-}; DO=${2:-}; HERE=$(cd "$(dirname "$0")" && pwd)
-D=/opt/hw-first/body-v2; CONF=/etc/systemd/system/lamp-body.service.d/zz-hw-body-v2.conf; ENV_FILE=/etc/lampOS/body/lamp.env
+RECORD=/var/lib/lamp-test/factory.env; D=/opt/hw-first/body-v2; CONF=/etc/systemd/system/lamp-body.service.d/zz-hw-body-v2.conf; ENV_FILE=/etc/lampOS/body/lamp.env
 LOWER_SHOULDER=431 LOWER_ELBOW=1 LOWER_PITCH=-994   # the lower stand from rest, posed by the hardware lead (14 Dec 2026)
 fail() { echo "BODY_V2=FAIL: $*"; exit 1; }
 [ "$(id -u)" = 0 ] || fail "run as root"
 [ "$(hostname)" = "lamp-$ID" ] || fail "this lamp is $(hostname), not lamp-$ID"
-[ ! -f /etc/systemd/system/pai.target ] || fail "this lamp has the renamed lampOS, whose own body has the lower stand: factory env with BODY_V2=yes writes it in lamp.env. Nothing changed"
+[ ! -f /etc/systemd/system/pai.target ] || fail "this lamp has the renamed lampOS, whose own body has the lower stand: factory env writes it in lamp.env, and so does bench/stand.sh. Nothing changed"
 well() {   # lamp-body active for 20 s with no restart
   local r; for _ in $(seq 20); do systemctl -q is-active lamp-body && break; sleep 0.5; done
   r=$(systemctl show lamp-body -p NRestarts --value); sleep 20
@@ -35,6 +35,9 @@ on)
   [ -n "${pitch:-}" ] && [ -n "${roll:-}" ] && [ -n "${yaw:-}" ] && [ -n "${shoulder:-}" ] && [ -n "${elbow:-}" ] \
     && grep -qE -- '--stand [0-9,]+' "$ENV_FILE" || fail "no --home, --folded-arm and --stand in $ENV_FILE"
   stand=$((pitch + LOWER_PITCH)),$roll,$yaw,$((shoulder + LOWER_SHOULDER)),$((elbow + LOWER_ELBOW))
+  # The head servo's own limits, as the last calibration left them in the record: a v1 arm does not get to this stand, by 357 counts at least.
+  limits=$(sed -n 's/^SERVO_CAL=.* 5:-\{0,1\}[0-9]*\/\([0-9]*-[0-9]*\).*/\1/p' "$RECORD" 2>/dev/null | tail -1)
+  [ -z "$limits" ] || [ $((pitch + LOWER_PITCH)) -ge $((${limits%-*} + 20)) ] || fail "the head pitch servo goes $limits and cannot get to $((pitch + LOWER_PITCH)): a v1 arm, or a head that was not moved all the way up in the calibration. Nothing changed"
   unit=$(systemctl show lamp-body -p FragmentPath --value); start=$(grep '^ExecStart=/' "$unit" | tail -1)
   case $start in *'/lamp-body '*'$BODY_POSES'*) ;; *) fail "lamp-body's start line is not as expected in $unit";; esac
   mkdir -p "$D" "${CONF%/*}"; install -m 755 "$HERE/lamp-body" "$D/lamp-body.new" && mv "$D/lamp-body.new" "$D/lamp-body" || fail "lamp-body not copied"

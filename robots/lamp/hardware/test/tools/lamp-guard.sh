@@ -22,8 +22,9 @@
 #     would not hear, or would hear with privacy on.
 # ship   for a lamp that goes to a customer on the lead's word (SHIP_VERDICT, noted after the last run), also what no word of
 #        his covers: the lamp's colour said, a pro lamp's UART used, the CPU stress and the inputs passed, on HAT v2 also the fan and the board setup, all in the last run and on
-#        this board (MAC_END0); a slide that can be read; the stable feed (lamp_feed); a HAT v2 on 21233 or later; by the old
-#        names a v2 arm with the kit's own body v2 on. A PASS that is not this kit's needs his word as a run without one does.
+#        this board (MAC_END0); a slide that can be read; the stable feed (lamp_feed); a HAT v2 on 21233 or later; and the stand of
+#        the arm it has: a v2 arm on its own (by the old names with the kit's own body v2 on), and no arm on one that it cannot
+#        reach. A PASS that is not this kit's needs his word as a run without one does.
 # pass   and the whole record: PASS by a kit that says which one it is (KIT, frun.sh), and no self-test that failed since. On the
 #        renamed lampOS the PASS is one given under it (LAMPOS_NAMES): the rename takes the speaker's level away from the unit
 #        that a lamp made from an older image starts, and an earlier PASS says nothing of that.
@@ -311,8 +312,16 @@ record() {
     [ "$v" -ge 21233 ] 2>/dev/null || ship "a HAT v2 lamp on build ${v:-not known} gets no update of lampOS any more: flash it with the card image of 21233, or of a later build"
   fi
   if ! renamed && [[ $(get ARM) == v2* ]] && ! own_body_on; then   # no lampOS by the old names holds its stand
-    ship "this lamp has a v2 arm, lampOS by its old names stands it with the head to the table, and the kit's own body v2, which holds it on 21233, is not on or has no poses of this calibration: hands off, then tools/body-v2/put.sh ID IP on (a HAT v1 lamp can update itself instead)"
+    ship "this lamp has a v2 arm, lampOS by its old names stands it with the head to the table, and the kit's own body v2, which holds it on 21233, is not on or has no poses of this calibration: hands off, then tools/body-v2/put.sh ID IP on"
   fi
+  # Body v2 is what new lamps ship with (the lead, 30 Dec). One that was tested on an older card and has updated itself since stands on
+  # the v1 stand, its head to the table (lamp-0a1f), and nothing else says so.
+  v=$(lamp_head_limits "$(get SERVO_CAL)")
+  case $(lamp_stand_is "$v") in
+    v1-stand) ! renamed || ship "this lamp has a v2 arm and stands on the v1 stand, its head to the table: hands off, then bench/stand.sh ID IP, or factory env again" ;;
+    too-far) ship "the stand in lamp.env is out of the reach of this $(lamp_arm "$v") arm (head pitch servo $v), so another arm's: run factory env again, which measures its own" ;;
+  esac
+  [[ $(get ARM) != v1* ]] || echo "NOTE|a v1 arm: new lamps ship with body v2"
   mac=$(get MAC_END0); now=$(cat "$X/sys/class/net/end0/address" 2>/dev/null)
   if [ -z "$now" ]; then ship "this board's end0 address cannot be read, so nothing says that the record is its own"
   elif [ -z "$mac" ]; then ship "the record does not say which board it is of (MAC_END0): run factory env again"

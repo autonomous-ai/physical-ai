@@ -162,22 +162,24 @@ for m in device_micro1 device_micro2; do
     || fail "the microphone $m does not open: $(tail -1 /tmp/hatv2-arecord.err)"
 done
 dac_level=""
-DAC_LEVEL=${DAC_LEVEL:-70%}   # the hardware lead, 23 Dec: the USB DAC at 70 % in alsamixer (was 100 %)
-if [ $VARIANT = basic ]; then   # the DAC's own level (dac.sh's pick, the AB17X's 'Headset'); the lamp volume is the softvol
+if [ $VARIANT = basic ]; then   # the DAC's own level (dac.sh's pick, the AB17X's 'Headset', and what its make plays at); the lamp volume is the softvol
   if [ -n "$DAC_CTL" ]; then
     tries=0   # the AB17X can drop off USB for a second (lamp-17f0, 10 Dec)
     until amixer -q -c lamp_dac sset "$DAC_CTL" "$DAC_LEVEL"; do
       [ $((tries += 1)) -lt 20 ] || fail "the DAC's $DAC_CTL cannot be set to $DAC_LEVEL"
       sleep 0.5
     done
-    dac_now() { amixer -c lamp_dac sget "$DAC_CTL" 2>/dev/null | grep Playback | grep -o '\[[0-9]*%\]' | head -1; }   # it can have a microphone's level too
-    dac_level="$DAC_CTL $(dac_now)"
+    # step, percent and dB: "111 [92%] [-4.50dB]". The card can have a microphone's level too
+    dac_now() { amixer -c lamp_dac sget "$DAC_CTL" 2>/dev/null | grep -oE 'Playback [0-9]+ \[[0-9]+%\]( \[[-0-9.]+dB\])?' | head -1 | cut -d' ' -f2-; }
+    dac_set=""; for tries in $(seq 20); do dac_set=$(dac_now); [ -z "$dac_set" ] || break; sleep 0.5; done
+    [ -n "$dac_set" ] || fail "the DAC's $DAC_CTL cannot be read after $DAC_LEVEL was set"
+    dac_level="$DAC_CTL $dac_set"
     # After a power-on this DAC comes back as a new card, at 100 %: its rule has to set the level again (dac.sh). Asked of the rule
     # here, from a quieter level, so that each lamp shows it. Not a FAIL yet: it was first tried on a lamp after 25 Dec.
-    dac_rule="$DAC_LEVEL again each time the card appears, by its rule (tried)"
+    dac_rule="$dac_set again each time the card appears, by its rule (tried)"
     amixer -q -c lamp_dac sset "$DAC_CTL" 50%; udevadm trigger --action=change --subsystem-match=sound; udevadm settle -t 10
-    for tries in $(seq 21); do [ "$(dac_now)" != "[$DAC_LEVEL]" ] || break; sleep 0.5; done
-    if [ "$(dac_now)" != "[$DAC_LEVEL]" ]; then
+    for tries in $(seq 21); do [ "$(dac_now)" != "$dac_set" ] || break; sleep 0.5; done
+    if [ "$(dac_now)" != "$dac_set" ]; then
       dac_rule="NOT set again by its rule: after a power-on it plays at its own level, 100 %"; amixer -q -c lamp_dac sset "$DAC_CTL" "$DAC_LEVEL"
     fi
     echo "RECORD HATV2_DAC_LEVEL=$dac_rule"

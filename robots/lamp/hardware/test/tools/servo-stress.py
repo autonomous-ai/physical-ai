@@ -792,22 +792,24 @@ for sid in range(1, 6):
     if all(state(sid) is None for _ in range(5)):
         record(**{"": f"FAIL servo {sid} did not answer"}); sys.exit(2)
 say(f"start: {MINUTES} min; fold {FOLD}; " + (f"body v2: lower stand {V2_STANDS[0]}, high stand {V2_STANDS[1]}" if BODY_V2 else f"stand {STAND}"))
+# Every stand is checked against this lamp's own servo limits (registers 9-12, as servo-calibrate.py wrote them) before anything
+# moves: past a limit the servo would only stop there and strain. The v2 stands are offsets measured on one lamp, and a head not
+# moved all the way up in the calibration has too short a range for them. lamp.env's own stand can be another arm's: a v1 arm in a
+# lamp that had a v2 one never gets to it, and would press its head servo against its end for the whole run (the hardware lead, 30
+# Dec, as body v2 became the default: "ensure it wont harm any issue to servo of body v1").
+out = []
+for sid in range(1, 6):
+    d = read(sid, 9, 4) or read(sid, 9, 4)
+    if d is None:
+        record(**{"": f"FAIL servo {sid}: limits not read, the stands not checked"}); sys.exit(2)
+    lo, hi = d[0] | d[1] << 8, d[2] | d[3] << 8
+    side = {1: YAW_SWING, 4: ROLL_SWING}.get(sid, 0)
+    asked = [FOLD[sid]] + [g for p in V2_STANDS or [STAND] for g in (p[sid] - side, p[sid] + side)]
+    if min(asked) < lo or max(asked) > hi:
+        out.append(f"servo {sid} asked {min(asked)}-{max(asked)}, its limits {lo}-{hi}")
+if out:
+    record(**{"": f"FAIL {'body v2 stands' if BODY_V2 else 'the stand in lamp.env'} outside this lamp's limits: " + "; ".join(out)}); sys.exit(2)
 if BODY_V2:
-    # The v2 stands are offsets measured on one lamp, so each is checked against this lamp's own servo limits
-    # (registers 9-12, as servo-calibrate.py wrote them) before anything moves: past a limit the servo would only
-    # stop there and strain. A head not moved all the way up in the calibration has too short a range for them.
-    out = []
-    for sid in range(1, 6):
-        d = read(sid, 9, 4)
-        if d is None:
-            record(**{"": f"FAIL servo {sid}: limits not read, body v2 stands not checked"}); sys.exit(2)
-        lo, hi = d[0] | d[1] << 8, d[2] | d[3] << 8
-        side = {1: YAW_SWING, 4: ROLL_SWING}.get(sid, 0)
-        asked = [FOLD[sid]] + [g for p in V2_STANDS for g in (p[sid] - side, p[sid] + side)]
-        if min(asked) < lo or max(asked) > hi:
-            out.append(f"servo {sid} asked {min(asked)}-{max(asked)}, its limits {lo}-{hi}")
-    if out:
-        record(**{"": "FAIL body v2 stands outside this lamp's limits: " + "; ".join(out)}); sys.exit(2)
     record(BODY=f"v2: rest -> lower {V2_STANDS[0][2]}/{V2_STANDS[0][3]}/{V2_STANDS[0][5]} -> high {V2_STANDS[1][2]}/{V2_STANDS[1][3]}/{V2_STANDS[1][5]} (shoulder/elbow/pitch)")
 SPAN = {}
 for sid in FULL:

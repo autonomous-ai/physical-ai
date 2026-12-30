@@ -15,11 +15,15 @@ Scripts no longer run (broken, stale copies, one-off) are in `attic/` too.
   connection broke it asks the lamp whether its run is on. A run that is gone without a PASS or FAIL (the plug, a stop) ends the wait
   with exit 1 (`run-look.sh`, `run-watch.sh`), and an update of the lamp's own is waited for 17 minutes at most. It makes the
   spoken prompts an older kit did not have, and starts nothing from a copy of the kit outside git;
-  `BODY_V2=yes`, `SERVO_STRESS_MIN`, `RETEST`, `CALIBRATE`, `V2_ANY_BUILD` and `STEPS` as its header says. Without `STEPS` a lamp with the old names
+  `SERVO_STRESS_MIN`, `RETEST`, `CALIBRATE`, `V2_ANY_BUILD` and `STEPS` as its header says. Nothing is said for lamp body v2, which new lamps ship
+  with: the run reads the arm itself, and says so at a v1 arm. Without `STEPS` a lamp with the old names
   gets `~/.factory-lamp/kit/steps.sh` and a renamed one its own build's, out of this clone (`../tools/steps-for.sh`; it says
   so when a `git fetch` is needed). It sends the kit's commit (`KIT`) and the
   lamp's end0 address (`END0`): a name that this Mac knows on another board is said and recorded, and only another board
   than the one started for stops the run (`END0=<address> frun.sh ID IP` starts it on that board only)
+- `stand.sh ID IP [look]` — a v2 arm onto its own stand (`../tools/arm-stand.sh`), on a lamp that has updated itself since its test and looks at
+  the table. Hands off: it folds and stands up again. A lamp that stands right is not moved, and a v1 arm is never given a v2 stand. For a lamp
+  that ships, `fenv.sh` once more does it too and gives the PASS
 - `uart-test.sh ID IP` — the UART of a lamp pro through its cable: a tmux session (`uart-lamp`, `uart-read.sh`) and keys sent to it. `frun.sh` starts
   it beside the run of a lamp whose colour has `pro` in it; no such lamp is reset without its PASS
 - `full.sh ID IP` — `fenv.sh`, and on PASS `finish.sh`

@@ -3,12 +3,12 @@
 A `lamp-body` that holds a v2 arm on its low stand, the head up, and lets the servos go at rest. lampOS's own does both from
 23970 on. This one is for lampOS **21233** and no other (`lamp-body.commit`; `install.sh` checks it).
 
-**A factory run puts it on by itself:** `bench/frun.sh ID IP` on a HAT v2 lamp with the v2 arm, with nothing to set. The lamp
+**A factory run puts it on by itself:** `bench/frun.sh ID IP` on a lamp with the v2 arm, whichever its HAT, with nothing to set. The lamp
 needs the 21233 card image (release `lamp-v2-image-21233`); which lamps stay on it, and why, is in the kit's README ("Lamp with
 a v2 arm"). Its record then says `BODY_V2_STAND=..., held by the kit's own lamp-body`. The run goes on as on any lamp and can
 end `PASS`.
 
-**By hand,** on a lamp that has been through its run, hands off the arm, in `robots/lamp/hardware/test/bench`:
+**By hand,** on a lamp that has been through its run (a v1 arm is refused, as it can't reach the stand), hands off the arm, in `robots/lamp/hardware/test/bench`:
 
     PATH=$PWD:$PATH bash ../tools/body-v2/put.sh ID IP on       # or: off (lampOS's own body again), status
 

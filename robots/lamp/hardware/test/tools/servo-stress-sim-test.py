@@ -6,6 +6,8 @@
 # 3. The benchmark at full speed with the arm still (SERVO_STRESS_TALL=hold): base, wrist and head go all the way, and the head goes down only while the
 #    arm is at the high stand, also when the run is stopped in the middle of a nod.
 # 2. How hard each joint normally pushes is recorded from the test's own moves, and one push by a hand does not change it.
+# 4. Body v2 is the default and does a v1 arm no harm (kyle-aus, 30 Dec): no arm is ever driven, nor its torque switched on, for a stand outside its head
+#    servo's own limits, whether the stand comes from lamp.env (another arm's) or from BODY_V2=yes.
 #
 #   python3 servo-stress-sim-test.py
 import contextlib, io, os, re, sys, tempfile, time as real, types
@@ -14,14 +16,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = {1: 2062, 2: 2044, 3: 2049, 4: 2044, 5: 2012}
 
 
-def run(kind, minutes="3", env={}, at=60):
-    """One run of the program with a fault of this kind from its second `at` on: (exit code, its lines, torque and place at the end)."""
+def run(kind, minutes="3", env={}, at=60, head=(612, 3584), stand="1772,2044,2062,2636,2589"):
+    """One run of the program with a fault of this kind from its second `at` on: (exit code, its lines, torque and place at the end). The head servo's own
+    limits and lamp.env's stand can be another arm's; run.sent is every goal and torque that was sent."""
     src = open(os.path.join(HERE, "servo-stress.py"), encoding="utf-8").read()
     clk = types.SimpleNamespace(t=1766600000.0); t0 = clk.t
     mod = types.SimpleNamespace(time=lambda: clk.t, monotonic=lambda: clk.t, sleep=lambda s: setattr(clk, "t", clk.t + s),
                                 strftime=lambda f, *a: real.strftime(f, real.localtime(clk.t)))
     pos, torq, goal, lost, hits = dict(HOME), {i: 0 for i in HOME}, {}, set(), {}
-    speed, run.track = {}, []
+    speed, run.track, run.sent = {}, [], []
     folding = [False]
 
     def cut(s):
@@ -65,6 +68,8 @@ def run(kind, minutes="3", env={}, at=60):
 
     def write(s, a, d):
         clk.t += .002
+        if a in (40, 42) and any(d):
+            run.sent.append((s, a, d[0] | d[1] << 8 if a == 42 else d[0]))
         if cut(s) is None:
             return
         if a == 42:
@@ -92,7 +97,8 @@ def run(kind, minutes="3", env={}, at=60):
         if a == 62:
             v = cut(s); return None if v is None else bytes([round(v * 10), 38])
         if a == 9:
-            return bytes([100, 2, 0, 14])   # 612-3584
+            lo, hi = head if s == 5 else (612, 3584)
+            return bytes([lo & 255, lo >> 8, hi & 255, hi >> 8])
         if a == 40:
             return bytes([torq[s]])
         return bytes(n)
@@ -106,7 +112,7 @@ def run(kind, minutes="3", env={}, at=60):
         def summary(self): return "x"
 
     with tempfile.TemporaryDirectory() as d:
-        open(d + "/lamp.env", "w").write('BODY_POSES="--home 2012,2044,2062 --folded-arm 2044,2049 --stand 1772,2044,2062,2636,2589"\n')
+        open(d + "/lamp.env", "w").write(f'BODY_POSES="--home 2012,2044,2062 --folded-arm 2044,2049 --stand {stand}"\n')
         cutat = src.index("fd = os.open(PORT"); src = src[:cutat] + src[src.index("def state(sid):"):]
         src = src.replace('LOG = "/var/lib/lamp-test/servo-stress.log"', f'LOG = "{d}/stress.log"')
         src = src.replace("soak = CpuSoak(say)", "soak = Idle()").replace("ring = RingCycle(say)", "ring = Idle()")
@@ -177,6 +183,19 @@ check("   its normal push: the elbow lies still when it gets up to the lower sta
 rc, out, torq, pos = run("cut", "7", V2, at=360)
 check("   no normal push of a lamp that failed", said(out, "MOVE") is None, said(out, "MOVE"))
 check("   cut while the lower stand is held: fails", rc == 1 and "change the servo and its cable" in verdict(out) and down(torq, pos), (verdict(out), torq, pos))
+# the two arms: the ends of all on record are 738-892 to 2099-2475 (v2) and 1172-1441 to 2861-3090 (v1)
+LOWER, V1_ARMS, V2_ARMS = "1018,2044,2062,2475,2050", ((1172, 2861), (1441, 3090)), ((738, 2099), (892, 2475))
+heads = lambda: [p for s, a, p in run.sent if s == 5 and a == 42]
+for head in V1_ARMS:
+    rc, out, torq, pos = run("none", "1", head=head)
+    check(f"a v1 arm ({head[0]}-{head[1]}) on its own stand passes, never past its ends", rc == 0 and "SERVO_STRESS=PASS" in out and min(heads()) >= head[0] + 20 and max(heads()) <= head[1] - 20, (verdict(out), min(heads()), max(heads())))
+    rc, out, torq, pos = run("none", "1", head=head, stand=LOWER)
+    check("   with a v2 arm's stand in its lamp.env: refused, and nothing was ever sent to a servo", rc == 2 and "the stand in lamp.env outside this lamp's limits: servo 5 asked 1018-" in verdict(out) and not run.sent, (rc, verdict(out), run.sent[:3]))
+    rc, out, torq, pos = run("none", "7", V2, head=head)
+    check("   told to do a v2 arm's stands: refused, and nothing was ever sent to a servo", rc == 2 and "body v2 stands outside this lamp's limits: servo 5 asked 1018-" in verdict(out) and not run.sent, (rc, verdict(out), run.sent[:3]))
+for head in V2_ARMS:
+    rc, out, torq, pos = run("none", "6", V2, head=head)
+    check(f"a v2 arm ({head[0]}-{head[1]}) on its own stands passes, never past its ends", rc == 0 and min(heads()) == 1018 and max(heads()) <= head[1] - 20, (verdict(out), min(heads()), max(heads())))
 # at full speed with the arm still: the head's way down is free only with the arm at the high stand (elbow open, or it meets the lower arm)
 FASTEST = {"SERVO_STRESS_ALL": "1", "SERVO_STRESS_SPEED": "3400", "SERVO_STRESS_ACCEL": "50", "SERVO_STRESS_TALL": "hold", "SERVO_STRESS_FULL": "1,4,5", **V2}
 low_head = lambda: [p for _, p in run.track if p[5] > HOME[5] - 216 + 30 and not (p[2] >= HOME[2] + 640 and p[3] >= HOME[3] + 280) and p[3] > HOME[3] + 5]

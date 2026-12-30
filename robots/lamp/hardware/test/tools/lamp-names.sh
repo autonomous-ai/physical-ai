@@ -2,7 +2,8 @@
 # lamp-names.sh — the names lampOS goes by on this lamp: its units, folders, programs, bus and set-up marker. Every script of
 # the kit has them from here. Sourced, or put in front of a script sent over ssh, it sets them; run by its own name it prints
 # them as KEY=value, which is how the kit's Python programs ask. Below them are a few questions more than one script asks of a
-# lamp by these names: lamp_speaker, lamp_slide_v2, lamp_feed, lamp_old_folders ("lamp-names.sh mend" as root mends those).
+# lamp by these names: lamp_speaker, lamp_slide_v2, lamp_arm, lamp_stand_is, lamp_feed, lamp_old_folders ("lamp-names.sh mend" as
+# root mends those).
 #
 # KIND  old    lampOS up to 21233: units lamp-*, /etc/lampOS
 #       moved  the renamed lampOS (23970 and later), come to by an update: units pai-*, /etc/pai. The old unit names are
@@ -76,6 +77,40 @@ lamp_speaker() {
 lamp_slide_v2() {
   jq -e '.privacy.active_low == false' "$PINS" >/dev/null 2>&1 ||
     { [ $PRE = lamp ] && [ -e "${LAMP_UNITS:-${LAMP_ROOT:-}/etc/systemd/system}/lamp-controls.service.d/zz-hatv2-dev.conf" ]; }
+}
+
+# Which arm a lamp has, v1, v2 or unknown, by how far its head pitch servo can go: LO-HI, the limits a calibration stored in that
+# servo. Nothing else says it, as the kit calibrates every arm to the same counts at rest: 738-892 to 2099-2475 on every v2 arm,
+# 1172-1441 to 2861-3090 on every v1 arm (106 calibrations of 80 lamps until 30 Dec 2026), nothing between.
+lamp_arm() {
+  local lo hi
+  [[ ${1:-} =~ ^([0-9]+)-([0-9]+)$ ]] || { echo unknown; return; }
+  lo=${BASH_REMATCH[1]} hi=${BASH_REMATCH[2]}
+  if (( lo >= 600 && lo < 1000 && hi < 2650 )); then echo v2
+  elif (( lo > 1100 && hi > 2650 && hi < 3300 )); then echo v1
+  else echo unknown; fi
+}
+# Those limits out of a record's SERVO_CAL, "1:OFFSET/LO-HI ... 5:OFFSET/LO-HI (when)".
+lamp_head_limits() { sed -n 's/^\(.* \)\{0,1\}5:-\{0,1\}[0-9]*\/\([0-9]*-[0-9]*\).*/\2/p' <<<"${1:-}" | tail -1; }
+# How the stand in lamp.env suits the arm with these head limits (LO-HI), in one word:
+#   fits      a v1 arm on a v1 stand, or a v2 arm on its own lower stand with --body v2
+#   v1-stand  a v2 arm on the v1 stand: it gets there, and looks at the table. Right only where lampOS's body knows no v2 arm (21233
+#             and older), as the kit's own body v2 has the lower stand in a file of its own there
+#   too-far   the head servo does not get there, or nearer than 20 counts to its end (lampOS's own margin), or --body v2 on a v1 arm:
+#             driven there it would press against its end. A v1 arm misses the v2 stand by 357 counts at the least
+#   none      no poses in lamp.env
+#   unknown   an arm that is neither
+lamp_stand_is() {
+  local poses home stand arm lo hi
+  poses=$(sed -n 's/^BODY_POSES=//p' "$ENV_FILE" 2>/dev/null | tail -1)
+  home=$(grep -oE -- '--home [0-9]+' <<<"$poses" | head -1); home=${home#* }
+  stand=$(grep -oE -- '--stand [0-9]+' <<<"$poses" | head -1); stand=${stand#* }
+  [ -n "$home" ] && [ -n "$stand" ] || { echo none; return; }
+  arm=$(lamp_arm "${1:-}"); [ $arm != unknown ] || { echo unknown; return; }
+  lo=${1%-*} hi=${1#*-}
+  if (( 10#$stand < lo + 20 || 10#$stand > hi - 20 )) || [[ $arm == v1 && $poses == *"--body v2"* ]]; then echo too-far
+  elif [[ $arm == v2 ]] && { [[ $poses != *"--body v2"* ]] || (( 10#$stand > 10#$home - 800 )); }; then echo v1-stand
+  else echo fits; fi
 }
 
 # Why lampOS's next release would not come to this lamp by itself; nothing said: it does. What lamp-update really runs is looked
