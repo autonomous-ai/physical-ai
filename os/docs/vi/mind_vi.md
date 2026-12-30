@@ -407,13 +407,15 @@ tệp không phân tích được thì được gọi tên theo dòng và cột,
 chỉ đến địa chỉ loopback, cho mô hình theo kịch bản.
 
 **Phần không đổi đứng trước.** Dịch vụ của chính đèn nhận thông điệp hệ thống của cuộc trò chuyện thành hai phần: đèn là ai,
-rồi ở phần thứ hai là điều đèn nhớ và những gì đang diễn ra (căn phòng, giờ, điều vừa được nói). Dịch vụ đặt các hàm ngay sau
+cùng các quy tắc được nói ở mọi câu (cách trả lời lời nói về tự hại, `care::note`, và chỉ `see` cho biết thứ đang ở trước mặt,
+`see::TOLD`), rồi ở phần thứ hai là điều đèn nhớ và những gì đang diễn ra (căn phòng, giờ, điều vừa được nói). Khi đứng sau
+phần thay đổi, các quy tắc đó và các hàm bị đọc lại ở lần hỏi đầu tiên của mỗi câu (30/12, Jade: chỉ 3,3k đến 15k trong 21k
+đến 25k token đã biết từ trước; #13107). Lời của một khoảnh khắc cũng được gửi như vậy, đèn là ai đứng trước. Dịch vụ đặt các hàm ngay sau
 phần thứ nhất và phải đọc lại mọi thứ sau chỗ thay đổi đầu tiên: khi chỉ có một thông điệp, mỗi câu nói nó phải đọc lại cả các
 hàm, phần lớn nhất. Điều đèn nhớ nằm ở phần thứ hai, vì nó đổi theo người đang nói và khi ghi chú trong ngày dài thêm. Các hàm
 lúc có lúc không giữa các câu (hàm riêng của một ứng dụng, `read_work`, `ask_who_set_you_up`) đứng cuối, sau các hàm không
 đổi: ngày 29/12, các hàm lớn thêm từ 25362 lên 25695 byte giữa hai câu làm số token đã biết từ trước ít đi 896. Khi có câu của nhiều người cùng chờ, các hàm làm việc cho một người vẫn ghi
-tên những câu ấy, nên chúng cũng đổi. Không từ nào của thông điệp hệ thống bị đổi hay
-chuyển chỗ, và `known from before` trong nhật ký cho biết tiết kiệm được bao nhiêu. Dịch vụ riêng của người dùng, vốn có thể
+tên những câu ấy, nên chúng cũng đổi. Không từ nào của thông điệp hệ thống bị đổi, và `known from before` trong nhật ký cho biết tiết kiệm được bao nhiêu. Dịch vụ riêng của người dùng, vốn có thể
 từ chối thông điệp thứ hai, nhận nguyên một thông điệp.
 
 Nhật ký cũng cho biết một câu trả lời đã chờ gì trước lần hỏi mô hình đầu tiên (`Waits`): `pai-mind: waits for LINE: the talk begun 0 ms, the same request 0 ms, their answer 0 ms, the rest 3950 ms, not to be heard 1 ms`, mỗi lần chờ câu trả lời của một câu hỏi khác.
