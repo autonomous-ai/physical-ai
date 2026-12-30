@@ -6,6 +6,7 @@ use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_ipc::day_record::DayRecord;
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::{door, route};
+use pai_msgs::JointState;
 use pai_msgs::memory_moment;
 use pai_msgs::{
     ActProgress, ActRequest, ActSort, ActStatus, Actor, CallVerdict, HearingLine, MemoryPages,
@@ -18,6 +19,7 @@ use pai_thought::moment::{self, Moments};
 use pai_thought::seen::SeenDay;
 use pai_thought::stream::{self, DEFAULT_OPENING, Fresh, Out, Stream, View, cause_name};
 use pai_thought::thinking::{Known, Thinking};
+use pai_thought::turning::said_at_us;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -414,6 +416,45 @@ fn stirred_id(event: &WorldEvent, before: Option<String>) -> Option<String> {
     (event.r#ref.clone())
         .filter(|_| event.kind.ref_is_an_id())
         .or(before)
+}
+
+/// What an event of the world is to the stream: whether it starts a step or is told in the next one, and whether it is something new.
+fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
+    fresh.turned |= event.kind == WorldEventKind::Facing;
+    fresh.new |= pai_thought::weigh::is_new(event.kind);
+    if event.kind == WorldEventKind::FacedLine {
+        fresh.faced_lines.extend(event.r#ref.clone());
+    }
+    if event.kind == WorldEventKind::Muted {
+        fresh.is_hushed(event.at_us, "they muted you");
+    }
+    if event.kind.is_of_a_line() {
+        fresh.once.push(event_told(event, no_start));
+    }
+    if event.kind.starts_a_step_alone() {
+        fresh.stirred = true;
+        fresh.stirred_id = stirred_id(event, fresh.stirred_id.take());
+    }
+    if event.kind.is_of_a_face()
+        && let Some(track) = &event.r#ref
+    {
+        (fresh.of_faces).push((event_told(event, no_start), track.clone()));
+    }
+    if !pai_thought::weigh::is_new(event.kind) {
+        fresh.slight.push(event_told(event, no_start));
+    }
+    if !event.kind.starts_a_step() {
+        fresh.own.push(event_told(event, no_start));
+    } else {
+        if let Some(reference) = &event.r#ref {
+            fresh.cause_id = Some(reference.clone());
+        }
+        fresh.to_look_at |= !matches!(
+            event.kind,
+            WorldEventKind::Called | WorldEventKind::FacedLine | WorldEventKind::Facing
+        );
+        fresh.events.push(event_told(event, no_start));
+    }
 }
 
 /// Only a sign-in needs the code placeholder in the thinking. For other private replies
@@ -827,6 +868,8 @@ fn view(bus: &Bus, known: &mut Known) -> View {
     if let Some((at_us, mut act)) = act.filter(|(_, act)| act.check().is_ok()) {
         let voice = act.voice.now.iter().chain(&act.voice.waiting);
         view.voice = Some((at_us, voice.map(|held| held.id.clone()).collect()));
+        let head = act.head.now.iter().chain(&act.head.waiting);
+        view.head = Some((at_us, head.map(|held| held.id.clone()).collect()));
         // Its own are told by their words (`Stream::not_said_yet`).
         let own = pai_msgs::ActFrom::Thought;
         act.voice.waiting.retain(|held| held.from != own);
@@ -1096,6 +1139,12 @@ fn run(args: Args) -> Result<(), String> {
     // A person's stop: after the gate's three seconds only the stream's judgement keeps the lamp quiet.
     let mut stops = pai_thought::stops::listen(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", ActRequest::TOPIC))?;
+    // Where the head is sent, so that the thought behind a look has seen what is there (contract 0.558).
+    let mut sent = pai_thought::turning::sent(&bus, SOURCE)
+        .map_err(|error| format!("{}: {error}", pai_msgs::body_command::GAZE_TOPIC))?;
+    // Whether that turn is over. Each word of it in turn and not the newest kept: a scene has two bodies on two clocks (Bus on #13165).
+    let mut joints = subscribe(JointState::TOPIC, JointState::TYPE)?;
+    let mut aim = pai_thought::turning::Aim::default();
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -1222,40 +1271,7 @@ fn run(args: Args) -> Result<(), String> {
                         // Told below from `act/progress` itself, which says what and why.
                         continue;
                     }
-                    fresh.turned |= event.kind == WorldEventKind::Facing;
-                    fresh.new |= pai_thought::weigh::is_new(event.kind);
-                    if event.kind == WorldEventKind::FacedLine {
-                        fresh.faced_lines.extend(event.r#ref.clone());
-                    }
-                    if event.kind == WorldEventKind::Muted {
-                        fresh.is_hushed(event.at_us, "they muted you");
-                    }
-                    if event.kind.is_of_a_line() {
-                        fresh.once.push(event_told(&event, no_start));
-                    }
-                    if event.kind.starts_a_step_alone() {
-                        fresh.stirred = true;
-                        fresh.stirred_id = stirred_id(&event, fresh.stirred_id);
-                    }
-                    if event.kind.is_of_a_face()
-                        && let Some(track) = &event.r#ref
-                    {
-                        (fresh.of_faces).push((event_told(&event, no_start), track.clone()));
-                    }
-                    if !event.kind.starts_a_step() {
-                        fresh.own.push(event_told(&event, no_start));
-                    } else {
-                        if let Some(reference) = &event.r#ref {
-                            fresh.cause_id = Some(reference.clone());
-                        }
-                        fresh.to_look_at |= !matches!(
-                            event.kind,
-                            WorldEventKind::Called
-                                | WorldEventKind::FacedLine
-                                | WorldEventKind::Facing
-                        );
-                        fresh.events.push(event_told(&event, no_start));
-                    }
+                    happened(&event, no_start, &mut fresh);
                 }
             }
             // A line heard is told in the next step and starts none itself (#12464
@@ -1339,6 +1355,13 @@ fn run(args: Args) -> Result<(), String> {
                 pai_thought::stops::take(&mut stops, &mut stream, &mut fresh)
             {
                 eprintln!("pai-thought: step {id}: let go, a person stopped the lamp");
+            }
+            for message in take(&mut sent) {
+                if let Ok(aim) = message.json() {
+                    let look = aim["thing"]["look"].as_u64();
+                    let look = look.and_then(|look| u32::try_from(look).ok());
+                    fresh.sent.push((message.header.at_us, look));
+                }
             }
             for message in take(&mut went) {
                 let Some(act) = (message.parse::<ActProgress>().ok()).filter(|a| a.check().is_ok())
@@ -1630,6 +1653,19 @@ fn run(args: Args) -> Result<(), String> {
                 ));
             }
             let mut view = view(&bus, &mut known);
+            // Both clocks read once a look, so that a step of the wall clock lasts one look.
+            let (read_us, wall_ms) = (pai_mind::clock::now_us(), pai_mind::clock::wall_ms());
+            let other = pai_mind::clock::other();
+            for message in take(&mut joints) {
+                if let Ok(said) = message.parse::<JointState>()
+                    && said.check().is_ok()
+                    && let Some(at_us) = said_at_us(&message.header, read_us, wall_ms, other)
+                {
+                    let good_us = message.header.expires_ms.map_or(0, |ms| ms * 1_000);
+                    aim.told(at_us, good_us, &said);
+                }
+            }
+            view.stands = aim.stands(read_us);
             view.knows_us = knows_us;
             view.awake &= stepping;
             for message in take(&mut permits) {
@@ -1915,6 +1951,11 @@ fn run(args: Args) -> Result<(), String> {
                         " (the camera is shut)"
                     }
                 );
+                if let Some(waits) = stream.take_waits().told() {
+                    eprintln!(
+                        "pai-thought: thoughts that waited until they had seen where its head turned to, in the last minute: {waits}"
+                    );
+                }
                 let cost = describer.take_cost();
                 if cost.asked + cost.written + cost.same + cost.failed > 0 {
                     eprintln!(
@@ -2161,6 +2202,20 @@ mod tests {
         fresh.judged(verdict(Some("had")));
         assert_eq!(fresh.called.len(), 1);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A head that turned is told, and as nothing new, so it ends no question whether a skill fits; a pat is new.
+    #[test]
+    fn a_head_that_turned_is_told_as_nothing_new() {
+        let told = |kind: &str| {
+            let event = serde_json::json!({"kind": kind, "ref": "f", "at_us": 5});
+            let mut fresh = Fresh::default();
+            happened(&serde_json::from_value(event).unwrap(), false, &mut fresh);
+            (fresh.events, fresh.slight, fresh.new)
+        };
+        let one = |what: &str| vec![format!("{what} (f)")];
+        assert_eq!(told("facing"), (one("facing"), one("facing"), false));
+        assert_eq!(told("touch"), (one("touch"), vec![], true));
     }
 
     /// Each line is taken once, and its second reading as that. What the first reader made nothing of is
@@ -2586,6 +2641,9 @@ mod tests {
                 "not said: you have brought this up before, and they left it open",
             ),
             ("on_a_call", "not said: they are on the phone"),
+            ("nobody_it_is_for", "not said: nobody is here it is for"),
+            // Bare: told as a sentence it wished the same again no less often (Quiet's count, 30 Dec, #13165).
+            ("no_verdict", "dropped, no_verdict, your ask"),
             ("late", "dropped, late, your ask"),
         ] {
             let talk = ended("run-5-3", "voice", "talk", "dropped", Some(why));

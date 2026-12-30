@@ -689,6 +689,11 @@ pub struct WorldTurn {
     /// line, or people's among themselves, is open too (contract 0.355).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub of_a_talk: bool,
+    /// A talk with the lamp is open without this line too: the lamp thinks of an answer or says it, the time after its
+    /// words isn't over, or it was called just now (contract 0.560). `conversation_open` says so for the line's own sake
+    /// as well, for as long as it is said: whoever holds a line for a talk goes by this, or each keeps the other open.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub talk_without_it: bool,
 }
 
 /// `world/state` with Brain v3's additions: today's [`WorldState`], and

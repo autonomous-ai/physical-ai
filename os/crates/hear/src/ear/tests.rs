@@ -195,9 +195,10 @@ fn language_of(asked: &str) -> String {
 
 /// Speech to text that hears each piece as "words", and as "words over its voice" when all of it is from `mic2/over_voice`.
 async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, slow: bool) {
-    let once = Arc::new(Mutex::new(false));
+    // The one that breaks off at `BREAKS_OFF`, and the one more it is read by at once: what comes of a reader that stays broken.
+    let times = Arc::new(Mutex::new(0));
     while let Ok((socket, _)) = listener.accept().await {
-        let (opened, broke) = (opened.clone(), once.clone());
+        let (opened, broke) = (opened.clone(), times.clone());
         tokio::spawn(async move {
             let (mut language, mut timed) = (String::new(), false);
             // The refusal it never gives is the library's own type.
@@ -227,10 +228,11 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
                         }
                         // As Parakeet does: 0.12 s of each message, and the rest is dropped.
                         let kept = &sound[..sound.len().min(3_840)];
-                        if timed
-                            && kept.contains(&called_beside::BREAKS_OFF)
-                            && !std::mem::replace(&mut broke.lock().unwrap(), true)
-                        {
+                        if timed && kept.contains(&called_beside::BREAKS_OFF) && {
+                            let mut times = broke.lock().unwrap();
+                            *times += 1;
+                            *times <= 2
+                        } {
                             return;
                         }
                         samples += kept.len() as u32 / 2;
@@ -356,6 +358,7 @@ async fn reading(listener: TcpListener, asked: mpsc::UnboundedSender<(usize, Str
 }
 
 struct Room {
+    name: String,
     root: PathBuf,
     runtime: tokio::runtime::Runtime,
     stop: Arc<AtomicBool>,
@@ -417,6 +420,18 @@ fn gate(senses: &Mutex<Gate>) {
 }
 
 impl Room {
+    /// The journal's lines of `line`, after it has had time to be written.
+    fn journal(&self, line: &str) -> Vec<String> {
+        thread::sleep(Duration::from_millis(100));
+        let name = self.name.clone();
+        let written = crate::line::WRITTEN.lock().unwrap();
+        let of = format!("line {line}: ");
+        (written.iter())
+            .filter(|(by, one)| *by == name && one.starts_with(&of))
+            .map(|(_, one)| one[of.len()..].to_owned())
+            .collect()
+    }
+
     fn new(name: &str) -> Self {
         Self::on(name, FOR_THE_LAMP)
     }
@@ -492,9 +507,13 @@ impl Room {
                 _ => Box::new(NoJudge),
             };
             let turn = Turn::new(judge);
-            thread::spawn(move || {
-                serve(&bus, topics, "run".into(), services, turn, &handle, &stop).unwrap();
-            })
+            thread::Builder::new()
+                // What it writes in the journal is found by it ([`Room::journal`]).
+                .name(name.to_owned())
+                .spawn(move || {
+                    serve(&bus, topics, "run".into(), services, turn, &handle, &stop).unwrap();
+                })
+                .unwrap()
         };
         let by = Instant::now() + Duration::from_secs(10);
         while bus.subscribers(SOUND).unwrap().is_empty() {
@@ -520,6 +539,7 @@ impl Room {
             }
         });
         Self {
+            name: name.to_owned(),
             senses,
             sound: says(SOUND, Audio::declaration()),
             voice: 1,
@@ -693,6 +713,11 @@ fn somebody_speaks_and_their_words_are_on_the_bus() {
     assert!(over.words.is_some() && !over.called.open);
     assert_eq!(over.sound.unwrap().heard_by, Some(HeardBy::Parakeet));
     room.turn_is(TurnState::Ended, Some(true));
+    let journal = room.journal(&over.line);
+    let [one] = &journal[..] else {
+        panic!("{journal:?}");
+    };
+    assert!(one.starts_with("read live by parakeet, "), "{one}");
     // The next line had its connection before it began.
     room.opens();
     room.hears(1_000, true);
@@ -923,6 +948,53 @@ fn a_pause_is_judged_by_who_reads_the_words() {
     assert_eq!(room.line().unwrap().line, "run-line-5");
 }
 
+/// In a talk the first half of a sentence seems to be for another person. The mind says so, and in the same message that they are waited for
+/// (contract 0.389): the line stays open, and is one line in the end.
+#[test]
+fn half_a_sentence_that_seems_for_a_person_stays_open() {
+    let mut room = Room::new("half");
+    let bus = Bus::new(&room.root).unwrap();
+    let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+    room.senses(true);
+    let paused = |room: &mut Room| loop {
+        let line = room.line().expect("the words at the pause");
+        assert!(!line.r#final, "over at {:?}", line.until_us);
+        if line.until_us.is_some() {
+            return line;
+        }
+    };
+    let says = |room: &mut Room, line: &HearingLine, to_others, finished| {
+        let answer = CallPause {
+            theirs: None,
+            to_others,
+            others_follow: false,
+            leaves: None,
+            line: line.line.clone(),
+            until_us: line.until_us.unwrap(),
+            finished,
+            at_us: monotonic_us(),
+        };
+        room.pauses.publish_json(monotonic_us(), &answer).unwrap();
+        thread::sleep(Duration::from_millis(50));
+    };
+    room.hears(1_000, true);
+    room.hears(1_000, false);
+    let half = paused(&mut room);
+    says(&mut room, &half, None, Finished::Asked);
+    // Whose it is comes first, and only then that they haven't finished.
+    says(&mut room, &half, Some(true), Finished::Asked);
+    room.hears(1_000, false);
+    says(&mut room, &half, None, Finished::No);
+    room.hears(3_000, false);
+    // The rest.
+    room.hears(1_000, true);
+    room.hears(1_000, false);
+    let whole = paused(&mut room);
+    assert_eq!(whole.line, half.line);
+    says(&mut room, &whole, Some(false), Finished::Yes);
+    assert_eq!(room.over_in_quiet().words.as_deref(), Some("words words"));
+}
+
 /// The mind knows by its name that the open line is for the lamp: the second reading begins at the pause. They go on,
 /// and it begins anew at the next one; the line that ends there waits for that one and asks for no third.
 #[test]
@@ -1033,6 +1105,7 @@ fn nothing_is_heard_until_the_gate_says_so_and_a_mute_ends_the_line_without_word
     room.senses(false);
     let over = room.over();
     assert_eq!((over.words, over.words_unknown), (None, false));
+    assert_eq!(room.journal(&over.line), ["shut before it was read"]);
     room.hears(1_000, true);
     assert!(
         room.lines

@@ -141,7 +141,7 @@ Example values (made up from the type, not from a lamp):
 Each joint's `name`, `position` (rad), `velocity` (rad/s), and `effort`, which here is the share of its full strength each servo reports (0 to 1), not newton metres. And `commanded` (rad), what each joint was last asked to be.
 
 - **Published by:** Body; the body (body.md, "On the bus")
-- **Listened to by:** Expression, the eyes; recorded to measure how the lamp moves
+- **Listened to by:** Expression, the eyes, the thinking (whether the camera's aim turns, 0.558); recorded to measure how the lamp moves
 
 Fields of `JointState` (`crates/msgs/src/lib.rs`):
 
@@ -6346,6 +6346,7 @@ Fields of `CallVerdict` (`crates/msgs/src/brain_v3.rs`):
 | `said_to` | one of `person`, `phone`, `self`, `pet`, `radio`, `own`, `nobody`, `not_known` (may be absent) | — | Only on a settled no. |
 | `name_confirmed` | boolean (may be absent) | — | The judge confirmed the address in the words of this line (0.376). |
 | `seems_for_it` | boolean (may be absent) | — | While it is still being said, its words so far sound as if they were for the lamp (contract 0.399). |
+| `name_read` | boolean (may be absent) | — | Not settled: a sleeping lamp's name has been *read* in this line, written as a call, and more than a stop or a "wait" was said behind it (contract 0.562). |
 | `line` | string (may be absent) | — | The line's id, as `hearing/turn` carries it. |
 | `called` | object, see [`Called`](#type-called) | — | — |
 | `score` | number (may be absent) | 0 to 1 | The best hearing of the name in the line's window, 0 to 1, at the bar or not: a near miss shows, for the detector's tuning. |
@@ -6357,6 +6358,7 @@ Fields of `CallVerdict` (`crates/msgs/src/brain_v3.rs`):
 | `stop_sound` | boolean (may be absent) | — | `pai-stop` heard what may be a stop in the line, or just before it began (contract 0.122), and this verdict says what it was. |
 | `ended_us` | integer (may be absent) | µs | With `settled`, or on a stop (contract 0.122): when the line ended, the time of a stop asked in it. |
 | `again` | one of `had` (may be absent) | — | The mind has how the line's second reading went (contract 0.265): until this is said, `hearing/line` says it again and again, as an event may be lost. |
+| `care` | boolean (may be absent) | — | With `settled` (contract 0.566): the line belongs to a care turn, as `care` on `hearing/line` has it, whoever it was said to. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -6365,6 +6367,7 @@ Example values (made up from the type, not from a lamp):
   "said_to": "person",
   "name_confirmed": true,
   "seems_for_it": true,
+  "name_read": true,
   "line": "example",
   "called": {
     "open": true,
@@ -6380,7 +6383,8 @@ Example values (made up from the type, not from a lamp):
   ],
   "stop_sound": true,
   "ended_us": 1,
-  "again": "had"
+  "again": "had",
+  "care": true
 }
 ```
 

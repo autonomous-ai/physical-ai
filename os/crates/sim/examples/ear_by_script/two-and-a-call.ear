@@ -1,0 +1,38 @@
+# The same, and in the middle of it somebody calls the lamp by its name: they are answered.
+model person the van
+model lamp the car Hey Lamp
+model person the car
+model lamp what time is it
+finished done that was all
+finished middle the van
+finished done how late is it
+finished middle the car
+line a
+wait 300
+sounds 0.97
+wait 600
+pause Hey Lamp, what time is it?
+wait 600
+over Hey Lamp, what time is it?
+wait 1500
+line b
+says 1600 So can you bring the car
+quiet 1400
+says 1600 and put the car
+quiet 1400
+says 1600 and then the car
+quiet 1400
+sounds 0.97
+says 1600 Hey Lamp, how late is it?
+quiet 3000
+says 1600 because the van
+quiet 1400
+says 1600 but if the van
+quiet 1400
+says 1600 so that the van
+quiet 1400
+says 1000 the van, that was all.
+quiet 3000
+wait 5000
+expect answers 2
+expect answered-in 2000

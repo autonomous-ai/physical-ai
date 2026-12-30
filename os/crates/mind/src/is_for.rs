@@ -11,6 +11,7 @@
 //! took ten remarks of 44 for one, most of them on the air. Put so it took none of 68 (28 Dec).
 use crate::for_me::quoted;
 use crate::guest::Answer;
+use crate::moment::quiet;
 use crate::{Mind, now};
 use serde_json::Value;
 use std::time::Instant;
@@ -61,22 +62,29 @@ impl Mind {
         })
     }
 
-    /// Whether it is said: there is somebody here it is for, or harm comes of it if nobody hears it. With no answer by `until` it
-    /// isn't, as nobody waits for it.
-    pub(crate) async fn is_for_somebody(asked: Asked, until: Instant) -> bool {
+    /// Why it isn't said, if it isn't: nobody is here it is for, and no harm comes of it if nobody hears it. With no answer by `until` it
+    /// isn't either, as nobody waits for it, and that is told as what it is: nobody has said then that nobody is here.
+    pub(crate) async fn is_for_nobody(asked: Asked, until: Instant) -> Option<&'static str> {
         let (is_for, harm) = tokio::join!(
             Self::guest_word(asked.is_for, until),
             Self::guest_word(asked.harm, until)
         );
-        let yes = |word: &Option<String>| word.as_deref() == Some("yes");
-        let said = yes(&is_for) || yes(&harm);
+        let why = match (is_for.as_deref(), harm.as_deref()) {
+            (Some("yes"), _) | (_, Some("yes")) => None,
+            (Some("no"), Some("no")) => Some(quiet::NOBODY),
+            _ => Some(quiet::NO_VERDICT),
+        };
         let word = |word: &Option<String>| word.clone().unwrap_or_else(|| "not known".into());
         eprintln!(
             "pai-mind: nobody is there: somebody here it is for: {}, harm if nobody hears it: {}: its own words are {}",
             word(&is_for),
             word(&harm),
-            if said { "allowed" } else { "left unsaid" }
+            if why.is_none() {
+                "allowed"
+            } else {
+                "left unsaid"
+            }
         );
-        said
+        why
     }
 }
