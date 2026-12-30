@@ -199,6 +199,7 @@ def cell(one, asked):
 
 def show(sheets, builds, lengths=()):
     """Prints it all; {(bar, build): verdict}"""
+    agreed([*lengths, *(one for _, longs in builds for one in longs)])  # Of all builds together: else each would be held against a film of its own.
     held, results, had = {}, [], []
     for n, (given, longs) in enumerate(builds, 1):
         longs = agreed([*lengths, *longs])
@@ -368,6 +369,13 @@ def test():
         dozen = {f"cup-{n}": [cup] for n in range(12)}
         held = play(good[:10], [look(f"cup-{n}", 14, 15, "new, a cup") for n in range(12)], sheets=dozen, long=[{"film": film, "long": 60} for film in dozen])
         assert held["new", 1] == "OPEN" and held["new", 2] == "held"
+        # Two builds that were shown films of another length: no table at all.
+        try:
+            show(sheets, [read(put("5.jsonl", "".join(json.dumps(row) + "\n" for row in [*good, {"film": "cup-0", "long": seconds}]))) for seconds in (15, 60)])
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("two lengths of one film")
         # A film whose length nobody has said counts nowhere, and says so; nor does one whose answers can't be read, or that was asked for thoughts alone.
         assert play(good, long=long[1:])["new", 1] == "no verdict, too few"
         for other in ({**look("still-9", 14, 15), "text": "I see a desk."}, thought("still-9", 14, 15, " none")):
