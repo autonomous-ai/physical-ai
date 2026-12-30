@@ -54,17 +54,22 @@ class Starts:
             rows[kind, "starts"] += 1
             rows[kind, "had spoken to them"] += bool(one["before"][1])
             times = one["said"].values()
-            rows[kind, "unasked before"] += sum(at - SPAN <= said < at - one["gap"] for said in times)
+            earlier = sum(at - SPAN <= said < at - one["gap"] for said in times)
+            rows[kind, "unasked before"] += earlier
+            rows[kind, "spoke before"] += earlier > 0
             spoke = sum(at <= said < at + SPAN for said in times)
             rows[kind, "unasked behind"] += spoke
             rows[kind, "spoke behind"] += spoke > 0
             gaps.append(one["gap"] / 1000)
-        what = ("starts", "had spoken to them", "unasked before", "unasked behind", "spoke behind")
-        out = ["| `pai-world` began anew | times | of these the lamp had spoken in their visit | unasked words in the 2 min before | in the 2 min behind | times with any behind |", "|---|" + "---:|" * 5]
+        what = ("starts", "had spoken to them", "unasked before", "spoke before", "unasked behind", "spoke behind")
+        out = ["| `pai-world` began anew | times | of these the lamp had spoken in their visit | said unasked in the 2 min before | times with any before | said unasked in the 2 min behind | times with any behind |", "|---|" + "---:|" * 6]
         for kind in ("somebody there before and after", "nobody there, or only on one side"):
             out.append(f"| {kind} | " + " | ".join(str(rows[kind, one]) for one in what) + " |")
         if gaps:
             out.append(f"\nWith no word of the world: {sorted(gaps)[len(gaps) // 2]:.1f} s in the middle, {max(gaps):.1f} s at most")
+        close = sum(b["at"] - a["at"] < SPAN for a, b in zip(self.starts, self.starts[1:]))
+        if close:
+            out.append(f"\n**{close} of them began less than two minutes behind the one before:** a word between the two counts for both, so read those by themselves")
         return "\n".join(out)
 
 
@@ -86,9 +91,12 @@ def test():
         starts.take({"at_ms": 1_000_000 + s * 1000, "seq": seq, "people": [{"visit": {"id": f"visit-{s // 200}", "spoken": 150 <= s < 200 or s >= 220}}] if here else [],
                      "happened": {"n": n, "entries": entries}})
     told = starts.told()
-    assert "| somebody there before and after | 1 | 1 | 1 | 1 | 1 |" in told, told
-    assert "| nobody there, or only on one side | 1 | 0 | 0 | 0 | 0 |" in told, told
+    assert "| somebody there before and after | 1 | 1 | 1 | 1 | 1 | 1 |" in told, told
+    assert "| nobody there, or only on one side | 1 | 0 | 0 | 0 | 0 | 0 |" in told, told
     assert "2.5 s in the middle" in told or "4.0 s at most" in told, told
+    assert "less than two minutes" not in told, told
+    starts.starts.append({**starts.starts[-1], "at": starts.starts[-1]["at"] + 60_000})
+    assert "**1 of them began less than two minutes" in starts.told()
     print("ok")
 
 
