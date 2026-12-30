@@ -5,6 +5,11 @@ use super::*;
 /// What came of a remark that was refused at 6 s, looked at ten times a second for the `script`: (how many seconds, whether somebody speaks). `pai-mind` finds no
 /// room for it, a second after it was asked, until `room_from` s. The seconds from 6 s on at which it was asked, and how many thoughts began.
 async fn asks(script: &[(u64, bool)], room_from: u64) -> (Vec<u64>, usize) {
+    asks_seen(script, room_from, 0).await
+}
+
+/// The same where the eyes see them on the phone until `call_until` s.
+async fn asks_seen(script: &[(u64, bool)], room_from: u64, call_until: u64) -> (Vec<u64>, usize) {
     let mut turns = vec![Turn::says(&[WONDERS])];
     turns.extend((0..60).map(|_| Turn::says(&[RECORD])));
     let model = Scripted::new(turns);
@@ -23,7 +28,11 @@ async fn asks(script: &[(u64, bool)], room_from: u64) -> (Vec<u64>, usize) {
             Some(_) => no_room(&format!("1-0-again-{}", at.len())),
             None => Fresh::default(),
         };
-        let out = stream.poll(6_000_000 + tenth * 100_000, &among(speaks), fresh);
+        let view = View {
+            on_a_call: tenth < 10 * call_until,
+            ..among(speaks)
+        };
+        let out = stream.poll(6_000_000 + tenth * 100_000, &view, fresh);
         if !said(&out).is_empty() {
             at.push(tenth / 10);
             refused_at = (tenth < 10 * room_from).then_some(tenth + 10);
@@ -64,6 +73,18 @@ async fn behind_a_call_it_is_said_however_long_they_had_listened() {
             at.last().unwrap().abs_diff(goodbye + 10) <= 1,
             "{listens_s}: {at:?}"
         );
+    }
+}
+
+/// The eyes see that they are on the phone: what the call had no room for isn't asked for while it goes on, however quiet they are, and once behind it (`door-phone`).
+#[tokio::test]
+async fn while_the_eyes_see_a_call_nothing_is_asked_for() {
+    for listens_s in [40, 180] {
+        let goodbye = 5 + listens_s + 3;
+        let script = [(5, true), (listens_s, false), (3, true), (60, false)];
+        let (at, thoughts) = asks_seen(&script, goodbye, goodbye + 2).await;
+        assert_eq!((at.len(), thoughts), (1, 0), "{listens_s}: {at:?}");
+        assert!(at[0].abs_diff(goodbye + 12) <= 1, "{listens_s}: {at:?}");
     }
 }
 
