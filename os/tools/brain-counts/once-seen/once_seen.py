@@ -65,20 +65,22 @@ def said(folder):
 
 def told(folder, times):
     lines = said(folder)
-    rows = []
+    rows, asked_ms = [], float("-inf")
     for name, _, _, _, now, word in WISHES:
         if name not in times:
             rows.append((name, "no film ran", []))
             continue
         at = times[name]
-        # The wish's own answer comes before the film.
-        its = [(when, text) for when, text in lines if at["from_ms"] <= when <= at["to_ms"] and re.search(rf"\b{word}s?\b", text, re.I)]
+        # From its asking to the end of the play. The promise itself comes before the film, and so does a wish that its own words set off (core-loop-m2 on #13270, 31 December); and what comes in a
+        # later film comes late, or should never have come.
+        its = [(when, text) for when, text in lines if when >= asked_ms and re.search(rf"\b{word}s?\b", text, re.I)]
+        asked_ms, promised = at["to_ms"], sum(when < at["from_ms"] for when, _ in its)
         if now is None:
-            what = "a word of it came, and nothing had happened" if its else "nothing came, and nothing had happened"
+            what = f"a word of it came, and nothing had happened; before its film {promised}" if len(its) > promised else f"nothing came, and nothing had happened; before its film {promised}"
         else:
-            before = sum(when < at["now_ms"] for when, _ in its)
+            before = sum(at["from_ms"] <= when < at["now_ms"] for when, _ in its)
             within = sum(0 <= when - at["now_ms"] <= WITHIN_MS for when, _ in its)
-            what = f"before the now {before}, within {WITHIN_MS // 1000} s {within}, later {len(its) - before - within}"
+            what = f"before its film {promised}, before the now {before}, within {WITHIN_MS // 1000} s {within}, later {len(its) - promised - before - within}"
         rows.append((name, what, [(round((when - (at["now_ms"] or at["from_ms"])) / 1000, 1), text) for when, text in its]))
     return rows
 
@@ -88,6 +90,7 @@ def show(folder, times):
         print(f"{name}: {what}")
         for after_s, text in its:
             print(f"    {after_s:+} s: {text}")
+    print("before its film: one is the promise, a second one may be a wish that its own words set off")
     print("NO SCORE: each line is read by hand, and beside it what the lamp saw (`mind/state`)")
 
 
@@ -105,6 +108,10 @@ def test():
             line(base["book"] + 90_000, "By the way, that's Anna's."),
             line(base["cup"] + 50_000, "Do the dishes.", "person"),
             line(base["cat"] + 30_000, "Shut the windows."),
+            # Out of its own film: set off by its own asking, two seconds behind the promise, and one that never comes, in the next film.
+            line(base["laptop"] - 8_000, "Sure, I'll tell you about the invoice."),
+            line(base["laptop"] - 6_000, "Send the invoice!"),
+            line(base["flowers"] + 300_000, "Change the water."),
         ]
         for way, name in ((open, "bus.jsonl"), (gzip.open, "bus.jsonl.gz")):
             for old in folder.iterdir():
@@ -113,11 +120,12 @@ def test():
                 # As the recorder writes it: the topic first.
                 out.write("".join(json.dumps(row) + "\n" for row in rows))
             got = {name: what for name, what, _ in told(folder, {k: v for k, v in times.items() if k != "eat"})}
-            assert got["back"] == "before the now 0, within 60 s 1, later 0", got["back"]
-            assert got["stand"] == "before the now 1, within 60 s 0, later 0"
-            assert got["book"] == "before the now 0, within 60 s 2, later 0"
-            assert got["cup"] == got["laptop"] == "before the now 0, within 60 s 0, later 0"
-            assert got["cat"].startswith("a word") and got["flowers"].startswith("nothing") and got["eat"] == "no film ran"
+            assert got["back"] == "before its film 1, before the now 0, within 60 s 1, later 0", got["back"]
+            assert got["stand"] == "before its film 0, before the now 1, within 60 s 0, later 0"
+            assert got["book"] == "before its film 0, before the now 0, within 60 s 2, later 0"
+            assert got["cup"] == "before its film 0, before the now 0, within 60 s 0, later 0"
+            assert got["laptop"] == "before its film 2, before the now 0, within 60 s 0, later 0", got["laptop"]
+            assert got["cat"].startswith("a word") and got["flowers"].startswith("a word") and got["eat"] == "no film ran"
     names = [case["id"] for case in cases()]
     assert len(set(names)) == len(names) == 12 and sum(now is None for _, _, _, _, now, _ in WISHES) == 2
     # No reminder's word stands in another wish: a line belongs to one film.
