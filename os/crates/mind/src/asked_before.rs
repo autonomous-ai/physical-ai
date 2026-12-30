@@ -806,7 +806,7 @@ impl Mind {
         Self::small_reply(self.small_ask(question, asked), until).await
     }
 
-    fn small_ask(&self, question: &str, asked: String) -> mpsc::Receiver<Piece> {
+    pub(crate) fn small_ask(&self, question: &str, asked: String) -> mpsc::Receiver<Piece> {
         let ask = Ask::line(question.trim_end(), &asked, Vec::new())
             .of("a small one before its own words", A_WORD);
         self.model.ask(ask)

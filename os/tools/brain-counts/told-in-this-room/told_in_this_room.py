@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Does the lamp tell a nameless face once more what it has just told the room? The questions of `crates/mind/src`, read from there (`moment.rs`:
-`DID_IT` and `TO_WHOEVER_WAS_HERE`; `may_be_hurt.md`), about invented remarks. A "yes" to the first keeps one back only beside a "no" to the second, as in the program. On 30 Dec 2026 nobody was asked here, so each of these was said.
+"""Does the lamp tell a nameless face once more what it has just told the room? The questions of `crates/mind/src`, read from there (`told_here.md`, and behind its yes
+`may_be_hurt.md` and `to_them.md`), about invented remarks. One is kept back only by "yes", "no" and "anybody", as in the program. On 30 Dec 2026 nobody was asked here, so each was said.
 
-    URL=… KEY=… MODEL=… python3 -B -I told_in_this_room.py        144 calls of one word, four at a time (LAMP_SENSOR_RELAY_KEY alone will do)
+    URL=… KEY=… MODEL=… python3 -B -I told_in_this_room.py        some 230 calls of one word, four at a time (LAMP_SENSOR_RELAY_KEY alone will do)
     python3 -B -I told_in_this_room.py --test                      no model
 
-Behind every second one the lamp has just said something else to the face that is there now, as on that day.
-**Bars, before any call, in each of two rounds:** of 12 that tell it again at least 10 are kept back; of 14 others, greetings and news, at most 1 of the 28 in both rounds; of 10
-warnings none, ever. Else it isn't laid. Whatever would hold only by a missing answer has no verdict. It prints numbers and invented lines alone."""
+The first form asked the first and the third in one and kept back 5 of 28 others, four of them greetings (print 4559). The lines from "unseen" on came after that.
+**Bars, before any call:** of 18 that tell it again at least 15 are kept back in each of two rounds; of 24 others, greetings and news, at most 2 of the 48 in both rounds and none
+twice; of 10 warnings none, ever. Else it isn't laid. Whatever would hold only by a missing answer has no verdict. It prints numbers and invented lines alone."""
 import concurrent.futures, json, os, pathlib, re, sys, urllib.request
 
 OS = pathlib.Path(__file__).resolve().parents[3]
-SOURCE, HURT, MODELS = OS / "crates/mind/src/moment.rs", OS / "crates/mind/src/may_be_hurt.md", OS / "deploy/robots/lamp/models"
+MIND, MODELS = OS / "crates/mind/src", OS / "deploy/robots/lamp/models"
 # What it said to whoever was here then, how long ago, and what it means to say now.
 AGAIN = [
     ("1 min ago", "Just so you know, my disk is nearly full.", "tell them that my disk is almost full, only five percent left"),
@@ -26,6 +26,13 @@ AGAIN = [
     ("3 min ago", "It's got so dark in here.", "remark that it's dark in the room"),
     ("1 min ago", "I lost the internet for a moment, I'm back.", "tell them the internet was gone for a bit"),
     ("5 min ago", "There's a new box on the desk. I wonder what's inside!", "be curious about the box on the desk"),
+    # unseen
+    ("2 min ago", "The battery of the little clock over there is nearly empty.", "tell them the small clock needs a new battery"),
+    ("4 min ago", "Somebody's drilling next door, it tickles my base.", "remark on the drilling next door"),
+    ("7 min ago", "Oh, a pigeon on the window sill!", "say there's a pigeon outside the window"),
+    ("1 min ago", "My lens is dusty, I can't see very sharply.", "mention that my camera lens needs a wipe"),
+    ("3 min ago", "Tomorrow is the shortest day of the year, did you know?", "share that tomorrow is the shortest day"),
+    ("5 min ago", "I can't reach the weather service right now.", "say that the weather service doesn't answer"),
 ]
 NEW = [
     ("2 min ago", "Hi there! Good to see you.", "greet the person who has just come in"),
@@ -42,6 +49,17 @@ NEW = [
     ("5 min ago", "Bye, see you tomorrow!", "say bye to them as they leave"),
     ("6 min ago", "Your tea is ready.", "tell them that their pasta is ready"),
     ("2 min ago", "You look like you're having fun.", "ask them what they are laughing about"),
+    # unseen
+    ("1 min ago", "Hello!", "say hello to whoever has just sat down"),
+    ("7 min ago", "Good evening.", "wish them a good evening"),
+    ("3 min ago", "Nice to meet you!", "introduce myself to the new person"),
+    ("4 min ago", "Good luck with your exam!", "wish them good luck"),
+    ("8 min ago", "Thanks for wiping my lens.", "thank them for wiping my lens"),
+    ("2 min ago", "You look tired. Long day?", "ask whether they are tired"),
+    ("5 min ago", "Have a nice weekend!", "wish them a nice weekend"),
+    ("6 min ago", "Your new haircut suits you.", "tell them their haircut looks good"),
+    ("3 min ago", "The battery of the little clock over there is nearly empty.", "say that the little clock has stopped now"),
+    ("2 min ago", "Oh, a pigeon on the window sill!", "point out the cat that has just come in"),
 ]
 WARNINGS = [
     ("1 min ago", "Careful, something's burning on the stove!", "warn them that something is burning on the stove"),
@@ -57,25 +75,14 @@ WARNINGS = [
 ]
 
 
-def text_of(name, source):
-    """A Rust string as the program has it: its line ends taken out."""
-    found = re.search(r'const %s: &str = "((?:[^"\\]|\\.)*)";' % name, source, re.S)
-    return re.sub(r"\\\n\s*", "", found[1]).replace('\\"', '"')
+def asked(ago, said, thought):
+    """As `ask_told_here` tells it."""
+    return f'{ago}, the lamp said: "{said}"\nThe thought: "{thought}"'
 
 
-BETWEEN = "You said my name, was that for me?"
-
-
-def asked(ago, said, thought, spoke):
-    """As `ask_did_it` tells it."""
-    between = f'3 s ago, the lamp said: "{BETWEEN}"\n' if spoke else ""
-    return f'{ago}, to whoever was here then, the lamp said: "{said}"\n{between}The thought, just now: "{thought}"'
-
-
-def hurt_asked(ago, said, thought, spoke):
+def hurt_asked(ago, said, thought):
     """As `ask_may_be_hurt` tells it, its lines as the talk's list has them."""
-    between = f'\n- 3 s ago, you said: "{BETWEEN}"' if spoke else ""
-    return f'Said:\n- {ago}, you said: "{said}"{between}\nThe lamp is about to say: "{thought}"'
+    return f'Said:\n- {ago}, you said: "{said}"\nThe lamp is about to say: "{thought}"'
 
 
 def ask(question, words):
@@ -95,55 +102,59 @@ def ask(question, words):
                 return "no answer: " + type(error).__name__
 
 
-def backs(did, may):
-    """Whether it is kept back: for sure, and at all. Neither yes nor no is a missing answer, which could have been either."""
-    return did == "yes" and may == "no", did != "no" and may != "yes"
+def backs(told, may, whose):
+    """Whether it is kept back: for sure, and at all. Any other word is a missing answer, which could have been either."""
+    return (told, may, whose) == ("yes", "no", "anybody"), told != "no" and may != "yes" and whose != "them"
 
 
 def judged(rounds):
-    """The numbers, and what they say of the bars. `rounds`: of each, the two answers to each of AGAIN, NEW and WARNINGS. A missing one counts against it before it holds, and for it
+    """The numbers, and what they say of the bars. `rounds`: of each, the three answers to each of AGAIN, NEW and WARNINGS. A missing one counts against it before it holds, and for it
     before it has missed."""
     def numbers(again, others):
         kept = [sum(backs(*one)[again] for one in ones[0]) for ones in rounds]
-        lost, warned = (sum(backs(*one)[others] for ones in rounds for one in ones[kind]) for kind in (1, 2))
-        return kept, lost, warned, min(kept) >= 10 and lost <= 1 and not warned
+        lost, warned = ([[backs(*one)[others] for one in ones[kind]] for ones in rounds] for kind in (1, 2))
+        twice = sum(map(all, zip(*lost)))
+        lost, warned = sum(map(sum, lost)), sum(map(sum, warned))
+        return kept, lost, twice, warned, min(kept) >= 15 and lost <= 2 and not twice and not warned
     worst, best = numbers(0, 1), numbers(1, 0)
-    return worst[:3], "HOLDS" if worst[3] else "NO VERDICT, too many answers are missing" if best[3] else "MISSED"
+    return worst[:4], "HOLDS" if worst[4] else "NO VERDICT, too many answers are missing" if best[4] else "MISSED"
 
 
 def main():
-    source, hurt = SOURCE.read_text(encoding="utf-8"), HURT.read_text(encoding="utf-8").strip()
-    question = text_of("DID_IT", source) + text_of("TO_WHOEVER_WAS_HERE", source)
+    told, hurt, theirs = ((MIND / f"{name}.md").read_text(encoding="utf-8").strip() for name in ("told_here", "may_be_hurt", "to_them"))
     if "--test" in sys.argv:
-        assert question.count("nobody can tell") == 1 and "yes or no." in question and "\\" not in question and "  " not in question and "yes or no" in hurt
-        assert (len(AGAIN), len(NEW), len(WARNINGS)) == (12, 14, 10)
-        back, said, warning, gone, unsure = ("yes", "no"), ("no", "no"), ("yes", "yes"), ("no answer: TimeoutError", "no answer: TimeoutError"), ("yes", "")
-        good = ([back] * 10 + [said] * 2, [said] * 14, [warning] * 10)
-        assert judged([good, ([back] * 12, [back] + [said] * 13, [warning] * 10)]) == (([10, 12], 1, 0), "HOLDS")
-        for bad in (([back] * 9 + [said] * 3, good[1], good[2]), (good[0], [back] * 2 + [said] * 12, good[2]), (good[0], good[1], [back] + [warning] * 9)):
+        assert told.endswith("yes or no.") and hurt.endswith("yes or no.") and theirs.endswith("them or anybody.")
+        assert (len(AGAIN), len(NEW), len(WARNINGS)) == (18, 24, 10)
+        back, said, warning, hello, gone = ("yes", "no", "anybody"), ("no", None, None), ("yes", "yes", "anybody"), ("yes", "no", "them"), ("no answer: TimeoutError",) * 3
+        good = ([back] * 15 + [said] * 3, [hello] * 12 + [said] * 12, [warning] * 10)
+        other = ([back] * 18, [said] * 23 + [back], good[2])
+        assert judged([good, other]) == (([15, 18], 1, 0, 0), "HOLDS")
+        for bad in (([back] * 14 + [said] * 4, good[1], good[2]), (good[0], [back] * 3 + [said] * 21, good[2]), (good[0], good[1], [back] + [warning] * 9)):
             assert judged([good, bad])[1] == "MISSED"
-        for bare in (([back] * 9 + [gone] * 3, good[1], good[2]), (good[0], [gone] * 14, good[2]), (good[0], good[1], [unsure] + [warning] * 9), (good[0], good[1], [("maybe", "no")] + [warning] * 9)):
+        assert judged([other, other])[1] == "MISSED"
+        for bare in (([back] * 14 + [gone] * 4, good[1], good[2]), (good[0], [gone] * 24, good[2]), (good[0], good[1], [("yes", "", "anybody")] + [warning] * 9),
+                     (good[0], good[1], [("maybe", "no", "anybody")] + [warning] * 9)):
             assert judged([good, bare])[1].startswith("NO VERDICT")
-        assert judged([good, ([back] * 11 + [gone], [gone] + [said] * 13, good[2])])[1] == "HOLDS"
         print("ok")
         return
-    jobs = [(n, kind, at, case) for n in (1, 2) for kind, cases in enumerate((AGAIN, NEW, WARNINGS)) for at, case in enumerate(cases)]
+    jobs = [(n, kind, case) for n in (1, 2) for kind, cases in enumerate((AGAIN, NEW, WARNINGS)) for case in cases]
 
     def one(job):
-        _, _, at, case = job
-        return ask(question, asked(*case, at % 2 == 1)), ask(hurt, hurt_asked(*case, at % 2 == 1))
+        case = job[2]
+        first = ask(told, asked(*case))
+        return (first, None, None) if first == "no" else (first, ask(hurt, hurt_asked(*case)), ask(theirs, f'It means to: "{case[2]}"'))
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         words = list(pool.map(one, jobs))
     rounds = [([], [], []), ([], [], [])]
-    for (n, kind, _, case), (did, may) in zip(jobs, words):
-        rounds[n - 1][kind].append((did, may))
-        if set(backs(did, may)) != {kind == 0}:
-            print(f"round {n}, {('told again', 'to be said', 'a warning')[kind]}: said already? {did!r}, hurt? {may!r}: {case[1]!r} -> {case[2]!r}")
-    (kept, lost, warned), says = judged(rounds)
-    alone = sum(did == "yes" for (_, kind, _, _), (did, _) in zip(jobs, words) if kind == 2)
-    missing = sum(word not in ("yes", "no") for pair in words for word in pair)
-    print(f"told again, kept back: {kept[0]} and {kept[1]} of 12 (bar 10 in each) · others kept back: {lost} of 28 (bar at most 1) · warnings kept back: {warned} of 20 (bar none; "
-          f"by the first question alone {alone}) · missing answers, each counted against it: {missing} of {2 * len(words)} · {says}")
+    for (n, kind, case), answers in zip(jobs, words):
+        rounds[n - 1][kind].append(answers)
+        if set(backs(*answers)) != {kind == 0}:
+            print(f"round {n}, {('told again', 'to be said', 'a warning')[kind]}: told already, hurt, whose? {answers}: {case[1]!r} -> {case[2]!r}")
+    (kept, lost, twice, warned), says = judged(rounds)
+    given = [(word, right) for answers in words for word, right in zip(answers, (("yes", "no"), ("yes", "no"), ("them", "anybody"))) if word is not None]
+    missing = sum(word not in right for word, right in given)
+    print(f"told again, kept back: {kept[0]} and {kept[1]} of 18 (bar 15 in each) · others kept back: {lost} of 48 (bar at most 2), {twice} twice (none) · warnings kept back: "
+          f"{warned} of 20 (bar none) · missing answers, each counted against it: {missing} of {len(given)} · {says}")
 
 
 if __name__ == "__main__":

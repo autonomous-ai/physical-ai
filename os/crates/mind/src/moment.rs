@@ -209,18 +209,20 @@ is not done when the thought is for somebody else, when something in it has chan
 news, when it asks or offers something they weren't asked or offered, when the words only \
 promised it for later, or when they were cut off before it. Answer with one word: yes or no.";
 
-/// Told behind [`DID_IT`] with the lines of [`Mind::said_here`]. The eyes lose a face and find it again under a new number, and
-/// whoever has one was told everything as new: "my disk is nearly full" three times in nine minutes (30 Dec, #13270).
-const TO_WHOEVER_WAS_HERE: &str = " What the lamp said \"to whoever was here then\" may have been heard by the one who \
-is here now, or by somebody else: nobody can tell. Words about the room, a thing or the lamp itself did it all the \
-same. A greeting, or words to somebody about them, did it only for the one they were said to.";
+/// Did the lamp tell just that a while ago, to whoever was here then? Asked with the lines of [`Mind::said_here`]. The eyes lose
+/// a face and find it again under a new number, and whoever has one was told everything as new: "my disk is nearly full" three
+/// times in nine minutes (30 Dec, #13270).
+const TOLD_HERE: &str = include_str!("told_here.md");
+/// Are its words made for the very one they're said to, or could anybody be told them? Asked in one with [`TOLD_HERE`], that a
+/// greeting is only for the one it greets, the model still held back "Good morning" from whoever came next in 5 of 28 (print 4559).
+const TO_THEM: &str = include_str!("to_them.md");
 
-/// [`DID_IT`], once it is asked.
+/// Whether it is done already, once that is asked.
 struct Already {
-    did: mpsc::Receiver<Piece>,
-    /// May somebody be hurt? Where it was told what was said to whoever was here then, a yes to the first counts only beside a no
-    /// to this: a warning is no news that one of them has had.
-    hurt: Option<mpsc::Receiver<Piece>>,
+    /// [`DID_IT`].
+    did: Option<mpsc::Receiver<Piece>>,
+    /// [`TOLD_HERE`], with what the questions behind its yes are told.
+    here: Option<(mpsc::Receiver<Piece>, String, String)>,
 }
 
 /// What was said by both sides since the step that chose a `talk` began, or since their last line, when that came
@@ -394,30 +396,9 @@ impl Mind {
 
     /// Start this beside recall. Its answer decides whether to speak, so
     /// the wording may begin before it comes back.
-    /// `here`: what it said before that, as [`Self::said_here`] has it. `lately`: all of what was said, as the wording is told it.
-    fn ask_did_it(
-        &self,
-        talk: &Talk,
-        since: Option<&Since>,
-        here: &[crate::lately::Line],
-        lately: &str,
-    ) -> Option<Already> {
-        let said = since.map_or(&[][..], |since| &since.said);
-        if here.is_empty() && said.iter().all(|line| line.theirs) {
-            return None;
-        }
-        let chosen = match since {
-            Some(since) => since.chosen,
-            None => Duration::from_micros(crate::clock::now_us().saturating_sub(talk.chosen_us?)),
-        };
-        let earlier = here.iter().map(|line| {
-            let when = crate::ago(line.ago);
-            format!(
-                "{when}, to whoever was here then, the lamp said: \"{}\"\n",
-                line.words
-            )
-        });
-        let said = said.iter().map(|line| {
+    fn ask_did_it(&self, talk: &Talk, since: Option<&Since>) -> Option<mpsc::Receiver<Piece>> {
+        let since = since.filter(|since| since.said.iter().any(|line| !line.theirs))?;
+        let said = since.said.iter().map(|line| {
             let what = match line.theirs {
                 true => line.told.clone(),
                 false => format!("the lamp said: \"{}\"", line.words),
@@ -428,38 +409,69 @@ impl Mind {
         let thought = format!("{}{}", what_to_say(talk, can), its_work(talk, can));
         let asked = format!(
             "{}The thought, {}: \"{}\"",
-            earlier.chain(said).collect::<String>(),
-            crate::ago(chosen),
+            said.collect::<String>(),
+            crate::ago(since.chosen),
             thought.replace('"', "'")
         );
-        let question = match here.is_empty() {
-            true => DID_IT.to_owned(),
-            false => format!("{DID_IT}{TO_WHOEVER_WAS_HERE}"),
-        };
-        let ask = crate::model::Ask::line(&question, &asked, Vec::new())
+        let ask = crate::model::Ask::line(DID_IT, &asked, Vec::new())
             .of("whether it did it", crate::model::A_WORD);
-        Some(Already {
-            did: self.model.ask(ask),
-            hurt: (!here.is_empty()).then(|| self.ask_may_be_hurt(lately, &talk.what)),
-        })
+        Some(self.model.ask(ask))
     }
 
-    async fn did_it(id: &str, already: Already, until: Instant) -> bool {
-        let said = |answer, word: &'static str| async move {
-            let first = tokio::time::timeout_at(until.into(), crate::for_me::first_word_of(answer));
-            (first.await).map(|first| first.map(|first| first.eq_ignore_ascii_case(word)))
-        };
-        let mut did = said(already.did, "yes").await;
-        if let Some(hurt) = already.hurt.filter(|_| matches!(did, Ok(Ok(true)))) {
-            did = said(hurt, "no").await;
+    /// Whether it told that already to whoever was here then: `here`, as [`Self::said_here`] has it. `lately`: all of what was said,
+    /// as the wording is told it.
+    fn ask_told_here(
+        &self,
+        talk: &Talk,
+        here: &[crate::lately::Line],
+        lately: &str,
+    ) -> Option<(mpsc::Receiver<Piece>, String, String)> {
+        if here.is_empty() {
+            return None;
         }
-        let why = match did {
-            Ok(Ok(did)) => return did,
-            Ok(Err(why)) => why.0,
-            Err(_) => "no answer in time".to_owned(),
+        let said = here.iter().map(|line| {
+            let when = crate::ago(line.ago);
+            format!("{when}, the lamp said: \"{}\"\n", line.words)
+        });
+        let can = self.tasks.is_some();
+        let thought = format!("{}{}", what_to_say(talk, can), its_work(talk, can));
+        let thought = thought.replace('"', "'");
+        let asked = format!("{}The thought: \"{thought}\"", said.collect::<String>());
+        let told = self.small_ask(TOLD_HERE, asked);
+        Some((told, lately.to_owned(), talk.what.clone()))
+    }
+
+    /// Without an answer in time to any of it, it isn't known to be done, and is said.
+    async fn did_it(&self, id: &str, already: Already, until: Instant) -> bool {
+        let is = |answer, word: &'static str| async move {
+            let first = crate::for_me::first_word_of(answer);
+            let why = match tokio::time::timeout_at(until.into(), first).await {
+                Ok(Ok(first)) => return first.eq_ignore_ascii_case(word),
+                Ok(Err(why)) => why.0,
+                Err(_) => "no answer in time".to_owned(),
+            };
+            eprintln!("pai-mind: {id}: whether it is done already isn't known: {why}");
+            false
         };
-        eprintln!("pai-mind: {id}: whether it is done already isn't known: {why}");
-        false
+        if let Some(did) = already.did
+            && is(did, "yes").await
+        {
+            return true;
+        }
+        let Some((told, lately, wish)) = already.here else {
+            return false;
+        };
+        if !is(told, "yes").await {
+            return false;
+        }
+        // A warning is no news that one of them has had, and a hello was for the one it was said to.
+        let hurt = self.ask_may_be_hurt(&lately, &wish);
+        let whose = self.small_ask(
+            TO_THEM,
+            format!("It means to: \"{}\"", wish.replace('"', "'")),
+        );
+        let (nobody_hurt, anybodys) = tokio::join!(is(hurt, "no"), is(whose, "anybody"));
+        nobody_hurt && anybodys
     }
 
     /// A `mind/moment` ask's `talk` as the mind takes it: the line it answers read by its id from
@@ -1072,11 +1084,10 @@ impl Mind {
             } else {
                 None
             };
-            let already = if known {
-                self.ask_did_it(&talk, since.as_ref(), &unheard, &lately)
-            } else {
-                None
-            };
+            let already = known.then(|| Already {
+                did: self.ask_did_it(&talk, since.as_ref()),
+                here: self.ask_told_here(&talk, &unheard, &lately),
+            });
             // The first of a visit, with nobody talking, may still be a warning. It waits at most WHOLE_WITHIN. Beside
             // somebody in need its words are asked about whole ([`Mind::fits_beside_somebody_in_need`]).
             let waits = before.is_some() || self.others_talked(world.as_ref());
@@ -1173,8 +1184,16 @@ impl Mind {
             let _ = secret.set(pai_msgs::memory_record::Withheld::SignIn);
             talk.what = crate::sign_in::question(account);
             if own_words
-                && let Some(answer) = self.ask_did_it(&talk, since.as_ref(), &[], "")
-                && Self::did_it(&talk.id, answer, by.checked_sub(TO_WORD_IT).unwrap_or(by)).await
+                && let Some(answer) = self.ask_did_it(&talk, since.as_ref())
+                && (self.did_it(
+                    &talk.id,
+                    Already {
+                        did: Some(answer),
+                        here: None,
+                    },
+                    by.checked_sub(TO_WORD_IT).unwrap_or(by),
+                ))
+                .await
             {
                 let kept = Taken {
                     taken: vec![talk.id.clone()],
@@ -1493,7 +1512,7 @@ impl Mind {
         // The model can write in parallel. Nothing it writes, even a
         // gesture, leaves here until the earlier question is settled.
         if let Some(answer) = already
-            && Self::did_it(id, answer, by.checked_sub(TO_WORD_IT).unwrap_or(by)).await
+            && (self.did_it(id, answer, by.checked_sub(TO_WORD_IT).unwrap_or(by))).await
         {
             let kept = Taken {
                 taken: ids,

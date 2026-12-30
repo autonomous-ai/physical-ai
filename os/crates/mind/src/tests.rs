@@ -27022,8 +27022,8 @@ async fn a_second_visit_by_the_same_voice_does_not_reopen_a_question() {
 }
 
 /// The eyes lost a face and found it again under a new number (30 Dec: "my disk is nearly full" three times in nine minutes).
-/// Whether whoever is here heard it nobody can tell: the question is told so, also when it has just said something else to that
-/// face, and its "yes" keeps the remark. A warning goes out all the same, and so does one that nobody could tell of. Who
+/// Whether whoever is here heard it nobody can tell: a question is asked, also when it has just said something else to that
+/// face, and its "yes" keeps the remark. A warning goes out all the same, and so do a hello and one that nobody could tell of. Who
 /// came into an empty room, or is recognised and wasn't there for it, is told it, and nobody asks.
 #[tokio::test]
 async fn what_it_told_whoever_was_here_is_not_told_to_a_nameless_face_as_new() {
@@ -27054,18 +27054,20 @@ async fn what_it_told_whoever_was_here_is_not_told_to_a_nameless_face_as_new() {
     struct ByQuestion {
         did_it: &'static str,
         hurt: Option<&'static str>,
+        whose: &'static str,
         asked: std::sync::Mutex<Vec<String>>,
     }
     impl model::Model for ByQuestion {
         fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
             let told = ask.messages[0]["content"].as_str().unwrap_or_default();
-            let answer = if told.contains("Did the lamp's words already do it") {
-                assert!(told.contains("nobody can tell"));
+            let answer = if told == include_str!("told_here.md").trim_end() {
                 let words = ask.messages[1]["content"].as_str().unwrap_or_default();
                 self.asked.lock().unwrap().push(words.to_owned());
                 Some(self.did_it)
             } else if told == include_str!("may_be_hurt.md").trim_end() {
                 self.hurt
+            } else if told == include_str!("to_them.md").trim_end() {
+                Some(self.whose)
             } else if told.contains("Answer with one word") {
                 Some("no")
             } else {
@@ -27085,33 +27087,34 @@ async fn what_it_told_whoever_was_here_is_not_told_to_a_nameless_face_as_new() {
     }
     let face = |person: Option<&str>| json!([{"face": {"n": 2}, "person": person, "here_s": 5}]);
     let (new, known) = (face(None), face(Some("p-000000000000000b")));
-    for (what, people, stay_s, just_spoke, did_it, hurt, asked, said) in [
-        ("the same", &new, 600, false, "yes", Some("no"), 1, false),
+    let no = Some("no");
+    let again = ("yes", no, "anybody");
+    for (what, people, stay_s, just_spoke, (did_it, hurt, whose), asked, said) in [
+        ("the same", &new, 600, false, again, 1, false),
+        ("behind a word", &new, 600, true, again, 1, false),
+        ("turned away", &json!([]), 600, false, again, 1, false),
+        ("news", &new, 600, false, ("no", no, "anybody"), 1, true),
         (
-            "behind a word",
+            "a warning",
             &new,
             600,
-            true,
-            "yes",
-            Some("no"),
-            1,
             false,
+            ("yes", Some("yes"), "anybody"),
+            1,
+            true,
         ),
         (
-            "turned away",
-            &json!([]),
+            "nobody can tell",
+            &new,
             600,
             false,
-            "yes",
-            Some("no"),
+            ("yes", None, "anybody"),
             1,
-            false,
+            true,
         ),
-        ("news", &new, 600, false, "no", Some("no"), 1, true),
-        ("a warning", &new, 600, false, "yes", Some("yes"), 1, true),
-        ("nobody can tell", &new, 600, false, "yes", None, 1, true),
-        ("an empty room", &new, 60, false, "yes", Some("no"), 0, true),
-        ("recognised", &known, 600, false, "yes", Some("no"), 0, true),
+        ("a hello", &new, 600, false, ("yes", no, "them"), 1, true),
+        ("an empty room", &new, 60, false, again, 0, true),
+        ("recognised", &known, 600, false, again, 0, true),
     ] {
         let mut world = standing();
         let since_us = clock::now_us().saturating_sub(stay_s * 1_000_000);
@@ -27121,6 +27124,7 @@ async fn what_it_told_whoever_was_here_is_not_told_to_a_nameless_face_as_new() {
         let model = Arc::new(ByQuestion {
             did_it,
             hurt,
+            whose,
             asked: asks,
         });
         let mind = Mind::new(
@@ -27144,7 +27148,7 @@ async fn what_it_told_whoever_was_here_is_not_told_to_a_nameless_face_as_new() {
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
         let told = model.asked.lock().unwrap();
         assert_eq!(told.len(), asked, "{what}");
-        let line = "to whoever was here then, the lamp said: \"My disk is nearly full.\"";
+        let line = "the lamp said: \"My disk is nearly full.\"";
         assert!(told.iter().all(|told| told.contains(line)), "{told:?}");
     }
 }
