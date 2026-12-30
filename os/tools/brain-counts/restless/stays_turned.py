@@ -20,6 +20,7 @@ from there_and_back import FACE, NONE, OWN  # noqa: E402
 
 YAW, DEGREE = how_big.idle.JOINTS.index("base_yaw"), 4096 / 360
 WAIT_S, FAR, STEP, MIDDLE, HOLE_S = 15.0, 8.0, 2.0, 10.0, 1.0
+GLANCE_S, LONG_S = 14.0, 10.0
 
 
 def home(parts, turned):
@@ -38,7 +39,7 @@ def home(parts, turned):
 
 
 def ends(parts, moves, turned, at_home):
-    """[how long it stayed turned beyond the 15 s, 0 where it had turned back], and how many were left out."""
+    """[(how long it stayed turned beyond the 15 s, 0 where it had turned back; how long it had followed that face)], and how many were left out."""
     times, out, left = [at for at, _ in turned], [], 0
     others = sorted(at for at, by, _, size, *_ in moves if by not in OWN and size >= how_big.SEEN_CM)
     off = lambda at: abs(turned[min(bisect.bisect_left(times, at), len(turned) - 1)][1] - at_home)
@@ -57,7 +58,7 @@ def ends(parts, moves, turned, at_home):
             left += 1
             continue
         back = next((at for at, degrees in stays if abs(degrees - at_home) <= FAR), until)
-        out.append(max(0.0, back - due) if abs(stays[0][1] - at_home) > FAR else 0.0)
+        out.append((max(0.0, back - due) if abs(stays[0][1] - at_home) > FAR else 0.0, before[1] - before[0]))
     return out, left
 
 
@@ -66,10 +67,16 @@ def show(parts, moves, seconds, turned):
     if at_home is None:
         return print("never within reach of the servo's middle with nothing to follow: no home to be told")
     stayed, left = ends(parts, moves, turned, at_home)
-    long = [s for s in stayed if s]
+    long = [s for s, _ in stayed if s]
     print(f"joints for {seconds / 60:.1f} min · home is {at_home:.0f} degrees from the servo's middle, {100 * share:.0f} of 100 of the time it had nothing to follow\n\n"
           f"a face it was turned to by more than {FAR:.0f} degrees was over, and nothing came for {WAIT_S:.0f} s: {len(stayed)} · left out, as somebody asked for a move or no joint is told: {left}\n"
           f"still turned after that: {len(long)}" + (f", for {statistics.median(long):.0f} s more in the middle, {max(long):.0f} at most, {sum(long) / 60:.1f} min together" if long else ""))
+    # The cause that was named for it (8222840137): a glance of its own that began while it was still turned. None begins in the first seconds of a look, so it could only be behind a longer one, and the base would be held for as long as the glance.
+    print(f"\n| it had followed that face for | ends | still turned after {WAIT_S:.0f} s | {LONG_S:.0f} s more and longer |\n|---|---:|---:|---:|")
+    for name, its in ((f"under {GLANCE_S:.0f} s", [s for s, f in stayed if f < GLANCE_S]), (f"{GLANCE_S:.0f} s and longer", [s for s, f in stayed if f >= GLANCE_S])):
+        print(f"| {name} | {len(its)} | {sum(s > 0 for s in its)} | {sum(s >= LONG_S for s in its)} |")
+    if long:
+        print("each: " + " · ".join(f"{s:.0f} s more, behind {f:.0f} s" for s, f in stayed if s))
     said = "no home to be told" if share < 1 / 20 else "too few to say" if len(stayed) < 10 else "yes, a fault people see" if len(long) * 5 >= len(stayed) else "no" if len(long) * 20 <= len(stayed) else "now and then, no verdict"
     print(f"\n**It stays turned to an empty chair: {len(long)} of {len(stayed)}: {said}**")
     return said
@@ -86,13 +93,13 @@ def test():
     at_home, share = home(parts, turned)
     assert abs(at_home - 3) < 1.1 and share > 1 / 20, (at_home, share)
     stayed, left = ends(parts, moves, turned, at_home)
-    assert len(stayed) >= 18 and not left and all(24 < s < 26 for s in stayed), stayed
+    assert len(stayed) >= 18 and not left and all(24 < s < 26 and 4 < f < 6 for s, f in stayed), stayed
     assert show(*lamp(lambda n: False)) == "yes, a fault people see" and show(*lamp(lambda n: n % 2)) == "yes, a fault people see"
     assert show(*lamp(lambda n: n % 10 != 5)) == "now and then, no verdict"
     # Somebody else's move within the 15 s leaves it out; later it ends the count of that one.
     parts, moves, _, turned = lamp(lambda n: False, [(60, "thought"), (135, "thought")])
     stayed, left = ends(parts, moves, turned, at_home)
-    assert left == 1 and stayed[0] < 7, (stayed, left)
+    assert left == 1 and stayed[0][0] < 7, (stayed, left)
     # A hole in the joints just as the 15 s are over says nothing.
     parts, moves, _, turned = lamp(lambda n: False)
     stayed, left = ends(parts, moves, [one for one in turned if not (one[0] >= 60 and 5 < one[0] % 60 < 49)], at_home)
