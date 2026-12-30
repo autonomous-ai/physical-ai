@@ -1282,12 +1282,12 @@ async fn shown_behind(
     stream.poll(20 * S + 1, then, Fresh::default());
     let asked = model.asked();
     assert_eq!(asked.len(), 2);
-    let last = asked.last().unwrap();
+    let last = json!(asked.last().unwrap().messages).to_string();
     let mut at: Vec<_> = (pictures.iter().enumerate())
         .filter_map(|(n, frame)| Some((last.find(&frame.data_url())?, n)))
         .collect();
     at.sort_unstable();
-    (at.into_iter().map(|(_, n)| n).collect(), last.clone())
+    (at.into_iter().map(|(_, n)| n).collect(), last)
 }
 
 /// A look round ends where it began: the thought behind it is shown what it saw furthest to each side, and what is ahead of it now. It saw a wall (#13270, 30 December).
