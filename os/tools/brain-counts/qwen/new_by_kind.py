@@ -20,7 +20,7 @@ Prints numbers alone, never a word. What a thought is, and when it is new agains
 
 **With `--bus`** (world/doing world/state) a second table (Quiet 2, #13196, set on 30 Dec, 18:55, before any run). Two things are read off the lamp's senses and no longer off its thoughts:
 - *somebody works* is also whoever the eyes read as working or reading just then (`world/doing`, which holds for 3 s), though others talk behind them. Until then a word anywhere in the room within half a minute made a talk of it, and five hours of an office had five such occasions.
-- a scene goes on unless `world/state` shows for a minute that it was otherwise, somebody gone or somebody there, and no thought of another kind came between. **Where nothing was recorded nobody knows, and that begins no scene** (Arena, 8221891685: with half the recording missing 6 occasions were 27); is it missing for more than a tenth of the time asked for, there is no table. By the thoughts alone a gap of a minute begins a new one, and a lamp that thinks fifty times an hour would make fifty occasions of one still hour.
+- a scene goes on unless `world/state` shows for a minute that it was otherwise, somebody gone or somebody there, and no thought of another kind came between. **Where nothing was recorded nobody knows, and that begins no scene and ends none; so with `world/doing` too, whose thoughts then stand apart** (Arena, 8221891685: with half the recording missing 6 occasions were 27); is it missing for more than a tenth of the time asked for, there is no table. By the thoughts alone a gap of a minute begins a new one, and a lamp that thinks fifty times an hour would make fifty occasions of one still hour.
 
 *There* is as the thinking has it (`View::nobody_here`): a face in view, or `here.someone`. When something happened is when a thought had it for the first time.
 **A kind with fewer than ten occasions counts 0** (the PM's ruling, 8202193815 on #13165; till 30 Dec, 05:38, it was ten thoughts). An occasion (Reviewer 5, 8202070901): thoughts of one moment hang together, and sixteen in one minute are no sixteen cases. A new one begins with a thought of a kind that has not been for a minute, thoughts that came to nothing counted as well (`goes_on`), for *a sound* with each
@@ -38,6 +38,7 @@ from what_it_sees import with_me
 MINUTE = 60_000
 BESIDE = ("in a talk", "somebody here, out of sight")
 KINDS = (BESIDE[0], "right after a talk", "a sound", "somebody comes or goes", "people talk", "somebody works", "nobody there", BESIDE[1])
+UNKNOWN = "somebody here and words, what they do not recorded"
 COMES = {"arrived", "left"}
 FACES_TOO = COMES | {"face_came", "face_gone"}
 
@@ -95,9 +96,9 @@ def senses(files):
 
 
 def at_work(works, at):
-    # Said each second for as long as it is so, and good for three (`WorldDoing::LASTS`).
+    """Whether they work, by the eyes; None where nothing was said of it just then. A "no" is said each second as well as a yes, and either is good for three (`WorldDoing::LASTS`)."""
     n = bisect.bisect_right(works, (at, True))
-    return n > 0 and works[n - 1][1] and at - works[n - 1][0] <= 3_000
+    return works[n - 1][1] if n > 0 and at - works[n - 1][0] <= 3_000 else None
 
 
 def was_otherwise(last, at, seen, there):
@@ -144,8 +145,10 @@ def kinds(found, named, whoever=COMES, credited=None, lost=(), works=(), there=(
             kind = "a sound"
         elif at - comes <= MINUTE:
             kind = "somebody comes or goes"
-        elif seen and isinstance(ms, (int, float)) and ms < MINUTE / 2 and not at_work(works, at):
+        elif seen and isinstance(ms, (int, float)) and ms < MINUTE / 2 and (not works or at_work(works, at) is False):
             kind = "people talk"
+        elif seen and isinstance(ms, (int, float)) and ms < MINUTE / 2 and at_work(works, at) is None:
+            kind = UNKNOWN
         else:
             kind = "somebody works" if seen else BESIDE[1] if here else "nobody there"
         words, first = sees.bag(sees.field(text, "thought")), False
@@ -157,7 +160,8 @@ def kinds(found, named, whoever=COMES, credited=None, lost=(), works=(), there=(
             began[kind] = (at if first else since, at, its)
             if first and credited is not None and kind == "somebody comes or goes":
                 credited[comes] = at
-            just = kind
+            # What nobody knows is no scene of its own and ends none.
+            just = just if kind == UNKNOWN else kind
         yield at, words, kind, first
 
 
@@ -207,6 +211,9 @@ def tell(of, new, occasions):
     for kind in KINDS:
         n = of[kind]
         print(f"| {f'*{kind}, no kind of the row*' if kind in BESIDE else kind} | {n} | {new[kind]} | {f'{100 * new[kind] / n:.1f}' if n else '-'} | {occasions[kind]} | {'too few: counts 0' if occasions[kind] < 10 else ''} |")
+    if of[UNKNOWN]:
+        between = of["people talk"] + of["somebody works"] + of[UNKNOWN]
+        print(f"\n{of[UNKNOWN]} more: {UNKNOWN}. " + ("**NO SCORE for *people talk* and *somebody works*:** that is over a tenth of the three together, and could decide either." if of[UNKNOWN] * 10 > between else "Under a tenth of the three together."))
     return {kind: new[kind] / of[kind] if occasions[kind] >= 10 else 0.0 for kind in KINDS}
 
 
@@ -287,7 +294,16 @@ def test():
     works = lambda these, **more: count(kinds(these, {}, **more))[2]["somebody works"]  # noqa: E731
     assert [works(few), works(few, there=view), works(few, there=gone), works(say, there=view)] == [50, 6, 7, 7], [works(few), works(few, there=view), works(few, there=gone), works(say, there=view)]
     # Others talk behind somebody who types: they work, by the eyes, and only for as long as that is said.
-    assert at_work([(0, True)], 3_000) and not at_work([(0, True)], 3_001)
+    assert [at_work([(0, True)], at) for at in (3_000, 3_001)] == [True, None] and at_work([(0, False)], 10) is False and at_work([], 0) is None
+    # Arena's second: speech in the room all hour, and just the readings before every other thought are missing. Never more scenes of work for it, and none of talk, and too much is unknown for a score.
+    speech = [(*one_[:4], {**one, "heard": {"spoke_ms_ago": 1_000}}, *one_[5:]) for one_ in few]
+    eyes = [(at, True) for at in range(0, 3_600_000, 1_000)]
+    holes = [(at, yes) for at, yes in eyes if not 68_000 < at % 144_000 <= 72_000]
+    for given, thoughts, scenes in ((eyes, 50, 6), (holes, 25, 5)):
+        of, _, occasions = count(kinds(speech, {}, works=given, there=view))
+        assert (of["somebody works"], occasions["somebody works"], of["people talk"], of[UNKNOWN]) == (thoughts, scenes, 0, 50 - thoughts), (of, occasions)
+    # A "no" of the eyes is one: they talk.
+    assert {kind for _, _, kind, _ in kinds(speech, {}, works=[(at, False) for at, _ in eyes], there=view)} == {"people talk"}
     # Arena's: half the recording is missing, or all of it is another hour's. That nobody knows is no scene, and it is said.
     half = [one for one in view if one[0] < 1_800_000]
     assert works(few, there=half) == 6 and round(missing(half, 0, 3_600_000), 1) == 0.5 and missing(view, 0, 3_600_000) == 0
@@ -296,7 +312,7 @@ def test():
     blink = [(at, not 1_000_000 < at < 1_030_000) for at, _ in view]
     assert works(few, there=blink) == 6 and works(few, there=[(at, at not in (1_000_000, 1_200_000)) for at in (*range(0, 1_000_001, 10_000), *range(1_200_000, 3_600_000, 10_000))]) == 6
     noisy = [(at, 0, 0, 0, {**one, "heard": {"spoke_ms_ago": 1_000}}, "thought: a grey sky", 0) for at in (0, 2_000, 40_000)]
-    assert [kind for _, _, kind, _ in kinds(noisy, {}, works=[(0, True)])] == ["somebody works", "somebody works", "people talk"] and [kind for _, _, kind, _ in kinds(noisy[:1], {}, works=[(0, False)])] == ["people talk"]
+    assert [kind for _, _, kind, _ in kinds(noisy, {}, works=[(0, True)])] == ["somebody works", "somebody works", UNKNOWN] and [kind for _, _, kind, _ in kinds(noisy[:1], {}, works=[(0, False)])] == ["people talk"]
     # Over a boundary it counts once in both windows together.
     parts = [day([(at, "a grey sky", empty) for at in range(0, 300, 20)], without=[without])[1][2]["nobody there"] for without in ((0, 1_150_000), (1_150_000, 10**13))]
     assert sum(parts) == 1, parts
