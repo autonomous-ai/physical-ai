@@ -8,6 +8,10 @@ No model is asked, no word is printed, nothing is written.
 Each question is held against the one before it, as the lamp worded both: which skills stood on offer, what is told as happened that the one before hadn't, and which facts read otherwise once all
 numbers and times are taken off. The day's history isn't looked at. Then what came of it: a skill, "none", or let go before it had an answer.
 **The ways** ask only where one of the reasons left is there. A pick is lost where its own question would not have been asked; it might have come with a later one, so that is the most that can be lost.
+**One at a time** is reckoned by a replay of the same questions: a soft reason (a turned head and the like, a line for somebody else) that comes while a question is out doesn't end it and goes along with the next,
+asked as that one is answered; every other reason ends it, as today. A question takes as long as the whole ones of that stretch did, each in turn. No news is left unasked, so no pick is lost by it, but one can come
+later: by how much is said.
+**The same moment again:** a pick is by chance where a whole answer in the minute before had said "none" and only soft reasons had come since.
 It goes by the words: a verdict that came later on the same line is a new entry here as it is there. "Nothing told" has no difference in the words: a pick just before, a line let go, or a fact under its own number."""
 import argparse, collections, datetime, json, re, sys  # noqa: E401
 
@@ -30,6 +34,7 @@ THEIR_OWN = {"a reading of the air", "what it saw", "its own body", "its own doi
 TIME = re.compile(r"\d+ (s|min|h)\b( \d+ min)?|\d+(\.\d+)?")
 AGO = re.compile(r"^  - (?:(\d+) (s|min|h)(?: (\d+) min)? ago|just now), (.*)$")
 NOTHING, OFFER, MINUTE = "nothing told", "other skills on offer", "only a time that went on"
+SOFT = {"a slight event", "a line not for it"}
 FEW, LET_GO, NONE, PICK = 30, "let go", "none", "a skill"
 WAYS = {"as today": lambda why: True,
         "a turned head and the like ask nothing": lambda why: why - {"a slight event"},
@@ -74,7 +79,7 @@ def why(before, after):
 
 
 def questions(folder, since, until):
-    """(ms, reasons, what came of it) of each question but the first."""
+    """(ms, reasons, what came of it, ms until then) of each question but the first."""
     parts, last, asked = {}, None, {}
     for row in rows(folder):
         if row.get("what") == "part":
@@ -89,16 +94,61 @@ def questions(folder, since, until):
             offered = frozenset(re.findall(r"^- ([a-z0-9-]+): ", each[0], re.M))
             this = (offered, *read(each[-1], row["at_ms"]))
             if last and since <= row["at_ms"] < until:
-                asked[name] = (row["at_ms"], why(last, this))
+                asked[name] = (row["at_ms"], why(last, this))   # its time and reasons
             last = this
         elif row.get("what") == "answered" and name in asked:
             at, reasons = asked.pop(name)
             text = (of(row, "words", "text") or "").strip().lower()
             whole = facts.get("ended") == "whole"
-            yield at, reasons, LET_GO if not whole else NONE if not text or text.startswith("none") else PICK
+            yield at, reasons, LET_GO if not whole else NONE if not text or text.startswith("none") else PICK, row["at_ms"] - at
+
+
+def one_at_a_time(found, soft, waited=lambda one: one[2] == PICK):
+    """(questions, let go, how much later each pick's news is asked, ms) with the reasons in `soft` ending none; or of whichever are `waited` for."""
+    takes = [took for *_, how, took in found if how != LET_GO] or [1_500]
+    asks = gone = n = 0
+    ends, waits, late = 0, [], []       # when the one that's out is answered, and the picks whose news waits for that
+    pending = False
+    for one in sorted(found, key=lambda one: one[0]):
+        at, reasons = one[:2]
+        while pending and at >= ends:
+            late += [ends - since for since in waits]
+            waits, pending, asks, n, ends = [], False, asks + 1, n + 1, ends + takes[n % len(takes)]
+        if at < ends and reasons <= soft:
+            pending = True
+            waits += [at] * waited(one)
+            continue
+        gone += at < ends
+        late += [at - since for since in waits] + [0] * waited(one)
+        waits, pending, asks, n, ends = [], False, asks + 1, n + 1, at + takes[n % len(takes)]
+    if pending:
+        asks, late = asks + 1, late + [ends - since for since in waits]
+    return asks, gone, sorted(late)
+
+
+def by_chance(found):
+    """Of the picks, how many came though "none" had been said within a minute, and only soft reasons since."""
+    none_at, n = None, 0
+    for at, reasons, how, took in sorted(found, key=lambda one: one[0]):
+        if not reasons <= SOFT:
+            none_at = None
+        if how == PICK:
+            n += none_at is not None and at - none_at <= 60_000
+            none_at = None
+        elif how == NONE:
+            none_at = at + took
+    return n
 
 
 def show(found, hours):
+    replayed, replay = [], found
+    for name, soft in (("a turned head and the like end none", {"a slight event"}), ("nor does a line for somebody else", SOFT), ("nothing ends one", set().union(*(one[1] for one in found)))):
+        asks, gone, late = one_at_a_time(replay, soft)
+        middle, ninth = (late[len(late) // 2], late[min(len(late) - 1, 9 * len(late) // 10)]) if late else (0, 0)
+        touched = one_at_a_time(replay, soft, lambda one: any(why.startswith("event ") or why == "a line for it" for why in one[1]))[2]
+        waits = touched[9 * len(touched) // 10] / 1000 if touched else 0
+        replayed.append(f"| {name} | {asks / hours:.0f} | {100 - 100 * asks / len(found):.0f} of 100 | {gone / hours:.0f} | {middle / 1000:.1f} · {ninth / 1000:.1f} | {waits:.1f} |")
+    chance, found = by_chance(found), [one[:3] for one in found]
     print(f"{len(found)} questions in {60 * hours:.0f} min, {len(found) / hours:.0f} an hour: " + " · ".join(f"{how} {n}" for how, n in collections.Counter(how for *_, how in found).most_common()))
     single, among = collections.defaultdict(collections.Counter), collections.defaultdict(collections.Counter)
     for _, reasons, how in found:
@@ -114,6 +164,8 @@ def show(found, hours):
         left = [how for _, reasons, how in found if way(reasons)]
         picks = sum(how == PICK for *_, how in found)
         print(f"| {name} | {len(left) / hours:.0f} | {100 - 100 * len(left) / len(found):.0f} of 100 | {left.count(PICK)} | {picks - left.count(PICK)} of {picks} |")
+    print("\n| one at a time, every news asked | an hour | fewer | let go, an hour | a pick later by, s, middle · nine in ten | what they said to it or did, later by, nine in ten |\n|---|---:|---:|---:|---:|---:|\n" + "\n".join(replayed))
+    print(f"\nthe same moment again: {chance} of {picks} picks came within a minute of a \"none\", with nothing since but a turned head or a line for somebody else")
     if picks < FEW:
         print(f"\nfewer than {FEW} picks: what is lost can't be told by it")
 
@@ -136,10 +188,22 @@ def test():
     with tempfile.TemporaryDirectory() as folder:
         pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, day)))
         found = list(questions(folder, 0, 1_000_000))
-    assert [(reasons, how) for _, reasons, how in found] == [({"a line not for it"}, NONE), ({"a slight event"}, LET_GO), ({"event touch"}, PICK), ({OFFER}, NONE), ({NOTHING}, NONE), ({MINUTE}, NONE),
+    assert [(reasons, how) for _, reasons, how, _ in found] == [({"a line not for it"}, NONE), ({"a slight event"}, LET_GO), ({"event touch"}, PICK), ({OFFER}, NONE), ({NOTHING}, NONE), ({MINUTE}, NONE),
                                                             ({"a line not for it", "fact: sitting at the desk"}, NONE)], found
-    assert [sum(bool(way(reasons)) for _, reasons, _ in found) for way in WAYS.values()] == [7, 6, 5, 4, 3]
+    assert [sum(bool(way(reasons)) for _, reasons, *_ in found) for way in WAYS.values()] == [7, 6, 5, 4, 3]
     show(found, 1)
+    head, line, pat = {"a slight event"}, {"a line not for it"}, {"event touch"}
+    said = [(0, pat, NONE, 4_000), (1_000, head, LET_GO, 1_000), (2_000, line, LET_GO, 500), (2_500, head | line, PICK, 4_000), (20_000, pat, NONE, 4_000), (21_000, pat, LET_GO, 1)]
+    assert one_at_a_time(said, set()) == (6, 4, [0])
+    # The first goes on to its end at 4 s, and the three pieces of news go along with one more, asked then; a pat ends one as ever.
+    assert one_at_a_time(said, SOFT) == (4, 1, [1_500])
+    # What they did, the two pats, is asked at once in the first way and waits in the second.
+    did = lambda one: "event touch" in one[1]
+    assert (one_at_a_time(said, SOFT, did)[2], one_at_a_time(said, SOFT | pat, did)[2]) == ([0, 0, 0], [0, 0, 3_000])
+    # A head alone ends none, the line still does.
+    assert one_at_a_time(said, head)[:2] == (5, 3)
+    assert by_chance([(0, pat, NONE, 1_000), (5_000, line, PICK, 1_000)]) == 1
+    assert by_chance([(0, pat, NONE, 1_000), (5_000, pat, PICK, 1_000)]) == by_chance([(0, pat, NONE, 1_000), (90_000, line, PICK, 1_000)]) == 0
 
 
 def main():
