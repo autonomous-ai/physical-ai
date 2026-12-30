@@ -61,6 +61,14 @@ def judged(lines):
     return sorted(set(out), key=lambda one: one[0])
 
 
+def left_out(lines, begin, end):
+    """What of the judge's lines isn't counted, and why: "nothing there" and "nothing read" look alike else (the PM's try of 30 Dec, 8205577087 on #13165)."""
+    its = [line for line in lines if any(one.search(line) for one in (NONE_OF, KNOWN, DENIED)) or UNKNOWN in line]
+    times = [when(line) for line in its]
+    dark, outside = times.count(None), sum(at is not None and not begin - BEFORE_MS <= at < end for at in times)
+    return f"of {len(its)} lines of the judge's in the journal's files, {outside} lie outside the hours asked for (--from, --to) and {dark} have a clock that can't be read" if outside or dark else None
+
+
 def count(said, journal, subjects, by, written=None):
     """[(subject, ms, minutes since, way, shown, since, who asked for it or none)] of each repeat. `written`: the ms of every line of the journal, or none to take it as whole."""
     out = []
@@ -121,6 +129,9 @@ def test():
     assert tell(one(LEFT, None, 8) + one(PERHAPS, "thought", 6), judged(lines)) is None
     assert tell(one(LEFT, None, 20) + one(PERHAPS, "thought", 10), judged(lines)) == "it was shown, and the small question is wrong"
     assert tell(one(GONE, "thought", 10), judged(lines)) == "a fact is missing: the earlier one was let go"
+    # Nothing counted, and why: the hours, or a clock it can't read. Whole: no word on it.
+    assert left_out(lines, base, base + 90 * minute) is None and "of 5 lines of the judge's in the journal's files, 5 lie outside" in left_out(lines, base + 90 * minute, base + 99 * minute)
+    assert "0 lie outside the hours asked for (--from, --to) and 1 have a clock" in left_out(["Dec 30 06:12:01 lamp pai-mind[7]: pai-mind: " + UNKNOWN], base, base + minute)
     # The journal of the last hour alone: what lies before it isn't "not asked", and a line that is in two files is one.
     late = [none_of(60 * minute - 40_000, 9), note(60 * minute - 5_000, "anything"), *lines[4:]]
     written = sorted(filter(None, map(when, late)))
@@ -153,6 +164,8 @@ def main():
     lines = [line for name in given.journal for line in (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace"))]
     written = sorted(filter(None, map(when, lines)))
     journal = [one for one in judged(lines) if begin - BEFORE_MS <= one[0] < end]
+    if why := left_out(lines, begin, end):
+        print(f"**{why}**\n")
     return tell(count(said, journal, {**SUBJECTS, **dict(one.split("=", 1) for one in given.subject)}, same_subject.wishers(told), written), journal)
 
 
