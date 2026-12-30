@@ -5472,10 +5472,10 @@ mod tests {
     }
 
     /// "Is it time?", said as it falls due: what they set is asked for all the while, and told while the answer to that line, which was
-    /// told of it, is on its way. That answer is said as well.
+    /// told of it, is on its way. That line has its answer as well.
     #[tokio::test]
     async fn what_they_set_waits_for_no_answer_that_knows_of_it() {
-        let (room, mind, _) = lamp(vec![
+        let (room, mind, model) = lamp(vec![
             Turn::says(&["It's Oslo."]),
             Turn::says(&["Time to call Ana."]),
         ]);
@@ -5501,11 +5501,8 @@ mod tests {
             *room.end.lock().unwrap() = Some((Went::Did, None));
         });
         assert_eq!(HeldBack::told(), Vec::<String>::new());
-        let said = room.said.lock().unwrap().join(" ");
-        assert!(
-            said.contains("Oslo") && said.contains("Time to call Ana."),
-            "{said}"
-        );
+        assert_eq!(room.said.lock().unwrap()[..], ["Time to call Ana."]);
+        assert_eq!(model.asked().len(), 2, "the line has its answer as well");
     }
 
     /// An answer that was heard before its turn and knew of it: the model is asked whether they have had it by those words. "Yes, call Ana
