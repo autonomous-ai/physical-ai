@@ -1244,8 +1244,9 @@ impl Grown {
 
     /// `face`, taken for a lost one, is told as itself from now on, since it came.
     fn as_itself(&mut self, face: &str) {
-        let Some((n, came, as_another)) =
-            (self.kept(face)).map(|kept| (kept.n, kept.came, kept.track != kept.id))
+        // A guess taken back puts nothing right: it had told nothing of who they are.
+        let Some((n, came, as_another)) = (self.kept(face))
+            .map(|kept| (kept.n, kept.came, kept.track != kept.id && !kept.guessed))
         else {
             return;
         };

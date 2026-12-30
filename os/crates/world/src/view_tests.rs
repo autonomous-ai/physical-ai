@@ -11238,3 +11238,41 @@ fn in_a_full_list_what_is_of_the_moment_gives_way_first() {
     // The newest of every kind is always there.
     assert_eq!(list.entries.last().unwrap().n, list.n);
 }
+
+/// A face found in the place of a lost one is taken for them, and both are there a moment later: 119 times in an hour with people at the
+/// back of the room (30 Dec), and it had been a guess. Where the eyes had said it was the same person, it is put right.
+#[test]
+fn a_guess_taken_back_is_no_entry_and_what_the_eyes_said_is() {
+    use pai_msgs::PutRightWhat as What;
+    let play = |new: Value| {
+        let mut run = Replay::new();
+        run.world.view(T0 - S, false);
+        for half in 0..40u64 {
+            let at = T0 + half * 500 * MS;
+            // They turn away, so that something is told of them.
+            let mut second = face_json("f2", 0.3, half < 16, None);
+            for (name, value) in new.as_object().unwrap() {
+                second[name] = value.clone();
+            }
+            let first = face_json("f1", 0.3, true, None);
+            let look = match half {
+                0..10 => json!({"faces": [first]}),
+                10..12 => json!({"faces": []}),
+                12..24 => {
+                    json!({"faces": [second], "again": new.get("again").unwrap_or(&json!({}))})
+                }
+                _ => json!({"faces": [first, second]}),
+            };
+            run.feed(Input::Faces, "eyes", at, look);
+            run.presence(at, true, 0);
+            run.world.view(at, false);
+            assert_eq!(run.counts.unreadable, 0);
+        }
+        let list = run.world.happened();
+        let told = put_right(&list);
+        told.into_iter().map(|(what, _)| what).collect::<Vec<_>>()
+    };
+    assert_eq!(play(json!({"follows": "f1"})), []);
+    let by_print = play(json!({"again": {"f2": "f1"}}));
+    assert_eq!(by_print, [What::NotTheOneBefore]);
+}
