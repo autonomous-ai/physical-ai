@@ -2178,11 +2178,11 @@ pub struct Stream {
     /// Somebody turned to it before it knew whether that is for them.
     turned_first: bool,
     /// The talks its steps asked its voice for, each with who was in view, the newest last: one that found no room is kept.
-    offered: std::collections::VecDeque<(pai_msgs::ActRequest, Who)>,
+    offered: std::collections::VecDeque<(pai_msgs::ActRequest, Who, u64)>,
     /// What found no room, as they were talking with each other or on the phone ([`Stream::kept_for_room`]). One, the newest.
     for_room: Option<ForRoom>,
     /// The runs of skills it picked whose end isn't told yet, each with whom it was for and when it was picked.
-    skills_out: std::collections::VecDeque<(Fit, Who, u64)>,
+    skills_out: std::collections::VecDeque<(Fit, Who, u64, u64)>,
     /// A skill it picked whose run found no room ([`Stream::skill_for_room`]). One, the newest.
     skill_waits: Option<SkillForRoom>,
     /// The longest quiet in which there was held to be no room yet for what it has to say. Whoever wasn't through after that isn't
@@ -3506,7 +3506,8 @@ impl Stream {
     }
 
     fn offers(&mut self, say: pai_msgs::ActRequest, to: Who) {
-        self.offered.push_back((say, to));
+        let quiet_us = self.quiet_so_far_us();
+        self.offered.push_back((say, to, quiet_us));
         while self.offered.len() > MOST_KEPT {
             self.offered.pop_front();
         }
@@ -3528,17 +3529,29 @@ impl Stream {
         (!speaks(&view.now)).then(|| now_us.saturating_sub(self.words_us.unwrap_or(now_us)))
     }
 
+    /// How long the silence is that something is asked in, or that has just ended.
+    fn quiet_so_far_us(&self) -> u64 {
+        (self.words_us).map_or(0, |words| self.polled_us.saturating_sub(words))
+    }
+
+    /// There was no room in a silence as long as this one: the one it was asked in, `asked_in_us` by then, also where somebody speaks as the "no" comes. That
+    /// counted as none, and the next try came a second later, four times in a minute (Reviewer 5 on #13196, 30 December).
+    fn no_room_in(&mut self, asked_in_us: u64, view: &View, now_us: u64) {
+        let quiet_us = self.quiet_us(view, now_us).unwrap_or(0);
+        self.not_in_us = self.not_in_us.max(quiet_us).max(asked_in_us);
+    }
+
     /// `ask` wasn't said, as others were talking. Nobody noticed anything of it, so it is kept as it was chosen. Thrown away, it was
     /// wished for again every 12 s: 290 such remarks of a day among people were 24 different things, and 16 of these were never
     /// heard (28 Dec, #13038). True when it is kept.
     fn found_no_room(&mut self, ask: &str, view: &View, now_us: u64) -> bool {
-        let Some(at) = self.offered.iter().position(|(say, _)| say.id == ask) else {
+        let Some(at) = self.offered.iter().position(|(say, ..)| say.id == ask) else {
             return false;
         };
-        let Some((say, to)) = self.offered.remove(at) else {
+        let Some((say, to, asked_in_us)) = self.offered.remove(at) else {
             return false;
         };
-        self.not_in_us = (self.not_in_us).max(self.quiet_us(view, now_us).unwrap_or(0));
+        self.no_room_in(asked_in_us, view, now_us);
         self.keeps_newest(say, to, false)
     }
 
@@ -3546,10 +3559,10 @@ impl Stream {
     /// "what time is it?", its second wish was taken for a second answer to that, and it was never told (29 Dec, #13080). True when it
     /// is kept. Did nobody speak since its voice was asked, then that has weighed it with their words known, and that was the answer.
     fn gave_way(&mut self, ask: &str, heard: bool, view: &View) -> bool {
-        let Some(at) = self.offered.iter().position(|(say, _)| say.id == ask) else {
+        let Some(at) = self.offered.iter().position(|(say, ..)| say.id == ask) else {
             return false;
         };
-        let Some((say, to)) = self.offered.remove(at) else {
+        let Some((say, to, _)) = self.offered.remove(at) else {
             return false;
         };
         let spoke =
@@ -3639,13 +3652,13 @@ impl Stream {
         else {
             return false;
         };
-        let Some((fit, to, chosen_us)) = self.skills_out.remove(at) else {
+        let Some((fit, to, chosen_us, asked_in_us)) = self.skills_out.remove(at) else {
             return false;
         };
         if (self.skill_waits.as_ref()).is_some_and(|kept| kept.chosen_us > chosen_us) {
             return false;
         }
-        self.not_in_us = (self.not_in_us).max(self.quiet_us(view, now_us).unwrap_or(0));
+        self.no_room_in(asked_in_us, view, now_us);
         self.skill_waits = Some(SkillForRoom {
             fit,
             to,
@@ -3747,7 +3760,8 @@ impl Stream {
     }
 
     fn skill_begins(&mut self, fit: Fit, to: Who, chosen_us: u64) {
-        self.skills_out.push_back((fit, to, chosen_us));
+        let quiet_us = self.quiet_so_far_us();
+        self.skills_out.push_back((fit, to, chosen_us, quiet_us));
         while self.skills_out.len() > MOST_KEPT {
             self.skills_out.pop_front();
         }
@@ -6070,7 +6084,7 @@ impl Stream {
                         .any(|kept| kept.contains(&say.id))
         };
         let offered = self.offered.len();
-        self.offered.retain(|(say, _)| !over(say));
+        self.offered.retain(|(say, ..)| !over(say));
         if self.offered.len() < offered && self.for_room.is_none() && self.skill_waits.is_none() {
             self.not_in_us = 0;
         }

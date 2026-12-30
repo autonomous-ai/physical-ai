@@ -12321,6 +12321,35 @@ async fn a_skill_that_found_no_room_begins_once_nobody_speaks() {
     assert!(!step().contains(kept), "{}", step());
 }
 
+/// Refused as somebody begins to speak, it wasn't enough that nobody had spoken for forty seconds: it isn't asked for again after three, nor after thirty.
+/// The silence it had asked in counted as none, and in a minute it was refused four times more (30 December).
+#[tokio::test]
+async fn a_silence_that_was_not_enough_is_not_enough_a_second_time() {
+    let (_, mut stream) = air_found_no_room().await;
+    let mut ask = String::new();
+    for (at_s, speaking, asks) in [
+        (70, true, false),
+        (110, false, true),
+        // Refused, as they go on.
+        (111, true, false),
+        (114, false, false),
+        (141, false, false),
+        (155, false, true),
+    ] {
+        let mut fresh = Fresh::default();
+        if at_s == 111 {
+            fresh = no_room(&ask);
+            fresh.did[0].what = "stuffy-air".into();
+        }
+        let view = stale(speaking, "stuffy");
+        let began = picked(&mut stream, at_s * 1_000_000, &view, fresh).await;
+        assert_eq!(!began.is_empty(), asks, "{at_s}");
+        if let [fit] = began.as_slice() {
+            ask = fit.act_request().unwrap().id;
+        }
+    }
+}
+
 /// It waits only for as long as it is so: with the window open the air is fine, and nothing is said of it. A stop ends it, and so do a
 /// skill turned off, a forget, and that they went.
 #[tokio::test]
