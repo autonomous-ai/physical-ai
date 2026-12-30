@@ -3037,13 +3037,14 @@ def acts_first_test():
     expect("thought-acts-first: a lean the body doesn't do fails", run(acts_first_scene(ends="stopped")), 1, "FAIL it-leans")
 
 
-def theirs_first_scene(behind=0.8, began=0.1, times=1, after=3, slow=3.0):
-    """Its own thoughts end every `slow` s; he says something at 20 s; the thought about it began `began` s and asked for the lean `behind` s after."""
+def theirs_first_scene(behind=0.8, began=0.1, times=1, after=3, own_whole=False):
+    """A thought of its own begins at 18 s, and is whole at 19 s or not at all; he says something at 20 s; the thought about it began `began` s and asked for the lean `behind` s after."""
     r = Recording().world(5.0)
     step = lambda at, name, since, actions: r.add(at, "thought/step", {"id": name, "at_us": int(since * S), "cause": "clock", "answers": {}, "actions": actions}, source="thought", recv_us=int(at * S))
-    for n in range(6):
-        at = 19.0 - slow * (5 - n)
-        step(at, f"own-{n}", at - slow, [])
+    r.files = {"thought.jsonl": stream_asked([ask(5.0, "A new moment"), ask(18.0, "A new moment: they laughed")])}
+    step(6.0, "own-1", 5.0, [])
+    if own_whole:
+        step(19.0, "own-2", 18.0, [])
     r.add(20.0, "hearing/line", {"line": "l-1", "final": True, "words": "Hey Lamp, it was a long day.", "called": {"open": False}}, recv_us=20 * S)
     lean = {"kind": "act", "what": "lean", "args": {}}
     for n in range(times):
@@ -3055,11 +3056,11 @@ def theirs_first_scene(behind=0.8, began=0.1, times=1, after=3, slow=3.0):
 
 
 def theirs_first_test():
-    run = lambda r: r.run("thought-theirs-first")
+    run = lambda r: r.run("thought-theirs-first", "--thought-asked", "{dir}/thought.jsonl")
     expect("thought-theirs-first: passes", run(theirs_first_scene()), 0, "PASS at-once")
     expect("thought-theirs-first: behind the end of its own thought fails", run(theirs_first_scene(behind=3.2, began=2.6)), 1, "FAIL at-once")
     expect("thought-theirs-first: asked twice fails", run(theirs_first_scene(times=2)), 1, "FAIL asked-once")
-    expect("thought-theirs-first: thoughts that are quick show nothing", run(theirs_first_scene(slow=0.7)), 1, "FAIL slow-thoughts")
+    expect("thought-theirs-first: one that was whole before his words shows nothing", run(theirs_first_scene(own_whole=True)), 1, "FAIL one-under-way")
     expect("thought-theirs-first: a stream that stands still behind it fails", run(theirs_first_scene(after=0)), 1, "FAIL goes-on")
 
 

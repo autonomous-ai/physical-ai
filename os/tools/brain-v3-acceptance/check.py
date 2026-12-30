@@ -5718,9 +5718,13 @@ def scene_thought_theirs_first(messages, report, args, requests):
     if not need(report, lines, "his-line", "his line, over"):
         return
     said = lines[0].recv_us
-    own = [m for m in steps(messages) if m.recv_us < said]
-    took = sorted(m.recv_us - n.recv_us for n, m in zip(own[-6:], own[-5:]))
-    report.check(bool(took) and took[len(took) // 2] >= THEIRS_ACT_US, "slow-thoughts", f"its own thoughts took {[round(us / 1e6, 1) for us in took]} s")
+    # Its last ask before his words, and no thought that began with it is whole yet as he ends them.
+    moments = [request_us(r) for r in args.thought_requests or [] if any("a new moment" in text for text in texts(r, newest=True))]
+    before = max((at for at in moments if at < lines[0].at_us), default=None)
+    whole = [m for m in steps(messages) if before is not None and before - 100_000 <= m.payload["at_us"] and m.recv_us < said]
+    under_way = before is not None and not whole
+    report.check(under_way, "one-under-way", f"a thought of its own had begun {(lines[0].at_us - before) / 1e6:.1f} s before the end of his words, and wasn't whole"
+                 if under_way else "no thought of its own was under way as he spoke")
     asks = [m for m in on(messages, "act/request") if (m.payload.get("action") or {}).get("what") == "lean"]
     if not need(report, asks, "asked", "the lean asked of the body"):
         return
