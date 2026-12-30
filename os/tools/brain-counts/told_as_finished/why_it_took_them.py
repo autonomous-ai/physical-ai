@@ -121,7 +121,7 @@ def lay_out(bus):
         else:
             begun = out[-1]["begun"] if out else "before the record"
         answers = replies[one["line"]]
-        out.append({"way": way, "at": one["at"], "begun": begun, "answers_it": way in ("after a timer", "its question", "open talk") and bool(last) and (after_timer or not last.get("answers")), "whose": "nobody's" if way == "its timer" else "the other lamp's" if line and its(line["words"]) else "the rest", "faces": now.get("faces"), "unseen": one["at"] - now["lag"] - now["unseen_us"] / 1000 if now.get("unseen_us") else None, "sure": (line or {}).get("sure"),
+        out.append({"way": way, "line": one["line"], "why": called.get("why"), "score": verdict.get("score"), "at": one["at"], "begun": begun, "answers_it": way in ("after a timer", "its question", "open talk") and bool(last) and (after_timer or not last.get("answers")), "whose": "nobody's" if way == "its timer" else "the other lamp's" if line and its(line["words"]) else "the rest", "faces": now.get("faces"), "unseen": one["at"] - now["lag"] - now["unseen_us"] / 1000 if now.get("unseen_us") else None, "sure": (line or {}).get("sure"),
                     "asks": bool(answers) and asks(answers[-1].get("text")), "said": one["said"], "acts": one["acts"], "last_asked": bool(last) and asks(last.get("text")),
                     "over": began is not None and any(said.get("answers") != one["line"] for _, said in spoken[bisect.bisect_right(said_at, began):bisect.bisect_left(said_at, one["at"])])})
     return out

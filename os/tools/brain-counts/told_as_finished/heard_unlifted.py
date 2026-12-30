@@ -54,11 +54,11 @@ def lines_of(bus):
     out = []
     for name, one in lines.items():
         if one["sure"] is None:
-            out.append({**one, "heard": None, "lamp": to.get(name)})
+            out.append({**one, "line": name, "heard": None, "lamp": to.get(name)})
             continue
         near = windows[bisect.bisect_left(told, one["at"] - one["ms"] - 15_000):bisect.bisect_right(told, one["at"])]
         its = [speech for start, end, _, speech in near if start < one["end"] and end > one["start"]]
-        out.append({**one, "heard": max(its, default=None), "lamp": to.get(name)})
+        out.append({**one, "line": name, "heard": max(its, default=None), "lamp": to.get(name)})
     way = [one["at"] - one["end"] / 1000 for one in out]
     for one in out:
         one["began"] = one["start"] / 1000 + min(way, default=0)
