@@ -1,0 +1,19 @@
+a8ad5631a6, what_it_would_change.py, 30 Dec and 18 spoken lists
+
+30 Dec, the day (world/state cut to conversation_open in the 20 s before each hearing of the name)
+1 records
+| the ear for the name | lines | the lamp's already | somebody else's | no verdict | had `named` as it was |
+|---|---:|---:|---:|---:|---:|
+| sure | 20 | 7 | 13 | 0 | 0 |
+| not sure | 66 | 11 | 55 | 0 | 0 |
+
+**could become a call, at most: 68: it hangs on the count of names like it**
+
+18 spoken lists, night of 30/31 Dec
+18 records
+| the ear for the name | lines | the lamp's already | somebody else's | no verdict | had `named` as it was |
+|---|---:|---:|---:|---:|---:|
+| sure | 2 | 1 | 1 | 0 | 0 |
+| not sure | 22 | 10 | 12 | 0 | 0 |
+
+**could become a call, at most: 13: it hangs on the count of names like it**
