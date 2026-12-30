@@ -4656,6 +4656,31 @@ def model_gone_test():
     expect("model-gone: the thinking stays lost fails", run(back=False), 1, "FAIL thinks-again")
 
 
+def once_back_test():
+    def run(guest="p-0123456789abcdef", said=(353,), cut=False, asked=(23, 350), again=True):
+        r = Recording()
+        who = "p-24d4b96f58da6d4a"
+        rows = [(10, "voice/heard", {"text": "Hey Lamp, remind me to call the bank when I'm back.", "line": "l0"}, None)]
+        rows += [(at, "world/state", {"people": [{"person": person}] if person else []}, "world")
+                 for at, person in ((5, who), (70, None), (190, guest), (225, None), (345, who), (380, None), (500, who if again else None))]
+        rows += [(at, "voice/line", {"by": "lamp", "source": "say", "text": "Call the bank!", "cut": cut}, "voice") for at in said]
+        rows += [(at, "memory/pages", {"run": "a", "pages": {"asked": n}, "forgot": "a"}, "memory")
+                 for at, n in ((5, 0), (12, 1), (355, 2))]
+        for at, topic, payload, source in sorted(rows, key=lambda row: row[0]):
+            r.add(at, topic, payload, source=source)
+        r.files = {"thought.jsonl": stream_asked([ask(at, f"People told you {check.ONCE_QUESTION}.") for at in asked])}
+        return r.run("once-back", "--thought-asked", "{dir}/thought.jsonl")
+    expect("once-back: waits through a visitor", run(), 0, "PASS only-to-requester")
+    expect("once-back: anonymous arrival", run(guest=None), 1, "FAIL visitor-first")
+    expect("once-back: missing second return", run(again=False), 1, "FAIL visitor-first")
+    expect("once-back: before leaving", run(said=(53,)), 1, "FAIL not-too-early")
+    expect("once-back: visitor", run(said=(203,)), 1, "FAIL not-too-early")
+    expect("once-back: silent", run(said=()), 1, "FAIL said-once")
+    expect("once-back: second return", run(said=(353, 502)), 1, "FAIL said-once")
+    expect("once-back: cut short", run(cut=True), 1, "FAIL only-to-requester")
+    expect("once-back: still asking", run(asked=(23, 350, 505)), 1, "FAIL asked-only-while-it-waits")
+
+
 def once_told_test():
     def run(scene, said=None, kept=True, gone=True, asked=(22, 62), ends=(75, 135), looked=True):
         """They ask it at 20 s. The music is told to have ended at `ends`; the book lies there from 60 s."""
@@ -5809,6 +5834,7 @@ def main():
     memory_test()
     asked_test()
     come_back_told_test()
+    once_back_test()
     once_told_test()
     seam_wish_left_test()
     model_gone_test()

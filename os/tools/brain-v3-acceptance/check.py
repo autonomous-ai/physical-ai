@@ -60,7 +60,7 @@ SCENES += ("yours-later", "made-promises")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
-SCENES += ("come-back", "come-back-told", "once-music", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
+SCENES += ("come-back", "come-back-told", "once-back", "once-music", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
 SCENES += ("known-next-morning",)
@@ -5937,6 +5937,34 @@ def told_once_it_happened(messages, report, args, asks, says, happened_us):
     late = [at for at in asked_us if gone and at > then + 2_000_000]
     report.check(bool(asked_us) and not early and not late, "asked-only-while-it-waits",
                  f"{len(asked_us)} question(s), {len(early)} before they asked it and {len(late)} once it was off the list")
+
+
+def scene_once_back(messages, report, args, requests):
+    """A visitor comes first. Only the requester's return should bring their reminder."""
+    line = next((m for m in heard_lines(messages) if "when i'm back" in m.payload["text"].lower()), None)
+    if not report.check(line is not None, "heard", "the request for a reminder on return"):
+        return
+    # A face may have a different track each time. Use only the identities known in this scene.
+    asker, visitor = "p-24d4b96f58da6d4a", "p-0123456789abcdef"
+    stays = []
+    here = None
+    for m in on(messages, "world/state"):
+        people = m.payload.get("people") or []
+        if not people:
+            here = None
+        elif len(people) == 1 and (person := people[0].get("person")) and person != here:
+            stays.append((person, m.at_us))
+            here = person
+    order = [person for person, _ in stays]
+    if not report.check(order == [asker, visitor, asker, asker] and stays[0][1] <= line.at_us < stays[1][1],
+                        "visitor-first", "the requester, a different person, then the requester twice"):
+        return
+    back = stays[2][1]
+    told_once_it_happened(messages, report, args, "when i'm back", "call the bank", back)
+    # Also catch a reminder spoken in a reply or cut before the last word.
+    spoken = [m for m in lines_of_its_own(messages) if "call the bank" in m.payload["text"].lower()]
+    report.check(len(spoken) == 1 and spoken[0].at_us >= back and not spoken[0].payload.get("cut"),
+                 "only-to-requester", "one uninterrupted reminder, none for the visitor")
 
 
 def scene_once_music(messages, report, args, requests):
