@@ -158,7 +158,6 @@ language), said once, as an answer to the line:
 | The service's limit | `pai-mind` | that it is reached, and when it ends if the service says so |
 | The model breaks off in its answer | `pai-mind` | the half sentence ends, then that it couldn't answer |
 | The words can't be made into sound | `pai-mind`, once `act/progress` says `failed` | one of those same lines, whose sound `pai-speak` keeps |
-| The internet is back, after the lamp said it was away | `pai-mind` | that it is back, if somebody is in view and nobody said anything since |
 | No mind is there | `pai-act` ([act.md](act.md#with-no-mind)) | one of those lines, to who called it |
 | Words of self-harm, with any of these | the same two | the line with a place to turn, in place of all others |
 

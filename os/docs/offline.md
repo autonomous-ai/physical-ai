@@ -336,9 +336,7 @@ a switch: the voice always does this.
   each admitted speech turn gets the recorded line, including retries.
   Sounds alone get none ([failure-notices.md](failure-notices.md), "Offline").
 - **Idle while offline:** nothing changes.
-- **Back:** "I'm back online." once, when the link is ready again after an
-  outage in which the line was said, when the lamp is free and the room
-  quiet, within a minute or not at all.
+- **Back:** nothing is said; the next answer shows it.
 
 ## Timers and reminders with no link
 
