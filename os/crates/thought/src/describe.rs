@@ -566,7 +566,7 @@ mod tests {
     fn desk(at_us: u64, down: usize, cup: bool, hand: Option<usize>) -> Frame {
         let grey: Vec<u8> = (0..160 * 120)
             .map(|at| match (at % 160, at / 160 + down) {
-                (x, 75..=112) if hand.is_some_and(|hand| (hand..hand + 25).contains(&x)) => 40,
+                (x, 76..=112) if hand.is_some_and(|hand| (hand..hand + 25).contains(&x)) => 40,
                 (20..=34, 90..=107) if cup => 235,
                 (50..=110, 30..=70) => 40,
                 (_, 0..=75) => 200,
