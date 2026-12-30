@@ -4591,8 +4591,9 @@ impl Stream {
 
     /// Between two thoughts, which may be minutes where nothing is new: once a second the thing it attends to is held against the newest picture. If
     /// it is still there its place is told with that one's time, as the body turns back to it only by a place a few seconds old. And a question that
-    /// brought no answer is asked again, after the wait of a thought that failed: no thought need begin for that. Of a head that has turned away
-    /// nothing is said, and the last time it was seen there stands.
+    /// brought no answer is asked again, after the wait of a thought that failed; and so is one that no thought with a picture will ask: of a thing that was
+    /// named without one, and where something is different at its place, once nothing moves. No thought need begin for any of these. While something
+    /// moves there, or the head has turned away from it, nothing is said, and the last time it was seen there stands.
     fn keeps_in_sight(&mut self, view: &View, now_us: u64) {
         if !self.only_new
             || !self.attends_to_a_thing()
@@ -4614,10 +4615,14 @@ impl Stream {
         if self.is_still_there(grey.as_ref(), pose, at_us) {
             return;
         }
-        let waited = self.no_place.is_some_and(|(times, ended_us)| {
-            now_us.saturating_sub(ended_us) >= failed_wait(times).as_micros() as u64
-        });
-        if let Some(newest) = self.recent.back().filter(|_| waited) {
+        let asks = match self.no_place {
+            Some((times, ended_us)) => {
+                now_us.saturating_sub(ended_us) >= failed_wait(times).as_micros() as u64
+            }
+            // Something is different there: once nothing moves any more. And one that a thought named without a picture was never looked for.
+            None => self.asked_in.is_none() || self.views.is_still(),
+        };
+        if let Some(newest) = self.recent.back().filter(|_| asks) {
             let then = crate::find::Then {
                 url: Some(newest.data_url()),
                 pose,

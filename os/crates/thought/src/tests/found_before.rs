@@ -273,24 +273,75 @@ async fn no_answer_is_asked_for_again_in_a_still_room() {
 }
 
 /// The room is still and no thought begins: the place is told anew with each second's picture, and nobody is asked (Brain Loop). Of a head
-/// that has turned away, and of a hand over it, the last time it was seen there stands, and it goes on once it is there again.
+/// that has turned away from it the last time it was seen there stands, and it goes on once it is back.
 #[tokio::test]
 async fn a_thing_is_kept_in_sight_without_a_thought() {
-    let hand = Shows { hand: true, ..DESK };
-    for away in [Shows { yaw: 0.8, ..DESK }, hand] {
-        let (model, mut stream) = finds(&[THERE, ELSEWHERE], &["the mug"; 1]);
-        thinks(&model, &mut stream, 10, DESK, &awake()).await;
-        let told = |stream: &Stream| {
-            let on = stream.attends().unwrap();
-            let x = on.at.map(|at| (at.x * 1_000.0).round() as u32);
-            (x, on.seen_at_us.unwrap() / 1_000_000)
+    let (model, mut stream) = finds(&[THERE, ELSEWHERE], &["the mug"; 1]);
+    thinks(&model, &mut stream, 10, DESK, &awake()).await;
+    looks(&mut stream, 11..31, DESK).await;
+    assert_eq!(told(&stream), (Some(169), 30));
+    looks(&mut stream, 31..41, Shows { yaw: 0.8, ..DESK }).await;
+    assert_eq!(told(&stream), (Some(169), 30));
+    looks(&mut stream, 41..44, DESK).await;
+    assert_eq!(told(&stream), (Some(169), 43));
+    assert_eq!(model.where_is.lock().unwrap().len(), 1);
+}
+
+/// Where it is told to be, in thousandths from the left, and by the second of which picture.
+fn told(stream: &Stream) -> (Option<u32>, u64) {
+    let on = stream.attends().unwrap();
+    let x = on.at.map(|at| (at.x * 1_000.0).round() as u32);
+    (x, on.seen_at_us.unwrap_or_default() / 1_000_000)
+}
+
+/// A hand goes over the mug and stays: it is looked for once nothing moves any more, by itself, and not again and again.
+#[tokio::test]
+async fn what_is_different_where_it_lies_is_asked_about_without_a_thought() {
+    let (model, mut stream) = finds(&[THERE, ELSEWHERE], &["the mug"; 1]);
+    thinks(&model, &mut stream, 10, DESK, &awake()).await;
+    // Somebody moves there all the time: it isn't asked, and the last time it was seen stands.
+    for at_s in 11..21 {
+        let moves = Shows {
+            somebody: 10 + 12 * (at_s as usize % 3),
+            ..DESK
         };
-        looks(&mut stream, 11..31, DESK).await;
-        assert_eq!(told(&stream), (Some(169), 30));
-        looks(&mut stream, 31..41, away).await;
-        assert_eq!(told(&stream), (Some(169), 30));
-        looks(&mut stream, 41..44, DESK).await;
-        assert_eq!(told(&stream), (Some(169), 43));
-        assert_eq!(model.where_is.lock().unwrap().len(), 1);
+        looks(&mut stream, at_s..at_s + 1, moves).await;
     }
+    assert_eq!(
+        (model.where_is.lock().unwrap().len(), told(&stream)),
+        (1, (Some(169), 10))
+    );
+    let hand = Shows { hand: true, ..DESK };
+    looks(&mut stream, 21..60, hand).await;
+    assert_eq!(
+        (model.where_is.lock().unwrap().len(), told(&stream)),
+        (2, (Some(600), 59))
+    );
+}
+
+/// A thought that was shown no picture names the mug: it is looked for in the next one, though no thought follows.
+#[tokio::test]
+async fn a_thing_named_without_a_picture_is_looked_for() {
+    let (model, mut stream) = finds(&[THERE], &["the mug"; 1]);
+    let mut fresh = Fresh {
+        events: vec!["arrived (track-1)".into()],
+        ..Fresh::default()
+    };
+    for later in 0..5 {
+        stream.poll(
+            10_000_000 + later * 100_000,
+            &awake(),
+            std::mem::take(&mut fresh),
+        );
+        let_pass(10).await;
+    }
+    assert_eq!(
+        (model.where_is.lock().unwrap().len(), told(&stream)),
+        (0, (None, 0))
+    );
+    looks(&mut stream, 11..20, DESK).await;
+    assert_eq!(
+        (model.where_is.lock().unwrap().len(), told(&stream)),
+        (1, (Some(169), 19))
+    );
 }
