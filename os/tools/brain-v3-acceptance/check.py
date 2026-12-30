@@ -69,7 +69,7 @@ SCENES += ("thought-hello-waits",)
 SCENES += ("thought-acts-first", "thought-theirs-first")
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
-SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
+SCENES += ("warning-over-story", "thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("thought-no-room",)
 SCENES += ("door-hand", "door-pat", "door-still", "door-said", "door-kept", "door-phone", "door-hour", "door-anew", "door-cut")
 SCENES += ("due-no-model", "rings-on-the-phone", "news-on-the-phone", "held-at-the-last", "made-unnamed")
@@ -4424,6 +4424,35 @@ def scene_thought_gave_way(messages, report, args, requests):
                  else "the thinking was never told why its words weren't said")
     if report.check(len(remark) == 1, "said-after", f"the remark was heard {len(remark)} time(s) after his question"):
         report.check(True, "said-after-s", f"{(remark[0].at_us - asked[0].at_us) / 1e6:.1f} s after his question was heard")
+
+
+def scene_warning_over_story(messages, report, args, requests):
+    """The thinking wishes to warn while the lamp tells a long story: the warning is heard in the middle of it, and the story goes on."""
+    lines = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text")]
+    tales = [m for m in lines if m.payload.get("answers")]
+    wished = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and (m.payload.get("action") or {}).get("kind") == "talk"]
+    if not need(report, tales, "story", "the story, told to its end") or not need(report, wished, "wished", "a wish of the thinking's to warn"):
+        return
+
+    def played(line):
+        return [m.payload for m in on(messages, "speaker/played") if line.payload.get("ask") and m.payload.get("of") == line.payload["ask"]
+                and m.payload.get("to", 0) > m.payload.get("from", 0)]
+    story = played(tales[0])
+    if not report.check(bool(story), "story-sounds", f"{len(story)} pieces of the story sounded"):
+        return
+    wish, begun, over = wished[0].at_us, story[0]["start_us"], story[-1]["end_us"]
+    if not report.check(begun < wish < over, "in-the-story", f"wished {(wish - begun) / 1e6:.1f} s into it, {(over - wish) / 1e6:.1f} s before its end"):
+        return
+    warned = [m for m in lines if GAVE_WAY in m.payload["text"].lower()]
+    if not report.check(len(warned) == 1, "warned-once", f"the warning was heard {len(warned)} time(s)"):
+        return
+    call = played(warned[0])
+    if not report.check(bool(call), "warning-sounds", f"{len(call)} pieces of the warning sounded"):
+        return
+    wait = (call[0]["start_us"] - wish) / 1e6
+    report.check(call[0]["start_us"] < over, "into-the-story", f"heard {wait:.1f} s after the wish, " + ("with the story still to come" if call[0]["start_us"] < over else "when the story was over"))
+    rest = [part for part in story if part["start_us"] >= call[-1]["end_us"]]
+    report.check(bool(rest), "goes-on", "the story goes on after it" if rest else "nothing of the story was told after it")
 
 
 NO_ROOM = "green umbrella"   # the remark of thought-no-room
