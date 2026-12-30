@@ -2014,6 +2014,38 @@ fn whose_voice_an_earlier_line_is_goes_with_the_next_one() {
     );
 }
 
+/// The ring's light goes with the voice of whoever says a line. Nothing is said of a room in which nobody does, of the
+/// lamp's own voice, or with its senses shut.
+#[test]
+fn it_says_how_loud_somebody_is_while_they_say_a_line() {
+    let mut room = Room::new("louds");
+    let bus = Bus::new(&room.root).unwrap();
+    let mut says = (bus.subscribe_typed(VoiceLevel::TOPIC, "test", VoiceLevel::TYPE)).unwrap();
+    let mut said = move || {
+        let mut all = Vec::new();
+        // Until it has gone through all the sound there was.
+        while let Some(message) = says.recv(Duration::from_millis(500)).unwrap() {
+            let level: VoiceLevel = message.parse().unwrap();
+            level.check().unwrap();
+            all.push(level.level);
+        }
+        all
+    };
+    room.clock = Some(monotonic_us());
+    room.senses(true);
+    room.hears(500, false);
+    assert!(said().is_empty(), "nobody speaks");
+    room.hears(1_000, true);
+    let loud = said();
+    assert!(!loud.is_empty() && loud.iter().all(|level| *level > 0));
+    room.hears_of(100, true, Some(true));
+    assert!(said().is_empty(), "its own voice");
+    room.senses(false);
+    said();
+    room.hears(500, true);
+    assert!(said().is_empty(), "its senses are shut");
+}
+
 /// Up to where it has listened: whoever heard a word in the same sound knows by it whether a line has that word, or
 /// nobody spoke. It reaches the end of all the sound on a mute, and when no more comes.
 #[test]

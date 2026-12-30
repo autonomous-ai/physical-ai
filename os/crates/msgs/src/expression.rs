@@ -578,11 +578,12 @@ impl RingTurn {
 }
 
 /// How loud the voice in play is, for the ring of light's face
-/// (`voice/level`, contract 0.23): the person's while they are listened to,
-/// the lamp's own while it speaks. From `pai-voice` to `pai-light` alone. It
+/// (`voice/level`, contract 0.23): the person's, while a line is being said.
+/// From `pai-hear` to `pai-light` alone, which shows it only in the sign that
+/// the lamp listens to them. How loud the lamp's own voice is, `speaker/played` says. It
 /// is drawn from the person's microphone, so it stays on the lamp
 /// ([`crate::STAYS_ON_THE_LAMP`]) and no skill reads it (pai-skills'
-/// `NEVER_READ`). Said only while a face shows, and never with the
+/// `NEVER_READ`). Never said with the
 /// microphone muted: then nothing is said, and the last one lapses.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceLevel {
@@ -597,8 +598,35 @@ impl VoiceLevel {
     pub const TYPE: &str = "pai_msgs/VoiceLevel";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/level";
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-hear.service", "pai")];
 
-    /// Each frame of the ring while a face shows; one older than 250 ms is
+    /// The quietest and the loudest sound that move the face, in dBFS.
+    const FLOOR_DB: f32 = -48.0;
+    const FULL_DB: f32 = -14.0;
+
+    /// How loud a block of speech is on the face's scale: 0 at or under
+    /// -48 dBFS, 255 at or over -14 dBFS, by its root mean square.
+    pub fn of(samples: &[i16]) -> u8 {
+        if samples.is_empty() {
+            return 0;
+        }
+        let power = samples
+            .iter()
+            .map(|sample| {
+                let value = f32::from(*sample) / 32_768.0;
+                value * value
+            })
+            .sum::<f32>()
+            / samples.len() as f32;
+        if power <= 0.0 {
+            return 0;
+        }
+        let db = 10.0 * power.log10();
+        let scaled = (db - Self::FLOOR_DB) / (Self::FULL_DB - Self::FLOOR_DB);
+        (scaled.clamp(0.0, 1.0) * 255.0).round() as u8
+    }
+
+    /// Every 20 ms while a line is said; one older than 250 ms is
     /// no longer how loud anything is.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)

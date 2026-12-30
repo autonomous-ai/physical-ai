@@ -235,32 +235,6 @@ impl Lit {
     }
 }
 
-/// The quietest and the loudest block that move the face, in dBFS.
-const LEVEL_FLOOR_DB: f32 = -48.0;
-const LEVEL_FULL_DB: f32 = -14.0;
-
-/// How loud a block of speech is on the face's scale: 0 at or under
-/// -48 dBFS, 255 at or over -14 dBFS, by its root mean square.
-pub fn level_of(samples: &[i16]) -> u8 {
-    if samples.is_empty() {
-        return 0;
-    }
-    let power = samples
-        .iter()
-        .map(|sample| {
-            let value = f32::from(*sample) / 32_768.0;
-            value * value
-        })
-        .sum::<f32>()
-        / samples.len() as f32;
-    if power <= 0.0 {
-        return 0;
-    }
-    let db = 10.0 * power.log10();
-    let scaled = (db - LEVEL_FLOOR_DB) / (LEVEL_FULL_DB - LEVEL_FLOOR_DB);
-    (scaled.clamp(0.0, 1.0) * 255.0).round() as u8
-}
-
 /// A step longer than this between two frames is treated as this long: the
 /// face eases on from where it was instead of jumping after a pause.
 const LONGEST_STEP_US: u64 = 100_000;
@@ -415,6 +389,8 @@ pub struct Face {
     feeling: bool,
     /// The level the lamp chose for the light that has this feeling in it ([`Face::chosen`]).
     chosen: Option<u8>,
+    /// How loud somebody is whom it listens to ([`Face::voice`]).
+    voice: Option<u8>,
     warmth: f32,
     shape: Shape,
     /// The moving light shown now, as it came.
@@ -499,6 +475,7 @@ impl Face {
             depth: 1.0,
             feeling: false,
             chosen: None,
+            voice: None,
             warmth: 0.0,
             shape: Shape::BREATH,
             came: None,
@@ -761,6 +738,12 @@ impl Face {
         self.chosen = level;
     }
 
+    /// How loud somebody is who is being listened to, while the light shown is the sign of that
+    /// ([`crate::ring_light::RingLight::voice`]): the light then goes with their voice.
+    pub fn voice(&mut self, level: Option<u8>) {
+        self.voice = level;
+    }
+
     /// How slowly the face rests into the lamp's own light, from `now_us`
     /// (#1677, [`crate::ring_light::RingLight::fade`]): over `fade_ms` while
     /// the light shown asks it, as something falling asleep, and its own
@@ -778,7 +761,7 @@ impl Face {
     }
 
     /// The frame for `now_us`. `level` is the voice in play on the scale of
-    /// [`level_of`]: the person's while listening, the lamp's own while
+    /// [`pai_msgs::VoiceLevel`]: the person's while listening, the lamp's own while
     /// speaking. No channel of the result exceeds `ceiling`.
     pub fn render(
         &mut self,
@@ -808,7 +791,8 @@ impl Face {
             now_us.saturating_sub(last).min(LONGEST_STEP_US)
         }) as f32;
         self.last_us = Some(now_us);
-        let wanted_level = f32::from(level) / 255.0;
+        let heard = self.voice.filter(|_| mood == Mood::Resting);
+        let wanted_level = f32::from(heard.unwrap_or(level)) / 255.0;
         let pace = if wanted_level > self.level {
             LEVEL_RISE_US
         } else {
@@ -1071,6 +1055,8 @@ impl Face {
                 ),
             };
             let wanted = opening.map_or(wanted, |gesture| gesture.over(angle, wanted));
+            let voice = heard.map_or(1.0, |_| listens(self.level) / listens(1.0));
+            let wanted = wanted.map(|channel| channel * voice);
             let wanted: [f32; 3] = std::array::from_fn(|channel| {
                 let left = before.map_or(0.0, |drawn| {
                     if turned {
@@ -1479,6 +1465,11 @@ struct Spoken {
     motion: Option<(Shape, f32, f32)>,
 }
 
+/// How bright the ring is for somebody it listens to, by how loud they are, from 0 to 1.
+fn listens(level: f32) -> f32 {
+    0.42 + 0.40 * level
+}
+
 /// The wanted colour of one pixel, each channel as a share of the ceiling.
 /// `look_to`: the eye's look, as the angle around the ring toward the
 /// person and how much the far side dims, from 0 to 1. `breath`: where the
@@ -1527,7 +1518,7 @@ fn look(
             // Cool and open at once, brighter with the person's voice, with
             // a slow three-lobed shimmer so it is alive when they pause.
             let shimmer = wave(seconds, 1.7, 3.0, angle);
-            let glow = 0.42 + 0.40 * level + 0.07 * shimmer;
+            let glow = listens(level) + 0.07 * shimmer;
             // The eye looks toward the person: the side toward them keeps
             // its light and the far side dims, as much as the look leans.
             let looking = look_to.map_or(1.0, |(toward, dim)| {
@@ -1815,6 +1806,34 @@ mod tests {
         assert!((1..30).all(|frame| left(frame) <= left(frame - 1) + 0.01));
     }
 
+    /// Somebody calls the lamp whose own light is `level`, first quietly and then loudly.
+    fn heard(level: u8, says: Option<[u8; 2]>) -> [u32; 2] {
+        let light = pai_msgs::Light::new(true, "warm", level).unwrap();
+        let sign = light.answering_call(false);
+        let mut face = Face::new();
+        face.light(Lit::of(true, &sign.colour, sign.level).unwrap());
+        [0, 1].map(|n| {
+            face.voice(says.map(|says| says[n]));
+            let from_us = 4_000_000_000 + n as u64 * 1_000_000;
+            brightness(
+                play(&mut face, Mood::Resting, 0, from_us, 50)
+                    .last()
+                    .unwrap(),
+            )
+        })
+    }
+
+    #[test]
+    fn the_sign_of_a_call_goes_with_the_voice_over_every_light() {
+        for level in 1..=5 {
+            let [quiet, loud] = heard(level, Some([0, 255]));
+            // Half as bright and back: plain to see, whatever light they left on.
+            assert!(loud * 10 >= quiet * 15, "{level}: {quiet} to {loud}");
+            let [_, still] = heard(level, None);
+            assert!(loud <= still + still / 4, "{level}: {loud}, still {still}");
+        }
+    }
+
     /// First on #705, 17 Oct 07:26: the face only with the hum (that a
     /// refused tap sends no hum frame is the coordinator's test,
     /// `only_the_hums_own_ring_frames_are_marked_listening`). A hum keeps
@@ -1834,21 +1853,6 @@ mod tests {
         // The next hum, 30 s on, is a new window.
         hummed.hum_frame(9, at(33.0));
         assert!(!hummed.rests_on_its_light(at(33.0) + TAP_LISTENS_US));
-    }
-
-    #[test]
-    fn a_block_of_speech_is_scored_by_its_loudness() {
-        assert_eq!(level_of(&[]), 0);
-        assert_eq!(level_of(&[0; 240]), 0);
-        // About -60 dBFS: under the floor.
-        assert_eq!(level_of(&[33; 240]), 0);
-        // Full scale: over the top.
-        assert_eq!(level_of(&[i16::MAX; 240]), 255);
-        // About -30 dBFS sits near the middle and louder is higher.
-        let quiet = level_of(&[1_036; 240]);
-        let loud = level_of(&[3_277; 240]);
-        assert!((100..160).contains(&quiet), "{quiet}");
-        assert!(loud > quiet);
     }
 
     #[test]

@@ -719,7 +719,7 @@ for speech and hearing it play.
 | `world/events` | event | none | `pai-world` (merged on the branch) | `pai-thought` |
 | `attention/focus` | latest | 1 s | `pai-attention` (merged on the branch) | `pai-world`, as `world/state`'s `focus` ([attention-focus.md](attention-focus.md); not on the contract page yet) |
 | `world/doing` | latest | 1 s, good for 3 s; cleared at once on a lapse | `pai-world` (merged on the branch) | `pai-mind` alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
-| `voice/level` | latest | 20 ms while a face shows, good for 250 ms | no Software V3 speech publisher (earlier design, contract 0.23) | `pai-light` alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
+| `voice/level` | latest | each block of the microphone while a line is open, good for 250 ms | `pai-hear` | `pai-light` alone, for the sign that it listens. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
 | `memory/ahead` | latest | 1 s | `pai-memory` (draft #11841) | `pai-mind` |
 | `gate/senses`, `gate/hold` | latest | 0.5 s, good for 1.5 s; and 1 s, good for 3 s | `pai-gate` (merged on the branch, with its unit). The gate starts shut and opens only on a reading that says open | every sense; every actor and the choice |
 

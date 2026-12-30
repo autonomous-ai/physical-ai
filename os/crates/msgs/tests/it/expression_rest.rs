@@ -300,3 +300,18 @@ fn duplicate_generation_or_nested_identity_cannot_override_an_earlier_field() {
     let duplicate = wire.replacen('{', "{\"session_id\":\"other\",", 1);
     assert!(serde_json::from_str::<VoiceProgress>(&duplicate).is_err());
 }
+
+#[test]
+fn a_block_of_speech_is_scored_by_its_loudness() {
+    assert_eq!(VoiceLevel::of(&[]), 0);
+    assert_eq!(VoiceLevel::of(&[0; 240]), 0);
+    // About -60 dBFS: under the floor.
+    assert_eq!(VoiceLevel::of(&[33; 240]), 0);
+    // Full scale: over the top.
+    assert_eq!(VoiceLevel::of(&[i16::MAX; 240]), 255);
+    // About -30 dBFS sits near the middle and louder is higher.
+    let quiet = VoiceLevel::of(&[1_036; 240]);
+    let loud = VoiceLevel::of(&[3_277; 240]);
+    assert!((100..160).contains(&quiet), "{quiet}");
+    assert!(loud > quiet);
+}
