@@ -39,7 +39,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled",
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note", "thought-pale", "thought-welcome",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-two-talking", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "told-to-sleep", "slide-sleeps", "slide-waits", "sleeps-and-rings", "story-due", "story-talked-into", "asleep-called-off", "slide-job", "slide-look", "act-rank", "first-pause", "thought-mood", "first-stop-word")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "told-to-sleep", "slide-sleeps", "slide-waits", "sleeps-and-rings", "story-due", "rings-among-talk", "story-talked-into", "asleep-called-off", "slide-job", "slide-look", "act-rank", "first-pause", "thought-mood", "first-stop-word")
 # The skill the question picks in `thought-welcome`: matched by its name exactly.
 PICKED_SKILL = "posture"
 PICK_ANSWERED = "thanks, i will"
@@ -3486,6 +3486,29 @@ def scene_story_due(messages, report, args, requests):
     after = next((b for b in bounds if b > first), len(whole))
     ok = whole.endswith(rest[0].payload["text"]) and begins in (first, after)
     report.check(ok, "nothing-lost-or-twice", f"it goes on at character {begins} of {len(whole)}, {end.get('heard')} heard, that sentence is {first} to {after}")
+
+
+def scene_rings_among_talk(messages, report, args, requests):
+    """A timer falls due while somebody speaks to the lamp and goes on: told once and soon, and both of their lines are answered."""
+    due = [m for m in on(messages, "schedule/due") if m.payload.get("pending")]
+    said = [m for m in on(messages, "voice/line") if m.payload.get("text") and (m.payload.get("by") == "lamp" or m.payload.get("own") == "reminder")]
+    if not need(report, due, "due", "`schedule/due` with the timer pending"):
+        return
+    # When an ask was first heard. Its line is written as it ends.
+    begun = {}
+    for m in on(messages, "speaker/played"):
+        if m.payload.get("to", 0) > m.payload.get("from", 0):
+            begun.setdefault(m.payload.get("of"), m.payload["start_us"])
+    told = [m for m in said if "eggs" in m.payload["text"].lower() and begun.get(m.payload.get("ask"))]
+    report.check(len(told) == 1 and not told[0].payload.get("cut"), "told-once", f"told {len(told)} time(s) ({ns(told)})")
+    if told:
+        wait = (begun[told[0].payload["ask"]] - due[0].at_us) / 1e6
+        report.check(0 <= wait <= 5, "told-soon", f"told {wait:.1f} s after it fell due")
+        before = [m for m in said if due[0].at_us < begun.get(m.payload.get("ask"), 0) < begun[told[0].payload["ask"]]]
+        report.check(not before, "before-an-answer", f"{len(before)} answer(s) begun between its time and its words ({ns(before)})")
+    for word in ("sea", "moon"):
+        answers = [m for m in said if word in m.payload["text"].lower() and m.payload.get("answers")]
+        report.check(len(answers) == 1, f"answers-{word}", f"{len(answers)} answer(s) about the {word} ({ns(answers)})")
 
 
 def scene_asleep_called_off(messages, report, args, requests):

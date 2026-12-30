@@ -1,0 +1,28 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "is due now",
+      "again": true,
+      "say": "Your eggs are ready."
+    },
+    {
+      "role": "user",
+      "when": "about the sea",
+      "again": true,
+      "first_ms": 2200,
+      "say": "The sea is salt from all the rivers."
+    },
+    {
+      "role": "user",
+      "when": "about the moon",
+      "again": true,
+      "first_ms": 2200,
+      "say": "The moon pulls the water up and down."
+    },
+    {
+      "again": true,
+      "say": "Okay."
+    }
+  ]
+}

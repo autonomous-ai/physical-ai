@@ -750,6 +750,10 @@ jobs:
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py story-due --root "$HOME/.p" --no-build
         continue-on-error: true
+      - name: "a timer falls due while somebody speaks to the lamp and goes on: told before any answer that hasn't begun"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py rings-among-talk --root "$HOME/.p" --no-build
+        continue-on-error: true
       - name: "an alarm called off during the good night never sounds, and one due as a hand wakes the lamp is told once"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py asleep-called-off --root "$HOME/.p" --no-build
