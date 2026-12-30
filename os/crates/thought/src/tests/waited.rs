@@ -1732,3 +1732,45 @@ async fn a_shut_slide_takes_a_waiting_place_along() {
         assert_eq!(began, usize::from(!shuts), "{:?}", stream.take_news());
     }
 }
+
+/// They speak in a talk with it as a new place comes into its sight: the thought about their words goes by what it saw before and is shown no picture, so the place still has its own.
+#[tokio::test]
+async fn a_thought_without_a_picture_leaves_a_new_place_to_the_next() {
+    let mut turns = vec![waiting("nothing; again in 60")];
+    turns.extend(vec![waiting("nothing; again in 60"); 5]);
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into())
+        .marked("run")
+        .only_for_what_it_waits_for();
+    let seen = Fresh {
+        frames: vec![a_desk(10_000_000, 0, false)],
+        ..Fresh::default()
+    };
+    thoughts_in(&mut stream, &model, (10, 5), &plain(), false, seen).await;
+    let talks = View {
+        conversation_open: true,
+        ..plain()
+    };
+    let line = by_name("l-1");
+    let mut said = Fresh {
+        called: line.called,
+        named: line.named,
+        frames: vec![a_desk(30_000_000, 1, false)],
+        ..heard_words("l-1", "how are you?")
+    };
+    said.meets(30_000_000, None);
+    let began = thoughts_in(&mut stream, &model, (30, 6), &talks, false, said).await;
+    let asked = model.asked();
+    assert!(asked[1].words.contains("how are you?"));
+    let shown = format!("{:?}", asked[1].messages).contains("image_url");
+    assert!(!shown, "it goes by what it saw");
+    let news = stream.take_news();
+    assert_eq!(began, 2, "{news:?}");
+    assert!(news.contains_key("a place"), "{news:?}");
+    // That one has had its turn, picture or none.
+    let quiet = Fresh::default();
+    assert_eq!(
+        thoughts_in(&mut stream, &model, (40, 15), &talks, false, quiet).await,
+        0
+    );
+}

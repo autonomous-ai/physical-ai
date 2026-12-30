@@ -6418,7 +6418,11 @@ impl Stream {
         (self.event_waits, self.find_waits) = (false, false);
         (self.talk_waits, self.deed_waits) = (false, None);
         self.was_ready |= is_ready(&view.world);
-        (self.look_waits, self.place_waits) = (None, None);
+        // A thought about their words that goes by what it saw before is shown no picture, and leaves the look and the place to the next (Reviewer 1 on #13270,
+        // 30 December). Any other has had its turn, also in the dark: there would be no end to it.
+        if !they_wait {
+            (self.look_waits, self.place_waits) = (None, None);
+        }
         // The newest, and what it saw to the sides as it looked round.
         let places: Vec<_> = (self.seen_round().into_iter().chain(self.recent.back()))
             .filter(|_| shown > 0)
