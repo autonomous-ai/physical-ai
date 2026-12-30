@@ -15,11 +15,11 @@ The script checks that by who turns away, and stops where it doesn't fit.
 | row | counted | bar |
 |---|---|---|
 | YuNet | nobody there: looks with a face · both sit: looks with both faces · turned away and back: found again · and known as the same | 1 of 100 at most · 90 of 100 · 11 of 12 · 9 of 10 of the lost |
-| XGaze | A looks at the lamp, or 60 cm beside it: what most looks of the step say | 10 of 12 right, 1 wrong at most |
-| Light-ASD (with Face Mesh) | a turn's seconds, judged as the world does (`speaker.rs`): who speaks · the quiet one chews | 9 of 12 right, 1 wrong at most · never the one who chews |
+| XGaze (with Face Mesh) | A looks at the lamp, or 70 cm beside it: what most looks of the step say | 10 of 12 right, 1 wrong at most |
+| Light-ASD | a turn's seconds, judged as the world does (`speaker.rs`): who speaks · the quiet one chews | 9 of 12 right, 1 wrong at most · never the one who chews |
 | Hands | an open hand · a scratched head | 8 of 10 · 1 of 5 at most |
 | SFace | back in the picture under a new number: told as who they are · whoever moves over to the other's seat: told as the other | 7 of 8 right, none wrong · none |
-| MoveNet | nobody there: seconds with somebody · the back, and the side: seconds with somebody | none · 8 of 10 each |
+| MoveNet | nobody there: seconds with somebody · the back: the same · the side: seconds with any body | none · 8 of 10 each |
 | PE-Core | what they do, by the reads that hold nothing older | more than half right in each of the three |
 | YAMNet (ten's bars) | 0.5 or more: speech, and music · laughter, and footsteps · knocks · still and clapping | 8 of 10 windows each · 3 windows each · 2 of 3 · none of the five; and music, laughter, door and footsteps in no other block |
 
@@ -135,14 +135,14 @@ def nobody_there(day):
             ("MoveNet", "nobody there: seconds with somebody", share(*bodies), verdict(len(day.said[BODIES]), not bodies[0]))]
 
 
-def seconds_with(day, step, skip, end):
-    """(seconds with somebody as `Body::shows_somebody` has it, seconds in all). The eyes needn't look for a body when they think that nobody is there, so a silent second is one without."""
+def seconds_with(day, step, skip, end, sideways=False):
+    """(seconds with somebody as `Body::shows_somebody` has it, seconds in all). It wants the shoulders apart, which they never are from the side: `sideways`, any body that is told counts. The eyes needn't look for a body when they think that nobody is there, so a silent second is one without."""
     since, until = day.at[step][0] + skip * S, day.at[step][1] + end * S
     shown = set()
     for at, body in day.within(BODIES, step, skip, end):
         for one in body.get("bodies") or []:
             left, right = one["keypoints"][5:7]
-            if min(left["score"], right["score"]) >= 0.3 and abs(left["x"] - right["x"]) >= 0.15:
+            if sideways or min(left["score"], right["score"]) >= 0.3 and abs(left["x"] - right["x"]) >= 0.15:
                 shown.add(int((at - since) // S))
     return len(shown), int((until - since) // S)
 
@@ -165,7 +165,7 @@ def where_they_look(day):
             right += 1
         else:
             wrong += 1
-    return [("XGaze", "A looks at the lamp, or beside it", f"{share(right, right + wrong + silent)} right, {wrong} wrong, {silent} not told", verdict(right + wrong, right >= 10 and wrong <= 1))]
+    return [("XGaze (with Face Mesh)", "A looks at the lamp, or beside it", f"{share(right, right + wrong + silent)} right, {wrong} wrong, {silent} not told", verdict(right + wrong, right >= 10 and wrong <= 1))]
 
 
 def lips_of(day):
@@ -201,8 +201,8 @@ def who_speaks(day):
         if int(turn) > 4:
             chewed[what] += 1
     told = lambda count: f"{share(count['right'], sum(count.values()))} right, {count['wrong']} wrong, {count['not known']} not known"  # noqa: E731
-    return [("Light-ASD (with Face Mesh)", "who speaks", told(came), verdict(len(lips), came["right"] >= 9 and came["wrong"] <= 1)),
-            ("Light-ASD (with Face Mesh)", "the same, where the quiet one chews", told(chewed), verdict(len(lips), not chewed["wrong"]))]
+    return [("Light-ASD", "who speaks", told(came), verdict(len(lips), came["right"] >= 9 and came["wrong"] <= 1)),
+            ("Light-ASD", "the same, where the quiet one chews", told(chewed), verdict(len(lips), not chewed["wrong"]))]
 
 
 def known_as(day, who, numbers, since, until, came_by=None):
@@ -274,9 +274,9 @@ def came_back(day):
 
 def bodies(day):
     rows = []
-    for step, how in (("body-back", "their back to the lamp"), ("body-side", "sideways")):
+    for step, how in (("body-back", "their back to the lamp"), ("body-side", "sideways, any body")):
         if step in day.at:
-            some, whole = seconds_with(day, step, 7, -5)
+            some, whole = seconds_with(day, step, 7, -5, step == "body-side")
             rows.append(("MoveNet", f"{how}: seconds with somebody", share(some, whole), verdict(len(day.said[BODIES]), some * 10 >= whole * 8)))
     return rows
 

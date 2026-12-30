@@ -101,10 +101,12 @@ def play(skip=(), **bad):
             some = [] if step == "out" and 8 <= t < 30 else [shoulders(0.6, 0.3)]
             if bad.get("body") == "ghost" and step == "out" and t == 15:
                 some = [shoulders(0.6, 0.3)]
-            if bad.get("body") == "narrow" and step == "body-back":
-                some = [shoulders(0.6, 0.05)]
+            if step == "body-side":            # one shoulder before the other
+                some = [shoulders(0.6, 0.02)]
+            if bad.get("body") in ("narrow", "faint") and step == "body-back":
+                some = [shoulders(0.6, 0.05) if bad["body"] == "narrow" else shoulders(0.2, 0.3)]
             if bad.get("body") == "unsure" and step == "body-side":
-                some = [shoulders(0.2, 0.3)]
+                some = []
             if bad.get("body") != "none" and not (bad.get("body") == "silent" and step == "body-back" and t % 2):
                 rows.append((now + t * S + 300, tp.BODIES, {"stamp": now / S + t, "bodies": some, "model": "m"}))
         if kind[0] == "hand":
@@ -156,10 +158,10 @@ def bars(got):
 def test():
     good = table()
     assert not bars(good), bars(good)
-    assert good["Light-ASD (with Face Mesh)", "who speaks"][0] == "12 of 12 right, 0 wrong, 0 not known", good
-    assert good["Light-ASD (with Face Mesh)", "the same, where the quiet one chews"][0].startswith("4 of 4"), good
+    assert good["Light-ASD", "who speaks"][0] == "12 of 12 right, 0 wrong, 0 not known", good
+    assert good["Light-ASD", "the same, where the quiet one chews"][0].startswith("4 of 4"), good
     assert good["SFace", "back in the picture: told as who they are"][0] == "8 of 8 right, 0 wrong, 0 nothing said, 0 without a new number", good
-    assert good["XGaze", "A looks at the lamp, or beside it"][0] == "12 of 12 right, 0 wrong, 0 not told", good
+    assert good["XGaze (with Face Mesh)", "A looks at the lamp, or beside it"][0] == "12 of 12 right, 0 wrong, 0 not told", good
     assert good["YuNet", "of those lost by it, known as the same"][0] == "12 of 12", good
     assert good["Hands", "a scratched head, taken for one"][0] == "0 of 5", good
     assert good["PE-Core", "what they do"][0].count(" 4 of 4") == 3, good
@@ -168,7 +170,7 @@ def test():
     gone, held = tp.NOTHING, tp.MISSED
     ghost, both, found, same = "nobody there: looks with a face", "both sit there: looks with both faces", "head turned away and back: found again", "of those lost by it, known as the same"
     gaze, lips, chews, hand, scratch = "A looks at the lamp, or beside it", "who speaks", "the same, where the quiet one chews", "an open hand beside the head", "a scratched head, taken for one"
-    back, nobody, behind, side, does = "back in the picture: told as who they are", "nobody there: seconds with somebody", "their back to the lamp: seconds with somebody", "sideways: seconds with somebody", "what they do"
+    back, nobody, behind, side, does = "back in the picture: told as who they are", "nobody there: seconds with somebody", "their back to the lamp: seconds with somebody", "sideways, any body: seconds with somebody", "what they do"
     speech, music, laugh, walk, knock = "speech, where it is", "music, where it is", "laughter, where it is", "footsteps, where it is", "knocks heard as a door"
     moved, seats = "moved over to the other's seat: told as the other", "looks where the one asked to turn away did, and where the other one did"
     unsure = "NOT CHECKED: who is A and who is B isn't sure"
@@ -182,7 +184,7 @@ def test():
             (dict(lips="chew"), {lips: held, chews: held}), (dict(lips="close"), {lips: held}), (dict(lips="one"), {lips: held}), (dict(lips="low"), {lips: held}), (dict(lips="none"), {lips: gone, chews: gone}),
             (dict(hands="few"), {hand: held}), (dict(hands="scratch"), {scratch: held}), (dict(hands="late"), {}),
             (dict(told="wrong"), {back: held}), (dict(told="one_wrong"), {back: held}), (dict(told="late"), {}), (dict(told="nothing"), {back: held}), (dict(own_number=True), {back: gone}),
-            (dict(body="ghost"), {nobody: held}), (dict(body="narrow"), {behind: held}), (dict(body="unsure"), {side: held}), (dict(body="silent"), {behind: held}), (dict(moves="wrong"), {moved: held}), (dict(moves="right"), {}), (dict(body="none"), {nobody: gone, behind: gone, side: gone}),
+            (dict(body="ghost"), {nobody: held}), (dict(body="narrow"), {behind: held}), (dict(body="faint"), {behind: held}), (dict(body="unsure"), {side: held}), (dict(body="silent"), {behind: held}), (dict(moves="wrong"), {moved: held}), (dict(moves="right"), {}), (dict(body="none"), {nobody: gone, behind: gone, side: gone}),
             (dict(doing="do-read"), {does: held}), (dict(doing="none"), {does: gone}),
             (dict(sounds="clap"), {still: held}), (dict(sounds="elsewhere"), {elsewhere: held}), (dict(sounds="one_knock"), {knock: held}), (dict(sounds="few"), {speech: held, laugh: held, walk: held}),
             (dict(sounds="gaps"), {}), (dict(sounds="none"), dict.fromkeys((speech, music, laugh, walk, knock, still, elsewhere), gone))):
