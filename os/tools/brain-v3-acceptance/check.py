@@ -614,14 +614,17 @@ def tells_its_end(was, now, cuts):
 
 
 def takes_its_verdict(was, now, verdicts):
-    """Whether `now` is `was` with the word on whom that line was for, as its own entry had it: in a full list that entry gives way and the line's says it from
-    then on (`one_gives_way`). `verdicts`: what those entries told, by line."""
-    word = verdicts.get(now.get("ref"))
-    heard = {**(now.get("heard") or {})}
-    if not word or not was.get("heard") or was["heard"].get("called") is not None or (heard.pop("called", None), now.get("said_to"), now.get("to_the_lamp")) != word:
+    """Whether `now` is `was` with the word on whom that line was for, as an entry of its own had it: in a full list that entry gives way and the line's says it from
+    then on (`one_gives_way`). A line judged twice has two such entries, and each gives way in its turn: a newer word may take the place of an older one, and never the
+    other way round. `verdicts`: what those entries told, by line, the oldest first."""
+    if not (was.get("heard") and now.get("heard")):
         return False
-    rest = lambda entry, heard: {**{k: v for k, v in entry.items() if k not in ("said_to", "to_the_lamp")}, "heard": heard}
-    return still_says(rest(was, {k: v for k, v in was["heard"].items() if k != "called"}), rest(now, heard))
+    word = lambda entry: (entry["heard"].get("called"), entry.get("said_to"), entry.get("to_the_lamp"))
+    words = verdicts.get(now.get("ref"), [])
+    if word(now) not in words or word(was)[0] is not None and word(was) in words[words.index(word(now)):]:
+        return False
+    rest = lambda entry: {**{k: v for k, v in entry.items() if k not in ("said_to", "to_the_lamp")}, "heard": {k: v for k, v in entry["heard"].items() if k != "called"}}
+    return still_says(rest(was), rest(now))
 
 
 def happened_once(messages, report):
@@ -656,7 +659,9 @@ def happened_once(messages, report):
             unordered.append(m)
         for e in entries:
             if e.get("judged") is not None:
-                verdicts[e.get("ref")] = (e["judged"], e.get("said_to"), e.get("to_the_lamp"))
+                its = verdicts.setdefault(e.get("ref"), [])
+                if (word := (e["judged"], e.get("said_to"), e.get("to_the_lamp"))) not in its:
+                    its.append(word)
         for e in entries:
             before = told.get(e.get("n"), e)
             if tells_its_end(before, e, cuts):

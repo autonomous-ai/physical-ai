@@ -5307,6 +5307,13 @@ def happened_test():
     expect("happened: with another word than that entry had fails", run([line, said, nod, judged], [says(said_to="lamp"), said, nod]), 1, "FAIL happened-numbers")
     expect("happened: with other words of its own fails", run([line, said, nod, judged], [says(heard={"words": "I need", "called": word["called"]}), said, nod]), 1, "FAIL happened-numbers")
     expect("happened: with no such entry before it fails", run([line, said, nod], [says(), said, nod]), 1, "FAIL happened-numbers")
+    # Judged twice, for the lamp and then not: the first gives way beside the second, and later the second too. The newest word stands, and an old one never comes back.
+    yes = {"called": {"open": True, "why": "name"}, "said_to": None, "to_the_lamp": True}
+    first = {"n": 13, "kind": "judged", "at_us": 3, "ref": "l1", "judged": yes["called"], "to_the_lamp": True}
+    by_first = {**line, "heard": {**line["heard"], "called": yes["called"]}, "to_the_lamp": True}
+    expect("happened: a line judged twice says each word as its entry gives way, passes", run([line, said, {**first, "n": 13}, nod | {"n": 14}, {**judged, "n": 15}], [by_first, said, nod | {"n": 14}, {**judged, "n": 15}], [says(), said]), 0, "PASS happened-numbers")
+    expect("happened: the second word on a line that had said the first itself, passes", run([by_first, said, nod, judged], [says(), said, nod]), 0, "PASS happened-numbers")
+    expect("happened: an older word than it says already fails", run([line, said, {**first, "n": 13}, nod | {"n": 14}, {**judged, "n": 15}], [says(), said], [by_first, said]), 1, "FAIL happened-numbers")
     expect("happened: a number that goes back fails", run([line, nod, said], [nod]), 1, "FAIL happened-numbers")
 
 
