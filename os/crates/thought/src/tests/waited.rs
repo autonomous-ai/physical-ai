@@ -2390,6 +2390,18 @@ async fn a_warning_of_another_danger_waits_its_turn() {
             vec!["1-0"],
         ),
         (
+            "the newer comes back each time",
+            vec![("1-0", 63, pan), ("2-0", 64, sill)],
+            Fresh::default(),
+            vec!["2-0", "1-0"],
+        ),
+        (
+            "its voice is gone, and no end ever comes",
+            vec![("1-0", 63, pan), ("2-0", 64, sill)],
+            Fresh::default(),
+            vec!["2-0", "1-0"],
+        ),
+        (
             "muted",
             vec![("1-0", 63, pan), ("2-0", 64, sill)],
             muted(),
@@ -2417,18 +2429,36 @@ async fn a_warning_of_another_danger_waits_its_turn() {
         let (mut asked, mut then) = (Vec::<String>::new(), Some(then));
         for at_s in 0..40_u64 {
             let mut fresh = then.take().unwrap_or_default();
-            // Each is said, some seconds behind its asking; until then nothing else is asked for.
-            if at_s % 8 == 7 {
-                let ended = asked.last().map(|id| Did {
-                    at_us: (90 + at_s) * 1_000_000,
+            let now = |at_s: u64| (90 + at_s) * 1_000_000;
+            // Its voice has each for some seconds, and until then nothing else is asked for.
+            let ends = at_s % 8 == 7;
+            if let Some(id) = asked
+                .last()
+                .filter(|_| ends && what != "its voice is gone, and no end ever comes")
+            {
+                let comes_back = what == "the newer comes back each time" && id.starts_with("2-0");
+                fresh.unsaid.extend(comes_back.then(|| id.clone()));
+                fresh.did.push(Did {
+                    at_us: now(at_s),
                     ask: id.clone(),
                     what: "talk".into(),
-                    went: "did".into(),
+                    went: if comes_back { "dropped, held" } else { "did" }.into(),
                 });
-                fresh.did.extend(ended);
             }
+            let view = View {
+                voice: Some((
+                    now(at_s),
+                    asked
+                        .last()
+                        .filter(|_| !ends)
+                        .cloned()
+                        .into_iter()
+                        .collect(),
+                )),
+                ..stale(false, "stuffy")
+            };
             let before = asked.len();
-            for out in stream.poll((90 + at_s) * 1_000_000, &stale(false, "stuffy"), fresh) {
+            for out in stream.poll(now(at_s), &view, fresh) {
                 if let Out::Say(say) = out {
                     asked.push(say.id.clone());
                 }
