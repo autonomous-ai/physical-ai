@@ -435,7 +435,8 @@ in them was said meanwhile. Words that come after their turn is over are kept fo
 doesn't wait, and is said in the plain ones. While the voice's own service is away
 (`voice/link`), the plain words are said, which it has rendered already; so they are where the model's words had no sound in them
 ("…"): the voice came to their end, and nobody heard a thing. Until it was heard to its end, a line's own call
-is told that it is due, so "is my tea ready?" has an answer.
+is told that it is due, so "is my tea ready?" has an answer. Once the voice has its words, that call is told that they are being said
+before its answer, and which they are.
 
 **When a wake-up call goes unanswered**, the speaker's completion time and the time the person set
 travel on `talk/state` as `rang`. A cut or an unheard call leaves no such record. The original

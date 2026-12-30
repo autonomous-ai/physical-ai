@@ -1326,7 +1326,9 @@ impl Owed {
     /// It holds on its own too, once the answer has told them: then nothing more is said. Two that say so were worse. Asked
     /// about it, the talk told it at once 20 times of 40 with "if this answer doesn't tell them, you do", 25 of 40 with "now,
     /// if they ask about it, else …", and 35 of 40 with this one (Bench M2 on #12992, 26 Dec).
-    fn note(&self, world: &Value) -> Option<String> {
+    ///
+    /// Of what rings and has the voice already (`aloud`) that is untrue: it is said before this answer, not behind it.
+    fn note(&self, world: &Value, aloud: bool) -> Option<String> {
         const AFTER: &str =
             "You tell them that yourself, in a line of its own, once this answer is over.";
         if self.item["kind"] == PHOTO {
@@ -1390,6 +1392,13 @@ impl Owed {
                 .unwrap_or_default();
             format!("\n- {}: {what}{by}.", item["text"])
         });
+        if aloud {
+            return Some(format!(
+                "Due now:{} You are telling them that aloud right now, in a line of its own, before this answer: {}",
+                each.collect::<String>(),
+                json!(self.sent)
+            ));
+        }
         Some(format!(
             "Due now, and not told to its end yet:{} {AFTER}",
             each.collect::<String>()
@@ -2051,12 +2060,14 @@ impl Mind {
         }
     }
 
-    /// The same of what is due, which `rings` if a person set it to sound at its time. That waits only for an answer of which something
-    /// was heard: it may have told it, and is one. For those that hadn't begun it came 21 s late, as each was followed by another with
-    /// somebody talking all the while (the test lamp, 30 Dec, #13165).
-    fn goes_behind(&self, rings: bool, told_in: Option<&String>) -> bool {
-        let sounds = || told_in.is_some_and(|line| self.some_was_heard(line));
-        self.answer_first(told_in) && (!rings || sounds())
+    /// The same of `one`. What a person set to sound at its time waits only for an answer of which something was heard: it may have told
+    /// it, and is one. For those that hadn't begun it came 21 s late, as each was followed by another with somebody talking all the while
+    /// (the test lamp, 30 Dec, #13165). Once it waits for one it does until that is noted ([`Self::owed_answered`]), a moment after the
+    /// voice is through.
+    fn goes_behind(&self, one: &Owed) -> bool {
+        let told_in = one.told_in.as_ref();
+        let heard = |line: &String| one.behind.as_ref() == Some(line) || self.some_was_heard(line);
+        self.answer_first(told_in) && (!one.of.rings() || told_in.is_some_and(heard))
     }
 
     /// Whether a line is open, or isn't judged yet, or was just taken for the lamp's and its answer
@@ -2082,9 +2093,7 @@ impl Mind {
     pub(crate) fn owed_waits(&self, ids: &[String]) -> Option<String> {
         let owed = self.owed.lock().ok()?;
         let owed = owed.iter().find(|owed| ids.contains(&owed.request.id))?;
-        let told_in = owed.told_in.as_ref();
-        let waits = self.goes_behind(owed.of.rings(), told_in);
-        told_in.filter(|_| waits).cloned()
+        self.goes_behind(owed).then(|| owed.told_in.clone())?
     }
 
     /// Whether the talk `id` waits as [`Self::owed_waits`] or as what was found does, told to the journal: `at` is where.
@@ -2219,6 +2228,7 @@ impl Mind {
         self.let_go_of_done();
         let room = self.senses.world().unwrap_or_default();
         let speaker = self.sayer_of(line);
+        let at_voice = self.senses.voice_asks();
         let mut owed = self.owed.lock().ok()?;
         let mut notes = Vec::new();
         for one in owed
@@ -2284,7 +2294,8 @@ impl Mind {
                 }
             };
             if theirs {
-                notes.extend(one.note(&room));
+                let aloud = one.of.rings() && one.begun_us != 0 && !one.sent.is_empty();
+                notes.extend(one.note(&room, aloud && at_voice.contains(&one.request.id)));
                 one.told_in = Some(line.to_owned());
                 one.told_with = one.all();
             }
@@ -3421,7 +3432,7 @@ impl Mind {
                 one.anew();
             }
             let free = !waits && !beside && !writing;
-            let behind = free && self.goes_behind(one.of.rings(), one.told_in.as_ref());
+            let behind = free && self.goes_behind(one);
             if behind && one.behind != one.told_in {
                 one.behind.clone_from(&one.told_in);
                 HeldBack::Unoffered.tells(&one.request.id, one.behind.as_deref());
@@ -5542,6 +5553,28 @@ mod tests {
         let ask = room.asked.lock().unwrap().last().unwrap().clone();
         assert!(!worded(&mind, &ask).await.said, "they have had it");
         assert_eq!(model.asked()[1].system, HAD);
+    }
+
+    /// It waits for an answer they are hearing until that one is noted, which is a moment after the voice is through: in between it would find
+    /// nothing heard, and tell them twice.
+    #[test]
+    fn what_waits_for_an_answer_does_until_that_is_noted() {
+        let (room, mind, _) = lamp(Vec::new());
+        let asked = || {
+            mind.due(&one(1));
+            std::mem::take(&mut *room.asked.lock().unwrap()).len()
+        };
+        assert_eq!(asked(), 1);
+        mind.owed_note("l-1", To::Room).unwrap();
+        *room.line.lock().unwrap() = Some(turn("l-1", "ended"));
+        *room.said_to.lock().unwrap() = Some(SaidTo::TheLamp);
+        assert_eq!(asked(), 1, "nobody has heard any of it");
+        *room.answering.lock().unwrap() = Some("l-1".into());
+        assert_eq!(asked(), 0, "they are hearing it");
+        *room.answering.lock().unwrap() = None;
+        assert_eq!(asked(), 0, "the voice is through");
+        mind.owed_answered("l-1", true, Some((1, "Yes, call Ana now!".into(), false)));
+        assert_eq!(asked(), 1, "it is noted");
     }
 
     /// An answer that was heard before its turn and knew of it: the model is asked whether they have had it by those words. "Yes, call Ana
@@ -8210,6 +8243,29 @@ mod tests {
             told[0]
         );
         assert!(!told[1].contains("Due now"), "{}", told[1]);
+    }
+
+    /// "Is it time?", said as the voice has the reminder's words already: they are said before the answer to that line, whose model is told
+    /// so, with the words. Until then it is told that they come behind it.
+    #[tokio::test]
+    async fn a_line_is_told_what_is_said_to_them_before_its_answer() {
+        let (room, mind, _) = lamp(vec![Turn::says(&["Time to call Ana."])]);
+        mind.due(&one(1));
+        let ask = room.asked.lock().unwrap()[0].clone();
+        room.voice_asks.lock().unwrap().push(ask.id.clone());
+        let note = || mind.owed_note("l-1", To::Room).unwrap();
+        let behind = note();
+        assert!(behind.contains("once this answer is over"), "{behind}");
+        assert!(worded(&mind, &ask).await.said);
+        let before = note();
+        assert!(
+            before.contains("before this answer: \"Time to call Ana.\""),
+            "{before}"
+        );
+        assert!(!before.contains("is over"), "{before}");
+        // The voice has let go of them, and nobody has told the mind yet whether they were heard.
+        room.voice_asks.lock().unwrap().clear();
+        assert!(note().contains("once this answer is over"));
     }
 
     /// Words nobody heard any of are said at the next ask as they are, and the model isn't asked
