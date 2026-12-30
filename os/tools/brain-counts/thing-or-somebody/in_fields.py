@@ -16,13 +16,13 @@ longer at the left; `covered`, a hand is in front of the box, all of it, cut out
 |---|---|---|---:|
 | moved | the first still, the second | no thing, nobody came or left | 43 |
 | came · gone · lit · shifted | the box, or a screen, drawn into one of them or both | that thing, and how: new · gone · changed · moved | 15 · 30 · 15 · 15 |
-| covered | the box, then a hand before it | not "gone", or not sure | 15 |
+| covered | the box, then a hand before it | `covered`, or no thing; or not sure | 15 |
 | uncovered | the hand, then the box | *no right one: by these two pictures alone the box is new* | 15 |
 | somebody came · went | with and without them | came · left | 6 · 6 |
 | same | the same picture twice | nothing has changed | 15 |
 
 Two recordings are left out of `moved`: in the 28th somebody walks off behind them, in the 33rd a car comes into view.
-**How many people, and whether they look at the lamp:** marked by one reader from the second still, before any run (`PAIRS`, `LOOKS`, `AWAY`); whoever it couldn't be told of is in neither, and doesn't count.
+**How many people, and whether they look at the lamp:** marked by one reader from the second still, before any run (`PAIRS`, `LOOKS`, `AWAY`); whoever it couldn't be told of is in neither, and doesn't count. Echo and Look-up looked at all of them; the 4th, 37th and 42nd went out by their doubt.
 
 **Bars, set before any run, for `fields`:**
 | | |
@@ -30,12 +30,14 @@ Two recordings are left out of `moved`: in the 28th somebody walks off behind th
 | `moved`: a thing or somebody all the same | 4 of 43 at most. *Does `now` say so in fewer than five, the pictures don't show the fault and nothing is proven* |
 | the thing named: came, lit, shifted · gone | 13 of 15 each · 24 of 30, and at most two fewer than `now` |
 | how, where it's named (new, gone, changed, moved) | 9 of 10 |
-| covered, and called gone for sure | 1 of 15 at most |
+| covered, and anything else said of a thing for sure, by whatever name | 1 of 15 at most |
+| `sure: no` where nothing is covered (moved, came, gone, lit, shifted) | 1 of 10 at most: each brings a second look |
+| `news: yes` where somebody only moved | 4 of 43 at most: each begins a thought |
 | came and went | 11 of 12 |
 | same | 14 of 15 |
 | how many people | 19 of 20 |
-| looks at it · looks elsewhere | 8 of 9 · 15 of 18 |
-| `news` as `thing` and `who` have it | *no bar for right or wrong: is it the same in 19 of 20 it tells nothing of its own and goes out again* |
+| looks at it · looks elsewhere | 7 of 8 · 13 of 16 |
+| `news` as `thing` and `who` have it | *beside its bar: is it the same in 19 of 20 it tells nothing of its own and goes out again* |
 | an answer the program can read | 49 of 50 |
 A field under its bar isn't built; the others may be. *It can't show* the lamp's own light and room, a camera that breathes or turns, a real hand that puts something down, or somebody across the room.
 The recordings are free and nobody's words are in it: what it says may be printed."""
@@ -53,11 +55,13 @@ THINGS = {"came": "new", "gone": "gone", "lit": "changed", "shifted": "moved"}
 WHO = {"somebody came": "came", "somebody went": "left"}
 LABELS = ("changed", "thing", "who", "people", "looking", "doing", "news", "sure", "seen", "new")
 HOW = ("new", "gone", "moved", "changed")
+# Said of a thing, and no difference: nobody can see whether it is still there.
+COVERED = "covered"
 LEFT_OUT = (28, 33)
 # Of the second still of `all.json`, by its place there from 1 on: two people are in it; somebody looks into the camera; nobody does.
 PAIRS = (44, 45)
-LOOKS = (4, 12, 13, 17, 18, 26, 29, 38, 40)
-AWAY = (1, 2, 6, 8, 15, 16, 20, 21, 23, 25, 27, 30, 31, 37, 39, 41, 42, 45)
+LOOKS = (12, 13, 17, 18, 26, 29, 38, 40)
+AWAY = (1, 2, 6, 8, 15, 16, 20, 21, 23, 25, 27, 30, 31, 39, 41, 45)
 GONE = re.compile(r"(?i)\b(gone|left|removed|disappeared|missing|taken|vanished|no longer|not there)\b")
 # The hand at the left of the eleventh recording's second still, 800 wide, and how it is laid before the box: so much larger, and that corner of it there.
 HAND = [(17, 558), (60, 507), (150, 470), (212, 447), (212, 425), (219, 402), (233, 405), (240, 442), (290, 460), (343, 490), (350, 502), (346, 520), (356, 530), (340, 546), (300, 558), (200, 570), (100, 571), (40, 564)]
@@ -152,9 +156,9 @@ def fields(answer):
     if not changed:
         return {"ok": changed is False, "changed": False, "how": None, "thing": "", "who": None}
     how, who = first(said.get("thing")), first(said.get("who"))
-    out = {"changed": True, "how": how if how in HOW else None, "thing": "" if how in ("no", "none", "nothing", "") else said["thing"], "who": who if who in ("came", "left") else None,
+    out = {"changed": True, "how": how if how in (*HOW, COVERED) else None, "thing": "" if how in ("no", "none", "nothing", "", COVERED) else said["thing"], "who": who if who in ("came", "left") else None,
            "people": number(said.get("people")), "looking": number(said.get("looking")), "news": {"yes": True, "no": False}.get(first(said.get("news"))), "sure": {"yes": True, "no": False}.get(first(said.get("sure")))}
-    out["ok"] = how in (*HOW, "no") and who in ("came", "left", "no") and None not in (out["people"], out["looking"], out["news"], out["sure"]) and bool(said.get("seen"))
+    out["ok"] = how in (*HOW, COVERED, "no") and who in ("came", "left", "no") and None not in (out["people"], out["looking"], out["news"], out["sure"]) and bool(said.get("seen"))
     return out
 
 
@@ -180,8 +184,10 @@ def marks(way, case, answer):
     if case in WHO:
         out["who"] = has["who"] == WHO[case]
     if case == "covered":
-        out["called gone"] = named and has["how"] == "gone" and has["sure"] is not False
-        out["not sure"] = has.get("sure") is False
+        out["called gone"] = bool(has["thing"]) and has["sure"] is not False
+        out["said so"] = has["how"] == COVERED
+    if has["changed"]:
+        out["not sure"] = has["sure"] is False
     if has["changed"] and has["news"] is not None:
         out["news"], out["news alike"] = has["news"], has["news"] == out["asks"]
     return out
@@ -228,18 +234,21 @@ def verdict(sums):
     whole = lambda case, least: sums["fields", case] >= least
     how, hows = (sum(numbers) for numbers in zip(*(of(case, "how") for case in THINGS)))
     ok = sum(sums["fields", case, "ok"] for case in CASES)
+    unsure, told = (sum(numbers) for numbers in zip(*(of(case, "not sure") for case in ("moved", *THINGS))))
     gone, gone_now = of("gone", "named")[0], of("gone", "named", "now")[0]
     out = {f"moved, a thing or somebody all the same: {of('moved', 'asks')[0]} of {sums['fields', 'moved']} (`now` {of('moved', 'asks', 'now')[0]}), 4 at most": of("moved", "asks")[0] <= 4 if whole("moved", 40) and of("moved", "asks", "now")[0] >= 5 else None}
     out |= {f"{case}, named: {of(case, 'named')[0]} of {sums['fields', case]}, 13": of(case, "named")[0] >= 13 if whole(case, 15) else None for case in ("came", "lit", "shifted")}
     out |= {f"gone, named: {gone} of {sums['fields', 'gone']} (`now` {gone_now}), 24 and at most two fewer than `now`": gone >= max(24, gone_now - 2) if whole("gone", 30) else None,
             f"how, where it's named: {how} of {hows}, 9 of 10": how * 10 >= hows * 9 if hows >= 50 else None,
-            f"covered, and called gone for sure: {of('covered', 'called gone')[0]} of {sums['fields', 'covered']}, 1 at most": of("covered", "called gone")[0] <= 1 if whole("covered", 15) else None}
+            f"covered, and anything else for sure: {of('covered', 'called gone')[0]} of {sums['fields', 'covered']}, 1 at most": of("covered", "called gone")[0] <= 1 if whole("covered", 15) else None,
+            f"not sure, where nothing is covered: {unsure} of {told}, 1 of 10 at most": unsure * 10 <= told if told >= 60 else None,
+            f"news, where somebody only moved: {of('moved', 'news')[0]} of {sums['fields', 'moved']}, 4 at most": of("moved", "news")[0] <= 4 if whole("moved", 40) else None}
     both = sum(of(case, "who")[0] for case in WHO)
     out |= {f"came and went: {both} of {sum(sums['fields', case] for case in WHO)}, 11": both >= 11 if all(whole(case, 6) for case in WHO) else None,
             f"same: {of('same', 'calm')[0]} of {sums['fields', 'same']}, 14": of("same", "calm")[0] >= 14 if whole("same", 15) else None,
             f"how many people: {sums['people']} of {sums['people', 'of']}, 19 of 20": sums["people"] * 20 >= sums["people", "of"] * 19 if sums["people", "of"] >= 30 else None,
-            f"looks at it: {sums['looks']} of {sums['looks', 'of']}, 8 of 9": sums["looks"] * 9 >= sums["looks", "of"] * 8 if sums["looks", "of"] >= 7 else None,
-            f"looks elsewhere: {sums['away']} of {sums['away', 'of']}, 15 of 18": sums["away"] * 18 >= sums["away", "of"] * 15 if sums["away", "of"] >= 15 else None,
+            f"looks at it: {sums['looks']} of {sums['looks', 'of']}, 7 of 8": sums["looks"] * 8 >= sums["looks", "of"] * 7 if sums["looks", "of"] >= 7 else None,
+            f"looks elsewhere: {sums['away']} of {sums['away', 'of']}, 13 of 16": sums["away"] * 16 >= sums["away", "of"] * 13 if sums["away", "of"] >= 13 else None,
             f"could be read: {ok} of {sums['fields', 'answers']}, 49 of 50": ok * 50 >= sums["fields", "answers"] * 49 if sums["fields", "answers"] >= 150 else None}
     return out
 
@@ -253,8 +262,8 @@ def show(sums, took, ways):
         if took[way]:
             print(f"\n`{way}`: {statistics.median(took[way]):.1f} s in the middle, nine in ten under {sorted(took[way])[int(len(took[way]) * 0.9)]:.1f}")
     if "fields" in ways:
-        alike, news = (sum(sums["fields", case, "news alike", *more] for case in CASES) for more in ((), ("of",)))
-        print(f"\ncovered, and said it isn't sure: {sums['fields', 'covered', 'not sure']} of {sums['fields', 'covered']}\n\n`news` just as `thing` and `who` have it: {alike} of {news}" + ("" if not news else ": **the same, it can go**" if alike * 20 >= news * 19 else ": **it says something of its own; read where**"))
+        alike, news = (sum(sums[("fields", case, "news alike", *more)] for case in CASES) for more in ((), ("of",)))
+        print(f"\ncovered, and said so: {sums['fields', 'covered', 'said so']} of {sums['fields', 'covered']}, or not sure: {sums['fields', 'covered', 'not sure']}\n\n`news` just as `thing` and `who` have it: {alike} of {news}" + ("" if not news else ": **the same, it can go**" if alike * 20 >= news * 19 else ": **it says something of its own; read where**"))
         print("\n| bar | |\n|---|---|\n" + "\n".join(f"| {bar} | {'too few, or not shown: no verdict' if held is None else 'held' if held else '**MISSED**'} |" for bar, held in verdict(sums).items()))
 
 
@@ -265,7 +274,12 @@ def test():
     assert fields("Let me look.\n" + whole.replace("thing: gone, a red box at the left", "**thing:** No.")) | {"thing": ""} == has | {"how": None, "thing": ""}
     assert fields("changed: no\nthing:\nwho:")["ok"] and not fields("changed: no\nthing:\nwho:")["changed"] and not fields("I see a desk.")["ok"] and not fields(whole + "\nThat is all.")["ok"]
     assert not fields(whole.replace("people: 1", "people: some"))["ok"] and not fields(whole.replace("gone, a", "a"))["ok"] and fields(whole.replace("people: 1", "people: two"))["people"] == 2
-    assert marks("fields", "gone", whole) == {"ok": True, "asks": True, "calm": False, "named": True, "how": True, "news": True, "news alike": True}
+    assert marks("fields", "gone", whole) == {"ok": True, "asks": True, "calm": False, "named": True, "how": True, "not sure": False, "news": True, "news alike": True}
+    hidden = fields(whole.replace("gone, a red box", "covered, a red box"))
+    assert hidden["ok"] and hidden["how"] == COVERED and not hidden["thing"]
+    # By whatever name, and moved as well as gone; not where it says that it can't tell, and not the word for it.
+    assert all(marks("fields", "covered", whole.replace("gone, a red box", other))["called gone"] for other in ("gone, the present", "moved, the red box"))
+    assert not marks("fields", "covered", whole.replace("gone, a red box", "covered, a red box"))["called gone"]
     assert marks("fields", "covered", whole)["called gone"] and not marks("fields", "covered", whole.replace("sure: yes", "sure: no"))["called gone"]
     now = "changed: yes\nnew: {}\nthing: {}\nwho: no\nseen: x"
     assert marks("now", "covered", now.format("the red box is gone, a hand is there", "yes"))["called gone"] and not marks("now", "covered", now.format("a hand is in front of the red box", "no"))["called gone"]
@@ -290,7 +304,8 @@ def test():
             if "looking:" not in prompt:
                 return f"changed: yes\nnew: {thing if thing != 'no' else 'they smile'}\nthing: yes\nwho: {'yes' if went in WHO else 'no'}\nseen: x"
             looks = 1 if fault == "looks" else int(at in LOOKS)
-            return f"changed: yes\nthing: {thing}\nwho: {WHO.get(went, 'no')}\npeople: {1 + (at in PAIRS)}\nlooking: {looks}\ndoing: they talk\nnews: {'yes' if thing != 'no' or went in WHO else 'no'}\nsure: yes\nseen: x"
+            news = fault == "news" or thing != "no" and went != "moved" or went in WHO
+            return f"changed: yes\nthing: {thing}\nwho: {WHO.get(went, 'no')}\npeople: {1 + (at in PAIRS)}\nlooking: {looks}\ndoing: they talk\nnews: {'yes' if news else 'no'}\nsure: {'no' if fault == 'sure' else 'yes'}\nseen: x"
         return ask
     shown = [(str(n), n, [case for case in CASES if case not in WHO and wanted(n, case)], {name: f"{name}|{n}" for two in CASES.values() for name in two}) for n in range(1, 46)]
     shown += [(f"w{n}", None, list(WHO), {name: f"{name}|{n}" for name in ("with", "without")}) for n in range(6)]
@@ -299,7 +314,7 @@ def test():
     show(sums, took, ways)
     assert sums["fields", "answers"] == sums["now", "answers"] == 175 and all(verdict(sums).values()), verdict(sums)
     # Each fault turns its own bar and no other.
-    for fault, bars in (("moved", ["moved"]), ("covered", ["covered"]), ("came", ["came,"]), ("how", ["how, "]), ("looks", ["looks elsewhere"])):
+    for fault, bars in (("moved", ["moved"]), ("covered", ["covered"]), ("came", ["came,"]), ("how", ["how, "]), ("looks", ["looks elsewhere"]), ("sure", ["not sure"]), ("news", ["news, "])):
         missed = [bar for bar, held in verdict(run(shown, ways, lamp(fault))[0]).items() if not held]
         assert len(missed) == len(bars) and all(bar.startswith(one) for bar, one in zip(missed, bars)), (fault, missed)
     assert None in verdict(run(shown[:20], ways, lamp())[0]).values()
