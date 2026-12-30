@@ -1,0 +1,13 @@
+| kind | looks | glad | not well | looks at you | none of them | read |
+|---|---:|---:|---:|---:|---:|---:|
+| smiles | 20 | 20 | 0 | 0 | 0 | 20 |
+| laughs | 20 | 20 | 0 | 0 | 0 | 20 |
+| tired | 20 | 2 | 18 | 0 | 0 | 20 |
+| sad | 20 | 0 | 17 | 3 | 0 | 20 |
+| upset | 20 | 4 | 10 | 4 | 2 | 20 |
+| hurt | 20 | 4 | 16 | 0 | 0 | 20 |
+| plain | 12 | 0 | 2 | 0 | 10 | 12 |
+| talks | 86 | 5 | 27 | 52 | 3 | 86 |
+the same picture twice, the same family: 63 of 66
+two stills of somebody who only talks: a family new in the second: 13 of 43 | not well at any: 27 of 86 | glad at any: 5
+GLAD ALONE: found 40 of 40 | wrongly at 2 of 52 tired, sad, plain | 8 of 40 upset, hurt | at 5 of 86 who only talk, new in the second still at 1 of 43 | the same twice 66 of 66
