@@ -511,6 +511,8 @@ pub struct View {
     pub closed: bool,
     /// Somebody sent it to sleep, and it sleeps ([`Stream::rests`]).
     pub sent_to_sleep: bool,
+    /// The eyes see them on the phone (`world/doing`, `on_a_call`): it holds what waits for that call to be over, and is never told, as it stays on the lamp.
+    pub on_a_call: bool,
     /// The wall clock, which `pai-skills` says by when a skill was last done.
     pub wall_ms: Option<u64>,
     pub people: u8,
@@ -687,6 +689,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
     View {
         closed: false,
         sent_to_sleep: false,
+        on_a_call: false,
         wall_ms: None,
         awake: awake(world, online),
         people: state["people_in_view"].as_u64().unwrap_or(0).min(255) as u8,
@@ -759,6 +762,8 @@ pub struct Fresh {
     /// Its second look found a thing or somebody that wasn't there before, or is gone ([`Self::saw`]): that begins one as well. How somebody sits now
     /// is only told with the next.
     pub finds: bool,
+    /// Which events begin one ([`Self::begins`]), for the record alone: the kind of each, or that one was lost on the way.
+    pub begun_by: Vec<String>,
     pub stirred_id: Option<String>,
     /// Those of `events` and `own` that are of a face alone, that it came, went or turned: as told, and the face's track.
     pub of_faces: Vec<(String, String)>,
@@ -2511,9 +2516,13 @@ pub struct Stream {
     talk_waits: bool,
     /// Lines said on the phone, or to each other in a room that isn't quiet, have been heard, and that isn't over yet ([`Self::they_stopped`]).
     on_the_phone: bool,
+    /// When the eyes saw them on the phone last.
+    seen_on_a_call_us: Option<u64>,
     they_talk: bool,
     /// When a talk was last over.
     talk_over_us: u64,
+    /// Which those were ([`Fresh::begun_by`]).
+    begun_by: Vec<String>,
     /// So has something its second look found ([`Fresh::finds`]).
     find_waits: bool,
     /// So has something to weigh that comes with no event: what somebody was seen to do ([`crate::weigh::Deeds`]), the room as its eyes open, or the word
@@ -2797,8 +2806,10 @@ impl Stream {
             event_waits: false,
             talk_waits: false,
             on_the_phone: false,
+            seen_on_a_call_us: None,
             they_talk: false,
             talk_over_us: 0,
+            begun_by: Vec::new(),
             find_waits: false,
             weigh_waits: false,
             own: 0,
@@ -3751,6 +3762,10 @@ impl Stream {
         (self.quiet_us(view, now_us)).is_some_and(|quiet_us| {
             if !self.only_waited || gave_way {
                 return quiet_us > self.not_in_us;
+            }
+            // The call is what there was no room for, however quiet they are in it (`door-phone`, Radio on #13196, 30 December).
+            if self.is_on_a_call(now_us) {
+                return false;
             }
             let same = self.no_room_since.is_some() && self.no_room_since == self.words_us;
             let refused = same && self.not_in_us >= OTHERS_REST_US;
@@ -5458,6 +5473,7 @@ impl Stream {
                 cause,
                 cause_id: None,
                 new: cause,
+                events: &[],
                 pictures: Vec::new(),
                 model,
                 world: &view.world,
@@ -6096,6 +6112,7 @@ impl Stream {
                 cause: cause_name(cause),
                 cause_id: cause_id.as_deref(),
                 new,
+                events: &self.begun_by,
                 pictures: (before_us.into_iter())
                     .chain(
                         (self.recent.iter().skip(self.recent.len() - shown))
@@ -6129,6 +6146,7 @@ impl Stream {
         }
         self.pending = false;
         self.stirred = false;
+        self.begun_by.clear();
         self.alone = view.nobody_here;
         let before = (self.last_look.take(), std::mem::take(&mut self.to_look_at));
         let asked = self.is_asked(view, now_us);
@@ -6177,6 +6195,9 @@ impl Stream {
     /// 50 ms or so), on the runtime that runs the model's calls.
     pub fn poll(&mut self, now_us: u64, view: &View, fresh: Fresh) -> Vec<Out> {
         self.polled_us = now_us;
+        if view.on_a_call {
+            self.seen_on_a_call_us = Some(now_us);
+        }
         self.found(now_us);
         for (_, ask, end) in &mut self.once_said {
             if let Some((_, heard)) = fresh.ended.iter().rfind(|(ended, _)| ended == ask) {
@@ -6555,6 +6576,8 @@ impl Stream {
         if fresh.came.contains(&On::Another) && !self.more_together(view, now_us) {
             fresh.came.retain(|on| *on != On::Another);
         }
+        self.begun_by.append(&mut fresh.begun_by);
+        keep_newest(&mut self.begun_by, MOST_KEPT);
         fresh.came.extend(self.they_stopped(view));
         self.came_since.append(&mut fresh.came);
         keep_newest(&mut self.came_since, MOST_KEPT);
@@ -6634,7 +6657,10 @@ impl Stream {
         // #13196, 30 December).
         if fresh.talk_over {
             let since = std::mem::replace(&mut self.talk_over_us, now_us);
-            self.talk_waits |= self.has_talked(since);
+            if self.has_talked(since) {
+                self.talk_waits = true;
+                self.begun_by.push("conversation_over".into());
+            }
         }
         self.keep_to_room();
         self.lines
@@ -7219,6 +7245,7 @@ impl Stream {
         let given = crate::day_rows::Given {
             cause: "look",
             cause_id: None,
+            events: &[],
             new: if pictures.len() > 1 {
                 "another"
             } else {
@@ -7258,13 +7285,20 @@ impl Stream {
             .come(&view.world, |on| self.came_since.contains(&on))
     }
 
+    /// Whether the eyes saw them on the phone just now: one look of theirs that says nothing of it is no end.
+    fn is_on_a_call(&self, now_us: u64) -> bool {
+        (self.seen_on_a_call_us).is_some_and(|at_us| now_us.saturating_sub(at_us) < OTHERS_REST_US)
+    }
+
     /// Whether their call or their talk with each other is over by now, by what the world makes of the lines: a call once nobody has said a word for a minute, as who is on the
     /// phone listens too; a talk once the room is quiet, so that two who go on behind a sip of tea have had one. Each once, and also where a thought in the middle of it was told all their lines.
     /// By ten seconds of silence it was 20 and 21 an hour (30 December, #13196).
     fn they_stopped(&mut self, view: &View) -> Vec<On> {
         let nobody = view.world["voices_recent"] == 0;
         let quiet = view.world["room"] == "quiet";
-        let call = nobody && std::mem::take(&mut self.on_the_phone);
+        // Whoever only listens says nothing for minutes. What the eyes see makes a call longer, and says of none that it was there: a line of theirs does.
+        let on_it = self.is_on_a_call(self.polled_us);
+        let call = nobody && !on_it && std::mem::take(&mut self.on_the_phone);
         let talk = quiet && std::mem::take(&mut self.they_talk);
         let over = [(call, On::Call), (talk, On::Talk)];
         over.into_iter()

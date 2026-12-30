@@ -1865,7 +1865,7 @@ impl GateHold {
 
 /// What the person at the lamp is doing (`world/doing`, contract 0.5, the
 /// vision owner's rule on #10529): the kind the eyes read on
-/// `humans/doing_now`, passed on by `pai-world` for `pai-mind` alone. Kept,
+/// `humans/doing_now`, passed on by `pai-world` for `pai-mind` and `pai-thought` alone. Kept,
 /// said on change and each second while the reading is fresh (15 s at most)
 /// and the owner's seen-activity yes holds; cleared at once (`kind` `none`)
 /// when either ends. It never leaves the lamp

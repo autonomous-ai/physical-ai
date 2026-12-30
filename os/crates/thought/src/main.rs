@@ -440,6 +440,9 @@ fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
     }
     fresh.came.extend(pai_thought::waits::On::of(event.kind));
     fresh.begins |= begins;
+    if begins && let Ok(Value::String(kind)) = serde_json::to_value(event.kind) {
+        fresh.begun_by.push(kind);
+    }
     if event.kind.starts_a_step_alone() && begins {
         fresh.stirred = true;
         fresh.stirred_id = event.r#ref.clone().or(fresh.stirred_id.take());
@@ -866,6 +869,18 @@ fn private_room() -> bool {
     pai_env::var("PAI_PRIVATE_ROOM").as_deref() == Ok("on")
 }
 
+/// Whether the eyes see them on the phone, read sure enough: as `pai-mind` goes by it to hold its own words (`moment::on_a_call`).
+fn on_a_call(bus: &Bus) -> bool {
+    let doing = (bus.latest(pai_msgs::WorldDoing::TOPIC).ok().flatten())
+        .filter(|message| !message.expired)
+        .and_then(|message| message.parse::<pai_msgs::WorldDoing>().ok());
+    doing.is_some_and(|doing| {
+        doing.check().is_ok()
+            && doing.sure >= pai_mind::moment::SURE_ENOUGH
+            && doing.kind == pai_mind::moment::ON_A_CALL
+    })
+}
+
 /// The view from the newest world state and the online word.
 fn view(bus: &Bus, known: &mut Known) -> View {
     let world = fresh_latest(bus, WorldState::TOPIC);
@@ -1275,6 +1290,11 @@ fn run(args: Args) -> Result<(), String> {
             for message in take(&mut events) {
                 // One was lost on the way: what it was nobody knows, so a thought looks. The clock made up for it once (Bus, 30 Dec).
                 fresh.begins |= message.gap > 0 || message.publisher_restarted;
+                if message.publisher_restarted {
+                    fresh.begun_by.push("the world began anew".into());
+                } else if message.gap > 0 {
+                    fresh.begun_by.push("one was lost".into());
+                }
                 if let Ok(event) = message.parse::<WorldEvent>()
                     && event.check().is_ok()
                 {
@@ -1694,6 +1714,7 @@ fn run(args: Args) -> Result<(), String> {
             let wall_ms = pai_mind::clock::wall_ms();
             (view.closed, view.wall_ms) = (!gate_open, wall_ms);
             view.sent_to_sleep = permit.sent_to_sleep(std::time::Instant::now());
+            view.on_a_call = on_a_call(&bus);
             // At every look and not with a picture alone: that nobody was here is known too while the camera gives none or the line is down.
             if !view.world.is_null() {
                 describer.in_view(&view);
