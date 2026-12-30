@@ -23,6 +23,8 @@ import the_way_or_the_service as way
 
 THOUGHTS = ("a step", "whether a skill fits", "where a thing is", "what it sees", "the day so far", "a moment kept", "whether what they wait for is so")
 SENT = re.compile(r", pictures (\d+) bytes\s*$")
+# All that is sent, in bytes. A token is a byte at least, so a text can't be more tokens than this; of a picture it says nothing.
+SIZES = re.compile(r"told (\d+) bytes, functions (\d+), lines (\d+)")
 GIVEN_UP = re.compile(r"an ask was given up(?: at (?P<ms>\d+) ms)?(?:, without a word yet|, and its answer didn't end)?: (?:(?P<what>.+?), )?told \d+ bytes")
 # A question with no name, "do they count on the answer?", has 3 s on our Qwen and then goes to the talk's service (Builder 4, 8211778642).
 NAMELESS_MS = 2_900
@@ -31,6 +33,12 @@ WITH_PICTURES = ("where a thing is", "what it sees", "a moment kept")
 RECORDED = tuple(picture_meter.QUESTIONS.values())
 HOLE = 120_000
 KEYS = ("begun", "answered", "read", "anew", "wrote", "pictures")
+
+
+def at_most(text, what, sent):
+    """The most tokens an ask can have read, where nobody told them; None where a picture went along."""
+    sizes = SIZES.search(text)
+    return None if sent or what == "a step" or what in WITH_PICTURES or not sizes else sum(map(int, sizes.groups()))
 
 
 def journal(names, since, until):
@@ -59,12 +67,12 @@ def journal(names, since, until):
                 if not found:
                     gone = GIVEN_UP.search(text)
                     if gone:
-                        given_up.append((gone["what"] or "no name", int(sent[1]) if sent else None, gone["what"] is None and int(gone["ms"] or 0) >= NAMELESS_MS, at))
+                        given_up.append((gone["what"] or "no name", int(sent[1]) if sent else None, gone["what"] is None and int(gone["ms"] or 0) >= NAMELESS_MS, at, at_most(text, gone["what"], sent)))
                     continue
                 one = found.groupdict()
                 what = one["what"] or "no name"
                 ours = what in THOUGHTS or one["read"] is not None and one["known"] is None
-                out.append((what, one["read"] and int(one["read"]), one["wrote"] and int(one["wrote"]), int(sent[1]) if sent else None, ours, at))
+                out.append((what, one["read"] and int(one["read"]), one["wrote"] and int(one["wrote"]), int(sent[1]) if sent else None, ours, at, at_most(text, what, sent)))
         previous |= copies
         seen.append([at for at in times if since <= at < until])
     # They are fetched together, so what is missing is missing in all of them. One alone may be still for long: that is what a lamp that asks less does.
@@ -170,17 +178,20 @@ def side(sha, since, until, record, names, other=None):
         wrong.append("the journals have not one ask")
     exact = any(one[3] is not None for one in asks) or any(one[1] is not None for one in given_up)
     shares, rows, elsewhere = anew(record, since, until), {}, collections.Counter()
-    kinds, gone, when = collections.defaultdict(list), collections.defaultdict(list), collections.defaultdict(list)
+    kinds, gone, when, let_go = (collections.defaultdict(list) for _ in range(4))
+    # One that doesn't tell its tokens says nothing of whose it is: it goes with its kind, or it would vanish among the talk's.
+    ours = {one[0] for one in asks if one[4]}
     for one in asks:
-        if one[4]:
+        if one[4] or one[1] is None and one[0] in ours:
             kinds[one[0]].append(one)
             when[one[0]].append(one[5])
         else:
             elsewhere[one[0]] += 1
-    for what, sent, waited, at in given_up:
+    for what, sent, waited, at, most in given_up:
         if waited if what == "no name" else what in THOUGHTS or what in kinds:
             gone[what].append(sent)
             when[what].append(at)
+            let_go[what].append((at, most))
         else:
             elsewhere[what] += 1
     for what in set(kinds) | set(gone) | set(begun.asks) | set(begun.retries):
@@ -208,7 +219,7 @@ def side(sha, since, until, record, names, other=None):
     # The mean of those answered in good time alone: what a failed stretch cost each says nothing of the rest (dev.sh, 8217372343). None there: not known, unless none was answered at all.
     answered = {what: [one[1] for one in kinds.get(what, []) if is_good(one[5])] for what in rows}
     means = {what: (None if None in its else sum(its) / len(its)) if its else None if kinds.get(what) or not other else other["fair"]["mean"].get(what) for what, its in answered.items()}
-    fair = {"hours": good, "failed": failed, "steps": steps, "mean": means, "begun": {what: n / good if good else None for what, n in outside.items()}}
+    fair = {"hours": good, "failed": failed, "steps": steps, "mean": means, "read": {what: [(one[1], one[6]) for one in kinds.get(what, []) if is_good(one[5])] for what in rows}, "let_go": {what: [most for at, most in let_go[what] if is_good(at)] for what in rows}, "begun": {what: n / good if good else None for what, n in outside.items()}}
     every = {key: sum(row[key] or 0 for row in rows.values()) for key in KEYS}
     unknown = {key for key in KEYS if any(row[key] is None for row in rows.values())}
     return {"sha": sha, "rows": rows, "all": every, "unknown": unknown, "wrong": wrong, "fair": fair, "elsewhere": elsewhere, "news": news(record, since, until), "minutes": minutes(names, since, until), "clock": begun.causes["clock"], "change": begun.causes["change"], "hours": (until - since) / 3_600_000, "record": begun}
