@@ -58,7 +58,7 @@ So it has a good sense of it. It isn't sure enough to be trusted where somebody 
 3. **It wakes late or not at all.** Then it is a dead lamp until something touches it.
 4. **It thinks less, so it finds less.** Things it would have wondered about alone don't come. In the night above there was nothing of the kind to lose, and one night is little.
 
-*What doesn't depend on it:* "Hey Lamp" and its answers, timers and reminders, which skill fits the moment, the light, its breathing and small idle moves. They are asked or run apart from its thoughts.
+*What doesn't depend on it:* "Hey Lamp" and its answers, timers and reminders, the light, its breathing and small idle moves. They are asked or run apart from its thoughts. Which skill fits the moment is a question of its own as well, and since 30 December it comes behind a thought that has come whole, once for each at most ([thought.md](thought.md)).
 
 ## Three ways
 
