@@ -6614,10 +6614,31 @@ impl Stream {
     /// takes. In an hour at noon 370 of 439 thoughts would have come by such lines, 133 an hour by one that nobody had said (30 Dec, #13196).
     fn a_line_counts(&self, view: &View, now_us: u64) -> bool {
         use pai_msgs::SaidTo;
-        let rested = || (self.quiet_us(view, now_us)).is_some_and(|us| us >= OTHERS_REST_US);
+        let to = |id: Option<&String>| {
+            let (_, to) = id.and_then(|id| self.said_to.iter().find(|(line, _)| line == id))?;
+            Some(to)
+        };
+        // Nor does a television that talks on keep them talking: a line that wasn't theirs and came so long after their last says that they have stopped
+        // (Mirror PM, 30 December).
+        let of_nobody_there = |n: usize| {
+            matches!(
+                to(self.line_ids.get(n)),
+                Some(SaidTo::Radio | SaidTo::Nobody | SaidTo::Own)
+            )
+        };
+        let came = |theirs: bool| {
+            let each = self.lines.iter().enumerate();
+            each.filter(move |(n, _)| of_nobody_there(*n) != theirs)
+                .map(|(_, (at_us, _))| *at_us)
+                .max()
+        };
+        let talks_over = came(true)
+            .zip(came(false))
+            .is_some_and(|(theirs, other)| other.saturating_sub(theirs) >= OTHERS_REST_US);
+        let rested =
+            || talks_over || (self.quiet_us(view, now_us)).is_some_and(|us| us >= OTHERS_REST_US);
         let counts = |id: Option<&String>| {
-            let to = id.and_then(|id| self.said_to.iter().find(|(line, _)| line == id));
-            match to.map(|(_, to)| to) {
+            match to(id) {
                 _ if id.is_some_and(|id| {
                     self.said_to_it(id) == Some(true) || self.asked_to_be_quiet(id)
                 }) =>
@@ -6626,8 +6647,10 @@ impl Stream {
                 }
                 Some(SaidTo::Themselves | SaidTo::NotKnown) => true,
                 Some(SaidTo::Nobody | SaidTo::Own) => false,
-                Some(SaidTo::Person | SaidTo::Phone | SaidTo::Pet | SaidTo::Radio) | None => {
-                    rested()
+                Some(SaidTo::Person | SaidTo::Phone | SaidTo::Pet) | None => rested(),
+                // By itself only once it is quiet.
+                Some(SaidTo::Radio) => {
+                    (self.quiet_us(view, now_us)).is_some_and(|us| us >= OTHERS_REST_US)
                 }
             }
         };

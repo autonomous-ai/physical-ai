@@ -1928,18 +1928,19 @@ fn run(args: Args) -> Result<(), String> {
                     }
                 );
                 let cost = describer.take_cost();
-                if cost.asked + cost.written + cost.same + cost.failed > 0 {
+                if cost.asked + cost.written + cost.same + cost.failed + cost.unasked > 0 {
                     eprintln!(
                         "pai-thought: descriptions in the last minute: {} asked, {} written, {} \
                          the same, {} failed, {} of a place it kept no picture of, {} with no word of how it stood, the longest \
-                         {} ms",
+                         {} ms, {} not asked as nothing else was there",
                         cost.asked,
                         cost.written,
                         cost.same,
                         cost.failed,
                         cost.new_place,
                         cost.unplaced,
-                        cost.longest_ms
+                        cost.longest_ms,
+                        cost.unasked
                     );
                 }
                 seen_said = std::time::Instant::now();

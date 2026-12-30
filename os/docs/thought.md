@@ -509,7 +509,7 @@ holds, each held against what the *last* thought had, so that what changes slowl
 |---|---|
 | `first` | none since the start, a forget, or one that failed or whose answer can't be used: what that one had is new still |
 | `need`, `unanswered` | somebody is in need, or its wake-up call has no answer: it thinks on without a break, as the silence is the news |
-| `line` | a line heard that no thought has been told, or a better reading of one: at once if it was for the lamp or for themselves, or nobody could tell; **what others say to each other, on a phone or out of a radio once nobody has said a word for ten seconds**, all of it together, and so one of which nobody told whom it was for; one that nobody said never, but it is told with the next (`Stream::a_line_counts`) |
+| `line` | a line heard that no thought has been told, or a better reading of one: at once if it was for the lamp or for themselves, or nobody could tell; **what others say to each other, on a phone or out of a radio once nobody has said a word for ten seconds**, all of it together, and so one of which nobody told whom it was for (a television that talks on keeps nobody talking); one that nobody said never, but it is told with the next (`Stream::a_line_counts`) |
 | `event` | whatever happens, but that somebody talks or has paused, what is said of a line afterwards, and its own work begun (`weigh::begins`) |
 | `looked` | its second look found a thing or somebody that is new or gone; how somebody sits now is told with the next thought and begins none |
 | `own` | an act of its own that ended, words its voice said, an answer it looked up |
@@ -518,7 +518,7 @@ holds, each held against what the *last* thought had, so that what changes slowl
 | a fact's name | what of `world/state` counts (`pai_msgs::world_differs`): no age, no drifting number, nothing the lamp does itself |
 | `a page` | a routine is due, something they asked for, an account linked |
 | `to weigh` | what somebody is seen to do and that comes with no event (`weigh::Deeds`): a yawn, a cheer, music that begins |
-| `picture` | the camera shows another one (`another.rs`): both small and grey, laid on each other as its breath shifts them, and held cell against cell above the camera's noise. **Much of it, 70 of 100 cells, at once; any cell once nothing has moved for three seconds,** which finds a cup after the hand has gone |
+| `picture` | the camera shows another one (`another.rs`): both small and grey, laid on each other as its breath shifts them, and held cell against cell above the camera's noise. **Much of it, 50 of 100 cells, at once; three once nothing has moved for three seconds,** which finds a thing after the hand has gone. What is smaller, a cup of one cell, its second look finds, which goes by any cell and is cheap (`describe.rs`): the dear question goes by the coarse measure or by what the cheap one has found |
 
 *What is new* stands with each thought in the lamp's record (`new`), and the journal counts it once a minute.
 
@@ -801,6 +801,12 @@ the day.
 
 - **Beside the thought:** a call of its own to the stream's model, so no step waits for it. One runs
   at a time, and one starts at most every 10 s. One not whole in 20 s is let go.
+- **Only of a picture that is another one** (the product owner on #13196, 30 December: nothing changed, nothing sent). The lamp tells it by itself, as
+  for a thought (`another.rs`), but finer: *any* cell differs from the last picture the model answered to in this place, and nothing has moved for three seconds, at most 1 of 100 cells
+  from one second to the next. So the cheap question finds the cup, and `looked` begins the thought. While nothing differs nothing is sent, and the day is told
+  every 10 s that the place still shows the same, as when the model says so. An answer that can't be used is none, a place it has no picture of is asked of as before,
+  and so is each picture that can't be read. *What gets worse:* while somebody never sits still for three seconds nothing is written down of
+  a place it knows, and what the model once overlooked it isn't asked about again until something else changes there.
 - **What is asked** ([contract 0.123](contract/0.123.md)): what the picture of now shows
   (`deploy/robots/lamp/thought/describe.md`), beside the picture the last description *of the same place* is of, each with
   its age (`describe-again.md`). It never gets its old words: a mistake in them would be read as seen.
@@ -847,7 +853,7 @@ the day.
   go for (`forgot`). When `memory/pages` says another one, the day goes ([0.123](contract/0.123.md)).
 - **What it costs** is in the journal once a minute: `descriptions in the last minute: 6 asked, 4
   written, 2 the same, 0 failed, 1 of a place it kept no picture of,
-  0 with no word of how it stood, the longest 3100 ms`, never their words.
+  0 with no word of how it stood, the longest 3100 ms, 0 not asked as nothing else was there`, never their words.
 - **Not yet:** the stream isn't shown the last minutes' descriptions (`SeenDay::recent`) and can't look
   up the rest of the day (`SeenDay::look_up`).
 
