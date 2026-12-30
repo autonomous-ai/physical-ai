@@ -289,7 +289,7 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    its own, as a search's does (`acts::tools`): for a move, what the lamp says as it does it; for a skill, which may
    still tell or ask something once it runs, what they hear meanwhile, as a look's. With no words of the model's beside
    the call, it is said as the act begins, by the one place a search's is (`search::say_of`, each act's in order),
-   heard and kept as the answer's words, so `acts::said_already` skips the round after it; a skill is never given it,
+   heard and kept as the answer's words, so `acts::said_already` skips the round after it, but only when every call of the round came with a `say` of its own: a timer set beside a move with none is still told in the round after (#13174); a skill is never given it,
    and what is kept of the call to tell or compare later leaves it out. Two of the example moments are a move
    someone asks for ("a happy wiggle"). Two more show it called by its name and
    asked nothing: it turns to them, and says "Mm-hm?" or "Yeah?" (26 December). What goes on out in the world it looks up, and when that

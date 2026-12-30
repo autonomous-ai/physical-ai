@@ -4465,6 +4465,37 @@ async fn an_acts_own_words_are_said_once_with_no_round_after() {
     }
 }
 
+/// A move's words are the round's only for the calls that came with words of their own: a timer set beside a move with
+/// none is still told in a second round ("Nodding!", and nobody heard the timer was set; Builder 4, #13174).
+#[tokio::test]
+async fn a_moves_words_do_not_stand_for_a_call_beside_it_with_none() {
+    let timer = json!({"name": "set_timer", "description": "",
+                       "parameters": {"type": "object", "properties": {"seconds": {"type": "integer"}}}});
+    let stage = Stage {
+        settings: vec![timer],
+        ..Stage::default()
+    }
+    .answering(BODY_MOVE, Ok(json!({"accepted": true})))
+    .answering(ACT_CALL, Ok(json!({"ok": true})))
+    .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
+    let (mind, model, _, _) = acting(
+        vec![
+            Turn::says(&[])
+                .calling(acts::ACT, json!({"name": "nod", "say": "Nodding!"}))
+                .calling("set_timer", json!({"seconds": 600})),
+            Turn::says(&["Ten minutes, set."]),
+        ],
+        stage,
+    );
+    let (_, out) = hear(
+        &mind,
+        line("l-27", "nod for me, and set a timer for ten minutes"),
+    )
+    .await;
+    assert_eq!(out, ["Nodding!", " ", "Ten minutes, set.", " "]);
+    assert_eq!(model.asked().len(), 2);
+}
+
 /// A move takes what the lamp says as it does it, and every skill's function what they hear meanwhile; a setting
 /// or a note takes neither, and a skill is never given those words as its own.
 #[test]

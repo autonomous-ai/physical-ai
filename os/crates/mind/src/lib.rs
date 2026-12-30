@@ -2923,11 +2923,13 @@ impl Mind {
             // A look says itself what they hear meanwhile, unless the model has just said it, and a body act
             // what it says as it is done: those are this round's words, so an act that did what was asked
             // needs no round to word it ([`acts::said_already`]). What comes once its words are over is never said.
+            let mut by_say = false;
             if answer.stopped.is_none()
                 && !looks
                 && answer.text[told..].trim().is_empty()
                 && let Some(say) = search::say_of(&calls)
             {
+                by_say = true;
                 let mut bits = answer.marks.push(&say);
                 bits.extend(answer.marks.finish());
                 let first = answer.text.trim().is_empty();
@@ -3001,7 +3003,11 @@ impl Mind {
             // Old words said again tell nothing of what was done beside them: an old promise is no new one. A move beside
             // them is seen, and needs no word.
             let seen = calls.iter().all(|call| acts::is_a_move(&call.name));
-            let worded = !said.is_empty() && (!repeats || seen);
+            // Words from the calls' own `say` stand only for the calls that had one: a timer set beside "Nodding!" is
+            // still told (#13174). Words the model wrote of its own beside them stand for them all, as before.
+            let worded = !said.is_empty()
+                && (!repeats || seen)
+                && (!by_say || asked.iter().all(search::has_say));
             let (others, came): (Vec<Call>, Vec<Value>) = (calls.iter().cloned())
                 .zip(results.iter().cloned())
                 .filter(|(call, _)| call.name != app_phrases::START_APP)
