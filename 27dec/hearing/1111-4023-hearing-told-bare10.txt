@@ -1,0 +1,17 @@
+| at | way in | called by | name's sound | greeted | words | lines in the minute, of them to people | faces | nobody seen for | **others** just before | the same **voice** | a **noise** |
+|---|---|---|---:|---|---:|---:|---:|---:|---:|---|---|
+| 10:26:12 | no talk open | for_me |  |  | 5 | 1, 0 | 0 | 55 s | 64 s | ? |  |
+| 10:26:25 | its question | for_me |  |  | 8 | 3, 0 | 0 | 68 s | 79 s | yes |  |
+| 10:28:43 | its question | for_me |  |  | 3 | 7, 6 | 0 | 106 s | 9 s | ? |  |
+| 10:33:47 | no talk open | ? |  |  | 5 | 2, 1 | 0 | 102 s | 53 s | yes |  |
+| 10:34:07 | no talk open | ? |  |  | 19 | 4, 2 | 0 | 10 s | 6 s | yes |  |
+
+5 lines. Marked by each fact:
+  others' talk within 10 s before it: 2 of 5
+  others' talk within 30 s before it: 2 of 5
+  the voice that had just talked to somebody else: 3 of 5
+  a noise by the ear's own way: 0 of 5
+  no talk open: 3 of 5
+  nobody in view: 5 of 5
+  called by the name's sound behind a greeting: 0 of 5
+  (whose voice it was isn't known for 2)

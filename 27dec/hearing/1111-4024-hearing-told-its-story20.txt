@@ -1,0 +1,9 @@
+11 lines. Marked by each fact:
+  others' talk within 10 s before it: 6 of 11
+  others' talk within 30 s before it: 9 of 11
+  the voice that had just talked to somebody else: 0 of 11
+  a noise by the ear's own way: 0 of 11
+  no talk open: 0 of 11
+  nobody in view: 11 of 11
+  called by the name's sound behind a greeting: 0 of 11
+  (whose voice it was isn't known for 9)

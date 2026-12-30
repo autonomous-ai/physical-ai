@@ -1,0 +1,19 @@
+| at | way in | called by | name's sound | greeted | words | lines in the minute, of them to people | faces | nobody seen for | **others** just before | the same **voice** | a **noise** |
+|---|---|---|---:|---|---:|---:|---:|---:|---:|---|---|
+| 09:19:50 | no talk open | for_me | 0.76 |  | 23 | 6, 6 | 0 | 7555 s | 1 s | ? |  |
+| 09:22:57 | by name | name | 0.93 |  | 2 | 11, 2 | 0 | 82 s | 5 s | yes |  |
+| 09:24:12 | no talk open | for_me | 0.89 |  | 28 | 7, 4 | 0 | 157 s | 8 s | ? |  |
+| 09:28:47 | by name | name | 0.89 |  | 3 | 11, 8 | 0 | 433 s | 1 s | ? |  |
+| 09:29:20 | no talk open | for_me |  |  | 3 | 6, 3 | 0 | 465 s | 34 s | ? |  |
+| 10:03:06 | no talk open | for_me |  |  | 2 | 4, 2 | 0 | 8 s | 12 s | ? | yes |
+| 10:18:58 | no talk open | for_me |  |  | 6 | 10, 6 | 0 | 734 s | 2 s | ? |  |
+
+7 lines. Marked by each fact:
+  others' talk within 10 s before it: 5 of 7
+  others' talk within 30 s before it: 6 of 7
+  the voice that had just talked to somebody else: 1 of 7
+  a noise by the ear's own way: 1 of 7
+  no talk open: 5 of 7
+  nobody in view: 7 of 7
+  called by the name's sound behind a greeting: 0 of 7
+  (whose voice it was isn't known for 6)
