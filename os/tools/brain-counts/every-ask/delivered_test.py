@@ -153,6 +153,16 @@ class Delivered(unittest.TestCase):
         rows = [row for row in rows if not (row["header"]["topic"] == "act/turns" and row["header"]["boot"].endswith("b2") and row["header"]["seq"] == 2)]
         self.assertRegex(printed(rows), r"\| 0 of 1, 1 occasions, counts 0 \|")
 
+    def test_one_the_bus_refused_shows_by_its_writers_own_count_alone(self):
+        due = lambda seq, own, after_s: said("schedule/due", "schedule", seq, after_s, {"stamp": {"sequence": own}})
+        text = printed([due(1, 1, 0), due(2, 2, 1), due(3, 4, 3), due(4, 5, 4)])
+        self.assertIn("| `schedule/due` | schedule, 1 starts | 4 | 4 | 0 | 0 |", text)
+        self.assertIn("`schedule/due` by its writer's own count in the message: 4 have one, 1 missing\n- 1 between 10:00:01 and 10:00:03\n", text)
+        # One the recorder missed shows by both.
+        text = printed([due(1, 1, 0), due(3, 3, 2)])
+        self.assertIn("| 3 | 2 | 1 | 0 |", text)
+        self.assertIn("2 have one, 1 missing", text)
+
     def test_one_switch_is_one_occasion_however_many_programs_begin_anew(self):
         asked = lambda source, seq, after_s, boot: said("act/request", source, seq, after_s, {"id": f"{source}{boot}{seq}", "action": {"kind": "act"}}, boot)
         # Five writers begin anew at each switch, a second apart; ten switches two minutes apart, and nine.

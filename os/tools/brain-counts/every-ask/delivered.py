@@ -9,6 +9,8 @@ Several records are read each by itself: what was said between two of them is no
 
 What a record can say, and what it can't:
 - **sent**: a writer numbers what it sends on a topic, from its start on. A number that is missing here never reached the recorder, one more reader of the topic. In order: the numbers only rise.
+  The bus moves that number on only once it has taken a message, so one it refused leaves no hole there. `schedule/due` has a count of its own in the message, moved on
+  before it is sent: a hole in that alone is one that was never sent.
 - **taken**, by the one it is for, only where that one says so: `pai-act` tells on `act/turns`, or on `act/progress`, what became of an ask, and `pai-world` tells `touch` on `world/events`.
   Of a stop it tells nothing: each program ends its own at `pai-gate`'s word. An ask nobody told of is the record's fault where the numbers of
   `act/turns` have a hole just there, or where the record had not begun or was over: whether it was told can't be said then.
@@ -37,7 +39,9 @@ FAIR_S = 2.0  # What was sent so shortly before the end may have been taken behi
 UNTOLD = {"stop"}  # `pai-act` passes over it on purpose.
 LINE_S = 0.3  # `hearing/turn` is said every 0.1 s while a line is open.
 ENOUGH, APART_S, QUIET_S = 10, 60, 600
+OWN_COUNT = ("schedule/due",)  # Its writer counts these in the message as well.
 READER = ("act/turns",)  # What a reader tells on of each it has read.
+HOLES_SHOWN = 20
 TOUCH_S = 1.0  # `world/events` names no contact: a `touch` this long behind one is its.
 
 
@@ -64,6 +68,7 @@ class Topic:
     def __init__(self):
         self.numbers = collections.defaultdict(list)  # {(which record, source, boot): [seq, ...]} as they came
         self.when = collections.defaultdict(list)  # as `numbers`: when each was said
+        self.own = collections.defaultdict(dict)  # as `numbers`: {the writer's own count in the message: when}
         self.times = collections.defaultdict(list)  # {which record: [when, ...]}: between two of them nobody recorded
 
 
@@ -86,6 +91,11 @@ def read(names, begins, ends, without):
                 topics[topic].when[name, head["source"], head["boot"]].append(seen)
                 if not apart:
                     topics[topic].times[name].append(seen)
+            if topic in OWN_COUNT:
+                body = body_of(line, at)
+                number = ((body if isinstance(body, dict) else {}).get("stamp") or {}).get("sequence")
+                if isinstance(number, int):
+                    topics[topic].own[name, head["source"], head["boot"]][number] = seen
             if topic in KEPT or apart:
                 continue
             if topic == "act/turns":
@@ -224,6 +234,15 @@ def numbers_of(topic):
     return sent, recorded, sent - recorded, back, sorted({source for _, source, _ in topic.numbers})
 
 
+def own_holes(topic):
+    """(how many have a count of their own, [(how many are missing, when the one before was said, when the one behind)])."""
+    holes = []
+    for its in topic.own.values():
+        numbers = sorted(its)
+        holes += [(b - a - 1, its[a], its[b]) for a, b in zip(numbers, numbers[1:]) if b > a + 1]
+    return sum(map(len, topic.own.values())), sorted(holes, key=lambda one: one[1])
+
+
 def share(times, of):
     return f"{100 * sum(one <= IN_TIME_S for one in times) / of:.1f}" if of else "-"
 
@@ -285,6 +304,12 @@ def main(args):
         gaps = [(b - a, a) for its in map(sorted, topics[name].times.values()) for a, b in zip(its, its[1:]) if not any(a < y and b > x for x, y in ((when(p, first), when(q, first) + 60) for p, q in without))]
         longest = f"{max(gaps)[0]:.1f} s, {clock(max(gaps)[1])}" if name in KEPT and gaps else "-"
         print(f"| `{name}` | {', '.join(map(code, who))}, {len({one[1:] for one in topics[name].numbers})} starts | {sent} | {recorded} | {missing} | {back} | {longest} |")
+
+    for name in OWN_COUNT:
+        if name in topics and name not in thinned:
+            counted, holes = own_holes(topics[name])
+            print(f"\n`{name}` by its writer's own count in the message: {counted} have one, {sum(one[0] for one in holes)} missing"
+                  + "".join(f"\n- {n} between {clock(a)} and {clock(b)}" for n, a, b in holes[:HOLES_SHOWN]))
 
     print(f"\n## `act/request`: did `pai-act` take it?\n\n| what was asked | asked | told on `act/turns` | on `act/progress` alone | on neither, by a hole in the record | **on neither, and the record is whole** | within {IN_TIME_S:g} s, of 100 of those on `act/turns` | middle, 99 in 100, longest, ms |\n|---|---:|---:|---:|---:|---:|---:|---|")
     turns_here = any("act/turns" in was for was in told.values())
