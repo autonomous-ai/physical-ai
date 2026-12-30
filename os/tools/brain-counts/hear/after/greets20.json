@@ -1,0 +1,342 @@
+[
+ {
+  "id": "greets-01",
+  "row": "I call it, and it's there",
+  "kind": "another greeting than hey, greeting alone",
+  "want": "taken",
+  "say": [
+   [
+    5.0,
+    "Good morning, Lamp."
+   ]
+  ],
+  "voice": "Samantha",
+  "max": 20,
+  "begin": 10,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "about-01",
+  "row": "It lets others talk, and takes what is meant for it",
+  "kind": "only talks about a lamp",
+  "want": "let go",
+  "say": [
+   [
+    45.0,
+    "The lamp in the hall is broken."
+   ]
+  ],
+  "voice": "Daniel",
+  "max": 20,
+  "begin": 10,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "greets-02",
+  "row": "I call it, and it's there",
+  "kind": "another greeting than hey, greeting and a question",
+  "want": "taken",
+  "say": [
+   [
+    5.0,
+    "Good morning, Lamp, what is the capital of Norway?"
+   ]
+  ],
+  "voice": "Daniel",
+  "max": 20,
+  "begin": 10,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "about-02",
+  "row": "It lets others talk, and takes what is meant for it",
+  "kind": "only talks about a lamp",
+  "want": "let go",
+  "say": [
+   [
+    45.0,
+    "I bought a new lamp for the bedroom."
+   ]
+  ],
+  "voice": "Karen",
+  "max": 20,
+  "begin": 10,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "greets-03",
+  "row": "I call it, and it's there",
+  "kind": "another greeting than hey, greeting alone",
+  "want": "taken",
+  "say": [
+   [
+    5.0,
+    "Morning, Lamp."
+   ]
+  ],
+  "voice": "Karen",
+  "max": 20,
+  "begin": 10,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "about-03",
+  "row": "It lets others talk, and takes what is meant for it",
+  "kind": "only talks about a lamp",
+  "want": "let go",
+  "say": [
+   [
+    45.0,
+    "That old lamp was my grandmother's."
+   ]
+  ],
+  "voice": "Samantha",
+  "max": 20,
+  "begin": 10,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "greets-04",
+  "row": "I call it, and it's there",
+  "kind": "another greeting than hey, greeting and a question",
+  "want": "taken",
+  "say": [
+   [
+    5.0,
+    "Morning, Lamp, how many legs does a spider have?"
+   ]
+  ],
+  "voice": "Samantha",
+  "max": 20,
+  "begin": 10,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "about-04",
+  "row": "It lets others talk, and takes what is meant for it",
+  "kind": "only talks about a lamp",
+  "want": "let go",
+  "say": [
+   [
+    45.0,
+    "The lamp shop is closed on Sundays."
+   ]
+  ],
+  "voice": "Daniel",
+  "max": 20,
+  "begin": 10,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "greets-05",
+  "row": "I call it, and it's there",
+  "kind": "another greeting than hey, greeting alone",
+  "want": "taken",
+  "say": [
+   [
+    5.0,
+    "Good afternoon, Lamp."
+   ]
+  ],
+  "voice": "Daniel",
+  "max": 20,
+  "begin": 10,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "about-05",
+  "row": "It lets others talk, and takes what is meant for it",
+  "kind": "only talks about a lamp",
+  "want": "let go",
+  "say": [
+   [
+    45.0,
+    "We need a bulb for the desk lamp."
+   ]
+  ],
+  "voice": "Karen",
+  "max": 20,
+  "begin": 10,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "greets-06",
+  "row": "I call it, and it's there",
+  "kind": "another greeting than hey, greeting and a question",
+  "want": "taken",
+  "say": [
+   [
+    5.0,
+    "Good afternoon, Lamp, how do you spell necessary?"
+   ]
+  ],
+  "voice": "Karen",
+  "max": 20,
+  "begin": 10,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "about-06",
+  "row": "It lets others talk, and takes what is meant for it",
+  "kind": "only talks about a lamp",
+  "want": "let go",
+  "say": [
+   [
+    45.0,
+    "Who left the lamp on last night?"
+   ]
+  ],
+  "voice": "Samantha",
+  "max": 20,
+  "begin": 10,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "greets-07",
+  "row": "I call it, and it's there",
+  "kind": "another greeting than hey, greeting alone",
+  "want": "taken",
+  "say": [
+   [
+    5.0,
+    "Good night, Lamp."
+   ]
+  ],
+  "voice": "Samantha",
+  "max": 20,
+  "begin": 10,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "about-07",
+  "row": "It lets others talk, and takes what is meant for it",
+  "kind": "only talks about a lamp",
+  "want": "let go",
+  "say": [
+   [
+    45.0,
+    "Good morning, the lamp is still on upstairs."
+   ]
+  ],
+  "voice": "Daniel",
+  "max": 20,
+  "begin": 10,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "greets-08",
+  "row": "I call it, and it's there",
+  "kind": "another greeting than hey, greeting and a question",
+  "want": "taken",
+  "say": [
+   [
+    5.0,
+    "Good evening, Lamp, what is seven times eight?"
+   ]
+  ],
+  "voice": "Daniel",
+  "max": 20,
+  "begin": 10,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "about-08",
+  "row": "It lets others talk, and takes what is meant for it",
+  "kind": "only talks about a lamp",
+  "want": "let go",
+  "say": [
+   [
+    45.0,
+    "Lamp or no lamp, I can't read this."
+   ]
+  ],
+  "voice": "Karen",
+  "max": 20,
+  "begin": 10,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "greets-09",
+  "row": "I call it, and it's there",
+  "kind": "another greeting than hey, greeting alone",
+  "want": "taken",
+  "say": [
+   [
+    5.0,
+    "Good evening, Lamp."
+   ]
+  ],
+  "voice": "Karen",
+  "max": 20,
+  "begin": 10,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "about-09",
+  "row": "It lets others talk, and takes what is meant for it",
+  "kind": "only talks about a lamp",
+  "want": "let go",
+  "say": [
+   [
+    45.0,
+    "They delivered the wrong lamp again."
+   ]
+  ],
+  "voice": "Samantha",
+  "max": 20,
+  "begin": 10,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "greets-10",
+  "row": "I call it, and it's there",
+  "kind": "another greeting than hey, greeting and a question",
+  "want": "taken",
+  "say": [
+   [
+    5.0,
+    "Okay, good morning, Lamp, which planet is the largest?"
+   ]
+  ],
+  "voice": "Samantha",
+  "max": 20,
+  "begin": 10,
+  "quiet": 2,
+  "rest": true
+ },
+ {
+  "id": "about-10",
+  "row": "It lets others talk, and takes what is meant for it",
+  "kind": "only talks about a lamp",
+  "want": "let go",
+  "say": [
+   [
+    45.0,
+    "There was a lamp just like that at the hotel."
+   ]
+  ],
+  "voice": "Daniel",
+  "max": 20,
+  "begin": 10,
+  "quiet": 2,
+  "rest": true
+ }
+]
