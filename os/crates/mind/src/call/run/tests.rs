@@ -58,8 +58,12 @@ impl Lamp {
         let lines = bus
             .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
             .unwrap();
+        // On the lamp the room is told anew all the time and holds for three seconds. Here it is told once: on a busy machine a test
+        // took longer than that, and was red for a room that nobody knew any more.
+        let mut told_once = WorldState::declaration();
+        told_once.lifespan_ms = Some(60_000);
         let world = bus
-            .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+            .publisher_declared(WorldState::TOPIC, &told_once, "world")
             .unwrap();
         let stop = Arc::new(AtomicBool::new(false));
         let mind = talker.map(|talker| {
