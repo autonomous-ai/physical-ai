@@ -650,6 +650,11 @@ lại đã kết thúc thế nào: nó gọi hàm nào (chỉ tên hàm), không
 Câu "Xin lỗi! Thế này đỡ hơn chưa?" cũng được tính là trông vào: nó nói rằng đèn đã đổi gì đó.
 Việc lần nhìn lại đã làm thì không nói lại, trừ khi câu trả lời trước đó không có lời nào: lúc đó chưa ai nghe về việc ấy, nên đèn nói ra.
 
+**Ai không muốn bị nghe** (`unheard.rs`): "Đừng nghe nữa nhé, chuyện này riêng tư." Một câu hỏi riêng (`unheard.md`, chỉ hỏi mô hình suy nghĩ
+trước) đi cạnh yêu cầu của lời đáp: họ có muốn đèn không nghe họ từ lúc này không? Nếu có, chính bộ óc gọi `go_to_sleep`; không ai phải chờ câu
+hỏi ấy, và không có câu trả lời trong 3 s thì không làm gì. "Có" cần những lời tự nói rõ điều đó: "Not for me.", nghe nhầm từ "nod for me", đã
+khiến đèn ngủ.
+
 **Lời từ chối việc đèn tự làm** (`a_no.rs`): "Uống ngụm nước nhé?" "Hôm nay thôi, cảm ơn." "Ừ.", rồi một giờ sau đèn lại hỏi. Lần nhìn lại coi đó
 là câu trả lời cho lời mời và không thấy gì để làm. Vì vậy, khi lần nhìn lại không làm gì, hoặc không ai trông vào câu trả lời, đèn hỏi thêm một
 câu, chỉ dựa vào lời nói (`a_no.md`): họ bảo để hôm nay thôi, thôi hẳn, làm lại, hay không phải các ý đó? Từ trả lời sẽ tắt kỹ năng

@@ -701,7 +701,7 @@ to do, a newer line, not in time (3 s), or that there was none, and why.
 
 **Who wants not to be heard** (`unheard.rs`): "Stop listening for a while, this is private." Left to the talk, the lamp said "Okay. Ears
 shut." and stayed awake. So a question of its own goes beside the talk's request, of the person's words alone (`unheard.md`, on the model that
-thinks first alone): do they want the lamp not to hear them from now on? In a line called by its name it goes out as the answer is begun, in any other once the
+thinks first alone): do they want the lamp not to hear them from now on? A yes needs words that say so by themselves: "Not for me.", misheard from "nod for me", had put it to sleep. In a line called by its name it goes out as the answer is begun, in any other once the
 line is known to be the lamp's. Nobody waits for it. With a yes before the talk's first word the mind itself calls `go_to_sleep`, lets the answer begun meanwhile go, and the talk answers from
 what the call gave back. With a later yes the lamp sleeps once that answer is over, whatever it said, and what they say until then counts as after
 any wish to sleep ("no, stay with us"). Each line has its own question, and a yes to a later one counts while an earlier line's is still out:

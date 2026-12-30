@@ -5,7 +5,8 @@
 //! saying that it doesn't hear, with other words for the function in 2 and 2, and told that its ears are open in 6
 //! (`deepseek-flash`, 28 Dec). So the person's words are asked about, beside the talk, and not what the lamp says to them.
 //! That question found 34 of 34 wishes and took none of 44 other lines for one, Vietnamese among both (our Qwen, the
-//! same day).
+//! same day). It also took "Not for me." for one, which was "nod for me" misheard, and the lamp slept four times on 30 Dec. So a
+//! yes needs words that say it by themselves (`os/tools/brain-counts/unheard`).
 //!
 //! Nobody waits for it. A yes before the talk's first word goes first: the act is asked, the answer begun meanwhile is
 //! let go, and the talk is told what was done ([`Mind::unheard_first`]). A yes that comes later puts the lamp to sleep once
