@@ -104,7 +104,13 @@ async fn only_what_was_heard_and_nobody_asked_for_is_in_the_list() {
         ("an answer", answer, None, false, None),
         ("a timer", timer, None, false, None),
         ("nobody told how much", cut.clone(), None, false, None),
-        ("nothing heard", cut.clone(), Some(0), false, None),
+        (
+            "nothing heard",
+            cut.clone(),
+            Some(0),
+            false,
+            Some("- 10:05: you wanted to say \"My disk is nearly full.\", and nobody heard it"),
+        ),
         (
             "half",
             cut,

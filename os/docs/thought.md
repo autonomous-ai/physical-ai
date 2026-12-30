@@ -221,7 +221,9 @@ of what has happened. Until then a thought knew of it only what the page had kep
 what somebody had heard within the hour, 42 came from a thought that hadn't the remark in its text (#13270).
 - **In the list:** its own remarks and those a skill had it say, the newest ten (`UNASKED_TOLD`), oldest first, each by the clock
   and in its words. Nothing they asked for, no timer or reminder of theirs, and nothing a computer had it read out.
-- **As it was heard:** of a line cut short that much; with nothing heard, or nobody saying how much, no line.
+- **As it was heard:** of a line cut short that much, and that they heard no more; no line while nobody says how much.
+- **What nobody heard** stands there as that: a line that was cut before anything of it sounded, and a wish it had kept and let go
+  in the end (`you wanted to say "…", and nobody heard it`). Not one that a person's stop or mute ended.
 - **Never twice:** a line that still stands among what has happened isn't in it. It is told with a moment and is no part of
   the history.
 - **It ends** at midnight, with a forget of its words or of everything, and with a new start of the program: that begins with an empty list.

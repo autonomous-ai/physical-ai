@@ -12511,6 +12511,19 @@ async fn what_gave_way_is_let_go_as_they_stop_it() {
         }
         let told = all_told(&stream, &model);
         assert!(told.contains(&format!("let go, {why}")), "{why}: {told}");
+        // Behind the page of the day it knows still that nobody heard it. What they stopped they didn't want to hear.
+        stream.paged(30_000_000);
+        for at_us in [31_000_000, 31_000_001, 31_000_002] {
+            until_said(&mut stream, at_us, &among(false)).await;
+        }
+        let told = model.asked().pop().unwrap().words;
+        let unheard =
+            told.contains("you wanted to say \"") && told.contains(", and nobody heard it");
+        assert_eq!(
+            unheard,
+            !why.starts_with("they stopped") && !why.starts_with("they muted"),
+            "{why}: {told}"
+        );
     }
 }
 

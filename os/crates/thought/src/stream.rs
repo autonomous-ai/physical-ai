@@ -997,6 +997,8 @@ struct Unasked {
     said: Said,
     /// The local minute and the weekday it was said, where the clock was known.
     clock: Option<(u16, usize)>,
+    /// It never sounded: what it had wished to say, as the thought wrote it, and let go in the end.
+    unsaid: bool,
 }
 
 impl Said {
@@ -1066,8 +1068,12 @@ enum What {
 
 /// Whether `said` is told among what has happened still, word for word.
 fn in_the_list(past: &std::collections::VecDeque<Happening>, said: &Said) -> bool {
-    past.iter()
-        .any(|past| matches!(&past.what, What::Said(told) if told.at_us == said.at_us))
+    past.iter().any(|past| match &past.what {
+        What::Said(told) => told.at_us == said.at_us,
+        // One let go unsaid stands there as that.
+        What::Act(act) => said.ask.as_ref() == Some(&act.did.ask) && act.did.at_us == said.at_us,
+        _ => false,
+    })
 }
 
 /// The id of the newest look-up in `past` with these words that found something.
@@ -2704,6 +2710,8 @@ pub struct Stream {
     shown_places: Vec<(u64, Option<pai_msgs::head_settle::Pose>)>,
     /// What it said today that nobody had asked for, oldest first.
     unasked: std::collections::VecDeque<Unasked>,
+    /// What it has just let go unsaid, until the clock is read with the next look.
+    unsaid: Vec<Said>,
     /// What looks without an older picture saw ([`Fresh::met`]), while only the thought under way was shown that place.
     saw_there: Vec<(u64, Option<pai_msgs::head_settle::Pose>, String)>,
     /// So is what somebody was seen to do ([`crate::weigh::Deeds::done_since`]).
@@ -3017,6 +3025,7 @@ impl Stream {
             shown_places: Vec::new(),
             saw_there: Vec::new(),
             unasked: std::collections::VecDeque::new(),
+            unsaid: Vec::new(),
             on_the_phone: false,
             seen_on_a_call_us: None,
             they_talk: false,
@@ -3268,6 +3277,7 @@ impl Stream {
         });
         self.past = past;
         self.unasked.retain(|one| !change.matches(&one.said.text));
+        self.unsaid.retain(|said| !change.matches(&said.text));
         self.notes.retain(|(_, text)| !change.matches(text));
         let newest = self
             .past
@@ -3430,6 +3440,7 @@ impl Stream {
         // What people said most of all, its acts, what the world said, and what people did after.
         self.past.clear();
         self.unasked.clear();
+        self.unsaid.clear();
         self.spoke_us = None;
         self.asked.clear();
         self.asked_skill.clear();
@@ -3899,6 +3910,7 @@ impl Stream {
         if let Some(why) = why
             && let Some(kept) = self.to_say.take()
         {
+            self.stays_unsaid(&kept, now_us);
             self.lets_go(kept.id, why, now_us);
         }
         None
@@ -3945,6 +3957,27 @@ impl Stream {
         self.offered.push_back((say, to, quiet_us));
         while self.offered.len() > MOST_KEPT {
             self.offered.pop_front();
+        }
+    }
+
+    /// What it had wished to say and never did is told on with what it said ([`Unasked`]). None of it that is withheld, or that somebody had asked for; nor
+    /// what a person's stop or mute ended, as they didn't want to hear it.
+    fn stays_unsaid(&mut self, kept: &pai_msgs::ActRequest, now_us: u64) {
+        let chosen = kept.action.args.get(pai_msgs::MindTalk::CHOSEN_US);
+        let chosen_us = chosen.and_then(Value::as_u64).unwrap_or(kept.at_us);
+        let hushed = self.hushed.is_some_and(|over| chosen_us < over.at_us);
+        let theirs = kept.asked_by.is_some() || kept.action.answers.is_some();
+        if kept.withheld.is_none() && !theirs && !hushed {
+            self.unsaid.push(Said {
+                answers: None,
+                at_us: now_us,
+                text: kept.action.what.clone(),
+                cut: false,
+                heard: None,
+                ask: Some(kept.id.clone()),
+                own: true,
+                due: false,
+            });
         }
     }
 
@@ -4091,6 +4124,7 @@ impl Stream {
         if let Some(why) = why {
             let kept = self.for_room.take()?;
             self.not_in_us = 0;
+            self.stays_unsaid(&kept.say, now_us);
             self.lets_go(kept.say.id, why, now_us);
             return None;
         }
@@ -6561,10 +6595,16 @@ impl Stream {
     /// Keeps what it has `said` unasked, for the thoughts of this day. Never what it said beside somebody in need: what is withheld ends once it is told no more, and this list would tell it for
     /// the rest of the day (Echo on #13270, 31 December).
     fn keeps_unasked(&mut self, said: Vec<Said>, view: &View) {
+        let unsaid = std::mem::take(&mut self.unsaid);
         if self.withheld.is_none() {
             let clock = view.clock;
-            self.unasked
-                .extend(said.into_iter().map(|said| Unasked { said, clock }));
+            let unsaid = unsaid.into_iter().map(|said| (said, true));
+            let all = unsaid.chain(said.into_iter().map(|said| (said, false)));
+            self.unasked.extend(all.map(|(said, unsaid)| Unasked {
+                said,
+                clock,
+                unsaid,
+            }));
         }
         for one in &mut self.unasked {
             let cut = (self.cut.iter()).find(|(of, _)| one.said.ask.as_ref() == Some(of));
@@ -6592,8 +6632,11 @@ impl Stream {
     /// What it has said today that nobody had asked for and that stands nowhere else in what a thought is told, as it was heard. By the clock and not how long ago: the words stay the same for
     /// as long as it says nothing.
     fn unasked_told(&self) -> String {
-        let told = self.unasked.iter().filter_map(|Unasked { said, clock }| {
-            let heard = match (said.cut, said.heard) {
+        let told = self.unasked.iter().filter_map(|one| {
+            let said = &one.said;
+            // 20 of the 39 remarks that were let through on 30 December were never heard whole, and the thinking took them all for said (Reviewer 4 on #13270).
+            let unheard = one.unsaid || said.cut && said.heard == Some(0);
+            let words = match (said.cut && !unheard, said.heard) {
                 (false, _) => said.text.as_str(),
                 (true, Some(heard)) => {
                     pai_mind::held::parts(&said.text, heard, std::iter::empty()).0
@@ -6601,19 +6644,20 @@ impl Stream {
                 // Nobody has told how much of it was heard.
                 (true, None) => "",
             };
-            if heard.trim().is_empty() || in_the_list(&self.past, said) {
+            if words.trim().is_empty() || in_the_list(&self.past, said) {
                 return None;
             }
-            let words = by_both_ends(heard).unwrap_or_else(|| quoted(heard));
-            let at = clock.map_or_else(String::new, |(minute, _)| {
+            let words = by_both_ends(words).unwrap_or_else(|| quoted(words));
+            let at = one.clock.map_or_else(String::new, |(minute, _)| {
                 format!("{:02}:{:02}: ", minute / 60, minute % 60)
             });
-            let cut = if said.cut {
-                " (cut short, they heard no more of it)"
-            } else {
-                ""
-            };
-            Some(format!("- {at}\"{words}\"{cut}\n"))
+            Some(match (unheard, said.cut) {
+                (true, _) => format!("- {at}you wanted to say \"{words}\", and nobody heard it\n"),
+                (_, true) => {
+                    format!("- {at}\"{words}\" (cut short, they heard no more of it)\n")
+                }
+                _ => format!("- {at}\"{words}\"\n"),
+            })
         });
         let told: String = told.collect();
         match told.is_empty() {
