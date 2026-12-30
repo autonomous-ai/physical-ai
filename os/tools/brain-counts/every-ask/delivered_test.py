@@ -116,7 +116,7 @@ class Delivered(unittest.TestCase):
         rows += [act(1, 32, "s", "started", "speech", "say"), act(2, 44, "s", "done", "speech", "say"), act(3, 45, "d", "started", "move", "act.dance_tango"), act(4, 60, "d", "done", "move", "act.dance_tango")]
         rows += [due(1, 70, "b2"), due(2, 71, "b2"), due(3, 80, "b3")]
         text = printed(rows)
-        self.assertIn("| `schedule/due` | 24 of 24, 1 occasions, counts 0 | 23 of 24, 1 occasions, counts 0 | 13 of 15, 1 occasions, counts 0 | 1 of 2, 2 occasions, counts 0 | not in a record | 0, the longest 0.0 h, counts 0 | 0.00 |", text)
+        self.assertIn("| `schedule/due` | 24 of 24, 1 occasions, counts 0 | 23 of 24, 1 occasions, counts 0 | 13 of 15, 1 occasions, counts 0 | 1 of 2, 1 occasions, counts 0 | not in a record | 0, the longest 0.0 h, counts 0 | 0.00 |", text)
         self.assertIn("| `act/request` | - | - | - | - | - | - | not to be told from this record |", text)
         text = printed(rows, "--thinned", "schedule/due")
         self.assertIn("| `schedule/due` | schedule, 3 starts | thinned by the recorder |", text)
@@ -152,6 +152,13 @@ class Delivered(unittest.TestCase):
         # One of them never is.
         rows = [row for row in rows if not (row["header"]["topic"] == "act/turns" and row["header"]["boot"].endswith("b2") and row["header"]["seq"] == 2)]
         self.assertRegex(printed(rows), r"\| 0 of 1, 1 occasions, counts 0 \|")
+
+    def test_one_switch_is_one_occasion_however_many_programs_begin_anew(self):
+        asked = lambda source, seq, after_s, boot: said("act/request", source, seq, after_s, {"id": f"{source}{boot}{seq}", "action": {"kind": "act"}}, boot)
+        # Five writers begin anew at each switch, a second apart; ten switches two minutes apart, and nine.
+        for switches, told in ((9, "45 of 45, 9 occasions, counts 0"), (10, "50 of 50, 10 occasions, 1.0000")):
+            rows = [asked(f"w{w}", 1, 120 * n + w, f"b{n}") for n in range(switches + 1) for w in range(5)]
+            self.assertIn(f"| {told} |", printed(rows))
 
     def test_both_ways_the_bus_writes_a_record(self):
         rows = [ask(1, 1, "a"), turn(1, 1.01, "a"), world(7, 0), world(8, 1), world(9, 9)]

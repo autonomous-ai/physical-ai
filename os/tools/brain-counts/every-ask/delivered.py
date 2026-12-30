@@ -15,8 +15,8 @@ What a record can say, and what it can't:
 - `world/state` and `schedule/due` are kept: each says all there is, the newest counts, and it is said again each second. So the longest time without one is told. Who reads them says nothing of it; of them only FILE knows.
 
 By what went on (Results on #13165: six kinds for each topic, one with fewer than ten occasions counts nothing, by the PM: ten messages
-of one talk are one talk. An occasion of talking or of dancing is a new one where that has not been for a minute; in the quiet it is a stretch of ten minutes; a beginning
-anew is one by itself). What the share is of is a message: while the lamp danced
+of one talk are one talk. An occasion of talking or of dancing is a new one where that has not been for a minute; in the quiet it is a stretch of ten minutes; so is
+beginning anew: all that begins anew within a minute is one switch). What the share is of is a message: while the lamp danced
 (an act or a skill with "dance" or "music" in its name), else while somebody talked (a line open, or the lamp's own words), else in the quiet. It is right if it is
 there, and, of an ask, if `pai-act` told of it within 0.2 s or the record has a hole there. A missing one counts where the one before it was. A writer begun anew is
 a case, right if its number 1 is there. A reader begun anew shows only for `act/request`, as `pai-act` tells on `act/turns` of each it has read. It is right if every ask between the last word
@@ -154,6 +154,12 @@ class Going:
         return "quiet"
 
 
+def occasions(times):
+    """How many there were, where what is less than a minute apart is one."""
+    times = sorted(times)
+    return sum(b - a > APART_S for a, b in zip(times, times[1:])) + bool(times)
+
+
 def by_kind(topic, going, wrong):
     """{kind: [right, cases, occasions]} of one topic. `wrong`: when each ask was said that is there and yet wasn't taken as it should be."""
     out = collections.defaultdict(lambda: [0, 0, 0])
@@ -173,31 +179,23 @@ def by_kind(topic, going, wrong):
     for seen in wrong:
         out[going.at(seen)][0] -= 1
     for what, its in times.items():
-        its.sort()
-        out[what][2] = len({at // QUIET_S for at in its}) if what == "quiet" else 1 + sum(b - a > APART_S for a, b in zip(its, its[1:]))
+        out[what][2] = len({at // QUIET_S for at in its}) if what == "quiet" else occasions(its)
     first = {}  # {source: {boot: (when, number)}}
     for (name, source, boot), came in topic.numbers.items():
         its = min(zip(topic.when[name, source, boot], came))
         boots = first.setdefault(source, {})
         boots[boot] = min(boots.get(boot, its), its)
-    for boots in first.values():
-        for _, number in sorted(boots.values())[1:]:
-            out["writer begun anew"][1] += 1
-            out["writer begun anew"][2] += 1
-            out["writer begun anew"][0] += number == 1
+    begun = [one for boots in first.values() for one in sorted(boots.values())[1:]]
+    if begun:
+        out["writer begun anew"] = [sum(number == 1 for _, number in begun), len(begun), occasions(at for at, _ in begun)]
     return out
 
 
 def anew(told_by, sent):
     """[right, cases, occasions] of a reader's beginnings. `told_by`: {boot: [when it told of something, ...]}, `sent`: [(when, whether anybody told of it)]."""
     spans = sorted((min(its), max(its)) for its in told_by.values() if its)
-    out = [0, 0, 0]
-    for (_, last), (first, _) in zip(spans, spans[1:]):
-        between = [told for at, told in sent if last < at <= first]
-        out[0] += all(between)
-        out[1] += 1
-        out[2] += 1
-    return out
+    right = [all(told for at, told in sent if last < at <= first) for (_, last), (first, _) in zip(spans, spans[1:])]
+    return [sum(right), len(right), occasions(first for first, _ in spans[1:])]
 
 
 def record_is_whole(turns, name, at_us):
