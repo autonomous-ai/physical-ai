@@ -14,10 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {with: one, scene: rings-among-talk}
           - {with: two, scene: rings-among-talk}
-          - {with: apart, scene: rings-among-talk}
-          - {with: voice, scene: story-due}
+          - {with: before, scene: story-due}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -28,7 +26,7 @@ jobs:
           gh run download 52547556190 -R "$GITHUB_REPOSITORY" -n brain-v3-virtual-lamp -D "$RUNNER_TEMP"
           gh run download 52645420267 -R "$GITHUB_REPOSITORY" -n player -D "$RUNNER_TEMP/player"
           mkdir -p os/target/release $HOME/kept && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
-          for p in pai-speak pai-sim; do install -m 755 "$RUNNER_TEMP/player/$p" os/target/release/$p; done
+          [ ${{ matrix.with }} = before ] || for p in pai-speak pai-sim; do install -m 755 "$RUNNER_TEMP/player/$p" os/target/release/$p; done
           mkdir -m 700 -p "$HOME/.p"
           if ldd os/target/release/pai-* 2>/dev/null | grep -q "not found"; then
             sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
@@ -37,7 +35,7 @@ jobs:
           # Two timers due at the same moment (Mood 2, 8204510411): measured, not judged.
           [ $w = two ] && sed -i 's/^0:00 remind 0:28 Take the eggs off.$/&\n0:00 remind 0:28 Take the bread out./' os/crates/sim/scenes/rings-among-talk.scene
           [ $w = apart ] && sed -i 's/^0:00 remind 0:28 Take the eggs off.$/&\n0:00 remind 0:31 Take the bread out./' os/crates/sim/scenes/rings-among-talk.scene
-          x=; [ $w = voice ] && x=--lamp-speaks
+          x=; [ $w = before ] && x=--lamp-speaks
           for n in 1 2; do
             timeout -k 20 500 python3 -B -I os/tools/brain-v3-acceptance/run-scene.py $s $x --root "$HOME/.p" --no-build > out.txt 2>&1 < /dev/null
             e=$?; d=$(ls -dt $HOME/.p/rs-* | head -1)
