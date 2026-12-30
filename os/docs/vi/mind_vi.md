@@ -649,6 +649,7 @@ và phải hủy truy vấn khi tác vụ bị bỏ. Dịch vụ áp dụng th�
 lại đã kết thúc thế nào: nó gọi hàm nào (chỉ tên hàm), không còn gì để làm, có câu mới hơn, không kịp (3 giây), hay không có lần nhìn lại nào và vì sao.
 Câu "Xin lỗi! Thế này đỡ hơn chưa?" cũng được tính là trông vào: nó nói rằng đèn đã đổi gì đó.
 Việc lần nhìn lại đã làm thì không nói lại, trừ khi câu trả lời trước đó không có lời nào: lúc đó chưa ai nghe về việc ấy, nên đèn nói ra.
+Lần nhìn lại bỏ qua lệnh dừng (`undone::may_follow`), còn một động tác nó gọi thì được làm và `say` của động tác đó không được nói: "Can you nod for me?" nhận "There." mà không gật khi động tác còn bị bỏ qua (Nova, 30 tháng 12, #13107). Sau những lời không ai trông vào thì không có lần nhìn lại nào; còn sau những lời có người trông vào, một cái gật tự ý đến chậm một giây thường đến mức nào thì chưa đo (10 trên 100 câu thường trước khi có câu hỏi đó, 27 tháng 12).
 
 **Lời từ chối việc đèn tự làm** (`a_no.rs`): "Uống ngụm nước nhé?" "Hôm nay thôi, cảm ơn." "Ừ.", rồi một giờ sau đèn lại hỏi. Lần nhìn lại coi đó
 là câu trả lời cho lời mời và không thấy gì để làm. Vì vậy, khi lần nhìn lại không làm gì, hoặc không ai trông vào câu trả lời, đèn hỏi thêm một

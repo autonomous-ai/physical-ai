@@ -26574,18 +26574,19 @@ async fn a_time_its_words_only_guessed_is_asked_behind_them_and_told() {
     assert_eq!(asked[2].messages.last().unwrap()["role"], "tool");
 }
 
-/// A nod of its own idea belongs beside its words. One that a look back asks for, behind them, isn't made (10 of 100
-/// plain lines, 27 Dec), and nothing is said of it.
+/// Behind plain words that nobody counts on there is no look back, so no nod of its own idea comes a second late, and
+/// nothing is said of it.
 #[tokio::test]
 async fn no_gesture_comes_behind_its_words() {
     let late = Turn::says(&["nothing"]).calling(acts::ACT, json!({"name": "nod"}));
     let turns = vec![Turn::says(&["Aw, thank you."]), late.undone()];
     let (mind, model, _, stage) = acting(turns, Stage::default());
+    mind.thinks_first_with(Scripted::new(vec![Turn::says(&["no"]).undone()]));
     let (decision, out) = hear(&mind, line("l-1", "I like your colour today.")).await;
     assert_eq!(out.concat().trim(), "Aw, thank you.");
     assert!(decision.acts.is_empty(), "{:?}", decision.acts);
     assert!(stage.asked().is_empty());
-    assert_eq!(model.asked().len(), 2);
+    assert_eq!(model.asked().len(), 1);
 }
 
 /// The decision says which acts a look back asked for, so that whoever counts them needn't guess (contract 0.416).
@@ -26787,6 +26788,31 @@ async fn a_look_back_says_nothing_aloud() {
     let (_, out) = hear(&mind, line("l-1", "Look up why the sky is blue.")).await;
     assert!(!out.concat().contains("check"), "{out:?}");
     assert!(model.asked().len() >= 2);
+}
+
+/// "Can you nod for me?" got "There." and no nod: the look back called the nod, and it was thrown away (Nova, 30 Dec,
+/// #13107). The nod is done now, and its words are not heard, as the look back says none.
+#[tokio::test]
+async fn a_nod_a_look_back_calls_is_done_and_its_words_are_not_said() {
+    let nod = json!({"name": "nod", "say": "There."});
+    let turns = vec![
+        Turn::says(&["There."]),
+        Turn::says(&["nothing"]).calling(acts::ACT, nod).undone(),
+        Turn::says(&["nothing"]).undone(),
+    ];
+    let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
+    let (mind, model, _, stage) = acting(turns, stage);
+    let (decision, out) = hear(&mind, line("l-1", "Can you nod for me?")).await;
+    let names: Vec<_> = stage.asked().iter().map(|ask| ask.0).collect();
+    assert_eq!(names, [BODY_MOVE.name], "{out:?}");
+    let told: Vec<_> = (decision.acts.iter())
+        .map(|act| (act.actor.as_str(), act.looked_back))
+        .collect();
+    assert_eq!(told, [("body", true)]);
+    // The answer, the look that nods, and one more that finds nothing left.
+    assert_eq!(model.asked().len(), 3);
+    let heard = out.concat().replace(crate::WHOLE_SO_FAR, "");
+    assert_eq!(heard.trim(), "There.", "{out:?}");
 }
 
 /// A short reply with no sentence's end ("Done") is whole for the voice as its words stop, while the look back behind them

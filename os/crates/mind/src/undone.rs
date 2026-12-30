@@ -175,17 +175,18 @@ pub fn is_shown(ask: &Ask) -> bool {
     last.is_some_and(|last| last.ends_with(LOOK) || last.ends_with(ends))
 }
 
-/// Whether a look back may call a function: any but a stop, which is found as the line comes, and an act. An act is the
-/// one thing it also does by its own idea, a nod for yes, and that belongs beside its words: a second behind them it
-/// came after 10 of 100 plain lines, `listening` six times. One that was asked for goes with the first answer, 29 of
-/// 30, both of two in a row 8 of 10, and no promise in 276 lines was kept by one here (Qwen, Bench M2 (b), 27 Dec). So
-/// a dance that was only promised doesn't follow either. "Let me look." was said on the lamp and nothing was looked at,
+/// Whether a look back may call a function: any but a stop, which is found as the line comes, and its last words again.
+/// An act follows too: "Can you nod for me?" got "There." and no nod, as the look's nod was thrown away here (Nova, 30
+/// Dec, #13107). A look back says no word ([`LOOK`]), so its `say` is never heard ([`crate::search::say_of`] is asked
+/// only of a first answer). An act of its own idea a second behind the words came after 10 of 100 plain lines when it
+/// was left out (Qwen, Bench M2 (b), 27 Dec), before [`counts_on`] was asked first; how often it comes now is not
+/// measured. "Let me look." was said on the lamp and nothing was looked at,
 /// 3 times of 10; asked once more the model called `see` in 24 of 24, in 12 of 24 that had guessed, and in none of 24
 /// that needed no picture (Qwen, 27 Dec), and it was thrown away here. So was "Let me check. It's three twenty-four in
 /// the morning in New York", with no clock asked: it was half past eight in the evening there (the lamp, 27 Dec).
 pub(crate) fn may_follow(name: &str) -> bool {
     // Its last words again would be said twice.
-    ![crate::acts::STOP, crate::acts::ACT, crate::say_again::NAME].contains(&name)
+    ![crate::acts::STOP, crate::say_again::NAME].contains(&name)
 }
 
 /// Whether a function takes something of theirs away, or stops work of theirs: that waits until it is known that they don't only want
@@ -246,7 +247,7 @@ mod tests {
 
     #[test]
     fn the_journal_says_how_a_look_ended_and_no_word_of_anybody() {
-        let tools: Vec<Value> = ["light", "set_reminder", "act", "annas_birthday"]
+        let tools: Vec<Value> = ["light", "set_reminder", "act", "stop", "annas_birthday"]
             .map(|name| json!({"type": "function", "function": {"name": name}}))
             .into();
         let runs_as = |call: &Call| match call.name.as_str() {
@@ -265,8 +266,8 @@ mod tests {
             says(&["light", "set_reminder"]),
             "called light, set_reminder"
         );
-        // What is thrown away right after is no deed.
-        assert_eq!(says(&["act"]), "called act (left out)");
+        // What is thrown away right after is no deed; an act follows.
+        assert_eq!(says(&["stop", "act"]), "called stop (left out), act");
         // Neither a made skill's name nor one that the model has made up.
         assert_eq!(
             says(&["annas_birthday", "tell_ana_it_is_over"]),
@@ -275,7 +276,7 @@ mod tests {
     }
 
     #[test]
-    fn whatever_its_words_promised_may_follow_them_but_a_stop_and_a_gesture() {
+    fn whatever_its_words_promised_may_follow_them_but_a_stop() {
         for name in [
             "light",
             "set_reminder",
@@ -306,7 +307,7 @@ mod tests {
         // One that only asked is kept like one that turned something: by it the next line knows its end in the world's list
         // for no act ([`crate::lately`]).
         assert!(lasts(crate::acts::TURN_SKILLS));
-        assert!(!may_follow("stop") && !may_follow("act"));
+        assert!(!may_follow("stop") && may_follow("act"));
     }
 
     #[test]
