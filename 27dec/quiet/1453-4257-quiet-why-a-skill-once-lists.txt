@@ -1,0 +1,54 @@
+1829 questions in 127 min, 865 an hour: let go 1415 · none 379 · a skill 35
+
+| what was new | questions | it alone | let go | none | a skill |
+|---|---:|---:|---:|---:|---:|
+| a slight event | 661 | 492 | 557 | 95 | 9 |
+| a line not for it | 493 | 389 | 334 | 146 | 13 |
+| fact: alone in view or not | 295 | 58 | 225 | 65 | 5 |
+| a line for it | 198 | 119 | 129 | 65 | 4 |
+| nothing told | 138 | 138 | 110 | 28 | 0 |
+| only a time that went on | 96 | 96 | 85 | 11 | 0 |
+| fact: sitting at the desk | 64 | 39 | 48 | 12 | 4 |
+| a line, for whom isn't told | 47 | 10 | 40 | 6 | 1 |
+| fact: waiting for somebody | 38 | 4 | 23 | 12 | 3 |
+| event health | 37 | 32 | 31 | 5 | 1 |
+| fact: eating or drinking | 35 | 22 | 30 | 1 | 4 |
+| fact: somebody here | 20 | 1 | 14 | 5 | 1 |
+| fact: a hand on it | 20 | 2 | 19 | 1 | 0 |
+| fact: the air | 16 | 11 | 13 | 3 | 0 |
+| fact: stood up | 14 | 7 | 13 | 1 | 0 |
+| event air | 13 | 9 | 11 | 2 | 0 |
+| event arrived | 10 | 0 | 5 | 4 | 1 |
+| other skills on offer | 10 | 3 | 7 | 3 | 0 |
+| event hand_on | 9 | 0 | 9 | 0 | 0 |
+| event hand_off | 9 | 0 | 8 | 1 | 0 |
+| event sudden_sound | 7 | 5 | 5 | 2 | 0 |
+| event laughed | 7 | 6 | 6 | 1 | 0 |
+| a line to themselves | 6 | 4 | 4 | 1 | 1 |
+| event room_quiet | 6 | 4 | 4 | 2 | 0 |
+| event left | 5 | 0 | 3 | 2 | 0 |
+| event room_busy | 5 | 2 | 2 | 2 | 1 |
+| fact: dark or light | 4 | 2 | 4 | 0 | 0 |
+| fact: told to wait | 2 | 1 | 0 | 2 | 0 |
+| fact: music | 1 | 0 | 1 | 0 | 0 |
+| event muted | 1 | 0 | 1 | 0 | 0 |
+| event unmuted | 1 | 1 | 1 | 0 | 0 |
+
+| asked where there is | an hour | fewer | picks | lost at most, with something new behind them | … and by the dice |
+|---|---:|---:|---:|---:|---:|
+| as today | 865 | 0 of 100 | 35 | 0 of 32 | 0 of 3 |
+| a turned head and the like ask nothing | 633 | 27 of 100 | 29 | 5 of 32 | 1 of 3 |
+| nor does a line that wasn't for it | 443 | 49 of 100 | 18 | 14 of 32 | 3 of 3 |
+| nor where nothing told is new | 378 | 56 of 100 | 18 | 14 of 32 | 3 of 3 |
+| nor by a time that went on | 333 | 62 of 100 | 18 | 14 of 32 | 3 of 3 |
+
+| one at a time, every news asked | an hour | fewer | let go, an hour | a pick later by, s, middle · nine in ten | what they said to it or did, later by, nine in ten |
+|---|---:|---:|---:|---:|---:|
+| a turned head and the like end none | 766 | 12 of 100 | 353 | 0.0 · 0.0 | 0.0 |
+| nor does a line for somebody else | 714 | 17 of 100 | 269 | 0.0 · 4.1 | 0.0 |
+| nothing ends one | 539 | 38 of 100 | 0 | 0.0 · 8.1 | 7.2 |
+| … and that line asks once, as they have stopped | 596 | 31 of 100 | 258 | 0.0 · 10.0 | as in the second row |
+
+in the last way 35 picks fall into 34 questions, each with the news behind it. Whether one question then picks what one of many did, no replay can say
+
+the same moment again: 3 of 35 picks came within a minute of a "none", with nothing since but a turned head or a line for somebody else
