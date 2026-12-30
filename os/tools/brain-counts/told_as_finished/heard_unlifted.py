@@ -3,6 +3,8 @@
 (#13165, 8200216396), written without looking into the first.
 
     python3 -B -I heard_unlifted.py [--alone BUS HH:MM HH:MM ...] [--said CASES BUS ...] [--day BUS HH:MM HH:MM ...]      each may stand more than once; no model, no word printed
+    python3 -B -I heard_unlifted.py --sheet FILE --day BUS HH:MM HH:MM ...      writes FILE, for a person's eyes on this Mac alone: it holds words
+    python3 -B -I heard_unlifted.py --marks LN?... --day BUS HH:MM HH:MM ...     the same lines with that person's marks
     python3 -B -I heard_unlifted.py --test
 
 `person_sure` lifts each quiet second to -54 dBFS (`ears/src/somebody.rs`, without a limit since `5ac560f834`); `ears/classes` hears the room as it is, twice a second, `scores.speech`.
@@ -13,6 +15,9 @@ For each line, once, by its first end with words: `sure`, and `heard`, the highe
 Groups: nobody there · said, where the words read are at least half of those played, so that a scrap beside our voice isn't counted for ours; those at 8 dB and less apart, and each list by itself ·
 by day: called with "lamp" written, surely a person's · settled as the lamp's else · five words and more, near and far (under 8 dB).
 **What the first script had no row for: the call by a real person, and the softest list alone.** The lift was built as 74 of 80 sentences at -65 dBFS were noises to the model without it.
+**The sheet:** of the lines by day that the lamp took for its own without its name, those that this way would lose and today doesn't, and as many of the others, in the order of the day and not told apart. Each with
+what was said in the minute before it, by whom. Whoever reads it marks each: L meant for the lamp, N not, ? can't tell. Builder 4 wants it read before this way is laid (8207229722): how many were rightly the lamp's.
+Set before anybody reads: of the ones it would lose at most 1 L and it may be laid; 3 and more and not like this; between them ten says. More than a third "?" and there is no verdict.
 Bars, the PM's, set before: nobody there, 95 of 100 nobody's · said, at most 1 in 200 lost that today keeps, none of them a call · by day from afar at most half of the five-word lines gone.
 Mine beside them: no call with "lamp" written lost by day, and none of the softest list."""
 import argparse, bisect, collections, datetime, os, sys
@@ -84,6 +89,40 @@ def lost(its):
     return [one for one in its if one["sure"] is not None and one["sure"] >= 50 and both(one["sure"] / 100, one["heard"]) < 0.5]
 
 
+def to_read(day):
+    """Those it would lose, and as many of the others spread over the day, by the clock."""
+    out = []
+    for lines, _ in day:
+        its = [one for one in lines if one["lamp"] and one["sure"] is not None and "lamp" not in second_lines.plain(one["words"])]
+        gone = lost(its)
+        rest = sorted((one for one in its if not any(one is other for other in gone)), key=lambda one: one["at"])
+        many = min(len(gone), len(rest))
+        out += [(one, True) for one in gone] + [(rest[(2 * n + 1) * len(rest) // (2 * many)], False) for n in range(many)]
+    return sorted(out, key=lambda one: one[0]["at"])
+
+
+def sheet(day):
+    clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, ZONE).strftime("%H:%M:%S")
+    said = sorted([(one["at"], "somebody", one["words"]) for lines, _ in day for one in lines] + [one for _, lamp in day for one in lamp])
+    out = ["L: meant for the lamp. N: not. ?: can't tell. One mark for each number, in a row.", ""]
+    for n, (one, _) in enumerate(to_read(day), 1):
+        out += [f"   {clock(at)} {who}: {words}" for at, who, words in said if one["at"] - 60_000 <= at < one["at"]] + [f"{n:2} {clock(one['at'])} >>> {one['words']}", ""]
+    return "\n".join(out)
+
+
+def marked(day, marks):
+    some = to_read(day)
+    if len(marks) != len(some) or set(marks) - set("LN?"):
+        sys.exit(f"**NO RESULT:** {len(some)} lines want {len(some)} marks of L, N or ?")
+    out = ["| | lines | the lamp's | not | can't tell |", "|---|---:|---:|---:|---:|"]
+    for name, which in (("it would lose", True), ("the others beside them", False)):
+        its = [mark for mark, (_, gone) in zip(marks, some) if gone == which]
+        out.append(f"| {name} | {len(its)} | {its.count('L')} | {its.count('N')} | {its.count('?')} |")
+    its = [mark for mark, (_, gone) in zip(marks, some) if gone]
+    out += ["", "NO VERDICT: too many can't be told" if 3 * its.count("?") > len(its) or not its else "HELD: it may be laid" if its.count("L") <= 1 else "MISSED: not like this" if its.count("L") >= 3 else "between: ten says"]
+    return "\n".join(out)
+
+
 def tell(alone, said, day):
     out = ["| lines, each once, with words | lines | no window | nobody's today | nobody's by both | nobody's by `heard` alone |", "|---|---:|---:|---:|---:|---:|"]
     verdicts = []
@@ -133,6 +172,14 @@ def test():
     text = tell([("tonight", alone)], [("soft", said)], [("morning", lines_of(line(0, 99, 0.9, "Hey Lamp now", 15, lamp=True) + line(1, 90, 0.02, "one two three four five", 3)))])
     assert "| nobody there, tonight | 21 | 1 | 0 | **20** | 20 of 20 |" in text and "nobody there, tonight: 20 of 21, HELD" in text and "said: 1 lost that today keeps, of 3, 0 of them a call, MISSED" in text and "sure 97, heard 0.01" in text, text
     assert "from afar: 1 of 1, MISSED" in text and "written: 0 of 1 lost, HELD" in text and "secret" not in text, text
+    noon = [row for n in range(4) for row in line(n, 90, 0.02 if n % 2 else 0.95, f"secret {n}", lamp=True)] + line(4, 90, 0.02, "Hey Lamp", lamp=True) + line(5, 90, 0.02, "for others")
+    noon = [(lines_of(noon), [(base + 9_000, "the lamp", "What was it?")])]
+    assert [(one["words"], gone) for one, gone in to_read(noon)] == [("secret 0", False), ("secret 1", True), ("secret 2", False), ("secret 3", True)], to_read(noon)
+    page = sheet(noon)
+    assert " 2 " in page and ">>> secret 1" in page and "the lamp: What was it?" in page and "lose" not in page, page
+    text = marked(noon, "LNNN")
+    assert "| it would lose | 2 | 0 | 2 | 0 |" in text and "HELD" in text and "secret" not in text, text
+    assert "NO VERDICT" in marked(noon, "LNN?")
     print("ok")
 
 
@@ -141,12 +188,29 @@ def main():
     asks.add_argument("--test", action="store_true")
     for name, metavar in (("--alone", ("BUS", "FROM", "TO")), ("--said", ("CASES", "BUS")), ("--day", ("BUS", "FROM", "TO"))):
         asks.add_argument(name, nargs=len(metavar), action="append", default=[], metavar=metavar)
+    asks.add_argument("--sheet", metavar="FILE")
+    asks.add_argument("--marks")
     args = asks.parse_args()
     if args.test:
         return test()
     if not (args.alone or args.said or args.day):
         asks.error("at least one of the three")
     changed.WANTED = TOPICS
+    if args.sheet or args.marks:
+        if not args.day:
+            asks.error("the sheet is of --day")
+        changed.WANTED = (*TOPICS, "voice/line")
+        day = []
+        for bus, begins, ends in args.day:
+            rows = [row for row in changed.rows(bus) if begins <= datetime.datetime.fromtimestamp(row[0] / 1000, ZONE).strftime("%H:%M") < ends]
+            day.append((lines_of(rows), [(at, "the lamp", body["text"]) for at, topic, body in rows if topic == "voice/line" and body.get("text")]))
+        if args.marks:
+            return print(marked(day, args.marks))
+        if os.path.exists(args.sheet):
+            sys.exit(f"{args.sheet} is there already: nothing written")
+        with open(os.open(args.sheet, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
+            file.write(sheet(day) + "\n")
+        return print(f"{len(to_read(day))} lines to read, {sum(gone for _, gone in to_read(day))} of them this way would lose; the words are in the file alone")
 
     def between(bus, begins, ends):
         rows = [row for row in changed.rows(bus) if begins <= datetime.datetime.fromtimestamp(row[0] / 1000, ZONE).strftime("%H:%M") < ends]
