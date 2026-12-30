@@ -792,7 +792,9 @@ impl Describer {
     /// gone (Look-up on #13196, 30 December). Nothing while that is asked.
     fn once_more(&mut self, said: Said) -> Option<Said> {
         let running = self.running.as_mut()?;
+        // A warning waits for no second answer.
         let names = said.changed != Some(false)
+            && said.hurt.is_empty()
             && said.seen.is_some()
             && said.thing.as_deref().is_some_and(|thing| !thing.is_empty());
         let beside = (running.beside).filter(|_| names && !running.again);
@@ -822,7 +824,11 @@ impl Describer {
     /// picture would only be dreamt of twice. Nothing while that is asked. Without a newer one of that place it is told as what may be wrong.
     fn asks_who_came(&mut self, said: Said) -> Option<Said> {
         let running = self.running.as_ref()?;
-        let doubted = said.changed != Some(false) && said.seen.is_some() && came(&said.who);
+        // Nor here: a child whom no sense has noticed may be the one on the sill.
+        let doubted = said.changed != Some(false)
+            && said.hurt.is_empty()
+            && said.seen.is_some()
+            && came(&said.who);
         let beside = (running.beside).filter(|_| doubted).filter(|beside| {
             !self.anybody_since(beside.of_us) || !self.bears_out(&said.who, beside.of_us)
         });
@@ -907,6 +913,7 @@ impl Describer {
             (
                 Ok(Said {
                     changed: Some(false),
+                    hurt,
                     ..
                 }),
                 Some(Beside { of_us, of_ms, .. }),
@@ -914,6 +921,14 @@ impl Describer {
                 if let Some(place) = (self.places.iter_mut()).find(|one| one.frame.at_us == of_us) {
                     place.looked_us = frame.at_us;
                     place.answered = grey;
+                    // But for this: what the look before had overlooked is as dangerous where nothing has changed since.
+                    if !hurt.is_empty() {
+                        self.hurt = Some(Hurt {
+                            at_us: frame.at_us,
+                            what: hurt,
+                            anew: !std::mem::replace(&mut place.hurts, true),
+                        });
+                    }
                 }
                 Ended::Same { of_ms, at_ms }
             }
@@ -1891,6 +1906,54 @@ mod tests {
                 (true, what("the pan is about to slide on them.")),
             ]
         );
+    }
+
+    /// The look says that nothing has changed and that somebody is about to be hurt: the one before had overlooked it. It counts, once.
+    #[tokio::test]
+    async fn a_danger_it_had_overlooked_counts_where_nothing_has_changed() {
+        let still = "changed: no\nhurt: yes, the candle is about to burn the curtain";
+        let (_model, mut describer) = describer(&["hurt: no\nseen: A candle.", still, still]);
+        let mut all = Vec::new();
+        for n in 0..3 {
+            let at_us = n * 60 * S;
+            assert!(describer.show(&frame(at_us, n as u8), at_us, n));
+            ended(&mut describer).await;
+            all.push(describer.sees_hurt().map(|hurt| (hurt.anew, hurt.what)));
+        }
+        let what = "the candle is about to burn the curtain".to_owned();
+        assert_eq!(all, [None, Some((true, what.clone())), Some((false, what))]);
+    }
+
+    /// Somebody comes whom no sense has noticed, or a thing beside a hand that moves: each is asked of once more. Not where somebody is about to be hurt: it's told by the first answer.
+    #[tokio::test]
+    async fn a_warning_waits_for_no_second_answer() {
+        let empty = View {
+            nobody_here: true,
+            world: json!({"people": [], "here": {"someone": false}}),
+            ..View::default()
+        };
+        for (came, asks) in [
+            (
+                "changed: yes\nthing: no\nwho: came, a child\nhurt: no\nseen: A child.",
+                3,
+            ),
+            (
+                "changed: yes\nthing: no\nwho: came, a child\nhurt: yes, the child climbs on the sill\nseen: A child.",
+                2,
+            ),
+        ] {
+            let (model, mut describer) = describer(&["seen: A window.", came, came]);
+            describer.in_view(&empty);
+            describer.turns(&empty, 0);
+            assert!(describer.show(&frame(0, 1), 0, 1));
+            ended(&mut describer).await;
+            describer.turns(&empty, 20 * S);
+            assert!(describer.show(&frame(20 * S, 2), 20 * S, 2));
+            assert!(!describer.show(&frame(21 * S, 3), 21 * S, 3));
+            ended(&mut describer).await;
+            assert_eq!(model.asked.lock().unwrap().len(), asks, "{came}");
+            assert_eq!(describer.sees_hurt().is_some(), asks == 2, "{came}");
+        }
     }
 
     /// Only a line that begins with a yes says that somebody is about to be hurt: no way to say no is one.
