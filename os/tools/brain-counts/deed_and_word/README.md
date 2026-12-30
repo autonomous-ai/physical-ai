@@ -12,3 +12,7 @@ Marked by hand, each case twice: **the deed** was made once, and **the word** wa
 - a word that came before the light had answered and was wrong about it is noted beside that.
 
 Typed is enough: what is asked for is whether both come, not whether the ear had it.
+
+The order is part of it: a light that finds it already so (`acts::changed`) brings the second round by itself, and the fault
+can't show. So blue comes before warm, and brighter before dimmer. Where the light changed nothing all the same, the case says
+nothing about the fault: it is named, and left out of the "two of ten".
