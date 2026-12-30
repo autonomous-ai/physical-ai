@@ -8,7 +8,7 @@
 | "sing Jingle Bells", "sing Brother John" | that song, by its title or another name it goes by |
 | "sing the chorus of Jingle Bells", "the first two lines of Twinkle Twinkle" | that part alone; a song with no chorus says so |
 | "make up a song about my cat", "sing about David" | a short song the model writes on that theme; the tune is made here |
-| a song it doesn't have | a short new song on its theme, never another song's words |
+| a song it doesn't have, "sing Amazing Grace" | it looks the song up on English Wikipedia (`wiki.py`): an article's LilyPond `<score>` with English words under the tune, taken only when the article shows the song free to sing (a category of traditional, folk or nursery songs, carols or hymns, or first published before 1930); found songs are kept while it runs. Not found: it says so, and offers to make one up |
 | a touch on the head, "stop" | it stops, and the lines not yet sung are cancelled at the server |
 
 ## How it works
@@ -33,6 +33,10 @@ cap (asked of its owner, #13196).
 Twinkle Twinkle Little Star, Row Row Row Your Boat, Happy Birthday, Mary Had a Little Lamb, Jingle Bells (its chorus)
 and Are You Sleeping. A line may say `"part": "chorus"`. Songs the owner has the rights to can be put on the lamp
 alone, in `/var/lib/pai-apps/sing/mine/` (`SING_MINE`), as the same JSON; they never go in this repository.
+
+## Where it sings
+
+`SING_ROUTE=relay` (the default): the Autonomous AI relay's singing (`SING_RELAY_API`, `SING_RELAY_KEY`, the lamp's own key). `SING_ROUTE=direct`: the singing server itself (`SING_API`, `SING_KEY`), as first tried. `SING_VOICE` names the voice, else the first listed; `SING_STEPS` (32) and `SING_TRANSPOSE` (the server fits the key) tune it.
 
 ## Put it on a test lamp
 

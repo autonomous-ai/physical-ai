@@ -222,6 +222,12 @@ def fitted(lines: list, bpm: int) -> tuple[list, int]:
     return out, bpm
 
 
+# Songs found on Wikipedia while it runs, by their file-like key: found once, sung again at once.
+FOUND: dict = {}
+# What `score_of` says of a name that is none of its songs: to be looked up.
+LOOK_UP = "look it up"
+
+
 def score_of(args: dict) -> tuple[dict | None, str]:
     """The score to sing and its title, or None and why not (told to the model in a line)."""
     part = args.get("part") or "whole"
@@ -235,14 +241,13 @@ def score_of(args: dict) -> tuple[dict | None, str]:
             return None, f"the score can't be read: {error}"
         title, bpm = str(args.get("title") or "a new song")[:60], int(args.get("bpm") or 100)
     else:
-        songs = catalog()
+        songs = {**catalog(), **FOUND}
         if not songs:
             return None, "no songs on this lamp"
         name = str(args.get("song") or "").strip()
         key = find(songs, name) if name else sorted(songs)[int(time.time()) % len(songs)]
         if key is None:
-            known = ", ".join(s["title"] for s in songs.values())
-            return None, f"the songs it has are {known}; sing_own makes a new song on the theme asked"[:200]
+            return None, LOOK_UP
         song = songs[key]
         lines, title, bpm = song["lines"], song["title"], song["bpm"]
     chosen, why = pick(lines, part, args.get("lines"))
@@ -468,6 +473,11 @@ async def main() -> None:
             elif not any(args.get(k) for k in ("l1", "l2", "l3", "l4")):
                 return {"error": "the song's lines go in l1 to l4"}
             score, said = score_of(args)
+            if score is None and said == LOOK_UP:
+                asyncio.ensure_future(look_up_and_sing(dict(args)))
+                return {"result": {"looking_up": str(args.get("song"))[:80],
+                                   "now": "it looks for that song's music, and the lamp's singing voice sings it once found",
+                                   "your_reply": "a short 'Let me find that one'"}}
             if score is None:
                 log("not sung: its reason told")
                 return {"error": said[:200]}
@@ -485,6 +495,34 @@ async def main() -> None:
             return {"result": {"singing": said, "lines": len(score["lines"]),
                                "now": "the lamp's singing voice is singing it, words and all, the moment you finish",
                                "your_reply": "a short lead-in, such as 'Here goes!'"}}
+
+        async def look_up_and_sing(args: dict) -> None:
+            """The song looked up on Wikipedia (`wiki.find`), kept, and sung; or a line said when it isn't found."""
+            from sing import wiki
+
+            wanted = str(args.get("song") or "")
+            t0 = time.monotonic()
+            try:
+                song, why = await asyncio.to_thread(wiki.find, wanted, 4.0)
+            except Exception as error:
+                song, why = None, type(error).__name__
+            log(f"looked up in {time.monotonic() - t0:.1f} s: {'found' if song else why}")
+            if song is None:
+                await lamp.say("I couldn't find the music for that one. I can make up a song about it instead.")
+                return
+            key = "found-" + plain(song["title"]).replace(" ", "-")
+            FOUND[key] = dict(song, also=[plain(wanted)])
+            score, said = score_of({**args, "song": song["title"]})
+            if score is None:
+                await lamp.say("I found it, but I can't sing that part of it.")
+                return
+            try:
+                queued = await asyncio.to_thread(queue, score)
+            except Exception as error:
+                log(f"queue: {type(error).__name__}")
+                await lamp.say("I found it, but my singing voice isn't answering now.")
+                return
+            singer.start(score, queued)
 
         async def on_touch(event: dict) -> None:
             # A hand laid on the head (`pet`, `hold`) stops it. A `tap` alone doesn't: on the test lamp the head felt
