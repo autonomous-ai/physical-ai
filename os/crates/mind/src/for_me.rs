@@ -995,8 +995,7 @@ pub async fn told_to_stop(
 /// it.", though it is told that they are the lamp's (the laptop team's count on #13038, 28 Dec). And five of eight second sentences of a
 /// friend, with nobody in view (#13080, 29 Dec): that the lamp had just answered this talk stood only in the list.
 pub async fn answers_it(model: &dyn Model, heard: &Heard) -> bool {
-    let waits = heard.waits.as_ref();
-    let Some(waits) = waits.filter(|_| heard.saying.is_none() && !heard.sounds.stop) else {
+    let Some(waits) = may_answer(heard) else {
         return false;
     };
     let when = match waits.ago_s {
@@ -1071,6 +1070,27 @@ fn in_one_go(first: &str, then: &str) -> String {
         _ => then,
     };
     format!("{first} {then}")
+}
+
+/// What the lamp had asked, or answered, that this line may be the answer to: only then is [`answers_it`] asked at all.
+pub(crate) fn may_answer(heard: &Heard) -> Option<&Waits> {
+    let waits = heard.waits.as_ref();
+    waits.filter(|_| heard.saying.is_none() && !heard.sounds.stop)
+}
+
+/// For the journal, behind whom a line was said to: what [`answers_it`] had to do with it. `judged` is the judge's word by itself,
+/// none where it had no answer; `asked` is [`may_answer`]. The line has its id there, so nobody has to pair two prints by their time.
+pub(crate) fn how_settled(judged: Option<To>, to: To, asked: bool) -> String {
+    match (judged, to.for_lamp()) {
+        (Some(judged), true) if judged.for_others() => {
+            format!("; the judge said {judged:?}, but it answers what the lamp asked")
+        }
+        (None, true) => "; the judge had no answer, but it answers what the lamp asked".to_owned(),
+        (_, false) if asked && to.for_others() => {
+            "; it doesn't answer what the lamp asked".to_owned()
+        }
+        _ => String::new(),
+    }
 }
 
 /// Both at once: to whom, and whether it `answers` what the lamp asked. Such an answer is the lamp's, whoever else it was taken
@@ -1890,6 +1910,34 @@ mod tests {
             assert!(!answers_it(&*quiet, &heard).await);
         }
         assert!(quiet.asked().is_empty());
+        assert!(may_answer(&heard(true)).is_some() && may_answer(&heard(false)).is_none());
+
+        // The journal tells which of the two it was, and says nothing of it where the judge's own word stands or nothing was asked.
+        for (judged, to, asked, said) in [
+            (
+                Some(To::Person),
+                To::Lamp,
+                true,
+                "; the judge said Person, but it answers what the lamp asked",
+            ),
+            (
+                None,
+                To::Lamp,
+                true,
+                "; the judge had no answer, but it answers what the lamp asked",
+            ),
+            (
+                Some(To::Phone),
+                To::Phone,
+                true,
+                "; it doesn't answer what the lamp asked",
+            ),
+            (Some(To::Phone), To::Phone, false, ""),
+            (Some(To::Lamp), To::Lamp, true, ""),
+            (Some(To::Lamp), To::Own, true, ""),
+        ] {
+            assert_eq!(how_settled(judged, to, asked), said);
+        }
 
         let to = |to| async move { to };
         let never = std::future::pending::<bool>;
