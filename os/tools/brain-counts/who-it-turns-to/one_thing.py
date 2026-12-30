@@ -59,6 +59,19 @@ def need(rows, *topics):
     return rows
 
 
+def need_thoughts(rows, since, until):
+    """Those of the thinking's own record within the window, or the end of it where there are none: that record goes with the memory, and over the people's there was none since the test memory lay in (30 Dec, Quiet 2 on #13196)."""
+    every = [row for row in rows if row.get("by") == "stream" and isinstance(row.get("at_ms"), (int, float))]
+    rows = [row for row in every if since <= row["at_ms"] <= until]
+    clock = lambda ms: datetime.datetime.fromtimestamp(ms / 1000, ZONE).strftime("%d %b %H:%M:%S")  # noqa: E731
+    if not rows:
+        ends = f"it goes from {clock(min(row['at_ms'] for row in every))} to {clock(max(row['at_ms'] for row in every))}" if every else "it's empty"
+        print(f"**The thinking's record has nothing in this window, {ends}: is it that of the memory that lay in then? Nothing can be said by this count.**")
+        raise SystemExit(1)
+    print(f"the thinking's record: {len(rows)} rows in the window, {clock(min(row['at_ms'] for row in rows))} to {clock(max(row['at_ms'] for row in rows))}\n")
+    return rows
+
+
 def base_of(body):
     where = dict(zip(body.get("name") or [], body.get("position") or []))
     name = next((name for name in where if "base" in name or name == "yaw"), None)
@@ -208,6 +221,14 @@ def test():
         pass
     else:
         raise AssertionError("it went on without a topic it needs")
+    kept = [{"by": "stream", "at_ms": at} for at in (1_000, 2_000, 9_000)] + [{"what": "part"}, {"by": "memory", "at_ms": 5_000}]
+    assert [row["at_ms"] for row in need_thoughts(kept, 1_500, 10_000)] == [2_000, 9_000]
+    for rows in (kept, []):
+        try:
+            need_thoughts(rows, 4_000, 8_000)
+        except SystemExit:
+            continue
+        raise AssertionError("it went on without one thought in the window")
     print("\ntest: green")
 
 

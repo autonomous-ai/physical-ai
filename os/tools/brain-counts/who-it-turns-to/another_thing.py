@@ -236,10 +236,13 @@ def main():
     args = ask.parse_args()
     day = args.day or datetime.datetime.now(ot.ZONE).date().isoformat()
     ends = [datetime.datetime.fromisoformat(f"{day}T{at}:00").replace(tzinfo=ot.ZONE).timestamp() * 1000 for at in (args.since, args.to)]
+    # What was named before the window tells of a thing in it, so the rows before stay.
+    every = list(with_me.rows(args.record))
+    ot.need_thoughts(every, *ends)
     bus = sorted((one for name in args.files for one in ot.messages(name, (WORLD,)) if ends[0] <= one[0] <= ends[1]), key=lambda one: one[0])
     ot.need(bus, ot.GAZE, ot.MIND, ot.JOINTS)
     told = ot.story(bus)
-    thoughts = [row for row in with_me.rows(args.record) if row.get("by") == "stream" and row.get("what") in ("facts", "answered")]
+    thoughts = [row for row in every if row.get("by") == "stream" and row.get("what") in ("facts", "answered")]
     print(f"{dict(collections.Counter(topic for _, topic, _ in bus))} · {len(thoughts)} rows of the thinking\n")
     show(count(told, ot.sign(told), names(thoughts), took_away(bus)), company(thoughts, ends))
 

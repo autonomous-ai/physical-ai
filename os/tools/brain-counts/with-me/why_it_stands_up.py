@@ -30,6 +30,7 @@ import argparse, bisect, collections, datetime, json, pathlib, re, sys  # noqa: 
 HERE = pathlib.Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[1] / "who-it-turns-to"))
 import one_thing as ot  # noqa: E402
+import with_me  # noqa: E402
 
 WORLD, ASK, ACT, VERDICT, STEP, PLAYED = "world/state", "act/request", "act/progress", "call/verdict", "thought/step", "speaker/played"
 BEFORE = 10
@@ -116,7 +117,6 @@ NEW = "Something is new since you last chose"
 
 def pages(record, ids):
     """{id: whether its page said that something was new} of these steps; no word of a page goes on from here."""
-    import with_me
     out, anywhere = {}, 0
     for row in with_me.rows(record):
         new = NEW in json.dumps(row, ensure_ascii=False)
@@ -256,6 +256,8 @@ def main():
     args = ask.parse_args()
     since, until = (datetime.datetime.combine(datetime.date.fromisoformat(args.day), datetime.time.fromisoformat(at), ot.ZONE).timestamp() * 1000 for at in (args.since, args.to))
     until += 86_400_000 * (until < since)     # past midnight
+    if args.record:
+        ot.need_thoughts(with_me.rows(args.record), since, until)
     show(ot.need(sorted((one for name in args.files for one in ot.messages(name, (WORLD, ASK, ACT, VERDICT, PLAYED, STEP, LINE)) if since <= one[0] <= until), key=lambda one: one[0]), WORLD, ASK, ACT, VERDICT), args.record)
 
 
