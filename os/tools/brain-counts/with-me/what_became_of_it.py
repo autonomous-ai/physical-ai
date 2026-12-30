@@ -6,7 +6,10 @@ No model, no word of anybody: times, the program's own words for how an act went
     python3 -B what_became_of_it.py --test
 
 **On offer** is each question whether a skill fits that names it, by how long ago the lamp was told to have done it last. **What became of it** is how the act stood in the lamp's own list the last time it was told
-before the next pick. With the journal, what `pai-skills` wrote of it stands beside, its `Triggered` and `Done` lines, cut off at the first quote mark."""
+before the next pick. With the journal, what `pai-skills` wrote of it stands beside, its `Done` lines, cut off at the first quote mark.
+**Not on offer** is four things (Reviewer 5): it waits for room, which the moment says; the world didn't call the air stuffy; the page isn't in the record; or none of these, so it's off or resting.
+**How quiet it was** at each end is how long nobody had spoken by the newest `world/state` before it. A refused run is asked for again in a longer quiet than the last one it wasn't said in: so the pauses are
+counted too, by how long they grew. A lamp that waits for a pause that doesn't come says nothing, and one that is refused in a long pause was refused by the judge."""
 import argparse, collections, datetime, gzip, json, re, sys  # noqa: E401
 
 from with_me import ZONE, told, of, rows
@@ -30,31 +33,56 @@ def since(page, skill):
 
 def went(text, skill):
     """How the newest act of `skill` in what is told went, in the program's words, without a number or a quote."""
-    all_ = re.findall(rf"your act: skill {re.escape(skill)} \(([^)\"]*)", text)
+    all_ = re.findall(rf"your act: skill {re.escape(skill)}(?:, [a-z_ -]+)? \(([^)\"]*)", text)
     return re.sub(r"\d+", "#", all_[-1]).strip() if all_ else None
 
 
-def read(folder, skill, begin, end):
+def why_not(page, moment, feel, skill, is_so):
+    """Why `skill` isn't on the list it was asked with."""
+    if not page:
+        return "not on offer: its page isn't in the record"
+    if re.search(rf"You keep this until there is room for it, and it begins then by itself: skill {re.escape(skill)}\b", moment):
+        return "not on offer: it waits for room"
+    if is_so and feel not in is_so:
+        return f"not on offer: the air is {feel or 'not known'}"
+    return "not on offer: off or resting"
+
+
+def read(folder, skill, begin, end, is_so=()):
     parts, asked, offers, picks = {}, {}, collections.Counter(), []
+    feel, quiet = None, []
     for row in rows(folder):
         facts, name, at = row.get("facts") or {}, row.get("id"), row.get("at_ms") or 0
         if row.get("what") == "part":
             parts[row["is"]] = row["text"]
+        elif row.get("what") == "facts":
+            world = of(row, "words", "world") or {}
+            feel, spoke = of(world, "air", "feel"), of(world, "heard", "spoke_ms_ago")
+            if isinstance(spoke, (int, float)) and begin <= at < end:
+                quiet.append((at, spoke))
         elif row.get("what") == "asked":
             each = [told(one.get("content"), parts) or "" for one in of(row, "words", "messages") or []]
             how = went("\n".join(each[-1:]), skill)
             if how and picks:
                 picks[-1][1].append(how)
             if facts.get("cause") == "skills" and len(each) > 1 and begin <= at < end:
-                asked[name] = (since(each[0], skill), each[0])
+                asked[name] = (since(each[0], skill) or why_not(each[0], each[-1], feel, skill, is_so), each[0])
         elif row.get("what") == "answered" and name in asked:
             ago, page = asked.pop(name)
             whole = facts.get("ended") == "whole"
             is_it = whole and named(of(row, "words", "text") or "", page) == skill
-            offers[ago or "not on offer", "picked" if is_it else "none, or another" if whole else "let go"] += 1
+            offers[ago, "picked" if is_it else "none, or another" if whole else "let go"] += 1
             if is_it:
                 picks.append((at, []))
-    return offers, picks
+    return offers, picks, quiet
+
+
+def pauses(quiet):
+    """How long each pause had grown by the last look at it: a later word begins the next."""
+    grown = {}
+    for at, spoke in quiet:
+        grown[next((start for start in reversed(grown) if abs(at - spoke - start) < 1_500), at - spoke)] = spoke
+    return list(grown.values())
 
 
 def lines(files, skill, begin, end, year):
@@ -69,10 +97,10 @@ def lines(files, skill, begin, end, year):
                     day = when[1] or datetime.datetime.strptime(f"{year} {when[2]}", "%Y %b %d").strftime("%Y-%m-%d")
                     at = datetime.datetime.fromisoformat(f"{day}T{when[3]}").replace(tzinfo=ZONE).timestamp() * 1000
                     if begin <= at < end:
-                        yield when[3], hit[1].strip()[:140]
+                        yield at, hit[1].strip()[:140]
 
 
-def show(offers, picks, journal, skill):
+def show(offers, picks, journal, skill, quiet=()):
     print(f"| `{skill}`, last done by what it's told | questions | picked | none, or another | let go |\n|---|---:|---:|---:|---:|")
     for ago in sorted({ago for ago, _ in offers}):
         its = {how: n for (one, how), n in offers.items() if one == ago}
@@ -82,8 +110,16 @@ def show(offers, picks, journal, skill):
         steps = [one for n, one in enumerate(how) if n == 0 or one != how[n - 1]]
         print(f"| {datetime.datetime.fromtimestamp(at / 1000, ZONE):%H:%M:%S} | {' → '.join(steps) or 'never told'} |")
     print("\nended as: " + (" · ".join(f"{how} {n}" for how, n in collections.Counter(how[-1] if how else "never told" for _, how in picks).most_common()) or "no pick"))
-    for when, said in journal:
-        print(f"- {when} {said}")
+    ends = []
+    for at, said in journal:
+        before = [(when, spoke) for when, spoke in quiet if at - 30_000 <= when <= at + 999]
+        ends.append((at, said, before[-1][1] + max(0, at - before[-1][0]) if before else None))
+    print("\n| ended at | how | nobody had spoken for |\n|---|---|---:|")
+    for at, said, spoke in ends:
+        print(f"| {datetime.datetime.fromtimestamp(at / 1000, ZONE):%H:%M:%S} | {said} | {'not known' if spoke is None else f'{spoke / 1000:.0f} s'} |")
+    print(f"\n{len(ends)} ends to {len(picks)} picks: what is over the picks was asked for once more, or not picked by this question")
+    grown = pauses(quiet)
+    print("pauses by how long they grew: " + " · ".join(f"{most} s and more {sum(ms >= most * 1000 for ms in grown)}" for most in (5, 10, 20, 40, 60, 120, 300)) + f" · all {len(grown)}")
 
 
 def test():
@@ -91,25 +127,29 @@ def test():
     page = lambda ago: f"skills:\n- stuffy-air: says so.{ago}\n- stand-up: a hint. You last did it 3 h ago.\n"
     assert [since(page(ago), "stuffy-air") for ago in ("", " You last did it 5 s ago.", " You last did it 12 min ago.", " You last did it 2 h 5 min ago.", " You last did it just now.")] == \
         ["never told as done", "under 10 min", "10 to 60 min", "1 h and more", "just now"] and since(page(""), "nap") is None
-    day = []
+    waits = "You keep this until there is room for it, and it begins then by itself: skill stuffy-air, stuffy.\n"
+    assert [why_not(*one, "stuffy-air", ("stuffy",)) for one in (("", "", None), ("skills:", waits, "stuffy"), ("skills:", "", "fine"), ("skills:", "", "stuffy"))] == \
+        [f"not on offer: {why}" for why in ("its page isn't in the record", "it waits for room", "the air is fine", "off or resting")]
+    assert pauses([(10_000, 1_000), (14_000, 5_000), (20_000, 2_000), (21_000, 3_100)]) == [5_000, 3_100]
+    day = [{"id": "w", "what": "facts", "at_ms": 500, "words": {"world": {"air": {"feel": "stuffy"}, "heard": {"spoke_ms_ago": 4_000}}}}]
     def ask(n, at, ago, moment, answer, ended="whole", cause="skills"):
         day.extend([{"id": f"s-{n}", "what": "asked", "at_ms": at, "facts": {"cause": cause}, "words": {"messages": [{"content": page(ago)}, {"content": moment}]}},
                     {"id": f"s-{n}", "what": "answered", "at_ms": at + 1, "facts": {"ended": ended}, "words": {"text": answer}}])
     ask(1, 1_000, "", "Now:", "none")
     ask(2, 2_000, "", "Now:", "stuffy-air: it is")
-    ask(3, 3_000, "", "  - 1 s ago, your act: skill stuffy-air (picked for this moment, under way)\n", "", cause="clock")
+    ask(3, 3_000, "", "  - 1 s ago, your act: skill stuffy-air, stuffy (picked for this moment, under way)\n", "", cause="clock")
     ask(4, 4_000, " You last did it 3 s ago.", "  - 3 s ago, your act: skill stuffy-air (let go, they said \"secret\")\n", "none", ended="over_it_happened")
     with tempfile.TemporaryDirectory() as folder:
         pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, day)))
-        offers, picks = read(folder, "stuffy-air", 0, 10_000)
+        offers, picks, quiet = read(folder, "stuffy-air", 0, 10_000)
         journal = pathlib.Path(folder, "j")
         journal.write_text('2026-12-30T10:00:01+0700 lamp pai-skills[1]: pai-skills: stuffy-air Done: say: expired\n2026-12-30T10:00:02+0700 lamp pai-skills[1]: pai-skills: stand-up Done: x\n')
         ms = lambda clock: datetime.datetime.fromisoformat(f"2026-12-30T{clock}").replace(tzinfo=ZONE).timestamp() * 1000
         said = list(lines([journal], "stuffy-air", ms("09:00"), ms("11:00"), 2026))
     assert offers == {("never told as done", "none, or another"): 1, ("never told as done", "picked"): 1, ("under 10 min", "let go"): 1}, offers
     assert picks == [(2_001, ["picked for this moment, under way", "let go, they said"])], picks
-    assert said == [("10:00:01", "Done: say: expired")], said
-    show(offers, picks, said, "stuffy-air")
+    assert said == [(ms("10:00:01"), "Done: say: expired")] and quiet == [(500, 4_000)], said
+    show(offers, picks, said, "stuffy-air", [(ms("10:00:00"), 7_000)])
 
 
 def main():
@@ -119,6 +159,7 @@ def main():
     given.add_argument("--from", dest="begin", default="00:00")
     given.add_argument("--to", default="23:59")
     given.add_argument("--day", default=datetime.datetime.now(ZONE).strftime("%Y-%m-%d"))
+    given.add_argument("--so", default="stuffy,very_stuffy", help="what the world calls the air while it's so; empty for a skill of something else")
     given.add_argument("--journal", nargs="*", default=[])
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
@@ -127,10 +168,10 @@ def main():
         return print("OK")
     ms = lambda clock: int(datetime.datetime.strptime(f"{given.day} {clock}", "%Y-%m-%d %H:%M").replace(tzinfo=ZONE).timestamp() * 1000)
     begin, end = ms(given.begin), ms(given.to)
-    offers, picks = read(given.record, given.skill, begin, end)
+    offers, picks, quiet = read(given.record, given.skill, begin, end, tuple(filter(None, given.so.split(","))))
     if not offers:
         sys.exit("NOTHING READ: no such question in that time")
-    return show(offers, picks, lines(given.journal, given.skill, begin, end, given.day[:4]), given.skill)
+    return show(offers, picks, lines(given.journal, given.skill, begin, end, given.day[:4]), given.skill, quiet)
 
 
 if __name__ == "__main__":
