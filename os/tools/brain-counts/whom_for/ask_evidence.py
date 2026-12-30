@@ -13,7 +13,8 @@ does not assign a reply or movement to anyone.
 First sound = the first nonzero speaker block inside the first phrase, a proxy
 for the first word. Report its receipt time. Lag bounds use the lamp clock
 alone (act/progress.at_us minus speaker/played.end_us and start_us). For
-instantaneous changes, the terminal outcome is an upper bound, never a start.
+a light with only a completion, done-by-us is an upper bound on start lag
+only after the change itself is confirmed. A large bound cannot prove lateness.
 """
 import argparse
 from collections import defaultdict, Counter
@@ -193,11 +194,16 @@ def record(cases, bus):
 
     output = []
     starts_by_line = defaultdict(list)
+    completions = defaultdict(list)
+    started = {b['id'] for _, b in events if b['status'] == 'started'}
     for at, b in events:
         ref, cause, who = requests.get(b['id'], (None, None, None))
         source = links.get(b['id']) or ref or b.get('cause') or cause
         if source and b['status'] == 'started' and b.get('at_us') and b.get('began', True):
             starts_by_line[source].append((ask(b['id']), b['at_us']))
+        elif (source and b['kind'] == 'light' and b['status'] == 'done' and b['id'] not in started
+              and (b.get('at_us') or 0) > 0 and b.get('began', True) and not b.get('undone')):
+            completions[source].append((ask(b['id']), b['at_us']))
         fields = [ask(b['id']), line(source), code(who), code(b['what']), code(b['status'])]
         if b.get('effect'):
             fields.append(code(b['effect']))
@@ -216,6 +222,8 @@ def record(cases, bus):
             if lo is not None and hi is not None and 0 < lo < hi:
                 for number, began in starts_by_line[ref]:
                     detail.append(f'{number} lag-us={began-hi}..{began-lo}')
+                for number, done in completions[ref]:
+                    detail.append(f'{number} done-by-us={done-lo}')
             output.append((at, ' '.join(detail)))
         output.append((end, tag + (' cut' if cut else ' end') +
                        ('' if block else ' first=? ' + why)))
@@ -288,6 +296,20 @@ def test():
     assert '1000:90.0,0.0,17.2' in ' '.join(log) and 'blue' in ' '.join(log)
     assert not any('private' in s or 'redacted' in s for s in log)
     assert 'speech' not in ' '.join(record(cases, []))
+    # Completions give a one-sided bound only, never a substitute for started.
+    def evidence(*updates):
+        extra = [dict(t='act/progress', at=3500, b=u) for u in updates]
+        return next(s for s in record(cases, bus+extra) if 'first-sound' in s)
+
+    for delta in (1999999, 2000000, 2000001):
+        done = dict(id='one', asked_by='private', kind='light', what='light.1',
+                    at_us=100000+delta, status='done')
+        assert evidence(done).endswith(f'done-by-us={delta}')
+        for change in (dict(asked_by='other'), dict(status='failed'), dict(undone=True),
+                       dict(began=False), dict(at_us=0), dict(kind='move')):
+            assert 'done-by-us' not in evidence({**done, **change})
+        explicit = evidence(done, dict(done, status='started', at_us=120000))
+        assert 'done-by-us' not in explicit and 'lag-us=10000..20000' in explicit
     # A later phrase, another ask or a missing range cannot start the clock.
     def check(blocks, expected, retry=False, private=False):
         speech = Speech()
