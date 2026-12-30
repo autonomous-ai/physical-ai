@@ -1,0 +1,14 @@
+b6a116c3ce, body_at_their_place.py, 30 Dec from 1440, times as numbers
+
+| last sign | the last near face, s before | | looks | a body in 100 | **at their place** | at the mirrored one | nearest off by |
+|---|---:|---|---:|---:|---:|---:|---:|
+| t1 | 1 | until told, t2 | 13 | 92 | **31** | 0 | 0.25 |
+| | | until the next came, t3 | 3 | 0 | **0** | 0 | – |
+| t4 | 0 | until told, t5 | 136 | 94 | **94** | 0 | 0.13 |
+| | | until the next came, t6 | 133 | 91 | **31** | 0 | 0.34 |
+| t7 | 2 | until told, t8 | 137 | 85 | **85** | 0 | 0.06 |
+| | | until the next came, t9 | 3 | 100 | **100** | 0 | 0.07 |
+| t10 | 0 | until told, t11 | 143 | 85 | **13** | 0 | 0.19 |
+| | | until the next came, t12 | 5 | 100 | **40** | 0 | 0.18 |
+| t13 | 0 | until told, t14 | 143 | 78 | **9** | 0 | 0.20 |
+| | | until the next came, t15 | 15 | 100 | **0** | 0 | 0.21 |

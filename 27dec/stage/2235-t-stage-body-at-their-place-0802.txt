@@ -1,0 +1,42 @@
+b6a116c3ce, body_at_their_place.py, 30 Dec 08:02 to 14:29, times as numbers
+
+| last sign | the last near face, s before | | looks | a body in 100 | **at their place** | at the mirrored one | nearest off by |
+|---|---:|---|---:|---:|---:|---:|---:|
+| t1 | none, or nobody knows where the head pointed | | | | | | |
+| t2 | none, or nobody knows where the head pointed | | | | | | |
+| t3 | none, or nobody knows where the head pointed | | | | | | |
+| t4 | none, or nobody knows where the head pointed | | | | | | |
+| t5 | none, or nobody knows where the head pointed | | | | | | |
+| t6 | none, or nobody knows where the head pointed | | | | | | |
+| t7 | none, or nobody knows where the head pointed | | | | | | |
+| t8 | none, or nobody knows where the head pointed | | | | | | |
+| t9 | 8 | until told, t10 | 124 | 1 | **0** | 0 | 0.62 |
+| | | until the next came, t11 | 0 | – | **–** | – | – |
+| t12 | 0 | until told, t13 | 143 | 54 | **10** | 0 | 0.60 |
+| | | until the next came, t14 | 17 | 71 | **0** | 0 | 0.61 |
+| t15 | 0 | until told, t16 | 135 | 0 | **0** | 0 | – |
+| | | until the next came, t17 | 0 | – | **–** | – | – |
+| t18 | 38 | until told, t19 | 128 | 16 | **1** | 0 | 0.52 |
+| | | until the next came, t20 | 0 | – | **–** | – | – |
+| t21 | 176 | until told, t22 | 135 | 93 | **72** | 0 | 0.13 |
+| | | until the next came, t23 | 51 | 78 | **29** | 0 | 0.18 |
+| t24 | 45 | until told, t25 | 74 | 9 | **7** | 3 | 0.51 |
+| | | until the next came, t26 | 11 | 0 | **0** | 0 | – |
+| t27 | 0 | until told, t28 | 134 | 36 | **1** | 1 | 0.27 |
+| | | until the next came, t29 | 545 | 54 | **0** | 0 | 0.31 |
+| t30 | 45 | until told, t31 | 100 | 69 | **68** | 0 | 0.09 |
+| | | until the next came, t32 | 252 | 40 | **32** | 0 | 0.10 |
+| t33 | 6 | until told, t34 | 135 | 99 | **96** | 0 | 0.32 |
+| | | until the next came, t35 | 13 | 85 | **85** | 0 | 0.24 |
+| t36 | 105 | until told, t37 | 135 | 97 | **90** | 0 | 0.29 |
+| | | until the next came, t38 | 110 | 98 | **98** | 0 | 0.25 |
+| t39 | 0 | until told, t40 | 120 | 83 | **82** | 0 | 0.20 |
+| | | until the next came, t41 | 40 | 100 | **100** | 0 | 0.25 |
+| t42 | 0 | until told, t43 | 142 | 99 | **98** | 1 | 0.46 |
+| | | until the next came, t44 | 198 | 99 | **98** | 0 | 0.41 |
+| t45 | 53 | until told, t46 | 134 | 100 | **100** | 0 | 0.32 |
+| | | until the next came, t47 | 5 | 20 | **20** | 0 | 0.32 |
+| t48 | 0 | until told, t49 | 160 | 81 | **81** | 0 | 0.28 |
+| | | until the next came, t50 | 3 | 100 | **100** | 0 | 0.28 |
+| t51 | 0 | until told, t52 | 143 | 97 | **97** | 0 | 0.30 |
+| | | until the next came, t53 | 52 | 100 | **100** | 0 | 0.29 |
