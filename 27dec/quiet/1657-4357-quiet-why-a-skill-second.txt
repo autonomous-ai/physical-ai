@@ -1,0 +1,47 @@
+577 questions in 59 min, 588 an hour: none 376 · let go 194 · a skill 7
+
+| what was new | questions | it alone | let go | none | a skill |
+|---|---:|---:|---:|---:|---:|
+| a line not for it | 289 | 178 | 75 | 211 | 3 |
+| a slight event | 147 | 43 | 51 | 94 | 2 |
+| fact: alone in view or not | 75 | 9 | 30 | 44 | 1 |
+| nothing told | 45 | 45 | 17 | 27 | 1 |
+| fact: the air | 42 | 35 | 17 | 25 | 0 |
+| event air | 42 | 25 | 15 | 27 | 0 |
+| fact: sitting at the desk | 26 | 5 | 10 | 16 | 0 |
+| fact: eating or drinking | 25 | 10 | 12 | 12 | 1 |
+| fact: a hand on it | 24 | 2 | 22 | 2 | 0 |
+| a line for it | 23 | 11 | 14 | 9 | 0 |
+| only a time that went on | 18 | 18 | 3 | 15 | 0 |
+| other skills on offer | 14 | 2 | 5 | 8 | 1 |
+| a line, for whom isn't told | 13 | 4 | 4 | 9 | 0 |
+| event hand_on | 12 | 1 | 12 | 0 | 0 |
+| event hand_off | 11 | 1 | 8 | 3 | 0 |
+| event room_quiet | 4 | 2 | 4 | 0 | 0 |
+| event room_busy | 3 | 0 | 1 | 2 | 0 |
+| event laughed | 2 | 0 | 0 | 2 | 0 |
+| fact: somebody here | 2 | 0 | 1 | 0 | 1 |
+| fact: told to wait | 2 | 1 | 1 | 1 | 0 |
+| event left | 1 | 0 | 0 | 0 | 1 |
+| event arrived | 1 | 0 | 1 | 0 | 0 |
+
+| asked where there is | an hour | fewer | picks | lost at most, with something new behind them | … and by the dice |
+|---|---:|---:|---:|---:|---:|
+| as today | 588 | 0 of 100 | 7 | 0 of 5 | 0 of 2 |
+| a turned head and the like ask nothing | 544 | 7 of 100 | 6 | 0 of 5 | 1 of 2 |
+| nor does a line that wasn't for it | 318 | 46 of 100 | 5 | 0 of 5 | 2 of 2 |
+| nor where nothing told is new | 272 | 54 of 100 | 4 | 1 of 5 | 2 of 2 |
+| nor by a time that went on | 254 | 57 of 100 | 4 | 1 of 5 | 2 of 2 |
+
+| one at a time, every news asked | an hour | fewer | let go, an hour | a pick later by, s, middle · nine in ten | what they said to it or did, later by, nine in ten |
+|---|---:|---:|---:|---:|---:|
+| a turned head and the like end none | 580 | 1 of 100 | 251 | 0.0 · 0.4 | 0.0 |
+| nor does a line for somebody else | 556 | 5 of 100 | 187 | 0.0 · 0.3 | 0.0 |
+| nothing ends one | 448 | 24 of 100 | 0 | 1.6 · 9.9 | 7.3 |
+| … and that line asks once, as they have stopped | 395 | 33 of 100 | 143 | 0.0 · 9.0 | as in the second row |
+
+in the last way 7 picks fall into 7 questions, each with the news behind it. Whether one question then picks what one of many did, no replay can say
+
+the same moment again: 2 of 7 picks came within a minute of a "none", with nothing since but a turned head or a line for somebody else
+
+fewer than 30 picks with something new behind them: what is lost can't be told by it

@@ -1,0 +1,35 @@
+the thinking's record: 3019 rows in the window, 30 Dec 15:51:02 to 30 Dec 16:49:59
+
+it stood up 3 times, and lay folded 4 min
+
+| it stood up at | what had been told in the 10 s before, and how long before |
+|---|---|
+| 16:14:31 | it sounds itself 0.0 · asked: light, by expression 0.1 · a move started: act.tilt, asked by an id 0.9 · a move waits: act.tilt, asked by an id 1.7 · asked: feel, by talk 1.8 · asked: act, by talk 1.8 · asked: talk, by thought 4.5 · somebody comes into view 6.8 |
+| 16:15:49 | a talk opens 0.0 · asked: light, by expression 0.5 · a line, taken for the lamp's, settled 0.5 · a line, taken for the lamp's, not settled yet 0.5 · a line, not the lamp's, not settled yet 0.8 · somebody comes into view 5.3 |
+| 16:25:38 | a move started: act.scanning, asked by an id 0.9 · asked: call, by thought 0.9 · asked: act, by thought 0.9 · a line, not the lamp's, settled 5.4 · a line, not the lamp's, not settled yet 5.4 |
+
+- **what the code names as lifting it:** neither 1 · a line taken for the lamp's 1 · a wish of its own, for an act, a move or a skill 1, of 3
+- of those behind a line: without its name, a face in view 1
+- of those behind a line, the other lamp's by its words: 0
+- of the 1 for a wish of its own, just after it had begun to lie down: 0
+
+| told in the 10 s before | of 3 times | by chance, of 100 folded seconds | |
+|---|---:|---:|---|
+| a line, not the lamp's, not settled yet | 2 | 78 |  |
+| asked: light, by expression | 2 | 2 |  |
+| somebody comes into view | 2 | 21 |  |
+| a line, not the lamp's, settled | 1 | 76 |  |
+| asked: talk, by thought | 1 | 16 |  |
+| asked: act, by thought | 1 | 1 |  |
+| a line, taken for the lamp's, not settled yet | 1 | 0 |  |
+| a line, taken for the lamp's, settled | 1 | 0 |  |
+| a talk opens | 1 | 0 |  |
+| asked: call, by thought | 1 | 1 |  |
+| asked: feel, by talk | 1 | 5 |  |
+| asked: act, by talk | 1 | 5 |  |
+| a move waits: act.tilt, asked by an id | 1 | 0 |  |
+| it sounds itself | 1 | 0 |  |
+| a move started: act.tilt, asked by an id | 1 | 0 |  |
+| a move started: act.scanning, asked by an id | 1 | 1 |  |
+
+- a kind before 4 of 5, and three times chance: too few to say

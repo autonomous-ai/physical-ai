@@ -1,0 +1,22 @@
+
+**with me**
+
+| build | from | minutes | thoughts an hour | carried out, new, an hour | noted, new, an hour |
+|---|---|---:|---:|---:|---:|
+- carried out: too few, 0 hours of today's and 0 of the new one
+- noted: too few, 0 hours of today's and 0 of the new one
+
+**in the room**
+
+| build | from | minutes | thoughts an hour | carried out, new, an hour | noted, new, an hour |
+|---|---|---:|---:|---:|---:|
+| new | 30 Dec, 15:51 | 42 | 279 | 7.2 | 15.9 |
+- carried out: too few, 0 hours of today's and 1 of the new one
+- noted: too few, 0 hours of today's and 1 of the new one
+
+**nobody**
+
+| build | from | minutes | thoughts an hour | carried out, new, an hour | noted, new, an hour |
+|---|---|---:|---:|---:|---:|
+- carried out: too few, 0 hours of today's and 0 of the new one
+- noted: too few, 0 hours of today's and 0 of the new one

@@ -1,0 +1,63 @@
+- `8aaa132eab`, 0.52 h: whole; of 477 steps 257 labelled clock and 220 change
+- `95389d7aa7`, 0.98 h: whole; of 428 steps, what was new: own 119, event 108, first 55, picture 53, line 53, the air 17, looked 11, how they are at the desk 6, the light 3, kept 2, what isn't well 1; no new thought step in 1 of 59 minutes
+
+| our Qwen, an hour | build | begun | answered | tokens read | of them anew | written | pictures, KiB | tokens read, less by | anew, less by |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| a step | 8aaa132eab | 923 | 888 | 8,624,007 | 8,624,007 | 115,376 | 123,826 |  |  |
+| a step | 95389d7aa7 | 435 | 357 | 4,443,348 | 4,395,013 | 52,483 | 105,256 | 48 of 100 | 49 of 100 |
+| whether a skill fits | 8aaa132eab | 459 | 226 | 1,454,345 | 571,558 | 75,254 | 0 |  |  |
+| whether a skill fits | 95389d7aa7 | 589 | 393 | 2,143,054 | 1,074,458 | 76,810 | 0 | -47 of 100 | -88 of 100 |
+| where a thing is * | 8aaa132eab | 617 | 615 | 413,114 | 413,114 | 11,475 | – |  |  |
+| where a thing is * | 95389d7aa7 | 82 | 82 | 51,223 | 51,223 | 1,394 | – | 88 of 100 | 88 of 100 |
+| what it sees * | 8aaa132eab | 341 | 341 | 174,915 | 174,915 | 24,141 | – |  |  |
+| what it sees * | 95389d7aa7 | 237 | 237 | 78,291 | 78,291 | 28,373 | – | 55 of 100 | 55 of 100 |
+| the day so far * | 8aaa132eab | 14 | 14 | 90,466 | 90,466 | 7,368 | 0 |  |  |
+| the day so far * | 95389d7aa7 | 13 | 13 | 88,298 | 88,298 | 4,000 | 0 | 2 of 100 | 2 of 100 |
+| who a line is for * | 8aaa132eab | 0 | 0 | 0 | 0 | 0 | 0 |  |  |
+| who a line is for * | 95389d7aa7 | 6 | 5 | 4,596 | 4,596 | 10 | 0 | – | – |
+| whether they want not to be heard * | 8aaa132eab | 0 | 0 | 0 | 0 | 0 | 0 |  |  |
+| whether they want not to be heard * | 95389d7aa7 | 14 | 7 | 3,531 | 3,531 | 217 | 0 | – | – |
+| no name * | 8aaa132eab | 0 | 0 | 0 | 0 | 0 | 0 |  |  |
+| no name * | 95389d7aa7 | 6 | 2 | 1,837 | 1,837 | 104 | 0 | – | – |
+| whose words they are * | 8aaa132eab | 0 | 0 | 0 | 0 | 0 | 0 |  |  |
+| whose words they are * | 95389d7aa7 | 4 | 4 | 1,074 | 1,074 | 53 | 0 | – | – |
+| whether it was answered * | 8aaa132eab | 0 | 0 | 0 | 0 | 0 | 0 |  |  |
+| whether it was answered * | 95389d7aa7 | 2 | 2 | 954 | 954 | 4 | 0 | – | – |
+| whether a stop word was its own * | 8aaa132eab | 0 | 0 | 0 | 0 | 0 | 0 |  |  |
+| whether a stop word was its own * | 95389d7aa7 | 2 | 2 | 519 | 519 | 4 | 0 | – | – |
+| what a stop word was * | 8aaa132eab | 0 | 0 | 0 | 0 | 0 | 0 |  |  |
+| what a stop word was * | 95389d7aa7 | 2 | 2 | 393 | 393 | 4 | 0 | – | – |
+| whether it goes on with the line before * | 8aaa132eab | 0 | 0 | 0 | 0 | 0 | 0 |  |  |
+| whether it goes on with the line before * | 95389d7aa7 | 1 | 1 | 230 | 230 | 2 | 0 | – | – |
+| **all** | 8aaa132eab | 2,354 | 2,085 | 10,756,848 | 9,874,061 | 233,615 | ≥ 123,826 |  |  |
+| **all** | 95389d7aa7 | 1,394 | 1,107 | 6,817,345 | 5,700,415 | 163,457 | ≥ 105,256 | 37 of 100 | 42 of 100 |
+
+On the talk's service, not counted: 8aaa132eab 1434 an hour · 95389d7aa7 2286 an hour
+
+## What became of those in the record (dev.sh)
+
+8aaa132eab | 2026-12-30T12:40:00+07:00 to 2026-12-30T13:11:00+07:00 | record edges 2026-12-29T19:29:43+07:00 to 2026-12-30T16:50:03+07:00 | edges covered
+Audit {'other rounds': 2} Step starts 257 clock 220 change
+95389d7aa7 | 2026-12-30T15:51:00+07:00 to 2026-12-30T16:50:00+07:00 | record edges 2026-12-29T19:29:43+07:00 to 2026-12-30T16:50:03+07:00 | edges covered
+Audit {'other rounds': 1} Step starts 372 clock 56 change
+| question | build | starts | starts/h | sizes missing | recorded KiB/h | KiB/h saved |
+|---|---|---:|---:|---:|---:|---:|
+| a step | 8aaa132eab | 477 | 923.2 | 0 | 123826.5 | – |
+| a step | 95389d7aa7 | 428 | 435.3 | 0 | 105256.3 | +15.0% |
+| whether a skill fits | 8aaa132eab | 235 | 454.8 | 0 | 0.0 | – |
+| whether a skill fits | 95389d7aa7 | 578 | 587.8 | 0 | 0.0 | – |
+| whether what they wait for is so | 8aaa132eab | 0 | 0.0 | 0 | 0.0 | – |
+| whether what they wait for is so | 95389d7aa7 | 0 | 0.0 | 0 | 0.0 | – |
+| question | build | whole | failed | other end | no known end | second asks |
+|---|---|---:|---:|---:|---:|---:|
+| a step | 8aaa132eab | 457 | 17 | 3 | 0 | 0 |
+| whether a skill fits | 8aaa132eab | 114 | 6 | 115 | 0 | 2 |
+| a step | 95389d7aa7 | 346 | 59 | 23 | 0 | 0 |
+| whether a skill fits | 95389d7aa7 | 383 | 3 | 191 | 1 | 1 |
+
+8aaa132eab skill checks, recorded message bytes including second asks: 2553609 known, 1243364 on other ends, 66157 failed, 0 without known ends. Missing sizes: 0.
+
+
+95389d7aa7 skill checks, recorded message bytes including second asks: 6918065 known, 2374302 on other ends, 34674 failed, 9886 without known ends. Missing sizes: 0.
+
+Recorded first asks only. KiB is rounded down per ask. Check continuous capture independently.
