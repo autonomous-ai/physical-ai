@@ -80,7 +80,7 @@ class Case:
     facts: list
     lasts: float = 60
     needs: dict = field(default_factory=dict)  # Id: the most seconds from when it could be known to the question that's told of it.
-    due: list = field(default_factory=list)  # (from, to): a question has to begin in there.
+    due: list = field(default_factory=list)  # (from, to) or (from, to, id): a question has to begin in there, and id has to stand in it.
     beside: dict = field(default_factory=dict)  # Id: what has to stand beside it in the same question.
     most: int = 99  # Questions in all.
     cut: tuple = ()  # Which questions are cut, by their number from 0.
@@ -138,12 +138,16 @@ CASES = [
     Case("the head turns: never looked there, then back", "Light 2", [Fact("here", 0, "the desk", of="picture", value="desk"),
          Fact("there", 20, "a shelf it has never looked at", of="picture", value="shelf"),
          Fact("again", 40, "the desk, as it was", of="picture", value="desk", like="here")], needs={"here": 1, "there": 1}, most=2),
-    Case("it wasn't sure", "Mirror PM 1", [Fact("cup", 5, "a cup, or a phone", of="desk")], needs={"cup": 1}, due=[(9, 40)], most=2, unsure={"cup": 1}),
+    Case("it wasn't sure", "Mirror PM 1", [Fact("cup", 5, "a cup, or a phone", of="desk")], needs={"cup": 1}, due=[(9, 40, "cup")], most=2, unsure={"cup": 1}),
     Case("it is never sure", "Mirror PM 1, Echo 3", [Fact("cup", 5, "white on white", of="desk")], lasts=600, needs={"cup": 1}, most=4, unsure={"cup": 99}),
     Case("the camera stands still", "Mirror PM 2", [FIRST, Fact("blind", 10, "no fresh picture: it can't tell", known=20, of="camera", value="not known")],
          needs={"blind": 1}, most=2),
     Case("back in ten minutes, and nobody comes", "Mirror PM 3", [Fact("wish", 0, "they'll be back in ten minutes", of="wish", waits_for="who", due=600)],
-         lasts=700, needs={"wish": 1}, due=[(600, 605)], most=2),
+         lasts=700, needs={"wish": 1}, due=[(600, 605, "wish")], most=2),
+    Case("back in ten minutes, nobody comes, and just that question is cut", "Mirror PM 3", [Fact("wish", 0, "they'll be back in ten minutes", of="wish", waits_for="who", due=600)],
+         lasts=700, needs={"wish": 1}, due=[(604, 640, "wish")], most=3, cut=(1,)),
+    Case("back in ten minutes, and the thinking is begun anew meanwhile", "Mirror PM 3, Bus 1", [Fact("wish", 0, "they'll be back in ten minutes", of="wish", waits_for="who",
+         due=600)], lasts=700, needs={"wish": 1}, due=[(600, 605, "wish")], most=2, anew=300),
     Case("back in ten minutes, and there they are", "Mirror PM 3", [Fact("wish", 0, "they'll be back in ten minutes", of="wish", waits_for="who", due=600),
          Fact("back", 400, "they are back", of="who", value="one", ends="wish")], lasts=700, needs={"back": 1}, most=2),
     Case("a small light turns green", "Radio 2", [FIRST, Fact("green", 30, "the light on the box is green", of="light", value="green", small=True)], most=1),
@@ -153,7 +157,7 @@ CASES = [
     Case("its own words ended as meant, ten times", "Sounds", [FIRST] + [Fact(f"said{n}", 8 + 5 * n, "its own words, said whole", of="own", value=f"said{n}",
          meant=True) for n in range(10)], most=1),
     Case("its own words broke off", "Sounds", [FIRST, Fact("said", 10, "its own words, said whole", of="own", value="said", meant=True),
-         Fact("broke", 30, "its own words broke off, and where", of="own", value="broke")], needs={"broke": 1}, beside={"broke": "said"}, most=2),
+         Fact("broke", 30, "its own words broke off, and where", of="own, broken", value="broke")], needs={"broke": 1}, beside={"broke": "said"}, most=2),
     Case("the cat, and the cup that stood there", "Mirror PM 4", [Fact("cup", 0, "a cup stands at the edge", of="cup"), Fact("cat", 40, "a cat is on the desk", of="cat")],
          needs={"cup": 1, "cat": 1}, beside={"cat": "cup"}, most=2),
     Case("room for what it had kept", "Quiet 2, Builder 4", [FIRST, Fact("quiet", 30, "nobody talks any more", of="talk", lets_out=True, small=True)], most=1, out=(30, 31)),
@@ -227,9 +231,9 @@ def faults(case, asked, outs):
             wrong.append(f"never told of {id}")
         elif when[0] - known[id] > most:
             wrong.append(f"told of {id} after {when[0] - known[id]:g} s, at most {most}")
-    for start, end in case.due:
-        if not any(start <= began <= end for began, _ in whole):
-            wrong.append(f"no question from {start} to {end} s")
+    for start, end, *of in case.due:
+        if not any(start <= began <= end and all(id in ask.told + ask.beside for id in of) for began, ask in whole):
+            wrong.append(f"no question from {start} to {end} s" + "".join(f" with {id} in it" for id in of))
     for id in facts:
         times = sum(id in ask.told for _, ask in whole)
         if times > 1 + case.unsure.get(id, 0):
@@ -237,6 +241,14 @@ def faults(case, asked, outs):
     for right in (fact for fact in case.facts if fact.puts_right):
         if any(began >= known[right.id] and right.puts_right in ask.told and right.id not in ask.told for began, ask in whole):
             wrong.append(f"told {right.puts_right}, though it was known not to be so")
+    told = set()
+    for began, ask in whole:
+        told |= set(ask.told)
+        for id in ask.beside:
+            over = [one.id for one in case.facts if one.id != id and known[one.id] <= began and (one.puts_right == id or one.id in told and (
+                one.ends == id or one.of and one.of == facts[id].of and known[one.id] >= known[id]))]
+            if over:
+                wrong.append(f"told that {id} stands, and {over[-1]} had taken its place")
     for id, stands in case.beside.items():
         if not any(id in ask.told and stands in ask.told + ask.beside for _, ask in whole):
             wrong.append(f"told of {id} without {stands}")
@@ -309,6 +321,7 @@ class AListOfWhatHappened(Design):
         self.told, self.stands, self.values, self.waits = {}, {}, {}, {}
         self.failed, self.not_before, self.doubts, self.look_again, self.out = 0, 0, {}, [], False
         self.halves = set()  # Of what more is under way.
+        self.late = []  # The wishes whose hour is why it asks now.
 
     def knows(self, now, fact):
         self.out |= fact.lets_out
@@ -338,8 +351,7 @@ class AListOfWhatHappened(Design):
         again = [fact for at, fact in self.look_again if now >= at]
         if now < self.not_before or not (late or again or any(why and fact.id not in self.halves for fact, why in self.new)):
             return None
-        for wish in late:
-            del self.waits[wish.id]
+        self.late = [wish.id for wish in late]
         self.look_again = [(at, fact) for at, fact in self.look_again if now < at]
         held = [one for one in self.new if one[0].id in self.halves]
         reasons = [(fact, True) for fact in again] + [one for one in self.new if one[1] and one not in held]
@@ -348,7 +360,14 @@ class AListOfWhatHappened(Design):
         chosen += rest[len(rest) - min(len(rest), ROOM - len(chosen)):]
         self.under_way = chosen
         self.new = reasons[ROOM:] + held
-        return Ask([fact.id for fact, _ in chosen], [id for id in self.told if id not in {fact.id for fact, _ in chosen}])
+        return Ask([fact.id for fact, _ in chosen], self.stand({fact.id for fact, _ in chosen}))
+
+    def stand(self, chosen):
+        """What it was told and still stands: nothing that has been put right, is over, or whose place another has taken."""
+        known = list(self.told.values()) + [fact for fact, _ in self.under_way]
+        over = {name for fact in known for name in (fact.puts_right, fact.ends)}
+        last = {fact.of or fact.id: fact.id for fact in known}
+        return [id for id, fact in self.told.items() if id not in chosen and id not in over and last[fact.of or id] == id]
 
     def ended(self, now, whole, unsure, stood):
         if not whole:
@@ -357,9 +376,11 @@ class AListOfWhatHappened(Design):
             self.not_before = now + self.FAILED_S[min(self.failed, len(self.FAILED_S)) - 1]
         else:
             self.failed = 0
+            for id in self.late:
+                self.waits.pop(id, None)
             self.new = [one for one in self.under_way if one[0].id not in stood] + self.new
             for fact, _ in (one for one in self.under_way if one[0].id in stood):
-                self.told[fact.id] = True
+                self.told[fact.id] = fact
                 if fact.id in unsure:
                     self.doubts[fact.id] = self.doubts.get(fact.id, 0) + 1
                     if self.doubts[fact.id] <= len(self.UNSURE_S):
@@ -367,10 +388,10 @@ class AListOfWhatHappened(Design):
         self.under_way = []
 
     def keeps(self):
-        return self.told
+        return dict(self.told), dict(self.waits)
 
     def takes_up(self, kept):
-        self.told = dict(kept)
+        self.told, self.waits = kept
 
     def lets_out(self, now):
         out, self.out = self.out, False
