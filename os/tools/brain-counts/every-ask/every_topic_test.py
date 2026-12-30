@@ -132,6 +132,12 @@ class EveryTopic(unittest.TestCase):
         self.assertIn("`ROW | a/b | 7199 of 7200 reached the recorder, 0 out of order | test lamp, virtual 0, lamp, 29 Dec 10:00 to 11:59 |", text)
         self.assertIn("`SCORE | a/b | 3 | 3.3", text)
 
+    def test_it_says_when_a_program_was_begun_anew(self):
+        both = lambda topic, second: (STEADY, steady(topic, 100, source="cloud") + steady(topic, 100, source="cloud", boot="b2", since=second))
+        text = printed({"a_b.jsonl": both("a/b", 102), "b_c.jsonl": both("b/c", 104), "c_d.jsonl": (STEADY, steady("c/d", 200))})
+        self.assertIn("- cloud: 10:01:42, 3.0 s behind its last on `a/b`\n\n", text)
+        self.assertNotIn("Begun anew, by", printed({"c_d.jsonl": (STEADY, steady("c/d", 200))}))
+
     def test_eight_hours_on_end(self):
         sparse = lambda topic, hours, without=(): [said(topic, "p", n + 1, n * 10, {}) for n in range(hours * 360 + 1) if n not in without]
         files = {"a_b.jsonl": (STEADY, sparse("a/b", 10)), "b_c.jsonl": (STEADY, sparse("b/c", 10, (700,))),

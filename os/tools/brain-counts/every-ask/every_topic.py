@@ -142,8 +142,17 @@ def told(job):
             "cut": cut, "who": who, "starts": len({key[1:] for key in topic.numbers}), "sent": sent, "recorded": recorded, "missing": missing, "back": back[name],
             "period": period, "late": sum(gap * 1000 > LATE * period for gap, _ in gaps) if period else None, "longest": max(gaps, default=None),
             "first": times[0], "last": times[-1], "holes": holes_of(topic) if name not in thinned else [], "thinned": name in thinned,
-            "kinds": {kind: tuple(its) for kind, its in delivered.by_kind(topic, going, []).items()}, "hours": delivered.hours_of(topic, begins)}
+            "kinds": {kind: tuple(its) for kind, its in delivered.by_kind(topic, going, []).items()}, "hours": delivered.hours_of(topic, begins),
+            "anew": anew_of(topic)}
     return out, notes
+
+
+def anew_of(topic):
+    """[(who, when its first message after the last of the one before came, how long after)] of each writer begun anew."""
+    by = collections.defaultdict(list)
+    for (_, source, _), whens in topic.when.items():
+        by[source].append((min(whens), max(whens)))
+    return [(source, first, first - last) for source, spans in sorted(by.items()) for (_, last), (first, _) in zip(sorted(spans), sorted(spans)[1:])]
 
 
 def holes_of(topic):
@@ -233,6 +242,19 @@ def show(here, silent, notes, began, over, build):
         for name in bad:
             holes = here[name]["holes"]
             print(f"- `{name}`: {here[name]['missing']} in {len(holes)} holes" + (": " + ", ".join(f"{n} behind {clock(at)}" for n, at in holes[:HOLES_SHOWN]) if holes else ""))
+    anew = collections.defaultdict(list)
+    for name, one in here.items():
+        for source, first, after in one["anew"]:
+            anew[source].append((first, after, name))
+    if anew:
+        # Said by each program once, by the topic that shows it first: the record can't tell a fall from a hand.
+        print("\n## Begun anew, by a new number from 1: by a hand, a switch or a fall; the record can't say which\n")
+        for source, its in sorted(anew.items()):
+            times = []
+            for first, after, name in sorted(its):
+                if not times or first - times[-1][0] > delivered.APART_S:
+                    times.append((first, after, name))
+            print(f"- {code(source)}: " + ", ".join(f"{clock(first)}, {after:.1f} s behind its last on `{name}`" for first, after, name in times))
     print("\n## By what went on: there of all, and on how many occasions; fewer than ten count 0\n\n| topic | " + " | ".join(KINDS) + " | sum of the shares through six, times ten |\n|---|" + "---:|" * (len(KINDS) + 1))
     scores = {}
     for name, one in here.items():
