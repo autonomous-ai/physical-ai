@@ -1,0 +1,37 @@
+ba653f51e6, ask_timing.py, asks-12 and asks-21, 30 Dec, build b7896042ca; voice/saying joined from the lamp's own files
+
+us start-minus-sound act/progress=208 act/request=212 hearing/line=72 mind/decision=26 speaker/played=1924 voice/line=11 voice/saying=34
+asks-01 after-silence stand=check-pose:?no-start
+asks-02 after-silence left=within[-1934238,-1914238]
+asks-03 after-silence warm=?no-start
+asks-04 after-silence nod=marked:?never-began
+asks-05 after-silence up=within[-1721204,-1701204]
+asks-06 ?multiple-lines
+asks-07 ?no-link
+asks-08 after-silence blue=?no-start
+asks-09 ?no-link
+asks-10 after-silence off=?no-start
+asks-11 after-silence on=?no-start
+asks-12 after-silence front=?no-match
+us start-minus-sound act/progress=380 act/request=385 hearing/line=162 mind/decision=47 speaker/played=4489 voice/line=21 voice/saying=87
+asks-13 after-silence bright=?no-start
+asks-14 after-silence dim=?no-start
+asks-15 after-silence right=?no-match
+asks-16 after-silence left=?no-match
+asks-17 after-silence warm=?no-match
+asks-18 after-silence nod=marked:?never-began
+asks-19 at-start green=?no-start
+asks-20 after-silence red=?no-start
+asks-21 after-silence nod=?never-began shake=?never-began ?never-began
+asks-22 after-silence white=?no-start up=within[-461252,-441252]
+asks-23 after-silence down=?never-began
+asks-24 ?multiple-lines
+asks-25 after-silence yawn=?no-match
+asks-26 after-silence curious=marked:?never-began
+asks-27 no-voice shake=marked:?sound
+asks-28 n/a
+asks-29 n/a
+asks-31 n/a
+asks-32 n/a
+asks-33 n/a
+asks-30 after-silence front=within[-1970203,-1950203] plain=?no-start
