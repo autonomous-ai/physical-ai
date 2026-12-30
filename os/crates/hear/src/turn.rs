@@ -136,6 +136,8 @@ struct Open {
     spoke_us: u64,
     judged: Judged,
     asked: Asked,
+    /// Measurement: `spoke_us` when the judge was last asked.
+    asked_us: u64,
 }
 
 /// One microphone's turns.
@@ -148,6 +150,18 @@ pub struct Turn {
     spoke: usize,
     utterance: u64,
     generation: u64,
+}
+
+/// Measurement, not to be joined: an asking about a pause that is given up before its answer. `spoke_us` is the pause's
+/// moment only while nothing was said since, so the asking's own is kept beside it.
+fn dropped(open: &Open) {
+    if matches!(open.judged, Judged::Asked(_)) {
+        eprintln!(
+            "pai-hear: pausenum dropped {} at={}",
+            open.asked_us,
+            pai_ipc::monotonic_us(),
+        );
+    }
 }
 
 impl Turn {
@@ -360,6 +374,7 @@ impl Turn {
         open.speech = u16::try_from(speech).unwrap_or(u16::MAX);
         open.asked = Asked::Nobody;
         // What was asked of the pause was of both.
+        dropped(open);
         open.judged = Judged::Not;
         self.judge.cancel();
         self.utterance += 1;
@@ -371,6 +386,9 @@ impl Turn {
     /// The senses shut, or sound was lost: nothing heard before counts any more. When the open line's last speech
     /// ended, if one was open.
     pub fn forget(&mut self) -> Option<u64> {
+        if let Some(open) = &self.open {
+            dropped(open);
+        }
         self.judge.cancel();
         self.before.clear();
         self.vad = detector();
@@ -414,6 +432,7 @@ impl Turn {
             spoke_us: at_us + BLOCK_US,
             judged: Judged::Not,
             asked: Asked::Nobody,
+            asked_us: 0,
         });
         Step::Began {
             at_us: began_us,
@@ -448,6 +467,7 @@ impl Turn {
             self.spoke = open.sound.len();
             open.asked = Asked::Nobody;
             if open.judged != Judged::Not {
+                dropped(open);
                 open.judged = Judged::Not;
                 self.judge.cancel();
             }
@@ -466,6 +486,7 @@ impl Turn {
                 generation: self.generation,
                 check: 0,
             };
+            open.asked_us = open.spoke_us;
             open.judged = match self.judge.submit(token, &open.sound) {
                 Submit::Accepted => Judged::Asked(token),
                 // Asked again with the next block.
@@ -488,6 +509,7 @@ impl Turn {
         };
         if over || longest {
             let spoke_us = open.spoke_us;
+            dropped(open);
             self.judge.cancel();
             self.open = None;
             return Step::Ended { spoke_us };

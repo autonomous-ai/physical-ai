@@ -11,6 +11,16 @@ use std::{
     time::Duration,
 };
 
+/// Measurement, not to be joined: the ears were asked about a pause, and there is no number.
+fn nobody(asked: &Asked) {
+    eprintln!(
+        "pai-hear: pausenum nobody {} {} at={}",
+        asked.line,
+        asked.since_us,
+        pai_ipc::monotonic_us(),
+    );
+}
+
 /// Which of a line's sound it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Of {
@@ -82,6 +92,8 @@ impl Asker {
         Self::new(bus, service, within, move |asked, somebody: Somebody| {
             if let Some(sure) = somebody.sure.filter(|_| somebody.check().is_ok()) {
                 told(asked.line, asked.since_us, (sure * 100.0).round() as u8);
+            } else {
+                nobody(&asked);
             }
         })
     }
@@ -131,10 +143,13 @@ impl Asker {
                 let sound: Vec<u8> = asked.sound.iter().flat_map(|s| s.to_le_bytes()).collect();
                 let answer = asks.call_attached(&id, &body(&asked), Some(&sound), 0, within);
                 // Nobody there, or too late: the line goes without.
-                if let Ok((answer, _)) = answer
-                    && let Ok(answer) = serde_json::from_value(answer)
+                match answer
+                    .ok()
+                    .and_then(|(answer, _)| serde_json::from_value(answer).ok())
                 {
-                    told(asked, answer);
+                    Some(answer) => told(asked, answer),
+                    None if name == Somebody::SERVICE => nobody(&asked),
+                    None => {}
                 }
             }
         });
