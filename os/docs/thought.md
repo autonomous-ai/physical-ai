@@ -220,7 +220,7 @@ conversation still knows what it said a minute ago.
 of what has happened. Until then a thought knew of it only what the page had kept: of 51 wishes on 30 December to say again
 what somebody had heard within the hour, 42 came from a thought that hadn't the remark in its text (#13270).
 - **In the list:** its own remarks and those a skill had it say, the newest ten (`UNASKED_TOLD`), oldest first, each by the clock
-  and in its words. Nothing they asked for, no timer or reminder of theirs, and nothing a computer had it read out.
+  and in its words. Nothing they asked for, also of a skill (`asked_by` of `act/now`), no timer or reminder of theirs, and nothing a computer had it read out.
 - **As it was heard:** of a line cut short that much; with nothing heard, or nobody saying how much, no line.
 - **Never twice:** a line that still stands among what has happened isn't in it. It is told with a moment and is no part of
   the history.

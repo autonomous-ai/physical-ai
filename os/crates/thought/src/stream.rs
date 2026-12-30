@@ -539,6 +539,8 @@ pub struct View {
     /// What has the voice or waits for it, by the ids of the asks, and when `act/now` said so. None
     /// while it isn't heard.
     pub voice: Option<(u64, Vec<String>)>,
+    /// Those of them that a person had asked for, as a skill's: its line doesn't say so.
+    pub asked_for: Vec<String>,
     /// The talk its voice is in now (`world/state`'s `signals.talk`, contract 0.162).
     pub talk: Option<Talk>,
     /// Somebody here is in need, since when (`signals.in_need_us`, contract 0.339).
@@ -709,6 +711,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         knows_us: 0,
         works: None,
         voice: None,
+        asked_for: Vec::new(),
         talk: Talk::of(state),
         in_need_us: state["signals"]["in_need_us"].as_u64(),
         owes: Owed::of(state),
@@ -2704,6 +2707,8 @@ pub struct Stream {
     shown_places: Vec<(u64, Option<pai_msgs::head_settle::Pose>)>,
     /// What it said today that nobody had asked for, oldest first.
     unasked: std::collections::VecDeque<Unasked>,
+    /// The newest talks a person had asked for ([`View::asked_for`]).
+    asked_for: std::collections::VecDeque<String>,
     /// What looks without an older picture saw ([`Fresh::met`]), while only the thought under way was shown that place.
     saw_there: Vec<(u64, Option<pai_msgs::head_settle::Pose>, String)>,
     /// So is what somebody was seen to do ([`crate::weigh::Deeds::done_since`]).
@@ -3017,6 +3022,7 @@ impl Stream {
             shown_places: Vec::new(),
             saw_there: Vec::new(),
             unasked: std::collections::VecDeque::new(),
+            asked_for: std::collections::VecDeque::new(),
             on_the_phone: false,
             seen_on_a_call_us: None,
             they_talk: false,
@@ -6574,11 +6580,21 @@ impl Stream {
                 (one.said.cut, one.said.heard) = (true, Some(*heard));
             }
         }
+        for ask in &view.asked_for {
+            if !self.asked_for.contains(ask) {
+                self.asked_for.push_back(ask.clone());
+            }
+        }
+        while self.asked_for.len() > MOST_KEPT {
+            self.asked_for.pop_front();
+        }
+        let asked_for = &self.asked_for;
         let today = view.clock.map(|(_, day)| day);
         self.unasked.retain(|one| {
             let day = one.clock.map(|(_, day)| day);
             let before = view.in_need_us.is_none_or(|need| one.said.at_us < need);
-            before && (today.is_none() || day.is_none() || day == today)
+            let theirs = (one.said.ask.as_ref()).is_some_and(|ask| asked_for.contains(ask));
+            before && !theirs && (today.is_none() || day.is_none() || day == today)
         });
         // Those its list still has are told there, and count for none of the ten.
         let mut left = (self.unasked.iter())

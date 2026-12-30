@@ -191,3 +191,31 @@ async fn the_list_is_of_today_and_ends_with_a_forget() {
     let none = told(&model, &mut stream, 37, &at_ten(3)).await;
     assert!(!none.contains(DISK), "{none}");
 }
+
+/// "Tell me how the air is", and a skill says it: its line answers nobody by its own word, and `act/now` says that a person had asked for it, before the line comes or behind it.
+#[tokio::test]
+async fn a_skill_they_asked_for_said_nothing_by_itself() {
+    for (asked_at, listed) in [(None, true), (Some(10), false), (Some(11), false)] {
+        let (model, mut stream) = stream();
+        let skills = Said {
+            own: false,
+            ..own(9, "The air is stuffy.")
+        };
+        let mut fresh = Some(says(skills));
+        for at_s in [10, 11] {
+            let asked = (asked_at == Some(at_s)).then(|| "run-9".to_owned());
+            let view = View {
+                asked_for: asked.into_iter().collect(),
+                ..at_ten(2)
+            };
+            stream.poll(at_s * S, &view, fresh.take().unwrap_or_default());
+        }
+        stream.paged(12 * S);
+        let told = told(&model, &mut stream, 13, &at_ten(2)).await;
+        assert_eq!(
+            told.contains("The air is stuffy."),
+            listed,
+            "{asked_at:?}: {told}"
+        );
+    }
+}
