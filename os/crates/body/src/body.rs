@@ -238,6 +238,14 @@ const TURNING_COST: f32 = 0.25;
 /// that starts something reads highest before it moves fast, and that was taken for a hand (#12964). The lower of two
 /// nights on lamp-dbda with nobody near, 25 and 26 Dec, over 27,000 reads.
 const STARTING_COST: [f32; 3] = [0.0175, 0.006, 0.0072];
+/// What a joint that hasn't moved yet pushes by itself, in load for each count its goal has gone ahead since it rested
+/// there: pitch, roll, base. Only the roll's is measured: asked for slowly it stands still for 0.2 to 0.4 s and then
+/// breaks loose, and that was taken for a hand (lamp-52e6, 29 Dec, nobody near). 4.5 to 5.3 a count in eight of ten of
+/// 2,156 reads; the lowest, so that no hand is taken for it.
+const STANDING_PUSH: [f32; 3] = [0.0, 4.5, 0.0];
+/// Never more of it than this: with the bound of 150 what the roll was seen to break loose at, 256. What holds it
+/// harder than that is a hand at once.
+const STANDING_PUSH_MOST: f32 = 105.0;
 const HAND_STEPS: u16 = 50;
 use crate::HAND_MOVED;
 const LIMP_LAG: u16 = 11;
@@ -866,6 +874,25 @@ fn left_over(load: u16, goal: u16, reads: &Reads, starting: f32, helps: u16) -> 
     let faster = (is - was) / now.0.saturating_sub(then.0).max(TICK).as_secs_f32();
     let turning = (is * TURNING_COST - f32::from(helps)).max(0.0);
     load.saturating_sub((turning + faster.max(0.0) * starting) as u16)
+}
+
+/// A joint as it last rested at its goal: where it was, its goal and its load then.
+#[derive(Clone, Copy)]
+struct Stood {
+    at: u16,
+    goal: u16,
+    load: u16,
+}
+
+/// The part of a joint's load that is its own push while it still stands (`STANDING_PUSH`): never more than the load has
+/// risen by since it rested. A hand that was there already, that moves it, that stops it on its way, or that presses while
+/// the goal stays, takes nothing off.
+fn standing_push(is: (u16, u16), goal: u16, stood: Stood, each: f32) -> u16 {
+    let (at, load) = is;
+    let ahead = f32::from(goal) - f32::from(stood.goal);
+    let way = (f32::from(goal) - f32::from(at)).signum();
+    let push = (way * ahead * each).clamp(0.0, STANDING_PUSH_MOST) as u16;
+    push.min(load.saturating_sub(stood.load))
 }
 
 /// The window a head or base goal must be inside for a joint whose servo
@@ -8941,6 +8968,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut stuck = [0u8; 3];
     // When and where the base was read one and two steps ago ([`left_over`]).
     let mut turned_from: [Option<Reads>; 3] = [None; 3];
+    // Each joint as it rested at its goal, until it moves, and its goals of the last steps, the newest first
+    // ([`standing_push`]).
+    let mut stood_at: [Option<Stood>; 3] = [None; 3];
+    let mut goals_from: [Option<[u16; 5]>; 3] = [None; 3];
 
     let mut held_from = [0u16; 3];
     let mut in_hand = [0u16; 3];
@@ -14086,6 +14117,31 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 (false, (weighs, _)) => weighs,
             };
             is.load = left_over(is.load, written[index], &reads, STARTING_COST[index], helps);
+            let goal = written[index];
+            let [one, two, three, four, _] = goals_from[index].unwrap_or([goal; 5]);
+            let goals = [goal, one, two, three, four];
+            goals_from[index] = Some(goals);
+            // Only a start from rest: a joint that a finger stops on its way was following a goal that went on.
+            let rests = goals.iter().all(|was| was.abs_diff(goal) <= STOOD_JITTER)
+                && reads
+                    .iter()
+                    .all(|(_, at)| at.abs_diff(is.position) <= STOOD_JITTER)
+                && goal.abs_diff(is.position) <= lease::REST_SLACK;
+            stood_at[index] = if held[index] {
+                None
+            } else if rests {
+                Some(Stood {
+                    at: is.position,
+                    goal,
+                    load: is.load,
+                })
+            } else {
+                stood_at[index].filter(|stood| stood.at.abs_diff(is.position) <= STOOD_JITTER)
+            };
+            // And only while its goal goes on: once that has ended, what it still pushes against is judged whole.
+            if let Some(stood) = stood_at[index].filter(|_| four != goal) {
+                is.load -= standing_push((is.position, is.load), goal, stood, STANDING_PUSH[index]);
+            }
             if !held[index] {
                 held_still[index] = (is.position, 0);
                 stopped_short[index] = None;
