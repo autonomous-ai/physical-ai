@@ -793,6 +793,16 @@ impl Grown {
                         Some((new_n, track, since, away, true))
                     })
                     .unwrap_or_else(|| (new_n, id.clone(), at_us, None, false));
+                crate::visit_pair::because(
+                    &id,
+                    if !guessed {
+                        "fresh"
+                    } else if followed().is_some() {
+                        "follows"
+                    } else {
+                        "last lost"
+                    },
+                );
                 self.face_n = self.face_n.max(n);
                 self.tracks.push_back(FaceKept {
                     id: id.clone(),
@@ -847,13 +857,23 @@ impl Grown {
         };
         // Each of the two for itself: whoever walked by across a busy room took the number of who had sat there, whom the eyes still knew
         // (30 Dec, #13196), and none of those who sat there may cost one across the room theirs (Mirror PM, Learn).
-        for near in [true, false] {
-            while self.tracks.iter().filter(|kept| kept.near == near).count() > TRACKS_KEPT
+        if crate::visit_pair::pooled() {
+            while self.tracks.len() > TRACKS_KEPT
                 && let Some(gone) = (0..self.tracks.len())
-                    .filter(|&at| self.tracks[at].near == near && !in_look(&self.tracks[at].id))
+                    .filter(|&at| !in_look(&self.tracks[at].id))
                     .min_by_key(|&at| (self.last_of(at), self.tracks[at].seen))
             {
                 self.tracks.remove(gone);
+            }
+        } else {
+            for near in [true, false] {
+                while self.tracks.iter().filter(|kept| kept.near == near).count() > TRACKS_KEPT
+                    && let Some(gone) = (0..self.tracks.len())
+                        .filter(|&at| self.tracks[at].near == near && !in_look(&self.tracks[at].id))
+                        .min_by_key(|&at| (self.last_of(at), self.tracks[at].seen))
+                {
+                    self.tracks.remove(gone);
+                }
             }
         }
         seen.sort_by(|a, b| b.height.total_cmp(&a.height));
@@ -891,6 +911,7 @@ impl Grown {
                 .max_by_key(|before| before.seen)
                 .map(|before| (before.track.clone(), before.since, before.away));
             if let Some((theirs, since, away)) = theirs {
+                crate::visit_pair::because(id, "same body");
                 self.tell_as(id, &theirs, since, away);
                 for kept in self.tracks.iter_mut().filter(|kept| kept.id == *id) {
                     kept.guessed = true;
@@ -1034,6 +1055,7 @@ impl Grown {
         });
         // The lost one's own ids keep the track.
         if anothers && track != face {
+            crate::visit_pair::because(face, "known name");
             self.as_itself(face);
         }
         self.known_again(face, person);
@@ -1110,6 +1132,7 @@ impl Grown {
             .map(|one| one.id.clone())
             .collect();
         for face in taken {
+            crate::visit_pair::because(&face, "displaced by again");
             self.as_itself(&face);
         }
         self.goes_on_as(id, &track, guessed)
@@ -1133,6 +1156,7 @@ impl Grown {
         let numbers: Vec<u64> = of_them.iter().map(|other| other.n).collect();
         let changed = now.unlike != numbers;
         if mistaken {
+            crate::visit_pair::because(id, "unlike");
             self.as_itself(id);
         }
         if !changed && !mistaken {
@@ -1187,6 +1211,7 @@ impl Grown {
             true => (before.since, before.away),
             false => (now.came, Some(now.came.saturating_sub(gone))),
         };
+        crate::visit_pair::because(face, if same_stay { "joined" } else { "separate stay" });
         self.tell_as(face, track, since, away);
         for kept in self.tracks.iter_mut().filter(|kept| kept.id == face) {
             kept.guessed = guessed;
@@ -1236,6 +1261,7 @@ impl Grown {
         else {
             return;
         };
+        crate::visit_pair::because(&face, "other of two");
         self.tell_as(&face, &track, since, away);
         for kept in self.tracks.iter_mut().filter(|kept| kept.id == face) {
             kept.guessed = true;
@@ -1305,6 +1331,7 @@ impl Grown {
             .map(|kept| kept.id.clone())
             .collect();
         for face in taken {
+            crate::visit_pair::because(&face, "two in view");
             self.as_itself(&face);
         }
     }

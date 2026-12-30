@@ -20,6 +20,7 @@ mod speaker;
 mod talk;
 pub mod under_way;
 mod view;
+pub mod visit_pair;
 pub mod why;
 
 pub use changes::{GONE_US, HELD_US, SLOW_US};
@@ -184,12 +185,14 @@ impl World {
     /// once for all: of who is in view and of what the programs that act are told of the look
     /// (contract 0.247).
     pub fn look(&mut self, mut look: FacesAged, at_us: u64) {
+        visit_pair::begin(&look.faces);
         (look.faces.faces).retain(|face| self.grown.is_someone(face));
         self.faces(&look.faces, at_us);
         let mut told = Vec::new();
         for (id, was) in &look.again {
             let lost = self.grown.visit_of(was);
             let turned = self.grown.here_before(id, was);
+            visit_pair::link(id, turned);
             let face = look.faces.faces.iter().find(|face| face.id == *id);
             let near = face.is_some_and(|face| face.ymax - face.ymin >= pai_msgs::SOMEONE_TALL);
             let then = self.grown.visit_of(id);

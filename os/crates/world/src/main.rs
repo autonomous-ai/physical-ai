@@ -231,6 +231,23 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
 /// `pai-world replay FILE [--check]` (Brain v3's test rig): each moment
 /// pai-world said in the recording, beside what the replay gives for it.
 fn replay(args: &[String]) -> ExitCode {
+    if let [file, flag] = args
+        && flag == "--visit-pair"
+    {
+        return match pai_world::visit_pair::paired(|| {
+            let file = std::fs::File::open(file)?;
+            pai_world::replay::replay(std::io::BufReader::new(file)).map(|_| ())
+        }) {
+            Ok(out) => {
+                print!("{out}");
+                ExitCode::SUCCESS
+            }
+            Err(_) => {
+                eprintln!("Could not replay both passes");
+                ExitCode::FAILURE
+            }
+        };
+    }
     // For a count alone, in no build: what became of each "here before", and no word of the recording.
     if let [file, flag] = args
         && flag == "--why"

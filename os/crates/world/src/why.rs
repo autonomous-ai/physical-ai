@@ -59,6 +59,10 @@ pub(crate) fn told(
     *all.counts.entry((near, when, what)).or_default() += 1;
 }
 
+pub(crate) fn reset() {
+    *TOLD.lock().unwrap_or_else(|held| held.into_inner()) = None;
+}
+
 /// Each visit that a face of the look is told under, near or not as it began.
 pub(crate) fn visit(id: &str, visit: Visit, near: bool) {
     let mut held = TOLD.lock().unwrap_or_else(|held| held.into_inner());
@@ -68,8 +72,17 @@ pub(crate) fn visit(id: &str, visit: Visit, near: bool) {
     };
     let stood = all.stands.insert(id.to_owned(), (track.clone(), since));
     if !all.visits.insert((track, since)) {
+        crate::visit_pair::seen(id, None);
         return;
     }
+    crate::visit_pair::seen(
+        id,
+        Some(match stood {
+            Some((_, before)) if before == since => "rename",
+            Some(_) => "different beginning",
+            None => "first for id",
+        }),
+    );
     let near = usize::from(near);
     all.begun[near] += 1;
     match stood {
