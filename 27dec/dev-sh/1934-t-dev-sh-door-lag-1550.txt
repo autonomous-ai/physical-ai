@@ -1,0 +1,4 @@
+3b59903751, qwen/door_lag.py --check, 30 Dec 15:50:04 to 16:50:04
+
+Record only, no event links. Starts 435 {'incomplete': 83, 'whole': 352}
+First text within 2 s of start including cuts 178 unknown 16
