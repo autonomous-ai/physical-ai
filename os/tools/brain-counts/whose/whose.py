@@ -10,7 +10,7 @@ called; `answer`, to what the lamp has just asked; `again`, a question asked twi
 where it is let go. Taken: the last settled `call/verdict` on the line is open, whatever opened it.
 
 Bars, set before (Builder 4 on #13196, 30 Dec): `murmur` wrongly taken at most half of the build without it, and none fewer right of the other three.
-Fewer than four taken there: the list doesn't show the fault and says nothing. A line that ran together with the talk before it can't be told and is left out;
+Fewer than four taken there: the list doesn't show the fault and says nothing. A line that still holds the call before it can't be told and is left out, and so is an answer to a question the lamp hadn't asked yet;
 fewer than eight usable of a kind: no verdict. It prints no word that isn't the list's own, and none at all of what was heard."""
 import gzip
 import json
@@ -37,45 +37,54 @@ def of(folder, name):
 
 
 def heard(folder):
-    """Each line: when its first words came, and whether its last settled verdict is open."""
-    began, taken = {}, {}
+    """Each line as [its first words, its end], whether its last settled verdict is open, and when the lamp began to speak."""
+    lines, taken, spoke = {}, {}, []
     for row in of(folder, "bus.jsonl"):
-        if row.get("t") not in ("hearing/line", "call/verdict"):
+        if row.get("t") not in ("hearing/line", "call/verdict", "voice/state"):
             continue
         body = row["b"] if isinstance(row["b"], dict) else json.loads(row["b"])
-        if row["t"] == "hearing/line" and body.get("words"):
-            began.setdefault(body["line"], row["at"])
-        elif row["t"] == "call/verdict" and body.get("settled"):
-            taken[body["line"]] = bool((body.get("called") or {}).get("open"))
-    return began, taken
+        if row["t"] == "voice/state":
+            if body.get("state") == "speaking":
+                spoke.append(row["at"])
+        elif row["t"] == "call/verdict":
+            if body.get("settled"):
+                taken[body["line"]] = bool((body.get("called") or {}).get("open"))
+        elif body.get("words"):
+            line = lines.setdefault(body["line"], [row["at"], row["at"], False])
+            if not line[2]:
+                line[1:] = row["at"], bool(body.get("final"))
+    return lines, taken, spoke
 
 
-def one(said, target, began, taken):
-    """Whether the line is taken: None where it can't be told. `again` counts from its first asking."""
-    mine, before = said[target], said[target - 1] if target else None
+def one(said, target, lines, taken, called=None):
+    """Whether a line the clip lay in is taken: None where it can't be told. `called`: the clip before it that was said to the lamp."""
+    mine = said[target]
     if not mine.get("from") or not mine.get("to"):
         return None
-    # First words come within some seconds of the voice's beginning, and never before it.
-    within = [line for line, at in began.items() if mine["from"] <= at <= mine["to"] + 4000]
-    if within:
-        return any(taken.get(line, False) for line in within)
-    # Nothing begun there: it ran together with what was said before, if that line was still open, or it wasn't heard.
-    joined = before and any(before["from"] <= at < mine["from"] for at in began.values())
-    return None if joined else False
+    # Words come some time behind the voice: a line that ended as the clip had just begun isn't its.
+    its = [line for line, (first, last, _) in lines.items() if first < mine["to"] + 1500 and last > mine["from"] + 200]
+    # A line that still holds the call before it is taken for that one, and says nothing of this.
+    if called is not None and any(lines[line][0] < said[called]["to"] for line in its):
+        return None
+    return any(taken.get(line, False) for line in its)
 
 
 def read(folder, plan):
-    began, taken = heard(folder)
+    lines, taken, spoke = heard(folder)
     out = []
     for case in of(folder, "cases.jsonl"):
         want = plan.get(case.get("id"))
-        if not want or not case.get("said") or len(case["said"]) <= want["target"]:
+        said = case.get("said") or []
+        if not want or len(said) <= want["target"]:
             continue
-        got = one(case["said"], want["target"], began, taken)
-        if want["kind"] == "again" and not got:
-            first = one(case["said"], want["target"] - 1, began, taken)
-            got = True if first else got
-        out.append((want["kind"], case["id"], got))
+        kind, target = want["kind"], want["target"]
+        got = one(said, target, lines, taken, {"murmur": 0, "answer": target - 1}.get(kind))
+        if kind == "again" and not got:
+            got = one(said, target - 1, lines, taken) or got
+        # Nothing can answer a question that the lamp hadn't asked yet.
+        if kind == "answer" and got is not None and not any(said[target - 1]["to"] <= at <= said[target]["from"] for at in spoke):
+            got = None
+        out.append((kind, case["id"], got))
     return out
 
 
@@ -108,8 +117,10 @@ def test():
                           (play(6), play(2, again=8), "MISSED: fewer taken of again"), (play(3), play(0), "NO VERDICT"), (play(6), play(2, usable=7), "NO VERDICT")):
         assert verdict(old, new).startswith(end), (end, verdict(old, new))
     said = [{"from": 1000, "to": 2000}, {"from": 9000, "to": 9500}]
-    for began, taken, got in (({"a": 1200, "b": 9400}, {"a": True}, False), ({"a": 1200, "b": 9400}, {"b": True}, True), ({"a": 1200}, {"a": True}, None), ({}, {}, False)):
-        assert one(said, 1, began, taken) is got, (began, taken)
+    before, mine, both = [1200, 2900, True], [9400, 10400, True], [1200, 10400, True]
+    for lines, taken, called, got in (({"a": before, "b": mine}, {"a": True}, None, False), ({"a": before, "b": mine}, {"b": True}, None, True), ({"a": both}, {"a": True}, None, True),
+                                      ({"a": both}, {"a": True}, 0, None), ({"a": both, "b": mine}, {"a": True}, None, True), ({}, {}, None, False)):
+        assert one(said, 1, lines, taken, called) is got, (lines, taken, called)
     cases = json.loads(pathlib.Path(__file__).with_name("whose-40.json").read_text())
     assert [sum(case["kind"] == kind for case in cases) for kind in KINDS] == [10] * 4
     calls = [case["say"][0][1] for case in cases if case["kind"] == "murmur"]
