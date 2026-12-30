@@ -57,8 +57,13 @@ def alike(one, other):
 
 
 def clock(name, other):
-    given = sys.argv[sys.argv.index(name) + 1] if name in sys.argv else other
-    return datetime.datetime.strptime(given, "%Y-%m-%d %H:%M").replace(tzinfo=with_me.ZONE).timestamp() * 1_000
+    return moment_of(sys.argv[sys.argv.index(name) + 1] if name in sys.argv else other)
+
+
+def moment_of(text):
+    """A time of the lamp's clock in ms, to the minute or, as a change of builds is told, to the second."""
+    form = "%Y-%m-%d %H:%M:%S" if text.count(":") == 2 else "%Y-%m-%d %H:%M"
+    return datetime.datetime.strptime(text, form).replace(tzinfo=with_me.ZONE).timestamp() * 1_000
 
 
 def thoughts(folder, since, until):

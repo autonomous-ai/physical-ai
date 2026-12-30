@@ -42,6 +42,7 @@ MINUTE = 60_000
 BESIDE = ("in a talk", "somebody here, out of sight")
 KINDS = (BESIDE[0], "right after a talk", "a sound", "somebody comes or goes", "people talk", "somebody works", "nobody there", BESIDE[1])
 UNKNOWN = "somebody here and words, what they do not recorded"
+BY_A_LOOK = ("looked", "a place")
 COMES = {"arrived", "left"}
 FACES_TOO = COMES | {"face_came", "face_gone"}
 
@@ -116,13 +117,13 @@ def no_table(there, works, begin, end):
         return "NO TABLE, somebody was in view and there is no `world/doing` of that time."
 
 
-def by_stretches(found, named, lost, bus, spans, without=()):
+def by_stretches(found, named, lost, bus, spans, without=(), whys=None):
     """[(why there is no table, or None, its count)] of each stretch by itself, as if nothing had been recorded before it and behind it."""
     out = []
     for begin, end in spans:
         within = lambda rows: [row for row in rows if begin <= row[0] < end]  # noqa: E731,B023
         works, there, lasts, had = made_of(*map(within, bus))
-        out.append((no_table(there, works, begin, end), count(kinds(within(found), named, lost=within(lost), works=works, lasts=lasts, had=had), without)))
+        out.append((no_table(there, works, begin, end), count(kinds(within(found), named, lost=within(lost), works=works, lasts=lasts, had=had), without, whys)))
     return out
 
 
@@ -262,8 +263,14 @@ def who_came(found, named, seen, whoever=COMES):
     return out
 
 
-def count(found, without=()):
+def begun_by(folder):
+    """{when it was asked: what the thought waited for}, by the lamp's own word for it (`new`), of a build that has one."""
+    return {row["at_ms"]: row["facts"]["new"] for row in with_me.rows(folder) if row.get("by") == "stream" and row.get("what") == "asked" and row["facts"].get("round") == 1 and row["facts"].get("new")}
+
+
+def count(found, without=(), whys=None):
     late, of, new, occasions = collections.deque(), collections.Counter(), collections.Counter(), collections.Counter()
+    looked = collections.Counter()
     for at, words, kind, first in found:
         while late and at - late[0][0] > sees.TEN_MIN:
             late.popleft()
@@ -272,9 +279,18 @@ def count(found, without=()):
         if not any(since <= at < until for since, until in without):
             of[kind] += 1
             occasions[kind] += first
-            new[kind] += not any(sees.alike(words, past) for _, past in late)
+            is_new = not any(sees.alike(words, past) for _, past in late)
+            new[kind] += is_new
+            if (whys or {}).get(at) in BY_A_LOOK:
+                looked[kind, "all"] += 1
+                looked[kind, "new"] += is_new
         late.append((at, words))
-    return of, new, occasions
+    return (of, new, occasions) if whys is None else (of, new, occasions, looked)
+
+
+def tell_looked(looked):
+    """Beside the table: how many of the new ones were begun by its small look alone. In an empty office seven of sixteen such finds were nothing at all, and the thoughts about them are as new as any (the PM, 8230387568 on #13270)."""
+    print("\nOf these, begun by its small look alone; what that only dreams is new as well: " + (" · ".join(f"{kind} {looked[kind, 'all']}, new {looked[kind, 'new']}" for kind in KINDS if looked[kind, "all"]) or "none"))
 
 
 def tell(of, new, occasions):
@@ -420,6 +436,10 @@ def test():
     alone, beside = split(False), split(True)
     assert alone == beside and [(why, sums[0]["somebody works"], sums[1]["somebody works"], sums[2]["somebody works"]) for why, sums in alone] == [(None, 2, 2, 1)] * 2, (alone, beside)
     assert by_stretches([], {}, [], ([], []), [(0, 600_000)])[0][0].startswith("NO TABLE")
+    # What its small look alone began stands beside it, and changes no number of the table.
+    dreams = [(0, {"mouse", "moved"}, "nobody there", True), (1_000, {"mouse", "moved"}, "nobody there", False), (2_000, {"quiet", "night"}, "nobody there", False)]
+    assert count(dreams, whys={0: "looked", 1_000: "a place", 2_000: "an hour"}) == (*count(dreams), collections.Counter({("nobody there", "all"): 2, ("nobody there", "new"): 1})), count(dreams, whys={})
+    assert sees.moment_of("2026-12-31 16:00:30") - sees.moment_of("2026-12-31 16:00") == 30_000
     # Over a boundary it counts once in both windows together.
     parts = [day([(at, "a grey sky", empty) for at in range(0, 300, 20)], without=[without])[1][2]["nobody there"] for without in ((0, 1_150_000), (1_150_000, 10**13))]
     assert sum(parts) == 1, parts
@@ -430,20 +450,22 @@ if __name__ == "__main__":
     if "--test" in sys.argv:
         test()
     else:
-        clock = lambda text: sees.datetime.datetime.strptime(text, "%Y-%m-%d %H:%M").replace(tzinfo=with_me.ZONE).timestamp() * 1_000  # noqa: E731
+        clock = sees.moment_of
         out = [(clock(sys.argv[n + 1]), clock(sys.argv[n + 2])) for n, word in enumerate(sys.argv) if word == "--without"]
         spans = [(clock(sys.argv[n + 1]), clock(sys.argv[n + 2])) for n, word in enumerate(sys.argv) if word == "--stretch"]
         if spans:
             if "--bus" not in sys.argv or any(end <= begin for begin, end in spans) or any(a[1] > b[0] for a, b in zip(sorted(spans), sorted(spans)[1:])):
                 sys.exit("--stretch needs --bus, and each stretch behind the one before")
-            its = by_stretches(list(sees.thoughts(sys.argv[1], min(spans)[0], max(end for _, end in spans))), events(sys.argv[1]), nothing(sys.argv[1]), read(sys.argv[sys.argv.index("--bus") + 1:]), sorted(spans), out)
+            its = by_stretches(list(sees.thoughts(sys.argv[1], min(spans)[0], max(end for _, end in spans))), events(sys.argv[1]), nothing(sys.argv[1]), read(sys.argv[sys.argv.index("--bus") + 1:]), sorted(spans), out, begun_by(sys.argv[1]))
             for (begin, end), (why, sums) in zip(sorted(spans), its):
-                print(f"\n{' to '.join(sees.datetime.datetime.fromtimestamp(at / 1_000, with_me.ZONE).strftime('%H:%M') for at in (begin, end))}, by the senses, by itself:\n")
-                print(why) if why else tell(*sums)
+                print(f"\n{' to '.join(sees.datetime.datetime.fromtimestamp(at / 1_000, with_me.ZONE).strftime('%H:%M:%S') for at in (begin, end))}, by the senses, by itself:\n")
+                print(why) if why else (tell(*sums[:3]), tell_looked(sums[3]))
             print("\n**All of them, added:**\n")
             if any(why for why, _ in its):
                 sys.exit("NO SUM: one of them has no table")
-            tell(*(sum((sums[n] for _, sums in its), collections.Counter()) for n in range(3)))
+            *sums, looked = (sum((sums[n] for _, sums in its), collections.Counter()) for n in range(4))
+            tell(*sums)
+            tell_looked(looked)
             sys.exit()
         found = list(sees.thoughts(sys.argv[1], sees.clock("--from", "2026-01-01 00:00"), sees.clock("--to", "2099-01-01 00:00")))
         named = events(sys.argv[1])
@@ -473,6 +495,8 @@ if __name__ == "__main__":
                 print(f"\nBy the senses (`--bus`): {why}")
             else:
                 print(f"\nBy the senses (`--bus`); `world/state` is missing for {100 * gone:.0f} of 100; the eyes said what somebody does {len(inside_)} times, working or reading in {100 * sum(inside_) / max(1, len(inside_)):.0f} of 100:\n")
-                tell(*count(kinds(found, named, lost=lost, works=works, lasts=lasts, had=had), out))
+                *sums, looked = count(kinds(found, named, lost=lost, works=works, lasts=lasts, had=had), out, begun_by(sys.argv[1]))
+                tell(*sums)
+                tell_looked(looked)
         print("\nAs it was till 30 Dec, 11:00, with each face that came or went; no row stands on it:\n")
         tell(*count(kinds(found, named, FACES_TOO, lost=lost), out))
