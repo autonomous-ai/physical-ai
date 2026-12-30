@@ -929,7 +929,7 @@ impl Mind {
                     by.checked_sub(TO_WORD_IT).unwrap_or(by),
                 )
                 .await;
-        let past = busy.filter(|_| warns);
+        let past: Option<&'static str> = None;
         if let Some(why) = busy.filter(|_| !warns) {
             return self
                 .quiet(&mut reply, nothing, decide(false, Some(why)))
