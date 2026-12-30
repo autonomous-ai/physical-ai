@@ -1,0 +1,16 @@
+73e69614ec, one_line.py --own, the lamp's own record, 30 Dec 22:20 to 22:36; answers and unplayed lines left out
+
+| | called |
+|---|---|
+| Hey Lamp, what's on tomorrow? | start_skill |
+| Hey Lamp, do I have anything tomorrow? | nothing |
+| Hey Lamp, what does my day look like tomorrow? | nothing |
+| Hey Lamp, am I busy tomorrow morning? | nothing |
+| Hey Lamp, what else do I have tomorrow? | nothing |
+| Hey Lamp, anything I need to be at tomorrow? | nothing |
+| Hey Lamp, what reminders did I give you? | list_reminders |
+| Hey Lamp, is there a timer running? | list_reminders |
+| Hey Lamp, what did I ask you to remind me of tomorrow? | nothing |
+
+their day: its own list and nothing else in 0 of 6: held
+its own list, asked for: 2 of 3: **missed**
