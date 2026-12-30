@@ -29,6 +29,7 @@ import datetime
 import json
 import os
 import re
+import sys
 import tempfile
 
 import why_it_moved as why
@@ -328,7 +329,14 @@ def main():
     if given.test:
         return test()
     ms = lambda clock: int(datetime.datetime.fromisoformat(f"{given.day}T{clock}").replace(tzinfo=ZONE).timestamp() * 1000)
-    found = mark(moments(given.record, ms(given.begin), ms(given.to)), asks_of(given.record))
+    asks = asks_of(given.record)
+    found = mark(moments(given.record, ms(given.begin), ms(given.to)), asks)
+    clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, ZONE).strftime("%d %b, %H:%M:%S")  # noqa: E731
+    span = f"the record's thoughts lie between {clock(min(asks))} and {clock(max(asks))}" if asks else "the record has no thought at all"
+    # Tables of noughts read like a calm hour (print 4041, 30 Dec: the test memory writes its record elsewhere).
+    if not found:
+        sys.exit(f"NOTHING READ from {given.begin} to {given.to}: {span}")
+    print(f"{len(found)} whole thoughts, {clock(min(one['at'] for one in found))} to {clock(max(one['at'] for one in found))}; {span}\n")
     counted = count(found)
     tell(*counted)
     tell_untold(untold(found))
