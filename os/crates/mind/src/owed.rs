@@ -248,7 +248,7 @@ pub(crate) struct Owed {
     /// The last line whose answer was made knowing it, until that answer is over.
     told_in: Option<String>,
     /// The last line whose answer it wasn't offered for, so that the journal says it once ([`HeldBack::Unoffered`]).
-    held_behind: Option<String>,
+    behind: Option<String>,
     /// Its listener addressed the lamp after this reminder rang. A program
     /// can have a line too, and hearing its words says nothing about them.
     spoke_since_ring: bool,
@@ -1147,7 +1147,7 @@ impl Owed {
             asked_at_end: 0,
             had: false,
             told_in: None,
-            held_behind: None,
+            behind: None,
             spoke_since_ring: false,
             rang_us: clock::now_us(),
             told_with: Vec::new(),
@@ -1194,12 +1194,6 @@ impl Owed {
         // What was heard of it is told to the model as well.
         what.push(json!([self.heard.len(), self.cut]));
         (self.begins.clone(), what)
-    }
-
-    /// The line whose answer goes before it. None for what a person set to sound at its time: with somebody talking all the
-    /// while each answer was followed by another, and it came 21 s late (the test lamp, 30 Dec, #13165).
-    fn behind(&self) -> Option<&String> {
-        self.told_in.as_ref().filter(|_| !self.of.rings())
     }
 
     /// All that is due now, itself first.
@@ -2035,9 +2029,9 @@ impl Mind {
         had
     }
 
-    /// Whether what came of work waits for an answer made knowing it (`told_in`, the line): "Is it done?", said as it
-    /// ends, is answered first, and tells it. So it waits from when that line is known to be for the lamp until its
-    /// answer is over. What a person set to sound at its time doesn't ([`Owed::behind`]).
+    /// Whether what is to be told waits for an answer made knowing it (`told_in`, the line): "Is it done?", said as their
+    /// work ends, is answered first, and tells it. So it waits from when that line is known to be for the lamp until its
+    /// answer is over. What a person set to sound waits for less ([`Self::goes_behind`]).
     ///
     /// For no other line, open or not judged yet: the voice begins nothing over one, says this at once
     /// when it was nobody's, and ends it unheard when it was for the lamp. Given up here for each, what
@@ -2055,6 +2049,14 @@ impl Mind {
             // Its answer is being said, or is about to be.
             _ => self.aloud.load(Ordering::SeqCst) > 0 || newest && self.line_to_come(|_| true),
         }
+    }
+
+    /// The same of what is due, which `rings` if a person set it to sound at its time. That waits only for an answer of which something
+    /// was heard: it may have told it, and is one. For those that hadn't begun it came 21 s late, as each was followed by another with
+    /// somebody talking all the while (the test lamp, 30 Dec, #13165).
+    fn goes_behind(&self, rings: bool, told_in: Option<&String>) -> bool {
+        let sounds = || told_in.is_some_and(|line| self.some_was_heard(line));
+        self.answer_first(told_in) && (!rings || sounds())
     }
 
     /// Whether a line is open, or isn't judged yet, or was just taken for the lamp's and its answer
@@ -2080,8 +2082,9 @@ impl Mind {
     pub(crate) fn owed_waits(&self, ids: &[String]) -> Option<String> {
         let owed = self.owed.lock().ok()?;
         let owed = owed.iter().find(|owed| ids.contains(&owed.request.id))?;
-        let told_in = owed.behind();
-        told_in.filter(|_| self.answer_first(told_in)).cloned()
+        let told_in = owed.told_in.as_ref();
+        let waits = self.goes_behind(owed.of.rings(), told_in);
+        told_in.filter(|_| waits).cloned()
     }
 
     /// Whether the talk `id` waits as [`Self::owed_waits`] or as what was found does, told to the journal: `at` is where.
@@ -3418,10 +3421,10 @@ impl Mind {
                 one.anew();
             }
             let free = !waits && !beside && !writing;
-            let behind = free && self.answer_first(one.behind());
-            if behind && one.held_behind != one.told_in {
-                one.held_behind.clone_from(&one.told_in);
-                HeldBack::Unoffered.tells(&one.request.id, one.held_behind.as_deref());
+            let behind = free && self.goes_behind(one.of.rings(), one.told_in.as_ref());
+            if behind && one.behind != one.told_in {
+                one.behind.clone_from(&one.told_in);
+                HeldBack::Unoffered.tells(&one.request.id, one.behind.as_deref());
             }
             if free && !behind {
                 one.offered = true;
@@ -3719,6 +3722,8 @@ mod tests {
         said_to: Mutex<Option<SaidTo>>,
         /// What `pai-act` says has the voice's turn or waits for it.
         voice_asks: Mutex<Vec<String>>,
+        /// The line whose answer the voice is saying.
+        answering: Mutex<Option<String>>,
     }
 
     struct Eyes(Arc<Room>);
@@ -3781,6 +3786,9 @@ mod tests {
                 "on_a_call"
             };
             Some((activity.into(), 1.0))
+        }
+        fn answering_now(&self) -> Option<String> {
+            self.0.answering.lock().unwrap().clone()
         }
         fn voice_asks(&self) -> Vec<String> {
             self.0.voice_asks.lock().unwrap().clone()
@@ -5472,7 +5480,7 @@ mod tests {
     }
 
     /// "Is it time?", said as it falls due: what they set is asked for all the while, and told while the answer to that line, which was
-    /// told of it, is on its way. That line has its answer as well.
+    /// told of it, hasn't begun. That line has its answer as well.
     #[tokio::test]
     async fn what_they_set_waits_for_no_answer_that_knows_of_it() {
         let (room, mind, model) = lamp(vec![
@@ -5494,7 +5502,7 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(300)).await;
             assert_eq!(mind.told_in("l-1").len(), 1, "its answer knows of it");
             assert_eq!(mind.owed_waits(&[owed_id(&mind)]), None);
-            assert_eq!(asked(), 3, "its answer is being said");
+            assert_eq!(asked(), 3, "nobody has heard any of its answer");
             let ask = room.asked.lock().unwrap().last().unwrap().clone();
             let told = worded(&mind, &ask).await;
             assert!(told.said, "{told:?}");
@@ -5503,6 +5511,37 @@ mod tests {
         assert_eq!(HeldBack::told(), Vec::<String>::new());
         assert_eq!(room.said.lock().unwrap()[..], ["Time to call Ana."]);
         assert_eq!(model.asked().len(), 2, "the line has its answer as well");
+    }
+
+    /// "Yes, call Ana now!" is being said as its turn comes: that is no answer that hasn't begun. It is let finish, and the model asked whether
+    /// they have had it.
+    #[tokio::test]
+    async fn an_answer_that_is_being_said_and_tells_it_is_enough() {
+        let (room, mind, model) = lamp(vec![
+            Turn::says(&["Yes, call Ana now!"]),
+            Turn::says(&["yes"]),
+            Turn::says(&["Time to call Ana."]),
+        ]);
+        mind.due(&one(1));
+        *room.line.lock().unwrap() = Some(turn("l-1", "ended"));
+        *room.said_to.lock().unwrap() = Some(SaidTo::TheLamp);
+        let line = crate::tests::line("l-1", "Is it time?");
+        let mut early = None;
+        tokio::join!(mind.hear_aloud(line), async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            assert_eq!(mind.told_in("l-1").len(), 1, "its answer knows of it");
+            *room.answering.lock().unwrap() = Some("l-1".into());
+            let ask = room.asked.lock().unwrap().last().unwrap().clone();
+            let told = worded(&mind, &ask).await;
+            early = Some((told.said, told.quiet));
+            *room.answering.lock().unwrap() = None;
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+        });
+        assert!(!early.unwrap().0, "they are hearing it already");
+        mind.due(&one(1));
+        let ask = room.asked.lock().unwrap().last().unwrap().clone();
+        assert!(!worded(&mind, &ask).await.said, "they have had it");
+        assert_eq!(model.asked()[1].system, HAD);
     }
 
     /// An answer that was heard before its turn and knew of it: the model is asked whether they have had it by those words. "Yes, call Ana

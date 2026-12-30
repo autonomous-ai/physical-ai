@@ -425,7 +425,7 @@ put it. The reminder still rings on time, even in an empty room.
 `pai-act` for, at a person's rank. Its words go to the voice as a talk, in as many pieces as an answer of that length has, so its end says
 how much of it was heard (`heard`). A newer line doesn't drop it. **It waits for whoever speaks and for the end of the sentence that sounds,
 and for no answer that hasn't begun,** also none made knowing that it is due: "is my tea ready?", said just then, gets "Your tea is ready."
-first and its answer behind it. Until 30 December it waited for each such answer, and with somebody talking all the while it came 21 s late.
+first and its answer behind it. One made knowing it that is being said already is let finish, as it may have told it. Until 30 December it waited for each such answer, and with somebody talking all the while it came 21 s late.
 What came of work still waits for an answer made knowing it. The journal says where that was held back and
 behind which line (`HeldBack`): `what is due isn't offered yet`, or `gives its turn back`, before its words or with them written, as `the
 answer to LINE, which was told of it, goes first`, or `the voice has an answer to say first`; the decision is `superseded` in each. Cut, it is asked again, and the model is first asked, by the words that were heard, whether they have had it: a yes ends it, anything else tells it. So it is after an answer made knowing it ("Yes, it's ready!"), once that answer is over. Words nobody heard any
