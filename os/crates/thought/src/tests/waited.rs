@@ -1233,7 +1233,7 @@ async fn shown_behind(
     went: &str,
     during: [&View; 2],
     then: &View,
-) -> (Vec<usize>, String) {
+) -> (Vec<usize>, String, Stream, std::sync::Arc<Scripted>) {
     const S: u64 = 1_000_000;
     let text = RECORD.split("actions:").next().unwrap().to_owned()
         + "waits for: laughter; again in 60\nactions:\n- act: "
@@ -1254,13 +1254,7 @@ async fn shown_behind(
     let yaws = [0.0, 0.3, 0.6, 0.3, 0.0, -0.3, -0.6, -0.3, 0.0];
     let pictures: Vec<_> = (yaws.iter().enumerate())
         .map(|(n, yaw)| Frame {
-            pose: Some(pai_msgs::head_settle::Pose {
-                base_yaw: *yaw,
-                shoulder: 0.0,
-                elbow: 0.0,
-                head_roll: 0.0,
-                head_pitch: 0.0,
-            }),
+            pose: pose(*yaw),
             ..a_desk((11 + n as u64) * S, n, false)
         })
         .collect();
@@ -1287,7 +1281,8 @@ async fn shown_behind(
         .filter_map(|(n, frame)| Some((last.find(&frame.data_url())?, n)))
         .collect();
     at.sort_unstable();
-    (at.into_iter().map(|(_, n)| n).collect(), last)
+    let shown = at.into_iter().map(|(_, n)| n).collect();
+    (shown, last, stream, model)
 }
 
 /// A look round ends where it began: the thought behind it is shown what it saw furthest to each side, and what is ahead of it now. It saw a wall (#13270, 30 December).
@@ -1304,7 +1299,7 @@ async fn a_look_round_is_shown_what_it_saw_to_the_sides() {
         ("scanning", &plain()),
         ("peek", &empty),
     ] {
-        let (shown, told) = shown_behind(act, "did, your ask", [view; 2], view).await;
+        let (shown, told, ..) = shown_behind(act, "did, your ask", [view; 2], view).await;
         assert_eq!(shown, [2, 6, 8], "{act}");
         assert!(
             told.contains("as far as your head went to each side"),
@@ -1313,8 +1308,36 @@ async fn a_look_round_is_shown_what_it_saw_to_the_sides() {
     }
     // Cut on its way, it answers nothing. Nor does a nod.
     for (act, went) in [("scanning", "cut, your ask"), ("nod", "did, your ask")] {
-        let (_, told) = shown_behind(act, went, [&empty; 2], &empty).await;
+        let (_, told, ..) = shown_behind(act, went, [&empty; 2], &empty).await;
         assert!(!told.contains("your head went to"), "{act}: {told}");
+    }
+}
+
+/// What its small look says of a place that a thought was just shown to the side isn't told once more with the next. Of any other place it is.
+#[tokio::test]
+async fn what_it_saw_to_a_side_is_no_place_unseen() {
+    let empty = View {
+        people: 0,
+        nobody_here: true,
+        world: json!({"room": "quiet", "here": {"someone": false}, "people": []}),
+        ..awake()
+    };
+    for (yaw, again) in [(0.6, false), (1.5, true)] {
+        let (_, _, mut stream, model) =
+            shown_behind("scanning", "did, your ask", [&empty; 2], &empty).await;
+        let mut fresh = Fresh {
+            begins: true,
+            ..Fresh::default()
+        };
+        fresh.met(13_000_000, pose(yaw), "A shelf with a red box.");
+        thoughts_in(&mut stream, &model, (22, 2), &empty, false, fresh).await;
+        let told = model.asked().pop().unwrap().words;
+        assert_eq!(model.asked().len(), 3);
+        assert_eq!(
+            told.contains("A shelf with a red box."),
+            again,
+            "{yaw}: {told}"
+        );
     }
 }
 
@@ -1335,7 +1358,7 @@ async fn what_a_look_round_saw_goes_with_who_was_in_it() {
         ..awake()
     };
     for (then, sides) in [(&ben, true), (&eve, false), (&gone, false)] {
-        let (shown, told) = shown_behind("scanning", "did, your ask", [&ana, &ben], then).await;
+        let (shown, told, ..) = shown_behind("scanning", "did, your ask", [&ana, &ben], then).await;
         assert_eq!(shown.contains(&2), sides, "{shown:?}: {told}");
         assert_eq!(
             told.contains("your head went to each side"),
