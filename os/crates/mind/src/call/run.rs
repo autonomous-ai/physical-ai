@@ -518,6 +518,7 @@ pub struct Asking {
     /// ([`for_me::YOURS_FIRST`]), and whether they have finished at a pause ([`for_me::AT_A_PAUSE_YOURS`]).
     /// `model` is asked all else, and whom too where the sound was like a stop, as the question has more words there,
     /// counted on that one. When the talk's gives no answer `model` is asked at once, in its own words for it.
+    /// Whether the word behind the greeting is its name is asked of it too ([`for_me::is_its_name`]).
     pub talks: Option<Arc<dyn Model>>,
     pub runtime: tokio::runtime::Handle,
     /// Who answers the line if it was for the lamp: begins beside the question ([`Mind::begin`]).
@@ -593,6 +594,7 @@ impl Asking {
         let by_sound = !better
             && (talk.as_ref()).is_some_and(|line| line.why == Some(pai_msgs::CalledWhy::Name));
         let for_talk = self.talk.is_some();
+        let talks = self.talks.clone();
         let talk = self.talk.clone().zip(talk);
         let (to, paused) = (told.clone(), line.clone());
         let taken: crate::model::Taken = Arc::new(move |_: &str| {
@@ -639,7 +641,7 @@ impl Asking {
                     };
                     // And beside both, whether the word behind the greeting is its name: asked after them, a clear call that was
                     // known for the lamp's in 1.2 s waited 1.5 s more for it (the test lamp, 28 Dec 14:01).
-                    let named = async { for_talk && for_me::confirm_name(&*model, &heard).await };
+                    let named = async { for_talk && for_me::is_its_name(&line, talks.as_deref(), &*model, &heard).await };
                     for_me::whom_and(to, named).await
                 } => answer,
                 () = over => {
