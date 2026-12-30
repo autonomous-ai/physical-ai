@@ -5653,8 +5653,8 @@ async fn the_record_says_what_ended_a_question() {
     }
 }
 
-/// Somebody at the desk looks up and down again every few seconds. A question that is out goes on through that and is answered, and the next
-/// one has it. By each turn of a head it began anew, and 50 of 73 were cut off before a word (Sixth on #13165, 30 Dec). A pat still ends it at once.
+/// Somebody at the desk looks up and down again every few seconds. A question that is out goes on through that and is answered, and it asks no
+/// other: the next one has it. By each turn of a head it began anew, and 50 of 73 were cut off before a word (Sixth on #13165, 30 Dec). A pat still ends it at once.
 #[tokio::test]
 async fn a_head_that_turns_ends_no_question_and_a_pat_does() {
     const S: u64 = 1_000_000;
@@ -5684,10 +5684,18 @@ async fn a_head_that_turns_ends_no_question_and_a_pat_does() {
             .map(|row| row.facts["ended"].clone())
             .collect();
         assert_eq!(ends, [json!(ended)], "{told}");
-        // Once more, with what happened, and not a third time. The one let go had not reached the model.
+        // Once, by the turn; the one that the pat let go had not reached the model. And the next question tells of either.
+        assert_eq!(model.asked().len(), 1, "{told}: {:?}", model.asked());
+        picked(
+            &mut stream,
+            70 * S,
+            &awake(),
+            judged(70 * S, "I'm thirsty."),
+        )
+        .await;
         let asked = model.asked();
-        assert_eq!(asked.len(), if slight { 2 } else { 1 }, "{told}: {asked:?}");
-        assert!(asked.last().unwrap().contains(told), "{asked:?}");
+        assert_eq!(asked.len(), 2, "{told}: {asked:?}");
+        assert!(asked[1].contains(told), "{asked:?}");
     }
 }
 
@@ -5724,7 +5732,53 @@ async fn a_head_that_turns_offers_no_skill_a_second_time() {
         let offers = |ask: &&String| ask.contains("sip-of-water: ");
         let offered = asked.iter().skip(1).filter(offers).count();
         assert_eq!(offered, again, "{at_s}: {asked:#?}");
-        assert!(asked.len() > 1, "it is asked of the other: {asked:#?}");
+        assert_eq!(asked.len(), 1 + again, "{at_s}: {asked:#?}");
+    }
+}
+
+/// A sentence between two others neither asks whether a skill fits nor ends that question, and the next one has it. What was said to the lamp, to
+/// themselves, or to nobody knows whom does both: "my back hurts" is of them.
+#[tokio::test]
+async fn a_sentence_for_somebody_else_asks_for_no_skill() {
+    use pai_msgs::SaidTo;
+    const S: u64 = 1_000_000;
+    for (to, asks) in [
+        (Some(SaidTo::Person), false),
+        (Some(SaidTo::Phone), false),
+        (Some(SaidTo::Radio), false),
+        (Some(SaidTo::Themselves), true),
+        (Some(SaidTo::NotKnown), true),
+        (None, true),
+    ] {
+        let water = skill("sip-of-water", "A hint to drink.", &[], false);
+        let (hand, kept) = pai_ipc::day_record::DayRecord::for_test();
+        let (model, stream) = Picks::stream(&[], &[water]);
+        let mut stream = stream.marked("r1").recorded(hand, "qwen");
+        let said = |at_s: u64| Fresh {
+            said_to: Vec::from_iter(to.map(|to| (format!("line-{}", at_s * S), to))),
+            ..judged(at_s * S, "My back hurts.")
+        };
+        // While one is out, and with none out.
+        let _ = stream.poll(60 * S, &awake(), Fresh::default());
+        picked(&mut stream, 61 * S, &awake(), said(61)).await;
+        let first = (kept.try_iter())
+            .find(|row| row.what == "answered" && row.id == "r1-1-fits")
+            .map(|row| row.facts["ended"].clone());
+        let ended = if asks { "over_somebody_spoke" } else { "whole" };
+        assert_eq!(first, Some(json!(ended)), "{to:?}");
+        let before = model.asked().len();
+        picked(&mut stream, 70 * S, &awake(), said(70)).await;
+        assert_eq!(model.asked().len(), before + usize::from(asks), "{to:?}");
+        let pat = Fresh {
+            events: vec!["petted (head)".into()],
+            ..Fresh::default()
+        };
+        picked(&mut stream, 80 * S, &awake(), pat).await;
+        let asked = model.asked().pop().unwrap();
+        assert!(
+            asked.contains("petted") && asked.contains("My back hurts."),
+            "{to:?}: {asked}"
+        );
     }
 }
 

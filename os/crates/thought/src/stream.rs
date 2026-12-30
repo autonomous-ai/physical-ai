@@ -4743,14 +4743,19 @@ impl Stream {
     }
 
     /// What has happened to the lamp since the page of the day, as one that changes with each of them.
-    /// Only what is new to weigh by itself, with `weighty`.
+    /// Only what is new to weigh by itself, with `weighty`, and of what was said nothing that was for others ([`Self::is_for_others`]).
     fn each_news(&self, weighty: bool) -> std::collections::BTreeSet<String> {
         // An act is the lamp's own, whichever part asked for it: a skill's light, a glow while it is spoken to. So is
         // a line, whoever gave it the words.
         let own = |past: &Happening| matches!(past.what, What::Act(_) | What::Said(_));
         let across = |past: &Happening| matches!(&past.what, What::World(what) if self.is_across(past.at_us, what));
         let left_out = |past: &Happening| {
-            weighty && matches!(&past.what, What::World(what) if self.is_slight(past.at_us, what))
+            weighty
+                && match &past.what {
+                    What::World(what) => self.is_slight(past.at_us, what),
+                    What::Heard(heard) => self.is_for_others(heard),
+                    _ => false,
+                }
         };
         let news = |past: &&Happening| {
             past.is_news()
@@ -4825,6 +4830,17 @@ impl Stream {
     /// Whether what happened at `at_us`, told as `what`, is nothing new to weigh by itself ([`Fresh::slight`]).
     fn is_slight(&self, at_us: u64, what: &str) -> bool {
         (self.slight.iter()).any(|(at, told)| *at == at_us && told == what)
+    }
+
+    /// Whether what was said is known to have been for somebody else, a phone or a pet, or to have come out of a radio or from nobody: it neither asks
+    /// whether a skill fits nor ends that question. What they say to themselves may be of them ("my back hurts"), and so may a line of which
+    /// nobody has told, or could tell, whom it was for.
+    fn is_for_others(&self, heard: &Heard) -> bool {
+        use pai_msgs::SaidTo::{NotKnown, Themselves};
+        let to = self.said_to.iter().find(|(line, _)| *line == heard.line);
+        heard.to_lamp != Some(true)
+            && !self.asked_to_be_quiet(&heard.line)
+            && to.is_some_and(|(_, to)| !matches!(to, Themselves | NotKnown))
     }
 
     /// Whether it is a line of which nobody has said yet whom it was for. The skill question is asked of it once that is
@@ -5048,20 +5064,21 @@ impl Stream {
             return;
         }
         let moment = self.changed(view, now_us);
-        let news = self.each_news(false);
+        // A head that turned, or a sentence between two others, is told with the next question and asks none by itself: while lists played beside
+        // people it was asked 995 times an hour (the test lamp, 30 Dec, #13196).
+        let news = self.each_news(true);
         // An entry that leaves the list, for its room or with the page of the day, is no news.
-        let knew = |of: &Asked, news: &std::collections::BTreeSet<String>| {
+        let knew = |of: &Asked| {
             of.as_ref()
                 .is_some_and(|(at, heard)| *at == moment && news.is_subset(heard))
         };
-        if knew(&self.fitted.0, &news) {
+        if knew(&self.fitted.0) {
             return;
         }
         // By the same: else a skill just picked had a second turn in its moment, as an entry left the list. Nor does a head that turned
         // begin a new one: whoever looks up as the lamp says "a sip of water" would hear it again.
-        let weighty = self.each_news(true);
-        if !knew(&self.had.0, &weighty) {
-            self.had = (Some((moment.clone(), weighty)), Vec::new());
+        if !knew(&self.had.0) {
+            self.had = (Some((moment.clone(), news.clone())), Vec::new());
         }
         // One whose maker's own numbers aren't met isn't asked about: that was said already.
         let own: std::collections::BTreeMap<String, (u64, bool)> = (self.skills.0.iter())
@@ -5218,7 +5235,11 @@ impl Stream {
             return;
         };
         let over = self.past.iter().find_map(|past| match past.what {
-            What::Heard(_) if past.came_us > asking.asked_us && !self.not_judged_yet(past) => {
+            What::Heard(ref heard)
+                if past.came_us > asking.asked_us
+                    && !self.not_judged_yet(past)
+                    && !self.is_for_others(heard) =>
+            {
                 Some("over_somebody_spoke")
             }
             // Told while it waited for a step, it is on the list with the same time.
