@@ -6567,8 +6567,12 @@ impl Stream {
                 .extend(said.into_iter().map(|said| Unasked { said, clock }));
         }
         for one in &mut self.unasked {
-            let cut = (self.cut.iter()).find(|(of, _)| one.said.ask.as_ref() == Some(of));
-            one.said.heard = cut.map(|(_, heard)| *heard).or(one.said.heard);
+            // A remark's line is written as it begins, so that it was cut stands here alone (Reviewer 4 on #13270).
+            if let Some((_, heard)) =
+                (self.cut.iter()).find(|(of, _)| one.said.ask.as_ref() == Some(of))
+            {
+                (one.said.cut, one.said.heard) = (true, Some(*heard));
+            }
         }
         let today = view.clock.map(|(_, day)| day);
         self.unasked.retain(|one| {
@@ -6593,13 +6597,11 @@ impl Stream {
     /// as long as it says nothing.
     fn unasked_told(&self) -> String {
         let told = self.unasked.iter().filter_map(|Unasked { said, clock }| {
-            let heard = match (said.cut, said.heard) {
-                (false, _) => said.text.as_str(),
-                (true, Some(heard)) => {
-                    pai_mind::held::parts(&said.text, heard, std::iter::empty()).0
-                }
+            let (heard, rest) = match (said.cut, said.heard) {
+                (false, _) => (said.text.as_str(), ""),
+                (true, Some(heard)) => pai_mind::held::parts(&said.text, heard, std::iter::empty()),
                 // Nobody has told how much of it was heard.
-                (true, None) => "",
+                (true, None) => ("", ""),
             };
             if heard.trim().is_empty() || in_the_list(&self.past, said) {
                 return None;
@@ -6608,7 +6610,7 @@ impl Stream {
             let at = clock.map_or_else(String::new, |(minute, _)| {
                 format!("{:02}:{:02}: ", minute / 60, minute % 60)
             });
-            let cut = if said.cut {
+            let cut = if !rest.trim().is_empty() {
                 " (cut short, they heard no more of it)"
             } else {
                 ""

@@ -103,11 +103,18 @@ async fn only_what_was_heard_and_nobody_asked_for_is_in_the_list() {
     for (what, said, heard, care, list) in [
         ("an answer", answer, None, false, None),
         ("a timer", timer, None, false, None),
-        ("nobody told how much", cut.clone(), None, false, None),
-        ("nothing heard", cut.clone(), Some(0), false, None),
+        ("nobody told how much", cut, None, false, None),
+        (
+            "cut behind its last word",
+            own(9, DISK),
+            Some(19),
+            false,
+            Some("\"My disk is nearly full.\"\n"),
+        ),
+        ("nothing heard", own(9, DISK), Some(0), false, None),
         (
             "half",
-            cut,
+            own(9, DISK),
             Some(6),
             false,
             Some("\"My disk\" (cut short, they heard no more of it)"),
@@ -116,15 +123,14 @@ async fn only_what_was_heard_and_nobody_asked_for_is_in_the_list() {
         ("in need", own(9, DISK), None, true, None),
     ] {
         let (model, mut stream) = stream();
-        let fresh = Fresh {
-            cut: heard
-                .map(|heard| ("run-9".into(), heard))
-                .into_iter()
-                .collect(),
-            care,
-            ..says(said)
-        };
+        let fresh = Fresh { care, ..says(said) };
         stream.poll(10 * S, &at_ten(2), fresh);
+        // As the lamp has it: a remark's line is written as it begins and says of no cut, and how much was heard is told behind it.
+        let fresh = Fresh {
+            cut: (heard.map(|heard| ("run-9".into(), heard)).into_iter()).collect(),
+            ..Fresh::default()
+        };
+        stream.poll(11 * S, &at_ten(2), fresh);
         stream.paged(12 * S);
         let told = told(&model, &mut stream, 13, &at_ten(2)).await;
         assert_eq!(told.contains(HEAD), list.is_some(), "{what}: {told}");
