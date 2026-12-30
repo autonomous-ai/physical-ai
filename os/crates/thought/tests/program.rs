@@ -638,8 +638,8 @@ fn nonstop_steps_back_to_back() {
         assert!(Instant::now() < deadline, "the lamp's own line never told");
         thread::sleep(Duration::from_millis(50));
     }
-    // What the body did is told in the moments after it.
-    let did = serde_json::json!({"ask": "a-1", "cause": null, "who": "body", "what": "move.look_at_face",
+    // What came of the act it asked for is told in the moments after it.
+    let did = serde_json::json!({"ask": act.id, "cause": null, "who": "body", "what": "move.look_at_face",
         "outcome": "did", "at_us": monotonic_us(), "took_ms": 300});
     let did: pai_msgs::RobotOutcome = serde_json::from_value(did).unwrap();
     outcomes.tell(monotonic_us(), &did).unwrap();
@@ -647,7 +647,7 @@ fn nonstop_steps_back_to_back() {
     while !standin.asked().iter().any(|asked| {
         asked.body["messages"]
             .to_string()
-            .contains("ago, your act: move.look_at_face (did)")
+            .contains("ago, your act: act glance (did, your ask)")
     }) {
         assert!(Instant::now() < deadline, "what the body did never told");
         thread::sleep(Duration::from_millis(50));

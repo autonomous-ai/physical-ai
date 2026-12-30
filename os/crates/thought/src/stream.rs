@@ -49,9 +49,14 @@ use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
-/// The most one step may take, request to its last word: past it, the stuck step is let go
-/// and the next starts. Qwen 4's whole record takes about 1 s (0.63 s median in desk trial 3).
+/// The most one step may take to its first word: past it, the stuck step is let go and the next starts. Whoever writes isn't stuck, and may finish: a
+/// connection that stands still in the middle is ended by the model's own `NEXT_WITHIN`, and an answer without an end by [`WRITES_MOST`]. While it held for the
+/// last word, 39 of 434 thoughts in an hour were let go as they wrote, and with the wait of a failed one behind each the lamp was without a thought
+/// for a third of it (Reviewer 1 on #13196, 30 December).
 pub const STEP_WITHIN: Duration = Duration::from_secs(10);
+/// The most tokens of an answer that has no clock once it is being written ([`Call::start`]): it ends one that has no end, and nothing else. A whole record has some
+/// 500 letters and the longest of a day 1,400 (Reviewer 1); what it sees, a moment kept and the page of the day are a few sentences, where a thing is two numbers.
+pub const WRITES_MOST: u32 = 1_000;
 /// The most the day-so-far summary may take: it writes more than a step, and no step waits on it.
 pub const SUMMARY_WITHIN: Duration = Duration::from_secs(30);
 /// The history's size, in characters, past which the older exchanges are summarised.
@@ -1806,19 +1811,23 @@ pub(crate) struct Call {
 pub(crate) struct Came {
     pub first_ms: Option<u64>,
     pub last_ms: Option<u64>,
+    /// How many letters had come by then: of one that was let go nothing else says whether it was long or slow.
+    pub letters: u64,
     /// Its actions, where it was asked for them first and they are whole, and when that was.
     pub acts: Option<String>,
     pub acts_ms: Option<u64>,
 }
 
 impl Call {
+    /// `within` is the most its first word may take. From then on only its length ends one that writes: the ask's own, or [`WRITES_MOST`].
     pub(crate) fn start(model: &Arc<dyn Model>, ask: Ask, within: Duration) -> Self {
-        Self::asked(model, ask, Some(within), Instant::now())
+        Self::start_since(model, ask, within, Instant::now())
     }
 
     /// [`Self::start`] for a step that `began` before it had its pictures ready: its first and last words are told from there on, as its whole
     /// time is, or the two can't be held against each other (dev.sh on #13165).
-    fn start_since(model: &Arc<dyn Model>, ask: Ask, within: Duration, began: Instant) -> Self {
+    fn start_since(model: &Arc<dyn Model>, mut ask: Ask, within: Duration, began: Instant) -> Self {
+        ask.most.get_or_insert(WRITES_MOST);
         Self::asked(model, ask, Some(within), began)
     }
 
@@ -1836,13 +1845,7 @@ impl Call {
         // isn't told as something behind the last (Mood 2 on #13080).
         let when = (began, Arc::clone(&came));
         let task = tokio::spawn(async move {
-            let whole = whole(model, ask, when);
-            let said = match within {
-                None => whole.await,
-                Some(within) => (tokio::time::timeout(within, whole).await)
-                    .unwrap_or_else(|_| Err("no whole answer in time".to_owned())),
-            };
-            let _ = tx.send(said);
+            let _ = tx.send(whole(model, ask, within, when).await);
         });
         Self { task, answer, came }
     }
@@ -1871,21 +1874,35 @@ impl Drop for Call {
     }
 }
 
-/// The model's whole text for `ask`.
+/// The model's whole text for `ask`, its first word `within` that time where one is given.
 async fn whole(
     model: Arc<dyn Model>,
     ask: Ask,
+    within: Option<Duration>,
     (began, came): (Instant, Arc<Mutex<Came>>),
 ) -> Result<String, String> {
     let mut pieces = model.ask(ask);
     let mut text = String::new();
-    while let Some(piece) = pieces.recv().await {
+    // From the ask on, and not from when its step began: the pictures are made ready before it.
+    let by = within.map(|within| tokio::time::Instant::now() + within);
+    loop {
+        let piece = match by.filter(|_| text.is_empty()) {
+            None => pieces.recv().await,
+            Some(by) => match tokio::time::timeout_at(by, pieces.recv()).await {
+                Ok(piece) => piece,
+                Err(_) => return Err("no word in time".to_owned()),
+            },
+        };
+        let Some(piece) = piece else {
+            break;
+        };
         match piece {
             Piece::Text(words) => {
                 let ms = began.elapsed().as_millis() as u64;
                 if let Ok(mut came) = came.lock() {
                     came.first_ms.get_or_insert(ms);
                     came.last_ms = Some(ms);
+                    came.letters += words.chars().count() as u64;
                 }
                 text.push_str(&words);
                 if let Ok(mut came) = came.lock()
@@ -3214,10 +3231,20 @@ impl Stream {
         }
     }
 
+    /// Whether a step of this run asked for the act `ask`. One that no part ever saw has no id.
+    fn has_asked(&self, ask: &str) -> bool {
+        ask.is_empty() || self.run.is_empty() || ask.starts_with(&format!("{}-", self.run))
+    }
+
     /// Puts `what`, that was so at `at_us`, in the list in the place it came at.
     fn happens(&mut self, came_us: u64, at_us: u64, what: What) {
-        // What the world told, whom a line was for, and what its second look saw begin their thought by themselves, or none.
-        let begun = matches!(what, What::World(_) | What::Heard(_) | What::Looked(_));
+        // What the world told, whom a line was for, and what its second look saw begin their thought by themselves, or none. Nor does an act that no step asked
+        // for: a head that turned to a face, in 30 of 40 such thoughts of an hour (Reviewer 1 on #13196, 30 December). All are told with the next.
+        let begun = match &what {
+            What::World(_) | What::Heard(_) | What::Looked(_) => true,
+            What::Act(act) => !self.has_asked(&act.did.ask),
+            _ => false,
+        };
         self.own += u64::from(!begun);
         let place =
             (self.past.iter().rposition(|past| past.came_us <= came_us)).map_or(0, |n| n + 1);
@@ -5690,9 +5717,10 @@ impl Stream {
         if acts_first {
             moment.push_str(ACTS_FIRST);
         }
-        let ask = self
+        let mut ask = self
             .conversation
             .ask_seeing(&self.history(), &moment, &images);
+        ask.what = "a thought";
         let seeing = shown > 0;
         let seen_at_us = (self.recent.back())
             .filter(|frame| seeing && frame.at_us > 0)

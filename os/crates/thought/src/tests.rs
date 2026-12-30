@@ -2403,7 +2403,7 @@ fn only_a_refusal_lets_its_moment_go() {
     assert!(!refused("status 408"));
     assert!(!refused("status 502"));
     assert!(!refused("transport"));
-    assert!(!refused("no whole answer in time"));
+    assert!(!refused("no word in time"));
     assert!(!refused("status 4"));
 }
 
@@ -15529,6 +15529,92 @@ async fn what_a_thought_that_came_to_nothing_was_shown_is_new_still() {
             asked.iter().map(shown).collect::<Vec<_>>()
         );
     }
+}
+
+/// Whoever writes isn't stuck: the clock holds for the first word alone, and of one that never comes to its end the letters that had come are known.
+#[tokio::test]
+async fn an_answer_that_is_being_written_may_finish() {
+    let within = Duration::from_millis(600);
+    let ended = async |turn: Turn| {
+        let model: std::sync::Arc<dyn Model> = Scripted::new(vec![turn]);
+        let mut call = crate::stream::Call::start(&model, pai_mind::model::Ask::default(), within);
+        let began = Instant::now();
+        loop {
+            if let Some(said) = call.taken() {
+                return (said, call.came().letters);
+            }
+            assert!(began.elapsed() < Duration::from_secs(20));
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let slow = Turn::says(&["seeing: ", "a ", "désk", ", ", "a ", "cup"])
+        .every(Duration::from_millis(250));
+    assert_eq!(ended(slow).await, (Ok("seeing: a désk, a cup".into()), 21));
+    let stuck = Turn::says(&["seeing"]).every(Duration::from_secs(9));
+    assert_eq!(ended(stuck).await, (Err("no word in time".into()), 0));
+}
+
+/// Nor is it one without an end: whoever names no length is given one, as no clock ends it once it writes. One that is named stays.
+#[tokio::test]
+async fn whatever_has_no_clock_has_a_length() {
+    struct Most(Mutex<Vec<Option<u32>>>);
+    impl Model for Most {
+        fn ask(&self, ask: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
+            self.0.lock().unwrap().push(ask.most);
+            tokio::sync::mpsc::channel(1).1
+        }
+    }
+    let kept = std::sync::Arc::new(Most(Mutex::default()));
+    let model: std::sync::Arc<dyn Model> = kept.clone();
+    for most in [None, Some(200)] {
+        let ask = pai_mind::model::Ask {
+            most,
+            ..Default::default()
+        };
+        let _call = crate::stream::Call::start(&model, ask, Duration::from_secs(1));
+        let_pass(10).await;
+    }
+    let most = kept.0.lock().unwrap().clone();
+    assert_eq!(most, [Some(crate::stream::WRITES_MOST), Some(200)]);
+}
+
+/// Its own act that ended begins a thought, and the end of one that another part had asked for is told with the next.
+#[tokio::test]
+async fn an_act_of_another_part_begins_no_thought() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 10]);
+    let mut stream = Stream::new(model.clone(), "opening".into())
+        .marked("run")
+        .only_when_something_is_new();
+    let ends = |ask: &str| Fresh {
+        did: vec![crate::stream::Did {
+            at_us: 1_000_000,
+            ask: ask.into(),
+            what: format!("move.of_{}", ask.split('-').next().unwrap()),
+            went: "did".into(),
+        }],
+        ..Fresh::default()
+    };
+    let view = awake();
+    for (at_s, fresh, begins, what) in [
+        (10, Fresh::default(), 1, "the first"),
+        (30, ends("attention-7"), 0, "the head turned to a face"),
+        (50, ends("run-1-0"), 1, "its own act"),
+        (
+            70,
+            ends("runner-1-0"),
+            0,
+            "of a name that begins as its own",
+        ),
+    ] {
+        let began = thoughts_in(&mut stream, &model, (at_s, 15), &view, false, fresh).await;
+        assert_eq!(began, begins, "{what}");
+    }
+    let asked = model.asked();
+    assert!(
+        asked[1].words.contains("move.of_attention"),
+        "{}",
+        asked[1].words
+    );
 }
 
 /// Its model is asked once for each thing that is new, and not again while nothing is (the product owner, 30 December, #13196).

@@ -512,7 +512,7 @@ holds, each held against what the *last* thought had, so that what changes slowl
 | `line` | a line heard that no thought has been told, or a better reading of one: at once if it was for the lamp or for themselves, or nobody could tell; **what others say to each other, on a phone or out of a radio once nobody has said a word for ten seconds**, all of it together, and so one of which nobody told whom it was for (a television that talks on keeps nobody talking); one that nobody said never, but it is told with the next (`Stream::a_line_counts`) |
 | `event` | whatever happens, but that somebody talks or has paused, what is said of a line afterwards, a face that comes, goes or turns, somebody who comes nearer or moves back, a line said facing it, and its own work begun (`weigh::begins`) |
 | `looked` | its second look found a thing or somebody that is new or gone; how somebody sits now is told with the next thought and begins none |
-| `own` | an act of its own that ended, words its voice said, an answer it looked up |
+| `own` | an act that a step of its own had asked for and that ended (`Stream::has_asked`; one of another part, as the head that turned to a face, is told with the next thought), words its voice said, an answer it looked up |
 | `kept` | a remark or a skill waits for room: it goes out behind a thought that ended since |
 | `asked for` | whether something they asked to be told of has happened got no answer: it is asked again behind this thought |
 | a fact's name | what of `world/state` counts (`pai_msgs::world_differs`): no age, no drifting number, nothing the lamp does itself |
@@ -599,9 +599,9 @@ this is. Of somebody it doesn't know by name nobody can tell, as another number 
 moment** (the PM's design change, 23 Dec 06:50, #12464: on the main test lamp a line came every
 1 to 3 s, and every step was cut before it ended). Words said to the lamp alone let a step go that has none (`Stream::theirs_first`, above). What comes meanwhile waits for the next step,
 which carries all of it; an event that came meanwhile starts that step as soon as this one ends.
-Only a forget, a person's stop or the camera closing lets a running step go. **A stuck step is let go after 10 s**
-(`STEP_WITHIN`; Qwen 4's whole record takes about 1 s), journaled as failed, and the next one
-starts; the day-so-far summary has 30 s. At most 48 of each (events, lines, frames) wait between
+Only a forget, a person's stop or the camera closing lets a running step go. **A stuck step is let go: one that has no
+first word after 10 s** (`STEP_WITHIN`), journaled as failed, and the next one starts. One that writes may finish, however slow the evening: a connection that stands still in the middle is ended by the model's own `NEXT_WITHIN`, and an answer without an end by its length (`WRITES_MOST`, 1,000 tokens; a record has some 500 letters, the longest of a day 1,400). The same holds for what it sees, a moment kept, where a thing is and the page of the day (`Call::start`).
+While the ten seconds held for the last word, 39 of 434 thoughts in an hour were let go as they wrote, and with the wait of a failed one behind each the lamp had no thought for a third of that hour (30 December, #13196). The day's record says of each how many letters had come (`letters`); the day-so-far summary has 30 s. At most 48 of each (events, lines, frames) wait between
 whole steps; older ones are let go and counted in the next moment.
 
 **The acts go to `pai-act`** (`act/request`, contract 0.52; the design's row 19). After each

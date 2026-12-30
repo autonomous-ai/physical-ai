@@ -98,6 +98,9 @@ pub(crate) fn came_back(
             facts[name] = ms.into();
         }
     }
+    if came.letters > 0 {
+        facts["letters"] = came.letters.into();
+    }
     let words = json!({"text": text, "why": why});
     about.row("answered", at_us, facts, words, Vec::new());
 }
