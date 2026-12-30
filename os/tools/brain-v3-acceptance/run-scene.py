@@ -545,6 +545,8 @@ SCENES = {
     "night-rest": dict(file="night-rest.scene", at="23:00", speed=1,
                        run=(*LOOP, "--mind-script", SLEEPS_AND_RINGS, "--thought-script", NIGHT_REST_THOUGHT)),
     "story-due": dict(file="story-due.scene", at="10:00", speed=1, run=(*LOOP, "--mind-script", STORY_DUE)),
+    "rings-among-talk": dict(file="rings-among-talk.scene", at="10:00", speed=1,
+                             run=(*LOOP, "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "rings-among-talk.model.json"))),
     "story-talked-into": dict(file="story-talked-into.scene", at="10:00", speed=1,
                               run=(*LOOP, "--lamp-speaks", "--mind-script", STORY_TALKED_INTO)),
     "slide-waits": dict(file="slide-waits.scene", at="10:00", speed=1, run=(*LOOP, "--mind-script", SLIDE_WAITS)),

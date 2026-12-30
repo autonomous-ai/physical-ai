@@ -2186,6 +2186,19 @@ def first_minute_test():
     expect("story-due: the story begun again from the start fails", story_due(rest=tale, heard=50), 1, "FAIL nothing-lost-or-twice")
     expect("story-due: a sentence left out fails", story_due(rest="One night it snowed. The end."), 1, "FAIL nothing-lost-or-twice")
     expect("story-due: a sentence told twice fails", story_due(heard=50), 1, "FAIL nothing-lost-or-twice")
+    def among_talk(eggs=(30.0,), sea=34.0, moon=41.0):
+        r = Recording().world(4.0).add(28.0, "schedule/due", {"pending": 1})
+        lines = [*((at, f"due-{n}", "Your eggs are ready.", {}) for n, at in enumerate(eggs)), (sea, "d-1", "The sea is salt.", {"answers": "l-1"}), (moon, "d-2", "The moon pulls the water.", {"answers": "l-2"})]
+        for at, ask, text, more in sorted(line for line in lines if line[0]):
+            r.add(at, "speaker/played", {"of": ask, "from": 0, "to": 480, "start_us": int(at * S), "end_us": int(at * S) + 20_000})
+            r.add(at + 2.0, "voice/line", {"by": "lamp", "text": text, "ask": ask, **more})
+        return r.run("rings-among-talk")
+    expect("rings-among-talk: passes", among_talk(), 0, "PASS told-soon")
+    expect("rings-among-talk: behind both answers fails", among_talk(eggs=(45.0,)), 1, "FAIL told-soon")
+    expect("rings-among-talk: soon, and still behind an answer, fails", among_talk(eggs=(32.8,), sea=30.2), 1, "FAIL before-an-answer")
+    expect("rings-among-talk: never told fails", among_talk(eggs=()), 1, "FAIL told-once")
+    expect("rings-among-talk: told twice fails", among_talk(eggs=(30.0, 45.0)), 1, "FAIL told-once")
+    expect("rings-among-talk: an answer lost for it fails", among_talk(moon=None), 1, "FAIL answers-moon")
     def talked_into(split=240_000, call_at=32.05, resumes=None, expired=False):
         r = Recording().world(4.0).add(24.0, "schedule/due", {"pending": 1})
         def plays(of, from_, to, at):
