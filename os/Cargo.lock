@@ -3728,6 +3728,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "pai-bus",
+ "pai-ipc",
  "serde_json",
  "tempfile",
  "tokio",

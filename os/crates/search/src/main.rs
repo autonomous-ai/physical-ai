@@ -15,6 +15,7 @@ use std::{
     io,
     net::{Ipv4Addr, SocketAddrV4},
     path::PathBuf,
+    process::ExitCode,
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -242,8 +243,21 @@ fn thinking(request: &Request) -> bool {
     [THOUGHT, AGENT].iter().any(|own| unit == Some(own.unit))
 }
 
+fn main() -> ExitCode {
+    // A line of its log never holds it up (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        // Said here and not by returning it: that would be written once the log has gone.
+        Err(error) => {
+            eprintln!("pai-search: stopped: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 #[tokio::main(flavor = "current_thread")]
-async fn main() -> io::Result<()> {
+async fn run() -> io::Result<()> {
     let mut args = std::env::args_os().skip(1);
     let root = match (args.next(), args.next(), args.next()) {
         (Some(flag), Some(path), None)
