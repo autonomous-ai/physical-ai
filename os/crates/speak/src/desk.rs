@@ -638,7 +638,8 @@ impl Desk {
         }
         if !here && !self.answered.contains(&verdict.line) {
             self.owes(verdict);
-            if let Some(owed) = (self.owed.as_mut()).filter(|owed| owed.line == verdict.line) {
+            // Or that of a newer line, which is answered with this one.
+            if let Some(owed) = self.owed.as_mut() {
                 owed.care = true;
             }
         }
@@ -690,11 +691,13 @@ impl Desk {
             owed.line != verdict.line && (after || newest)
         };
         if !self.owed.as_ref().is_some_and(newer) {
+            // One line more behind it: the mind answers both in one.
+            let care = self.owed.as_ref().is_some_and(|owed| owed.care);
             self.owed = Some(Owed {
                 line: verdict.line.clone(),
                 settled: verdict.settled,
                 ended_us,
-                care: false,
+                care,
             });
         }
     }

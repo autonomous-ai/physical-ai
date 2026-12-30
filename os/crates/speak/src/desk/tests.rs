@@ -1887,6 +1887,63 @@ fn whoever_is_in_need_is_answered_before_anything_rings() {
     }
 }
 
+/// They say it, and call the lamp behind it, "Lamp?": the newer line is owed in place of the first, and the mind answers both in one. It
+/// is that answer still that nothing rings before, whichever verdict comes first, and it is let go with it.
+#[test]
+fn whoever_is_in_need_and_says_one_line_more_is_answered_before_anything_rings() {
+    let due = |id: &str| Ask {
+        answers_nobody: true,
+        rings: true,
+        between: true,
+        cause: Some("due-1".to_owned()),
+        by_us: 60 * S,
+        ..answer(id)
+    };
+    let need = CallVerdict {
+        care: true,
+        ..verdict("l-1", false)
+    };
+    for need_first in [true, false] {
+        let mut room = Room::new();
+        for (line, ended_us) in [("l-1", S), ("l-2", 2 * S)] {
+            room.desk.talks(of_line(line, TurnState::Speaking, None));
+            room.steps(20);
+            let over = HearingTurn {
+                since_us: ended_us,
+                ..of_line(line, TurnState::Ended, Some(true)).unwrap()
+            };
+            room.desk.talks(Some(over));
+        }
+        let mut both = [need.clone(), verdict("l-2", true)];
+        if !need_first {
+            both.reverse();
+        }
+        for one in &both {
+            room.desk.judged(one);
+        }
+        let no = Err(VoiceNow::ANSWER_FIRST);
+        assert_eq!(
+            room.desk.ask(due("d"), line("t-d")),
+            no,
+            "{need_first}: before it is here"
+        );
+        let last = Ask {
+            cause: Some("l-2".to_owned()),
+            ..answer("a")
+        };
+        room.desk.ask(last, line("t-a")).unwrap();
+        room.steps(3);
+        assert_eq!(
+            room.desk.ask(due("e"), line("t-e")),
+            no,
+            "{need_first}: as it is said"
+        );
+        room.steps(160);
+        room.desk.ask(due("f"), line("t-f")).unwrap();
+        assert_eq!(room.steps(160).last().unwrap(), "f: Did - - 8");
+    }
+}
+
 /// What rings waits for that answer and for nothing else: none comes, the mind is gone, or it is a second reading behind the answer.
 #[test]
 fn nothing_that_rings_waits_for_an_answer_that_never_comes() {
