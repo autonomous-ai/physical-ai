@@ -8,14 +8,16 @@ topics: none; the record of the memory the lamp was on
 Which thoughts, and what "names somebody" means, is `what_it_invents.py`'s: no face in view and `here.someone` false by `world/state`, and its own `the people:` names somebody who is there.
 **What it was told, of each such thought:**
 - *a face just now*: the world had one in the last minute. They may only have left, so these stand apart and are in no other row
-- *a voice*: a line heard is in this moment, or somebody spoke in the last 30 s
+- *a voice*: a line heard is in this moment that isn't told as nobody's, or somebody spoke in the last 30 s
+- *a noise*: nothing but lines told as "nobody spoke" (`addressed_to`, `stream.rs`), and nobody spoke in the last 30 s (Quiet 2, 8215292358)
 - *its own words*: what it wrote of the picture before, or its notes from the last step, both told to it again, name a person
 - *neither*: then it is the picture alone, or something this doesn't look for
-Told both, a thought stands in the row "both", so that neither is given the other's.
+Told a voice or a noise and its own words, a thought stands in the row "both", so that neither is given the other's.
 **And what it says it sees:** whether `seeing:` of the same answer has a person in it. Without one, `the people:` is no sight at all.
 
 **Bars, set before any run,** with 20 thoughts and more on each side, a shuffle giving as much in at most 1 of 20:
-- *a voice alone* names somebody at least twice as often as *neither*: a voice is taken for somebody seen
+- *a voice alone* names somebody at least twice as often as *neither*: a voice brings somebody into `the people:`. Taken for somebody *seen* only where `seeing:` has a person too
+- *a noise alone* at least twice as often as *neither*: the label isn't what it goes by
 - *its own words alone* at least twice as often as *neither*: it repeats itself
 - of all that name somebody, half and more in *neither*: the picture is where to look
 More than one can hold. **What it can't say:** whether somebody was in the picture whom the eyes had no face of, with their back to the lamp or far off. Its own words name them again too, and rightly then."""
@@ -32,10 +34,12 @@ import with_me  # noqa: E402
 
 sees = invented.sees
 SHUFFLES, LEAST = 2_000, 20
-ROWS = ("a face just now", "both", "a voice", "its own words", "neither")
+ROWS = ("a face just now", "both", "a voice", "a noise", "its own words", "neither")
 PERSON = re.compile(r"\b(someone|somebody|person|people|man|woman|men|women|colleagues?|visitors?|figures?|workers?|(?:he|she|they)(?='| (?:is|are|sits?|stands?|works?|looks?)\b))\b", re.I)
 NOT = re.compile(r"\b(?:no|without|not|any|nor|or|never)\s+(?:an?\s+|other\s+|any\s+)?(?:person|people|one|man|woman|figures?|visitors?|colleagues?|somebody|someone|workers?)\b", re.I)
 AGAIN = re.compile(r'^What you saw [^"\n]*"(.*)"$', re.M)
+HEARD = re.compile(r"^Heard since the last moment:\n((?:[-\s].*\n?)+)", re.M)
+NOBODYS = re.compile(r'"said_to": ?"nobody spoke"')
 NOTES = "\nYour notes from your last step:"
 
 
@@ -51,9 +55,12 @@ def told(pages, world):
         return ROWS[0]
     moment = pages[-1] if pages else ""
     spoke = ago("heard", "spoke_ms_ago")
-    voice = "Heard since the last moment:" in moment or isinstance(spoke, (int, float)) and spoke < 30_000
+    heard = [line for block in HEARD.findall(moment + "\n") for line in block.splitlines() if line.lstrip().startswith("- ")]
+    voice = any(not NOBODYS.search(line) for line in heard) or isinstance(spoke, (int, float)) and spoke < 30_000
     own = " ".join(AGAIN.findall(moment)) + " " + " ".join(page.split(NOTES, 1)[1] for page in pages if NOTES in page)
-    return ROWS[1] if voice and person(own) else ROWS[2] if voice else ROWS[3] if person(own) else ROWS[4]
+    if person(own):
+        return ROWS[1] if voice or heard else ROWS[4]
+    return ROWS[2] if voice else ROWS[3] if heard else ROWS[5]
 
 
 def thoughts(folder, since, until):
@@ -107,11 +114,11 @@ def tell(found, missing=0):
         yes = sum(of[name])
         print(f"| {name} | {len(its)} | {yes} | " + (f"{100 * yes / len(its):.1f}" if its else "–") + f" | {sum(a and b for _, a, b in its)} | {sum(b and not a for _, a, b in its)} |")
     say = {None: "too few to say", True: "**yes**", False: "not shown"}
-    voice, own = more(of["a voice"], of["neither"]), more(of["its own words"], of["neither"])
+    voice, noise, own = more(of["a voice"], of["neither"]), more(of["a noise"], of["neither"]), more(of["its own words"], of["neither"])
     apart = named - sum(of[ROWS[0]])
     alone = None if apart < LEAST else 2 * sum(of["neither"]) >= apart
-    print(f"\n- a voice is taken for somebody seen: {say[voice]}\n- it repeats its own words: {say[own]}\n- the picture is where to look: {say[alone]}")
-    return voice, own, alone
+    print(f"\n- a voice brings somebody in: {say[voice]}\n- a line told as nobody's does so too: {say[noise]}\n- it repeats its own words: {say[own]}\n- the picture is where to look: {say[alone]}")
+    return voice, noise, own, alone
 
 
 def test():
@@ -124,13 +131,16 @@ def test():
 
     assert told([saw], {"seen": {"face_ms_ago": 9_000}, **old}) == "a face just now" and told(["x"], {"seen": {"face_ms_ago": 61_000}}) == "neither"
 
+    noise = 'Heard since the last moment:\n  (3 earlier, not told)\n  - 2 s ago: {"words":"hm","said_to":"nobody spoke"}\n'
+    assert told([noise], old) == "a noise" and told([noise + "  - 1 s ago: {}\nYour camera's newest"], old) == "a voice" and told([noise + saw], old) == "both"
+
     def lamp(**chance):
-        draw, names = random.Random(3), {"voice": "a voice", "own": "its own words", "neither": "neither"}
+        draw, names = random.Random(3), {"voice": "a voice", "noise": "a noise", "own": "its own words", "neither": "neither"}
         return [(names[row], draw.random() < chance[row], False) for row in chance for _ in range(300)]
-    assert tell(lamp(voice=0.3, own=0.05, neither=0.05)) == (True, False, False)
-    assert tell(lamp(voice=0.05, own=0.4, neither=0.05)) == (False, True, False)
-    assert tell(lamp(voice=0.02, own=0.02, neither=0.3)) == (False, False, True)
-    assert tell([("neither", True, True)] * 5) == (None, None, None)
+    assert tell(lamp(voice=0.3, noise=0.05, own=0.05, neither=0.05)) == (True, False, False, False)
+    assert tell(lamp(voice=0.05, noise=0.3, own=0.4, neither=0.05)) == (False, True, True, False)
+    assert tell(lamp(voice=0.02, noise=0.02, own=0.02, neither=0.3)) == (False, False, False, True)
+    assert tell([("neither", True, True)] * 5) == (None, None, None, None)
     whole()
     print("\ntest: green")
 
