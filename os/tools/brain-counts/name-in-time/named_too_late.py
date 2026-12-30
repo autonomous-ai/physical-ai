@@ -7,7 +7,8 @@
 Topics: hearing/line name/heard. A line counts where its opening sounded like the name (0.5 and more, first sign from 1.5 s before its begin to 1 s behind it).
 Too late, for certain: the line was told with words, at a pause or as over, after the name was heard and without `named`, and with it later. The mind had asked by then.
 Too late, perhaps: over without `named`, no "lamp" in its words, and sooner behind the hearing than nine in ten of those that have it had theirs. In most of these nobody called: it is the most it can be, and no count of lost calls.
-Bar, set before any run: of the lines that got `named` at all, one in ten and more told without it first, and it's a piece for the laptop team. Fewer, and only the test that shows it is mended. Under 20 such lines: no verdict."""
+Bar, set before any run: of the lines that got `named` at all, one in ten and more told without it first, and it's a piece for the laptop team. Fewer, and only the test that shows it is mended. Under 20 such lines: no verdict.
+Beside it, for Bench M2 (b) (8234247182, 2): of the pauses and of the lines that are over, with 0.5 s of speech and more, how many have how it sounded (`finished`) and whose voice it was (`voice`), and whether both are missing in the same ones. About as often together as by chance: two causes."""
 import argparse, datetime, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,6 +38,26 @@ def lines(bus):
         first = next((at - name_at for at, named in asks if named), None)
         out.append({"named": first, "without": sum(1 for at, named in asks if not named and (first is None or at < name_at + first)), "over": over[0] - name_at, "lamp": bool(re.search(r"\blamp", over[1].get("words") or "", re.I)), "sure": score >= 0.9})
     return out
+
+
+def both(bus):
+    seen, out = set(), []
+    for _, topic, body in bus:
+        sound = body.get("sound") or {}
+        mark = (body.get("line"), body.get("until_us") if not body.get("final") else "over")
+        if topic != "hearing/line" or mark[1] is None or not body.get("words") or body.get("since_name") or mark in seen or (sound.get("for_ms") or 0) < 500:
+            continue
+        seen.add(mark)
+        out.append(("over" if mark[1] == "over" else "at a pause", sound.get("heard_by") or "not told", sound.get("finished") is not None, sound.get("voice") is not None))
+    return out
+
+
+def report_both(rows, out=print):
+    out("\n| told | read by | lines | without how it sounded | without whose voice | without both | by chance |\n|---|---|---:|---:|---:|---:|---:|")
+    for kind in sorted({row[:2] for row in rows}):
+        its = [row for row in rows if row[:2] == kind]
+        how, whose = (sum(not row[n] for row in its) for n in (2, 3))
+        out(f"| {kind[0]} | {kind[1]} | {len(its)} | {how} | {whose} | {sum(not row[2] and not row[3] for row in its)} | {how * whose / len(its):.0f} |")
 
 
 def report(rows, out=print):
@@ -76,6 +97,11 @@ def test():
     assert "seldom too late: 1 of 21" in said[-1]
     report(one(late), said.append)
     assert "no verdict" in said[-1]
+    sound = lambda **more: {"for_ms": 900, "heard_by": "nova", **more}
+    rows = both([line(1, "a", 5, until_us=7, sound=sound(finished=3)), line(2, "a", 5, until_us=7, sound=sound()), line(3, "a", 5, final=True, sound=sound(voice=4)), line(4, "b", 5, until_us=9, sound=sound()), line(5, "c", 5, until_us=9, sound={"for_ms": 100})])
+    said.clear()
+    report_both(rows, said.append)
+    assert said[1:] == ["| at a pause | nova | 2 | 1 | 2 | 1 | 1 |", "| over | nova | 1 | 1 | 0 | 0 | 0 |"], said
     print("all as it should be")
 
 
@@ -89,12 +115,14 @@ def main():
         asks.error("which records?")
     changed.WANTED = TOPICS
     minute = lambda at: datetime.datetime.fromtimestamp(at / 1000, ZONE).strftime("%H:%M")
-    every = []
+    every, sounds = [], []
     for name in given.bus:
         rows = sorted((row for row in why_it_took_them.rows([name]) if (not given.since or minute(row[0]) >= given.since) and (not given.until or minute(row[0]) < given.until)), key=lambda row: row[0])
         every += lines(rows)
+        sounds += both(rows)
     print(f"{len(given.bus)} records")
     report(every)
+    report_both(sounds)
 
 
 if __name__ == "__main__":
