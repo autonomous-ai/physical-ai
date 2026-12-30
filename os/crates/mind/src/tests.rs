@@ -29294,20 +29294,28 @@ async fn the_first_words_of_a_visit_can_be_a_warning() {
 }
 
 /// They are on the phone: a danger is said, as a warning, and all else waits for the end of their call, also when nobody can
-/// tell. It is asked by the wish alone, before a word is written.
+/// tell. It is asked by the wish alone, before a word is written. Are the words of no danger then, they wait too: with no
+/// answer to that the first yes stands.
 #[tokio::test]
 async fn a_danger_does_not_wait_for_the_end_of_their_call() {
     let hangs = || Turn::says(&[""]).ending(crate::model::End::Hang);
-    for (danger, said) in [
-        (Turn::says(&["yes"]), true),
-        (Turn::says(&["no"]), false),
-        (hangs(), false),
+    let word = |word: &str| Turn::says(&[word]);
+    // The wish, then whether somebody may be hurt, by the wish and by the words, or whether it can't wait and is a danger.
+    for (danger, then, said) in [
+        (word("yes"), vec![word("yes")], true),
+        (word("yes"), vec![word("no"), word("no")], false),
+        (
+            word("yes"),
+            vec![word("yes"), word("no"), word("no")],
+            false,
+        ),
+        (word("yes"), vec![hangs(), hangs()], true),
+        (word("no"), vec![], false),
+        (hangs(), vec![], false),
     ] {
-        let turns = vec![
-            danger,
-            Turn::says(&["The pan is burning!"]),
-            Turn::says(&["yes"]),
-        ];
+        let passed = !then.is_empty();
+        let mut turns = vec![danger, word("The pan is burning!")];
+        turns.extend(then);
         let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         *room.doing.lock().unwrap() = Some((moment::ON_A_CALL.into(), 0.9));
         *room.world.lock().unwrap() = Some(json!({"happened": {"n": 0, "entries": []}}));
@@ -29323,7 +29331,8 @@ async fn a_danger_does_not_wait_for_the_end_of_their_call() {
         if said {
             assert_eq!(*stage.said_warns.lock().unwrap(), [true]);
         } else {
-            assert_eq!(asked.len(), 1, "nothing is worded");
+            assert!(stage.said.lock().unwrap().is_empty());
+            assert_eq!(asked.len() == 1, !passed, "nothing is worded");
             assert_eq!(decision.quiet.as_deref(), Some(moment::quiet::ON_A_CALL));
         }
     }

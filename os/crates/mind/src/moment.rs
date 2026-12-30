@@ -642,6 +642,8 @@ struct Wording<'a> {
     lately: String,
     /// They have spoken since the step that chose these words began.
     before_theirs: bool,
+    /// What held it but for the danger its wish tells of ([`quiet`]): it holds words that are of none.
+    past: Option<&'static str>,
     /// Its rows of the day's record.
     telling: crate::record::Telling,
     /// Who it tells what was looked up, when it does: it may look again for them.
@@ -913,6 +915,7 @@ impl Mind {
             && self
                 .is_surely_a_danger(&talk.what, by.checked_sub(TO_WORD_IT).unwrap_or(by))
                 .await;
+        let past = busy.filter(|_| warns);
         if let Some(why) = busy.filter(|_| !warns) {
             return self
                 .quiet(&mut reply, nothing, decide(false, Some(why)))
@@ -1237,6 +1240,7 @@ impl Mind {
             }),
             lately,
             before_theirs,
+            past,
             telling,
             again,
             ahead,
@@ -1364,6 +1368,7 @@ impl Mind {
             left_open,
             lately,
             before_theirs,
+            past,
             mut telling,
             again,
             ahead,
@@ -1651,6 +1656,24 @@ impl Mind {
                     quiet
                 }
             }
+        };
+        // It came this far as a danger. Are its words none, it waits like all else, and a small worry isn't said into a call. With
+        // no answer the first yes stands (Builder 4 and Reviewer 5 on #13270, 31 Dec).
+        let unfit = if let Some(why) = past
+            && !danger
+            && unfit.is_none()
+            && !own_words.is_empty()
+        {
+            let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
+            let none = worry
+                || matches!(
+                    self.may_be_hurt(&lately, &own_words, until).await,
+                    Ok(Some(_))
+                );
+            danger = !none;
+            none.then_some(why)
+        } else {
+            unfit
         };
         // A thought from before what they said last isn't said behind the answer to that: "are you okay?", chosen while their
         // words weren't clear yet, came a second after the whole answer to them (#13006, 28 Dec). A danger is as true then,
