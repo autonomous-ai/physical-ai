@@ -14,6 +14,8 @@ use serde_json::{Value, json};
 pub(crate) struct Given<'a> {
     pub cause: &'static str,
     pub cause_id: Option<&'a str>,
+    /// What was new, in one word ([`crate::stream::Stream::what_is_new`]).
+    pub new: &'static str,
     pub pictures: Vec<u64>,
     pub model: &'a str,
     /// The `world/state` its moment was worded from, whole; null when there was none.
@@ -29,9 +31,17 @@ pub(crate) fn given(about: &About, at_us: u64, given: &Given, ask: &Ask) {
         about.row("facts", at_us, json!({}), json!({"world": world}), parts);
     }
     let (messages, parts) = messages(ask);
+    // How much is sent with it beside its words: the pictures alone, never what is in them.
+    let pictures_kb = ask.messages.last().map_or(0, |newest| {
+        let content = newest["content"].as_array().into_iter().flatten();
+        let urls = content.filter_map(|part| part["image_url"]["url"].as_str());
+        urls.map(str::len).sum::<usize>() / 1_024
+    });
     let facts = json!({
+        "pictures_kb": pictures_kb,
         "cause": given.cause,
         "cause_id": given.cause_id,
+        "new": given.new,
         "round": 1,
         "model": given.model,
         "pictures": given.pictures,
@@ -68,16 +78,26 @@ fn messages(ask: &Ask) -> (Vec<Value>, Vec<Part>) {
 }
 
 /// The row for how a step ended at `at_us`: `whole` or a code, with all the model wrote, if
-/// anything came, and why it was let go, if it was.
+/// anything came, and why it was let go, if it was. With when its first and its last words came, where anything did.
 pub(crate) fn came_back(
     about: &About,
     at_us: u64,
-    took_ms: u64,
+    (took_ms, came): (u64, crate::stream::Came),
     ended: &'static str,
     text: Option<&str>,
     why: Option<&str>,
 ) {
-    let facts = json!({"round": 1, "ended": ended, "took_ms": took_ms});
+    let mut facts = json!({"round": 1, "ended": ended, "took_ms": took_ms});
+    let when = [
+        ("first_ms", came.first_ms),
+        ("acts_ms", came.acts_ms),
+        ("last_ms", came.last_ms),
+    ];
+    for (name, ms) in when {
+        if let Some(ms) = ms {
+            facts[name] = ms.into();
+        }
+    }
     let words = json!({"text": text, "why": why});
     about.row("answered", at_us, facts, words, Vec::new());
 }

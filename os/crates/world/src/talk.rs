@@ -4,7 +4,7 @@
 //! answers them. That is told from two things alone: a line somebody said (`hearing/line`), and
 //! whether it was for the lamp (`call/verdict`). It was the old voice's own to say (`room/state`, from
 //! its `room_told.rs`, where each of these numbers was measured); now it doesn't matter which program
-//! hears.
+//! hears. A line of which it is said that nobody spoke, or the lamp itself, is no talk of anybody's.
 use pai_msgs::Room;
 use std::collections::VecDeque;
 
@@ -45,6 +45,12 @@ impl Talk {
             self.run.truncate(BUSY_RUN - 1);
             self.run.push_front(at_us);
         }
+    }
+
+    /// One that had counted as for the lamp was said by nobody. `still` are those that were for it and still are: the first of them since the
+    /// last talk counts, as if the other had never come.
+    pub fn nobodys(&mut self, still: impl Iterator<Item = u64>) {
+        self.called_us = still.filter(|at| Some(*at) > self.last_us).min();
     }
 
     pub fn room(&mut self, now_us: u64) -> Room {

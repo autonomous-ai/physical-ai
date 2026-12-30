@@ -1,5 +1,21 @@
 # Speaking first
 
+## Software V3
+
+`pai-thought` considers whether to speak first. `pai-speak` handles
+speech once a turn is granted. For a remark that seems to have gone
+missing, follow `speak/say`, `voice/line` and `speaker/played` in
+[Hearing and speaking](hear-and-speak.md). The old `pai-voice` greeting
+and provider commands below describe earlier trials.
+
+See the [voice path](voice-path.md) for the full sequence.
+
+---
+
+> **Software V2 record.** The rest of this page describes the earlier
+> implementation and its tests. Its commands and service names apply to
+> those builds only.
+
 > `pai-voice provider-check`, named on this page as how some things were
 > tried, was removed with the Gemini Live route on 23 December 2026.
 

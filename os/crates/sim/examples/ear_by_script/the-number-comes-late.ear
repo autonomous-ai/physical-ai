@@ -1,0 +1,14 @@
+# The ear says how sure it is of a person only as the line ends, as it does for one line in three (Hearing's count, #13165, 30 Dec). For a
+# person's voice that is no news, and nobody is asked again for it.
+model lamp what day it is
+empty
+wait 1500
+line a
+wait 900
+pause Can you tell me what day it is?
+wait 300
+sure 97
+over Can you tell me what day it is?
+wait 3000
+expect answers 1
+expect asked 2

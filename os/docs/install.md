@@ -1,9 +1,15 @@
 # Installing pai on a new lamp
 
-Use the names for the build on the robot. In the renamed layout, the
-voice runs as `pai-voice.service` and reads `/etc/pai/voice/`. The robot
-keeps its network name, such as `lamp-1a2b.local`, and its product files
-stay under `robots/lamp/`.
+**Software V3 (our build).** The [voice path](voice-path.md) runs across
+`pai-sound`, `pai-hear`, `pai-mind` and `pai-speak`. Check each unit separately.
+An inactive or missing `pai-voice.service` is expected. The installer lists it
+in [`RETIRED`](../crates/update/src/install.rs). The shared settings still
+live in `/etc/pai/voice/`. Keep that folder and the data in `/var/lib/pai/voice/`.
+
+**Software V2 (customer builds).** Where the older installation and field
+notes below name `pai-voice.service`, use them only for a build that ships
+that unit. The robot keeps its network name, such as `lamp-1a2b.local`,
+and its product files stay under `robots/lamp/`.
 
 The updater keeps `lamp-update.service`, `/opt/lampOS/update/`,
 `/etc/lampOS/update/key.pub` and `/usr/local/lib/lampos/lamp-update-back`.
@@ -167,7 +173,11 @@ the product; [updates.md](updates.md), "Settings and tmpfiles").
 
 ## Order at boot
 
-From [keeper.md](keeper.md) ("The parts and their order"), which names
+In Software V3 both [hearing](../deploy/product/pai-hear.service) and
+[speech](../deploy/product/pai-speak.service) have `After=pai-sound.service`.
+This orders start jobs. It does not prove the microphone or speaker works.
+
+The earlier proposal below used [keeper.md](keeper.md) ("The parts and their order"), which names
 eleven parts; the four it does not name are placed by what they serve
 (proposed here, for the fifth to correct):
 
@@ -259,10 +269,6 @@ so the bundle omits Posture and the four seen reactions. Sit back still
 uses the local leaning-in signal. Earlier installations retain their files.
 Night sleep (#940) is still installed, and Expression refuses its rest: `pai-thought`
 says when the lamp sleeps ([alive.md](alive.md#one-sleep-rule)).
-Startle (#2822) is the startle's move, Expression's glance at a sudden
-sound: Expression reads its `[startle]` when it starts and plays it as its
-reflex ([expression.md](expression.md#the-startle-a-glance-at-a-sudden-sound));
-pai-skills only checks it, and the catalogue no longer carries it.
 Not feeling well (#1681) came with the product after its lamp check, row 8
 on lamp-52e6 with the lead (20 Oct 11:35): one slow droop for a failed
 part, and the light back after; it adds no function. Prepare-to-unplug is
@@ -287,9 +293,8 @@ an observer trial (#3691). The sensor in the warm base cannot represent
 room temperature or humidity (#9608, [air.md](air.md)). Existing files and the person's stop list remain on the lamp.
 Install and updates prune retired names from the core turn-on record
 under #2585. Each included
-folder is installed whole but for its `tests/`. The voice's own paths still
-give way in the product's `pai-voice.service`: it has no hello of its own
-(#2825). What came of work and a due reminder are said by the brain
+folder is installed whole but for its `tests/`. In Software V2 the product
+disabled the old voice's own hello (#2825). What came of work and a due reminder are said by the brain
 ([0.261](contract/0.261.md), [0.177](contract/0.177.md)), with no skill. Left out, with
 why (`install::NOT_PRODUCT_SKILLS`): Desk tutor, which reads handwriting
 from the full look (`pai-eyes --full-look`, in the
@@ -3919,8 +3924,8 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   2 Dec 2026 it is heylamp-7 (`d09ea533…`, 124,135 bytes), from its own
   release `models-2026-12-01` with its source and credit lines beside it
   (#8907, #9226); the October one was `1d238ca7…`. The same-voice
-  check's CAM++ (`3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx`,
-  `357a834f…`, 29,596,978 bytes, Apache-2.0) is in `models-2026-11-04`
+  check's CAM++ (`3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx`,
+  `53cab20b…`, 28,281,165 bytes, Apache-2.0) is in `models-2026-12-29`
   with its licence beside it, placed beside `pai-same-voice` through
   `current/` ([same-voice.md](same-voice.md)). The voice's five
   recorded lines and their manifest are in `notices-2026-11-03`, placed in
@@ -3944,7 +3949,7 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   `models-2026-12-11`, placed in `/opt/pai/eyes/models`, the paths
   `asd::HEAD_FILE` and `own_speech::MODEL_FILE` read. Every release named
   above but `models-2026-12-11` is published: `models-2026-10-16` (26 Oct),
-  `notices-2026-11-03` and `models-2026-11-04` (4 Nov), `models-2026-11-11`
+  `notices-2026-11-03` and `models-2026-11-04` (4 Nov), `models-2026-12-29` (29 Dec), `models-2026-11-11`
   (12 Nov), `models-2026-12-01` (1 Dec) and `models-2026-12-08` (8 Dec), UTC
   (lampos-promote refuses a model whose release or asset is absent). **`models-2026-12-11` must be
   published before the change listing it merges into `main`:** a
@@ -4164,9 +4169,9 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
     so the lines are the dead run's last. A drop-in of its own, never
     `exit-note.conf`, which install owns and rounds never rewrite: a lamp's
     copy can be removed by name.
-  - **Who runs it:** the old voice by that drop-in, and the four programs
-    that took over from it, `pai-sound`, `pai-hear`, `pai-mind` and
-    `pai-speak`, by the same line in their own units. Five files a boot are
+  - **Who runs it.** Software V2 used the old voice drop-in. In Software V3,
+    `pai-sound`, `pai-hear`, `pai-mind` and `pai-speak` each run
+    the same command from their own unit. Five files a boot are
     kept for all of them together.
   - **Privacy:** only lines the journal already holds, so it follows the
     kept boots' rules: none past 72 hours (`link` at boot and every
@@ -4219,7 +4224,7 @@ lamp-update check-units --cat units.txt --image robots/lamp --variant pro
   - **How it is read:** each copy is linked into `/run/log/journal` as
     `pai-kept-setup-….journal` once its original has left the journal
     (the cap's vacuum), and at every boot by `link`, so `journalctl -u
-    pai-voice -u pai-eyes` reads the setup in the same boot and after a
+    pai-sound -u pai-hear -u pai-mind -u pai-speak` reads the setup in the same boot and after a
     reboot, and never reads a line twice.
   - **How long it is kept (privacy, the PM's call on #5342):** its lines can
     hold what the person said at setup, so it is deleted, links and all,

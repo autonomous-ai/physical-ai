@@ -558,7 +558,7 @@ impl Days {
     /// recall, so none is marked as used, as [`Self::newest_chapter`].
     fn last_lines(&self, person: &Person) -> Result<Vec<pai_msgs::LastLine>> {
         let mut newest = self.db.prepare(
-            "SELECT e.at_unix_ms,e.heard,e.said FROM entries e WHERE e.kind='exchange' AND e.active=1 AND (e.person=?1 OR (e.person=?2 AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker=?1))) ORDER BY e.at_unix_ms DESC,e.rid DESC LIMIT ?3",
+            "SELECT e.at_unix_ms,e.heard,e.said,EXISTS (SELECT 1 FROM left_there l WHERE l.rid=e.rid) FROM entries e WHERE e.kind='exchange' AND e.active=1 AND (e.person=?1 OR (e.person=?2 AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker=?1))) ORDER BY e.at_unix_ms DESC,e.rid DESC LIMIT ?3",
         )?;
         let most = pai_msgs::memory_told::LAST_LINES as u64;
         let rows = newest.query_map(params![person.as_str(), Person::EVERYONE, most], |r| {
@@ -566,6 +566,7 @@ impl Days {
                 at_unix_ms: r.get(0)?,
                 heard: within(r.get(1)?),
                 said: within(r.get(2)?),
+                left: r.get(3)?,
             })
         })?;
         let mut last = rows.collect::<std::result::Result<Vec<_>, _>>()?;

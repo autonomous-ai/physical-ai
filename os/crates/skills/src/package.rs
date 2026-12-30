@@ -3196,7 +3196,7 @@ fn forget_seen_more(state: &Path, name: &str) -> Result<(), String> {
 
 /// Why the skill `name`, granted `permissions`, can't be turned off, or
 /// nothing: one granted a core operation ([`super::CORE_GRANTS`]:
-/// prepare-to-unplug, the startle) is part of the lamp itself. The one rule, for the app's page and for [`turn`].
+/// prepare-to-unplug) is part of the lamp itself. The one rule, for the app's page and for [`turn`].
 pub fn cannot_turn_off(name: &str, permissions: &super::Permissions) -> Option<String> {
     (!permissions.core.is_empty())
         .then(|| format!("{name} is part of how the lamp itself works, so it can't be turned off"))
@@ -3725,10 +3725,6 @@ pub const MANAGE_SOCKET: &str = "/run/pai-skills-manage/manage.sock";
 /// The app link and control may ask the manage helper. The kit and
 /// tasks have separate, narrower entry points.
 pub const ASKERS: [&str; 2] = [APP_LINK, CONTROL];
-/// `pai-voice`, where the system's manager puts it: also the only peer
-/// whose requested-audio contexts and private audio ops pai-skills' call
-/// socket takes (#6128, `watch::from_the_voice`).
-pub const VOICE_LINK: &str = "/pai.slice/pai-voice.slice/pai-voice.service";
 /// `pai-cloud`, the owner's app's link, where the system's manager puts
 /// it: also the only peer whose `guard.on` and `guard.off` pai-skills'
 /// call socket takes (#2562, `watch::from_the_app`).

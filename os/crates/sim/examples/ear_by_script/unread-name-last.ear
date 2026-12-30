@@ -1,0 +1,10 @@
+# A bare call that nobody could read, and its name is recognised just behind its own last sound: it is this line's all the same.
+line a
+wait 200
+words Hey
+wait 200
+sounds 0.97
+wait 150
+unread
+wait 3000
+expect answered yes

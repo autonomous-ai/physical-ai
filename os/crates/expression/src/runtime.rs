@@ -1641,10 +1641,9 @@ mod unplug_tests {
             (vec![true, false], true),
         ] {
             let mut catalogue = Catalogue::builtin();
-            let skill = include_str!("../../../../skills/startle/skill.toml");
             catalogue
                 .behaviours
-                .push(crate::startle::parse(skill).unwrap());
+                .push(crate::startle::parse(crate::startle::MOVE).unwrap());
             let mut fixture = Fixture::with_initial_voice(true, false, catalogue, false, false);
             let bus = fixture.bus.clone();
             let asks = bus

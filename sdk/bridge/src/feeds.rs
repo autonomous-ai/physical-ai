@@ -1143,6 +1143,47 @@ mod tests {
     }
 
     #[test]
+    fn a_reminders_words_stay_on_the_lamp() {
+        let root = Root::new("reminder");
+        let bus = root.bus();
+        let words = json!({"kind": "reminder", "text": "secret words", "person": "secret-person"});
+        let notice = json!({"id": 1, "delivery": 2, "due_unix_ms": 3, "words": words});
+        let told = json!([{"id": 1, "delivery": 2, "words": words, "said_unix_ms": 5}]);
+        let due = json!({"pending": 1, "oldest": notice, "skill": notice, "yours": [notice, notice], "told": told});
+        let world = json!({"people_in_view": 1, "signals": {"due": due, "told": told}});
+        let feeds = Feeds::default();
+        feeds.marks(&bus, GateFrom::Simulator).unwrap();
+        for (topic, mut body, left) in [
+            (
+                "schedule/due",
+                due,
+                json!({"pending": 1, "oldest": {"id": 1, "delivery": 2, "due_unix_ms": 3}}),
+            ),
+            ("world/state", world, json!({"people_in_view": 1})),
+        ] {
+            let mut state = bus.publisher(topic, Kind::Latest, "fixture").unwrap();
+            state.publish_json(1, &body).unwrap();
+            let feed = feeds.topic(&bus, topic).unwrap();
+            // The first value a client is given, then a live one.
+            assert_eq!(given(&feed, &bus, &left), std::slice::from_ref(&left));
+            let (mut receiver, _) = feed.join(&bus.now());
+            body["pending"] = json!(2);
+            state.publish_json(2, &body).unwrap();
+            let deadline = Instant::now() + Duration::from_secs(2);
+            let live = loop {
+                match receiver.try_recv() {
+                    Ok(frame) if json_of(&frame)["pending"] == 2 => break json_of(&frame),
+                    _ => assert!(Instant::now() < deadline, "{topic}: no live value"),
+                }
+                thread::sleep(Duration::from_millis(5));
+            };
+            let mut left = left;
+            left["pending"] = json!(2);
+            assert_eq!(live, left);
+        }
+    }
+
+    #[test]
     fn a_value_published_as_a_feed_starts_is_given_once_after_the_kept_one() {
         let root = Root::new("start");
         let bus = root.bus();
@@ -1862,9 +1903,11 @@ mod old_mood_tests {
         if felt {
             mood["felt"] = json!({"kind": "glad", "until_us": at_us + 1});
         }
-        let bus =
-            Bus::new(std::env::temp_dir().join(format!("old-mood-{}-{at_us}", std::process::id())))
-                .unwrap();
+        let bus = Bus::new(PathBuf::from(format!(
+            "/tmp/mood-{}-{at_us}",
+            std::process::id()
+        )))
+        .unwrap();
         let mut subscriber = bus.subscribe(EXPRESSION_STATE, "t").unwrap();
         let mut publisher = bus
             .publisher(EXPRESSION_STATE, Kind::Latest, "expression")

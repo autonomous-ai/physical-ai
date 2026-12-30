@@ -26,18 +26,17 @@ const SETS: [&str; 3] = ["set_timer", "set_reminder", "repeat_reminder"];
 const YOURS: &str = "yours";
 /// core-loop-m2's cases, counted by Bench M2 (b) before it was built: the lamp's ten marked 20 of 20, ten
 /// reminders left theirs 20 of 20, six asked for now looked up now 12 of 12 (26 Dec).
-const YOURS_IS: &str = "True when it is you who does it then, not they: look something up, check on \
-something, find something out for them, change something of yours. `text` is then what you do, whole, in \
-their words, and you do it at that time and tell them what came of it. Leave it out when they are only \
-to be reminded.";
+const YOURS_IS: &str =
+    "true when you do it then, not they: look up, check, change; text is all of it";
+/// Told whole at the first of [`SETS`] alone.
+const YOURS_TOO: &str = "as in set_timer";
 
 /// Those functions among `tools`, with whose job it is.
 pub fn offer(tools: &mut [Value]) {
     for tool in tools {
         let function = &mut tool["function"];
         if SETS.iter().any(|name| function["name"] == *name) {
-            function["parameters"]["properties"][YOURS] =
-                json!({"type": "boolean", "description": YOURS_IS});
+            function["parameters"]["properties"][YOURS] = json!({"type": "boolean", "description": if function["name"] == SETS[0] { YOURS_IS } else { YOURS_TOO }});
         }
     }
 }
@@ -377,6 +376,7 @@ impl Mind {
             note: false,
             // Nobody has just said it.
             voice: None,
+            sure: None,
         }
     }
 

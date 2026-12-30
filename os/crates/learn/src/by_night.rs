@@ -102,7 +102,7 @@ impl World for Lamp {
             tokio::select! {
                 biased;
                 _ = open.wait_for(|open| !open) => Ok(None),
-                answer = whole_answer(&chat, messages) => answer.map(Some),
+                answer = whole_answer(&chat, messages, "a list to learn from") => answer.map(Some),
             }
         })
     }

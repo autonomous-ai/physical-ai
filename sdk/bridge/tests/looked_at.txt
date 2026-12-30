@@ -11,32 +11,25 @@ body/gesture: name state source why by mark
 body/now: ask reflex other since_us sits_since_us stand_motion arm_seat
 gate/hold: scopes why word_us told_to_wait
 hearing/turn: line state since_us request words began_after
-light/mark: claim kind blink
-light/mark_drawn: source clock_id at_us
-light/request: claim light pattern fade_ms pixels drawn id cause
+lamps/ask/reply: accepted why
+lamps/ask/request:
+lamps/heard: id from to mine text in_a_row at_us
+lamps/near: lamps at_us
+lamps/sent: id got at_us
+lamps/speaking: from on ms words name at_us
+light/request: claim light pattern fade_ms pixels drawn id cause gone
 light/show: person person_at_ms request taken_at_us chosen more_at_ms
+light/sign: what since_us looks of
 mind/decision: id cause cause_id also acts models said says quiet withheld over about taken_up
 relay/near: read_us chat speech listening
 speaker/played: of from to start_us end_us level coming ended
-voice/activity: stamp session_id turn request speaking
-voice/decision: request kind tools task engine stage first_reply_ms host_request error
-voice/exchange: request calls words_ms cue_ms chat_first_ms first_answer_audio_ms sent reply
 voice/heard: text finished locale request
 # The private_read flag is local. The bridge removes it even on a line with no words.
 voice/line: private_read text by source app request cut scope ask own answers
 voice/now: answers at_us owed silent heard
 voice/phrase: of mark at_us ended
-voice/playout: stamp session_id turn request start_us end_us level
-voice/progress: stamp session_id turn request state accepting_input event first_audio_us audio_generation held face offline hidden tapped accent
 voice/said: text finished locale request
-voice/sentence: request at characters from_ms to_ms
-voice/sound: stamp session_id turn request start_us end_us level audio_generation
 voice/state: state remark holds
-voice/stt: model open why request from_us took_ms used
-voice/timing: stamp session_id turn request state accepting_input event first_audio_us
-voice/tone: request arousal sure valence
-voice/turn: request verdict
-voice/turn_record: turn at_min heard_to_first_sound_ms cut_ins tool_calls tool_timeouts tool_errors outcome words_heard words_said heard_wrongly name_missed held_then_repeated failed proofs route build epoch seq admission origin terminal provider_wrote local_wrote provider_audio settled provider_complete playback_gaps build_id clock_set cases_truncated proofs_truncated signals_measured
 world/events: kind at_us ref since_us
 world/state: people_in_view known_in_view facing_lamp someone_talking talking_to voices_recent lamp_last_spoke_ms_ago lamp_last_spoke_kind conversation_open window_left_ms tasks_running privacy muted quiet_hours room at_ms seq self turn here hold people air focus touch heard seen news watching_s zone air_unavailable
 
@@ -45,14 +38,12 @@ actions/done: server caller operation outcome reason elapsed_us request_id
 agent/step: what engine agent task store_id name outcome bytes_in bytes_out ms at_unix_ms
 apps/call: call app name args line
 apps/called: call app result error
-apps/said: app name words
 body/joint_states: name position velocity effort commanded
 body/lease: state why since_us
 body/posture: stand share aim moving at_us since_us asked by_hand waits_for_hand
 body/stand_asked: share person
 character/energy: level chosen
 chat/in: run_id session_id text speak
-chat/out: run_id session_id part text
 ears/classes:
 ears/level: level_db floor_db own_voice
 expression/body: lease offsets hold
@@ -68,11 +59,9 @@ messages/out: from text unnamed named
 mic1/audio: sample_rate channels sample_format sequence
 mic2/audio: sample_rate channels sample_format sequence
 mic2/over_voice: sample_rate channels sample_format sequence
-mic2/sleep_audio: sample_rate channels sample_format sequence
 policy/decisions: about choice probability answers by took_ms shadow request task arrival ask proposal
 room/activity: state for_s sitting_s baseline yawns left_by
 room/state: state another_voice
-skills/ask: ask skill act person away_min there_s
 skills/events: skill stage why allowed
 skills/tasks: skill stage run engine gate
 speaker/audio: sample_rate channels sample_format sequence
@@ -105,7 +94,6 @@ body/request:
 body/unplug_cancel:
 body/unplug_request:
 body/unplug_state:
-camera/decoded: gen frame look at_us at_unix_ms width height filled closed
 camera/image: path width height encoding stamp
 camera/jpeg:
 consent/state: face_expressions room_sounds seen_activity
@@ -115,19 +103,16 @@ controls/state: stamp session_id enabled ready fault buttons head_active base_re
 controls/touch: stamp session_id reader_session_id enabled source name contact_id gesture when_speaking when_quiet when_asleep began_us observed_us released_us active_mask active_names position toward_pad distance speed
 controls/touch_state: stamp session_id enabled sources latest event_sequence rejected_inputs
 devices/answer: req_id is devices device_id status state reason why
-devices/ask: req_id what device_id command
 diagnostics: level name message values
 ears/sudden: peak_db floor_db loud_ms short ago_ms
 expression/rest_request: stamp skill skill_session_id expression_session_id episode op valid_until_us
 expression/rest_state: stamp expression_session_id enabled request phase reason
-expression/sleep_claim: skill on
 expression/unplug_state:
 eyes/light: luma dark
 eyes/near: size
 gate/ask_stop/reply: said
 gate/ask_stop/request: line said_us
 gate/may_say: may ends_before_us
-light/sign: what since_us looks of
 gate/mute/reply: muted kept
 gate/mute/request: muted reason muted_by by
 gate/muted: muted reason muted_by control hears_name
@@ -178,7 +163,6 @@ setup/zone: zone
 skills/changed: run n at_us
 skills/folder: folder fingerprint
 skills/holds:
-skills/impulses: impulses
 skills/push_kept: folder sha256
 skills/run/reply: accepted why
 skills/run/request: id cause claim renews skill impulse args said_us
@@ -186,15 +170,13 @@ skills/tools: file
 speaker/play: of from before last drop
 speaker1/play: sample_rate channels sample_format sequence
 stop/heard: score ago_ms word_us word over
+stop/looked: word_us heard alone
 tasks/engines: default engines
 think/slow/events:
 update/check: retry now
 update/engine_install: engine
 update/status: running now last harness round engines refused retry updater hardware
-voice/camera_permit: allowed
-voice/link: state reason
 voice/mute: muted reason muted_by control hears_name
 voice/permission:
-voice/privacy: stamp session_id controller_boot microphone_generation observed_us expires_at_us permitted physical_muted no_slide
 voice/set/reply: value was changed note
 voice/set/request: line name value

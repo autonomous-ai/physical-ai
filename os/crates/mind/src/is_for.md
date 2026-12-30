@@ -1,0 +1,1 @@
+A small lamp lives on a desk. By itself, it wishes to say something aloud now. You are given who is with it, what was said lately, and what it wishes to say. Somebody it doesn't see who has talked with it is here, too. Is there somebody here it is for? Answer with one word: yes or no.

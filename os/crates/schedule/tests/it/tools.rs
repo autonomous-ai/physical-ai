@@ -252,29 +252,14 @@ fn published_catalog_routes_relative_reminders_to_elapsed_timers() {
     let timer = description("set_timer");
     // Another end is `change_timer`'s, which sets the new one first: told to cancel before it sets, the talk could lose both.
     assert!(!timer.contains("cancel"), "{timer}");
-    for guidance in [
-        "relative reminder",
-        "duration from now",
-        "in two minutes",
-        "in ten minutes",
-        "in an hour",
-        "requested label and whole seconds",
-        "120, 600, or 3600 respectively",
-        "never round to a clock time",
-    ] {
+    for guidance in ["a reminder from now", "in two hours", "never choose one"] {
         assert!(
             timer.contains(guidance),
             "missing timer guidance: {guidance}"
         );
     }
     let reminder = description("set_reminder");
-    for guidance in [
-        "requested local clock time",
-        "at nine tomorrow morning",
-        "relative times from now, use set_timer",
-        "requested label and whole seconds",
-        "do not round to HH:MM",
-    ] {
+    for guidance in ["at a clock time", "never choose one"] {
         assert!(
             reminder.contains(guidance),
             "missing clock-time guidance: {guidance}"
@@ -346,6 +331,15 @@ fn private_timer_receipt_without_a_wall_clock_knows_the_duration_only() {
     let set = a.call("set_timer", json!({"text":"Toast","seconds":120}));
     let receipt = &set["result"]["now"];
     assert_eq!(receipt, "2 min, 2 min left", "{set}");
+    assert_eq!(set["result"][tools::TELL_THEM], tools::NO_CLOCK);
+    let two = a.call("set_timer", json!({"text":"Toast","seconds":60}));
+    let next = two["result"][tools::TELL_THEM].as_str().unwrap();
+    assert!(next.contains(tools::NO_CLOCK), "{two}");
+    let before = &two["result"][tools::STILL_RUNNING][0];
+    assert!(
+        before["id"].is_u64() && before["rings_at"].is_null(),
+        "{two}"
+    );
     let list = a.call("list_reminders", json!({}));
     assert!(list["result"]["items"][0].get("set_unix_ms").is_none());
 }
@@ -490,9 +484,8 @@ fn cancellation_is_for_the_persons_own_reminders() {
     let cancel = &tools[4];
     assert_eq!(cancel["name"], "cancel_reminder");
     let said = cancel["description"].as_str().unwrap();
-    assert!(said.contains("the person set"));
     assert!(said.contains("only when asked"));
-    assert!(said.contains("cancel my water reminder"));
+    assert!(said.contains("skip_reminder"));
     assert!(!said.contains("stop reminding me to drink water"));
     assert!(!said.contains("wellbeing_nudges"));
     assert!(cancel["parameters"]["properties"]["text"].is_object());
@@ -943,6 +936,83 @@ fn invalid_text_says_why_before_a_set_reaches_the_store() {
     assert!(script.finish().is_empty());
 }
 
+/// As they say it: "on Friday at noon", and "make it Monday". A day that can't be read is told as that, with what a day may
+/// be: the talk's model had asked for the same eight times (30 Dec).
+#[test]
+fn a_reminder_is_set_for_a_weekday_and_moved_to_one() {
+    let schedule = Schedule::new();
+    let actions = schedule.actions();
+    let due = |told: &Value| told["result"]["local"].as_str().unwrap()[..16].to_owned();
+    // It is Wednesday, 14 October.
+    let set = actions.call(
+        "set_reminder",
+        json!({"text":"Buy flowers","time":"12:00","day":"friday"}),
+    );
+    assert_eq!(due(&set), "2026-10-16T12:00", "{set}");
+    let moved = actions.call(
+        "move_reminder",
+        json!({"text":"buy flowers","time":"10:00","day":"monday"}),
+    );
+    assert_eq!(due(&moved), "2026-10-19T10:00", "{moved}");
+    for (name, day) in [
+        ("set_reminder", "2026-02-29"),
+        ("set_reminder", "in three days"),
+        ("move_reminder", "someday"),
+    ] {
+        let args = json!({"text":"Buy flowers","time":"12:00","day":day});
+        let told = actions.app(name, args);
+        assert_eq!(told["code"], "bad_day", "{day}: {told}");
+        let why = told["error"].as_str().unwrap();
+        assert!(why.contains("a weekday as in friday"), "{why}");
+    }
+    let list = actions.call("list_reminders", json!({}));
+    assert_eq!(texts(&list), ["Buy flowers"], "{list}");
+}
+
+/// "Move it to Friday" of one that comes every Monday: it comes on Fridays then, and is told so. One that comes every day has
+/// no weekday, and nobody hears that it was moved.
+#[test]
+fn a_weekly_reminder_moved_to_a_weekday_comes_on_that_one() {
+    let schedule = Schedule::new();
+    let actions = schedule.actions();
+    let due = |told: &Value| told["result"]["local"].as_str().unwrap()[..16].to_owned();
+    // It is Wednesday, 14 October.
+    let set = json!({"text":"Bins","time":"09:00","every":"weekly","weekday":"monday"});
+    let set = actions.call("repeat_reminder", set);
+    assert_eq!(due(&set), "2026-10-19T09:00", "{set}");
+    // Without a weekday in it, a move changes the time alone.
+    for (day, time, comes) in [
+        ("friday", "10:00", "2026-10-16T10:00"),
+        ("next", "11:00", "2026-10-16T11:00"),
+    ] {
+        let moved = actions.call(
+            "move_reminder",
+            json!({"text":"bins","time":time,"day":day}),
+        );
+        assert_eq!(moved["result"]["moved"], true, "{day}: {moved}");
+        assert_eq!(moved["result"]["weekday"], "friday", "{day}: {moved}");
+        assert_eq!(due(&moved), comes, "{day}: {moved}");
+    }
+    let list = actions.call("list_reminders", json!({}));
+    assert_eq!(texts(&list), ["Bins"], "{list}");
+    assert_eq!(list["result"]["items"][0]["repeat"]["weekday"], "friday");
+
+    let daily = json!({"text":"Water","time":"09:00","every":"daily"});
+    let daily = actions.call("repeat_reminder", daily);
+    let told = actions.call(
+        "move_reminder",
+        json!({"text":"water","time":"10:00","day":"friday"}),
+    );
+    assert_eq!(told["result"]["moved"], false, "{told}");
+    let next = told["result"]["next"].as_str().unwrap();
+    assert!(next.contains("comes every day"), "{next}");
+    let list = actions.call("list_reminders", json!({}));
+    let ids: Vec<_> = (list["result"]["items"].as_array().unwrap().iter())
+        .map(|item| item["id"].clone())
+        .collect();
+    assert!(ids.contains(&daily["result"]["id"]), "{list}");
+}
+
 #[test]
 fn malformed_arguments_and_unknown_fields_never_reach_the_store() {
     let script = Script::new(vec![]);
@@ -956,14 +1026,6 @@ fn malformed_arguments_and_unknown_fields_never_reach_the_store() {
         ("set_reminder", json!({"text":"x","time":"24:00"})),
         ("set_reminder", json!({"text":"x","time":"9:00"})),
         ("set_reminder", json!({"text":"x","time":"12:60"})),
-        (
-            "set_reminder",
-            json!({"text":"x","time":"12:00","day":"2026-02-29"}),
-        ),
-        (
-            "set_reminder",
-            json!({"text":"x","time":"12:00","day":"Friday"}),
-        ),
         (
             "set_reminder",
             json!({"text":"x","time":"12:00","zone":"+07:00"}),
@@ -1326,18 +1388,13 @@ fn a_just_set_timer_is_listed_counted_beside_a_due_only_list_and_cancelled_for_g
     let after = actions.call("list_reminders", json!({"pending_only":true}));
     assert_eq!(after["result"]["items"], json!([]));
     assert!(after["result"].get("not_yet_due").is_none(), "{after}");
-    // The schema says what pending_only means, and cancel lists without it.
+    // The schema says what pending_only means.
     let listing = catalog()
         .into_iter()
         .find(|f| f.name == "list_reminders")
         .unwrap();
     let said = serde_json::to_string(&listing.parameters).unwrap();
-    assert!(said.contains("due now and not yet said"), "{said}");
-    let cancel = catalog()
-        .into_iter()
-        .find(|f| f.name == "cancel_reminder")
-        .unwrap();
-    assert!(cancel.description.contains("without pending_only"));
+    assert!(said.contains("due and not said"), "{said}");
 }
 
 /// #1595, its last part (First, 11:39 on 19 Oct): each listed item says its
@@ -1400,11 +1457,6 @@ fn cancel_my_timer_with_a_reminder_also_due_cancels_only_the_timer() {
         .find(|i| i["id"] == again)
         .unwrap();
     assert_eq!(eggs["kind"], "timer", "{all}");
-    let cancel = catalog()
-        .into_iter()
-        .find(|f| f.name == "cancel_reminder")
-        .unwrap();
-    assert!(cancel.description.contains("kind is timer"));
 }
 
 /// The reviewer's P3 on #1603: a `pending_only` page kept full of long due
@@ -1542,10 +1594,8 @@ fn an_item_without_a_readable_set_time_lists_with_it_unknown() {
     script.finish();
 }
 
-/// `list_reminders`' description names questions about reminders, in any
-/// wording or language and even heard a word short, as answered only after
-/// it, refers older ones to recall, says how the set time reads, and never lists
-/// unasked (rule 8); it stays within a function's 1,024 bytes.
+/// `list_reminders`' description names any question about reminders as answered only after it, tells of those
+/// already said, and never lists unasked (rule 8).
 #[test]
 fn list_reminders_is_described_for_questions_about_reminders() {
     let listing = catalog()
@@ -1553,16 +1603,10 @@ fn list_reminders_is_described_for_questions_about_reminders() {
         .find(|f| f.name == "list_reminders")
         .unwrap();
     assert_eq!(listing.description, tools::LIST_DESCRIBED);
-    assert!(listing.description.starts_with(tools::LIST_BEFORE));
     for words in [
-        "not lamp_help",
         "said in the last 7 days",
-        "Older ones are in neither: ask recall",
-        "in any wording or language, even one that sounds a word short",
-        "is answered only after calling this in that turn",
-        "set_day/set_clock",
-        "say you don't know when",
-        "Never list reminders unasked",
+        "before you answer any question about them",
+        "never unasked",
     ] {
         assert!(listing.description.contains(words), "{words}");
     }
@@ -1701,7 +1745,7 @@ fn a_private_room_line_that_names_its_setter_keeps_whose_it_is() {
     let another = set(&nobody);
     assert_eq!(another["result"]["status"], "committed", "{another}");
     assert_eq!(
-        another["result"]["same_words_set"][0]["id"],
+        another["result"][tools::STILL_RUNNING][0]["id"],
         first["result"]["id"]
     );
 }
@@ -2001,14 +2045,33 @@ fn a_timer_retry_is_scoped_to_its_line_and_what_that_line_asked_for() {
         caller(Some(BO), false),
     );
     assert_eq!(bo["result"]["status"], "committed", "{bo}");
-    // Another length: set, with the first named beside it.
+    // Another length in the same line: they want both, and nothing is told as left over.
     let other = ask("a-3", "Drink water", 120);
     assert_eq!(other["result"]["status"], "committed", "{other}");
+    for none in [tools::STILL_RUNNING, tools::TELL_THEM] {
+        assert!(other["result"][none].is_null(), "{other}");
+    }
+    // From another line it is told, each with what runs from before.
+    let later_line = |line: &str, seconds: u64| {
+        let set = actions.raw(json!({
+            "op":"call","name":"set_timer","cause":line,"caller":ann,"id":line,
+            "args":{"text":"Eggs","seconds":seconds}
+        }));
+        set["result"].clone()
+    };
+    let eggs = later_line("l-2", 300);
+    assert!(eggs[tools::TELL_THEM].is_null(), "{eggs}");
+    let two = later_line("l-3", 60);
+    assert_eq!(two[tools::STILL_RUNNING][0]["id"], eggs["id"], "{two}");
     assert_eq!(
-        other["result"]["same_words_set"][0]["id"], first["result"]["id"],
-        "{other}"
+        two[tools::TELL_THEM],
+        "They have two timers \"Eggs\" now: this one, and the one from before still runs. Tell them that, and ask \
+         whether the one from before should go."
     );
-    assert_eq!(other["result"]["note"], tools::SAME_WORDS);
+    assert!(two["message"].is_null(), "not only saved: {two}");
+    let three = later_line("l-4", 30);
+    let told = three[tools::TELL_THEM].as_str().unwrap();
+    assert!(told.starts_with("They have 3 timers"), "{told}");
     // No cause means there is no evidence of a retry.
     let later = actions.call_as(
         "set_timer",

@@ -9,22 +9,21 @@ and a **Deepgram** key for speech to text. Each is optional. With none, the
 lamp uses the relay, as before. The design was agreed on #2094 (El 09:42,
 the first builder 09:44, Third's privacy read 09:50).
 
-**`PAI_OWN_KEYS=on`, on in the product (#8367)** on three units:
-`pai-setup.service`, `pai-cloud.service` and `pai-voice.service`, the
-voice's with the keys' folder (`ConfigurationDirectory=pai/voice/own`,
-mode 0700, and `LoadCredential=own:/etc/pai/voice/own`, the lines
-`deploy/product/own-keys-voice.conf` gave test lamps by hand, which a lamp
-no longer needs). `pai-cloud` also needs `PAI_CLOUD=on` and
-`PAI_SETTINGS_CHANGE=on`, both on in the product. `install` places the
-helper's units (`pai-setup-keys.socket`, enabled, and
-`pai-setup-keys@.service`), and a round adds them to a lamp installed
-before, starting the socket with the round (`added::to_start`). The helper itself doesn't read the switch (its unit
-passes `--enable`): `pai-cloud` answers "not on this lamp" with the switch
-off, and only `pai-cloud` may ask. With a unit's switch set off in a
-drop-in (`PAI_OWN_KEYS=off`), nothing changes:
-setup checks and keeps nothing and says nothing new, the app's kinds are
-"not on this lamp", and the voice reads no person's key even if one is
-there.
+**Software V3 (our build).** The product enables `PAI_OWN_KEYS` on
+`pai-setup` and `pai-cloud`. The setup helper changes the files in
+`/etc/pai/voice/own/`. Each [voice path](voice-path.md) service gets
+its own systemd credentials at startup.
+
+| What changed | Where to check |
+|---|---|
+| Speech recognition | [`pai-hear`](../deploy/product/pai-hear.service) takes the Deepgram key. |
+| Answer model | [`pai-mind`](../deploy/product/pai-mind.service) takes the model credentials. The cloud forwarder also refreshes its credentials. |
+| Spoken voice | [`pai-speak`](../deploy/product/pai-speak.service) takes the `own` folder. |
+
+The [keys helper](../crates/setup/src/keys.rs) calls its speech restart
+`VOICE_UNIT`, meaning `pai-speak.service`. The old `pai-voice.service`
+drop-in, worker paths under `crates/voice` and second-route test names
+below describe Software V2 (customer builds).
 
 ## How a key arrives
 
@@ -127,30 +126,15 @@ one plain path (`reset-plan-product.json`, the rule on #2060), and
 
 ## The route at its next start
 
-`SecondConfig::with_own_keys` (`crates/voice/src/second_config.rs`), with
-`PAI_OWN_KEYS=on`:
-- `own_deepseek.key` there: DeepSeek's chat, its search and the memory's
-  observation pass go to the person's endpoint with their key, over
-  `PAI_SECOND_DEEPSEEK_BASE_URL`, `deepseek_base_url` or the voice's own
-  default for the company relay; whichever of those it was is kept as the
-  relay a refused key falls back to. Replies through this DeepSeek chat send
-  `temperature: 0.3`, with either the person's key or the relay's; memory's
-  observation pass sends no temperature. A person's own model (#8362) keeps
-  its separate configuration and sends no temperature override from this path.
-- `own_deepgram.key` there: speech to text goes straight to Deepgram. `pai-hear`, which hears in the old voice's place,
-  loads that one file alone (`--own-keys`), and is started again when that key is kept, changed or removed, at a quiet moment: every line then goes to Deepgram's Nova with the person's key, live and whole,
-  and none to the relay, also when the key is refused. It takes a changed key as it starts.
-- Otherwise the relay. One journal line each, naming whose key and the
-  host, never the key or a path: `DeepSeek: the person's own key, at
-  api.deepseek.com (PAI_OWN_KEYS)`, `Deepgram: the relay, no key of the
-  person's (PAI_OWN_KEYS)`. A key that can't be read (not private, an
-  endpoint that isn't https) is passed over for the relay, said by its
-  error's kind.
+**Hearing.** At startup `pai-hear` loads `own_deepgram.key` from
+the credentials directory passed to `--own-keys`. With that key, both
+live and whole lines go to Deepgram. Refusal does not send that line
+to the relay. Without a personal key, hearing uses the relay.
 
-**The answers are the mind's.** The voice leaves the person's model key unused, and `pai-mind` asks
+**Answers.** `pai-mind` asks
 the person's model itself, from its unit's copies of the same folder's model files (`--own-keys`,
 one `LoadCredential=` each, made as it starts; [mind.md](mind.md), "The model"). The lamp's own model answers when the
-person's gives no first word. Deepgram's and the voices' keys stay the voice's.
+person's gives no first word. Recognition and speech use separate credentials.
 While the person has a model key, `pai-mind` reports the part `mind-model`
 once a second (publisher `mind_model`), so the app shows the warning
 `voice-keys` gave before: their key refused (401 or 403), their model
@@ -159,8 +143,8 @@ next answer or a changed key. A failure with no HTTP status counts only once
 the lamp's own model has answered, so a lamp off its Wi-Fi never blames the
 person's model. With no key the mind says once that the part is stopping.
 
-After a change the helper restarts the voice, and just before it the mind
-when a model key changed (`systemctl try-restart`), once
+After a change the helper restarts `pai-speak`. It also restarts
+`pai-hear` for a Deepgram change and `pai-mind` for a model change (`systemctl try-restart`), once
 the voice has rested 1 s with nobody heard and nothing said
 (`change::KEY_CHANGE_QUIET`, the lead's call on #8710: not an update's
 45 s, so the person's next words already go the new way; a turn in flight
@@ -1119,9 +1103,9 @@ start; the folder stays root's alone, 0700, each file 0600.
   `false` for Deepgram and ElevenLabs and for a kept model key whose tool
   check failed, `true` otherwise. Never a key.
 - **pai-cloud restarted:** after a person sets or removes a model key, the
-  helper restarts pai-voice and pai-cloud, so the cloud link drops for a
-  few seconds on purpose; an ElevenLabs or Deepgram change restarts only the
-  voice. #8742's forwarder finishes an agent turn in flight before it stops.
+  helper restarts `pai-mind`, `pai-speak` and `pai-cloud`, so the cloud link drops for a
+  few seconds. An ElevenLabs change restarts `pai-speak`. A Deepgram
+  change restarts both `pai-hear` and `pai-speak`. #8742's forwarder finishes an agent turn in flight before it stops.
   In detail: after a `keys.set` that kept a model key, or a
   `keys.remove` of one, the helper restarts pai-cloud
   (`systemctl try-restart pai-cloud.service`) after the voice, under the

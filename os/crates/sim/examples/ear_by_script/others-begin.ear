@@ -1,0 +1,46 @@
+# Somebody calls it and asks, and before the model has answered others begin and talk on with a pause now and then (the PM at the lamp, 29 Dec 18:00:
+# 20 s until its answer). It is told that whoever asked was done at their own pause.
+another I sent it
+line a
+wait 200
+sounds 0.97
+wait 600
+words Hey Lamp, can you hear me?
+wait 300
+pause Hey Lamp, can you hear me?
+wait 300
+on
+wait 600
+words Hey Lamp, can you hear me? No, I sent it to him.
+wait 300
+pause Hey Lamp, can you hear me? No, I sent it to him.
+wait 700
+on
+wait 700
+words Hey Lamp, can you hear me? No, I sent it to him. And he wrote back.
+wait 300
+pause Hey Lamp, can you hear me? No, I sent it to him. And he wrote back.
+wait 700
+on
+wait 700
+words Hey Lamp, can you hear me? No, I sent it to him. And he wrote back. And he wrote back.
+wait 300
+pause Hey Lamp, can you hear me? No, I sent it to him. And he wrote back. And he wrote back.
+wait 700
+on
+wait 700
+words Hey Lamp, can you hear me? No, I sent it to him. And he wrote back. And he wrote back. And he wrote back.
+wait 300
+pause Hey Lamp, can you hear me? No, I sent it to him. And he wrote back. And he wrote back. And he wrote back.
+wait 700
+on
+wait 700
+words Hey Lamp, can you hear me? No, I sent it to him. And he wrote back. And he wrote back. And he wrote back. And he wrote back.
+wait 300
+pause Hey Lamp, can you hear me? No, I sent it to him. And he wrote back. And he wrote back. And he wrote back. And he wrote back.
+wait 700
+on
+wait 700
+wait 1000
+expect own-done 1000
+expect called yes

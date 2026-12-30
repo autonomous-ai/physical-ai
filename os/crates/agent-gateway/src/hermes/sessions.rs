@@ -1,9 +1,10 @@
 //! The sessions Hermes holds for this lamp, one for each turn handed over.
 //! A session holds the person's words, so it is written in a file before
 //! its turn is handed over and stays there until Hermes has deleted it: one
-//! left behind (the gateway gone, pai-tasks restarted) is still known, and
-//! deleted at the next look.
+//! left behind (the gateway gone, pai-tasks restarted, a turn still holding
+//! it) is still known, and asked for again at each later look.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -12,6 +13,7 @@ use serde_json::Value;
 
 use super::Logger;
 use super::http::{self, HttpError, Req, Resp};
+use crate::RunId;
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct File {
@@ -27,6 +29,13 @@ pub(crate) struct Sessions {
     path: Option<PathBuf>,
     log: Logger,
     ids: Mutex<Vec<String>>,
+    /// The run each session of this start was handed over as.
+    runs: Mutex<HashMap<String, RunId>>,
+    /// The sessions whose delete a turn refused in this start: the refusal
+    /// is logged once.
+    refused: Mutex<HashSet<String>>,
+    /// The sessions whose run was asked to stop in this start: asked once.
+    stopped: Mutex<HashSet<String>>,
 }
 
 impl Sessions {
@@ -43,6 +52,9 @@ impl Sessions {
             path,
             log,
             ids: Mutex::new(ids),
+            runs: Mutex::default(),
+            refused: Mutex::default(),
+            stopped: Mutex::default(),
         }
     }
 
@@ -66,6 +78,29 @@ impl Sessions {
         let mut ids = self.lock();
         ids.retain(|held| held != id);
         self.save(&ids);
+        drop(ids);
+        lock(&self.runs).remove(id);
+        lock(&self.refused).remove(id);
+        lock(&self.stopped).remove(id);
+    }
+
+    /// Session `id` was handed over as `run`.
+    pub(crate) fn ran(&self, id: &str, run: &RunId) {
+        lock(&self.runs).insert(id.to_owned(), run.clone());
+    }
+
+    pub(crate) fn run_of(&self, id: &str) -> Option<RunId> {
+        lock(&self.runs).get(id).cloned()
+    }
+
+    /// A turn refused `id`'s delete: whether for the first time.
+    pub(crate) fn refused(&self, id: &str) -> bool {
+        lock(&self.refused).insert(id.to_owned())
+    }
+
+    /// Whether `id`'s run is to be asked to stop now: the first time only.
+    pub(crate) fn stop_once(&self, id: &str) -> bool {
+        lock(&self.stopped).insert(id.to_owned())
     }
 
     fn save(&self, ids: &[String]) {
@@ -80,6 +115,10 @@ impl Sessions {
             (self.log)(&format!("keeping the sessions in {}: {e}", path.display()));
         }
     }
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Why a session is still there.

@@ -5,7 +5,7 @@
 use pai_bus::{Bus, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     ActNow, Acting, Audio, BodyLease, BodyNow, BodyPosture, Diagnostic, Level, MicrophoneSound,
-    SkillEvent, StopHeard, Voice as VoiceIs, VoiceState,
+    SkillEvent, StopHeard, StopLooked, Voice as VoiceIs, VoiceState,
 };
 use pai_name::{
     follows::{Follows, Source},
@@ -16,7 +16,10 @@ use pai_name::{
 };
 use pai_stop::{
     Bar, LEAST, LEAST_OVER_A_MOVE, LEAST_OVER_ITS_VOICE, LISTENS_ON_US, MODEL, Nears, Once,
-    STEP_MS, own::stop_words, speech::Speech as Speaks,
+    STEP_MS,
+    again::{self, Hint, Kept},
+    own::stop_words,
+    speech::Speech as Speaks,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -175,6 +178,9 @@ struct Counts {
     own: u64,
     /// The model's words with nobody speaking.
     bare: u64,
+    /// Hints over its voice that were looked at again, and those that came while one still was.
+    looked: u64,
+    not_looked: u64,
 }
 
 fn report(
@@ -200,18 +206,27 @@ fn report(
         .with("heard", counts.heard)
         .with("its_own_words", counts.own)
         .with("no_speech", counts.bare)
+        .with("looked_again", counts.looked)
+        .with("not_looked_again", counts.not_looked)
         .with("ms_a_step", format!("{each_ms:.1}"))
         .with("sound_lost", counts.lost)
 }
 
-fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
-    let started = Instant::now();
-    let hearer = Hearer::load_stop(models, MODEL)
+/// The model, and what it hears with.
+fn listener(models: &Path) -> std::io::Result<again::Model> {
+    Hearer::load_stop(models, MODEL)
         .and_then(|hearer| hearer.with_step_ms(STEP_MS))
         .and_then(|hearer| hearer.with_lead(LEAD))
-        .map_err(std::io::Error::other)?;
-    let mut hearer = Quiet::new(hearer);
+        .map(Quiet::new)
+        .map_err(std::io::Error::other)
+}
+
+fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
+    let started = Instant::now();
+    let mut hearer = listener(models)?;
     let bus = Bus::new(root)?;
+    let of = models.to_owned();
+    let looks = again::start(&bus, NAME, move || listener(&of), log);
     let stop = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
@@ -225,6 +240,8 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
     ));
     let mut bar = Bar::default();
     let mut once = Once::default();
+    let mut hints = Once::default();
+    let mut kept = Kept::default();
     let mut bare = Once::default();
     let mut speaks = Speaks::new();
     let mut nears = Nears::default();
@@ -252,6 +269,8 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
             hearer.forget();
             bar.forget();
             once.forget();
+            hints.forget();
+            kept.forget();
             bare.forget();
             speaks.forget();
             nears = Nears::default();
@@ -289,6 +308,8 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                         hearer.forget();
                         bar.forget();
                         once.forget();
+                        hints.forget();
+                        kept.forget();
                         bare.forget();
                         speaks.forget();
                         nears = Nears::default();
@@ -302,6 +323,7 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                         .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
                         .collect();
                     speaks.hear(&block, own);
+                    kept.hear(&block);
                     match hearer.hear(&block) {
                         Ok(given) => {
                             counts.busy += now.elapsed();
@@ -333,6 +355,22 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                                     ));
                                 }
                                 let with_speech = if spoke { score.name } else { 0.0 };
+                                // Under its own voice a hint is enough to look again.
+                                if least <= LEAST_OVER_ITS_VOICE
+                                    && hints.score(with_speech, StopLooked::HINT, now)
+                                    && let Some(sound) = kept.all()
+                                {
+                                    let until_us = message.header.at_us;
+                                    let hint = Hint {
+                                        word_us: until_us.max(1),
+                                        until_us,
+                                        sound,
+                                    };
+                                    match looks.try_send(hint) {
+                                        Ok(()) => counts.looked += 1,
+                                        Err(_) => counts.not_looked += 1,
+                                    }
+                                }
                                 if !once.score(with_speech, least, now) {
                                     continue;
                                 }

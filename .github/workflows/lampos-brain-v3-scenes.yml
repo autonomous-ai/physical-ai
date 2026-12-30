@@ -18,6 +18,7 @@ on:
       - 'os/crates/act/**'
       - 'os/crates/expression/**'
       - 'os/crates/memory/**'
+      - 'os/crates/learn/**'
       - 'os/crates/schedule/**'
       - 'os/crates/skills/**'
       - 'os/crates/speak/**'
@@ -47,6 +48,7 @@ on:
       - 'os/crates/act/**'
       - 'os/crates/expression/**'
       - 'os/crates/memory/**'
+      - 'os/crates/learn/**'
       - 'os/crates/schedule/**'
       - 'os/crates/skills/**'
       - 'os/crates/speak/**'
@@ -280,6 +282,26 @@ jobs:
       - name: "two people talking to each other: a glance, no butting in"
         if: matrix.part == 5 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py first-two-talking --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "two at the desk and one goes: the visit of the one who stays goes on"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py two-one-goes --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "one goes and the eyes lose the other for 8 s: still one visit"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py two-both-lost --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "two in view talk to each other, then one turns to the lamp and calls it"
+        if: matrix.part == 4 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py two-talk-one-calls --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "two at the desk and the first one goes: the visit goes on with the second"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py two-first-goes --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "two in view talk to each other, then the second one turns to the lamp and calls it"
+        if: matrix.part == 5 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py two-second-calls --root "$HOME/.p" --no-build
         continue-on-error: true
       - name: "first minute: two minutes of silence and it rests"
         if: matrix.part == 1 && (success() || failure())
@@ -704,6 +726,10 @@ jobs:
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-gave-way --root "$HOME/.p" --no-build
         continue-on-error: true
+      - name: "a remark that finds no room while others talk is kept, and said once when they are through"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-no-room --root "$HOME/.p" --no-build
+        continue-on-error: true
       - name: "a remark that waited is worded knowing what was said since (fails until the wording is told it)"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-waited --root "$HOME/.p" --no-build
@@ -772,17 +798,45 @@ jobs:
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py yours-later --root "$HOME/.p" --no-build
         continue-on-error: true
-      - name: "three timers fall due while no model answers: each is told once, soon and with what it was for (fails until a wish isn't called a timer)"
+      - name: "three timers fall due while no model answers: each is told once, soon and with what it was for "
         if: matrix.part == 6 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py due-no-model --root "$HOME/.p" --no-build
         continue-on-error: true
-      - name: "a reminder asked of as it falls due is told once, by the answer"
+      - name: "on the phone only the sound of a reminder or a timer comes, and off it they are told what each was for"
+        if: matrix.part == 6 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py rings-on-the-phone --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "a call or a mute that begins just before a timer is due: it is told after it, in words that know how late it is"
+        if: matrix.part == 6 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py held-at-the-last --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "on the phone a question of theirs is answered at once, and the news of their work and the lamp's own remark aren't told into the call"
+        if: matrix.part == 6 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py news-on-the-phone --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "a reminder asked of as it falls due rings first, and is told once"
         if: matrix.part == 5 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py reminder-asked --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "a reminder asked of is told once, though the answer was begun before it rang"
+        if: matrix.part == 5 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py asked-at-a-pause --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "somebody in need is answered before their timer rings"
+        if: matrix.part == 5 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py need-as-it-rings --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "somebody in need who calls the lamp behind it is answered before their timer rings"
+        if: matrix.part == 5 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py need-and-a-call --root "$HOME/.p" --no-build
         continue-on-error: true
       - name: "a reminder for when they are back is said as they come in, once"
         if: matrix.part == 6 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py come-back-told --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "a name told one day is known the next morning, and another's is kept apart"
+        if: matrix.part == 6 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py known-next-morning --root "$HOME/.p" --no-build
         continue-on-error: true
       - name: "a line with its name in it is answered, once"
         if: matrix.part == 7 && (success() || failure())
@@ -832,6 +886,10 @@ jobs:
         if: matrix.part == 7 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-light-scenes --root "$HOME/.p" --no-build
         continue-on-error: true
+      - name: "point the light, whole: its look finds the book to the left and it turns there once"
+        if: matrix.part == 7 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-point-light --root "$HOME/.p" --no-build
+        continue-on-error: true
       - name: "words of self-harm that no voice marked"
         if: matrix.part == 7 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py words-of-harm --root "$HOME/.p" --no-build
@@ -879,6 +937,14 @@ jobs:
       - name: "its head goes to a thing that the thinking names"
         if: matrix.part == 7 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-finds-thing --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "what it does about somebody's words is asked of the body before the thought is whole"
+        if: matrix.part == 7 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-acts-first --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "his words don't wait behind a thought that nobody waits for"
+        if: matrix.part == 7 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-theirs-first --root "$HOME/.p" --no-build
         continue-on-error: true
       - name: "an act with a sound of its own: each begins with its move"
         if: matrix.part == 7 && (success() || failure())

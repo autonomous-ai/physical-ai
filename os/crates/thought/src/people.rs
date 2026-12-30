@@ -177,6 +177,12 @@ impl People {
         now.check().is_ok().then(|| now.clone())
     }
 
+    /// The newest lines of everybody it was told of, those who have gone as well: what they left there is known only after the talk.
+    pub fn last_lines(&self) -> Vec<pai_msgs::LastLine> {
+        let all = self.held.keys().filter_map(|id| self.of(id));
+        all.flat_map(|of| of.last).collect()
+    }
+
     /// A forget: nothing held, and no answer under way, is told again.
     pub fn forget(&mut self) {
         for held in self.held.values_mut() {
