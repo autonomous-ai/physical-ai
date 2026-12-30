@@ -2,6 +2,7 @@
 """Somebody asks for "a little dimmer", the talk does it, and the thinking wishes for the same once more by itself (core-loop-m2, 8202671059 on #13165: asked for at 5:55:17 and done, and by the thinking at :18, :25 and :29). Then "a little" is two or three times a little. How often does the light really go again?
 
     light_again.py BUS...      with act/request act/progress thought/step world/state
+    light_again.py --record RECORD BUS...      and what stood on the page of each thought that wished so
     light_again.py --test
 
 No model, no word anybody said: names of lights and counts. A thought's light that answers a line of theirs is taken out as the talk's (`its_own`, `stream.rs`), and one that names no line goes out as an idea of its own. So, for each light the *talk* asked for and that began or was done:
@@ -13,12 +14,20 @@ No model, no word anybody said: names of lights and counts. A thought's light th
 **Read, 30 Dec (prints 3740 to 3742):** behind 11 of 54 one more began, 2.5 by chance; of 34 that were a step 11, and 4 went a step back. A fault: most had begun *behind* the talk's light.
 **A mend, before it is built** (`--theirs`): a light somebody asked for in this talk is theirs as long as the talk is open, and what the thinking wishes for its light meanwhile isn't taken. What is known of it stands in `world/state`: `self.light` has whose it is, who asked for it and since when, `conversation_open` whether a talk is.
 **Set before that run:** it is built if it holds back at least 8 of 10 of those that began again or went back, and no more than 1 in 5 of all lights of the thinking's. Missed on the first: a talk is too short a time for it, and what else ends it is the question.
+**Read:** it held back 3 of 16, missed.
+**`--record`: what had it before it?** For each wish the same way, by the id of the thought it came from, the last words on that thought's page of its light now (`light_now`), whose and since when. *Taken from the lights themselves: `as_they_asked.py` goes by the world's word on who asked, and of 54 lights found it for 13 (print 3754).*
+- *told that somebody asked for it*: "the light a person asked you for", since no longer than theirs is there
+- *told as the person's own*: "the person's own light", as fresh
+- *its own is over it already*: "the light you asked for", as fresh: an earlier one of these repeats, or another of its own
+- *not told yet*: what stood there is older than their light, or nothing did
+**Set before the run:** the row with at least half, from ten on, is the cause. *Told*: it knew, and no more words help. *Own*: the words that somebody asked are missing. *Not told yet*: `dimmer` is done to a light that is dimmer by then.
 **What it can't show:** whether the ring really changed: another light may lie over it, and at the lowest step `dimmer` does nothing."""
 import bisect
 import collections
 import gzip
 import json
 import pathlib
+import re
 import sys
 import tempfile
 
@@ -97,13 +106,15 @@ def count(found):
     out, spans = [], theirs(found)
     kept = lambda at: any(since <= at < until for since, until in spans)  # noqa: E731
     count.all = [kept(at) for at, _, _ in asked]
-    count.again = []
+    count.again, count.cases = [], []
     for n, (at, what) in enumerate(talk):
         # Till the next light that they ask for: what comes behind that is behind that.
         until = min([at + LATELY] + [later for later, _ in talk[n + 1:n + 2]])
         # The wish may have gone out a moment before the talk's light was seen to go.
         wished = [one for one in asked if at - 2_000 <= one[0] < until and one[1] == what]
         began = [one for one in own if at <= one[0] < until and one[1] >= at - 2_000 and one[2] == what]
+        starts = {one[1] for one in began}
+        count.cases += [(at, one[0], one[2], one[0] in starts) for one in wished if what in STEPS]
         knew = collections.Counter()
         for _, _, _, cause in began:
             began_us = steps.get(cause)
@@ -144,6 +155,46 @@ def tell(out, chance, lights):
     else:
         print("- of `world/state` nothing was read by which a light is theirs")
         tell.holds = None
+    return said
+
+
+SHOWS = re.compile(r"^Your light now: [^\n]*?, ([^,\n]*), since (?:(\d+) (s|min) ago|[^\n]*)", re.M)
+WHOSE = {"the light a person asked you for": "told that somebody asked for it", "the person's own light": "told as the person's own", "the light you asked for": "its own is over it already"}
+
+
+def saw(record, cases):
+    """{(what it was told, whether its light began): how often}"""
+    import with_me
+    pages, parts, out = {}, {}, collections.Counter()
+    wanted = {cause for _, _, cause, _ in cases}
+    for row in with_me.rows(record):
+        if row.get("what") == "part":
+            parts[row["is"]] = row["text"]
+        elif row.get("by") == "stream" and row.get("what") == "asked" and row.get("id") in wanted and row["facts"].get("round") == 1:
+            messages = with_me.of(row, "words", "messages") or []
+            pages[row["id"]] = (row["at_ms"], with_me.told(messages[-1].get("content"), parts) or "" if messages else "")
+    for went, _, cause, began in cases:
+        if cause not in pages:
+            out["no page in the record", began] += 1
+            continue
+        at, page = pages[cause]
+        found = SHOWS.findall(page)
+        whose, n, unit = found[-1] if found else ("", "", "")
+        # Told in whole seconds, and the ring's word comes a little behind the light.
+        since = at - int(n) * (60_000 if unit == "min" else 1_000) if n else 0
+        out[WHOSE.get(whose, "another light is over it") if since >= went - 1_500 else "not told yet", began] += 1
+    return out
+
+
+def show(out):
+    rows = [*WHOSE.values(), "another light is over it", "not told yet", "no page in the record"]
+    print("\n| what its page said of the light, as it wished for the same step | wishes | of these began |\n|---|---:|---:|")
+    for name in rows:
+        print(f"| {name} | {out[name, True] + out[name, False]} | {out[name, True]} |")
+    n = {name: out[name, True] + out[name, False] for name in rows[:-1]}
+    most = max(n, key=n.get)
+    said = "fewer than ten: too few to say" if sum(n.values()) < 10 else most if 2 * n[most] >= sum(n.values()) else "no one of them"
+    print(f"\n- **{said}**")
     return said
 
 
@@ -191,6 +242,17 @@ def test():
     assert tell.holds is False and sum(count.again) == len(count.again) / 2, "shut before the second"
     tell(*count(day(2, 0)))
     assert tell.holds is None
+    def page(line, at_s=2):
+        """The record beside `day(2, 0)`: each thought was asked `at_s` behind their light, with that line on its page."""
+        count(day(2, 0))
+        with tempfile.TemporaryDirectory() as folder:
+            pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(json.dumps({"what": "asked", "by": "stream", "id": cause, "at_ms": went + at_s * 1000, "facts": {"round": 1}, "words": {"messages": [{"role": "user", "content": f"x\n{line}\nNow."}]}}) for went, _, cause, _ in count.cases))
+            return show(saw(folder, count.cases))
+    lit = "Your light now: warm at level 2 of 5, {}, since {} ago.".format
+    assert page(lit("the light a person asked you for", "2 s")) == "told that somebody asked for it" and page(lit("the person's own light", "1 s")) == "told as the person's own"
+    assert page(lit("the light you asked for", "0 s")) == "its own is over it already" and page(lit("breathe, your mood's glow", "0 s")) == "another light is over it"
+    assert page(lit("the person's own light", "3 min")) == page("Your light now: warm at level 2 of 5, the person's own light, since before you started.") == page("no such line") == "not told yet"
+    assert show(saw("/nonexistent", count.cases[:3])).startswith("fewer")
     with tempfile.TemporaryDirectory() as folder:
         name = pathlib.Path(folder, "bus.jsonl")
         name.write_text("\n".join(json.dumps({"at": at, "t": topic, "b": body}) for at, topic, body in day(2, 0)) + "\nnot json\n")
@@ -202,4 +264,8 @@ if __name__ == "__main__":
     if "--test" in sys.argv:
         test()
     else:
-        tell(*count(rows(sys.argv[1:])))
+        names = sys.argv[1:]
+        record = names.pop(names.index("--record") + 1) if "--record" in names else None
+        tell(*count(rows([name for name in names if name != "--record"])))
+        if record:
+            show(saw(record, count.cases))
