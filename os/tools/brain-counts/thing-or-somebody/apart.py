@@ -35,7 +35,11 @@ into view, so those pictures were badly chosen. Where the person had been taken 
 *If `was` asks in few of `moved`, the pictures don't show the fault and nothing is proven.*
 **03:34, the second run of that form, on nine others, twice two people:** moved 9 (`was` 2), came 9, lit 9, somebody came and went 12 of 12, same 9; gone 6 (`was` 9): missed. All three overlooked it altogether.
 **`--all --cases gone`:** does this form overlook more than today's question, or do both overlook as much? `was` counts as right as soon
-as anything is different, so here it goes by the words, whether they tell of the box. **Bar, before the run:** `now` tells of it in at most three of 45 fewer than `was`."""
+as anything is different, so here it goes by the words, whether they tell of the box. **Bar, before the run:** `now` tells of it in at most three of 45 fewer than `was`.
+**30 December, 16:05, on the lamp among people:** of 44 pages on which only somebody was told as different, 22 were asked all the same; read by hand (the PM, 8215700807 on #13196) a thing was different in 7, and in 15 there was none.
+So the look says "yes" to a thing where there's only somebody, which the nine recordings had hardly shown. `named` asks which thing it is, by its name, or "no": a yes costs nothing, a name has to be found. The program reads
+it as it stands: whatever doesn't begin with a no is a thing. **Bars, before the run,** `--all --cases moved` over the people of all runs, and `came`, `gone`, `lit` over nine: in `moved` `named` asks at most half as often as `now`, *and* it finds
+the thing in each of the three in no more than one of nine fewer. If `now` asks in fewer than five of `moved`, the pictures don't show the fault and nothing is proven."""
 import argparse, base64, collections, hashlib, json, os, pathlib, re, subprocess, sys, tempfile, time, urllib.error, urllib.request  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -43,7 +47,7 @@ OS = HERE.parents[2]
 sys.path.insert(0, str(OS / "tools/see-count"))
 import pictures  # noqa: E402
 
-WAYS = {"was": HERE / "was.md", "now": OS / "deploy/robots/lamp/thought/describe-again.md"}
+WAYS = {"was": HERE / "was.md", "now": OS / "deploy/robots/lamp/thought/describe-again.md", "named": HERE / "named.md"}
 CASES = {"moved": ("first", "second"), "came": ("first", "second box"), "gone": ("second box", "first"), "lit": ("first dark", "second lit"),
          "somebody came": ("without", "with"), "somebody went": ("with", "without"), "same": ("first", "first")}
 WHO = ("somebody came", "somebody went")
@@ -197,6 +201,10 @@ def test():
         who = "a child came in" if "with" in newer else ""
         kinds = f"\nthing: {'yes' if what else 'no'}\nwho: {'yes' if who else 'no'}" if "thing:" in prompt else ""
         return "changed: no" if older == newer else f"changed: yes\nnew: {what or who or 'they smile'}{kinds}\nseen: x"
+    # `named`: a name is a thing, a no is none, and nothing said is one, as in the program.
+    assert read("changed: yes\nnew: a cup\nthing: a white cup\nwho: no\nseen: x")[1] and not read("changed: yes\nnew: they lean\nthing: no, only somebody\nwho: no\nseen: x")[1]
+    named, now = (WAYS[way].read_text(encoding="utf-8").splitlines() for way in ("named", "now"))
+    assert [one[:6] for one, other in zip(named, now) if one != other] == ["thing:"] and len(named) == len(now)
     names = [name for pair in CASES.values() for name in pair]
     sums = run([{name: name for name in names}, {name: name for name in ("with", "without")}], ("was", "now"), 1, fake)
     show(sums, ("was", "now"))
