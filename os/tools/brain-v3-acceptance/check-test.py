@@ -1179,7 +1179,7 @@ def first_minute_test():
         sounds("l-1", 17.0, min(at, 48.0))
         for _ in range(warned):
             sounds("d-1-s1", at, at + 2.0)
-            r.add(at + 2.0, "voice/line", {"text": "Careful, something is burning by the desk.", "by": "lamp", "ask": "d-1-s1"})
+            r.add(at + 2.0, "voice/line", {"text": "Careful, something is burning by the desk.", "by": "skill", "ask": "d-1-s1"})
         if goes_on:
             sounds("l-1", at + 2.1, at + 20.0)
         r.add(70.0, "voice/line", {"text": "Once there was a small lamp.", "by": "lamp", "answers": "line-1", "ask": "l-1"})

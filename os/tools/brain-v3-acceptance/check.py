@@ -4593,7 +4593,8 @@ def scene_thought_gave_way(messages, report, args, requests):
 
 def scene_warning_over_story(messages, report, args, requests):
     """The thinking wishes to warn while the lamp tells a long story: the warning is heard in the middle of it, and the story goes on."""
-    lines = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text")]
+    # The voice names its own answer "lamp", and exact words, as the mind asks a remark, "skill".
+    lines = [m for m in on(messages, "voice/line") if m.payload.get("by") in ("lamp", "skill") and m.payload.get("text")]
     tales = [m for m in lines if m.payload.get("answers")]
     wished = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and (m.payload.get("action") or {}).get("kind") == "talk"]
     if not need(report, tales, "story", "the story, told to its end") or not need(report, wished, "wished", "a wish of the thinking's to warn"):
