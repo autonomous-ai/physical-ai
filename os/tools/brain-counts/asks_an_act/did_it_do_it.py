@@ -43,7 +43,7 @@ def asked_for(name):
     return "a dance begun" if name.startswith("in-a-dance-") else "dance"
 
 
-# The names the body has at `0a09291e2d`: `BodyMoveRequest::NAMED`, the files of os/acts/acts, and the skills that stand it up or change its light. One the lamp was taught since is none of them.
+# The names the body has at `0a09291e2d`: `BodyMoveRequest::NAMED`, the files of os/acts/acts, and the skill that stands it up. One the lamp was taught since is none of them.
 MOVES = set("stand fold shift look_left look_right look_up look_down look_at_face aim_desk aim_user aim_wall aim_left aim_right aim_up aim_down".split())
 ACTS = set("""acknowledge bob confused cower curious dance_529 dance_body_wave dance_long dance_skeleton dance_strike_a_pose dance_tango dance_twist dance_whistle_bounce delight doze droop drowsy excited falling_asleep fear goodbye greeting happy_wiggle
     headshake hide hm laugh lean light_show light_show_calm light_show_music listening music_chill music_classical music_groove music_hiphop music_hype music_jazz music_rock music_waltz nod peek playful recoil sad scanning shock shrink shy sigh sleepy startle stretching sway
@@ -51,14 +51,20 @@ ACTS = set("""acknowledge bob confused cower curious dance_529 dance_body_wave d
 DANCES = {name for name in ACTS if name.startswith(("dance_", "music_"))} | {"happy_wiggle"}
 DOES = {"nod": {"nod"}, "shake": {"headshake"}, "taller": {"stand", "pose", "stand-up", "normal"}, "left": {"look_left", "aim_left"}, "up": {"look_up", "aim_up"}, "down": {"look_down", "aim_down", "aim_desk"}, "straight": {"look_at_face", "aim_user"},
         "dance": DANCES, "a dance begun": DANCES}
-LIGHTS = {"light-scenes", "light-out"}
+# A light's act has the word that was asked of it, `pai-light`'s own; a brightness in numbers has none and is only "light".
+WAYS = set("on off brighter dimmer warmer cooler".split())
+COLOURS = set("yellow red green blue cyan purple orange pink white warm candlelight sunset sea party festive".split())
+LIT = {"warmer": {"warmer", "warm", "yellow", "orange", "candlelight", "sunset"}, "dimmer": {"dimmer"}, "blue": {"blue"}, "off": {"off"}, "on": {"on"}}
 
 
 def fits(want, what):
     """Whether an act of this name does it: yes, no, or None for a name that isn't known here."""
     verb, _, name = what.partition(".")
     if want not in DOES:
-        return True if verb == "light" or name in LIGHTS else False if name in MOVES | ACTS else None
+        # On and warm belong together. Any other light beside the one that was wanted is an act of its own, and to come on in some colour is a light on that nobody can judge by its name.
+        if verb == "light" and (name in LIT[want] or name == "on" and want != "off"):
+            return True
+        return None if verb == "light" and want == "on" and name in COLOURS else False if verb == "light" and name in WAYS | COLOURS or name in MOVES | ACTS else None
     if verb == "light":
         return False
     return True if (name or verb) in DOES[want] else False if (name or verb) in MOVES | ACTS else None
@@ -190,8 +196,8 @@ def test():
     def day(change=None):
         rows, state = [(at[0] - 9_000, "body/posture", posture()), (at[0] - 9_000, "world/state", shows())], {}
         acts = [("skills", "run", "pose", "run.pose", "skill", posture(100)), ("body", "move", "look_left", "move.look_left", "move", posture(100, 30)), ("light", "light", "warm", "light.warm", "light", shows(True, "warm")), ("body", "move", "nod", "move.nod", "move", None),
-                ("body", "move", "aim_up", "move.aim_up", "move", posture(100, 30, 20)), ("light", "light", "dim", "light.warm", "light", shows(True, "warm", 2)), ("body", "move", "headshake", "move.headshake", "move", None), ("light", "light", "blue", "light.blue", "light", shows(True, "blue", 2)),
-                ("body", "move", "look_down", "move.look_down", "move", posture(100, 30, -20)), ("light", "light", "off", "light.off", "light", shows(False, "blue", 2)), ("light", "light", "on", "light.blue", "light", shows(True, "blue", 2)), ("body", "move", "aim_user", "move.aim_user", "move", posture(100, 2, 0))]
+                ("body", "move", "aim_up", "move.aim_up", "move", posture(100, 30, 20)), ("light", "light", "dimmer", "light.dimmer", "light", shows(True, "warm", 2)), ("body", "move", "headshake", "move.headshake", "move", None), ("light", "light", "blue", "light.blue", "light", shows(True, "blue", 2)),
+                ("body", "move", "look_down", "move.look_down", "move", posture(100, 30, -20)), ("light", "light", "off", "light.off", "light", shows(False, "blue", 2)), ("light", "light", "on", "light.on", "light", shows(True, "blue", 2)), ("body", "move", "aim_user", "move.aim_user", "move", posture(100, 2, 0))]
         for n, (actor, verb, setting, what, kind, then) in enumerate(acts):
             t, d = at[n] + 3_000, f"d-l{n}"
             rows += [(t, "mind/decision", {"id": d, "cause": "line", "cause_id": f"l{n}", "said": True, "acts": [{"actor": actor, "verb": verb, "setting": setting}]}),
@@ -221,6 +227,11 @@ def test():
     assert day(lambda rows: nod(rows, id="d-l3-m1"))[3]["right"] == "yes"
     assert day(lambda rows: [row for row in rows if not (row[1] == "act/progress" and row[2]["id"] == "d-l0-0")] + [(at[0] - 8_000, "body/posture", posture(100))])[0]["right"] == "?"
     warm = lambda what: lambda rows: rows + [(at[2] + 3_400, "act/progress", {"id": "d-l2-9", "status": "done", "kind": "light", "what": what, "asked_by": "l2"})]
+    # Rooms A's: white, blue, warm; and warm, off, blue. The last light is right and something else was done as well.
+    assert day(warm("light.blue"))[2]["why"] == "besides: light.blue"
+    off = lambda rows: rows + [(at[7] + 3_400, "act/progress", {"id": "d-l7-9", "status": "done", "kind": "light", "what": "light.off", "asked_by": "l7"})]
+    assert day(off)[7]["why"] == "besides: light.off"
+    assert day(warm("light"))[2]["right"] == "?" and day(named(of=["light.on"], to=["light.blue"]))[10]["right"] == "?"
     assert day(warm("light.on"))[2]["right"] == "yes" and day(warm("light.warm"))[2]["why"] == "2 times"
     assert day(lambda rows: nod(rows, cause="run-1"))[3]["right"] == day(lambda rows: nod(rows, what="move.bob", cause="run-1"))[3]["right"] == "yes"
     assert day(lambda rows: nod(rows, what="move.turn"))[3]["why"] == "besides, by a name not known here: move.turn"
