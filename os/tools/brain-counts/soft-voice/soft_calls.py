@@ -7,7 +7,9 @@
 
 Topics: hearing/line, call/verdict. A case's lines are those that sound while its words are played, by the ear's own beginning and the time its words last grew; the ear's clock is laid over the record's by the line that was told soonest.
   lost     no line at all, or none with a word of it
-  cut      a line that holds its beginning was over 0.3 s and more before the played words were, and what was said behind that isn't in it: they stand in a further line, or in none
+  cut      its words stand in more than one line; or a line that holds some was over 0.3 s and more before the played words were. By the first a cut near the end is known too: a line's last words
+           are told up to a second after it was over, so by the time alone such a line looks as if it had heard to the end
+  in part  one line with less, and it isn't known whether it was cut near the end or read badly: in no bar, so look at it beside "whole"
   whole    one line holds nine in ten of its words, in their order
   words    how many of those played stand in the lines of the case
   taken    a settled verdict on one of them says it's for the lamp
@@ -52,7 +54,9 @@ def judged(cases, bus):
         found = [second_lines.stands_in(words, said) for words in read]
         together = second_lines.stands_in([word for words in read for word in words], said)
         whole = any(n >= .9 * len(said) for n in found)
-        early = any(n and one["over"] is not None and one["over"] < ends - 300 and n < .9 * len(said) for n, one in zip(found, its))
+        # What one line lacks stands in another.
+        parted = together > max(found, default=0)
+        early = parted or any(n and one["over"] is not None and one["over"] < ends - 300 and n < .9 * len(said) for n, one in zip(found, its))
         took = [one["taken"] for one in its if one["taken"]]
         out.append({"how": "lost" if not any(found) else "whole" if whole else "cut" if early else "in part", "words": together, "of": len(said), "lines": len(its), "taken": bool(took), "after": (min(took) - ends) / 1000 if took else None})
     return out
@@ -85,6 +89,9 @@ def test():
            line(40_300, "b", 20_000), line(41_900, "b", 20_000, "Hey Lamp, what is", True), line(42_000, "c", 21_700), line(43_900, "c", 21_700, "the capital of Peru?", True), taken(42_500, "b"),   # cut
            line(80_300, "d", 60_000), line(83_900, "d", 60_000, "Hey Lamp, the capital?", True),                                          # in part
            line(100_300, "e", 80_000), line(103_900, "e", 80_000, "Uh", True)]                                                          # lost; the third made no line at all
+    # Cut a second before its end: the line's last words come once the call is over, and the rest is a line of its own.
+    near = judged(cases[:1], [line(20_300, "a", 0), line(22_900, "a", 0, "Hey Lamp, what is the", True), line(22_500, "b", 2_200), line(24_000, "b", 2_200, "capital of Peru?", True)])
+    assert near[0]["how"] == "cut" and near[0]["words"] == 8, near
     found = judged(cases, bus)
     assert [row["how"] for row in found] == ["whole", "cut", "lost", "in part", "lost"], found
     assert found[0]["after"] == 1.5 and found[1]["words"] == 8 and found[1]["taken"] and not found[3]["taken"], found
