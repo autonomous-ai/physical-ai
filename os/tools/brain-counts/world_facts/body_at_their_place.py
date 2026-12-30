@@ -9,7 +9,7 @@ where it would be in each look (`looked_there.turned_to`); a body is at their pl
 from the last sign until it was told, and from there until the next came; and beside it how often a body was at the *mirrored* place, across the picture, *to say what chance gives.*
 Whether they had gone no script can say. Reads `humans/bodies/tracked`, `humans/faces/tracked`, `body/posture`, `world/events`. Numbers alone.
 """
-import argparse, base64, bisect, datetime, glob, gzip, heapq, json, math, sys
+import argparse, base64, bisect, datetime, glob, gzip, heapq, json, math, re, sys
 
 from looked_there import ICT, LASTS, NEAR, middle, turned_to
 
@@ -71,7 +71,7 @@ def stretch(looks, aims, face, was, start, end):
     return f"{n} | {share(found)} | **{share(there)}** | {share(across)} | " + (f"{middle(off):.2f}" if off else "–")
 
 
-def count(rows, start, end):
+def count(rows, start, end, clocks=False):
     looks, faces, aims, ways, n = [], [], [], [], 0
     for at, topic, body in rows:
         if not start - 60_000 <= at <= end:
@@ -89,7 +89,14 @@ def count(rows, start, end):
             ways.append((at, body["kind"], (body["at_us"] - (body.get("since_us") or body["at_us"])) / 1000))
     if not n:
         sys.exit("NOTHING READ: none of its topics in that stretch")
-    clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, ICT).strftime("%H:%M:%S")
+    # Prints are public: when somebody sat at a desk and when they left it stays beside the record. `--clock` is for whoever has that before them.
+    lefts = [at - ago for at, kind, ago in ways if kind == "left" and at >= start]
+
+    def clock(at):
+        if clocks:
+            return datetime.datetime.fromtimestamp(at / 1000, ICT).strftime("%H:%M:%S")
+        since = [sign for sign in lefts if sign <= at]
+        return f"no. {len(since)}" + (f" and {(at - since[-1]) / 1000:.0f} s" if at > since[-1] else "")
     last = lambda rows, at: rows[bisect.bisect_right([row[0] for row in rows], at) - 1] if rows and rows[0][0] <= at else None
     out = ["| last sign | the last near face, s before | | looks | a body in 100 | **at their place** | at the mirrored one | nearest off by |", "|---|---:|---|---:|---:|---:|---:|---:|"]
     for k, (at, kind, ago) in enumerate(ways):
@@ -129,6 +136,8 @@ def test():
     assert "| 80 | 100 | **0** | 0 |" in told(lambda yaw: (0.5, 0.45)), told(lambda yaw: (0.5, 0.45))
     assert "| 80 | 100 | **25** | 0 |" in told(lambda yaw: (0.2, 0.45)), told(lambda yaw: (0.2, 0.45))
     assert "| 80 | 0 | **0** | 0 | – |" in told(lambda yaw: None)
+    # Nobody's times in a print, unless asked for.
+    assert not re.search(r"\d\d:\d\d", sat) and "no. 1 and 80 s" in sat, sat
     print("ok")
 
 
@@ -137,6 +146,7 @@ def main():
     parser.add_argument("files", nargs="*")
     for name in ("--day", "--from", "--to"):
         parser.add_argument(name, dest=name.strip("-") + "_")
+    parser.add_argument("--clock", action="store_true", help="the clock times in place of numbers; not for a print that others can read")
     parser.add_argument("--test", action="store_true")
     args = parser.parse_args()
     if args.test:
@@ -145,7 +155,7 @@ def main():
         parser.error("FILE, --day, --from and --to, please")
     start, end = (datetime.datetime.strptime(f"{args.day_} {text}", "%Y-%m-%d %H:%M").replace(tzinfo=ICT).timestamp() * 1000 for text in (args.from_, args.to_))
     paths = sorted(path for given in args.files for path in (glob.glob(given) or [given]))
-    print(count(heapq.merge(*map(lines, paths), key=lambda row: row[0]), start, end))
+    print(count(heapq.merge(*map(lines, paths), key=lambda row: row[0]), start, end, args.clock))
 
 
 if __name__ == "__main__":
