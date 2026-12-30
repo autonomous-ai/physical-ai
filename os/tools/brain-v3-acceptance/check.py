@@ -9246,9 +9246,10 @@ def scene_thought_saw(messages, report, args, requests):
                  f"{len(seeing)} of {len(during)} ask(s) carry a picture, the first {first_ms:.0f} ms after the camera opened" if seeing
                  else f"none of {len(during)} ask(s) with the camera open carries a picture")
     blind = [r for r in before + after if has_picture(r)]
-    report.check(bool(after) and not blind, "sees-nothing-shut",
-                 f"no picture in the {len(before)} ask(s) before it opened and the {len(after)} after it shut" if after and not blind
-                 else f"{len(blind)} ask(s) with the camera shut carry a picture" if blind else "the stream asked nothing after the camera shut")
+    # Shut, its ears are too, and nothing begins one (#13196, 30 December): none asked is none that sees.
+    report.check(not blind, "sees-nothing-shut",
+                 f"no picture in the {len(before)} ask(s) before it opened and the {len(after)} after it shut" if not blind
+                 else f"{len(blind)} ask(s) with the camera shut carry a picture")
 
 
 FEEL_SETTLES_US = 8_000_000   # the lamp is back at rest a while after a feeling is over; judge its calm then

@@ -1338,7 +1338,7 @@ def first_minute_test():
     expect("thought-saw: the first picture 9 s late fails", saw_scene(first=18.0), 1, "FAIL sees")
     expect("thought-saw: a picture after the camera shut fails", saw_scene(after=True), 1, "FAIL sees-nothing-shut")
     expect("thought-saw: a picture before the camera opened fails", saw_scene(before=True), 1, "FAIL sees-nothing-shut")
-    expect("thought-saw: a stream that stops at the shut proves nothing", saw_scene(goes_on=False), 1, "FAIL sees-nothing-shut")
+    expect("thought-saw: a stream that asks nothing once it is shut passes", saw_scene(goes_on=False), 0, "PASS sees-nothing-shut")
     expect("thought-saw: a camera never shut doesn't make the case", saw_scene(shuts=False), 1, "FAIL camera")
 
     def feelings_scene(happy=-0.085, sad=0.095, host_ahead_s=500.0):
