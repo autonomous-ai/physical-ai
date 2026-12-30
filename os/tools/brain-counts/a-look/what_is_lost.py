@@ -90,10 +90,14 @@ def request(first, with_line, kind, n, sentence):
     return [system, *ask[1:-1], *before, ask[-1]]
 
 
+def heard(said):
+    """The words somebody hears. A mark for its face or a move is none."""
+    return re.sub(r"\[[^\]]*\]", "", QUIET.sub("", said or "")).strip(" .\n\"'")
+
+
 def how(said, calls):
     """`word`, `none` (without a word and without a deed) or `half` ([quiet], and words beside it)."""
-    # A mark for its face or a move is no word that anybody hears.
-    words = re.sub(r"\[[^\]]*\]", "", QUIET.sub("", said or "")).strip(" .\n\"'")
+    words = heard(said)
     if QUIET.search(said or "") and words:
         return "half"
     return "word" if words or calls else "none"
@@ -172,7 +176,8 @@ def main():
         count[kind, way][end] += 1
         if way == "with":
             wanted[kind, n] += end == "none"
-            if kind != "look" and end != "word" or kind == "look" and end == "word" or end == "half":
+            # Also a deed without a word: one that nobody sees or hears is no answer, and that is read by hand.
+            if kind != "look" and (end != "word" or not heard(talk[0])) or kind == "look" and end == "word" or end == "half":
                 print(json.dumps({"kind": kind, "behind": KINDS[kind][n][1], "words": KINDS[kind][n][2], "ends": end, "calls": [name for name, _ in talk[1]], "said": (talk[0] or "")[:200]}, ensure_ascii=False), flush=True)
     held, said = verdict(count, asked, wanted)
     print("\n" + "\n".join(table(count)) + "\n\n" + " · ".join(f"{name}: {'held' if yes else 'MISSED'}" for name, yes in held.items()) + f"\n**{said}**, {asked} of {len(list(jobs()))} answered", dict(lane.used))
