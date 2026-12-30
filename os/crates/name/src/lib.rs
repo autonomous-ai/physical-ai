@@ -10,6 +10,8 @@
 //!   microphone hears, and give a score for "the name was just said".
 //! - [`embed`]: the second model's layers worked out once a frame for all
 //!   the grids of `--step-ms`, the same numbers at a fraction of the work.
+//! - [`pair`]: a small model that listens and a larger one that checks its hits, beside the
+//!   three; [`engine`]: how they are run.
 //! - [`quiet`]: leading silence for the models and loudness diagnostics.
 //! - [`said`]: when a run of scores is one hearing, and what is said of it.
 //!
@@ -20,9 +22,14 @@
 // Nothing in this library prints: the program does.
 #![deny(clippy::print_stderr, clippy::print_stdout, clippy::dbg_macro)]
 
+pub mod asleep;
+pub mod beside;
 pub mod embed;
+pub mod engine;
 pub mod follows;
 pub mod hear;
 pub mod own;
+pub mod pair;
+pub mod pinned;
 pub mod quiet;
 pub mod said;

@@ -1,12 +1,48 @@
 {
   "model": "lamp-stream",
   "turns": [
-    {"when": "Just now, somebody said", "again": true, "first_ms": 300, "every_ms": 10, "say": "person"},
-    {"when": ": arrived", "first_ms": 300, "every_ms": 5, "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: someone came\nthought: who it is\nhabits: nothing\naction selection: a glance\nlearning: nothing\nactions:\n- body: glance"},
-    {"when": "laughed", "first_ms": 300, "every_ms": 5, "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: amused\nawareness: he laughed\nthought: what was funny\nhabits: nothing\naction selection: a word back\nlearning: nothing\nactions:\n- talk: say something funny back"},
-    {"when": ": sudden_sound", "first_ms": 300, "every_ms": 5, "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: amused\nawareness: a knock\nthought: what that was\nhabits: nothing\naction selection: ask him\nlearning: nothing\nactions:\n- talk: ask what that knock was"},
-    {"when": "funny old day", "first_ms": 300, "every_ms": 5, "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: amused\nawareness: he sighed about his day\nthought: what that was\nhabits: nothing\naction selection: a nod and a big move\nlearning: nothing\nactions:\n- act: nod\n- act: somersault"},
-    {"when": "away", "first_ms": 300, "every_ms": 5, "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: playful\nawareness: he looked away\nthought: he might like a dance\nhabits: nothing\naction selection: a dance\nlearning: nothing\nactions:\n- act: music_groove"},
-    {"again": true, "first_ms": 500, "every_ms": 10, "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"}
+    {
+      "when": "Just now, somebody said",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "person"
+    },
+    {
+      "when": ": arrived",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: someone came\nthought: who it is\nhabits: nothing\naction selection: a glance\nlearning: nothing\nactions:\n- body: glance"
+    },
+    {
+      "when": ": laughed",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: amused\nawareness: he laughed\nthought: what was funny\nhabits: nothing\naction selection: a word back\nlearning: nothing\nactions:\n- talk: say something funny back"
+    },
+    {
+      "when": ": sudden_sound",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: amused\nawareness: a knock\nthought: what that was\nhabits: nothing\naction selection: ask him\nlearning: nothing\nactions:\n- talk: ask what that knock was"
+    },
+    {
+      "when": ": sudden_sound",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: amused\nawareness: he sighed about his day\nthought: what that was\nhabits: nothing\naction selection: a nod and a big move\nlearning: nothing\nactions:\n- act: nod\n- act: somersault"
+    },
+    {
+      "when": ": laughed",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: playful\nawareness: he looked away\nthought: he might like a dance\nhabits: nothing\naction selection: a dance\nlearning: nothing\nactions:\n- act: music_groove"
+    },
+    {
+      "again": true,
+      "first_ms": 500,
+      "every_ms": 10,
+      "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    }
   ]
 }

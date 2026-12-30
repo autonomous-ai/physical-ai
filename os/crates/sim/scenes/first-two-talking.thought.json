@@ -1,12 +1,25 @@
 {
   "model": "lamp-stream",
   "turns": [
-    {"when": "Just now, somebody said", "again": true, "first_ms": 300, "every_ms": 10, "say": "person"},
+    {
+      "when": "Just now, somebody said",
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "person"
+    },
+    {
+      "when": ": laughed",
+      "whole": true,
+      "first_ms": 300,
+      "every_ms": 10,
+      "say": "seeing: someone at the desk, looking away\nlistening: not for me: he laughs with someone else\nthe people: him, and someone I can't see\nthe mood: calm\nawareness: two people talking to each other\nthought: what is so funny\nhabits: nothing\naction selection: stay out of it\nlearning: nothing\nactions:\n- body: glance"
+    },
     {
       "when": "new budget",
       "first_ms": 300,
       "every_ms": 10,
-      "say": "seeing: someone at the desk, looking away\nlistening: not for me: he asks someone else about the budget\nthe people: him, and someone I can't see\nthe mood: calm\nawareness: two people talking to each other\nthought: who is he talking to\nhabits: nothing\naction selection: stay out of it\nlearning: nothing\nactions:\n- body: glance"
+      "say": "seeing: someone at the desk, looking away\nlistening: not for me: he asks someone else about the budget\nthe people: him, and someone I can't see\nthe mood: calm\nawareness: two people talking to each other\nthought: nothing\nhabits: nothing\naction selection: stay out of it\nlearning: nothing\nactions: nothing"
     },
     {
       "when": "travel part",

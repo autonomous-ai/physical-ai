@@ -7,7 +7,7 @@
 # rows are written as they are on the lamp.
 /run/pai-act-run	own	the folder of pai-act's own player's socket (ruled c8063983025)
 /run/pai-act-run/run.sock	own	pai-act to its own player, one connection for each act; the player runs an act's file, so it has no bus and no network (ruled c8063983025)
-/run/pai-actions	own	a folder
+/run/pai-actions	moved	retired with pai-actions, no remaining user
 /run/pai-actions/call.sock	moved	calls
 /run/pai-acts	own	the build's acts, laid out by pai-act for its own player to read (ruled c8063983025)
 /run/pai-acts/library	own	the build's acts, laid out by pai-act for its own player to read (ruled c8063983025)
@@ -73,7 +73,7 @@
 /run/pai-phonon/phonon.sock	move	voice
 /run/pai-photos	moved	photo: the app's photo goes to the eyes in parts on eyes/photo, held in memory only (#10152)
 /run/pai-records	own	the records program's own report folder; was /run/lamp-records, outside the family this list read (ruled c7765367041)
-/run/pai-records/last.json	own	the records program's last report, read back by its own report run; was /run/lamp-records/last.json (ruled c7765367041)
+/run/pai-records/last.json	moved	retired with pai-records, no remaining user
 /run/pai-say	own	a folder
 /run/pai-say/say.sock	move	voice
 /run/pai-schedule/call.sock	move	calls
@@ -118,13 +118,13 @@
 /run/lampos-update-apply/lamp-cmedia-speaker.service	own	one program's own
 /run/pai-voice	own	a folder
 /run/pai-voice-eyes/mfcc.sock	moved	gone from the code: the eyes always make Light-ASD's MFCCs from mic2/audio, and LAMP_EYES_ASD_MFCC is deleted (#10539)
-/run/pai-voice/code-yes-awaited.json	own	one program's own
-/run/pai-voice/look.jpg	own	the voice's still for a look, kept from a camera/image frame in its own 0700 runtime folder and read only by its own worker (#10242; ruled c7672489157)
-/run/pai-voice/look.jpg.new	own	the voice's still written beside look.jpg at 0600 and renamed over it (#10242; ruled c7672489157)
-/run/pai-voice/spoken-asks.json	own	one program's own
-/run/pai-voice/task-asked.json	own	one program's own
+/run/pai-voice/code-yes-awaited.json	moved	retired with pai-voice, no remaining user
+/run/pai-voice/look.jpg	moved	retired with pai-voice, no remaining user
+/run/pai-voice/look.jpg.new	moved	retired with pai-voice, no remaining user
+/run/pai-voice/spoken-asks.json	moved	retired with pai-voice, no remaining user
+/run/pai-voice/task-asked.json	moved	retired with pai-voice, no remaining user
 /run/pai-voice/thread.json	move	voice
 /run/pai-voice/typed.sock	moved	gone from the code: a typed line goes to the mind, on /run/pai-mind/typed.sock (contract 0.272)
-/run/pai-voice/watches.json	own	one program's own
+/run/pai-voice/watches.json	moved	retired with pai-voice, no remaining user
 /run/pai-waking	own	a folder
 /run/pai-waking/release.sock	move	voice

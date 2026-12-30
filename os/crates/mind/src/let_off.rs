@@ -13,28 +13,41 @@
 //! - **What it is about** is told in its first words: a robot at home, and no riddle. "The lamp they live with" was
 //!   taken for one with a genie in it, and what they said for a trick to be seen through. It thought on until its room
 //!   was up in 12 of 216, and in five of eight where the day's date stood in the question.
+//! - **Where it brings no answer it is asked once more,** as whether they asked for a wish is ([`crate::asked_for`]): thought about until
+//!   its room was up it said nothing of any wish, and that was taken for "all of them stand". "The meeting is over, you may talk now.",
+//!   "Okay, I'm back.", and it kept quiet of itself from there on (the lamp, 30 Dec, no answer in 3 of 10, known after 65 to 90 s). So the
+//!   second asking doesn't wait for that: it begins as the words of the answer are out and this is still open, and its answer is held until the
+//!   first has come to nothing ([`ends`]).
 //! - **What they went on to say meanwhile** counts with it: "No, wait, not yet.", "When Ben's gone.", "And turn the light
 //!   down." A line whose question is still open is asked again in the next one's of the same person, and its own answer
 //!   counts for nothing then ([`Open`]). One that a line after it took back is over as every act of an answer is.
 //! - **Only this once** is an answer of its own, and changes nothing. So is **only later**: with no place for it "But only
 //!   from tomorrow on." and "When Ben's gone." ended the wish at once in 17 of 30, with it in one (Qwen, 27 Dec).
+//! - **What it is still in doubt of** stands on the list too, behind the rest ([`crate::asked_for`]): a wish it let go of, as maybe
+//!   nobody had made it, and owes them the question about. "You can talk again" settles that as well, and while this is asked, the
+//!   other question waits. Without it they heard "did you mean me, from now on?" ten seconds after they had ended it (28 Dec).
 //! - **Taken back after the answer,** by the function the talk has for it and as whose it is. One that the answer took
 //!   back itself, or put another in the place of, is on the list no more, and memory finds nothing.
 use crate::acts::{self, NOT_ANY_MORE};
+use crate::asked_for::Of;
 use crate::model::{Ask, Call, Model, Piece};
 use crate::remembered::Wish;
 use crate::said::one_persons;
 use crate::{Line, Mind};
 use serde_json::{Value, json};
+use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 use tokio::task::AbortHandle;
 
 const QUESTION: &str = include_str!("let_off.md");
 
 /// The longest of 648 took 72 s, and nobody waits for it. A service that hangs holds nothing.
 pub(super) const WITHIN: Duration = Duration::from_secs(90);
+
+/// The wishes a line is asked about: what stands, and behind it what is still in doubt.
+pub(crate) type AskedOf = (Vec<Wish>, Vec<Of>);
 
 /// What somebody said whose question isn't answered yet, oldest first, each line with its id: their next line is asked
 /// together with it, in its place. Dropped, for that or as something was forgotten, its question is closed at the model too:
@@ -62,9 +75,13 @@ impl Drop for Open {
 pub(crate) struct Asking {
     answer: watch::Receiver<Option<Vec<usize>>>,
     pub(super) producer: AbortHandle,
+    /// Removals the talk withheld on this line. Only its copy can change memory.
+    pub(super) held: Vec<pai_msgs::memory_asked::TakeBack>,
     /// When the next line takes over, the job follows the combined
     /// question. Only the talk attached to that turn changes memory.
     latest: Arc<std::sync::Mutex<Numbered>>,
+    /// The words of the answer to its line are out ([`ends`]).
+    out: Arc<Notify>,
 }
 
 #[derive(Clone)]
@@ -77,6 +94,7 @@ impl Asking {
     pub(crate) fn new(
         previous: Option<&Self>,
         wishes: &[Wish],
+        out: Arc<Notify>,
         answer: impl Future<Output = Option<Vec<usize>>> + Send + 'static,
     ) -> Self {
         let (send, receive) = watch::channel(None);
@@ -98,7 +116,9 @@ impl Asking {
         Self {
             answer: receive,
             producer: producer.abort_handle(),
+            held: Vec::new(),
             latest,
+            out,
         }
     }
 
@@ -139,11 +159,14 @@ pub(crate) fn quoted(words: &str) -> String {
     format!("\"{words}\"")
 }
 
-/// The question of `words`, with what stands.
-fn ask(wishes: &[Wish], words: &str) -> Ask {
+/// The question of `words`, with what stands and behind it what is in `doubt`.
+fn ask(wishes: &[Wish], doubt: &[Of], words: &str) -> Ask {
     // What is to be done once, when something happens, is nothing the lamp keeps to now: "I'm back!" ends no such one.
     let each = wishes.iter().enumerate().filter(|(_, wish)| !wish.once);
-    let each = each.map(|(at, wish)| format!("{}. {}", at + 1, quoted(&wish.text)));
+    let each = each.map(|(at, wish)| (at, &wish.text));
+    let behind = (wishes.len()..).zip(doubt.iter().map(|of| &of.kept));
+    let each = each.chain(behind);
+    let each = each.map(|(at, text)| format!("{}. {}", at + 1, quoted(text)));
     let each = each.collect::<Vec<_>>().join("\n");
     // Each place is filled once: words that look like one stay words.
     let fill = |text: &str, place: &str, with: &str| text.replacen(place, with, 1);
@@ -153,24 +176,87 @@ fn ask(wishes: &[Wish], words: &str) -> Ask {
         messages: vec![json!({"role": "user", "content": text})],
         ..Ask::default()
     }
-    .of("which let-offs stand", 50 * wishes.len() as u32)
+    .of(
+        "which let-offs stand",
+        50 * (wishes.len() + doubt.len()) as u32,
+    )
 }
 
 /// The places the answer calls over: "1 stands", "2 over", a line each. Its number and the first word say it; a
-/// reason may stand behind them. Any other line says nothing.
-fn over(answer: &str, wishes: usize) -> Vec<usize> {
+/// reason may stand behind them. Any other line says nothing, and with no line that says something of a wish it is no answer.
+fn over(answer: &str, wishes: usize) -> Option<Vec<usize>> {
     let one = |line: &str| {
         let mut words = line
             .split(|c: char| !c.is_ascii_alphanumeric())
             .filter(|word| !word.is_empty());
         let number: usize = words.next()?.parse().ok()?;
         let over = words.next()?.eq_ignore_ascii_case("over");
-        (over && (1..=wishes).contains(&number)).then(|| number - 1)
+        (1..=wishes).contains(&number).then(|| (number - 1, over))
     };
-    let mut over: Vec<usize> = answer.lines().filter_map(one).collect();
+    let said: Vec<(usize, bool)> = answer.lines().filter_map(one).collect();
+    let mut over: Vec<usize> = (said.iter().filter(|(_, over)| *over))
+        .map(|(at, _)| *at)
+        .collect();
     over.sort_unstable();
     over.dedup();
-    over
+    (!said.is_empty()).then_some(over)
+}
+
+/// What `line` ends, as places in the list of `most`. Asked once more where no answer came, and beside the first as soon as the words of the
+/// answer are `out` with that still open: that it brings none is known only after a minute. The second one is held until then: a line is judged by
+/// one answer thought through, and not by the quicker of two (Builder 3 on #13165). Both have the time of one, as a job of theirs waits for this
+/// too ([`Asking::standing`]). None where neither brought one.
+async fn ends(
+    model: &dyn Model,
+    ask: &Ask,
+    most: usize,
+    line: &str,
+    within: Duration,
+    out: &Notify,
+) -> Option<Vec<usize>> {
+    let until = tokio::time::Instant::now() + within;
+    let one = |more: &'static str| async move {
+        if !more.is_empty() {
+            // The first one took all there was.
+            if tokio::time::Instant::now() >= until {
+                return None;
+            }
+            eprintln!("pai-mind: line {line}: what it lets the lamp off is asked once more");
+        }
+        let began = std::time::Instant::now();
+        // Losing the model stream is no more an answer than cancelling it.
+        let answer = tokio::time::timeout_at(until, answered(model, ask.clone())).await;
+        let answer = answer.ok().flatten();
+        let ends = answer.and_then(|answer| over(&answer, most));
+        if ends.is_none() {
+            let ms = began.elapsed().as_millis();
+            eprintln!(
+                "pai-mind: line {line}: what it lets the lamp off: no answer ({ms} ms){more}"
+            );
+        }
+        ends
+    };
+    let (mut first, mut second) = (pin!(one("")), pin!(one(", asked once more")));
+    tokio::select! {
+        biased;
+        ends = &mut first => return match ends {
+            None => second.await,
+            ends => ends,
+        },
+        () = out.notified() => {}
+    }
+    let mut held = None;
+    loop {
+        tokio::select! {
+            biased;
+            ends = &mut first => return match (ends, held) {
+                (None, None) => second.await,
+                (None, Some(held)) => held,
+                (ends, _) => ends,
+            },
+            ends = &mut second, if held.is_none() => held = Some(ends),
+        }
+    }
 }
 
 pub(crate) async fn answered(model: &dyn Model, ask: Ask) -> Option<String> {
@@ -191,21 +277,21 @@ impl Mind {
         let _ = self.thinks_first.set(model);
     }
 
-    /// Asks beside its answer what `line` lets the lamp off of `wishes`; none where nothing stands, for a program's note
-    /// and for a care turn, nor where something was forgotten since `forgot_us`, as the wishes were read.
+    /// Asks beside its answer what `line` lets the lamp off of `wishes` and of what is in `doubt`; none where there is neither, for
+    /// a program's note and for a care turn, nor where something was forgotten since `forgot_us`, as the wishes were read.
     pub(crate) fn ask_let_off(
         &self,
         turn: u64,
         line: &Line,
-        wishes: &[Wish],
+        (wishes, doubt): (&[Wish], &[Of]),
         forgot_us: u64,
     ) -> Option<Asking> {
-        if wishes.iter().all(|wish| wish.once) || line.is_note() || line.care {
+        if wishes.iter().all(|wish| wish.once) && doubt.is_empty() || line.is_note() || line.care {
             return None;
         }
         let model = Arc::clone(self.thinks_first.get()?);
         // The list is of whoever said the newest line: what somebody else said before it lets nothing on it go.
-        let by = (&line.face, line.voice);
+        let by = (&line.face, line.told_apart_by());
         let theirs = line.said().theirs().pieces.into_iter();
         let now: Vec<_> = (theirs)
             .map(|piece| {
@@ -228,22 +314,33 @@ impl Mind {
         said.retain(|(id, _)| now.iter().all(|(line, _)| line != id));
         said.extend(now);
         let words: Vec<_> = said.iter().map(|(_, words)| words.as_str()).collect();
-        let (ask, most) = (ask(wishes, &words.join("\n")), wishes.len());
-        let asking = Asking::new(prior.as_ref().map(|one| &one.asking), wishes, async move {
-            let answer = tokio::time::timeout(WITHIN, answered(model.as_ref(), ask));
-            // Losing the model stream is no more an answer than cancelling it.
-            let answer = answer.await.ok().flatten()?;
-            (!answer.trim().is_empty()).then(|| over(&answer, most))
+        let (ask, most) = (
+            ask(wishes, doubt, &words.join("\n")),
+            wishes.len() + doubt.len(),
+        );
+        let (id, out) = (line.line.clone(), Arc::new(Notify::new()));
+        let words_out = Arc::clone(&out);
+        let prior_asking = prior.as_ref().map(|one| &one.asking);
+        let asking = Asking::new(prior_asking, wishes, out, async move {
+            ends(model.as_ref(), &ask, most, &id, WITHIN, &words_out).await
         });
+        // Their voice stays known behind a word nobody can tell the voice of: else the next one's line would be taken for theirs.
+        // Not their face: one they no longer show would part them from their own next word.
+        let known = prior.as_ref().and_then(|one| one.voice);
         open.push(Open {
             turn,
             face: line.face.clone(),
-            voice: line.voice,
+            voice: line.told_apart_by().or(known),
             said,
             forgot_us,
             asking: asking.clone(),
         });
         Some(asking)
+    }
+
+    /// Whether somebody's line is still asked what it lets the lamp off.
+    pub(crate) fn asks_let_off(&self) -> bool {
+        (self.let_off_open.lock()).is_ok_and(|open| !open.is_empty())
     }
 
     /// Whether the answer to `turn`'s question counts: not once a newer one has its words, nor when they were taken back
@@ -261,12 +358,13 @@ impl Mind {
         turn: u64,
         line: &Line,
         asking: Asking,
-        wishes: Vec<Wish>,
+        (wishes, doubt): AskedOf,
     ) {
         let Some(mind) = self.me.upgrade() else {
             return;
         };
         let (line, said_us) = (line.line.clone(), line.said_us());
+        asking.out.notify_one();
         tokio::spawn(async move {
             let over = asking.removed().await.unwrap_or_default();
             for at in over {
@@ -275,8 +373,22 @@ impl Mind {
                     break;
                 }
                 let Some(wish) = wishes.get(at) else {
+                    if doubt
+                        .get(at - wishes.len())
+                        .is_some_and(|of| mind.settled(of))
+                    {
+                        eprintln!("pai-mind: line {line}: it settles a wish that was in doubt");
+                    }
                     continue;
                 };
+                if asking.held.contains(&wish.back) {
+                    continue;
+                }
+                // In doubt since it was read, it is settled with this.
+                mind.settled(&Of {
+                    person: wish.back.person.clone(),
+                    kept: wish.text.clone(),
+                });
                 let id = format!("{line}-over{}", at + 1);
                 let mut shown = Call {
                     id: id.clone(),
@@ -341,22 +453,77 @@ mod tests {
         }
     }
 
+    /// A model that hangs is given up when one asking was before, whether it hangs at the first or at both.
+    #[tokio::test]
+    async fn both_askings_have_the_time_of_one() {
+        use crate::model::{End, Scripted, Turn};
+        let within = Duration::from_millis(200);
+        // The words are out at once, or never.
+        for (first, are_out, asked) in [
+            (End::Hang, false, 1),
+            (End::Hang, true, 2),
+            (End::Failed, false, 2),
+            (End::Failed, true, 2),
+        ] {
+            let turns = [first, End::Hang].map(|end| Turn::says(&[]).ending(end));
+            let model = Scripted::new(turns.into());
+            let (began, out) = (std::time::Instant::now(), Notify::new());
+            if are_out {
+                out.notify_one();
+            }
+            let ask = Ask::default();
+            let ends = ends(model.as_ref(), &ask, 1, "l-1", within, &out).await;
+            assert_eq!(ends, None);
+            let took = began.elapsed();
+            assert!(took >= within && took < within * 2, "{took:?}");
+            assert_eq!(model.asked().len(), asked);
+        }
+    }
+
+    /// The second is there long before the first is given up, and counts only then. Where the first brings an answer that is the one, though the
+    /// second was quicker and says otherwise.
+    #[tokio::test]
+    async fn the_second_answer_is_held_until_the_first_has_none() {
+        use crate::model::{End, Scripted, Turn};
+        let within = Duration::from_millis(400);
+        for (first, ends_so) in [
+            (Turn::says(&[]).ending(End::Hang), vec![0]),
+            (
+                Turn::says(&["1 ", "stands"]).every(Duration::from_millis(100)),
+                vec![],
+            ),
+        ] {
+            let hangs = first.end == End::Hang;
+            let model = Scripted::new(vec![first, Turn::says(&["1 over"])]);
+            let (out, ask) = (Notify::new(), Ask::default());
+            out.notify_one();
+            let began = std::time::Instant::now();
+            let ends = ends(model.as_ref(), &ask, 1, "l-1", within, &out).await;
+            assert_eq!(ends, Some(ends_so));
+            assert_eq!(began.elapsed() >= within, hangs);
+            assert_eq!(model.asked().len(), 2);
+        }
+    }
+
     #[test]
     fn only_a_line_that_says_over_ends_one() {
         for (answer, ends) in [
-            ("1 stands\n2 over", vec![1]),
-            ("**1 over**\n2. Over", vec![0, 1]),
-            ("1 once\n2 stands", vec![]),
-            ("1 later\n2 over", vec![1]),
-            ("3 over\n0 over", vec![]),
+            ("1 stands\n2 over", Some(vec![1])),
+            ("**1 over**\n2. Over", Some(vec![0, 1])),
+            ("1 once\n2 stands", Some(vec![])),
+            ("1 later\n2 over", Some(vec![1])),
+            ("3 over\n0 over", None),
             (
                 "**1. over**: they may be spoken to again.\n**2. stands**: over is only the first.",
-                vec![0],
+                Some(vec![0]),
             ),
-            ("1. Over (for good)\n2. once, and over after that", vec![0]),
-            ("It is over: 1", vec![]),
-            ("over", vec![]),
-            ("", vec![]),
+            (
+                "1. Over (for good)\n2. once, and over after that",
+                Some(vec![0]),
+            ),
+            ("It is over: 1", None),
+            ("over", None),
+            ("", None),
         ] {
             assert_eq!(over(answer, 2), ends, "{answer}");
         }

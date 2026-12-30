@@ -95,10 +95,6 @@ pub fn run_folder(dir: &Path) -> io::Result<PathBuf> {
 
 /// The product's catalogue (`deploy/product/settings/expression.json`), written into the lamp's folder.
 const EXPRESSION: &str = include_str!("../../../deploy/product/settings/expression.json");
-/// The startle, a glance at a sudden sound, is a core skill's file: a lamp's update places it, and pai-expression reads
-/// it once as it starts. Without it a knock moved nothing here, and on a lamp it does.
-const STARTLE: &str = include_str!("../../../../skills/startle/skill.toml");
-
 /// pai-expression as `pai-expression.service` runs it (the lamp's own life, and who grants a skill's rest), or none
 /// when there is none beside pai-sim.
 pub fn expression(
@@ -113,8 +109,6 @@ pub fn expression(
     }
     let catalogue = dir.join("expression.json");
     std::fs::write(&catalogue, EXPRESSION)?;
-    let startle = dir.join("startle.toml");
-    std::fs::write(&startle, STARTLE)?;
     let given = [
         "serve",
         "--enable",
@@ -125,8 +119,6 @@ pub fn expression(
         clock_id,
         "--catalogue",
         &catalogue.display().to_string(),
-        "--startle",
-        &startle.display().to_string(),
         "--zone",
         "system",
         "--head-touch",
@@ -198,19 +190,6 @@ mod tests {
         assert_eq!(wanted(&args(&["run", "d", "--kit=9001"])), Ok(Some(9001)));
         assert!(wanted(&args(&["--kit=0"])).is_err());
         assert!(wanted(&args(&["--kit=x"])).is_err());
-    }
-
-    /// As a lamp has it: with the glance at a sudden sound that a core skill's file holds.
-    #[test]
-    fn its_expression_starts_at_a_sudden_sound() {
-        let dir = std::env::temp_dir().join(format!("lamp-sim-startle-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("pai-expression"), "").unwrap();
-        let (_, given) = expression(&dir, &dir, &dir, "boot").unwrap().unwrap();
-        let at = given.iter().position(|arg| arg == "--startle").unwrap();
-        let skill = std::fs::read_to_string(&given[at + 1]).unwrap();
-        assert!(skill.contains("[startle]"));
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

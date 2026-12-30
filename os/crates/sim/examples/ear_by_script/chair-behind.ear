@@ -1,0 +1,15 @@
+# They have finished, and the judge isn't sure at first. A chair sounds behind it, with no word: they are asked about afresh there.
+model lamp far to the sea
+unsure
+line a
+wait 300
+pause Hey Lamp, is it far to the sea?
+wait 900
+on
+wait 300
+pause Hey Lamp, is it far to the sea?
+wait 4000
+over Hey Lamp, is it far to the sea?
+wait 2500
+expect answered yes
+expect finished 1200

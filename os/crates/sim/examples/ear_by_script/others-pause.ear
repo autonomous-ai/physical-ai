@@ -1,0 +1,10 @@
+# To somebody else: nobody is asked whether they have finished.
+model person Ann, take the left
+line a
+wait 300
+pause Ann, take the left.
+wait 1500
+over Ann, take the left.
+wait 1500
+expect answered no
+expect asked 1

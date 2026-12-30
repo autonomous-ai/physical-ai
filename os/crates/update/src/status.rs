@@ -196,6 +196,33 @@ pub fn step_up_held(records: &Path, result: &mut UpdateResult) {
     }
 }
 
+/// What [`Telling::guard_held`] says it stopped at, in lamp-update's own
+/// words: its fixed name is `migration_blocked`.
+const GUARD_HELD: &str = "migration guard held until lamp-update restarts";
+
+/// What the records say of an earlier move, for a try that stopped at
+/// `migration_blocked`, by fixed names only (`migration::job::blocking`).
+#[derive(Debug, Default, PartialEq)]
+pub struct Earlier {
+    /// Why the last move was put back, as its record keeps it.
+    pub before: Option<&'static str>,
+    /// The line of lamp-update's source that wrote that failure
+    /// (`crate::site::of`).
+    pub before_at: Option<String>,
+    /// The record that blocks: `kept`, `self`, `reversed` or `held`.
+    pub record: Option<&'static str>,
+    /// For `reversed`, the phase it was put back from.
+    pub phase: Option<&'static str>,
+    /// For `reversed`, the marks it keeps.
+    pub flags: Vec<&'static str>,
+    /// For a `reversed` that keeps no failure: why, as the job's own
+    /// journal line names it, or `unknown`.
+    pub journal: Option<&'static str>,
+    /// This lamp-update took the migration guard as it started, while a
+    /// job ran, and holds it until it restarts: it tries nothing meanwhile.
+    pub guard: bool,
+}
+
 /// `reason` as an updater beside the old product says it: the step first,
 /// as every reader knows it, then `;name=value` for each fact it has. Only
 /// fixed names, the product's own unit names and this updater's hash, never
@@ -205,7 +232,7 @@ fn beside_old(
     step: &str,
     detail: Option<&str>,
     why: &str,
-    before: Option<&str>,
+    earlier: &Earlier,
     updater: &UpdaterBuild,
     hardware: Option<&pai_msgs::Hardware>,
 ) -> String {
@@ -216,9 +243,17 @@ fn beside_old(
         }
     };
     add("detail", detail);
+    add("at", crate::site::of(why).as_deref());
     add("unit", crate::refusal::unit(why));
     add("run", crate::refusal::run_entry(why));
-    add("before", before);
+    add("before", earlier.before);
+    add("before_at", earlier.before_at.as_deref());
+    add("record", earlier.record);
+    add("phase", earlier.phase);
+    let flags = earlier.flags.join("+");
+    add("flags", (!flags.is_empty()).then_some(flags.as_str()));
+    add("journal", earlier.journal);
+    add("guard", earlier.guard.then_some("held"));
     let level = updater.level.to_string();
     let program = match &updater.sha12 {
         Some(sha12) => format!("{level}/{sha12}"),
@@ -237,6 +272,40 @@ fn beside_old(
         }
     }
     said
+}
+
+/// The job's journal lines since `since` (Unix seconds), as
+/// `journalctl -o json` gives them: at most [`crate::world::JOURNAL_LINES`], within
+/// [`crate::world::JOURNAL_WITHIN`], 1 MiB at most, as a put-back's read of a
+/// unit's last line is bounded. None when it can't be read.
+fn job_journal(since: u64) -> Option<String> {
+    let mut command = std::process::Command::new("journalctl");
+    command
+        .args(["-u", crate::migration::job::JOB_UNIT, "--since"])
+        .arg(format!("@{since}"))
+        .args([
+            "-o",
+            "json",
+            "--output-fields=_SYSTEMD_UNIT,MESSAGE",
+            "-n",
+            crate::world::JOURNAL_LINES,
+            "--no-pager",
+            "-q",
+        ]);
+    crate::world::output_within(&mut command, crate::world::JOURNAL_WITHIN)
+}
+
+/// The fixed name the job's journal gives for a return whose record, last
+/// written at `since`, keeps none ([`crate::refusal::put_back_in_journal`]):
+/// `unknown` when the journal can't be read or says nothing of it.
+fn journal_put_back(since: std::time::SystemTime, read: fn(u64) -> Option<String>) -> &'static str {
+    since
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| read(since.as_secs()))
+        .map_or("unknown", |lines| {
+            crate::refusal::put_back_in_journal(&lines)
+        })
 }
 
 /// The last round's end, as the records' log has it.
@@ -276,6 +345,10 @@ pub struct Telling {
     engines: Option<Engines>,
     /// Which hardware the lamp is, said with every status.
     hardware: Option<Arc<Mutex<hardware::Reader>>>,
+    /// How the job's journal is read, and what it last said of a return
+    /// whose record keeps no failure: read once for each such record.
+    journal: fn(u64) -> Option<String>,
+    journal_said: Option<(std::time::SystemTime, &'static str)>,
 }
 
 fn found(reader: Option<&Arc<Mutex<hardware::Reader>>>) -> Option<pai_msgs::Hardware> {
@@ -388,7 +461,15 @@ impl Telling {
             asked_auto: false,
             engines,
             hardware: None,
+            journal: job_journal,
+            journal_said: None,
         }
+    }
+
+    /// Read the job's journal with `read` in place of `journalctl` (tests).
+    pub fn with_journal(mut self, read: fn(u64) -> Option<String>) -> Self {
+        self.journal = read;
+        self
     }
 
     /// Say which hardware the lamp is too, from `reader`: looked at now and
@@ -545,17 +626,57 @@ impl Telling {
     /// the old product runs. Its cloud part was built before `detail`,
     /// `updater` and `hardware`: it drops all three and passes `reason` on
     /// as it comes, so `reason` carries them too, after the step.
-    pub fn finish_beside_old(&mut self, outcome: &Outcome, mut result: UpdateResult) {
+    pub fn finish_beside_old(&mut self, outcome: &Outcome, result: UpdateResult) {
+        self.beside_old(outcome, result, false);
+    }
+
+    /// No try is made while this lamp-update holds the migration guard it
+    /// took as it started, a job running then, and it holds it until it
+    /// restarts. Once that job's record is gone, each round that refused
+    /// says so, as a try stopped at `checking` by `migration_blocked`, with
+    /// `guard=held` and the records as a try would find them: what it does
+    /// is unchanged, only said.
+    pub fn guard_held(&mut self) {
+        let refused = Outcome::Refused(GUARD_HELD.into());
+        let mut result = ended(&refused, unix_ms(), Some("checking"), None);
+        result.detail = Some("migration_blocked".into());
+        self.beside_old(&refused, result, true);
+    }
+
+    fn beside_old(&mut self, outcome: &Outcome, mut result: UpdateResult, guard: bool) {
         let why = match outcome {
             Outcome::Refused(why) => why.as_str(),
             _ => "",
         };
+        let records = Records::new(self.records.clone());
+        let (before, before_at) = crate::migration::job::put_back_and_site(&records)
+            .map_or((None, None), |(name, at)| (Some(name), at));
+        let mut earlier = Earlier {
+            before,
+            before_at,
+            guard,
+            ..Earlier::default()
+        };
+        if result.detail.as_deref() == Some("migration_blocked") {
+            let blocking = crate::migration::job::blocking(&records);
+            earlier.record = blocking.record;
+            earlier.phase = blocking.phase;
+            earlier.flags = blocking.flags;
+            earlier.journal = blocking.untold_since.map(|since| match self.journal_said {
+                Some((at, said)) if at == since => said,
+                _ => {
+                    let said = journal_put_back(since, self.journal);
+                    self.journal_said = Some((since, said));
+                    said
+                }
+            });
+        }
         result.reason = result.reason.map(|step| {
             beside_old(
                 &step,
                 result.detail.as_deref(),
                 why,
-                crate::migration::job::put_back(&Records::new(self.records.clone())),
+                &earlier,
                 &this_updater(),
                 found(self.hardware.as_ref()).as_ref(),
             )
@@ -616,23 +737,32 @@ mod tests {
                 "switching",
                 Some("unit_snapshot"),
                 "unknown, duplicate or unloaded unit: lamp-voice.service",
-                None,
+                &Earlier::default(),
                 &updater,
                 Some(&hardware),
             ),
-            "switching;detail=unit_snapshot;unit=lamp-voice.service;updater=20/e8c98f392f77;\
-             hat=v1/board;body=unknown;sound=c-media+usb-mic"
+            format!(
+                "switching;detail=unit_snapshot;at={};unit=lamp-voice.service;\
+                 updater=20/e8c98f392f77;hat=v1/board;body=unknown;sound=c-media+usb-mic",
+                crate::site::line_of(
+                    "migration/host/health.rs",
+                    "\"unknown, duplicate or unloaded unit: {old}\""
+                )
+            )
         );
         assert_eq!(
             beside_old(
                 "switching",
                 Some("runtime_path"),
                 "unverified product runtime path /run/pai-bus",
-                None,
+                &Earlier::default(),
                 &updater,
                 None,
             ),
-            "switching;detail=runtime_path;run=pai-bus;updater=20/e8c98f392f77"
+            format!(
+                "switching;detail=runtime_path;at={};run=pai-bus;updater=20/e8c98f392f77",
+                crate::site::line_of("migration/job/runtime.rs", "const BAD")
+            )
         );
         // Nothing of an unknown text gets out, whatever it names.
         let unnamed = UpdaterBuild {
@@ -644,11 +774,171 @@ mod tests {
                 "checking",
                 Some("migration_blocked"),
                 "/home/somebody/lamp-app@diary.service;unit=x did something new",
-                Some("health_missing"),
+                &Earlier {
+                    before: Some("health_missing"),
+                    ..Earlier::default()
+                },
                 &unnamed,
                 None,
             ),
             "checking;detail=migration_blocked;before=health_missing;updater=20"
+        );
+        // Which record blocks, its phase and marks, why the job's journal
+        // says it was put back, and the guard, each after `before`.
+        assert_eq!(
+            beside_old(
+                "checking",
+                Some("migration_blocked"),
+                crate::migration::job::JOB_UNIT,
+                &Earlier {
+                    before: None,
+                    before_at: None,
+                    record: Some("reversed"),
+                    phase: Some("graph"),
+                    flags: vec!["body_only", "after_body_only"],
+                    journal: Some("health_missing"),
+                    guard: true,
+                },
+                &unnamed,
+                None,
+            ),
+            "checking;detail=migration_blocked;record=reversed;phase=graph;\
+             flags=body_only+after_body_only;journal=health_missing;guard=held;updater=20"
+        );
+    }
+
+    /// Every value the new facts can take is a fixed token a reader splits
+    /// on `;`, `=` and `+` without doubt.
+    #[test]
+    fn the_records_facts_are_plain_tokens() {
+        let plain = |value: &str| {
+            !value.is_empty()
+                && value
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        };
+        for value in crate::migration::job::PHASES
+            .iter()
+            .chain(crate::migration::job::FLAGS.iter())
+            .chain(["kept", "self", "reversed", "held", "unknown"].iter())
+            .chain(pai_msgs::UpdateResult::DETAILS.iter())
+        {
+            assert!(plain(value), "{value}");
+        }
+    }
+
+    /// A lamp whose return was kept by an updater from before the failure
+    /// was: the job's journal is read once for its record, its line said
+    /// only by its fixed name; a journal that can't be read says `unknown`.
+    #[test]
+    fn a_return_kept_without_its_failure_is_named_from_the_jobs_journal_once() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static READS: AtomicUsize = AtomicUsize::new(0);
+        fn journal(_: u64) -> Option<String> {
+            READS.fetch_add(1, Ordering::SeqCst);
+            Some(format!(
+                "{{\"_SYSTEMD_UNIT\":\"{}\",\"MESSAGE\":\"lamp-update: migration failed \
+                 (no fresh product health; /home/somebody/secret), old product restored\"}}\n",
+                crate::migration::job::JOB_UNIT
+            ))
+        }
+        fn unread(_: u64) -> Option<String> {
+            None
+        }
+        let records = tempfile::tempdir().unwrap();
+        let bus_root = tempfile::tempdir().unwrap();
+        let bus = Bus::new(bus_root.path()).unwrap();
+        let reason = || {
+            bus.latest(UpdateStatus::TOPIC)
+                .unwrap()
+                .unwrap()
+                .parse::<UpdateStatus>()
+                .unwrap()
+                .last
+                .unwrap()
+                .reason
+                .unwrap()
+        };
+        std::fs::write(
+            records.path().join("migration-reversed.json"),
+            r#"{"phase":"Stopping","release":"r"}"#,
+        )
+        .unwrap();
+        let mut telling = Telling::start_every(
+            bus_root.path(),
+            records.path(),
+            Duration::from_secs(60),
+            false,
+            None,
+            &mut |_| {},
+        )
+        .with_journal(journal);
+        let blocked = Outcome::Refused("pending updater or previous migration".into());
+        for _ in 0..3 {
+            let result = super::ended(&blocked, 1, Some("checking"), None);
+            telling.finish_beside_old(&blocked, result);
+            let said = reason();
+            assert!(
+                said.starts_with(&format!(
+                    "checking;detail=migration_blocked;at={};record=reversed;\
+                         phase=stopping;journal=health_missing;updater=",
+                    crate::site::line_of(
+                        "migration/job/automatic.rs",
+                        "\"pending updater or previous migration\""
+                    )
+                )),
+                "{said}"
+            );
+            assert!(
+                !said.contains("secret") && !said.contains("/home"),
+                "{said}"
+            );
+        }
+        assert_eq!(READS.load(Ordering::SeqCst), 1);
+        // Another detail says no record facts and reads no journal.
+        let other = Outcome::Refused("waiting for this lamp's rollout wave".into());
+        let result = super::ended(&other, 2, Some("fetching"), None);
+        telling.finish_beside_old(&other, result);
+        assert!(
+            reason().starts_with(&format!(
+                "fetching;detail=rollout_wave;at={};updater=",
+                crate::site::line_of("rollout.rs", "\"waiting for this lamp's rollout wave\"")
+            )),
+            "{}",
+            reason()
+        );
+        assert_eq!(READS.load(Ordering::SeqCst), 1);
+        // The guard held: said as a try stopped at `checking`, with the
+        // records as a try would find them.
+        let mut telling = telling.with_journal(unread);
+        telling.journal_said = None;
+        telling.guard_held();
+        let said = reason();
+        assert!(
+            said.starts_with(&format!(
+                "checking;detail=migration_blocked;at={};record=reversed;\
+                     phase=stopping;journal=unknown;guard=held;updater=",
+                crate::site::line_of("status.rs", "const GUARD_HELD")
+            )),
+            "{said}"
+        );
+        // Once the record keeps its failure, `before` says it and no
+        // journal is read.
+        std::fs::write(
+            records.path().join("migration-reversed.json"),
+            r#"{"phase":"Graph","release":"r","failure":"no fresh product health"}"#,
+        )
+        .unwrap();
+        telling.guard_held();
+        assert!(
+            reason().starts_with(&format!(
+                "checking;detail=migration_blocked;at={};before=health_missing;\
+                     before_at={};record=reversed;phase=graph;guard=held;updater=",
+                crate::site::line_of("status.rs", "const GUARD_HELD"),
+                crate::site::line_of("migration/host/health.rs", "\"no fresh product health\"")
+            )),
+            "{}",
+            reason()
         );
     }
 

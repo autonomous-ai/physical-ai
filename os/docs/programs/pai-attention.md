@@ -27,9 +27,9 @@ One focus: which face the lamp attends to, and why (`called`, `heard`, `speaking
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-controls`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
 | `attention/focus` | kept | `pai-world` |
-| `body/gaze_command` | kept | `pai-body` |
+| `body/gaze_command` | kept | `pai-body`, `pai-thought` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 
 ## Services and actions
@@ -42,9 +42,9 @@ No fixed bus service or action called.
 
 - Start in [`os/crates/attention/src/main.rs`](../../../os/crates/attention/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-attention.service`
-- **Tests:** beside the code and in `os/crates/attention/tests/full_log.rs`, `os/crates/attention/tests/program.rs`
+- **Tests:** beside the code and in `os/crates/attention/tests/full_log.rs`, `os/crates/attention/tests/kinds.rs`, `os/crates/attention/tests/program.rs`
 - From `os/` run `cargo test --locked -p pai-attention --lib`.
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-arrival`, `first-arrival-awake`, `first-joke`, `first-two-talking`, `go-on-after-wait`, `idle-shift`, `light-at-its-lowest`, `living-heard`, `mind-quiet-talk`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `thought-feeling-acts`, `thought-finds-thing`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`, `thought-waited`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-arrival`, `first-arrival-awake`, `first-joke`, `first-two-talking`, `go-on-after-wait`, `idle-shift`, `light-at-its-lowest`, `living-heard`, `mind-quiet-talk`, `news-on-the-phone`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `thought-acts-first`, `thought-feeling-acts`, `thought-finds-thing`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-no-room`, `thought-theirs-first`, `thought-tools`, `thought-waited`, `thought-welcome`
 
 <!-- /facts -->
 

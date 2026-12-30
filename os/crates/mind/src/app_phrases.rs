@@ -63,9 +63,7 @@ pub fn functions(running: &[AppsTriggers], helps: &[AppsHelp]) -> Vec<Value> {
         let mut start = function(
             START_APP,
             &format!(
-                "Hands what they said to a program that is running on you, by one of the words it goes by. \
-                 It then speaks for itself, with your voice, and you have nothing to add. The words, each \
-                 with its program: {}. Two may go by the same words: name the program only when the person did, and you are told which there are.",
+                "Hand what they said to a program running on you, by its words; it speaks for itself. {}.",
                 listed.join("; ")
             ),
             &[("words", words.as_slice()), ("app", programs.as_slice())],
@@ -73,15 +71,14 @@ pub fn functions(running: &[AppsTriggers], helps: &[AppsHelp]) -> Vec<Value> {
         );
         // Without it the first of two was named for them (6 of 15, 26 December).
         start["function"]["parameters"]["properties"]["app"]["description"] =
-            json!("Only when they said which program they mean. Leave it out otherwise.");
+            json!("only if they named it");
         functions.push(start);
     }
     if !helps.is_empty() {
         let apps: Vec<&str> = helps.iter().map(|one| one.app.as_str()).collect();
         functions.push(function(
             APP_HELP,
-            "What a program on you says about itself: what it does and how it is used. It is all you know \
-             of it, so read it before you tell them. Nothing is started.",
+            "What a program on you does and how it is used: read it before you tell them.",
             &[("app", apps.as_slice())],
             &["app"],
         ));

@@ -35,6 +35,12 @@ pub fn address(text: &str) -> Option<std::ops::Range<usize>> {
     Some(end - name.len()..end)
 }
 
+/// Whether the lamp's name stands anywhere in `text`, as it is written.
+pub fn has_name(text: &str) -> bool {
+    text.split(|c: char| !c.is_alphanumeric())
+        .any(|word| word.eq_ignore_ascii_case("lamp"))
+}
+
 /// With a sure sound, does the wording still need a verdict? An ordinary
 /// mention can produce the same sound. If the reader missed the name
 /// altogether, the sound stands. A greeting may follow other people's words.

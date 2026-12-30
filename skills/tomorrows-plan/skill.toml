@@ -3,7 +3,7 @@
 # `when` in SKILL.md: the lamp picks it (docs/skills.md).
 needs = ["eyes", "voice"]
 kind = "installable"
-version = "1.1.0"
+version = "1.2.0"
 
 # What it may read and use, and nothing more.
 [permissions]

@@ -118,6 +118,8 @@ struct Lamp {
     /// Oct (#4390): it never moves, and reads this load while its goal is
     /// past where it is, 20 otherwise. Servo, load.
     pinned: Option<(usize, u16)>,
+    /// From when until when `pinned` turns after all.
+    turns_again: Option<(Duration, Duration)>,
     /// A temperature to put back once it has been read once.
     blip: Option<(usize, u8)>,
     /// Temperatures one servo reads from a given time: when, servo, degrees.
@@ -276,6 +278,7 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             strains: Vec::new(),
             unstrained: None,
             pinned: None,
+            turns_again: None,
             blip: None,
             heats: Vec::new(),
             flicker: None,
@@ -412,6 +415,7 @@ impl Lamp {
             }
             if let Some((stuck, load)) = self.pinned
                 && stuck == index
+                && !(self.turns_again).is_some_and(|(from, until)| (from..until).contains(&now))
             {
                 let pushing = servo.torque == 1 && f32::from(servo.goal) > servo.position + 4.0;
                 servo.load = if pushing { load } else { 20 };
@@ -1019,7 +1023,9 @@ fn a_folded_lamp_listens_thinks_speaks_and_comes_home() {
 #[test]
 fn it_does_not_start_on_a_lamp_that_is_not_as_expected() {
     let refused = |change: &dyn Fn(&mut Lamp)| {
-        let (mut lamp, mut clock) = folded(Duration::from_secs(2));
+        // Past the first read's patience, so a joint that never answers is
+        // refused, not asked to stop while it is waited for.
+        let (mut lamp, mut clock) = folded(Duration::from_secs(5));
         change(&mut lamp);
         let news = script(&clock.time);
         let report = run(&mut lamp, &mut clock, Limits::FOLDED, None, news, |_| {});
@@ -1055,6 +1061,166 @@ fn it_does_not_start_on_a_lamp_that_is_not_as_expected() {
     assert!(refused(&|lamp| lamp.servos[PITCH].load = 200).contains("200"));
     // A joint that does not answer, commanded or not.
     assert!(refused(&|lamp| lamp.servos[1].answers = false).contains("first read"));
+}
+
+/// A servo bus that comes up a little after the body starts: no reply to
+/// the first reads for 1.5 s, then every joint answers. The first read is
+/// read again, nothing written while it waits, and the run starts as usual.
+#[test]
+fn a_first_read_the_servos_answer_late_is_read_again_and_starts() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(4));
+    lamp.silent_from = Some(Duration::ZERO);
+    lamp.silent_until = Some(Duration::from_millis(1_500));
+    let news = script(&clock.time);
+    let report = run(&mut lamp, &mut clock, Limits::FOLDED, None, news, |_| {});
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(report.found.is_some() && report.moved, "{report:?}");
+    // One read each `TAKE_HOLD_RETRY` until 1.5 s, then the one answered.
+    assert_eq!(report.first_read_tries, 6, "{report:?}");
+    // Nothing was written before the servos answered.
+    let first = lamp.goal_times.iter().chain(&lamp.register_times).min();
+    assert!(
+        first.is_some_and(|at| *at >= Duration::from_millis(1_500)),
+        "{first:?}"
+    );
+}
+
+/// Bytes waiting on the wire that belong to nothing sent (a late reply)
+/// fail the first read, are drained, and the read again starts the run.
+#[test]
+fn a_first_read_after_stray_bytes_on_the_wire_is_read_again_and_starts() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(2));
+    lamp.incoming.extend([0u8; 10]);
+    let news = script(&clock.time);
+    let report = run(&mut lamp, &mut clock, Limits::FOLDED, None, news, |_| {});
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.first_read_tries, 2, "{report:?}");
+    assert!(report.moved, "{report:?}");
+}
+
+/// Servos that never answer: read `TAKE_HOLD_TRIES` times in all,
+/// `TAKE_HOLD_RETRY` apart, then refused exactly as before, nothing written.
+#[test]
+fn a_first_read_never_answered_is_refused_as_before_after_its_patience() {
+    for silent in [vec![1], vec![0, 1, 2, 3, 4]] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(60));
+        for index in &silent {
+            lamp.servos[*index].answers = false;
+        }
+        let news = script(&clock.time);
+        let report = run(&mut lamp, &mut clock, Limits::FOLDED, None, news, |_| {});
+        assert_eq!(
+            report.stop,
+            Stop::Refused {
+                why: "first read: a reply did not come in time".into()
+            },
+            "{silent:?}"
+        );
+        assert!(lamp.nothing_was_written(), "{silent:?}");
+        assert!(!report.moved && report.found.is_none());
+        let ended = clock.time.get();
+        assert!(
+            ended >= TAKE_HOLD_RETRY * 9 && ended <= TAKE_HOLD_RETRY * 9 + EXCHANGE * 11,
+            "{silent:?}: {ended:?}"
+        );
+        assert_eq!(
+            report.first_read_tries,
+            u16::from(TAKE_HOLD_TRIES),
+            "{silent:?}"
+        );
+        serde_json::to_string(&report).unwrap();
+    }
+}
+
+/// Asked to stop while the first read is waited for: it ends at once,
+/// asked to stop, with nothing written and no read after the stop.
+#[test]
+fn a_stop_while_the_first_read_is_waited_for_ends_it_at_once() {
+    let stop = Duration::from_millis(1_030);
+    let (mut lamp, mut clock) = folded(stop);
+    for servo in &mut lamp.servos {
+        servo.answers = false;
+    }
+    let news = script(&clock.time);
+    let report = run(&mut lamp, &mut clock, Limits::FOLDED, None, news, |_| {});
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert!(lamp.nothing_was_written());
+    assert!(report.found.is_none() && !report.moved);
+    let ended = clock.time.get();
+    assert!(ended >= stop && ended < stop + TICK + EXCHANGE, "{ended:?}");
+    // Reads at about 0, 0.3, 0.6 and 0.9 s; asked to stop before the fifth.
+    assert_eq!(report.first_read_tries, 4, "{report:?}");
+}
+
+/// A start refused for what the first read said, not for a reply missing,
+/// is not read again: a head found pressed on the base is refused at once.
+#[test]
+fn a_first_read_refused_for_what_it_read_is_not_read_again() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(10));
+    lamp.servos[PITCH].position = 2_095.0;
+    let news = script(&clock.time);
+    let report = run(&mut lamp, &mut clock, Limits::FOLDED, None, news, |_| {});
+    let Stop::Refused { why } = &report.stop else {
+        panic!("{report:?}")
+    };
+    assert!(why.contains("2095"), "{why}");
+    assert_eq!(report.first_read_tries, 1, "{report:?}");
+    assert!(lamp.nothing_was_written());
+    assert!(clock.time.get() < Duration::from_millis(50));
+}
+
+/// Only the wire's own no-reply and stray-byte failures are read again.
+#[test]
+fn only_a_read_nothing_answered_is_a_reason_to_read_again() {
+    for detail in [
+        NO_REPLY.to_owned(),
+        STRAY_AFTER.to_owned(),
+        format!("12 {STRAY_BEFORE}"),
+        format!("3 {NOISE}"),
+    ] {
+        assert!(nothing_answered(&detail), "{detail}");
+    }
+    for detail in [
+        "the servo port closed",
+        "read: Input/output error",
+        "write: Broken pipe",
+        "the request was not accepted in time",
+        "joint wrist_pitch read 4500, outside 0..=4095",
+        "duplicate reply from wrist_pitch",
+        "malformed status: bad checksum",
+        "missing servo replies: joint mask 0x02",
+    ] {
+        assert!(!nothing_answered(detail), "{detail}");
+    }
+}
+
+/// A servo that does not answer at start: its refusal names the line that
+/// refused, the first read's own, for the stop note, and its fixed name is
+/// `first_read_timeout`, apart from the port's steps and other refusals.
+#[test]
+fn a_first_read_that_times_out_says_its_line() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(60));
+    lamp.servos[1].answers = false;
+    let news = script(&clock.time);
+    let report = run(&mut lamp, &mut clock, Limits::FOLDED, None, news, |_| {});
+    assert_eq!(
+        crate::stop_name::of_stop(&report.stop),
+        Some("first_read_timeout"),
+        "{:?}",
+        report.stop
+    );
+    let at = report.stop_at.expect("the refusing line");
+    assert_eq!(at.file, "crates/body/src/body.rs");
+    let line = include_str!("../body.rs")
+        .lines()
+        .nth(at.line as usize - 1)
+        .unwrap();
+    assert!(
+        line.contains("refuse!(report, format!(\"first read: "),
+        "{line}"
+    );
+    // Never in the printed report.
+    assert!(!serde_json::to_string(&report).unwrap().contains("stop_at"));
 }
 
 #[test]
@@ -2241,7 +2407,7 @@ fn a_held_lamp_looks_where_its_holder_asks_and_comes_back_when_let_go() {
 }
 
 /// A bang while an app holds the body: a startle comes as offsets from
-/// Expression (`skills/startle`), and a held head stays exactly where the
+/// Expression (`startle.toml`), and a held head stays exactly where the
 /// app put it. As big as the skill's 0.07 and 0.03 rad, but down and with
 /// some turn: this standing head is already as far up as it may go, and
 /// the same ask has to move it when nobody holds it.
@@ -3380,6 +3546,105 @@ fn under_the_strain_guard_an_elbow_that_cannot_lift_is_said_at_once_and_seats_on
     // Each sit-down let the folded arm go, and it rests pushing at nothing.
     assert_eq!(report.arm_releases, 2);
     assert_eq!(lamp.servos[2].load, 20);
+}
+
+/// What a lamp whose servo `index` cannot lift, but for the time `turns_again`, says of it at each step: when,
+/// how far it stood, the joint it says, where that joint read. Spoken to until 80 s and from 250 s on, so it
+/// folds by itself between.
+fn cannot_lift_but(
+    index: usize,
+    turns_again: Option<(Duration, Duration)>,
+    sinks: Option<(Duration, usize, Event)>,
+) -> Vec<(Duration, f32, Option<&'static str>, u16)> {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(300));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 3;
+    lamp.pinned = Some((index, 990));
+    lamp.turns_again = turns_again;
+    lamp.event = sinks;
+    let time = clock.time.clone();
+    let now = time.clone();
+    let news = move || {
+        let spoken_to = !(80..250).contains(&now.get().as_secs());
+        spoken_to.then_some((Mood::Listening, 100))
+    };
+    let mut seen = Vec::new();
+    let report = run_standing(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            strain_guard: Some(StrainGuard {
+                load: StrainGuard::LOAD,
+                seconds: StrainGuard::SECONDS,
+                cools: false,
+                rest_cools: false,
+            }),
+            ..Limits::FOLDED
+        },
+        Some(HOME),
+        Some(standing(100, 60)),
+        news,
+        |glimpse| {
+            seen.push((
+                time.get(),
+                glimpse.stand,
+                glimpse.unlifted,
+                glimpse.arm_positions[index - 1],
+            ));
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.cannot_lift, None);
+    seen
+}
+
+/// The test lamp, 29 Dec (#13158): one stand did not lift, the next did, and for six hours more it said its elbow
+/// had not moved. It is said until a later stand has lifted that joint, and again if one after that does not.
+#[test]
+fn a_joint_that_did_not_lift_is_said_until_a_later_stand_has_lifted_it() {
+    let secs = Duration::from_secs;
+    for (index, name) in [(1, "base_pitch"), (2, "elbow_pitch")] {
+        let seen = cannot_lift_but(index, Some((secs(30), secs(230))), None);
+        let first = seen.iter().find(|one| one.2.is_some()).expect("said");
+        assert!(first.0 < secs(10) && first.2 == Some(name), "{first:?}");
+        let well = (seen.iter())
+            .find(|one| one.0 > first.0 && one.2.is_none())
+            .expect("well again");
+        // Through its rest too, and no sooner than the joint has moved; long before the stand is done.
+        assert!(well.0 > secs(60) && well.0 < secs(80), "{name}: {well:?}");
+        let begun = (seen.iter()).rfind(|one| one.0 < well.0 && one.1 == 0.0);
+        let from = begun.expect("folded before it").3;
+        assert!(
+            well.3.abs_diff(from) > Standing::UNLIFTED_SLACK && well.1 < 0.9,
+            "{name}: {from} {well:?}"
+        );
+        let stood = |one: &&(Duration, f32, Option<&str>, u16)| one.0 < secs(250) && one.1 > 0.99;
+        assert!(seen.iter().any(|one| stood(&one)), "{name}: it stood");
+        assert!(
+            (seen.iter())
+                .filter(|one| one.0 >= well.0 && one.0 < secs(250))
+                .all(|one| one.2.is_none()),
+            "{name}: said while it was well"
+        );
+        assert_eq!(seen.last().map(|one| one.2), Some(Some(name)), "again");
+    }
+}
+
+/// The arm of a stand that failed is let go, and may sink: that is no lifting, and neither is a second try that
+/// fails too.
+#[test]
+fn an_arm_that_sinks_as_it_is_let_go_has_not_lifted() {
+    // While it still sits down from the first, before its next try.
+    let plain = cannot_lift_but(2, None, None);
+    let said = plain.iter().find(|one| one.2.is_some()).expect("said").0;
+    let sinks = said + Duration::from_millis(100);
+    let seen = cannot_lift_but(2, None, Some((sinks, 2, Event::Fall(12.0))));
+    let sunk = (seen.iter()).find(|one| one.0 > sinks + Duration::from_millis(60));
+    assert!(sunk.is_some_and(|one| one.1 > 0.0), "{sunk:?}");
+    let first = seen.iter().position(|one| one.2.is_some()).expect("said");
+    let (was, is) = (seen[first].3, seen.last().expect("steps").3);
+    assert!(was.abs_diff(is) > Standing::UNLIFTED_SLACK, "{was} {is}");
+    assert!(seen[first..].iter().all(|one| one.2 == Some("elbow_pitch")));
 }
 
 /// What each step of [`hot_elbow`] said: when, how far it stood, the seat
@@ -11492,7 +11757,7 @@ fn a_run_that_will_not_stand_asks_the_owner_once_why() {
             Some(standing(100, 60)),
             news,
             |glimpse| {
-                let health = crate::bus_out::health(glimpse, 0, Standing::TEMPERATURE);
+                let health = crate::bus_out::health(glimpse, 0, None, Standing::TEMPERATURE);
                 let ask = crate::ask::asks(&health).map(str::to_owned);
                 if asks.last() != Some(&ask) {
                     asks.push(ask);
@@ -11561,8 +11826,13 @@ fn a_run_that_will_not_stand_asks_the_owner_once_why() {
         || None,
         |glimpse| {
             asks.push(
-                crate::ask::asks(&crate::bus_out::health(glimpse, 0, Standing::TEMPERATURE))
-                    .is_some(),
+                crate::ask::asks(&crate::bus_out::health(
+                    glimpse,
+                    0,
+                    None,
+                    Standing::TEMPERATURE,
+                ))
+                .is_some(),
             )
         },
     );
@@ -22856,6 +23126,16 @@ fn held_lift_run_with(
     clip: Option<&'static Clip>,
     prepare: impl FnOnce(&mut Lamp),
 ) -> (BodyReport, Vec<LiftStep>) {
+    held_lift_run_at(&[Duration::from_secs(10)], limits, clip, prepare)
+}
+
+/// The same, the clip asked at each of `asks`.
+fn held_lift_run_at(
+    asks: &[Duration],
+    limits: Limits,
+    clip: Option<&'static Clip>,
+    prepare: impl FnOnce(&mut Lamp),
+) -> (BodyReport, Vec<LiftStep>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(30));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
@@ -22867,7 +23147,7 @@ fn held_lift_run_with(
     };
     let time = clock.time.clone();
     let seen_at = clock.time.clone();
-    let mut asked_once = false;
+    let mut asked = 0;
     let mut seen = Vec::new();
     let report = run_alive(
         &mut lamp,
@@ -22878,8 +23158,8 @@ fn held_lift_run_with(
         None,
         || Some((Mood::Resting, 0)),
         move || {
-            let due = !asked_once && time.get() >= Duration::from_secs(10);
-            asked_once |= due;
+            let due = asks.get(asked).is_some_and(|at| time.get() >= *at);
+            asked += usize::from(due);
             Asked {
                 gesture: due.then_some(clip).flatten(),
                 ..Asked::default()
@@ -23002,6 +23282,160 @@ fn a_hand_in_a_move_is_still_given_way_to_and_said() {
         assert!(step.2[2].abs_diff(held_at) <= STALL_SLACK, "{step:?}");
         assert!(step.2[0].abs_diff(pose) <= STOOD_JITTER, "{step:?}");
     }
+}
+
+/// A nod: down 110 counts, then up 90, and back.
+static NOD_BOTH_WAYS: Clip = Clip {
+    name: "nod_both_ways",
+    step_ms: 200,
+    frames: &[
+        [0; 5],
+        [40, 0, 0, 0, 0],
+        [80, 0, 0, 0, 0],
+        [110, 0, 0, 0, 0],
+        [80, 0, 0, 0, 0],
+        [40, 0, 0, 0, 0],
+        [0; 5],
+        [-40, 0, 0, 0, 0],
+        [-70, 0, 0, 0, 0],
+        [-90, 0, 0, 0, 0],
+        [-70, 0, 0, 0, 0],
+        [-40, 0, 0, 0, 0],
+        [0; 5],
+    ],
+};
+
+/// The most the pitch's goal may change in one step of these moves: their
+/// steepest frame is 40 counts in 200 ms, 4 a step, and the pose under them
+/// eases at 120 a second, 2.4 a step.
+const NO_JUMP: u16 = 8;
+
+/// A standing head that ends 30 counts short of the pose asked of it is told
+/// to stop pushing at rest, and held there. A move is laid over that place: on
+/// a standing lamp on 28 December every nod of 15 acts was lost for 25
+/// minutes, the pitch's goal not changing by one count. After it the head is
+/// held where it was, and has not been pushed at its end again.
+#[test]
+fn a_head_held_at_rest_still_nods_and_is_held_there_again() {
+    let end = 1_930;
+    let (report, moved) = move_over_a_rest_hold(&NOD_BOTH_WAYS, end);
+    assert_eq!(report.stalls[0], 1, "{report:?}");
+    let goals = || moved.iter().map(|step| step.1[0]);
+    let (low, high) = (goals().min().unwrap(), goals().max().unwrap());
+    assert!(high >= end + 100, "never nodded down: {low}..{high}");
+    assert!(low <= end - 80, "never asked up: {low}..{high}");
+    assert!(
+        moved.iter().any(|step| step.2[0] >= end + 90),
+        "the head itself never went"
+    );
+}
+
+/// A move that holds the head up past its end is told to stop pushing there,
+/// and the hold made at rest is kept under that one: on the move's return the
+/// goal eases back to it, with no jump and no third push.
+#[test]
+fn a_move_that_presses_at_the_end_leaves_the_rest_hold_as_it_was() {
+    let end = 1_930;
+    let (report, moved) = move_over_a_rest_hold(&HELD_LIFT, end);
+    assert!(
+        moved.iter().any(|step| step.1[0] <= end - 80),
+        "never asked up"
+    );
+    let pressed = moved
+        .iter()
+        .filter(|step| step.1[0] + STALL_SLACK < end)
+        .count();
+    assert!(
+        pressed <= usize::from(STALL_STEPS) * 2,
+        "{pressed}: {report:?}"
+    );
+}
+
+/// `clip` over a standing head told at rest to stop pushing at `end`, where it
+/// can lift no farther: the report and the move's steps. Checked for any clip:
+/// held at `end` before it and again from a second after it, and no jump of
+/// the goal in between but the one a stall in the move makes, to where the
+/// head is.
+fn move_over_a_rest_hold(clip: &'static Clip, end: u16) -> (BodyReport, Vec<LiftStep>) {
+    // The first ask stands the lamp up; the head then pushes at its end.
+    let asks = [10, 22].map(Duration::from_secs);
+    let (report, seen) = held_lift_run_at(&asks, gesture_limits(), Some(clip), |lamp| {
+        lamp.heavy = None;
+        lamp.floor = Some((PITCH, f32::from(end), 130));
+    });
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let first = seen
+        .iter()
+        .position(|step| step.0 >= asks[1] && step.4.is_some())
+        .unwrap();
+    let last = seen.iter().rposition(|step| step.4.is_some()).unwrap();
+    assert!(seen[first - 1].4.is_none(), "still in the first move");
+    assert_eq!(seen[first - 1].1[0], end, "held before the move");
+    let running = seen
+        .iter()
+        .rposition(|step| step.0 < Duration::from_secs(30))
+        .unwrap();
+    for pair in seen[first - 1..running].windows(2) {
+        let told_to_stop = pair[1].1[0] == end;
+        assert!(
+            told_to_stop || pair[0].1[0].abs_diff(pair[1].1[0]) <= NO_JUMP,
+            "{pair:?}"
+        );
+    }
+    let settled = seen[last].0 + Duration::from_secs(1);
+    for step in seen[..running].iter().filter(|step| step.0 > settled) {
+        assert_eq!(step.1[0], end, "{step:?}");
+    }
+    (report, seen[first..=last].to_vec())
+}
+
+/// A hold made at rest has a move laid over it, and outlasts it; so has one a
+/// hand made in an earlier move, but not in the move the hand stopped. One made
+/// in a move ends with it, and leaves the rest's.
+#[test]
+fn a_move_is_laid_over_a_hold_made_before_it() {
+    let at = |position: u16, load: u16| Sample {
+        position,
+        load,
+        temperature: 40,
+        status: 0,
+    };
+    let wake = WAKE_COUNTS as u16;
+    let mut stall = Stall::default();
+    let press = |stall: &mut Stall, goal: u16, moving: Option<u16>| {
+        (0..=STALL_STEPS).any(|_| stall.step(goal, at(1_652, 130), 1_637, moving))
+    };
+    assert!(press(&mut stall, 1_637, None));
+    assert_eq!(stall.holding(1_637, None), Some(1_652));
+    assert!(stall.pins());
+    assert_eq!(stall.way(1_637, false), None);
+    // A move: the way stays at the hold, and the goal is the move's.
+    assert_eq!(stall.way(1_637, true), Some(1_652));
+    assert_eq!(stall.holding(1_637, Some(1_737)), Some(1_652));
+    assert!(!stall.pins());
+    // The move presses at the end and is held there itself.
+    assert!(press(&mut stall, 1_552, Some(1_537)));
+    assert!(stall.with_move && stall.pins());
+    assert_eq!(stall.holding(1_637, Some(1_537)), Some(1_652));
+    // Let go on its return, onto the hold made at rest, which it eases to.
+    assert_eq!(stall.holding(1_637, Some(1_537 + wake)), Some(1_652));
+    assert!(!stall.with_move && !stall.pins());
+    assert_eq!(stall.way(1_637, false), Some(1_652));
+    // Until something else is wanted of the pose.
+    assert_eq!(stall.way(1_637 + wake, true), None);
+    assert_eq!(stall.holding(1_637 + wake, None), None);
+    // Stopped by a hand in a move: that move is not laid over it, the next is.
+    let mut stall = Stall::default();
+    for _ in 0..50 {
+        assert!(!stall.step(2_044, at(2_044, 30), 2_044, Some(2_044)));
+    }
+    assert!((0..=STALL_STEPS).any(|_| stall.step(2_044, at(2_030, 120), 2_044, Some(2_104))));
+    assert!(stall.carried);
+    assert_eq!(stall.way(2_044, true), None);
+    assert_eq!(stall.holding(2_044, Some(2_000)), Some(2_030));
+    assert!(stall.pins());
+    assert_eq!(stall.holding(2_044, None), Some(2_030));
+    assert_eq!(stall.way(2_044, true), Some(2_030));
 }
 
 /// A stall with no move is held on what is wanted of the joint alone, as

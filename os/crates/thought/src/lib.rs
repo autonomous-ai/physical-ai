@@ -2,6 +2,7 @@
 //! c7959402467). One conversation with the model, kept open all day; a step at once on a change
 //! and on the clock while awake; each step's record published on `thought/step`
 //! (`docs/thought.md`).
+pub mod another;
 pub mod back;
 pub mod curious;
 pub mod day;
@@ -25,6 +26,9 @@ pub mod stops;
 pub mod stream;
 mod taken;
 pub mod thinking;
+pub mod turning;
+mod voices;
+pub mod weigh;
 pub mod who;
 
 /// Why the program can't go on, in words for its journal.

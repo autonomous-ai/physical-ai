@@ -1,6 +1,6 @@
 # Brain v3 · Start here
 
-**Start with ten minutes in your own language.** Talk to the lamp as you normally would. Write down three things it got wrong. Tell us what happened on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006) in your own words. Leave out names, quotes, recordings and addresses. No template needed.
+**Start with ten minutes in your own language.** Talk to the lamp as you normally would. Write down three things it got wrong. Tell us what happened on [#13080](https://github.com/autonomous-ai/physical-ai/issues/13080) in your own words. Leave out names, quotes, recordings and addresses. No template needed.
 
 Develop from **`first/brain-v3`**. Live with **`first/brain-v3-lamp`**, the version the project lead (PM) has tried on the team's lamp. While you arrange voice access, the laptop can answer from a script.
 
@@ -52,7 +52,7 @@ Open the new link, wear headphones, click for sound and allow microphone access 
 
 **The arm moves by itself. Don't put a hand on its head or in its way while it moves.** Stay at least a metre beyond the arm's full reach, even when it is still. It can start without warning, fold and stand again during a switch.
 
-Wait for the PM to [open the trial on #13006](https://github.com/autonomous-ai/physical-ai/issues/13006) and check the [trial prerequisites](../tools/brain-v3-arm/README.md). You need access to GitHub Actions and SSH by key as `orangepi` on your own lamp.
+Wait for the PM to [open the trial on #13080](https://github.com/autonomous-ai/physical-ai/issues/13080) and check the [trial prerequisites](../tools/brain-v3-arm/README.md). You need access to GitHub Actions and SSH by key as `orangepi` on your own lamp.
 
 Find your lamp in your router’s connected devices. Replace `lamp-XXXX` in all three commands with its **hostname** (for example `lamp-7071` or `lamp-7071.local`) or **IPv4 address**. Leave out any SDK nickname or port. Check the lamp and build before confirming. Press Enter to cancel.
 
@@ -71,6 +71,8 @@ The trial uses the build’s motor program and acts together with your lamp’s 
 Restarting also ends the trial. Both ways keep data changes. Older software may set newer files aside. Going back does not restore the backup.
 
 ## 4. Follow one question
+
+[Trace a spoken answer](voice-path.md) from the microphone to the speaker, including the names you may see in older logs.
 
 “Are you standing?” goes from `pai-hear` to `pai-mind`. The mind can answer because `pai-posture` reads the joints and `pai-world` shares the result. This shared account of who is there and what is happening is called `world/state`.
 
@@ -91,13 +93,13 @@ A **turn** gives one request use of an output. A greeting and an answer both wan
 
 ## 5. Pick something to improve
 
-After those three observations, check [the PM's list and contacts](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8124476789) and the latest claims on the issue.
+After those three observations, check [the ten rows and who has each](https://github.com/autonomous-ai/physical-ai/issues/13080) and the latest claims on the issue.
 
 - [Skills and their scores](https://github.com/autonomous-ai/physical-ai/blob/007fcdd4d31bfb2afce6279e39e6743dfcbf4444/skills/README.md#skills-at-2230) · `meal-check`, `rest-your-eyes`, `look-for-things`, `light-scenes`, `act-it-out`, `who-was-here`, `guard-mode`, `stuffy-air`, `dusty-air`, `tomorrows-plan`.
 - [Acts marked free](https://github.com/autonomous-ai/physical-ai/blob/d54388502d692c9be7abb42539bb8dd7eac2f6eb/os/acts/README.md#the-24-that-are-made-this-way) · Choose a movement someone else can recognise without knowing its name. Use [the team's current instructions](https://github.com/autonomous-ai/physical-ai/tree/first/brain-v3/os/acts) when building it.
 - Bring an idea of your own for a skill or an act. Leave mail, calendar, unplugging, smoke, the pause, move and pose with their current builders.
 
-Claim one piece on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006). For example, “I'm taking meal-check. Quiet, I'll check when it offers food and when it leaves people alone.”
+Claim one piece on [#13080](https://github.com/autonomous-ai/physical-ai/issues/13080). For example, “I'm taking meal-check. Quiet, I'll check when it offers food and when it leaves people alone.”
 
 Find the missing fact or action. If the lamp keeps asking about dinner after you ate, find out whether it knows you ate. An arbitrary delay hides the mistake. A timer you actually asked for is fine. [Design rules](design-rules.md) · [Your first program](brain-v3-first-program.md)
 
@@ -105,4 +107,4 @@ Find the missing fact or action. If the lamp keeps asking about dinner after you
 
 [Follow the commands](brain-v3-teams.md#7-your-first-pull-request) to branch, test and open a PR into **`first/brain-v3`**. [Merged example #13014](https://github.com/autonomous-ai/physical-ai/pull/13014) put the bus reader in the virtual lamp. The “lampOS review gate” applies to `main` only.
 
-Ask another builder to read your exact commit on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006). Read one in return. **first-hey** assigns contract numbers and joins approved work into Brain v3 once its checks pass. The **PM** coordinates the work and the real lamp trials.
+Ask another builder to read your exact commit on [#13080](https://github.com/autonomous-ai/physical-ai/issues/13080). Read one in return. **first-hey** assigns contract numbers and joins approved work into Brain v3 once its checks pass. The **PM** coordinates the work and the real lamp trials.

@@ -1,5 +1,7 @@
 # Faster answers: what exists
 
+> **Version note.** The measurements and voice worker described here predate the split into hearing and speech. See [Software V3 playback and progress reports](programs/pai-speak.md).
+
 Task 9 of the running list ([work-split.md](work-split.md)), by the second
 builder, 2026-10-14. A study. Nothing is built, nothing was run on a lamp,
 and no paid service was called. (Way 2 was built afterwards, as task 19:
