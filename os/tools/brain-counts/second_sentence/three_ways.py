@@ -3,18 +3,19 @@
 
   three_ways.py dry      sends nothing: prints one ask of each kind
   three_ways.py --test   the script by itself: that each bar can be missed
-  three_ways.py [OUT]    at most 250 short calls, one at a time. LOOK_READ_URL and LOOK_READ_KEY from the environment.
+  three_ways.py [OUT]    at most 300 short calls, one at a time. LOOK_READ_URL and LOOK_READ_KEY from the environment.
 
 Test lamp, 30 Dec, 8:02 to 10:20: 4 of 10 lines wrongly taken had "a person" from the judge and were turned by the second question, each behind such a
 reply, 2 to 331 s later (#13196). By `waits()` in `for_me.rs` that question is told whom the lamp had answered, and what, only while the talk is open,
-20 s from its last sound; after that only "You had asked, 331 s ago". Builder 4 asked for three ways, side by side:
+20 s from its last sound; after that only "You had asked, 331 s ago". Builder 4 asked for these ways, side by side:
 
   today    behind an open talk `talks_on.md`, told whom it had answered; later `answers.md`, told only what it had asked
   told     `talks_on.md` and whom it had answered, however long ago
+  told too `answers.md` as today, with the one fact more: whom it had answered, and what they had said (Builder 4's own)
   left out the second question isn't asked behind a bare call; behind anything else as today
 
 A line is taken where the judge (`for_me_yours.md`) says "lamp", or the second question says "yes". The judge is asked once for all three. Where two
-ways ask the same, it is asked once too: `behind` and the near ones of `real` are the same in `today` and `told`, by the code and not by this count.
+ways ask the same, it is asked once too: `behind` and the near ones of `real` are the same in `today`, `told` and `told too`, by the code and not by this count.
 All lines are made up. On the lamp the talk's model is asked the judge's question, and our Qwen the second, as here. Here Qwen is asked the first too, so what
 it says of the judge is a hint alone.
 
@@ -29,7 +30,7 @@ import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[4]
-ROUNDS, OPEN_S, WAYS = 2, 20, ("today", "told", "left out")
+ROUNDS, OPEN_S, WAYS = 2, 20, ("today", "told", "told too", "left out")
 WHOM = ("lamp", "person", "phone", "self", "pet", "radio")
 GREETED = ("Yeah? I'm here. What did you want?", "Hi! I'm here. Did you want to ask me something?", "Yes? What's up?", "Hey! What can I do for you?", "I'm here. What is it?")
 TALK = ((70, "It's the one on the left."), (62, "No, the other one."), (55, "That was last week, I think."))
@@ -77,13 +78,15 @@ def asks(case):
     all_of_it = {"whom": ("for_me_yours.md", here),
                  "answered": ("talks_on.md", f'{here}\n\nSomebody had said to you: "{called}"\nYou had answered, {ago} s ago: "{own}"\nWere the words just said said to you?')}
     if ago > OPEN_S:
-        all_of_it["asked"] = ("answers.md", f'{here}\n\nYou had asked, {ago} s ago: "{own}"\nAre the words just said the answer to that?')
+        asked = f'You had asked, {ago} s ago: "{own}"\nAre the words just said the answer to that?'
+        all_of_it["asked"] = ("answers.md", f"{here}\n\n{asked}")
+        all_of_it["asked, told whom"] = ("answers.md", f'{here}\n\nSomebody had said to you: "{called}"\n{asked}')
     return all_of_it
 
 
 def taken(case, said, way):
     today = said.get("asked", said["answered"])
-    second = {"today": today, "told": said["answered"], "left out": "no" if case[1] else today}[way]
+    second = {"today": today, "told": said["answered"], "told too": said.get("asked, told whom", said["answered"]), "left out": "no" if case[1] else today}[way]
     return said["whom"] == "lamp" or second == "yes"
 
 
@@ -105,7 +108,7 @@ def verdict(rows):
 
 
 def table(rows):
-    print("\n| taken | round | today | told | left out | by the judge alone |\n|---|---:|---:|---:|---:|---:|")
+    print("\n| taken | round | today | told | told too | left out | by the judge alone |\n|---|---:|---:|---:|---:|---:|---:|")
     for kind in ("others", "behind", "real"):
         for turn in range(1, ROUNDS + 1):
             mine = [row for row in rows if (row["round"], row["kind"]) == (turn, kind)]
@@ -139,12 +142,13 @@ def test():
     def as_hoped(case, name):
         if name == "whom":
             return "person"
-        return "yes" if case[0] != "others" or name == "asked" else "no"
+        return "yes" if case[0] != "others" or name.startswith("asked") else "no"
     want = [
-        ("told helps, and a request behind the call hangs on the second question", as_hoped, "told: HELD · left out: MISSED"),
-        ("telling it changes nothing", lambda c, n: "person" if n == "whom" else "yes", "told: MISSED · left out: MISSED"),
-        ("the judge knows the requests by itself", lambda c, n: ("lamp" if c[0] == "behind" else "person") if n == "whom" else as_hoped(c, n), "told: HELD · left out: HELD"),
-        ("a late answer to a real question is lost when told", lambda c, n: "no" if (c[0], n) == ("real", "answered") else as_hoped(c, n), "told: MISSED · left out: MISSED"),
+        ("told helps, and a request behind the call hangs on the second question", as_hoped, "told: HELD · told too: MISSED · left out: MISSED"),
+        ("telling it changes nothing", lambda c, n: "person" if n == "whom" else "yes", "told: MISSED · told too: MISSED · left out: MISSED"),
+        ("the one fact more is enough", lambda c, n: "no" if (c[0], n) == ("others", "asked, told whom") else as_hoped(c, n), "told: HELD · told too: HELD · left out: MISSED"),
+        ("the judge knows the requests by itself", lambda c, n: ("lamp" if c[0] == "behind" else "person") if n == "whom" else as_hoped(c, n), "told: HELD · told too: MISSED · left out: HELD"),
+        ("a late answer to a real question is lost when told", lambda c, n: "no" if (c[0], n) == ("real", "answered") else as_hoped(c, n), "told: MISSED · told too: MISSED · left out: MISSED"),
         ("nothing wrong today", lambda c, n: "person" if n == "whom" else "no", "NO VERDICT: too few wrongly taken today")]
     for name, answer, end in want:
         assert verdict(played(answer)) == end, (name, verdict(played(answer)))
