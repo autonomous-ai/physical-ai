@@ -4,20 +4,24 @@ then took for the lamp's. Reads the lamp's messages (bus.jsonl or cases.jsonl, p
 lines.py [-v] [--json OUT] FILE...
 
 A line was asked about again when `call/pause` said that it is for others and it was settled, by the judge, SINCE seconds or more after its last sound (3.4 on the lamp)."""
-import json,sys,gzip,collections,os,re,base64,heapq
+import json,sys,gzip,lzma,collections,os,re,base64,heapq
 from concurrent.futures import ProcessPoolExecutor
 SINCE=3.35
 KEEP=('hearing/line','call/pause','call/verdict','world/state','name/heard','voice/saying','speaker/played','voice/now')
 W=lambda t:set(re.findall(r"[a-z0-9']+",(t or '').lower()))
 # Both: a line that was only paused in at that time was no longer than that after it either.
 asked=lambda x:x['later']>=SINCE and x['closed']>=1.5
+def unpacked(p):
+    """A file as text, plain or packed; packed in a way this doesn't know is an error, and never an empty hour."""
+    if not p.endswith(('.gz','.xz','.jsonl','.json','.txt')): raise SystemExit('packed in a way this can\'t read: '+os.path.basename(p))
+    return gzip.open(p,'rt') if p.endswith('.gz') else lzma.open(p,'rt') if p.endswith('.xz') else open(p)
 def folder(path,keep):
     """One file for each topic, as the lamp's recorder writes a day of its own; the last line may still be half written."""
     def one(t):
-        p=os.path.join(path,t.replace('/','_')+'.jsonl'); p=p if os.path.exists(p) else p+'.gz'
+        p=os.path.join(path,t.replace('/','_')+'.jsonl'); p=next((p+e for e in ('','.gz','.xz') if os.path.exists(p+e)),p)
         if not os.path.exists(p): print('no',t,'in this record',file=sys.stderr); return
         try:
-            for l in (gzip.open(p,'rt') if p.endswith('.gz') else open(p)):
+            for l in unpacked(p):
                 try: e=json.loads(l); b=json.loads(base64.b64decode(e['payload_b64']))
                 except (ValueError,KeyError): continue
                 if b: yield e['header']['at_unix_ms'],t,b
@@ -28,8 +32,8 @@ def messages(path,keep=KEEP):
     for m in (folder if os.path.isdir(path) else every)(path,keep):
         if m[1] not in ('call/verdict','hearing/line') or m[2].get('line'): yield m
 def every(path,keep):
-    if not os.path.exists(path) and os.path.exists(path+'.gz'): path+='.gz'
-    f=gzip.open(path,'rt') if path.endswith('.gz') else open(path); want=tuple('"topic":"%s"'%k for k in keep); D=json.JSONDecoder()
+    if not os.path.exists(path): path=next((path+e for e in ('.gz','.xz') if os.path.exists(path+e)),path)
+    f=unpacked(path); want=tuple('"topic":"%s"'%k for k in keep); D=json.JSONDecoder()
     for l in f:
         if 'cases.jsonl' in path:
             for e in json.loads(l)['events']:

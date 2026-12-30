@@ -6,10 +6,10 @@
 
 MARKS {line: [kind, mark]}, S and O asked nothing, a mark w is doubtful and left out if the kind says it was for the lamp. TAKEN: [{line, t, why, words}]. DAY "29". The rest are topics' files, .jsonl or .gz: hearing/line, humans/faces/tracked, humans/bodies/tracked, speaker/played, call/verdict.
 A fact is a number, higher = more likely for the lamp. "71" is: of 100 pairs, one line for it and one not, the one for it had the higher number in 71; equal ones and lines where the fact isn't known count half, so 50 is a coin. "known" says at how many lines it's known at all. Prints numbers alone; OUT {line: facts}, no words."""
-import base64, bisect, collections, gzip, json, os, statistics as st, sys
+import base64, bisect, collections, gzip, json, lzma, os, statistics as st, sys
 
 def rows(p):
-    for l in (gzip.open if p.endswith(".gz") else open)(p, "rt", errors="replace"):
+    for l in (gzip.open if p.endswith(".gz") else lzma.open if p.endswith(".xz") else open)(p, "rt", errors="replace"):
         try: r = json.loads(l); yield r["header"], json.loads(base64.b64decode(r["payload_b64"]))
         except (ValueError, KeyError): pass
 
