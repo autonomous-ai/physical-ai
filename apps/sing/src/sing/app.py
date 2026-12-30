@@ -247,7 +247,7 @@ def fitted(lines: list, bpm: int) -> tuple[list, int]:
 FOUND: dict = {}
 # What `score_of` says of a name that is none of its songs: to be looked up.
 LOOK_UP = "look it up"
-LOOKUP_S = 9.0  # the whole lookup: MusicBrainz's name, then Wikipedia, the Open Hymnal, Wikisource and Wikibooks
+LOOKUP_S = 9.0  # the whole lookup: MusicBrainz's name, then the free sources (`look_up`)
 NAMES_S = 1.5  # MusicBrainz's part of it
 
 
@@ -279,12 +279,34 @@ def keep(song: dict, wanted: str) -> str:
     return key
 
 
+TITLE_SKIP = {"the", "a", "an", "of", "in", "on", "to", "and", "is", "o", "oh", "ye", "go", "had", "my", "be"}
+
+
+def sings_its_title(song: dict, names: list[str]) -> bool:
+    """Whether a found song's words carry the name asked (any of `names`): a song of the same name and other words
+    (a 1919 "Jingle Bells" of "Santa Claus is coming soon") is not the one asked. The name's words, less the small
+    ones, must be among the sung words (by their first four letters): all of them for a name of one or two such
+    words, half for a longer one."""
+    sung = {w[:4] for line in song["lines"] for n in line["notes"] if not n.get("continue")
+            for w in plain(n.get("word", "")).split()}
+    for name in names:
+        words = [w for w in plain(name).split() if w not in TITLE_SKIP] or plain(name).split()
+        have = sum(w[:4] in sung for w in words)
+        if words and have >= (len(words) if len(words) <= 2 else (len(words) + 1) // 2):
+            return True
+    return False
+
+
 def look_up(wanted: str) -> tuple[dict | None, str, dict | None]:
     """The song a name means, not among its own: (the song or None, what came of it, MusicBrainz's answer or None).
     MusicBrainz first (`names.resolve`) for the title it is written under and its year: a work it dates 1930 or
-    later is not fetched ("protected"). Then its own songs by that title or the name as said ("have"), then each
-    source in turn by that title and then the name as said ("found"): Wikipedia (`wiki.find`), the Open Hymnal
-    (`sources.hymnal`), Wikisource and Wikibooks (`sources.sister`)."""
+    later is not fetched ("protected"). Then its own songs by that title or the name as said ("have"), then the free
+    sources by that title and then the name as said ("found"), in four lanes at once, each asking its sources in
+    turn: English Wikipedia (`wiki.find`) then Wikisource and Wikibooks (`sources.sister`); the English article's
+    other editions (`wiki.others`, once `wiki.find` has named them); the Open Hymnal (`sources.hymnal`); John
+    Chambers' ABC collection (`sources.jc`). The first song found whose words carry the name asked (`sings_its_title`) is taken."""
+    import queue as queues
+
     from sing import names, sources, wiki
 
     deadline = time.monotonic() + LOOKUP_S
@@ -305,24 +327,67 @@ def look_up(wanted: str) -> tuple[dict | None, str, dict | None]:
             return songs[key], "have", resolved
     known_free = bool(resolved and resolved["free"])
     not_found = "no tune with words found for it"
-    finders = [("wikipedia", lambda q: wiki.find(q, 4.0, deadline, known_free=known_free)),
-               ("openhymnal", lambda q: sources.hymnal(q, deadline)),
-               ("wikisource/wikibooks", lambda q: sources.sister(q, deadline, known_free))]
+    links: dict = {}  # the English article's other editions, from `wiki.find`, for `wiki.others`
+    linked = threading.Event()
+
+    def english(query: str) -> tuple[dict | None, str]:
+        try:
+            return wiki.find(query, 4.0, deadline, known_free=known_free, links=links)
+        finally:
+            if query == queries[-1]:
+                linked.set()
+
+    def editions(query: str) -> tuple[dict | None, str]:
+        if query != queries[-1] or not linked.wait(max(0.0, deadline - time.monotonic())):
+            return None, not_found
+        return wiki.others(links, deadline)
+
+    lanes = [[("wikipedia", english), ("wikisource/wikibooks", lambda q: sources.sister(q, deadline, known_free))],
+             [("wikipedia-others", editions)],
+             [("openhymnal", lambda q: sources.hymnal(q, deadline))],
+             [("jc-abc", lambda q: sources.jc(q, deadline, known_free))]]
+    done: queues.Queue = queues.Queue()
+    stop = threading.Event()
+
+    def run(lane: list) -> None:
+        why = not_found
+        for source, finder in lane:
+            for query in queries:
+                if stop.is_set():
+                    done.put((None, why))
+                    return
+                try:
+                    song, said = finder(query)
+                except Exception as error:  # a source slow, down or changed: the next is asked, while time is left
+                    log(f"{source}: {type(error).__name__} {getattr(error, 'code', '')}".rstrip())
+                    if deadline - time.monotonic() < 0.3:
+                        done.put((None, why))
+                        return
+                    break
+                if song and sings_its_title(song, [wanted, *queries]):
+                    done.put((song, "found"))
+                    return
+                if song:
+                    log(f"{source}: another song of that name, left")
+                elif said != not_found:  # a page said it isn't free: kept as the answer unless another source has it
+                    why = said
+                    break
+        done.put((None, why))
+
+    for lane in lanes:
+        threading.Thread(target=run, args=(lane,), daemon=True).start()
     why = not_found
-    for source, finder in finders:
-        for query in queries:
-            try:
-                song, said = finder(query)
-            except Exception as error:  # a source slow, down or changed: the next is asked, while time is left
-                if deadline - time.monotonic() < 0.3:
-                    return None, why, resolved
-                log(f"{source}: {type(error).__name__}")
-                break
-            if song:
-                return song, "found", resolved
-            if said != not_found:  # a page said it isn't free: kept as the answer unless another source has it
-                why = said
-                break
+    for _ in lanes:
+        try:
+            song, said = done.get(timeout=max(0.0, deadline - time.monotonic()) + 0.5)
+        except queues.Empty:
+            break
+        if song:
+            stop.set()
+            return song, "found", resolved
+        if said != not_found:
+            why = said
+    stop.set()
     return None, why, resolved
 
 

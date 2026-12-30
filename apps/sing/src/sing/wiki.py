@@ -6,13 +6,15 @@ song before 1930 (`names.py`), the article need not show it (`known_free`).
 
 `find(name)` returns a song in the catalogue's form ({title, bpm, lines: [{notes}]}) or None and why."""
 
+import difflib
 import json
 import re
+import time
 import urllib.parse
 import urllib.request
 
 API = "https://en.wikipedia.org/w/api.php"
-AGENT = "lamp-sing/0.1 (Autonomous lamp; singing a public-domain song)"
+AGENT = "lamp-sing/0.1 (Autonomous lamp; singing a public-domain song; +https://github.com/autonomous-ai/physical-ai)"
 FREE_CATEGORIES = re.compile(
     r"nursery rhyme|children's song|folk song|traditional|christmas carol|carols|hymn|spiritual|sea shant|"
     r"public domain|lullab|patriotic song|national anthem|campfire song|songs about", re.I)
@@ -79,8 +81,10 @@ def melody(music: str) -> tuple[list, int, float]:
     # a \\relative inside the tune starts again from its own note
     music = re.sub(r"\\relative\s+([a-g](?:is|es)*[',]*)", r" RELATIVE_\1 ", music)
     music = re.sub(r"\"[^\"]*\"", " ", music)
-    tokens = re.findall(r"BREAK|RELATIVE_\S+|[a-gr](?:is|es|s)*[',]*\d*\.*~?|\(|\)|\\addlyrics|\\lyricmode|\\new|\\\w+|[{}<>|]", music)
-    notes, duration, slur, depth = [], 1.0, False, 0
+    # a length alone (`b'4 4 a`) repeats the note before it (LilyPond 2.20 on)
+    tokens = re.findall(r"BREAK|RELATIVE_\S+|[a-gr](?:is|es|s)*[',]*\d*\.*~?|(?<![\w\\/=.#'])\d+\.*~?(?![\w/])|\(|\)|"
+                        r"\\addlyrics|\\lyricmode|\\new|\\\w+|[{}<>|]", music)
+    notes, duration, slur, depth, last = [], 1.0, False, 0, None
     for token in tokens:
         if token in ("\\addlyrics", "\\lyricmode"):
             break
@@ -102,6 +106,10 @@ def melody(music: str) -> tuple[list, int, float]:
             if notes:
                 notes[-1][4] = True
             continue
+        if token[0].isdigit():
+            if last is None:
+                continue
+            token = last + token
         m = NOTE.match(token)
         if not m:
             continue
@@ -113,6 +121,9 @@ def melody(music: str) -> tuple[list, int, float]:
         if letter == "r":
             notes.append([None, duration, False, False, False, False])
             continue
+        last = letter + acc  # a length alone repeats this pitch: no octave marks, so the same note in relative mode
+        if previous is None:
+            last += marks
         pitch, step = pitch_of(letter, acc, marks.count("'") - marks.count(","), previous)
         if previous is not None:
             previous = step
@@ -140,10 +151,19 @@ def syllables(lyrics: str) -> list[tuple[str, bool]]:
             out.append(("_", False))
             i += 1
             continue
+        if t == "-":  # a hyphen alone (written for `--` by some pages) holds the note
+            out.append(("_", False))
+            i += 1
+            continue
         parts = [t]
-        while i + 2 < len(tokens) and tokens[i + 1] == "--":
-            parts.append(tokens[i + 2])
-            i += 2
+        # syllables joined by `--`, or (as some pages write them) by a hyphen on either side: `Yan -kee`, `a -ri- ding`
+        while i + 1 < len(tokens) and (tokens[i + 1] == "--" and i + 2 < len(tokens)
+                                       or (re.match(r"-\w", tokens[i + 1]) or parts[-1].endswith("-"))
+                                       and tokens[i + 1] not in ("--", "_", "__", "-")):
+            if tokens[i + 1] == "--":
+                i += 1
+            parts.append(tokens[i + 1])
+            i += 1
         whole = "".join(re.sub(r"[^A-Za-z']", "", p) for p in parts)
         for n, _ in enumerate(parts):
             out.append((whole, n == 0))
@@ -235,8 +255,10 @@ def build(notes: list, words: list, bpm: int, title: str, found: str = "wikipedi
                 break
             word, starts = words[wi]
             wi += 1
-            if word == "_":
-                line.append({"word": last_word or "la", "pitch": name(pitch), "beats": beat, "continue": True})
+            if word == "_" and last_word is None:  # a note held before any word is sung: left silent
+                line.append({"rest": True, "beats": beat})
+            elif word == "_":
+                line.append({"word": last_word, "pitch": name(pitch), "beats": beat, "continue": True})
             else:
                 note = {"word": word, "pitch": name(pitch), "beats": beat}
                 if not starts:
@@ -270,12 +292,24 @@ def build(notes: list, words: list, bpm: int, title: str, found: str = "wikipedi
     return {"title": title, "bpm": max(40, min(240, bpm)), "found": found, "lines": [{"notes": l} for l in lines]}
 
 
+def plain(text: str) -> str:
+    return " ".join("".join(c for c in text.lower() if c.isalnum() or c == " ").split())
+
+
+def close(wanted: str, title: str) -> bool:
+    """Whether a page's title names the song asked: near enough (the app's own 0.8), or the name whole within it."""
+    a, b = plain(wanted), plain(re.sub(r"\s*\([^)]*\)\s*$", "", title))
+    return bool(a and b) and (difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
+                              or (len(a) > 6 and f" {a} " in f" {b} ") or (len(b) > 6 and f" {b} " in f" {a} "))
+
+
 def find(wanted: str, timeout: float = 3.0, deadline: float | None = None,
-         known_free: bool = False) -> tuple[dict | None, str]:
+         known_free: bool = False, links: dict | None = None) -> tuple[dict | None, str]:
     """The song `wanted` names, from the Wikipedia article on it, or None and why. Each request waits at most
     `timeout`, and none starts or runs past `deadline` (monotonic) when one is given. `known_free`: the song is
-    already shown free to sing (by MusicBrainz, `names.py`), so the article need not show it too."""
-    import time
+    already shown free to sing (by MusicBrainz, `names.py`), so the article need not show it too. `links`, when
+    given, gets the article's other editions ({language: title}) under "pages" and whether it shows the song free
+    under "free", for `others`."""
 
     def wait() -> float:
         if deadline is None:
@@ -287,10 +321,15 @@ def find(wanted: str, timeout: float = 3.0, deadline: float | None = None,
 
     hits = get({"action": "query", "list": "search", "srsearch": f"{wanted} song", "srlimit": 2}, wait())
     for hit in hits.get("query", {}).get("search", []):
-        page = get({"action": "parse", "page": hit["title"], "prop": "wikitext|categories", "redirects": 1}, wait())
+        page = get({"action": "parse", "page": hit["title"], "prop": "wikitext|categories|langlinks",
+                    "redirects": 1}, wait())
         parse = page.get("parse") or {}
         text = parse.get("wikitext") or ""
         categories = [c.get("category", "") for c in parse.get("categories", [])]
+        if links is not None and "pages" not in links and close(wanted, parse.get("title") or hit["title"]):
+            links["pages"] = {l["lang"]: l["title"] for l in parse.get("langlinks", []) if l.get("title")}
+            links["free"] = known_free or free(text, categories)
+            links["title"] = parse.get("title") or hit["title"]
         blocks = re.findall(r"<score[^>]*>(.*?)</score>", text, re.S)
         if not blocks:
             continue
@@ -300,4 +339,35 @@ def find(wanted: str, timeout: float = 3.0, deadline: float | None = None,
             song = song_of(block, parse.get("title") or hit["title"])
             if song:
                 return song, "found"
+    return None, "no tune with words found for it"
+
+
+# Other editions whose article on an English song often carries its tune with the English words (seen 30 Dec: Simple
+# English, French, Swedish and Spanish for Old MacDonald, Japanese and Chinese for Yankee Doodle, Simple English and
+# Italian for The Wheels on the Bus, German and Afrikaans for Amazing Grace), in the order they are tried.
+EDITIONS_MOST = 4  # editions asked at most: one request each
+EDITIONS = ("simple", "fr", "ja", "de", "sv", "zh", "it", "es", "pt", "af", "nl", "yue", "ko")
+
+
+def others(links: dict, deadline: float) -> tuple[dict | None, str]:
+    """The song from another edition of Wikipedia's article on it (`find`'s `links`): the first `<score>` there with
+    English words under its tune. Only when the English article shows the song free (or MusicBrainz did); one
+    request an edition, the first EDITIONS_MOST that have the article, none past `deadline`."""
+    if not links.get("pages"):
+        return None, "no tune with words found for it"
+    if not links.get("free"):
+        return None, "that song isn't free to sing"
+    for lang in [lang for lang in EDITIONS if links["pages"].get(lang)][:EDITIONS_MOST]:
+        title = links["pages"][lang]
+        left = deadline - time.monotonic()
+        if left < 0.5:
+            raise TimeoutError("out of time")
+        url = f"https://{lang}.wikipedia.org/w/api.php?" + urllib.parse.urlencode(
+            {"action": "parse", "page": title, "prop": "wikitext", "redirects": 1, "format": "json", "formatversion": 2})
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=min(3.0, left)) as r:
+            text = (json.load(r).get("parse") or {}).get("wikitext") or ""
+        for block in re.findall(r"<score[^>]*>(.*?)</score>", text, re.S):
+            song = song_of(block, links.get("title") or title)
+            if song:
+                return dict(song, found=f"wikipedia-{lang}"), "found"
     return None, "no tune with words found for it"

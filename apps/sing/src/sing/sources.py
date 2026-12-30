@@ -37,18 +37,12 @@ def fetch(url: str, deadline: float, timeout: float = 4.0) -> bytes:
         return gzip.decompress(data) if r.headers.get("Content-Encoding") == "gzip" else data
 
 
-def plain(text: str) -> str:
-    return " ".join("".join(c for c in text.lower() if c.isalnum() or c == " ").split())
+plain, close = wiki.plain, wiki.close
 
 
-def close(wanted: str, title: str) -> bool:
-    """Whether a page's title names the song asked: near enough (the app's own 0.8), or the name whole within it."""
-    a, b = plain(wanted), plain(title)
-    return bool(a and b) and (difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
-                              or (len(a) > 6 and f" {a} " in f" {b} ") or (len(b) > 6 and f" {b} " in f" {a} "))
-
-
-SISTERS = (("wikisource", "https://en.wikisource.org/w/api.php"), ("wikibooks", "https://en.wikibooks.org/w/api.php"))
+SISTERS = (("wikisource", "https://en.wikisource.org/w/api.php"), ("wikibooks", "https://en.wikibooks.org/w/api.php"),
+            # the German Wikibooks' songbook (Liederbuch) has English folk songs too, words and tune in LilyPond
+            ("wikibooks-de", "https://de.wikibooks.org/w/api.php"))
 
 
 def sister(wanted: str, deadline: float, known_free: bool = False) -> tuple[dict | None, str]:
@@ -68,9 +62,9 @@ def sister(wanted: str, deadline: float, known_free: bool = False) -> tuple[dict
             text = parse.get("wikitext") or ""
             categories = [c.get("category", "") for c in parse.get("categories", [])]
             lead = re.sub(r"<score.*?</score>", "", text, flags=re.S)[:3000]
-            if site == "wikibooks" and not (known_free or wiki.free(text, categories)
-                                            or wiki.FREE_CATEGORIES.search(lead)
-                                            or re.search(r'composer\s*=\s*"trad', text, re.I)):
+            if site != "wikisource" and not (known_free or wiki.free(text, categories)
+                                             or wiki.FREE_CATEGORIES.search(lead)
+                                             or re.search(r'(?:composer|poet)\s*=\s*"trad', text, re.I)):
                 why = "that song isn't free to sing"
                 continue
             for block in re.findall(r"<score[^>]*>(.*?)</score>", text, re.S):
@@ -87,7 +81,7 @@ _hymns: list[tuple[str, str]] = []  # its index, (title, file name), kept while 
 def hymnal(wanted: str, deadline: float) -> tuple[dict | None, str]:
     if not _hymns:  # the index of every hymn by title (genindex.html, about 50 kB sent, 2 to 3 s)
         page = fetch(HYMNAL + "genindex.html", deadline, timeout=6.0).decode("utf-8", "replace")
-        for file, title in re.findall(r"new_window\('Lyrics/([^'/]+)\.html'\)\">([^<]+)</a>", page):
+        for file, title in re.findall(r"Lyrics/([^'\"/]+)\.html['\")]*>([^<]+)</a>", page):
             _hymns.append((html.unescape(title), file))
     names = {plain(title): file for title, file in _hymns}
     hit = difflib.get_close_matches(plain(wanted), list(names), n=1, cutoff=0.8)
@@ -99,3 +93,49 @@ def hymnal(wanted: str, deadline: float) -> tuple[dict | None, str]:
     title = next((t for t, f in _hymns if f == names[hit[0]]), wanted)
     song = abc.song_of(text, title)
     return (song, "found") if song else (None, NOT_FOUND)
+
+
+# John Chambers' ABC collection (trillian.mit.edu/~jc/music/abc/, open to robots there but for its search scripts):
+# thousands of tunes in folders a kind each, a song with its words under the tune named with a "w" after its key
+# (`Danny_Boy_Fw.abc`, `We_Wish_You_a_Merry_Christmas-G-16-wW.abc`). Its search is a script robots are kept from, so
+# a folder's listing is read instead (1 to 65 kB each), the folders of songs in turn, each kept while it runs.
+JC = "https://trillian.mit.edu/~jc/music/abc/"
+JC_FOLDERS = ("song/", "xmas/song/", "Ireland/song/", "xmas/", "hymn/", "anthem/", "Scotland/song/", "England/song/")
+_jc: dict[str, list[tuple[str, str, bool]]] = {}  # folder: [(title, file, has words)], kept while it runs
+CODE = re.compile(r"^(?:[A-G](?:b|s)?m?)?[wW]*$|^\d+V?$")  # a key and words marks (`Fw`, `GWw`), a part count
+
+
+def jc_title(file: str) -> tuple[str, bool]:
+    """A file's title and whether its name marks words under the tune: `DannyBoy_Fw.abc` is ("Danny Boy", True)."""
+    stem = file[:-4]
+    title, _, rest = stem.partition("-")  # Title-Key-bars-verses
+    title = re.sub(r"(?<=[a-z])(?=[A-Z])|(?<=^O)(?=[A-Z][a-z])", " ", title).replace("_", " ").split()
+    codes = rest.split("-")
+    while len(title) > 1 and CODE.match(title[-1]):
+        codes.insert(0, title.pop())
+    return " ".join(title), any("w" in c for c in codes if CODE.match(c) or re.fullmatch(r"\d*w\w*", c))
+
+
+def jc(wanted: str, deadline: float, known_free: bool = False) -> tuple[dict | None, str]:
+    why = NOT_FOUND
+    for folder in JC_FOLDERS:
+        if folder not in _jc:
+            page = fetch(JC + folder, deadline).decode("utf-8", "replace")
+            _jc[folder] = [(*jc_title(f), f) for f in dict.fromkeys(re.findall(r'href="([\w,.\-]+\.abc)"', page))]
+        hits = [(title, f) for title, words, f in _jc[folder] if words and close(wanted, title)
+                and difflib.SequenceMatcher(None, plain(wanted), plain(title)).ratio() >= 0.8]
+        for title, file in hits[:2]:
+            text = fetch(JC + folder + file, deadline).decode("utf-8", "replace")
+            # free: MusicBrainz said so, or its writer (C:) or origin (O:) is traditional, or its writers' years
+            # are all before 1930
+            head = text.split("\nK:", 1)[0]
+            writers = " ".join(re.findall(r"^C:(.*)$", head, re.M))
+            years = [int(y) for y in re.findall(r"\b(1[5-9]\d\d|20\d\d)\b", writers)]
+            if not (known_free or re.search(r"^[CO]:.*\btrad", head, re.M | re.I)
+                    or (years and max(years) < wiki.FREE_BEFORE)):
+                why = "that song isn't free to sing"
+                continue
+            song = abc.song_of(text, title)
+            if song:
+                return dict(song, found="jc-abc"), "found"
+    return None, why
