@@ -747,6 +747,7 @@ fn name_heard() -> NameHeard {
         score: 0.95,
         ago_ms: NAME_TOLD_AFTER_MS,
         rising: false,
+        greeted: None,
     }
 }
 

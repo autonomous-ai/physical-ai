@@ -20,6 +20,7 @@ impl Room {
             score,
             ago_ms: 200,
             rising: false,
+            greeted: None,
         };
         names.publish_json(now_us, &name).unwrap();
         self.senses.lock().unwrap().by_its_name = true;
@@ -438,6 +439,7 @@ fn a_weaker_sound_behind_a_sure_name_takes_nothing_back() {
         score: 0.55,
         ago_ms: 0,
         rising: false,
+        greeted: None,
     };
     names.publish_json(until_us + 100_000, &weaker).unwrap();
     thread::sleep(Duration::from_millis(100));
@@ -488,6 +490,7 @@ fn a_second_name_is_the_second_lines() {
         score: 0.92,
         ago_ms: 0,
         rising: false,
+        greeted: None,
     };
     names.publish_json(now_us, &again).unwrap();
     thread::sleep(Duration::from_millis(50));
@@ -625,6 +628,7 @@ fn awake_a_name_that_only_the_piece_has_goes_with_the_line() {
             score,
             ago_ms: u32::try_from((now_us - begins_us - 700_000) / 1_000).unwrap(),
             rising: false,
+            greeted: None,
         };
         // The ear has heard so far, as it has by then in a room.
         thread::sleep(Duration::from_millis(300));
@@ -663,6 +667,7 @@ fn awake_a_weak_name_behind_other_words_is_told_as_such() {
             score,
             ago_ms: u32::try_from((now_us - begins_us - 4_800_000) / 1_000).unwrap(),
             rising: false,
+            greeted: None,
         };
         thread::sleep(Duration::from_millis(300));
         names.publish_json(now_us, &heard).unwrap();

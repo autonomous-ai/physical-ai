@@ -283,6 +283,7 @@ impl Night {
                 score: 0.97,
                 ago_ms: 400,
                 rising: false,
+                greeted: None,
             },
         });
     }

@@ -1217,6 +1217,7 @@ fn its_name_wakes_a_lamp_put_to_sleep_and_never_a_muted_one() {
         score,
         ago_ms,
         rising: false,
+        greeted: None,
     };
     const S: u64 = 1_000_000;
     for (mute, closed) in [
@@ -1406,6 +1407,7 @@ fn a_touch_and_its_name_in_one_sleep() {
         score: 0.95,
         ago_ms: 0,
         rising: false,
+        greeted: None,
     };
     let mut gate = touched_asleep();
     let _ = gate.may_say(9 * S);
@@ -1498,6 +1500,7 @@ fn like_its_name(score: f32, rising: bool) -> pai_msgs::NameHeard {
         score,
         ago_ms: 100,
         rising,
+        greeted: None,
     }
 }
 
@@ -1751,14 +1754,24 @@ fn a_name_hardly_heard_opens_its_ears_and_wakes_it_by_a_verdict_alone() {
     }
 }
 
-/// "Lamp? Lamp!", nearly heard and then surely, in one line that no reader could write: as much a call as the second alone.
+/// "Lamp? Lamp!", nearly heard and then surely, in one line that no reader could write: as much a call as the second alone. But not where the
+/// ear can tell that it was no greeting (contract 0.570).
 #[test]
 fn a_sure_name_behind_one_nearly_heard_is_a_call_without_a_word() {
-    for (again, wakes) in [(0.97, true), (0.85, false)] {
+    for (again, greeted, wakes) in [
+        (0.97, None, true),
+        (0.97, Some(true), true),
+        (0.97, Some(false), false),
+        (0.85, None, false),
+    ] {
         let mut gate = pricks_up_its_ears(0.85);
         gate.turn(&turn("l-1", "speaking", None), 11 * S);
         gate.listened(&listened(11 * S, Some("l-1")), 11 * S);
-        assert!(!gate.woken_by(&like_its_name(again, false), 11 * S, 11 * S));
+        let again = pai_msgs::NameHeard {
+            greeted,
+            ..like_its_name(again, false)
+        };
+        assert!(!gate.woken_by(&again, 11 * S, 11 * S));
         assert!(!gate.spoken_awake(), "they may go on");
         gate.turn(&turn("l-1", "ended", Some(false)), 11 * S + S / 2);
         assert_eq!(gate.spoken_awake(), wakes);

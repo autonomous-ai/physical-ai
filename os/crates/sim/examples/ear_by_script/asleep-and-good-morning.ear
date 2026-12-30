@@ -1,0 +1,16 @@
+# "Good morning, Lamp" to a sleeping lamp, beside a television. The ear knows that it was a greeting with the name (contract 0.570), so the lamp is awake once
+# the name is read, as by "Hey Lamp". By the words alone it was an ordinary "lamp": it slept on until the judge had answered at the line's end, 11 s later.
+asleep
+wait 500
+sounds 0.95 greeted
+wait 200
+line a
+wait 600
+grows 250 Good morning, Lamp, what time is it and now the weather for Tuesday with rain in the north and some sun behind it later on in the day
+wait 2000
+over Good morning, Lamp, what time is it and now the weather for Tuesday with rain in the north and some sun behind it later on in the day
+wait 2500
+expect name-read yes
+expect awake yes
+expect awake-in 1200
+expect answered yes

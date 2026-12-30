@@ -5398,6 +5398,69 @@ fn a_name_read_in_an_open_line_of_a_sleeping_lamp_is_said_once() {
     assert_eq!(told(true, 0.97, &["Hey Lamp, stop the timer"]), 1);
 }
 
+/// Which words are a greeting the ears know, where they can tell (contract 0.570): a sleeping lamp wakes by "Good morning, Lamp" as by "Hey
+/// Lamp", and by no sound of "Lamp" alone, however sure. Where nobody can tell, and awake, all is as it was.
+#[test]
+fn a_sleeping_lamp_goes_by_whether_it_was_greeted() {
+    // Whether the lamp wakes while they still speak, and whether the line is a call by the name in the end.
+    let told = |asleep: bool, greeted: Option<bool>, late: bool, said: &str| {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        if asleep {
+            call.heard_asleep();
+        }
+        let hearing = 100 * S + 300 * MS;
+        call.heard(0.95, hearing, hearing);
+        if !late {
+            call.greeted(greeted);
+        }
+        so_far(&mut call, "l-1", said, 101 * S);
+        let mut verdicts = take(&mut call, 101 * S);
+        if late {
+            // The hearing is over only now.
+            call.heard(0.95, hearing, hearing);
+            call.greeted(greeted);
+            verdicts.extend(take(&mut call, 101 * S + 100 * MS));
+        }
+        let read = verdicts.iter().filter(|one| one.name_read).count();
+        call.turn("l-1", TurnState::Ended, 103 * S);
+        words(&mut call, "l-1", said, 103 * S);
+        // Not by the name, and it waits for the judge: nothing is settled yet.
+        let last = call.take(103 * S);
+        let named = (last.iter()).any(|one| one.called.why == Some(CalledWhy::Name));
+        (read, named)
+    };
+    let (morning, hey, bare) = (
+        "Good morning, Lamp, what time is it?",
+        "Hey Lamp, what time is it?",
+        "Lamp, what time is it?",
+    );
+    for late in [false, true] {
+        assert_eq!(told(true, Some(true), late, morning), (1, true), "{late}");
+        assert_eq!(told(true, Some(true), late, hey), (1, true), "{late}");
+        // Written as "Hey Lamp" it is one, and the ears were wrong.
+        assert_eq!(told(true, Some(false), late, hey), (1, true), "{late}");
+    }
+    assert_eq!(told(true, Some(false), false, bare), (0, false));
+    assert_eq!(told(true, Some(false), false, morning), (0, false));
+    // A stop leaves it asleep until the line is over, as behind "Hey Lamp"; and what a television says has to have the name in it.
+    assert_eq!(
+        told(true, Some(true), false, "Good morning, Lamp, stop").0,
+        0
+    );
+    assert_eq!(
+        told(true, Some(true), false, "And now the weather for Tuesday."),
+        (0, false)
+    );
+    // Nobody can tell, or it is awake: as before.
+    assert_eq!(told(true, None, false, bare), (1, true));
+    assert_eq!(told(true, None, false, morning), (0, false));
+    for greeted in [Some(true), Some(false), None] {
+        assert_eq!(told(false, greeted, false, bare), (0, true), "{greeted:?}");
+        assert_eq!(told(false, greeted, false, morning), (0, false));
+    }
+}
+
 /// What the line was in the end is said as of any other, whatever was read in it before.
 #[test]
 fn a_line_whose_name_was_read_is_settled_as_any_other() {

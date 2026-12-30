@@ -1,0 +1,15 @@
+# "Lamp, what time is it?" to a sleeping lamp, and the ear knows that it wasn't a greeting: no sound wakes it by itself, however sure (the product owner,
+# 30 Dec). Whom it was for is asked, and here the judge says that it was for nobody.
+asleep
+wait 500
+sounds 0.95 not-greeted
+wait 200
+line a
+wait 600
+grows 250 Lamp, what time is it
+wait 700
+over Lamp, what time is it?
+wait 2500
+expect name-read no
+expect awake no
+expect answered no

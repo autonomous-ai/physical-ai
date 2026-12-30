@@ -1119,6 +1119,7 @@ mod tests {
             score: 0.92,
             ago_ms: 80,
             rising: false,
+            greeted: None,
         };
         assert_eq!(older(heard, waited).ago_ms, 2_480);
         // Sent after it was read, or on a clock that isn't the host's.

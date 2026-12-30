@@ -1190,6 +1190,7 @@ pub fn serve(
                         heard.began_us(message.header.at_us),
                         heard.hearing,
                     );
+                    call.greeted(heard.greeted);
                     if heard.score >= NameHeard::ITS_NAME {
                         let at_us = message.header.at_us;
                         named_us = Some((heard.first_us(at_us), at_us));

@@ -663,8 +663,8 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
             RoomPresence { someone: false, someone_now: Some(false), nobody_s: 90, seen_empty: true, by: None },
         ], checked!(RoomPresence)).together(&["someone", "someone_now", "nobody_s", "seen_empty", "by"]),
         sense(Input::NameHeard, [
-            NameHeard { hearing: 4, score: 0.9, ago_ms: 100, rising: true },
-            NameHeard { hearing: 5, score: 0.6, ago_ms: 300, rising: false },
+            NameHeard { hearing: 4, score: 0.9, ago_ms: 100, rising: true, greeted: None },
+            NameHeard { hearing: 5, score: 0.6, ago_ms: 300, rising: false, greeted: None },
         ], checked!(NameHeard)).once(),
         sense(Input::Press, [
             pressed(at_us, 1, ControlSource::Button, Gesture::Tap, ControlIntent::Stop, 100_000),

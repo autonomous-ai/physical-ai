@@ -636,6 +636,7 @@ fn main() -> io::Result<()> {
                         score: 0.97,
                         ago_ms: 500,
                         rising: false,
+                        greeted: None,
                     },
                 )?;
             }

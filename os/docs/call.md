@@ -59,7 +59,8 @@ the call, a stop or a pause, and the name when it is heard in a line something
 else called first. The name in an open line's first words is one too (contract 0.350): `pai-hear`
 reads the line better meanwhile, and the lamp looks up while they still speak. If the words then in, at a pause or at the end, don't bear
 the call out, the line is judged like any that nothing called. Of a line begun while the lamp slept, one more says `name_read` (contract
-[0.562](contract/0.562.md)): the name stands written in its words so far, and `pai-gate` wakes the lamp by it. **One `settled: true`** follows for every line (contract
+[0.562](contract/0.562.md)): the name stands written in its words so far, and `pai-gate` wakes the lamp by it. Whether it stands there as a call the ears
+know best, where they can tell (`greeted` on `name/heard`, [0.570](contract/0.570.md)). **One `settled: true`** follows for every line (contract
 0.114), once its final `hearing/line` is read and its call is known: what the
 line was, for good. It repeats what was said before it and cuts nothing: a
 stop or a pause always has a verdict of its own first, so who acts on one passes

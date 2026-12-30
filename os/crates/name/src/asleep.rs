@@ -162,6 +162,7 @@ mod tests {
             score: 0.6,
             ago_ms: 0,
             rising: false,
+            greeted: None,
         };
         for n in 1..=8 {
             second(&mut asleep, n, u64::from(n.unsigned_abs()) * 1_000_000);

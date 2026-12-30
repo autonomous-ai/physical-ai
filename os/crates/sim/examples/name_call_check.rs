@@ -35,6 +35,7 @@ fn main() -> std::io::Result<()> {
                 score: 0.97,
                 ago_ms: 300,
                 rising: false,
+                greeted: None,
             },
         )?;
         let mut began = None;

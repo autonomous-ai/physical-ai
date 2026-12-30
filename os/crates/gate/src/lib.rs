@@ -557,13 +557,15 @@ impl Gate {
     ///
     /// Whether that wakes it: only where no ear is there to listen, and then as surely as a name has to be heard to call it.
     pub fn woken_by(&mut self, heard: &NameHeard, sent_us: u64, now_us: u64) -> bool {
+        // Where the ear can tell that it was no greeting, "Lamp" and no more wakes nobody (contract 0.570).
+        let sure = heard.score >= NameHeard::ITS_NAME && heard.greeted != Some(false);
         // Called once more, and surely now, while a name nearly heard has its ears open: "Lamp? Lamp!" is as sure as the second.
         if let Some(Ajar {
-            by: OpenedAsleep::Name { sure, .. },
+            by: OpenedAsleep::Name { sure: was, .. },
             ..
         }) = &mut self.ajar
         {
-            *sure |= heard.score >= NameHeard::ITS_NAME;
+            *was |= sure;
         }
         let since = self.wanted.and_then(|(_, since)| since);
         let called =
@@ -576,7 +578,6 @@ impl Gate {
         if heard.score < NameHeard::OPENS_EARS {
             return false;
         }
-        let sure = heard.score >= NameHeard::ITS_NAME;
         if !self.ear_there(now_us) {
             return sure;
         }

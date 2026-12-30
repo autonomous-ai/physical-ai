@@ -111,6 +111,7 @@ impl WorldIn {
                     score: f32::from(name.sure_percent) / 100.0,
                     ago_ms: u32::try_from(ago_ms).unwrap_or(u32::MAX),
                     rising: false,
+                    greeted: None,
                 },
             });
         }

@@ -441,6 +441,9 @@ struct Line {
     /// (`call/verdict`'s `name_read`).
     name_read: bool,
     name_read_said: bool,
+    /// Its words so far have the name in them, whether as a call or not; and more behind it than a stop or a "wait".
+    has_name: bool,
+    asks_behind_name: bool,
     /// By `hearing/turn` it is over, and nobody said a word in it.
     no_word: bool,
     settled: bool,
@@ -503,6 +506,8 @@ pub struct Call {
     lines: VecDeque<Line>,
     /// Each hearing of the name: when it began, and its score.
     hearings: VecDeque<(u64, f32)>,
+    /// Of those of them, by when they began, of which the ears could tell it: whether it was a greeting with the name ([`NameHeard::greeted`]).
+    greeted: VecDeque<(u64, bool)>,
     /// Which hearing the newest is of ([`NameHeard::hearing`]).
     hearing: u64,
     /// When each tap that calls was let go.
@@ -620,6 +625,8 @@ impl Call {
             asleep: false,
             name_read: false,
             name_read_said: false,
+            has_name: false,
+            asks_behind_name: false,
             no_word: false,
             settled: false,
             waits: false,
@@ -1005,7 +1012,9 @@ impl Call {
             if named && reader(heard) == 0 {
                 line.named_first = Some(opening);
             }
-            line.name_read = opening.written && asked::asks_behind_its_name(words);
+            line.has_name = pai_msgs::address::has_name(words);
+            line.asks_behind_name = asked::asks_behind_its_name(words);
+            line.name_read = opening.written && line.asks_behind_name;
             line.opens(opening);
         }
     }
@@ -1988,6 +1997,7 @@ impl Call {
             }
             same
         });
+        line.has_name = pai_msgs::address::has_name(words);
         let told_at_its_pause = told && line.pause.is_some();
         if let Some(pause) = &mut line.pause {
             pause.heard = heard.clone();
@@ -2077,6 +2087,7 @@ impl Call {
         let line = &mut self.lines[index];
         line.better_comes = false;
         line.better_known = false;
+        line.has_name = pai_msgs::address::has_name(words);
         // The better reader may also know better what was said before the name.
         line.opens(asked::opening_of(words, heard));
         let same = (line.over.as_ref())
@@ -2285,6 +2296,32 @@ impl Call {
             self.hearings.pop_front();
         }
         self.take_back_pauses();
+    }
+
+    /// Whether the hearing told last was a greeting with the name, once the ears can tell.
+    pub fn greeted(&mut self, greeted: Option<bool>) {
+        let (Some(greeted), Some(&(at_us, _))) = (greeted, self.hearings.back()) else {
+            return;
+        };
+        match self.greeted.back_mut() {
+            Some((of_us, was)) if *of_us == at_us => *was = greeted,
+            _ => self.greeted.push_back((at_us, greeted)),
+        }
+        while self.greeted.len() > HEARINGS_KEPT {
+            self.greeted.pop_front();
+        }
+    }
+
+    /// Whether a sleeping lamp was greeted by its name in `line`: yes by one hearing in it, no where the ears could tell of some and none
+    /// was. None where nobody knows, and awake, where the words tell whom it was for.
+    fn was_greeted(&self, line: &Line) -> Option<bool> {
+        if !line.asleep {
+            return None;
+        }
+        let of = |at_us| self.greeted.iter().find(|(of_us, _)| *of_us == at_us);
+        let told = self.hearings_in(line).filter_map(|(at_us, _)| of(at_us));
+        told.map(|(_, greeted)| *greeted)
+            .reduce(|one, or| one || or)
     }
 
     /// Whether a stop word heard at `at_us` was the name, heard at its bar.
@@ -2604,6 +2641,7 @@ impl Call {
         }
         for index in 0..self.lines.len() {
             let line = &self.lines[index];
+            let greeted = line.asks_behind_name && self.was_greeted(line) == Some(true);
             // The name heard in a line something else called first: said as
             // soon as it is heard, for the lamp turns to who called it.
             let calls = line.called.is_some_and(|(called, _)| called.open) && line.asked.is_none();
@@ -2616,7 +2654,7 @@ impl Call {
             // A sleeping lamp wakes by it, and needn't wait until a television in the same line is silent.
             let calls = |called: Called| called.why == Some(CalledWhy::Name);
             if line.asleep
-                && line.name_read
+                && (line.name_read || greeted)
                 && !line.name_read_said
                 && !(line.heard || line.settled || line.asked.is_some())
                 && line.called.is_some_and(|(called, _)| calls(called))
@@ -2714,7 +2752,14 @@ impl Call {
     /// and say by its turn that it had some. A lamp mentioned in the sentence explains the sound too: ask whom they meant.
     fn is_named(&self, line: &Line) -> bool {
         let withheld = line.asleep && line.wordless && !line.unread && !line.no_word;
-        if line.opening.mention || withheld {
+        // Which words are a greeting the ears know better than a list of three. The name has to be read all the same: they can be wrong.
+        let greeted = self.was_greeted(line);
+        if greeted == Some(true) && line.has_name && !withheld {
+            return true;
+        }
+        // Not greeted, a sleeping lamp wakes by no sound: "Lamp" alone needn't wake it (the product owner, 30 Dec). Whom it was for is asked.
+        let by_words = greeted == Some(false) && !line.opening.names;
+        if line.opening.mention || withheld || by_words {
             return false;
         }
         line.opening.names

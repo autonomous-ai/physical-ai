@@ -1170,7 +1170,7 @@ export type MuteReason = "sleep";
 export type MutedBy = "sleep" | "button" | "restart_guard" | "unreadable";
 
 /** Something like the lamp's name was heard in what its microphone hears (`name/heard`): "Hey Lamp" or "Lamp ơi", as a sound, by a part that listens for nothing else, and how sure that part is. */
-export type NameHeard = { hearing?: number; score: number; ago_ms: number; rising?: boolean };
+export type NameHeard = { hearing?: number; score: number; ago_ms: number; rising?: boolean; greeted?: boolean | null };
 
 /** Why the lamp has no answer from the cloud. */
 export type NoAnswer = "timeout" | "away" | "unlisted" | "busy" | "cancelled";

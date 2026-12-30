@@ -2490,6 +2490,10 @@ pub struct NameHeard {
     /// It is still being said, and may get surer. Absent on the hearing's last word.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rising: bool,
+    /// Whether the listener took the sound for a greeting with the name, "Good morning, Lamp" as "Hey Lamp" (contract 0.570). A strong sign
+    /// and no proof. Left out where it isn't known: while the hearing still rises, and from a listener that can't tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub greeted: Option<bool>,
 }
 
 impl NameHeard {
@@ -5535,6 +5539,7 @@ mod tests {
             score: 0.75,
             ago_ms: 640,
             rising: false,
+            greeted: None,
         };
         let text = "{\"score\":0.75,\"ago_ms\":640}";
         round_trip(&heard, text);
