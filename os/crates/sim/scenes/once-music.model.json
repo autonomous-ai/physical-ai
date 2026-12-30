@@ -1,0 +1,31 @@
+{
+  "model": "lamp-talk",
+  "turns": [
+    {
+      "when": "once the music stops",
+      "first_ms": 400,
+      "every_ms": 20,
+      "calls": [
+        {
+          "name": "remind_when",
+          "arguments": {
+            "when": "once the music stops",
+            "text": "water the plants"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "first_ms": 300,
+      "every_ms": 20,
+      "say": "I'll tell you when it's over."
+    },
+    {
+      "again": true,
+      "first_ms": 400,
+      "every_ms": 20,
+      "say": "The music's over. Water the plants!"
+    }
+  ]
+}

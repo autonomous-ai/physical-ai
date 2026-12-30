@@ -1,0 +1,12 @@
+# "Once the music stops, remind me to water the plants" (contract 0.433). Somebody the eyes know asks it while music plays. A quiet bar
+# of three seconds is no end of it; then it is over, nobody says a word, and the lamp says it by itself, once. More music later, and
+# its end, bring nothing. Whether the music has stopped is the model's to say: its script answers what it was told. Run it with
+# `pai-sim run DIR --kit --full --brain --mind-script once-music.model.json --thought-script once-music.thought.json`.
+0:03 arrive
+0:03 known p-24d4b96f58da6d4a
+0:04 music 0:40
+0:06 sit
+0:17 speak 0:20 Hey Lamp, once the music stops, remind me to water the plants.
+0:43 music 1:10
+1:50 music 2:10
+2:35 end
