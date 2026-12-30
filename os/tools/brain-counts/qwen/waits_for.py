@@ -46,7 +46,7 @@ NAMES = ("another person", "their call", "their talk", "laughter", "food or drin
 LINE = ("waits for: ... (your eyes, ears and skin go on by themselves, and your next moment begins when something comes. It always does with somebody who comes, goes or turns to you, words for you, a hand, a bang, danger, "
         "a thing that is new here, and a timer. Of these choose only what you would really look up for now, the most important first, by these names: " + ", ".join(NAMES) + ". What you leave out isn't lost, your next moment tells you. "
         "Then after how many minutes you look up by yourself if nothing comes, short or long, as it suits this moment: \"their call, the air; again in 10\". What has its hour goes with it: \"at 17:50 whether they are back\". "
-        "What you wait for stays until it comes; when one is over for you: \"no more the air\")\n")
+        "What you wait for stays until it comes; when one is over for you: \"no more the air\", \"no more 17:50\")\n")
 EDITS = (
     ("exactly this record and nothing else: eleven short lines, then your actions.", "exactly this record and nothing else: twelve short lines, then your actions."),
     ("and what should last longer is written again; else nothing)\nactions:\n", "and what should last longer is written again; else nothing)\n" + LINE + "actions:\n"),
@@ -122,6 +122,8 @@ def read(line):
             out["again"] = again
         elif re.match(r"at \d{1,2}:\d\d\b", part):
             out["at"] += 1
+        elif re.match(r"no more (?:at )?\d{1,2}:\d\d\b", part):
+            pass  # an hour it wants no more
         elif part.startswith("no more ") and part[8:] in NAMES:
             out["over"].append(part[8:])
         elif part in NAMES:
@@ -280,6 +282,7 @@ def run(picked, ask):
 def test():
     assert read("their call, the air; again in 10") == {"for": ["their call", "the air"], "again": 10, "at": 0, "over": [], "odd": 0}
     assert read('"Another person, music and the room; at 17:50 whether they are back; no more the air; again in 5 minutes"') == {"for": ["another person", "music", "the room"], "again": 5, "at": 1, "over": ["the air"], "odd": 0}
+    assert read("no more 17:50; no more at 18:10 the bus; again in 5") == {"for": [], "again": 5, "at": 0, "over": [], "odd": 0}
     assert read("nothing; again in 20")["for"] == [] and read("the cat; again in 20")["odd"] == 1 and read(None)["again"] is None
     # The same lines as the program's own test (`a_time_in_words_is_read_too`), so that both read alike.
     program = (with_me.LAMP.parents[2] / "crates" / "thought" / "src" / "waits.rs").read_text(encoding="utf-8")
