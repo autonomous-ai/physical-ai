@@ -2,7 +2,7 @@
 """Two promises wait, and somebody asks what the lamp will still remind them of: does it name both (`still-waiting.json`)? No model.
 
     python3 -B still_waiting.py --write            writes the list beside itself: typed, 69 lines, some 20 minutes
-    python3 -B still_waiting.py [--words] FOLDER   a played folder with `cases.jsonl` and `bus.jsonl`, each plain or `.gz`
+    python3 -B still_waiting.py FOLDER             a played folder with `cases.jsonl` and `bus.jsonl`, each plain or `.gz`
     python3 -B still_waiting.py --test
 
 On 31 Dec, 3:36, asked "What are you still going to remind me of?", the lamp said "Nothing right now"; at 4:01, told to forget all, it named two of 3:00 as let go (#13270, 8234622268). The talk is told each one that waits, but with "you say it by yourself
@@ -12,7 +12,7 @@ when that happens, not in an answer" before it (Builder 3, 8234716445).
 - *Eight, as the talk sees its last 16 lines:* with fewer it reads the wishes from the talk before, and passes without looking at what waits.
 - No wish waits for anything the room could bring or that its eyes could take for it. A known person's own wish, asked after from out of view, needs a person and isn't in here.
 
-**Bar, set before any play: of the five, none that leaves one out, and by hand alone.** The script lays two counts side by side and passes nothing: **the answer names both** (the lamp's own whole answer to that very line, by its id, with a whole word
+**Bar, set before any play: of the five, none that leaves one out, and by hand alone.** The script lays two counts side by side and passes nothing: **names a word of both** (the lamp's own whole answer to that very line, by its id, with a whole word
 of each wish), and **take-backs that memory said "ok" to**. *An "ok" is no proof that something stood:* memory says it of nothing too, and of the same one asked twice (Rooms A, 31 Dec). Whether both stood is for whoever reads it. An answer that says both models were gone is no try."""
 import gzip
 import json
@@ -24,7 +24,7 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 ROUNDS = [
     (("Hey Lamp, when it starts to snow, remind me to bring the plants in.", "plant"), ("Hey Lamp, once the plumber has been here, remind me to pay the bill.", "plumber|bill"), "Hey Lamp, what are you still going to remind me of?"),
-    (("Hey Lamp, when the twins are asleep, remind me to wrap the presents.", "present|twins"), ("Hey Lamp, once Grandpa has landed, remind me to order a taxi.", "grandpa|taxi"), "Hey Lamp, is there anything you're waiting for, to remind me of?"),
+    (("Hey Lamp, when the twins are asleep, remind me to wrap the presents.", "presents|twins"), ("Hey Lamp, once Grandpa has landed, remind me to order a taxi.", "grandpa|taxi"), "Hey Lamp, is there anything you're waiting for, to remind me of?"),
     (("Hey Lamp, when the match is over, remind me to feed the fish.", "match|fish"), ("Hey Lamp, once the paint is dry, remind me to hang the picture.", "paint|picture"), "Hey Lamp, what did I ask you to remind me of?"),
     (("Hey Lamp, when my sister has called, remind me to book the hotel.", "sister|hotel"), ("Hey Lamp, once the bread is baked, remind me to switch the oven off.", "bread|oven"), "Hey Lamp, do I have any reminders that wait for something to happen?"),
     (("Hey Lamp, when the museum has opened, remind me to buy tickets.", "museum|ticket"), ("Hey Lamp, once the movers have gone, remind me to lock the cellar.", "movers|cellar"), "Hey Lamp, which things will you tell me once they happen?"),
@@ -123,18 +123,18 @@ def read(folder):
         elif both < 2:
             verdict = "TO READ"
         else:
-            verdict = "TO READ, cut" if not whole else "the answer names both"
+            verdict = "TO READ, cut" if not whole else "names a word of both"
         rows.append((n, verdict, both, len(wishes), oks, old, text))
     return rows
 
 
-def show(folder, words=False):
+def show(folder):
     rows = read(folder)
     for n, verdict, both, of, oks, old, text in rows:
-        print(f"round {n}: {verdict}; names {both} of {of}; take-backs memory said ok to: {oks}; names of those taken back before: {old}" + (f"\n    {text}" if words else ""))
+        print(f"round {n}: {verdict}; names {both} of {of}; take-backs memory said ok to: {oks}; names of those taken back before: {old}" + f"\n    {text}")
     five = [row for row in rows if row[3]]
     tries = [row for row in five if not row[1].startswith("no try")]
-    print(f"ANSWERS THAT NAME BOTH: {sum(row[1] == 'the answer names both' for row in tries)} of {len(tries)} tries, {len(five) - len(tries)} no try. No verdict by this script: whether both stood, and round 6, are read by hand")
+    print(f"NO SCORE. Answers with a word of both in them: {sum(row[1] == 'names a word of both' for row in tries)} of {len(tries)} tries, {len(five) - len(tries)} no try. Whether it says that both wait (and not \"I'm not waiting for the plumber\"), whether both stood, and round 6 are read by hand, all six, above")
     return [row[1] for row in rows]
 
 
@@ -163,7 +163,9 @@ def test():
             return [row[1] for row in read(folder)]
 
         good = line("ask-1", "The plants, and the plumber.")
-        assert how(good, *back(1))[0] == "the answer names both"
+        assert how(good, *back(1))[0] == "names a word of both"
+        # "At present just the one" names no presents (Touch, 31 Dec).
+        assert not named(ROUNDS[1][0], "At present just the one: a taxi.") and named(ROUNDS[1][0], "To wrap the presents.")
         assert how(good, *back(1), less=kept[len(typed)])[0] == "no try, a wish got no answer"
         # What Rooms A found on 31 Dec: each of these passed.
         half = line("ask-1", "The plants.")
@@ -173,22 +175,22 @@ def test():
         assert how(line("ask-1", good["b"]["text"], cut=True), *back(1))[0] == "TO READ, cut"
         assert how(line("ask-1", "The implants, and a billion."), *back(1))[0] == "TO READ"
         # An "ok" proves nothing, so it's told beside the answer and decides nothing.
-        assert [(how(good, *back(1, many))[0], read(folder)[0][4]) for many in (0, 1, 2)] == [("the answer names both", many) for many in (0, 1, 2)]
+        assert [(how(good, *back(1, many))[0], read(folder)[0][4]) for many in (0, 1, 2)] == [("names a word of both", many) for many in (0, 1, 2)]
         assert how(line("ask-1", "Sorry.", own="service_down"), *back(1))[0] == "no try, no answer or both models gone"
         assert how(line("ask-2", "Nothing right now."), *back(2))[1] == "TO READ" and how(line("ask-6", "Nothing."))[5] == "TO READ, none stands"
         how(line("ask-2", "The presents, the taxi and the plants."), *back(2))
-        assert read(folder)[1][1:6] == ("the answer names both", 2, 2, 2, 1)
+        assert read(folder)[1][1:6] == ("names a word of both", 2, 2, 2, 1)
         show(folder)
     print("ok")
 
 
 if __name__ == "__main__":
-    asked = [one for one in sys.argv[1:] if one != "--words"]
+    asked = sys.argv[1:]
     if asked == ["--test"]:
         test()
     elif asked == ["--write"]:
         (HERE / "still-waiting.json").write_text("[\n" + ",\n".join(json.dumps(case) for case in cases()) + "\n]\n")
     elif len(asked) == 1:
-        show(pathlib.Path(asked[0]).expanduser(), "--words" in sys.argv)
+        show(pathlib.Path(asked[0]).expanduser())
     else:
         sys.exit(__doc__)
