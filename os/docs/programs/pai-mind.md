@@ -63,6 +63,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `memory/week` | kept | `pai-memory` |
 | `name/heard` | – | `pai-name` |
 | `relay/near` | kept | `pai-cloud` |
+| `robot/online` | – | `pai-health` |
 | `robot/pause` | – | `pai-keeper` |
 | `schedule/due` | – | `pai-schedule` |
 | `skills/changed` | kept | `pai-skills` |
