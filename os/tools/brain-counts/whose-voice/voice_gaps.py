@@ -23,20 +23,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import the_other_lamp as echo
 
 
-def rows(files, since, until):
+GATE = "gate/senses"
+
+
+def rows(files, since, until, gates=None):
     for name in files:
         with open(name, "rb") as file:
             packed = file.read(2) == b"\x1f\x8b"
         with (gzip.open if packed else open)(name, "rt", errors="replace") as file:
             for text in file:
-                if echo.LINE not in text:
+                if echo.LINE not in text and (gates is None or GATE not in text):
                     continue
                 try:
                     obj = json.loads(text)
                     head = obj.get("header")
                     topic, at = (head["topic"], head["at_unix_ms"]) if head else (obj["t"], obj["at"])
-                    if topic == echo.LINE and since <= at <= until:
-                        yield json.loads(base64.b64decode(obj["payload_b64"])) if head else obj["b"]
+                    if topic not in (echo.LINE, GATE) or not since <= at <= until:
+                        continue
+                    body = json.loads(base64.b64decode(obj["payload_b64"])) if head else obj["b"]
+                    if topic == echo.LINE:
+                        yield dict(body, recorded=at)
+                    elif gates is not None and isinstance(body.get("open"), bool):
+                        gates.append((at, body["open"]))
                 except (ValueError, KeyError, TypeError):
                     continue
 
@@ -54,35 +62,77 @@ def collect(bodies):
         if not start:
             raise SystemExit("No speech start on a final line. Cannot order the recording.")
         line = lines.setdefault(key, dict(start=start, ms=0, voice=None, whose="unknown"))
+        line["recorded"] = body.get("recorded")
+        if sound.get("for_ms") is not None:
+            line["duration"] = sound["for_ms"]
         if body.get("words") and sound.get("for_ms"):
             line.update(start=start, ms=sound["for_ms"], whose=echo.whose(body["words"]))
             if sound.get("voice") is not None:
                 line["voice"] = sound["voice"]
     for key, line in lines.items():
+        line["revised"] = key in corrected
         if key in corrected:
             line["voice"] = corrected[key]
     return sorted(lines.values(), key=lambda x: x["start"])
 
 
-def pairs(lines):
+def numbered(line):
+    return line["whose"] == "its" and line["ms"] >= echo.LONG_MS and line["voice"] is not None
+
+
+def transitions(lines):
     prior, seen = None, set()
     for i, line in enumerate(lines):
         voice = line["voice"]
-        if line["whose"] != "its" or line["ms"] < echo.LONG_MS or voice is None:
+        if not numbered(line):
             continue
         if prior is not None:
             prev = lines[prior]
             gap = (line["start"] - prev["start"]) / 1000 - prev["ms"]
             change = "same" if voice == prev["voice"] else "return" if voice in seen else "first"
-            yield gap, i != prior + 1, change
+            yield prior, i, gap, change
         prior = i
         seen.add(voice)
 
 
-def show(lines):
+def pairs(lines):
+    for prev, i, gap, change in transitions(lines):
+        yield gap, i != prev + 1, change
+
+
+def gate_between(gates, start, end):
+    # A recorder gap cannot establish that the gate also expired at the consumer.
+    if not start or not end or end < start or not gates:
+        return "unknown"
+    import bisect
+    first = bisect.bisect_right(gates, (start, True)) - 1
+    last = bisect.bisect_right(gates, (end, True))
+    window = gates[max(0, first):last]
+    if any(opened is False and at >= start for at, opened in window):
+        return "shut seen"
+    if first < 0 or any(opened is not True for _, opened in window):
+        return "unknown"
+    times = [at for at, _ in window] + [end]
+    return "gap" if any(b - a >= 1500 for a, b in zip(times, times[1:])) else "open seen"
+
+
+def context(lines, gates):
+    # Count final lines irrespective of words or voice. Duration is a proxy,
+    # not proof that a line's sound was retained by the service.
+    gates = sorted(gates)
+    last = {line["voice"]: i for i, line in enumerate(lines) if numbered(line)}
+    for j, i, _, change in transitions(lines):
+        between = lines[j + 1:i]
+        long = sum(x.get("duration", 0) >= echo.LONG_MS for x in between)
+        unknown = sum("duration" not in x for x in between)
+        revised = lines[j]["revised"] or lines[i]["revised"]
+        gate = gate_between(gates, lines[j]["recorded"], lines[i]["recorded"])
+        yield (change, len(between), long, unknown, last[lines[j]["voice"]] > i, revised, gate)
+
+
+def show(lines, gates=()):
     from statistics import median
-    voices = collections.Counter(x["voice"] for x in lines
-                                 if x["whose"] == "its" and x["ms"] >= echo.LONG_MS and x["voice"] is not None)
+    voices = collections.Counter(x["voice"] for x in lines if numbered(x))
     print("Numbered lines / most frequent / distinct:", sum(voices.values()), max(voices.values(), default=0), len(voices))
     transitions = list(pairs(lines))
     print("| Other final line between | Gap | Same | Changed | First seen here | Return |")
@@ -105,6 +155,18 @@ def show(lines):
             if gaps:
                 print(f"| {'yes' if between else 'no'} | {what} | {len(gaps)} | {min(gaps):.1f} | {median(gaps):.1f} | {max(gaps):.1f} |")
 
+    print("\nIntervening final lines, all speakers. Gate between final reports, recorder clock.")
+    print("| Number | Pairs | Max lines | Max at least 1.2 s | Max duration unknown | Old number later on this speaker | Either corrected | Gate shut seen | Gate gap | Open seen | Unknown |")
+    print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+    data = list(context(lines, gates))
+    for label in ("same", "first", "return"):
+        cases = [record for record in data if record[0] == label]
+        if cases:
+            totals = [len(cases)] + [max(x[i] for x in cases) for i in (1, 2, 3)]
+            totals += [sum(x[i] for x in cases) for i in (4, 5)]
+            totals += [sum(x[6] == status for x in cases) for status in ("shut seen", "gap", "open seen", "unknown")]
+            print("| " + label + " | " + " | ".join(map(str, totals)) + " |")
+
 
 def test():
     import contextlib
@@ -122,7 +184,10 @@ def test():
                     if header:
                         row["payload_b64"] = base64.b64encode(json.dumps(body).encode()).decode()
                     print(json.dumps(row), file=file)
-            merged = collect(rows([path], AT, AT + 10_000_000))
+                print(json.dumps(dict(t=GATE, at=AT+1, b={"open": False})), file=file)
+            gates = []
+            merged = collect(rows([path], AT, AT + 10_000_000, gates))
+            assert gates == [(AT+1, False)] and next(context(merged, gates))[-1] == "shut seen"
             assert [(x["whose"], x["voice"]) for x in merged] == [(x["whose"], x["voice"]) for x in echo.lines([path])]
             assert list(pairs(merged)) == [(500, False, "same")] * 29
             assert len(collect(rows([path], AT, AT + 60_000))) == 2
@@ -135,6 +200,17 @@ def test():
             line(5, 34610, 789123), dict(final=False, voices=[dict(of="3", voice=987456)])]
     got = collect(data)
     assert list(pairs(got)) == [(0, False, "same"), (1000, False, "first"), (30000, True, "return")]
+    assert list(context(got, [])) == [
+        ("same", 0, 0, 0, True, False, "unknown"),
+        ("first", 0, 0, 0, True, True, "unknown"),
+        ("return", 1, 0, 0, False, True, "unknown")]
+    assert gate_between([(10, True)], 30, 1509) == "open seen"
+    assert gate_between([(10, True)], 30, 1510) == "gap"
+    assert gate_between([(10, True), (200, False)], 30, 250) == "shut seen"
+    assert gate_between([(40, True)], 30, 250) == "unknown"
+    many = [a] + [line(i + 10, (i + 1) * 3000, None) for i in range(64)] + [line(99, 200000, 987456)]
+    many[5]["words"] = ""
+    assert list(context(collect(many), [])) == [("first", 64, 64, 0, False, False, "unknown")]
     with contextlib.redirect_stdout(io.StringIO()) as out:
         show(got)
         show([])
@@ -160,7 +236,8 @@ def main():
         start = datetime.datetime.fromisoformat(f"{args.day} {t}")
         return int(start.replace(tzinfo=echo.ZONE).timestamp() * 1000)
 
-    show(collect(rows(args.files, stamp(args.since), stamp(args.until))))
+    gates = []
+    show(collect(rows(args.files, stamp(args.since), stamp(args.until), gates)), gates)
 
 
 if __name__ == "__main__":
