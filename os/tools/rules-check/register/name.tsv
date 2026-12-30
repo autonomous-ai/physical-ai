@@ -13,6 +13,7 @@ name/beside.rs READS_AT_LEAST	plumbing	with no sound, how often the pair reads w
 name/beside.rs REFUSED	plumbing	the exit code of a pair whose files can not be used: said once, not started again
 name/beside.rs TAIL_US	plumbing	how long after its own voice the pair still hears the sound kept for speaking over it, for a word begun in it; written down only
 name/beside.rs WAITING	plumbing	blocks of sound that may wait for the pair, two seconds; more is lost to it alone
+name/beside.rs WARMTH_LASTS_US	safety	what was said of the board counts as long as its topic says; older, nobody knows, and the pair rests
 name/engine.rs LEAD	plumbing	the silence the small model has heard before any sound; its scores begin from there
 name/engine.rs THREADS	plumbing	cores the larger model reckons on, one for each of the name's two
 name/main.rs CHECKED	plumbing	what `pai-name check` prints, a tool: the score every count of the model so far is by

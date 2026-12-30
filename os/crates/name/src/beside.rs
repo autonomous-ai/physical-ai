@@ -8,9 +8,9 @@
 //! with a second listener not at all ([`Audio::SLEEP_TOPIC`]). Once it is gone it is started
 //! again, each time after a longer wait.
 //!
-//! While the lamp speaks it hears the sound that keeps a person's voice (`mic2/over_voice`) as
-//! well. While the board is hot it rests, and the ear hears alone. "Stop", "wait" and "hold on" are asked about only while the lamp
-//! speaks or moves; `pai-stop` goes on as it is.
+//! While the lamp speaks it hears the sound that keeps a person's voice instead (`mic2/over_voice`).
+//! While the board is hot, or nobody says how warm it is, it rests and the ear hears alone. It hears
+//! the name alone: "stop", "wait" and "hold on" stay with `pai-stop`.
 use crate::{
     engine::{self, First, Unusable},
     follows::{Follows, Source},
@@ -41,6 +41,8 @@ const TAIL_US: u64 = 1_000_000;
 /// From this warm on, by the board's warmest sensor, the pair rests until it is this cool again.
 const HOT_C: f32 = 80.0;
 const COOL_C: f32 = 75.0;
+/// What was said of the board counts for this long, as its topic says ([`BoardState::declaration`]).
+const WARMTH_LASTS_US: u64 = 15_000_000;
 
 /// Blocks of 20 ms that may wait for it: two seconds.
 const WAITING: usize = 100;
@@ -295,7 +297,9 @@ struct Lamp {
     acting: Acting,
     speaking: bool,
     spoke_us: Option<u64>,
+    /// The board is hot, by the last that was said of it, and when that was.
     hot: bool,
+    warmth_us: Option<u64>,
     /// Lines that are over, and what was judged of them, for their times alone.
     lines: Subscriber,
     verdicts: Subscriber,
@@ -313,13 +317,15 @@ impl Lamp {
             speaking: false,
             spoke_us: None,
             hot: false,
+            warmth_us: None,
             lines: bus.subscribe_typed(HearingLine::TOPIC, NAME, HearingLine::TYPE)?,
             verdicts: bus.subscribe_typed(CallVerdict::TOPIC, NAME, CallVerdict::TYPE)?,
         })
     }
 
     fn read(&mut self) {
-        let (speaking, acting, hot) = (&mut self.speaking, &mut self.acting, &mut self.hot);
+        let (speaking, acting) = (&mut self.speaking, &mut self.acting);
+        let (hot, warmth_us) = (&mut self.hot, &mut self.warmth_us);
         take(&mut self.state, |message| {
             if let Ok(state) = message.parse::<VoiceState>() {
                 *speaking = state.with_what_it_holds() == VoiceIs::Speaking;
@@ -336,8 +342,11 @@ impl Lamp {
             }
         });
         take(&mut self.board, |message| {
-            if let Ok(board) = message.parse::<BoardState>() {
+            if let Ok(board) = message.parse::<BoardState>()
+                && !board.temperature_c.is_empty()
+            {
                 *hot = is_hot(*hot, board.temperature_c.values().copied());
+                *warmth_us = Some(message.header.at_us);
             }
         });
         self.says.read();
@@ -345,6 +354,16 @@ impl Lamp {
         let sounds_until_us = self.says.own.sounds_until_us();
         if self.speaking || sounds_until_us.is_some_and(|until_us| now_us <= until_us) {
             self.spoke_us = Some(now_us);
+        }
+    }
+
+    /// Why it rests and leaves the hearing to the ear, if it does. Not knowing how warm the board is
+    /// counts as too warm.
+    fn rests(&self, now_us: u64) -> Option<&'static str> {
+        let known = |at_us: u64| now_us.saturating_sub(at_us) <= WARMTH_LASTS_US;
+        match self.warmth_us.is_some_and(known) {
+            false => Some("nobody says how warm the board is"),
+            true => self.hot.then_some("the board is hot"),
         }
     }
 
@@ -410,18 +429,17 @@ struct Ear {
 
 impl Ear {
     fn new(first: &First, limits: &Limits, judge: &Judge) -> Result<Self, String> {
+        let mut pair = Pair::new(first, limits, judge.clone(), false)?;
+        // The name alone: `pai-stop` hears "stop", and a question about an order while the lamp
+        // speaks heats the board for nothing.
+        pair.busy = false;
         Ok(Self {
-            pair: Pair::new(first, limits, judge.clone(), false)?,
+            pair,
             source: Source::default(),
         })
     }
 
-    fn hear(
-        &mut self,
-        first: &mut First,
-        message: &Block,
-        busy: bool,
-    ) -> Result<Vec<Judged>, String> {
+    fn hear(&mut self, first: &mut First, message: &Block) -> Result<Vec<Judged>, String> {
         let Ok((MicrophoneSound { audio, .. }, samples)) = MicrophoneSound::split(&message.payload)
         else {
             return Ok(Vec::new());
@@ -443,7 +461,6 @@ impl Ear {
         if follows != Follows::On {
             self.pair.forget(first)?;
         }
-        self.pair.busy = busy;
         let samples: Vec<i16> = samples
             .chunks_exact(2)
             .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
@@ -480,7 +497,9 @@ fn listen(
         "the pair listens beside, silently: over_its_voice={topic}"
     ));
     let (mut told, mut minute) = (Instant::now(), Minute::default());
-    let (mut hears_over, mut rested) = (false, false);
+    let mut hears_over = false;
+    // Whether it rests, and why, as the journal said last.
+    let mut rested: Option<Option<&str>> = None;
     loop {
         let message = match sound.recv_timeout(READS_AT_LEAST) {
             Ok(message) => Some(message),
@@ -491,7 +510,6 @@ fn listen(
         lamp.read();
         lamp.times(log);
         let now_us = monotonic_us();
-        let busy = lamp.speaks(now_us) || lamp.moves(now_us);
         if told.elapsed() >= MINUTE {
             told = Instant::now();
             let Minute {
@@ -503,7 +521,7 @@ fn listen(
             let of_ear = std::mem::take(&mut ear.pair.spent);
             let of_over = std::mem::take(&mut over.pair.spent);
             log(&format!(
-                "pair, last minute: blocks={blocks} small_ms={} small_longest_ms={} answers={} larger_ms={} longest_ms={} behind_ms={} asked_in_all={} not_free_in_all={} passed_over_in_all={} name_opened_in_all={} name_refused_in_all={} hot={}",
+                "pair, last minute: blocks={blocks} small_ms={} small_longest_ms={} answers={} larger_ms={} longest_ms={} behind_ms={} asked_in_all={} not_free_in_all={} passed_over_in_all={} name_opened_in_all={} name_refused_in_all={} rests={}",
                 small.as_millis(),
                 small_longest.as_millis(),
                 of_ear.answers + of_over.answers,
@@ -515,26 +533,27 @@ fn listen(
                 ear.pair.passed_over + over.pair.passed_over,
                 ear.pair.openings + over.pair.openings,
                 ear.pair.refused + over.pair.refused,
-                lamp.hot,
+                lamp.rests(now_us).is_some(),
             ));
         }
         let was = hears_over;
-        // An answer still to come is waited for: a stop said at the very end of its voice.
+        // An answer still to come is waited for: a name said at the very end of its voice.
         hears_over = lamp.speaks(now_us) || was && over.pair.waits_for_an_answer();
         let mut waiting = Vec::new();
         take(&mut over_voice, |message| {
             waiting.push(Block::from(message))
         });
-        // Hot, it rests altogether and leaves the hearing to the ear, until the board is cool.
-        if std::mem::replace(&mut rested, lamp.hot) != lamp.hot {
-            log(match lamp.hot {
-                true => "the board is hot: the pair rests, the ear hears alone",
-                false => "the board has cooled: the pair hears again",
-            });
+        // Hot, or nobody knows, it rests altogether until the board is cool.
+        let rests = lamp.rests(now_us);
+        if rested.replace(rests) != Some(rests) {
+            match rests {
+                Some(why) => log(&format!("the pair rests, the ear hears alone: {why}")),
+                None => log("the board is cool: the pair hears"),
+            }
             ear.pair.forget(&first)?;
             hears_over = false;
         }
-        if lamp.hot {
+        if rests.is_some() {
             hears_over = false;
             continue;
         }
@@ -542,27 +561,12 @@ fn listen(
             over.pair.forget(&first)?;
         }
         for message in waiting.iter().filter(|_| hears_over) {
-            hear(
-                &mut over,
-                &mut first,
-                message,
-                busy,
-                &lamp,
-                &mut minute,
-                log,
-            )?;
+            hear(&mut over, &mut first, message, &lamp, &mut minute, log)?;
         }
-        // After the lamp's voice, where a stop is heard best: one question at a time is asked.
-        if let Some(message) = message {
-            hear(
-                &mut ear,
-                &mut first,
-                &message,
-                busy,
-                &lamp,
-                &mut minute,
-                log,
-            )?;
+        // While it speaks, the sound over its voice is enough: heard twice, each question would be
+        // put twice.
+        if let Some(message) = message.filter(|_| !hears_over) {
+            hear(&mut ear, &mut first, &message, &lamp, &mut minute, log)?;
         }
     }
 }
@@ -571,13 +575,12 @@ fn hear(
     ear: &mut Ear,
     first: &mut First,
     message: &Block,
-    busy: bool,
     lamp: &Lamp,
     minute: &mut Minute,
     log: fn(&str),
 ) -> Result<(), String> {
     let began = Instant::now();
-    let judged = ear.hear(first, message, busy)?;
+    let judged = ear.hear(first, message)?;
     minute.blocks += 1;
     let took = began.elapsed();
     minute.small += took;
@@ -633,6 +636,45 @@ mod tests {
         assert!(is_hot(true, [75.0].into_iter()));
         assert!(!is_hot(true, [74.9].into_iter()));
         assert!(!is_hot(true, std::iter::empty()));
+    }
+
+    #[test]
+    fn it_rests_while_the_board_is_hot_and_while_nobody_says_how_warm_it_is() {
+        let root = std::env::temp_dir().join(format!("name-warmth-{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let declared = BoardState::declaration();
+        let mut board = bus
+            .publisher_declared(BoardState::TOPIC, &declared, "health")
+            .unwrap();
+        let mut lamp = Lamp::on(&bus).unwrap();
+        lamp.read();
+        let unknown = Some("nobody says how warm the board is");
+        assert_eq!(lamp.rests(monotonic_us()), unknown);
+        let mut says = |degrees: Option<f32>| {
+            let state = BoardState {
+                temperature_c: degrees.map(|c| ("cpu".to_owned(), c)).into_iter().collect(),
+                cpu_load: 0.1,
+                memory_used: 0.1,
+                disk_free: 0.9,
+                uptime_s: 1,
+                wifi_dbm: None,
+                clock_synced: None,
+            };
+            let now_us = monotonic_us();
+            board.publish_json(now_us, &state).unwrap();
+            std::thread::sleep(Duration::from_millis(50));
+            lamp.read();
+            (lamp.rests(now_us), lamp.rests(now_us + WARMTH_LASTS_US + 1))
+        };
+        // Said, it hears; said no more, it rests.
+        assert_eq!(says(Some(60.0)), (None, unknown));
+        let hot = Some("the board is hot");
+        assert_eq!(says(Some(80.0)), (hot, unknown));
+        assert_eq!(says(Some(76.0)).0, hot);
+        // A board without a sensor says nothing: what was said before still counts for its time.
+        assert_eq!(says(None).0, hot);
+        assert_eq!(says(Some(74.0)).0, None);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
