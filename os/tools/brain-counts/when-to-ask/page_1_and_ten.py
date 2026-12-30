@@ -1,4 +1,4 @@
-"""The PM's page, version 1, with eight sentences changed: each one mends just the cases it's named for (`page_1_test.py`)."""
+"""The PM's page, version 1, with ten sentences changed: each one mends just the cases it's named for (`page_1_test.py`)."""
 import page_1
 from when_to_ask import ROOM
 
@@ -8,6 +8,8 @@ class Design(page_1.Design):
     SAME = True  # 12: a touch ends no question that is about a touch already.
     RIGHT = True  # 7: something it was told and that is put right is awaited; what it was never told and is known not to be so is struck out.
     TALK = True  # 7, 12: a talk is one thing, and thought about once it's over. A sentence the talk answers by itself begins no thought and ends none.
+    RINGS = True  # 7: a timer that rings says so by itself. That nobody has answered it is awaited.
+    PAUSE = True  # 15: what is new and always awaited doesn't wait for the pause behind a failed one.
     BROKE = True  # 7: so are its own act and words that didn't end as meant.
     MATTERS = True  # 17: the look also says whether somebody should do something about it now, and that is awaited.
     CLOSER = True  # 18: not sure: the same spot is looked at once more at once, closer. Then it stays open.
@@ -27,6 +29,12 @@ class Design(page_1.Design):
         if self.TALK and fact.talks:
             self.awaited.discard(fact.id)
             self.cut = cut
+        if self.RINGS and fact.kind == "timer":
+            self.awaited.discard(fact.id)
+        if self.RINGS and fact.kind == "unanswered":
+            self.awaited.add(fact.id)
+        if self.PAUSE and fact.id in self.awaited and fact.kind in page_1.ALWAYS:
+            self.not_before = now
         if self.TALK and fact.talk_over:
             self.awaited.add(fact.id)
         if self.RIGHT and fact.puts_right or self.BROKE and fact.kind == "own" and not fact.meant:

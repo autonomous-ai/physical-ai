@@ -148,6 +148,13 @@ CASES = [
          Fact("holds", 8, "it holds", "touch", of="contact")], acts={"holds": 4}, most=2),
     Case("a talk of ten sentences, each answered by the talk", "Sounds", [Fact(f"line{n}", 5 + 3 * n, "a line for it", "words", of="a talk", value=n, talks=True) for n in range(10)]
          + [Fact("over", 45, "the talk is over", "quiet", of="a talk", value="over", talk_over=True)], acts={"line9": 16}, most=3),
+    Case("a full list, and then somebody in need", "Reviewer 6, 3", [Fact(f"line{n}", 10 + 2.5 * n, "a line of theirs to each other", "talk", of=f"line{n}")
+         for n in range(30)] + [Fact("hello", 6, "a line for it", "words", of="hello"), Fact("help", 101, "somebody in need", "danger", of="need")],
+         lasts=200, acts={"help": 1}, away=(5, 100)),
+    Case("a timer rings, and they say thanks", "tests-9674", [Fact("rings", 10, "it rings, by itself", "timer", of="timer", meant=True),
+         Fact("thanks", 14, "the ring was answered", "own", of="timer, answered", meant=True)], most=0),
+    Case("it woke them at seven, and nobody stirs", "tests-9674", [Fact("rings", 10, "it rings, by itself", "timer", of="timer", meant=True),
+         Fact("nobody", 40, "nobody has answered the ring", "unanswered", of="timer, answered")], acts={"nobody": 1}, most=1),
     Case("cut, and then stillness", "dev.sh, Brain Loop", [FIRST], acts={"first": 12}, most=2, cut=(0,)),
     Case("twenty minutes without internet", "Radio 4", [FIRST, Fact("comes", 100, "somebody comes", "comes", of="visitor", value="there"),
          Fact("goes", 500, "they have gone", "goes", of="visitor", value="gone"), Fact("back", 1200, "the internet is there again", "sense", of="internet")],
@@ -390,6 +397,8 @@ class AListOfWhatHappened(Design):
             return
         if fact.more:
             self.halves.add(fact.id)
+        if fact.kind == "danger":
+            self.not_before = now
         if fact.puts_right and any(one.id == fact.puts_right for one, _ in self.new):
             self.new = [(one, why) for one, why in self.new if one.id != fact.puts_right]
             return  # Nobody was told the wrong one, so nothing is left of either.
@@ -415,6 +424,7 @@ class AListOfWhatHappened(Design):
         self.look_again = [(at, fact) for at, fact in self.look_again if now < at]
         held = [one for one in self.new if one[0].id in self.halves]
         reasons = [(fact, True) for fact in again] + [one for one in self.new if one[1] and one not in held]
+        reasons.sort(key=lambda one: one[0].kind != "danger")  # Somebody in need goes before all else, and waits for no pause.
         rest = [one for one in self.new if not one[1]]
         chosen = reasons[:ROOM]
         chosen += rest[len(rest) - min(len(rest), ROOM - len(chosen)):]
