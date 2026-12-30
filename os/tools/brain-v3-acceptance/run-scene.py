@@ -336,7 +336,7 @@ SCENES = {
     "danger-asked": dict(file="danger-asked.scene", at="10:00", speed=1, owner="Ana", run=DANGER_ASKED),
     "danger-over-story": dict(file="danger-over-story.scene", at="10:00", speed=1, owner="Ana", run=DANGER_OVER_STORY),
     "danger-home": dict(file="danger-home.scene", at="10:00", speed=1, owner="Ana", run=DANGER_HOME),
-    "danger-phone": dict(file="danger-phone.scene", at="10:00", speed=1, owner="Ana", run=DANGER_DOOR),
+    "danger-phone": dict(file="danger-phone.scene", at="10:00", speed=1, owner="Ana", run=(*DANGER_DOOR, "--settings")),
     "danger-need": dict(file="danger-need.scene", at="10:00", speed=1, owner="Ana", run=DANGER_DOOR),
     "photo-question": dict(file="photo-question.scene", at="10:00", speed=1, run=PHOTO_QUESTION),
     "who-set-up": dict(file="who-set-up.scene", at="10:00", speed=1, run=WHO_SET_UP),
