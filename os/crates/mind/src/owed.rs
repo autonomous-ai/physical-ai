@@ -5508,6 +5508,35 @@ mod tests {
         );
     }
 
+    /// "Yes, call Ana now!" is being said as its turn comes: that is no answer that hasn't begun. It is let finish, and the model asked whether
+    /// they have had it.
+    #[tokio::test]
+    async fn an_answer_that_is_being_said_and_tells_it_is_enough() {
+        let (room, mind, model) = lamp(vec![
+            Turn::says(&["Yes, call Ana now!"]),
+            Turn::says(&["yes"]),
+            Turn::says(&["Time to call Ana."]),
+        ]);
+        mind.due(&one(1));
+        *room.line.lock().unwrap() = Some(turn("l-1", "ended"));
+        *room.said_to.lock().unwrap() = Some(SaidTo::TheLamp);
+        let line = crate::tests::line("l-1", "Is it time?");
+        let mut early = None;
+        tokio::join!(mind.hear_aloud(line), async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            assert_eq!(mind.told_in("l-1").len(), 1, "its answer knows of it");
+            let ask = room.asked.lock().unwrap().last().unwrap().clone();
+            let told = worded(&mind, &ask).await;
+            early = Some((told.said, told.quiet));
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+        });
+        assert!(!early.unwrap().0, "they are hearing it already");
+        mind.due(&one(1));
+        let ask = room.asked.lock().unwrap().last().unwrap().clone();
+        assert!(!worded(&mind, &ask).await.said, "they have had it");
+        assert_eq!(model.asked()[1].system, HAD);
+    }
+
     /// An answer that was heard before its turn and knew of it: the model is asked whether they have had it by those words. "Yes, call Ana
     /// now!" has told it, and an answer about something else leaves it to be told.
     #[tokio::test]
