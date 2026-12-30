@@ -967,7 +967,9 @@ impl Publishing {
             // One that stands where its pose wants it, a move that plays laid over it, has nothing to move for: that it
             // hasn't is no trouble.
             let wanted = glimpse.moving[index].unwrap_or(glimpse.wanted[index]);
-            let wanted_elsewhere = wanted.abs_diff(is) > crate::HAND_MOVED;
+            // Nor has the head's pitch where its own weight keeps it a little under what it was lifted to: it rests there.
+            let hangs = index == 0 && is > wanted && is - wanted <= crate::body::WAKE_SETTLE;
+            let wanted_elsewhere = wanted.abs_diff(is) > crate::HAND_MOVED && !hangs;
             *stopped = stopped.filter(|(at, when)| {
                 wanted_elsewhere && at.abs_diff(is) <= crate::HAND_MOVED && lately(*when)
             });
@@ -1839,11 +1841,29 @@ mod tests {
         assert_eq!(told(&seen), Level::Ok);
         seen.eased = [2, 0, 0];
         assert_eq!(told(&seen), Level::Warn);
+        // Its own weight keeps the pitch up to 50 counts under what it was lifted to (15:43 on 30 December: 37, told for 28 s), and no other joint, nor
+        // the pitch above its goal.
+        for (joint, wanted, level) in [
+            (0, is - 37, Level::Ok),
+            (0, is + 37, Level::Warn),
+            (1, seen.positions[1] - 37, Level::Warn),
+        ] {
+            let mut one = glimpse(0);
+            one.eased = seen.eased;
+            one.wanted = one.positions;
+            assert_eq!(told(&one), Level::Ok);
+            one.wanted[joint] = wanted;
+            one.eased[joint] += 1;
+            assert_eq!(told(&one), level, "{joint} {wanted}");
+            seen.eased = one.eased;
+        }
+        seen.wanted = seen.positions;
+        assert_eq!(told(&seen), Level::Ok);
         // Blocked where its pose has it, in a nod that comes to nothing: said while the nod wants it elsewhere.
         seen.wanted[0] = is;
         assert_eq!(told(&seen), Level::Ok);
         seen.moving[0] = Some(is + 60);
-        seen.eased = [3, 0, 0];
+        seen.eased[0] += 1;
         assert_eq!(told(&seen), Level::Warn, "a nod that comes to nothing");
         seen.moving[0] = None;
         assert_eq!(told(&seen), Level::Ok);
