@@ -327,7 +327,13 @@ The seventh builder wrote this on 2026-10-16 (#938) from the code in
 Where the design above says nothing, the runtime does the smallest thing, and
 each such choice is marked *(chosen)*. A skill that breaks any rule here is
 not loaded and the program says why in its journal. The other skills still
-load.
+load. A folder that is valid but does not run is said too, once a run, as
+`pai-skills: not loaded: <folder>: <why>` (`load_all_told`; lamp-52e6, 30 Dec:
+12 of 45 folders went unloaded with no line): `enabled = false` in its
+`skill.toml`, a former core skill's folder an older install left (below,
+"Core and installable skills"), or a folder another skill names in its `was`
+("A skill that became a kind"). Every folder is loaded, refused or said
+(test `every_folder_not_loaded_says_why`, `crates/skills/tests/every_folder_said.rs`).
 
 **The folder.** The folder's name is the skill's name: 1 to 64 lowercase
 letters, digits and hyphens. A folder whose name begins with a dot is passed
@@ -2678,7 +2684,9 @@ Core skills use their own lines. Bundled pilot files remain available for instal
 Since #10573, the installer and signed bundle omit the six optional desk
 reminders and two air nudges listed below. An upgrade leaves former core
 folders on disk for rollback. The running inventory skips those old core
-copies even when previously enabled. Existing core folders still reserve
+copies even when previously enabled, and says each once a run:
+`pai-skills: not loaded: <folder>: a former core skill's folder an older
+install left (kind = "core") ...`. Existing core folders still reserve
 their names against replacement, so an upgrade cannot install the optional
 versions over them. Fresh installations can. Posture remains core, with
 leaning in, once Sit back, as one of its kinds. Stand up has the stretch and

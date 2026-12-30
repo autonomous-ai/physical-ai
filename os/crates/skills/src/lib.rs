@@ -7060,15 +7060,48 @@ pub fn kit_refuses(skill: &Skill) -> Option<String> {
 /// Every enabled skill under `root` and, with `pushed`, the developer
 /// folder's, and why each other folder did not load ([`load_each_with`]).
 pub fn load_all_with(root: &Path, pushed: Option<Pushed>) -> (Vec<Skill>, Vec<String>) {
-    let (mut skills, mut errors) = (Vec::new(), Vec::new());
-    for (folder, loaded) in load_each_with(root, pushed) {
+    let (skills, errors, _) = load_all_told(root, pushed);
+    (skills, errors)
+}
+
+/// Why a former core skill's folder is passed over ([`retired`]).
+pub const RETIRED_WHY: &str = "a former core skill's folder an older install left (kind = \"core\"): it no longer runs; installed from the Store (kind = \"installable\") it does";
+/// Why a folder another skill names as its former self is passed over.
+pub const GAVE_WAY_WHY: &str =
+    "another skill on the lamp is its newer kind (that one's `was` names it): that one runs";
+/// Why a skill turned off in its own `skill.toml` is passed over.
+pub const OFF_WHY: &str = "enabled = false in its skill.toml";
+
+/// [`load_all_with`], and why each folder it passed over without an error
+/// does not run: turned off ([`OFF_WHY`]), a former core skill's
+/// ([`RETIRED_WHY`]), or given way to its newer kind ([`GAVE_WAY_WHY`]).
+/// Every folder under `root` is loaded, an error or passed over, so the
+/// journal can say each one (lamp-52e6, 30 Dec: 12 of 45 folders neither
+/// loaded nor said).
+pub fn load_all_told(
+    root: &Path,
+    pushed: Option<Pushed>,
+) -> (Vec<Skill>, Vec<String>, Vec<String>) {
+    let (mut skills, mut errors, mut passed) = (Vec::new(), Vec::new(), Vec::new());
+    let each = load_each_with(root, pushed);
+    for folder in folders_in(root) {
+        if !each.iter().any(|(at, _)| *at == folder) {
+            let why = if retired(&folder) {
+                RETIRED_WHY
+            } else {
+                GAVE_WAY_WHY
+            };
+            passed.push(format!("{}: {why}", folder.display()));
+        }
+    }
+    for (folder, loaded) in each {
         match loaded {
             Ok(skill) if skill.enabled => skills.push(skill),
-            Ok(_) => {}
+            Ok(_) => passed.push(format!("{}: {OFF_WHY}", folder.display())),
             Err(why) => errors.push(format!("{}: {why}", folder.display())),
         }
     }
-    (skills, errors)
+    (skills, errors, passed)
 }
 
 /// The parts `health` says this lamp has none of (#9668): each item whose
@@ -7189,15 +7222,7 @@ pub struct Pushed<'a> {
 /// load. Disabled skills are still validated and reserve their tool names
 /// in the complete inventory ([`load_each`]).
 pub fn load_all(root: &Path) -> (Vec<Skill>, Vec<String>) {
-    let (mut skills, mut errors) = (Vec::new(), Vec::new());
-    for (folder, loaded) in load_each(root) {
-        match loaded {
-            Ok(skill) if skill.enabled => skills.push(skill),
-            Ok(_) => {}
-            Err(why) => errors.push(format!("{}: {why}", folder.display())),
-        }
-    }
-    (skills, errors)
+    load_all_with(root, None)
 }
 
 /// Every skill folder under `root` but those whose name begins with a dot,
