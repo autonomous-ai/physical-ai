@@ -1,0 +1,35 @@
+messages: mind/decision 500, act/progress 4949, body/posture 32567, world/state 9119
+acts behind an answer to a line: 149
+
+| kind | what | whose | | told | how many |
+|---|---|---|---|---|---:|
+| move | act.tilt | own ask | marked in its words | stopped+waits | 44 |
+| move | act.curious | own ask | marked in its words | done+started+waits | 31 |
+| move | act.tilt | own ask | marked in its words | done+started+waits | 23 |
+| move | act.curious | own ask | marked in its words | stopped+waits | 9 |
+| move | act.greeting | own ask | marked in its words | stopped+waits | 8 |
+| move | act.lean | own ask | marked in its words | stopped+waits | 6 |
+| move | act.curious | own ask | marked in its words | started+stopped+waits | 4 |
+| move | act.lean | own ask | marked in its words | done+started+waits | 3 |
+| move | act.nod | own ask | marked in its words | done+started+waits | 3 |
+| light | light | own ask | marked in its words | done+started+waits | 2 |
+| move | act.confused | own ask | marked in its words | started+stopped+waits | 1 |
+| move | act.nod | own ask | marked in its words | stopped+waits | 1 |
+| timer | set_reminder | own ask |  | done | 1 |
+| move | act.confused | own ask | marked in its words | stopped+waits | 1 |
+| move | act.nod | own ask | marked in its words | started+stopped+waits | 1 |
+| move | act.tilt | own ask | marked in its words | started+stopped+waits | 1 |
+| move | act.happy_wiggle | own ask | marked in its words | stopped+waits | 1 |
+| move | act.acknowledge | own ask | marked in its words | stopped+waits | 1 |
+| setting | set_setting, a name not known here | own ask |  | done | 1 |
+| light | light.1 | own ask |  | done | 1 |
+| light | light | own ask | marked in its words | started+stopped+waits | 1 |
+| light | light.dimmer | own ask |  | done | 1 |
+| light | light.3 | own ask |  | done | 1 |
+| move | act.confused | own ask | marked in its words | done+started+waits | 1 |
+| move | act.lean | own ask | marked in its words | started+stopped+waits | 1 |
+| move | act.greeting | own ask | marked in its words | done+started+waits | 1 |
+
+the mind's own acts, by who does them: body move 158, voice set_setting 22, light light 10, actions set_setting 2, schedule set_reminder 1
+posture with share and aim: 32567 of 32567
+the light at rest with on, colour and level: 9115 of 9119
