@@ -395,8 +395,8 @@ struct Seen {
 #[derive(Clone)]
 struct Sight {
     then: Seen,
-    /// The most in view at once since then.
-    most: u8,
+    /// More were in view at once since then than there had been; or anybody, once the room had been empty in between.
+    more: bool,
     /// Somebody by a name that nobody had then, where each of them had one.
     another: bool,
 }
@@ -405,13 +405,17 @@ impl Sight {
     fn of(now: &Seen) -> Self {
         Self {
             then: now.clone(),
-            most: now.view,
+            more: false,
             another: false,
         }
     }
 
     fn sees(&mut self, now: &Seen) {
-        self.most = self.most.max(now.view);
+        // For a minute the world has them here still who have just gone. Counted on from then, whoever comes into the empty room would be no more than there were.
+        if now.here == 0 {
+            self.then.here = 0;
+        }
+        self.more |= now.view > self.then.here;
         let named = self.then.names.len() >= usize::from(self.then.here);
         self.another |= named && (now.names.iter()).any(|name| !self.then.names.contains(name));
     }
@@ -422,7 +426,7 @@ impl Sight {
         self.another
             || match left {
                 true => now.view < self.then.view,
-                false => self.most > self.then.here,
+                false => self.more,
             }
     }
 }
@@ -1459,6 +1463,25 @@ mod tests {
             (
                 seen(1, 1, &[]),
                 vec![seen(2, 2, &[]), seen(1, 1, &[])],
+                true,
+                false,
+            ),
+            (
+                seen(2, 2, &[]),
+                vec![seen(1, 1, &[]), seen(2, 2, &[])],
+                false,
+                false,
+            ),
+            // They have just gone, and the world has them here still; the room is empty; somebody else comes, and stays or goes.
+            (
+                seen(0, 1, &[]),
+                vec![seen(0, 0, &[]), seen(1, 1, &[])],
+                true,
+                false,
+            ),
+            (
+                seen(0, 1, &[]),
+                vec![seen(0, 0, &[]), seen(1, 1, &[]), seen(0, 0, &[])],
                 true,
                 false,
             ),
