@@ -1,0 +1,11 @@
+e4b0d141af, to_the_sentences_end.py, 29, clock times left out
+
+holes of 0.7 s and more in an answer: 35; within a sentence 22, between two 0, not told 13
+
+the line before: 21 such voices began into an answer; the rest of the sentence, in the middle 1.1 s, at nine in ten 3.2 s; not told 0
+  holes gone 4 of 35: MISSED (bar: half); only moved to the sentence's end 5
+  meant the lamp 0, not told 0; spoken over for more than 1.5 s 0: nobody to judge it by (bar: one in ten)
+
+a person's before: 20 such voices began into an answer; the rest of the sentence, in the middle 1.1 s, at nine in ten 3.0 s; not told 0
+  holes gone 2 of 35: MISSED (bar: half); only moved to the sentence's end 5
+  meant the lamp 1, not told 0; spoken over for more than 1.5 s 0: held (bar: one in ten)

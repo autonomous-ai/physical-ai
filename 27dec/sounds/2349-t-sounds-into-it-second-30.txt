@@ -1,0 +1,20 @@
+e4b0d141af, a_voice_begins_into_it.py, 30, clock times left out
+
+answers begun: 163; they stood still for 366.1 s together
+voices that began into one: 160; for the lamp 11, not for it 148, never judged 1
+
+the line before: 102 such voices, judged 102
+  saved 185.1 s, 51%: held (bar: half)
+  for the lamp in the end 7: MISSED (bar: 1 in 20 of at least 40); known only after more than 2 s 7: MISSED (bar: one)
+
+a person's before: 113 such voices, judged 112
+  saved 222.4 s, 61%: held (bar: half)
+  for the lamp in the end 6: MISSED (bar: 1 in 20 of at least 40); known only after more than 2 s 6: MISSED (bar: one)
+
+each other: 12 such voices, judged 12
+  saved 29.3 s, 8%: MISSED (bar: half)
+  for the lamp in the end 0: too few for the bar (bar: 1 in 20 of at least 40); known only after more than 2 s 0: held (bar: one)
+
+busy: 122 such voices, judged 121
+  saved 239.8 s, 66%: held (bar: half)
+  for the lamp in the end 6: held (bar: 1 in 20 of at least 40); known only after more than 2 s 6: MISSED (bar: one)

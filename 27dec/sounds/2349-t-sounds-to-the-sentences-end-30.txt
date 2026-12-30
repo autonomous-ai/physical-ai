@@ -1,0 +1,11 @@
+e4b0d141af, to_the_sentences_end.py, 30, clock times left out
+
+holes of 0.7 s and more in an answer: 130; within a sentence 56, between two 6, not told 68
+
+the line before: 102 such voices began into an answer; the rest of the sentence, in the middle 0.9 s, at nine in ten 2.8 s; not told 0
+  holes gone 12 of 130: MISSED (bar: half); only moved to the sentence's end 33
+  meant the lamp 7, not told 0; spoken over for more than 1.5 s 3: MISSED (bar: one in ten)
+
+a person's before: 113 such voices began into an answer; the rest of the sentence, in the middle 0.9 s, at nine in ten 2.8 s; not told 0
+  holes gone 12 of 130: MISSED (bar: half); only moved to the sentence's end 32
+  meant the lamp 6, not told 0; spoken over for more than 1.5 s 2: MISSED (bar: one in ten)
