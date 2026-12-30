@@ -217,7 +217,7 @@ def test():
         # The same play by the reader of films without a lamp: found, just as late.
         answers, longs = told.read(os.path.join(folder, "out.jsonl"))
         got, made_up, _ = told.judged([mug], answers["cup"])
-        assert longs == {"cup": 30.0} and abs(got[0]["found"] - 2) < 1e-6 and abs(got[0]["did"][0] - 3.3) < 1e-6 and not made_up
+        assert told.agreed(longs) == {"cup": 30.0} and abs(got[0]["found"] - 2) < 1e-6 and abs(got[0]["did"][0] - 3.3) < 1e-6 and not made_up
         for want, asked, rows in (
                 ("not all of it done", [look, thought], [step(4.5, 5.3, talk), *heard, act(8, "failed", reason="cut")]), ("a word was wished and none heard", [look, thought], [step(4.5, 5.3, talk), act(8, "done")]),
                 ("wished, and nothing began", [look, thought], [step(4.5, 5.3, talk), act(8, "done", of="t-11")]), ("to its end", [look, thought], [step(4.5, 5.3, ("light", "warmer")), act(8, "done")]),
