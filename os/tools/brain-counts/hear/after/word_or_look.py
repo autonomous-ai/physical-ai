@@ -5,7 +5,7 @@
     word_or_look.py ASKS.json OUT.jsonl [--say FILE] [--only-look [--second [--moments]]]     LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY, TALK; one call at a time; begun again it goes on where it stopped
 
 ASKS.json is what real_asks.py makes; it and OUT hold people's words and stay on this Mac. What is printed is numbers, kinds and the lines' numbers in ASKS.
-FILE: another wording than the PM's. --only-look: Builder 4's sentence, at its own place, as the program tells it; the half "as it was" is taken from OUT if it's there. With --second or --say FILE behind it, that wording at the same place; with --moments three moments of silence in the persona as well. A line counts as answered with nothing if [quiet] comes before any word; a mark before it is told beside it, and so are words behind it. An answer with no word, no mark and no function is `empty`, and is no look.
+FILE: another wording than the PM's. --only-look: Builder 4's sentence, at its own place, as the program tells it; the half "as it was" is taken from OUT if it's there. With --second or --say FILE behind it, that wording at the same place; with --moments three moments of silence in the persona as well. --second [--moments] without --only-look: behind the line, in brackets. A line counts as answered with nothing if [quiet] comes before any word; a mark before it is told beside it, and so are words behind it. An answer with no word, no mark and no function is `empty`, and is no look.
 Kinds: S a scrap, O others' talk: nothing was asked. The rest was said to it: G a greeting or its name, T goes on with what it said, C small talk, A an act, P pictures and projects, H thanks, V what it sees or does, Q a question, N "not you", R a story.
 Bars, the PM's, before any call: nothing asked: 90 of 128 end without a word, so 70 in 100 of those asked here · said to it: at most 2 lose their answer (nothing said and no function called). Fewer than 110 and 75 asked: no verdict.
 On our Qwen, which judges otherwise than the talk's own model ("without" beside what the lamp said shows by how much): a sign for building, no score. The requests are of the builds of 28 to 30 December."""
@@ -92,7 +92,7 @@ def test(X):
 def main():
     X = json.load(open(sys.argv[1]))
     if "--test" in sys.argv: return test(X)
-    say = open(sys.argv[sys.argv.index("--say") + 1]).read().strip() if "--say" in sys.argv else SAY; look = "--only-look" in sys.argv; say = SECOND if "--second" in sys.argv else ONLY_LOOK if look and "--say" not in sys.argv else say; out = sys.argv[2]; moments = "--moments" in sys.argv; key = say + " + three moments" * moments; R, lane = {}, Lane()
+    say = open(sys.argv[sys.argv.index("--say") + 1]).read().strip() if "--say" in sys.argv else SAY; look = "--only-look" in sys.argv; say = SECOND if "--second" in sys.argv else ONLY_LOOK if look and "--say" not in sys.argv else say; out = sys.argv[2]; moments = "--moments" in sys.argv; say = say if look or say.startswith("(") else f"({say})"; key = say + " + three moments" * moments; R, lane = {}, Lane()
     if os.path.exists(out):
         for l in open(out): r = json.loads(l); R[r["n"], r["way"]] = (r["text"], r["calls"]) if r["way"] == "as" or r.get("say") == key else R.get((r["n"], r["way"]))
         R = {k: v for k, v in R.items() if v}
