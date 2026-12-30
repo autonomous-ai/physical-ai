@@ -966,6 +966,8 @@ fn told_sooner(tells: &mut [Tell], given: &Given, found: &mut [Found], now_ms: u
         let Some(of) = tell.of.filter(|of| given.found_ms(*of) <= now_ms) else {
             continue;
         };
+        // The older picture stays the same one.
+        tell.since_ms = tell.since_ms.saturating_sub(tell.looked_ms - now_ms);
         tell.at_ms = now_ms + (tell.at_ms - tell.looked_ms);
         tell.looked_ms = now_ms;
         found[of].looked_ms = Some(tell.at_ms);
