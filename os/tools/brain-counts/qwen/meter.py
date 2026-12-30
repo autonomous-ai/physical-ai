@@ -6,25 +6,31 @@
     meter.py --test
 
 RECORD: the folder of the thinking's day.*.jsonl of that build's memory. JOURNAL: `journalctl -o short-unix` of pai-thought and of pai-mind, also .gz. No model, no network, no word printed.
-- *begun*: by the record, which has a step, a skill's question and "is it so" as they are asked, also those let go before an answer (dev.sh's `picture_meter.py`). The other questions are only in the journal, as they end: there begun is answered, and what was let go isn't seen. Such a row has a *
-- *tokens read*: the service's own count for each answered one; one that was let go is reckoned as the mean of the answered ones of its question, as the service reads a page before it is let go
+- *begun*: by the record, which has a step, a skill's question and "is it so" as they are asked, also those let go and a second asking (dev.sh's `picture_meter.py`). The other questions are in the journal alone, as they end or are given up: such a row has a *. A build from before `fourth/pictures-weighed` is silent of some that are given up
+- *tokens read*: the service's own count for each answered one; one that was let go is reckoned as the mean of the answered ones of its question. An upper bound. One that is only given up on the new build is reckoned with today's mean
+- *of them anew*: with a picture all of it (Cloud, 8170617501 on #12192). Without one, a question in the record is held against the one of its kind asked before it within five minutes, and what it begins like that one with is taken as known: if the server still has it. The others, all of it: they are short
+- "–" is not known, and a sum with something unknown in it has a ≥; no saving is said of either
 - *pictures*: as they were sent. By the record for the steps; for the others by the journal's own number where the build writes it, else "–"
 - which questions go to our Qwen: all of pai-thought's by their names, and of pai-mind's those whose answer doesn't tell how much was known from before: the talk's service always tells it. The table names them all, so a wrong one can be seen
 **No verdict in it.** It says "not whole" where a journal or a record doesn't cover the window, or all journals together have a hole of over two minutes, and then no saving is said."""
 import argparse, collections, gzip, pathlib, re, sys, tempfile  # noqa: E401
 
 import picture_meter
+import where_it_changes as changes
 import the_way_or_the_service as way
 
 THOUGHTS = ("a step", "whether a skill fits", "where a thing is", "what it sees", "the day so far", "a moment kept", "whether what they wait for is so")
 SENT = re.compile(r", pictures (\d+) bytes\s*$")
+GIVEN_UP = re.compile(r"an ask was given up(?: at \d+ ms)?(?:, without a word yet|, and its answer didn't end)?: (?:(?P<what>.+?), )?told \d+ bytes")
+WITH_PICTURES = ("where a thing is", "what it sees", "a moment kept")
 RECORDED = tuple(picture_meter.QUESTIONS.values())
 HOLE = 120_000
+KEYS = ("begun", "answered", "read", "anew", "wrote", "pictures")
 
 
 def journal(names, since, until):
     """[(what, tokens read or None, written or None, bytes of pictures or None, on our Qwen)], and what is wrong with the journals"""
-    out, wrong, seen = [], [], []
+    out, given_up, wrong, seen = [], [], [], []
     for name in names:
         times = []
         with (gzip.open(name, "rt", errors="replace") if str(name).endswith(".gz") else open(name, errors="replace")) as file:
@@ -34,10 +40,15 @@ def journal(names, since, until):
                 except ValueError:
                     continue
                 times.append(at)
-                found = way.ASK.search(text)
-                if not found or not since <= at < until:
+                if not since <= at < until:
                     continue
-                one, sent = found.groupdict(), SENT.search(text)
+                found, sent = way.ASK.search(text), SENT.search(text)
+                if not found:
+                    gone = GIVEN_UP.search(text)
+                    if gone:
+                        given_up.append((gone["what"] or "no name", int(sent[1]) if sent else None))
+                    continue
+                one = found.groupdict()
                 what = one["what"] or "no name"
                 ours = what in THOUGHTS or one["read"] is not None and one["known"] is None
                 out.append((what, one["read"] and int(one["read"]), one["wrote"] and int(one["wrote"]), int(sent[1]) if sent else None, ours))
@@ -48,34 +59,80 @@ def journal(names, since, until):
     if hole > HOLE:
         wrong.append(f"the journals: {hole / 1000:.0f} s without a line in any, from {picture_meter.show_time(int(after))[11:19]}")
     wrong += [f"{pathlib.Path(name).name}: not a line in the window" for name, times in zip(names, seen) if not times]
-    return out, wrong
+    return out, given_up, wrong
 
 
-def side(sha, since, until, record, names):
+def anew(record, since, until):
+    """{question: the share of its letters that the ask of its kind before it, within five minutes, didn't begin with}, for the record's questions; one with a picture is read whole."""
+    parts, last, shares = {}, {}, collections.defaultdict(list)
+
+    def text(content):
+        if isinstance(content, dict):
+            return parts[content["part"]] if "part" in content else content.get("text") or ""
+        return content or "" if isinstance(content, str) or not content else "\n".join(map(text, content))
+    asked = []
+    for row in changes.with_me.rows(record):
+        facts = row.get("facts") or {}
+        if row.get("what") == "part":
+            parts[row["is"]] = row.get("text") or ""
+        elif row.get("by") == "stream" and row.get("what") == "asked" and facts.get("round", 1) == 1 and facts.get("cause") in picture_meter.QUESTIONS and since - changes.LATELY <= row["at_ms"] < until:
+            asked.append((row["at_ms"], picture_meter.QUESTIONS[facts["cause"]], bool(facts.get("pictures_kb") or facts.get("pictures")), changes.with_me.of(row, "words", "messages") or []))
+    for at, what, seen, messages in sorted(asked, key=lambda one: one[0]):
+        if seen:
+            if at >= since:
+                shares[what].append(1.0)
+            continue
+        try:
+            page = [text(one.get("content")) for one in messages]
+        except KeyError:
+            continue
+        before, size = last.get(what), sum(map(len, page))
+        if at >= since and size:
+            known = changes.same([*page, ""], before[1])[0] if before and at - before[0] <= changes.LATELY else 0
+            shares[what].append(1 - known / size)
+        last[what] = (at, page)
+    return {what: sum(its) / len(its) for what, its in shares.items()}
+
+
+def side(sha, since, until, record, names, other=None):
     begun = picture_meter.read_record(record, since, until)
-    asks, wrong = journal(names, since, until)
+    asks, given_up, wrong = journal(names, since, until)
     if not begun.usable():
         wrong.append("the record: " + (", ".join(f"{name} {n}" for name, n in begun.audit.items() if name not in ("duplicates", "other rounds")) or "it doesn't reach over the window"))
     if not asks:
         wrong.append("the journals have not one ask")
-    exact = any(one[3] is not None for one in asks)
-    rows, elsewhere = {}, collections.Counter()
-    kinds = collections.defaultdict(list)
+    exact = any(one[3] is not None for one in asks) or any(sent is not None for _, sent in given_up)
+    shares, rows, elsewhere = anew(record, since, until), {}, collections.Counter()
+    kinds, gone = collections.defaultdict(list), collections.defaultdict(list)
     for one in asks:
         if one[4]:
             kinds[one[0]].append(one)
         else:
             elsewhere[one[0]] += 1
-    for what in set(kinds) | {name for name, n in begun.asks.items() if n}:
+    for what, sent in given_up:
+        if what in THOUGHTS or what in kinds:
+            gone[what].append(sent)
+        else:
+            elsewhere[what] += 1
+    for what in set(kinds) | set(gone) | {name for name, n in begun.asks.items() if n}:
         its = kinds.get(what, [])
         told = [one[1] for one in its if one[1] is not None]
-        wrote = [one[2] for one in its if one[2] is not None]
-        many = max(begun.asks[what], len(its)) if what in RECORDED else len(its)
-        mean = sum(told) / len(told) if told else None
-        pictures = begun.sizes[what] if what in RECORDED and not begun.missing[what] else sum(one[3] or 0 for one in its) / 1024 if exact else None
-        rows[what] = {"begun": begun.rate(many), "answered": begun.rate(len(its)), "read": None if mean is None else begun.rate(mean * many), "wrote": begun.rate(sum(wrote)), "pictures": None if pictures is None else begun.rate(pictures)}
-    every = {key: sum(row[key] or 0 for row in rows.values()) for key in ("begun", "answered", "read", "wrote", "pictures")}
-    return {"sha": sha, "rows": rows, "all": every, "wrong": wrong, "elsewhere": elsewhere, "clock": begun.causes["clock"], "change": begun.causes["change"], "hours": (until - since) / 3_600_000}
+        many = begun.asks[what] + begun.retries[what] if what in RECORDED else len(its) + len(gone[what])
+        many = max(many, len(its))
+        # Only given up here, and answered on the other build: that one's mean. Answered without its tokens told stays not known.
+        mean = sum(told) / len(told) if told else None if its or not other else (other["rows"].get(what) or {}).get("mean")
+        wrote = None if its and any(one[2] is None for one in its) else sum(one[2] for one in its)
+        if what in RECORDED:
+            pictures = None if begun.missing[what] else begun.sizes[what]
+        elif what in WITH_PICTURES:
+            pictures = sum(one[3] or 0 for one in its) / 1024 + sum(sent or 0 for sent in gone[what]) / 1024 if exact else None
+        else:
+            pictures = 0
+        read = None if mean is None else begun.rate(mean * many)
+        rows[what] = {"mean": mean, "begun": begun.rate(many), "answered": begun.rate(len(its)), "read": read, "anew": None if read is None else read * shares.get(what, 1.0), "wrote": None if wrote is None else begun.rate(wrote), "pictures": None if pictures is None else begun.rate(pictures)}
+    every = {key: sum(row[key] or 0 for row in rows.values()) for key in KEYS}
+    unknown = {key for key in KEYS if any(row[key] is None for row in rows.values())}
+    return {"sha": sha, "rows": rows, "all": every, "unknown": unknown, "wrong": wrong, "elsewhere": elsewhere, "clock": begun.causes["clock"], "change": begun.causes["change"], "hours": (until - since) / 3_600_000, "record": begun}
 
 
 def tell(sides):
@@ -84,21 +141,26 @@ def tell(sides):
         print(f"- `{one['sha']}`, {one['hours']:.2f} h: " + ("whole" if not one["wrong"] else "**NOT WHOLE**: " + "; ".join(one["wrong"])) + (f"; of {steps} steps {one['clock']} by the clock, {one['change']} by a change" if steps else ""))
     whole = not any(one["wrong"] for one in sides)
     show = lambda value: "–" if value is None else f"{value:,.0f}"  # noqa: E731
-    keys = ("begun", "answered", "read", "wrote", "pictures")
-    print("\n| our Qwen, an hour | build | begun | answered | tokens read | written | pictures, KiB | tokens read, less by |\n|---|---|---:|---:|---:|---:|---:|---:|")
+    print("\n| our Qwen, an hour | build | begun | answered | tokens read | of them anew | written | pictures, KiB | tokens read, less by | anew, less by |\n|---|---|---:|---:|---:|---:|---:|---:|---:|---:|")
     first = sides[0]
     order = sorted({what for one in sides for what in one["rows"]}, key=lambda what: -max((one["rows"].get(what) or {}).get("read") or 0 for one in sides))
     said = {}
+
+    def less(was, row, key, unknown):
+        return None if not whole or unknown or not was or not was[key] or row[key] is None else 1 - row[key] / was[key]
     for what in [*order, None]:
         for n, one in enumerate(sides):
-            row = one["all"] if what is None else one["rows"].get(what) or dict.fromkeys(keys, 0)
+            row = one["all"] if what is None else one["rows"].get(what) or dict.fromkeys(KEYS, 0)
             was = first["all"] if what is None else first["rows"].get(what)
-            less = None if not n or not whole or not was or not was["read"] else 1 - (row["read"] or 0) / was["read"]
+            cells = [("≥ " if what is None and key in one["unknown"] else "") + show(row[key]) for key in KEYS]
+            saved = {key: less(was, row, key, what is None and key in first["unknown"] | one["unknown"]) for key in ("read", "anew")}
             name = "**all**" if what is None else what + ("" if what in RECORDED else " *")
-            print(f"| {name} | {one['sha'][:10]} | " + " | ".join(show(row[key]) for key in keys) + f" | {'' if not n else '–' if less is None else f'{100 * less:.0f} of 100'} |")
+            print(f"| {name} | {one['sha'][:10]} | " + " | ".join(cells) + " | " + " | ".join("" if not n else "–" if saved[key] is None else f"{100 * saved[key]:.0f} of 100" for key in saved) + " |")
             if n:
-                said[what] = less
+                said[what] = saved["read"]
     print("\nOn the talk's service, not counted: " + " · ".join(f"{one['sha'][:10]} {sum(one['elsewhere'].values()) / one['hours']:.0f} an hour" for one in sides))
+    print("\n## What became of those in the record (dev.sh)\n")
+    picture_meter.compare([(one["sha"], one["record"]) for one in sides])
     return said
 
 
@@ -106,7 +168,7 @@ def test():
     import json, os  # noqa: E401
     base = 1_798_000_200_000 // 3_600_000 * 3_600_000
 
-    def play(folder, every, dropped=0, weigh=False, hole=False):
+    def play(folder, every, dropped=0, weigh=False, hole=False, told=True):
         """An hour: a step each `every` s, `dropped` in ten of a skill's questions let go, and a look; the talk's beside it."""
         rows, lines, k = [], [], 0
         for s in range(0, 3_600, 5):
@@ -115,9 +177,10 @@ def test():
                 rows.append({"by": "stream", "what": "asked", "id": f"s{s}", "at_ms": at, "facts": {"round": 1, "cause": "clock", "model": "qwen", "pictures_kb": 100}})
                 lines.append((at + 3_000, "a step, told 1 bytes, functions 0, lines 1; 10000 tokens, 0 known from before, 100 in the answer; headers at 1900 ms, begun at 1900 ms" + (", pictures 102400 bytes" if weigh else "")))
                 k += 1
-                rows.append({"by": "stream", "what": "asked", "id": f"f{s}", "at_ms": at + 1, "facts": {"round": 1, "cause": "skills", "model": "qwen", "pictures_kb": 0}})
+                page = [{"role": "system", "content": "a" * 900}, {"role": "user", "content": "b" * 50 + f"{s:050d}"}]
+                rows.append({"by": "stream", "what": "asked", "id": f"f{s}", "at_ms": at + 1, "facts": {"round": 1, "cause": "skills", "model": "qwen", "pictures_kb": 0}, "words": {"messages": page}})
                 if k % 10 >= dropped:
-                    lines.append((at + 2_000, "whether a skill fits, told 1 bytes, functions 0, lines 1; 4000 tokens, 200 in the answer; headers at 900 ms, begun at 2000 ms"))
+                    lines.append((at + 2_000, "whether a skill fits, told 1 bytes, functions 0, lines 1; " + ("4000 tokens, 200 in the answer" if told else "tokens not told") + "; headers at 900 ms, begun at 2000 ms"))
             if s % 60 == 0:
                 lines.append((at + 100, "what it sees, told 1 bytes, functions 0, lines 1; 500 tokens, 0 known from before, 50 in the answer; headers at 900 ms, begun at 900 ms" + (", pictures 51200 bytes" if weigh else "")))
                 lines.append((at + 200, "who a line is for, told 1 bytes, functions 0, lines 1; 600 tokens, 256 known from before, 1 in the answer; headers at 300 ms, begun at 300 ms"))
@@ -127,7 +190,9 @@ def test():
         folder.mkdir()
         (folder / "day.1.jsonl").write_text("\n".join(map(json.dumps, rows)))
         lines = [one for one in sorted(lines) if not (hole and 600_000 < one[0] - base < 1_200_000)]
-        (folder / "j.txt").write_text("".join(f"{at / 1000:.6f} lamp x[1]: pai-mind: an ask: {text}\n" for at, text in lines))
+        gone = f"{base / 1000 + 9:.6f} lamp x[1]: pai-mind: an ask was given up at 410 ms: what it sees, told 1 bytes, functions 0, lines 1" + (", pictures 1024 bytes" if weigh else "") + "\n"
+        gone += f"{base / 1000 + 9:.6f} lamp x[1]: pai-mind: an ask was given up at 41 ms, without a word yet: who a line is for, told 1 bytes, functions 0, lines 1\n"
+        (folder / "j.txt").write_text(gone + "".join(f"{at / 1000:.6f} lamp x[1]: pai-mind: an ask: {text}\n" for at, text in lines))
         return folder, folder / "j.txt"
 
     def measured(sha, folder, name):
@@ -139,9 +204,22 @@ def test():
         assert (round(old["rows"]["a step"]["begun"]), round(old["rows"]["a step"]["read"]), round(old["rows"]["a step"]["pictures"])) == (720, 7_200_000, 72_000), old["rows"]["a step"]
         fits = old["rows"]["whether a skill fits"]
         assert (round(fits["begun"]), round(fits["answered"]), round(fits["read"])) == (720, 288, 2_880_000), fits
-        assert round(said["a step"], 2) == 0.75 and round(said["whether a skill fits"], 2) == 0.75 and said["what it sees"] == 0 and 0.7 < said[None] < 0.76
-        assert old["rows"]["what it sees"]["pictures"] is None and round(new["rows"]["what it sees"]["pictures"]) == 3_000
-        assert "whose words they are" in old["rows"] and old["elsewhere"] == {"who a line is for": 60}
+        assert round(said["a step"], 2) == 0.75 and round(said["whether a skill fits"], 2) == 0.75 and said["what it sees"] == 0 and round(old["rows"]["what it sees"]["begun"]) == 61 and 0.7 < said[None] < 0.76
+        assert old["rows"]["what it sees"]["pictures"] is None and round(new["rows"]["what it sees"]["pictures"]) == 3_001 and "pictures" in old["unknown"] and not new["unknown"]
+        # 950 letters and the digits' first ones are as in the ask before; a step has a picture, so all of it is read.
+        assert 0.0 < fits["anew"] / fits["read"] < 0.06 and old["rows"]["a step"]["anew"] == old["rows"]["a step"]["read"]
+        dumb = measured("dumb", *play(os.path.join(top, "d"), 20, told=False))
+        said = tell([old, dumb])
+        assert said["whether a skill fits"] is None and said[None] is None and dumb["rows"]["whether a skill fits"]["read"] is None, "tokens not told are not tokens saved (dev.sh)"
+        assert "whose words they are" in old["rows"] and old["elsewhere"] == {"who a line is for": 61}
+        folder, name = play(os.path.join(top, "e"), 20)
+        with open(name) as file:
+            lines = [line for line in file if ": what it sees, " not in line or "given up" in line]
+        with open(name, "w") as file:
+            file.writelines(lines)
+        only = side("only", base, base + 3_600_000, folder, [name], old)
+        assert only["rows"]["what it sees"]["read"] == 500 and "read" not in only["unknown"], only["rows"]["what it sees"]
+        assert "read" in side("only", base, base + 3_600_000, folder, [name])["unknown"]
         broken = measured("hole", *play(os.path.join(top, "c"), 20, hole=True))
         assert broken["wrong"] and tell([old, broken])[None] is None
         still = os.path.join(top, "still.txt")
@@ -164,7 +242,7 @@ def main():
         if len(given) < 5:
             parser.error("each side is SHA FROM TO RECORD JOURNAL...")
         sha, since, until, record, *names = given
-        sides.append(side(sha, picture_meter.time_ms(since), picture_meter.time_ms(until), record, names))
+        sides.append(side(sha, picture_meter.time_ms(since), picture_meter.time_ms(until), record, names, sides[0] if sides else None))
     tell(sides)
 
 
