@@ -1,0 +1,11 @@
+Ends outside scoring / scored deliveries kept / mixed kept / both: 0 0 0 0
+| Action ends | Cases | Occasions | Within 500 ms |
+|---|---:|---:|---:|
+| All | 251 | 33 | 251 |
+| Without second lamp | 251 | 33 | 251 |
+| Also omit scheduled | 251 | 33 | 251 |
+| Instead omit mixed | 251 | 33 | 251 |
+| Omit both | 251 | 33 | 251 |
+Any subset of scheduled and mixed retained after filtering: 33 to 33 occasions.
+Timely even in the worst case: 251/251.
+Scheduled does not identify who set it. Diagnostic only.
