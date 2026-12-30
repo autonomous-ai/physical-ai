@@ -20,8 +20,10 @@ its acts and nobody's: no word, no id, no name.
   7. **its own goal turned:** a pose, a shift at rest, a mood. The body's or the feelings', and the bus doesn't say which
 - **Somebody there** by `world/state`'s `here`, at its beginning. **`--empty`: the room is known to have been empty,** and all of it counts as nobody there: in the
   hour that this was written for the lamp believed that it had company for 56 of 60 minutes (Light, 30 Dec).
-- **Tries nobody sees:** a goal that goes 15 counts or more ahead of a joint that doesn't turn, and comes back. It pushes at a stop. Counted by the hour, as
-  such a push is heard, and since 30 December, evening, there may be more of them (a wait that grows, in place of five minutes).
+- **Tries nobody sees:** a goal 15 counts or more ahead of a joint that doesn't turn, and *at once,* within a quarter of a second, back by 10 or more to where the
+  joint stands: told to stop, it had pushed at something. Counted by the hour, as such a push is heard, and since 30 December, evening, there may be more of
+  them (a wait that grows, in place of five minutes). *A goal that glides back is its breath: the first version took each breath of a head that hangs a little
+  under its goal for one, 684 an hour (tests-9674).*
 
 **Bars, set before any run (30 Dec 2026),** for time with nobody there: of 4, 5 and 7 together at most 2 an hour; tries at most 4 an hour. Getting up is counted
 and not judged: whether there was a reason is for whoever has the ears and the eyes. Under half an hour with nobody there: no verdict."""
@@ -35,7 +37,7 @@ BEFORE = {"act/request": "an ask", "hearing/line": "a line", "call/verdict": "a 
 nobody.WANTED += (JOINTS, POSTURE, NOW, PROGRESS, GAZE, WORLD, *BEFORE)
 SPEED, OVER_S, BREAK_S, SIZE, SHARE, AHEAD, BACK, COUNT = 2.0, 0.4, 0.6, 3.0, 5, 15 * 360 / 4096, 10 * 360 / 4096, 360 / 4096
 KINDS = ("getting up", "lying down", "an act", "it follows", "told to stop, and slipped", "moved with its goal still", "the way home from a look", "its own goal turned")
-OWN, HALF_HOUR, HOME_S = (KINDS[4], KINDS[5], KINDS[7]), 1800, 15.0
+OWN, HALF_HOUR, HOME_S, STEP_S = (KINDS[4], KINDS[5], KINDS[7]), 1800, 15.0, 0.25
 
 
 class Body:
@@ -93,14 +95,11 @@ class Body:
         first_at, first = self.joints[0]
         fast = [n for n in joints if n in first and at - first_at >= OVER_S / 2 and abs(joints[n][1] - first[n][1]) >= SPEED * (at - first_at)]
         for n, (goal, is_) in joints.items():
-            pushed = self.ahead.get(n)
-            if abs(goal - is_) >= AHEAD and not fast:
-                if pushed is None:
-                    self.ahead[n] = (at, is_)
-            elif pushed is not None:
-                if abs(is_ - pushed[1]) <= 6 * COUNT and abs(goal - is_) <= BACK and at - pushed[0] < 5:
-                    self.tries.append((at, n, self.alone()))
-                del self.ahead[n]
+            before = [row[n] for when, row in self.joints if at - when <= STEP_S and n in row]
+            came = any(abs(g - p) >= AHEAD and abs(goal - g) >= BACK and abs(goal - is_) <= AHEAD / 2 and abs(is_ - p) <= 6 * COUNT for g, p in before)
+            if came and at - self.ahead.get(n, -9.0) > 1.0:
+                self.tries.append((at, n, self.alone()))
+                self.ahead[n] = at
         move = self.moves[-1] if self.moves and at - self.moves[-1]["till"] <= BREAK_S else None
         if fast and move is None:
             move = {"at": first_at, "till": at, "rows": list(self.joints), "alone": self.alone(), "plays": None, "gaze": False, "home": first_at - self.gazed <= HOME_S, "hand": False, "here": self.here,
@@ -202,11 +201,13 @@ def test():
             roll = [3.0 + there, 3.0 + there]
         elif t >= 700:
             roll = [3.0 + (3 if 800 <= t < 801 or 900 <= t < 901 else 0), 3.0]  # Two tries that nobody sees.
+            if 1200 <= t < 3000:  # It hangs a little under its goal, and breathes.
+                roll = [3.0 + 1.3 + 0.8 * math.sin(t * 1.2), 3.0]
         return shoulder, roll
 
     for n in range(int(3600 * 12)):
         t = n / 12
-        if 60 < t < 3000 and not any(a - 2 <= t <= a + 12 for a in (100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1010)):
+        if 60 < t < 3000 and not any(a - 2 <= t <= a + 12 for a in (100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1010)) and not 1200 <= t < 1500:
             if n % 6:
                 continue
         shoulder, roll = course(t)
@@ -227,7 +228,7 @@ def test():
         (1000, "it follows"), (1010, "the way home from a look")], [
             (round(move["at"] - 1_798_474_000, 1), move["kind"], move["why"]) for move in moves]
     assert moves[0]["why"] == "a line" and moves[1]["why"] == "nothing in 10 s before" and moves[2]["why"] == "move.nod (thought)", moves
-    assert len(body.tries) == 2, body.tries
+    assert [round(at - 1_798_474_000) for at, *_ in body.tries] == [510, 801, 901], body.tries  # The goal taken back behind the sinking, and the two; no breath.
     assert show(body) == (False, True)
     company = [(at, topic, {"here": {"someone": True}} if topic == WORLD else what) for at, topic, what in told]
     for empty, alone in ((False, 0), (True, 8)):  # It believes that it has company, and the room is known to be empty.
