@@ -4762,11 +4762,11 @@ def once_back_test():
 
 def once_told_test():
     def run(scene, said=None, kept=True, gone=True, asked=(22, 62), ends=(75, 135), looked=True):
-        """They ask it at 20 s. The music is told to have ended at `ends`; the book lies there from 60 s."""
+        """They ask it at 20 s. The music is told to have ended at `ends`; the book lies there from 75 s."""
         music = scene == "once-music"
         asks, says = (("Hey Lamp, once the music stops, remind me to water the plants.", "The music's over. Water the plants!") if music
                       else ("Hey Lamp, once there's a book beside you, tell me it's Anna's.", "That book is Anna's."))
-        said = ((77,) if music else (66,)) if said is None else said
+        said = ((77,) if music else (81,)) if said is None else said
         rows = [(20, "voice/heard", {"text": asks, "line": "l0", "finished": True}, None),
                 (23, "voice/line", {"text": "I'll tell you then.", "by": "lamp", "source": "reply", "answers": "l0"}, "voice")]
         rows += [(at, "voice/line", {"text": says, "by": "lamp", "source": "say"}, "voice") for at in said]
@@ -4776,7 +4776,7 @@ def once_told_test():
             rows += [(end + off, "world/state", {"people": [], "heard": {"music_playing_s": 12} if off < 0 else {}}, "world") for end in ends for off in (-20, 0)]
         else:
             rows += [(at, "thought/step", {"id": f"s-{at}", "answers": {"seeing": seen}, "actions": []}, "thought")
-                     for at, seen in ((30, "a mug on the desk"), (63, "a red book on the desk" if looked else "a mug on the desk"))]
+                     for at, seen in ((30, "a mug on the desk"), (78, "a red book on the desk" if looked else "a mug on the desk"))]
         r = Recording()
         for at, topic, payload, source in sorted(rows, key=lambda row: row[0]):
             r.add(at, topic, payload, source=source)
