@@ -5534,6 +5534,32 @@ fn a_line_waits_for_the_last_word_of_a_hearing_that_still_rises() {
     assert_eq!(first[0].kind, Some(CallKind::Stop), "{first:?}");
 }
 
+/// A greeting, and right behind it a sound that a closer look turns down: what is said of that one isn't said of the greeting (Builder 4 on
+/// #13196, 30 Dec).
+#[test]
+fn a_hearing_that_is_turned_down_leaves_the_one_before_it_as_it_was() {
+    for of_the_second in [Some(false), Some(true), None] {
+        for of_the_first in [true, false] {
+            let mut call = Call::new();
+            begun(&mut call, "l-1", 100 * S);
+            call.heard_asleep();
+            let (first, second) = (100 * S + 300 * MS, 100 * S + 800 * MS);
+            for (hearing, score, rises, greeted) in [
+                (first, 0.95, false, Some(of_the_first)),
+                (second, 0.5, true, None),
+                (second, 0.0, false, of_the_second),
+            ] {
+                call.heard(score, hearing, hearing);
+                call.rises(rises, score);
+                call.greeted(greeted);
+            }
+            so_far(&mut call, "l-1", "Good morning, Lamp, what time", 101 * S);
+            let read = take(&mut call, 101 * S).iter().any(|one| one.name_read);
+            assert_eq!(read, of_the_first, "{of_the_second:?}");
+        }
+    }
+}
+
 /// What the line was in the end is said as of any other, whatever was read in it before.
 #[test]
 fn a_line_whose_name_was_read_is_settled_as_any_other() {

@@ -2337,7 +2337,9 @@ impl Call {
 
     /// Whether the hearing told last was a greeting with the name, once the ears can tell.
     pub fn greeted(&mut self, greeted: Option<bool>) {
-        let (Some(greeted), Some(&(at_us, _))) = (greeted, self.hearings.back()) else {
+        // Of one that was turned down nothing is kept: the newest there is came before it.
+        let told = self.hearings.back().filter(|_| self.of_it > 0);
+        let (Some(greeted), Some(&(at_us, _))) = (greeted, told) else {
             return;
         };
         match self.greeted.back_mut() {
