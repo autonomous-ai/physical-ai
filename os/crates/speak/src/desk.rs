@@ -180,6 +180,9 @@ pub struct Desk {
     unheard: Vec<String>,
     /// The newest line said to the lamp whose answer nobody has heard yet, and whether that is for good.
     owed: Option<Owed>,
+    /// A line of a care turn whose answer isn't over yet (contract 0.566), whoever it was said to: nothing that rings goes before that.
+    /// It is told to nobody, and goes with the answer.
+    cared: Option<String>,
     /// The last remark of its own that was heard.
     remark: Option<Remark>,
     /// The lines in which somebody called the lamp, as it stands, and of which it isn't settled yet. More than one, where a
@@ -221,7 +224,7 @@ impl Desk {
         let answers: Vec<String> = ask.lines().map(str::to_owned).collect();
         let taken = self.takes_words(ask, piece);
         if taken.is_err() {
-            self.no_longer_owed(|line| answers.iter().any(|one| one == line));
+            self.answered(|line| answers.iter().any(|one| one == line));
         }
         taken
     }
@@ -266,8 +269,9 @@ impl Desk {
         }
         // It came just after the verdict that would have ended it here ([`Desk::settled`]). Kept to wait, it
         // would have the voice's turn, for which that answer waits. What a person set to sound at its time is said now, and the
-        // answer behind it.
-        if ask.answers_nobody && !ask.rings && self.owed.as_ref().is_some_and(|owed| owed.settled) {
+        // answer behind it, but for the answer of a care turn.
+        let owed = self.owed.as_ref().is_some_and(|owed| owed.settled);
+        if ask.answers_nobody && (owed && !ask.rings || self.cared.is_some()) {
             return Err(VoiceNow::ANSWER_FIRST);
         }
         // The rest of a remark whose moment went by while it was written.
@@ -413,11 +417,17 @@ impl Desk {
         self.called.retain(|line| !answered(line));
     }
 
+    /// The answer to such a line is over, or none comes.
+    fn answered(&mut self, is: impl Fn(&str) -> bool) {
+        self.cared.take_if(|line| is(line));
+        self.no_longer_owed(is);
+    }
+
     /// What the mind made of a line: one it says nothing to gets no answer, and none is owed once its
     /// answer is over, also when none of it came here.
     pub fn decided(&mut self, decision: &MindDecision) {
         if decision.cause == MindCause::Line && (!decision.said || decision.over.is_some()) {
-            self.no_longer_owed(|line| {
+            self.answered(|line| {
                 decision.cause_id == line || decision.also.iter().any(|also| also == line)
             });
         }
@@ -426,6 +436,7 @@ impl Desk {
     /// The mind that owed an answer is gone, and the answer with it.
     pub fn mind_gone(&mut self) {
         self.owed = None;
+        self.cared = None;
         self.called.clear();
     }
 
@@ -601,6 +612,22 @@ impl Desk {
         }
         self.called.retain(|line| *line != verdict.line);
         self.settled(&verdict.line, verdict.called.open);
+        if verdict.care {
+            self.nothing_rings();
+            // A second reading may say it once that answer is over: then nothing is left to wait for.
+            let waits = self.asks.iter().any(|one| one.answers(&verdict.line));
+            if verdict.again.is_none() || waits {
+                self.cared = Some(verdict.line.clone());
+            }
+        }
+    }
+
+    /// What a person set to sound at its time ends, also as it sounds: somebody is in need, and is answered first. It ends as by any
+    /// line of theirs, and nothing tells more of it. The mind offers it again behind the answer.
+    fn nothing_rings(&mut self) {
+        for saying in self.asks.iter_mut().filter(|one| one.ask.rings) {
+            saying.end("user_interrupted", Some(PERSON.to_owned()));
+        }
     }
 
     /// The stop itself comes from the gate ([`Self::stop`]), at the first verdict that says so. The mind hears that one too and
@@ -658,13 +685,16 @@ impl Desk {
 
     /// The last word on `line` as `pai-world` heard it, which tells it once a second: what the mind said of it can be lost on the way
     /// here, and it says it once. Comes that one all the same, it finds nothing left to do. `open` as the verdict has it: of a stop it
-    /// is no, and what the gate stops ends by the gate.
-    pub fn told_by_the_world(&mut self, line: &str, open: bool) {
+    /// is no, and what the gate stops ends by the gate. `in_need`: the world knows of somebody in need, which that verdict would have said.
+    pub fn told_by_the_world(&mut self, line: &str, open: bool, in_need: bool) {
         if !open {
             self.no_longer_owed(|one| one == line);
         }
         self.called.retain(|one| one != line);
         self.settled(line, open);
+        if in_need {
+            self.nothing_rings();
+        }
     }
 
     /// Which minds are there to say it. None, or another than before: what the last one had still to say nobody says. An answer that
@@ -944,7 +974,7 @@ impl Desk {
         }
         while let Some(at) = self.asks.iter().position(|one| one.words.ended().is_some()) {
             let over = self.asks.remove(at);
-            self.no_longer_owed(|line| over.ask.lines().any(|one| one == line));
+            self.answered(|line| over.ask.lines().any(|one| one == line));
             self.tell.extend(over.over(now_us));
         }
         std::mem::take(&mut self.tell)

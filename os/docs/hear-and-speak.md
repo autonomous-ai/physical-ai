@@ -104,6 +104,11 @@ line turns out to be for the lamp. It goes before an answer that waits already, 
 behind it, whole, and its time to begin counts from the end of what rings: two timers at once don't cost it. Until 30 December it waited for each answer that was on
 its way, and with somebody talking all the while a timer came 21 s late.
 
+**But whoever is in need is answered before anything rings** (contract 0.566): a settled verdict with `care`, whoever the line was
+said to, ends what rings, also as it sounds, and until that answer is over, or it is known that none comes, nothing that rings is
+taken. The mind offers it again behind it. What ends says `user_interrupted`, as by any line, and nothing here tells more. Where
+that verdict is lost, `world/state` tells the line once a second, and `in_need_us` with it: what rings then ends as well.
+
 **A piece that comes late** leaves a pause, as the sentence before it has ended. If the talk's writer is gone, its end
 is told as failed.
 

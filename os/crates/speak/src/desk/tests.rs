@@ -1809,6 +1809,114 @@ fn what_rings_goes_before_an_answer_that_waits_and_costs_it_nothing() {
     assert_eq!(told(&["d", "a", "e"]), ["d", "e", "a"]);
 }
 
+/// Somebody says that they don't want to live any more as their timer falls due. They are answered first, whoever they said it to, whether
+/// the ring waits, sounds already or is asked just behind the verdict, and also where that verdict is lost and only the world tells it.
+/// What ends says of it no more than of any other line of theirs.
+#[test]
+fn whoever_is_in_need_is_answered_before_anything_rings() {
+    let due = |id: &str| Ask {
+        answers_nobody: true,
+        rings: true,
+        between: true,
+        cause: Some("due-1".to_owned()),
+        by_us: 60 * S,
+        ..answer(id)
+    };
+    let pasta = |talk: &str| {
+        let words = "Your pasta is ready now. Turn the stove off.";
+        piece(talk, 1, words, Some(AnswerEnd::Whole))
+    };
+    let care = |open: bool| CallVerdict {
+        care: true,
+        ..verdict("l-1", open)
+    };
+    let over = || of_line("l-1", TurnState::Ended, Some(true));
+    let answered = ["a: begun", "a: Did - - 8"];
+    for to_the_lamp in [true, false] {
+        // It waits, as they speak.
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        room.desk.ask(due("d"), pasta("t-d")).unwrap();
+        assert!(room.steps(20).is_empty());
+        room.desk.talks(over());
+        room.desk.judged(&care(to_the_lamp));
+        assert_eq!(room.steps(1), ["d: Dropped user_interrupted person 0"]);
+        // Another falls due before the answer is there, and while it is said.
+        let no = Err(VoiceNow::ANSWER_FIRST);
+        assert_eq!(room.desk.ask(due("e"), pasta("t-e")), no);
+        room.desk.ask(answer("a"), line("t-a")).unwrap();
+        room.steps(3);
+        assert_eq!(room.desk.ask(due("f"), pasta("t-f")), no);
+        assert_eq!(room.steps(160)[1..], answered, "{to_the_lamp}");
+        // Behind it things ring again.
+        room.desk.ask(due("g"), pasta("t-g")).unwrap();
+        assert_eq!(room.steps(400).last().unwrap(), "g: Did - - 36");
+
+        // It sounds already.
+        let mut room = Room::new();
+        room.desk.ask(due("d"), pasta("t-d")).unwrap();
+        room.steps(30);
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        room.desk.talks(over());
+        room.desk.judged(&care(to_the_lamp));
+        room.desk.ask(answer("a"), line("t-a")).unwrap();
+        let told = room.steps(160);
+        assert!(told[1].starts_with("d: Cut user_interrupted person"));
+        assert_eq!(told[2..], answered, "{to_the_lamp}");
+
+        // The verdict is lost, and the world knows.
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        room.desk.ask(due("d"), pasta("t-d")).unwrap();
+        room.desk.talks(over());
+        room.desk.told_by_the_world("l-1", to_the_lamp, true);
+        room.desk.ask(answer("a"), line("t-a")).unwrap();
+        assert_eq!(room.steps(160)[1..], answered, "{to_the_lamp}");
+    }
+}
+
+/// What rings waits for that answer and for nothing else: none comes, the mind is gone, or it is a second reading behind the answer.
+#[test]
+fn nothing_that_rings_waits_for_an_answer_that_never_comes() {
+    let due = || Ask {
+        answers_nobody: true,
+        rings: true,
+        cause: Some("due-1".to_owned()),
+        ..answer("d")
+    };
+    let care = |again: Option<pai_msgs::AgainHad>| CallVerdict {
+        care: true,
+        again,
+        ..verdict("l-1", true)
+    };
+    let quiet = |json: serde_json::Value| serde_json::from_value::<MindDecision>(json).unwrap();
+    for how in ["none comes", "gone", "again"] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        room.desk
+            .talks(of_line("l-1", TurnState::Ended, Some(true)));
+        match how {
+            "none comes" => {
+                room.desk.judged(&care(None));
+                let said = json!({"id": "d-1", "cause": "line", "cause_id": "l-1", "said": false});
+                room.desk.decided(&quiet(said));
+            }
+            "gone" => {
+                room.desk.judged(&care(None));
+                room.desk.mind_gone();
+            }
+            _ => {
+                room.desk.judged(&verdict("l-1", true));
+                room.desk.ask(answer("a"), line("t-a")).unwrap();
+                room.steps(160);
+                room.desk.judged(&care(Some(pai_msgs::AgainHad::Had)));
+            }
+        }
+        assert_eq!(room.desk.ask(due(), line("t-d")), Ok(()), "{how}");
+        assert_eq!(room.steps(160).last().unwrap(), "d: Did - - 8", "{how}");
+    }
+}
+
 /// Somebody calls it over its own words: they are silent, and it listens. An answer that sounds in a pause of its
 /// line is speaking.
 #[test]
@@ -2073,7 +2181,7 @@ fn the_world_tells_the_word_that_was_lost_on_the_way() {
             .talks(of_line("l-2", TurnState::Ended, Some(true)));
         assert_eq!(room.desk.waits_for_a_word(), ["l-2"]);
         assert_eq!(room.steps(100), ["a: begun"]);
-        room.desk.told_by_the_world("l-2", for_it);
+        room.desk.told_by_the_world("l-2", for_it, false);
         assert!(room.desk.waits_for_a_word().is_empty());
         let told = room.steps(100).to_vec();
         let cut = told[1].starts_with("a: Cut user_interrupted person");

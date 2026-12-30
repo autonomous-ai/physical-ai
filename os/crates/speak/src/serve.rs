@@ -872,13 +872,14 @@ impl Serve {
         let Ok(happened) = WorldHappened::deserialize(&world["happened"]) else {
             return;
         };
+        let in_need = world["signals"]["in_need_us"].is_u64();
         for line in waits {
             // It may stand in an entry of its own.
             let of_it = |one: &&Happened| one.r#ref.as_ref() == Some(&line);
             let of_it = || happened.entries.iter().rev().filter(of_it);
             let first = || of_it().find_map(|one| one.heard.as_ref()?.called);
             if let Some(called) = of_it().find_map(|one| one.judged).or_else(first) {
-                self.desk.told_by_the_world(&line, called.open);
+                self.desk.told_by_the_world(&line, called.open, in_need);
             }
         }
     }
