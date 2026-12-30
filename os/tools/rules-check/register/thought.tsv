@@ -7,6 +7,9 @@ thought/another.rs STEP	signal	pai-eyes' own measure for a cell that changed (CE
 thought/another.rs STILL	signal	How little differs from one second to the next where nothing moves: nothing. It tells one picture from another; what the lamp does with a new one is the model's
 thought/another.rs STILL_FOR_US	signal	For how long nothing has moved before a single cell counts, so that the cup is seen and not the hand: tells one picture from another, by the PM's hour of pictures at a desk (#13196, 30 December); what the lamp does with a new one is the model's
 thought/another.rs WIDE	signal	The size the camera's picture is made small to before it is held against the last thought's
+thought/both.rs FITS	plumbing	how near a point's light must come to the others' to count as the same: the camera's noise, 5 of 255 steps
+thought/both.rs OFF	signal	how far the joints' word and the picture may be apart: in 60 stands drawn with the arm's own model the two were never further than this and what the arm carried the camera
+thought/both.rs QUALITY	plumbing	how well a picture that is written anew is kept: 90 of 100, for the model alone
 thought/curious.rs Remarks::KEPT	plumbing	How many of its remarks are kept to find the earlier one by its id: memory. One older than that is named by the voice's ask
 thought/day.rs WAIT_FORGETTING	plumbing	how long one question to pai-memory may take right after a forget, asked beside the loop: longer than it answers nobody then; when it runs out the thinking goes on without the pages
 thought/describe.rs MOST_PLACES	plumbing	Room: of how many places a small picture is kept in memory to compare with, the newest. One of a place let go is described alone, as at the first look.

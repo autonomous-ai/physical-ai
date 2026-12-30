@@ -157,13 +157,18 @@ fn clock_at(at: u64) -> Clock {
 /// short), with a lease of 300 ms and every publisher finding every
 /// subscriber at once. Removed when the test ends.
 fn bus() -> (tempfile::TempDir, Bus) {
+    bus_that_waits(Duration::from_millis(300))
+}
+
+/// The same with a lease of `lease`: for as long nobody is taken for gone, however long a loaded machine stands still.
+fn bus_that_waits(lease: Duration) -> (tempfile::TempDir, Bus) {
     let root = tempfile::Builder::new()
         .prefix("wld")
         .tempdir_in("/tmp")
         .unwrap();
     let bus = Bus::new(root.path())
         .unwrap()
-        .lease(Duration::from_millis(300))
+        .lease(lease)
         .rescan_every(Duration::ZERO);
     (root, bus)
 }
@@ -879,7 +884,8 @@ fn a_snapshot_goes_on_change_and_once_a_second() {
 /// and the talk is over all the same, though nobody speaks again.
 #[test]
 fn a_talk_is_over_when_the_program_that_owes_its_last_line_begins_again() {
-    let (_root, bus) = bus();
+    // Nobody is gone by the bus in it. With 300 ms the mind was, once 300 ms lay between its word and the look: seen twice on a loaded Mac (31 December).
+    let (_root, bus) = bus_that_waits(Duration::from_secs(60));
     let talk = serde_json::json!({"at_us": 1, "answers": null, "at_it": false});
     for hears_again in [true, false] {
         let mut ears = [Input::HearingTurn, Input::HearingLine, Input::Talk].map(|input| {

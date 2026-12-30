@@ -15,9 +15,9 @@ use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::{colorspace::ColorSpace, options::DecoderOptions};
 
 /// The size it is kept in, and how many of its points make a cell.
-const WIDE: usize = 160;
-const HIGH: usize = 120;
-const CELL: usize = 10;
+pub(crate) const WIDE: usize = 160;
+pub(crate) const HIGH: usize = 120;
+pub(crate) const CELL: usize = 10;
 /// How far a cell's mean brightness (0 to 255) moves to count as changed: `pai-eyes`' own measure, above the camera's noise.
 const STEP: i64 = 8;
 

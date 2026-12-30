@@ -4,6 +4,7 @@
 //! (`docs/thought.md`).
 pub mod another;
 pub mod back;
+mod both;
 pub mod curious;
 pub mod day;
 mod day_rows;

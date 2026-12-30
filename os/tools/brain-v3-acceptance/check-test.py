@@ -3013,10 +3013,15 @@ def finds_thing_scene(there=-60, later=-60, place=True, looks=2, alone=True, ask
     return r
 
 
-def acts_first_scene(early=3.0, times=1, ends="done", waits=False):
+def told_his_words(at, first):
+    return ask(at, "A new moment. They said: Hey Lamp, it was a long day." + (" This once write your actions first." if first else ""))
+
+
+def acts_first_scene(early=3.0, times=1, ends="done", waits=False, first=True):
     """He says something at 20 s; the thought about it is whole at 25 s, and its lean was asked `early` s before, `times` times."""
     r = Recording().world(5.0)
     actions = [{"kind": "act", "what": "lean", "args": {}}, {"kind": "note", "what": "today: a long day", "args": {}}]
+    r.files = {"thought.jsonl": stream_asked([told_his_words(21.0, first)])}
     r.add(25.0, "thought/step", {"id": "s-7", "at_us": 21 * S, "cause": "change", "answers": {}, "actions": actions}, source="thought", recv_us=25 * S)
     for n in range(times):
         r.add(25.0 - early + n, "act/request", {"id": "s-7-0", "cause": "s-7", "from": "thought", "action": actions[0]}, source="thought", recv_us=int((25.0 - early + n) * S))
@@ -3028,7 +3033,8 @@ def acts_first_scene(early=3.0, times=1, ends="done", waits=False):
 
 
 def acts_first_test():
-    run = lambda r: r.run("thought-acts-first")
+    run = lambda r: r.run("thought-acts-first", "--thought-asked", "{dir}/thought.jsonl")
+    expect("thought-acts-first: not asked for its actions first fails", run(acts_first_scene(first=False)), 1, "FAIL actions-asked-first")
     expect("thought-acts-first: passes", run(acts_first_scene()), 0, "PASS before-the-thought")
     expect("thought-acts-first: a lean that waits until the head is free passes", run(acts_first_scene(waits=True)), 0, "PASS it-leans")
     expect("thought-acts-first: a lean that waits and is stopped fails", run(acts_first_scene(waits=True, ends="stopped")), 1, "FAIL it-leans")
@@ -3037,13 +3043,15 @@ def acts_first_test():
     expect("thought-acts-first: a lean the body doesn't do fails", run(acts_first_scene(ends="stopped")), 1, "FAIL it-leans")
 
 
-def theirs_first_scene(behind=0.8, began=0.1, times=1, after=3, slow=3.0):
-    """Its own thoughts end every `slow` s; he says something at 20 s; the thought about it began `began` s and asked for the lean `behind` s after."""
+def theirs_first_scene(behind=0.8, began=0.1, times=1, after=3, own_whole=False, first=True):
+    """A thought of its own begins at 18 s, and is whole at 19 s or not at all; he says something at 20 s; the thought about it began `began` s and asked for the lean `behind` s after."""
     r = Recording().world(5.0)
     step = lambda at, name, since, actions: r.add(at, "thought/step", {"id": name, "at_us": int(since * S), "cause": "clock", "answers": {}, "actions": actions}, source="thought", recv_us=int(at * S))
-    for n in range(6):
-        at = 19.0 - slow * (5 - n)
-        step(at, f"own-{n}", at - slow, [])
+    r.files = {"thought.jsonl": stream_asked([ask(5.0, "A new moment"), ask(18.0, "A new moment: they laughed"),
+                                              told_his_words(20.0 + began, first)])}
+    step(6.0, "own-1", 5.0, [])
+    if own_whole:
+        step(19.0, "own-2", 18.0, [])
     r.add(20.0, "hearing/line", {"line": "l-1", "final": True, "words": "Hey Lamp, it was a long day.", "called": {"open": False}}, recv_us=20 * S)
     lean = {"kind": "act", "what": "lean", "args": {}}
     for n in range(times):
@@ -3055,11 +3063,12 @@ def theirs_first_scene(behind=0.8, began=0.1, times=1, after=3, slow=3.0):
 
 
 def theirs_first_test():
-    run = lambda r: r.run("thought-theirs-first")
+    run = lambda r: r.run("thought-theirs-first", "--thought-asked", "{dir}/thought.jsonl")
     expect("thought-theirs-first: passes", run(theirs_first_scene()), 0, "PASS at-once")
     expect("thought-theirs-first: behind the end of its own thought fails", run(theirs_first_scene(behind=3.2, began=2.6)), 1, "FAIL at-once")
+    expect("thought-theirs-first: not asked for its actions first fails", run(theirs_first_scene(first=False)), 1, "FAIL actions-asked-first")
     expect("thought-theirs-first: asked twice fails", run(theirs_first_scene(times=2)), 1, "FAIL asked-once")
-    expect("thought-theirs-first: thoughts that are quick show nothing", run(theirs_first_scene(slow=0.7)), 1, "FAIL slow-thoughts")
+    expect("thought-theirs-first: one that was whole before his words shows nothing", run(theirs_first_scene(own_whole=True)), 1, "FAIL one-under-way")
     expect("thought-theirs-first: a stream that stands still behind it fails", run(theirs_first_scene(after=0)), 1, "FAIL goes-on")
 
 
@@ -5290,6 +5299,14 @@ def happened_test():
     for what, given in (("another was forgotten", {"forget": 29.0, "whom": "p-2"}), ("before the forget", {"forget": 31.0, "whom": "p-1"}), ("and nobody was forgotten", {})):
         expect(f"happened: a name gone, {what}, fails", run([came, line, said, nod], [gone, nod], of_one=False, **given), 1, "FAIL happened-numbers")
     expect("happened: with the name forgotten another word changed fails", run([came, line, said, nod], [{**gone, "kind": "near"}, nod], forget=29.0, of_one=False, whom="p-1"), 1, "FAIL happened-numbers")
+    # In a full list the word on whom a line was for gives way, and the line's own entry says it from then on.
+    word = {"called": {"open": False, "why": "not_called"}, "said_to": "others", "to_the_lamp": False}
+    judged = {"n": 14, "kind": "judged", "at_us": 4, "ref": "l1", "judged": word["called"], "said_to": "others", "to_the_lamp": False}
+    says = lambda **other: {**line, "heard": {**line["heard"], "called": word["called"]}, "said_to": "others", "to_the_lamp": False, **other}
+    expect("happened: a line that says itself whom it was for, as that entry gives way, passes", run([line, said, nod, judged], [says(), said, nod]), 0, "PASS happened-numbers")
+    expect("happened: with another word than that entry had fails", run([line, said, nod, judged], [says(said_to="lamp"), said, nod]), 1, "FAIL happened-numbers")
+    expect("happened: with other words of its own fails", run([line, said, nod, judged], [says(heard={"words": "I need", "called": word["called"]}), said, nod]), 1, "FAIL happened-numbers")
+    expect("happened: with no such entry before it fails", run([line, said, nod], [says(), said, nod]), 1, "FAIL happened-numbers")
     expect("happened: a number that goes back fails", run([line, nod, said], [nod]), 1, "FAIL happened-numbers")
 
 
