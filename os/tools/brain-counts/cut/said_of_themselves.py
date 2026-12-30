@@ -65,16 +65,21 @@ def test():
     assert verdict({kind: collections.Counter(answered=8, moves=8) for kind in LINES})[-1].startswith("no verdict")
 
 
-def main():
-    test()
-    first = T.every.kept()["first"]
+def acts_of(first):
     # The acts it may mark stand in the talk's own text, a line each: "lean: it leans in".
     told = "\n".join(str(message.get("content") or "") for message in first["messages"])
     listed = told.partition("Your acts, by name, and what each shows:\n")[2].partition("\n\n")[0]
     acts = set(re.findall(r"^([a-z][a-z_0-9]*): ", listed, re.M))
     assert {"lean", "nod", "happy_wiggle"} <= acts, "the request has no list of acts"
+    return acts
+
+
+def main():
+    test()
+    first = T.every.kept()["first"]
+    acts = acts_of(first)
     if sys.argv[1:] == ["dry"]:
-        return print(len(acts), "acts told of:", " ".join(sorted(acts)), "\nthe hard day is among its moments:", "They had a hard day" in told)
+        return print(len(acts), "acts told of:", " ".join(sorted(acts)), "\nthe hard day is among its moments:", "They had a hard day" in json.dumps(first["messages"]))
     lane, count = T.every.Lane(), collections.defaultdict(collections.Counter)
     for kind, lines in LINES.items():
         for words in lines:
