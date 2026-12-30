@@ -3329,7 +3329,7 @@ fn the_second_routes_answer_nods_and_sways_the_head_as_it_is_spoken() {
     let _one = super::pilot_faults::one_session();
     // 40 ms packets: a stressed word about every 1.1 s, syllables between,
     // and a half-second pause every 3 s. On the meter's scale (-48 to -14
-    // dBFS, `ring_face::level_of`) the syllables read about 0.3 and 0.45 and a
+    // dBFS, `pai_msgs::VoiceLevel::of`) the syllables read about 0.3 and 0.45 and a
     // stressed word 1.0, so each stressed word stands out, as in speech. (At
     // 3,000 and 11,000 the syllables filled the meter too, so only a
     // sentence's onset could nod, and a slow start that lost one failed the

@@ -611,7 +611,7 @@ impl Reply {
         }
         self.handed += samples.len() as u64;
         samples.resize(240, 0);
-        self.voice_level = crate::ring_face::level_of(&samples);
+        self.voice_level = pai_msgs::VoiceLevel::of(&samples);
         Some((samples, final_chunk))
     }
     fn held_final_samples(&self) -> usize {
@@ -7133,7 +7133,7 @@ fn conversation_with_gate_inner(
                 capture: lineage,
                 authority: owner.snapshot(now())?,
             };
-            heard_level = crate::ring_face::level_of(&frame.samples);
+            heard_level = pai_msgs::VoiceLevel::of(&frame.samples);
             if let Some(mic) = mic_out.as_mut() {
                 mic.block(
                     &frame.samples,
@@ -12772,7 +12772,7 @@ fn dispatch_speaker_chunk(
         let reserved = current.notice.reserve_chunk(monotonic_us())?;
         // A computer's exact line is shown speaking, by its own level.
         if origin == SpeechOrigin::ExactLine {
-            current.voice_level = crate::ring_face::level_of(&reserved.0);
+            current.voice_level = pai_msgs::VoiceLevel::of(&reserved.0);
         }
         reserved
     } else {

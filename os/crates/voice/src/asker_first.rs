@@ -49,7 +49,7 @@
 //!   The voice always records ([`Mode::from_environment`]), as the product
 //!   ran it; the switch that chose the mode is removed.
 //!
-//! Levels are on the face's scale (`ring_face::level_of`): 0 is -48 dBFS
+//! Levels are on the face's scale (`pai_msgs::VoiceLevel::of`): 0 is -48 dBFS
 //! or under, 255 is -14 dBFS or over, 7.5 to a decibel.
 
 use std::collections::VecDeque;

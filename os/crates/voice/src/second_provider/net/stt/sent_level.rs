@@ -76,7 +76,7 @@ impl SentLevel {
             if let Some(floor) = self.floor {
                 self.block.push(sample);
                 if self.block.len() == BLOCK_SAMPLES {
-                    if crate::ring_face::level_of(&self.block) >= floor {
+                    if pai_msgs::VoiceLevel::of(&self.block) >= floor {
                         self.over += BLOCK_SAMPLES as u64;
                     }
                     self.block.clear();
@@ -111,7 +111,7 @@ impl SentLevel {
         if self.samples == 0 {
             return None;
         }
-        let part = if !self.block.is_empty() && crate::ring_face::level_of(&self.block) >= floor {
+        let part = if !self.block.is_empty() && pai_msgs::VoiceLevel::of(&self.block) >= floor {
             self.block.len() as u64
         } else {
             0

@@ -409,7 +409,7 @@ impl Timing {
         let horizon = now_us.saturating_add(FORETELL_US.min(FARTHEST_US));
         while index + per <= ahead.len() && at(index) < horizon {
             let (start_us, end_us) = (at(index), at(index + per));
-            let level = crate::ring_face::level_of(&ahead[index..index + per]);
+            let level = pai_msgs::VoiceLevel::of(&ahead[index..index + per]);
             said.push(Said::Playout(VoicePlayout {
                 stamp: self.stamp(2, now_us),
                 session_id: self.session_id.clone(),
