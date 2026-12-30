@@ -2502,6 +2502,9 @@ impl Stream {
         let mut past = std::mem::take(&mut self.past);
         let (held, for_room) = (self.to_say.take(), self.for_room.take());
         let cut = self.afresh(opening);
+        // What is carried was judged by its words alone, and a note or a draft may say the thing in others: the
+        // day's record has no words of a step told from it until none of it is told ([`Self::free_words`]).
+        self.withheld = self.withheld.or(Some(Withheld::Forgot));
         // Once the question has fallen out of history, there is no evidence
         // a bare reply or a draft answering it is independent.
         let mut exchanges = std::collections::HashMap::<String, String>::new();

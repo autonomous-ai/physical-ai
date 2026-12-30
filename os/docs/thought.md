@@ -120,7 +120,9 @@ nothing, so a memory down for a moment never takes the pages out (`day::Told`).
 The stream matches a question and its replies as one exchange. It keeps
 independent exchanges, notes, completed finds and descriptions. A remark
 waiting for someone to turn also loses its place if it depended on a
-forgotten line or lookup. A full or unverified forget clears everything as
+forgotten line or lookup. The day's record has no words of a step told from
+what was kept, until none of it is told (`forgot`, "Why it did what it did" below).
+A full or unverified forget clears everything as
 in [0.108](contract/0.108.md). In both cases the model starts with a clean
 opening. Mixed history, drafts in flight and raw pictures go. Old replies
 and rereadings cannot restore words. New lines arriving while the opening
@@ -790,8 +792,10 @@ the step was told. Nothing the stream does reads them, and no step waits for the
 - **What has no words, only ids and times:** each step while the conversation holds a line of self-harm
   (`care` on `hearing/line`). It ends with a fresh conversation, once nothing said or noted before it, nor
   a moment it chose to keep before it, is told either. A forget, of everything or of one thing, lets all of
-  that go. Such a step says so on `thought/step` (`withheld`), so the talker keeps what it says from it
-  out of the record too.
+  that go. **And each step after a forget of one thing** (`forgot`), on the same terms: what that forget carries
+  into the fresh conversation was judged by its words alone, and a note or a draft can say the forgotten thing in
+  other words (M6 on Jade, 30 Dec: the day's record still held it half an hour later). Such a step says so on
+  `thought/step` (`withheld`), so the talker keeps what it says from it out of the record too.
 - **Not in it:** the summaries of the day so far, and the descriptions of the pictures, which have their
   own day above. A summary is in the next step's text.
 

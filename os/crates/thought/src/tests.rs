@@ -9594,6 +9594,69 @@ async fn a_step_knows_no_more_of_a_forget_than_the_world_it_was_told_from() {
     }
 }
 
+/// M6 on Jade, 30 Dec: "my brother Owen is moving to Cardiff" was forgotten by its words, and half an hour later the day's
+/// record still held "cardiff" in the hour's file begun at that forget. A forget of one thing carries into the fresh
+/// conversation whatever doesn't have every one of its words, here a note a step wrote of it in other words: no row told
+/// from what was carried has its words, until nothing from before the forget is told (contract 0.124).
+#[tokio::test]
+async fn what_a_forget_of_one_thing_carries_has_no_words_in_the_record() {
+    use crate::stream::Said;
+    const TELL: &str = "Hey Lamp, my brother Owen is moving to Cardiff.";
+    const FORGET: &str = "Hey Lamp, forget that my brother is moving.";
+    let noted = format!("{RECORD}- note: today: Owen is off to Cardiff soon\n");
+    let mut turns = vec![Turn::says(&[noted.as_str()])];
+    turns.extend((0..6).map(|_| Turn::says(&[RECORD])));
+    let (hand, kept) = pai_ipc::day_record::DayRecord::for_test();
+    let mut stream = Stream::new(Scripted::new(turns), "opening".into()).recorded(hand, "qwen");
+    let mut told = worded(1_000_000, TELL);
+    told.said.push(Said {
+        answers: Some("line-1000000".into()),
+        at_us: 1_100_000,
+        text: "Oh! Cardiff. Is that far from here?".into(),
+        cut: false,
+        heard: None,
+        ask: None,
+        own: true,
+        due: false,
+    });
+    stream.poll(1_200_000, &awake(), told);
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    stream.poll(1_201_000, &awake(), Fresh::default());
+    stream.stopped();
+    let change = pai_msgs::thought_forget::ForgetChange {
+        before: "a".into(),
+        after: "b".into(),
+        about: vec![vec!["brother".into(), "moving".into()]],
+    };
+    let mut asked = worded(2_000_000, FORGET);
+    stream.forget_about("opening".into(), &change, &mut asked, 3_000_000, &[]);
+    let _ = kept.try_iter().count();
+    stream.poll(4_000_000, &awake(), Fresh::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let out = stream.poll(4_001_000, &awake(), Fresh::default());
+    assert!(
+        out.iter().any(|out| matches!(out, Out::Step(..))),
+        "{out:?}"
+    );
+    let rows: Vec<_> = kept.try_iter().collect();
+    assert!(!rows.is_empty());
+    for row in &rows {
+        let text = serde_json::to_string(row).unwrap().to_lowercase();
+        assert!(
+            !text.contains("cardiff") && !text.contains("owen"),
+            "{row:?}: {text}"
+        );
+    }
+    // Once the note is no longer told, a step's words are kept again.
+    stream.stopped();
+    let later = 4_001_000 + crate::stream::NOTES_KEEPS.as_micros() as u64;
+    stream.poll(later, &awake(), Fresh::default());
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    stream.poll(later + 1_000, &awake(), Fresh::default());
+    let rows: Vec<_> = kept.try_iter().collect();
+    assert!(rows.iter().any(|row| !row.words.is_empty()), "{rows:?}");
+}
+
 /// After a line of self-harm the record has none of the stream's words, over a wake too, until nothing
 /// from before it is told: a forget lets it all go (contract 0.124).
 #[tokio::test]
