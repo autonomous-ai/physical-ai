@@ -1744,6 +1744,26 @@ fn of_two_owed_lines_it_names_the_one_the_mind_answers_first() {
     assert_eq!(room.desk.answers(), None);
 }
 
+/// Words of need are answered before their verdict is there. Somebody else asks something behind them: that answer goes first all the same.
+#[test]
+fn an_answer_begun_before_its_verdict_stays_named_beside_a_newer_line() {
+    let mut room = Room::new();
+    let begun = |line: &str| -> MindDecision {
+        serde_json::from_value(json!({"id": line, "cause": "line", "cause_id": line, "said": true}))
+            .unwrap()
+    };
+    room.desk.decided(&begun("l-1"));
+    for (line, ended_us) in [("l-1", S), ("l-2", 2 * S)] {
+        room.desk.judged(&CallVerdict {
+            ended_us: Some(ended_us),
+            ..verdict(line, true)
+        });
+        assert_eq!(room.desk.answers(), Some(("l-1", true)), "{line}");
+    }
+    room.desk.decided(&begun("l-2"));
+    assert_eq!(room.desk.answers(), Some(("l-2", true)));
+}
+
 /// A call by the name's sound that is taken back while they still speak: from then on the lamp listens to nobody, and what it has to say of its
 /// own waits for that line as for any talk among people.
 #[test]
