@@ -1171,7 +1171,25 @@ impl Grown {
         let Some(before) = before else {
             return "no number of that visit is left";
         };
-        let same_stay = self.same_stay(before.seen, now.came);
+        // They may have been there meanwhile under numbers of which no print was read, and only this one says who it is: then since that
+        // visit began, and not since this number came. Unless whoever had it was somebody else: by their print, by their name, or as
+        // they were there beside them.
+        let meanwhile = self
+            .tracks
+            .iter()
+            .filter(|kept| kept.track == now.track && kept.id != face);
+        let somebody_else = |kept: &FaceKept| {
+            let names = kept.person().zip(before.person());
+            kept.unlike.contains(&before.n)
+                || before.unlike.contains(&kept.n)
+                || names.is_some_and(|(theirs, had)| theirs != had)
+        };
+        let beside = now.since <= before.seen;
+        let came = match beside || meanwhile.into_iter().any(somebody_else) {
+            true => now.came,
+            false => now.came.min(now.since),
+        };
+        let same_stay = self.same_stay(before.seen, came);
         let gone = before.seen;
         // Away by their numbers, but the visit this face stood in until now began within a stay of it: they may have been there all along.
         let meanwhile = now.since > gone && now.since - gone < STAY_US;

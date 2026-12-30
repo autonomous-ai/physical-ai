@@ -10664,3 +10664,58 @@ fn who_is_back_by_their_print_has_their_number_and_not_who_was_taken_for_them() 
         }
     }
 }
+
+/// Two sit there and are lost in one look. They are found under numbers no print was read of, one of them is lost once more after over a minute, and
+/// then their print says who it is: `again` names a number last seen 74 s ago. They have been there all the time, and it is one visit (Mirror PM on #13196).
+#[test]
+fn a_number_without_a_print_in_between_ends_no_visit() {
+    let mut run = Replay::new();
+    let mut visit = |s: u64, faces: &[&str], again: Value| {
+        let now = T0 + s * S;
+        let faces: Vec<Value> = faces
+            .iter()
+            .map(|id| face_json(id, 0.3, false, None))
+            .collect();
+        run.feed(
+            Input::Faces,
+            "eyes",
+            now,
+            json!({"faces": faces, "again": again}),
+        );
+        run.presence(now, !faces.is_empty(), 0);
+        let view = run.world.view(now, false);
+        let told = |one: &pai_msgs::WorldPerson| {
+            (
+                one.ids.last().cloned().unwrap(),
+                one.visit.clone().unwrap().id,
+            )
+        };
+        view.people
+            .iter()
+            .map(told)
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let mut first = None;
+    for s in 1..100 {
+        let told = match s {
+            1..20 => visit(s, &["f1", "f2"], json!({})),
+            20..22 => visit(s, &[], json!({})),
+            93 => visit(s, &["f4"], json!({})),
+            22..93 => visit(s, &["f3", "f4"], json!({})),
+            94 => visit(s, &["f4", "f5"], json!({"f5": "f1"})),
+            _ => visit(s, &["f4", "f5"], json!({})),
+        };
+        if s == 1 {
+            first = told.get("f1").cloned();
+        }
+        if s >= 94 {
+            assert_eq!(told.get("f5"), first.as_ref(), "{s}: {told:?}");
+        }
+    }
+    // Whoever really was away for longer than a stay holds has come anew, though the print knows them.
+    for s in 100..180 {
+        visit(s, &["f4"], json!({}));
+    }
+    let told = visit(180, &["f4", "f6"], json!({"f6": "f5"}));
+    assert_ne!(told.get("f6"), first.as_ref());
+}
