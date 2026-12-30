@@ -5291,3 +5291,33 @@ fn an_unread_stop_word_in_words_that_were_read_is_no_stop() {
         Some("And then we went home.")
     ));
 }
+
+/// Offline no words come to settle a sound of the name, so one at [`NEAR_SCORE`] calls at once, as one at the bar does
+/// online (E25 on Kai, 30 Dec: 0.851 waited 10.1 s for the line's end). Online it waits for the words as before, and under
+/// [`NEAR_SCORE`] it calls nothing offline either.
+#[test]
+fn offline_a_near_hearing_calls_at_once() {
+    for (online, score, called_at_once) in [
+        (Some(false), 0.85, true),
+        (Some(true), 0.85, false),
+        (None, 0.85, false),
+        (Some(false), 0.7, false),
+    ] {
+        let mut call = Call::new();
+        call.online(online);
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(score, 100 * S + 300 * MS, 0);
+        let verdicts = take(&mut call, 101 * S);
+        let named = verdicts.iter().any(|verdict| {
+            verdict.called.why == Some(CalledWhy::Name) && verdict.kind == Some(CallKind::Start)
+        });
+        assert_eq!(named, called_at_once, "{online:?} {score}: {verdicts:?}");
+    }
+    // Over the lamp's own words the bar stays.
+    let mut call = Call::new();
+    call.online(Some(false));
+    call.voice(Voice::Speaking, 99 * S);
+    begun(&mut call, "l-1", 100 * S);
+    call.heard(0.85, 100 * S + 300 * MS, 0);
+    assert!(take(&mut call, 101 * S).is_empty());
+}
