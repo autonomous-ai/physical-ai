@@ -34702,3 +34702,71 @@ fn a_hand_that_holds_the_head_still_while_its_goal_goes_on_is_given_way_to_as_be
         );
     }
 }
+
+/// Not to be joined: beside "a hand", for how long the pitch's goal stands still although it is wanted further on (Touch, after Light's bench).
+#[test]
+#[ignore = "prints how long the head stands"]
+fn touch_how_long_a_head_that_lags_stands() {
+    let ms = Duration::from_millis;
+    for (load, short) in [
+        (210, 33.0),
+        (210, 47.0),
+        (210, 49.0),
+        (210, 51.0),
+        (210, 55.0),
+        (210, 60.0),
+        (272, 65.0),
+    ] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(60));
+        lamp.servos[PITCH].load = 130;
+        lamp.strains = vec![(ms(6_000), ms(60_000), PITCH, load)];
+        lamp.short = Some((PITCH, short));
+        let limits = Limits {
+            wake: true,
+            speed: 100.0,
+            ..giving_way(GiveWay::Return)
+        };
+        let (mut hands, mut stands, mut line) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut hand, mut since, mut goal, mut told) = (None, ms(0), 0u16, 0u64);
+        let time = clock.time.clone();
+        let report = run(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some([HOME[0] - 80, HOME[1], HOME[2]]),
+            rest_then_listen(&time),
+            |g| {
+                let now = clock_of(g);
+                match (g.hand, hand) {
+                    (true, None) => hand = Some(now),
+                    (false, Some(at)) => {
+                        hands.push((Duration::as_secs_f32(&at), (now - at).as_secs_f32()));
+                        hand = None;
+                    }
+                    _ => {}
+                }
+                if g.goals[0].abs_diff(goal) > 1 || g.wanted[0].abs_diff(g.goals[0]) <= 10 {
+                    if now - since > ms(1_000) {
+                        stands.push((since.as_secs_f32(), (now - since).as_secs_f32()));
+                    }
+                    (since, goal) = (now, g.goals[0]);
+                }
+                if now.as_secs() / 2 > told {
+                    told = now.as_secs() / 2;
+                    line.push((g.wanted[0], g.goals[0], g.positions[0]));
+                }
+            },
+        );
+        println!(
+            "TT load {load} short {short}: hand (at, s) {hands:.1?}{} | goal stands, wanted on (at, s) {stands:.1?} last since {:.1} | eased {:?} {:?}",
+            hand.map_or(String::new(), |at| format!(
+                " and since {:.1}",
+                at.as_secs_f32()
+            )),
+            since.as_secs_f32(),
+            report.eased,
+            report.stop
+        );
+        println!("TL {short}: wanted, goal, is, each 2 s: {line:?}");
+    }
+}
