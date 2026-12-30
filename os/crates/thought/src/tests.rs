@@ -8434,6 +8434,10 @@ async fn words_that_asked_nothing_wait_for_no_answer() {
             "You spoke last, 6 s ago, and asked them nothing.",
         ),
         (
+            "休憩しませんか？",
+            "You spoke last, 6 s ago, and nobody has answered yet.",
+        ),
+        (
             "Do you need a break?",
             "You spoke last, 6 s ago, and nobody has answered yet.",
         ),
@@ -8442,7 +8446,7 @@ async fn words_that_asked_nothing_wait_for_no_answer() {
             "You spoke last, 6 s ago, and nobody has answered yet.",
         ),
     ] {
-        let model = Scripted::new(vec![Turn::says(&[RECORD]); 3]);
+        let model = Scripted::new(vec![Turn::says(&[RECORD]); 6]);
         let mut stream = Stream::new(model.clone(), "opening".into());
         let said = crate::stream::Said {
             answers: None,
@@ -8462,6 +8466,15 @@ async fn words_that_asked_nothing_wait_for_no_answer() {
         let_pass(20).await;
         let words = model.asked().last().unwrap().words.clone();
         assert!(words.contains(told), "{words}");
+        // The page of the day takes the words along, and not what they were.
+        stream.paged(11_000_000);
+        for at_us in [12_000_000, 20_000_000, 20_000_001] {
+            stream.poll(at_us, &awake(), Fresh::default());
+            let_pass(20).await;
+        }
+        let words = model.asked().last().unwrap().words.clone();
+        let later = told.replace("6 s", "16 s");
+        assert!(words.contains(&later), "{words}");
     }
 }
 
