@@ -17,7 +17,7 @@ use zune_jpeg::zune_core::{colorspace::ColorSpace, options::DecoderOptions};
 /// The size it is kept in, and how many of its points make a cell.
 pub(crate) const WIDE: usize = 160;
 pub(crate) const HIGH: usize = 120;
-const CELL: usize = 10;
+pub(crate) const CELL: usize = 10;
 /// How far a cell's mean brightness (0 to 255) moves to count as changed: `pai-eyes`' own measure, above the camera's noise.
 const STEP: i64 = 8;
 
@@ -179,7 +179,7 @@ impl Grey {
 
     /// How far `other` is shifted against this one where the two fit best, from no shift on a point at a time and by less than a cell: turned further, nearly
     /// all of it is another picture anyway.
-    pub(crate) fn lies_on(&self, other: &Self) -> (isize, isize) {
+    fn lies_on(&self, other: &Self) -> (isize, isize) {
         let (across, along) = (inside(&(0..WIDE), WIDE), inside(&(0..HIGH), HIGH));
         let apart = |shift: (isize, isize)| self.apart(other, &across, &along, shift);
         let mut best = ((0, 0), apart((0, 0)));
