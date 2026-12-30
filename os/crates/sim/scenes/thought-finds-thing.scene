@@ -2,7 +2,9 @@
 # the picture and the stream looks at him, so the head follows him. Then a step says `attending: thing, the mug`, and
 # `pai-thought` asks by itself where that is, with the camera's newest picture (the kit's test picture: the places are the
 # script's). First it is to the left; once the head has turned it is in the middle, and the head stays.
-# Found once, it is asked for that same one, by the picture it was first in (`where-again.md`): the script answers that by its own words.
+# Found once, nobody is asked again while the pictures show it unmoved: the kit's test picture never changes, and its place goes on.
+# He stands up while the thought that names it still runs. That is a fact and no event, so a thought of the clock's follows, and only
+# such a one waits for the head: words and events don't.
 # The thought behind the name waits until the head stands there (contract 0.558), so its picture has the mug in the middle, and the script says so.
 # A thought on the thing takes 4 s, as the longest on a lamp (half end within 2.2 s): the body keeps its poses for 8 s, and at 7 s the
 # place came at just that age, so the head went there in one play and not in the next.
@@ -10,4 +12,5 @@
 0:05 arrive right stays
 0:08 sit
 0:09 camera open
+0:15 stand
 1:15 end
