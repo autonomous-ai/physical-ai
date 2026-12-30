@@ -27,6 +27,7 @@ pub mod stream;
 mod taken;
 pub mod thinking;
 mod voices;
+pub mod waits;
 pub mod weigh;
 pub mod who;
 

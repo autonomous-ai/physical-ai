@@ -12971,6 +12971,7 @@ mod gap;
 mod night;
 mod still;
 mod told;
+mod waited;
 mod wake;
 
 #[tokio::test]
@@ -13929,7 +13930,7 @@ async fn what_it_does_about_their_words_goes_out_before_the_record_is_whole() {
             asked
                 .iter()
                 .find(about)
-                .is_some_and(|ask| { ask.words.ends_with("and the eleven lines behind them.\n") }),
+                .is_some_and(|ask| { ask.words.ends_with("and the twelve lines behind them.\n") }),
             "{acts}"
         );
         let went: Vec<_> = (outs.iter())
@@ -14821,8 +14822,7 @@ async fn what_waits_for_room_is_said_though_nothing_is_new() {
     assert_eq!(goes_on(&mut stream, 25, &among(false)).await.len(), 1);
 }
 
-/// Who arrives, leaves or is known begins a thought by its event: no fact of `world_differs` says it. A face that comes, goes or turns, and somebody who
-/// comes nearer or moves back, are told with the next one (30 December, #13196).
+/// What a thought always waits for, as an event, and what is only told with the next (the page on #13196, 30 December). A hand and a turn to it are the stream's to tell.
 #[test]
 fn who_arrives_begins_a_thought_and_a_glance_none() {
     use pai_msgs::WorldEventKind as Kind;
@@ -14830,10 +14830,13 @@ fn who_arrives_begins_a_thought_and_a_glance_none() {
         Kind::Arrived,
         Kind::Left,
         Kind::Known,
-        Kind::Called,
-        Kind::Touch,
+        Kind::HandRaised,
+        Kind::SuddenSound,
+        Kind::ConversationOver,
+        Kind::TaskEnded,
+        Kind::SlideOpen,
     ] {
-        assert!(crate::weigh::begins(kind), "{kind:?}");
+        assert!(crate::weigh::always(kind), "{kind:?}");
     }
     for kind in [
         Kind::FaceCame,
@@ -14841,14 +14844,25 @@ fn who_arrives_begins_a_thought_and_a_glance_none() {
         Kind::Facing,
         Kind::FacingAway,
         Kind::FacedLine,
+        Kind::Near,
+        Kind::MovedBack,
         Kind::Talking,
         Kind::Paused,
         Kind::TalkingOver,
+        Kind::Conversation,
+        Kind::Called,
         Kind::Outcome,
-        Kind::Near,
-        Kind::MovedBack,
+        Kind::Laughed,
+        Kind::Air,
+        Kind::RoomBusy,
+        Kind::RoomQuiet,
+        Kind::Touch,
+        Kind::HandOn,
+        Kind::HandOff,
+        Kind::Muted,
+        Kind::SlideShut,
     ] {
-        assert!(!crate::weigh::begins(kind), "{kind:?}");
+        assert!(!crate::weigh::always(kind), "{kind:?}");
     }
 }
 

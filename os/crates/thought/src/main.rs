@@ -422,7 +422,12 @@ fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
     if event.kind.is_of_a_line() {
         fresh.once.push(event_told(event, no_start));
     }
-    let begins = pai_thought::weigh::begins(event.kind);
+    let begins = pai_thought::weigh::always(event.kind);
+    fresh.touched |= matches!(
+        event.kind,
+        WorldEventKind::Touch | WorldEventKind::HandOn | WorldEventKind::HandOff
+    );
+    fresh.came.extend(pai_thought::waits::On::of(event.kind));
     fresh.begins |= begins;
     if event.kind.starts_a_step_alone() && begins {
         fresh.stirred = true;
@@ -436,8 +441,12 @@ fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
     if !pai_thought::weigh::is_new(event.kind) {
         fresh.slight.push(event_told(event, no_start));
     }
-    // Somebody new is looked at with the thought that is told of it, though they begin none by it (Reviewer 5, 30 December).
-    fresh.to_look_at |= event.kind == WorldEventKind::FaceCame;
+    // What happened is looked at with the thought that is told of it, whatever begins that (Reviewer 5, 30 December).
+    fresh.to_look_at |= event.kind.starts_a_step()
+        && !matches!(
+            event.kind,
+            WorldEventKind::Called | WorldEventKind::FacedLine | WorldEventKind::Facing
+        );
     // One that begins no thought is told with the next, though a step once began by it.
     if !event.kind.starts_a_step() || !begins {
         fresh.own.push(event_told(event, no_start));
@@ -445,10 +454,6 @@ fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
         if let Some(reference) = &event.r#ref {
             fresh.cause_id = Some(reference.clone());
         }
-        fresh.to_look_at |= !matches!(
-            event.kind,
-            WorldEventKind::Called | WorldEventKind::FacedLine | WorldEventKind::Facing
-        );
         fresh.events.push(event_told(event, no_start));
     }
 }
@@ -1197,7 +1202,7 @@ fn run(args: Args) -> Result<(), String> {
             .marked(&run)
             .showing(args.pictures)
             .fetching_larger()
-            .only_when_something_is_new();
+            .only_for_what_it_waits_for();
         if let Some(chat) = &chat {
             let warmer = chat.clone().at_temperature(stream::THOUGHT_TEMPERATURE);
             stream = stream.thinking_with(Arc::new(warmer));
@@ -2170,23 +2175,30 @@ mod tests {
         let one = |what: &str| vec![format!("{what} (f)")];
         let facing = one("facing");
         assert_eq!(told("facing"), (vec![], facing.clone(), facing, false));
-        assert_eq!(told("touch"), (one("touch"), vec![], vec![], true));
+        assert_eq!(told("touch"), (vec![], one("touch"), vec![], true));
+        assert_eq!(
+            told("sudden_sound"),
+            (one("sudden_sound"), vec![], vec![], true)
+        );
     }
 
-    /// A face that came, went or turned, somebody nearer or further back, and a line said facing the lamp, begin no thought by any door, and are told with the next. Who arrives does.
+    /// Of what happens only what is always waited for begins a thought by itself, by whichever way it comes in; all of it is told, and what happened is looked at. A hand counts once it is off.
     #[test]
-    fn a_face_that_turned_begins_no_thought() {
-        for (kind, begins) in [
-            ("face_came", false),
-            ("face_gone", false),
-            ("facing", false),
-            ("facing_away", false),
-            ("faced_line", false),
-            ("near", false),
-            ("moved_back", false),
-            ("arrived", true),
-            ("known", true),
-            ("touch", true),
+    fn only_what_is_always_waited_for_begins_a_thought() {
+        for (kind, begins, looks) in [
+            ("face_came", false, true),
+            ("face_gone", false, false),
+            ("facing", false, false),
+            ("facing_away", false, false),
+            ("faced_line", false, false),
+            ("near", false, false),
+            ("moved_back", false, false),
+            ("laughed", false, true),
+            ("called", false, false),
+            ("touch", false, true),
+            ("arrived", true, true),
+            ("known", true, true),
+            ("sudden_sound", true, true),
         ] {
             let event = serde_json::json!({"kind": kind, "ref": "f", "at_us": 5});
             let mut fresh = Fresh::default();
@@ -2194,8 +2206,16 @@ mod tests {
             let by = (fresh.begins, !fresh.events.is_empty(), fresh.stirred);
             assert_eq!(by, (begins, begins, begins), "{kind}");
             assert_eq!(fresh.events.len() + fresh.own.len(), 1, "{kind} is told");
-            // Somebody new is looked at with the next thought, whatever begins it.
-            assert_eq!(fresh.to_look_at, begins || kind == "face_came", "{kind}");
+            assert_eq!(
+                (fresh.to_look_at, fresh.touched),
+                (looks, kind == "touch"),
+                "{kind}"
+            );
+            assert_eq!(
+                fresh.came.len(),
+                usize::from(["face_came", "laughed"].contains(&kind)),
+                "{kind}"
+            );
         }
     }
 
