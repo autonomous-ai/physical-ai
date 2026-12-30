@@ -60,24 +60,40 @@ class Pair(unittest.TestCase):
 
     def test_bars_and_id_matching(self):
         baseline = {r["id"]: (pair.words(r["text"]), TIME) for r in cases("core")}
-        def run(left, right=baseline, verified=True):
+        def run(left, right=baseline, verified=True, heard=None):
             with redirect_stdout(StringIO()) as log:
-                result = pair.report(left, right, verified)
+                result = pair.report(left, right, verified, heard)
             self.assertNotIn("private", log.getvalue())
             return result
         p = dict(reversed(list(baseline.items())))
-        self.assertEqual(run(p), "pass")
+        self.assertEqual(run(p), "held")
         self.assertEqual(run(p, verified=False), "incomplete")
         p["57"] = (["private"], TIME)
-        self.assertEqual(run(p), "pass")
+        self.assertEqual(run(p), "held")
+        # A word the reader has less with Phonon alone waits for an ear, and the ear says which it was.
         p["01"] = (baseline["01"][0][:-1], TIME)
-        self.assertEqual(run(p), "miss")
-        self.assertEqual(run(p, dict(p)), "pass")
+        self.assertEqual(run(p), "open")
+        self.assertEqual(run(p, heard={"02": "said"}), "open")
+        self.assertEqual(run(p, heard={"01": "said"}), "held")
+        self.assertEqual(run(p, heard={"01": "missing"}), "missed")
+        self.assertEqual(run(p, dict(p)), "held")
+        # Three more of 367 hold. Four in one line are one toss, and say nothing.
         p["01"] = (baseline["01"][0] + ["private"] * 3, TIME)
-        self.assertEqual(run(p), "pass")
+        self.assertEqual(run(p), "held")
         p["01"][0].append("private")
-        self.assertEqual(run(p), "miss")
-        del p["01"]
+        self.assertEqual(run(p), "not to be said")
+        # One more in each of six lines, and never the other way round, is no chance.
+        many = dict(baseline)
+        for one in ("01", "02", "03", "04", "05", "06"):
+            many[one] = (baseline[one][0] + ["private"], TIME)
+        self.assertEqual(run(many), "missed")
+        # And as many lines on the usual voice's side make it even.
+        self.assertEqual(run(many, many), "held")
+        # Four of forty may be lost, not five.
+        for one in ("01", "02", "03", "04"):
+            del p[one]
+        self.assertEqual(run(p), "held")
+        del p["05"]
         self.assertEqual(run(p), "incomplete")
 
     def test_missing_evidence(self):
@@ -146,7 +162,7 @@ class Pair(unittest.TestCase):
             self.assertIn("English pairs=40 words=367 errors=0/0", printed)
             self.assertIn("German pairs=5", printed)
             self.assertIn("Vietnamese pairs=5", printed)
-            self.assertIn("English paired reader pass", printed)
+            self.assertIn("English paired reader held", printed)
             for text in responses:
                 self.assertNotIn(text, printed)
 

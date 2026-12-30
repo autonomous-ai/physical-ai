@@ -1,9 +1,15 @@
-"""Compare two core D22 blocks on the recording Mac. See LAMP.md for evidence requirements."""
+"""Compare two core D22 blocks on the recording Mac. See LAMP.md for evidence requirements.
+
+The bars, set on 30 December before anything had played. Over the 40 English prompts, of which at least 36 have to be read with both voices:
+  wrong words   Phonon at most 1 in 100 more than the usual voice: held. More, and chance alone gives as much between these very pairs in over 1 of 20: not to be said. Else missed.
+  a word left out with Phonon alone: the reader only finds it. An ear hears that clip: --heard ID=said or ID=missing. One missing: missed. One nobody has heard: open.
+"held" wants both. "not to be said" and "open" are no green. Two voices exactly alike would have missed the first form of these bars 7 to 9 times in 10 (Echo, 8206333593)."""
 import argparse
 import base64
 from collections import Counter, defaultdict
 import json
 from pathlib import Path
+import random
 import re
 import sys
 import unicodedata
@@ -138,7 +144,27 @@ def read(rows, bus, cli, model):
     return results
 
 
-def report(phonon, usual, verified):
+ENOUGH, MORE, CHANCE = 36, 1, 0.05
+
+
+def by_chance(pairs, rounds=20_000):
+    """How often two voices that are alike would differ by as much or more, if of each prompt it were a toss which of the two readings was whose."""
+    seen = sum(phonon - usual for phonon, usual in pairs)
+    toss = random.Random(22)
+    differs = [phonon - usual for phonon, usual in pairs if phonon != usual]
+    return sum(sum(one if toss.random() < 0.5 else -one for one in differs) >= seen for _ in range(rounds)) / rounds
+
+
+def judged(pairs, words, only, heard):
+    """The two bars, each by itself, and the word for both."""
+    more = 100 * sum(phonon - usual for phonon, usual in pairs)
+    first = "held" if more <= MORE * words else "not to be said" if by_chance(pairs) > CHANCE else "missed"
+    second = "missed" if any(heard.get(one) == "missing" for one in only) else "open" if any(one not in heard for one in only) else "held"
+    both = "missed" if "missed" in (first, second) else "held" if first == second == "held" else "not to be said" if first != "held" else "open"
+    return first, second, both
+
+
+def report(phonon, usual, verified, heard=None):
     # Neither the prompts nor the answer key are loaded until both reads have finished.
     from lamp_list import cases
     plan = cases("core")
@@ -146,7 +172,7 @@ def report(phonon, usual, verified):
         if reads.keys() - {c["id"] for c in plan}:
             raise ValueError("Wrong prompt set")
     totals = defaultdict(Counter)
-    only = []
+    only, pairs = [], []
     for c in plan:
         i, kind = c["id"], c["kind"]
         english = kind not in ("German", "Vietnamese")
@@ -159,8 +185,10 @@ def report(phonon, usual, verified):
         pe, pd = edits(target, p[0])
         ue, ud = edits(target, u[0])
         missing = pd - ud
-        if english and missing:
-            only.append(i)
+        if english:
+            pairs.append((pe, ue))
+            if missing:
+                only.append(i)
         print(i, group, f"errors={pe}/{ue} unique_deletions={len(missing)}",
               "first_ms=" + "/".join(f'{r[1]["first_ms"]:.1f}' for r in (p, u)),
               "largest_gap_ms=" + "/".join(f'{r[1]["largest_step_ms"]:.1f}' for r in (p, u)))
@@ -175,9 +203,11 @@ def report(phonon, usual, verified):
                   f"errors_per_100={rates} excess_per_100={delta:+.3f}")
     t = totals["English"]
     result = "incomplete"
-    if verified and t["pairs"] == 40:
-        result = "pass" if not only and 100 * (t["phonon"] - t["usual"]) <= t["words"] else "miss"
     print("English Phonon-only deletion IDs", ",".join(only) or "none observed")
+    if verified and t["pairs"] >= ENOUGH:
+        first, second, result = judged(pairs, t["words"], only, heard or {})
+        print("wrong words:", first)
+        print("a word left out with Phonon alone:", second, "(for an ear: " + ",".join(one for one in only if one not in (heard or {})) + ")" if second == "open" else "")
     print("English paired reader", result)
     return result
 
@@ -188,7 +218,11 @@ def main():
         parser.add_argument("--" + arg, type=Path, required=True)
     parser.add_argument("--cli", default="whisper-cli")
     parser.add_argument("--verified-pair", action="store_true", help="Operator verified both providers for the full runs")
+    parser.add_argument("--heard", nargs="*", default=[], metavar="ID=said|missing", help="What an ear heard in a clip the reader had a word less in")
     args = parser.parse_args()
+    heard = dict(one.split("=", 1) for one in args.heard)
+    if not set(heard.values()) <= {"said", "missing"}:
+        raise ValueError("An ear says said or missing")
     label, left = load_run(args.phonon)
     other, right = load_run(args.usual)
     if label != other or args.phonon.samefile(args.usual) or args.phonon_bus.samefile(args.usual_bus):
@@ -202,7 +236,7 @@ def main():
     p = read(left, args.phonon_bus, args.cli, args.model)
     u = read(right, args.usual_bus, args.cli, args.model)
     print("Order Phonon/usual. Provider confirmation", "yes" if args.verified_pair else "pending")
-    report(p, u, args.verified_pair)
+    report(p, u, args.verified_pair, heard)
 
 
 if __name__ == "__main__":

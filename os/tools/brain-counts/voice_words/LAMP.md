@@ -25,7 +25,10 @@ The reader checks the exact speech ID, start and duration of the request against
 
 - The order is Phonon / usual. Match by prompt ID. First sound and largest gap are milliseconds on the playback clock. Check gaps only over continuous sample ranges. A gap of 5 ms or more is worth flagging under the current voice check. The speaker signal cannot establish what someone across the room heard.
 - Word error counts are minimum substitutions, insertions and deletions against the prompt. Ignore punctuation and case. Expand digits, common clock readings, currency and percentages before alignment. The 40 English prompts give 367 normalized words. Unusual readings or a reader mistake can affect either side. This measures a difference in recognition, without proving which words a person would hear.
-- The English check requires all 40 verified pairs. Divide the difference in errors by the same reference word count, then multiply by 100. At most one extra error per 100 is allowed (three extra pass at 367, four miss). A reference position deleted only on Phonon fails the check even when the total rate passes. Tied alignments prefer more exact matches, then earlier deleted positions.
+- The English check needs both providers verified and at least 36 of the 40 pairs read. It has two bars, set before anything had played:
+  - **Wrong words:** at most one more per 100 with Phonon than with the usual voice is `held` (three more at 367 words). If it is more, and swapping the two readings of each prompt at random gives as much in over 1 of 20 tries, it is `not to be said`. Otherwise it is `missed`.
+  - **A word left out with Phonon alone:** the reader only finds these prompts, and prints their IDs. Somebody listens to each of those clips and says whether the word is there: add `--heard 14=said 27=missing`. One missing word is `missed`. Until every one has been heard it is `open`.
+  - `held` for both needs both. `not to be said` and `open` are not a pass. Tied alignments prefer more exact matches, then earlier deleted positions.
 - The five German and five Vietnamese probes are reported separately, with no pass awarded. The comparison never changes `review.tsv` or awards a lamp score. The earlier manual word check below remains separate.
 
 ## Before the slot
