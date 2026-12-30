@@ -34482,3 +34482,49 @@ fn a_lamp_sitting_low_plays_every_recording_with_the_arm_it_has_room_for() {
         }
     });
 }
+
+/// Not to be joined: a bench for whoever mends it (Touch's print 3907 and Light's 8199542038 on #13165). A head that hangs more than
+/// `WAKE_SETTLE` counts short of its goal, with nobody near, is said to be in a hand for `HAND_STILL_STEPS` and `HAND_STEPS`: 21 s.
+/// Its goal stays more than `HAND_MOVED` from where it is, and that renews the hold though nothing moves.
+#[test]
+#[ignore = "prints how long a false hand lasts"]
+fn how_long_a_head_that_hangs_short_is_in_a_hand() {
+    let ms = Duration::from_millis;
+    for (load, short) in [
+        (210, 33.0),
+        (210, 47.0),
+        (210, 60.0),
+        (210, 74.0),
+        (272, 65.0),
+    ] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(60));
+        lamp.servos[PITCH].load = 130;
+        lamp.strains = vec![(ms(6_000), ms(60_000), PITCH, load)];
+        lamp.short = Some((PITCH, short));
+        let limits = Limits {
+            wake: true,
+            speed: 100.0,
+            ..giving_way(GiveWay::Return)
+        };
+        let (mut spells, mut begun) = (Vec::new(), None);
+        let time = clock.time.clone();
+        run(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some([HOME[0] - 80, HOME[1], HOME[2]]),
+            rest_then_listen(&time),
+            |g| match (g.hand, begun) {
+                (true, None) => {
+                    begun = Some((clock_of(g), g.goals[0].abs_diff(g.positions[0])));
+                }
+                (false, Some((at, behind))) => {
+                    spells.push((behind, (clock_of(g) - at).as_secs_f32()));
+                    begun = None;
+                }
+                _ => {}
+            },
+        );
+        println!("load {load}, held {short} short: (counts behind, seconds in a hand) {spells:?}");
+    }
+}
