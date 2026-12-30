@@ -746,6 +746,8 @@ pub struct Fresh {
     pub of_faces: Vec<(String, String)>,
     /// A talk with the lamp is over.
     pub talk_over: bool,
+    /// The asks of others than a step, each with what they were for: a line's id where its voice did it.
+    pub of_line: Vec<(String, String)>,
     /// Somebody has arrived: that they turn to it is news again.
     pub arrived: bool,
     /// The asks whose act was cut as another ask took its place: nothing came to nothing there.
@@ -1112,6 +1114,9 @@ impl Happening {
     }
 }
 
+/// Behind an act that its voice did for a line.
+const FOR_THEM: &str = ", by your voice, for what they had said";
+
 /// Behind a timer's or a reminder's line that sounded to its end, in the thinking's list.
 const TOLD_THEM: &str = " (the timer or reminder they had set: they have been told now)";
 
@@ -1296,6 +1301,8 @@ const OTHERS_REST_US: u64 = 10_000_000;
 /// For how long as many as were seen together stand for who is around: a head that turns takes a face away for less, and who is gone for longer has left. A stay lasts a day in an
 /// office, and three who walked by in the morning would else hide whoever sits down beside somebody in the afternoon.
 const TOGETHER_US: u64 = 10 * 60 * 1_000_000;
+/// So long after the last word of anybody in the room a radio or a television that is heard says that they have stopped: `pai-world`'s own minute, after which a talk is over.
+const RADIO_ALONE_US: u64 = 60_000_000;
 
 /// What the last thought had before it, to tell whether anything is new since ([`Stream::what_is_new`]).
 struct ThoughtOf {
@@ -1405,6 +1412,22 @@ fn are_told(
             }
             None => told.push((visit, person)),
         }
+    }
+}
+
+/// Of those it was told had turned to it as many stay as are in view, and one at least while somebody is here: a visitor of the morning who counted on would
+/// make the next one, who turns to it in the afternoon, no news. First those go that aren't in view and have no name.
+fn leave_no_place(told: &mut Vec<(String, Option<String>)>, together: usize, world: &Value) {
+    let people = world["people"].as_array().into_iter().flatten();
+    let there: Vec<_> = people
+        .filter_map(|one| one["visit"]["id"].as_str())
+        .collect();
+    while told.len() > together.max(1) {
+        let gone = |(of, _): &(String, Option<String>)| !there.contains(&of.as_str());
+        let which = (told.iter().position(|one| gone(one) && one.1.is_none()))
+            .or_else(|| told.iter().position(gone));
+        let Some(n) = which else { break };
+        told.remove(n);
     }
 }
 
@@ -2529,6 +2552,9 @@ pub struct Stream {
     /// When the eyes saw them on the phone last.
     seen_on_a_call_us: Option<u64>,
     they_talk: bool,
+    /// When a line of theirs was last judged, and whether only a radio has been heard for a while since ([`RADIO_ALONE_US`]).
+    theirs_us: u64,
+    radio_alone: bool,
     /// When a talk was last over.
     talk_over_us: u64,
     /// Which those were ([`Fresh::begun_by`]).
@@ -2822,6 +2848,8 @@ impl Stream {
             on_the_phone: false,
             seen_on_a_call_us: None,
             they_talk: false,
+            theirs_us: 0,
+            radio_alone: false,
             talk_over_us: 0,
             begun_by: Vec::new(),
             find_waits: false,
@@ -3423,6 +3451,15 @@ impl Stream {
         {
             used -= gone.size();
         }
+    }
+
+    /// Whether `line` is one that somebody said, by now or with what came just now.
+    fn has_heard(&self, line: &str, now: &[Heard]) -> bool {
+        let past = self.past.iter().filter_map(|past| match &past.what {
+            What::Heard(heard) => Some(heard),
+            _ => None,
+        });
+        past.chain(now).any(|heard| heard.line == line)
     }
 
     /// Whether a step of this run asked for the act `ask`. One that no part ever saw has no id.
@@ -5399,6 +5436,8 @@ impl Stream {
             self.most_together.1 = now_us;
         } else if now_us.saturating_sub(seen_us) > TOGETHER_US {
             self.most_together = (together, now_us);
+            // Nor is whoever comes next one of those who were told of and have left.
+            leave_no_place(&mut self.turned_told, together, &view.world);
         }
     }
 
@@ -6444,7 +6483,16 @@ impl Stream {
             }
         }
         for (id, to) in std::mem::take(&mut fresh.said_to) {
-            use pai_msgs::SaidTo::{Person, Pet, Phone, Themselves};
+            use pai_msgs::SaidTo::{Person, Pet, Phone, Radio, Themselves};
+            match to {
+                Person | Pet | Phone | Themselves => {
+                    (self.theirs_us, self.radio_alone) = (now_us, false);
+                }
+                Radio => {
+                    self.radio_alone = now_us.saturating_sub(self.theirs_us) >= RADIO_ALONE_US;
+                }
+                _ => {}
+            }
             self.on_the_phone |= to == Phone;
             // One sentence in a quiet room is no talk yet.
             self.they_talk |=
@@ -6539,6 +6587,11 @@ impl Stream {
             }
             self.saying.retain(|say| say.ask != did.ask);
             self.turning.ends(&did.ask, did.at_us);
+            // "Just nod", and its voice had nodded: the thought behind it was told of a nod with no word of whose it was, and nodded once more (the PM on #13196, 30 December).
+            let of = fresh.of_line.iter().find(|(ask, _)| *ask == did.ask);
+            if of.is_some_and(|(_, line)| self.has_heard(line, &fresh.heard)) {
+                did.went.push_str(FOR_THEM);
+            }
             // Cut by its own next act or by another part of the lamp: 21 in two hours, and nothing it has to understand (Reviewer 1 on #13196, 30 December).
             let (broke, outdone) = (self.broke, fresh.outdone.contains(&did.ask));
             self.keep_act(now_us, did);
@@ -7393,9 +7446,11 @@ impl Stream {
     /// Whether their call or their talk with each other is over by now, by what the world makes of the lines: a call once nobody has said a word for a minute, as who is on the
     /// phone listens too; a talk once the room is quiet, so that two who go on behind a sip of tea have had one. Each once, and also where a thought in the middle of it was told all their lines.
     /// By ten seconds of silence it was 20 and 21 an hour (30 December, #13196).
+    ///
+    /// To the world a television talks as they do: with one on the room is never quiet, and no talk or call beside it would ever be over (Stage and Mirror PM on the head before the door, Reviewer 5 here).
     fn they_stopped(&mut self, view: &View) -> Vec<On> {
-        let nobody = view.world["voices_recent"] == 0;
-        let quiet = view.world["room"] == "quiet";
+        let nobody = self.radio_alone || view.world["voices_recent"] == 0;
+        let quiet = self.radio_alone || view.world["room"] == "quiet";
         // Whoever only listens says nothing for minutes. What the eyes see makes a call longer, and says of none that it was there: a line of theirs does.
         let on_it = self.is_on_a_call(self.polled_us);
         let call = nobody && !on_it && std::mem::take(&mut self.on_the_phone);

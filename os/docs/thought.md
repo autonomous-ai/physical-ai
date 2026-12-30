@@ -525,8 +525,8 @@ thought begins by the first of these that holds:
 | `touch` | a hand was on it and is off again: stroked for half a minute is one touch |
 | `a talk` | a talk with it is over in which its voice answered or something was said to it (`Stream::has_talked`): its name misheard is none |
 | `looked` | its small look has named a thing or somebody that is new here, or gone (`describe.rs`) |
-| `turned` | somebody turned to it: since somebody arrived at most once for each who is there, and again one whom it knows as somebody else (`turns_anew`): whoever sits at the desk looks up some 360 times an hour, for a second, and a face lost and found is another visit, which counts for the same one (`are_told`) |
-| `own` | what a step had asked for failed or was cut, but by no other ask that took its place, its words broke off, or an answer it had looked up is there. What ended as it was meant to begins none |
+| `turned` | somebody turned to it: since somebody arrived at most once for each who is there, and again one whom it knows as somebody else (`turns_anew`): whoever sits at the desk looks up some 360 times an hour, for a second, and a face lost and found is another visit, which counts for the same one (`are_told`). Once fewer have been in view for ten minutes, those who left count no more (`leave_no_place`) |
+| `own` | what a step had asked for failed or was cut, but not where another act took its place or it lay down to sleep (`is_outdone`; a hand or a "stop" does begin one), its words broke off, or an answer it had looked up is there. What ended as it was meant to begins none |
 | `a timer`, `a page`, `asked for` | a timer rings; a routine is due, something was asked of it, an account linked; whether what they wait for has happened got no answer |
 | **a name of its list** | **what a thought said it waits for** (`waits.rs`), below |
 | `looks up` | its own time is up |
@@ -539,7 +539,7 @@ them, and the thought comes once that talk is over; one that runs is let go for 
 stands by itself until it has come and a whole thought was told, or until a thought says "no more" of it: a thought about a hand on its head forgets no hour. "Again in" is when it looks up by itself, if nothing comes; a thought that names no time keeps the one before it. The words of an hour are told back to it and begin nothing. Our Qwen
 wrote the line in 20 of 20 recorded moments, one to six names, 5 minutes in the middle with somebody there and 15 with nobody, and wished for no more and no less than without it (30 December, `os/tools/brain-counts/qwen/waits_for.py`).
 
-`their call` has come once nobody has said a word for a minute (`voices_recent`), as who is on the phone listens too, and once the eyes haven't seen them on the phone for 10 s (`world/doing`, which only makes a call longer, holds what found no room in it, and is told to no model), and `their talk` once the world calls the room quiet: two who go on behind a sip of tea have had one talk, and one sentence in a quiet room is none (`Stream::they_stopped`).
+`their call` has come once nobody has said a word for a minute (`voices_recent`), as who is on the phone listens too, and once the eyes haven't seen them on the phone for 10 s (`world/doing`, which only makes a call longer, holds what found no room in it, and is told to no model), and `their talk` once the world calls the room quiet: two who go on behind a sip of tea have had one talk, and one sentence in a quiet room is none (`Stream::they_stopped`). With a television or a radio on neither would ever be so: there both have come once only that has been heard for a minute (`RADIO_ALONE_US`).
 
 For `another person`, a `face_came` event counts when the lamp sees more people together than at any face arrival or thought in this stay. One face alone can change tracks when somebody looks away.
 Seeing the same pair again also leaves the wait open. The count starts over when `here.someone` says nobody is there or the lamp forgets, and falls to how many are in view once it has been fewer for ten minutes (`TOGETHER_US`): a stay lasts all day in an office. A different person taking a seat can leave the count unchanged.
@@ -548,6 +548,8 @@ The lamp still tells the next thought about every face event, and `arrived` and 
 **Told is what stood in a thought that came whole:** a cut or failed one leaves everything as it was. The waits lie on disk beside what it saw today (`seen.rs`), are taken up again after a new start, and go with every forget, also one that came while the program was down (`Stream::forget_waits`).
 
 **What found no room goes out by itself** (`Stream::is_there_room`), with no thought for it: once nobody has said a word for ten seconds, and in the same silence only once it has lasted twice as long, as somebody who listens on the phone is silent for minutes.
+
+What its voice did for a line is told as that, `your act: nod (did, by your voice, for what they had said)`: told only of a nod, the thought behind "just nod" nodded once more.
 
 That somebody is speaking or has paused is a state its moment tells and no event of its list any more: these were three in four, and with a thought a minute they pushed out of its text who had come and who had left. Of who came and is out of sight as it thinks it is told both.
 

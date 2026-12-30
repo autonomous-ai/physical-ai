@@ -533,6 +533,34 @@ async fn it_waits_for_their_talk_or_their_call_to_stop() {
     }
 }
 
+/// A television is on: the room stays busy, and a voice is always heard. Their talk or their call is over all the same once only the television has been heard for a minute, and once.
+#[tokio::test]
+async fn a_television_keeps_nobody_talking() {
+    use pai_msgs::SaidTo::{Person, Phone, Radio};
+    for (line, to) in [("their talk", Person), ("their call", Phone)] {
+        let (model, mut stream) = waits(line).await;
+        let on = desk(json!({"room": "busy", "voices_recent": 1}));
+        let mut began = Vec::new();
+        for at_s in (20..200).step_by(10) {
+            let at_us = at_s * 1_000_000;
+            // They talk until 0:50, the television beside them all along.
+            let who = if at_s <= 50 && at_s % 20 != 0 {
+                to
+            } else {
+                Radio
+            };
+            let fresh = Fresh {
+                said_to: vec![(format!("line-{at_us}"), who)],
+                ..judged(at_us, "and then she said")
+            };
+            if thoughts_in(&mut stream, &model, (at_s, 10), &on, false, fresh).await > 0 {
+                began.push(at_s);
+            }
+        }
+        assert_eq!(began, [110], "{line}");
+    }
+}
+
 /// Somebody says one sentence to another in a quiet room, and that was it.
 #[tokio::test]
 async fn one_sentence_is_no_talk() {
@@ -967,4 +995,45 @@ async fn a_call_goes_on_while_the_eyes_see_it() {
         );
         assert_eq!(over.await, ends, "{a_line}");
     }
+}
+
+/// "Just nod", and its voice nods. The thought behind that talk is told whose nod it was; one that nobody had asked for is told as before.
+#[tokio::test]
+async fn what_its_voice_did_for_them_is_told_as_that() {
+    let (model, mut stream) = waits("nothing").await;
+    let line = Fresh {
+        heard: vec![Heard {
+            at_us: 20_000_000,
+            line: "line-1".into(),
+            text: "Hey Lamp, just nod.".into(),
+            read: "Hey Lamp, just nod.".into(),
+            to_lamp: Some(true),
+        }],
+        ..Fresh::default()
+    };
+    assert_eq!(
+        thoughts_in(&mut stream, &model, (20, 2), &plain(), false, line).await,
+        0
+    );
+    let mut done = an_end("d-1-a1", "did");
+    done.of_line = vec![
+        ("d-1-a1".into(), "line-1".into()),
+        ("attention-2".into(), "track-1".into()),
+    ];
+    done.did
+        .extend(an_end("attention-2", "did").did.into_iter().map(|did| Did {
+            what: "move.look_at_face".into(),
+            ..did
+        }));
+    done.talk_over = true;
+    assert_eq!(
+        thoughts_in(&mut stream, &model, (22, 5), &plain(), false, done).await,
+        1
+    );
+    let told = model.asked().pop().unwrap().words;
+    assert!(
+        told.contains("your act: move.nod (did, by your voice, for what they had said)"),
+        "{told}"
+    );
+    assert!(told.contains("your act: move.look_at_face (did)"), "{told}");
 }
