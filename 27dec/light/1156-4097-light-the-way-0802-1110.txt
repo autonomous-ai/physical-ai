@@ -1,0 +1,36 @@
+| what was asked | asks | never begun | tokens read | known from before | written | to the head, ms | nine in ten | from there to the first letter, ms | nine in ten |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| who a line is for | 2867 | 0 | 593 | 256 | 1 | 352 | 534 | 0 | 83 |
+| a step | 2346 | 0 | 10896 | 0 | 122 | 1937 | 2774 | 0 | 1 |
+| whether they have finished | 1613 | 0 | 569 | 128 | 1 | 370 | 581 | 0 | 26 |
+| where a thing is | 1608 | 0 | 699 | 0 | 17 | 1243 | 2065 | 0 | 1 |
+| what it sees | 1074 | 0 | 550 | 0 | 54 | 993 | 1963 | 0 | 1 |
+| whether a skill fits | 721 | 0 | 4671 | – | 175 | 963 | 1861 | 1237 | 4694 |
+| the talk | 212 | 0 | 16981 | 11648 | 18 | 683 | 905 | 0 | 126 |
+| whether a guest may | 208 | 0 | 211 | 0 | 1 | 372 | 531 | 0 | 60 |
+| a small one before its own words | 138 | 0 | 274 | 0 | 1 | 394 | 590 | 0 | 68 |
+| whether they want not to be heard | 135 | 0 | 192 | – | 35 | 616 | 1440 | 194 | 1062 |
+| whether they have finished, afresh | 116 | 0 | 569 | 128 | 1 | 355 | 496 | 0 | 4 |
+| whether words are its own | 85 | 0 | 106 | 0 | 1 | 264 | 462 | 0 | 1 |
+| whether they want the rest | 78 | 0 | 958 | – | 29 | 689 | 1326 | 0 | 257 |
+| no name | 71 | 0 | 234 | 0 | 28 | 526 | 1056 | 162 | 1269 |
+| what it waits for | 67 | 0 | 250 | 0 | 16 | 312 | 510 | 0 | 41 |
+| a moment's words | 56 | 0 | 7064 | 3456 | 19 | 557 | 798 | 0 | 69 |
+| whether it was answered | 52 | 0 | 561 | – | 2 | 686 | 1519 | 0 | 1 |
+| the day so far | 48 | 0 | 6557 | – | 394 | 1252 | 1950 | 0 | 1 |
+| whether what it waits for is over | 41 | 0 | 237 | 0 | 1 | 306 | 459 | 0 | 1 |
+| whose words they are | 37 | 0 | 260 | – | 15 | 899 | 2336 | 0 | 1 |
+| whether it did it | 32 | 0 | 233 | 0 | 1 | 316 | 462 | 0 | 63 |
+| whether it goes on with the line before | 19 | 0 | 246 | – | 2 | 966 | 5082 | 0 | 1 |
+| whether a stop word was its own | 10 | 0 | 262 | – | 2 | 1171 | 1986 | 0 | 43 |
+| what a stop word was | 8 | 0 | 194 | – | 2 | 605 | 1544 | 0 | 1 |
+| whether a word is its name | 4 | 0 | 127 | – | 2 | 1180 | 1245 | 0 | 1 |
+| a moment kept | 2 | 0 | 272 | 0 | 136 | 866 | 866 | 0 | 0 |
+| whether it is the same ask | 2 | 0 | 173 | 0 | 1 | 345 | 345 | 0 | 0 |
+
+- a step: **not to be parted**
+- whether they want not to be heard: **the way, and it thinks first**
+- whether they want the rest: **not to be parted**
+- whose words they are: **not to be parted**
+
+2346 thoughts, 117 with one of the talk's 250 questions beside them on the same service; 117 pairs, the first letter later by 56 ms · **they wait for each other: no**

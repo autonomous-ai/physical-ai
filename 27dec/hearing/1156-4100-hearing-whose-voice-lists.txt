@@ -1,0 +1,12 @@
+t1229g-its-story20: 11 lines, 5 with a number, 1 of them only later; the line before to a person: 3 with a number, 0 times there is none; both known 2, the same voice 0
+t1229g-friend24-near: 22 lines, 20 with a number, 0 of them only later; the line before to a person: 18 with a number, 4 times there is none; both known 17, the same voice 3
+t1229g-begins-20: 3 lines, 3 with a number, 1 of them only later; the line before to a person: 3 with a number, 0 times there is none; both known 3, the same voice 0
+**all**: 36 lines, 28 with a number, 2 of them only later; the line before to a person: 24 with a number, 4 times there is none; both known 22, the same voice 3
+
+| without a number, each line once | the line itself | the one before, to a person | together |
+|---|---:|---:|---:|
+| the lamp sounded | 6 | 5 | 11 |
+| under 0.5 s | 1 | 0 | 1 |
+| under 1.2 s, like none known | 1 | 0 | 1 |
+| long enough, none | 0 | 1 | 1 |
+the most: the lamp sounded, 11 of 14: ONE CAUSE, more than half

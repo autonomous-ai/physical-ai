@@ -1,0 +1,10 @@
+| line | words so far: said to | in the end | turned by the second question alone |
+|---|---|---|---|
+| 30 | 5: person | lamp |  |
+| 114 | 6: themselves | lamp |  |
+| 160 | 1: person, 7: person | lamp |  |
+| 212 | 1: person, 7: person, 11: phone | lamp |  |
+| 224 | 5: themselves | lamp |  |
+
+the lamp's in the end: 11, of them turned by the second question alone 0
+for somebody else at five words and more, and the lamp's in the end: 5, turned by the second question alone 0: not the second question

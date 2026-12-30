@@ -1,0 +1,31 @@
+| what was asked | asks | never begun | tokens read | known from before | written | to the head, ms | nine in ten | from there to the first letter, ms | nine in ten |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| who a line is for | 434 | 0 | 555 | 256 | 1 | 312 | 475 | 0 | 1 |
+| whether they have finished | 210 | 0 | 539 | 128 | 1 | 312 | 519 | 0 | 1 |
+| a step | 128 | 0 | 10353 | 0 | 134 | 2039 | 3648 | 0 | 1 |
+| what it sees | 94 | 0 | 549 | 0 | 111 | 1328 | 3402 | 0 | 1 |
+| whether a skill fits | 86 | 0 | 3592 | – | 233 | 759 | 1458 | 1207 | 3941 |
+| the talk | 75 | 0 | 16008 | 11392 | 16 | 600 | 858 | 0 | 1 |
+| whether words are its own | 65 | 0 | 107 | 0 | 1 | 263 | 334 | 0 | 1 |
+| whether a guest may | 57 | 0 | 222 | 0 | 1 | 310 | 459 | 0 | 1 |
+| whether they want the rest | 48 | 0 | 1044 | – | 25 | 918 | 3691 | 0 | 5 |
+| a small one before its own words | 38 | 0 | 880 | 0 | 1 | 343 | 557 | 0 | 1 |
+| no name | 35 | 0 | 220 | 0 | 1 | 357 | 769 | 1 | 756 |
+| what it waits for | 34 | 0 | 193 | 0 | 1 | 271 | 468 | 0 | 1 |
+| whether they want not to be heard | 26 | 0 | 193 | – | 37 | 687 | 1607 | 323 | 1557 |
+| whether it was answered | 23 | 0 | 578 | – | 2 | 678 | 1852 | 0 | 1 |
+| whether they have finished, afresh | 23 | 0 | 514 | 128 | 1 | 345 | 547 | 0 | 1 |
+| a moment's words | 19 | 0 | 6551 | 3328 | 16 | 454 | 623 | 0 | 1 |
+| whether it goes on with the line before | 15 | 0 | 242 | – | 2 | 732 | 4574 | 0 | 1 |
+| whether it did it | 14 | 0 | 232 | 0 | 1 | 286 | 395 | 0 | 1 |
+| whether what it waits for is over | 10 | 0 | 231 | 0 | 1 | 259 | 334 | 0 | 1 |
+| whose words they are | 6 | 0 | 258 | – | 16 | 2490 | 7308 | 0 | 1 |
+| whether a stop word was its own | 6 | 0 | 257 | – | 2 | 719 | 1352 | 1 | 1 |
+| what a stop word was | 5 | 0 | 194 | – | 2 | 2215 | 7671 | 0 | 1 |
+| the day so far | 4 | 0 | 7431 | – | 338 | 2252 | 3822 | 0 | 1 |
+| whether it is the same ask | 1 | 0 | 152 | 0 | 1 | 244 | 244 | 0 | 0 |
+
+- a step: **not to be parted**
+- whether they want the rest: **not to be parted**
+
+128 thoughts, 24 with one of the talk's 80 questions beside them on the same service; 23 pairs, the first letter later by 351 ms · **they wait for each other: too few**
