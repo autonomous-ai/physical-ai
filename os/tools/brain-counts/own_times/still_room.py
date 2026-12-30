@@ -16,7 +16,7 @@ the made-up clock goes on by the time it named; what it looks at it's shown ten 
 
 **Bars, set on 30 Dec before any answer was seen.** A time that can be read in 95 of 100 answers · in each of the six hours at least two thoughts and at most
 thirty · of what it does there by itself, at most 1 in 5 the very same as the time before. A room without words, on this model and without a picture, can rule
-the sentence out; whether the lamp is as alive as before only the lamp can say (`alive.py`).
+the sentence out; whether the lamp is as alive as before only the lamp can say (`with-me/by_the_hour.py`, its place "nobody").
 """
 import json
 import os
