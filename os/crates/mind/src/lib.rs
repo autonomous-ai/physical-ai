@@ -1778,6 +1778,13 @@ pub fn set_note(set: &[(&str, bool)]) -> String {
     )
 }
 
+/// With each line a person says aloud, unless something waits for what they say: that it may only look up. Once a line counted as said
+/// to it the talk had to say something, and of the lines it took among people 128 of 216 and 124 of 198 asked nothing of it (two
+/// readers, 28 to 30 Dec, #13196).
+pub(crate) const ONLY_LOOK: &str = "\n\nNot every line wants a word back. A hello does, and a thank you, an answer to what you asked, or \
+something on their mind. If the last line asks you nothing and tells you nothing, or was for somebody else after all, write only \
+[quiet]: you have looked up, as a friend does, and that is enough.";
+
 /// Behind the settings, while it doesn't look at the people here by itself.
 const LOOKS_AWAY: &str = " While watching_desk is off you don't look at them, or at their desk and what they do there, by \
 yourself. Only watching_desk on begins that again: a picture you take when they ask is that one alone.";
@@ -2616,8 +2623,16 @@ impl Mind {
             ended::WHOLE => Some(quiet::ACTED),
             code => Some(code),
         };
+        // It chose to say nothing, and that is its answer.
+        let only_looked = answer.chose_quiet && quiet == Some(quiet::MODEL_EMPTY);
+        if only_looked {
+            for id in line.also().iter().chain([&line.line]) {
+                self.held.only_looked_up(id, line.said_us());
+            }
+        }
         // Nothing said, nothing done, and not meant: the stream's talk may still answer the line.
-        let silent = answer.acts.is_empty()
+        let silent = !only_looked
+            && answer.acts.is_empty()
             && !answer.heeded
             && matches!(
                 quiet,
@@ -2725,7 +2740,7 @@ impl Mind {
         }
         Heard {
             lookup_started: answer.lookup_started,
-            chose_quiet: answer.chose_quiet && quiet == Some(quiet::MODEL_EMPTY),
+            chose_quiet: only_looked,
             decision,
             ended,
             back_at: answer.back_at,

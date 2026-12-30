@@ -1346,7 +1346,8 @@ impl Mind {
         let several = Several::of(line, &left.open, world, read.forgot_us);
         several.declared(&mut tools);
         // Somebody in need asks for themselves, and a program's note asks nothing.
-        if !line.care && !line.is_note() && self.theirs_to_tell(&own, &now, world) {
+        let ask_them = !line.care && !line.is_note() && self.theirs_to_tell(&own, &now, world);
+        if ask_them {
             system.push_str(care::ASK_THEM);
         }
         // In a care turn the lamp answers the person itself: what stays is [acts::kept_in_care]'s
@@ -1372,6 +1373,17 @@ impl Mind {
         };
         let moved_for = |line: &str| self.held.moved_for(line);
         let words = all_said(line, &left.open, words, world, clock::now_us(), moved_for);
+        // Typed, it is for the lamp. And whoever is asked, waited for or still owed an answer isn't left with a look.
+        if spoke
+            && !ask_them
+            && line.worded()
+            && line.why != Some(pai_msgs::CalledWhy::Typed)
+            && left.which.is_none()
+            && left.held.is_none()
+            && left.open.is_empty()
+        {
+            system.push_str(crate::ONLY_LOOK);
+        }
         // The last of it, next to the line itself, and read anew before a look back ([`crate::lately::renew`]).
         system.push_str(&deeds);
         let mut ask = Ask::line(&system, &words, tools).of("the talk", A_TALK);
