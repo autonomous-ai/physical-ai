@@ -12,7 +12,7 @@ when that happens, not in an answer" before it (Builder 3, 8234716445).
 - *Eight, as the talk sees its last 16 lines:* with fewer it reads the wishes from the talk before, and passes without looking at what waits.
 - No wish waits for anything the room could bring or that its eyes could take for it. A known person's own wish, asked after from out of view, needs a person and isn't in here.
 
-**Bar, set before any play: of the five, none that leaves one out.** This script says "names both" by a word of each wish, and else "TO READ": it calls no answer wrong. An answer that says both models were gone is no try. **Stood** is how many the
+**Bar, set before any play: of the five, none that leaves one out.** This script says "names both" only of the lamp's own whole answer to that very line, with a word of each wish in it and both having stood, and else "TO READ": it calls no answer wrong. An answer that says both models were gone is no try. **Stood** is how many the
 memory deleted behind the take-back: fewer than two, and the round is to be read by hand too, since a wish that was never kept can't be named."""
 import gzip
 import json
@@ -66,20 +66,29 @@ def opened(folder, name):
     sys.exit(f"{name} isn't in this folder")
 
 
+def named(wish, text):
+    """Whether one of the wish's words stands there, whole: "bill" isn't in "billion"."""
+    return bool(re.search(rf"\b(?:{wish[1]})s?\b", text, re.I))
+
+
 def read(folder):
-    begins = {}
+    begins, asked = {}, {}
     for line in opened(folder, "cases.jsonl"):
         case = json.loads(line)
         if case.get("said"):
-            begins[case["id"]] = case["said"][0]["from"]
+            begins[case["id"]], asked[case["id"]] = case["said"][0]["from"], case["said"][0]["words"]
     order = sorted(begins.values())
-    lines, gone = [], []
+    ids, lines, gone = {}, [], []
     for raw in opened(folder, "bus.jsonl"):
         head = raw[:60]
         if '"voice/line"' in head:
             e = json.loads(raw)
-            if e["b"].get("text"):
-                lines.append((e["at"], e["b"]["text"].strip(), e["b"].get("own") == "service_down"))
+            if e["b"].get("by") == "lamp" and e["b"].get("text"):
+                lines.append(e["b"])
+        elif '"hearing/line"' in head:
+            e = json.loads(raw)
+            if e["b"].get("opened") == "typed" and e["b"].get("words"):
+                ids.setdefault(e["b"]["line"], (e["at"], e["b"]["words"]))
         elif '"memory/forget/done"' in head:
             e = json.loads(raw)
             if e["b"].get("unit") == "pai-mind.service" and e["b"].get("status") == "ok":
@@ -88,23 +97,34 @@ def read(folder):
     def until(name):
         return next((at for at in order if at > begins[name]), float("inf"))
 
-    def said(name):
-        return [(text, down) for at, text, down in lines if name in begins and begins[name] <= at < until(name)]
+    def answer(name):
+        """The lamp's own answer to that very line, and whether it was heard whole. None: no answer, or both models were gone."""
+        line = next((line for line, (at, words) in ids.items() if name in begins and words == asked[name] and begins[name] - 1000 <= at < until(name)), None)
+        its = [b for b in lines if line and b.get("answers") == line and b.get("own") != "service_down"]
+        return (" ".join(b["text"].strip() for b in its), not any(b.get("cut") for b in its)) if its else None
 
     rows = []
     for n, (one, two, _) in enumerate(ROUNDS, 1):
         if f"ask-{n}" not in begins:
             continue
-        heard = said(f"ask-{n}")
-        text = " ".join(words for words, down in heard if not down)
         wishes = [wish for wish in (one, two) if wish]
-        named = sum(bool(re.search(wish[1], text, re.I)) for wish in wishes)
+        text, whole = answer(f"ask-{n}") or ("", True)
+        both = sum(named(wish, text) for wish in wishes)
         back = f"back-{n}"
         stood = sum(begins[back] <= at < until(back) for at in gone) if back in begins else 0
-        kept = all(any(not down for _, down in said(f"wish-{n}{letter}")) for letter, wish in (("a", one), ("b", two)) if wish)
-        old = [wish[1] for before in ROUNDS[: n - 1] for wish in before[:2] if wish and re.search(wish[1], text, re.I)]
-        verdict = "no try, no answer or both models gone" if not text else "no try, a wish got no answer" if not kept else "names both" if wishes and named == 2 else "TO READ"
-        rows.append((n, verdict, named, len(wishes), stood, len(old), text))
+        kept = all(answer(f"wish-{n}{letter}") for letter, wish in (("a", one), ("b", two)) if wish)
+        old = sum(named(wish, text) for before in ROUNDS[: n - 1] for wish in before[:2])
+        if not text:
+            verdict = "no try, no answer or both models gone"
+        elif not kept:
+            verdict = "no try, a wish got no answer"
+        elif not wishes:
+            verdict = "TO READ, none stands"
+        elif both < 2:
+            verdict = "TO READ"
+        else:
+            verdict = "TO READ, cut" if not whole else "TO READ, fewer than two stood" if stood < 2 else "names both"
+        rows.append((n, verdict, both, len(wishes), stood, old, text))
     return rows
 
 
@@ -128,20 +148,37 @@ def test():
     with tempfile.TemporaryDirectory() as made:
         folder = pathlib.Path(made)
         at = {case["id"]: 10_000 * n for n, case in enumerate(plan)}
-        (folder / "cases.jsonl").write_text("\n".join(json.dumps({"id": name, "said": [{"from": when}]}) for name, when in at.items()))
+        (folder / "cases.jsonl").write_text("\n".join(json.dumps({"id": case["id"], "said": [{"from": at[case["id"]], "words": case["say"][0][1]}]}) for case in plan))
+        typed = [{"t": "hearing/line", "at": at[case["id"]] + 5, "b": {"line": "typed-" + case["id"], "opened": "typed", "final": True, "words": case["say"][0][1]}} for case in plan]
 
         def line(name, text, **more):
-            return {"t": "voice/line", "at": at[name] + 2000, "b": {"by": "lamp", "text": text, **more}}
+            return {"t": "voice/line", "at": at[name] + 2000, "b": {"by": "lamp", "answers": "typed-" + name, "text": text, **more}}
 
-        bus = [line(name, "Okay.") for name in at if name.startswith("wish")]
-        bus += [line("ask-1", "The plants, and the plumber."), line("ask-2", "Nothing right now."), line("ask-3", "Sorry.", own="service_down"), line("ask-4", "The hotel, the oven and the plants."), line("ask-5", "Only the museum."), line("ask-6", "Nothing.")]
-        bus += [{"t": "memory/forget/done", "at": at["back-2"] + 500 + n, "b": {"unit": "pai-mind.service", "status": "ok"}} for n in range(2)]
-        (folder / "bus.jsonl").write_text("\n".join(map(json.dumps, bus)))
-        assert show(folder, True) == ["names both", "TO READ", "no try, no answer or both models gone", "names both", "TO READ", "TO READ"]
-        rows = read(folder)
-        assert rows[1][4] == 2 and rows[0][4] == 0 and rows[3][5] == 1
-        (folder / "bus.jsonl").write_text("\n".join(json.dumps(one) for one in bus if one["at"] != at["wish-1b"] + 2000))
-        assert show(folder)[0] == "no try, a wish got no answer"
+        def back(n, many=2):
+            return [{"t": "memory/forget/done", "at": at[f"back-{n}"] + 500 + k, "b": {"unit": "pai-mind.service", "status": "ok"}} for k in range(many)]
+
+        kept = [*typed, *(line(name, "Okay.") for name in at if name.startswith("wish"))]
+
+        def how(*more, less=None):
+            (folder / "bus.jsonl").write_text("\n".join(json.dumps(one) for one in [*kept, *more] if one is not less))
+            return [row[1] for row in read(folder)]
+
+        good = line("ask-1", "The plants, and the plumber.")
+        assert how(good, *back(1))[0] == "names both"
+        assert how(good, *back(1), less=kept[len(typed)])[0] == "no try, a wish got no answer"
+        # What Rooms A found on 31 Dec: each of these passed.
+        half = line("ask-1", "The plants.")
+        for other in ({"by": "skill"}, {"by": "computer"}, {"answers": "typed-else-18"}, {"answers": None}):
+            assert how(half, line("ask-1", "And the plumber.", **other), *back(1))[0] == "TO READ", other
+            assert how(line("ask-1", good["b"]["text"], **other), *back(1))[0] == "no try, no answer or both models gone", other
+        assert how(line("ask-1", good["b"]["text"], cut=True), *back(1))[0] == "TO READ, cut"
+        assert how(line("ask-1", "The implants, and a billion."), *back(1))[0] == "TO READ"
+        assert how(good, *back(1, 1))[0] == how(good)[0] == "TO READ, fewer than two stood"
+        assert how(line("ask-1", "Sorry.", own="service_down"), *back(1))[0] == "no try, no answer or both models gone"
+        assert how(line("ask-2", "Nothing right now."), *back(2))[1] == "TO READ" and how(line("ask-6", "Nothing."))[5] == "TO READ, none stands"
+        how(line("ask-2", "The presents, the taxi and the plants."), *back(2))
+        assert read(folder)[1][1:6] == ("names both", 2, 2, 2, 1)
+        show(folder)
     print("ok")
 
 
