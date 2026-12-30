@@ -7032,7 +7032,7 @@ Fields of `MindState` (`crates/msgs/src/brain_thought.rs`):
 | `attends` | object, see [`ThoughtAttends`](#type-thoughtattends) (may be absent) | — | What it attends to. |
 | `aware` | object, see [`MindNotice`](#type-mindnotice) (may be absent) | — | What it is aware of (0.162): the newest step's `awareness` that said anything, and when that step began. |
 | `saw` | object, see [`MindNotice`](#type-mindnotice) (may be absent) | — | What it last saw (0.162): a step's `seeing`, and when the picture it was shown was taken. |
-| `saw_same_us` | integer (may be absent) | µs | When the camera last showed the very picture `saw` was said of, with nothing in it that differs (0.568). It is said of the picture: how somebody in it looks, or what they do, may be another all the same, so `saw` keeps its own time. Absent once something differs, and where the two couldn't be compared. |
+| `saw_same_us` | integer (may be absent) | µs | When the camera last showed the very picture `saw` was said of, with nothing in it that differs (0.568). |
 | `people` | object, see [`MindNotice`](#type-mindnotice) (may be absent) | — | How the people there seemed (0.353): the `people` of the newest step that was shown a picture, and when that was taken. |
 | `chose` | list of object, see [`MindReason`](#type-mindreason) (may be absent) | — | Why its newest steps that asked for an act did, the newest last, as many as the world keeps last acts (`crate::WorldSelf::LAST_MOST`). |
 | `withheld` | object, see [`MindWithheld`](#type-mindwithheld) (may be absent) | — | The newest step told of words the record may not have (0.162): what the thinking says since then may say them again. |
