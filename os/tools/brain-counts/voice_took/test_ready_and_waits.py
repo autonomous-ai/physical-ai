@@ -242,6 +242,28 @@ class Ready(unittest.TestCase):
             got = play(14.1, [*others, verdict("l-2", 11.9), *on])["over"]
             self.assertEqual((got["the_asker"], got["no_number"], round(got["stands_still"] / 1000, 1)), (who == "the_asker", who == "no_number", 1.0))
 
+    def test_rebrands_three(self):
+        """A second line speaks from 10.2 to 10.6, goes on at 11.5, is over at 12 and judged for somebody else; twenty times."""
+        final = lambda line, at, voice: (at, "hearing/line", {"line": line, "words": "x", "final": True, "sound": {"voice": voice} if voice else {}})
+
+        def twenty(voice=2, judged=14.0, heard=14.1, dropped=False):
+            rows, thrown = [], []
+            for n in range(20):
+                at = lambda second: second + n * 30
+                name = lambda what: f"{what}-{n}"
+                say = {"id": name("d") + "-s1", "kind": "speech", "status": "stopped" if dropped else "started", "cause": name("d"), "at_us": int(at(heard) * S), "took_ms": round((heard - 10) * 1000)}
+                rows += [final(name("l"), at(9.5), 1), (at(9.9), "mind/decision", {"id": name("d"), "cause": "line", "cause_id": name("l")}), (at(10.3), "voice/saying", {"of": name("d") + "-s1", "at": 0, "words": "x", "from": 0}),
+                         (at(heard), "act/progress", say), turn(name("m"), "speaking", at(10.2)), turn(name("m"), "pausing", at(10.6)), turn(name("m"), "resumed", at(11.5)), turn(name("m"), "ended", at(12)),
+                         final(name("m"), at(12.1), voice), (at(judged), "call/verdict", {"line": name("m"), "settled": True, "called": {"open": False}, "at_us": int(at(judged) * S)})]
+            found = R.read([(WALL + round(at * 1000), topic, body) for at, topic, body in rows], thrown=thrown)
+            with contextlib.redirect_stdout(io.StringIO()):
+                return R.tell_quiet(found, thrown)["quiet"]
+        self.assertIn("20 of 20 into the wrong words", twenty(voice=None))
+        self.assertIn("20 of 20 into the wrong words", twenty(voice=1))
+        self.assertIn("0 of 20 into the wrong words, 20 stand still", twenty(voice=2))
+        self.assertIn("the control is off", twenty(judged=16.0))
+        self.assertIn("nothing heard", twenty(heard=13.9, dropped=True))
+
     def test_what_it_says_of_that(self):
         way = lambda begins, harm=False: {"begins": begins, "for_the_lamp": harm, "the_asker": False, "no_number": False, "stands_still": None}
         one = lambda harm=False, off=60.0: {"maker": 400.0, "waits": 3000.0, "why": "user_interrupted", "if": {"today": way(3000 - off), "over": way(100.0, harm), "quiet": way(100.0, True), "another": way(3000 - off, True), "another at last": {**way(100.0), "stands_still": 1500.0}}}
