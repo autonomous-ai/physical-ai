@@ -1,0 +1,18 @@
+3d628df439, after_the_turn.py, 30 Dec from 0802
+
+| stood up | a face at all | one within a height of where they'd be | the nearest of those to there, heights | the same face from the last raw place | as tall as the judge asks | their place in the picture | dark |
+|---|---|---|---:|---:|---|---|---|
+| no. 1 | yes | yes | 0.4 | 2.3 | yes | yes | no |
+| no. 2 | no | no | – | – | – | yes | no |
+| no. 3 | yes | yes | 0.9 | 1.5 | yes | yes | no |
+| no. 4 | no | no | – | – | – | yes | no |
+| no. 5 | yes | yes | 0.3 | 0.3 | no | yes | no |
+| no. 6 | yes | yes | 0.8 | 0.9 | no | yes | no |
+
+A face within a height of where they'd be: 4 of 6 (5 of 8 or more: our tracking and judging)
+No face at all: 2 of 6, 0 of them dark (5 or more: the detector)
+
+| losses with the head turning | how many | a near face the judge didn't take | smaller faces alone | no face at all | of those dark | a face within a height of where they'd be | their place in the picture |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| "stood up" was said | 6 | 2 | 2 | 2 | 0 | 4 of 6 | 6 |
+| nothing was said | 83 | – | 38 | 45 | 0 | 29 of 83 | 77 |
