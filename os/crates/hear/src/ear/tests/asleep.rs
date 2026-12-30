@@ -720,3 +720,84 @@ fn who_called_a_sleeping_lamp_beside_a_television_has_finished_though_it_talks_o
         assert!(!count(&theirs).contains("news"), "{}", count(&theirs));
     }
 }
+
+/// "Hey Lamp. Hey Lamp, what time is it?", with a television that talks on: the second call comes right behind the one that woke it, in the same
+/// line. Neither is lost: their line goes from the first to the last of their words, and the television before and behind them isn't in it.
+#[test]
+fn who_calls_a_sleeping_lamp_twice_beside_a_television_is_heard() {
+    let mut with = WithRadio::new("name-tv-twice");
+    let until_us = with.room.pricks_up(0.95);
+    with.room
+        .slept_through(until_us, &[(Some(RADIO), 1_000), (Some(CALLER), 1_000)])
+        .unwrap();
+    with.speaks(CALLER, 500);
+    let line = with.turn().line;
+    let called = serde_json::json!({"line": line, "called": {"open": true, "why": "name"}, "waited_ms": 1,
+        "at_us": monotonic_us(), "settled": false, "name_read": true});
+    (with.room.verdicts.publish_json(monotonic_us(), &called)).unwrap();
+    thread::sleep(Duration::from_millis(100));
+    with.room.senses.lock().unwrap().by_its_name = false;
+    with.room.senses(true);
+    // The television between the two, and then the second one.
+    with.speaks(RADIO, 1_000);
+    with.speaks(CALLER, 1_000);
+    let again_us = with.room.clock.unwrap() - 500_000;
+    with.name(again_us, true);
+    with.speaks(CALLER, 2_000);
+    let theirs = (0..12).find_map(|_| {
+        let told = with.told(|one| one.since_name || one.r#final);
+        let said = count(&told);
+        if told.since_name && said.contains("call") {
+            with.reads(&told);
+        }
+        (told.r#final && said.contains("call")).then_some(said)
+    });
+    let theirs = theirs.expect("their line is over");
+    assert_eq!(
+        theirs, "call 3 news 2 call 6",
+        "both calls, and nothing of the television before and behind them"
+    );
+}
+
+/// Also in a quiet room: once its name was read in the open line, the better reader has the call while they still speak, and its words are there at
+/// their pause. By the sound alone they are asked for only when the line is over and was for the lamp.
+#[test]
+fn a_sleeping_lamp_whose_name_was_read_has_the_better_words_at_the_pause() {
+    for read in [true, false] {
+        let mut room = Room::new(if read { "name-soon" } else { "name-late" });
+        room.clock = Some(monotonic_us());
+        let until_us = room.pricks_up(0.95);
+        room.slept_through(
+            until_us,
+            &[(None, 900), (Some(ITS_NAME), 1_050), (Some(1), 50)],
+        )
+        .unwrap();
+        room.hears(900, true);
+        let line = room.line().unwrap().line;
+        let called = serde_json::json!({"line": line, "called": {"open": true, "why": "name"}, "waited_ms": 1,
+            "at_us": monotonic_us(), "settled": false, "name_read": read});
+        room.verdicts.publish_json(monotonic_us(), &called).unwrap();
+        thread::sleep(Duration::from_millis(50));
+        if read {
+            // The gate wakes it by the same word.
+            room.senses.lock().unwrap().by_its_name = false;
+            room.senses(true);
+        }
+        room.hears(1_000, true);
+        let by = Instant::now() + Duration::from_secs(10);
+        let mut at_the_pause = false;
+        // Said slowly enough for a reading to come before the line is over.
+        'line: loop {
+            assert!(Instant::now() < by, "a line that is over");
+            room.hears(20, false);
+            while let Some(message) = room.lines.recv(Duration::from_millis(20)).unwrap() {
+                let told: HearingLine = message.parse().unwrap();
+                if told.r#final {
+                    break 'line;
+                }
+                at_the_pause |= told.again == Some(ReadAgain::Better);
+            }
+        }
+        assert_eq!(at_the_pause, read);
+    }
+}
