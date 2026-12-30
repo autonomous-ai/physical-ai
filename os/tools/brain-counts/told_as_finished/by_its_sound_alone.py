@@ -6,8 +6,10 @@
 
 Of the 18 lines of 29 Dec that two people read (`by_which_door.py`, prints 3928 and 3929), six had come in by the name's sound alone, at 0.90 to 0.99, and none of the six was said to the lamp.
 A line is called by its sound alone where `call/verdict` settles it with `why: name` and no words of it, in any reading, have a "lamp".
-  said   every played call (a part whose words have "lamp"): called, by its sound alone, by the words too, not called. A line belongs to the part that sounded as it began, whatever was read of it: a name read wrong is the case we look for
+  said   every played call (a part whose words have "lamp"): called, by its sound alone, by the words too, not called. A line belongs to the part that sounded as it began, whatever was read of it: a name read wrong is the case we look for.
+         One called into other people's words has a line that began before it: that line is the call's too, if it was first taken for a call while the part sounded or up to 4 s behind it
          and beside them lines that began while something without the name was played, or nothing
+         "its name after all": of those by the sound alone, `confirm_name` said that the misread word was the name ("Hey Liam"), so more than the sound speaks for them
   day    how many such lines, and for how many hours: which of them were meant, only a person can read
 Set before the run: of all played calls at most 1 in 20 hang on the sound alone, and it's worth a count whether the judge should be asked there too; more, and the ear's word stays a call, and what's wrong with it is the ear's to mend."""
 import argparse, collections, datetime, os, sys
@@ -29,15 +31,20 @@ def lines_of(bus):
         name = body.get("line")
         if not name:
             continue
-        one = lines.setdefault(name, {"line": name, "start": None, "words": False, "written": False, "how": None})
+        one = lines.setdefault(name, {"line": name, "start": None, "words": False, "written": False, "how": None, "called": None, "after_all": False})
         if topic == "hearing/line" and body.get("start_us"):
             one["start"] = body["start_us"] / 1000
             lag = at - one["start"] if lag is None else min(lag, at - one["start"])
             other = (body.get("other_reading") or {}).get("words")
             one["words"] |= bool(body.get("words"))
             one["written"] |= named(body.get("words")) or named(other)
-        elif topic == "call/verdict" and body.get("settled"):
+        elif topic == "call/verdict":
             called = body.get("called") or {}
+            if called.get("open") and one["called"] is None:
+                one["called"] = at
+            one["after_all"] |= bool(body.get("name_confirmed"))
+            if not body.get("settled"):
+                continue
             one["how"] = called.get("why") if called.get("open") else "not called"
     return [{**one, "began": one["start"] + lag} for one in lines.values() if one["start"] is not None and one["how"] not in (None, "typed")]
 
@@ -53,16 +60,19 @@ def kind(one):
 def said(cases, bus):
     """Each played call once, by the best that came of it; and the lines that no played call stands behind."""
     order = ("by the words too", "by its sound alone", "by the judge, no name written", "not called")
-    lines, out, used = lines_of(bus), collections.Counter(), set()
+    lines, out, used, after_all = lines_of(bus), collections.Counter(), set(), 0
     for case in cases:
         for part in case:
             if not named(part["words"]):
                 continue
-            its = [one for one in lines if part["from"] - 1500 <= one["began"] < part["to"]]
+            its = [one for one in lines if part["from"] - 1500 <= one["began"] < part["to"] or one["began"] < part["from"] <= (one["called"] or 0) < part["to"] + 4000]
             used |= {one["line"] for one in its}
-            out[min((kind(one) for one in its), key=order.index, default="no line at all")] += 1
+            best = min((kind(one) for one in its), key=order.index, default="no line at all")
+            out[best] += 1
+            if best == "by its sound alone" and any(one["after_all"] for one in its):
+                after_all += 1
     rest = collections.Counter(kind(one) for one in lines if one["line"] not in used and one["words"])
-    return out, rest
+    return out, rest, after_all
 
 
 def report(lists, days, out=print):
@@ -70,14 +80,16 @@ def report(lists, days, out=print):
     out("| played | calls | by the words too | **by its sound alone** | by the judge, no name written | not called | no line at all | other lines called by the sound alone |")
     out("|---|---:|---:|---:|---:|---:|---:|---:|")
     row = lambda name, its, rest: out(f"| {name} | {sum(its.values())} | {its['by the words too']} | **{its['by its sound alone']}** | {its['by the judge, no name written']} | {its['not called']} | {its['no line at all']} | {rest['by its sound alone']} |")
-    for name, its, rest in lists:
+    confirmed = sum(after_all for *_, after_all in lists)
+    for name, its, rest, _ in lists:
         row(name, its, rest)
         calls, others = calls + its, others + rest
     row("**all**", calls, others)
+    out(f"of the played calls by the sound alone, its name after all, by `confirm_name`: {confirmed}")
     out("")
     for name, hours, lines in days:
         kinds = collections.Counter(kind(one) for one in lines if one["words"])
-        out(f"by day, {name}, {hours:.1f} h: {sum(kinds.values())} lines with words; called by its sound alone {kinds['by its sound alone']}, by the words too {kinds['by the words too']}, by the judge with no name written {kinds['by the judge, no name written']}")
+        out(f"by day, {name}, {hours:.1f} h: {sum(kinds.values())} lines with words; called by its sound alone {kinds['by its sound alone']}, by the words too {kinds['by the words too']}, by the judge with no name written {kinds['by the judge, no name written']}; of those by the sound alone, its name after all {sum(one['after_all'] for one in lines if one['words'] and kind(one) == 'by its sound alone')}")
     if calls:
         many, alone = sum(calls.values()), calls["by its sound alone"]
         out(f"played calls that hang on the sound alone: {alone} of {many}: " + ("AT MOST 1 IN 20, worth the judge's count" if 20 * alone <= many else "MORE THAN 1 IN 20, the ear's word stays a call"))
@@ -99,13 +111,22 @@ def test():
     line("g", 80_000, "", "name")
     parts = [(10_000, "Hey Lamp, a secret"), (20_000, "Hey Lamp, a secret"), (30_000, "Hey Lamp"), (40_000, "Hey Lamp"), (50_000, "Hey Lamp"), (60_000, "a secret of others"), (70_000, "Hey Lamp")]
     cases = [[{"from": base + at - 100 + 700, "to": base + at + 1500 + 700, "words": words}] for at, words in parts]
-    its, rest = said(cases, bus)
+    its, rest, _ = said(cases, bus)
     assert its == {"by the words too": 2, "by its sound alone": 1, "by the judge, no name written": 1, "not called": 1, "no line at all": 1}, its
     assert rest == {"by its sound alone": 1}, rest
     lines = []
-    report([("one", its, rest)], [("morning", 2.0, lines_of(bus))], lines.append)
+    report([("one", its, rest, 0)], [("morning", 2.0, lines_of(bus))], lines.append)
     text = "\n".join(lines)
     assert "1 of 6: MORE THAN 1 IN 20" in text and "called by its sound alone 2, by the words too 2" in text and "secret" not in text, text
+    # Called into other people's words: the line began 6 s before it. And one before it, over and told late, is not the call's.
+    bus.clear()
+    line("q", 1_000, "Hey Lamp, hello", "name")
+    line("m", 14_000, "and then we took the train Hey Liam, a secret", "name")
+    bus[-1] = (base + 21_500, "call/verdict", {**bus[-1][2], "name_confirmed": True})
+    line("n", 24_000, "Hey Lamp, a secret", "name")
+    cases = [[{"from": base + at + 600, "to": base + at + 2_200, "words": "Hey Lamp, a secret"}] for at in (1_000, 20_000, 27_500)]
+    its, rest, after_all = said(cases, bus)
+    assert its == {"by the words too": 1, "by its sound alone": 1, "no line at all": 1} and rest == {"by the words too": 1} and after_all == 1, (its, rest, after_all)
     print("ok")
 
 
