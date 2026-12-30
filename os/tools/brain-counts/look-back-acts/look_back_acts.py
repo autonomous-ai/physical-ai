@@ -7,7 +7,8 @@
 The record has each round of the talk as it was asked and what was answered, a call that was thrown away afterwards among them. So the talk's own model on real lines says it, and nobody has to be asked.
 **It prints numbers and the act's name, no word that anybody said:**
 - how many answers there were, how many had a look back, and in how many of those the first answer had called an act itself
-- each look back that called an act: which · whether their line, or the lamp's own mark in brackets beside its words, names it · whether the first answer had called one already (then it would be made twice) · whether it had said a word
+- each look back that called an act: which · whether their line names it · whether the lamp had marked it beside its words already, `[nod]`: `pai-act` makes that one, and the look back isn't told of it (`undone::fact` goes by what was called), so it would be made twice ·
+  whether the first answer had called one · whether it had said a word
 One that nobody named is not yet one of the lamp's own idea ("tell me no without words" is a shake of the head): a person on that Mac reads those."""
 import collections
 import json
@@ -66,7 +67,7 @@ def counted(all_rows):
                 for name, act in names:
                     if name == "act":
                         named = str(act or "").replace("_", " ").lower()
-                        found.append({"act": act, "their line names it": bool(named) and named in line.lower(), "its mark names it": bool(named) and f"[{named}" in said.lower().replace("_", " "),
+                        found.append({"act": act, "their line names it": bool(named) and named in line.lower(), "it was made by its own mark": bool(named) and f"[{named}" in said.lower().replace("_", " "),
                                       "one was called before": any(before == "act" for before, _ in called), "it had said a word": bool(plain(said))})
             else:
                 said += answered.get("text") or ""
@@ -105,8 +106,8 @@ def main():
     if not every["answers"]:
         sys.exit("no answer in these records")
     looks = every["with a look back"]
-    own = sum(not (one["their line names it"] or one["its mark names it"]) for one in all_)
-    print(f"\nan act in {len(all_)} looks behind {looks} answers · named by nobody: {own} · a second one behind the first answer's own: {sum(one['one was called before'] for one in all_)} of {every['of those the first answer had called an act']}")
+    own = sum(not (one["their line names it"] or one["it was made by its own mark"]) for one in all_)
+    print(f"\nan act in {len(all_)} looks behind {looks} answers · named by nobody: {own} · marked beside its words already, so made twice: {sum(one['it was made by its own mark'] for one in all_)} · behind one the first answer had called: {sum(one['one was called before'] for one in all_)} of {every['of those the first answer had called an act']}")
 
 
 if __name__ == "__main__":
