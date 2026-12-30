@@ -1,0 +1,20 @@
+cb01028631, read_shown.py pictures, the twelve moved to 30 Dec 6:06 to 6:18; descriptions left out
+
+| thing | named | s since it was up | s since its picture | another thing as there | what it saw |
+|---|---|---:|---:|---|---|
+| p01 pineapple | no | – | – | – | left on this Mac |
+| p02 bicycle | no | – | – | – | left on this Mac |
+| p03 elephant | no | – | – | – | left on this Mac |
+| p04 umbrella | no | – | – | – | left on this Mac |
+| p05 guitar | no | – | – | – | left on this Mac |
+| p06 sunflower | no | – | – | – | left on this Mac |
+| p07 pizza | no | – | – | – | left on this Mac |
+| p08 train | no | – | – | – | left on this Mac |
+| p09 owl | no | – | – | – | left on this Mac |
+| p10 anchor | no | – | – | – | left on this Mac |
+| p11 balloon | no | – | – | – | left on this Mac |
+| p12 turtle | no | – | – | – | left on this Mac |
+
+from a picture until its words were there, all 134 of them: the first 2.3 s, the middle 4.1, nine in ten 6.0, the last 10.0
+
+named: 0 of 12: **MISSED** · there within 2 s: 0 of 12: **MISSED** · another thing as there: 0: held
