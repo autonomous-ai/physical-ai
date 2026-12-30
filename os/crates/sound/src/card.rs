@@ -131,7 +131,7 @@ impl Running {
                 } else {
                     player.fill(&mut self.block);
                 }
-                amp.writes(&self.block);
+                amp.writes(&self.block, player.has_sound());
                 self.taken = 0;
             }
             let rest = &self.block[self.taken..];
@@ -407,5 +407,60 @@ mod tests {
             played.last().unwrap().ended,
             Some(pai_msgs::PlayedEnd::Whole)
         );
+    }
+
+    /// Six seconds of pure silence within what plays, as between two songs: the amplifier stays on, and nothing comes late.
+    #[test]
+    fn a_silence_within_an_ask_switches_nothing() {
+        let clock = Arc::new(AtomicU64::new(0));
+        let out = Arc::new(Mutex::new(Vec::new()));
+        let (now, taken) = (clock.clone(), out.clone());
+        let queue = SoftPcm::with_clock(
+            move || now.load(Ordering::Relaxed),
+            move |samples: &[i16]| taken.lock().unwrap().extend_from_slice(samples),
+        );
+        let card = Card {
+            queue: Box::new(queue),
+            ahead: RENDER_SAMPLES,
+        };
+        let (reference, _told) = mpsc::channel();
+        let Ok(mut running) = Running::start(card, &reference) else {
+            panic!("it starts")
+        };
+        let (changes, at) = (Arc::new(Mutex::new(Vec::new())), out.clone());
+        let changed = changes.clone();
+        let mut amp = Amp::new(Some(Box::new(move |on| {
+            changed.lock().unwrap().push((on, at.lock().unwrap().len()));
+            Ok(())
+        })));
+        let mut player = Player::default();
+        let rate = RENDER_RATE as usize;
+        let mut words = vec![7i16; 2 * rate];
+        words.extend(vec![0i16; 6 * rate]);
+        words.extend(vec![7i16; rate]);
+        for look in 0..7_000u64 {
+            clock.store(look * 2_000, Ordering::Relaxed);
+            if look == 100 {
+                player.take(
+                    SpeakerPlay {
+                        of: Some("a".into()),
+                        last: true,
+                        ..SpeakerPlay::default()
+                    },
+                    words.clone(),
+                );
+            }
+            assert!(
+                running
+                    .pass(&mut player, &mut amp, &reference, &mut |_| {})
+                    .is_ok()
+            );
+        }
+        let out = out.lock().unwrap();
+        let begins = out.iter().position(|&sample| sample != 0).unwrap();
+        let ends = out.iter().rposition(|&sample| sample != 0).unwrap() + 1;
+        let changes = changes.lock().unwrap();
+        assert_eq!(changes.len(), 3, "{changes:?}");
+        assert_eq!(ends - begins, words.len());
     }
 }

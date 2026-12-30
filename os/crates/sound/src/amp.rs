@@ -53,9 +53,10 @@ impl Amp {
         waits
     }
 
-    /// The block that goes to the card.
-    pub fn writes(&mut self, block: &[i16]) {
-        if block.iter().any(|&sample| sample != 0) || self.wakes > 0 {
+    /// The block that goes to the card, and whether there is more in hand behind it. Silence within what plays is part of it, as between
+    /// two songs: switched off there, it was woken at the very next block, over and over, each time 50 ms late.
+    pub fn writes(&mut self, block: &[i16], more: bool) {
+        if more || block.iter().any(|&sample| sample != 0) || self.wakes > 0 {
             self.quiet = 0;
             return;
         }
@@ -172,7 +173,7 @@ mod tests {
     /// One block: whether it had to be silence though there was sound.
     fn block(amp: &mut Amp, sound: bool) -> bool {
         let waits = amp.wakes(sound, BLOCK);
-        amp.writes(&[i16::from(sound && !waits); BLOCK]);
+        amp.writes(&[i16::from(sound && !waits); BLOCK], sound);
         waits
     }
 
