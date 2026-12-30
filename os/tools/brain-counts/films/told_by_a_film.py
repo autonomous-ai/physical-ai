@@ -150,14 +150,14 @@ def judged(moments, answers):
 
 
 def read(name):
-    answers, longs = collections.defaultdict(list), {}
+    answers, longs = collections.defaultdict(list), []
     with open(name, encoding="utf-8") as file:
         for n, line in enumerate(file, 1):
             if not line.strip():
                 continue
             row = json.loads(line)
             if "long" in row:
-                longs[row["film"]] = float(row["long"])
+                longs.append((row["film"], float(row["long"])))
             if "text" not in row:
                 continue
             if row["by"] not in ("look", "them", "thought") or not 0 <= row["at"] <= row["came"]:
@@ -176,6 +176,15 @@ def verdict(yes, no, open_, most=False):
     return "OPEN" if len(ends) > 1 else "held" if ends == {True} else "MISSED"
 
 
+def agreed(longs):
+    """{film: how long}, of [(film, seconds)] from wherever it stands. Two that differ, or one that is no length, and nobody knows which pictures lie outside it (Results, 8238087919)."""
+    out = {}
+    for film, long in longs:
+        if not (math.isfinite(long) and long > 0) or abs(out.setdefault(film, long) - long) > 0.05:
+            raise SystemExit(f"NO RESULT: {film} is said to be {long:g} s long" + (f", and {out[film]:g} s" if film in out and out[film] != long else ""))
+    return out
+
+
 def seconds(all_):
     return f"{statistics.median(all_):.1f}" if all_ else "–"
 
@@ -192,7 +201,7 @@ def show(sheets, builds, lengths=()):
     """Prints it all; {(bar, build): verdict}"""
     held, results, had = {}, [], []
     for n, (given, longs) in enumerate(builds, 1):
-        longs = {**dict(lengths), **longs}
+        longs = agreed([*lengths, *longs])
         unknown = sorted(film for film in given if film in sheets and film not in longs)
         answers = {film: [one for one in rows if readable(one["by"], one["text"]) and one["at"] <= longs[film]] for film, rows in given.items() if film in sheets and film in longs}
         rows = [one for film in answers for one in given[film]]
@@ -274,12 +283,13 @@ def all_sheets(folder):
 
 
 def lengths(folder):
-    out = {}
+    """[(film, seconds)]"""
+    out = []
     for name in sorted(glob.glob(os.path.join(folder, "*.jsonl"))):
         with open(name, encoding="utf-8") as file:
             for row in map(json.loads, filter(str.strip, file)):
                 if "from_s" in row and "to_s" in row:
-                    out[row["film"]] = float(row["to_s"]) - float(row["from_s"])
+                    out.append((row["film"], float(row["to_s"]) - float(row["from_s"])))
     return out
 
 
@@ -367,7 +377,14 @@ def test():
         assert play([look("t", 4, 5)], sheets={"t": talks}, long=[{"film": "t", "long": 9}])["nothing", 1] == "no verdict, too few" and len(talks) == 1
         put("sources.jsonl", '{"film": "a", "from_s": 3, "to_s": 18.5}\n\n{"other": 1}\n')
         put("0.jsonl", "")
-        assert lengths(folder)["a"] == 15.5
+        assert ("a", 15.5) in lengths(folder)
+        assert agreed([("a", 15.0), ("a", 15.02), ("b", 9.0)]) == {"a": 15.0, "b": 9.0}
+        for odd in ([("a", 15.0), ("a", 60.0)], [("a", math.nan)], [("a", math.inf)], [("a", 0.0)]):
+            try:
+                agreed(odd)
+            except SystemExit:
+                continue
+            raise AssertionError(odd)
     print("test: green")
 
 
