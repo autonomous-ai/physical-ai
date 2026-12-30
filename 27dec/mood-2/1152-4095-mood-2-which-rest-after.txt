@@ -1,0 +1,24 @@
+| about | answers that waited | over 1 s | the middle, ms | the longest | seconds in all, of those over 1 s |
+|---|---:|---:|---:|---:|---:|
+| older | 25 | 13 | 1026 | 9579 | 55.7 |
+| just now | 2 | 1 | 5520 | 5520 | 5.5 |
+| both | 1 | 1 | 37390 | 37390 | 37.4 |
+| neither | 7 | 1 | 0 | 4274 | 4.3 |
+an older rest was wanted in 1
+  37390 ms, both   6979d-line-166
+  9579 ms, older   433-153ab6a0f2
+  8873 ms, older   6979d-line-191
+  7131 ms, older   6979d-line-207
+  6486 ms, older   6979d-line-144
+  5928 ms, older   6979d-line-113
+  5520 ms, just now   6979d-line-159
+  4274 ms, neither   56979d-line-83
+  3827 ms, older   6979d-line-160
+  3562 ms, older   6979d-line-164
+  2738 ms, older   56979d-line-82
+  2109 ms, older   6979d-line-173
+  1979 ms, older   6979d-line-183
+  1365 ms, older   6979d-line-196
+  1060 ms, older   6979d-line-126
+  1026 ms, older   56979d-line-98
+the older one alone: 54 of 100 of those seconds. **not nearly all of it**

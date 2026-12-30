@@ -1,0 +1,26 @@
+| about | answers that waited | over 1 s | the middle, ms | the longest | seconds in all, of those over 1 s |
+|---|---:|---:|---:|---:|---:|
+| older | 21 | 11 | 1051 | 8012 | 28.9 |
+| just now | 4 | 1 | 890 | 3610 | 3.6 |
+| both | 2 | 1 | 5638 | 5638 | 5.6 |
+| neither | 31 | 5 | 0 | 2544 | 10.2 |
+an older rest was wanted in 0
+  8012 ms, older   19600-line-106
+  5638 ms, both   19600-line-123
+  3754 ms, older   19600-line-357
+  3610 ms, just now   19600-line-329
+  2922 ms, older   19600-line-310
+  2775 ms, older   19600-line-301
+  2544 ms, neither   157-149baa9327
+  2435 ms, neither   19600-line-144
+  2430 ms, older   19600-line-162
+  2260 ms, older   a19600-line-89
+  2067 ms, neither   19600-line-161
+  1883 ms, neither   19600-line-121
+  1634 ms, older   19600-line-290
+  1627 ms, older   a19600-line-63
+  1308 ms, neither   19600-line-168
+  1304 ms, older   19600-line-355
+  1129 ms, older   19600-line-149
+  1051 ms, older   19600-line-351
+the older one alone: 60 of 100 of those seconds. **not nearly all of it**

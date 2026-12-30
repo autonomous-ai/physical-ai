@@ -1,0 +1,46 @@
+
+t1230e-among-30
+
+| | right | asked back | other words | nothing | question cut short | misread | not heard | right ones, s: middle · longest |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| all | 25 of 30 | 3 | 1 | 1 | 0 | 3 | 0 | 4.1 · 19.8 |
+| after 0.2 s | 8 of 10 | 1 | 0 | 1 | 0 | 1 | 0 | 4.1 · 19.8 |
+| after 0.5 s | 10 of 10 | 0 | 0 | 0 | 0 | 1 | 0 | 4.3 · 17.8 |
+| after 1.0 s | 7 of 10 | 2 | 1 | 0 | 0 | 1 | 0 | 2.8 · 11.6 |
+| and before it | 13 of 15 | 2 | 0 | 0 | 0 | 2 | 0 | 4.1 · 19.8 |
+
+| case | the answer | after, s | the question | not whole: each line from its beginning to its end, words of it, by the player's clock |
+|---|---|---:|---|---|
+| among-01 | nothing |  | whole |  |
+| among-02 | right | 4.1 | whole |  |
+| among-03 | right | 2.6 | whole |  |
+| among-04 | right | 3.9 | whole |  |
+| among-05 | right | 4.3 | whole |  |
+| among-06 | right | 1.7 | whole |  |
+| among-07 | right | 3.5 | whole |  |
+| among-08 | right | 1.5 | whole |  |
+| among-09 | right | 1.6 | whole |  |
+| among-10 | right | 19.8 | whole |  |
+| among-11 | right | 4.3 | whole |  |
+| among-12 | asked back |  | whole |  |
+| among-13 | right | 6.1 | whole |  |
+| among-14 | right | 17.8 | whole |  |
+| among-15 | other words |  | whole |  |
+| among-16 | right | 3.5 | whole |  |
+| among-17 | right | 8.8 | misread | +1.0 to -0.2 s, 5 of 6 |
+| among-18 | asked back |  | misread | +0.9 to -0.2 s, 4 of 5 |
+| among-19 | asked back |  | misread | +1.0 to -0.2 s, 6 of 7 |
+| among-20 | right | 6.9 | whole |  |
+| among-21 | right | 5.1 | whole |  |
+| among-22 | right | 4.1 | whole |  |
+| among-23 | right | 4.1 | whole |  |
+| among-24 | right | 11.6 | whole |  |
+| among-25 | right | 3.5 | whole |  |
+| among-26 | right | 4.2 | whole |  |
+| among-27 | right | 11.1 | whole |  |
+| among-28 | right | 4.1 | whole |  |
+| among-29 | right | 4.0 | whole |  |
+| among-30 | right | 2.8 | whole |  |
+
+right, 27: missed · cut short, 3: held · the middle, 4.0 s: missed · none after 10 s: missed
+**missed**. By hand: every "other words".
