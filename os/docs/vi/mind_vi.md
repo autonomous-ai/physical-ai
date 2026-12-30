@@ -259,7 +259,8 @@ Khi kết luận một câu không dành cho đèn, bộ xét gửi người ngh
    (hợp đồng 0.226).
 7. Nếu hành động sau những lời đầu tiên, quyết định được phát lại, đầy đủ, cùng id. Câu không nói gì
    được quyết định ở cuối, với `quiet` cho biết lý do (`no_words`, `model_failed`, `usage_limit`, `model_empty`,
-   `cut`, `superseded`, `acted`).
+   `cut`, `superseded`, `acted`; `to_others` khi những lời nghe rõ hơn là nói với người khác; `stop` và `pause` khi chính câu đó là lời bảo
+   dừng hay "khoan"; `stopped`, `shut` và `forgotten` khi một lời dừng, một lần tắt tiếng hay một lần quên đến sau câu).
 
 ## Khoảnh khắc
 
@@ -545,7 +546,7 @@ Câu nói về tự làm hại mình cũng được hỏi như mọi câu khác:
 
 ## Chưa có
 
-- `memory/ahead` trong lời gọi (chờ bộ nhớ xác nhận người của câu lúc trao) và `world/doing` (chờ #11858; chỉ trên đèn).
+- `memory/ahead` trong lời gọi (chờ bộ nhớ xác nhận người của câu lúc trao).
 - `mind/thread` (phía bộ nhớ của cuộc trò chuyện), và các quyết định `repair`: một quyết định của
   chính bộ óc khi một lần chen ngang không để lại lời nào trong căn phòng yên tĩnh (bài kiểm tra 120).
   Lời bị cắt ở đâu thì chưa được báo: giọng nói không nói điều đó trên `act/progress`.
@@ -638,7 +639,7 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
 
 Nhiều lượt tra chạy cùng lúc, lượt chậm không giữ lượt khác. `pai-search` không có giới hạn riêng: bao nhiêu
 lượt cùng lúc, của ai trước và lượt chậm dừng khi nào là do proxy quyết định (`X-Lamp-Own`,
-[cloud.md](../cloud.md)). Câu trả lời gồm tối đa ba kết quả ngắn hoặc lý do. Xem
+[cloud.md](../cloud.md)). Câu trả lời gồm tối đa năm kết quả ngắn hoặc lý do. Xem
 [hợp đồng dịch vụ](../brain-v3-contract.md).
 
 Để thay nhà cung cấp tìm kiếm, hãy triển khai `Provider` trong `pai-search` và chọn

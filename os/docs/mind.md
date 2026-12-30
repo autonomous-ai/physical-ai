@@ -351,8 +351,9 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    nothing. Has the question no answer as the words are out, it is asked once more beside itself, and the second answer is held until the first has come to nothing; both have the
    time of one, 90 s. Before, no answer was taken for "nothing is over": "Okay, I'm back.", and the wish stood on (30 Dec, #13165). A next line of the same person that comes before that is known is asked together with it, and only that
    answer counts ("No, wait, not yet."): the one before is closed at the model too, and so is any as something is forgotten, here or on another device. "Later" ends nothing yet, and words before the lamp's name are left out, as they may have been for somebody else. A wish kept with
-   `from_now_on` is asked about beside the answer, which waits for nothing: did anybody ask that of the lamp (`asked_for.rs`)? The question is told what the judge is told of the line: whose voice it was, what the lamp was saying just then, what was said before. Where neither yes nor no comes it is asked once more. On a no, or again no word, the wish is taken back, and once it is the lamp's turn it asks whoever said it whether they meant it, from now on; their yes keeps it. Until then it stands behind the others in the question of what a line lets the lamp off, so "you can talk again" settles it and they aren't asked any more; the lamp waits for that answer first. One that takes another's place isn't asked about, nor one between the two of them, nor a typed line. Of eleven wishes kept in two days three were nobody's (28 Dec, #13006). `remind_when` ("remind me to call the bank when I'm back") is kept as a wish to be done once (contract 0.433): it is on their list with its number, and no line lets the lamp off it but by `not_any_more`. `pai-thought` has it said when its occasion comes, and has memory take it back once somebody heard that. Each act of an answer has its own id, counted through its
+   `from_now_on` is asked about beside the answer, which waits for nothing: did anybody ask that of the lamp (`asked_for.rs`)? The question is told what the judge is told of the line: whose voice it was, what the lamp was saying just then, what was said before. Where neither yes nor no comes it is asked once more. On a no, or again no word, the wish is taken back, and once it is the lamp's turn it asks whoever said it whether they meant it, from now on; their yes keeps it. Until then it stands behind the others in the question of what a line lets the lamp off, so "you can talk again" settles it and they aren't asked any more; the lamp waits for that answer first. One that takes another's place isn't asked about, nor one between the two of them, nor a typed line. Of eleven wishes kept in two days three were nobody's (28 Dec, #13006). `remind_when` ("remind me to call the bank when I'm back") is kept as a wish to be done once (contract 0.433): it is on their list with its number, and no line lets the lamp off it but by `not_any_more`. `pai-thought` has it said when its occasion comes, and has memory take it back once somebody heard that.
    Where somebody's stop came before a call that lasts was done ("stop watching my desk", and a word like "stop" right behind it), nothing of it is done, as with any stop. Beside that it is asked whether they still want it (`taken_back.rs`), with what they asked and what was heard for the stop, once that line's words are there. Unless they took it back, it is owed (`owed.rs`): the lamp asks them whether it still should, and their yes makes just that call. Not after a stop by hand, nor for what is between the two of them. Before, it said nothing and they took it for done (28 Dec, #13038).
+   Each act of an answer has its own id, counted through its
    rounds. From an app's answer on, no round has functions: what an app says can never make a call. After a
    picture or a `recall` no work is handed over and no computer signed in (`tasks::hands_over`): the lamp asks first. What
    a round said is whole when it ends with a call: a space goes after it before the call is made, since the voice begins
@@ -368,7 +369,9 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    (contract 0.226).
 7. If it acted after its first words, the decision is published again, whole, under the same id. A
    line that says nothing is decided at its end, with `quiet` saying why (`no_words`,
-   `model_failed`, `usage_limit`, `model_empty`, `cut`, `superseded`, `acted`).
+   `model_failed`, `usage_limit`, `model_empty`, `cut`, `superseded`, `acted`; `to_others` where its better words were for
+   somebody else; `stop` and `pause` for a line that is their stop or "wait" itself, `stopped`, `shut` and `forgotten` where a stop,
+   a mute or a forget came after the line).
 
 ## Moments
 
@@ -847,7 +850,7 @@ and then the person went on: a new one is begun with all their words, and the jo
 a person said more meanwhile; the oldest of the last lines falling out, by number or by age, is no news) or `the_care_line` (who
 says the line with a place to turn has changed; that words in need will owe it is told to the begun talk already), what the model was told of the room and is no longer so (`the_light` and
 `how_it_stands` where a person asked for another one since, `a_timer`, `the_work`, `a_sign_in`, `a_setting`,
-`what_was_asked_of_it` (a dance a person asked for ended), `a_hand`, `its_privacy`, `a_job` (one handed over that the room doesn't show yet), `a_skill` (off or paused): held against as the world keeps it,
+`what_was_asked_of_it` (a dance a person asked for ended), `a_hand`, `its_privacy`, `a_job` (one handed over that the room doesn't show yet), `something_done` (the answer before did something behind its words), `a_ring` (what a person set rings now, and the answer isn't to tell it once more), `a_skill` (off or paused): held against as the world keeps it,
 so time alone changes nothing, nor what the lamp does by itself or who is in view: called, it rises and lights up, and for that and
 no more 6 of 50 answers in a morning among people were asked anew, some 0.8 s each (29 December)), or what of the line itself the model would be told otherwise:
 `other_words` (its better reading asks something else: see below), `called_otherwise` (its name is in the words now, and wasn't in those it was begun for: how it was called makes no other answer
@@ -891,7 +894,7 @@ care turn can still come by that, until the stream marks it.
 
 ## Not yet
 
-- `memory/ahead` in the call (waits for memory to confirm the line's person at hand-over) and `world/doing` (waits for #11858; on the lamp only).
+- `memory/ahead` in the call (waits for memory to confirm the line's person at hand-over).
 - `mind/thread` (memory's side of the talk), and `repair` decisions: one of the mind's own when a
   cut-in leaves no words in a quiet room (test 120). Where the words were cut isn't told: the
   voice doesn't say it on `act/progress`.
@@ -990,7 +993,7 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
 
 Several run at once, and a slow one holds up no other. `pai-search` has no limit of its own: how many at
 once, whose come first and when a slow one ends are the proxy's to say (`X-Lamp-Own`, [cloud.md](cloud.md)).
-The answer contains at most three short results or a reason. See the
+The answer contains at most five short results or a reason. See the
 [service contract](brain-v3-contract.md).
 
 To replace the search backend, implement `Provider` in `pai-search` and select it at
