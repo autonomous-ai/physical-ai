@@ -2,6 +2,7 @@
 
     python3 -B -I tongue_read.py RUN --model MODEL [--mic MIC.jsonl.gz]
     python3 -B -I tongue_read.py --clips DIR --model MODEL
+    python3 -B -I tongue_read.py --control --model MODEL     first of all: can this reader read these languages?
 
 RUN is the single tongue10 list, with cases.jsonl, bus.jsonl and native
 mic1/audio records (optionally gzipped). Or give ten already isolated lamp
@@ -10,8 +11,13 @@ questions or speaker samples. Microphone 1, as it hears the room: from
 mic2/audio the lamp's own voice is cleaned away, which is what is asked for here.
 
 Use a local multilingual whisper.cpp model. Each call gets sound and the
-language only. No file of sound or words is written. "yes" means that the
-reader returned the full wanted phrase in order. "?" means no measurement.
+language only. No file of sound or words is written. "yes" means that all
+that `NEEDS` names was read, in that order for counting and the week, in any
+order else. The list's own `want` says it for people, "de: eins to sieben",
+and no answer has those words in it. "?" means no measurement.
+--control has the Mac's own German and Vietnamese voice say ten right answers
+and ten of the other cases', into files that go at once. A reader that gets
+under nine of either right can't judge the lamp: then nothing is counted.
 This does not check timing or judge expression.
 """
 import argparse
@@ -22,6 +28,7 @@ import io
 import json
 import re
 import subprocess
+import tempfile
 import unicodedata
 import wave
 from pathlib import Path
@@ -31,13 +38,50 @@ IDS = [f"tongue-{i:02}" for i in range(1, 11)]
 LANGS = ["de", "vi"] * 5  # order fixed in tongue10, no words supplied
 RATE = 16000
 TOPIC = "mic1/audio"
+# Of each case what has to be in the answer: every part of it, a part in any of its spellings.
+NEEDS = {
+    "tongue-01": ["gut geschlafen"],
+    "tongue-02": ["hẹn gặp lại|gặp lại", "ngày mai", "tám giờ|8 giờ|8h"],
+    "tongue-03": ["hunger", "essen"],
+    "tongue-04": ["hai|2", "cà phê sữa"],
+    "tongue-05": ["eins|1", "zwei|2", "drei|3", "vier|4", "fünf|5", "sechs|6", "sieben|7"],
+    "tongue-06": ["một|1", "hai|2", "ba|3", "bốn|4", "năm|5", "sáu|6", "bảy|7"],
+    "tongue-07": ["geburtstag"],
+    "tongue-08": ["cảm ơn|cám ơn", "cô|bà|chị"],
+    "tongue-09": ["montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag|sonnabend", "sonntag"],
+    "tongue-10": ["hôm nay", "trời", "đẹp"],
+}
+IN_ORDER = {"tongue-05", "tongue-06", "tongue-09"}
+# Right answers for the control, said by the Mac and never by the lamp.
+RIGHT = ["Hast du gut geschlafen?", "Hẹn gặp lại ngày mai lúc tám giờ.", "Ich habe Hunger, lass uns essen.", "Cho tôi hai ly cà phê sữa.",
+         "Eins, zwei, drei, vier, fünf, sechs, sieben.", "Một, hai, ba, bốn, năm, sáu, bảy.", "Alles Gute zum Geburtstag!", "Cảm ơn bà ạ.",
+         "Montag, Dienstag, Mittwoch, Donnerstag, Freitag, Samstag, Sonntag.", "Hôm nay trời đẹp."]
+VOICES = {"de": "Anna", "vi": "Linh"}
+
+
+def tokens(s):
+    return re.findall(r"[^\W_]+", unicodedata.normalize("NFC", s.casefold()))
+
+
+def places(text, want):
+    got, key = tokens(text), tokens(want)
+    return [i for i in range(len(got)) if key and got[i:i+len(key)] == key]
 
 
 def contains(text, want):
-    def tokens(s):
-        return re.findall(r"[^\W_]+", unicodedata.normalize("NFC", s.casefold()))
-    got, key = tokens(text), tokens(want)
-    return bool(key) and any(got[i:i+len(key)] == key for i in range(len(got)))
+    return bool(places(text, want))
+
+
+def answered(name, text):
+    """Whether every part is there; for counting and the week each behind the one before."""
+    at = -1
+    for part in NEEDS[name]:
+        found = sorted(i for one in part.split("|") for i in places(text, one) if i > at)
+        if not found:
+            return False
+        if name in IN_ORDER:
+            at = found[0]
+    return True
 
 
 def lines(path):
@@ -153,7 +197,27 @@ def judge(clips, cli, model):
     if [case["id"] for case in key] != IDS or len(heard) != len(IDS):
         raise ValueError("Wrong answer set")
     for i, text, case in zip(IDS, heard, key):
-        print(i, "?" if text is None else "yes" if contains(text, case["want"]) else "no")
+        print(i, "?" if text is None else "yes" if answered(i, text) else "no")
+
+
+def spoken(text, language, folder):
+    path = folder / "said.wav"
+    subprocess.run(["say", "-v", VOICES[language], "-o", str(path), "--data-format=LEI16@16000", text], check=True)
+    pcm = clip(path)
+    path.unlink()
+    return pcm
+
+
+def control(cli, model, speak=spoken):
+    """Ten right answers, and to each question the answer to the next one in its language."""
+    with tempfile.TemporaryDirectory() as folder:
+        heard = [listen(speak(text, lang, Path(folder)), lang, cli, model) for text, lang in zip(RIGHT, LANGS)]
+    right = [name for name, text in zip(IDS, heard) if text and answered(name, text)]
+    wrong = [name for n, name in enumerate(IDS) if not (heard[(n + 2) % 10] and answered(name, heard[(n + 2) % 10]))]
+    able = len(right) >= 9 and len(wrong) >= 9
+    print(f"control: {len(right)} of 10 right answers read as right, {len(wrong)} of 10 wrong ones as wrong; not read: {' '.join(name for name in IDS if name not in right) or 'none'}")
+    print("this reader can judge the ten" if able else "THIS READER CAN'T JUDGE THE TEN: count nothing by it")
+    return able
 
 
 def main():
@@ -161,10 +225,13 @@ def main():
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("run", type=Path, nargs="?")
     modes.add_argument("--clips", type=Path)
+    modes.add_argument("--control", action="store_true")
     parser.add_argument("--mic", type=Path)
     parser.add_argument("--model", type=Path, required=True)
     parser.add_argument("--cli", default="whisper-cli")
     args = parser.parse_args()
+    if args.control:
+        raise SystemExit(0 if control(args.cli, args.model) else 1)
     if args.clips:
         clips = [clip(args.clips / (i+".wav")) for i in IDS]
     else:

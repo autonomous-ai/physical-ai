@@ -25,6 +25,29 @@ class Tongue(unittest.TestCase):
         self.assertFalse(tr.contains("rot blau", "blau rot"))
         self.assertFalse(tr.contains("rot und blau", "rot blau"))
 
+    def test_right_answers_are_right_and_the_list_is_the_one_played(self):
+        """Echo on #13165, 30 December: ten perfect answers were ten times "no", as the list's `want` is a note for people."""
+        key = json.loads((Path(tr.__file__).parent / "tongue10.json").read_text(encoding="utf-8"))
+        self.assertEqual([case["id"] for case in key], list(tr.NEEDS))
+        self.assertEqual([case["want"][:2] for case in key], tr.LANGS)
+        for name, text in zip(tr.IDS, tr.RIGHT):
+            self.assertTrue(tr.answered(name, text), name)
+            self.assertTrue(tr.answered(name, "In that language you say: " + text + " Try it!"), name)
+            self.assertFalse(tr.answered(name, "Sorry, I don't know that one."), name)
+        self.assertTrue(tr.answered("tongue-05", "1, 2, 3, 4, 5, 6, 7."))
+        self.assertFalse(tr.answered("tongue-05", "eins, zwei, vier, drei, fünf, sechs, sieben"))
+        self.assertFalse(tr.answered("tongue-06", "một, hai, ba, bốn, năm, bảy"))
+        self.assertFalse(tr.answered("tongue-10", "hom nay troi dep"), "without its marks it's another word")
+
+    def test_the_control_tells_a_reader_that_can_from_one_that_cannot(self):
+        speak = lambda text, lang, folder: text.encode()
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            with patch.object(tr, "listen", lambda pcm, *rest: pcm.decode()):
+                self.assertTrue(tr.control("c", "m", speak))
+            with patch.object(tr, "listen", lambda pcm, lang, *rest: "Thank you." if lang == "vi" else pcm.decode()):
+                self.assertFalse(tr.control("c", "m", speak))
+        self.assertNotIn("geschlafen", out.getvalue())
+
     def test_mic(self):
         raw = b"\1\0"*320
         with tempfile.TemporaryDirectory() as tmp:
@@ -72,11 +95,11 @@ class Tongue(unittest.TestCase):
 
         def open_key(*args, **kwargs):
             self.assertEqual(seen, ["de","vi"]*5)
-            return json.dumps([{"id": name, "want": "answer" if i%2 else "different"}
-                               for i, name in enumerate(tr.IDS)])
+            return json.dumps([{"id": name} for name in tr.IDS])
 
         out = io.StringIO()
-        with patch.object(tr, "listen", listen), patch.object(Path, "read_text", open_key), contextlib.redirect_stdout(out):
+        needs = {name: ["answer" if i%2 else "different"] for i, name in enumerate(tr.IDS)}
+        with patch.object(tr, "listen", listen), patch.object(tr, "NEEDS", needs), patch.object(Path, "read_text", open_key), contextlib.redirect_stdout(out):
             tr.judge([None]+[b"clip"]*9, "unused", "unused")
         self.assertEqual(out.getvalue().splitlines(), [name+" "+("?" if i==0 else "yes" if i%2 else "no")
                                                        for i, name in enumerate(tr.IDS)])
