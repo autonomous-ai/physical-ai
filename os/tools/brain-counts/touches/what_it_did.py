@@ -6,7 +6,8 @@
 FILE as for `nobody.py`, with `controls/touch` and `gate/senses` (and `controls/touch_state`, `controls/pet` if they're there). No model is asked, nothing
 is started. It prints counts and seconds: no word, no name.
 
-- **A hand** is one contact of the pads, from its beginning to its end, by the clock of `pai-controls`.
+- **A hand** is one contact of the pads, from its beginning to when the pads last had it (`controls/touch_state`): `controls/touch` tells it at the start, at
+  1 s and at 3 s, and often no end, so by that alone every hand lay there for just 1.00 or 3.00 s.
 - **Awake or asleep** by `gate/senses`: `put_to_sleep` is asleep, also while its ears are open for a moment (`touched`, `like_its_name`).
 - **What's right,** by the pages of `pai-controls` and `pai-gate`:
 
@@ -17,7 +18,7 @@ is started. It prints counts and seconds: no word, no name.
   | asleep | 1 s and longer | it's awake, and the same hand doesn't put it back |
   | asleep | shorter | it sleeps on, its ears may open |
 
-  A stroke (`controls/pet`) of 3 s that leaves it awake is as built and set aside. A hand that ended within EDGE of a bound could be either and is set aside. What somebody *meant* nobody knows; judged is what the lamp promises.
+  A stroke (`controls/pet`) of 3 s that leaves it awake is as built and set aside. One that woke before the hand had lain there for its second was woken by something else, and is set aside too. A hand that ended within EDGE of a bound could be either and is set aside. What somebody *meant* nobody knows; judged is what the lamp promises.
 - **Occasions:** hands with less than a minute between them are one sitting.
 
 **Bar, set before any run (30 Dec 2026):** 9 of 10 in each of the four, of ten at least."""
@@ -32,7 +33,7 @@ KINDS = ("awake, held: asleep", "awake, short: still awake", "asleep, held: awak
 
 class Hand:
     def __init__(self, at):
-        self.at, self.began, self.long, self.over, self.pet = at, None, 0.0, False, False
+        self.at, self.began, self.long, self.over, self.pet, self.said = at, None, 0.0, False, False, 0.0
 
 
 def read(files, first=None, last=None):
@@ -47,6 +48,12 @@ def read(files, first=None, last=None):
                 hand.began = at - (body["stamp"]["at_us"] - body["began_us"]) / 1e6  # On the clock of the record.
             hand.long = max(hand.long, ((body.get("released_us") or body["observed_us"]) - body["began_us"]) / 1e6)
             hand.over |= body.get("released_us") is not None
+            hand.said = max(hand.said, (body["observed_us"] - body["began_us"]) / 1e6 if body["gesture"] == "hold" else 0.0)  # Told as a hold, it lay there for its 3 s.
+        elif topic == nobody.STATE:
+            for one in body["sources"]:
+                hand = hands.get((body["session_id"], one.get("contact_id"))) if one["source"] == "head" and one.get("active_mask") else None
+                if hand and hand.began is not None:  # `controls/touch` often tells no end: the pads' own state goes on ten times a second.
+                    hand.long = max(hand.long, at - hand.began)
         elif topic == nobody.PET:
             hands.setdefault((body["session_id"], body["contact_id"]), Hand(at)).pet = True
         elif topic == nobody.SENSES:
@@ -73,10 +80,13 @@ def judge(hands, states):
             yield f"aside: it was {before}", None, None, hand
             continue
         bound = SLEEPS_S if before == "awake" else WAKES_S
-        if abs(hand.long - bound) < EDGE:
+        if not (hand.said >= SLEEPS_S - 0.02 and before == "awake") and abs(hand.long - bound) < EDGE:
             yield f"aside: {before}, and let go just at {bound:.0f} s", None, changed, hand
             continue
-        held = hand.long > bound
+        held = hand.long > bound or before == "awake" and hand.said >= SLEEPS_S - 0.02
+        if before == "asleep" and after == "awake" and changed is not None and changed < WAKES_S - EDGE:
+            yield "aside: asleep, and awake before the hand can have done it", None, changed, hand
+            continue
         if hand.pet and held and before == "awake" and after == "awake":
             yield "aside: awake, stroked for 3 s and longer, and still awake, as built", None, None, hand
             continue
@@ -113,25 +123,27 @@ def test():
     base, rows = 1_798_474_000.0, []
     say = lambda s, topic, body: rows.append((base + s, topic, body))  # noqa: E731
     say(-1, nobody.STATE, {"session_id": "s", "enabled": True, "sources": []})
-    asleep = lambda s: 13 <= s < 21 or 41 <= s < 60 or s >= 73  # noqa: E731
+    asleep = lambda s: 13 <= s < 21 or 41 <= s < 60 or 73 <= s < 78 or 83 <= s < 100.5  # noqa: E731
     for n in range(260):
         s = n / 2
         ears = 50 <= s < 52
         say(s, nobody.SENSES, {"open": True, "why": "touched"} if ears else {"open": False, "why": "put_to_sleep"} if asleep(s) else {"open": True})
     # Held awake for 4 s: asleep after 3. Held asleep for 5: awake after 1, and stays so. Two short ones awake, the second puts it to sleep, wrong. A short one asleep:
     # only its ears. One of 2.95 s: aside.
-    for contact, (began, long) in enumerate([(10, 4.0), (20, 5.0), (30, 0.4), (40.5, 0.6), (49.5, 0.5), (62, 4.0), (70, 2.95)]):
+    for contact, (began, long) in enumerate([(10, 4.0), (20, 5.0), (30, 0.4), (40.5, 0.6), (49.5, 0.5), (62, 4.0), (70, 2.95), (80, 3.0), (100, 1.6)]):
         for part, over in ((0.02, False), (long, True)):
             us = lambda t: round(t * 1e6) + 5_000_000  # noqa: E731
-            say(began + part + 0.01, nobody.TOUCH, {"session_id": "s", "source": "head", "contact_id": contact, "gesture": "touch", "began_us": us(began), "observed_us": us(began + part),
-                                                   **({"released_us": us(began + part)} if over else {}), "stamp": {"at_us": us(began + part + 0.01), "sequence": contact * 2 + over}})
+            if contact == 7 and over:  # Told as a hold, and no end told; the pads have it for longer.
+                say(began + 3.6, nobody.STATE, {"session_id": "s", "enabled": True, "sources": [{"source": "head", "contact_id": 7, "active_mask": 1, "ready": True}]})
+            say(began + part + 0.01, nobody.TOUCH, {"session_id": "s", "source": "head", "contact_id": contact, "gesture": "hold" if contact == 7 and over else "touch", "began_us": us(began), "observed_us": us(began + part),
+                                                   **({"released_us": us(began + part)} if over and contact != 7 else {}), "stamp": {"at_us": us(began + part + 0.01), "sequence": contact * 2 + over}})
     say(63, nobody.PET, {"session_id": "s", "contact_id": 5, "began_us": 0, "observed_us": 0})
     with tempfile.TemporaryDirectory() as folder:
         with open(os.path.join(folder, "bus.jsonl"), "w") as out:
             for at, topic, body in sorted(rows, key=lambda r: r[0]):
                 print(json.dumps({"t": topic, "at": round(at * 1000), "b": body}), file=out)
         got = show(*read([folder]), True)
-    assert got == {KINDS[0]: (1, 1), KINDS[2]: (1, 1), KINDS[1]: (1, 2), KINDS[3]: (1, 1), "aside: awake, and let go just at 3 s": (0, 1), "aside: awake, stroked for 3 s and longer, and still awake, as built": (0, 1)}, got
+    assert got == {KINDS[0]: (2, 2), KINDS[2]: (1, 1), KINDS[1]: (1, 2), KINDS[3]: (1, 1), "aside: awake, and let go just at 3 s": (0, 1), "aside: awake, stroked for 3 s and longer, and still awake, as built": (0, 1), "aside: asleep, and awake before the hand can have done it": (0, 1)}, got
     assert show([], [], collections.Counter()) == {}
     print("ok")
 
