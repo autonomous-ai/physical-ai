@@ -259,7 +259,8 @@ struct Paused {
     offered: bool,
     /// It is what the line answered now cut, or came right after: nothing else was said since.
     just_cut: bool,
-    /// They told it to wait there, and so mean to come back to it. Who only spoke over it has said nothing of the kind.
+    /// They told it to wait there, or have said since that they want its rest ([`Held::asked_them`]), and so mean to come back to it.
+    /// Who only spoke over it has said nothing of the kind.
     waited: bool,
     /// What the lamp asked them in an answer before it, and whether no line has come since ([`Held::asked_them`]).
     asked: Option<(AskedThem, bool)>,
@@ -1427,6 +1428,8 @@ impl Held {
             && let Some(paused) = (paused.iter_mut()).find(|one| one.told.decision == decision)
         {
             paused.asked = Some((asked, true));
+            // They have said that they want it: whatever they say to the question, they mean to come back to it.
+            paused.waited = true;
         }
     }
 
@@ -1680,13 +1683,8 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
                 .filter(|paused| !self.was_heard(paused, telling.as_ref(), false));
             let kept: Vec<_> = kept.collect();
             let waits = kept.iter().any(|paused| speaks.somebody_came(&paused.told));
-            // Of one they only spoke over nobody is asked any more, and the talk hasn't its words. What an agent wrote is read on by
-            // itself, and so is what waits for their word to what the lamp asked them: told anew as well, they'd hear it twice. That holds
-            // for the one line that is their word to it, as in [`Held::kept_after`]: behind it nothing brings the rest any more.
-            let is_kept = |paused: &&Paused| {
-                let their_word = paused.asked.as_ref().is_some_and(|(_, next)| *next);
-                waits || paused.waited || their_word || paused.told.job.is_some()
-            };
+            // Of one they only spoke over nobody is asked any more, and the talk hasn't its words. What an agent wrote is read on by itself.
+            let is_kept = |paused: &&Paused| waits || paused.waited || paused.told.job.is_some();
             let (kept, gone): (Vec<&Paused>, Vec<&Paused>) = kept.into_iter().partition(is_kept);
             // A program's note was said to nobody's words.
             let about = |paused: &&Paused| match paused.told.about.as_str() {

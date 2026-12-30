@@ -156,7 +156,8 @@ no stop: the person may want the rest.
     at the end of that answer ("What should we call him?"): the rest stays for the next line. Told that its answer ends as a statement,
     the talk asked them something in 12 of 20, and the story went on over whatever they'd have said (29 Dec). Of that next line alone it
     is asked whether it turns away (`src/rest_turns_away.md`), as that they want the rest is known by then: a plain "no", and the rest comes
-    behind the answer to it; any other word, and it is one of those from before. Behind something the answer has just changed for them ("Better
+    behind the answer to it; any other word, and it is one of those from before, kept and asked about as if they had told it to wait: they had
+    said that they want it. Behind something the answer has just changed for them ("Better
     like this?") nobody has to say anything, and the rest goes on.
   - **Of what they told it to wait in before, one question** (`src/rest_later.md`), beside those two. Of an answer they only spoke over they are
     asked nothing any more once another line has come: every answer waited for that, and nobody came back to one (29 Dec); the talk is told that

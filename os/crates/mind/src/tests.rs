@@ -16100,6 +16100,9 @@ async fn the_rest_waits_where_its_own_answer_asks_them_something() {
             Turn::says(&["yes"]),
             Turn::says(&["first"]),
             Turn::says(&[turns_away]),
+            Turn::says(&["none"]),
+            Turn::says(&["1"]),
+            Turn::says(&["nothing"]),
         ]);
         mind.thinks_first_with(thinks.clone());
         hear(&mind, line("l-1", "tell me a story")).await;
@@ -16133,15 +16136,21 @@ async fn the_rest_waits_where_its_own_answer_asks_them_something() {
             assert!(asked.contains(part), "{part}: {asked}");
         }
         assert_eq!(mind.held.rests().len(), 1, "kept until it is heard");
-        // It holds for that one line: after it the rest is one of those from before.
+        // The question about just that holds for the one line: after it the rest is one of those from before.
         let before = talk.asked().len();
         hear(&mind, line("l-4", "how late is it")).await;
         assert!(mind.held.rests().iter().all(|rest| rest.asked.is_none()));
-        // They turned away, and nothing brings it any more: so the talk isn't told that it is still kept.
+        // They had said that they want it: turned away once, "wait, is it raining?", they are asked at the later lines too, and get its
+        // own words. So "still kept" is true.
         if turns_away != "no" {
             let told = format!("{:?}", &talk.asked()[before..]);
-            assert!(told.contains("the words that were left are gone"), "{told}");
-            assert!(!told.contains("is still kept"), "{told}");
+            assert!(told.contains("is still kept"), "{told}");
+            assert!(
+                !told.contains("the words that were left are gone"),
+                "{told}"
+            );
+            let (_, came) = hear(&mind, line("l-5", "and the story?")).await;
+            assert_eq!(came.concat().trim(), rest, "{turns_away}");
         }
     }
 }
