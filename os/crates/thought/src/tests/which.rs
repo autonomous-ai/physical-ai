@@ -51,7 +51,7 @@ async fn the_record_names_the_events_that_begin_a_thought() {
             (json!("first"), json!([])),
             (json!("event"), json!(["one was lost"])),
             (json!("event"), json!(["arrived", "known"])),
-            (json!("event"), json!(["conversation_over"])),
+            (json!("a talk"), json!(["conversation_over"])),
         ]
     );
 }
