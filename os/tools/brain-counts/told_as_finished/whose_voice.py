@@ -13,7 +13,8 @@ Of the lines taken for the lamp's without its name written (`what_it_was_told.py
   under 1.2 s            and no voice known that it was like
   long enough, none      1.2 s and more, and never a number: the ear can't be asked for more sound here
 And the same for the line before it that was settled as said to a person; `no such line` where there is none: that is no fault of the ear's.
-Set by Builder 4 before the run: one cause behind more than half of those without a number, and it goes to the laptop team as one ask; none, and it's left for the new ear."""
+Set by Builder 4 before the run: one cause behind more than half of those without a number, and it goes to the laptop team as one ask; none, and it's left for the new ear.
+Each line is counted once in that, however many lines had it before them: one short line with seven behind it is one that has no number, and not seven."""
 import argparse, collections, datetime, os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -38,6 +39,9 @@ def lay_out(bus, every, at=None):
                     late.add(name)
                 if name and voice:
                     numbers[name] = voice
+                elif name:      # contract 0.512: by all that was heard since it's like nobody's
+                    numbers.pop(name, None)
+                    late.discard(name)
         elif topic == "speaker/played" and (body.get("level") or 0) > SOUNDS and body.get("end_us"):
             played.append((body["start_us"], body["end_us"]))
 
@@ -61,7 +65,7 @@ def lay_out(bus, every, at=None):
     for one in some:
         theirs = next((other for other in reversed(order) if other["began"] < one["began"] and other is not one and to.get(other["line"]) == "person"), None)
         own, other = cause(one), "no such line" if theirs is None else cause(theirs)
-        out.append({"own": own, "other": other, "late": one["line"] in late, "same": numbers[one["line"]] == numbers[theirs["line"]] if own == other == "known" else None})
+        out.append({"line": one["line"], "before": theirs and theirs["line"], "own": own, "other": other, "late": one["line"] in late, "same": numbers[one["line"]] == numbers[theirs["line"]] if own == other == "known" else None})
     return out
 
 
@@ -72,13 +76,13 @@ def report(lists, out=print):
         out(f"{name}: {len(some)} lines, {its['known']} with a number, {sum(one['late'] for one in some)} of them only later; the line before to a person: {theirs['known']} with a number, {theirs['no such line']} times there is none; "
             f"both known {sum(one['same'] is not None for one in some)}, the same voice {sum(bool(one['same']) for one in some)}")
     out("")
-    out("| without a number | the line itself | the one before, to a person | together |")
+    out("| without a number, each line once | the line itself | the one before, to a person | together |")
     out("|---|---:|---:|---:|")
     both = collections.Counter()
     for cause in CAUSES:
-        own, other = sum(one["own"] == cause for one in every), sum(one["other"] == cause for one in every)
-        both[cause] = own + other
-        out(f"| {cause} | {own} | {other} | {own + other} |")
+        own, other = ({(name, one[key]) for name, some in lists for one in some if one[kind] == cause} for key, kind in (("line", "own"), ("before", "other")))
+        both[cause] = len(own | other)
+        out(f"| {cause} | {len(own)} | {len(other)} | {both[cause]} |")
     many = sum(both.values())
     if not many:
         return out("every line has its number")
@@ -111,6 +115,19 @@ def test():
     report([("one", some)], lines.append)
     text = "\n".join(lines)
     assert "| the lamp sounded | 1 | 0 | 1 |" in text and "no one cause" in text and "secret" not in text, text
+    bus.clear()
+    line("h", 1_000, 2_000, voice=7, why="for_me")
+    line("i", 5_000, 2_000, voice=8, to="person", voices=[{"of": "h"}])
+    assert lay_out(bus, False)[0]["own"] == "long enough, none", "its number was taken back"
+    # One short line to a person and seven of the lamp's behind it, three of them without a number: that's three against one, and not three against seven.
+    bus.clear()
+    line("p", 1_000, 900, to="person")
+    for at in range(7):
+        line(f"q{at}", 4_000 * (at + 1), 1_600, voice=at + 3 if at < 4 else None, why="for_me")
+    lines.clear()
+    report([("one", lay_out(bus, False))], lines.append)
+    text = "\n".join(lines)
+    assert "| under 1.2 s, like none known | 0 | 1 | 1 |" in text and "long enough, none, 3 of 4: ONE CAUSE" in text, text
     print("ok")
 
 
