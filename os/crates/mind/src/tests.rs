@@ -24070,7 +24070,10 @@ async fn a_line_that_asks_nothing_may_only_be_looked_up_at() {
             why: Some(pai_msgs::CalledWhy::Typed),
             ..line("l-3", "ok")
         },
-        line("l-3", ""),
+        Line {
+            why: Some(pai_msgs::CalledWhy::Name),
+            ..line("l-3", "")
+        },
         note("l-3", "Say: the wash is done."),
     ] {
         let model = Scripted::new(vec![Turn::says(&["Hm?"])]);
@@ -36927,5 +36930,107 @@ async fn why_a_skill_spoke_keeps_no_words_of_need_and_none_forgotten() {
             "{case}"
         );
         assert_eq!(told.contains("they have been crying"), told_why, "{case}");
+    }
+}
+/// A deliberate silence can arrive in any number of pieces. The next line still gets its answer.
+#[tokio::test]
+async fn quiet_across_every_stream_boundary() {
+    for mark in ["[quiet]", " [quiet]", "[quiet]\n", "\n[quiet] "] {
+        for mask in 0..(1 << (mark.len() - 1)) {
+            let mut start = 0;
+            let mut parts = Vec::new();
+            for end in 1..mark.len() {
+                if mask & (1 << (end - 1)) != 0 {
+                    parts.push(&mark[start..end]);
+                    start = end;
+                }
+            }
+            parts.push(&mark[start..]);
+            let (mind, model, kept, stage) = acting(
+                vec![Turn::says(&parts), Turn::says(&["Yes", "?"])],
+                Stage::default(),
+            );
+            let (first, out) = hear_how(&mind, line("l-1", "Okay.")).await;
+            assert!(first.chose_quiet, "{parts:?} {:?}", first.decision);
+            assert!(
+                !first.decision.said && out.concat().trim().is_empty(),
+                "{parts:?} {out:?}"
+            );
+            assert!(first.decision.acts.is_empty() && first.decision.says.is_empty());
+            assert!(marks_told(&stage).is_empty() && asked_of_act(&stage).is_empty());
+            assert_eq!(first.decision.quiet.as_deref(), Some(quiet::ONLY_LOOKED));
+            assert!(mind.has_begun("l-1"));
+            assert!(stage.asked().is_empty(), "{:?}", stage.asked());
+            assert_eq!(model.asked().len(), 1);
+            let (next, words) = hear_how(&mind, line("l-2", "Hey Lamp.")).await;
+            assert!(!next.chose_quiet && next.decision.said && next.decision.acts.is_empty());
+            assert_eq!(words.concat().trim(), "Yes?");
+            assert_eq!(model.asked().len(), 2);
+            assert_eq!(kept.all().len(), 2);
+        }
+    }
+}
+
+#[tokio::test]
+async fn quiet_with_following_words() {
+    for parts in [
+        vec!["[quiet] Ready."],
+        vec!["[quiet]", " Ready."],
+        vec!["[qu", "iet] ", "Ready."],
+    ] {
+        let (mind, model, _, stage) = acting(vec![Turn::says(&parts)], Stage::default());
+        let (heard, out) = hear_how(&mind, line("l-1", "Ready?")).await;
+        eprintln!(
+            "mixed: said={} chosen={} out={out:?}",
+            heard.decision.said, heard.chose_quiet
+        );
+        assert!(heard.decision.said && !heard.chose_quiet);
+        assert_eq!(out.concat().trim(), "Ready.");
+        assert!(marks_told(&stage).is_empty() && asked_of_act(&stage).is_empty());
+        assert!(!mind.held.looked_up_at(&["l-1".into()]));
+        assert_eq!(model.asked().len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn quiet_between_two_speakers() {
+    for (face, voice, other, other_voice) in [("f1", 1, "f2", 2), ("f2", 2, "f1", 1)] {
+        let model = Scripted::new(vec![
+            Turn::says(&["[qu", "iet]"]),
+            Turn::says(&["Green it is."]),
+        ]);
+        let stage = Arc::new(Stage::default());
+        let mind = bare(&model, &stage);
+        let (_, out) = hear(
+            &mind,
+            Line {
+                face: Some(other.into()),
+                voice: Some(other_voice),
+                ..line("l-1", "okay")
+            },
+        )
+        .await;
+        assert!(out.is_empty());
+        let (next, out) = hear(
+            &mind,
+            Line {
+                face: Some(face.into()),
+                voice: Some(voice),
+                ..line("l-2", "Green tea.")
+            },
+        )
+        .await;
+        assert!(next.said);
+        assert_eq!(out.concat().trim(), "Green it is.");
+        let asked = model.asked();
+        assert_eq!(asked.len(), 2);
+        let next = &asked[1];
+        assert!(next.system.contains("\"okay\" (you only looked up)"));
+        assert!(
+            next.messages
+                .iter()
+                .any(|m| m["role"] == "assistant" && m["content"] == "What kind?")
+        );
+        assert!(marks_told(&stage).is_empty() && asked_of_act(&stage).is_empty());
     }
 }
