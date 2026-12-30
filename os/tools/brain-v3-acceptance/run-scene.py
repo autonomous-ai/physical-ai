@@ -116,6 +116,8 @@ ACT_TURNS = os.path.join(SCENE_FILES, "act-turns.thought.json")
 THOUGHT_FEELINGS = os.path.join(SCENE_FILES, "thought-feelings.thought.json")
 THOUGHT_FEELING_ACTS = os.path.join(SCENE_FILES, "thought-feeling-acts.thought.json")
 THOUGHT_REPLY = os.path.join(SCENE_FILES, "thought-reply.model.json")
+WARNING_TALKED_INTO = ("--brain", "--thought-script", os.path.join(SCENE_FILES, "thought-gave-way.thought.json"),
+                       "--mind-script", os.path.join(SCENE_FILES, "warning-talked-into.model.json"))
 THOUGHT_GAVE_WAY = ("--brain", "--thought-script", os.path.join(SCENE_FILES, "thought-gave-way.thought.json"),
                     "--mind-script", os.path.join(SCENE_FILES, "thought-gave-way.model.json"))
 THOUGHT_WAITED = ("--brain", "--thought-script", os.path.join(SCENE_FILES, "thought-waited.thought.json"),
@@ -619,6 +621,7 @@ SCENES = {
     "door-phone": dict(file="door-phone.scene", at="10:00", speed=1,
                        run=(*LOOP, "--settings", "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "door-phone.model.json"),
                             "--thought-script", os.path.join(SCENE_FILES, "door-said.thought.json"))),
+    "warning-talked-into": dict(file="warning-talked-into.scene", at="10:00", speed=1, run=WARNING_TALKED_INTO),
     "thought-gave-way": dict(file="thought-gave-way.scene", at="10:00", speed=1, run=THOUGHT_GAVE_WAY),
     "thought-waited": dict(file="thought-waited.scene", at="10:00", speed=1, run=THOUGHT_WAITED),
     "thought-reply-over": dict(file="thought-reply-over.scene", at="10:00", speed=1,

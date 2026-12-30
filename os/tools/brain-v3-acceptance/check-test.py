@@ -1267,6 +1267,24 @@ def first_minute_test():
     expect("thought-gave-way: said twice fails", gave_way_scene(remarks=2), 1, "FAIL said-after")
     expect("thought-gave-way: said before his answer fails", gave_way_scene(remark_first=True), 1, "FAIL answer-first")
     expect("thought-gave-way: another line in place of his answer fails", gave_way_scene(answer="Sorry, one moment."), 1, "FAIL answer-first")
+    def talked_into_scene(cut=False, asked=True, answers=1, answer_at=31.0):
+        r = Recording().world(4.0)
+        def sounds(ask, start, end):
+            r.add(end, "speaker/played", {"of": ask, "start_us": int(start * S), "end_us": int(end * S), "from": 0, "to": 24_000})
+        over = 24.5 if cut else 30.0
+        sounds("d-1-s1", 20.0, over)
+        r.add(over, "voice/line", {"text": "Careful, something is burning by the desk.", "by": "skill", "ask": "d-1-s1", "cut": cut})
+        if asked:
+            r.add(24.4, "call/verdict", {"line": "line-1", "called": {"open": True}, "settled": True, "ended_us": int(23.4 * S)})
+        for _ in range(answers):
+            sounds("l-1", answer_at, answer_at + 2.0)
+            r.add(answer_at + 2.0, "voice/line", {"text": "It smells of smoke.", "by": "lamp", "answers": "line-1", "ask": "l-1"})
+        return r.run("warning-talked-into")
+    expect("warning-talked-into: said to its end, the answer behind it, passes", talked_into_scene(), 0, "PASS answer-behind-it")
+    expect("warning-talked-into: cut off by their line fails", talked_into_scene(cut=True), 1, "FAIL warned-whole")
+    expect("warning-talked-into: without a line of theirs it isn't the case", talked_into_scene(asked=False), 1, "FAIL their-line")
+    expect("warning-talked-into: never answered fails", talked_into_scene(answers=0), 1, "FAIL answered")
+    expect("warning-talked-into: answered over the warning fails", talked_into_scene(answer_at=25.0), 1, "FAIL answer-behind-it")
     expect("thought-waited: both sides of the exchange told, passes", waited_scene(), 0, "PASS told-theirs")
     expect("thought-waited: not told what he said fails", waited_scene(theirs=False), 1, "FAIL told-theirs")
     expect("thought-waited: not told what it said itself fails", waited_scene(its_own=False), 1, "FAIL told-its-own")
