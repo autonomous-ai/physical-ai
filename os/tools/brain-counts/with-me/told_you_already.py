@@ -13,6 +13,9 @@ the same, whatever each says of it, and misses one that shares no word with the 
 older stands in the summary of the day so far, reworded. And in what the *talk* was given that found the words for it, as a line of its own: a thought says what
 about, the talk says how, and one that knows of the first says "still" or leaves it (Echo).
 
+**Where it's missing**, of those never told: the thought is given its page of what was, up to an hour that it names, and behind it each moment under its own. So the hours in that very text say who had the first remark in hand: the page, which left it out, or the
+moments, to which it never came. "Before all that it was given": a conversation begun afresh since.
+
 **Wished before:** the first print (30 December, 21:37) had three of four second times "never told". A remark that finds no room is kept until there is some, so the thought that wished it may be older than the first remark's last word: then it couldn't have been
 told, and what let it out later is to ask. Beside each: how long before it was said the thought had been asked, and whether the first had been said by then.
 **Bar, set before any run** (Quiet, 30 December, 21:05): at most 1 of 10 remarks says again what was said within the hour. Under ten remarks: too few to say. **It has to find what
@@ -131,6 +134,27 @@ def was_told(first, whole):
     return "in the page's words" if any(TELLS.search(one) and alike(said, one) for one in re.split(r"(?<=[.!?])\s+|\n+", kept)) else "never told"
 
 
+PAGE = re.compile(r"Your page of what was, from .{5,60}? to (\d\d):(\d\d) on ")
+MOMENT = re.compile(r"^At (\d\d):(\d\d) on ", re.M)
+
+
+def where(over, asked, whole):
+    """Where a first remark that ended at `over` ms has to stand in what the thought asked at `asked` was given: by the hours that text itself bears."""
+    if whole is None or asked is None:
+        return "not known"
+    minute = lambda ms: datetime.datetime.fromtimestamp(ms / 1000, ZONE).replace(second=0, microsecond=0)
+    # A clock with no day of its own: the last time it was that late before the thought.
+    def last(hour, minutes):
+        one = minute(asked).replace(hour=int(hour), minute=int(minutes))
+        return one if one <= minute(asked) else one - datetime.timedelta(days=1)
+    page, moments = [last(*one) for one in PAGE.findall(whole)], [last(*one) for one in MOMENT.findall(whole)]
+    if page and minute(over) < max(page):
+        return "the page had taken it over"
+    if page and minute(over) == max(page):
+        return "in the page's last minute: there or in the moments"
+    return "among the moments, not yet on the page" if page or moments and min(moments) <= minute(over) else "before all that it was given"
+
+
 def when(at, over, asked):
     """(ms the thought was asked before its remark was said, whether that was before the last word of the first one)"""
     return None if asked is None else (at - asked, asked < over)
@@ -147,7 +171,7 @@ def count(all_, begin, whole, talk, asked_at=None):
                 break
             text, was = " ".join(lines), " ".join(first)
             if alike(text, was) or text.lower() == was.lower():
-                out.append((at, at - before, "the very same words" if text.lower() == was.lower() else "in other words", was_told(first, whole.get(name)), first, lines, was_told(first, talk.get(name)), when(at, over, (asked_at or {}).get(name))))
+                out.append((at, at - before, "the very same words" if text.lower() == was.lower() else "in other words", was_told(first, whole.get(name)), first, lines, was_told(first, talk.get(name)), when(at, over, (asked_at or {}).get(name)), where(over, (asked_at or {}).get(name), whole.get(name))))
                 break
     return out
 
@@ -160,7 +184,7 @@ def tell(found, of_all):
         low = most
         print(f"| {name} | {len(its)} | " + " | ".join(str(sum(one[at] == what for one in its)) for at, what in ((2, "the very same words"), (2, "in other words"), (3, "told"), (3, "in the page's words"), (3, "never told"), (3, "not known"))) + " |")
     clock = lambda ms: datetime.datetime.fromtimestamp(ms / 1000, ZONE).strftime("%H:%M:%S")
-    print("\n" + (" · ".join(f"{clock(at)} after {ago / 60_000:.0f} min, {'same words' if 'very' in how else 'other words'}, {told}, the talk {talk}" + ("" if wish is None else f", wished {wish[0] / 1000:.0f} s before, {'BEFORE the first was said' if wish[1] else 'after the first'}") for at, ago, how, told, _, _, talk, wish in found) or "none"))
+    print("\n" + (" · ".join(f"{clock(at)} after {ago / 60_000:.0f} min, {'same words' if 'very' in how else 'other words'}, {told}, the talk {talk}" + ("" if wish is None else f", wished {wish[0] / 1000:.0f} s before, {'BEFORE the first was said' if wish[1] else 'after the first'}") + (f", {place}" if told == "never told" else "") for at, ago, how, told, _, _, talk, wish, place in found) or "none"))
     print("the talk that found the words: " + ", ".join(f"{what} {sum(one[6] == what for one in found)}" for what in ("told", "in the page's words", "never told", "not known")) + f" · told neither there nor in the thought: {sum(one[3] == one[6] == 'never told' for one in found)}")
     late = [one for one in found if one[7]]
     print(f"wished before the first was said: {sum(one[7][1] for one in late)} of {len(late)} whose thought is in the record; of those never told in the thought: {sum(one[7][1] and one[3] == 'never told' for one in late)}")
@@ -197,6 +221,12 @@ def test():
     found = count(all_, 0, whole, talk)
     assert [one[6] for one in found] == ["never told", "told"], found
     # The third was wished half a minute before the first had been said, and waited for room; the second after it.
+    page = "Your page of what was, from 08:01 on Monday 21 December 2026 to {} on Monday 21 December 2026:\nThey came.\nAt 09:50 on Monday:\n  - they left"
+    clock_ = lambda minutes: datetime.datetime.fromtimestamp((at + minutes * 60_000) / 1000, ZONE).strftime("%H:%M")
+    for text, place in ((page.format(clock_(5)), "the page had taken it over"), (page.format(clock_(1)), "in the page's last minute: there or in the moments"), (page.format(clock_(0)), "among the moments, not yet on the page"),
+                        (f"At {clock_(0)} on Monday:\n  - they came", "among the moments, not yet on the page"), (f"At {clock_(4)} on Monday:\n  - they came", "before all that it was given"), ("nothing dated", "before all that it was given")):
+        assert where(at + 65_000, at + 9 * 60_000, text) == place, (text, where(at + 65_000, at + 9 * 60_000, text))
+    assert where(at, None, "x") == where(at, at, None) == "not known"
     kept = count(all_, 0, whole, talk, {"t-2": at + 50_000, "t-3": at - 30_000})
     assert [one[7] for one in kept] == [(10_000, False), (9 * 60_000 + 30_000, True)] and [one[7] for one in found] == [None, None], kept
     tell(kept, 20)
@@ -247,7 +277,7 @@ def main():
     tell(found, len(own))
     if asked.pairs:
         with open(os.open(asked.pairs, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as to:
-            to.writelines(json.dumps({"at": at, "min": round(ago / 60_000, 1), "told": told, "talk": talk, "first": first, "again": lines}, ensure_ascii=False) + "\n" for at, ago, _, told, first, lines, talk, _ in found)
+            to.writelines(json.dumps({"at": at, "min": round(ago / 60_000, 1), "told": told, "talk": talk, "first": first, "again": lines}, ensure_ascii=False) + "\n" for at, ago, _, told, first, lines, talk, *_ in found)
     return None
 
 
