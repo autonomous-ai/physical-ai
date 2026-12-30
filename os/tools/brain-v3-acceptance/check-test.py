@@ -1775,7 +1775,7 @@ def first_minute_test():
     expect("settings: one that failed fails", settings(ends={0: "failed"}), 1, "FAIL ended-1")
     expect("settings: the reports asked for though only the person can fails", settings(ends={2: "did"}), 1, "FAIL ended-3")
     expect("settings: not told which are off fails", settings(now="watching_desk is on, usage_reports is off"), 1, "FAIL told-now")
-    def alone_rec(asleep=False, talk=False, gap_s=None, busy=False):
+    def alone_rec(asleep=False, talk=False, gap_s=None, busy=False, speed=()):
         r = Recording().world(4.0)
         r.add(45.0, "world/events", {"kind": "left", "at_us": int(45 * S)})
         t, k = 46.0, 0
@@ -1794,11 +1794,12 @@ def first_minute_test():
         if asleep:
             r.add(950.0, "thought/state", {"asleep": True, "since_us": int(950 * S)})
         r.world(2400.0)
-        return r.run("alone-awake")
+        return r.run("alone-awake", *speed)
     expect("alone-awake: awake, stepping, resting, silent, passes", alone_rec(), 0, "PASS no-talk-alone")
     expect("alone-awake: falling asleep fails", alone_rec(asleep=True), 1, "FAIL stays-awake")
     expect("alone-awake: talk to nobody fails", alone_rec(talk=True), 1, "FAIL no-talk-alone")
     expect("alone-awake: a 5-minute silence of the stream fails", alone_rec(gap_s=300), 1, "FAIL keeps-thinking")
+    expect("alone-awake: the same at ten times the speed fails, as its times are the scene's", alone_rec(gap_s=300, speed=("--speed", "10")), 1, "FAIL keeps-thinking")
     expect("alone-awake: acting on a third of the steps fails", alone_rec(busy=True), 1, "FAIL rests-alone")
     def rouse_rec(scene, folded_first=False, sinks=True, rises=False, stretch_s=2.0):
         r = Recording().world(4.0)
@@ -2049,7 +2050,7 @@ def first_minute_test():
     expect("sleep-wakes: no step on the return fails", sleep(back_s=1100.0, step_back_ms=6000).run("sleep-wakes"), 1,
            "FAIL steps-on-wake")
 
-    def muted(every_s=200.0, asleep=False, said=True):
+    def muted(every_s=200.0, asleep=False, said=True, again=True):
         r = Recording().world(4.0)
         r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
         if said:
@@ -2060,11 +2061,15 @@ def first_minute_test():
             step(r, t, f"m{int(t)}", cause="clock")
             t += every_s
         r.add(60.0, "mood/state", {"asleep": asleep, "mood": "calm"})
-        r.world(140.0)
+        r.add(140.0, "world/events", {"kind": "unmuted", "at_us": int(140 * S)})
+        if again:
+            step(r, 141.0, "again", cause="change")
+        r.world(170.0)
         return r
     expect("sleep-muted: muted, awake and asking nothing passes", muted().run("sleep-muted"), 0, "PASS rests-muted")
     expect("sleep-muted: asleep while muted fails", muted(asleep=True).run("sleep-muted"), 1, "FAIL awake-muted")
     expect("sleep-muted: stepping every 8 s while muted fails", muted(every_s=8.0).run("sleep-muted"), 1, "FAIL rests-muted")
+    expect("sleep-muted: a thinking that has stopped for good fails", muted(again=False).run("sleep-muted"), 1, "FAIL thinks-again")
     expect("sleep-muted: never muted doesn't make the case", muted(said=False).run("sleep-muted"), 1, "FAIL muted")
 
     def told_to_sleep(muted=19.0, reason="sleep", woken=True, answered=True):
