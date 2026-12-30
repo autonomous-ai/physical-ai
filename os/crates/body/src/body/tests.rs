@@ -12718,7 +12718,42 @@ fn a_head_blocked_on_its_way_up_gives_way_and_does_not_end_the_run() {
         .iter()
         .map(|g| g.positions[0].saturating_sub(g.goals[0]));
     assert!(apart.max() > Some(WAKE_SETTLE), "it was never blocked");
-    assert!(seen.iter().any(|g| g.hand), "{report:?}");
+    // It gives way; whether somebody is there is for the head's pads to say, as a head that sticks reads the same (#13202).
+    assert!(report.eased[0] > 0, "{report:?}");
+}
+
+/// A hand holds the head gently 60 counts short of the top as it wakes, and the head lags its goal by 34, 45 or 49 (the laptop team's
+/// bench on #13202): its goal comes back to the hand and stays there, instead of pushing on from 59 counts past it for the whole time.
+#[test]
+fn a_heads_goal_does_not_stay_beyond_a_hand_that_holds_it_gently() {
+    let ms = Duration::from_millis;
+    for lag in [34.0, 45.0, 49.0] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(20));
+        lamp.servos[PITCH].load = 40;
+        lamp.short = Some((PITCH, lag));
+        let hand = f32::from(HOME[0] - 80) + 60.0;
+        lamp.floor = Some((PITCH, hand, 200));
+        let limits = Limits {
+            wake: true,
+            speed: 100.0,
+            ..giving_way(GiveWay::Return)
+        };
+        let mut seen = Vec::new();
+        let time = clock.time.clone();
+        let report = run(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some([HOME[0] - 80, HOME[1], HOME[2]]),
+            rest_then_listen(&time),
+            |g| seen.push(*g),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "lag {lag}: {report:?}");
+        assert!(report.eased[0] > 0, "lag {lag}: never held");
+        let beyond = |g: &&Glimpse| g.positions[0].saturating_sub(g.goals[0]) > HAND_MOVED;
+        let last = seen.iter().rev().take_while(|g| clock_of(g) > ms(10_000));
+        assert_eq!(last.filter(beyond).count(), 0, "lag {lag}: it pushes on");
+    }
 }
 
 /// Its weight pulls one way: it can keep the head below its goal, never above it (Reviewer 5 on #12964).
@@ -12726,23 +12761,202 @@ fn a_head_blocked_on_its_way_up_gives_way_and_does_not_end_the_run() {
 fn a_heads_weight_holds_it_below_its_goal_and_never_above() {
     let limits = waking();
     let below = (1_900, 1_935, 0);
-    assert!(held_by_weight(&limits, below, 0));
+    assert!(held_by_weight(&limits, below, false));
     assert!(
-        !held_by_weight(&limits, (1_935, 1_900, 0), 0),
+        !held_by_weight(&limits, (1_935, 1_900, 0), false),
         "on its way down"
     );
+    assert!(!held_by_weight(&limits, below, true), "in a hand");
     assert!(
-        !held_by_weight(&limits, below, STALL_SLACK + 1),
-        "taken away"
-    );
-    assert!(
-        !held_by_weight(&limits, (1_900, 1_951, 0), 0),
+        !held_by_weight(&limits, (1_900, 1_951, 0), false),
         "farther than it settles"
     );
     assert!(
-        !held_by_weight(&limits, (1_900, 1_935, 1), 0),
+        !held_by_weight(&limits, (1_900, 1_935, 1), false),
         "over its load bound"
     );
+}
+
+/// Step by step through [`judge_hand`], as the loop calls it: (goal, position). Whether each step is in a hand.
+fn walk_hand(steps: &[(u16, u16)]) -> Vec<bool> {
+    let mut made_way = (steps[0].0, steps[0].1);
+    steps
+        .iter()
+        .map(|&now| judge_hand(&mut made_way, now))
+        .collect()
+}
+
+/// #3925, #13165: a joint turning toward a goal that moved faster than it turns is in nobody's hand, whether the gap
+/// shrinks or, while the goal ramps away, grows; nor is one caught partway and held still, its reading jittering: it lags,
+/// and its goal waits for it. Turned away from its goal, it is in a hand.
+#[test]
+fn a_joint_turning_toward_its_goal_or_held_short_is_in_no_hand() {
+    // lamp-52e6, 27 Oct, 01:26:22: the base's goal jumped from 2,025 to
+    // 2,061, the base closing on it.
+    let closing = walk_hand(&[
+        (2_025, 2_025),
+        (2_061, 2_025),
+        (2_061, 2_028),
+        (2_061, 2_031),
+        (2_061, 2_034),
+        (2_061, 2_037),
+        (2_061, 2_040),
+        (2_061, 2_043),
+    ]);
+    assert!(closing.iter().all(|h| !*h), "{closing:?}");
+    // lamp-52e6, 28 Oct (8001): a goal ramping away faster than the base
+    // gathers speed; the gap grows, the base turns toward it all the same.
+    let ramping = walk_hand(&[
+        (1_991, 1_991),
+        (1_955, 1_989),
+        (1_920, 1_986),
+        (1_885, 1_982),
+        (1_850, 1_976),
+        (1_815, 1_968),
+        (1_780, 1_958),
+        (1_745, 1_946),
+    ]);
+    assert!(ramping.iter().all(|h| !*h), "{ramping:?}");
+    // Caught partway and held, its reading jittering two counts back and forth: it lags, and lagging is no hand by this
+    // test. A hand that holds it short is still not pushed into: the tracking rule tells it to stop pushing (`pushed`:
+    // off its track for `load_steps` over its stall load, not turning toward its goal), and the load bound past that
+    // (`a_hand_that_holds_the_head_still_while_its_goal_goes_on_is_given_way_to_as_before`).
+    let mut held = vec![(2_215, 2_015), (2_215, 2_040), (2_215, 2_070)];
+    for step in 0..10u16 {
+        held.push((2_215, 2_095 + 2 * (step % 2)));
+    }
+    let held = walk_hand(&held);
+    assert!(held.iter().all(|h| !*h), "{held:?}");
+    // Turned away from its goal by a hand: in it.
+    let away = walk_hand(&[
+        (2_015, 2_015),
+        (2_015, 2_030),
+        (2_015, 2_045),
+        (2_015, 2_060),
+        (2_015, 2_075),
+    ]);
+    assert!(away[1..].iter().all(|h| *h), "{away:?}");
+}
+
+/// A joint in its own move that falls `lag` counts behind a goal turning at `speed` degrees a second (in counts' direction:
+/// the pitch rises toward fewer) and keeps pace there for a second, and then stays that far short for `seconds` while its
+/// goal stands still, its reading jittering: (goal, position), a step at a time, as [`judge_hand`] is called.
+fn lagging(speed: f32, lag: u16, seconds: f32) -> Vec<(u16, u16)> {
+    let per_step = speed * 4_096.0 / 360.0 * TICK.as_secs_f32();
+    let way = speed.signum();
+    let (mut goal, mut at) = (2_000.0f32, 2_000.0f32);
+    let mut steps = vec![(2_000u16, 2_000u16)];
+    let turning = (f32::from(lag) / per_step.abs()).ceil() as usize + 50;
+    for step in 0..turning {
+        goal += per_step;
+        // Still until its goal is `lag` ahead, then as fast as the goal.
+        at = if (goal - at) * way > f32::from(lag) {
+            goal - way * f32::from(lag)
+        } else {
+            at
+        };
+        let jitter = if step % 2 == 0 { 1.0 } else { -1.0 };
+        steps.push((goal.round() as u16, (at + jitter).round() as u16));
+    }
+    for step in 0..(seconds / TICK.as_secs_f32()) as usize {
+        let jitter = if step % 2 == 0 { 2.0 } else { -2.0 };
+        steps.push((goal.round() as u16, (at + jitter).round() as u16));
+    }
+    steps
+}
+
+/// Touch's seven hands with nobody near (test lamp bdf4432363, 29 and 30 Dec, #13165 comment 8199241741), replayed: the
+/// joint, how far it lagged in degrees, the load it read, how fast its goal turned before it stopped in degrees a second,
+/// and for how long the hand was said (the fourth's past the record: 30 s here). Each only lags, and none is in a hand.
+/// The load is carried as it was read; a load over a joint's own bound is a rule of its own, not this one.
+#[test]
+fn touchs_seven_false_hands_are_lags_and_no_hand() {
+    let cases: [(&str, f32, f32, f32, f32); 7] = [
+        ("21:24:40 pitch rising 38%", 4.2, 0.21, -4.9, 14.0),
+        ("21:33:32 pitch rising 38%", 4.5, 0.22, -4.4, 21.0),
+        ("21:42:51 pitch rising 39%", 4.2, 0.21, -4.9, 15.0),
+        ("21:55:34 pitch rising 46%", 4.1, 0.22, -3.9, 30.0),
+        ("2:04:39 pitch folding 14%", 6.1, 0.34, 10.6, 3.0),
+        ("1:46:40 roll rising 78%", 3.3, 0.16, -2.4, 2.0),
+        ("2:04:53 roll rising 82%", 3.0, 0.16, -2.2, 1.9),
+    ];
+    for (case, degrees, load, speed, said) in cases {
+        let lag = (degrees * 4_096.0 / 360.0).round() as u16;
+        let steps = lagging(speed, lag, said);
+        assert!(
+            steps.iter().any(|(goal, at)| goal.abs_diff(*at) + 2 >= lag),
+            "{case}: it never lagged {lag}"
+        );
+        let hands = walk_hand(&steps);
+        assert!(hands.iter().all(|h| !*h), "{case} (load {load}): {hands:?}");
+    }
+}
+
+/// The head's pitch lags 47 to 51 counts on its way up (PM, 29 Dec: 14 of 63 acts cut for a hand with no pad touched),
+/// over the 50 a head may rest short by its weight (`WAKE_SETTLE`): none of it is a hand.
+#[test]
+fn a_pitch_lagging_47_to_51_counts_on_its_way_up_is_no_hand() {
+    for lag in 47..=51 {
+        let hands = walk_hand(&lagging(-4.9, lag, 15.0));
+        assert!(hands.iter().all(|h| !*h), "{lag}: {hands:?}");
+    }
+}
+
+/// A real hand in a move: one that pushes the joint back against its motion (the pitch rising, lagging 48 counts, pressed
+/// down a count a step), or moves it while its goal stands still (at its goal, or lagging short of it and pushed farther
+/// off): each is a hand within a few steps.
+#[test]
+fn a_push_against_the_motion_or_a_move_while_the_goal_stands_is_a_hand() {
+    let mut pushed_back = lagging(-4.9, 48, 0.0);
+    let before = pushed_back.len();
+    let (mut goal, at) = pushed_back[before - 1];
+    for step in 1..=20u16 {
+        goal -= 1;
+        pushed_back.push((goal, at + step));
+    }
+    let hands = walk_hand(&pushed_back);
+    assert!(hands[..before].iter().all(|h| !*h), "{hands:?}");
+    assert!(hands[before + 8..].iter().all(|h| *h), "{hands:?}");
+    let moved_at_rest: Vec<_> = (0..20u16).map(|step| (2_000, 2_000 + step)).collect();
+    let hands = walk_hand(&moved_at_rest);
+    assert!(hands[8..].iter().all(|h| *h), "{hands:?}");
+    let mut moved_short = lagging(-4.9, 48, 0.5);
+    let before = moved_short.len();
+    let (goal, at) = moved_short[before - 1];
+    for step in 1..=20u16 {
+        moved_short.push((goal, at + step));
+    }
+    let hands = walk_hand(&moved_short);
+    assert!(hands[before + 10..].iter().all(|h| *h), "{hands:?}");
+}
+
+/// The head's pitch lagging 47 to 51 counts on its way up, over the 50 its weight may hold it short by (`WAKE_SETTLE`),
+/// reading 130 (under its bound of 240, over its stall bound of 100), with nobody near: never said as a hand, and the run
+/// doesn't end on tracking (Touch's four of the pitch, #13165). Told to stop pushing where it stopped short, it is alone.
+#[test]
+fn a_head_lagging_on_its_way_up_is_no_hand_through_the_run() {
+    for lag in [47.0, 49.0, 51.0] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(12));
+        lamp.servos[PITCH].load = 130;
+        lamp.short = Some((PITCH, lag));
+        let limits = Limits {
+            wake: true,
+            speed: 100.0,
+            ..giving_way(GiveWay::Return)
+        };
+        let mut seen = Vec::new();
+        let time = clock.time.clone();
+        let report = run(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some([HOME[0] - 80, HOME[1], HOME[2]]),
+            rest_then_listen(&time),
+            |glimpse| seen.push(*glimpse),
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{lag}: {report:?}");
+        assert!(seen.iter().all(|g| !g.hand), "{lag}: {report:?}");
+    }
 }
 
 /// lamp-dbda, 26 Dec (#12964): each quick tilt read 150 to 190 on the roll, over its 150, for as long as it turned, and
@@ -32596,6 +32810,7 @@ fn a_new_look_of_an_app_tries_a_kept_stop_once_and_one_held_does_not() {
 #[test]
 fn a_kept_stop_holds_its_side_until_seen_past_the_arm_moves_or_its_time_is_out() {
     let under = ReachStop {
+        keeps: REACH_STOP_STEPS,
         at: 1_900,
         under: true,
         since: 100,
@@ -34584,4 +34799,50 @@ fn a_lamp_sitting_low_plays_every_recording_with_the_arm_it_has_room_for() {
             });
         }
     });
+}
+
+/// A hand that holds the head still on its way up in a played move while the move's goal goes on, its load rising as a
+/// hand's does (160, then 200 a fifth of a second later, then `top`, in place of what the servo reads): the report, and
+/// when it was given way to, from the hold's start (#13165, the Reviewer-lead's P2 on #13202).
+fn held_still_in_a_rise(top: u16) -> (BodyReport, Option<Duration>) {
+    let from = Duration::from_millis(14_850);
+    let ms = Duration::from_millis;
+    let waking = Limits {
+        wake: true,
+        ..gesture_limits()
+    };
+    let (report, seen) = held_lift_run_with(waking, Some(&HELD_LIFT_FAR), |lamp| {
+        lamp.heavy = None;
+        lamp.costs = Some((PITCH, 130.0, 0.29));
+        lamp.against = Some((from, Duration::from_secs(17), 0.0, 0.0));
+        lamp.strains = vec![
+            (from, from + ms(200), PITCH, 160),
+            (from + ms(200), from + ms(400), PITCH, 200),
+            (from + ms(400), Duration::from_secs(17), PITCH, top),
+        ];
+    });
+    let gave = seen
+        .iter()
+        .skip_while(|step| step.0 < from || step.1[0].abs_diff(step.2[0]) <= HAND_MOVED)
+        .find(|step| step.1[0].abs_diff(step.2[0]) <= STALL_SLACK)
+        .map(|step| step.0 - from);
+    (report, gave)
+}
+
+/// Held still while its goal goes on, the joint is in no hand by [`hand_on`], yet it is not pushed into the hand: the
+/// tracking rule tells it to stop pushing (`pushed`: off its track for `load_steps` over its stall load, not turning
+/// toward its goal), 497 ms after the hold began, under its load bound (top 200) and over it (top 300). first/brain-v3
+/// gave way to the same series at the same 497 ms, by the same rule (eased once, no stall), and the run goes on.
+#[test]
+fn a_hand_that_holds_the_head_still_while_its_goal_goes_on_is_given_way_to_as_before() {
+    for top in [200, 300] {
+        let (report, gave) = held_still_in_a_rise(top);
+        assert_eq!(report.stop, Stop::Cancelled, "{top}: {report:?}");
+        assert_eq!(report.eased[0], 1, "{top}: {report:?}");
+        assert_eq!(report.stalls[0], 0, "{top}: {report:?}");
+        assert!(
+            gave.is_some_and(|after| after <= Duration::from_millis(500)),
+            "{top}: {gave:?}"
+        );
+    }
 }

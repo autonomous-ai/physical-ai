@@ -33,8 +33,31 @@ Hai loại tải là của chính thân đèn, không bao giờ là tay người
   nó đọc 292 dù không có ai gần, và đèn đã tưởng đó là một bàn tay (28/12). Tính theo tốc độ thật, không theo tốc độ
   được yêu cầu: tay làm đế chậm lại thì phần còn dư càng lớn. Khi đế bị xoay ra xa đích thì không trừ gì.
 - **Trọng lượng của chính đầu đèn.** Trục gật kết thúc động tác **đi lên** khi còn thiếu khoảng 32 count, tải đọc được khoảng 130. Khi
-  đầu ở dưới đích không quá 50 (`WAKE_SETTLE`), dưới ngưỡng tải, và không có gì kéo đầu ra xa đích, đầu nghỉ ở đó (`rests_short`)
-  và không bị coi là có tay. Nếu bị dừng trên đường đi xuống, nơi trọng lượng giúp nó đi, thì đó là tay. Tay chỉ chặn đầu tại chỗ, không làm nó dịch chuyển, được báo khi đầu thiếu hơn 50 hoặc tải vượt ngưỡng.
+  đầu ở dưới đích không quá 50 (`WAKE_SETTLE`), dưới ngưỡng tải, và không có tay theo phép thử chung (`hand_on`, bên dưới), đầu nghỉ ở đó (`rests_short`)
+  và không bị coi là có tay. Nếu bị dừng trên đường đi xuống, nơi trọng lượng giúp nó đi, thì đó là tay. Tay chỉ chặn đầu tại chỗ, không làm nó dịch chuyển, được báo khi tải vượt ngưỡng (#13165).
+
+**Một khớp đang tự chuyển động có bị tay giữ hay không là một phép thử duy nhất (`hand_on`, #13165).** Khớp chỉ bị coi là có
+tay nếu, kể từ lần cuối nó tiến về phía đích, nó bị đẩy lùi ngược hướng chuyển động (ra xa đích) hơn 6 count (`STALL_SLACK`),
+hoặc nó dịch chuyển trong khi đích đứng yên. Khớp chỉ chậm sau đích hay dừng thiếu đích thì không có tay, dù thiếu bao xa và
+tải bao nhiêu dưới ngưỡng; khớp đang tiến dần về một đích đứng yên cũng không (đó là phần trễ đang khép lại). Luật bám đích
+(tracking: khớp lệch đích quá ngưỡng trong lúc đẩy thì được bảo ngừng đẩy) và luật kẹt (stall rule, `Stall::step`) đều chỉ hỏi
+phép thử này: khớp được bảo ngừng đẩy mà không có tay thì được giữ tại chỗ và không báo là tay (`alone`). Với `--wake on`, khớp không có tay mà
+chậm sau đích ít hơn mức trễ tối đa của một khớp (`WAKE_TRACKING`, 100) cũng không bị tính vào điểm dừng bám đích (tracking
+stop): đích chờ nó. Trên đèn thử ngày
+29 và 30/12, không có ai ở gần, trục gật trễ 47 đến 51 count khi đi lên (quá mức 50 mà trọng lượng được phép giữ thiếu) và
+trục nghiêng trễ 34 đến 38 count gần đỉnh, và bị báo là tay 7 lần, mỗi lần đến 21 giây (Touch trên #13165). Các bài phát lại
+của những trường hợp đó đều ra "không có tay"; đẩy ngược hướng chuyển động và dịch chuyển khi đích đứng yên đều ra "có tay".
+Tải vượt ngưỡng của chính khớp là một luật riêng và không đổi. Tay giữ khớp **đứng yên** trong khi đích đi tiếp thì không có
+tay theo phép thử này, nhưng khớp không bị đẩy vào tay: luật bám đích vẫn bảo khớp ngừng đẩy (lệch đích sáu bước với tải trên
+ngưỡng kẹt và không xoay về phía đích), và ngưỡng tải bắt cú giữ mạnh hơn. Đầu bị giữ đứng yên khi đang nâng lên trong một động
+tác, tải tăng 160, 200, rồi 200 hoặc 300, được nhường sau 497 ms kể từ lúc bị giữ, giống hệt trước thay đổi này với cùng chuỗi
+(`a_hand_that_holds_the_head_still_while_its_goal_goes_on_is_given_way_to_as_before`).
+Khớp được bảo ngừng đẩy mà không có tay (`alone`) lấy đúng chỗ nó **đang ở** làm đích, kể cả khi chỗ đó nằm ngoài tầm của
+tư thế đứng còn đang nâng lên; lần giữ bắt đầu từ đó và chỉ được kéo dài khi có tay hoặc tải vượt ngưỡng. Trước đây đích
+bị giữ ở mép tầm đó và nằm quá tay 59 count suốt thời gian tay còn giữ nhẹ một cái đầu bị trễ
+(`a_heads_goal_does_not_stay_beyond_a_hand_that_holds_it_gently`). Tay như vậy được nhường nhưng không được báo: với động
+cơ, đầu bị rít cũng cho số đọc giống hệt, còn cảm ứng trên đầu mới cho biết có ai ở đó. Dừng hai lần ở cùng một chỗ thì
+khớp nhớ đó là mức nó đi được (`reach_stops`), nên có thể nằm thiếu so với chỗ được yêu cầu.
 
 ## Tư thế đứng thấp (lamp body v2)
 

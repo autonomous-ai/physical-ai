@@ -259,6 +259,34 @@ stayed over 30 off for 10 steps, ended on tracking (joint 1, goal 1,908, at
 servo stuck short of its goal still ends on tracking
 (`a_base_stuck_short_of_its_goal_still_ends_on_tracking`).
 
+**Whether a joint in its own move is in a hand is one test (`hand_on`, #13165).** It is in a hand only if, since it
+last made way toward its goal, it moved more than 6 counts (`STALL_SLACK`) against its motion (away from its goal), or
+moved while its goal stood still. A joint that only lags behind its goal or stops short of it is in nobody's hand,
+however far and at whatever load under its bound; nor is one coming on toward a goal that stands still, which is a lag
+closing. The tracking rule above asks only this: a joint it tells to stop pushing is held where it is and said as no
+hand unless the test says it is in one (`alone`, where its hold begins), and the head's weight (below) holds it short
+only when the test says no hand. With `--wake on`, a joint in no hand that lags its goal by less than a joint lags at
+most (`WAKE_TRACKING`, 100) does not count toward the tracking stop either: its goal waits for it (the pitch 51 short
+on its way up ended the run there once it was no longer said as a hand). The stall rule (below, "Giving way to a hand") asks the same test whether the joint was
+carried by a hand. On the test lamp on 29 and 30 Dec, with nobody near, the head's pitch lagged 47 to 51 counts on its
+way up (over the 50 its weight may hold it short by) and the roll 34 to 38 near the top, and each was said as a hand
+for up to 21 s, 7 times (Touch on #13165; 14 of 63 acts cut, PM 29 Dec). Their replays say no hand
+(`touchs_seven_false_hands_are_lags_and_no_hand`, `a_pitch_lagging_47_to_51_counts_on_its_way_up_is_no_hand`,
+`a_head_lagging_on_its_way_up_is_no_hand_through_the_run`); a push against the motion and a move while the goal stands
+still are hands (`a_push_against_the_motion_or_a_move_while_the_goal_stands_is_a_hand`). A load over a joint's own bound
+is a rule of its own and is not changed by this. A hand that holds a joint **still** while its goal goes on is in no
+hand by this test, but it is not pushed into: the tracking rule still tells the joint to stop pushing (off its track for
+six steps over its stall load and not turning toward its goal), and the load bound catches a harder hold. Held still on
+its way up in a played move, its load rising 160, 200, then 200 or 300, the head was given way to 497 ms after the hold
+began, the same as before this change for the same series
+(`a_hand_that_holds_the_head_still_while_its_goal_goes_on_is_given_way_to_as_before`).
+A joint told to stop pushing with nobody's hand on it (`alone`) takes where it **is** as its goal, also where that lies
+past the reach of a stand still rising; its hold begins there and is made longer only by a hand or by a load over its
+bound. Held at the edge of that reach, the goal stayed 59 counts beyond a hand that held a lagging head gently, for as
+long as the hand was there (`a_heads_goal_does_not_stay_beyond_a_hand_that_holds_it_gently`). Such a hand is given way
+to and not told: a head that sticks reads the same to the motors, and the head's pads say who is there. Stopped twice
+at the same place, the joint keeps it as how far it goes (`reach_stops`), so it may stay short of where it was wanted.
+
 Two loads are the body's own, and never a hand:
 
 - **What getting faster costs.** A motor that starts something reads highest before it moves fast. For each count a second
@@ -274,8 +302,8 @@ Two loads are the body's own, and never a hand:
   the asked one: a hand that slows it leaves more over. Turned away from its goal, nothing is taken off. On lamp-dbda the
   quick turns said 59 hands in two hours with nobody near (25 Dec), and the head's quick tilts 23 (26 Dec).
 - **The head's own weight.** The pitch ends a move **up** some 32 counts short, reading about 130. While it stands
-  below its goal by no more than that (`WAKE_SETTLE`, 50) and under its load bound, and nothing took it away from its goal,
-  it rests short (`rests_short`) and is not in a hand. Stopped short on its way down, where its weight helps it, it is. A hand that only blocks it there, moving nothing, is said once it is over 50 behind or over the bound.
+  below its goal by no more than that (`WAKE_SETTLE`, 50) and under its load bound, and it is in no hand (`hand_on`),
+  it rests short (`rests_short`) and is not in a hand. Stopped short on its way down, where its weight helps it, it is. A hand that only blocks it there, moving nothing, is said once it is over the bound (#13165).
 
 The bounds for the head and the base were 170 and 150 until 2026-10-13.
 With everything above in place the head still gave way now and then when
@@ -5258,8 +5286,9 @@ under its 220; from where each hold began it never moved 15 counts, and
 `pushed` was never said. A head or base joint the stall rule tells to
 stop pushing (`--give-way`: over 100 for 1.5 s without moving, its goal
 then where it is) is said as a push too, for half a second
-(`STALL_HAND_STEPS`), when it was carried more than 6 counts away from
-its goal from where it last stood there unpressed (within 2 counts, a
+(`STALL_HAND_STEPS`), when it was carried by a hand (`hand_on`, above:
+more than 6 counts against its motion, or moved while its goal stood
+still) from where it last stood there unpressed (within 2 counts, a
 held servo's jitter, or wherever it was when its goal moved on while
 unpressed, so a joint resting a few counts short under its weight starts
 each move from where it rested) or was last held, however slowly and whatever its
