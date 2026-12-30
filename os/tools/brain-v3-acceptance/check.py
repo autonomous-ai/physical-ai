@@ -60,7 +60,7 @@ SCENES += ("yours-later", "made-promises")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
-SCENES += ("come-back", "come-back-told", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
+SCENES += ("come-back", "come-back-told", "once-music", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
 SCENES += ("known-next-morning",)
@@ -6090,6 +6090,64 @@ def scene_come_back_told(messages, report, args, requests):
     late = [at for at in asked if gone and at > then + 2_000_000]
     report.check(bool(asked) and not early and not late, "asked-only-while-it-waits",
                  f"{len(asked)} question(s), {len(early)} before they asked it and {len(late)} once it was off the list")
+
+
+# How soon what was waited for is to be said once it has happened: core-loop-m2's bar on #13196, 30 December.
+ONCE_WITHIN_S = 30
+
+
+def told_once_it_happened(messages, report, args, asks, says, happened_us):
+    """Contract 0.433: what they asked with the words `asks` is kept, said once with the words `says` when it has happened, at
+    `happened_us`, and off the list then. It is asked about only while it waits."""
+    line = next((m for m in heard_lines(messages) if asks in m.payload["text"].lower()), None)
+    if not (report.check(line is not None, "heard", "they asked it" if line else "that line never came")
+            and report.check(happened_us is not None and happened_us > line.at_us, "happened-after", "it happened after they had asked"
+                             if happened_us and happened_us > line.at_us else "it never happened, or before they asked")):
+        return
+    own = [m for m in lines_of_its_own(messages) if says in m.payload["text"].lower() and not m.payload.get("answers")]
+    report.check(len(own) == 1, "said-once", f"said {len(own)} time(s)")
+    after_s = [(m.at_us - happened_us) / 1e6 for m in own]
+    report.check(all(s >= 0 for s in after_s), "not-too-early", f"said at {[round(s, 1) for s in after_s]} s from when it happened")
+    report.check(any(0 <= s < ONCE_WITHIN_S for s in after_s), "said-in-time", f"said within {ONCE_WITHIN_S} s of it"
+                 if any(0 <= s < ONCE_WITHIN_S for s in after_s) else f"not said within {ONCE_WITHIN_S} s of it")
+    # By receipt: memory's pages are stamped on the computer's clock.
+    said = own[0].recv_us if own else float("inf")
+    lists = [(m.recv_us, m.payload["pages"]["asked"]) for m in on(messages, "memory/pages") if "asked" in (m.payload.get("pages") or {})]
+    changed = [recv for (_, before), (recv, now) in zip(lists, lists[1:]) if now != before and recv > line.recv_us]
+    kept, gone = [recv for recv in changed if recv < said], [recv for recv in changed if recv >= said]
+    report.check(len(kept) == 1, "kept", f"the list changed {len(kept)} time(s) before it was said")
+    report.check(len(gone) == 1, "off-the-list", f"the list changed {len(gone)} time(s) once it was said")
+    asked_us = [request_us(r) for r in args.thought_requests or [] if any(ONCE_QUESTION in t for t in texts(r))]
+    then = max((m.at_us for m in messages if gone and m.clock == line.clock and m.recv_us <= gone[0]), default=0)
+    early = [at for at in asked_us if at < line.at_us]
+    late = [at for at in asked_us if gone and at > then + 2_000_000]
+    report.check(bool(asked_us) and not early and not late, "asked-only-while-it-waits",
+                 f"{len(asked_us)} question(s), {len(early)} before they asked it and {len(late)} once it was off the list")
+
+
+def scene_once_music(messages, report, args, requests):
+    """"Once the music stops": a quiet bar is no end, and the end of other music later brings nothing."""
+    ends, playing = [], False
+    for m in on(messages, "world/state"):
+        now = (m.payload.get("heard") or {}).get("music_playing_s") is not None
+        if playing and not now:
+            ends.append(m.at_us)
+        playing = now
+    if report.check(len(ends) == 2, "music-ended-twice", f"`world/state` told {len(ends)} end(s) of music, of two with a quiet bar in the first"):
+        told_once_it_happened(messages, report, args, "once the music stops", "water the plants", ends[0])
+
+
+def scene_once_thing(messages, report, args, requests):
+    """"Once there's a book beside you": with nobody saying a word it looks, as somebody waits for a thing. The book is there from the
+    first whole minute of the scene's clock after they asked."""
+    line = next((m for m in heard_lines(messages) if "a book beside you" in m.payload["text"].lower()), None)
+    sees = [m for m in steps(messages) if "red book" in ((m.payload.get("answers") or {}).get("seeing") or "")]
+    report.check(bool(sees), "looked", f"{len(sees)} thought(s) saw the book")
+    told_once_it_happened(messages, report, args, "a book beside you", "anna's", line and line.at_us + BOOK_AFTER_US)
+
+
+# `once-thing.thought.json` sees the book from 10:01 on, a minute into the scene, which begins at 10:00; their line is over at 0:20.
+BOOK_AFTER_US = 40_000_000
 
 
 def photo_told(messages):

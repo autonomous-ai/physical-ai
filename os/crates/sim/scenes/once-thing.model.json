@@ -1,0 +1,31 @@
+{
+  "model": "lamp-talk",
+  "turns": [
+    {
+      "when": "a book beside you",
+      "first_ms": 400,
+      "every_ms": 20,
+      "calls": [
+        {
+          "name": "remind_when",
+          "arguments": {
+            "when": "once there's a book beside you",
+            "text": "it's Anna's"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "first_ms": 300,
+      "every_ms": 20,
+      "say": "I'll tell you when I see one."
+    },
+    {
+      "again": true,
+      "first_ms": 400,
+      "every_ms": 20,
+      "say": "That book is Anna's."
+    }
+  ]
+}

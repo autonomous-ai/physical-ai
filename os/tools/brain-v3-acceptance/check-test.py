@@ -4718,6 +4718,41 @@ def model_gone_test():
     expect("model-gone: the thinking stays lost fails", run(back=False), 1, "FAIL thinks-again")
 
 
+def once_told_test():
+    def run(scene, said=None, kept=True, gone=True, asked=(22, 62), ends=(75, 135), looked=True):
+        """They ask it at 20 s. The music is told to have ended at `ends`; the book lies there from 60 s."""
+        music = scene == "once-music"
+        asks, says = (("Hey Lamp, once the music stops, remind me to water the plants.", "The music's over. Water the plants!") if music
+                      else ("Hey Lamp, once there's a book beside you, tell me it's Anna's.", "That book is Anna's."))
+        said = ((77,) if music else (66,)) if said is None else said
+        rows = [(20, "voice/heard", {"text": asks, "line": "l0", "finished": True}, None),
+                (23, "voice/line", {"text": "I'll tell you then.", "by": "lamp", "source": "reply", "answers": "l0"}, "voice")]
+        rows += [(at, "voice/line", {"text": says, "by": "lamp", "source": "say"}, "voice") for at in said]
+        rows += [(at, "memory/pages", {"run": "a", "pages": {"asked": n}, "forgot": "a"}, "memory")
+                 for at, n in ((5, 0), (22, int(kept)), ((said or (77,))[0] + 3, int(kept) + int(gone)))]
+        if music:
+            rows += [(end + off, "world/state", {"people": [], "heard": {"music_playing_s": 12} if off < 0 else {}}, "world") for end in ends for off in (-20, 0)]
+        else:
+            rows += [(at, "thought/step", {"id": f"s-{at}", "answers": {"seeing": seen}, "actions": []}, "thought")
+                     for at, seen in ((30, "a mug on the desk"), (63, "a red book on the desk" if looked else "a mug on the desk"))]
+        r = Recording()
+        for at, topic, payload, source in sorted(rows, key=lambda row: row[0]):
+            r.add(at, topic, payload, source=source)
+        r.files = {"thought.jsonl": stream_asked([ask(at, f"People told you {check.ONCE_QUESTION}.") for at in asked])}
+        return r.run(scene, "--thought-asked", "{dir}/thought.jsonl")
+    for scene, early in (("once-music", 44), ("once-thing", 40)):
+        expect(f"{scene}: kept, said once and off the list passes", run(scene), 0, "PASS asked-only-while-it-waits")
+        expect(f"{scene}: said before it happened fails", run(scene, said=(early,)), 1, "FAIL not-too-early")
+        expect(f"{scene}: said a minute late fails", run(scene, said=(130,)), 1, "FAIL said-in-time")
+        expect(f"{scene}: never said fails", run(scene, said=()), 1, "FAIL said-once")
+        expect(f"{scene}: said twice fails", run(scene, said=(78, 138)), 1, "FAIL said-once")
+        expect(f"{scene}: never kept fails", run(scene, kept=False), 1, "FAIL kept")
+        expect(f"{scene}: still on the list fails", run(scene, gone=False), 1, "FAIL off-the-list")
+        expect(f"{scene}: asked with nothing to wait for fails", run(scene, asked=(22, 62, 170)), 1, "FAIL asked-only-while-it-waits")
+    expect("once-music: a quiet bar taken for the end fails", run("once-music", ends=(45, 75, 135)), 1, "FAIL music-ended-twice")
+    expect("once-thing: never looked fails", run("once-thing", said=(), looked=False), 1, "FAIL looked")
+
+
 def seam_wish_left_test():
     why = "0 s ago, your talk: tell them which day it is (not said, your voice is answering them now)"
     was = "your talk: tell them which day it is (not said, your voice answered them)"
@@ -5836,6 +5871,7 @@ def main():
     memory_test()
     asked_test()
     come_back_told_test()
+    once_told_test()
     seam_wish_left_test()
     model_gone_test()
     setting_not_kept_test()
