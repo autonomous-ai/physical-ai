@@ -1838,3 +1838,20 @@ fn a_read_name_opens_no_lamp_that_is_muted_or_behind_its_slide() {
     assert_eq!(shut_why(&gate, 12 * S).as_deref(), Some("slide"));
     assert_eq!(gate.may_say(12 * S).unwrap().may, MaySay::Nothing);
 }
+
+/// Woken by its read name and put to sleep again, with that line still open: what is settled of it later wakes nobody (Touch's case, 30 Dec).
+#[test]
+fn a_line_that_woke_it_wakes_no_later_sleep() {
+    let mut gate = pricks_up_its_ears(0.97);
+    gate.turn(&turn("l-1", "speaking", None), 11 * S);
+    let mut verdict = judged("l-1", None, 12 * S);
+    (verdict.called.open, verdict.name_read) = (true, true);
+    verdict.called.why = Some(CalledWhy::Name);
+    gate.verdict(&verdict, 12 * S);
+    assert!(gate.spoken_awake());
+    gate.muted(Mute::Open);
+    gate.muted(Mute::PutToSleep);
+    (verdict.name_read, verdict.settled) = (false, true);
+    gate.verdict(&verdict, 20 * S);
+    assert!(!gate.spoken_awake());
+}
