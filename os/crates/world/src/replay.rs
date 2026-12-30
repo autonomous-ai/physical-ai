@@ -75,6 +75,7 @@ impl Moment {
 pub struct Replay {
     /// Each `world/state` pai-world said, in the recording's order.
     pub moments: Vec<Moment>,
+    pub list: crate::list_count::ListCount,
     /// What the replay's reads took and passed over, as pai-world counts
     /// them.
     pub counts: Counts,
@@ -267,6 +268,9 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
             quiet = live["quiet_hours"].as_bool().unwrap_or(quiet);
             let view = world.view(header.at_us, quiet);
             // By way of its bytes, as the live one came: a number reads back as it was written.
+            if let Some(list) = &view.happened {
+                done.list.take(list, view.state.at_ms * 1_000);
+            }
             let replayed = serde_json::to_vec(&view)
                 .and_then(|bytes| serde_json::from_slice(&bytes))
                 .map_err(io::Error::other)?;
