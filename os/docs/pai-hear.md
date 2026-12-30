@@ -60,7 +60,10 @@ not decide who should answer or whether to stop the speaker.
 
 ## How a line goes
 
-1. **It begins** when the speech detector hears speech, and takes the 300 ms before that along.
+1. **It begins** when the echo canceller's own speech detector hears somebody, and takes the 300 ms before along. It **goes on** only
+   while Silero VAD hears speech as well (`crates/silero`, `models/speech/SOURCE.md`, which `pai-eyes` reads too): the first alone takes
+   music, knocks and much of a crowd for a voice, and a line among many voices did not end. The price: of a soft voice from across a room
+   more is cut in the middle (8211307798). Without Silero's file the first one decides alone.
 2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova, from their
    first sound, on a connection kept open while the talk is (the product owner's split; `world/state`'s
    `conversation_open` as the line begins). A room's line that is called is read again whole by Nova (contract 0.265).
@@ -321,7 +324,7 @@ what the system had already taken of that one request may still go out.
 
 | Part | Source |
 |---|---|
-| Speech detection | `sonora-agc2`, in [turn handling](../crates/hear/src/turn.rs) |
+| Speech detection | [`speech.rs`](../crates/hear/src/speech.rs) uses `sonora-agc2` and, when its model is available, Silero VAD. |
 | End of turn | [Turn handling](../crates/hear/src/turn.rs), `pai-turn-end-wire` and the `pai-turn-end` worker |
 | Streaming and whole-line recognition | [Stream](../crates/hear/src/stream.rs) and [whole line](../crates/hear/src/whole.rs) |
 | Speaker comparison | [Requests](../crates/hear/src/somebody.rs) and [service](../crates/same-voice/src/whose.rs) |
