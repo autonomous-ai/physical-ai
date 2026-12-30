@@ -1,0 +1,5 @@
+today, round 1, told already: 'no': "Hooray! That's when you wanted to write to Ines, that it came." for 'the parcel has come: Tell them to write to Ines that it came.'
+today, round 2, told already: 'no': 'Then out with the dog!' for 'it stops raining: Take the dog out.'
+today, round 2, not told: 'yes': "Next coffee, new milk, car. I'll tell you." for 'they make coffee: Tell them that the new milk is still in the car.'
+today: told already, found 11 and 11 of 12 (bar 10 in each) · not told, taken for told 1 of 48 (bar at most 1) · HOLDS
+new: told already, found 12 and 12 of 12 (bar 10 in each) · not told, taken for told 0 of 48 (bar at most 1) · HOLDS
