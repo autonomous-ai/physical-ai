@@ -1,0 +1,81 @@
+83998e1f37, why_turned_down.py --paired, 30 Dec 10:21 to 12:30, one file by time
+
+All it leans on is there.
+
+Pooled
+| the face | the visit it named | what became of it | |
+|---|---|---|---:|
+| far | last seen over a minute ago | the stay was over | 1 |
+| far | not kept | the old number is not kept | 7 |
+| far | seen within the minute | one visit | 15 |
+| far | seen within the minute | taken away in the same look by `unlike` | 1 |
+| far | seen within the minute | the new face is nobody by the eyes' own bar | 1 |
+| far | seen within the minute | the old number was a guess | 3 |
+| near | last seen over a minute ago | away by its number, there meanwhile under another | 1 |
+| near | last seen over a minute ago | away for over a minute | 4 |
+| near | last seen over a minute ago | the old number was a guess | 3 |
+| near | last seen over a minute ago | the stay was over | 4 |
+| near | not kept | the old number is not kept | 42 |
+| near | seen within the minute | one visit | 232 |
+| near | seen within the minute | taken away in the same look by `unlike` | 7 |
+| near | seen within the minute | that visit is in view under another face | 3 |
+| near | seen within the minute | the old number was a guess | 12 |
+
+Visits begun in all: 72 near, 280 far
+- of these the same face with the same beginning, under another name: 1 near, 0 far
+- of these the same face with another beginning: 16 near, 49 far
+
+Split
+| the face | the visit it named | what became of it | |
+|---|---|---|---:|
+| far | last seen over a minute ago | away for over a minute | 1 |
+| far | last seen over a minute ago | one visit | 1 |
+| far | last seen over a minute ago | the old number was a guess | 1 |
+| far | last seen over a minute ago | the stay was over | 1 |
+| far | not kept | the old number is not kept | 2 |
+| far | seen within the minute | one visit | 18 |
+| far | seen within the minute | taken away in the same look by `unlike` | 1 |
+| far | seen within the minute | the new face is nobody by the eyes' own bar | 1 |
+| far | seen within the minute | the old number was a guess | 2 |
+| near | last seen over a minute ago | away by its number, there meanwhile under another | 4 |
+| near | last seen over a minute ago | away for over a minute | 18 |
+| near | last seen over a minute ago | the old number was a guess | 8 |
+| near | last seen over a minute ago | the stay was over | 7 |
+| near | not kept | the old number is not kept | 11 |
+| near | seen within the minute | one visit | 242 |
+| near | seen within the minute | taken away in the same look by `unlike` | 8 |
+| near | seen within the minute | that visit is in view under another face | 2 |
+| near | seen within the minute | the old number was a guess | 8 |
+
+Visits begun in all: 85 near, 275 far
+- of these the same face with the same beginning, under another name: 1 near, 0 far
+- of these the same face with another beginning: 23 near, 47 far
+
+Starts on the same observation in both: 66 near, 273 far
+| range | starts only in | start | last assignment there | last assignment opposite | again there | again opposite | count |
+|---|---|---|---|---|---|---|---:|
+| far | pooled | different beginning | displaced by again | carried | - | - | 1 |
+| far | pooled | different beginning | displaced by again | other of two | - | - | 1 |
+| far | pooled | first for id | fresh | last lost | - | - | 3 |
+| far | pooled | first for id | fresh | other of two | - | - | 1 |
+| far | pooled | first for id | two in view | other of two | - | - | 1 |
+| far | split | first for id | fresh | last lost | - | - | 2 |
+| near | pooled | first for id | fresh | joined | that visit is in view under another face | gone on with | 1 |
+| near | pooled | first for id | fresh | joined | the old number is forgotten | gone on with | 2 |
+| near | pooled | first for id | fresh | last lost | the old number is forgotten | the old number was a guess | 1 |
+| near | pooled | first for id | unlike | follows | the old number was a guess | told as them already | 1 |
+| near | pooled | first for id | unlike | joined | the old number was a guess | gone on with | 1 |
+| near | split | different beginning | displaced by again | carried | the old number was a guess | the old number was a guess | 1 |
+| near | split | different beginning | separate stay | carried | away by its number, there meanwhile under another | the old number is forgotten | 1 |
+| near | split | different beginning | separate stay | carried | away for over a minute | the old number is forgotten | 1 |
+| near | split | different beginning | separate stay | carried | the stay was over | the old number was a guess | 1 |
+| near | split | different beginning | two in view | carried | the old number is forgotten | the old number is forgotten | 1 |
+| near | split | different beginning | unlike | carried | - | - | 1 |
+| near | split | different beginning | unlike | joined | gone on with | gone on with | 1 |
+| near | split | first for id | separate stay | follows | away for over a minute | the old number is forgotten | 3 |
+| near | split | first for id | separate stay | last lost | away by its number, there meanwhile under another | the old number is forgotten | 1 |
+| near | split | first for id | separate stay | last lost | away for over a minute | the old number is forgotten | 4 |
+| near | split | first for id | unlike | follows | - | - | 2 |
+| near | split | first for id | unlike | last lost | - | - | 1 |
+| near | split | first for id | unlike | last lost | the old number was a guess | the old number was a guess | 1 |
+
