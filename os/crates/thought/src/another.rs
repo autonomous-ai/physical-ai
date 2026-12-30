@@ -103,7 +103,9 @@ impl Grey {
                 let mine = &self.0[y * WIDE + across.start..][..across.len()];
                 let theirs = &other.0[other.at(across.start, y, right, down)..][..across.len()];
                 let pairs = mine.iter().zip(theirs);
-                pairs.map(|(a, b)| i64::from(*a) - i64::from(*b)).sum::<i64>()
+                pairs
+                    .map(|(a, b)| i64::from(*a) - i64::from(*b))
+                    .sum::<i64>()
             })
             .sum()
     }
@@ -260,7 +262,11 @@ mod tests {
         assert!((1..=STILL).contains(&cup.differs(&plain)) && plain.differs(&cup) > 0);
         assert!(dark.differs(&plain) >= MUCH);
         // At the rim as well (Mirror PM, 30 December), also where the picture lies a little lower.
-        for (x, y) in [(0..18, 100..140), (150..210, 222..240), (300..320, 160..200)] {
+        for (x, y) in [
+            (0..18, 100..140),
+            (150..210, 222..240),
+            (300..320, 160..200),
+        ] {
             for down in [0, 5] {
                 let thing = desk(down, |at, below| {
                     (x.contains(&at) && y.contains(&(below - down))).then_some(255)

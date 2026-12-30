@@ -14370,7 +14370,14 @@ async fn it_asks_its_model_only_when_something_is_new() {
             0,
             "somebody talks, no word yet",
         ),
-        (440, &still, false, found(false), 0, "somebody sits otherwise"),
+        (
+            440,
+            &still,
+            false,
+            found(false),
+            0,
+            "somebody sits otherwise",
+        ),
         (460, &still, false, found(true), 1, "its look found a thing"),
         (500, &still, false, line(), 1, "a line"),
         (600, &still, false, arrived(), 1, "somebody came"),
@@ -14394,6 +14401,30 @@ async fn it_asks_its_model_only_when_something_is_new() {
     )
     .await;
     assert!(got > 10, "{got}");
+}
+
+/// Nor has one whose answer can't be used, and a model that always answers so isn't asked without end.
+#[tokio::test]
+async fn an_answer_that_cant_be_used_is_no_thought() {
+    let still = View {
+        nobody_here: true,
+        ..awake()
+    };
+    let bad = || Turn::says(&["no record at all"]);
+    let mut turns = vec![bad()];
+    turns.extend((0..20).map(|_| Turn::says(&[RECORD])));
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+    let fresh = Fresh::default();
+    assert_eq!(
+        thoughts_in(&mut stream, &model, (10, 60), &still, false, fresh).await,
+        2
+    );
+    let model = Scripted::new((0..60).map(|_| bad()).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+    let fresh = Fresh::default();
+    let got = thoughts_in(&mut stream, &model, (10, 120), &still, false, fresh).await;
+    assert!((3..=20).contains(&got), "{got}");
 }
 
 /// A thought that failed has thought of nothing: what it had is new still. One that found an act of its own ended thinks once more.
@@ -14455,10 +14486,22 @@ async fn what_waits_for_room_is_said_though_nothing_is_new() {
 #[test]
 fn who_comes_and_goes_begins_a_thought_by_its_event() {
     use pai_msgs::WorldEventKind as Kind;
-    for kind in [Kind::FaceCame, Kind::FaceGone, Kind::Known, Kind::Facing] {
+    for kind in [
+        Kind::FaceCame,
+        Kind::FaceGone,
+        Kind::Known,
+        Kind::Facing,
+        Kind::Near,
+        Kind::MovedBack,
+    ] {
         assert!(crate::weigh::begins(kind), "{kind:?}");
     }
-    for kind in [Kind::Talking, Kind::Paused, Kind::TalkingOver, Kind::Outcome] {
+    for kind in [
+        Kind::Talking,
+        Kind::Paused,
+        Kind::TalkingOver,
+        Kind::Outcome,
+    ] {
         assert!(!crate::weigh::begins(kind), "{kind:?}");
     }
 }

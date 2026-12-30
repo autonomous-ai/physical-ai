@@ -6421,7 +6421,12 @@ impl Stream {
                     out.push(Out::Failed(running.id, why));
                 }
             }
-            let failed = matches!(out.last(), Some(Out::Failed(..)));
+            // An answer that can't be used is none: what it had is new still, and a model that always answers so isn't asked without end.
+            let failed = match out.last() {
+                Some(Out::Failed(..)) => true,
+                Some(Out::Refused(..)) => self.only_new,
+                _ => false,
+            };
             self.failures = if failed { self.failures + 1 } else { 0 };
             if failed {
                 self.thought_of = None;
@@ -6529,7 +6534,9 @@ impl Stream {
         if of.pages != pages(view) {
             return Some("a page");
         }
-        (!self.recent.is_empty() && self.views.is_another()).then_some("picture")
+        // While pictures rest none would be shown, and each would be the first again.
+        let seen = self.wants_picture(now_us) && !self.recent.is_empty();
+        (seen && self.views.is_another()).then_some("picture")
     }
 
     /// Whether the thought that begins now is asked what it wants to do. While somebody waits for it always, and to wake somebody who hasn't
