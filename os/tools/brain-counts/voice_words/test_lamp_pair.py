@@ -131,7 +131,7 @@ class Pair(unittest.TestCase):
 
     def test_a_lost_report_of_what_was_played_costs_no_words(self):
         """The middle one of three pieces was played and its message lost: the clip is whole, and there was no gap. A piece of the sound lost is still no clip."""
-        def capture(folder, *, played=(0, 1, 2), given=(0, 1, 2)):
+        def capture(folder, *, played=(0, 1, 2), given=(0, 1, 2), end=1440, last=True):
             [row], _ = fixture(folder, "source")
             bus = folder / "three.jsonl"
             with bus.open("w") as stream:
@@ -140,11 +140,11 @@ class Pair(unittest.TestCase):
                     print(json.dumps(dict(header=dict(topic=topic), payload_b64=base64.b64encode(payload).decode())), file=stream)
                 put("act/progress", dict(id="source", at_us=1_000_000, took_ms=200, kind="speech", what="say", status="started"))
                 for n in given:
-                    put("speaker/play", {"of": "source", "from": n * 480}, bytes([n + 1, 0]) * 480)
+                    put("speaker/play", {"of": "source", "from": n * 480, "last": last and n == 2}, bytes([n + 1, 0]) * 480)
                 for n in played:
                     start = 1_000_000 + n * 20_000
                     put("speaker/played", {"of": "source", "from": n * 480, "to": (n + 1) * 480, "level": .4, "start_us": start, "end_us": start + 20_000})
-                put("speaker/played", {"of": "source", "from": 1440, "to": 1440, "level": 0, "start_us": 1_060_000, "end_us": 1_060_000, "ended": "whole"})
+                put("speaker/played", {"of": "source", "from": end, "to": end, "level": 0, "start_us": 1_060_000, "end_us": 1_060_000, "ended": "whole"})
             return list(pair.clips([row], bus))
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -153,6 +153,9 @@ class Pair(unittest.TestCase):
             self.assertEqual(hole, whole)
             self.assertEqual(hole[3]["largest_step_ms"], 0)
             self.assertEqual(capture(Path(tmp) / "lost", given=(0, 2)), [])
+            # The end with no place of its own: all of it, where its length is told, and else no clip.
+            self.assertEqual(capture(Path(tmp) / "nowhere", end=0), [whole])
+            self.assertEqual(capture(Path(tmp) / "nor how long", end=0, last=False), [])
 
     def test_both_complete_blocks_from_gzipped_bus_to_report(self):
         with tempfile.TemporaryDirectory() as tmp:

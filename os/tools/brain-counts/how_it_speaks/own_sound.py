@@ -38,8 +38,8 @@ def files(run):
 
 
 def given(run):
-    """Of each ask the blocks it was given, by where they begin."""
-    out = {}
+    """Of each ask the blocks it was given, by where they begin; and how long it is, where its last block says that it's the last."""
+    out, totals = {}, {}
     for path in files(run):
         for record in R.lines(path):
             head = record.get("header") if isinstance(record, dict) else None
@@ -49,7 +49,19 @@ def given(run):
             top = json.loads(top)
             if top.get("of") and pcm:
                 out.setdefault(top["of"], {})[top["from"]] = pcm
-    return out
+            if top.get("of") and top.get("last"):
+                totals[top["of"]] = top["from"] + len(pcm) // 2
+    return out, totals
+
+
+def nowhere(end):
+    """`pai-sound` tells the end with no place of its own, 0 to 0, where the last stretch was told just before it."""
+    return end["ended"] == "whole" and end["to"] == 0
+
+
+def sounded(end, total):
+    """How many samples of an ask sounded. A whole end without a place is all of it (`total`), or None if that isn't told. A drop or a failure is never made longer."""
+    return total if nowhere(end) else end["to"]
 
 
 def whole(blocks, heard):
@@ -114,7 +126,7 @@ def matched(run, ids, told):
         if started[cause] != heard.keys():
             yield trial["id"], None, {}, "a part missing"
             continue
-        if any(ask not in ends or ends[ask]["ended"] not in ("whole", "dropped") or ends[ask]["to"] < last
+        if any(ask not in ends or ends[ask]["ended"] not in ("whole", "dropped") or not nowhere(ends[ask]) and ends[ask]["to"] < last
                for ask, last in heard.items()):
             yield trial["id"], None, {}, "playback unconfirmed"
             continue
@@ -123,7 +135,7 @@ def matched(run, ids, told):
 
 def answers(run, ids):
     matches = list(matched(run, ids, V.rows(str(run))))
-    blocks = given(run)
+    blocks, totals = given(run)
     if not blocks:
         raise SystemExit("No speaker/play in this record: nothing can be judged by it.")
     out = []
@@ -131,7 +143,11 @@ def answers(run, ids):
         if why:
             out.append((case, None, why))
             continue
-        parts = [whole(blocks.get(ask, {}), end["to"]) for ask, end in ends.items()]
+        lasts = {ask: sounded(end, totals.get(ask)) for ask, end in ends.items()}
+        if None in lasts.values():
+            out.append((case, None, "whole, and how long isn't told"))
+            continue
+        parts = [whole(blocks.get(ask, {}), last) for ask, last in lasts.items()]
         out.append((case, None, "a block lost") if None in parts else (case, b"".join(parts), ""))
     return out
 
@@ -139,17 +155,19 @@ def answers(run, ids):
 def rehearse(run):
     """Before the evening, over any record of a real lamp: whether what it says can be cut at all. Nothing is kept, no word is read."""
     run = Path(run)
-    blocks, ends, seen = given(run), {}, {}
+    (blocks, totals), ends, seen = given(run), {}, {}
     for _, topic, body in V.rows(str(run)):
         seen[topic] = seen.get(topic, 0) + 1
         if topic == "speaker/played" and body.get("of") and body.get("ended"):
             ends.setdefault(body["of"], body)
     print("in it: " + (", ".join(f"{topic} {count}" for topic, count in sorted(seen.items())) or "nothing") + f", speaker/play of {len(blocks)} asks")
-    cut = [ask for ask, end in ends.items() if ask in blocks and whole(blocks[ask], end["to"])]
-    none, lost = [ask for ask in ends if ask not in blocks], [ask for ask in ends if ask in blocks and ask not in cut and ends[ask]["to"]]
+    lasts = {ask: sounded(end, totals.get(ask)) for ask, end in ends.items()}
+    cut = [ask for ask, last in lasts.items() if ask in blocks and last and whole(blocks[ask], last)]
+    none, lost = [ask for ask in ends if ask not in blocks], [ask for ask in ends if ask in blocks and ask not in cut and (lasts[ask] is None or lasts[ask])]
+    print(f"told whole with no place of their own: {sum(map(nowhere, ends.values()))}, of these how long isn't told: {sum(last is None for last in lasts.values())}")
     print(f"things that sounded and ended: {len(ends)}; their sound whole {len(cut)}, a block lost {len(lost)}, none of it there {len(none)}")
     if cut:
-        pcm = b"".join(whole(blocks[ask], ends[ask]["to"]) for ask in cut[:5])
+        pcm = b"".join(whole(blocks[ask], lasts[ask]) for ask in cut[:5])
         print(f"the first {len(cut[:5])} are {len(pcm) / 2 / GIVEN:.1f} s, at 16 kHz {len(to_16k(pcm)) / 2 / OURS:.1f} s; loudest sample {max(map(abs, memoryview(pcm).cast('h')))}")
     says = "IT CAN BE CUT" if len(cut) >= 0.9 * len(ends) > 0 else "NOT LIKE THIS: tonight's lists couldn't be judged"
     print(says)

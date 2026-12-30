@@ -21,7 +21,7 @@ def level(pcm):
     return math.sqrt(sum(one * one for one in samples) / len(samples))
 
 
-def record(run, which, skip=(), lost=(), twice=(), heard=2400):
+def record(run, which, skip=(), lost=(), twice=(), heard=2400, nowhere=(), how="whole", last=True):
     """Ten cases, 10 s apart; each answer is two asks of 0.1 s, the second told first in the file."""
     with (run / "cases.jsonl").open("w") as cases, (run / "bus.jsonl").open("w") as bus, (run / "sound.jsonl").open("w") as sound:
         for n in range(1, 11):
@@ -34,7 +34,14 @@ def record(run, which, skip=(), lost=(), twice=(), heard=2400):
                 for part in (2, 1):
                     of, since = f"{name}-s{part}", start + part * 300_000
                     put("act/progress", id=of, cause=name, kind="speech", status="started", at_us=since)
-                    put("speaker/played", of=of, start_us=since, end_us=since + 100_000, level=0.3, to=heard, ended="whole", **{"from": 0})
+                    if n in nowhere:         # the last stretch told by itself, and the end behind it with no place of its own
+                        put("speaker/played", of=of, start_us=since, end_us=since + 100_000, level=0.3, to=heard, **{"from": 0})
+                        put("speaker/played", of=of, start_us=since + 100_000, end_us=since + 100_000, level=0, to=0, ended=how, **{"from": 0})
+                    else:
+                        put("speaker/played", of=of, start_us=since, end_us=since + 100_000, level=0.3, to=heard, ended="whole", **{"from": 0})
+                    if last:                 # an empty block may be the last
+                        print(json.dumps({"header": {"topic": "speaker/play", "boot": "x", "at_us": since},
+                                          "payload_b64": base64.b64encode(json.dumps({"of": of, "from": 2400, "last": True}).encode() + b"\n").decode()}), file=sound)
                     for block in range(5):
                         if n in lost and block == 2:
                             continue
@@ -64,6 +71,20 @@ class Own(unittest.TestCase):
         # Somebody cut it off at half of each: only what sounded.
         self.assertEqual(self.cut("feeling", heard=1200)[0]["feeling-03"][1], b"\1\0" * 1200 + b"\2\0" * 1200)
 
+    def test_an_end_that_says_no_place(self):
+        """`pai-sound` tells it 0 to 0 where the last stretch was told just before (Rebrand, 30 December): whole is all of it, also where that stretch is lost."""
+        for heard in (2400, 960):
+            clips, out = self.cut("feeling", nowhere=(3, 7), heard=heard)
+            self.assertEqual(clips["feeling-03"][1], b"\1\0" * 2400 + b"\2\0" * 2400)
+            self.assertIn("10 of 10", out)
+        # A block missing, or nothing that says how long it is: that case is open. A drop with no place is never made longer.
+        for more, why in ((dict(lost=(3,)), "a block lost"), (dict(last=False), "how long isn't told"), (dict(how="dropped"), "playback unconfirmed")):
+            clips, out = self.cut("feeling", nowhere=(3,), **more)
+            self.assertNotIn("feeling-03", clips)
+            self.assertIn("feeling-03: ? ", out)
+            self.assertIn(why, out)
+            self.assertIn("9 of 10", out)
+
     def test_the_rehearsal_over_any_record(self):
         def rehearse(**more):
             with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as out:
@@ -77,6 +98,11 @@ class Own(unittest.TestCase):
         self.assertEqual(says, "IT CAN BE CUT")
         self.assertIn("things that sounded and ended: 20; their sound whole 20, a block lost 0, none of it there 0", out)
         self.assertIn("the first 5 are 0.5 s, at 16 kHz 0.5 s; loudest sample 2", out)
+        self.assertIn("told whole with no place of their own: 0,", out)
+        says, out = rehearse(nowhere=range(1, 11))
+        self.assertEqual(says, "IT CAN BE CUT")
+        self.assertIn("told whole with no place of their own: 20, of these how long isn't told: 0", out)
+        self.assertTrue(rehearse(nowhere=range(1, 11), last=False)[0].startswith("NOT LIKE THIS"))
         says, out = rehearse(lost=(1, 2, 3))
         self.assertTrue(says.startswith("NOT LIKE THIS"))
         self.assertIn("a block lost 6", out)

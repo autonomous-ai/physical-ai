@@ -33,7 +33,7 @@ def clips(rows, bus):
     """Use the independent bus recording. Join by the exact SDK start, never by position."""
     ids = Counter(a["id"] for row in rows for a in row["events"]["act/progress"])
     starts, played, blocks = defaultdict(list), defaultdict(list), defaultdict(dict)
-    bad = set()
+    bad, totals = set(), {}
     for path in audio.files(bus) if bus.is_dir() else [bus]:
         for rec in audio.R.lines(path):
             if not isinstance(rec, dict):
@@ -47,6 +47,8 @@ def clips(rows, bus):
                 head, _, pcm = raw.partition(b"\n")
                 play = json.loads(head)
                 key = play.get("of")
+                if key in ids and play.get("last"):
+                    totals[key] = play["from"] + len(pcm) // 2
                 if key in ids and pcm:
                     offset = play["from"]
                     if (offset < 0 or len(pcm) % 2 or play.get("drop")
@@ -69,6 +71,9 @@ def clips(rows, bus):
         if ids[key] != 1 or starts[key] != acts or key in bad:
             continue
         samples = played[key]
+        # The end may say no place of its own, 0 to 0, where the last stretch was told just before it (`own_sound.nowhere`): it's all of it then.
+        if samples and samples[-1].get("ended") and audio.nowhere(samples[-1]) and key in totals:
+            samples = samples[:-1] + [dict(samples[-1], **{"from": totals[key], "to": totals[key]})]
         evidence = {"act/progress": acts, "speaker/played": samples}
         timing, errors = lamp_score.inspect(dict(row, events=evidence))
         # A lost message of what was played is a hole in the record and none in the words: the end says how much sounded, and the
