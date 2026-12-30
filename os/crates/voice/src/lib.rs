@@ -49,6 +49,7 @@ pub mod admission;
 pub mod agent_switch_told;
 pub mod agent_tasks;
 pub mod air_told;
+mod amp;
 pub mod app_context;
 pub mod app_help;
 pub mod app_make;

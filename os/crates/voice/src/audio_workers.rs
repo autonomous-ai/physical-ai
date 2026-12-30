@@ -4,6 +4,7 @@
 use crate::open_at_start::{SPEAKER_BUSY_AT_START, open_waiting_out_busy};
 use crate::{
     activity::SpeechProbability,
+    amp::{self, Amp},
     diagnostic_control::{DiagnosticFinished, DiagnosticStarted},
     diagnostics::{self, EndReason, Recorder, ResetMeta, ResetReason, StreamKind},
     open_at_start::{BUSY_AT_START, GoneMidRun, OpenAtStart},
@@ -1555,7 +1556,10 @@ pub fn speaker_on(
     )?;
     let mut speaker = open(&mut channels)?;
     let mut speech = SpeechPlayback::default();
-    let mut output = ReferenceOutput::default();
+    let mut output = ReferenceOutput {
+        amp: Amp::new(amp::of_this_board()),
+        ..ReferenceOutput::default()
+    };
     let result = speaker_loop(
         &mut channels,
         &mut speaker,
@@ -1868,6 +1872,8 @@ impl PassTimes {
 #[derive(Default)]
 struct ReferenceOutput {
     times: PassTimes,
+    /// The loudspeaker's amplifier, off while only silence is written (#13268).
+    amp: Amp,
     sequence: u64,
     privacy: Option<u64>,
     primed_at: Option<u64>,
@@ -2218,6 +2224,7 @@ fn wait_for_speaker(
             lapsed: true,
         })?;
     }
+    output.amp.off();
     state.floor_revision = state.seen_revision;
     state.lapsed_since = None;
     if let Some(link) = state.link.as_mut() {
@@ -2786,7 +2793,9 @@ fn speaker_passes(
                     output.times.clock_pass();
                 }
                 let mut wrote_speech = false;
-                if let Some(partial) = pending.as_mut() {
+                // The first sound waits, behind silence, until the amplifier has woken.
+                let wakes = output.amp.wakes(pending.is_some(), RENDER_SAMPLES);
+                if let Some(partial) = pending.as_mut().filter(|_| !wakes) {
                     // Read before this write's reset report clears it (#3697).
                     let speaking = speech
                         .unfinished_owner()
@@ -2858,6 +2867,9 @@ fn speaker_passes(
                                     },
                                 )?;
                                 output.times.add_send(send_started.elapsed());
+                                output
+                                    .amp
+                                    .sounds(&partial.chunk.samples[partial.offset..end]);
                                 partial.offset = end;
                                 if let Some(gap) = speech.speech_accepted(
                                     owner,
@@ -2918,7 +2930,7 @@ fn speaker_passes(
                 // while the immutable old tail retires; it cannot extend that tail.
                 if speaker.clock_started()
                     && !wrote_speech
-                    && (pending.is_none() || speaker.is_retiring_tail())
+                    && (pending.is_none() || wakes || speaker.is_retiring_tail())
                 {
                     let write_started = Instant::now();
                     let silence = speaker
@@ -2960,6 +2972,7 @@ fn speaker_passes(
                         Err(error) => return Err(error),
                     };
                     if written.frames > 0 {
+                        output.amp.silence(written.frames);
                         if let Some(recording) = recording {
                             let meta = recording.render(written, None, None);
                             let _ = recording.recorder.try_silence(
@@ -3577,6 +3590,11 @@ mod speaker_chunk_tests {
 
     impl Rig {
         fn start() -> Self {
+            Self::start_with(Arc::default(), None)
+        }
+
+        /// Over `blocks`, with an amplifier to switch or without one.
+        fn start_with(blocks: Arc<Mutex<Vec<bool>>>, switch: Option<amp::Switch>) -> Self {
             let directory = SessionDirectory::create().unwrap();
             let (parent_boot, worker_boot, capture_boot) = (
                 new_boot().unwrap(),
@@ -3595,7 +3613,6 @@ mod speaker_chunk_tests {
                 ReferenceChannels::bind(&directory.path, "capture", capture_boot, worker_boot)
                     .unwrap();
             let clock = Arc::new(AtomicU64::new(5_000_000));
-            let blocks = Arc::new(Mutex::new(Vec::new()));
             let hold = Arc::new(Mutex::new(()));
             let mut controller = Controller::new(parent_boot, at());
             controller
@@ -3626,7 +3643,10 @@ mod speaker_chunk_tests {
                     &path,
                     &mut None,
                     &mut SpeechPlayback::default(),
-                    &mut ReferenceOutput::default(),
+                    &mut ReferenceOutput {
+                        amp: Amp::new(switch),
+                        ..ReferenceOutput::default()
+                    },
                     &mut || Err(io::Error::other("no speaker to open again").into()),
                 )
                 .map(|_| ())
@@ -3899,5 +3919,55 @@ mod speaker_chunk_tests {
         rig.parent.control.send(Control::Stop).unwrap();
         let ended = rig.worker.take().unwrap().join().unwrap();
         assert_eq!(ended, Ok(()));
+    }
+
+    /// #13268: an amplifier is off while only silence is written. The first sound switches it on and waits behind 50 ms of
+    /// silence, all of it is written, and two seconds behind it the amplifier is off again.
+    #[cfg_attr(
+        target_os = "macos",
+        ignore = "the Mac CI runner ends the worker early (reset, os error 54); runs on Linux"
+    )]
+    #[test]
+    fn the_first_sound_waits_for_the_amplifier_which_is_off_again_behind_the_last() {
+        let blocks: Arc<Mutex<Vec<bool>>> = Arc::default();
+        // How many blocks the queue had been given at each change.
+        let changes = Arc::new(Mutex::new(Vec::new()));
+        let (given, changed) = (blocks.clone(), changes.clone());
+        let switch: amp::Switch = Box::new(move |on| {
+            let given = given.lock().unwrap().len();
+            changed.lock().unwrap().push((on, given));
+            Ok(())
+        });
+        let mut rig = Rig::start_with(blocks, Some(switch));
+        rig.until("the clock starts", |rig| rig.started);
+        rig.settle();
+        assert_eq!(*changes.lock().unwrap(), [(false, 0)]);
+        // One block of the card's time goes by, and the loop writes the next.
+        let step = |rig: &mut Rig| {
+            let had = rig.blocks.lock().unwrap().len();
+            rig.clock.fetch_add(10_000, Ordering::SeqCst);
+            rig.until("the next block", |rig| {
+                rig.blocks.lock().unwrap().len() > had
+            });
+        };
+        rig.send_chunks(2);
+        for _ in 0..12 {
+            step(&mut rig);
+        }
+        rig.hold_authority = false;
+        for _ in 0..205 {
+            step(&mut rig);
+        }
+        let written = rig.blocks.lock().unwrap().clone();
+        let sound: Vec<usize> = (0..written.len()).filter(|at| written[*at]).collect();
+        let changes = changes.lock().unwrap().clone();
+        let [(false, 0), (true, on), (false, off)] = changes[..] else {
+            panic!("{changes:?}, sound in blocks {sound:?}");
+        };
+        assert_eq!(sound, [on + 5, on + 6], "50 ms, and no block lost");
+        // Up to the last sound `on + 7` blocks were written, and then two seconds of silence.
+        assert_eq!(off, on + 7 + 200, "two seconds behind the last");
+        rig.parent.control.send(Control::Stop).unwrap();
+        assert_eq!(rig.worker.take().unwrap().join().unwrap(), Ok(()));
     }
 }

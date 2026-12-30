@@ -29,6 +29,8 @@ Wants=pai-controls.service
 # stop of the voice leaves it alone.
 Wants=pai-waking.service
 After=pai-waking.service
+# Hardware V2's (#13268): who holds the amplifier's line until the voice starts, and names it. Not on another lamp.
+After=lamp-amp-auto.service
 StartLimitIntervalSec=600
 StartLimitBurst=10
 
@@ -45,6 +47,10 @@ Slice=pai-voice.slice
 MemoryMin=256M
 WorkingDirectory=/
 UMask=0077
+# The line that mutes the amplifier, on a board that has one: the voice writes the samples, so it takes the line over, and gives it
+# back when it is stopped, so a build that knows nothing of it finds its holder there.
+EnvironmentFile=-/run/pai-amp-mute-line
+ExecStartPre=-/bin/sh -c 'test -z "$$PAI_AMP_MUTE_LINE" || systemctl stop lamp-amp-auto.service'
 # camera/image's folder (/run/pai-eyes-image) is not hidden here, as it is from every other part but the eyes and
 # pai-seen: take a look's picture is the frame camera/image names (#10152, the topic rule). The voice runs as root, so
 # this unit, its workers included, can read every frame while the camera is open; it subscribes only while a look waits.
@@ -81,6 +87,8 @@ RuntimeDirectoryPreserve=yes
 # A look's still from camera/image (#10152) is also removed after any stop, a kill included, as the folder is kept
 # across stops; the voice removes it itself at a mute, 15 s after keeping it, as it ends and as it starts.
 ExecStopPost=-/usr/bin/rm -f /run/pai-voice/look.jpg /run/pai-voice/look.jpg.new
+# The amplifier's line, given back.
+ExecStopPost=-/bin/sh -c 'test -z "$$PAI_AMP_MUTE_LINE" || systemctl start --no-block lamp-amp-auto.service'
 # PAI_OWN_KEYS (#2094, #8367): the person's own keys from the app as credentials own_<file>; an empty folder is none (docs/own-keys.md).
 Environment=PAI_OWN_KEYS=on
 ConfigurationDirectory=pai/voice/own

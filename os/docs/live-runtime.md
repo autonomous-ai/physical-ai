@@ -87,6 +87,14 @@ ordinary written-audio outcome. A failed or cancelled reply keeps its failure or
 cancellation outcome. Acoustic gaps and word retention still require the room
 recording; accepted zero duration alone is not an audible-gap measurement.
 
+On a board that can switch its loudspeaker's amplifier, which is Hardware V2, the
+amplifier is off while only silence is written (#13268): it hisses while it is on,
+and this clock never stops. After two seconds of silence it is off. The first sound
+switches it on and waits 50 ms behind silence, the amplifier's turn-on time, and
+nothing of it is lost. `lamp-amp-auto.service` holds the line until the voice starts
+and again once it stops, and names it in `/run/pai-amp-mute-line`
+(`PAI_AMP_MUTE_LINE`). Without that file no line is touched.
+
 Provider-audio enqueue records retain each bounded IPC part's source frame
 count/offset, wrapper event-observation time, coordinator enqueue time, reply
 queue size, final-block holdback and outstanding speaker sequence. The wrapper

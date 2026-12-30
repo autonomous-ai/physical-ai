@@ -307,10 +307,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // only. #10529 group 4 (#11352) drops the journal, lookup focus and
         // day-lines switches from the product unit; the lamp-4ace unit is
         // unchanged. #10529 group 5 (#11513) drops `PAI_MEMORY_OVERALL_SPAN`,
-        // product only.
+        // product only. #13268 has the voice take over the amplifier's line on
+        // Hardware V2, and give it back when it stops.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "b23b145500b8f348c795afabe67ea014484875e8e2d754b6e20a80410d506b0a",
+            "351e1113a392aea2336fc8e74b1942d14fd5f86c5073136cc69ed35ad118017e",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -440,6 +441,12 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // The file that names the amplifier's line to the voice (#13268) is another part's.
+    (
+        "product/pai-bridge.service",
+        "InaccessiblePaths=-/run/pai-apps-manage\n",
+        "InaccessiblePaths=-/run/pai-apps-manage -/run/pai-amp-mute-line\n",
+    ),
     // #10152, the eyes' known files retired (#10686): who is known is asked on
     // the who socket. pai-eyes takes an old line's --known-file once and
     // ignores it; pai-cloud asks the eyes, not `tellable`; pai-skills is
