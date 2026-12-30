@@ -207,6 +207,20 @@ impl Ear {
         }
     }
 
+    /// Something like the lamp's name was heard, and others had spoken in the line before it. Their talk may never pause, so the mind is asked
+    /// whose the words are from there on, as where the name was only read. It calls nobody: with no words of a caller's nothing is cut, and
+    /// one that is surely heard takes its place. Among many voices it is surely heard in few calls, and nobody was asked in half of those
+    /// whose line stood open (30 Dec, `tools/brain-counts/hear/after/why_the_ear_held.py`).
+    pub(super) fn like_its_name(&mut self, heard: NameHeard, sent_us: u64) {
+        let first_us = heard.first_us(sent_us);
+        let call_us = first_us.saturating_sub(NameHeard::SAID_BEFORE_US);
+        if self.called || self.services.asleep.stays_here() || !self.turn.others_before(call_us) {
+            return;
+        }
+        self.hears_whole(Some(first_us), Some(call_us));
+        self.voices.heard = false;
+    }
+
     /// Its name, begun at `began_us`, in a sentence that went on as the lamp woke, a television's that never ends say: somebody
     /// speaks to it from there on. What came before is nobody's, and the rest is a line. Whether it was so.
     fn called_in_mid_sentence(&mut self, began_us: u64) -> bool {

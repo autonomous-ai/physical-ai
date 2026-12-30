@@ -236,7 +236,8 @@ impl Turn {
         self.beside |= self.others_before(at_us);
     }
 
-    fn others_before(&self, at_us: u64) -> bool {
+    /// Whether anybody spoke in the open line before `at_us`.
+    pub fn others_before(&self, at_us: u64) -> bool {
         self.from_us()
             .is_some_and(|from_us| self.spoken_us(from_us, at_us) > 0)
     }

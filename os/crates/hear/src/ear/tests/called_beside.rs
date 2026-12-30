@@ -138,10 +138,14 @@ impl WithRadio {
 
     /// The same at once: the name that woke the lamp was said while this ear was shut, which never hears as far as that.
     pub fn name_told(&mut self, said_us: u64, rising: bool) {
+        self.name_like(said_us, rising, 0.95);
+    }
+
+    fn name_like(&mut self, said_us: u64, rising: bool, score: f32) {
         let now_us = self.room.clock.unwrap();
         let name = NameHeard {
             hearing: said_us,
-            score: 0.95,
+            score,
             ago_ms: ((now_us - said_us) / 1_000) as u32,
             rising,
         };
@@ -289,6 +293,54 @@ impl WithRadio {
             assert!(is_over, "the radio's own line was cut off");
         }
         panic!("the radio has no line of its own");
+    }
+}
+
+/// Among other voices the name is heard, and not surely. Who called has finished all the same though the others never pause: the mind reads
+/// whose the words are, and theirs are cut out.
+#[test]
+fn who_is_hardly_heard_calling_in_others_talk_has_finished_too() {
+    let mut with = WithRadio::new("hardly-heard");
+    with.speaks(RADIO, 8_000);
+    with.speaks(CALLER, 1_000);
+    let said_us = with.room.clock.unwrap() - 500_000;
+    with.name_like(said_us, false, 0.7);
+    with.speaks(CALLER, 2_000);
+    let asked = loop {
+        let asked = with.asked();
+        if with.reads(&asked) == Finished::Yes {
+            break asked;
+        }
+    };
+    let both = [(); 2].map(|()| with.told(|line| line.r#final));
+    let theirs = both.iter().find(|line| line.line != asked.line).unwrap();
+    assert_eq!(count(theirs), "call 6");
+}
+
+/// A sound like the name, and all of it was for others: nobody is asked again, and nothing is cut.
+#[test]
+fn a_sound_like_its_name_in_others_talk_cuts_nothing() {
+    let mut with = WithRadio::new("only-like-it");
+    with.speaks(RADIO, 8_000);
+    with.name_like(with.room.clock.unwrap() - 500_000, false, 0.7);
+    let asked = with.asked();
+    let answer = CallPause {
+        line: asked.line.clone(),
+        until_us: asked.until_us.unwrap(),
+        finished: Finished::No,
+        theirs: None,
+        to_others: Some(true),
+        others_follow: false,
+        leaves: None,
+        at_us: with.room.clock.unwrap(),
+    };
+    (with.room.pauses.publish_json(monotonic_us(), &answer)).unwrap();
+    with.speaks(RADIO, 500);
+    while with.room.lines.recv(Duration::ZERO).unwrap().is_some() {}
+    with.speaks(RADIO, 6_000);
+    while let Some(message) = with.room.lines.recv(Duration::from_millis(300)).unwrap() {
+        let line: HearingLine = message.parse().unwrap();
+        assert!(!line.since_name && !line.r#final, "{line:?}");
     }
 }
 

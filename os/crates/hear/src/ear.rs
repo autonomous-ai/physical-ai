@@ -1672,6 +1672,8 @@ pub fn serve(
                 if heard.score >= NameHeard::ITS_NAME {
                     ear.named_us = Some(heard.first_us(message.header.at_us));
                     ear.named(heard, message.header.at_us);
+                } else if heard.score >= NameHeard::OPENS_EARS {
+                    ear.like_its_name(heard, message.header.at_us);
                 }
             }
         }
