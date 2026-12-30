@@ -91,7 +91,9 @@ On a board that can switch its loudspeaker's amplifier, which is Hardware V2, th
 amplifier is off while only silence is written (#13268): it hisses while it is on,
 and this clock never stops. After two seconds of silence it is off. The first sound
 switches it on and waits 50 ms behind silence, the amplifier's turn-on time, and
-nothing of it is lost. `lamp-amp-auto.service` holds the line until the voice starts
+nothing of it is lost. It begins switched on: after a power-on its first switch-on takes
+the USB sound board away for a second, and so not at the first word.
+`lamp-amp-auto.service` holds the line until the voice starts
 and again once it stops, and names it in `/run/pai-amp-mute-line`
 (`PAI_AMP_MUTE_LINE`). Without that file no line is touched.
 

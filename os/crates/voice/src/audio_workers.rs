@@ -3939,7 +3939,7 @@ mod speaker_chunk_tests {
         let mut rig = Rig::start_with(blocks, Some(switch));
         rig.until("the clock starts", |rig| rig.started);
         rig.settle();
-        assert_eq!(*changes.lock().unwrap(), [(false, 0)]);
+        assert_eq!(*changes.lock().unwrap(), [(true, 0)]);
         // One block of the card's time goes by, and the loop writes the next.
         let step = |rig: &mut Rig| {
             let had = rig.blocks.lock().unwrap().len();
@@ -3948,6 +3948,11 @@ mod speaker_chunk_tests {
                 rig.blocks.lock().unwrap().len() > had
             });
         };
+        // Nobody speaks for two seconds, and it goes off.
+        for _ in 0..210 {
+            step(&mut rig);
+        }
+        assert_eq!(changes.lock().unwrap().len(), 2);
         rig.send_chunks(2);
         for _ in 0..12 {
             step(&mut rig);
@@ -3959,7 +3964,7 @@ mod speaker_chunk_tests {
         let written = rig.blocks.lock().unwrap().clone();
         let sound: Vec<usize> = (0..written.len()).filter(|at| written[*at]).collect();
         let changes = changes.lock().unwrap().clone();
-        let [(false, 0), (true, on), (false, off)] = changes[..] else {
+        let [(true, 0), (false, _), (true, on), (false, off)] = changes[..] else {
             panic!("{changes:?}, sound in blocks {sound:?}");
         };
         assert_eq!(sound, [on + 5, on + 6], "50 ms, and no block lost");
