@@ -8,7 +8,9 @@ Topics: hearing/line name/heard. A line counts where its opening sounded like th
 Too late, for certain: the line was told with words, at a pause or as over, after the name was heard and without `named`, and with it later. The mind had asked by then.
 Too late, perhaps: over without `named`, no "lamp" in its words, and sooner behind the hearing than nine in ten of those that have it had theirs. In most of these nobody called: it is the most it can be, and no count of lost calls.
 Bar, set before any run: of the lines that got `named` at all, one in ten and more told without it first, and it's a piece for the laptop team. Fewer, and only the test that shows it is mended. Under 20 such lines: no verdict.
-Beside it, for Bench M2 (b) (8234247182, 2): of the pauses and of the lines that are over, with 0.5 s of speech and more, how many have how it sounded (`finished`) and whose voice it was (`voice`), and whether both are missing in the same ones. About as often together as by chance: two causes."""
+Beside it, for Bench M2 (b) (8234247182, 2): of the pauses and of the lines that are over, with 0.5 s of speech and more, how many have how it sounded (`finished`) and whose voice it was (`voice`), and whether both are missing in the same ones. About as often together as by chance: two causes.
+And why so few have `named` at all (after the first run, 0355: 18 of 377 lines with "lamp" in the words, none of 306 without): `reads_a_name` in `ear.rs` leaves the piece unread where somebody spoke more than 0.5 s before the name's first sign. That sign comes as the name is nearly said, so a slow "Hey Lamp" is itself what was spoken before.
+Bar, set before the second run: of the lines with "lamp" in the words and their first sign later than 0.5 s behind the begin, under 5 of 100 have `named`, and of those within 0.5 s at least 40 of 100: that's the cause. Both low: there's another one beside it."""
 import argparse, datetime, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -32,12 +34,22 @@ def lines(bus):
         names = [name for name in heard if begin and -1_500_000 <= name[1] - begin <= 1_000_000 and name[0] <= over[0]]
         if not names or not over[1].get("final"):
             continue
-        name_at, _, score = min(names)
+        name_at, first_us, score = min(names)
         # What the mind can ask with: words at a pause, or the end.
         asks = [(at, bool((body.get("sound") or {}).get("named"))) for at, body in its if at >= name_at and (body.get("final") or body.get("until_us") and body.get("words"))]
         first = next((at - name_at for at, named in asks if named), None)
-        out.append({"named": first, "without": sum(1 for at, named in asks if not named and (first is None or at < name_at + first)), "over": over[0] - name_at, "lamp": bool(re.search(r"\blamp", over[1].get("words") or "", re.I)), "sure": score >= 0.9})
+        out.append({"named": first, "without": sum(1 for at, named in asks if not named and (first is None or at < name_at + first)), "over": over[0] - name_at, "lamp": bool(re.search(r"\blamp", over[1].get("words") or "", re.I)), "sure": score >= 0.9, "behind": (first_us - begin) / 1_000_000})
     return out
+
+
+def report_behind(rows, out=print):
+    out("\n| the name's first sign, behind the line's begin | lines with \"lamp\" | have `named` | lines without it | have `named` |\n|---|---:|---:|---:|---:|")
+    for name, low, high in (("before it, to 0.3 s", -9, 0.3), ("0.3 to 0.5 s", 0.3, 0.5), ("0.5 to 0.7 s", 0.5, 0.7), ("0.7 to 1 s", 0.7, 9)):
+        cells = []
+        for lamp in (True, False):
+            its = [row["named"] is not None for row in rows if row["lamp"] == lamp and low < row["behind"] <= high]
+            cells += [len(its), sum(its)]
+        out(f"| {name} | " + " | ".join(map(str, cells)) + " |")
 
 
 def both(bus):
@@ -97,6 +109,10 @@ def test():
     assert "seldom too late: 1 of 21" in said[-1]
     report(one(late), said.append)
     assert "no verdict" in said[-1]
+    said.clear()
+    report_behind([{"lamp": True, "named": 5, "behind": 0.5}, {"lamp": True, "named": None, "behind": 0.6}, {"lamp": False, "named": None, "behind": -0.2}], said.append)
+    assert said[1:] == ["| before it, to 0.3 s | 0 | 0 | 1 | 0 |", "| 0.3 to 0.5 s | 1 | 1 | 0 | 0 |", "| 0.5 to 0.7 s | 1 | 0 | 0 | 0 |", "| 0.7 to 1 s | 0 | 0 | 0 | 0 |"], said
+    assert one(late)[0]["behind"] == -0.1
     sound = lambda **more: {"for_ms": 900, "heard_by": "nova", **more}
     rows = both([line(1, "a", 5, until_us=7, sound=sound(finished=3)), line(2, "a", 5, until_us=7, sound=sound()), line(3, "a", 5, final=True, sound=sound(voice=4)), line(4, "b", 5, until_us=9, sound=sound()), line(5, "c", 5, until_us=9, sound={"for_ms": 100})])
     said.clear()
@@ -122,6 +138,7 @@ def main():
         sounds += both(rows)
     print(f"{len(given.bus)} records")
     report(every)
+    report_behind(every)
     report_both(sounds)
 
 
