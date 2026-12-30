@@ -2901,7 +2901,7 @@ def lets_go_scene(let_go=0, back=110, says=True, there=True, again=True):
     return r
 
 
-def finds_thing_scene(there=-60, later=-60, place=True, looks=2, alone=True, same=True, seen=22.0, begins=22.2):
+def finds_thing_scene(there=-60, later=-60, place=True, looks=2, alone=True, once=True, seen=22.0, begins=22.2):
     """He is followed from 10 s, the stream takes to the mug at 20 s and its place comes at 21 s. `there` and `later`: the head's
     counts round soon after, and two steps on; on him it is 110. `seen`: when the picture of the first thought behind the name was taken; `begins`: when that began."""
     r = Recording().world(5.0)
@@ -2921,7 +2921,7 @@ def finds_thing_scene(there=-60, later=-60, place=True, looks=2, alone=True, sam
     asked = [{"role": "user", "content": [{"type": "text", "text": "Where is the mug? Answer only"}, seen]}]
     again = [{"role": "user", "content": [{"type": "text", "text": "Two pictures from one camera. Where is that same one in the second picture? Answer only"}, seen, seen]}]
     before = [] if alone else [{"role": "system", "content": "You are the lamp."}]
-    asks = [(20, before + asked), (28, before + again if same else before + asked)]
+    asks = [(20, before + asked)] + ([] if once else [(28, before + again)])
     r.files = {"thought.jsonl": stream_asked([{"scene_us": at * S, "body": {"messages": messages}} for at, messages in asks])}
     return r
 
@@ -2984,8 +2984,8 @@ def finds_thing_test():
     expect("thought-finds-thing: a head that walks past it fails", run(finds_thing_scene(later=-230)), 1, "FAIL head-stays")
     expect("thought-finds-thing: a head that goes home from it fails", run(finds_thing_scene(later=0)), 1, "FAIL head-stays")
     expect("thought-finds-thing: a thing never found fails", run(finds_thing_scene(place=False)), 1, "FAIL found")
-    expect("thought-finds-thing: asked where it is only once fails", run(finds_thing_scene(looks=1)), 1, "FAIL asked-again")
-    expect("thought-finds-thing: asked again by its name alone fails", run(finds_thing_scene(same=False)), 1, "FAIL that-same-one")
+    expect("thought-finds-thing: a place that isn't given anew fails", run(finds_thing_scene(looks=1)), 1, "FAIL asked-again")
+    expect("thought-finds-thing: asked again over the same picture fails", run(finds_thing_scene(once=False)), 1, "FAIL asked-once")
     expect("thought-finds-thing: the first thought behind it has the old picture fails", run(finds_thing_scene(seen=21.0)), 1, "FAIL seen-first")
     expect("thought-finds-thing: a first thought that hardly comes fails", run(finds_thing_scene(seen=27.4, begins=27.5)), 1, "FAIL soon-behind")
     expect("thought-finds-thing: the first thought behind it has none fails", run(finds_thing_scene(seen=None)), 1, "FAIL seen-first")

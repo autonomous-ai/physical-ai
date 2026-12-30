@@ -5515,8 +5515,8 @@ SAME_PLACE_COUNTS = 76   # `describe::SAME_PLACE`, 5 of 100 of the picture, by t
 
 
 def scene_thought_finds_thing(messages, report, args, requests):
-    """A step names a thing, a question of its own finds it, and the head goes there from him and stays, though each step asks
-    again where it is. By receipt: joints are on the host's clock."""
+    """A step names a thing, a question of its own finds it, and the head goes there from him and stays. Its place
+    is given anew with each picture, and nobody is asked again while the picture is the same. By receipt: joints are on the host's clock."""
     things = [m for m in on(messages, "mind/state") if attends_to_a_thing(m)]
     if not need(report, things, "attends", "`mind/state` that attends to a thing"):
         return
@@ -5533,7 +5533,7 @@ def scene_thought_finds_thing(messages, report, args, requests):
         return " ".join(p.get("text", "") for p in last if isinstance(p, dict)) if isinstance(last, list) else str(last)
     # By its name at first, and once it was found by the picture it was first in (`where.md`, `where-again.md`).
     where = [r for r in args.thought_requests or [] if words(r).startswith("Where is ") or "Where is that same one" in words(r)]
-    report.check(any("Where is that same one" in words(r) for r in where), "that-same-one", "once found, it is asked for that same one")
+    report.check(len(where) == 1, "asked-once", f"{len(where)} question(s) of where it is, over pictures that are all the same")
     alone = [r for r in where if has_picture(r) and len(r.get("body", r)["messages"]) == 1]
     report.check(bool(where) and len(alone) == len(where), "asked-alone",
                  f"{len(alone)} of {len(where)} question(s) of where it is go with a picture and nothing of the conversation")
