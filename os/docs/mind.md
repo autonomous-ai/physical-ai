@@ -206,6 +206,12 @@ For the current calls and replies, see [the program's service table](programs/pa
 - **A call whose arguments can't be read** does nothing: the model is told so and to call it once more, whole. The journal has
   the function's name alone (`pai-mind: cancel_timer was called with arguments that can't be read: nothing is done of it`).
   None has been seen (27 Dec 2026). Two calls under one `index` with an id each are two.
+- **More calls in one answer than are done** (`Calls::MOST`, 8): all are read, the first eight are done, and of each further one
+  the model is told that it wasn't (`too_many_at_once`) and to call it again if they still want it, in the round that follows. A
+  save among them counts as one that failed, so what takes away behind it is held. A stop is asked wherever it stands. What
+  has no next round (what falls due, a look it promised) does the first eight and tells nobody of more. The journal has the number
+  (`10 calls in one answer: the first 8 are done, and it is told that the others aren't`). Until 30 Dec 2026 the ninth was
+  dropped without a word: of ten reminders to cancel two stayed, and the lamp said that all were gone.
 - **What an ask weighed, in the journal:** `pai-mind: an ask: told 21034 bytes, functions 61200, lines 4100; 26210 tokens, 24832 known from before, 41 in the answer; headers at 690 ms, begun at 1310 ms, whole at 1980 ms; by qwen/qwen4-35b-a3b (llm)`, the model that answered and its route, never an address. Between the last two the model wrote; one that was too long, or ended without saying why, is `not whole`. Where the connection broke, stood still, or nobody waited any longer, there is no such line. The tokens are the service's own count (`usage`), for which the lamp's own services are asked (`stream_options`), as our Qwen tells it only then; what it still had from an ask before is read sooner. Never a word of the ask.
 - **What an answer waited for, in the journal,** behind its reads: `pai-mind: waits for LINE: the talk begun 0 ms, the same request 0 ms, their answer 0 ms, the rest 3950 ms, not to be heard 1 ms` (`Waits`): each time it stood before its first ask for the answer to another question.
 - **A line's answer** goes out by **`act/ask`** in pieces, one talk for each answer (contract 0.153, 0.160; "Every
