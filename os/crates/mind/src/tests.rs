@@ -21773,6 +21773,73 @@ async fn a_second_line_is_answered_before_its_ears_shut() {
     }
 }
 
+/// The judge of a first line, "what time is it?", which answers no after so long or never, and of "stop listening" behind it:
+/// yes, after the talk's first word. Asked whether it is still to sleep, it goes by a "stay with us".
+struct SlowOfTheFirst(Option<Duration>);
+
+impl crate::model::Model for SlowOfTheFirst {
+    fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
+        let asked = ask.messages.last().unwrap()["content"].to_string();
+        let turn = if ask.what == "whether it is still to sleep" {
+            let stays = asked.contains("stay with us");
+            Turn::says(&[if stays { "awake" } else { "sleep" }])
+        } else if !crate::unheard::is_asked(&ask) {
+            return Scripted::new(Vec::new()).ask(ask);
+        } else if asked.contains("stop listening") {
+            Turn::says(&["yes"])
+                .every(Duration::from_millis(600))
+                .unheard()
+        } else if asked.contains("what time") {
+            let no = |after| Turn::says(&["no"]).every(after);
+            let hangs = || Turn::says(&[]).ending(End::Hang);
+            self.0.map_or_else(hangs, no).unheard()
+        } else {
+            Turn::says(&["no"]).unheard()
+        };
+        Scripted::new(vec![turn]).ask(ask)
+    }
+}
+
+/// "What time is it?", and right behind it "And stop listening for a bit": the wish was let go for as long as the question
+/// whether the first line wants that was out. Each line's own counts now, also where the first one's never ends, and what is
+/// said after the wish can take it back as ever.
+#[tokio::test]
+async fn a_wish_not_to_be_heard_counts_while_the_line_before_is_still_judged() {
+    let ms = Duration::from_millis;
+    for (first, then, sleeps) in [
+        (Some(ms(0)), None, true),
+        (Some(ms(1_500)), None, true),
+        (None, None, true),
+        (Some(ms(1_500)), Some("no, stay with us"), false),
+        (None, Some("no, stay with us"), false),
+        (None, Some("thank you"), true),
+    ] {
+        let turns = vec![
+            Turn::says(&["Half past four."]),
+            Turn::says(&["Okay. Ears shut."]),
+            Turn::says(&["All right."]),
+        ];
+        let (mind, _, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        (stage.replies.lock().unwrap()).insert(acts::GATE_MUTE.name, Ok(json!({})));
+        mind.thinks_first_with(Arc::new(SlowOfTheFirst(first)));
+        let lines = [
+            ("h-1.2-3", "what time is it?"),
+            ("h-1.2-4", "and stop listening for a bit"),
+        ];
+        for (id, words) in lines
+            .into_iter()
+            .chain(then.map(|words| ("h-1.2-5", words)))
+        {
+            mind.hear_aloud(said_ago(id, words, 0)).await;
+        }
+        mind.sleep_seen_to().await;
+        let mutes = (stage.asked().iter())
+            .filter(|(service, ..)| *service == "gate/mute")
+            .count();
+        assert_eq!(mutes, usize::from(sleeps), "{first:?}, then {then:?}");
+    }
+}
+
 /// A timer that rings, or a warning that waits for the voice, is told before its ears shut: with a yes before the first word
 /// and with one after it.
 #[tokio::test]
