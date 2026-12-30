@@ -1,0 +1,196 @@
+{
+ "title": "Are You Sleeping",
+ "also": [
+  "frere jacques",
+  "brother john",
+  "are you sleeping brother john"
+ ],
+ "public_domain": true,
+ "bpm": 100,
+ "lines": [
+  {
+   "notes": [
+    {
+     "word": "are",
+     "pitch": "C4",
+     "beats": 1.0
+    },
+    {
+     "word": "you",
+     "pitch": "D4",
+     "beats": 1.0
+    },
+    {
+     "word": "sleeping",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "sleeping",
+     "pitch": "C4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "are",
+     "pitch": "C4",
+     "beats": 1.0
+    },
+    {
+     "word": "you",
+     "pitch": "D4",
+     "beats": 1.0
+    },
+    {
+     "word": "sleeping",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "sleeping",
+     "pitch": "C4",
+     "beats": 1.0,
+     "continue": true
+    }
+   ]
+  },
+  {
+   "notes": [
+    {
+     "word": "brother",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "brother",
+     "pitch": "F4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "John",
+     "pitch": "G4",
+     "beats": 2.0
+    },
+    {
+     "word": "brother",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "brother",
+     "pitch": "F4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "John",
+     "pitch": "G4",
+     "beats": 2.0
+    }
+   ]
+  },
+  {
+   "notes": [
+    {
+     "word": "morning",
+     "pitch": "G4",
+     "beats": 0.5
+    },
+    {
+     "word": "morning",
+     "pitch": "A4",
+     "beats": 0.5,
+     "continue": true
+    },
+    {
+     "word": "bells",
+     "pitch": "G4",
+     "beats": 0.5
+    },
+    {
+     "word": "are",
+     "pitch": "F4",
+     "beats": 0.5
+    },
+    {
+     "word": "ringing",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "ringing",
+     "pitch": "C4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "morning",
+     "pitch": "G4",
+     "beats": 0.5
+    },
+    {
+     "word": "morning",
+     "pitch": "A4",
+     "beats": 0.5,
+     "continue": true
+    },
+    {
+     "word": "bells",
+     "pitch": "G4",
+     "beats": 0.5
+    },
+    {
+     "word": "are",
+     "pitch": "F4",
+     "beats": 0.5
+    },
+    {
+     "word": "ringing",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "ringing",
+     "pitch": "C4",
+     "beats": 1.0,
+     "continue": true
+    }
+   ]
+  },
+  {
+   "notes": [
+    {
+     "word": "ding",
+     "pitch": "C4",
+     "beats": 1.0
+    },
+    {
+     "word": "dang",
+     "pitch": "G3",
+     "beats": 1.0
+    },
+    {
+     "word": "dong",
+     "pitch": "C4",
+     "beats": 2.0
+    },
+    {
+     "word": "ding",
+     "pitch": "C4",
+     "beats": 1.0
+    },
+    {
+     "word": "dang",
+     "pitch": "G3",
+     "beats": 1.0
+    },
+    {
+     "word": "dong",
+     "pitch": "C4",
+     "beats": 2.0
+    }
+   ]
+  }
+ ]
+}

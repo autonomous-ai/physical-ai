@@ -1,0 +1,163 @@
+{
+ "title": "Mary Had a Little Lamb",
+ "also": [
+  "mary had a lamb",
+  "little lamb"
+ ],
+ "public_domain": true,
+ "bpm": 110,
+ "lines": [
+  {
+   "notes": [
+    {
+     "word": "mary",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "mary",
+     "pitch": "D4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "had",
+     "pitch": "C4",
+     "beats": 1.0
+    },
+    {
+     "word": "a",
+     "pitch": "D4",
+     "beats": 1.0
+    },
+    {
+     "word": "little",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "little",
+     "pitch": "E4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "lamb",
+     "pitch": "E4",
+     "beats": 2.0
+    }
+   ]
+  },
+  {
+   "notes": [
+    {
+     "word": "little",
+     "pitch": "D4",
+     "beats": 1.0
+    },
+    {
+     "word": "little",
+     "pitch": "D4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "lamb",
+     "pitch": "D4",
+     "beats": 2.0
+    },
+    {
+     "word": "little",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "little",
+     "pitch": "G4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "lamb",
+     "pitch": "G4",
+     "beats": 2.0
+    }
+   ]
+  },
+  {
+   "notes": [
+    {
+     "word": "mary",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "mary",
+     "pitch": "D4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "had",
+     "pitch": "C4",
+     "beats": 1.0
+    },
+    {
+     "word": "a",
+     "pitch": "D4",
+     "beats": 1.0
+    },
+    {
+     "word": "little",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "little",
+     "pitch": "E4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "lamb",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "its",
+     "pitch": "E4",
+     "beats": 1.0
+    }
+   ]
+  },
+  {
+   "notes": [
+    {
+     "word": "fleece",
+     "pitch": "D4",
+     "beats": 1.0
+    },
+    {
+     "word": "was",
+     "pitch": "D4",
+     "beats": 1.0
+    },
+    {
+     "word": "white",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "as",
+     "pitch": "D4",
+     "beats": 1.0
+    },
+    {
+     "word": "snow",
+     "pitch": "C4",
+     "beats": 4.0
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,171 @@
+{
+ "title": "Row, Row, Row Your Boat",
+ "also": [
+  "row row row",
+  "row row row your boat"
+ ],
+ "public_domain": true,
+ "bpm": 100,
+ "lines": [
+  {
+   "notes": [
+    {
+     "word": "row",
+     "pitch": "C4",
+     "beats": 1.5
+    },
+    {
+     "word": "row",
+     "pitch": "C4",
+     "beats": 1.5
+    },
+    {
+     "word": "row",
+     "pitch": "C4",
+     "beats": 1.0
+    },
+    {
+     "word": "your",
+     "pitch": "D4",
+     "beats": 0.5
+    },
+    {
+     "word": "boat",
+     "pitch": "E4",
+     "beats": 1.5
+    }
+   ]
+  },
+  {
+   "notes": [
+    {
+     "word": "gently",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "gently",
+     "pitch": "D4",
+     "beats": 0.5,
+     "continue": true
+    },
+    {
+     "word": "down",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "the",
+     "pitch": "F4",
+     "beats": 0.5
+    },
+    {
+     "word": "stream",
+     "pitch": "G4",
+     "beats": 3.0
+    }
+   ]
+  },
+  {
+   "notes": [
+    {
+     "word": "merrily",
+     "pitch": "C5",
+     "beats": 0.5
+    },
+    {
+     "word": "merrily",
+     "pitch": "C5",
+     "beats": 0.5,
+     "continue": true
+    },
+    {
+     "word": "merrily",
+     "pitch": "C5",
+     "beats": 0.5,
+     "continue": true
+    },
+    {
+     "word": "merrily",
+     "pitch": "G4",
+     "beats": 0.5
+    },
+    {
+     "word": "merrily",
+     "pitch": "G4",
+     "beats": 0.5,
+     "continue": true
+    },
+    {
+     "word": "merrily",
+     "pitch": "G4",
+     "beats": 0.5,
+     "continue": true
+    },
+    {
+     "word": "merrily",
+     "pitch": "E4",
+     "beats": 0.5
+    },
+    {
+     "word": "merrily",
+     "pitch": "E4",
+     "beats": 0.5,
+     "continue": true
+    },
+    {
+     "word": "merrily",
+     "pitch": "E4",
+     "beats": 0.5,
+     "continue": true
+    },
+    {
+     "word": "merrily",
+     "pitch": "C4",
+     "beats": 0.5
+    },
+    {
+     "word": "merrily",
+     "pitch": "C4",
+     "beats": 0.5,
+     "continue": true
+    },
+    {
+     "word": "merrily",
+     "pitch": "C4",
+     "beats": 0.5,
+     "continue": true
+    }
+   ]
+  },
+  {
+   "notes": [
+    {
+     "word": "life",
+     "pitch": "G4",
+     "beats": 1.0
+    },
+    {
+     "word": "is",
+     "pitch": "F4",
+     "beats": 0.5
+    },
+    {
+     "word": "but",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "a",
+     "pitch": "D4",
+     "beats": 0.5
+    },
+    {
+     "word": "dream",
+     "pitch": "C4",
+     "beats": 3.0
+    }
+   ]
+  }
+ ]
+}

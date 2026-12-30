@@ -1,0 +1,294 @@
+{
+ "title": "Jingle Bells",
+ "also": [
+  "jingle bell",
+  "jingle all the way"
+ ],
+ "public_domain": true,
+ "bpm": 120,
+ "lines": [
+  {
+   "part": "chorus",
+   "notes": [
+    {
+     "word": "jingle",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "jingle",
+     "pitch": "E4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "bells",
+     "pitch": "E4",
+     "beats": 2.0
+    },
+    {
+     "word": "jingle",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "jingle",
+     "pitch": "E4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "bells",
+     "pitch": "E4",
+     "beats": 2.0
+    },
+    {
+     "word": "jingle",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "jingle",
+     "pitch": "G4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "all",
+     "pitch": "C4",
+     "beats": 1.5
+    },
+    {
+     "word": "the",
+     "pitch": "D4",
+     "beats": 0.5
+    },
+    {
+     "word": "way",
+     "pitch": "E4",
+     "beats": 4.0
+    }
+   ]
+  },
+  {
+   "part": "chorus",
+   "notes": [
+    {
+     "word": "oh",
+     "pitch": "F4",
+     "beats": 1.0
+    },
+    {
+     "word": "what",
+     "pitch": "F4",
+     "beats": 1.0
+    },
+    {
+     "word": "fun",
+     "pitch": "F4",
+     "beats": 1.5
+    },
+    {
+     "word": "it",
+     "pitch": "F4",
+     "beats": 0.5
+    },
+    {
+     "word": "is",
+     "pitch": "F4",
+     "beats": 1.0
+    },
+    {
+     "word": "to",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "ride",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "in",
+     "pitch": "E4",
+     "beats": 0.5
+    },
+    {
+     "word": "a",
+     "pitch": "E4",
+     "beats": 0.5
+    },
+    {
+     "word": "one",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "horse",
+     "pitch": "D4",
+     "beats": 1.0
+    },
+    {
+     "word": "open",
+     "pitch": "D4",
+     "beats": 1.0
+    },
+    {
+     "word": "open",
+     "pitch": "E4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "sleigh",
+     "pitch": "D4",
+     "beats": 2.0
+    },
+    {
+     "word": "hey",
+     "pitch": "G4",
+     "beats": 2.0
+    }
+   ]
+  },
+  {
+   "part": "chorus",
+   "notes": [
+    {
+     "word": "jingle",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "jingle",
+     "pitch": "E4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "bells",
+     "pitch": "E4",
+     "beats": 2.0
+    },
+    {
+     "word": "jingle",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "jingle",
+     "pitch": "E4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "bells",
+     "pitch": "E4",
+     "beats": 2.0
+    },
+    {
+     "word": "jingle",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "jingle",
+     "pitch": "G4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "all",
+     "pitch": "C4",
+     "beats": 1.5
+    },
+    {
+     "word": "the",
+     "pitch": "D4",
+     "beats": 0.5
+    },
+    {
+     "word": "way",
+     "pitch": "E4",
+     "beats": 4.0
+    }
+   ]
+  },
+  {
+   "part": "chorus",
+   "notes": [
+    {
+     "word": "oh",
+     "pitch": "F4",
+     "beats": 1.0
+    },
+    {
+     "word": "what",
+     "pitch": "F4",
+     "beats": 1.0
+    },
+    {
+     "word": "fun",
+     "pitch": "F4",
+     "beats": 1.5
+    },
+    {
+     "word": "it",
+     "pitch": "F4",
+     "beats": 0.5
+    },
+    {
+     "word": "is",
+     "pitch": "F4",
+     "beats": 1.0
+    },
+    {
+     "word": "to",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "ride",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "in",
+     "pitch": "E4",
+     "beats": 0.5
+    },
+    {
+     "word": "a",
+     "pitch": "E4",
+     "beats": 0.5
+    },
+    {
+     "word": "one",
+     "pitch": "G4",
+     "beats": 1.0
+    },
+    {
+     "word": "horse",
+     "pitch": "G4",
+     "beats": 1.0
+    },
+    {
+     "word": "open",
+     "pitch": "F4",
+     "beats": 1.0
+    },
+    {
+     "word": "open",
+     "pitch": "D4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "sleigh",
+     "pitch": "C4",
+     "beats": 4.0
+    }
+   ]
+  }
+ ]
+}

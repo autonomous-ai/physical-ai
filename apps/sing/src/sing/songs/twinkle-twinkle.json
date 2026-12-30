@@ -1,0 +1,255 @@
+{
+ "title": "Twinkle, Twinkle, Little Star",
+ "also": [
+  "twinkle twinkle",
+  "little star"
+ ],
+ "public_domain": true,
+ "bpm": 100,
+ "lines": [
+  {
+   "notes": [
+    {
+     "word": "twinkle",
+     "pitch": "C4",
+     "beats": 1.0
+    },
+    {
+     "word": "twinkle",
+     "pitch": "C4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "twinkle",
+     "pitch": "G4",
+     "beats": 1.0
+    },
+    {
+     "word": "twinkle",
+     "pitch": "G4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "little",
+     "pitch": "A4",
+     "beats": 1.0
+    },
+    {
+     "word": "little",
+     "pitch": "A4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "star",
+     "pitch": "G4",
+     "beats": 2.0
+    }
+   ]
+  },
+  {
+   "notes": [
+    {
+     "word": "how",
+     "pitch": "F4",
+     "beats": 1.0
+    },
+    {
+     "word": "I",
+     "pitch": "F4",
+     "beats": 1.0
+    },
+    {
+     "word": "wonder",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "wonder",
+     "pitch": "E4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "what",
+     "pitch": "D4",
+     "beats": 1.0
+    },
+    {
+     "word": "you",
+     "pitch": "D4",
+     "beats": 1.0
+    },
+    {
+     "word": "are",
+     "pitch": "C4",
+     "beats": 2.0
+    }
+   ]
+  },
+  {
+   "notes": [
+    {
+     "word": "up",
+     "pitch": "G4",
+     "beats": 1.0
+    },
+    {
+     "word": "above",
+     "pitch": "G4",
+     "beats": 1.0
+    },
+    {
+     "word": "above",
+     "pitch": "F4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "the",
+     "pitch": "F4",
+     "beats": 1.0
+    },
+    {
+     "word": "world",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "so",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "high",
+     "pitch": "D4",
+     "beats": 2.0
+    }
+   ]
+  },
+  {
+   "notes": [
+    {
+     "word": "like",
+     "pitch": "G4",
+     "beats": 1.0
+    },
+    {
+     "word": "a",
+     "pitch": "G4",
+     "beats": 1.0
+    },
+    {
+     "word": "diamond",
+     "pitch": "F4",
+     "beats": 1.0
+    },
+    {
+     "word": "diamond",
+     "pitch": "F4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "in",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "the",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "sky",
+     "pitch": "D4",
+     "beats": 2.0
+    }
+   ]
+  },
+  {
+   "notes": [
+    {
+     "word": "twinkle",
+     "pitch": "C4",
+     "beats": 1.0
+    },
+    {
+     "word": "twinkle",
+     "pitch": "C4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "twinkle",
+     "pitch": "G4",
+     "beats": 1.0
+    },
+    {
+     "word": "twinkle",
+     "pitch": "G4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "little",
+     "pitch": "A4",
+     "beats": 1.0
+    },
+    {
+     "word": "little",
+     "pitch": "A4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "star",
+     "pitch": "G4",
+     "beats": 2.0
+    }
+   ]
+  },
+  {
+   "notes": [
+    {
+     "word": "how",
+     "pitch": "F4",
+     "beats": 1.0
+    },
+    {
+     "word": "I",
+     "pitch": "F4",
+     "beats": 1.0
+    },
+    {
+     "word": "wonder",
+     "pitch": "E4",
+     "beats": 1.0
+    },
+    {
+     "word": "wonder",
+     "pitch": "E4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "what",
+     "pitch": "D4",
+     "beats": 1.0
+    },
+    {
+     "word": "you",
+     "pitch": "D4",
+     "beats": 1.0
+    },
+    {
+     "word": "are",
+     "pitch": "C4",
+     "beats": 2.0
+    }
+   ]
+  }
+ ]
+}

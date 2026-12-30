@@ -1,0 +1,161 @@
+{
+ "title": "Happy Birthday",
+ "also": [
+  "happy birthday to you",
+  "birthday song"
+ ],
+ "public_domain": true,
+ "bpm": 90,
+ "lines": [
+  {
+   "notes": [
+    {
+     "word": "happy",
+     "pitch": "G4",
+     "beats": 0.75
+    },
+    {
+     "word": "happy",
+     "pitch": "G4",
+     "beats": 0.25,
+     "continue": true
+    },
+    {
+     "word": "birthday",
+     "pitch": "A4",
+     "beats": 1.0
+    },
+    {
+     "word": "birthday",
+     "pitch": "G4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "to",
+     "pitch": "C5",
+     "beats": 1.0
+    },
+    {
+     "word": "you",
+     "pitch": "B4",
+     "beats": 2.0
+    }
+   ]
+  },
+  {
+   "notes": [
+    {
+     "word": "happy",
+     "pitch": "G4",
+     "beats": 0.75
+    },
+    {
+     "word": "happy",
+     "pitch": "G4",
+     "beats": 0.25,
+     "continue": true
+    },
+    {
+     "word": "birthday",
+     "pitch": "A4",
+     "beats": 1.0
+    },
+    {
+     "word": "birthday",
+     "pitch": "G4",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "to",
+     "pitch": "D5",
+     "beats": 1.0
+    },
+    {
+     "word": "you",
+     "pitch": "C5",
+     "beats": 2.0
+    }
+   ]
+  },
+  {
+   "notes": [
+    {
+     "word": "happy",
+     "pitch": "G4",
+     "beats": 0.75
+    },
+    {
+     "word": "happy",
+     "pitch": "G4",
+     "beats": 0.25,
+     "continue": true
+    },
+    {
+     "word": "birthday",
+     "pitch": "G5",
+     "beats": 1.0
+    },
+    {
+     "word": "birthday",
+     "pitch": "E5",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "dear",
+     "pitch": "C5",
+     "beats": 1.0
+    },
+    {
+     "word": "buddy",
+     "pitch": "B4",
+     "beats": 1.0
+    },
+    {
+     "word": "buddy",
+     "pitch": "A4",
+     "beats": 2.0,
+     "continue": true
+    }
+   ]
+  },
+  {
+   "notes": [
+    {
+     "word": "happy",
+     "pitch": "F5",
+     "beats": 0.75
+    },
+    {
+     "word": "happy",
+     "pitch": "F5",
+     "beats": 0.25,
+     "continue": true
+    },
+    {
+     "word": "birthday",
+     "pitch": "E5",
+     "beats": 1.0
+    },
+    {
+     "word": "birthday",
+     "pitch": "C5",
+     "beats": 1.0,
+     "continue": true
+    },
+    {
+     "word": "to",
+     "pitch": "D5",
+     "beats": 1.0
+    },
+    {
+     "word": "you",
+     "pitch": "C5",
+     "beats": 2.0
+    }
+   ]
+  }
+ ]
+}

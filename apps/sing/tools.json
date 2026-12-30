@@ -1,0 +1,76 @@
+{
+ "tools": [
+  {
+   "name": "sing",
+   "description": "Sing a song you know by its name aloud, or a random one with no name. part: whole, chorus, verse, first_lines, last_lines.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "song": {
+      "type": "string",
+      "maxLength": 80,
+      "description": "the song's name as they said it"
+     },
+     "part": {
+      "type": "string",
+      "enum": [
+       "whole",
+       "chorus",
+       "verse",
+       "first_lines",
+       "last_lines"
+      ]
+     },
+     "lines": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20
+     }
+    }
+   }
+  },
+  {
+   "name": "sing_own",
+   "description": "Make up and sing a short new song, 2 to 4 lines, on what they ask: the lamp, them, any theme; or when sing doesn't know the song.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 60
+     },
+     "bpm": {
+      "type": "integer",
+      "minimum": 40,
+      "maximum": 240
+     },
+     "l1": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "line 1 of your song: just its words, short and rhyming; a tune is made for them"
+     },
+     "l2": {
+      "type": "string",
+      "maxLength": 200
+     },
+     "l3": {
+      "type": "string",
+      "maxLength": 200
+     },
+     "l4": {
+      "type": "string",
+      "maxLength": 200
+     }
+    }
+   }
+  },
+  {
+   "name": "stop_singing",
+   "description": "Stop the song that is being sung now.",
+   "parameters": {
+    "type": "object",
+    "properties": {}
+   }
+  }
+ ]
+}

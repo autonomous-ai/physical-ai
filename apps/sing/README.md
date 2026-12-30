@@ -1,0 +1,45 @@
+# Sing
+
+"Hey Lamp, sing me a song" and the lamp sings, in a sung voice of its own, through its speaker. English only.
+
+| Asked | What it does |
+|---|---|
+| "sing me a song" | one of its songs, picked at random |
+| "sing Jingle Bells", "sing Brother John" | that song, by its title or another name it goes by |
+| "sing the chorus of Jingle Bells", "the first two lines of Twinkle Twinkle" | that part alone; a song with no chorus says so |
+| "make up a song about my cat", "sing about David" | a short song the model writes on that theme; the tune is made here |
+| a song it doesn't have | a short new song on its theme, never another song's words |
+| a touch on the head, "stop" | it stops, and the lines not yet sung are cancelled at the server |
+
+## How it works
+
+An app (`docs/apps.md`) with three tools for the model (`tools.json`): `sing` (a song's name and a part), `sing_own`
+(up to four lines of words the model wrote, a tune made for them by `compose`: one note a syllable, C major's five-note
+scale, a line that rises and falls and ends long) and `stop_singing`.
+
+The song is queued at the singing server whole. Its stream is cut into one clip per line at the exact sample each line
+ends (the sung voice keeps exact time), each clip is levelled to the lamp's cap for a file sound
+(`pai_msgs::OwnSound::DBFS`, -20 dBFS RMS over 10 ms, peak -12 dBFS), kept on the lamp with `sound.upload` and played
+with `sound` while the next line arrives. Tried on a test lamp: the first sound 2.5 s after the call, songs of 14 to
+32 s sung whole.
+
+**Not yet:** the release's server goes through the Autonomous relay with the lamp's own key; this build reads the
+server's address, key and voice from the unit's environment. A sung clip is quieter than the lamp's speech under that
+cap (asked of its owner, #13196).
+
+## Songs
+
+`src/sing/songs/*.json`, all public domain, written as scores (`songs_gen.py` writes them from a short form):
+Twinkle Twinkle Little Star, Row Row Row Your Boat, Happy Birthday, Mary Had a Little Lamb, Jingle Bells (its chorus)
+and Are You Sleeping. A line may say `"part": "chorus"`. Songs the owner has the rights to can be put on the lamp
+alone, in `/var/lib/pai-apps/sing/mine/` (`SING_MINE`), as the same JSON; they never go in this repository.
+
+## Put it on a test lamp
+
+```sh
+python3 apps/sing/pack.py /tmp/sing-app.tgz
+```
+
+Install it as a Store app is installed (`/opt/pai/apps/sing/<version>/`, its `lamp-apps.json`), with an `entry.env`
+of mode 0600 on the lamp holding `ENTRY=sing.app`, `SING_API`, `SING_KEY` and `SING_VOICE`, and start
+`pai-app-net@sing`. Write the undo in the lamp's notes.
