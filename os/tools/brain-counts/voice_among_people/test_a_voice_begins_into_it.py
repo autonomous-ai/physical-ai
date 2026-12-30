@@ -15,22 +15,29 @@ A, D = load("into", "a_voice_begins_into_it.py"), load("day", "test_voice_among_
 
 
 class IntoIt(unittest.TestCase):
-    def shown(self, first_known=9.0, second=(10.05, 10.6), second_for_lamp=False, first_for_lamp=False, world=None):
+    def shown(self, first_known=9.0, second=(10.05, 10.6), second_for_lamp=False, first_for_lamp=False, world=None, first_to=None, settled=True, asker=False, late=None):
         """An answer from 10 s on that stands still for 0.4 s from 10.1 s. Others spoke before it, and again as it stands."""
         day = D.Day()
         day.lamp("one", 10, 12, "some secret words here", line="l-asker", hole=0.4)
         if world:
             day.tell(9.5, "world/state", **world)
 
-        def line(name, begins, ends, judged, opened):
+        def line(name, begins, ends, judged, opened, to=None, settled=True):
             at = begins
             while at < ends:
                 day.tell(at, "hearing/turn", line=name, state="speaking", words=True, since_us=int(begins * D.S))
                 at += 0.2
             day.tell(ends, "hearing/turn", line=name, state="ended", words=True, since_us=int(ends * D.S))
-            day.tell(judged, "call/verdict", line=name, settled=True, called={"open": opened})
+            day.tell(judged, "call/verdict", line=name, settled=settled, called={"open": opened}, **({"said_to": to} if to else {}))
 
-        line("l-secret-1", 8, 8.8, first_known, first_for_lamp)
+        line("l-secret-1", 8, 8.8, first_known, first_for_lamp, first_to, settled)
+        if asker:
+            line("l-asker", 9.1, 9.5, 9.6, True)
+        if late:
+            # A line in between of which it is told only later that it had words.
+            day.tell(9.2, "hearing/turn", line="l-late", state="speaking", since_us=int(9.2 * D.S))
+            day.tell(late, "hearing/turn", line="l-late", state="ended", words=True, since_us=int(late * D.S))
+            day.tell(late, "call/verdict", line="l-late", settled=True, called={"open": False})
         line("l-secret-2", *second, second[1] + 0.3, second_for_lamp)
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as out:
             with open(os.path.join(folder, "bus.jsonl"), "w") as file:
@@ -50,7 +57,7 @@ class IntoIt(unittest.TestCase):
         part = self.part(text, "the line before")
         self.assertIn("1 such voices, judged 1\n  saved 0.4 s, 100%: held", part)
         self.assertIn("for the lamp in the end 0: too few", part)
-        self.assertIn("two of the three facts aren't told", text)
+        self.assertIn("two of the four facts aren't told", text)
         self.assertIn("0 such voices", self.part(text, "busy"))
 
     def test_one_that_was_for_the_lamp_is_harm(self):
@@ -65,6 +72,18 @@ class IntoIt(unittest.TestCase):
             part = self.part(text, "the line before")
             self.assertIn("0 such voices", part)
             self.assertIn("saved 0.0 s", part)
+
+    def test_only_what_was_settled_and_told_by_then_counts(self):
+        self.assertIn("0 such voices", self.part(self.shown(settled=False), "the line before"))
+        self.assertIn("1 such voices", self.part(self.shown(late=11.0), "the line before"))
+
+    def test_what_a_person_was_told_before_the_call(self):
+        """The asker's own line lies between: the line before is theirs, and the one before that was said to a person, or into a phone."""
+        text = self.shown(asker=True, first_to="person")
+        self.assertIn("0 such voices", self.part(text, "the line before"))
+        self.assertIn("saved 0.4 s", self.part(text, "a person's before"))
+        for other in ("phone", "radio", None):
+            self.assertIn("0 such voices", self.part(self.shown(asker=True, first_to=other), "a person's before"))
 
     def test_what_the_world_says(self):
         for world, fact in (({"talking_to": "each_other", "room": "quiet"}, "each other"), ({"talking_to": "unknown", "room": "busy"}, "busy")):

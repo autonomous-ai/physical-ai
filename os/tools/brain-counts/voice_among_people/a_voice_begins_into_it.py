@@ -6,9 +6,11 @@
 RUN as voice_among_people.py reads it, with act/progress, call/verdict, hearing/line, hearing/turn, mind/decision, speaker/played, voice/saying, world/state. hear-m2, Builder 4 and the PM on
 #13270 (30 December, 23:07 to 23:17): among people who go on talking, 20 of 29 answers came in pieces, and that a line is others' is known only as it ends.
 
-Lines that began after an answer's first sound and before its last, not the asker's own. Three facts, each as it was told when the line began:
+Lines that began after an answer's first sound and before its last, not the asker's own. Four facts, each as it was told when the line began and by nothing told later:
 
-  the line before     the newest line before it, one with words, was judged "not for the lamp"
+  the line before     the newest line before it, one whose words were known, was settled as "not for the lamp"
+  a person's before   the newest such line that isn't the asker's own was settled as said to a person (`said_to`), and was over at most 30 s before (as long as the world holds a verdict):
+                      at the first voice into an answer the line before is always the asker's (Stage)
   each other          `world/state`'s `talking_to` said `each_other`
   busy                `world/state`'s `room` said `busy`
 
@@ -28,20 +30,21 @@ spec.loader.exec_module(H)
 V = H.V
 V.TOPICS += ("world/state",)
 LEAST, HARM, KNOWN_S = 40, 20, 2.0
-FACTS = "the line before", "each other", "busy"
+HOLDS_MS = 30_000
+FACTS = "the line before", "a person's before", "each other", "busy"
 
 
 def lines(of):
-    """Of each line: when it was first told, the last told of its state, when it was over, whether it had words, and each verdict on it."""
+    """Of each line: when it was first told, the last told of its state, when it was over, when it was first told to have words, and each verdict on it."""
     out = {}
     for at, body in of["hearing/turn"]:
-        one = out.setdefault(body["line"], {"began": at, "states": [], "over": None, "words": False, "verdicts": []})
+        one = out.setdefault(body["line"], {"began": at, "states": [], "over": None, "worded": None, "verdicts": []})
         one["states"].append((at, body["state"]))
-        one["words"] |= body.get("words") is True
+        one["worded"] = at if one["worded"] is None and body.get("words") is True else one["worded"]
         one["over"] = at if body["state"] == "ended" else None
     for at, body in of["call/verdict"]:
         if body.get("line") in out:
-            out[body["line"]]["verdicts"].append((at, bool(body.get("settled")), body["called"]["open"]))
+            out[body["line"]]["verdicts"].append((at, bool(body.get("settled")), body["called"]["open"], body.get("said_to")))
     return out
 
 
@@ -53,18 +56,32 @@ def open_at(line, at):
     when, state = told[-1]
     if state != "ended":
         return at - when <= H.LASTS_MS
-    return at - when < 20_000 and not any(settled and judged <= at for judged, settled, _ in line["verdicts"])
+    return at - when < 20_000 and not any(settled and judged <= at for judged, settled, *_ in line["verdicts"])
+
+
+def newest_before(name, all_lines, but=()):
+    """The newest line whose words were known as this one began, and what was settled of it by then."""
+    began = all_lines[name]["began"]
+    before = [(one["began"], other) for other, one in all_lines.items() if other != name and other not in but and one["began"] < began and one["worded"] is not None and one["worded"] <= began]
+    if not before:
+        return None, None
+    _, newest = max(before)
+    known = [(opened, to) for at, settled, opened, to in all_lines[newest]["verdicts"] if settled and at <= began]
+    return newest, known[-1] if known else None
 
 
 def behind_a_no(name, all_lines, asked):
-    """The newest line with words before it was known, as this one began, not to be for the lamp."""
-    began = all_lines[name]["began"]
-    before = [(one["began"], other) for other, one in all_lines.items() if other != name and one["began"] < began and one["words"]]
-    if not before:
+    newest, known = newest_before(name, all_lines)
+    return newest not in asked and known is not None and not known[0]
+
+
+def behind_a_persons(name, all_lines, asked):
+    newest, known = newest_before(name, all_lines, asked)
+    if known is None or known != (False, "person"):
         return False
-    _, newest = max(before)
-    known = [opened for at, _, opened in all_lines[newest]["verdicts"] if at <= began]
-    return newest not in asked and bool(known) and not known[-1]
+    began = all_lines[name]["began"]
+    ended = [at for at, state in all_lines[newest]["states"] if state == "ended" and at <= began]
+    return bool(ended) and began - ended[-1] <= HOLDS_MS
 
 
 def looked(told):
@@ -87,10 +104,10 @@ def looked(told):
         mine = {}
         for name, line in all_lines.items():
             if begins < line["began"] < ends and name not in asked:
-                told_so = behind_a_no(name, all_lines, asked), world(line["began"], "talking_to") == "each_other", world(line["began"], "room") == "busy"
+                told_so = behind_a_no(name, all_lines, asked), behind_a_persons(name, all_lines, asked), world(line["began"], "talking_to") == "each_other", world(line["began"], "room") == "busy"
                 mine[name] = {fact for fact, so in zip(FACTS, told_so) if so}
-                settled = [opened for _, is_settled, opened in line["verdicts"] if is_settled]
-                known = min((at for at, _, opened in line["verdicts"] if opened), default=line["began"])
+                settled = [opened for _, is_settled, opened, _ in line["verdicts"] if is_settled]
+                known = min((at for at, _, opened, _ in line["verdicts"] if opened), default=line["began"])
                 into[name] = {"at": line["began"], "facts": mine[name], "for_lamp": settled[-1] if settled else None, "known": (known - line["began"]) / 1000}
         for hole in holes:
             if hole["kind"] != "an answer" or not begins <= hole["at"] <= ends:
@@ -120,7 +137,7 @@ def main():
         saved = {fact: saved[fact] + spared[fact] for fact in FACTS}
     print(f"answers begun: {answers}; they stood still for {stood:.1f} s together")
     if no_world:
-        print(f"without world/state in the record: {no_world} of {len(args.runs)}; there two of the three facts aren't told")
+        print(f"without world/state in the record: {no_world} of {len(args.runs)}; there two of the four facts aren't told")
     for_it = lambda some: [one for one in some if one["for_lamp"]]
     never = sum(one["for_lamp"] is None for one in into)
     print(f"voices that began into one: {len(into)}; for the lamp {len(for_it(into))}, not for it {len(into) - len(for_it(into)) - never}, never judged {never}")
