@@ -884,7 +884,7 @@ mod tests {
         json!({"t": "world/state", "at": 1_798_000_000_000_u64 + at_s * 1_000, "b": {
             "at_ms": 500_000 + at_s * 1_000, "people_in_view": 1, "facing_lamp": u8::from(facing), "room": "quiet",
             "here": {"someone": true}, "air": {"feel": air},
-            "people": [{"track": "t-1", "visit": {"id": "v-1"}, "facing": facing}]}})
+            "people": [{"track": "t-1", "visit": {"id": "v-1"}, "facing": facing, "turned": if facing { "to" } else { "away" }}]}})
     }
 
     fn event(at_s: u64, kind: &str) -> Value {
