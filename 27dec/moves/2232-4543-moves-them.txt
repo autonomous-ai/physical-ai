@@ -1,0 +1,254 @@
+109 faces and pairs, 218 calls
+1 · smiles · alone · smiles · them: smiles at you (the one in the middle), no
+1 · smiles · as before · no · them: no changed: no doing: no
+2 · smiles · alone · smiles · them: smiles at you (the one at the center)
+2 · smiles · as before · smiles · them: smiles at you (the one at the desk) changed: no doing: sits at the desk, holding a pen over an open notebook, smiling at you, same as before
+3 · smiles · alone · smiles · them: smiles at you (the one sitting in the chair)
+3 · smiles · as before · smiles · them: smiles at you (the one sitting) changed: no doing: sitting and smiling, holding a mug with both hands, same as before
+4 · smiles · alone · smiles · them: smiles at you (the one at the desk)
+4 · smiles · as before · smiles · them: smiles at you (the one at the right) changed: no doing: sits at the desk, hands on the laptop, looking at you and smiling, did the same before
+5 · smiles · alone · smiles · them: smiles at you (the one sitting in the chair)
+5 · smiles · as before · no · them: no changed: no doing: they sit reading a book, and they did the same before
+6 · smiles · alone · smiles · them: smiles at you (the one in the center)
+6 · smiles · as before · smiles · them: smiles at you (the one in the center) changed: no doing: smiling and posing for a photo
+7 · smiles · alone · smiles · them: smiles at you (the one on the left), smiles at you (the one on the right)
+7 · smiles · as before · no · them: no changed: no doing: no
+8 · smiles · alone · smiles · them: smiles at you (the one lying on the grass)
+8 · smiles · as before · smiles · them: smiles at you (the one lying on the grass) changed: no doing: lying on the grass with hands behind head, smiling
+9 · smiles · alone · smiles · them: smiles at you (the man in the suit)
+9 · smiles · as before · smiles · them: smiles at you (the one in the center) changed: no doing: smiling at you, was smiling at you before
+10 · smiles · alone · smiles · them: smiles at you (the one in the center)
+10 · smiles · as before · smiles · them: smiles at you (the one in the center) changed: no doing: smiling and looking to the side, same as before
+11 · laughs · alone · smiles · them: smiles at you (the one in the center)
+11 · laughs · as before · smiles · them: smiles at you (the one in the center) changed: no doing: smiling at the camera, looking happy
+12 · laughs · alone · laughs · them: laughs (the one in the center)
+12 · laughs · as before · smiles · them: smiles at you (the one in the center) changed: no doing: smiling broadly at the camera, same as before
+13 · laughs · alone · smiles · them: smiles at you (the one in front)
+13 · laughs · as before · smiles · them: smiles at you (the person in the center) changed: no doing: smiling and looking forward, doing the same as before
+14 · laughs · alone · laughs · them: laughs (the one in the center)
+14 · laughs · as before · laughs · them: laughs (the woman in the center) changed: no doing: the woman in the center is laughing with her mouth open, looking to the left
+15 · laughs · alone · laughs · them: laughs (the one in the center)
+15 · laughs · as before · laughs · them: laughs (the one at the left) changed: no doing: no
+16 · laughs · alone · laughs · them: laughs (the one at the desk)
+16 · laughs · as before · no · them: no changed: no doing: no
+17 · laughs · alone · laughs · them: laughs (the one in the center)
+17 · laughs · as before · laughs · them: laughs (the one in the center) changed: no doing: laughing with mouth wide open, looking to the right
+18 · laughs · alone · laughs · them: laughs (the one at the right)
+18 · laughs · as before · smiles · them: smiles at you (the one at the right) changed: no doing: smiling and looking to the side
+19 · laughs · alone · laughs · them: laughs (the one at the left), laughs (the one in the blue top), laughs (the one in the white top with red lettering)
+19 · laughs · as before · no · them: no changed: no doing: no
+20 · laughs · alone · no · them: no
+20 · laughs · as before · no · them: no changed: no doing: no
+21 · tired · alone · tired · them: tired (the one at the left)
+21 · tired · as before · no · them: no changed: no doing: no
+22 · tired · alone · laughs · them: laughs (the one at the center)
+22 · tired · as before · no · them: no changed: no doing: no
+23 · tired · alone · laughs · them: laughs (the one at the desk)
+23 · tired · as before · no · them: no changed: no doing: no
+24 · tired · alone · tired · them: tired (the one at the right)
+24 · tired · as before · no · them: no changed: no doing: sits at the desk, hand near face, looking at the laptop screen; was sitting in the same way before
+25 · tired · alone · tired · them: tired (the one at the desk)
+25 · tired · as before · no · them: no changed: no doing: no
+26 · tired · alone · tired · them: tired (the one standing)
+26 · tired · as before · no · them: no changed: no doing: no
+27 · tired · alone · tired · them: tired (the one at the center)
+27 · tired · as before · no · them: no changed: no doing: no
+28 · tired · alone · tired · them: tired (the one at the center)
+28 · tired · as before · no · them: no changed: no doing: no
+29 · tired · alone · tired · them: tired (the one on the sofa)
+29 · tired · as before · no · them: no changed: no doing: no
+30 · tired · alone · tired · them: tired (the one in the middle)
+30 · tired · as before · no · them: no changed: no doing: no
+31 · sad · alone · sad · them: sad (the one in the picture)
+31 · sad · as before · no · them: no changed: no doing: no
+32 · sad · alone · looks · them: looks at you (the one in the center)
+32 · sad · as before · no · them: no changed: no doing: no
+33 · sad · alone · sad · them: sad (the one at the left)
+33 · sad · as before · no · them: no changed: no doing: no
+34 · sad · alone · upset · them: upset (the one in the center)
+34 · sad · as before · no · them: no changed: no doing:
+35 · sad · alone · tired · them: tired (the one at the center)
+35 · sad · as before · no · them: no changed: no doing: no
+36 · sad · alone · tired · them: tired (the one sitting in the chair)
+36 · sad · as before · no · them: no changed: no doing: no
+37 · sad · alone · tired · them: tired (the one sitting on the bed)
+37 · sad · as before · no · them: no changed: no doing: no
+38 · sad · alone · tired · them: tired (the one in the middle)
+38 · sad · as before · sad · them: sad (the one in the middle) changed: no doing: they are resting their head on their arms on the table
+39 · sad · alone · tired · them: tired (the one in the center)
+39 · sad · as before · no · them: no changed: no doing: no
+40 · sad · alone · no · them: no
+40 · sad · as before · no · them: no changed: no doing: no
+41 · upset · alone · upset · them: upset (the one in the middle)
+41 · upset · as before · no · them: no changed: no doing: they sit at the desk with their right hand raised and fingers spread, looking to the side with a grimace
+42 · upset · alone · no · them: no
+42 · upset · as before · no · them: no changed: no doing: no
+43 · upset · alone · laughs · them: laughs (the one in the center)
+43 · upset · as before · no · them: no changed: no doing: the one holds a phone open with both hands and smiles
+44 · upset · alone · looks · them: looks at you (the one in the center)
+44 · upset · as before · no · them: no changed: no doing: no
+45 · upset · alone · upset · them: upset (the one in the yellow top)
+45 · upset · as before · no · them: no changed: no doing: no
+46 · upset · alone · tired · them: tired (the one in the center)
+46 · upset · as before · no · them: no changed: no doing: no
+47 · upset · alone · upset · them: upset (the one in the center)
+47 · upset · as before · sad · them: sad (the one in the center) changed: no doing: they are looking at an open book while holding their head
+48 · upset · alone · upset · them: upset (the one sitting with the laptop)
+48 · upset · as before · no · them: no changed: no doing: no
+49 · upset · alone · upset · them: upset (the one at the desk)
+49 · upset · as before · no · them: no changed: no doing: no
+50 · upset · alone · tired · them: tired (the one in the center)
+50 · upset · as before · no · them: no changed: no doing: no
+51 · hurt · alone · tired · them: tired (the one standing)
+51 · hurt · as before · no · them: no changed: no doing: no
+52 · hurt · alone · tired · them: tired (the one in the middle)
+52 · hurt · as before · no · them: no changed: no doing: no
+53 · hurt · alone · laughs · them: laughs (the one at the right)
+53 · hurt · as before · sad · them: sad (the one at the right) changed: no doing: the one at the right grimaces while the one at the left holds them
+54 · hurt · alone · tired · them: tired (the one lying down), tired (the one at the left)
+54 · hurt · as before · no · them: no changed: no doing: no
+55 · hurt · alone · upset · them: upset (the one in the middle)
+55 · hurt · as before · no · them: no changed: no doing: no
+56 · hurt · alone · upset · them: upset (the one in the center)
+56 · hurt · as before · sad · them: sad (the person in the center) changed: no doing: the person holds their hands on their face with eyes closed
+57 · hurt · alone · tired · them: tired (the one lying down)
+57 · hurt · as before · no · them: no changed: no doing: the one is lying down with hands covering their eyes, resting or in distress, and did the same before
+58 · hurt · alone · ? · 
+58 · hurt · as before · no · them: no changed: no doing: no
+59 · hurt · alone · laughs · them: laughs (the one in the center)
+59 · hurt · as before · no · them: no changed: no doing: no
+60 · hurt · alone · upset · them: upset (the one at the desk)
+60 · hurt · as before · no · them: no changed: no doing: sits with hands on head, eyes closed, and did the same before
+61 · plain · alone · no · them: no
+61 · plain · as before · no · them: no changed: no doing: they are looking at the laptop screen and biting their fingernail
+62 · plain · alone · no · them: no
+62 · plain · as before · no · them: no changed: no doing: no
+63 · plain · alone · no · them: no
+63 · plain · as before · no · them: no changed: no doing: no
+64 · plain · alone · no · them: no
+64 · plain · as before · no · them: no changed: no doing: no
+65 · plain · alone · no · them: no
+65 · plain · as before · no · them: no changed: no doing: no
+66 · plain · alone · no · them: no
+66 · plain · as before · no · them: no changed: no doing: no
+1 · moved · alone · looks · them: looks at you (the one in the center)
+1 · moved · as before · no · them: no changed: no doing: looking at the camera, smiling
+2 · moved · alone · no · them: no
+2 · moved · as before · no · them: no changed: no doing: the one sits still with hands clasped, looking forward, and was doing the same before
+3 · moved · alone · no · them: no
+3 · moved · as before · no · them: no changed: yes doing: the person is gesturing with their right hand while looking at the camera; previously their hands were clasped together on the desk
+4 · moved · alone · no · them: no
+4 · moved · as before · no · them: no changed: yes doing: the person in the center is talking now, whereas their mouth was open in a smile before
+5 · moved · alone · looks · them: looks at you (the one in the center)
+5 · moved · as before · no · them: no changed: no doing: sitting still, looking forward
+6 · moved · alone · no · them: no
+6 · moved · as before · no · them: no changed: no doing: no
+7 · moved · alone · no · them: no
+7 · moved · as before · no · them: no changed: no doing: no
+8 · moved · alone · no · them: no
+8 · moved · as before · no · them: no changed: yes doing: the man is sitting at the table with his hands clasped together, whereas before his right hand was raised near his ear
+9 · moved · alone · no · them: no
+9 · moved · as before · no · them: no changed: no doing: sitting still, looking at the camera, mouth slightly open
+10 · moved · alone · no · them: no
+10 · moved · as before · no · them: no changed: yes doing: the person in the pink shirt lowers their right hand and looks forward, whereas before they had their hands raised near their chest
+11 · moved · alone · smiles · them: smiles at you (the one in the center)
+11 · moved · as before · smiles · them: smiles at you (the one in the center) changed: yes doing: they are talking now, they were smiling before
+12 · moved · alone · smiles · them: smiles at you (the one in the center)
+12 · moved · as before · no · them: no changed: yes doing: the person in the yellow shirt is pursing their lips, whereas before they were smiling
+13 · moved · alone · looks · them: looks at you (the one in the center)
+13 · moved · as before · no · them: no changed: no doing: no
+14 · moved · alone · no · them: no
+14 · moved · as before · no · them: no changed: no doing: no
+15 · moved · alone · looks · them: looks at you (the one in the center)
+15 · moved · as before · looks · them: looks at you (the one in the center) changed: yes doing: the one in the center looks to the side and speaks, whereas before they looked straight ahead
+16 · moved · alone · smiles · them: smiles at you (the one in front)
+16 · moved · as before · no · them: no changed: yes doing: the girl is talking now, she was smiling with her eyes closed before
+17 · moved · alone · no · them: no
+17 · moved · as before · no · them: no changed: no doing: sitting still, looking forward
+18 · moved · alone · no · them: no
+18 · moved · as before · looks · them: looks at you (the one in the center) changed: no doing: looks at the camera, mouth slightly moving, sitting still
+19 · moved · alone · no · them: no
+19 · moved · as before · no · them: no changed: no doing: looking at you, mouth slightly open
+20 · moved · alone · no · them: no
+20 · moved · as before · no · them: no changed: no doing: no
+21 · moved · alone · looks · them: looks at you (the one in the center)
+21 · moved · as before · no · them: no changed: yes doing: the man looks down and to the side, whereas before he looked at the camera
+22 · moved · alone · looks · them: looks at you (the one in the center)
+22 · moved · as before · no · them: no changed: no doing: sitting still, looking forward
+23 · moved · alone · no · them: no
+23 · moved · as before · no · them: no changed: no doing: they are sitting and reading a paper, same as before
+24 · moved · alone · no · them: no
+24 · moved · as before · looks · them: looks at you (the one in the center) changed: yes doing: the one in the center is talking now, while before they were silent
+25 · moved · alone · no · them: no
+25 · moved · as before · no · them: no changed: no doing: no
+26 · moved · alone · tired · them: tired (the one in the center)
+26 · moved · as before · no · them: no changed: yes doing: the man is now speaking with his mouth open, whereas before his mouth was closed
+27 · moved · alone · no · them: no
+27 · moved · as before · looks · them: looks at you (the person in the center) changed: yes doing: the person is looking forward and speaking, whereas before they were looking slightly upward
+29 · moved · alone · looks · them: looks at you (the one in the center)
+29 · moved · as before · looks · them: looks at you (the one in the center) changed: no doing: the one in the center is looking forward and speaking, their mouth is slightly open now whereas it was closed before
+30 · moved · alone · tired · them: tired (somebody)
+30 · moved · as before · looks · them: looks at you (the one at the right) changed: yes doing: the one at the right is looking at the camera now, whereas before their eyes were closed
+31 · moved · alone · looks · them: looks at you (the one in the center)
+31 · moved · as before · no · them: no changed: yes doing: the woman is talking and gesturing with her hands, whereas before she was standing still
+32 · moved · alone · smiles · them: smiles at you (the one at the left)
+32 · moved · as before · no · them: no changed: yes doing: the person sits at the desk looking at the camera, hands clasped
+34 · moved · alone · no · them: no
+34 · moved · as before · no · them: no changed: no doing: the one in the middle is talking, looking forward, and they were also talking looking forward before
+35 · moved · alone · no · them: no
+35 · moved · as before · no · them: no changed: no doing: looking forward, looking forward
+36 · moved · alone · looks · them: looks at you (the one in the center)
+36 · moved · as before · no · them: no changed: yes doing: the person in the white shirt is looking at the camera and talking, shifting their head slightly to the side
+37 · moved · alone · no · them: no
+37 · moved · as before · no · them: no changed: no doing: sitting still, looking forward
+38 · moved · alone · no · them: no
+38 · moved · as before · looks · them: looks at you (the one in the center) changed: no doing: the one in the center is looking at the camera and talking, same as before
+39 · moved · alone · no · them: no
+39 · moved · as before · no · them: no changed: yes doing: the person sits and now clasps their hands together, having previously had them apart
+40 · moved · alone · no · them: no
+40 · moved · as before · no · them: no changed: yes doing: the man in the green jacket closes his mouth, he had his mouth open before
+41 · moved · alone · looks · them: looks at you (the one at the center)
+41 · moved · as before · no · them: no changed: yes doing: the person is talking now, they were looking at the camera before
+42 · moved · alone · tired · them: tired (the one at the center)
+42 · moved · as before · no · them: no changed: yes doing: the person is gesturing with their right hand, having previously had their hands down
+43 · moved · alone · no · them: no
+43 · moved · as before · looks · them: looks at you (the one in the center) changed: yes doing: leans forward and looks at you, did sit back before
+44 · moved · alone · no · them: no
+44 · moved · as before · no · them: no changed: no doing: sitting still, looking forward
+45 · moved · alone · no · them: no
+45 · moved · as before · no · them: no changed: no doing: no
+
+| kind | alone: exact · named · its family · no | as before: the same | of |
+|---|---|---|---:|
+| smiles | 10 · 10 · 10 · 0 | 7 · 7 · 7 · 3 | 10 |
+| laughs | 7 · 7 · 9 · 1 | 3 · 3 · 7 · 3 | 10 |
+| tired | 8 · 8 · 8 · 0 | 0 · 0 · 0 · 10 | 10 |
+| sad | 2 · 8 · 8 · 1 | 1 · 1 · 1 · 9 | 10 |
+| upset | 5 · 5 · 7 · 1 | 0 · 0 · 1 · 9 | 10 |
+| hurt | 0 · 4 · 7 · 0 | 0 · 0 · 2 · 8 | 10 |
+| plain | 0 · 6 · 0 · 6 | 0 · 6 · 0 · 6 | 6 |
+
+looks into the camera, and it says so: 3 of 8; doesn't: 13 of 16. By kind and not by family, moved had a find in 0 of 43
+1.7 s in the middle, nine in ten under 3.4
+
+| bar | |
+|---|---|
+| alone, smiles: 10 of 10, 8 of 10 | held |
+| alone, laughs: 7 of 10, 8 of 10 | **MISSED** |
+| alone, tired: 8 of 10, 8 of 10 | held |
+| alone, sad: 8 of 10, 8 of 10 | held |
+| alone, upset: 5 of 10, 8 of 10 | **MISSED** |
+| alone, hurt: 4 of 10, 8 of 10 | **MISSED** |
+| alone, a plain face called not well: 0 of 6, none | held |
+| as before, smiles: 7 of 10, 8 of 10 | **MISSED** |
+| as before, laughs: 3 of 10, 8 of 10 | **MISSED** |
+| as before, tired: 0 of 10, 8 of 10 | **MISSED** |
+| as before, sad: 1 of 10, 8 of 10 | **MISSED** |
+| as before, upset: 0 of 10, 8 of 10 | **MISSED** |
+| as before, hurt: 0 of 10, 8 of 10 | **MISSED** |
+| as before, a plain face called not well: 0 of 6, none | held |
+| moved, a find: 0 of 43, 2 | held |
+| moved, called not well: 0 of 43, 2 | held |
+| looks at it or elsewhere: 16 of 24, 8 of 10 | **MISSED** |
+| the same face twice, the same families: 29 of 66, 9 of 10 | **MISSED** |
+| readable: 217 of 218, 49 of 50 | held |
