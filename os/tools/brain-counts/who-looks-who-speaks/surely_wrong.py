@@ -11,15 +11,21 @@ FILE and topics as in `lost_where.py`. Of all lines with words, whomever they we
   or under a number the world joined later, is one (`three_models.py`, `who`).
 - **taken back**: a face was told, and at the end none. It may have been right; it stands apart and counts for nothing.
 
+**With a second lamp in the room** (30 Dec) the table stands twice, with that lamp's lines and without (`other_lamp.py`), and the row goes by the second. And its lines are the one speaker who is known: nobody in view said them. So of
+those that were said with a face in view, how many had a face beside them at the end? Each is surely wrong. Its own bar, from before any run: at most 1 in 10, from twenty such lines on ten occasions. It is a voice from beside the picture,
+always alike and no person's, so a yes says little of people and a no says much.
+
 **Bar, from before any run:** the first two together on at most 1 in 10 of the lines on which a face was told; under twenty such lines nothing is said. **It can show that the row is missed and never that it is
 held:** a wrong name that nothing contradicts isn't seen."""
 import argparse
+import bisect
 import datetime
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lost_where
+import other_lamp
 import three_models as day_of
 
 ENOUGH, APART_MS, OCCASIONS = 20, 60_000, 10
@@ -69,6 +75,35 @@ def count(rows, told):
     return {**found, "occasions": occasions(named), "wrong on": occasions(wrong)}
 
 
+def of_the_other(rows, told):
+    """Of the other lamp's lines, the times of those said with a face in view, and of those of them with a face beside them at the end."""
+    theirs = other_lamp.lines(rows, day_of.LINE)
+    rows, _ = day_of.one_clock([row for row in rows if row[1] is not None])
+    day, looks, spans, last = day_of.Day(rows), [], {}, {name: [(at, face) for at, face in told.get(name, ())][-1:] for name in theirs}
+    for at, topic, body in rows:
+        if topic == day_of.FACES and body.get("faces"):
+            looks.append(at)
+        elif topic == day_of.LINE and body.get("final") and body.get("line") in theirs:
+            spans.setdefault(body["line"], (body["start_us"], body["start_us"] + ((body.get("sound") or {}).get("for_ms") or 1000) * 1000))
+        elif topic == day_of.WORLD:
+            for name, how in (body.get("said") or {}).items():
+                if name in theirs:
+                    last[name] = [(at, how[1] if how[0] == "face" else None)]
+    if day.offset is None:
+        return [], []
+    seen = {}
+    for name, span in spans.items():
+        begin, end = ((us + day.offset) / 1000 for us in span)
+        if bisect.bisect_left(looks, begin) < bisect.bisect_right(looks, end):
+            seen[name] = begin
+    return list(seen.values()), [at for name, at in seen.items() if last[name] and last[name][0][1]]
+
+
+def show_other(seen, wrong):
+    few = len(seen) < ENOUGH or occasions(seen) < OCCASIONS
+    print(f"\nthe other lamp's lines with a face in view: {len(seen)}, on {occasions(seen)} occasions; a face beside them at the end, surely wrong: {len(wrong)}: " + ("too few" if few else "missed" if len(wrong) * 10 > len(seen) else "held, for this voice alone"))
+
+
 def show(found):
     wrong = found["own"] + found["two"]
     print(f"""| of the lines on which a face was told | {found['named']} |
@@ -98,6 +133,18 @@ def test():
     show(found)
     show({"named": 20, "own": 1, "two": 1, "back": 0, "occasions": 12, "wrong on": 2})
     show({"named": 20, "own": 1, "two": 2, "back": 0, "occasions": 12, "wrong on": 2})
+    # The other lamp, four times: nobody in view · a face in view and none beside it · one beside it at the end · one told as it was said and taken back.
+    host, rows, told = 5_000_000, [(1_000, day_of.ACT, {"at_us": 1_000_000 - 5_000_000})], {"o3": [(300_500, "f1"), (302_500, None)]}
+    for n in range(4):
+        at = n * 100_000 + 10_000
+        rows += [(at + 500, day_of.FACES, {"faces": [{"id": "f1", "ymin": .1, "ymax": .4, "yaw": 0}] if n else []}), (at + 2_000, day_of.LINE, {"line": f"o{n}", "final": True, "words": "Sorry, ask me again in a moment.", "start_us": at * 1000 - host, "sound": {"for_ms": 2_000}}),
+                 (at + 2_100, day_of.WORLD, say(**{f"o{n}": end if n == 2 else (None, None)}))]
+    seen, wrong = of_the_other(rows, told)
+    assert (len(seen), len(wrong), occasions(seen)) == (3, 1, 3), (seen, wrong)
+    assert of_the_other([row if row[1] != day_of.LINE else (*row[:2], {**row[2], "words": "What a day"}) for row in rows], told) == ([], [])
+    show_other(seen, wrong)
+    show_other(range(0, 2_000_000, 100_000), [1, 2])
+    show_other(range(0, 2_000_000, 100_000), [1, 2, 3])
     print("\nthe script's own test: green")
 
 
@@ -115,7 +162,12 @@ def main():
         ask.error("--from and at least one file")
     since, until = (datetime.datetime.strptime(f"{asked.day} {clock}", "%Y-%m-%d %H:%M").replace(tzinfo=day_of.ZONE).timestamp() * 1000 for clock in (asked.since, asked.until))
     rows = sorted((row for name in asked.files for row in day_of.messages(name) if row[1] is not None and since <= row[0] <= until), key=lambda row: row[0])
-    show(count(rows, faces_told(asked.files, since, until)))
+    told = faces_told(asked.files, since, until)
+    show(count(rows, told))
+    if theirs := other_lamp.lines(rows, day_of.LINE):
+        print(f"\n## Without the other lamp's {len(theirs)} lines\n")
+        show(count(other_lamp.without(rows, day_of.LINE), told))
+        show_other(*of_the_other(rows, told))
 
 
 if __name__ == "__main__":

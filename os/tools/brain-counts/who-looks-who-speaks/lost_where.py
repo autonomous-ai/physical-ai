@@ -26,6 +26,7 @@ import gzip
 import json
 import re
 
+import other_lamp
 import three_models as day_of
 
 SAID_IT, AHEAD, DID_NOT = -0.75, 0.75, -1.75     # speaker.rs
@@ -40,6 +41,8 @@ NO_LIPS = (PASSING, FAR, AWAY)      # nobody could see it there
 WHOSE = {LATE_EYES: "eyes", LATE: "**world**", PASSED: "**world:** may less than half be enough?", NO_LOOK: "eyes", FAR: "eyes: the picture", PASSING: "nobody's", SHORT: "eyes", MANY: "eyes", SOFT: "eyes (`eaf85abd8d`, on the lamp since 19:26)", AWAY: "nobody's: no lips to see",
          UNREAD: "eyes", OTHER: "**world**", DOUBT: "eyes: the model", TWO: "eyes: the model", OUTSIDE: "**world:** could it say nobody?", HAD: "**world**"}
 __doc__ += "\n".join(f"{n}. {place.strip('*')}" for n, place in enumerate(PLACES, 1)) + """
+
+**With a second lamp in the room** (30 Dec) all of it stands twice: with that lamp's lines and without (`other_lamp.py`). Whoever was in view hadn't said them, so the row goes by the second.
 
 **What follows, said before any run,** of the lost ones among the lines to the lamp, if there are 10 or more:
 - the three places that are `pai-world`'s own (14, 17, 18) hold a third or more: the mend begins there, with the largest of them, and I build it
@@ -306,6 +309,11 @@ def test():
     day = [(float(at) * 1000, float(long), 0, 0, False, {"y": KNOWN, "n": DOUBT, "-": AWAY}[how], None, None) for at, long, how in re.findall(r"(\d+)/([\d.]+)([yn-])", clocks)]
     assert len(day) == 61 and occasions(day) == (25, 6, 1), occasions(day)
     assert occasions([]) == (0, 0, 0)
+    # Two of them were the other lamp's: gone from the count, and nothing else is.
+    theirs = {next(name for name, where in want.items() if where == how) for how in (KNOWN, DOUBT)}
+    mixed = [(at, topic, {**body, "words": "Sorry, my thoughts are slow just now."} if topic == day_of.LINE and body["line"] in theirs else body) for at, topic, body in sorted(rows, key=lambda row: row[0])]
+    assert other_lamp.lines(mixed, day_of.LINE) == theirs and read(mixed)[0] == found
+    assert read(other_lamp.without(mixed, day_of.LINE))[0] == found - collections.Counter({(KNOWN, True): 1, (DOUBT, True): 1})
     show(found, each)
     print("the script's own test: green")
 
@@ -325,7 +333,11 @@ def main():
     since, until = (datetime.datetime.strptime(f"{asked.day} {clock}", "%Y-%m-%d %H:%M").replace(tzinfo=day_of.ZONE).timestamp() * 1000 for clock in (asked.since, asked.until))
     said = while_said(asked.files, since, until)
     print(f"`signals.line` told of {len(said)} lines, and a face of {sum(any(face for _, face in words) for words in said.values())}\n")
-    show(*read(sorted((row for name in asked.files for row in day_of.messages(name) if row[1] is not None and since <= row[0] <= until), key=lambda row: row[0]), said))
+    rows = sorted((row for name in asked.files for row in day_of.messages(name) if row[1] is not None and since <= row[0] <= until), key=lambda row: row[0])
+    show(*read(rows, said))
+    if theirs := other_lamp.lines(rows, day_of.LINE):
+        print(f"\n## Without the other lamp's {len(theirs)} lines\n")
+        show(*read(other_lamp.without(rows, day_of.LINE), said))
 
 
 if __name__ == "__main__":
