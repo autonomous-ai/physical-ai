@@ -1008,7 +1008,6 @@ fn a_near_hearing_calls_a_line_that_nearly_opens_with_the_call() {
         (0.85, "Hey, Lap, what time is it?", true),
         // A greeting alone is said to anybody, and into a telephone: whom it is for is asked, however sure the sound.
         (0.8, "Hey.", false),
-        (0.97, "Hello?", false),
         (0.79, "Hey, Lap, what time is it?", false),
         (0.85, "Hey man, what time is it?", false),
         (0.85, "Hello Max, what time is it?", false),
@@ -1039,6 +1038,22 @@ fn a_near_hearing_calls_a_line_that_nearly_opens_with_the_call() {
     call.heard(0.85, 103 * S, 0);
     words(&mut call, "l-1", "Hey, Lap, what time is it?", 104 * S);
     assert_eq!(why(&mut call, 104 * S), Some(CalledWhy::Name));
+}
+
+/// At a sure sound the lamp looks up before a word is read. A greeting with nothing behind it takes that back, and whom it was for is asked.
+#[test]
+fn a_greeting_alone_takes_back_the_look_at_a_sure_sound() {
+    for (text, called) in [("Hello?", false), ("Hey.", false), ("Hey, Lap.", true)] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(0.97, 100 * S + 300 * MS, 0);
+        let start = vec![("l-1".to_owned(), true, Some(CallKind::Start))];
+        assert_eq!(said(&mut call, 101 * S), start, "{text}");
+        words(&mut call, "l-1", text, 102 * S);
+        let news = if called { vec![] } else { waits("l-1") };
+        assert_eq!(said(&mut call, 102 * S), news, "{text}");
+        assert_eq!(call.to_ask().is_empty(), called, "{text}");
+    }
 }
 
 /// In a home with two languages the surer reading can be the one that never writes the lamp's name. In the other it may be the lamp's, or
