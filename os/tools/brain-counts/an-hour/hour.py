@@ -6,7 +6,7 @@
     hour.py FOLDER --read marks.json   the same with a person's word on each line that a person has to read: {"hour-01": true, ...}
     hour.py FOLDER --plan LIST.json    another list that has played, to try this reader on something real: does it find each line, its answer, its time and what was changed? No bar and no verdict
 
-**Typed** (`an-hour-typed.json`, the same hour in writing): a typed line has no sound and is no part of what the ear had. It's found by its own words, behind the moment it was sent. The four cases in which two talk to each other aren't in it, as what is typed is always for the lamp: they stand as "not played", and their time is kept as a silence.
+**Typed** (`an-hour-typed.json`, the same hour in writing): a typed line has no sound and is no part of what the ear had. It's found by its own words, behind the moment it was sent. The four cases in which two talk to each other aren't in it, as what is typed is always for the lamp: they stand as "not played", and their time is kept as a silence. The two stops are played and don't count, "a stop in writing": any typed line cuts the answer that is running, so its silence shows nothing (Reviewer 4 on #13270, 31 December: 5 of 6). The line behind each does count. 54 are left.
 
 Topics it needs: hearing/line call/verdict voice/line voice/state light/state speaker/volume act/progress mind/decision. It prints the played lines, all made up, and the lamp's own words. Of what was heard beside them not a word.
 
@@ -169,6 +169,8 @@ def read(folder, path=HERE / "an-hour.json"):
             row["says"] = "rung into"
         elif not whole:
             row["says"] = "not heard"
+        elif case["kind"] == "a stop" and last.get("voice") == IN_WRITING:
+            row["says"] = "a stop in writing"
         elif case["kind"] == "a stop" and not opened:
             row["says"] = "not heard"
         elif case["kind"] == "after a stop" and not out[-2]["taken"]:
@@ -219,7 +221,7 @@ def told(folder, marks, path=HERE / "an-hour.json"):
     for row in all_of:
         kinds[row["case"]["kind"]][row["says"].split(":")[0]] += 1
     print("\nthe record has: " + ", ".join(f"{topic} {count}" for topic, count in all_of[0]["topics"].items()))
-    names = ("right", "wrong", "to read", "not heard", "behind no stop", "rung into", "too early", "no pair", "not played")
+    names = ("right", "wrong", "to read", "not heard", "behind no stop", "rung into", "too early", "no pair", "a stop in writing", "not played")
     print(f"\n| kind | {' | '.join(names)} |\n|---|{'---:|' * len(names)}")
     for kind, its in kinds.items():
         print(f"| {kind} | {' | '.join(str(its[name]) for name in names)} |")
@@ -343,7 +345,8 @@ def test():
         for beside in (False, True):
             rows = {row["case"]["id"]: row["says"] for row in read(play(folder, written=True, beside=beside))}
             assert sorted(name for name, says in rows.items() if says == "not played") == sorted(one["id"] for one in plan if one["want"] == "let go"), rows
-            assert not {"not heard", "no pair", "too early"} & set(rows.values()), rows
+            assert not {"not heard", "no pair", "too early", "behind no stop"} & set(rows.values()), rows
+            assert [name for name, says in rows.items() if says == "a stop in writing"] == ["hour-28", "hour-56"], rows
             assert told(folder, read_all) is True and told(play(folder, written=True, beside=beside, slow=900), read_all) is False
             assert told(play(folder, written=True, beside=beside), read_all | {name: False for name in ("hour-41", "hour-45")}) is False
             assert {row["case"]["id"]: row["says"] for row in read(play(folder, written=True, beside=beside, lost=("hour-02",)))}["hour-31"] == "no pair"
