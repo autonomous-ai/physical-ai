@@ -4156,8 +4156,17 @@ impl Stream {
                 chosen.and_then(Value::as_u64).unwrap_or(say.at_us),
             )
         };
+        // Of two that one thought said of a danger the first stays: it calls that out before all else, and what stands behind may be about the bank (Reviewer 5 on #13270, 31 December).
+        let nth = |say: &pai_msgs::ActRequest| {
+            let first = say.id.split(AGAIN).next().unwrap_or_default();
+            (first.rsplit_once('-')).and_then(|(_, n)| n.parse::<usize>().ok())
+        };
         let before = self.for_room.take();
-        if let Some(newer) = before.filter(|kept| chosen_us(&kept.say) > chosen_us(&say)) {
+        let stays = |kept: &ForRoom| match chosen_us(&kept.say).cmp(&chosen_us(&say)) {
+            std::cmp::Ordering::Equal => warns(&say) && nth(&kept.say) < nth(&say),
+            other => other.is_gt(),
+        };
+        if let Some(newer) = before.filter(stays) {
             self.for_room = Some(newer);
             return false;
         }

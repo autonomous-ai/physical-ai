@@ -618,8 +618,11 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
         }
     }
     let unsaid = own && what == "talk" && matches!(outcome.outcome, Went::Dropped | Went::Failed);
-    let is_settled = (outcome.why.as_deref())
-        .is_some_and(|why| [pai_mind::moment::quiet::ALREADY_SAID, NO_DANGER].contains(&why));
+    // With what the look saw beside it nobody is it for only where harm was clearly denied too (`pai-mind`, contract 0.578).
+    let is_settled = (outcome.why.as_deref()).is_some_and(|why| {
+        use pai_mind::moment::quiet::{ALREADY_SAID, NOBODY};
+        [ALREADY_SAID, NOBODY, NO_DANGER].contains(&why)
+    });
     if unsaid && !is_settled {
         fresh.unsaid.push(outcome.ask.clone());
     }
@@ -2921,6 +2924,7 @@ mod tests {
             ("failed", "voice", true),
             ("dropped", "already_said", false),
             ("dropped", "no_danger", false),
+            ("dropped", "nobody_it_is_for", false),
             ("did", "x", false),
         ] {
             let mut fresh = Fresh::default();

@@ -2204,16 +2204,19 @@ async fn a_warning_that_waits_for_room_gives_way_to_no_remark() {
             ..skill_act()
         }
     };
-    for (first, second, kept) in [
-        (("1-0", true), ("2-0", false), "1-0"),
-        (("1-0", false), ("2-0", true), "2-0"),
-        (("1-0", false), ("2-0", false), "2-0"),
-        (("1-0", true), ("2-0", true), "2-0"),
+    for ((first, first_s), (second, second_s), kept) in [
+        ((("1-0", true), 63), (("2-0", false), 64), "1-0"),
+        ((("1-0", false), 63), (("2-0", true), 64), "2-0"),
+        ((("1-0", false), 63), (("2-0", false), 64), "2-0"),
+        ((("1-0", true), 63), (("2-0", true), 64), "2-0"),
+        // Of one thought, in whichever order they come back.
+        ((("1-0", true), 63), (("1-1", true), 63), "1-0"),
+        ((("1-1", true), 63), (("1-0", true), 63), "1-0"),
     ] {
         let model = Scripted::new(vec![Turn::says(&[RECORD]); 9]);
         let mut stream = Stream::new(model, "opening".into());
-        stream.keeps_for_room(ask(first.0, 63_000_000, first.1));
-        stream.keeps_for_room(ask(second.0, 64_000_000, second.1));
+        stream.keeps_for_room(ask(first.0, first_s * 1_000_000, first.1));
+        stream.keeps_for_room(ask(second.0, second_s * 1_000_000, second.1));
         let talking = stale(true, "stuffy");
         let _ = picked(&mut stream, 70_000_000, &talking, Fresh::default()).await;
         let mut asked = Vec::new();
