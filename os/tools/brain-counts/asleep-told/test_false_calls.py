@@ -22,6 +22,9 @@ assert judged(on)[0][6] == 5.0, "the first ones are the name's, and the same aga
 assert judged(back)[0][5] and not judged(back)[0][4]
 after_all = back[:-1] + [says(70, 79, True, True, "for_me")]
 assert judged(after_all)[0][4:6] == (True, True), "taken back at a pause, and a call at its end"
+other = [name(90, 0.9), line(90, 91, "sorry", False), says(90, 91, True, False), line(90, 95, "Sorry, my thoughts are slow just now. Ask me again in a moment."), says(90, 96, False, True)]
+assert judged(other)[0][3] == KINDS[4], "the second lamp's trouble sentence"
+assert judged([*other[:3], line(90, 95, "Sorry, can you ask Anna about the train tomorrow?"), other[4]])[0][3] == KINDS[2], "a person who says sorry"
 with tempfile.TemporaryDirectory() as folder:
     path = os.path.join(folder, "bus")
     with open(path, "w") as file:

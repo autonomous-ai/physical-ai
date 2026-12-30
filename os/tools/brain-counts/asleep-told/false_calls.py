@@ -11,10 +11,21 @@ import argparse, collections, gzip, re, time
 from asleep_told import BEFORE_US, LAMP, SURE, rows
 from would_open import CALL, stretches
 
-KINDS = ("called in its words", "\"lamp\" in others' sentence", "other words", "no word, or not read")
+KINDS = ("called in its words", "\"lamp\" in others' sentence", "other words", "no word, or not read", "the other lamp in the room")
+# A second lamp whose server is slow says its trouble sentences into the room again and again (30 Dec, 6:05 to 7:05). By their words, as hear-m2's
+# `their_lines.py` of that day has them: for sorting a count, never for the lamp.
+ITS = set("sorry i couldn't could you ask me again in a moment my thoughts are slow just now answer that asking the to i'm can't reach internet".split())
+ITS_OWN = {"sorry", "again", "slow", "answer", "thoughts", "ask"}
+
+
+def of_the_other_lamp(words):
+    said = re.findall(r"[a-z']+", words.lower())
+    return bool(said) and sum(word in ITS for word in said) / len(said) >= 0.75 and bool(ITS_OWN & set(said))
 
 
 def kind(words):
+    if of_the_other_lamp(words):
+        return KINDS[4]
     return KINDS[0] if CALL.search(words) else KINDS[1] if LAMP.search(words) else KINDS[2] if words.strip() else KINDS[3]
 
 
@@ -106,6 +117,8 @@ def main():
     false = [one for one in all_ if not one[4]]
     right = [one for one in all_ if one[4]]
     print(f"{hours:.2f} hours; taken for a call by the sound while they spoke {len(all_)}: stayed one {len(right)}, taken back {len(false)}, {len(false) / hours:.1f} an hour")
+    theirs = sum(one[3] == KINDS[4] for one in false)
+    print(f"without the other lamp's own lines: taken back {len(false) - theirs}, {(len(false) - theirs) / hours:.1f} an hour")
     print(f"taken back before the line was over {sum(one[5] for one in all_)}; of those a call after all at its end {sum(one[5] for one in right)} (bar: at most 1 a day)")
     if false:
         long_ = sorted(one[1] for one in false)
