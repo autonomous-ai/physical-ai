@@ -96,6 +96,7 @@ const NOT_TOLD: &[(&str, &str)] = &[
     // Which models the lamp asks is its own matter, and so is how it came to an act.
     (MindDecision::TOPIC, "models"),
     (MindDecision::TOPIC, "acts.looked_back"),
+    (MindDecision::TOPIC, "acts.marked"),
 ];
 /// A remark the lamp kept back is told as any line that waited past its time (contract 0.394), and in the mind's own
 /// answer and decision as one that is held.
@@ -1431,7 +1432,7 @@ mod tests {
         // Nor how it came to an act, of each of them; the acts are told.
         let acts = json!([
             {"actor": "light", "verb": "set", "setting": "red", "looked_back": true},
-            {"actor": "body", "verb": "nod"},
+            {"actor": "body", "verb": "nod", "marked": true},
             {"actor": "voice", "verb": "say", "looked_back": true},
         ]);
         let acts = told(json!({"cause_id": "l5", "cause": "moment", "acts": acts}));

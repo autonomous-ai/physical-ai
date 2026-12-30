@@ -25105,6 +25105,31 @@ async fn the_decision_says_which_acts_a_look_back_asked_for() {
     assert!(first.get("looked_back").is_none(), "{first}");
 }
 
+/// The decision says which acts stood as marks in its words. A gesture goes with them, one that was called for is a deed:
+/// whoever asks whether something was done for a wish needs the two apart (core-loop-m2 on #13270, 31 December).
+#[tokio::test]
+async fn the_decision_says_which_acts_stood_in_its_words() {
+    let stage = Stage {
+        settings: vec![volume_down()],
+        ..Stage::default()
+    }
+    .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 40}})))
+    .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
+    let turns = vec![
+        Turn::says(&["[nod] Quieter now."]).calling("set_setting", quieter_asked()),
+        Turn::says(&["nothing"]).undone(),
+    ];
+    let (mind, ..) = acting(turns, stage);
+    let (decision, out) = hear(&mind, line("l-1", "Quieter please.")).await;
+    assert_eq!(out.concat().trim(), "Quieter now.");
+    let told: Vec<_> = (decision.acts.iter())
+        .map(|act| (act.actor.as_str(), act.marked))
+        .collect();
+    assert_eq!(told, [("body", true), ("voice", false)]);
+    let called = json!(decision.acts[1]);
+    assert!(called.get("marked").is_none(), "{called}");
+}
+
 /// A model that gives nothing at all: the line said meanwhile doesn't wait until it gives up. The older answer ends with
 /// it, and does nothing that comes too late.
 #[tokio::test]
@@ -33095,6 +33120,7 @@ fn a_personal_page_decision_names_the_operation_without_the_request() {
             verb: verb.into(),
             setting: Some("accepted".into()),
             looked_back: false,
+            marked: false,
         };
         act.check().unwrap();
     }

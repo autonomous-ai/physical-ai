@@ -2699,7 +2699,7 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
 # `the_pages_list_what_a_program_really_gets` compares the pages with what it sends.
 LEFT_OUT: dict[str, list[str]] = {
     "MindDecision": ["models", "withheld", "about", "taken_up"],
-    "MindAct": ["looked_back"],
+    "MindAct": ["looked_back", "marked"],
     "HearingTurn": ["words"],
     "VoiceState": ["remark", "holds"],
     "VoiceNow": ["owed", "silent", "heard"],

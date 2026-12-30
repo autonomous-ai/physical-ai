@@ -239,11 +239,13 @@ impl Marked {
     /// Only actor requests belong in the decision. A feeling takes no turn and
     /// has no actor outcome (0.175).
     pub fn act(&self) -> Option<crate::Act> {
-        match self {
-            Self::Act(name) => Some(crate::Act::new("body", "move", Some(name.clone()))),
-            Self::Light(name) => Some(crate::Act::new("light", "light", Some((*name).to_owned()))),
-            Self::Feel(_) | Self::Quiet | Self::GoOn => None,
-        }
+        let mut act = match self {
+            Self::Act(name) => crate::Act::new("body", "move", Some(name.clone())),
+            Self::Light(name) => crate::Act::new("light", "light", Some((*name).to_owned())),
+            Self::Feel(_) | Self::Quiet | Self::GoOn => return None,
+        };
+        act.marked = true;
+        Some(act)
     }
 
     /// The ask of `pai-act`, as the talker's: at the phrase `when` names, or at once. None for a

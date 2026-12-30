@@ -1988,6 +1988,7 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
                 // here, and the decision isn't lost with it: nobody would hear that it answered.
                 setting: act.setting.clone().filter(|set| pai_msgs::is_code(set)),
                 looked_back: act.looked_back,
+                marked: act.marked,
             })
         })
         .collect::<Result<Vec<_>, String>>()?;

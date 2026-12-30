@@ -2480,6 +2480,9 @@ pub struct MindAct {
     /// called for it (contract 0.416).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub looked_back: bool,
+    /// A gesture that stood as a mark in its words ("[nod] It's over"): it goes with them, and nothing was called for.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub marked: bool,
 }
 
 impl MindAct {

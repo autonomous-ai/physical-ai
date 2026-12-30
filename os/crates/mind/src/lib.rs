@@ -694,6 +694,9 @@ pub struct Act {
     /// [`pai_msgs::MindAct::looked_back`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub looked_back: bool,
+    /// [`pai_msgs::MindAct::marked`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub marked: bool,
 }
 
 impl Act {
@@ -703,6 +706,7 @@ impl Act {
             verb: verb.to_owned(),
             setting,
             looked_back: false,
+            marked: false,
         }
     }
 }
