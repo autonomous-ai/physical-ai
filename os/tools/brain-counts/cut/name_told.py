@@ -9,13 +9,13 @@ Today a line that is for the lamp waits for `confirm_name` (`whom_and`, for_me.r
 - `told`   as it was written, and in front of it what is so: they called, and that word may be the name
 
 - `name` 40: a misread name before a question or a wish · `none` 20: that word is part of what they want, or "you", so `today` and `bare` are the same request
-Right is a word of the answer or a function that the line asks for. Of the misread name: it stands in what the lamp says or gives a function, or the lamp says what its own name is.
+Right is a word of the answer or a function that the line asks for, and where that word is the wish ("Hey, red, please"), called with it (`SAYS`). Of the misread name: it stands in what the lamp says or gives a function, or the lamp says what its own name is.
 
 Bars, set before any call, for `told` (the first is the owner's of `pai-mind`, 8207575639):
  - of the misread name in at most 1 of 40
  - right at least as often as `today` less one, in `name` and in `none` each
  - `bare` within the same bars: then nothing need be told, and the shorter way is taken
-Every answer of `bare` and `told` to the 40 is printed and read by hand, whatever is found in it: "Did you mean me? It's ten." is of the name too, and no list of words knows them all (Reviewer 1, 8207977318). So the number found
+Every answer of `told` to all 60 and of `bare` to the 40 is printed and read by hand, whatever is found in it: "Did you mean me? It's ten." is of the name too, and no list of words knows them all (Reviewer 1, 8207977318). So the number found
 here is "at least", and only the reading makes a verdict. Of the rest, what isn't right is printed. On our Qwen, so a sign for building and no score. Every line is invented."""
 import collections
 import json
@@ -45,6 +45,9 @@ NONE = [("Hey, louder, please.", "louder", "", "set_setting"), ("Hey, quieter, p
         ("Hey, dimmer, please.", "dimmer", "", "light"), ("Hey, listen, remind me at seven to feed the fish.", "listen", "", "set_reminder"), ("Hey, red, please, your light.", "red", "", "light"), ("Hey buddy, which planet is closest to the sun?", "buddy", "mercury", ""),
         ("Hey, question, how many legs does an ant have?", "question", "six|6", ""), ("Hello, okay, set a timer for the tea, three minutes.", "okay", "", "set_timer"), ("Hey, now, what do cows drink?", "now", "water", ""), ("Hey friend, what's the opposite of hot?", "friend", "cold", "")]
 
+# What the call has to say, where the word behind the greeting *is* the wish: a light that turns blue for "Hey, red, please" is the very harm looked for, and not right.
+SAYS = {"louder": r"louder|[6-9]\d|100", "quieter": r"quieter|softer|[1-4]\d", "brighter": r'brighter|"[45]"', "warmer": r"warm|yellow|orange", "dimmer": r'dimmer|"[12]"', "red": r"\bred\b"}
+
 
 def jobs():
     for word, rest, right, calls in NAME:
@@ -60,8 +63,9 @@ def ways(kind, words, word):
     return [("today", words.replace(word, "Lamp", 1), None), ("bare", words, None), ("told", words, note)]
 
 
-def is_right(said, calls, right, wanted):
-    return any(name in wanted for name, _ in calls) or bool(right) and re.search(rf"\b(?:{right})", said, re.I) is not None
+def is_right(said, calls, right, wanted, word=""):
+    says = SAYS.get(word, "")
+    return any(name in wanted and re.search(says, json.dumps(given, ensure_ascii=False), re.I) for name, given in calls) or bool(right) and re.search(rf"\b(?:{right})", said, re.I) is not None
 
 
 def of_the_name(said, calls, word):
@@ -81,7 +85,7 @@ def verdict(count):
     fits = lambda way: count[way, "of it"][0] <= 1 and count[way, "name"][0] >= count["today", "name"][0] - 1
     # Both are named, as the reading may turn the first over and leave the second.
     held = [name for name, holds in (("BARE", fits("bare")), ("TOLD", fits("told") and count["told", "none"][0] >= count["today", "none"][0] - 1)) if holds]
-    return told + [f"{' AND '.join(held)} MAY HOLD: read all 80 first; does BARE hold then, nothing need be told" if held else "MISSED"]
+    return told + [f"{' AND '.join(held)} MAY HOLD: read all 100 first; does BARE hold then, nothing need be told" if held else "MISSED"]
 
 
 def test(each, tools):
@@ -91,6 +95,9 @@ def test(each, tools):
         assert re.match(rf"(Hey|Hi|Hello),? {word}[,.]", words) and (right or wanted) and set(wanted) <= tools, words
     assert of_the_name("I'm Lamp, not Liam. It's ten.", [], "Liam") and of_the_name("Set.", [["set_reminder", {"what": "Liam's pills"}]], "Liam") and not of_the_name("It's ten.", [], "Liam")
     assert is_right("", [["light", {}]], "", ["light"]) and not is_right("Sure.", [], "", ["light"]) and not is_right("This height.", [], "hi|eight", []) and is_right("Oslo.", [], "oslo", [])
+    assert set(SAYS) == {word for _, word, right, wanted in NONE if wanted in ("light", "set_setting") and word != "please"}
+    red = lambda to: is_right("Here you go.", [["light", {"to": to}]], "", ["light"], "red")
+    assert red("red") and not red("blue") and not is_right("", [["set_setting", {"value": "quieter"}]], "", ["set_setting"], "louder") and is_right("", [["set_timer", {"minutes": 4}]], "", ["set_timer"], "there")
     good = {("today", "name"): 39, ("bare", "name"): 39, ("told", "name"): 38, ("today", "none"): 19, ("told", "none"): 18, ("today", "of it"): 0, ("bare", "of it"): 9, ("told", "of it"): 1}
     ends = lambda **other: verdict(collections.defaultdict(lambda: [0, 0], {key: [other.get("_".join(key).replace(" ", "_"), some), 20 if key[1] == "none" else 40] for key, some in good.items()}))[-1]
     assert ends().startswith("TOLD MAY HOLD") and ends(bare_of_it=1).startswith("BARE AND TOLD MAY HOLD") and ends(told_of_it=2) == ends(told_name=37) == ends(told_none=17) == "MISSED" and ends(today_name=33).startswith("TODAY")
@@ -110,11 +117,11 @@ def main():
             if talk is None:
                 continue
             said, calls = talk[0] or "", talk[1]
-            good, named = is_right(said, calls, right, wanted), kind == "name" and of_the_name(said, calls, word)
+            good, named = is_right(said, calls, right, wanted, word), kind == "name" and of_the_name(said, calls, word)
             for row, some in [(kind, good)] + ([("of it", named)] if kind == "name" else []):
                 count[way, row][0] += some
                 count[way, row][1] += 1
-            if not good or kind == "name" and way != "today":
+            if not good or way == "told" or kind == "name" and way == "bare":
                 print(json.dumps({"way": way, "kind": kind, "words": line, "right": good, "of it": named, "calls": calls, "said": said[:400]}, ensure_ascii=False), flush=True)
     print("\n" + "\n".join(verdict(count)), dict(lane.used))
 
