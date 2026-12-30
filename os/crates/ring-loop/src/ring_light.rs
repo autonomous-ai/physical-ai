@@ -1452,46 +1452,47 @@ mod tests {
     /// The light goes with a voice only in the sign that the lamp listens to it, and only while it is said how loud that is.
     #[test]
     fn only_the_sign_of_a_call_or_a_touch_goes_with_the_voice() {
-        let root = Root::new("light-voice");
-        let (mut ring, _) = Rig::on(&root.0).unwrap();
-        ring.take_requests(&root.0, "boot-test").unwrap();
-        let bus = Bus::new(&root.0).unwrap();
-        let mut asks = bus
-            .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "act")
-            .unwrap();
-        let mut levels = bus
-            .publisher_declared(VoiceLevel::TOPIC, &VoiceLevel::declaration(), "hear")
-            .unwrap();
-        let mut at = 0u64;
-        for (n, (cause, colour, goes)) in [
-            (None, "blue", false),
-            (Some(pai_msgs::ActRequest::CALLED), "green", true),
-            (Some(pai_msgs::ActRequest::THINKS), "pink", false),
-            (Some(pai_msgs::ActRequest::TOUCHED), "cyan", true),
-            (Some(pai_msgs::ActRequest::NOTICED), "red", false),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let source = format!("expression-{}", cause.unwrap_or("glow"));
-            let until = at + 10_000_000;
-            let mut ask = request(&source, pai_msgs::Priority::Conversation, until, colour);
-            ask.cause = cause.map(str::to_owned);
-            asks.publish_json(1 + n as u64, &ask).unwrap();
-            assert_eq!(taken(&mut ring, &mut at), Lit::of(true, colour, 4));
+        use pai_msgs::ActRequest;
+        for (cause, goes) in [
+            (None, false),
+            (Some(ActRequest::CALLED), true),
+            (Some(ActRequest::TOUCHED), true),
+            (Some(ActRequest::THINKS), false),
+            (Some(ActRequest::NOTICED), false),
+        ] {
+            let root = Root::new(&format!("v-{}", cause.unwrap_or("none")));
+            let (mut ring, _) = Rig::on(&root.0).unwrap();
+            ring.take_requests(&root.0, "boot-test").unwrap();
+            let bus = Bus::new(&root.0).unwrap();
+            let mut asks = bus
+                .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "act")
+                .unwrap();
+            let mut levels = bus
+                .publisher_declared(VoiceLevel::TOPIC, &VoiceLevel::declaration(), "hear")
+                .unwrap();
+            let mut at = 0u64;
+            ring.tick(at);
+            // The source of a call itself is taken from `pai-act` alone.
+            let source = format!("expression-its-{}", cause.unwrap_or("glow"));
+            let priority = pai_msgs::Priority::Conversation;
+            let mut ask = request(&source, priority, 10_000_000, "green");
+            (ask.id, ask.cause) = (Some("l-1".into()), cause.map(str::to_owned));
+            asks.publish_json(1, &ask).unwrap();
+            let shown = taken(&mut ring, &mut at);
+            assert_eq!(shown, Lit::of(true, "green", 4), "{cause:?}");
             assert_eq!(ring.voice(at), None, "{cause:?}: nobody speaks");
             let said = VoiceLevel {
                 level: 90,
                 clock_id: "boot-test".into(),
-                at_us: 1 + n as u64,
+                at_us: 1,
             };
-            levels.publish_json(said.at_us, &said).unwrap();
+            levels.publish_json(1, &said).unwrap();
             std::thread::sleep(Duration::from_millis(5));
             at += STEP_US;
             ring.tick(at);
             assert_eq!(ring.voice(at), goes.then_some(90), "{cause:?}");
             at += 250_000;
-            assert_eq!(ring.voice(at), None, "{cause:?}: nobody says it any more");
+            assert_eq!(ring.voice(at), None, "{cause:?}: nobody says it now");
         }
     }
 
