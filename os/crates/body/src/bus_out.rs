@@ -856,8 +856,8 @@ struct Publishing {
     resisted: Vec<Instant>,
     resisted_in_all: [u16; 3],
     /// Where and when each head and base joint last met resistance, until
-    /// it is seen to have moved from there or [`RESISTANCE_SAID_FOR`] is
-    /// over: at rest nothing asks it to move, so that it hasn't says nothing.
+    /// it is seen to have moved from there, is where its pose wants it, or
+    /// [`RESISTANCE_SAID_FOR`] is over.
     stopped: [Option<(u16, Instant)>; 3],
     /// `body/limits`: the body's own, and when last said.
     limits: Publisher,
@@ -964,8 +964,11 @@ impl Publishing {
                 self.resisted.push(now);
                 *stopped = Some((is, now));
             }
-            *stopped =
-                stopped.filter(|(at, when)| at.abs_diff(is) <= crate::HAND_MOVED && lately(*when));
+            // One that stands where its pose wants it has nothing to move for: that it hasn't is no trouble.
+            let wanted_elsewhere = glimpse.wanted[index].abs_diff(is) > crate::HAND_MOVED;
+            *stopped = stopped.filter(|(at, when)| {
+                wanted_elsewhere && at.abs_diff(is) <= crate::HAND_MOVED && lately(*when)
+            });
         }
         self.resisted_in_all = glimpse.eased;
         self.resisted.retain(|at| lately(*at));
@@ -1783,6 +1786,8 @@ mod tests {
         };
         let mut seen = glimpse(0);
         assert_eq!(told(&seen).0, Level::Ok);
+        // Its pose wants the head well past there.
+        seen.wanted[1] = seen.positions[1] + 60;
         seen.eased = [0, 1, 0];
         let stuck = "head_roll met resistance and stopped pushing, and has not moved since";
         assert_eq!(told(&seen), (Level::Warn, stuck.into(), "1".into()));
@@ -1795,6 +1800,42 @@ mod tests {
         // Back at that place by its own move, it isn't stuck there.
         seen.positions[1] -= crate::HAND_MOVED + 1;
         assert_eq!(told(&seen).0, Level::Ok);
+        drop(publishing);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The test lamp, 30 Dec (#13196): behind a start it told somebody that its head was stuck, with nothing asking the head to
+    /// move. Said while it is held short of where it is wanted, and no longer once that is where it stands.
+    #[test]
+    fn a_joint_that_stands_where_it_is_wanted_is_not_said_to_be_stuck() {
+        let root = std::path::PathBuf::from(format!("/tmp/lb-not-stuck-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut publishing = Publishing::on(&bus).unwrap();
+        let mut reports = bus
+            .subscribe_typed(Diagnostic::TOPIC, "test", Diagnostic::TYPE)
+            .unwrap();
+        let mut told = |glimpse: &Glimpse| {
+            publishing.since_report = None;
+            publishing.step(glimpse, false, Instant::now());
+            let said = reports.recv(Duration::from_secs(5)).unwrap();
+            let said: Diagnostic = said.expect("a report").parse().unwrap();
+            said.level
+        };
+        let mut seen = glimpse(0);
+        let is = seen.positions[0];
+        assert_eq!(told(&seen), Level::Ok);
+        seen.eased = [1, 0, 0];
+        seen.wanted[0] = is - 60;
+        assert_eq!(told(&seen), Level::Warn, "held short of where it is wanted");
+        seen.wanted[0] = is + crate::HAND_MOVED;
+        assert_eq!(told(&seen), Level::Ok, "nothing asks it to move");
+        // Wanted elsewhere again it sets out anew, and is said once it meets something anew.
+        seen.wanted[0] = is - 60;
+        assert_eq!(told(&seen), Level::Ok);
+        seen.eased = [2, 0, 0];
+        assert_eq!(told(&seen), Level::Warn);
         drop(publishing);
         std::fs::remove_dir_all(root).unwrap();
     }
