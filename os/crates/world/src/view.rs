@@ -65,7 +65,7 @@ pub const DOING_US: u64 = 15_000_000;
 /// The consents are said each second, each good for three
 /// (`ConsentState::LASTS`): older, the seen-activity yes has lapsed.
 pub const CONSENT_US: u64 = 3_000_000;
-/// At most this many faces' tracks are remembered.
+/// At most this many faces' tracks are remembered of those that were near once, as many as the eyes keep prints of, and as many of the others.
 const TRACKS_KEPT: usize = 16;
 /// A laughter score over this, in a window the lamp wasn't speaking in, is a
 /// laugh (`crates/ears/examples/score_wav.rs`).
@@ -152,6 +152,8 @@ struct FaceKept {
     unlike: Vec<u64>,
     /// The body it was last seen on ([`crate::same_body`]).
     body: Option<u64>,
+    /// It was near the lamp once, by the eyes' own bar: only of such a face they read a print, by which they may know it again.
+    near: bool,
 }
 
 impl FaceKept {
@@ -807,6 +809,7 @@ impl Grown {
                     places: VecDeque::new(),
                     unlike: Vec::new(),
                     body: None,
+                    near: false,
                 });
             }
             let Some(kept) = self.tracks.iter_mut().find(|kept| kept.id == id) else {
@@ -817,6 +820,7 @@ impl Grown {
             }
             kept.seen = at_us;
             kept.body = body.of(face).or(kept.body);
+            kept.near |= face.ymax - face.ymin >= pai_msgs::SOMEONE_TALL;
             let wide = f64::from((face.xmax - face.xmin).clamp(0.0, 1.0));
             kept.places.push_back((at_us, middle_of(face), wide));
             while (kept.places.front()).is_some_and(|(at, ..)| at_us.saturating_sub(*at) > MOVED_US)
@@ -841,12 +845,16 @@ impl Grown {
                 .iter()
                 .any(|f| to_code(&f.id).as_ref() == Some(id))
         };
-        while self.tracks.len() > TRACKS_KEPT
-            && let Some(gone) = (0..self.tracks.len())
-                .filter(|&at| !in_look(&self.tracks[at].id))
-                .min_by_key(|&at| (self.last_of(at), self.tracks[at].seen))
-        {
-            self.tracks.remove(gone);
+        // Each of the two for itself: whoever walked by across a busy room took the number of who had sat there, whom the eyes still knew
+        // (30 Dec, #13196), and none of those who sat there may cost one across the room theirs (Mirror PM, Learn).
+        for near in [true, false] {
+            while self.tracks.iter().filter(|kept| kept.near == near).count() > TRACKS_KEPT
+                && let Some(gone) = (0..self.tracks.len())
+                    .filter(|&at| self.tracks[at].near == near && !in_look(&self.tracks[at].id))
+                    .min_by_key(|&at| (self.last_of(at), self.tracks[at].seen))
+            {
+                self.tracks.remove(gone);
+            }
         }
         seen.sort_by(|a, b| b.height.total_cmp(&a.height));
         if let Some(face) = faces
