@@ -1,0 +1,40 @@
+4625d4e8c7, where_do_they_go.py, 30
+
+
+## day30, 1443 clips of ours
+
+**no clip of ours: 213 of 1035 lines of 1.9 s and more have no word**
+| why | lines | read by the room's reader · the better one | seconds, the middle | a person, of 100: the middle (known) | under 50 | dB over the room: the middle (known) | the lamp was speaking |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| held back asleep | 4 | 3 · 1 | 3 (4) | 90 (4) | 0 of 4 | – | 0 |
+| not read | 4 | 0 · 4 | 2 (4) | 100 (4) | 1 of 4 | 12 (4) | 0 |
+| had some, then none *(by the whole second reading 35)* | 53 | 0 · 53 | 10 (53) | 100 (53) | 1 of 53 | 14 (53) | 4 |
+| never any | 152 | 2 · 150 | 4 (152) | 100 (147) | 6 of 147 | 10 (151) | 24 |
+| has words | 822 | 539 · 283 | 4 (822) | 100 (805) | 28 of 805 | 11 (822) | 30 |
+
+of those that never had any, against those with words, by how loud and how sure
+| | never any | has words | of 100 lines, without |
+|---|---:|---:|---:|
+| a person 50 and more, 15 dB and more | 36 | 262 | 12 |
+| a person 50 and more, softer | 105 | 515 | 17 |
+| a person under 50 | 6 | 28 | 18 |
+| not known | 5 | 17 | 23 |
+
+by the hour, never any · has words: 8: 0 · 6, 9: 8 · 40, 10: 27 · 95, 11: 21 · 71, 12: 35 · 133, 13: 18 · 76, 14: 12 · 104, 15: 8 · 102, 16: 9 · 158, 17: 14 · 37
+
+**with a clip of ours: 5 of 264 lines of 1.9 s and more have no word**
+| why | lines | read by the room's reader · the better one | seconds, the middle | a person, of 100: the middle (known) | under 50 | dB over the room: the middle (known) | the lamp was speaking |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| not read | 1 | 1 · 0 | 3 (1) | 100 (1) | 0 of 1 | – | 0 |
+| never any | 4 | 1 · 3 | 5 (4) | 100 (3) | 0 of 3 | 10 (4) | 0 |
+| has words | 259 | 22 · 237 | 3 (259) | 100 (239) | 1 of 239 | 16 (259) | 42 |
+
+of those that never had any, against those with words, by how loud and how sure
+| | never any | has words | of 100 lines, without |
+|---|---:|---:|---:|
+| a person 50 and more, 15 dB and more | 1 | 136 | 1 |
+| a person 50 and more, softer | 2 | 102 | 2 |
+| a person under 50 | 0 | 1 | 0 |
+| not known | 1 | 20 | 5 |
+
+by the hour, never any · has words: 10: 1 · 47, 11: 0 · 88, 12: 0 · 5, 13: 0 · 10, 14: 0 · 1, 16: 0 · 2, 17: 3 · 102, 18: 0 · 4

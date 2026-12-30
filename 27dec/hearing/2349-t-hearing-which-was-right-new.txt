@@ -1,0 +1,184 @@
+4625d4e8c7, which_was_right.py, 85 plays of 29 and 30 Dec, look48 of tonight in it; REPLACES the print of f5fa232333, which was held
+
+t1229a-fresh16: 8 pairs that differ, 5 nearer, 2 further off
+t1229a-look48: 9 pairs that differ, 5 nearer, 2 further off
+t1229a-pm-evening: 5 pairs that differ, 3 nearer, 2 further off
+t1229a-stops30: 23 pairs that differ, 15 nearer, 4 further off
+t1229a-whom50: 16 pairs that differ, 8 nearer, 6 further off
+t1229b-pm-evening: 3 pairs that differ, 3 nearer, 0 further off
+t1229b-rest24: 4 pairs that differ, 3 nearer, 1 further off
+t1229b-timers12: 9 pairs that differ, 5 nearer, 2 further off
+t1229c-asleep24: 0 pairs that differ, 0 nearer, 0 further off
+t1229c-fresh16: 4 pairs that differ, 2 nearer, 0 further off
+t1229c-pm-evening: 3 pairs that differ, 1 nearer, 2 further off
+t1229c-settings24: 5 pairs that differ, 2 nearer, 2 further off
+t1229d-friend24: 14 pairs that differ, 9 nearer, 2 further off
+t1229d-pm-evening: 2 pairs that differ, 1 nearer, 1 further off
+t1229d-timers12: 8 pairs that differ, 3 nearer, 4 further off
+t1229d-words8: 0 pairs that differ, 0 nearer, 0 further off
+t1229f-far: 20 pairs that differ, 14 nearer, 3 further off
+t1229f-loud12-music: 12 pairs that differ, 5 nearer, 4 further off
+t1229f-loud12-tv: 7 pairs that differ, 0 nearer, 1 further off
+t1229f-pm-again7: 3 pairs that differ, 2 nearer, 1 further off
+t1229f-pm-evening: 8 pairs that differ, 3 nearer, 4 further off
+t1229g-asleep24: 17 pairs that differ, 6 nearer, 11 further off
+t1229g-asleep24b: 10 pairs that differ, 4 nearer, 2 further off
+t1229g-bare10: 6 pairs that differ, 1 nearer, 3 further off
+t1229g-begins-20: 1 pairs that differ, 1 nearer, 0 further off
+t1229g-far: 21 pairs that differ, 12 nearer, 2 further off
+t1229g-feeling10: 4 pairs that differ, 4 nearer, 0 further off
+t1229g-forget10: 4 pairs that differ, 2 nearer, 2 further off
+t1229g-forget4: 1 pairs that differ, 0 nearer, 0 further off
+t1229g-friend24-near: 11 pairs that differ, 7 nearer, 2 further off
+t1229g-its-story20: 10 pairs that differ, 9 nearer, 0 further off
+t1229g-look48: 13 pairs that differ, 6 nearer, 4 further off
+t1229g-loud12-many: 2 pairs that differ, 1 nearer, 1 further off
+t1229g-loud12-music: 11 pairs that differ, 5 nearer, 5 further off
+t1229g-loud12-tv: 7 pairs that differ, 0 nearer, 2 further off
+t1229g-not-today20: 2 pairs that differ, 2 nearer, 0 further off
+t1229g-others-28: 7 pairs that differ, 3 nearer, 3 further off
+t1229g-pairs12: 7 pairs that differ, 4 nearer, 3 further off
+t1229g-pm-again7b: 3 pairs that differ, 1 nearer, 2 further off
+t1229g-pm-evening: 6 pairs that differ, 5 nearer, 1 further off
+t1229g-quietuntil: 5 pairs that differ, 3 nearer, 1 further off
+t1229g-settings20: 2 pairs that differ, 1 nearer, 1 further off
+t1229g-soft15: 9 pairs that differ, 6 nearer, 1 further off
+t1229g-story-again5: 1 pairs that differ, 0 nearer, 0 further off
+t1229g-story-again6: 4 pairs that differ, 2 nearer, 2 further off
+t1229g-time-again: 5 pairs that differ, 3 nearer, 1 further off
+t1229g-timers12: 9 pairs that differ, 5 nearer, 3 further off
+t1229g-tongue10: 1 pairs that differ, 1 nearer, 0 further off
+t1229g-twotongues-short: 8 pairs that differ, 2 nearer, 0 further off
+t1229g-watch10: 1 pairs that differ, 0 nearer, 0 further off
+t1229g-words8: 2 pairs that differ, 2 nearer, 0 further off
+t1229w-pm-evening: 0 pairs that differ, 0 nearer, 0 further off
+t1230d-among-30: 27 pairs that differ, 17 nearer, 2 further off
+t1230d-bare10: 7 pairs that differ, 3 nearer, 2 further off
+t1230d-loud12-many: 3 pairs that differ, 1 nearer, 1 further off
+t1230e-among-30: 18 pairs that differ, 13 nearer, 3 further off
+t1230e-hour-again: 2 pairs that differ, 0 nearer, 1 further off
+t1230e-time-again: 1 pairs that differ, 0 nearer, 1 further off
+t1230h-every10: 0 pairs that differ, 0 nearer, 0 further off
+t1230h-time-again: 5 pairs that differ, 4 nearer, 0 further off
+t1230l-level5-at75: 0 pairs that differ, 0 nearer, 0 further off
+t1230n-about-30: 7 pairs that differ, 1 nearer, 2 further off
+t1230n-among-30: 25 pairs that differ, 16 nearer, 4 further off
+t1230n-asks-12: 5 pairs that differ, 3 nearer, 2 further off
+t1230n-asks-21: 2 pairs that differ, 0 nearer, 1 further off
+t1230n-greets20: 9 pairs that differ, 3 nearer, 2 further off
+t1230n-look48: 10 pairs that differ, 6 nearer, 3 further off
+t1230n-whose-40: 15 pairs that differ, 7 nearer, 5 further off
+t1230n-yes-and-behind: 3 pairs that differ, 1 nearer, 2 further off
+t1230p-loud12-many: 3 pairs that differ, 1 nearer, 0 further off
+t1230p-loud5-at70: 0 pairs that differ, 0 nearer, 0 further off
+t1230s-among-30: 24 pairs that differ, 16 nearer, 3 further off
+t1230s-older-15: 12 pairs that differ, 6 nearer, 3 further off
+t1230s-soft15q: 1 pairs that differ, 0 nearer, 1 further off
+t1230s-soft15q-b: 6 pairs that differ, 4 nearer, 0 further off
+t1230u-loud12-many: 2 pairs that differ, 2 nearer, 0 further off
+t1230u-soft15q: 9 pairs that differ, 4 nearer, 3 further off
+t1230v-greets20: 11 pairs that differ, 8 nearer, 0 further off
+t1230v-yes-and-behind: 7 pairs that differ, 4 nearer, 1 further off
+t1230w-loud12-many: 0 pairs that differ, 0 nearer, 0 further off
+t1230x-loud12-many: 5 pairs that differ, 0 nearer, 2 further off
+t1230x-vol-60: 1 pairs that differ, 1 nearer, 0 further off
+t1230y-loud12-many: 10 pairs that differ, 6 nearer, 1 further off
+t1230y-soft15q: 9 pairs that differ, 5 nearer, 3 further off
+t1230y2-loud12-many: 7 pairs that differ, 4 nearer, 0 further off
+
+## all together
+| | pairs that differ | nearer | as near | **further off** | words wrong, first · second · either, of | words that matter: gained · lost |
+|---|---:|---:|---:|---:|---|---:|
+| out of the room, nothing but our words | 266 | 162 | 38 | 66 | 474 · 292 · 191, of 2426 | 68 · 49 |
+| out of the room, others in it too | 63 | 14 | 33 | 16 | 195 · 181 · 161, of 538 | 14 · 14 |
+| within a talk, nothing but our words | 231 | 143 | 34 | 54 | 504 · 375 · 305, of 2417 | 71 · 29 |
+| within a talk, others in it too | 39 | 4 | 28 | 7 | 140 · 139 · 131, of 384 | 5 · 3 |
+
+words that matter, had in the first reading and gone in the second
+| request | | words we played |
+|---|---|---|
+| t1229a-look48 look-sport-01 | within a talk | leading |
+| t1229a-look48 look-travel-05 | out of the room | bay |
+| t1229a-pm-evening 18-goon | out of the room | go |
+| t1229a-pm-evening 26-sister | out of the room | fourth |
+| t1229a-stops30 stop-04 | within a talk | clouds |
+| t1229a-stops30 stop-20 | within a talk | out, loud |
+| t1229a-stops30 stop-22 | out of the room | drifts |
+| t1229a-stops30 stop-29 | within a talk | out, loud |
+| t1229a-whom50 whom-called-among-others-01 | within a talk | too |
+| t1229b-timers12 near-02 | out of the room | set |
+| t1229c-pm-evening 29-dentist | within a talk | dentist |
+| t1229d-friend24 joke-4a | out of the room | plant |
+| t1229d-friend24 joke-5a | out of the room | lamps |
+| t1229d-timers12 cancel-01 | out of the room | timer, seconds |
+| t1229d-timers12 talking-01 | out of the room | timer, seconds |
+| t1229d-timers12 near-02 | out of the room | set |
+| t1229f-far far-22 | within a talk | one |
+| t1229f-far far-30 | within a talk | stop |
+| t1229f-loud12-music loud12-music-24 | out of the room | moon |
+| t1229f-pm-again7 09-cup | out of the room | twenty, two |
+| t1229f-pm-evening 14-remind | within a talk | nine |
+| t1229f-pm-evening 26-sister | out of the room | fourth |
+| t1229g-asleep24 asleep-karen-04 | out of the room | violin |
+| t1229g-asleep24 asleep-karen-05 | out of the room | made |
+| t1229g-asleep24 asleep-karen-06 | out of the room | wrote |
+| t1229g-far far-04 | within a talk | owls |
+| t1229g-far far-16 | out of the room | one |
+| t1229g-far far-25 | within a talk | afraid |
+| t1229g-forget10 forget-05a | out of the room | three, legs |
+| t1229g-forget10 forget-09a | out of the room | stand |
+| t1229g-friend24-near joke-5a | out of the room | lamps |
+| t1229g-its-story20 begin-05 | out of the room | birds |
+| t1229g-its-story20 begin-16 | within a talk | winter |
+| t1229g-look48 look-opening-hours-02 | out of the room | louvre |
+| t1229g-loud12-many loud12-many-04 | out of the room | winter |
+| t1229g-loud12-music loud12-music-07 | out of the room | cook |
+| t1229g-loud12-music loud12-music-16 | out of the room | bees, winter |
+| t1229g-loud12-music loud12-music-22 | out of the room | hanoi |
+| t1229g-others-28 whom-turns-to-a-person-02 | out of the room | leap |
+| t1229g-others-28 whom-on-the-phone-03 | out of the room | all, right |
+| t1229g-pairs12 pair-03 | within a talk | timer |
+| t1229g-pm-again7b 09-cup | out of the room | twenty, two |
+| t1229g-pm-again7b 18-goon | within a talk | on |
+| t1229g-pm-evening 26-sister | out of the room | fourth |
+| t1229g-quietuntil until-1 | within a talk | talk, again |
+| t1229g-story-again6 begin-01 | out of the room | moon |
+| t1229g-story-again6 begin-02 | within a talk | snow |
+| t1229g-timers12 seconds-01 | out of the room | seconds |
+| t1229g-timers12 two-01 | out of the room | seconds |
+| t1230d-among-30 among-11 | out of the room | too, short |
+| t1230d-among-30 among-11 | within a talk | too |
+| t1230d-among-30 among-13 | within a talk | rain |
+| t1230d-among-30 among-15 | out of the room | after |
+| t1230d-bare10 bare-goes-on-05 | out of the room | early |
+| t1230d-loud12-many loud12-many-11 | within a talk | moon |
+| t1230e-among-30 among-12 | within a talk | too, short |
+| t1230e-among-30 among-18 | within a talk | free |
+| t1230e-among-30 among-30 | within a talk | out |
+| t1230n-about-30 to-it-05 | within a talk | joke |
+| t1230n-among-30 among-01 | within a talk | one |
+| t1230n-among-30 among-22 | out of the room | wolves |
+| t1230n-greets20 greets-04 | out of the room | morning, legs |
+| t1230n-greets20 about-06 | out of the room | on |
+| t1230n-look48 look-sport-01 | out of the room | bundesliga |
+| t1230n-whose-40 answer-07 | out of the room | tired |
+| t1230n-whose-40 again-07 | out of the room | bees, make |
+| t1230n-yes-and-behind yes-05 | out of the room | dim |
+| t1230n-yes-and-behind behind-08 | within a talk | light |
+| t1230s-among-30 among-02 | within a talk | along |
+| t1230s-among-30 among-08 | out of the room | him |
+| t1230s-among-30 among-12 | out of the room | bees |
+| t1230s-among-30 among-23 | within a talk | flat |
+| t1230s-older-15 older-10 | within a talk | train |
+| t1230s-soft15q-b soft15q-1-10 | out of the room | bees |
+| t1230u-soft15q soft15q-5-10 | out of the room | spider |
+| t1230u-soft15q soft15q-1-10 | out of the room | bees |
+| t1230v-greets20 greets-04 | out of the room | morning |
+| t1230v-greets20 about-08 | out of the room | cant |
+| t1230x-loud12-many loud12-many-04 | out of the room | winter |
+| t1230x-loud12-many loud12-many-05 | out of the room | mona |
+| t1230y-soft15q soft15q-5-00 | out of the room | violin |
+
+**out of the room: whoever answers should have both (176 nearer, 82 further off)**
+
+**within a talk: whoever answers should have both (147 nearer, 61 further off)**

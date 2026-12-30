@@ -1,0 +1,9 @@
+4625d4e8c7, where_do_they_go.py, two
+
+
+## t1229g-twotongues-short, 0 clips of ours
+
+**no clip of ours: 0 of 9 lines of 1.9 s and more have no word**
+| why | lines | read by the room's reader · the better one | seconds, the middle | a person, of 100: the middle (known) | under 50 | dB over the room: the middle (known) | the lamp was speaking |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| has words | 9 | 0 · 9 | 3 (9) | 100 (8) | 0 of 8 | 15 (9) | 0 |

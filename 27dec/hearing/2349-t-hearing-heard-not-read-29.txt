@@ -1,0 +1,22 @@
+4625d4e8c7, where_do_they_go.py, 29
+
+
+## h29, 1444 clips of ours
+
+**no clip of ours: 264 of 1301 lines of 1.9 s and more have no word**
+| why | lines | read by the room's reader · the better one | seconds, the middle | a person, of 100: the middle (known) | under 50 | dB over the room: the middle (known) | the lamp was speaking |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| not read | 74 | 0 · 74 | 4 (74) | 72 (74) | 29 of 74 | 10 (74) | 0 |
+| had some, then none *(by the whole second reading 45)* | 60 | 0 · 60 | 16 (60) | 100 (59) | 4 of 59 | 18 (60) | 4 |
+| never any | 130 | 5 · 125 | 4 (130) | 100 (127) | 17 of 127 | 12 (130) | 15 |
+| has words | 1037 | 716 · 321 | 4 (1037) | 100 (1020) | 101 of 1020 | 12 (1037) | 14 |
+
+of those that never had any, against those with words, by how loud and how sure
+| | never any | has words | of 100 lines, without |
+|---|---:|---:|---:|
+| a person 50 and more, 15 dB and more | 51 | 416 | 11 |
+| a person 50 and more, softer | 59 | 503 | 10 |
+| a person under 50 | 17 | 101 | 14 |
+| not known | 3 | 17 | 15 |
+
+by the hour, never any · has words: 8: 1 · 15, 9: 26 · 141, 10: 3 · 73, 11: 28 · 161, 12: 4 · 43, 13: 3 · 23, 14: 8 · 131, 15: 10 · 99, 16: 12 · 158, 17: 35 · 186, 18: 0 · 7
