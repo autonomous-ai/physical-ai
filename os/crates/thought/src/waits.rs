@@ -62,27 +62,56 @@ impl On {
         }
     }
 
-    /// What of `world/state` it is held against: another value than the last thought was told, and it has come. Null for one that comes as an event or a line.
-    fn stands(self, world: &Value) -> Value {
+    /// What of `world/state` it is held against, part by part, null where nobody can tell just now. None for one that comes as an event or a line.
+    fn stands(self, world: &Value) -> Vec<Value> {
+        let known = |value: &Value| match value.as_str() {
+            Some("unknown") => Value::Null,
+            _ => value.clone(),
+        };
         let more = &world["signals"]["desk"]["seen_more"];
+        // Of somebody who is seen, no yawn yet is known as well.
+        let last = |at: &Value| match more.is_object() {
+            true => json!(at.as_u64().unwrap_or(0)),
+            false => Value::Null,
+        };
+        let (heard, light) = (&world["heard"], &world["self"]["light"]);
         match self {
-            Self::Eats => json!([more["drank_times"], more["ate_times"]]),
-            Self::Stretch => json!([more["yawned_us"], more["stretched_us"]]),
-            Self::Air => json!([world["air"]["feel"], world["air"]["dust"]]),
-            Self::Light => json!([
-                world["seen"]["light"]["dark"],
-                (world["self"]["light"]["whose"] == "person").then(|| [
-                    &world["self"]["light"]["on"],
-                    &world["self"]["light"]["colour"],
-                    &world["self"]["light"]["level"]
-                ])
-            ]),
-            Self::Music => json!(world["heard"]["music_playing_s"].is_u64()),
-            Self::Room => world["room"].clone(),
-            Self::Another | Self::Call | Self::Talk | Self::Laughter => Value::Null,
+            Self::Eats => vec![more["drank_times"].clone(), more["ate_times"].clone()],
+            Self::Stretch => vec![last(&more["yawned_us"]), last(&more["stretched_us"])],
+            Self::Air => vec![known(&world["air"]["feel"]), known(&world["air"]["dust"])],
+            Self::Light => vec![
+                world["seen"]["light"]["dark"].clone(),
+                match light["whose"].as_str() {
+                    None => Value::Null,
+                    Some("person") => json!([light["on"], light["colour"], light["level"]]),
+                    Some(_) => json!(NOT_THEIRS),
+                },
+            ],
+            Self::Music if heard["music_playing_s"].is_u64() => vec![json!(true)],
+            Self::Music if heard["music_stopped_ms_ago"].is_u64() => vec![json!(false)],
+            Self::Music => vec![Value::Null],
+            Self::Room => vec![known(&world["room"])],
+            Self::Another | Self::Call | Self::Talk | Self::Laughter => vec![],
+        }
+    }
+
+    /// Whether a part that `was` so and `is` so now has come: only more is more and only later is later, and that the lamp lights itself again is its own doing.
+    fn is_come(self, was: &Value, is: &Value) -> bool {
+        if is.is_null() || is == NOT_THEIRS {
+            return false;
+        }
+        match self {
+            // The first music there is comes, too: before it nobody can tell that there was none.
+            Self::Music => *is != json!(was == true),
+            _ if was.is_null() => false,
+            Self::Eats | Self::Stretch => is.as_u64() > was.as_u64(),
+            _ => is != was,
         }
     }
 }
+
+/// The light at the lamp when it isn't one that a person asked for.
+const NOT_THEIRS: &str = "not theirs";
 
 /// The line `waits for:` as it is written.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -93,6 +122,8 @@ pub struct Said {
     /// A minute of the day, and what about it.
     pub hours: Vec<(u16, String)>,
     pub over: Vec<On>,
+    /// The minutes of the hours it wants no more.
+    pub hours_over: Vec<u16>,
 }
 
 /// Reads it. What is none of its parts is passed over: a name nobody gave it is nothing that could come.
@@ -111,6 +142,9 @@ pub fn read(line: &str) -> Said {
             said.again = minutes(rest);
         } else if let Some(name) = small.strip_prefix("no more ") {
             said.over.extend(On::named(name));
+            let name = name.strip_prefix("at ").unwrap_or(name);
+            let over = hour(&format!("at {name}"));
+            said.hours_over.extend(over.map(|(minute, _)| minute));
         } else if let Some(hour) = hour(part) {
             said.hours.push(hour);
         } else if let Some(on) = On::named(&small).filter(|on| !said.names.contains(on)) {
@@ -235,8 +269,8 @@ fn hour(part: &str) -> Option<(u16, String)> {
 struct Wait {
     on: On,
     since_us: u64,
-    /// How it stood for the last whole thought that was told ([`On::stands`]).
-    stood: Value,
+    /// How it stood for the last whole thought that was told, or when that could last be told ([`On::stands`]).
+    stood: Vec<Value>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -277,9 +311,25 @@ impl Waits {
     pub fn come(&self, world: &Value, came: impl Fn(On) -> bool) -> Vec<On> {
         let comes = |wait: &&Wait| match wait.on {
             On::Another | On::Call | On::Talk | On::Laughter => came(wait.on),
-            on => on.stands(world) != wait.stood,
+            on => {
+                let is = on.stands(world);
+                let mut parts = wait.stood.iter().zip(&is);
+                parts.any(|(was, is)| on.is_come(was, is))
+            }
         };
         self.each.iter().filter(comes).map(|wait| wait.on).collect()
+    }
+
+    /// The world as it is now, at each look. What nobody could tell before stands as it is first known, and a count that begins anew, as they sat down again, from there.
+    pub fn sees(&mut self, world: &Value) {
+        for wait in &mut self.each {
+            for (was, is) in wait.stood.iter_mut().zip(wait.on.stands(world)) {
+                let anew = wait.on == On::Eats && !is.is_null() && is.as_u64() < was.as_u64();
+                if anew || was.is_null() && wait.on != On::Music {
+                    *was = is;
+                }
+            }
+        }
     }
 
     pub fn an_hour_is_due(&self, now_us: u64) -> bool {
@@ -308,17 +358,25 @@ impl Waits {
         self.each
             .retain(|wait| !came.on.contains(&wait.on) && !said.over.contains(&wait.on));
         self.hours.retain(|hour| hour.due_us > came.now_us);
+        let over = &said.hours_over;
+        self.hours.retain(|hour| !over.contains(&hour.minute));
         for on in said.names {
             if !self.on(on) {
                 self.each.push(Wait {
                     on,
                     since_us: now_us,
-                    stood: Value::Null,
+                    stood: vec![],
                 });
             }
         }
         for wait in &mut self.each {
-            wait.stood = wait.on.stands(world);
+            let is = wait.on.stands(world);
+            wait.stood.resize(is.len(), Value::Null);
+            for (was, is) in wait.stood.iter_mut().zip(is) {
+                if !is.is_null() {
+                    *was = is;
+                }
+            }
         }
         if let Some(clock) = clock {
             for (minute, about) in said.hours {
@@ -372,10 +430,17 @@ impl Waits {
         };
         let list = |name: &str| kept[name].as_array().into_iter().flatten();
         let each = list("each").filter_map(|one| {
+            let on = On::named(one[0].as_str()?)?;
+            let mut stood = one[2].as_array().cloned().unwrap_or_default();
+            stood.resize(on.stands(&Value::Null).len(), Value::Null);
+            // A time of the clock before the whole lamp's start is later than any to come.
+            if on == On::Stretch && stood.iter().any(|at| at.as_u64() > Some(now_us)) {
+                stood.fill(Value::Null);
+            }
             Some(Wait {
-                on: On::named(one[0].as_str()?)?,
+                on,
                 since_us: us(&one[1])?,
-                stood: one[2].clone(),
+                stood,
             })
         });
         let hours = list("hours").filter_map(|one| {
@@ -613,6 +678,76 @@ mod tests {
             MIN,
         );
         assert_eq!(waits.come(&air("fresh"), |_| true), [On::Air]);
+    }
+
+    /// It waits for `line`, having been told the first of `worlds`. Of what it sees behind that only the last is a coming.
+    fn only_the_last_comes(line: &str, worlds: &[Value]) {
+        let mut waits = Waits::default();
+        waits.told(&Came::default(), read(line), &worlds[0], None, 0);
+        for (n, world) in worlds.iter().enumerate().skip(1) {
+            waits.sees(world);
+            let comes = !waits.come(world, |_| false).is_empty();
+            assert_eq!(comes, n + 1 == worlds.len(), "{line}: {n}, {world}");
+        }
+    }
+
+    /// Nobody can tell for a while, or they sit down anew: nothing of that has come. More, later, or other than it was last known has.
+    #[test]
+    fn what_nobody_can_tell_has_not_come() {
+        let no = || json!({});
+        let desk = |more: Value| json!({"signals": {"desk": {"seen_more": more}}});
+        let ate = |n: u32| desk(json!({"drank_times": n, "ate_times": 0}));
+        only_the_last_comes("food or drink", &[ate(2), no(), ate(2), ate(0), ate(1)]);
+        only_the_last_comes("food or drink", &[no(), ate(0), no(), ate(1)]);
+        let at = |at: Option<u64>| desk(json!({"yawned_us": at}));
+        let (none, first, later) = (at(None), at(Some(5)), at(Some(9)));
+        let seen = [first.clone(), no(), none.clone(), first.clone(), later];
+        only_the_last_comes("a stretch", &seen);
+        only_the_last_comes("a stretch", &[none, no(), first]);
+        let air = |feel: &str| json!({"air": {"feel": feel}});
+        let seen = ["fresh", "unknown", "fresh", "stuffy"].map(air);
+        only_the_last_comes("the air", &seen);
+        only_the_last_comes("the air", &["unknown", "fresh", "stuffy"].map(air));
+        let room = |room: &str| json!({"room": room});
+        let seen = ["quiet", "unknown", "quiet", "busy"].map(room);
+        only_the_last_comes("the room", &seen);
+        let dark = |dark: bool| json!({"seen": {"light": {"dark": dark}}});
+        let seen = [dark(false), no(), dark(false), dark(true)];
+        only_the_last_comes("the light", &seen);
+        let lit = |whose: &str, n: u32| json!({"self": {"light": {"whose": whose, "level": n}}});
+        let theirs = |n: u32| lit("person", n);
+        let seen = [lit("lamp", 3), lit("skill", 5), theirs(5)];
+        only_the_last_comes("the light", &seen);
+        let seen = [theirs(5), lit("lamp", 3), theirs(5), theirs(9)];
+        only_the_last_comes("the light", &seen);
+        let plays = || json!({"heard": {"music_playing_s": 12}});
+        let over = json!({"heard": {"music_stopped_ms_ago": 5}});
+        only_the_last_comes("music", &[no(), no(), plays()]);
+        only_the_last_comes("music", &[plays(), no(), plays(), over]);
+    }
+
+    /// A whole thought about something else, begun while nobody could tell how the air was, forgets nothing of it.
+    #[test]
+    fn it_stands_as_it_was_last_known() {
+        let air = |feel: &str| json!({"air": {"feel": feel}});
+        let (mut waits, none) = (Waits::default(), Came::default());
+        waits.told(&none, read("the air"), &air("fresh"), None, 0);
+        waits.told(&none, Said::default(), &json!({}), None, MIN);
+        assert!(waits.come(&air("fresh"), |_| false).is_empty());
+        assert_eq!(waits.come(&air("stuffy"), |_| false), [On::Air]);
+    }
+
+    /// They are back at 17:40, so nobody need look at 17:50 any more: that hour alone is over.
+    #[test]
+    fn an_hour_is_ended_by_its_time() {
+        let (mut waits, world, none) = (Waits::default(), json!({}), Came::default());
+        let first = read("at 17:50 whether they are back; at 18:10 the bus");
+        waits.told(&none, first, &world, Some(17 * 60 + 30), 0);
+        let over = read("no more at 17:50 whether they are back");
+        assert_eq!(over.hours_over, [17 * 60 + 50]);
+        assert_eq!(read("No more 17:50"), over);
+        waits.told(&none, over, &world, Some(17 * 60 + 40), 10 * MIN);
+        assert!(!waits.an_hour_is_due(39 * MIN) && waits.an_hour_is_due(40 * MIN));
     }
 
     /// Over a new start, and a start of the whole lamp, whose own clock begins at nothing: what stood stands, and an hour that went by meanwhile is due.
