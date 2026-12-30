@@ -5361,6 +5361,89 @@ mod tests {
         assert_eq!(turns.request(&own, &open(), no, 60), Taken::Waits);
     }
 
+    /// What a look saw is about to hurt somebody ([`pai_msgs::MindTalk::HURTS`]): the warning goes into whatever is said, whoever's it is, and past a "stop" that was about the
+    /// story. Another remark of the lamp's own waits as ever, and a lamp that is muted says nothing.
+    #[test]
+    fn a_danger_the_look_saw_waits_for_no_turn() {
+        let own = |id: &str| {
+            let mut own = req(id, id, "thought", "talk", "say hello");
+            own.at_us = 10;
+            own
+        };
+        let danger = |id: &str| {
+            let mut danger = own(id);
+            let saw = json!("the pan slides off the stove");
+            danger.action.args = [(pai_msgs::MindTalk::HURTS.to_owned(), saw)].into();
+            danger
+        };
+        let answers = || {
+            let mut turns = Turns::new();
+            turns.answering(Some(("line-2", 2)));
+            turns
+        };
+        let given = |turns: &mut Turns, gate: &Gate, request: &ActRequest| matches!(turns.request(request, gate, &judged, 11), Taken::Given(Ask::Talk { id, .. }) if id == request.id);
+
+        // Into an answer, which goes on behind it; the same words without a danger wait for its end.
+        let mut turns = answers();
+        assert_eq!(
+            turns.request(&own("hello"), &open(), &judged, 11),
+            Taken::Waits
+        );
+        let mut turns = answers();
+        assert!(given(&mut turns, &open(), &danger("pan")));
+        assert_eq!(turns.now().voice.now.unwrap().id, "pan");
+        // A newer remark takes nothing from it.
+        assert_eq!(
+            turns.request(&own("hello"), &open(), &judged, 12),
+            Taken::Waits
+        );
+        assert!(turns.passed_over().is_empty());
+        turns.outcome("pan", &Went::Did, &open(), 50);
+        assert_eq!(turns.now().voice.now.unwrap().id, "line-2");
+
+        // Into a remark of its own.
+        let mut turns = Turns::new();
+        assert!(given(&mut turns, &open(), &own("hello")));
+        assert!(given(&mut turns, &open(), &danger("pan")));
+
+        // Before what somebody asked for that waits for the voice.
+        let mut turns = answers();
+        let mut theirs = req("time", "time", "talk", "talk", "tell the time");
+        theirs.asked_by = Some("line-3".into());
+        assert_eq!(turns.request(&theirs, &open(), &judged, 9), Taken::Waits);
+        assert!(given(&mut turns, &open(), &danger("pan")));
+
+        // They have said "stop", and that was about the story. Muted is muted.
+        let stopped = Gate {
+            hold: Some(GateHold {
+                scopes: vec!["own".into()],
+                ..open().hold.unwrap()
+            }),
+            ..open()
+        };
+        assert_eq!(
+            Turns::new().request(&own("hello"), &stopped, &judged, 11),
+            Taken::Passed("held")
+        );
+        assert!(given(&mut Turns::new(), &stopped, &danger("pan")));
+        let muted = Gate {
+            may_say: Some(GateMaySay::of(MaySay::Nothing)),
+            ..open()
+        };
+        assert_eq!(
+            Turns::new().request(&danger("pan"), &muted, &judged, 11),
+            Taken::Passed("shut")
+        );
+        // Nothing but the thinking's own talk brings one along.
+        let mut moves = danger("nod");
+        moves.action.kind = ActionKind::Body;
+        moves.action.what = "nod".into();
+        assert_eq!(
+            Turns::new().request(&moves, &stopped, &judged, 11),
+            Taken::Passed("held")
+        );
+    }
+
     /// The thinking picks a skill, and the skill asks for its line, as both come in a scene.
     #[test]
     fn the_line_of_a_picked_skill_is_weighed() {
