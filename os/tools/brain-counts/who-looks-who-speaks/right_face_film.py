@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""Whose words are these, by film: does the world tell the face that talks, and none when somebody out of view does? A film goes into the lamp's camera and its own sound out of a loudspeaker (#13270, 8237547410, 8237716399).
+From the bus's record; no model, nothing written. It prints clocks, sides and counts: no word, name or number of anybody.
+
+    python3 -B right_face_film.py --day YYYY-MM-DD --play SHEET@HH:MM:SS.mmm [--play ...] FILE...
+    python3 -B right_face_film.py --test
+
+SHEET is one film's truth, a line for each stretch somebody talks: `from to who`, in seconds of the film to a tenth, `who` being `left` or `right` in the picture, or `away` for somebody who isn't in it. `#` begins a note.
+The clock behind the `@` is when the film's first picture went out. FILE and topics as in `lost_where.py`; the faces' sides and "right" as in `right_face.py`.
+**Which lines:** all with words that begin within a film, said to the lamp or not, as nobody in a film calls it. A line counts for whoever the sheet has in eight tenths of it at least; one that two share, or that the sheet doesn't know, is shown as a
+number and counts for nobody.
+**In step:** lips are held against the sound, so a sound that comes beside its picture makes every speaker look silent. Of each film the middle of how far its lines began from the sheet's is shown. Over 0.3 s, or with fewer than three lines to tell it
+by, the film is **no play**, and not a miss. *That goes by the ear's clock and the sheet's alone, never by how well the lips fitted, or the lamp's own misses would be thrown out.* It is as fine as the sheet is, no finer.
+**Bars, from before any run:** right 9 of 10 of those told, ten told at least. Of the lines of somebody out of view, ten at least, a face told in at most 1 of 10.
+**What it can't show:** where a voice comes from, as all of it comes from one loudspeaker; nor a line said to the lamp. A miss here is one, a pass isn't yet two people in front of it."""
+import argparse
+import bisect
+import collections
+import datetime
+import os
+import statistics
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lost_where
+import right_face
+import surely_wrong
+import three_models as day_of
+from right_face import ENOUGH, NOT_TOLD, NOWHERE, RIGHT, SILENT
+
+LEFT, RIGHT_SIDE, AWAY = "left", "right", "away"
+OTHER = {LEFT: RIGHT_SIDE, RIGHT_SIDE: LEFT}
+MOST_OF_IT, NEAR_MS, IN_STEP_MS, TELL_IT = 0.8, 1500, 300, 3
+IN_VIEW = "somebody in view"
+
+
+def sheet_of(text):
+    """[(from ms, to ms, who)] of one film."""
+    found = []
+    for n, line in enumerate(text.splitlines(), 1):
+        parts = line.split("#")[0].split()
+        if not parts:
+            continue
+        try:
+            since, until, who = float(parts[0]), float(parts[1]), parts[2]
+        except (ValueError, IndexError):
+            raise SystemExit(f"line {n} of the sheet isn't `from to who`")
+        if who not in (LEFT, RIGHT_SIDE, AWAY) or not 0 <= since < until or len(parts) > 3:
+            raise SystemExit(f"line {n} of the sheet: left, right or away, and its end behind its beginning")
+        found.append((round(since * 1000), round(until * 1000), who))
+    if not found:
+        raise SystemExit("a sheet with nobody who talks")
+    return sorted(found)
+
+
+def talks(sheet, since, until):
+    """Who the sheet has in most of this stretch of the film, or None."""
+    share = collections.Counter()
+    for begin, end, who in sheet:
+        share[who] += max(0, min(end, until) - max(begin, since))
+    who, most = share.most_common(1)[0]
+    rest = sum(share.values()) - most
+    return who if until > since and most >= MOST_OF_IT * (until - since) and rest <= (1 - MOST_OF_IT) * (until - since) else None
+
+
+def off(sheet, begins):
+    """How far these lines began from the sheet's stretches, in the middle, in ms; None with too few to tell it by."""
+    apart = [min((begin - since for since, _, _ in sheet), key=abs) for begin in begins]
+    apart = [one for one in apart if abs(one) <= NEAR_MS]
+    return statistics.median(apart) if len(apart) >= TELL_IT else None
+
+
+def judge(rows, told, plays):
+    """For each film (its first picture's clock, how far out of step, [(clock, who talks, how, told in time)]), over `plays`, [(clock in ms, sheet)]."""
+    rows, _ = day_of.one_clock([row for row in rows if row[1] is not None])
+    day = day_of.Day(rows)
+    if day.offset is None:
+        raise SystemExit("no clock in common: when a line was said isn't known")
+    lines, settled, _ = lost_where.gather(rows)
+    looks = [(at, body.get("faces") or []) for at, topic, body in rows if topic == day_of.FACES]
+    stamps, entries = [at for at, _ in looks], {}
+    for at, topic, body in rows:
+        if topic == day_of.WORLD:
+            for name, how in (body.get("said") or {}).items():
+                face = how[1] if how[0] == "face" else None
+                if not entries.get(name) or entries[name][-1][1] != face:
+                    entries.setdefault(name, []).append((at, face))
+    films = []
+    for zero, sheet in plays:
+        found, begins = [], []
+        for name, (start_us, ms, _) in lines.items():
+            begin = (start_us + day.offset) / 1000
+            # One that begins a little before the first stretch is still the film's.
+            if not sheet[0][0] - NEAR_MS <= begin - zero < sheet[-1][1]:
+                continue
+            begins.append(begin - zero)
+            who = talks(sheet, begin - zero, begin - zero + ms)
+            where = right_face.sides(day, looks[bisect.bisect_left(stamps, begin):bisect.bisect_right(stamps, begin + ms)])
+            words = [*told.get(name, ()), *entries.get(name, ())]
+            faces = [day.who(face, at) for at, face in words if face]
+            if not faces or not who:
+                how = NOT_TOLD
+            elif who == AWAY:
+                how = IN_VIEW
+            else:
+                how = RIGHT if all(where.get(face) == who for face in faces) else SILENT if any(where.get(face) == OTHER[who] for face in faces) else NOWHERE
+            soon = None
+            if name in settled:
+                by = settled[name][0] + lost_where.LATE_MS - 1
+                soon = any(lost_where.stood_since(sorted(one), by) is not None for one in (told.get(name, ()), entries.get(name, ())))
+            found.append((begin, who, how, soon))
+        films.append((zero, off(sheet, begins), sorted(found, key=lambda one: one[0])))
+    return films
+
+
+def show(films):
+    clock = lambda at: f"{datetime.datetime.fromtimestamp(at / 1000, day_of.ZONE):%H:%M:%S}"
+    good = []
+    print("| film | lines | out of step | |\n|---|---:|---:|---|")
+    for zero, shift, found in films:
+        plays = shift is not None and abs(shift) <= IN_STEP_MS
+        print(f"| {clock(zero)} | {len(found)} | {'not known' if shift is None else f'{shift / 1000:+.1f} s'} | {'counts' if plays else '**no play**'} |")
+        good += found if plays else []
+    print("\n| clock | who talks | the face told | in time |\n|---|---|---|---|")
+    for at, who, how, soon in good:
+        print(f"| {clock(at)} | {who or 'two, or not on the sheet: counts for nobody'} | {'' if not who else how if how in (RIGHT, NOT_TOLD) else f'**{how}**'} | {'' if not who or how == NOT_TOLD else 'never settled' if soon is None else 'yes' if soon else 'no'} |")
+    seen = [one for one in good if one[1] in OTHER]
+    hows = [one[2] for one in seen]
+    told, right, silent = len(hows) - hows.count(NOT_TOLD), hows.count(RIGHT), hows.count(SILENT)
+    lucky = right_face.guesses([one[1] for one in seen if one[2] != NOT_TOLD])
+    held = right * 10 >= told * 9
+    word = ("too few told" if told < ENOUGH else right_face.SIDES if silent * 10 >= told * 9 else
+            right_face.GUESSED if held and any(n * 10 >= told * 9 for n in lucky.values()) else "held" if held else "missed")
+    soon = sum(how == RIGHT and early is True for _, _, how, early in seen)
+    away = [one for one in good if one[1] == AWAY]
+    named = sum(one[2] != NOT_TOLD for one in away)
+    beside = "too few lines" if len(away) < ENOUGH else "held" if named * 10 <= len(away) else "missed"
+    print(f"\n**somebody in view talks:** {len(seen)} lines, a face told for {told}: right {right}, the silent one {silent}, can't be placed {hows.count(NOWHERE)}. **{word}**")
+    print(f"beside it, right and in time: {soon} of {len(seen)}\na lamp that only guesses, on the same lines: " + ", ".join(f"{what} {n}" for what, n in lucky.items()))
+    print(f"**somebody out of view talks:** {len(away)} lines, a face told for {named}. **{beside}**\nlines that count for nobody: {sum(one[1] is None for one in good)}")
+    return told, right, silent, word, soon, len(away), named, beside
+
+
+def test():
+    zero, host = 1_000_000_000, 5_000_000
+    assert sheet_of("# a note\n3.0 7.5 left\n\n1 2.5 away # behind it\n") == [(1000, 2500, AWAY), (3000, 7500, LEFT)]
+    for bad in ("", "1 2", "2 1 left", "1 2 middle", "a 2 left", "1 2 left right"):
+        try:
+            sheet_of(bad)
+        except SystemExit:
+            continue
+        raise AssertionError(bad)
+    two = [(0, 4000, LEFT), (4000, 8000, RIGHT_SIDE)]
+    assert [talks(two, *one) for one in ((0, 4000), (3500, 7500), (2000, 6000), (9000, 9500), (7000, 9000), (5, 5))] == [LEFT, RIGHT_SIDE, None, None, None, None]
+    assert talks([(0, 4000, LEFT), (0, 4000, AWAY)], 0, 4000) is None, "two at once are nobody's line"
+    assert off(two, [100, 4200, 4100]) == 100 and off(two, [100, 4100]) is None and off(two, [2000, 6000, 10000]) is None
+    # Mixed, so that neither the last one again nor the other one each time passes.
+    order = [LEFT, LEFT, RIGHT_SIDE, RIGHT_SIDE, RIGHT_SIDE, LEFT, RIGHT_SIDE, LEFT, LEFT, RIGHT_SIDE, RIGHT_SIDE, LEFT] + [AWAY] * 10
+
+    def play(names, shift=0, unsettled=(), late=(), flip=False):
+        """Ten seconds a stretch; `names[n]` is the side whose face is told, or None."""
+        rows, told, said = [(zero - 100, day_of.ACT, {"at_us": (zero - 100) * 1000 - host})], {}, {}
+        people = [{"track": f"t{who}", "face": {"n": who, "ids": [f"f{who}"]}} for who in (1, 2, 3)]
+        sheet = [(n * 10_000, n * 10_000 + 2000, OTHER.get(who, who) if flip else who) for n, who in enumerate(order)]
+        for n in range(len(order)):
+            at, name = zero + n * 10_000 + shift, f"l{n}"
+            for late_ms in range(0, 2000, 250):
+                rows.append((at + late_ms, day_of.FACES, {"faces": [{"id": f"f{who}", "xmin": x, "xmax": x + .1, "ymin": .2, "ymax": .5} for who, x in ((1, .1), (2, .5))]}))
+            rows.append((at + 2000, day_of.LINE, {"line": name, "final": True, "words": "x", "start_us": at * 1000 - host, "sound": {"for_ms": 2000}}))
+            if n not in unsettled:
+                rows.append((at + 2100, day_of.VERDICT, {"line": name, "at_us": (at + 2100) * 1000 - host, "settled": True}))
+            if names[n]:
+                said[name] = ("face", f"face {dict(left=1, right=2).get(names[n], 3)}")
+            rows.append((at + (4000 if n in late else 2200), day_of.WORLD, {"people": people, "said": dict(said)}))
+        return show(judge(sorted(rows, key=lambda row: row[0]), told, [(zero, sheet)]))
+    true = [who if who != AWAY else None for who in order]
+    but = lambda **other: [other.get(f"n{n}", who) for n, who in enumerate(true)]
+    assert play(true) == (12, 12, 0, "held", 12, 10, 0, "held")
+    assert play(but(n3=LEFT))[:4] == (12, 11, 1, "held") and play(but(n3=LEFT, n5=RIGHT_SIDE))[:4] == (12, 10, 2, "missed")
+    assert play(but(n0=None, n1=None, n2=None))[:4] == (9, 9, 0, "too few told") and play(but(n4="third"))[:4] == (12, 11, 0, "held")
+    # Somebody out of view talks: one face told in ten is let pass, two are not.
+    assert play(but(n12=LEFT))[5:] == (10, 1, "held") and play(but(n12=LEFT, n20=RIGHT_SIDE))[5:] == (10, 2, "missed")
+    # A third of a second beside its picture, or two seconds, is no play and no miss; a tenth is one.
+    assert play(true, shift=400)[:4] == (0, 0, 0, "too few told") and play(true, shift=2000)[5:] == (0, 0, "too few lines") and play(true, shift=-100)[3] == "held"
+    # All wrong and in step stays a play: the lips' own misses never throw it out.
+    assert play(true, flip=True)[3] == right_face.SIDES
+    assert play([LEFT if who else None for who in true])[3] == "missed"
+    assert play(true, unsettled=(0, 1), late=(2,))[3:5] == ("held", 9)
+    print("\nthe script's own test: green")
+
+
+def main():
+    ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ask.add_argument("--test", action="store_true")
+    ask.add_argument("--day", default=datetime.datetime.now(day_of.ZONE).strftime("%Y-%m-%d"))
+    ask.add_argument("--play", action="append", default=[], metavar="SHEET@HH:MM:SS.mmm")
+    ask.add_argument("files", nargs="*")
+    asked = ask.parse_args()
+    if asked.test:
+        return test()
+    if not (asked.files and asked.play):
+        ask.error("--play and at least one file")
+    plays = []
+    for one in asked.play:
+        name, _, clock = one.rpartition("@")
+        if not name or "." not in clock:
+            ask.error("--play is SHEET@HH:MM:SS.mmm, to the thousandth: a second is too coarse for lips")
+        at = datetime.datetime.strptime(f"{asked.day} {clock}", "%Y-%m-%d %H:%M:%S.%f").replace(tzinfo=day_of.ZONE)
+        with open(name, encoding="utf-8") as sheet:
+            plays.append((at.timestamp() * 1000, sheet_of(sheet.read())))
+    # A minute to either side, as in `right_face.py`.
+    since, until = min(at for at, _ in plays) - 60_000, max(at + sheet[-1][1] for at, sheet in plays) + 60_000
+    rows = sorted((row for name in asked.files for row in day_of.messages(name) if row[1] is not None and since <= row[0] <= until), key=lambda row: row[0])
+    return show(judge(rows, surely_wrong.faces_told(asked.files, since, until), plays))
+
+
+if __name__ == "__main__":
+    main()
