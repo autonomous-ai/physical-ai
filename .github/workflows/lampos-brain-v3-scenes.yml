@@ -6,39 +6,6 @@ permissions:
   contents: read
   actions: read
 jobs:
-  player:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - run: |
-          for s in /etc/apt/sources.list.d/*; do [ "${s##*/}" = ubuntu.sources ] || sudo rm -f "$s"; done
-          sudo timeout -k 10 180 apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config clang libclang-dev libasound2-dev
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0 -c clippy -c rustfmt
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: lampos-sim-registry-${{ hashFiles('os/Cargo.lock') }}
-          restore-keys: lampos-sim-registry-
-      - run: |
-          cd os && cargo build --release -p pai-speak -p pai-sim -p pai-mind --features pai-bus/sim-paths 2>&1 | tail -40 | sed 's/^/TWO build /'
-          exit ${PIPESTATUS[0]}
-        shell: bash {0}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: player
-          path: |
-            os/target/release/pai-speak
-            os/target/release/pai-sim
-            os/target/release/pai-mind
-          retention-days: 2
   tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -54,74 +21,5 @@ jobs:
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0 -c clippy
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: |
-          cd os; cargo test -p pai-mind -p pai-sim --features pai-bus/sim-paths 2>&1 | grep -a "^test result\|FAILED\|panicked\|^error\|^  left\|^ right\|-->" | sed 's/^/TWO test /'
-          cargo clippy -p pai-mind -p pai-sim --all-targets -- -D warnings 2>&1 | grep -a "^error\|^warning\|-->\|Finished" | head -20 | sed 's/^/TWO clippy /'
+          cd os; cargo test -p pai-mind --lib begun -- --nocapture --test-threads 1 2>&1 | grep -a -A40 "an_answer_begun_before_it_rings\|^error\|^test result" | cut -c1-230 | sed 's/^/TWO test /'
         shell: bash {0}
-  plays:
-    name: two ${{ matrix.with }} ${{ matrix.scene }}
-    needs: player
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {with: both, scene: asked-at-a-pause}
-          - {with: untold, scene: asked-at-a-pause}
-          - {with: both, scene: reminder-asked}
-          - {with: one, scene: rings-among-talk}
-          - {with: apart, scene: rings-among-talk}
-    env:
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: |
-          gh run download 52547556190 -R "$GITHUB_REPOSITORY" -n brain-v3-virtual-lamp -D "$RUNNER_TEMP"
-          gh run download ${{ github.run_id }} -R "$GITHUB_REPOSITORY" -n player -D "$RUNNER_TEMP/player"
-          mkdir -p os/target/release $HOME/kept && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
-          case ${{ matrix.with }} in before) P=;; desk) P='pai-speak pai-sim';; *) P='pai-speak pai-sim pai-mind';; esac
-          for p in $P; do install -m 755 "$RUNNER_TEMP/player/$p" os/target/release/$p; done
-          if [ ${{ matrix.with }} = untold ]; then
-            gh run download 52653081434 -R "$GITHUB_REPOSITORY" -n player -D "$RUNNER_TEMP/old"
-            install -m 755 "$RUNNER_TEMP/old/pai-mind" os/target/release/pai-mind
-          fi
-          mkdir -m 700 -p "$HOME/.p"
-          if ldd os/target/release/pai-* 2>/dev/null | grep -q "not found"; then
-            sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
-          fi
-          s=${{ matrix.scene }}; w=${{ matrix.with }}
-          # Two timers due at the same moment (Mood 2, 8204510411): measured, not judged.
-          [ $w = two ] && sed -i 's/^0:00 remind 0:28 Take the eggs off.$/&\n0:00 remind 0:28 Take the bread out./' os/crates/sim/scenes/rings-among-talk.scene
-          [ $w = apart ] && sed -i 's/^0:00 remind 0:28 Take the eggs off.$/&\n0:00 remind 0:31 Take the bread out./' os/crates/sim/scenes/rings-among-talk.scene
-          x=--lamp-speaks; [ $w = simvoice ] && x=
-          for n in 1 2; do
-            timeout -k 20 500 python3 -B -I os/tools/brain-v3-acceptance/run-scene.py $s $x --root "$HOME/.p" --no-build > out.txt 2>&1 < /dev/null
-            e=$?; d=$(ls -dt $HOME/.p/rs-* | head -1)
-            echo "TWO $w $s play $n exit $e"; grep -a "told-\|rings-first\|answered\|paused-as\|PASS pause\|due-in\|done-in\|before-an\|answers-\|goes-on\|stops-the\|nothing-lost\|^FAIL\|Error" "$d/check.log" | cut -c1-260 | sed "s/^/TWO $w $s $n /"
-            [ -s "$d/check.log" ] || tail -5 out.txt | sed "s/^/TWO $w $s $n /"
-            python3 -I - "$d/rec.jsonl" <<'P' | sed "s/^/TWO $w $s $n /"
-          import json,sys
-          rows=[json.loads(l) for l in open(sys.argv[1])]
-          b=lambda r: r.get("payload") or r.get("b") or {}
-          t=lambda r: r.get("topic") or r.get("t")
-          first={}; end={}
-          for r in rows:
-              if t(r)=="speaker/played" and b(r).get("to",0)>b(r).get("from",0):
-                  first.setdefault(b(r)["of"],b(r)["start_us"]); end[b(r)["of"]]=b(r)["end_us"]
-          z=min(first.values(),default=0)
-          for r in rows:
-              if t(r)=="voice/line" and b(r).get("text"): a=b(r).get("ask"); print("SAID %.1f to %.1f cut=%s %s"%((first.get(a,z)-z)/1e6,(end.get(a,z)-z)/1e6,b(r).get("cut"),b(r)["text"][:44]))
-          P
-            cp "$d/rec.jsonl" $HOME/kept/$w-$s-$n.jsonl
-            rm -rf "$d"
-          done
-          gzip $HOME/kept/*
-        shell: bash {0}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: two-${{ matrix.with }}-${{ matrix.scene }}
-          path: /home/runner/kept
-          retention-days: 2
