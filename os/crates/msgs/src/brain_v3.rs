@@ -1442,6 +1442,12 @@ pub struct HearingLine {
     /// doesn't. A person said it, so whatever clears `words` clears it, and no memory and no list has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub other_reading: Option<OtherReading>,
+    /// With `again: none` alone: what the first reader had written of the same sound, in which the better one found no word (contract
+    /// 0.577). One of the two is wrong, and nobody knows which: some are made of a noise, and some are fifty words of somebody who
+    /// spoke for 20 s. They don't count as the line's words, so nobody is answered by them. A person may have said them: whatever
+    /// clears `words` clears them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_words: Option<String>,
 }
 
 /// The reading of a line in the other of two languages ([`HearingLine::other_reading`]).
@@ -1462,7 +1468,7 @@ pub enum ReadAgain {
     Coming,
     /// These are the second reading's words, and they count.
     Better,
-    /// It was read whole and has no words: the first reader made them of a sound.
+    /// It was read whole, and that reader found no word in it. What the first one had, if anything, is in [`HearingLine::first_words`].
     None,
     /// The second reading failed: the first words are all there is.
     NotRead,
@@ -1677,6 +1683,13 @@ impl HearingLine {
                 || other.words.len() > Self::WORDS_MOST)
         {
             return invalid("other_reading is some words in the other of two languages".into());
+        }
+        if let Some(first) = &self.first_words
+            && (self.again != Some(ReadAgain::None)
+                || first.trim().is_empty()
+                || first.len() > Self::WORDS_MOST)
+        {
+            return invalid("first_words are some, of a line read again in vain".into());
         }
         let fits = match self.again {
             None => true,

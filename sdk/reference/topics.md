@@ -6718,6 +6718,7 @@ Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 | `again` | one of `coming`, `better`, `none`, `not_read` (may be absent) | — | Whether its words are being read a second time, and how that went (contract 0.265). |
 | `language` | string (may be absent) | — | In which language `words` were read, where two were asked: one of `crate::SetupLanguage::CODES`. |
 | `other_reading` | object, see [`OtherReading`](#type-otherreading) (may be absent) | — | What the other of the two had of the same sound, for whoever judges the line: it can have the lamp's name where `words` doesn't. |
+| `first_words` | string (may be absent) | — | With `again: none` alone: what the first reader had written of the same sound, in which the better one found no word (contract 0.577). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -6779,7 +6780,8 @@ Example values (made up from the type, not from a lamp):
   "other_reading": {
     "language": "example",
     "words": "example"
-  }
+  },
+  "first_words": "example"
 }
 ```
 

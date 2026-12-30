@@ -537,6 +537,7 @@ fn line(at_us: u64, id: &str, words: Option<&str>) -> HearingLine {
         again: None,
         language: None,
         other_reading: None,
+        first_words: None,
     }
 }
 

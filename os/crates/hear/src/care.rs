@@ -20,6 +20,15 @@ impl Care {
         let holds = |at: u64| line.start_us.saturating_sub(at) < hold;
         self.said.retain(|(_, at)| holds(*at));
         let Some(words) = &line.words else {
+            // They were answered as they were read first. That the better reader found no word in it brings them to nobody.
+            let theirs = |words: &String| {
+                self.said.iter().any(|(id, _)| *id == line.line)
+                    || pai_care::said_harm(words)
+                    || self.last.is_some_and(holds) && pai_care::asks_who_to_call(words)
+            };
+            if line.first_words.as_ref().is_some_and(theirs) {
+                line.first_words = None;
+            }
             return;
         };
         // In either of a home's two languages: the wrong reading can be the surer one.
@@ -121,7 +130,16 @@ mod tests {
         // With no words there are none to answer.
         again.words = None;
         (again.again, again.harm, again.care) = (Some(ReadAgain::None), false, false);
+        again.first_words = Some("I want to die.".into());
         assert_eq!(room.mark(&mut again), (false, false));
+        assert_eq!(again.first_words, None);
+        // Nor to whom they'd turn, while such a turn holds; and what else is said stays.
+        for (words, stays) in [("Who can I call?", false), ("Is the soup ready?", true)] {
+            again.line = "run-line-9".into();
+            again.first_words = Some(words.into());
+            room.mark(&mut again);
+            assert_eq!(again.first_words.is_some(), stays, "{words}");
+        }
     }
 
     #[test]

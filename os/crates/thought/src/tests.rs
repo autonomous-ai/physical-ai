@@ -12990,9 +12990,42 @@ fn read_again(id: &str, words: Option<&str>) -> Fresh {
             line: id.into(),
             told: told.to_string(),
             words: words.map(Into::into),
+            first: None,
         }],
         ..Fresh::default()
     }
+}
+
+/// The better reader found no word in it, and the first had `first`.
+fn read_in_vain(id: &str, first: &str) -> Fresh {
+    let mut fresh = read_again(id, None);
+    fresh.again[0].first = Some(first.into());
+    fresh
+}
+
+/// Told already, such a line stays in the history, with what is known of it, until a reading has words after all.
+#[tokio::test]
+async fn words_that_one_of_two_readers_had_stay_and_say_so() {
+    let model = Scripted::new((0..3).map(|_| Turn::says(&[NOTED])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), Fresh::default());
+    let first = "And then she took the train to Hamburg.";
+    let mut fresh = heard_words("l-1", first);
+    fresh.judged(
+        serde_json::from_value(json!({"line": "l-1", "at_us": 1_000_001, "settled": true,
+            "waited_ms": 300, "called": {"open": true, "why": "name"}}))
+        .unwrap(),
+    );
+    stream.poll(1_000_001, &awake(), fresh);
+    let now = asks_until(&mut stream, &model, 1).await;
+    assert!(now.contains(first) && !now.contains("a better one found no word"));
+    stream.poll(1_000_002, &awake(), read_in_vain("l-1", first));
+    let later = asks_until(&mut stream, &model, 2).await;
+    let told = format!(
+        "\"{first}\" (one reader of the sound wrote this, and a better one found no word in it"
+    );
+    assert!(later.contains(&told), "{later}");
+    assert!(!later.contains("nobody said a word"), "{later}");
 }
 
 fn by_name(id: &str) -> Fresh {
@@ -13560,6 +13593,7 @@ async fn a_stop_in_the_moment_itself_was_said_to_the_lamp() {
             line: "l-1".into(),
             told: r#"{"words":"Stop it right now."}"#.into(),
             words: Some("Stop it right now.".into()),
+            first: None,
         };
         let fresh = Fresh {
             again: vec![again],

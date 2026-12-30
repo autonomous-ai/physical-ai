@@ -687,6 +687,8 @@ struct Told {
     care: bool,
     /// Of a line that is read a second time, how that goes (contract 0.265).
     again: Option<pai_msgs::ReadAgain>,
+    /// What its first reader had, where the better one found no word (contract 0.577).
+    first: Option<String>,
 }
 
 /// A heard line as the moment tells it: every field `hearing/line` carries (its id, who, and the
@@ -732,7 +734,11 @@ fn line_told(message: &Message, world: Option<&Value>, now_us: u64) -> Option<To
     if fields.remove("faced").is_some() && line.faced {
         fields.insert(stream::TURNED_TO_YOU.to_owned(), true.into());
     }
-    let again = line.again;
+    // Under a name that says what it is.
+    if let Some(first) = fields.remove("first_words") {
+        fields.insert(stream::ONE_READER_ALONE.to_owned(), first);
+    }
+    let (again, first) = (line.again, line.first_words);
     let heard = line.words.map(|text| stream::Heard {
         at_us: now_us,
         line: line.line.clone(),
@@ -747,6 +753,7 @@ fn line_told(message: &Message, world: Option<&Value>, now_us: u64) -> Option<To
         heard,
         care: line.care,
         again,
+        first,
     })
 }
 
@@ -1338,6 +1345,7 @@ fn run(args: Args) -> Result<(), String> {
                 heard,
                 care,
                 again,
+                first,
             } in heard
                 .iter()
                 .filter_map(|line| line_told(line, world.as_ref(), now))
@@ -1350,6 +1358,7 @@ fn run(args: Args) -> Result<(), String> {
                             line: id,
                             told,
                             words: heard.map(|heard| heard.text),
+                            first,
                         });
                         continue;
                     }
@@ -2252,6 +2261,22 @@ mod tests {
             line_told(&message, None, 9).unwrap().told
         };
         assert_eq!(told(), told());
+
+        // But for one thing: words that one of two readers alone had are told as just that (contract 0.577).
+        let vain = serde_json::json!({"line": "l-1", "final": true, "called": {"open": false, "why": null},
+            "who": null, "start_us": 1, "again": "none", "first_words": "Play some jazz."});
+        says.publish_json(3, &vain).unwrap();
+        let message = lines.recv(Duration::from_secs(5)).unwrap().unwrap();
+        let vain = line_told(&message, None, 9).unwrap();
+        assert_eq!(
+            (vain.heard, vain.first.as_deref()),
+            (None, Some("Play some jazz."))
+        );
+        assert!(
+            vain.told
+                .contains(r#""one_reader_wrote_and_a_better_one_found_no_word":"Play some jazz.""#)
+        );
+        assert!(!vain.told.contains("first_words"));
 
         let verdict = |again: Option<&str>| -> CallVerdict {
             serde_json::from_value(

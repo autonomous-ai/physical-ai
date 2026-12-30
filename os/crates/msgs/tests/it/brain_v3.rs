@@ -835,6 +835,27 @@ fn a_line_read_in_two_languages_says_which_and_what_the_other_made_of_it() {
     }
 }
 
+/// Where the better reader found no word, the line has none, and what the first reader had stands beside it (0.577).
+#[test]
+fn a_line_read_again_in_vain_keeps_what_its_first_reader_had() {
+    let open = |value: Value| serde_json::from_value::<HearingLine>(value).unwrap();
+    let line = json!({"line": "l-7", "final": true, "called": {"open": false}, "start_us": 5,
+        "again": "none", "first_words": "and then she said"});
+    let read = open(line.clone());
+    assert_eq!((read.check(), &read.words), (Ok(()), &None));
+    assert_eq!(serde_json::to_value(&read).unwrap(), line);
+    for (key, value) in [
+        ("again", json!("coming")),
+        ("again", Value::Null),
+        ("first_words", json!(" ")),
+        ("words", json!("and then")),
+    ] {
+        let mut bad = line.clone();
+        bad[key] = value;
+        assert!(open(bad.clone()).check().is_err(), "{bad}");
+    }
+}
+
 /// At a pause an open line's words say until when they are, and the answer names that pause.
 #[test]
 fn a_pause_is_asked_on_the_open_line_and_answered_on_a_topic_of_its_own() {
