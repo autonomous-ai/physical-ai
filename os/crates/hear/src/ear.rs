@@ -102,7 +102,7 @@ enum Heard {
     /// What was read of the piece up to the lamp's name, of which hearing, and whether it is a call there.
     ItsName(u64, Read, bool),
     /// The piece up to something like the lamp's name was read by itself: the line that it calls the lamp in, if it does.
-    Named(String, bool),
+    Named(String, Read),
     /// The line's sound, after its first words.
     Sound(Vec<i16>, Ahead),
     Again(Read, Option<OfTwo>, Option<String>),
@@ -906,16 +906,21 @@ impl Ear {
                 other => other,
             };
             match told {
-                Heard::Named(of, calls) => {
+                Heard::Named(of, read) => {
+                    use pai_msgs::address::{has_name, needs_judge};
                     self.readings.retain(|reading| reading.line != line);
-                    // No word: whether the piece had the name, and whether its line still stood open for it.
-                    let with = if calls { "with" } else { "without" };
+                    // No word of it: what came of the piece, and whether its line still stood open for it.
+                    let came = match &read {
+                        Read::Words(words) if !has_name(words) => "read, without the name",
+                        Read::Words(words) if needs_judge(words) => "read, the lamp but no call",
+                        Read::Words(_) => "read, with the name",
+                        Read::Nothing => "read, no word in it",
+                        Read::Early(_) | Read::Failed => "not read, the reading failed",
+                    };
                     let open = self.lines.open() == Some(of.as_str());
                     let stands = if open { "open" } else { "over" };
-                    log(&format!(
-                        "the name's piece: read {with} the name, its line {stands}"
-                    ));
-                    if calls {
+                    log(&format!("the name's piece: {came}, its line {stands}"));
+                    if came == "read, with the name" {
                         self.lines.named(&of);
                     }
                 }
@@ -1342,22 +1347,27 @@ impl Ear {
     /// The same awake, in the open line, however sure the sound was: by itself that is no call. Asked of the room's own reader only: that one
     /// was counted, and hears the room anyhow. An ordinary "the lamp" in the piece is no call.
     fn reads_a_name(&mut self, heard: NameHeard, sent_us: u64) {
-        if heard.rising
-            || self.services.by != HeardBy::Parakeet
-            || self.services.asleep.stays_here()
-        {
+        // Once for each hearing, at its last word: every way out says so, for a count.
+        if heard.rising {
             return;
         }
+        let not_read = |why: &str| log(&format!("the name's piece: not read, {why}"));
+        if self.services.by != HeardBy::Parakeet {
+            return not_read("the room's reader isn't the one counted");
+        }
+        if self.services.asleep.stays_here() {
+            return not_read("the ears opened by the name alone");
+        }
         let Some(line) = self.lines.open().map(str::to_owned) else {
-            return;
+            return not_read("no line open");
         };
         let first_us = heard.first_us(sent_us);
         if first_us + NameHeard::SAID_BEFORE_US < self.began_us {
-            return;
+            return not_read("the name began before the line");
         }
         // Behind other words whom it was said to is asked, as ever. The mind can't tell: only a sure sound says what was before it.
         if (self.turn).spoke_before(first_us.saturating_sub(NameHeard::SAID_BEFORE_US)) {
-            return;
+            return not_read("words before it");
         }
         let at = |at_us: u64| {
             usize::try_from(at_us.saturating_sub(self.began_us) * 16 / 1_000).unwrap_or(usize::MAX)
@@ -1366,12 +1376,7 @@ impl Ear {
         let to = at(heard.began_us(sent_us) + Slept::NAME_ENDS_US).min(sound.len());
         let from = at(first_us.saturating_sub(NameHeard::BEFORE_US)).min(to);
         let piece = sound[from..to].to_vec();
-        self.reads_by_itself(first_us, piece, move |words| {
-            use pai_msgs::address::{has_name, needs_judge};
-            let calls =
-                matches!(&words, Read::Words(words) if has_name(words) && !needs_judge(words));
-            Heard::Named(line, calls)
-        });
+        self.reads_by_itself(first_us, piece, move |words| Heard::Named(line, words));
     }
 
     /// The piece of sound up to the name heard at `hearing` is read alone, by who hears the room, and told as `tell` has it.
