@@ -171,6 +171,7 @@ def count(found):
         its = [n for n in (last(showed, when, True) for when in (since, asked) if when is not None) if n >= 0]
         return None if len(its) < 2 else showed[its[0]][1:] != showed[its[1]][1:]
     count.another, count.showed, count.how = another, showed, how
+    count.ways = {name: what for name, (_, _, what, _) in asks.items()}
     talk = sorted((went[name], what, name) for name, (_, by, what, _) in asks.items() if by == "talk" and name in went)
     own = sorted((went.get(name), at, what, cause) for name, (at, by, what, cause) in asks.items() if by == "thought" and name in went)
     asked = sorted((at, what, cause) for at, by, what, cause in asks.values() if by == "thought")
