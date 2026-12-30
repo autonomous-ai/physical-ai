@@ -21,7 +21,10 @@ import the_way_or_the_service as way
 
 THOUGHTS = ("a step", "whether a skill fits", "where a thing is", "what it sees", "the day so far", "a moment kept", "whether what they wait for is so")
 SENT = re.compile(r", pictures (\d+) bytes\s*$")
-GIVEN_UP = re.compile(r"an ask was given up(?: at \d+ ms)?(?:, without a word yet|, and its answer didn't end)?: (?:(?P<what>.+?), )?told \d+ bytes")
+GIVEN_UP = re.compile(r"an ask was given up(?: at (?P<ms>\d+) ms)?(?:, without a word yet|, and its answer didn't end)?: (?:(?P<what>.+?), )?told \d+ bytes")
+# A question with no name, "do they count on the answer?", has 3 s on our Qwen and then goes to the talk's service (Builder 4, 8211778642).
+NAMELESS_MS = 2_900
+QUIET, MINUTE = "new in the last minute: nothing", "new in the last minute: "
 WITH_PICTURES = ("where a thing is", "what it sees", "a moment kept")
 RECORDED = tuple(picture_meter.QUESTIONS.values())
 HOLE = 120_000
@@ -54,7 +57,7 @@ def journal(names, since, until):
                 if not found:
                     gone = GIVEN_UP.search(text)
                     if gone:
-                        given_up.append((gone["what"] or "no name", int(sent[1]) if sent else None))
+                        given_up.append((gone["what"] or "no name", int(sent[1]) if sent else None, gone["what"] is None and int(gone["ms"] or 0) >= NAMELESS_MS))
                     continue
                 one = found.groupdict()
                 what = one["what"] or "no name"
@@ -108,6 +111,33 @@ def anew(record, since, until):
     return {what: sum(its) / len(its) for what, its in shares.items()}
 
 
+def news(record, since, until):
+    """What was new as each step began, by the record's own word for it. A build that still thinks by the clock has none: "clock" stands on the new one too, and means nothing there (dev.sh, 8211723455)."""
+    seen, out = set(), collections.Counter()
+    for row in changes.with_me.rows(record):
+        facts = row.get("facts") or {}
+        if row.get("by") == "stream" and row.get("what") == "asked" and facts.get("round", 1) == 1 and facts.get("cause") in ("clock", "change") and since <= row["at_ms"] < until and row.get("id") not in seen:
+            seen.add(row.get("id"))
+            out[facts.get("new")] += 1
+    return out
+
+
+def minutes(names, since, until):
+    """(minutes in which nothing was new and nothing asked, of how many that the journal tells of)"""
+    told = {}
+    for name in names:
+        with (gzip.open(name, "rt", errors="replace") if str(name).endswith(".gz") else open(name, errors="replace")) as file:
+            for text in file:
+                if MINUTE in text:
+                    try:
+                        at = float(text.split(" ", 1)[0]) * 1000
+                    except ValueError:
+                        continue
+                    if since <= at < until:
+                        told[at] = QUIET in text
+    return sum(told.values()), len(told)
+
+
 def side(sha, since, until, record, names, other=None):
     begun = picture_meter.read_record(record, since, until)
     asks, given_up, wrong = journal(names, since, until)
@@ -115,7 +145,7 @@ def side(sha, since, until, record, names, other=None):
         wrong.append("the record: " + (", ".join(f"{name} {n}" for name, n in begun.audit.items() if name not in ("duplicates", "other rounds")) or "it doesn't reach over the window"))
     if not asks:
         wrong.append("the journals have not one ask")
-    exact = any(one[3] is not None for one in asks) or any(sent is not None for _, sent in given_up)
+    exact = any(one[3] is not None for one in asks) or any(one[1] is not None for one in given_up)
     shares, rows, elsewhere = anew(record, since, until), {}, collections.Counter()
     kinds, gone = collections.defaultdict(list), collections.defaultdict(list)
     for one in asks:
@@ -123,8 +153,8 @@ def side(sha, since, until, record, names, other=None):
             kinds[one[0]].append(one)
         else:
             elsewhere[one[0]] += 1
-    for what, sent in given_up:
-        if what in THOUGHTS or what in kinds:
+    for what, sent, waited in given_up:
+        if waited if what == "no name" else what in THOUGHTS or what in kinds:
             gone[what].append(sent)
         else:
             elsewhere[what] += 1
@@ -146,13 +176,17 @@ def side(sha, since, until, record, names, other=None):
         rows[what] = {"mean": mean, "begun": begun.rate(many), "answered": begun.rate(len(its)), "read": read, "anew": None if read is None else read * shares.get(what, 1.0), "wrote": None if wrote is None else begun.rate(wrote), "pictures": None if pictures is None else begun.rate(pictures)}
     every = {key: sum(row[key] or 0 for row in rows.values()) for key in KEYS}
     unknown = {key for key in KEYS if any(row[key] is None for row in rows.values())}
-    return {"sha": sha, "rows": rows, "all": every, "unknown": unknown, "wrong": wrong, "elsewhere": elsewhere, "clock": begun.causes["clock"], "change": begun.causes["change"], "hours": (until - since) / 3_600_000, "record": begun}
+    return {"sha": sha, "rows": rows, "all": every, "unknown": unknown, "wrong": wrong, "elsewhere": elsewhere, "news": news(record, since, until), "minutes": minutes(names, since, until), "clock": begun.causes["clock"], "change": begun.causes["change"], "hours": (until - since) / 3_600_000, "record": begun}
 
 
 def tell(sides):
     for one in sides:
-        steps = one["clock"] + one["change"]
-        print(f"- `{one['sha']}`, {one['hours']:.2f} h: " + ("whole" if not one["wrong"] else "**NOT WHOLE**: " + "; ".join(one["wrong"])) + (f"; of {steps} steps {one['clock']} by the clock, {one['change']} by a change" if steps else ""))
+        steps, told = one["clock"] + one["change"], {what: n for what, n in one["news"].items() if what}
+        if told:
+            begun = f"; of {steps} steps, what was new: " + ", ".join(f"{what} {n}" for what, n in sorted(told.items(), key=lambda of: -of[1])) + (f", not said {one['news'][None]}" if one["news"][None] else "")
+        else:
+            begun = f"; of {steps} steps {one['clock']} by the clock, with nothing new, and {one['change']} by a change" if steps else ""
+        print(f"- `{one['sha']}`, {one['hours']:.2f} h: " + ("whole" if not one["wrong"] else "**NOT WHOLE**: " + "; ".join(one["wrong"])) + begun + (f"; nothing asked in {one['minutes'][0]} of {one['minutes'][1]} minutes" if one["minutes"][1] else ""))
     whole = not any(one["wrong"] for one in sides)
     show = lambda value: "–" if value is None else f"{value:,.0f}"  # noqa: E731
     print("\n| our Qwen, an hour | build | begun | answered | tokens read | of them anew | written | pictures, KiB | tokens read, less by | anew, less by |\n|---|---|---:|---:|---:|---:|---:|---:|---:|---:|")
@@ -246,6 +280,20 @@ def test():
         only = side("only", base, base + 3_600_000, folder, [name], old)
         assert only["rows"]["what it sees"]["read"] == 500 and "read" not in only["unknown"], only["rows"]["what it sees"]
         assert "read" in side("only", base, base + 3_600_000, folder, [name])["unknown"]
+        # The new build's own words, and a question with no name that waited its 3 s.
+        folder, name = play(os.path.join(top, "f"), 20)
+        kept = [json.loads(line) for line in (folder / "day.1.jsonl").read_text().splitlines()]
+        for n, row in enumerate(row for row in kept if (row.get("facts") or {}).get("cause") == "clock"):
+            row["facts"]["new"] = "picture" if n % 3 else "line"
+        (folder / "day.1.jsonl").write_text("\n".join(map(json.dumps, kept)))
+        with open(name, "a") as file:
+            for ms in (3_001, 200):
+                file.write(f"{base / 1000 + 20 + ms / 1e6:.6f} lamp x[1]: pai-mind: an ask was given up at {ms} ms, without a word yet: told 1 bytes, functions 0, lines 1\n")
+            for n in range(4):
+                file.write(f"{base / 1000 + 60 * n + 1:.6f} lamp y[1]: pai-thought: new in the last minute: {'nothing, so nothing was asked' if n else 'picture 3'}\n")
+        said = measured("words", folder, name)
+        assert said["news"] == {"picture": 120, "line": 60} and said["minutes"] == (3, 4) and round(said["rows"]["no name"]["begun"]) == 1 and said["elsewhere"]["no name"] == 1, (said["news"], said["minutes"], said["elsewhere"])
+        tell([old, said])
         broken = measured("hole", *play(os.path.join(top, "c"), 20, hole=True))
         assert broken["wrong"] and tell([old, broken])[None] is None
         still = os.path.join(top, "still.txt")
