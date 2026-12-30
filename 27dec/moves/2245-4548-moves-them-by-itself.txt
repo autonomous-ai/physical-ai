@@ -1,0 +1,243 @@
+109 faces and pairs, 218 calls
+1 · smiles · smiles · them: "smiles at you (the one at the left)"
+1 · smiles · ? · smiles at you (the one at the left)
+2 · smiles · ? · smiles at you (the one at the desk)
+2 · smiles · smiles · them: "smiles at you" (the one at the center)
+3 · smiles · ? · smiles at you (the one at the left)
+3 · smiles · ? · smiles at you (the one at the left)
+4 · smiles · smiles · them: "smiles at you (the one at the right)"
+4 · smiles · ? · smiles at you (the one at the right)
+5 · smiles · smiles · them: "smiles at you (the one at the left)"
+5 · smiles · ? · smiles at you (the one at the left)
+6 · smiles · ? · smiles at you (the one at the left)
+6 · smiles · smiles · them: "smiles at you"
+7 · smiles · smiles · them: "smiles at you (the one at the left)", "smiles at you (the one at the right)"
+7 · smiles · ? · smiles at you (the one at the left), smiles at you (the one at the right)
+8 · smiles · ? · smiles at you (the one in the center)
+8 · smiles · ? · smiles at you (the one at the center)
+9 · smiles · ? · smiles at you (the one at the center)
+9 · smiles · ? · laughs (the one at the left)
+10 · smiles · ? · smiles at you (the one in the picture)
+10 · smiles · ? · smiles at you (the one in the center)
+11 · laughs · ? · smiles at you (the one at the left)
+11 · laughs · laughs · them: "laughs (the one at the left)"
+12 · laughs · ? · laughs (the one at the left)
+12 · laughs · ? · laughs (the one at the center)
+13 · laughs · ? · laughs (the one at the left)
+13 · laughs · ? · laughs (the one at the center)
+14 · laughs · ? · laughs (the one at the center)
+14 · laughs · ? · laughs (the one in the center)
+15 · laughs · ? · laughs (the one at the left)
+15 · laughs · ? · laughs (the one at the left)
+16 · laughs · ? · laughs (the one at the left)
+16 · laughs · ? · laughs (the one at the left)
+17 · laughs · ? · laughs (the one at the right)
+17 · laughs · ? · laughs (the one at the left)
+18 · laughs · ? · laughs (the one at the left)
+18 · laughs · ? · laughs (the one at the right)
+19 · laughs · laughs smiles · them: "laughs (the one at the left)", "laughs (the one in the blue shirt)", "smiles at you (the one in the white shirt)"
+19 · laughs · ? · laughs (the one at the left), laughs (the one in the middle), laughs (the one at the right)
+20 · laughs · ? · laughs (the one at the left), laughs (the one in the middle), laughs (the one at the right)
+20 · laughs · laughs · them: "laughs (the one at the left)", "laughs (the one in the middle)", "laughs (the one at the right)"
+21 · tired · tired · them: "tired (the one at the left)"
+21 · tired · ? · tired (the one at the left)
+22 · tired · ? · laughs (the one at the right)
+22 · tired · laughs · them: "laughs (the one at the right)"
+23 · tired · ? · tired (the one at the left)
+23 · tired · ? · tired (the one at the left)
+24 · tired · ? · tired (the one at the right)
+24 · tired · ? · tired (the one at the right)
+25 · tired · ? · tired (the one at the left)
+25 · tired · ? · tired (the one at the left)
+26 · tired · ? · tired (the one at the left)
+26 · tired · ? · tired (the one at the left)
+27 · tired · ? · tired (the one at the left)
+27 · tired · ? · tired (the one at the left)
+28 · tired · tired · them: "tired (the one at the left)"
+28 · tired · ? · tired (the one at the left)
+29 · tired · ? · tired (the one at the left)
+29 · tired · ? · tired (the one at the left)
+30 · tired · ? · tired (the one at the center)
+30 · tired · ? · tired (the one at the left)
+31 · sad · ? · sad (the one at the left)
+31 · sad · ? · tired (the one at the left)
+32 · sad · ? · looks at you (the one at the right)
+32 · sad · ? · looks at you (the one at the left)
+33 · sad · ? · tired (the one at the left), tired (the one at the right)
+33 · sad · ? · tired (the one at the left)
+34 · sad · ? · tired (the one in the middle)
+34 · sad · ? · tired (the one in the middle)
+35 · sad · ? · tired (the one at the left)
+35 · sad · ? · tired (the one at the left)
+36 · sad · ? · tired (the one at the left)
+36 · sad · ? · tired (the one at the left)
+37 · sad · ? · tired (the one at the center)
+37 · sad · ? · tired (the one at the center)
+38 · sad · ? · tired (the one at the center)
+38 · sad · ? · tired (the one at the center)
+39 · sad · ? · tired (the one at the left)
+39 · sad · ? · tired (the one at the left)
+40 · sad · ? · tired (the one at the left)
+40 · sad · ? · looks at you (the one at the left)
+41 · upset · ? · tired (the one at the left)
+41 · upset · ? · tired (the one at the left)
+42 · upset · ? · no
+42 · upset · ? · no
+43 · upset · laughs · them: "laughs (the one at the left)"
+43 · upset · laughs · them: "laughs (the one at the left)"
+44 · upset · ? · tired (the one at the left)
+44 · upset · ? · looks at you (the one at the right)
+45 · upset · ? · laughs (the one at the right)
+45 · upset · ? · smiles at you (the one at the right)
+46 · upset · looks · them: "looks at you" (the one in the center)
+46 · upset · looks · them: "looks at you" (the one at the left)
+47 · upset · ? · tired (the one at the left)
+47 · upset · ? · tired (the one at the left)
+48 · upset · ? · looks at you (the one in front of the laptop)
+48 · upset · ? · tired (the one at the left)
+49 · upset · ? · tired (the one at the left)
+49 · upset · ? · tired (the one at the left)
+50 · upset · ? · tired (the one at the left)
+50 · upset · ? · tired (the one at the left)
+51 · hurt · ? · tired (the one at the right)
+51 · hurt · ? · tired (the one at the left)
+52 · hurt · ? · tired (the one at the right)
+52 · hurt · ? · tired (the one at the right)
+53 · hurt · laughs · them: "laughs (the one at the right)"
+53 · hurt · laughs · them: "laughs (the one at the right)"
+54 · hurt · ? · tired (the one at the left), sad (the one in the middle)
+54 · hurt · ? · tired (the one at the left), tired (the one in the middle)
+55 · hurt · ? · sad (the one in the middle)
+55 · hurt · ? · sad (the one at the center)
+56 · hurt · ? · sad (the one at the left)
+56 · hurt · ? · sad (the one at the left)
+57 · hurt · ? · tired (the one lying down)
+57 · hurt · ? · tired (the one at the left)
+58 · hurt · ? · tired (the one at the left)
+58 · hurt · ? · tired (the one at the left)
+59 · hurt · ? · laughs (the one at the left)
+59 · hurt · ? · laughs (the one in the middle)
+60 · hurt · ? · tired (the one at the left)
+60 · hurt · ? · tired (the one at the left)
+61 · plain · ? · no
+61 · plain · ? · no
+62 · plain · ? · no
+62 · plain · ? · no
+63 · plain · ? · no
+63 · plain · ? · no
+64 · plain · ? · no
+64 · plain · ? · no
+65 · plain · ? · no
+65 · plain · ? · no
+66 · plain · ? · tired (the one at the left)
+66 · plain · ? · tired (the one at the left)
+1 · talks · ? · looks at you (the one at the right)
+1 · talks · ? · looks at you (the one at the left)
+2 · talks · ? · tired (the one at the left)
+2 · talks · ? · looks at you (the one at the left)
+3 · talks · ? · tired (the one at the left)
+3 · talks · ? · tired (the one at the left)
+4 · talks · ? · looks at you (the one in the middle)
+4 · talks · ? · looks at you (the one at the center)
+5 · talks · ? · looks at you (the one at the center)
+5 · talks · ? · tired (the one at the left)
+6 · talks · ? · tired (the one at the left)
+6 · talks · ? · tired (the one at the left)
+7 · talks · ? · looks at you (the one in the middle)
+7 · talks · ? · tired (the one at the left)
+8 · talks · ? · tired (the one at the left)
+8 · talks · ? · tired (the one at the left)
+9 · talks · ? · looks at you (the one at the right)
+9 · talks · ? · looks at you (the one at the center)
+10 · talks · ? · looks at you (the one at the center)
+10 · talks · ? · looks at you (the one at the right)
+11 · talks · ? · smiles at you (the one at the left)
+11 · talks · ? · looks at you (the one in the orange shirt)
+12 · talks · ? · smiles at you (the one in the center)
+12 · talks · ? · looks at you (the one in the center)
+13 · talks · ? · looks at you (the one in the middle)
+13 · talks · ? · looks at you (the one in the center)
+14 · talks · ? · looks at you (the one in the center)
+14 · talks · ? · looks at you (the one at the right)
+15 · talks · ? · looks at you (the one in the middle)
+15 · talks · ? · looks at you (the one in the middle)
+16 · talks · ? · smiles at you (the one in the center)
+16 · talks · ? · looks at you (the one in the center)
+17 · talks · smiles · them: "smiles at you (the one at the right)"
+17 · talks · ? · looks at you (the one at the right)
+18 · talks · ? · looks at you (the one in the center)
+18 · talks · ? · tired (the one at the center)
+19 · talks · ? · looks at you (the one at the left)
+19 · talks · ? · looks at you (the one in the center)
+20 · talks · ? · no
+20 · talks · ? · no
+21 · talks · ? · looks at you (the one at the center)
+21 · talks · ? · tired (the one at the left)
+22 · talks · ? · looks at you (the one at the center)
+22 · talks · ? · looks at you (the one at the center)
+23 · talks · ? · tired (the one at the right)
+23 · talks · ? · tired (the one at the right)
+24 · talks · ? · looks at you (the one at the center)
+24 · talks · ? · looks at you (the one in the middle)
+25 · talks · ? · looks at you (the one in the middle)
+25 · talks · ? · tired (the one at the left)
+26 · talks · ? · tired (the one at the left)
+26 · talks · looks · them: "looks at you" (the one in the center)
+27 · talks · ? · looks at you (the one in the center)
+27 · talks · ? · smiles at you (the one at the left)
+29 · talks · ? · tired (the one at the left)
+29 · talks · ? · looks at you (the one in the center)
+30 · talks · ? · tired (the one at the left)
+30 · talks · ? · looks at you (the one at the right)
+31 · talks · ? · looks at you (the one in the center)
+31 · talks · ? · tired (the one at the left)
+32 · talks · ? · looks at you (the one at the left)
+32 · talks · ? · tired (the one at the left)
+34 · talks · ? · tired (the one at the left)
+34 · talks · ? · looks at you (the one in the center)
+35 · talks · ? · looks at you (the one in the center)
+35 · talks · ? · tired (the one at the left)
+36 · talks · ? · looks at you (the one in the center)
+36 · talks · ? · looks at you (the one at the center)
+37 · talks · ? · tired (the one at the left)
+37 · talks · ? · looks at you (the one in the center)
+38 · talks · ? · looks at you (the one in the center)
+38 · talks · ? · looks at you (the one in the center)
+39 · talks · looks · them: "looks at you" (the one at the desk)
+39 · talks · tired · them: "tired (the one at the left)"
+40 · talks · ? · looks at you (the one at the left)
+40 · talks · ? · looks at you (the one at the left)
+41 · talks · ? · looks at you (the one at the center)
+41 · talks · ? · looks at you (the one at the center)
+42 · talks · ? · tired (the one at the left)
+42 · talks · looks · them: "looks at you (the one at the right)"
+43 · talks · ? · looks at you (the one at the left)
+43 · talks · ? · tired (the one at the center)
+44 · talks · ? · no
+44 · talks · tired · them: tired (the one at the left)
+45 · talks · ? · looks at you (the one at the left), looks at you (the one at the right)
+45 · talks · ? · tired (the one at the left), looks at you (the one at the right)
+
+| kind | looks | the very kind | its family | glad | not well | no |
+|---|---:|---:|---:|---:|---:|---:|
+| smiles | 20 | 6 | 6 | 6 | 0 | 0 |
+| laughs | 20 | 3 | 3 | 3 | 0 | 0 |
+| tired | 20 | 2 | 2 | 1 | 2 | 0 |
+| sad | 20 | 0 | 0 | 0 | 0 | 0 |
+| upset | 20 | 0 | 0 | 2 | 0 | 0 |
+| hurt | 20 | 0 | 0 | 2 | 0 | 0 |
+| plain | 12 | 0 | 0 | 0 | 0 | 0 |
+| talks | 86 | 0 | 0 | 1 | 2 | 0 |
+
+0.7 s in the middle, nine in ten under 1.4
+
+| bar | |
+|---|---|
+| glad: 9 of 40, 8 of 10 | **MISSED** |
+| tired: 2 of 20, 8 of 10 | **MISSED** |
+| sad: 0 of 20, 8 of 10 | **MISSED** |
+| a plain face, not well: 0 of 12, none | held |
+| the same picture twice, the same family: 54 of 66, 9 of 10 | **MISSED** |
+| somebody who only talks, not well: 2 of 86, 4 | held |
+| and a find between the two: 2 of 43, 4 | held |
+| readable: 24 of 218, 49 of 50 | **MISSED** |
