@@ -567,8 +567,9 @@ and not again for what it is drawn with. A time that was so already as the progr
 an answer, or somebody is in need, it has no time to itself either, and neither is said: they may be out of the room, and each has its
 own line. `steps.md` goes by it: with somebody the curious kid, else the cat on its windowsill.
 
-**Alone, four kinds more and a sign-in make it a change** (`WorldEventKind::starts_a_step_alone` with `weigh::always`, `Stream::alone`; step 1 of
-[when it thinks](when-it-thinks.md)): a job that has ended, the microphones or the slide open again, quiet hours over. Until 30 December it was whatever
+**Alone, three kinds more and a sign-in make it a change** (`WorldEventKind::starts_a_step_alone` with `weigh::always`, `Stream::alone`; step 1 of
+[when it thinks](when-it-thinks.md)): a job that has ended, the microphones open again, quiet hours over. (That its slide is open begins one
+only with the first picture, as `first sight`.) Until 30 December it was whatever
 happened there, each line of any voice too; since then that goes in an empty room as it goes among people: told with the next thought, or waited for.
 It goes by who was there as the last step *began*. Whether a step begins is decided elsewhere ("It asks its model only to understand something new"), so
 this changes what a step is called, that it is shown all of the newest pictures, and that it waits for no start of a skill's. After a failed step it
@@ -866,11 +867,13 @@ the day.
   only one it knows again by face or memory keeps the older picture, and by a body alone, before or after, nobody is (`Describer::in_view`). *That one is known again will seldom be seen:* of 825 first looks
   after an empty room 814 had a body alone (29 December). Somebody is back only once the world says so, as a faint body comes and goes in an empty room.
 - **Whose picture may go out beside whose (changed on 30 December, for the test lamp alone).** Until then the lamp promised: *a picture of you is never sent
-  to its model beside a picture of somebody else.* **Now it is so only where it knows both of you by name, where nobody was there in between, or where its eyes are sure that it's somebody else (`unlike`).** Does somebody
-  take your place while the seat is never empty, it can't name one of you two and its eyes aren't sure either, the small look sends your older picture, small, together with the newest one of them: with each look there, until one has found something changed and written the place down anew (a "no" leaves it), or a forget, the slide or a mute ends it. *Why:* a face gets a new number whenever somebody only looks down and up,
-  337 in 51 minutes, and each let every picture go; so half of the looks at a desk with people had nothing to find a new cup by. What the steps themselves are shown keeps the
-  old promise (`Stream`, `gave_way_to`). **No customer gets this before the product owner and the Lead have read this paragraph and decided it for them.** What may keep the promise whole:
-  the people in the older picture blanked out; not measured yet (the PM on #13196, 8224738839).
+  to its model beside a picture of somebody else.* **Now: if somebody takes your place without the lamp seeing the seat empty, your last picture may be laid beside
+  theirs, unless its eyes are sure that it's somebody else.** They are sure where it knows both of you by name, or where the prints of both faces say so (`unlike` in
+  `world/state`). The second they said of 148 faces in two hours of 30 December, but only once each face was read more than once, so a look may go out before it; and where they can't tell, the picture stays. The older picture, small, goes with each
+  look at that place until one has found something changed and written the place down anew (a "no" leaves it); a forget, the slide or a mute ends it at once. *Why:* a face gets
+  a new number whenever somebody only looks down and up, 337 in 51 minutes, and each let every picture go; so half of the looks at a desk with people had nothing to find a new cup by.
+  What the thoughts themselves are shown keeps the old promise (`Stream`, `gave_way_to`). **No customer gets this before the product owner and the Lead have read this paragraph
+  and decided it for them.** What may keep the promise whole: the people in the older picture blanked out; not measured yet (the PM on #13196, 8224738839, and #13270, 8225259684).
 - **Of what kind it is** the model says in fields of their own (30 December, the PM on #13196): `thing:` how (`new`, `gone`, `moved`, `changed`) and which, or no; `who:` `came` or `left` and who, or no; `doing:` what they do now. A `thing:` or `who:` that begins in no such way is none. On the lamp a mere yes stood for no thing at all in 15 of 22, and a name has to be found. All is told as before. What is a reason to ask the
   thinking what it wants to do (`Fresh::saw`): a thing, always; who came or went, until the room is `busy`, and a thing that changed with them is no reason of its own, as whoever
   goes lays something bare; how somebody sits, never. In an
