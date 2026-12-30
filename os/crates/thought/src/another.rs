@@ -2,22 +2,33 @@
 //! asks its model only when something is new (the product owner, 30 December, #13196): measured here, on the lamp, and nothing is sent for
 //! it. It is held against *that* picture and not the one a third of a second ago, so what changes slowly adds up.
 //!
-//! In coarse cells, the mean brightness of each, as `pai-eyes` says how much changed (`eyes/src/glimpse.rs`). A cell that is within
-//! what lies right around it in the other picture is the same thing seen from a hair beside: the lamp breathes with its arm, and its
-//! camera with it. No share of the picture is asked for: a cup is one cell.
+//! The two are laid on each other first, as the lamp breathes with its arm and its camera with it: shifted by up to a cell, the way they
+//! fit best. Then the mean brightness of each coarse cell is held against the other's, as `pai-eyes` says how much changed
+//! (`eyes/src/glimpse.rs`). No share of the picture is asked for: a cup is one cell. Shifted by more, it looks elsewhere.
+//!
+//! What is kept is small and grey, never leaves the lamp, and goes with the camera's yes like every other picture.
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::{colorspace::ColorSpace, options::DecoderOptions};
 
-const WIDE: usize = 16;
-const HIGH: usize = 12;
+/// The size it is kept in, and how many of its points make a cell.
+const WIDE: usize = 160;
+const HIGH: usize = 120;
+const CELL: usize = 10;
 /// How far a cell's mean brightness (0 to 255) moves to count as changed: `pai-eyes`' own measure, above the camera's noise.
-const STEP: u8 = 8;
+const STEP: i64 = 8;
 
-/// A picture in cells: enough to tell it from another, and no picture.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Cells([[u8; WIDE]; HIGH]);
+/// A picture, small and grey: enough to tell it from another.
+#[derive(Clone, PartialEq)]
+pub struct Grey(Vec<u8>);
 
-impl Cells {
+/// Its size only: a picture is never printed.
+impl std::fmt::Debug for Grey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Grey({} points)", self.0.len())
+    }
+}
+
+impl Grey {
     /// None of what is no JPEG.
     pub fn of(jpeg: &[u8]) -> Option<Self> {
         let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::Luma);
@@ -25,38 +36,98 @@ impl Cells {
         let grey = decoder.decode().ok()?;
         let (width, height) = decoder.dimensions()?;
         (width >= WIDE && height >= HIGH && grey.len() == width * height)
-            .then(|| Self::from_grey(&grey, width, height))
+            .then(|| Self::shrunk(&grey, width, height))
     }
 
-    fn from_grey(grey: &[u8], width: usize, height: usize) -> Self {
-        let mut sums = [[(0u64, 0u64); WIDE]; HIGH];
+    fn shrunk(grey: &[u8], width: usize, height: usize) -> Self {
+        let mut sums = vec![(0u32, 0u32); WIDE * HIGH];
         for (y, row) in grey.chunks_exact(width).enumerate() {
+            let line = y * HIGH / height * WIDE;
             for (x, light) in row.iter().enumerate() {
-                let cell = &mut sums[y * HIGH / height][x * WIDE / width];
-                *cell = (cell.0 + u64::from(*light), cell.1 + 1);
+                let point = &mut sums[line + x * WIDE / width];
+                *point = (point.0 + u32::from(*light), point.1 + 1);
             }
         }
-        Self(sums.map(|row| row.map(|(sum, n)| (sum / n.max(1)) as u8)))
+        Self(
+            sums.iter()
+                .map(|(sum, n)| (sum / n.max(&1)) as u8)
+                .collect(),
+        )
     }
 
-    /// Whether `self` shows something that `other` doesn't, or the other way round.
+    /// Whether the two show something different.
     pub fn is_another(&self, other: &Self) -> bool {
-        self.has_new(other) || other.has_new(self)
+        let Some((right, down)) = self.lies_on(other) else {
+            return true;
+        };
+        let cells = |at: usize, most: usize| (at..most - CELL).step_by(CELL);
+        // By half a point it lies beside even so, and an edge between light and dark makes much of that: what one point to one side is too
+        // bright and one to the other too dark is the same.
+        cells(CELL, HIGH).any(|top| {
+            cells(CELL, WIDE).any(|left| {
+                let around = (-1..=1).flat_map(|x| (-1..=1).map(move |y| (right + x, down + y)));
+                let (least, most) = around
+                    .map(|shift| self.brighter(other, (left, top), shift))
+                    .fold((i64::MAX, i64::MIN), |(least, most), by| {
+                        (least.min(by), most.max(by))
+                    });
+                let step = STEP * (CELL * CELL) as i64;
+                least >= step || most <= -step
+            })
+        })
     }
 
-    fn has_new(&self, before: &Self) -> bool {
-        let new = |y: usize, x: usize| {
-            let rows = &before.0[y.saturating_sub(1)..(y + 2).min(HIGH)];
-            let around = rows
-                .iter()
-                .flat_map(|row| &row[x.saturating_sub(1)..(x + 2).min(WIDE)]);
-            let (least, most) = around.fold((u8::MAX, 0), |(least, most), &at| {
-                (least.min(at), most.max(at))
-            });
-            let now = self.0[y][x];
-            now.saturating_add(STEP) <= least || now >= most.saturating_add(STEP) && now > most
+    /// By how much the cell at `(left, top)` is brighter than the other's there, all its points together.
+    fn brighter(
+        &self,
+        other: &Self,
+        (left, top): (usize, usize),
+        (right, down): (isize, isize),
+    ) -> i64 {
+        (top..top + CELL)
+            .map(|y| {
+                let mine = &self.0[y * WIDE + left..][..CELL];
+                let theirs = &other.0[other.at(left, y, right, down)..][..CELL];
+                let pairs = mine.iter().zip(theirs);
+                pairs
+                    .map(|(a, b)| i64::from(*a) - i64::from(*b))
+                    .sum::<i64>()
+            })
+            .sum()
+    }
+
+    fn at(&self, x: usize, y: usize, right: isize, down: isize) -> usize {
+        y.wrapping_add_signed(down) * WIDE + x.wrapping_add_signed(right)
+    }
+
+    /// How far `other` is shifted against this one where the two fit best, from no shift on a point at a time. None at a whole cell and more.
+    fn lies_on(&self, other: &Self) -> Option<(isize, isize)> {
+        let apart = |(right, down): (isize, isize)| -> u64 {
+            (CELL..HIGH - CELL)
+                .map(|y| {
+                    let mine = &self.0[y * WIDE + CELL..][..WIDE - 2 * CELL];
+                    let theirs = &other.0[other.at(CELL, y, right, down)..][..WIDE - 2 * CELL];
+                    let pairs = mine.iter().zip(theirs);
+                    pairs.map(|(a, b)| u64::from(a.abs_diff(*b))).sum::<u64>()
+                })
+                .sum()
         };
-        (0..HIGH).any(|y| (0..WIDE).any(|x| new(y, x)))
+        let mut best = ((0, 0), apart((0, 0)));
+        loop {
+            let (right, down) = best.0;
+            let next = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                .map(|(x, y)| (right + x, down + y))
+                .map(|shift| (shift, apart(shift)))
+                .into_iter()
+                .min_by_key(|(_, apart)| *apart)?;
+            if next.1 >= best.1 {
+                return Some(best.0);
+            }
+            if next.0.0.unsigned_abs().max(next.0.1.unsigned_abs()) >= CELL {
+                return None;
+            }
+            best = next;
+        }
     }
 }
 
@@ -67,12 +138,12 @@ mod tests {
     const SIZE: (usize, usize) = (320, 240);
 
     /// A desk: a bright wall, a dark screen, a grey table, all moved by `down` lines, with what `more` puts there.
-    fn desk(down: usize, more: impl Fn(usize, usize) -> Option<u8>) -> Cells {
+    fn desk(down: usize, more: impl Fn(usize, usize) -> Option<u8>) -> Grey {
         shaken(down, 0, more)
     }
 
     /// The same, every seventh point `noise` brighter.
-    fn shaken(down: usize, noise: u8, more: impl Fn(usize, usize) -> Option<u8>) -> Cells {
+    fn shaken(down: usize, noise: u8, more: impl Fn(usize, usize) -> Option<u8>) -> Grey {
         let grey: Vec<u8> = (0..SIZE.0 * SIZE.1)
             .map(|at| {
                 let (x, y) = (at % SIZE.0, at / SIZE.0 + down);
@@ -84,7 +155,7 @@ mod tests {
                 light + if (x + y) % 7 == 0 { noise } else { 0 }
             })
             .collect();
-        Cells::from_grey(&grey, SIZE.0, SIZE.1)
+        Grey::shrunk(&grey, SIZE.0, SIZE.1)
     }
 
     /// Its own breath and the camera's noise are the same picture. A cup put down is another, and one that is taken away, a light that goes
@@ -115,7 +186,7 @@ mod tests {
     }
 
     #[test]
-    fn what_is_no_picture_has_no_cells() {
-        assert_eq!(Cells::of(&[1, 2, 3]), None);
+    fn what_is_no_jpeg_is_no_picture() {
+        assert_eq!(Grey::of(&[1, 2, 3]), None);
     }
 }

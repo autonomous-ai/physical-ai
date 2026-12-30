@@ -500,6 +500,25 @@ moment, like a frame, and never makes a step a change.
 reading was had, and is passed over; but where the better words showed that it was for somebody else after all, it is so from then on,
 in the moment and in the time so far.
 
+**It asks its model only when something is new** (`Stream::what_is_new`, the product owner on 30 December: "detect if there's a change in the world
+state, then we process this. Otherwise we don't have to do anything", #13196). Until then one thought began as the last one ended, 650 to 980 an hour,
+and 6 to 8 in 10 had nothing new before them. The lamp looks, listens and breathes as before; all of that is on the lamp. A thought begins by the first of these that
+holds, each held against what the *last* thought had, so that what changes slowly adds up:
+
+| in the record and the journal | |
+|---|---|
+| `first` | none since the start, a forget, or one that failed: what that one had is new still |
+| `need`, `unanswered` | somebody is in need, or its wake-up call has no answer: it thinks on without a break, as the silence is the news |
+| `line` | a line heard that no thought has been told, whoever it was for, or a better reading of one |
+| `event` | whatever happens, but that somebody talks or has paused, what is said of a line afterwards, how near a face is, and its own work begun (`weigh::begins`) |
+| `own` | an act of its own that ended, words its voice said, an answer it looked up |
+| `kept` | a remark or a skill waits for room: it goes out behind a thought that ended since |
+| a fact's name | what of `world/state` counts (`pai_msgs::world_differs`): no age, no drifting number, nothing the lamp does itself |
+| `a page` | a routine is due, something they asked for, an account linked |
+| `picture` | the camera shows another one (`another.rs`): both small and grey, laid on each other as its breath shifts them, and one coarse cell lighter or darker by more than the camera's noise |
+
+*What is new* stands with each thought in the lamp's record (`new`), and the journal counts it once a minute.
+
 **Whose time it is** (`Stream::whose_time`, `View::with_it`, `OwnTime`). A moment says "Somebody is turned to you or talking with you now.", or
 "You have the time to yourself:" and then either "you are on your own" or "the people here are busy without you, none of them turned to
 you or talking with you" (where the eyes can't tell which way somebody is turned, in the dark, out of the picture or with the slide shut, "nobody here is

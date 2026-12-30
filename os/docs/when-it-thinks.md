@@ -2,6 +2,8 @@
 
 **Decided on 28 December, B and the cat** (the PM, to whom the product owner had left it): alone it says itself when it looks again, anything that happens wakes it at once, and with somebody there everything stays as it is. It must never cost anybody a greeting. *Built so far: step 1. What follows is the page as it was decided on.*
 
+**Since 30 December it thinks only when something is new** (the product owner, #13196), with people there too: [thought.md](thought.md), "It asks its model only when something is new". No pause is chosen, and no clock begins a thought.
+
 As of 28 December 2026, on `first/brain-v3`.
 
 **In short:** the lamp thinks without a break, also in an empty room, and there it thinks the same thing again and again. It could say after each thought when it wants to look again. **My pick: let it do so while nobody is there, and leave everything as it is while somebody is.** What has to be right first is that anything that happens wakes it at once. Today that isn't so. **And a second question, at the end:** alone, is it a busy kid or a cat on a windowsill?

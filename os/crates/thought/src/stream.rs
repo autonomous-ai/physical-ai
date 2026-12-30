@@ -33,13 +33,14 @@
 //!
 //! When the history grows past [`LONG_CHARS`], a second call writes the day so far from the older
 //! exchanges, and it is swapped in for them at a quiet moment: no step running, no change waiting.
-use crate::another::Cells;
+use crate::another::Grey;
 use crate::record::{self, Refused};
 use pai_ipc::day_record::{About, DayRecord};
 use pai_mind::model::{Ask, Model, Piece};
 pub use pai_mind::now::{Chosen, Now, Posture, Waiting, for_how_long};
 pub use pai_msgs::StepCause as Cause;
 use pai_msgs::memory_record::Withheld;
+use pai_msgs::world_differs::ToldWorld;
 use pai_msgs::{ActionKind, ThoughtStep};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -1265,12 +1266,19 @@ pub struct Frame {
 
 /// What the last thought had before it, to tell whether anything is new since ([`Stream::what_is_new`]).
 struct ThoughtOf {
-    /// [`Stream::changed_at`], with no time in it.
-    facts: String,
-    /// The newest picture that a thought was shown: when it was taken, and its cells. One without pictures leaves it.
-    picture: Option<(u64, Option<Cells>)>,
+    /// What of `world/state` counts ([`pai_msgs::world_differs`]), and what is due by their pages, asked for or linked, which isn't in it.
+    world: ToldWorld,
+    pages: [Vec<String>; 3],
+    /// The newest picture that a thought was shown: when it was taken, and small and grey. One without pictures leaves it.
+    picture: Option<(u64, Option<Grey>)>,
     /// [`Stream::own`].
     own: u64,
+}
+
+/// What a thought is told from their pages and not by the world: routines that are due, what they asked for, and what is linked.
+fn pages(view: &View) -> [Vec<String>; 3] {
+    let linked = view.linked.clone().unwrap_or_default();
+    [view.due.clone(), view.asked.clone(), linked]
 }
 
 /// The larger one of a moment's newest picture, asked for as the moment is due.
@@ -2312,8 +2320,8 @@ pub struct Stream {
     event_waits: bool,
     /// How many things came to it that it had asked for or done: an act that ended, words of its own, an answer looked up.
     own: u64,
-    /// The newest picture that was held against the last thought's: when it was taken, and its cells.
-    newest_cells: Option<(u64, Option<Cells>)>,
+    /// The newest picture that was held against the last thought's: when it was taken, and small and grey.
+    newest_grey: Option<(u64, Option<Grey>)>,
     /// What was new, for each thought begun since the counts were last taken.
     news: std::collections::BTreeMap<&'static str, u64>,
     /// Steps begun, and how many of them carried a picture, since the counts were last taken.
@@ -2567,7 +2575,7 @@ impl Stream {
             thought_of: None,
             event_waits: false,
             own: 0,
-            newest_cells: None,
+            newest_grey: None,
             news: std::collections::BTreeMap::new(),
             seen_counts: (0, 0),
             let_go: 0,
@@ -2894,6 +2902,7 @@ impl Stream {
         self.last_seeing = None;
         self.last_look = None;
         self.described = None;
+        (self.thought_of, self.newest_grey) = (None, None);
         self.last_aware = None;
         self.last_people = None;
         self.chose.clear();
@@ -3074,12 +3083,21 @@ impl Stream {
         self.recent.clear();
         self.look_failed_us = None;
         self.described = None;
+        self.forget_the_grey();
         if let Some(running) = &mut self.running {
             running.small = None;
         }
         // The question of where a thing is carries one too, and what it knows the thing by.
         self.finding = None;
         self.first_found = None;
+    }
+
+    /// Nor what the pictures are told apart by.
+    fn forget_the_grey(&mut self) {
+        self.newest_grey = None;
+        if let Some(of) = &mut self.thought_of {
+            of.picture = None;
+        }
     }
 
     /// It tried to look at `now_us` and got no answer: what it sees may be older than it seems, until a
@@ -4593,11 +4611,7 @@ impl Stream {
     /// every few seconds. With nobody there each minute counts while a light burns for nobody, and once
     /// it is out time alone changes nothing.
     fn changed(&self, view: &View, now_us: u64) -> String {
-        self.changed_at(view, whole_minute(now_us))
-    }
-
-    /// The same at a `minute`; at none of them (0) no time is in it at all, and it changes only as what is so does.
-    fn changed_at(&self, view: &View, minute: u64) -> String {
+        let minute = whole_minute(now_us);
         let burns = (view.now.light.as_ref())
             .is_some_and(|light| light.light.on && light.whose != pai_msgs::LightOwner::Skill);
         // Nobody at the lamp, which is not the same as no face in the picture just now: with the desk empty, each face that passed
@@ -4617,7 +4631,7 @@ impl Stream {
             desk
         });
         let eyes = view.now.eyes.map(|eyes| match eyes.since_us {
-            Some(at) if minute > 0 && at >= minute => pai_msgs::SeenLight {
+            Some(at) if at >= minute => pai_msgs::SeenLight {
                 dark: !eyes.dark,
                 since_us: eyes.before_us,
                 before_us: None,
@@ -5372,6 +5386,7 @@ impl Stream {
         {
             self.recent.clear();
             (self.described, self.first_found) = (None, None);
+            self.forget_the_grey();
         }
         let keeps = PICTURE_KEEPS.as_micros() as u64;
         // Counted from the newest, so the run of pictures before it is whole.
@@ -5468,11 +5483,12 @@ impl Stream {
         });
         *self.news.entry(new).or_default() += 1;
         let picture = match self.recent.back().filter(|_| seeing) {
-            Some(newest) if self.only_new => Some(self.cells_of(newest)),
+            Some(newest) if self.only_new => Some(self.grey_of(newest)),
             _ => self.thought_of.take().and_then(|of| of.picture),
         };
         self.thought_of = Some(ThoughtOf {
-            facts: self.changed_at(view, 0),
+            world: ToldWorld::of(&view.world),
+            pages: pages(view),
             picture,
             own: self.own,
         });
@@ -6495,29 +6511,32 @@ impl Stream {
         if kept {
             return Some("kept");
         }
-        if of.facts != self.changed_at(view, 0) {
-            return Some("fact");
+        if let Some(fact) = of.world.differs(&ToldWorld::of(&view.world)).first() {
+            return Some(fact);
+        }
+        if of.pages != pages(view) {
+            return Some("a page");
         }
         let newest = self.recent.back()?;
         let had = of.picture.as_ref();
         if had.is_some_and(|(at_us, _)| *at_us == newest.at_us) {
             return None;
         }
-        let now = self.cells_of(newest);
+        let now = self.grey_of(newest);
         let another = match (had, &now) {
             (Some((_, Some(had))), (_, Some(now))) => now.is_another(had),
             // The first since it could see, or one that can't be told from another.
             _ => true,
         };
-        self.newest_cells = Some(now);
+        self.newest_grey = Some(now);
         another.then_some("picture")
     }
 
-    /// The cells of `frame`, read once.
-    fn cells_of(&self, frame: &Frame) -> (u64, Option<Cells>) {
-        match &self.newest_cells {
-            Some(cells) if cells.0 == frame.at_us => cells.clone(),
-            _ => (frame.at_us, Cells::of(&frame.jpeg)),
+    /// `frame` small and grey, read once.
+    fn grey_of(&self, frame: &Frame) -> (u64, Option<Grey>) {
+        match &self.newest_grey {
+            Some(grey) if grey.0 == frame.at_us => grey.clone(),
+            _ => (frame.at_us, Grey::of(&frame.jpeg)),
         }
     }
 
