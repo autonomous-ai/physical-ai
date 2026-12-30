@@ -84,12 +84,12 @@ on it held 30 of 67 answers for over half a second, and none of those lines was 
 
 | what waits | why |
 |---|---|
-| an answer nobody has heard yet | **whoever asked goes on.** Over a day of real people (29 December, 70 answers) it would have begun 21 sooner without the wait: 4 of these into the asker's own next words, 4 into a line for the lamp, up to 7 more into a voice nobody could place, and 13 would have stood still again after 0.4 s. For a line that is over alone it would have been 3 of 70 |
+| an answer nobody has heard yet | **whoever asked goes on.** Over a day of real people (29 December, 70 answers) it would have begun 21 sooner without the wait: 12 of these into the wrong words (4 into the asker's own next ones, 4 into a line for the lamp, 7 into a voice nobody could place; some are two of these at once), and 13 would have stood still again, 0.4 s on in the middle. For a line that is over alone it would have been 3 of 70 |
 | words that somebody spoke into | they may have said "stop" or "no, wait", and that word comes only after the line |
 | what rings at its time | whoever spoke may be in need, and is answered first |
 | a remark of the lamp's own | it doesn't go into the talk of two people |
 
-No played list shows the first row: in these nobody who asked goes on. So whoever takes the wait away counts a day of real people first. **What sets an answer free sooner** is a fact about that line, and no time: "to others", "goes on beside", "no word", or
+No played list shows the first row: in these nobody who asked goes on. So whoever takes the wait away counts a day of real people first. That it's another's voice by its number would have kept it out of all 12, and let none of the other 9 begin: beside real people that number comes too late, or never. **What sets an answer free sooner** is a fact about that line, and no time: "to others", "goes on beside", "no word", or
 that it leaves this answer alone.
 
 **Talking over it** is speech that isn't the lamp's own. What the canceller leaves of the lamp's voice looks like a
