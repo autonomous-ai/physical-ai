@@ -11299,7 +11299,7 @@ fn what_was_told_of_them_while_they_were_taken_for_her_is_not_left_as_hers() {
                 _ => json!({"faces": [first, second]}),
             };
             run.feed(Input::Faces, "eyes", at, look);
-            if half < 10 || half >= 24 {
+            if !(10..24).contains(&half) {
                 run.world.known_faces(vec![crate::known::KnownFace {
                     face: "f1".into(),
                     person: "p-0123456789abcdef".into(),
@@ -11319,5 +11319,41 @@ fn what_was_told_of_them_while_they_were_taken_for_her_is_not_left_as_hers() {
         let right: Vec<_> = right.map(|rights| (rights.n, rights.what)).collect();
         let theirs = (away.n, pai_msgs::PutRightWhat::NotTheOneBefore);
         assert_eq!(right, Vec::from_iter(follows.then_some(theirs)));
+    }
+}
+
+/// Somebody is taken for a lost one by the time alone and has turned away, and then the eyes' print says they are somebody else: whoever
+/// has read that entry learns of it, also when they are gone a look later (Learn on #13196).
+#[test]
+fn the_first_word_that_a_guess_is_somebody_else_is_an_entry() {
+    use pai_msgs::PutRightWhat as What;
+    for stays in [true, false] {
+        let mut run = Replay::new();
+        run.world.view(T0 - S, false);
+        for half in 0..35u64 {
+            let at = T0 + half * 500 * MS;
+            let look = match half {
+                0..10 => json!({"faces": [face_json("f1", 0.3, true, None)]}),
+                10..12 => json!({"faces": []}),
+                12..24 => json!({"faces": [face_json("f2", 0.3, half < 16, None)]}),
+                24 => {
+                    json!({"faces": [face_json("f2", 0.3, false, None)], "unlike": {"f2": ["f1"]}})
+                }
+                _ if stays => {
+                    json!({"faces": [face_json("f2", 0.3, false, None)], "unlike": {"f2": ["f1"]}})
+                }
+                _ => json!({"faces": []}),
+            };
+            run.feed(Input::Faces, "eyes", at, look);
+            run.presence(at, true, 0);
+            run.world.view(at, false);
+        }
+        assert_eq!(run.counts.unreadable, 0);
+        let told = put_right(&run.world.happened());
+        assert_eq!(
+            told,
+            [(What::SomebodyElse, WorldEventKind::FacingAway)],
+            "{stays}"
+        );
     }
 }

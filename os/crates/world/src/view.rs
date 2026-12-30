@@ -1145,9 +1145,7 @@ impl Grown {
         let numbers: Vec<u64> = of_them.iter().map(|other| other.n).collect();
         let changed = now.unlike != numbers;
         let (had_none, came) = (now.unlike.is_empty(), now.came);
-        if mistaken {
-            self.as_itself(id);
-        }
+        let put_right = mistaken && self.as_itself(id);
         if !changed && !mistaken {
             return;
         }
@@ -1158,8 +1156,8 @@ impl Grown {
         }
         if let Some(n) = n {
             self.happened.unlike(n, &numbers);
-            // Told as one of them, that has been put right already.
-            if had_none && !mistaken && !numbers.is_empty() {
+            // Told as one of them, that may have been put right already.
+            if had_none && !put_right && !numbers.is_empty() {
                 let at_us = self.look_us();
                 self.happened
                     .put_right((n, came), PutRightWhat::SomebodyElse, at_us);
@@ -1244,8 +1242,8 @@ impl Grown {
         }
     }
 
-    /// `face`, taken for a lost one, is told as itself from now on, since it came.
-    fn as_itself(&mut self, face: &str) {
+    /// `face`, taken for a lost one, is told as itself from now on, since it came. Whether that puts right what was told.
+    fn as_itself(&mut self, face: &str) -> bool {
         // A guess taken back puts nothing right where they had a number of their own: nothing was told as the other's.
         let own = |kept: &FaceKept| {
             let mut others = self.tracks.iter().filter(|other| other.id != kept.id);
@@ -1255,7 +1253,7 @@ impl Grown {
             let told_as_theirs = !kept.guessed || !own(kept);
             (kept.n, kept.came, kept.track != kept.id && told_as_theirs)
         }) else {
-            return;
+            return false;
         };
         if as_another {
             let at_us = self.look_us();
@@ -1277,6 +1275,7 @@ impl Grown {
             kept.was.clear();
         }
         self.tell_as(face, face, came, None);
+        as_another
     }
 
     /// When the eyes last looked.
