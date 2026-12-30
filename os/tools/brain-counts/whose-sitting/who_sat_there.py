@@ -23,7 +23,7 @@ A list whose ends are only good to the minute can't say the first of these, so i
 
 Only counts are printed: no letter, no time, no number of a face.
 
-Bar, set on 30 December before any list: 9 of 10 of at least twenty judged, and of those who came back as well as of those who were new. Of whoever was there before the list begins nobody
+Bar, set on 30 December before any list: 9 of 10 of at least twenty judged, and of those who came back as well as of those who were new; at least ten of those who came back, as one shows nothing. Of whoever was there before the list begins nobody
 knows, so begin it with an empty desk.
 """
 import argparse, collections, contextlib, datetime, importlib.util, io, json, pathlib, re, sys, tempfile  # noqa: E401
@@ -34,7 +34,7 @@ seats = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(seats)
 ws, Word = seats.ws, seats.Word
 SETTLED_MS, OLD_MS, BESIDE = seats.SETTLED_MS, seats.OLD_MS, 0.2
-EMPTY_MS = 90_000
+EMPTY_MS, HOLE_MS, BACK = 90_000, 2_000, 10
 HERE_NOW, GONE = re.compile(r'"here"\s*:\s*(?=\{)'), re.compile(r'"gone"\s*:\s*(?=\[)')
 Time = collections.namedtuple("Time", "start end who where")
 KINDS = ("right", "wrong: not known again", "wrong: taken for somebody else", "several in view, and no telling which", "no face told", "no word on their times before")
@@ -147,7 +147,8 @@ def left(times, said, states):
         if isinstance(was, Word) and near:
             gone[0] += any(was.numbers & numbers for at, _, all_gone in near if at <= one.end + SETTLED_MS for numbers in all_gone)
             gone[1] += 1
-        if near and not any(other.start < one.end + EMPTY_MS and other.end > one.end or other.end == one.end and other > one for other in times):
+        # Where the record ends sooner nobody knows what it would have said by then.
+        if near and near[-1][0] >= one.end + EMPTY_MS - HOLE_MS and not any(other.start < one.end + EMPTY_MS and other.end > one.end or other.end == one.end and other > one for other in times):
             empty[0] += near[-1][1] is False
             empty[1] += 1
         wrongly += any(someone is False for at, someone, _ in states if one.start + SETTLED_MS <= at <= one.end)
@@ -171,8 +172,8 @@ def show(kinds, people):
         share[back], every = (right, judged), every + judged
     print("\n- right: " + ", ".join(f"{share[back][0]} of {share[back][1]} {name}" for back, name in ((True, "who were back"), (False, "who were new"))))
     held = all(right * 10 >= judged * 9 for right, judged in share.values())
-    none = not all(judged for _, judged in share.values())
-    print(f"- 9 of 10 in both, over twenty and more: {'too few, no verdict' if every < 20 or none else 'held' if held else '**missed**'}")
+    none = share[True][1] < BACK or not share[False][1]
+    print(f"- 9 of 10 in both, over twenty and more, ten who were back among them: {'too few, no verdict' if every < 20 or none else 'held' if held else '**missed**'}")
 
 
 def test():
@@ -221,6 +222,14 @@ def test():
         else:
             raise AssertionError(f"took a wrong list: {wrong}")
     assert play(a, b, leaves="yes") == ([2, 2], [1, 1], 0), "one goes, then the last one"
+    states = [(at, at < 80_000, []) for at in range(0, 200_000, 500)]
+    alone = [Time(0, 60_000, "A", None)]
+    assert left(alone, [], states)[1] == [1, 1] and left(alone, [], states[:136])[1] == [0, 0], "a record that ends 8 s after they went says nothing"
+    for back, verdict in ((1, "too few"), (10, "held")):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            show(collections.Counter({(False, KINDS[0]): 19, (True, KINDS[0]): back}), 19)
+        assert verdict in out.getvalue().splitlines()[-1], (back, out.getvalue())
     assert play(a, b, leaves="never") == ([0, 2], [1, 1], 0), "nobody is told as gone"
     assert play(a, slow=100, leaves="yes") == ([1, 1], [0, 1], 0), "somebody still there after 90 s"
     assert play(a, (100, 130, "A", 0.3, 1, []), leaves="yes")[1] == [1, 1], "back within 90 s, so the room wasn't empty for long enough"
