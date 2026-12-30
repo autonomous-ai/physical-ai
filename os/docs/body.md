@@ -1505,6 +1505,8 @@ Always on in the product's body (#4899, after lamp-52e6's runs on #4501;
   kind above (#4390) is said in the journal once and on its health, `the
   elbow pushed as hard as it may and didn't move` (`Glimpse::unlifted`),
   without waiting for two long rests. Its folded arm is let go as above.
+  It is over once a later stand has that joint further from where the stand
+  began than `Standing::UNLIFTED_SLACK`, or the lamp is let stand again.
 - **Heat caught early.** A joint 8 °C warmer within 5 min
   (`StrainGuard::CLIMB`, `CLIMB_WINDOW`; looked at every 10 s), while
   still under 55, is a warning, `elbow is warming fast: from 42 to 50
@@ -4319,7 +4321,7 @@ The report is `ok` with no message, or a warning:
 | `warn` | `shoulder is warm: it reads 55, and the body stops at 69` | Any of the five joints reads 55 or more. The body ends its run, or sends the arm down, at its heat stop, 69; the number said is the body's own (`Limits::temperature`), not a fixed one |
 | `warn` | `its elbow pushed as hard as it may and did not move, in two long rests' tries: …` | Without the strain guard, after two long rests begun by a stand that never lifted (#4390) |
 | `warn` | `the elbow strained: it read a load of 500 too long while standing, and the lamp sat down to rest` | With the strain guard, while it rests from a long strain |
-| `warn` | `the elbow pushed as hard as it may and didn't move` | With the strain guard, from a stand that never lifted until it is let stand again |
+| `warn` | `the elbow pushed as hard as it may and didn't move` | With the strain guard, from a stand that never lifted until a later one has lifted that joint, or it is let stand again |
 | `warn` | `elbow is warming fast: from 42 to 50 within 5 min, and it is said warm at 55` | With the strain guard, a joint 8 °C warmer within 5 min while under 55 |
 | `warn` | `its arm sat down for a strain three times in half an hour: it rests folded and may rise again in N min` | Without the strain guard, during the long rest |
 | `warn` | `head_roll met resistance and stopped pushing, and has not moved since` | A joint of the head or the base gave way within the last minute and is still within 15 counts of where it did. Once it has moved it is well again; how often it gave way stays in the facts |
