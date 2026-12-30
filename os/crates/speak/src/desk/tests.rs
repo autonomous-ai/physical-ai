@@ -1719,11 +1719,20 @@ fn of_two_owed_lines_it_names_the_one_the_mind_answers_first() {
     let mut room = two();
     room.desk.decided(&decision("l-1", false));
     assert_eq!(room.desk.answers(), Some(("l-2", true)));
-    // Somebody asks a third thing: what was begun before that isn't named until the mind says so again.
+    // Somebody asks a third thing, and the mind turns to that one.
     let mut room = two();
     room.desk.judged(&settled("l-3", 3 * S));
-    assert_eq!(room.desk.answers(), Some(("l-3", true)));
+    assert_eq!(room.desk.answers(), Some(("l-1", true)));
     room.desk.decided(&decision("l-3", true));
+    assert_eq!(room.desk.answers(), Some(("l-3", true)));
+    // Another voice asks while the first answer is between two of its parts: "One moment", a search, then what was found. The mind
+    // stays with that one and says so no second time, so it is named still.
+    let mut room = two();
+    room.desk.ask(minds("a"), line("t-a")).unwrap();
+    room.steps(100);
+    room.desk.judged(&settled("l-3", 3 * S));
+    assert_eq!(room.desk.answers(), Some(("l-1", true)));
+    room.desk.decided(&over);
     assert_eq!(room.desk.answers(), Some(("l-3", true)));
     // The mind is gone, and both answers with it.
     let mut room = two();

@@ -175,7 +175,7 @@ pub struct Desk {
     nobody_judges: bool,
     /// The newest line said to the lamp whose answer nobody has heard yet, and whether that is for good.
     owed: Option<Owed>,
-    /// The line whose answer the mind has begun to give, as it says itself, until that one is over or another line is owed one.
+    /// The line whose answer the mind has begun to give, as it says itself, until that one is over or it begins another.
     given: Option<String>,
     /// The last remark of its own that was heard.
     remark: Option<Remark>,
@@ -639,9 +639,9 @@ impl Desk {
             owed.line != verdict.line && (after || newest)
         };
         if !self.owed.as_ref().is_some_and(newer) {
-            // The mind says anew whose answer it gives, now that there is this one.
-            let same = |owed: &Owed| owed.line == verdict.line;
-            if !self.owed.as_ref().is_some_and(same) {
+            // An answer that the mind began stays named beside this one: it says that once, and again only as it is over or
+            // another is begun. With none owed until now, what is left of that is of an answer long done.
+            if self.owed.is_none() {
                 self.given = None;
             }
             self.owed = Some(Owed {
