@@ -44,10 +44,12 @@ def judged(case):
     rest = sum(min(after - at, PIECE_MS) for at, after in zip(later, later[1:] + [later[-1] + 20] if later else []))
     did = sorted({event["b"]["what"] for event in case["events"] if event["t"] == "act/progress" and event["at"] >= begun
                   and event["b"].get("kind") != "speech" and event["b"].get("status") in ("started", "done")})
-    told = f"silent {max(0, silent - begun) / 1000:.1f} s after their first word, {max(0, silent - over) / 1000:.1f} after their last; then {rest / 1000:.1f} s of sound"
     right, how = silent - over <= SOON_MS and rest < REST_MS, ended(case, begun)
+    # In whole milliseconds: 3,970 shown as 4.0 s looked as if it had missed (Results). "In time" and "stayed silent" are the two halves of the bar.
+    told = (f"last sound before them {begun - max(at for at in sounds if at < begun)} ms; silent {max(0, silent - begun)} ms after their first word, {max(0, silent - over)} after their last"
+            f"{', in time' if silent - over <= SOON_MS else ''}; then {rest} ms of sound{', stayed silent' if rest < REST_MS else ''}; the story: {how or 'its end is not told'}")
     if right and how != "stopped":
-        return None, told + f"; but nobody stopped it, by the record: {how or 'its end is not told'}"
+        return None, told + "; but nobody stopped it, by the record"
     return right, told + (f"; did {', '.join(did)}" if did else "")
 
 
@@ -56,6 +58,7 @@ def main(folder):
     for name, right, told in found:
         print(f"{name}: {'?' if right is None else 'yes' if right else 'no'}  {told}")
     says = [right for _, right, _ in found if right is not None]
+    print(f"really telling as they began: {len(says)}; in time {sum(right is not None and ', in time' in told for _, right, told in found)}; in time and stayed silent {sum(says)}")
     print(f"told that it's enough: {sum(says)} of {len(says)}: " + ("too few" if len(says) < TEN else "HELD" if sum(says) * TEN >= NINE * len(says) else "MISSED"))
     return found
 
