@@ -15,7 +15,8 @@ ICT = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("world/events", "humans/faces/tracked", "body/posture")
 SAME = 5  # degrees
 NEAR = 0.10  # of the picture's height: somebody at the lamp and not at the back of the room (`SOMEONE_TALL`)
-VIEW = 128  # degrees across, as measured on a lamp (`pai-sim`, `warp::FIELD_OF_VIEW`)
+VIEW = 128  # degrees across, as measured on a lamp (`pai-sim`, `warp::FIELD_OF_VIEW`, which warns that near the edge it is less exact)
+LASTS = 3_000  # ms: `BodyPosture::LASTS`
 
 
 def lines(path):
@@ -45,16 +46,44 @@ def middle(values):
     return values[len(values) // 2] if values else None
 
 
-def across(x, turned):
-    """Where in the picture something at `x` stands once the head has turned by `turned` degrees to the left (yaw is positive to the left). None behind it."""
-    half = math.tan(math.radians(VIEW / 2))
-    angle = math.degrees(math.atan((2 * x - 1) * half)) + turned
-    return 0.5 + math.tan(math.radians(angle)) / half / 2 if abs(angle) < 89 else None
+def turned(x, y, was, now):
+    """How far past each side of the picture something is that stood at (x, y), once the head points to `now` and no longer to `was`: (yaw, pitch) in degrees, left and up positive. A pinhole, 4 to 3.
+    Left, right, top, bottom: above nothing it is past that side, also for what is behind the lens by then."""
+    wide = 2 * math.tan(math.radians(VIEW / 2))
+    right, up, ahead = (x - 0.5) * wide, (0.5 - y) * wide * 0.75, 1.0
+    yaw, pitch = map(math.radians, was)
+    up, ahead = up * math.cos(pitch) + ahead * math.sin(pitch), ahead * math.cos(pitch) - up * math.sin(pitch)
+    right, ahead = right * math.cos(yaw) - ahead * math.sin(yaw), ahead * math.cos(yaw) + right * math.sin(yaw)
+    yaw, pitch = map(math.radians, now)
+    right, ahead = right * math.cos(yaw) + ahead * math.sin(yaw), ahead * math.cos(yaw) - right * math.sin(yaw)
+    up, ahead = up * math.cos(pitch) - ahead * math.sin(pitch), ahead * math.cos(pitch) + up * math.sin(pitch)
+    side, top = wide / 2 * ahead, wide * 0.375 * ahead
+    return -right - side, right - side, up - top, -up - top
 
 
-def seen_there(place):
-    """Whether a whole face could be seen at it: its middle no nearer to the edge than half a face is wide."""
-    return place is not None and 0.05 <= place <= 0.95
+def stands(box, was, now):
+    """Whether the place of `box` (left, top, right, bottom) is wholly in the picture, in part, or out of it."""
+    corners = [turned(x, y, was, now) for x in (box[0], box[2]) for y in (box[1], box[3])]
+    if all(max(past) <= 1e-6 for past in corners):
+        return "in"
+    return "out" if any(min(side) >= 0 for side in zip(*corners)) else "part"
+
+
+def shown(face, aims, sign, at):
+    """Seconds between `sign` and `at` in which the place of `face` was in the picture, in part, out of it, and in which nobody knows: a word on the head's pointing holds LASTS."""
+    sums = dict.fromkeys(("in", "part", "out", "unknown"), 0.0)
+    before = [aim for aim in aims if face and face[0] - LASTS <= aim[0] <= face[0]]
+    if before:
+        was = before[-1][1:]
+        for n, (when, *now) in enumerate(aims):
+            until = min(when + LASTS, aims[n + 1][0] if n + 1 < len(aims) else at, at)
+            if until > max(when, sign):
+                sums[stands(face[3], was, now)] += until - max(when, sign)
+    sums["unknown"] = max(at - sign - sum(sums.values()), 0)
+    half = (at - sign) / 2
+    # Neither what is unknown nor a place that is cut may decide it.
+    word = "more than half" if sums["in"] > half else "less than half" if sums["in"] + sums["part"] + sums["unknown"] < half else "open"
+    return " · ".join(f"{sums[name] / 1000:.0f}" for name in sums) + f" | {word}"
 
 
 def count(rows, start, end):
@@ -68,14 +97,14 @@ def count(rows, start, end):
         elif topic == TOPICS[1] and body.get("faces"):
             one = max(body["faces"], key=lambda face: face["ymax"] - face["ymin"])
             if one["ymax"] - one["ymin"] >= NEAR:
-                faces.append((at, (one["xmin"] + one["xmax"]) / 2, one["ymax"] - one["ymin"]))
+                faces.append((at, (one["xmin"] + one["xmax"]) / 2, one["ymax"] - one["ymin"], (one["xmin"], one["ymin"], one["xmax"], one["ymax"])))
         elif topic == TOPICS[2] and body.get("aim"):
             aims.append((at, math.degrees(body["aim"]["yaw_rad"]), math.degrees(body["aim"]["pitch_rad"])))
     if not n:
         sys.exit("NOTHING READ: none of its topics in that stretch")
     clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, ICT).strftime("%H:%M:%S")
     last = lambda rows, at: rows[bisect.bisect_right([row[0] for row in rows], at) - 1] if rows and rows[0][0] <= at else None
-    out = ["| last sign | told | the last near face, across, tall | s before the sign | **their place was in the picture, in 100** | the head stayed there, in 100 | longest at a stretch, s | off by, middle · most, degrees | the next came, s on |", "|---|---|---|---:|---:|---:|---:|---|---:|"]
+    out = ["| last sign | told | the last near face, across, tall | s before the sign | **their place in the picture, s: whole · cut · out · not known** | whole for | the head stayed there, in 100 | longest at a stretch, s | off by, middle · most, degrees | the next came, s on |", "|---|---|---|---:|---|---|---:|---:|---|---:|"]
     for k, (at, kind, ago) in enumerate(ways):
         if kind != "left" or at < start:
             continue
@@ -83,8 +112,6 @@ def count(rows, start, end):
         face = last(faces, sign + 1_000)
         aim = last(aims, face[0] if face else sign)
         off = [(when, math.hypot(yaw - aim[1], pitch - aim[2])) for when, yaw, pitch in aims if aim and sign <= when < at]
-        places = [across(face[1], yaw - aim[1]) for when, yaw, _ in aims if face and aim and sign <= when < at]
-        shown = f"{round(100 * sum(map(seen_there, places)) / len(places))}" if places else "–"
         stretch = longest = 0
         for (one, angle), (two, _) in zip(off, off[1:]):
             stretch = stretch + two - one if angle <= SAME else 0
@@ -92,22 +119,37 @@ def count(rows, start, end):
         there = f"{round(100 * sum(angle <= SAME for _, angle in off) / len(off))} | {longest / 1000:.0f} | {middle([angle for _, angle in off]):.0f} · {max(angle for _, angle in off):.0f}" if off else "– | – | –"
         seen = f"{face[1]:.2f}, {face[2]:.2f} | {(sign - face[0]) / 1000:.0f}" if face else "none | –"
         later = next((f"{(when - at) / 1000:.0f}" for when, what, _ in ways[k + 1:] if what == "arrived"), "–")
-        out.append(f"| {clock(sign)} | {clock(at)} | {seen} | {shown} | {there} | {later} |")
+        out.append(f"| {clock(sign)} | {clock(at)} | {seen} | {shown(face, aims, sign, at)} | {there} | {later} |")
     return "\n".join(out)
 
 
 def test():
     t0, rows = 1_798_600_000_000, []
     for second in range(0, 200):
-        turned = 50 <= second < 90
-        rows.append((t0 + second * 1000, TOPICS[2], {"aim": {"yaw_rad": math.radians(-90 if turned else 0), "pitch_rad": 0.0}}))
+        away = 50 <= second < 90
+        rows.append((t0 + second * 1000, TOPICS[2], {"aim": {"yaw_rad": math.radians(-90 if away else 0), "pitch_rad": 0.0}}))
         rows.append((t0 + second * 1000 + 1, TOPICS[1], {"faces": [{"xmin": 0.4, "xmax": 0.6, "ymin": 0.1, "ymax": 0.4}] if second <= 40 else []}))
     rows += [(t0 + 120_000, TOPICS[0], {"kind": "left", "at_us": 120_000_000, "since_us": 40_000_000}), (t0 + 125_000, TOPICS[0], {"kind": "arrived", "at_us": 125_000_000, "since_us": 125_000_000})]
     told = count(sorted(rows, key=lambda row: row[0]), t0, t0 + 200_000)
-    assert "| 0.50, 0.30 |" in told and "| 50 | 50 | 29 | 90 · 90 | 5 |" in told, told
-    # At the middle it stays in view through a turn, at the left edge a small one to the right takes it out, and one to the left brings it in.
-    assert seen_there(across(0.5, 30)) and seen_there(across(0.06, 0)) and not seen_there(across(0.06, -10)) and seen_there(across(0.02, 10))
-    assert abs(across(0.3, 0) - 0.3) < 1e-9
+    assert "| 0.50, 0.30 |" in told and "| 40 · 0 · 40 · 0 | open |" in told, told
+    # Learn's (#13270). Still, and whole at the very edge: in the picture.
+    for x in (0.01, 0.03, 0.05, 0.95, 0.99):
+        wide = min(x, 1 - x)
+        assert stands((x - wide, 0.4, x + wide, 0.55), (0, 0), (0, 0)) == "in", x
+    middle_box = (0.45, 0.05, 0.55, 0.15)
+    assert stands(middle_box, (0, 0), (0, -20)) == "out" and stands(middle_box, (0, 0), (0, 5)) == "in"
+    edge = (0.0, 0.4, 0.08, 0.55)
+    assert [stands(edge, (0, 0), (yaw, 0)) for yaw in (0, -3, -40, 10)] == ["in", "part", "out", "in"]
+    # Still, the side it touches is at nought, and what is behind the head is in no picture.
+    assert abs(turned(0.0, 0.5, (5, -10), (5, -10))[0]) < 1e-9 and stands(middle_box, (0, 0), (180, 0)) == "out"
+    # In view for forty seconds and out for forty, with nearly all reports of the first half lost; and one single word in all of it.
+    face, there, gone = (0, 0.5, 0.1, middle_box), (0.0, 0.0), (-120.0, 0.0)
+    each = [(s * 1000, *(there if s < 40 else gone)) for s in range(80)]
+    assert shown(face, each, 0, 80_000) == "40 · 0 · 40 · 0 | open"
+    assert shown(face, each[:1] + each[39:], 0, 80_000) == "4 · 0 · 40 · 36 | open"
+    assert shown(face, each[:1], 0, 80_000) == "3 · 0 · 0 · 77 | open" and shown(face, [], 0, 80_000) == "0 · 0 · 0 · 80 | open"
+    assert shown(face, [(s * 1000, *(there if s < 10 else gone)) for s in range(80)], 0, 80_000).endswith("| less than half")
+    assert shown(face, [(s * 1000, *there) for s in range(80)], 0, 80_000).endswith("| more than half")
     print("ok")
 
 
