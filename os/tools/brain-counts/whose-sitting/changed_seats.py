@@ -1,178 +1,208 @@
 #!/usr/bin/env python3
-"""Two people change seats ten times in front of a real lamp, in an order known beforehand: did it go on for the same one, and begin anew for the other?
+"""Two people change seats ten times in front of a real lamp, in an order known beforehand: does its world know who is back?
 
-    python3 -B -I changed_seats.py --journal JOURNAL --day YYYY-MM-DD --from HH:MM:SS --to HH:MM:SS [--order LLRRLRRRLLL] [--sat HH:MM:SS,...] [FILE...]
+    python3 -B -I changed_seats.py --day YYYY-MM-DD --sat HH:MM:SS,... (eleven) [--order LLRRLRRRLLL] [--journal JOURNAL] FILE...
     python3 -B -I changed_seats.py --test
 
 The sheet: one of two sits in view for 25 s, goes wholly out of view for 15 s, then whoever is next. The order says who, L and R: eleven sittings, ten changes.
-JOURNAL is `pai-seen`'s, as in `sittings_on_the_lamp.py`; it alone decides. --from is when the first one sat down, --to when the last one was through.
+--sat is when each sat down, as somebody wrote it down. FILE is the record with `humans/faces/tracked` and `world/state` whole.
 
-A change is a time nobody was in view for 8 s and more; a shorter one is a face lost for a moment and no change. If the journal hasn't exactly as many as the
-sheet, nothing is guessed: whoever kept the time wrote down when each sat down, first one included, and --sat gives those; a change the journal has none for
-within 12 s is left out and said so.
+Asked is the world and not the sitting: getting up ends a sitting on purpose, whoever comes back (Mirror PM and Stage on #13165, 30 Dec). `people[].face` has a
+number `n` for the very face, and in `was` the numbers it had when it was here before, by the eyes' print alone. The world holds people for a while after they
+have left, so only a face whose passing id is in the picture is looked at; of two in the picture the taller one.
 
-- right at once: it went on for the same one, or began anew for the other. Put right: it went on for the other, and began anew within 10 s. Apart from each other
-- wrong: all else, and a sitting of the same one that begins anew later while they sit there
-FILE, if given, is the record with `humans/faces/tracked`: what the eyes said of the two stands beside each change, and decides nothing.
+- the same one again is right if `n`, or one in `was`, is a number of the sitting before, or one that sitting was tied to; the other one is right if none is.
+  So two people the world has once taken for one stay one, until it says otherwise: one confusion may cost two changes
+- judged by the last word within 10 s of sitting down. "At once" is the first word there was. No face told by then, or none in the sitting before: wrong, and
+  shown by itself, never left out
+- beside it, without a verdict: whether whoever sits there is tied to an earlier sitting of the *other* one; and with JOURNAL (`pai-seen`'s, its times as
+  seconds since 1970) what the sitting did, with "ended by getting up" as a word of its own
+Only the numbers of the changes and counts are printed: no number of a face, no passing id.
 
-Bar, before anybody sat down: 9 of 10 right, at once or put right, of ten changes at least. Beside it what lamps that never look would have got on the very
-changes that were seen: if one of those reaches the bar too, there's no verdict. Ten are few: held is a good sign and no proof.
+Bar, before anybody sat down: 9 of the 10 right by ten seconds. Beside it what lamps that never look would get. Ten are few: held is a good sign, no proof.
 """
-import argparse, contextlib, datetime, importlib.util, io, pathlib, sys, tempfile  # noqa: E401
+import argparse, contextlib, datetime, importlib.util, io, json, pathlib, sys, tempfile  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
-spec = importlib.util.spec_from_file_location("really_another", HERE / "really_another.py")
-ra = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(ra)
-lamp, ws = ra.lamp, ra.ws
-AWAY_S, RIGHTED_S, NEAR_S, LATE_S = 8, 10, 12, 5
-NEW = (ra.ANEW, "handed on")
-AT_ONCE, RIGHTED, WRONG = "right at once", "put right within 10 s", "wrong"
 
 
-def steps(name, ends):
-    """What the journal says of the sitting: (when, went on, begun anew, ... or closed)."""
-    found = set()
+def beside(name):
+    spec = importlib.util.spec_from_file_location(name, HERE / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+lamp, ws = beside("sittings_on_the_lamp"), beside("whose_sitting")
+BEFORE_MS, SETTLED_MS, OLD_MS = 8_000, 10_000, 1_500   # they come into view before they sit; the bar's ten seconds; a look the world's word is held against
+RIGHT, WRONG, NO_FACE, NONE_BEFORE = "right", "wrong", "wrong: no face told", "wrong: no face told the sitting before"
+
+
+def listed(text):
+    found = ws.PEOPLE.search(text)
+    return ws.DECODE(text, found.end())[0] if found else []
+
+
+ws.people = listed      # `messages` gives the world's people as they are
+
+
+def words(names, start, stop):
+    """Each word of the world about the face in the picture: (when, all its numbers). And when the world said anything at all."""
+    rows, broken = [], 0
+    for name in names:
+        for at, topic, body in ws.messages(name):
+            broken += topic is None
+            if topic in (ws.FACES, ws.WORLD) and start <= at <= stop:
+                rows.append((at, topic == ws.WORLD, len(rows), body))
+    if broken:
+        sys.exit(f"No count: {broken} lines of the record can't be read.")
+    said, spoke, look, looked = [], [], {}, 0
+    for at, world, _, body in sorted(rows, key=lambda row: row[:3]):
+        if not world:
+            look, looked = {face["id"]: face["ymax"] - face["ymin"] for face in body.get("faces") or []}, at
+            continue
+        spoke.append(at)
+        if at - looked > OLD_MS:
+            continue
+        faces = [one["face"] for one in body if isinstance(one, dict) and one.get("face")]
+        here = [(max(look[name] for name in face["ids"] if name in look), face) for face in faces if any(name in look for name in face["ids"])]
+        if here:
+            face = max(here, key=lambda one: one[0])[1]
+            said.append((at, frozenset([face["n"], *(face.get("was") or [])])))
+    return said, spoke
+
+
+def sittings(said, spoke, sat):
+    """Of each sitting: the world's first word of who is there, the last within ten seconds, and all it had said by the end."""
+    out = []
+    for n, at in enumerate(sat):
+        end = sat[n + 1] - BEFORE_MS if n + 1 < len(sat) else at + 25_000
+        if not any(at - BEFORE_MS <= when <= at + SETTLED_MS for when in spoke):
+            sys.exit(f"No count: the record has no word of the world around sitting {n + 1}.")
+        mine = [one for one in said if at - BEFORE_MS <= one[0] < end]
+        soon = [numbers for when, numbers in mine if when <= at + SETTLED_MS]
+        # A number of the sitting is each the face had while it was there; what the world had tied it to counts as it stood at the end, a guess taken back doesn't.
+        out.append((soon[0] if soon else None, soon[-1] if soon else None, mine[-1][1] if mine else None))
+    return out
+
+
+def judged(same, now, before):
+    if not now:
+        return NO_FACE
+    if not before:
+        return NONE_BEFORE
+    return RIGHT if bool(now & before) == same else WRONG
+
+
+def never_look(sames):
+    """How lamps that never look would do on this order."""
+    last = [True, *sames[:-1]]
+    ways = {"always the same one": [True] * len(sames), "always somebody new": [False] * len(sames), "as last time": last, "not as last time": [not one for one in last],
+            "by turns": [n % 2 == 0 for n in range(len(sames))], "by turns, the other way": [n % 2 == 1 for n in range(len(sames))]}
+    return {name: sum(a == b for a, b in zip(way, sames)) for name, way in ways.items()}
+
+
+def journal(name, sat):
+    """What `pai-seen` wrote of the sitting between one sitting down and ten seconds after the next."""
     with open(name, "rb") as plain:
         packed = plain.read(2) == b"\x1f\x8b"
+    found = [set() for _ in sat]
     with (lamp.gzip.open if packed else open)(name, "rt", errors="replace") as lines:
-        for n, text in enumerate(lines):
+        for text in lines:
             line = lamp.LINE.match(text)
             if not line:
                 if "the sitting's timers" in text and lamp.SEEN.search(text):
                     sys.exit("No count: the journal's times aren't seconds since 1970.")
                 continue
-            if ends[0] - LATE_S <= float(line[1]) <= ends[1] + LATE_S:
-                how = "closed" if lamp.CLOSED.match(line[3]) else next((how for begins, how in lamp.ENDS if line[3].startswith(begins)), None)
-                if not how:
-                    sys.exit("No count: a line of the sitting's that this script doesn't know.")
-                found.add((float(line[1]), n, line[2], how))
-    if len({run for _, _, run, _ in found}) > 1:
-        sys.exit("No count: `pai-seen` began anew while they sat there.")
-    return [(at, how) for at, _, _, how in sorted(found)]
-
-
-def returns(said):
-    """Each time somebody is back after 8 s and more: (since when nobody, when back, how it went on, what came while they sat there)."""
-    found, closed = [], None
-    for at, how in said:
-        if how == "closed":
-            closed = at
-        elif closed is not None and at - closed >= AWAY_S:
-            found.append((closed, at, how, []))
-            closed = None
-        else:
-            if found:
-                found[-1][3].append((at, how))
-            closed = None
+            at, said = float(line[1]) * 1000, line[3]
+            how = "ended by getting up" if "(stood_up)" in said else next((how for begins, how in lamp.ENDS if said.startswith(begins)), None)
+            for n in range(1, len(sat)):
+                if how and sat[n - 1] + SETTLED_MS < at <= sat[n] + SETTLED_MS:
+                    found[n].add(how)
     return found
 
 
-def judged(same, one):
-    _, back, how, later = one
-    anew = [at - back for at, what in later if what in NEW]
-    if same:
-        return AT_ONCE if how == ra.ON and not anew else WRONG
-    return AT_ONCE if how in NEW else RIGHTED if how == ra.ON and anew and anew[0] <= RIGHTED_S else WRONG
-
-
-def matched(found, order, sat):
-    """Which return of the journal is which change of the sheet."""
-    if not sat:
-        if len(found) != len(order) - 1:
-            sys.exit(f"No count: the journal has {len(found)} changes and the sheet {len(order) - 1}. When did each sit down? --sat, please, the first one too.")
-        return list(enumerate(found, 1))
-    if len(sat) != len(order):
-        sys.exit(f"No count: {len(sat)} times for {len(order)} sittings.")
-    out, left = [], list(found)
-    for n, at in enumerate(sat[1:], 1):
-        near = [one for one in left if abs(one[1] - at) <= NEAR_S]
-        if near:
-            best = min(near, key=lambda one: abs(one[1] - at))
-            out.append((n, best))
-            left = [one for one in left if one[1] > best[1]]
-    return out
-
-
-def never_look(sames):
-    """How lamps that never look would have done on these."""
-    turns = [[n % 2 == first for n in range(len(sames))] for first in (0, 1)]
-    last = [True, *sames[:-1]]
-    ways = {"always the same one": [True] * len(sames), "always somebody new": [False] * len(sames), "as last time": last, "not as last time": [not one for one in last],
-            "by turns": turns[0], "by turns, the other way": turns[1]}
-    return {name: sum(a == b for a, b in zip(way, sames)) for name, way in ways.items()}
-
-
-def show(pairs, order, eyes=None):
-    print("**Ten changes of two people, by the lamp's own journal**\n")
-    print("| change | who sits down | the lamp | | nobody in view before |" + (" its eyes |" if eyes else "") + "\n|---:|---|---|---|---:|" + ("---|" if eyes else ""))
-    came, sames = [], []
-    for n, one in pairs:
-        same = order[n] == order[n - 1]
-        what = judged(same, one)
-        came.append(what)
+def show(all_said, order, steps=None):
+    print("**Ten changes of two people: does the lamp's world know who is back?**\n")
+    print("| change | who sits down | at once | by ten seconds | tied to a sitting of the other one |" + (" its sitting |" if steps else ""))
+    print("|---:|---|---|---|---|" + ("---|" if steps else ""))
+    first, settled, sames, crossed = [], [], [], 0
+    for n in range(1, len(order)):
+        same, (once, soon, _), before = order[n] == order[n - 1], all_said[n], all_said[n - 1][2]
+        first.append(judged(same, once, before))
+        settled.append(judged(same, soon, before))
         sames.append(same)
-        beside = f" {eyes.said(one[0] * 1000, one[1] * 1000)[0]} |" if eyes else ""
-        print(f"| {n} | {'the same one' if same else 'the other'} | {one[2]} | {'**wrong**' if what == WRONG else what} | {one[1] - one[0]:.0f} s |{beside}")
-    seen, planned = len(came), len(order) - 1
-    if not seen:
-        sys.exit("No count: none of the changes is in the journal.")
-    right = seen - came.count(WRONG)
-    guess = never_look(sames)
-    best = max(guess, key=guess.get)
-    print(f"\n- right {right} of {seen}: at once {came.count(AT_ONCE)}, put right within {RIGHTED_S} s {came.count(RIGHTED)}; not in the journal: {planned - seen} of {planned}")
+        theirs = frozenset().union(*(all_said[k][2] or () for k in range(n) if order[k] != order[n]))
+        tied = bool(soon and soon & theirs)
+        crossed += tied
+        print(f"| {n} | {'the same one' if same else 'the other'} | {first[-1]} | {'right' if settled[-1] == RIGHT else f'**{settled[-1]}**'} | {'yes' if tied else 'no'} |"
+              + (f" {', '.join(sorted(steps[n])) or 'nothing'} |" if steps else ""))
+    n, right = len(settled), settled.count(RIGHT)
+    print(f"\n- right by ten seconds: {right} of {n}; at once {first.count(RIGHT)}; put right in between {sum(a != RIGHT and b == RIGHT for a, b in zip(first, settled))}")
     for same, name in ((True, "the same one"), (False, "the other")):
-        here = [what for one, what in zip(sames, came) if one == same]
-        print(f"- {name} sat down: right {sum(what != WRONG for what in here)} of {len(here)}")
-    print("- lamps that never look, on these: " + ", ".join(f"{name} {n}" for name, n in guess.items()))
-    missed = seen - right > max(seen, 10) // 10
-    verdict = (f"no verdict, \"{best}\" would reach it too" if guess[best] * 10 >= seen * 9 else "**missed**" if missed else f"too few, {seen}" if seen < 10 else "held")
-    print(f"- 9 of 10 right, of ten at least: {verdict}")
+        here = [what for one, what in zip(sames, settled) if one == same]
+        print(f"- {name} sat down: right {here.count(RIGHT)} of {len(here)}")
+    print(f"- no face told: {settled.count(NO_FACE)}; none the sitting before: {settled.count(NONE_BEFORE)}; tied to a sitting of the other one: {crossed}")
+    guess = never_look(sames)
+    print("- lamps that never look: " + ", ".join(f"{name} {hits}" for name, hits in guess.items()))
+    verdict = "no verdict, who never looks gets there too" if max(guess.values()) * 10 >= n * 9 else "held" if right * 10 >= n * 9 else "**missed**"
+    print(f"- 9 of 10 right, of ten: {'too few' if n < 10 else verdict}")
 
 
 def test():
-    zero, say, order = 1_798_110_000, "the sitting's timers ", "LLRRLRRRLLL"
-    texts = {"closed": say + "kept unsaid for up to 120 s: the gate closed (nobody)", ra.ON: say + "goes on: the gate opened again within 120 s",
-             ra.ANEW: say + "wiped: the gate opened again on another face than the one it was kept for (by the world it is somebody else)"}
+    zero, order = 1_798_110_000_000, "LLRRLRRRLLL"
     truth = [a == b for a, b in zip(order, order[1:])]
-    assert (len(truth), sum(truth)) == (10, 6)
+    assert (len(truth), sum(truth), max(never_look(truth).values())) == (10, 6, 7)
+    sat = [zero + n * 40_000 for n in range(len(order))]
 
-    def day(does, more=()):
-        """What the lamp says at each change, and lines beside it."""
-        out = list(more)
-        for n, how in enumerate(does, 1):
-            out += [(n * 40 - 13, "closed"), (n * 40 + 1, how)] if how else []
-        return sorted(out)
-
-    def play(lines, sat=None):
+    def play(faces, late=None, blind=(), stay=True, gap=None, wrapped=False):
+        """faces: of each sitting (n, was). late: from then on another word. The one before stays in the world's list for a while."""
+        rows = []
+        for i, at in enumerate(sat):
+            for ms in range(-2_000, 25_000, 500):
+                n, was = late[i][1] if late and i in late and ms >= late[i][0] else faces[i]
+                people = [{"track": "a", "near": True, "ids": [f"f{i}"], **({} if i in blind else {"face": {"n": n, "ids": [f"f{i}"], "was": was}})}]
+                if stay and i:
+                    people.insert(0, {"track": "b", "ids": [f"f{i - 1}"], "face": {"n": faces[i - 1][0], "ids": [f"f{i - 1}"], "was": faces[i - 1][1]}})
+                look = {"faces": [{"id": f"f{i}", "xmin": 0.4, "xmax": 0.5, "ymin": 0.3, "ymax": 0.5}]}
+                rows += [(at + ms, ws.FACES, look), (at + ms + 50, ws.WORLD, {"now": 1, "people": people})] if i != gap else []
+            rows += [(at + ms, ws.FACES, {"faces": []}) for ms in range(25_000, 38_000, 500)]
+        def line(at, topic, body):
+            if wrapped:
+                return {"header": {"at_unix_ms": at, "at_us": at * 1000, "topic": topic}, "payload_b64": lamp_b64(json.dumps(body))}
+            return {"at": at, "t": topic, "b": body}
         with tempfile.TemporaryDirectory(prefix="changed-seats-test-") as folder, contextlib.redirect_stdout(io.StringIO()) as said:
-            name = pathlib.Path(folder) / "journal"
-            name.write_text("".join(f"{zero + at}.250000 lamp pai-seen[5]: pai-seen: {texts[how]}\n" for at, how in lines))
-            show(matched(returns(steps(name, (zero, zero + 430))), order, sat), order)
+            name = pathlib.Path(folder) / "record"
+            name.write_text("".join(json.dumps(line(*row)) + "\n" for row in rows))
+            show(sittings(*words([name], sat[0] - 20_000, sat[-1] + 40_000), sat), order)
         return said.getvalue()
-    good = [ra.ON if same else ra.ANEW for same in truth]
-    assert "right 10 of 10: at once 10" in play(day(good)) and play(day(good)).rstrip().endswith("held")
-    assert "right 6 of 10" in play(day([ra.ON] * 10)) and play(day([ra.ON] * 10)).rstrip().endswith("**missed**")
-    assert "right 4 of 10" in play(day([ra.ANEW] * 10))
-    other, same = truth.index(False), truth.index(True)
-    late = [*good[:other], ra.ON, *good[other + 1:]]
-    back = (other + 1) * 40 + 1
-    assert "at once 9, put right within 10 s 1" in play(day(late, [(back + 6, ra.ANEW)]))
-    assert "right 9 of 10: at once 9, put right within 10 s 0" in play(day(late, [(back + 14, ra.ANEW)])), "too late is wrong"
-    assert "right 9 of 10" in play(day(good, [((same + 1) * 40 + 15, ra.ANEW)])), "begun anew while the same one sat there"
-    assert "right 10 of 10" in play(day(good, [(50, "closed"), (53, ra.ON)])), "a face lost for three seconds is no change"
-    sat = [zero + n * 40 for n in range(11)]
-    gone = play(day([*good[:4], None, *good[5:]]), sat)
-    assert "right 9 of 9" in gone and "not in the journal: 1 of 10" in gone and gone.rstrip().endswith("too few, 9")
-    two = [ra.ANEW, ra.ANEW, *good[2:]]
-    assert play(day([ra.ANEW, ra.ON, *good[2:]])).rstrip().endswith("**missed**") and "right 9 of 10" in play(day(two))
-    for lines, times in ((day([*good[:4], None, *good[5:]]), None), (day(good), sat[:-1]), ([], sat)):
-        try:
-            play(lines, times)
-        except SystemExit as no:
-            assert str(no).startswith("No count"), no
-        else:
-            raise AssertionError("counted what doesn't fit the sheet")
+
+    def lamp_b64(text):
+        return ws.base64.b64encode(text.encode()).decode()
+    good = [(i, [k for k in range(i) if order[k] == order[i]]) for i in range(len(order))]
+    assert "ten seconds: 10 of 10; at once 10" in play(good) and play(good).rstrip().endswith("held") and "of the other one: 0" in play(good)
+    assert play(good, wrapped=True) == play(good), "both kinds of record"
+    assert "ten seconds: 4 of 10" in play([(i, []) for i in range(11)]), "never knows anybody again"
+    assert "ten seconds: 6 of 10" in play([(1, [])] * 11), "takes all for the same"
+    assert "ten seconds: 10 of 10" in play([(ord(who), []) for who in order]), "the number itself may stay"
+    late = {i: (4_000, good[i]) for i in (1, 3)}
+    some = [(i, []) if i in late else one for i, one in enumerate(good)]
+    assert "ten seconds: 10 of 10; at once 8; put right in between 2" in play(some, late)
+    assert "ten seconds: 8 of 10" in play(some, {i: (13_000, good[i]) for i in (1, 3)}), "after ten seconds is too late"
+    assert "ten seconds: 8 of 10" in play(good, blind=(4,)) and "no face told: 1; none the sitting before: 1" in play(good, blind=(4,))
+    back = [(i, [*was, 0]) if order[i] == "R" else (i, was) for i, was in good]     # R is taken for the very first L
+    assert "ten seconds: 6 of 10" in play(back) and "of the other one: 9" in play(back), "the two are one to it from then on"
+    try:
+        play(good, gap=6)
+    except SystemExit as no:
+        assert str(no).startswith("No count"), no
+    else:
+        raise AssertionError("counted over a hole in the record")
+    say = "lamp pai-seen[5]: pai-seen: the sitting's timers"
+    with tempfile.TemporaryDirectory(prefix="changed-seats-test-") as folder:
+        name = pathlib.Path(folder) / "journal"
+        name.write_text(f"{zero // 1000 + 26}.500000 {say} wiped at once (stood_up)\n{zero // 1000 + 81}.500000 {say} goes on: the gate opened again within 120 s\n")
+        assert journal(name, sat)[:4] == [set(), {"ended by getting up"}, {"went on"}, set()]
     print("test: green")
 
 
@@ -180,27 +210,19 @@ def main():
     if sys.argv[1:] == ["--test"]:
         return test()
     ask = argparse.ArgumentParser()
-    ask.add_argument("--journal", required=True)
     ask.add_argument("--day", required=True)
-    ask.add_argument("--from", dest="since", required=True)
-    ask.add_argument("--to", required=True)
+    ask.add_argument("--sat", required=True)
     ask.add_argument("--order", default="LLRRLRRRLLL")
-    ask.add_argument("--sat", default="")
-    ask.add_argument("files", nargs="*")
+    ask.add_argument("--journal")
+    ask.add_argument("files", nargs="+")
     args = ask.parse_args()
-    if set(args.order) != {"L", "R"}:
-        ask.error("the order is L and R alone")
-
-    def when(at):
-        return datetime.datetime.fromisoformat(f"{args.day}T{at}").replace(tzinfo=ws.ZONE).timestamp()
-    ends = when(args.since), when(args.to)
-    pairs = matched(returns(steps(args.journal, ends)), args.order, [when(at) for at in args.sat.split(",")] if args.sat else None)
-    eyes = None
-    if args.files:
-        eyes = ra.Eyes([(at, body) for name in args.files for at, topic, body in ws.messages(name)
-                        if topic == ws.FACES and (ends[0] - 60) * 1000 <= at <= (ends[1] + 120) * 1000])
-        eyes.settle()
-    show(pairs, args.order, eyes)
+    sat = [int(datetime.datetime.fromisoformat(f"{args.day}T{at.strip()}").replace(tzinfo=ws.ZONE).timestamp() * 1000) for at in args.sat.split(",")]
+    if set(args.order) != {"L", "R"} or len(sat) != len(args.order):
+        sys.exit(f"No count: {len(sat)} times for the {len(args.order)} sittings of the order.")
+    if any(b - a < 20_000 for a, b in zip(sat, sat[1:])):
+        sys.exit("No count: two of the times are less than 20 s apart, or not in order.")
+    said = sittings(*words(args.files, sat[0] - 20_000, sat[-1] + 40_000), sat)
+    show(said, args.order, journal(args.journal, sat) if args.journal else None)
 
 
 if __name__ == "__main__":
