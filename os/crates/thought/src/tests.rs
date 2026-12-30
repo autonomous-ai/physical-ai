@@ -5327,6 +5327,7 @@ async fn what_waits_for_something_is_said_once_it_has_happened() {
         back: TakeBack::of(Some("p-ana"), 7),
         what: "what they asked you to do once, and now is when: \"When I'm back: call\"".into(),
         waits: format!("\"When I'm back\". Asked by them, 45 min ago. {since}"),
+        since_ms: Some(45 * 60_000),
     };
     async fn said(
         stream: &mut Stream,
@@ -5453,6 +5454,35 @@ async fn what_waits_for_something_is_said_once_it_has_happened() {
     let asked = model.0.lock().unwrap().clone();
     assert_eq!(asked.len(), 2, "{asked:?}");
     assert!(asked[1].contains("the doorbell rang"), "{asked:?}");
+    // What came before it was asked to wait stands above that, what came since below. With nothing before it, it isn't told.
+    assert!(!asked[1].contains("you were asked to wait"), "{asked:?}");
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    model.0.lock().unwrap().clear();
+    let since = |ms| {
+        let mut view = away.clone();
+        view.once[0].since_ms = Some(ms);
+        view
+    };
+    let event = |what: &str| Fresh {
+        events: vec![what.to_owned()],
+        ..Fresh::default()
+    };
+    let _ = stream.poll(60_000_000, &awake(), event("the doorbell rang"));
+    let _ = stream.poll(64_000_000, &since(2_000), event("the kettle whistled"));
+    for _ in 0..2 {
+        said(&mut stream, 65_000_000, &since(3_000), Vec::new()).await;
+    }
+    let asked = model.0.lock().unwrap().clone();
+    let places = [
+        "the doorbell rang",
+        "you were asked to wait for number 1",
+        "the kettle whistled",
+    ];
+    let places = places.map(|what| asked.last().and_then(|told| told.find(what)));
+    assert!(
+        places.iter().all(Option::is_some) && places.is_sorted(),
+        "{asked:?}"
+    );
     // The question gets no answer: it is asked again once a step has one, though nothing else has changed.
     struct Fails(std::sync::atomic::AtomicUsize);
     impl Model for Fails {

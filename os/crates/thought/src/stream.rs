@@ -5685,8 +5685,9 @@ impl Stream {
     }
 
     /// What happened since the last step, for a question beside the steps, and what the last such question, asked at
-    /// `asked_us`, hadn't heard of: a bell that began a step while it was out would be in none of them.
-    fn just_now(&self, now_us: u64, asked_us: Option<u64>) -> String {
+    /// `asked_us`, hadn't heard of: a bell that began a step while it was out would be in none of them. Each of `marks` has
+    /// its place among it by its time, and none where nothing came before it.
+    fn just_now(&self, now_us: u64, asked_us: Option<u64>, marks: Vec<(u64, String)>) -> String {
         let news = |past: &&Happening| {
             past.is_news()
                 && !matches!(past.what, What::Act(_))
@@ -5701,6 +5702,9 @@ impl Stream {
         happened.extend(self.not_said_yet());
         // Nor is what no step has taken yet.
         happened.extend(self.waiting_news().cloned());
+        let first = happened.iter().map(|(at_us, _)| *at_us).min();
+        let after = |mark: &(u64, String)| first.is_some_and(|first| first <= mark.0);
+        happened.extend(marks.into_iter().filter(after));
         happened.sort_by_key(|(at_us, _)| *at_us);
         let mut text = String::new();
         if !happened.is_empty() {
@@ -5793,7 +5797,8 @@ impl Stream {
             let ago = ago(ms.saturating_mul(1_000));
             moment.push_str(&format!("Music was playing here, and stopped {ago}.\n"));
         }
-        moment.push_str(&self.just_now(now_us, self.once_asked_us));
+        let taken_on = crate::once::taken_on(&of, now_us);
+        moment.push_str(&self.just_now(now_us, self.once_asked_us, taken_on));
         self.once_asked_us = Some(now_us);
         let ask = crate::once::ask(&of, moment.trim_end());
         self.waiting = Some(OnceAsking {
@@ -5975,7 +5980,7 @@ impl Stream {
             text.push_str(&format!("It is {}.\n", view.time));
         }
         text.push_str(&self.facts(view, now_us, &view.asked));
-        text.push_str(&self.just_now(now_us, self.fits_asked_us));
+        text.push_str(&self.just_now(now_us, self.fits_asked_us, Vec::new()));
         self.fits_asked_us = Some(now_us);
         self.fitted = (Some((moment.clone(), news)), self.fitted.1 + 1);
         let (skills, page) = &self.skills;
