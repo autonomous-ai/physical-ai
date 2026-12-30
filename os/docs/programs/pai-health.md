@@ -24,7 +24,7 @@ It reports a failing part. Restarting that part belongs to [keeper](pai-keeper.m
 | Topic | Kind | Read by |
 |---|---|---|
 | `board/heat` | – | `lamp-update`, `pai-npu`, `pai-seen` |
-| `board/state` | – | `pai-cloud`, `pai-health` |
+| `board/state` | – | `pai-cloud`, `pai-health`, `pai-name` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `robot/health` | – | `lamp-update`, `pai-cloud`, `pai-health`, `pai-keeper`, `pai-selftest`, `pai-skills`, `pai-world` |
 | `robot/online` | – | `pai-act`, `pai-cloud`, `pai-light`, `pai-thought` |
