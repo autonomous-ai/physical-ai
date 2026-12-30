@@ -16,8 +16,10 @@ Of each: whether it was told, how long after it the first thought that had it wa
 "Spoke of a sound" has no bar: it may have looked and seen nothing, which is an answer. The row itself is `new_by_kind.py` over the same time; ten occasions make the kind.
 Between any two sounds stands a moment with none. What was told as sudden more than 10 s from a sound of ours is printed: over two, the room wasn't quiet, and it plays again. It prints no word of a thought."""
 import base64
+import bz2
 import gzip
 import json
+import lzma
 import math
 import pathlib
 import random
@@ -101,12 +103,15 @@ def told(folder):
 
 
 def bus(path):
-    """The ms at which `world/events` told each sudden sound. The lamp packs its files and calls them `.jsonl` all the same, so what is in it says whether it's packed, not its name (Look-up, #13270)."""
-    out = []
+    """The ms at which `world/events` told each sudden sound. The lamp packs its files and calls them `.jsonl` all the same, so what is in it says how it's packed, not its name (Look-up, #13270).
+    A file it can't read is said out loud: taken for an empty one, it'd be the ear's fault (Light, #13270)."""
+    out, read = [], False
     with open(path, "rb") as file:
-        packed = file.read(2) == b"\x1f\x8b"
-    with (gzip.open if packed else open)(path, "rt", errors="replace") as rows:
+        first = file.read(6)
+    opens = gzip.open if first[:2] == b"\x1f\x8b" else lzma.open if first == b"\xfd7zXZ\0" else open
+    with opens(path, "rt", errors="replace") as rows:
         for row in rows:
+            read = read or row.startswith("{")
             if "world/events" not in row[:600]:
                 continue
             try:
@@ -116,6 +121,8 @@ def bus(path):
                 continue
             if topic == "world/events" and body.get("kind") == "sudden_sound":
                 out.append(at)
+    if not read:
+        sys.exit(f"{path}: not one row of a bus in it, or packed in a way I don't know. No verdict on anything")
     return out
 
 
@@ -221,10 +228,20 @@ def test():
                                    json.dumps({"header": {"topic": "world/events", "at_unix_ms": 7}, "payload_b64": event("sudden_sound")})]))
         assert bus(path) == [5, 7]
         plain = path.read_bytes()
-        for name in ("one.jsonl", "one.jsonl.gz"):
+        for name, pack in (("one.jsonl", gzip.compress), ("one.jsonl.gz", gzip.compress), ("one.jsonl.xz", lzma.compress), ("one.jsonl", lzma.compress)):
             packed = pathlib.Path(folder, name)
-            packed.write_bytes(gzip.compress(plain))
-            assert bus(packed) == [5, 7], name
+            packed.write_bytes(pack(plain))
+            assert bus(packed) == [5, 7], (name, pack)
+        for unread in (b"", bz2.compress(plain)):
+            path.write_bytes(unread)
+            try:
+                bus(path)
+            except SystemExit:
+                continue
+            raise AssertionError("a file it can't read passed for an empty one")
+        # A bus on which no sound was told is no such file.
+        path.write_text(json.dumps({"t": "world/events", "at": 6, "b": {"kind": "said"}}))
+        assert bus(path) == []
     print("test: green")
 
 
