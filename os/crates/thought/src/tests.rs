@@ -13661,7 +13661,8 @@ async fn what_it_does_about_their_words_goes_out_before_the_record_is_whole() {
         people: 1,
         faced: true,
         world: json!({"people_in_view": 1, "facing_lamp": 1, "conversation_open": true,
-            "people": [{"face": {"n": 1}, "person": null}]}),
+            "people": [{"face": {"n": 1}, "person": null}],
+            "self": {"light": {"on": true, "colour": "warm", "level": 3, "whose": "person", "drawn": true}}}),
         ..awake()
     };
     // Said facing it, with no name and no verdict yet.
@@ -13676,6 +13677,9 @@ async fn what_it_does_about_their_words_goes_out_before_the_record_is_whole() {
             2,
             0,
         ),
+        // A step of light goes early where the light is still the one it was told of, and else not at all; what stands behind it keeps its number.
+        ("- light: dimmer {\"seconds\": 60}\n- act: lean", true, 2, 0),
+        ("- light: dimmer {\"seconds\": 61}\n- act: lean", true, 0, 1),
         // What the voice does is taken out in the part as in the whole.
         ("- act: lean\n- talk: ask what kept them", true, 1, 0),
         // A move they asked for is the voice's, and work waits for the whole.
@@ -13717,9 +13721,13 @@ async fn what_it_does_about_their_words_goes_out_before_the_record_is_whole() {
             }
         };
         outs.extend(stream.poll(4_100_000, &view, line));
+        let mut by_now = view.clone();
+        if acts.contains("61") {
+            by_now.world["self"]["light"]["level"] = json!(2);
+        }
         for n in 0..30 {
             let_pass(10).await;
-            outs.extend(stream.poll(4_200_000 + n, &view, Fresh::default()));
+            outs.extend(stream.poll(4_200_000 + n, &by_now, Fresh::default()));
         }
         let asked = model.asked();
         let about = |ask: &&pai_mind::model::Asked| ask.words.contains("it was a long day");
@@ -15006,4 +15014,70 @@ async fn the_journal_says_how_its_waits_ended() {
     let (began, told) = turns_and_waits("look: desk", &[], 9, |_, _, _| {}).await;
     let still = "one waits still, behind an act of its own, for 3500 ms";
     assert_eq!((began, told.as_deref()), (vec![1], Some(still)));
+}
+
+/// Its light on the page and in the world.
+fn lit(on: bool, colour: &str, level: u8, view: View) -> View {
+    let light =
+        json!({"on": on, "colour": colour, "level": level, "whose": "person", "drawn": true});
+    let world = json!({"self": {"light": light}});
+    let now = pai_mind::now::Now::of(&world);
+    View { now, world, ..view }
+}
+
+/// "A bit dimmer, please": the talk makes 3 a 2 while a thought is under way that was told 3, and that thought wishes it dimmer too. The wish was
+/// for the light it saw, so it goes with that one: else the light went one further than anybody had asked for, behind 11 of 34 such wishes in one
+/// evening (core-loop-m2 on #13165). And one that somebody has put out stays out (Reviewer 5). Its history doesn't have it either, and all else it does stands.
+#[tokio::test]
+async fn a_step_of_light_is_for_the_light_it_was_told_of() {
+    let sixty = " {\"seconds\": 60}";
+    for (does, told, shows, goes) in [
+        ("dimmer", (true, "warm", 3), (true, "warm", 3), true),
+        ("dimmer", (true, "warm", 3), (true, "warm", 2), false),
+        ("dimmer", (true, "warm", 4), (true, "warm", 1), false),
+        ("dimmer", (true, "warm", 3), (false, "warm", 3), false),
+        ("brighter", (true, "warm", 3), (true, "warm", 4), false),
+        ("warmer", (true, "white", 3), (true, "orange", 3), false),
+        // No step: it says where it leads by itself.
+        ("blue", (true, "warm", 3), (true, "warm", 2), true),
+        ("4", (true, "warm", 3), (true, "warm", 2), true),
+    ] {
+        let wishes = format!(
+            "seeing: a desk\nactions:\n- act: nod\n- light: {does}{sixty}\n- note: today: a quiet desk"
+        );
+        let model = Scripted::new(vec![Turn::says(&[&wishes]), Turn::says(&[ONLY_SEES])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let view = |(on, colour, level)| lit(on, colour, level, awake());
+        stream.poll(1_000_000, &view(told), Fresh::default());
+        let_pass(20).await;
+        let outs = stream.poll(20_000_000, &view(shows), Fresh::default());
+        let step = outs.iter().find_map(|out| match out {
+            Out::Step(step, _) => Some(step),
+            _ => None,
+        });
+        let kinds: Vec<_> = (step.unwrap().actions.iter()).map(|act| act.kind).collect();
+        let with = [Kind::Act, Kind::Light, Kind::Note];
+        let without = [Kind::Act, Kind::Note];
+        let should = if goes { &with[..] } else { &without[..] };
+        assert_eq!(kinds, should, "{does}, told {told:?}, shows {shows:?}");
+        let kept = format!("{:?}{:?}", stream.history(), stream.conversation());
+        assert_eq!(kept.contains(&format!("light: {does}")), goes, "{kept}");
+    }
+    // With no light told, or none known by now, it is as it was.
+    for (told, shows) in [
+        (awake(), lit(true, "warm", 2, awake())),
+        (lit(true, "warm", 3, awake()), awake()),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&[
+            "actions:\n- light: dimmer {\"seconds\": 60}",
+        ])]);
+        let mut stream = Stream::new(model, "opening".into());
+        stream.poll(1_000_000, &told, Fresh::default());
+        let_pass(20).await;
+        let outs = stream.poll(2_000_000, &shows, Fresh::default());
+        assert!(
+            outs.iter()
+                .any(|out| matches!(out, Out::Step(step, _) if step.actions.len() == 1))
+        );
+    }
 }

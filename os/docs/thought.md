@@ -719,6 +719,10 @@ A `look` names one of the tool's places, and is the whole-arm look there (`left`
 `aim_left`). `act: look desk` is the same look, under the other label. **A `light` says for how many seconds,** and is then the `light` tool's call, checked by the one
 list and sent to `pai-act` as `kind: call`; one the list refuses is left out, as a loose move is (0.195).
 With `until: "someone"` it is for while nobody is there, and ends as somebody comes ([light.md](light.md)).
+**A step of light, `brighter`, `dimmer`, `warmer` or `cooler`, is a wish for the light its moment told of.** Another one by the time it is written, and the step isn't taken, nor
+kept in its history (`Running::is_another_light`); a colour, a level and `off` go as they are. Somebody said "a bit dimmer", the talk made 3 a 2, and a thought that had been
+told 3 wished it dimmer too: 1. In the evening of 29 December the light went once more like that behind 11 of the 34 steps somebody had asked for, and of 32 such wishes 20 came
+of a page that didn't have their light yet (prints 3740 and 3760, #13165). Where no light was told, or none is known by now, the step goes.
 
 An `act` names an act of the library (contract 0.197), as its file is called: `happy wiggle` is
 `happy_wiggle`, and so is `act happy wiggle`, the label written twice. How a person wrote in the app that they would like the lamp to be (`setup/character`,
