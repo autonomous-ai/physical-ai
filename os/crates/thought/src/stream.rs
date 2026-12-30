@@ -963,8 +963,22 @@ pub struct Again {
     pub line: String,
     /// The whole line as it is told now.
     pub told: String,
-    /// Its words, or none: the first reader made them of a sound.
+    /// Its words, or none: the better reader found no word in it.
     pub words: Option<String>,
+    /// Then what the first one had written, if anything (contract 0.577).
+    pub first: Option<String>,
+}
+
+/// Said behind words that one of two readers alone had.
+const DOUBTED: &str = " (one reader of the sound wrote this, and a better one found no word in it: nobody knows which is right)";
+
+/// What a line told of before is by its second reading.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Reread {
+    Words(String),
+    /// The first reader's alone.
+    Doubted(String),
+    Nothing,
 }
 
 /// One line the lamp said, as `voice/line` gives it.
@@ -2194,7 +2208,7 @@ struct Running {
     /// How many of each buffer the moment took: the events and the lines.
     took: (usize, usize),
     /// The second readings it was told of.
-    again: Vec<(u64, String, Option<String>)>,
+    again: Vec<(u64, String, Reread)>,
     /// Whether the ask carried a picture.
     seeing: bool,
     /// When the newest picture it carried was taken.
@@ -2593,9 +2607,11 @@ pub struct Stream {
     met: (Vec<String>, u64),
     /// The lines a step was told of whose words are others now ([`Again`]), each with when that came and
     /// its words: told in the next moment.
-    again: Vec<(u64, String, Option<String>)>,
+    again: Vec<(u64, String, Reread)>,
     /// The lines with other words than they were judged by: that they called it by its name was said of the first.
     reworded: Vec<String>,
+    /// Lines whose words one of two readers alone had (contract 0.577).
+    doubted: Vec<String>,
     /// The lines that open with the lamp's own name, as `call/verdict` said ([`Fresh::named`]).
     named: Vec<String>,
     /// What became of lines said to the lamp, by their ids ([`Fresh::answered`]).
@@ -2932,6 +2948,7 @@ impl Stream {
             answered: Vec::new(),
             again: Vec::new(),
             reworded: Vec::new(),
+            doubted: Vec::new(),
             pictures: PICTURES_SHOWN,
             pictures_off_until_us: None,
             images_refused: 0,
@@ -3068,12 +3085,19 @@ impl Stream {
         }
         let same = (again.words.as_ref())
             .is_some_and(|words| pai_mind::aloud::same_words(&heard.read, words));
-        match &again.words {
-            Some(words) => {
+        self.doubted.retain(|line| *line != again.line);
+        match (&again.words, &again.first) {
+            (Some(words), _) => {
                 heard.text.clone_from(words);
                 heard.read.clone_from(words);
             }
-            None => drop(self.past.remove(n)),
+            // Somebody may have said it all the same, so it stays, with what is known of it.
+            (None, Some(first)) => {
+                heard.text.clone_from(first);
+                self.doubted.push(again.line.clone());
+                keep_newest(&mut self.doubted, MOST_KEPT);
+            }
+            (None, None) => drop(self.past.remove(n)),
         }
         if !same {
             self.reworded.retain(|line| *line != again.line);
@@ -3088,7 +3112,12 @@ impl Stream {
         let took = self.running.as_ref().map_or(0, |running| running.took.1);
         if !same && waits.is_none_or(|n| n < took) {
             self.again.retain(|(_, line, _)| *line != again.line);
-            self.again.push((now_us, again.line, again.words));
+            let what = match (again.words, again.first) {
+                (Some(words), _) => Reread::Words(words),
+                (None, Some(first)) => Reread::Doubted(first),
+                (None, None) => Reread::Nothing,
+            };
+            self.again.push((now_us, again.line, what));
             keep_newest(&mut self.again, MOST_KEPT);
         }
     }
@@ -3101,15 +3130,16 @@ impl Stream {
             let to_it = (self.called.iter()).any(|(of, called)| of == line && called.open);
             let what = match words {
                 // The talk had the first words, and has these.
-                Some(words) if to_it => format!(
+                Reread::Words(words) if to_it => format!(
                     "they said to you, and that is your voice's to answer: \"{}\"",
                     quoted(words)
                 ),
-                Some(words) => {
+                Reread::Words(words) => {
                     let who = self.addressed_to(line).unwrap_or("they said");
                     format!("{who}: \"{}\"", quoted(words))
                 }
-                None => "it was a sound, and nobody said a word".to_owned(),
+                Reread::Doubted(first) => format!("\"{}\"{DOUBTED}", quoted(first)),
+                Reread::Nothing => "it was a sound, and nobody said a word".to_owned(),
             };
             (*at_us, what)
         })
@@ -4265,7 +4295,11 @@ impl Stream {
                                 "they said"
                             }),
                     };
-                    line(format!("{who}: \"{}\"", quoted(&heard.text)))
+                    let doubted = match self.doubted.contains(&heard.line) {
+                        true => DOUBTED,
+                        false => "",
+                    };
+                    line(format!("{who}: \"{}\"{doubted}", quoted(&heard.text)))
                 }
                 What::Said(said) => {
                     let after = self.past.iter().skip(n + 1);
@@ -4780,7 +4814,7 @@ impl Stream {
         if running.asked_of.is_none() || running.rang_us.is_some() || running.withheld.is_some() {
             return Some(Vec::new());
         }
-        let better = (running.again.iter()).rfind(|(_, _, words)| words.is_some());
+        let better = (running.again.iter()).rfind(|(_, _, what)| matches!(what, Reread::Words(_)));
         let better = better.map(|(_, line, _)| line);
         let (told, cause) = (&running.line_ids, running.cause);
         let record = record::parse(&text)
@@ -7022,7 +7056,8 @@ impl Stream {
                     let record = record::parse(&text).and_then(|record| {
                         // Its better words are a line's too. Only by itself, so that the numbers of the
                         // new lines stay as they were told ([`ForMe`]).
-                        let better = (running.again.iter()).rfind(|(_, _, words)| words.is_some());
+                        let better = (running.again.iter())
+                            .rfind(|(_, _, what)| matches!(what, Reread::Words(_)));
                         let better = better.map(|(_, line, _)| line);
                         let (told, cause) = (&running.line_ids, running.cause);
                         answered(record, told, better, cause, &running.cause_id)
@@ -8278,6 +8313,8 @@ fn name_the_line(record: &mut record::Record, line: &str) {
 
 /// What a line's field says of whoever said it, turned to the lamp as they did.
 pub const TURNED_TO_YOU: &str = "said_turned_to_you";
+/// The name of the words that a line's first reader had, where the better one found none.
+pub const ONE_READER_ALONE: &str = "one_reader_wrote_and_a_better_one_found_no_word";
 /// The reasons ([`Stream::what_it_waited_for`]) a thought begins for that are something other than what was said to it. It is told their line as well, as no thought is begun by that.
 const BESIDE_THEIR_WORDS: [&str; 4] = ["event", "touch", "looked", "turned"];
 /// What a called line's field says of the talk, which has the same line and is answering it.

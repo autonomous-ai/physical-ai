@@ -1306,6 +1306,7 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
                     again: None,
                     language: None,
                     other_reading: None,
+                    first_words: None,
                 },
             )
             .unwrap();

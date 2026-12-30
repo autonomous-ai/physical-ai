@@ -107,6 +107,7 @@ impl Told {
             words_unknown: false,
             language: None,
             other_reading: None,
+            first_words: None,
             again: None,
         }
     }

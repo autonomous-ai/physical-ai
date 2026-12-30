@@ -1194,6 +1194,7 @@ pub fn heard_line(
         again: None,
         language: None,
         other_reading: None,
+        first_words: None,
     }
 }
 
