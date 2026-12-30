@@ -518,7 +518,7 @@ holds, each held against what the *last* thought had, so that what changes slowl
 | a fact's name | what of `world/state` counts (`pai_msgs::world_differs`): no age, no drifting number, nothing the lamp does itself |
 | `a page` | a routine is due, something they asked for, an account linked |
 | `to weigh` | what somebody is seen to do and that comes with no event (`weigh::Deeds`): a yawn, a cheer, music that begins |
-| `picture` | the camera shows another one (`another.rs`): both small and grey, laid on each other as its breath shifts them, and held cell against cell above the camera's noise. **Much of it, 50 of 100 cells, at once; three once nothing has moved for three seconds,** which finds a thing after the hand has gone. What is smaller, a cup of one cell, its second look finds, which goes by any cell and is cheap (`describe.rs`): the dear question goes by the coarse measure or by what the cheap one has found |
+| `picture` | the camera shows another one (`another.rs`): both small and grey, laid on each other as its breath shifts them, and held cell against cell above the camera's noise. **Much of it, 50 of 100 cells, at once; three once nothing has moved for three seconds,** which finds a thing after the hand has gone. What is smaller, a cup of one cell, its second look finds, which goes by any cell and is cheap (`describe.rs`): the dear question goes by the coarse measure or by what the cheap one has found. It is held against the picture the last *whole* thought was shown: one that was let go, as somebody spoke, or that failed has seen nothing |
 
 *What is new* stands with each thought in the lamp's record (`new`), and the journal counts it once a minute.
 

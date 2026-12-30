@@ -1906,6 +1906,8 @@ async fn whole(
 }
 
 struct Running {
+    /// The newest picture it was shown, small and grey ([`crate::another`]).
+    grey: Option<Grey>,
     /// What was new as it began, where it is asked what it wants to do.
     asked_of: Option<u64>,
     seen: crate::handover::Seen,
@@ -3129,7 +3131,7 @@ impl Stream {
         self.described = None;
         self.views.forget();
         if let Some(running) = &mut self.running {
-            running.small = None;
+            (running.small, running.grey) = (None, None);
         }
         // The question of where a thing is carries one too, and what it knows the thing by.
         self.finding = None;
@@ -5728,10 +5730,6 @@ impl Stream {
             about
         });
         *self.news.entry(new).or_default() += 1;
-        // One without pictures leaves it at what an earlier one was shown.
-        if seeing {
-            self.views.is_shown();
-        }
         self.thought_of = Some(ThoughtOf {
             world: ToldWorld::of(&view.world),
             pages: pages(view),
@@ -5764,6 +5762,7 @@ impl Stream {
             again: self.again.clone(),
             seeing,
             seen_at_us,
+            grey: self.views.newest().filter(|_| seeing).cloned(),
             newest: seen_at_us.zip(urls.pop()),
             small: (seen_at_us.zip(self.recent.back()))
                 .map(|(at_us, frame)| (at_us, frame.data_url(), frame.pose)),
@@ -6463,7 +6462,7 @@ impl Stream {
                                 // At every step: somebody may have the head for longer than the
                                 // body keeps where it pointed, or have moved the thing.
                                 self.keep_no_thing_by_who_has_gone(view);
-                                let grey = self.views.shown().filter(|_| self.only_new).cloned();
+                                let grey = running.grey.clone();
                                 self.find(running.newest.as_ref(), running.then(), grey);
                             } else if let Some(record::Attending::On(to, which)) = record.attending
                             {
@@ -6489,7 +6488,7 @@ impl Stream {
                                 (self.finding, self.first_found) = (None, None);
                                 (self.asked_in, self.no_place) = (None, None);
                                 self.keep_no_thing_by_who_has_gone(view);
-                                let grey = self.views.shown().filter(|_| self.only_new).cloned();
+                                let grey = running.grey.clone();
                                 self.find(running.newest.as_ref(), running.then(), grey);
                                 // With nobody who sends the head there, there is nothing to wait for.
                                 self.names_anew =
@@ -6536,6 +6535,10 @@ impl Stream {
                                 actions,
                             };
                             self.last_whole_us = Some(now_us);
+                            // One without pictures leaves it at what an earlier one was shown.
+                            if running.seeing {
+                                self.views.is_shown(running.grey);
+                            }
                             // It was told what they have left there since.
                             let noted_before_left =
                                 (self.left_at_us).is_some_and(|left| running.at_us <= left);

@@ -15487,6 +15487,50 @@ async fn what_is_new_waits_until_it_has_seen_and_a_line_for_the_lamp_does_not() 
     }
 }
 
+/// A cup is put down, and the thought that begins by it is let go for what somebody says to the lamp, or fails. It has seen nothing: the cup is new still, and another
+/// thought is shown it, though nothing else happens. It counted as seen once it was asked.
+#[tokio::test]
+async fn what_a_thought_that_came_to_nothing_was_shown_is_new_still() {
+    for speaks in [true, false] {
+        let mut turns = vec![Turn::says(&[RECORD]); 20];
+        turns[1] = match speaks {
+            true => Turn::says(&["seeing: a", " cup"]).every(Duration::from_secs(5)),
+            false => Turn::says(&["what cup"]),
+        };
+        let model = Scripted::new(turns);
+        let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+        let view = awake();
+        let mut goes_on = async |at: (u64, u64), cup: bool, fresh: Fresh| {
+            thoughts_in(&mut stream, &model, at, &view, cup, fresh).await
+        };
+        assert_eq!(goes_on((10, 10), false, Fresh::default()).await, 1);
+        let mut at_s = 20;
+        while goes_on((at_s, 1), true, Fresh::default()).await == 0 {
+            at_s += 1;
+            assert!(at_s < 40, "the cup begins none");
+        }
+        let line = by_name("l-1");
+        let said = Fresh {
+            called: line.called,
+            named: line.named,
+            ..heard_words("l-1", "how are you?")
+        };
+        let comes = if speaks { said } else { Fresh::default() };
+        goes_on((at_s + 1, 60), true, comes).await;
+        let asked = model.asked();
+        let shown =
+            |ask: &pai_mind::model::Asked| json!(ask.messages).to_string().contains("image_url");
+        assert!(shown(&asked[1]), "{speaks}");
+        let again = asked[2..].iter().filter(|ask| shown(ask)).count();
+        assert_eq!(
+            again,
+            1,
+            "{speaks}: {:?}",
+            asked.iter().map(shown).collect::<Vec<_>>()
+        );
+    }
+}
+
 /// Its model is asked once for each thing that is new, and not again while nothing is (the product owner, 30 December, #13196).
 #[tokio::test]
 async fn it_asks_its_model_only_when_something_is_new() {
