@@ -624,6 +624,26 @@ pub fn without(text: &str, left_out: &[usize]) -> String {
     kept.join("\n")
 }
 
+/// A light that goes from the one there is: a step, by the names it has with its time and without.
+const STEPS_OF_LIGHT: [&str; 6] = ["brighter", "dimmer", "warmer", "cooler", "lift", "dim"];
+
+/// Takes out the steps of light, as another light shows by now than the moment told of: the wish was for that one. The lines of those taken out,
+/// for [`without`].
+pub fn without_steps_of_light(record: &mut Record) -> Vec<usize> {
+    let mut lines = std::mem::take(&mut record.lines).into_iter();
+    let mut out = Vec::new();
+    record.actions.retain(|act| {
+        let written = lines.next();
+        let step = act.kind == Kind::Light && STEPS_OF_LIGHT.contains(&act.what.as_str());
+        match step {
+            true => out.extend(written),
+            false => record.lines.extend(written),
+        }
+        !step
+    });
+    out
+}
+
 /// Of a step that wasn't asked what it wants to do: what only thinks stays, a note, a look-up and what it means to do later, and what it
 /// has to say, which its voice weighs and which may be a danger that nothing else has told of. The rest is taken out, and its eyes stay on
 /// what they were on, if it `looks` at anything yet. The lines of those taken out, for [`without`].
