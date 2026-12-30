@@ -11,6 +11,7 @@ mod here;
 pub mod known;
 mod listening;
 mod open_line;
+mod others;
 pub mod read;
 pub mod replay;
 mod said;

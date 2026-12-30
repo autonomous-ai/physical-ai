@@ -240,6 +240,8 @@ impl MusicSeen {
 /// The parts of the moment Brain v3 adds, as times and states.
 #[derive(Debug, Default)]
 pub(crate) struct Grown {
+    /// The talk of people with each other, till it's told that it rests.
+    others: crate::others::Others,
     /// Whether it can make out sounds in the room.
     pub(crate) ears: crate::listening::Ears,
     pub(crate) under_way: UnderWay,
@@ -1992,6 +1994,9 @@ impl World {
         let open = self.of_a_talk(at_us);
         let by = self.by_a_call_alone(at_us).map(str::to_owned);
         self.open_lines.told(turn, open, by.as_deref(), at_us);
+        if turn.state != TurnState::Ended {
+            self.grown.others.being_said(&turn.line, at_us);
+        }
         if self.open_lines.another_is_said(&turn.line, at_us) {
             return;
         }
@@ -2198,6 +2203,7 @@ impl World {
         for said in [&mut self.heard, &mut self.line_heard, &mut self.grown.said] {
             said.judged(verdict);
         }
+        self.grown.others.judged(verdict);
         // One said again for the line's second reading: another line may have been judged since. By its better words it can say
         // something else than it did.
         if verdict.again.is_some() {
@@ -2217,6 +2223,7 @@ impl World {
     /// told it, by which the view says which forget it knows of ([`WorldHappened::forgot_us`]).
     pub fn forget(&mut self, at_us: u64, told_us: u64) {
         self.grown.happened.forget(at_us);
+        self.grown.others.over();
         self.signals.lines_over(at_us);
         self.signals.doing_gone();
         // Never later than what was let go of.
@@ -2627,6 +2634,9 @@ impl World {
             .called_at
             .is_some_and(|at| fresh(at, crate::CALL_CARRIES_US));
         let person_in = called || view.turn.is_some();
+        if let Some(since) = self.grown.others.stopped(now_us) {
+            (self.grown).tell(WorldEventKind::OthersQuiet, now_us, None, since);
+        }
         let moved_us = self.signals.moved_us(now_us);
         let sits = self
             .grown

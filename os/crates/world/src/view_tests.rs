@@ -10664,3 +10664,157 @@ fn who_is_back_by_their_print_has_their_number_and_not_who_was_taken_for_them() 
         }
     }
 }
+
+/// A line said for somebody else, or for nobody, and what the mind makes of it a second later.
+fn said_to(line: &str, to: &str, ended_us: u64) -> Value {
+    let mut word = verdict(line, false, true, ended_us + S);
+    word["said_to"] = json!(to);
+    word["ended_us"] = json!(ended_us);
+    word
+}
+
+/// Each second from `from` to `to`, with somebody talking in those of `lines`: when it was told that the others are quiet, and since when.
+fn others_quiet(
+    run: &mut Replay,
+    from: u64,
+    to: u64,
+    lines: &[(u64, u64, &str)],
+) -> Vec<(u64, u64)> {
+    let mut told = Vec::new();
+    for at in from..=to {
+        let now = T0 + at * S;
+        for (n, (begins, ends, whose)) in lines.iter().enumerate() {
+            let line = format!("l-{from}-{n}");
+            if (*begins..*ends).contains(&at) {
+                let turn = json!({"state": "speaking", "line": line, "since_us": T0 + begins * S, "at_us": now});
+                run.feed(Input::HearingTurn, "hear", now, turn);
+            } else if at == ends + 1 && !whose.is_empty() {
+                run.feed(
+                    Input::Verdict,
+                    "mind",
+                    now,
+                    said_to(&line, whose, T0 + ends * S),
+                );
+            }
+        }
+        run.world.view(now, false);
+        for event in run.world.take_events() {
+            if event.kind == WorldEventKind::OthersQuiet {
+                told.push(((event.at_us - T0) / S, (event.since_us.unwrap() - T0) / S));
+            }
+        }
+    }
+    told
+}
+
+/// People talk to each other: one event once they've stopped, and not one for each of their lines.
+#[test]
+fn others_who_have_stopped_talking_are_told_once() {
+    let mut run = Replay::new();
+    let talk = [
+        (1, 3, "person"),
+        (5, 8, "person"),
+        (12, 14, "phone"),
+        (20, 23, "person"),
+    ];
+    assert_eq!(others_quiet(&mut run, 0, 120, &talk), [(33, 23)]);
+    // They begin again later: another talk.
+    assert_eq!(
+        others_quiet(&mut run, 121, 160, &[(125, 126, "person")]),
+        [(136, 126)]
+    );
+}
+
+/// Said to nobody, to themselves, by a radio or by the lamp, or for the lamp: nobody talked with anybody.
+#[test]
+fn a_line_that_was_for_no_other_person_is_no_talk_of_others() {
+    for whose in ["nobody", "self", "radio", "own", "not_known", ""] {
+        let told = others_quiet(&mut Replay::new(), 0, 60, &[(1, 3, whose)]);
+        assert_eq!(told, [], "{whose}");
+    }
+    let mut run = Replay::new();
+    run.feed(
+        Input::Verdict,
+        "mind",
+        T0 + S,
+        verdict("l-1", true, true, T0 + S),
+    );
+    assert_eq!(others_quiet(&mut run, 2, 60, &[]), []);
+}
+
+/// Somebody is in the middle of a long sentence as the ten seconds are over: their talk goes on. What only sounded like a line holds
+/// it up no longer than till that is known.
+#[test]
+fn a_line_that_is_being_said_goes_on_with_their_talk() {
+    let long = [(1, 3, "person"), (8, 30, "person")];
+    assert_eq!(others_quiet(&mut Replay::new(), 0, 90, &long), [(40, 30)]);
+    let noise = [(1, 3, "person"), (8, 30, "nobody")];
+    assert_eq!(others_quiet(&mut Replay::new(), 0, 90, &noise), [(31, 3)]);
+    // Nobody ever says what that was.
+    let unsaid = [(1, 3, "person"), (8, 30, "")];
+    assert_eq!(others_quiet(&mut Replay::new(), 0, 90, &unsaid), [(39, 3)]);
+}
+
+/// A television goes on behind them, line after line, each begun before the last one is judged. They've rested all the same.
+#[test]
+fn a_television_does_not_hold_up_that_others_are_quiet() {
+    for (long, between) in [(6, 0), (6, 1), (6, 2), (4, 1), (20, 0)] {
+        let mut lines = vec![(1, 3, "person")];
+        let mut at = 4;
+        while at < 600 {
+            lines.push((at, at + long, "radio"));
+            at += long + between;
+        }
+        let told = others_quiet(&mut Replay::new(), 0, 600, &lines);
+        assert_eq!(told.len(), 1, "{long} s and {between} s: {told:?}");
+        let (at, since) = told[0];
+        assert!(
+            since == 3 && at <= 13 + long + 2,
+            "{long} s and {between} s: at {at}"
+        );
+    }
+}
+
+/// The word on an older line, read again, says nothing of the one that waits for its own.
+#[test]
+fn the_word_on_another_line_ends_no_talk() {
+    let mut run = Replay::new();
+    let mut told = others_quiet(&mut run, 0, 14, &[(1, 3, "person"), (5, 13, "")]);
+    let now = T0 + 14 * S;
+    run.feed(
+        Input::Verdict,
+        "mind",
+        now,
+        said_to("l-0-0", "person", T0 + 3 * S),
+    );
+    told.extend(others_quiet(&mut run, 15, 15, &[]));
+    run.feed(
+        Input::Verdict,
+        "mind",
+        now + S,
+        said_to("l-0-1", "person", T0 + 13 * S),
+    );
+    told.extend(others_quiet(&mut run, 16, 60, &[]));
+    assert_eq!(told, [(23, 13)]);
+}
+
+/// A line told again for its second reading is no new talk, and a forget takes what it was waiting for.
+#[test]
+fn no_old_line_is_a_talk_of_others() {
+    let mut run = Replay::new();
+    assert_eq!(
+        others_quiet(&mut run, 0, 20, &[(1, 3, "person")]),
+        [(13, 3)]
+    );
+    let now = T0 + 21 * S;
+    run.feed(
+        Input::Verdict,
+        "mind",
+        now,
+        said_to("l-0-0", "person", T0 + 3 * S),
+    );
+    assert_eq!(others_quiet(&mut run, 21, 60, &[]), []);
+    assert_eq!(others_quiet(&mut run, 61, 66, &[(62, 64, "person")]), []);
+    run.world.forget(T0 + 67 * S, T0 + 67 * S);
+    assert_eq!(others_quiet(&mut run, 68, 120, &[]), []);
+}
