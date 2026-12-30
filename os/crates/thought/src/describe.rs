@@ -331,7 +331,9 @@ impl Describer {
         }
         self.places.retain(|place| {
             let another = place.left && back && !place.who.is_there_again(&who);
-            !another && !place.who.gave_way_by_name_to(&who)
+            !another
+                && !place.who.gave_way_by_name_to(&who)
+                && !place.who.gave_way_plainly_to(&who, &view.world)
         });
         // Whoever is back is there as before, and may leave anew.
         for place in &mut self.places {
@@ -1058,6 +1060,55 @@ mod tests {
             .map(|asked| asked.contains(&frame(0, 1).data_url()))
             .collect();
         assert_eq!(older, [true, true, false]);
+    }
+
+    /// A new number alone is nobody else, but where the eyes are sure that it's another face the picture goes, by whichever of the two they say it of (the laptop team on #13270).
+    #[tokio::test]
+    async fn a_picture_goes_where_the_eyes_are_sure_that_it_is_somebody_else() {
+        let view = |people: &serde_json::Value, told: serde_json::Value| View {
+            people: people.as_array().unwrap().len() as u8,
+            world: json!({"people": people, "happened": {"entries": told}}),
+            ..View::default()
+        };
+        let one = json!([{"face": {"n": 4}}]);
+        let ana = json!([{"face": {"n": 4}, "person": "ana"}]);
+        let other = json!([{"face": {"n": 7}}]);
+        let both = json!([{"face": {"n": 4}}, {"face": {"n": 7}}]);
+        let sure = || json!([{"face": {"n": 7}, "unlike": [2, 4]}]);
+        for (what, was, now, told, kept) in [
+            (
+                "the eyes can't tell",
+                &one,
+                &other,
+                json!([{"face": {"n": 7}}]),
+                true,
+            ),
+            ("plainly another", &one, &other, sure(), false),
+            ("a guest where ana sat", &ana, &other, sure(), false),
+            (
+                "told of the one before",
+                &one,
+                &other,
+                json!([{"face": {"n": 4}, "unlike": [7]}]),
+                false,
+            ),
+            (
+                "told of somebody else",
+                &one,
+                &other,
+                json!([{"face": {"n": 7}, "unlike": [2]}]),
+                true,
+            ),
+            ("another joins the one", &one, &both, sure(), true),
+        ] {
+            let (_, mut describer) = describer(&["seen: A cup."]);
+            describer.in_view(&view(was, json!([])));
+            assert!(describer.show(&frame(0, 1), 0, 1));
+            ended(&mut describer).await;
+            assert_eq!(describer.places.len(), 1, "{what}");
+            describer.in_view(&view(now, told));
+            assert_eq!(!describer.places.is_empty(), kept, "{what}");
+        }
     }
 
     /// Nobody was here, and then somebody is: by a body without a face, before or after, nobody can say that it's the same one, so the older
