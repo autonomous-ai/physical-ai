@@ -1238,15 +1238,29 @@ async fn a_look_it_asked_for_is_answered_by_its_end() {
 /// of them. `during` is what it sees meanwhile, `then` once its head is back.
 async fn shown_behind(
     act: &str,
+    ended: (u64, &str),
+    during: [&View; 2],
+    then: &View,
+) -> (Vec<usize>, String, Stream, std::sync::Arc<Scripted>) {
+    behind_a_look(act, ended, during, then, None).await
+}
+
+/// The same, where the thought behind it answers with `second`.
+async fn behind_a_look(
+    act: &str,
     (at_s, went): (u64, &str),
     during: [&View; 2],
     then: &View,
+    second: Option<Turn>,
 ) -> (Vec<usize>, String, Stream, std::sync::Arc<Scripted>) {
     const S: u64 = 1_000_000;
     let text = RECORD.split("actions:").next().unwrap().to_owned()
         + "waits for: laughter; again in 60\nactions:\n- act: "
         + act;
-    let model = Scripted::new(vec![Turn::says(&[text.as_str()]); 5]);
+    let mut turns = vec![Turn::says(&[text.as_str()])];
+    turns.extend(second);
+    turns.extend(vec![Turn::says(&[RECORD]); 9]);
+    let model = Scripted::new(turns);
     let mut stream = Stream::new(model.clone(), "opening".into())
         .marked("run")
         .only_for_what_it_waits_for();
@@ -1273,7 +1287,15 @@ async fn shown_behind(
         };
         stream.poll(frame.at_us, during[usize::from(n > 4)], fresh);
     }
-    stream.poll(at_s * S - 1, during[1], Fresh::default());
+    // Its camera goes on: the last of the nine once more, just before the end is told.
+    let ahead = Fresh {
+        frames: vec![Frame {
+            at_us: at_s * S - 1,
+            ..pictures[8].clone()
+        }],
+        ..Fresh::default()
+    };
+    stream.poll(at_s * S - 1, during[1], ahead);
     assert_eq!(model.asked().len(), 1);
     // Somebody comes in as it ends, so that a thought begins behind any end of it.
     let ended = Fresh {
@@ -1350,6 +1372,40 @@ async fn what_it_saw_to_a_side_is_no_place_unseen() {
             told.contains("A shelf with a red box."),
             again,
             "{yaw}: {told}"
+        );
+    }
+}
+
+/// The thought behind a look round is cut, as they speak to the lamp: what its small look saw to the side was told to nobody, so the one behind their words is told it (Reviewer 5 on #13270,
+/// 30 December). One that came whole was shown that side, and nothing more is told.
+#[tokio::test]
+async fn what_only_a_cut_thought_was_shown_to_a_side_is_told() {
+    for cut in [true, false] {
+        let slow = Turn::says(&["seeing: a", " man"]).every(Duration::from_secs(5));
+        let second = cut.then_some(slow);
+        let there = plain();
+        let ended = (20, "did, your ask");
+        let (shown, _, mut stream, model) =
+            behind_a_look("scanning", ended, [&there; 2], &there, second).await;
+        assert_eq!(shown, [2, 6, 8]);
+        let mut met = Fresh::default();
+        met.met(13_000_000, pose(0.6), "A shelf with a red box.");
+        stream.poll(21_000_000, &there, met);
+        let line = by_name("l-1");
+        let said = Fresh {
+            called: line.called,
+            named: line.named,
+            ..heard_words("l-1", "how are you?")
+        };
+        thoughts_in(&mut stream, &model, (22, 8), &there, false, said).await;
+        let told: Vec<_> = model.asked().into_iter().map(|one| one.words).collect();
+        let with: Vec<_> = (told.iter())
+            .filter(|words| words.contains("A shelf with a red box."))
+            .collect();
+        assert_eq!(with.len(), usize::from(cut), "cut: {cut}, {told:#?}");
+        assert!(
+            with.iter().all(|words| words.contains("how are you?")),
+            "{told:#?}"
         );
     }
 }
