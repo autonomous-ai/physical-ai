@@ -1,0 +1,27 @@
+b7348cce34, words-read-twice/read_twice.py, 30 Dec 08:02 to 18:00
+
+
+## lines30 (no list beside it)
+317 lines read a second time
+| it ended as | better | none | not_read |
+|---|---:|---:|---:|
+| lines | 265 | 49 | 3 |
+
+how long: 0.74 s in the middle, nine in ten 1.90, the longest 10.0; within 2 s 293 of 317
+
+| the words | lines |
+|---|---:|
+| none could be read at first, some the second time | 0 |
+| some at first, and there were none | 45 |
+| the same | 26 |
+| one word other | 26 |
+| two or three | 43 |
+| four and more | 170 |
+| *its name only in the second* | 24 |
+| *its name only in the first* | 7 |
+
+| settled before it | once it was had | lines |
+|---|---|---:|
+| not the lamp | not the lamp | 204 |
+| the lamp | the lamp | 97 |
+| the lamp | not the lamp **turned** | 16 |

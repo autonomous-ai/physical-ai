@@ -1,0 +1,133 @@
+b7348cce34, words-read-twice/read_twice.py
+
+
+## t1230s-among-30
+14 lines read a second time
+| it ended as | better |
+|---|---:|
+| lines | 14 |
+
+how long: 0.36 s in the middle, nine in ten 1.18, the longest 2.1; within 2 s 13 of 14
+
+| the words | lines |
+|---|---:|
+| none could be read at first, some the second time | 0 |
+| some at first, and there were none | 0 |
+| the same | 2 |
+| one word other | 2 |
+| two or three | 0 |
+| four and more | 10 |
+| *its name only in the second* | 5 |
+| *its name only in the first* | 0 |
+
+| settled before it | once it was had | lines |
+|---|---|---:|
+| the lamp | the lamp | 10 |
+| not the lamp | not the lamp | 4 |
+
+lines that hold only what was played: 7, 100 words. Wrong in the first reading 44, in the second 34. Nearer 4, as near 2, further off 1
+
+lines with others' words in them, too: of the played ones, how many are missing: 5, 75 words. Wrong in the first reading 42, in the second 23. Nearer 4, as near 1, further off 0
+
+## t1230u-loud12-many
+1 lines read a second time
+| it ended as | better |
+|---|---:|
+| lines | 1 |
+
+how long: 0.56 s in the middle, nine in ten 0.56, the longest 0.6; within 2 s 1 of 1
+
+| the words | lines |
+|---|---:|
+| none could be read at first, some the second time | 0 |
+| some at first, and there were none | 0 |
+| the same | 0 |
+| one word other | 0 |
+| two or three | 0 |
+| four and more | 1 |
+| *its name only in the second* | 0 |
+| *its name only in the first* | 1 |
+
+| settled before it | once it was had | lines |
+|---|---|---:|
+| the lamp | the lamp | 1 |
+
+lines with others' words in them, too: of the played ones, how many are missing: 1, 17 words. Wrong in the first reading 7, in the second 4. Nearer 1, as near 0, further off 0
+
+## t1229g-its-story20
+2 lines read a second time
+| it ended as | better |
+|---|---:|
+| lines | 2 |
+
+how long: 0.19 s in the middle, nine in ten 0.36, the longest 0.4; within 2 s 2 of 2
+
+| the words | lines |
+|---|---:|
+| none could be read at first, some the second time | 0 |
+| some at first, and there were none | 0 |
+| the same | 1 |
+| one word other | 0 |
+| two or three | 1 |
+| four and more | 0 |
+| *its name only in the second* | 1 |
+| *its name only in the first* | 0 |
+
+| settled before it | once it was had | lines |
+|---|---|---:|
+| the lamp | the lamp | 2 |
+
+lines that hold only what was played: 2, 13 words. Wrong in the first reading 2, in the second 1. Nearer 1, as near 1, further off 0
+
+## t1229d-friend24
+12 lines read a second time
+| it ended as | better | not_read |
+|---|---:|---:|
+| lines | 11 | 1 |
+
+how long: 0.12 s in the middle, nine in ten 1.46, the longest 1.6; within 2 s 12 of 12
+
+| the words | lines |
+|---|---:|
+| none could be read at first, some the second time | 0 |
+| some at first, and there were none | 0 |
+| the same | 2 |
+| one word other | 5 |
+| two or three | 3 |
+| four and more | 1 |
+| *its name only in the second* | 3 |
+| *its name only in the first* | 0 |
+
+| settled before it | once it was had | lines |
+|---|---|---:|
+| the lamp | the lamp | 12 |
+
+lines that hold only what was played: 11, 99 words. Wrong in the first reading 15, in the second 2. Nearer 8, as near 2, further off 1
+
+## all together
+29 lines read a second time
+| it ended as | better | not_read |
+|---|---:|---:|
+| lines | 28 | 1 |
+
+how long: 0.28 s in the middle, nine in ten 1.46, the longest 2.1; within 2 s 28 of 29
+
+| the words | lines |
+|---|---:|
+| none could be read at first, some the second time | 0 |
+| some at first, and there were none | 0 |
+| the same | 5 |
+| one word other | 7 |
+| two or three | 4 |
+| four and more | 12 |
+| *its name only in the second* | 9 |
+| *its name only in the first* | 1 |
+
+| settled before it | once it was had | lines |
+|---|---|---:|
+| the lamp | the lamp | 25 |
+| not the lamp | not the lamp | 4 |
+
+lines that hold only what was played: 20, 212 words. Wrong in the first reading 61, in the second 37. Nearer 13, as near 5, further off 2
+
+lines with others' words in them, too: of the played ones, how many are missing: 6, 92 words. Wrong in the first reading 49, in the second 27. Nearer 5, as near 1, further off 0
