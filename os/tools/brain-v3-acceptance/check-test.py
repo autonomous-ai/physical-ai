@@ -1192,7 +1192,7 @@ def first_minute_test():
                                                 ask(27.8, 'It has said:\n1. 4 min ago: "Hello."\nIt is about to say: "tell them the story of the walk in the forest"'),
                                                 ask(28.0, "What to say: tell them the story of the walk in the forest" + since)])}
         return r.run("thought-waited", "--asked", "{dir}/model.jsonl")
-    def curious_scene(dropped=None, overlap=False, past=False, roll_at=None, host_ahead_s=0, yaw=2048, yaw_at=None, rolled=2250):
+    def curious_scene(dropped=None, overlap=False, past=False, roll_at=None, host_ahead_s=0, yaw=2048, yaw_at=None, rolled=2250, fresh_at=None):
         r = Recording().world(4.0)
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "actions": [],
                                      "answers": {**ANSWERS, "selection": "have a look"}})
@@ -1213,9 +1213,11 @@ def first_minute_test():
             pitch = 2600 if (past and k == 4) else 2000 + 40 * k
             roll = rolled if roll_at is not None and int(roll_at) == 6 + k else 2048
             base = yaw if yaw_at == 6 + k else 2048
-            r.add(6.0 + k + host_ahead_s, "body/joint_states", {"name": [j["name"] for j in lim],
-                  "position": [(c - 2048) * 2 * math.pi / 4096 for c in (base, 2600, 2600, roll, pitch)],
-                  "velocity": [0.0] * 5, "effort": [0.1] * 5, "commanded": [0.0] * 5}, recv_us=int((6.0 + k) * S))
+            # The body's own reading, by a clock that is behind, comes in the same microsecond as the scene's word of the one before it.
+            for at, rolls in [(6.0 + k + host_ahead_s, roll)] + ([(5.0, 2048)] if fresh_at == 6 + k else []):
+                r.add(at, "body/joint_states", {"name": [j["name"] for j in lim],
+                      "position": [(c - 2048) * 2 * math.pi / 4096 for c in (base, 2600, 2600, rolls, pitch)],
+                      "velocity": [0.0] * 5, "effort": [0.1] * 5, "commanded": [0.0] * 5}, recv_us=int((6.0 + k) * S))
         r.world(40.0)
         return r.run("thought-curious")
     def reply_scene(over=False, why="for_me", answered=True, late_s=0.0, told_late=False, spoke=True, settled=None):
@@ -1325,7 +1327,9 @@ def first_minute_test():
     expect("thought-curious: a move's roll of 450 over a base it doesn't turn passes", curious_scene(roll_at=7, rolled=2500), 0, "PASS within-limits")
     expect("thought-curious: a move's roll past 470 fails", curious_scene(roll_at=7, rolled=2550), 1, "FAIL within-limits")
     expect("thought-curious: the last reading of a move, received after its end, passes", curious_scene(roll_at=9), 0, "PASS within-limits")
+    expect("thought-curious: and with a fresh one behind it in the same microsecond", curious_scene(roll_at=9, fresh_at=9), 0, "PASS within-limits")
     expect("thought-curious: the reading after that fails", curious_scene(roll_at=10), 1, "FAIL within-limits")
+    expect("thought-curious: the reading after that fails with a fresh one behind it, too", curious_scene(roll_at=10, fresh_at=10), 1, "FAIL within-limits")
     expect("thought-curious: joints on the host's clock, a playing move's roll still passes", curious_scene(roll_at=7, host_ahead_s=900),
            0, "PASS within-limits")
     expect("thought-curious: joints on the host's clock, a roll with no move playing still fails",
