@@ -158,6 +158,22 @@ def read(told, finds=False):
                 why = "nothing"
             spent[why] += step / 1000
             moment += step
+        # And if it waited for words, and not for sound: from when nobody's line of whom a word is known holds it, it begins. Whatever sounds just then has no word that
+        # anybody has read. Does one come before the moment it really began, it stands still again, in the middle of its first words.
+        begins, open_then, moment = heard, [], ready
+        while moment < heard and begins == heard:
+            now = [line for since, to, line, goes_on in talks if since <= moment < to and not goes_on]
+            unjudged = [line for line in open_ones if began[line] <= moment < settled.get(line, (heard, None))[0]]
+            blocks = [line for line in {*now, *unjudged} if line not in its and not there_already(line, moment, its) and any(word for since, word in read_so[line] if since <= moment)]
+            if not blocks and not any(line in its for line in now) and not any(since <= moment < to for since, to in others):
+                begins, open_then = moment, [line for line in {*now, *unjudged} if line not in its and not there_already(line, moment, its)]
+            moment += STEP
+        breaks = [(min(told), line) for line in open_then if (told := [since for since, word in read_so[line] if word and begins < since < heard])]
+        breaks += [(since, line) for line, since in began.items() if begins < since < heard and line not in its and line not in open_then]
+        broken = min(breaks, default=None)
+        end = lambda line: "no words" if worded.get(line) is False else "never judged" if line not in settled else "for the lamp" if settled[line][1] else "for somebody else"
+        by_words = {"sooner": (heard - begins) / 1000, "breaks": (broken[0] - begins) / 1000 if broken else None, "for": end(broken[1]) if broken else None, "new": bool(broken) and broken[1] not in open_then,
+                    "over": sorted(end(line) for line in open_then)}
         # Whoever hears the lamp already waits for no first word.
         behind = any(ask != body["id"] and span[0] < given and span[1] > given - 300_000 for ask, span in sounds.items())
         asked_by = {voice[line] for line in its if line in voice}
@@ -168,10 +184,44 @@ def read(told, finds=False):
             known = [since for since, goes_on in was[line] if goes_on] + [since for since, others in for_others[line] if others] + [settled[line][0] for _ in range(line in settled)]
             stood_for.append({"ms": ms, "by": by, "lasted": (over.get(line, heard) - began[line]) / 1000, "known": (min(known) - began[line]) / 1000 if known else None,
                               "for": "no words" if worded.get(line) is False else "never judged" if line not in settled else "for the lamp" if settled[line][1] else "for somebody else"})
-        out.append({"stood_for": stood_for, "at": at, "id": body["id"], "again": sum(bool(AGAIN.search(ask)) for ask in asks[cause]), "behind": behind, "maker": (ready - given) / 1000, "waits": (heard - ready) / 1000, "its": its, "spent": spent,
+        out.append({"by_words": by_words, "stood_for": stood_for, "at": at, "id": body["id"], "again": sum(bool(AGAIN.search(ask)) for ask in asks[cause]), "behind": behind, "maker": (ready - given) / 1000, "waits": (heard - ready) / 1000, "its": its, "spent": spent,
                     "wordless": [(ms, sure[line]) for line, ms in stood.items() if ms > 200 and worded.get(line) is False],
                     "whose": {("no words" if worded.get(line) is False else "never judged" if line not in settled else "for the lamp" if settled[line][1] else "for somebody else"): ms for line, ms in whose.items()}})
     return out
+
+
+def first_words(told):
+    """Of each line with words how long after it began the first of them was told, ms, by when the message came against the other messages."""
+    began, first, worded, clock = {}, {}, set(), []
+    for at, topic, body in sorted(told, key=lambda one: one[0]):
+        if topic == "act/progress" and body.get("at_us"):
+            clock.append(at * 1000 - body["at_us"])
+        elif topic == "hearing/line" and body.get("final") and body.get("words"):
+            worded.add(body["line"])
+        elif topic == "hearing/turn":
+            began.setdefault(body["line"], body["since_us"])
+            if body.get("words"):
+                first.setdefault(body["line"], at)
+    zero = statistics.median(clock) if clock else 0
+    return [(at * 1000 - zero - began[line]) / 1000 for line, at in first.items() if line in worded]
+
+
+def tell_words(found, first):
+    """If an answer that's ready waited for words and not for sound. Set before any run, over the answers that would begin over 0.2 s sooner, twenty and more of them:
+    BUILD IT   at most 1 in 5 stands still again before the moment it really began    NOT LIKE THIS   more than 1 in 3    else NOT TO BE SAID
+    A beginning that breaks off after half a second is worse to hear than half a second's wait."""
+    held = [one["by_words"] for one in found if one["waits"] > 200]
+    sooner = [one for one in held if one["sooner"] > 200]
+    broken = [one for one in sooner if one["breaks"] is not None]
+    print(f"\nif it waited for words: of {len(held)} answers held over 0.2 s {len(sooner)} begin sooner, by {middle([one['sooner'] / 1000 for one in sooner]) if sooner else 0:.1f} s in the middle, {sum(one['sooner'] for one in sooner) / 1000:.1f} s in all")
+    print(f"of these stand still again: {len(broken)}, after {middle([one['breaks'] / 1000 for one in broken]) if broken else 0:.2f} s in the middle; for a line that was open already {sum(not one['new'] for one in broken)}, for a new one {sum(one['new'] for one in broken)}")
+    print("  the line that stops it was in the end: " + (", ".join(f"{who} {count}" for who, count in collections.Counter(one["for"] for one in broken).most_common()) or "–"))
+    print("  those that go on begin over a line that was in the end: " + (", ".join(f"{who} {count}" for who, count in collections.Counter(who for one in sooner if one["breaks"] is None for who in one["over"]).most_common()) or "–"))
+    if first:
+        print(f"from a line's beginning until its first word is told: {len(first)} lines, the middle {middle(first) / 1000:.2f} s, nine in ten {middle(first, 0.9) / 1000:.2f}")
+    says = "NOT TO BE SAID: too few" if len(sooner) < 20 else "BUILD IT" if len(broken) * 5 <= len(sooner) else "NOT LIKE THIS" if len(broken) * 3 > len(sooner) else "NOT TO BE SAID: between"
+    print(says)
+    return says
 
 
 def tell_whose(found):
@@ -224,6 +274,7 @@ def main():
     asks.add_argument("--to", dest="ends", default="24:00")
     asks.add_argument("--finds", action="store_true")
     asks.add_argument("--whose", action="store_true", help="also whose lines they stood still for")
+    asks.add_argument("--words", action="store_true", help="also what if they waited for words and not for sound")
     asks.add_argument("runs", nargs="+")
     args = asks.parse_args()
     clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M")
@@ -235,6 +286,8 @@ def main():
     tell(found, "finds" if args.finds else "answers")
     if args.whose:
         tell_whose(found)
+    if args.words:
+        tell_words([one for one in found if one], [ms for run in runs for ms in first_words(run)])
 
 
 if __name__ == "__main__":

@@ -124,6 +124,31 @@ class Ready(unittest.TestCase):
         self.assertIn("1 answers stood still over 0.2 s for 3 lines; for more than one line: 1", out.getvalue())
         self.assertIn("| another's | 1 | 2.4 | 0 | 1 | 0 | 0 | 1.5 | 2.5 | 0 |", out.getvalue())
 
+    def test_if_it_waited_for_words(self):
+        """The answer's sound is there at 10.3 s and it's heard at 14. Somebody's line has been open since 9.8."""
+        word = lambda line, state, at, some: (at, "hearing/turn", {"line": line, "state": state, "since_us": int(at * S), "words": some})
+        final = lambda line, some: (14.0, "hearing/line", {"line": line, "final": True, **({"words": "secret"} if some else {})})
+        judged = lambda line, open_: (13.9, "call/verdict", {"line": line, "settled": True, "called": {"open": open_}, "at_us": int(13.9 * S)})
+        far = lambda one: {key: round(value, -2) if isinstance(value, float) else value for key, value in one["by_words"].items()}
+        # It never has a word: the answer begins at once, and goes on.
+        murmur = [turn("l-2", "speaking", 9.8), word("l-2", "ended", 13.8, False), final("l-2", False)]
+        self.assertEqual(far(day(10.3, 14, murmur)), {"sooner": 3700, "breaks": None, "for": None, "new": False, "over": ["no words"]})
+        # Its first word is read at 11: the answer has said 0.7 s of its own by then.
+        late = [turn("l-2", "speaking", 9.8), word("l-2", "speaking", 11, True), turn("l-2", "ended", 13.8), final("l-2", True), judged("l-2", True)]
+        self.assertEqual(far(day(10.3, 14, late)), {"sooner": 3700, "breaks": 700, "for": "for the lamp", "new": False, "over": ["for the lamp"]})
+        # A word was read before: it waits as today.
+        early = [turn("l-2", "speaking", 9.8), word("l-2", "speaking", 10.1, True), turn("l-2", "ended", 13.8), final("l-2", True), judged("l-2", False)]
+        self.assertLessEqual(far(day(10.3, 14, early))["sooner"], 100)
+        # Somebody new begins while it speaks: it stands still for them, as ever.
+        new = [*murmur, turn("l-3", "speaking", 12), word("l-3", "ended", 13, False)]
+        self.assertEqual((far(day(10.3, 14, new))["breaks"], far(day(10.3, 14, new))["new"]), (1700, True))
+
+    def test_what_it_says_of_waiting_for_words(self):
+        one = lambda breaks: {"waits": 900.0, "by_words": {"sooner": 800.0, "breaks": breaks, "for": "for the lamp" if breaks else None, "new": False, "over": ["no words"]}}
+        with contextlib.redirect_stdout(io.StringIO()):
+            says = [R.tell_words([one(None)] * whole + [one(500.0)] * broken, [600.0]) for whole, broken in ((20, 5), (20, 6), (14, 6), (13, 7), (19, 0))]
+        self.assertEqual(says, ["BUILD IT", "NOT TO BE SAID: between", "NOT TO BE SAID: between", "NOT LIKE THIS", "NOT TO BE SAID: too few"])
+
     def test_a_noise_that_goes_on_before_it_was_read(self):
         """l-2 pauses, goes on, pauses and ends, and nobody says before its end that it has no words; l-3 is told in its pause."""
         spec = importlib.util.spec_from_file_location("noises", os.path.join(HERE, "noises.py"))
