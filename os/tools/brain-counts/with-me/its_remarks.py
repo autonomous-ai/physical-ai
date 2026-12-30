@@ -7,6 +7,7 @@
 
 In the second head's hour of 30 December its thinking had 16 remarks said, in the first head's none (prints 4359 and 4299 on #13196). Between the two came that others' talk is thought about once they have stopped: then it is quiet, and a remark finds room.
 A remark is one of the thinking's that was said (`lost_remarks.said`). **Behind others' talk:** a line that somebody said and that wasn't for the lamp had ended at most 20 s before. **Taken up:** within 20 s of its last words somebody says something that is settled as for the lamp, and begins it once the remark has begun: who was speaking to it already took nothing up.
+**Into others' talk:** one of their lines had begun and wasn't over. It stands in a row of its own and goes by the bars with those behind their talk.
 A line is over when it is first told as final. It is told again with better words and until the mind has it, seconds later (Reviewer 6, #13196).
 
 **Set before any run:** *it butts in* if more than half of its remarks come behind others' talk *and* at most 1 in 10 of those is taken up. *It finds its moment* if at least 1 in 3 of them is. Between: neither. Fewer than ten behind others' talk: too few.
@@ -24,7 +25,7 @@ from with_me import ZONE  # noqa: E402
 
 BEHIND_MS = ANSWER_MS = 20_000
 NOBODYS = ("nobody", "own")
-ROWS = ("behind others' talk", "behind a line for the lamp", "in a quiet of 20 s and more")
+ROWS = ("behind others' talk", "behind a line for the lamp", "in a quiet of 20 s and more", "into others' talk")
 
 
 def lines(told):
@@ -60,13 +61,19 @@ def count(told):
         at, row = max(before, default=(None, ROWS[2]))
         if at is None or begin - at > BEHIND_MS:
             at, row = None, ROWS[2]
+        if any(begun < begin < end for end, begun in others):
+            at, row = begin, ROWS[3]
+        elif any(begun < begin < end for end, begun in its):
+            at, row = begin, ROWS[1]
         taken = any(over < end <= over + ANSWER_MS and begun >= begin for end, begun in its)
         out.append((over, row, None if at is None else (begin - at) / 1000, taken))
     return out
 
 
-def tell(found, hours, others):
+def tell(found, hours, others, short=0):
     print(f"{len(found)} remarks of its own were said in {hours:.2f} h, {len(found) / hours:.1f} an hour; others said {others} lines among themselves\n")
+    if short:
+        print(f"{short} of the lines somebody said tell no length: whether a remark fell into one of them, or they had begun before it, can't be seen\n")
     print("| said | remarks | taken up within 20 s | s behind that line, the middle |\n|---|---:|---:|---:|")
     by = collections.defaultdict(list)
     for one in found:
@@ -74,7 +81,8 @@ def tell(found, hours, others):
     for row in ROWS:
         waits = sorted(wait for _, _, wait, _ in by[row] if wait is not None)
         print(f"| {row} | {len(by[row])} | {sum(taken for *_, taken in by[row])} | {f'{waits[len(waits) // 2]:.0f}' if waits else '–'} |")
-    many, taken = len(by[ROWS[0]]), sum(taken for *_, taken in by[ROWS[0]])
+    there = by[ROWS[0]] + by[ROWS[3]]
+    many, taken = len(there), sum(taken for *_, taken in there)
     said = "too few to say" if many < 10 else "it finds its moment" if taken * 3 >= many else "it butts in" if taken * 10 <= many and many * 2 > len(found) else "neither"
     print(f"\n**{said}**")
     return said
@@ -98,6 +106,10 @@ def test():
     assert count(told(line(10_000, "a"), more(16_000, "a"), remark(14_000, 1)))[0][1:] == (ROWS[0], 4.0, False)
     assert count(told(line(10_000, "a"), more(38_000, "a"), remark(40_000, 1)))[0][1:] == (ROWS[2], None, False)
     assert [count(told(line(10_000, "a"), remark(14_000, 1), line(18_000, "b", True, long=long)))[0][3] for long in (6_000, 1_500)] == [False, True]
+    # A remark that falls into somebody's line isn't said in a quiet.
+    assert [count(told(line(18_000, "a", opened, long=8_000), remark(14_000, 1)))[0][1:3] for opened in (False, True)] == [(ROWS[3], 0.0), (ROWS[1], 0.0)]
+    into = [part for n in range(12) for part in (line(n * 100_000 + 14_000, f"o{n}", long=8_000), remark(n * 100_000 + 11_000, n))]
+    assert tell(count(told(*into)), 1.0, 12) == "it butts in"
     # What answered somebody is no remark of its own.
     assert count(told([(1, "voice/line", {"ask": "v", "answers": "l"}), (2, "mind/decision", {"cause": "line", "said": True, "says": ["v"]})])) == []
     print("ok")
@@ -122,7 +134,7 @@ def main():
     if not {"hearing/line", "call/verdict"} <= seen:
         sys.exit(f"NOTHING READ from {given.begin} to {given.to}: of its topics only {', '.join(sorted(seen)) or 'none'}")
     found = [one for one in count(told) if begin <= one[0] < end]
-    return tell(found, (end - begin) / 3_600_000, sum(begin <= at < end for at, _ in lines(told)[0]))
+    return tell(found, (end - begin) / 3_600_000, sum(begin <= at < end for at, _ in lines(told)[0]), sum(begin <= at < end and at == begun for each in lines(told) for at, begun in each))
 
 
 if __name__ == "__main__":
