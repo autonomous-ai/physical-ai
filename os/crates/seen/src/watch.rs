@@ -8,7 +8,7 @@
 //! |---|---|---|
 //! | privacy open | `gate/senses` (`GateSenses`) | `open` |
 //! | someone at the desk | `room/presence` (`RoomPresence`) | `someone` |
-//! | a face in view | `humans/faces/tracked` (`Faces`) | `faces.len()` |
+//! | a face in view | `humans/faces/tracked` (`FacesAged`) | `faces.len()`, `unlike` |
 //! | awake | `expression/state` (`ExpressionState`) | `says_asleep()` |
 //! | the opt-in off after a forget | `memory/forgot` (`MemoryForgot`) | any |
 //! | whose a face is, for the keep and the hold | `world/state` (`WorldState`) | `people[].track`, `ids` |
@@ -27,7 +27,7 @@
 //! Nothing here asks the eyes who is known: the public bus topics only.
 use crate::gate::Inputs;
 use pai_msgs::{ExpressionState, Faces, GateSenses, RoomPresence, WorldState};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// How long the gate's word is good after it came: its declared lifespan.
 pub const PRIVACY_LAST_US: u64 = GateSenses::LASTS.as_micros() as u64;
@@ -71,6 +71,8 @@ pub struct Track {
 pub struct OnTrack {
     /// The one face in view; `None` for no face, two, or not known.
     pub track: Option<Track>,
+    /// Earlier passing ids the eyes say this face cannot be.
+    pub unlike: Vec<String>,
     /// All the faces in view that have a passing id, or an empty one for each that has none.
     pub in_view: Vec<Track>,
     /// Whose each passing id is, by the world's number for them; `None` while the world says nothing.
@@ -135,6 +137,7 @@ pub struct Readings {
     faces: Option<(Option<usize>, u64)>,
     /// All the faces of the newest list.
     in_view: Vec<Track>,
+    unlike: BTreeMap<String, Vec<String>>,
     whose: Option<(HashMap<String, String>, u64)>,
     /// The passing ids of those the world has out of the lamp's reach, as of `whose`.
     out_of_reach: HashSet<String>,
@@ -170,7 +173,14 @@ impl Readings {
         self.presence = Some((someone, now_us));
     }
 
+    /// The eyes' comparisons belong to this picture only.
+    pub fn tracked(&mut self, faces: &pai_msgs::FacesAged, now_us: u64) {
+        self.faces(&faces.faces, now_us);
+        self.unlike.clone_from(&faces.unlike);
+    }
+
     pub fn faces(&mut self, faces: &Faces, now_us: u64) {
+        self.unlike.clear();
         let count = faces.check().is_ok().then_some(faces.faces.len());
         self.faces = Some((count, now_us));
         let track = |face: &pai_msgs::Face| Track {
@@ -246,6 +256,11 @@ impl Readings {
             .filter(|face| self.count(now_us) == Some(1) && !face.id.is_empty())
             .cloned();
         OnTrack {
+            unlike: track
+                .as_ref()
+                .and_then(|face| self.unlike.get(&face.id))
+                .cloned()
+                .unwrap_or_default(),
             track,
             in_view,
             whose: self.numbered(now_us).cloned(),

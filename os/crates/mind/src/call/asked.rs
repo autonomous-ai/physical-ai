@@ -96,12 +96,14 @@ pub fn ends_in_one(text: &str) -> Option<CallKind> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Opening {
     /// With "hey", "hi" or "hello", and then nothing, or a word begun as the
-    /// name is ("Hey, Lap"): not "Hey man" nor "Hello Max".
+    /// name is ("Hey, Lap"): not "Hey man" nor "Hello Max". Or "Hey Lamp" stands further on ([`within`]).
     pub nearly: bool,
     /// With "Hey Lamp", "Hi Lamp" or "Hello Lamp".
     pub names: bool,
     /// Hearing "lamp" may mean an ordinary word in the sentence.
     pub mention: bool,
+    /// With its name written as a call, a greeting before it or not ("Lamp, wake up"): one with its sound.
+    pub written: bool,
 }
 
 pub fn opening(text: &str) -> Opening {
@@ -115,25 +117,51 @@ pub(super) fn opening_of(words: &str, heard: &pai_msgs::HearingLine) -> Opening 
     let own = opening_at(words, heard.words_before_name);
     let other = heard.other_reading.as_ref();
     let nearly = other.is_some_and(|other| opening(&other.words).nearly);
+    // The name can be lost in the whole line and written in the piece up to it, read by itself (contract 0.547). Where the line has the name
+    // too, its own words say what it was.
+    let by_itself = heard.sound.is_some_and(|sound| sound.named)
+        && !heard.words_before_name
+        && !pai_msgs::address::has_name(words);
+    // A reader makes a word of what beeps in front of it: "Yes. Hey Lamp, who am I?" (the test lamp, 29 Dec). Written as a call it is one with
+    // its sound there too, as it always was at a sure one.
+    let further_on = within(words, false).is_some();
+    let in_other = other.is_some_and(|other| opening(&other.words).written);
     Opening {
-        nearly: own.nearly || nearly,
+        nearly: own.nearly || nearly || further_on,
+        names: own.names || by_itself,
+        written: own.written || in_other,
         ..own
     }
+}
+
+/// The two words a line opens with, behind whatever is only a sound. Who says hello first and then calls ("Hi. Hey Lamp") opens with the
+/// call: by the first two words alone it was a greeting and another word, and the call was taken back (Hearing on #13080, 29 Dec).
+fn first_two(words: &[String]) -> (Option<&str>, Option<&str>) {
+    let sound = |word: &&String| SOUNDS.contains(&word.as_str());
+    let words = &words[words.iter().take_while(sound).count()..];
+    let greets = |at: usize| {
+        words
+            .get(at)
+            .is_some_and(|word| GREETINGS.contains(&word.as_str()))
+    };
+    // As it is written, and not nearly: "Hello? Hi Lam, it's me." is how one picks up a telephone.
+    let named = words.get(2).is_some_and(|word| word == "lamp");
+    let from = usize::from(greets(0) && greets(1) && named);
+    let word = |at: usize| words.get(at).map(String::as_str);
+    (word(from), word(from + 1))
 }
 
 /// The reader may have timed words before the detector heard the name.
 fn opening_at(text: &str, words_before_name: bool) -> Opening {
     let words = plain(text);
-    let mut words = words
-        .iter()
-        .map(String::as_str)
-        .skip_while(|word| SOUNDS.contains(word));
-    let greets = words.next().is_some_and(|word| GREETINGS.contains(&word));
-    let next = words.next();
+    let (first, next) = first_two(&words);
+    let greets = first.is_some_and(|word| GREETINGS.contains(&word));
+    let mention = pai_msgs::address::needs_judge_at(text, words_before_name);
     Opening {
         nearly: greets && next.is_none_or(|word| word.starts_with("la")),
         names: greets && next.is_some_and(|word| NAMES.contains(&word)),
-        mention: pai_msgs::address::needs_judge_at(text, words_before_name),
+        mention,
+        written: !mention && pai_msgs::address::has_name(text),
     }
 }
 
@@ -184,12 +212,7 @@ pub fn addressed(text: &str, confirmed: bool) -> Cow<'_, str> {
 
 /// What kind of opening `text` has, for the journal: never a word of it.
 pub fn opens_with(text: &str) -> &'static str {
-    let words = plain(text);
-    let mut words = words
-        .iter()
-        .map(String::as_str)
-        .skip_while(|word| SOUNDS.contains(word));
-    match (words.next(), words.next()) {
+    match first_two(&plain(text)) {
         (None, _) => "no word",
         (Some(first), None) if GREETINGS.contains(&first) => "a greeting alone",
         (Some(first), Some(next)) if GREETINGS.contains(&first) => {
@@ -277,6 +300,13 @@ mod tests {
             ("Hey Lamp, what time is it?", "a greeting and the name"),
             ("Um, hey, Lap.", "a greeting and nearly the name"),
             ("Hey man, what time is it?", "a greeting and another word"),
+            ("Hi. Hey Lamp, what time is it?", "a greeting and the name"),
+            ("Oh, hello. Hello Lamp.", "a greeting and the name"),
+            // Only the name makes it a call: on the phone, and to somebody else.
+            ("Hello? Hello?", "a greeting and another word"),
+            ("Hi. Hey Max, look.", "a greeting and another word"),
+            ("Hello. Hey Lap.", "a greeting and another word"),
+            ("Hello? Hi Lam, it's me.", "a greeting and another word"),
             ("Lamp, what time is it?", "the name with no greeting"),
             ("What time is it?", "another word"),
         ] {
@@ -355,6 +385,7 @@ mod tests {
                 nearly: true,
                 names: true,
                 mention: false,
+                written: text.contains("Lamp"),
             };
             assert_eq!(opening(text), both, "{text}");
         }

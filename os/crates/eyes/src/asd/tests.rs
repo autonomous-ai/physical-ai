@@ -2808,6 +2808,37 @@ fn crop_all(
     asked
 }
 
+/// The ear hears somebody from 1.2 s on, the eyes' own ears are sure from 2.0 s and say so in between, and then the ear goes on. The
+/// second that ends at 2 s, just as the eyes take over, was lost: it began before their line (Rooms 16 on #13080, 29 Dec).
+#[test]
+fn no_second_is_lost_where_one_ear_takes_over_from_the_other() {
+    let frames = moving_face(145);
+    let read = |line: &dyn Fn(u64) -> Option<u64>| {
+        let counts = Arc::new(Mutex::new(Counts::default()));
+        let asked = crop_all(&mut Cropper::new(counts.clone()).lazy(), &frames, line);
+        let counts = counts.lock().expect("counts");
+        assert_eq!((counts.few_frames, counts.let_go), (0, 0));
+        asked
+    };
+    let ear = |at_us: u64| (1_440_000..3_800_000).contains(&at_us).then_some(1_200_000);
+    let own = |at_us: u64| (2_160_000..3_680_000).contains(&at_us).then_some(2_000_000);
+    let both = read(&|at_us| own(at_us).or_else(|| ear(at_us)));
+    assert_eq!(both, read(&ear), "as if the ear alone had told of it");
+    let ends: Vec<u64> = both.keys().map(|(_, end)| *end / 1_000_000).collect();
+    assert_eq!(ends, [2, 3, 4]);
+    // Another voice, begun after the last was heard, is a line of its own: nothing before it is read.
+    let two = |at_us: u64| match at_us {
+        1_440_000..1_800_000 => Some(1_200_000),
+        4_400_000.. => Some(4_300_000),
+        _ => None,
+    };
+    assert!(
+        read(&two)
+            .keys()
+            .all(|(_, end)| *end <= 2_800_000 || *end > 4_300_000)
+    );
+}
+
 #[test]
 fn with_no_line_the_lazy_read_decodes_no_frame_and_reads_no_second() {
     let counts = Arc::new(Mutex::new(Counts::default()));

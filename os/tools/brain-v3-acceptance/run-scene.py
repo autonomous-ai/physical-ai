@@ -159,6 +159,8 @@ SKILL_LOOK_MOVES = ("skill-moves.py", "aim_desk", "aim_left", "aim_right")
 CUT_THEN_GO_ON = os.path.join(SCENE_FILES, "cut-then-go-on.model.json")
 THOUGHT_LETS_GO = os.path.join(SCENE_FILES, "thought-lets-go.thought.json")
 THOUGHT_FINDS_THING = os.path.join(SCENE_FILES, "thought-finds-thing.thought.json")
+THOUGHT_ACTS_FIRST = os.path.join(SCENE_FILES, "thought-acts-first.thought.json")
+THOUGHT_THEIRS_FIRST = os.path.join(SCENE_FILES, "thought-theirs-first.thought.json")
 THOUGHT_TOOLS = os.path.join(SCENE_FILES, "thought-tools.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
 COME_BACK = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "come-back.model.json"),
@@ -302,6 +304,10 @@ SCENES = {
     "thought-lets-go": dict(file="thought-lets-go.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_LETS_GO)),
     "thought-finds-thing": dict(file="thought-finds-thing.scene", at="10:00", speed=1,
                                 run=("--brain", "--thought-script", THOUGHT_FINDS_THING)),
+    "thought-acts-first": dict(file="thought-acts-first.scene", at="10:00", speed=1,
+                               run=("--brain", "--thought-script", THOUGHT_ACTS_FIRST)),
+    "thought-theirs-first": dict(file="thought-theirs-first.scene", at="10:00", speed=1,
+                                 run=("--brain", "--thought-script", THOUGHT_THEIRS_FIRST)),
     # The seams between programs (the product owner's stage 1, 24 Dec): each fails until its seam holds.
     # The repeat, held by the programs (the PM's c8030143274 on #12831): what a model is sent grows by what happened.
     "repeat-focus": dict(file="repeat-focus.scene", at="10:00", speed=1,
@@ -374,6 +380,7 @@ SCENES = {
     "made-promises": dict(made="promises", at="10:00", speed=1, run=LOOP + ("--tasks",)),
     "made-timers-whole": dict(made="timers-whole", at="10:00", speed=1, run=LOOP),
     "made-timers-prompt": dict(made="timers-prompt", at="10:00", speed=1, run=LOOP),
+    "made-timers-pairs": dict(made="timers-pairs", at="10:00", speed=1, run=LOOP),
     "made-timers-restarted": dict(made="timers-restarted", at="10:00", speed=1, run=LOOP),
     "made-forgets-restarted": dict(made="forgets-restarted", at="10:00", speed=1, record=True, pages=True,
                                    run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
@@ -579,7 +586,7 @@ SCENES = {
                                run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY_OVER)),
 }
 # The scenes of the stream: their checks read its scripted model's requests too.
-STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("skill-light-out", "made-world-gap", "made-returns", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "known-next-morning", "skill-yes", "forget-everything", "unplug-asks"))
+STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-", "come-", "made-forgets")) or name in ("night-rest", "sleep-wakes", "skill-light-out", "made-world-gap", "made-returns", "made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night", "asked-from-then-on", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "known-next-morning", "skill-yes", "forget-everything", "unplug-asks"))
 # A Unix socket's name holds 103 bytes on a Mac, its folder's with it. The longest a lamp makes is where `pai-act` takes
 # the answer of its longest-named service. Past that a part can't ask, and may say little of it: "do the work yourself"
 # ended `unavailable` (26 Dec), and `pai-thought` got no picture and said "0 given" (24 Dec).

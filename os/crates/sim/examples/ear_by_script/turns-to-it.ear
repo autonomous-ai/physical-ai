@@ -1,0 +1,16 @@
+# To somebody else first, then they stop and call the lamp in the same line.
+model lamp what time is it
+model person Ann, take the left
+line a
+wait 300
+pause Ann, take the left.
+wait 1200
+on
+sounds 0.97
+wait 500
+pause Ann, take the left. Hey Lamp, what time is it?
+wait 1500
+over Ann, take the left. Hey Lamp, what time is it?
+wait 2500
+expect answered yes
+expect finished 700

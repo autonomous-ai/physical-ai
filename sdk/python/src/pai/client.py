@@ -2765,18 +2765,34 @@ def _older(version: str | None, than: str) -> bool:
     return mine is not None and theirs is not None and theirs < mine
 
 
+# What goes along beside the Python files: catalog.json is what each ``.info`` reads, and the
+# licence texts go with the code of others that they are for.
+_SHIPPED_BESIDE = ("py.typed", "catalog.json", "LICENSE", "NOTICE")
+
+
 def _own_library() -> dict[str, bytes]:
     """This library's package and the websockets it runs on, as files in a program's folder
-    ({pai/…, websockets/…: bytes}): their Python files and py.typed, never compiled ones (the robot
-    is another machine), nor caches."""
+    ({pai/…, websockets/…: bytes}): their Python files and
+    _SHIPPED_BESIDE, never compiled ones (the robot is another machine), nor caches."""
     import websockets
 
     found: dict[str, bytes] = {}
     for package in (Path(__file__).resolve().parent, Path(websockets.__file__).resolve().parent):
         for file in sorted(package.rglob("*")):
-            if "__pycache__" in file.parts or not file.is_file() or not (file.suffix == ".py" or file.name == "py.typed"):
+            if "__pycache__" in file.parts or not file.is_file() or not (file.suffix == ".py" or file.name in _SHIPPED_BESIDE):
                 continue
             found[f"{package.name}/{file.relative_to(package).as_posix()}"] = file.read_bytes()
+    if "websockets/LICENSE" not in found:  # an installed one keeps it in its metadata, not its package
+        from importlib import metadata
+
+        try:
+            kept = metadata.files("websockets") or []
+        except metadata.PackageNotFoundError:  # not installed, only on the path
+            kept = []
+        for file in kept:
+            if file.name == "LICENSE" and Path(file.locate()).is_file():
+                found["websockets/LICENSE"] = Path(file.locate()).read_bytes()
+                break
     return found
 
 

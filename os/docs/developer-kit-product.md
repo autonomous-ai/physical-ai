@@ -112,9 +112,9 @@ conditions Bridge holds at every look of the camera, in this order
   guard or an app.
 
 A word never heard, too old or unreadable counts as closed, so a first frame
-can wait up to a second for the gate's next mute. Bridge takes the slide only from
-`pai-voice.service` and the mute only from `pai-gate.service`, as the kernel names
-each message's sender; a simulator runs them in no service, so with `--kit-flag` it goes by the name the
+can wait up to a second for the gate's next mute. Bridge accepts both permissions from
+[`pai-gate.service`](../deploy/product/pai-bridge.service), as identified by the kernel.
+On a developer machine, a simulator runs them in no service, so with `--kit-flag` it goes by the name the
 message gives. Bridge asks all three again before a frame goes.
 
 Bridge and its apps

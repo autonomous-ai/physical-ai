@@ -207,23 +207,11 @@ mod tests {
     }
 
     #[test]
-    fn peer_is_voice_goes_through_this_check() {
-        use crate::task_yes::peer_is_voice_with;
-        // The voice's cgroup, a start before the accept (10.00 s = 1000 ticks).
-        assert!(peer_is_voice_with(Some(4242), &any_pid(900, VOICE_CGROUP)));
-        // The same process, started after the accept: not the voice, however
-        // right its cgroup.
-        assert!(!peer_is_voice_with(
-            Some(4242),
-            &any_pid(1_001, VOICE_CGROUP)
-        ));
-        // Another unit's cgroup, or a pid below 1: not the voice.
-        assert!(!peer_is_voice_with(
-            Some(4242),
-            &any_pid(900, "0::/pai.slice/pai-parts.slice/pai-skills.service\n")
-        ));
-        assert!(!peer_is_voice_with(Some(0), &any_pid(900, VOICE_CGROUP)));
-        assert!(!peer_is_voice_with(None, &any_pid(900, VOICE_CGROUP)));
+    fn a_leftover_voice_unit_cannot_grant_anything() {
+        use crate::app_yes::{Peer, peer_of_cgroup};
+        let unit = cgroup_with(Some(4242), &any_pid(900, VOICE_CGROUP)).unwrap();
+        assert_eq!(peer_of_cgroup(&unit), Peer::Other);
+        assert!(cgroup_with(Some(4242), &any_pid(1_001, VOICE_CGROUP)).is_none());
     }
 
     #[test]

@@ -15,7 +15,9 @@ fn quiet_input_is_lifted_without_changing_silence_or_clipping_a_peak() {
     for sound in [&[][..], &[0; 20], &[64, -64], &[300, -300]] {
         assert_eq!(input_gain(sound), 1.0);
     }
-    assert_eq!(input_gain(&[1, -1]), 2.0);
+    // However soft: a voice from across the room is under 32 of them.
+    assert_eq!(input_gain(&[1, -1]), 64.0);
+    assert_eq!(input_gain(&[8, -8]), 8.0);
     assert_eq!(input_gain(&[32, -32]), 2.0);
     let mut isolated = vec![0; 480_000];
     isolated[0] = i16::MIN;
@@ -38,6 +40,7 @@ fn the_same_quiet_tone_has_the_same_features_across_the_lift() {
         heard
     };
     assert_eq!(features(32), features(64));
+    assert_eq!(features(4), features(64));
     assert_ne!(features(64), features(128));
 }
 
@@ -137,8 +140,8 @@ fn lately_heard(lately: &mut Lately, frontend: &Frontend, sound: &[i16]) -> (u32
 #[test]
 fn a_line_that_goes_on_is_heard_only_where_it_is_new_and_answered_the_same() {
     let frontend = Frontend::new();
-    // Loud, where the gain is 1; quiet, where it is 2; and between, where it moves with the line.
-    for loudness in [3_000, 40, 90] {
+    // Loud, where nothing is lifted; soft, where each second is by its own loudness; and between.
+    for loudness in [3_000, 6, 40, 90] {
         let line = noise(200_000, loudness);
         let mut lately = Lately::default();
         for end in [
@@ -148,9 +151,9 @@ fn a_line_that_goes_on_is_heard_only_where_it_is_new_and_answered_the_same() {
             let (looks, sure) = lately_heard(&mut lately, &frontend, sound);
             let whole = surest(&frontend, sound, loudest).unwrap();
             assert_eq!(sure.to_bits(), whole.to_bits(), "{loudness} {end}");
-            if loudness == 3_000 && end == 200_000 {
-                // Of 25: the ten new ones that stay, and the one at its end.
-                assert_eq!(looks, 11);
+            if end == 200_000 {
+                // Of 25: the ten new ones that stay, and the one at its end. A soft line's too.
+                assert_eq!(looks, 11, "{loudness}");
             }
         }
     }

@@ -849,12 +849,17 @@ fn a_pause_is_asked_on_the_open_line_and_answered_on_a_topic_of_its_own() {
     assert_eq!(open(short).check(), Ok(()));
     let mut sure = line.clone();
     sure["person_sure"] = json!(4);
+    sure["sound"] = json!({"for_ms": 700, "voice": 7, "sure": 99});
     assert_eq!(open(sure).check(), Ok(()));
     for (key, value) in [
         ("person_sure", json!(101)),
         ("final", json!(true)),
         ("words", Value::Null),
         ("until_us", json!(0)),
+        // How sure a voice's number is: of a number, and no more than wholly.
+        ("sound", json!({"for_ms": 700, "voice": 7, "sure": 101})),
+        ("sound", json!({"for_ms": 700, "sure": 99})),
+        ("voices", json!([{"of": "l-6", "sure": 99}])),
     ] {
         let mut bad = line.clone();
         bad[key] = value;
@@ -3232,7 +3237,7 @@ fn an_agents_act_names_its_work_and_never_who_asked() {
         ("pai-control.service", ActFrom::Agent, true),
         ("pai-control.service", ActFrom::Talk, false),
         ("pai-control.service", ActFrom::App, true),
-        ("pai-voice.service", ActFrom::Talk, true),
+        ("pai-voice.service", ActFrom::Talk, false),
         ("pai-voice.service", ActFrom::App, false),
         ("pai-cloud.service", ActFrom::App, true),
         ("pai-cloud.service", ActFrom::Talk, false),

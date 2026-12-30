@@ -39,6 +39,7 @@ mod feeds;
 mod gestures;
 mod http;
 mod light;
+mod moves;
 mod names;
 mod offered;
 mod old_mute;

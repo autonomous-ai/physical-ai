@@ -906,6 +906,14 @@ jobs:
         if: matrix.part == 7 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-finds-thing --root "$HOME/.p" --no-build
         continue-on-error: true
+      - name: "what it does about somebody's words is asked of the body before the thought is whole"
+        if: matrix.part == 7 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-acts-first --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "his words don't wait behind a thought that nobody waits for"
+        if: matrix.part == 7 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-theirs-first --root "$HOME/.p" --no-build
+        continue-on-error: true
       - name: "an act with a sound of its own: each begins with its move"
         if: matrix.part == 7 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py act-sounds --root "$HOME/.p" --no-build

@@ -1,6 +1,7 @@
 # A remark of the lamp's own gives way to a question, and isn't lost: he laughs, and the thinking has a danger to tell. While its
-# voice words it he asks the time. The question is answered first, the thinking is told that its words weren't said as he spoke
-# first, and it says them after the answer. Whether a model would is a count's to say: the thinking is scripted here. Run it with
+# voice words it he asks the time. The question is answered first, and the thinking is told that its words weren't said as he spoke
+# first, and that it keeps them. It wishes for them no second time here: they are said after the answer because they were kept, as the
+# mind holds that somebody may be hurt. Whether the model would is a count's to say: both are scripted here. Run it with
 # `pai-sim run DIR --brain --thought-script thought-gave-way.thought.json --mind-script thought-gave-way.model.json`.
 0:05 arrive
 0:08 sit

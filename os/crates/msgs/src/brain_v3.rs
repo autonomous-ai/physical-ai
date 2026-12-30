@@ -1152,6 +1152,29 @@ pub struct HeardSound {
     /// sounds like an end. At a pause alone, absent when it couldn't say in time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finished: Option<u8>,
+    /// The room's own reader, given the piece up to where something sounded like the lamp's name and no more, wrote a call by it
+    /// (contract 0.547). The reading of the whole line loses other names than that one, so a line can be a call whose words don't say so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub named: bool,
+    /// How sure `voice` is, as [`WhoseVoice::sure`] (contract 0.548). Whoever only tells the number needs none of it; whoever lets
+    /// somebody's yes go by it takes [`Self::surely`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sure: Option<u8>,
+}
+
+impl HeardSound {
+    /// From here on a number counts as known. Where it is less, 20 to 50 of 100 were another's at people's meetings, with it 1 to 7.
+    pub const SURE: u8 = 99;
+
+    /// The number of the voice where it is known, and no guess: what a yes may go by.
+    pub fn surely(voice: Option<u64>, sure: Option<u8>) -> Option<u64> {
+        voice.filter(|_| sure.is_some_and(|sure| sure >= Self::SURE))
+    }
+
+    /// Whether it is known that the number is a guess. That nobody can say how sure it is isn't that.
+    pub fn a_guess(sure: Option<u8>) -> bool {
+        sure.is_some_and(|sure| sure < Self::SURE)
+    }
 }
 
 /// What `voices/whose` answers (contract 0.332): `pai-hear` attaches the first speech in a line, from the cleaned microphone
@@ -1163,6 +1186,11 @@ pub struct WhoseVoice {
     /// line with less than 1.2 s of speech.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u64>,
+    /// How sure `voice` is, in hundredths, rounded down: against all others known by then and somebody new together. Absent where it was no
+    /// voice's yet that had a number before this line, and from an older server: then nobody knows (contract 0.549). At people's meetings 1 to 7 of 100
+    /// with 99 were another's, and 20 to 50 of 100 of the others (`docs/same-voice.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sure: Option<u8>,
     /// Of what was asked about before, by what the asker called it (`of` in the ask): whose voice that is by all that has been
     /// heard since, where another number was told of it, or none (contract 0.512).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1192,6 +1220,9 @@ pub struct VoiceOf {
     /// As [`HeardSound::voice`]. Absent when it is like nobody's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u64>,
+    /// As [`HeardSound::sure`]: of a number that came too late for its own line. Absent for one that lines since have put right.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sure: Option<u8>,
 }
 
 impl WhoseVoice {
@@ -1203,6 +1234,10 @@ impl WhoseVoice {
     /// The least speech in a line that is judged, in samples: 1.2 s. It was 1.5 s of sound, 0.3 s of them the quiet before
     /// the first word.
     pub const LEAST_SAMPLES: usize = 19_200;
+    /// A line with less than that but this much speech in it, 0.5 s, is only held against the voices known already: it gets the
+    /// number of one it is likelier of than of all others and of somebody new, and is kept for no later one. An older server
+    /// has none for it.
+    pub const LIKE_SAMPLES: usize = 8_000;
     /// What is judged of a longer one: the first 1.8 s of speech in it. They told the voices apart no worse than 3 s, and
     /// are there before the line is over (`docs/same-voice.md`).
     pub const ASKED_SAMPLES: usize = 28_800;
@@ -1391,7 +1426,8 @@ pub struct HearingLine {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cut_answer: bool,
     /// Speech to text failed on it, so what was said is not known (contract
-    /// 0.165): a final line with no `words`, which is not one with none in it.
+    /// 0.165): a final line with no `words`, which is not one with none in it. With a `sound.heard_by` of `parakeet` the better reader
+    /// hasn't had it: a sleeping lamp keeps a line from that one, and once it was for the lamp it is read again (`again`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub words_unknown: bool,
     /// Whether its words are being read a second time, and how that went (contract 0.265). Absent when nothing
@@ -1526,6 +1562,9 @@ impl HearingLine {
         let known = known.filter(|known| known.is_object());
         if let Some((sound, known)) = self.sound.as_mut().zip(known) {
             sound.voice = known["voice"].as_u64();
+            sound.sure = known["sure"]
+                .as_u64()
+                .and_then(|sure| u8::try_from(sure).ok());
         }
         self
     }
@@ -1596,6 +1635,13 @@ impl HearingLine {
         {
             return invalid("sound.finished is 0 to 100, of a pause".into());
         }
+        let sound = self.sound.map(|sound| (sound.voice, sound.sure));
+        let told = self.voices.iter().map(|known| (known.voice, known.sure));
+        if (sound.into_iter().chain(told))
+            .any(|(voice, sure)| sure.is_some_and(|sure| sure > 100 || voice.is_none()))
+        {
+            return invalid("how sure a voice's number is, 0 to 100, goes with a number".into());
+        }
         if self.harm && !self.care {
             return invalid("words of harm belong to a care turn".into());
         }
@@ -1635,7 +1681,8 @@ impl HearingLine {
         let fits = match self.again {
             None => true,
             // A line called by its name, of which the first reader made nothing, is read again too.
-            Some(ReadAgain::Coming | ReadAgain::NotRead) => !self.words_unknown,
+            // So is one that it couldn't read, where the other hadn't had it: as long as that one hasn't told, nobody knows its words.
+            Some(ReadAgain::Coming | ReadAgain::NotRead) => true,
             Some(ReadAgain::Better) => self.words.is_some(),
             Some(ReadAgain::None) => self.words.is_none() && !self.words_unknown,
         };
