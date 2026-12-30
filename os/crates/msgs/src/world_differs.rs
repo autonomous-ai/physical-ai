@@ -15,7 +15,10 @@ type Fact = (&'static str, fn(&Value) -> Value);
 const FACTS: [Fact; 24] = [
     ("somebody is here", |w| w["here"]["someone"].clone()),
     // One more who sits down beside somebody, or one of them who has gone: a number that holds through each turn of the head.
-    ("how many are here", |w| w["here"]["people"].clone()),
+    // From two on: of somebody alone the fact above says it, and whoever seldom looks up is "one" and not yet counted by turns.
+    ("how many are here", |w| {
+        json!(w["here"]["people"].as_u64().filter(|people| *people > 1))
+    }),
     // Who comes, goes and is known are events, and held till they're sure: here each face lost for a look would be one more.
     ("a photo to ask about", |w| {
         let mut all = each(&w["people"], |one| one["photo"].clone());
@@ -331,6 +334,11 @@ mod tests {
             )])
         };
         assert_eq!(differs(&paints("red", 1), &paints("green", 4)), [""; 0]);
+        // Somebody alone, whom a look has shown for long enough or not.
+        assert_eq!(
+            differs(&world(), &with(&[("/here/people", json!(1))])),
+            [""; 0]
+        );
         // A face lost for a look, found again as somebody not known yet, further off.
         let lost = with(&[("/people", json!([]))]);
         let found = with(&[(
