@@ -290,6 +290,20 @@ test("a line out of the record has its words from what pai-mind was asked, and t
   assert.deepEqual([o.made.model.first_ms, o.made.model.end_ms, o.came[0].said[0].text], [400, 900, "Fine!"]);
 });
 
+test("an answer that looked something up is one moment, and told in plain words", () => {
+  const { plainly } = require("./moments.js"), ask = { cause: "line", cause_id: "h-3" }, later = { cause: "moment", cause_id: "found-1", answers: "h-3" };
+  const world = { world: { room: "lit" } }, q = { messages: [{ role: "user", content: "Will it rain?" }] };
+  const m = recorded({ parts: {}, rows: [
+    row("h-3", "verdict", 50, "act", { line: "h-3", called: { open: true, why: "name" } }), row("d-7", "facts", 60, "talker", ask, world), row("d-7", "asked", 70, "talker", ask, q),
+    row("d-7", "answered", 170, "talker", Object.assign({ took_ms: 100 }, ask), {}), row("d-7", "ended", 900, "talker", Object.assign({ said: true }, ask), { sent: "Let me look.", acts: [] }),
+    row("d-7-s1", "said", 800, "act", { ask: "d-7-s1", answers: "h-3" }), row("found-1", "turn", 950, "act", { kind: "talk", from: "talk", cause: "found-1", turn: "given" }),
+    row("d-9", "ended", 1000, "talker", Object.assign({ said: true }, later), { sent: "Yes. Take a coat.", acts: [] }), row("d-9-p2-s1", "said", 5000, "act", { ask: "d-9-p2-s1" }) ] });
+  for (const id of ["h-3", "found-1"]) assert.deepEqual(plainly(m.open(m.kind(id), id, [])), [["They said", "“Will it rain?”"], ["It said", "“Let me look.” Then: “Yes. Take a coat.”"]], id);
+  const lost = recorded({ parts: {}, rows: [row("h-4", "verdict", 50, "act", { line: "h-4", called: { open: true } }), row("d-8", "facts", 60, "talker", { cause: "line", cause_id: "h-4" }, world),
+    row("d-8", "ended", 900, "talker", { cause: "line", cause_id: "h-4", quiet: "unsaid" }, { sent: "", acts: [] }), row("d-8-s1", "did", 700, "act", { ask: "d-8-s1", cause: "d-8", who: "voice", what: "say", outcome: "dropped", why: "user_interrupted" })] });
+  assert.deepEqual(plainly(lost.open("line", "h-4", [])), [["They said", "something it caught no words of"], ["It", "wanted to say something and didn't: somebody spoke"]]);
+});
+
 test("a thought that was cut or kept out of the record says so, and nothing is made up for it", () => {
   const cut = recorded({ rows: [row("e8-5", "asked", 0, "stream", { cause: "clock" }), row("e8-5", "answered", 900, "stream", { ended: "asleep", took_ms: 900 }, { text: null })] }).open("step", "e8-5", []);
   assert.deepEqual([cut.result, cut.made.ended.how, cut.came], ["cut", "asleep", []]);

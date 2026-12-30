@@ -256,10 +256,11 @@ function render() {
       const shown = opened, n = run ? run.steps.length : 1, [name, col] = LOOK[opened.result];
       box2.replaceChildren(h("div", { class: "title" }, h("h2", { title: opened.id }, opened.title[0].toUpperCase() + opened.title.slice(1)), h("span", { class: "mono" }, clock(opened.at)),
         h("span", { class: "chip", style: opened.result === "nothing" || opened.result === "cut" ? "" : `color:var(${col})` }, name),
-        opened.took != null ? h("span", { class: "q" }, "the model took " + span(opened.took)) : "",
+        opened.took != null ? h("span", { class: "q" }, (opened.kind === "line" ? "its answer was ready after " : "the model took ") + span(opened.took)) : "",
         n > 1 ? h("span", { class: "q" }, `the same, ${n} times, ${span(run.last.end - run.first.at)}`) : "",
         past ? h("span", { class: "q" }, "from the day's record, " + new Date(opened.at).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })) : "",
         h("button", { id: "link", title: "Copy a link that opens this moment, on a computer that may watch this robot", onclick: e => navigator.clipboard.writeText(linkOf(shown)).then(() => { e.target.textContent = "copied"; }, () => { location.hash = linkOf(shown).split("#")[1]; }) }, "copy its link")),
+        h("div", { class: "plainly" }, MomentsLib.plainly(opened).map(([who, what]) => h("div", {}, h("b", {}, who + " "), what))),
         h("div", { class: "cols" }, inColumn(opened), thoughtColumn(opened), outColumn(opened)));
       if (same) box2.querySelectorAll(".col").forEach((c, i) => { c.scrollTop = tops[i] || 0; });
     }
@@ -308,7 +309,7 @@ function connect() {
     letGoOfRecord();                              // a forget isn't heard while the robot isn't
     if (["live", "record"].includes(c.state)) openLink(); else soon();
     $("robot").textContent = c.lamp; document.title = "Robot Monitor: " + c.lamp;
-    $("conn").className = c.state === "live" ? "live" : ""; $("conn").lastChild.textContent = (CONN[c.state] || c.state) + connWhy(c);
+    $("conn").className = c.state === "live" ? "live" : ""; $("top").hidden = c.state === "record"; $("conn").lastChild.textContent = (CONN[c.state] || c.state) + connWhy(c);
   });
   es.onerror = () => {                            // the server is gone, or was begun again: it sends all it has anew
     M.clear(); words.forget(0); letGo(); units.length = 0; lastN = 0; soon();

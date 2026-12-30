@@ -78,7 +78,7 @@ class Marks:
     """Where each row and part is, and what each came from: the rows themselves are read again only for the one shown."""
 
     def __init__(self, files):
-        self.files, self.rows, self.parts, self.up, self.thoughts = files, [], {}, {}, {}
+        self.files, self.rows, self.parts, self.up, self.thoughts, self.later = files, [], {}, {}, {}, {}
         for n, f in enumerate(files):
             for at, line in lines(f):
                 here = (n, at, len(line))
@@ -98,6 +98,13 @@ class Marks:
                     self.up[i] = i[:cut]
                     break
                 cut = i.rfind("-", 0, cut)
+        # What it looked up is told as an answer of its own, seconds on: its cause is the look, which leads nowhere, and only
+        # `answers` says whose question it was. One that a thought began stays with the thought.
+        for i, (cause, line) in self.later.items():
+            if line in ids and i not in self.thoughts and (i not in self.up or cause == self.up[i] and cause not in self.up and cause not in self.thoughts):
+                self.up[i] = line
+                if cause in ids:
+                    self.up[cause] = line
 
     def add(self, row, here):
         if row.get("what") == "part":
@@ -112,6 +119,9 @@ class Marks:
         up = came_from(row)
         if up:
             self.up.setdefault(i, up)
+        facts = row.get("facts")
+        if row.get("by") == "talker" and isinstance(facts, dict) and isinstance(facts.get("answers"), str) and facts["answers"] != i:
+            self.later.setdefault(i, (facts.get("cause_id"), facts["answers"]))
         self.rows.append((i, at_ms, here))
         # a thought's own number ends its id; its other questions ("…-15-fits") are no thoughts
         if row.get("by") == "stream" and i[-1:].isdigit() and row.get("what") in ("facts", "answered"):
