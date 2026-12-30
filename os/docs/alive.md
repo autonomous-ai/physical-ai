@@ -235,8 +235,11 @@ the light answers first (`crates/expression/src/notice.rs`).
   lamp last saw a reader during this stay, looking up from the page is
   still a look. The lamp cannot tell that apart from a familiar person
   leaving and coming back while someone else stays. Neither gets a new
-  arrival lift. For a stranger there is no absence to compare, so a new
-  track after a long gap can still be a new arrival. The thought stream gets
+  arrival lift. For a stranger there is no absence to compare, and each time
+  a head turns they have a new track. So a stranger has joined only where
+  more people are in view at once than were before in this stay, or in the
+  last ten minutes. *What it misses:* one who comes just as another looks
+  away, for whom the light stays as it is. The thought stream gets
   the event and each person's time here and decides whether to speak.
 - **A look:** a person turning back to the lamp. A face that looks at it for
   0.6 s (its eyes where they were read, else its head turned to it) after 4 s

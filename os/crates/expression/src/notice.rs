@@ -14,7 +14,9 @@
 //! goes by the same `here`. While there is company, the world also tells us
 //! when a new face joins the others (`face_came` in `world/state.happened`).
 //! A known reader last seen during this same stay is still company. For a
-//! stranger the world cannot tell how long they were away.
+//! stranger the world cannot tell how long they were away: each time a head turns the same one has
+//! a new number. So a stranger has joined only where more people are in view at once than were before
+//! in this stay ([`TOGETHER_US`]).
 //!
 //! **A look** is a person turning back to the lamp: a face that looks at it
 //! for [`LOOKED_US`] after [`AWAY_US`] or more of looking elsewhere (or of no
@@ -92,6 +94,9 @@ const LIFTS_AT: u8 = 85;
 /// What it is asked for: its own cause, not the glow's, as the ring keeps one
 /// request per asker (`light/src/requests.rs`).
 pub const CAUSE: &str = ActRequest::NOTICED;
+/// For how long as many as were seen together stand for who is around, as in the thinking (`pai-thought`'s `stream.rs`): a head that turns takes a face away for less,
+/// and who is gone for longer has left. A few people who stood together were "a new face" 53 times in six minutes, and the light went up each time (Reviewer 4 on #13270, 30 December).
+const TOGETHER_US: u64 = 10 * 60 * 1_000_000;
 /// An arrival's lift holds this long, then the person's light comes back.
 pub const ARRIVAL_US: u64 = 1_500_000;
 /// A look's lift holds this long.
@@ -404,6 +409,8 @@ pub struct Presence {
 pub struct Notice {
     /// Through which entry of the world's kept history we have looked.
     through: Option<u64>,
+    /// The most people seen together in this stay, and when as many were last in view.
+    most_together: (usize, u64),
     /// The newest sign of the name taken, once the world has been heard at all.
     signed: Option<Option<u64>>,
     /// The line that calls it, answered.
@@ -656,6 +663,7 @@ impl Notice {
         let someone = view.and_then(|v| v.here).map(|here| here.someone);
         let history = view.and_then(|v| v.happened.as_ref());
         let previous = std::mem::replace(&mut self.through, history.map(|h| h.n));
+        let more = view.is_some_and(|view| self.more_together(view, previous));
         let joined = match (view, history, previous, view.and_then(|v| v.here)) {
             (Some(view), Some(history), Some(n), Some(here))
                 if history.n > n && view.people.len() > 1 =>
@@ -673,13 +681,47 @@ impl Notice {
                         let stay_s = event.since_us.saturating_sub(here.since_us) / 1_000_000;
                         view.people.iter().any(|p| {
                             event.r#ref.as_ref() == Some(&p.track)
-                                && p.away_s.is_none_or(|away| u64::from(away) >= stay_s)
+                                && p.away_s.map_or(more, |away| u64::from(away) >= stay_s)
                         })
                     })
             }
             _ => false,
         };
         Presence { someone, joined }
+    }
+
+    /// Whether a face that came since `previous` makes them more in view at once than before in this stay.
+    fn more_together(&mut self, view: &WorldView, previous: Option<u64>) -> bool {
+        if view.here.is_some_and(|here| !here.someone) {
+            self.most_together = (0, 0);
+            return false;
+        }
+        let now_us = view.state.at_ms * 1_000;
+        let entries = view.happened.iter().flat_map(|history| &history.entries);
+        let came = |track: &String, after: u64| {
+            entries.clone().any(|event| {
+                event.kind == WorldEventKind::FaceCame
+                    && event.n > after
+                    && event.r#ref.as_ref() == Some(track)
+            })
+        };
+        let together = view.people.len();
+        let (most, seen_us) = self.most_together;
+        if together < most && now_us.saturating_sub(seen_us) > TOGETHER_US {
+            self.most_together = (together, now_us);
+            return false;
+        }
+        // One whose coming is still to be told isn't among them yet: they may be in the picture before that.
+        let told = view.people.iter().filter(|one| came(&one.track, 0)).count();
+        let since = |after| view.people.iter().any(|one| came(&one.track, after));
+        let (counted, more) = match previous {
+            Some(after) if since(after) => (together, together > most),
+            _ => (told, false),
+        };
+        if counted >= most {
+            self.most_together = (counted, now_us);
+        }
+        more
     }
 
     /// The request to publish at `now_us`, if one is due. `said` is what the
@@ -2047,6 +2089,66 @@ mod tests {
         assert!(look(5 * S, &second).is_none());
         assert!(look(6 * S, &company(3, "two", "known")).is_none());
         assert!(look(7 * S, &company(4, "gone", "face_came")).is_none());
+    }
+
+    /// Three stand together. Their heads turn, and each time one is back it has a new number: the light lifts as the third joins and not at each of these. A
+    /// fourth is somebody new. So is whoever sits down beside the one who has stayed, once the others have been gone for long.
+    #[test]
+    fn a_stranger_with_a_new_number_has_not_joined_again() {
+        let mut notice = Notice::default();
+        let (mut n, mut number) = (0, 0);
+        let mut there: Vec<String> = Vec::new();
+        let mut look = |at_s: u64, stay: usize, come: usize| {
+            there.truncate(stay);
+            let mut view = company(1, "one", "face_came");
+            let mut entries = Vec::new();
+            for _ in 0..come {
+                (n, number) = (n + 1, number + 1);
+                there.push(format!("t{number}"));
+                entries.push(json!({"n": n, "kind": "face_came", "at_us": at_s * S, "since_us": at_s * S, "ref": there.last()}));
+            }
+            view.people = (there.iter())
+                .map(|track| {
+                    serde_json::from_value(json!({"track": track, "known": false, "near": true,
+                        "facing": true, "speaking": false, "here_s": 0}))
+                    .unwrap()
+                })
+                .collect();
+            view.state.at_ms = at_s * 1_000;
+            view.happened = serde_json::from_value(json!({"n": n, "entries": entries})).unwrap();
+            let here = notice.presence(Some(&view));
+            let faces = None;
+            let own = white(2);
+            let asked = notice.step(
+                at_s * S,
+                "boot",
+                None,
+                here,
+                faces,
+                0.5,
+                all(true),
+                Some(&own),
+            );
+            asked.map(|(why, _)| why)
+        };
+        assert_eq!(look(1, 0, 1), None);
+        assert_eq!(look(10, 1, 1), Some(Why::Arrival));
+        assert_eq!(look(20, 2, 1), Some(Why::Arrival));
+        // One of them, two of them, all but one look away and are back, for six minutes.
+        for turn in 0..53 {
+            assert_eq!(look(30 + turn * 7, 1 + turn as usize % 2, 0), None);
+            assert_eq!(
+                look(33 + turn * 7, 3, 2 - turn as usize % 2),
+                None,
+                "{turn}"
+            );
+        }
+        assert_eq!(look(410, 3, 1), Some(Why::Arrival));
+        // One stays; eleven minutes on somebody sits down beside them.
+        for minute in 0..12 {
+            assert_eq!(look(420 + minute * 60, 1, 0), None);
+        }
+        assert_eq!(look(1_150, 1, 1), Some(Why::Arrival));
     }
 
     #[test]
