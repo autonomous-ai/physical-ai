@@ -4157,7 +4157,7 @@ impl Stream {
         (spoke || warns(&say)) && self.keeps_newest(say, to, true)
     }
 
-    /// Has a warning of another danger wait its turn behind the one that goes first. Of one danger, or of one thought's two, only one is ever said. True when it does.
+    /// Has a warning of another danger wait beside the one that is kept. Of one danger, or of one thought's two, only one is ever said. True when it does.
     fn waits_behind(&mut self, kept: ForRoom) -> bool {
         let front = self.for_room.as_ref();
         if !warns(&kept.say) || front.is_some_and(|front| is_of_one(&front.say, &kept.say)) {
@@ -4166,30 +4166,28 @@ impl Stream {
         self.behind
             .retain(|other| !is_of_one(&other.say, &kept.say));
         self.behind.push(kept);
-        if self.behind.len() > MOST_PER_MOMENT {
-            self.behind.remove(0);
-        }
         true
     }
 
-    /// The next of them, once none is kept before it nor with its voice: asked for beside another, one would end the other.
-    fn comes_forward(&mut self) {
-        let first = self.for_room.as_ref().is_some_and(|kept| warns(&kept.say));
-        if !first && !self.offered.iter().any(|(say, ..)| warns(say)) {
-            self.for_room = self.behind.pop().or(self.for_room.take());
+    /// Puts the warnings that wait into the order in which they are said, before any remark: whoever has been asked for less often goes first, or a small worry that a door says no to each time
+    /// would hold a burning pan behind it for as long (Reviewer 5 on #13270, 31 December); of those asked for as often the newer.
+    fn orders_warnings(&mut self) {
+        if self.behind.is_empty() {
+            return;
         }
+        let front = self.for_room.take();
+        self.behind.extend(front.filter(|front| warns(&front.say)));
+        self.behind
+            .sort_by_key(|kept| (std::cmp::Reverse(kept.again), chosen_us(&kept.say)));
+        if self.behind.len() > MOST_PER_MOMENT {
+            self.behind.remove(0);
+        }
+        self.for_room = self.behind.pop();
     }
 
     /// Keeps `say`, unless what it keeps already was chosen later, or is a warning and this is none. True when it is kept.
     fn keeps_newest(&mut self, say: pai_msgs::ActRequest, to: Who, gave_way: bool) -> bool {
-        let chosen_us = |say: &pai_msgs::ActRequest| {
-            let args = &say.action.args;
-            let chosen = args.get(pai_msgs::MindTalk::CHOSEN_US);
-            (
-                warns(say),
-                chosen.and_then(Value::as_u64).unwrap_or(say.at_us),
-            )
-        };
+        let chosen_us = |say: &pai_msgs::ActRequest| (warns(say), chosen_us(say));
         // Of two that one thought said of a danger the first stays: it calls that out before all else, and what stands behind may be about the bank (Reviewer 5 on #13270, 31 December).
         let nth = |say: &pai_msgs::ActRequest| {
             let first = say.id.split(AGAIN).next().unwrap_or_default();
@@ -4211,7 +4209,9 @@ impl Stream {
         };
         if first {
             self.for_room = before;
-            return self.waits_behind(now);
+            let waits = self.waits_behind(now);
+            self.orders_warnings();
+            return waits;
         }
         // It is kept once, wherever it stood.
         self.behind.retain(|kept| !is_of_one(&kept.say, &now.say));
@@ -4219,6 +4219,7 @@ impl Stream {
         if let Some(before) = before {
             self.waits_behind(before);
         }
+        self.orders_warnings();
         true
     }
 
@@ -4229,12 +4230,11 @@ impl Stream {
         for kept in &mut self.behind {
             kept.stepped |= stepped;
         }
-        self.comes_forward();
+        self.orders_warnings();
         let kept = self.for_room.as_mut()?;
         kept.stepped |= stepped;
         let stepped = kept.stepped;
-        let chosen = kept.say.action.args.get(pai_msgs::MindTalk::CHOSEN_US);
-        let chosen_us = chosen.and_then(Value::as_u64).unwrap_or(kept.say.at_us);
+        let chosen_us = chosen_us(&kept.say);
         let theirs = Self::is_theirs(&kept.to, view);
         // A wish doesn't say for which of them it is (Welcome, 28 Dec): asked of whoever stayed, it may be the wrong one. So it waits
         // for the other. Whoever talks with somebody looks at them: of 1,033 faces that went out of view beside others, half were
@@ -8786,6 +8786,12 @@ fn its_own(
 /// Whether `say` is a warning: it has with it what a look said of a danger ([`pai_msgs::MindTalk::HURTS`]).
 fn warns(say: &pai_msgs::ActRequest) -> bool {
     say.action.args.contains_key(pai_msgs::MindTalk::HURTS)
+}
+
+/// When a thought chose it, or else when its voice was asked.
+fn chosen_us(say: &pai_msgs::ActRequest) -> u64 {
+    let chosen = say.action.args.get(pai_msgs::MindTalk::CHOSEN_US);
+    chosen.and_then(Value::as_u64).unwrap_or(say.at_us)
 }
 
 /// Whether two warnings are of one danger: by what the look said of it, which may be cut where it stands with one of them ([`brings_the_danger`]).
