@@ -18,6 +18,14 @@ pub const SOUND_LOUDEST_DBFS: f64 = pai_msgs::OwnSound::DBFS;
 
 pub const SOUND_PEAK_DBFS: f64 = -12.0;
 
+/// A clip a person asked for (a paired computer's or an app's, such as a sung line): as loud as the lamp's speech,
+/// which is about 4 dB over its own sounds (`pai_msgs::OwnSound::DBFS`), so a song is heard as its words are.
+pub const CLIP_LOUDEST_DBFS: f64 = SOUND_LOUDEST_DBFS + 4.0;
+
+/// A clip's peak: a sung or spoken line peaks some 10 dB over its loudest 10 ms, so -12 dBFS held it 8 dB under its
+/// own bound. Still short of full scale.
+pub const CLIP_PEAK_DBFS: f64 = -6.0;
+
 const SOUND_WINDOW: usize = 240;
 
 pub(crate) fn read_sound_bytes(path: &Path, most_bytes: u64) -> Result<Vec<u8>, String> {
@@ -55,6 +63,20 @@ pub(crate) fn read_sound_bytes(path: &Path, most_bytes: u64) -> Result<Vec<u8>, 
 }
 
 pub fn decode_sound_with_limit(bytes: &[u8], most_frames: u32) -> Result<Vec<i16>, String> {
+    decode_within(bytes, most_frames, SOUND_LOUDEST_DBFS, SOUND_PEAK_DBFS)
+}
+
+/// A clip a person asked for, held to [`CLIP_LOUDEST_DBFS`] and [`CLIP_PEAK_DBFS`] in place of a sound's bounds.
+pub fn decode_clip_with_limit(bytes: &[u8], most_frames: u32) -> Result<Vec<i16>, String> {
+    decode_within(bytes, most_frames, CLIP_LOUDEST_DBFS, CLIP_PEAK_DBFS)
+}
+
+fn decode_within(
+    bytes: &[u8],
+    most_frames: u32,
+    loudest_dbfs: f64,
+    peak_dbfs: f64,
+) -> Result<Vec<i16>, String> {
     let reader = hound::WavReader::new(Cursor::new(bytes)).map_err(|_| "not a WAV file")?;
     let spec = reader.spec();
     if spec.channels != 1
@@ -79,8 +101,8 @@ pub fn decode_sound_with_limit(bytes: &[u8], most_frames: u32) -> Result<Vec<i16
         .iter()
         .map(|&sample| f64::from(sample).abs())
         .fold(0.0, f64::max);
-    if peak > full * 10f64.powf(SOUND_PEAK_DBFS / 20.0) {
-        return Err(format!("a peak past {SOUND_PEAK_DBFS} dBFS"));
+    if peak > full * 10f64.powf(peak_dbfs / 20.0) {
+        return Err(format!("a peak past {peak_dbfs} dBFS"));
     }
     let loudest = samples
         .chunks(SOUND_WINDOW)
@@ -89,10 +111,8 @@ pub fn decode_sound_with_limit(bytes: &[u8], most_frames: u32) -> Result<Vec<i16
             (power / window.len() as f64).sqrt()
         })
         .fold(0.0, f64::max);
-    if loudest > full * 10f64.powf(SOUND_LOUDEST_DBFS / 20.0) {
-        return Err(format!(
-            "louder than {SOUND_LOUDEST_DBFS} dBFS RMS over 10 ms"
-        ));
+    if loudest > full * 10f64.powf(loudest_dbfs / 20.0) {
+        return Err(format!("louder than {loudest_dbfs} dBFS RMS over 10 ms"));
     }
     Ok(samples)
 }

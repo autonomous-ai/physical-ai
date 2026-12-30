@@ -928,7 +928,7 @@
       "pattern": "^[a-z][a-z0-9_-]{0,63}$"
     },
     "sound.upload": {
-      "description": "One part of a clip of this computer's own, sent in order from part 0: a WAV of 16-bit mono PCM at 24 kHz, at most 30 s, no sample past -12 dBFS and no 10 ms past -20 dBFS RMS (the voice's own bound). Each part's answer carries got; the last part's carries sound, once the clip is checked and kept, over one of the same name. A computer keeps at most 64 clips and 20 MB (hello's limits.sounds); a revoke deletes them.",
+      "description": "One part of a clip of this computer's own, sent in order from part 0: a WAV of 16-bit mono PCM at 24 kHz, at most 30 s, no sample past -6 dBFS and no 10 ms past -16 dBFS RMS (as loud as the lamp's speech; hello's limits.sounds). Each part's answer carries got; the last part's carries sound, once the clip is checked and kept, over one of the same name. A computer keeps at most 64 clips and 20 MB (hello's limits.sounds); a revoke deletes them.",
       "type": "object",
       "properties": {
         "id": {

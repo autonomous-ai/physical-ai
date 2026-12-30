@@ -1639,8 +1639,9 @@ class Lamp:
     async def upload_sound(self, name: str, wav: bytes | str | os.PathLike) -> dict:
         """Keep a clip on the lamp as `name`, over one of the same name, to
         play with `sound(name)`: a WAV of 16-bit mono PCM at 24 kHz, at most
-        30 s, within the voice's loudness cap: no sample past -12 dBFS and no
-        10 ms past -20 dBFS RMS (so a steady tone peaks near -17 dBFS at most).
+        30 s, as loud as the lamp's speech at most: no sample past -6 dBFS and
+        no 10 ms past -16 dBFS RMS (hello's `limits.sounds`; a lamp that
+        doesn't say them takes -12 and -30).
         `wav` is its bytes or a path.
         Sent in parts, as the lamp takes them; the lamp checks it whole and
         refuses it with why. Returns the clip as kept: name, bytes, ms."""

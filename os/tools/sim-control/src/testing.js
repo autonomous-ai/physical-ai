@@ -120,8 +120,8 @@ export const LIMITS = Object.freeze({
     rate_hz: 24_000,
     clip_max_ms: 30_000,
     clip_max_bytes: 1_444_140,
-    loudest_dbfs: -20,
-    peak_dbfs: -12,
+    loudest_dbfs: -16,
+    peak_dbfs: -6,
     part_max_chars: 49_152,
     parts_max: 64,
     clips_max: 64,
@@ -174,8 +174,8 @@ function clipRefusal(data) {
 // The voice's loudness cap on a clip, as pai-control's sounds.rs `check_clip`
 // holds it at upload: no sample past CLIP_PEAK_DBFS, and no 10 ms window
 // (CLIP_WINDOW frames, the last one shorter) louder than CLIP_LOUDEST_DBFS RMS.
-export const CLIP_PEAK_DBFS = -12;
-export const CLIP_LOUDEST_DBFS = -20;
+export const CLIP_PEAK_DBFS = -6;
+export const CLIP_LOUDEST_DBFS = -16;
 export const CLIP_WINDOW = 240;
 
 function clipLoudnessRefusal(data, read) {
