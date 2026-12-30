@@ -1,5 +1,5 @@
 """python3 -B -I test_dance_and_words.py: made-up records alone."""
-import contextlib, importlib.util, io, json, sys, tempfile, unittest
+import contextlib, importlib.util, io, json, sys, tempfile, unittest, re
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -77,6 +77,15 @@ class Dance(unittest.TestCase):
             A.main()
         self.assertNotIn("secret", out.getvalue())
         self.assertIn("both to their end: 10 of 10; not to be judged 0", out.getvalue())
+
+    def test_the_list_leaves_room_for_a_whole_dance(self):
+        # "dance_long", for when somebody asks for one, is three recordings in a row; the next question comes aloud, and would end it.
+        acts = Path(__file__).resolve().parents[3] / "acts"
+        in_a_row = re.search(r'for dance in (\[.*\]):', (acts / "acts" / "dance_long.py").read_text())
+        long = sum(one["step_ms"] * len(one["frames"]) for one in (json.loads((acts / "recordings" / f"{name}.json").read_text()) for name in json.loads(in_a_row[1]))) / 1000
+        self.assertGreater(long, 30)
+        for case in json.loads(Path(__file__).with_name("dance10.json").read_text())[1:]:
+            self.assertGreater(case["say"][0][0], long + 5, case["id"])
 
     def test_the_rehearsal_over_any_record(self):
         day, _ = self.ten((None, (0.5, 8, "done")), (None, None), (None, (0.5, 8, "stopped")))
