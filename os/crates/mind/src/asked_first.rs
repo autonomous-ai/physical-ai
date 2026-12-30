@@ -754,7 +754,8 @@ pub fn declared(mut function: Value) -> Value {
 
 /// Whether what it waited for is over, by what was said since (`over`, `on`).
 const OVER: &str = include_str!("waits_over.md");
-/// What it waits for after an answer, with nothing open before it.
+/// What it waits for after an answer, with nothing open before it. Behind the words that asked for it: with those not asked
+/// for, "It's a soft warm glow, like a candle" was a riddle to it, though nobody had begun one (30 Dec, #13196).
 const NEW: &str = include_str!("waits_new.md");
 /// The same with something open, which hasn't ended.
 const STILL: &str = include_str!("waits_still.md");
@@ -781,6 +782,8 @@ struct Wait {
     asked: String,
     /// When they last said something to the lamp and it was still open after that.
     last_us: u64,
+    /// How often it has answered them since it began to wait for this, with it still open behind that.
+    answered: u32,
     /// What was said to each other as it began, theirs and the lamp's. By the last words alone "Is it a
     /// bird?", "Yes!" was the game won: "think of an animal and I'll guess it" says what isn't found yet.
     began: (String, String),
@@ -900,6 +903,25 @@ impl Waits {
     }
 }
 
+/// How long it has waited by now, since `since_us`, and how much was said meanwhile: a fact for whoever judges whether it is
+/// over. Without it "something else came in between" was true behind every line, and one wait stood for 104 min and through
+/// 39 answers (the main test lamp, 30 Dec, #13196). Nothing behind the first line after it.
+fn so_far(since_us: u64, answered: u32) -> String {
+    if answered == 0 {
+        return String::new();
+    }
+    let long = ago(Duration::from_micros(
+        clock::now_us().saturating_sub(since_us),
+    ));
+    let count = match answered {
+        1 => "once".to_owned(),
+        n => format!("{n} times"),
+    };
+    format!(
+        " That began {long}, and Lamp has answered them {count} since, on whatever they said, without getting it."
+    )
+}
+
 /// What it waits for after `from` said `they` and it `lamp`, with what it waited for `before`: that still, when nobody
 /// can say.
 async fn waits_after(
@@ -915,10 +937,19 @@ async fn waits_after(
     let left =
         (before.as_ref()).is_some_and(|wait| wait.left && wait.from.is(&from, None) != Some(true));
     let said = format!("They said: \"{they}\"\nYou said: \"{lamp}\"");
+    // This answer was said: a wait that outlives it has one more behind it, also where neither question finds an answer.
+    let outlives = before.clone().map(|wait| Wait {
+        answered: wait.answered.saturating_add(1),
+        ..wait
+    });
     let on = match &before {
         None => false,
         Some(Wait {
-            told, asked, began, ..
+            told,
+            asked,
+            answered,
+            began,
+            ..
         }) => {
             let opened = format!(
                 "It began so:\nThey said: \"{}\"\nLamp said: \"{}\"\n\nNow:\n",
@@ -929,14 +960,15 @@ async fn waits_after(
                 false => format!("Lamp said: \"{asked}\"\n"),
             };
             let told = format!(
-                "{opened}{last}So it was waiting for {}.\nThey said: \"{they}\"\nLamp said: \"{lamp}\"",
-                told.what
+                "{opened}{last}So it was waiting for {}.{}\nThey said: \"{they}\"\nLamp said: \"{lamp}\"",
+                told.what,
+                so_far(told.since_us, *answered)
             );
             let over =
                 Ask::line(OVER, &told, Vec::new()).of("whether what it waits for is over", A_WORD);
             let word = crate::for_me::first_word_of(model.ask(over));
             let Ok(word) = word.await else {
-                return before;
+                return outlives;
             };
             !word.eq_ignore_ascii_case("over")
         }
@@ -960,15 +992,22 @@ async fn waits_after(
     };
     // Too long for `talk/state`, it is none in any case.
     let ask = Ask::line(question, &told, Vec::new()).of("what it waits for", 200);
-    let Some(what) = whole_of(model.ask(ask)).await else {
-        return before.filter(|_| on);
+    let Some(text) = written(model.ask(ask)).await else {
+        return outlives.filter(|_| on);
+    };
+    let nothing = |line: &str| line.trim().to_ascii_lowercase().starts_with("nothing");
+    // Something new stands behind the words that asked for it ([`NEW`]). "Nothing" in their place is none, whatever reason follows.
+    let what = match on {
+        true => one_line(&text),
+        false if nothing(&text) => return None,
+        false => one_line(text.trim().lines().last().unwrap_or_default()),
     };
     let what = what.strip_prefix(WAITING).unwrap_or(&what);
     let what = what.trim().trim_matches(['"', '.']).trim().to_owned();
-    if what.is_empty() || what.to_ascii_lowercase().starts_with("nothing") {
+    if what.is_empty() || nothing(&what) {
         return None;
     }
-    match before {
+    match outlives {
         // The same still, whatever was said in between, and by whom.
         Some(same) if on && same.told.what == what => Some(Wait {
             left,
@@ -992,6 +1031,7 @@ async fn waits_after(
                 said,
                 asked: lamp,
                 last_us: since_us,
+                answered: 0,
                 began,
                 from,
                 left,
@@ -1000,13 +1040,17 @@ async fn waits_after(
     }
 }
 
-/// All that `pieces` write, on one line; none of an answer that failed.
-pub(crate) async fn whole_of(mut pieces: mpsc::Receiver<Piece>) -> Option<String> {
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// All that `pieces` write, as it is; none of an answer that failed.
+async fn written(mut pieces: mpsc::Receiver<Piece>) -> Option<String> {
     let mut text = String::new();
     while let Some(piece) = pieces.recv().await {
         match piece {
             Piece::Text(more) => text.push_str(&more),
-            Piece::Done => return Some(text.split_whitespace().collect::<Vec<_>>().join(" ")),
+            Piece::Done => return Some(text),
             _ => return None,
         }
     }
@@ -1024,11 +1068,11 @@ mod tests {
         use crate::model::{Scripted, Turn};
         let model = Scripted::new(
             [
-                "You are waiting for their first guess.",
+                "\"Think of an animal.\"\n\nYou are waiting for their first guess.",
                 "on",
                 "their first guess",
                 "over",
-                "nothing",
+                "Nothing.\n\nI only told them that they had it.",
                 "their guess",
             ]
             .map(|word| Turn::says(&[word]))
@@ -1062,6 +1106,13 @@ mod tests {
         );
         said("A penguin?", "Yes! You got it!").await;
         assert_eq!((now(), open(0)), (None, None));
+        // Whoever judges it is told how much was said since, from the second line on.
+        let since = "and Lamp has answered them once since";
+        let asked = model.asked();
+        assert_eq!(
+            [1, 3].map(|n| asked[n].words.contains(since)),
+            [false, true]
+        );
         // Both answers were given before the forget, and neither question was asked yet.
         let (one, two) = (said("Another!", "Okay!"), said("Come on!", "Got one!"));
         waits.let_go();
@@ -1071,9 +1122,19 @@ mod tests {
         said("Again!", "Okay, go!").await;
         let before = now();
         assert!(before.is_some());
-        // The model can't be asked, and says nothing of whether it is over: it stands.
+        // The model can't be asked, and says nothing of whether it is over: it stands, and what was answered counts.
         said("Hm?", "Go on!").await;
         assert_eq!(now(), before);
+        said("Is it late?", "Ten past four.").await;
+        assert_eq!(now(), before);
+        assert!(model.asked().last().unwrap().words.contains(since));
+        // It is still on, and what for nobody can say: that answer counts as well.
+        model.then(vec![Turn::says(&["on"])]);
+        said("Nice day.", "It is!").await;
+        said("Good.", "Mm.").await;
+        assert_eq!(now(), before);
+        let words = model.asked().last().unwrap().words.clone();
+        assert!(words.contains("answered them 3 times since"), "{words}");
     }
 
     /// Ana's yes, and what is said behind it, answered with it or only heard. A word that takes it back holds it, whoever says
