@@ -1,0 +1,53 @@
+| `stuffy-air`, last done by what it's told | questions | picked | none, or another | let go |
+|---|---:|---:|---:|---:|
+| never told as done | 3076 | 9 | 1062 | 2005 |
+| not on offer: off or resting | 29 | 0 | 12 | 17 |
+| not on offer: the air is fine | 24 | 0 | 9 | 15 |
+| not on offer: the air is fresh | 2 | 0 | 1 | 1 |
+| under 10 min | 14 | 0 | 8 | 6 |
+
+| picked at | how the act stood, one after the other |
+|---|---|
+| 09:08:04 | let go, they went before there was room for it |
+| 09:30:25 | not said: they are talking with each other, so you keep it until there is room → let go, they went before there was room for it |
+| 10:09:03 | picked for this moment, under way → let go, they went before there was room for it |
+| 10:16:44 | let go, they went before there was room for it |
+| 10:19:54 | picked for this moment, under way → not said: they are talking with each other, so you keep it until there is room → picked for this moment, under way → not said: they are talking with each other, so you keep it until there is room → not said: they are on the phone, so you keep it until there is room → picked for this moment, under way → not said: they are talking with each other, so you keep it until there is room → picked for this moment, under way → let go, they went before there was room for it |
+| 10:21:56 | picked for this moment, under way → cut, user interrupted; its say cut, user interrupted, your ask |
+| 10:52:11 | never told |
+| 10:53:02 | picked for this moment, under way → let go, they spoke to you → let go, you have spoken since → picked for this moment, under way → not said: they are talking with each other, so you keep it until there is room → picked for this moment, under way → let go, they spoke to you |
+| 11:06:00 | picked for this moment, under way → let go, you have spoken since → picked for this moment, under way → not said: they are talking with each other, so you keep it until there is room → let go, they spoke to you → not said: they are talking with each other, so you keep it until there is room → let go, they spoke to you → not said: they are talking with each other, so you keep it until there is room → let go, they spoke to you → picked for this moment, under way → dropped, busy, your ask → picked for this moment, under way → dropped, their turn; its say dropped, their turn; its act.sleepy dropped, line not begun; its light dropped, line not begun, your ask → picked for this moment, under way → not said: they are on the phone, so you keep it until there is room → let go, they spoke to you → let go, you have spoken since → dropped, their turn; its say dropped, their turn, your ask → picked for this moment, under way → dropped, their turn; its say dropped, their turn, your ask → let go, they went before there was room for it → let go, they spoke to you → picked for this moment, under way → let go, they spoke to you → picked for this moment, under way → dropped, their turn; its say dropped, their turn, your ask → picked for this moment, under way → did, your ask |
+
+ended as: let go, they went before there was room for it 5 · cut, user interrupted; its say cut, user interrupted, your ask 1 · never told 1 · let go, they spoke to you 1 · did, your ask 1
+
+| ended at | how | nobody had spoken for |
+|---|---|---:|
+| 09:08:06 | Done: say: refused (others_are_talking) | 14 s |
+| 09:30:28 | Done: say: refused (others_are_talking) | 14 s |
+| 10:09:05 | Done: say: refused (others_are_talking) | 11 s |
+| 10:16:45 | Done: say: refused (others_are_talking) | 17 s |
+| 10:19:55 | Done: say: refused (others_are_talking) | 40 s |
+| 10:20:03 | Done: say: refused (others_are_talking) | 1 s |
+| 10:20:25 | Done: say: refused (on_a_call) | 1 s |
+| 10:20:27 | Done: say: refused (on_a_call) | 3 s |
+| 10:20:43 | Done: say: refused (others_are_talking) | 4 s |
+| 10:22:04 | Done: say: dropped (user_interrupted) | 10 s |
+| 10:53:04 | Done: say: refused (others_are_talking) | 34 s |
+| 10:55:47 | Done: say: refused (others_are_talking) | 8 s |
+| 11:00:46 | Done: say: refused (others_are_talking) | 10 s |
+| 11:01:07 | Done: say: refused (others_are_talking) | 13 s |
+| 11:06:02 | Done: say: dropped (others_are_talking) | 6 s |
+| 11:07:04 | Done: say: refused (others_are_talking) | 9 s |
+| 11:22:55 | Done: say: refused (others_are_talking) | 4 s |
+| 11:27:16 | Done: say: refused (others_are_talking) | 20 s |
+| 11:28:25 | Done: say: refused (others_are_talking) | 18 s |
+| 11:32:04 | Done: say: refused (their_turn) | 11 s |
+| 11:58:58 | Done: say: refused (on_a_call) | 2 s |
+| 11:59:00 | Done: say: refused (on_a_call) | 4 s |
+| 12:15:23 | Done: say: refused (others_are_talking) | 19 s |
+| 12:24:38 | Done: say: refused (their_turn) | 14 s |
+| 12:29:38 | Done: say: refused (their_turn) | 16 s |
+| 12:54:34 | Done: say: refused (others_are_talking) | 4 s |
+
+26 ends to 9 picks: what is over the picks was asked for once more, or not picked by this question
+pauses by how long they grew: 5 s and more 393 · 10 s and more 254 · 20 s and more 143 · 40 s and more 56 · 60 s and more 37 · 120 s and more 9 · 300 s and more 6 · all 1999

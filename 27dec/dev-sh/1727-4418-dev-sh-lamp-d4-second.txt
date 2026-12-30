@@ -1,0 +1,60 @@
+2026-12-30 15:50:04 16:50:04 UTC+7
+Unique requests in the first row. Diagnostics below overlap.
+| window | asks | missing | incomplete | whole | fresh | repeat | short | <=2s | fresh and <=2s | p50 ms | p90 ms | presence agree / known | says empty | says present |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+ | all | 435 | 0 | 83 | 352 | 323 | 26 | 3 | 14 | 13 | 4125 | 7827 | 241/267 | 64 | 270 | 
+ | change | 56 | 0 | 14 | 42 | 36 | 6 | 0 | 5 | 5 | 3310 | 8378 | 33/37 | 20 | 21 | 
+ | clock | 379 | 0 | 69 | 310 | 287 | 20 | 3 | 9 | 8 | 4247 | 7751 | 208/230 | 44 | 249 | 
+ | first after open talk | 14 | 0 | 2 | 12 | 10 | 2 | 0 | 2 | 1 | 3310 | 6118 | 7/8 | 4 | 8 | 
+ | frames 0 | 9 | 0 | 1 | 8 | 8 | 0 | 0 | 3 | 3 | 2817 | 9257 | 4/4 | 2 | 5 | 
+ | frames 1-2 | 26 | 0 | 1 | 25 | 22 | 2 | 1 | 5 | 5 | 2761 | 4898 | 17/25 | 17 | 8 | 
+ | frames 3+ | 400 | 0 | 81 | 319 | 293 | 24 | 2 | 6 | 5 | 4288 | 8163 | 220/238 | 45 | 257 | 
+ | in view | 264 | 0 | 59 | 205 | 189 | 14 | 2 | 2 | 1 | 4627 | 8378 | 187/194 | 7 | 187 | 
+ | world empty | 82 | 0 | 9 | 73 | 66 | 6 | 1 | 10 | 10 | 2915 | 4898 | 54/73 | 54 | 19 | 
+Where the 2 s limit passed, by arrival of text at the lamp. Only whole, timed replies.
+| window | timed | on time | late | before first text | between first and last | after last | unknown phase |
+|---|---:|---:|---:|---:|---:|---:|---:|
+ | all | 352 | 14 | 338 | 186 | 151 | 1 | 0 | 
+ | frames 0 | 8 | 3 | 5 | 1 | 4 | 0 | 0 | 
+ | frames 1-2 | 25 | 5 | 20 | 5 | 15 | 0 | 0 | 
+ | frames 3+ | 319 | 6 | 313 | 180 | 132 | 1 | 0 | 
+Asks within 10 min of history start 29 whole with missing clock 0
+invalid 52557
+other_or_unknown_model 0
+duplicate_asks 0
+duplicate_replies 0
+First text can arrive even for a cut. Length covers the complete answer. Subtotals overlap.
+| pictures | characters | starts | first unknown | first <=2s | whole | whole <=2s | fresh whole <=2s | fresh whole <=2s / starts after 10 min of same build |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+ | 0 | 400-599 | 2 | 0 | 2 | 2 | 1 | 1 | 1/2 | 
+ | 0 | 600+ | 6 | 0 | 5 | 6 | 2 | 2 | 2/6 | 
+ | 0 | all | 9 | 0 | 8 | 8 | 3 | 3 | 3/9 | 
+ | 0 | incomplete | 1 | 0 | 1 | 0 | 0 | 0 | 0/1 | 
+ | 1-2 | 200-399 | 1 | 0 | 1 | 1 | 0 | 0 | 0/1 | 
+ | 1-2 | 400-599 | 20 | 0 | 15 | 20 | 4 | 4 | 4/20 | 
+ | 1-2 | 600+ | 4 | 0 | 4 | 4 | 1 | 1 | 1/4 | 
+ | 1-2 | all | 26 | 0 | 20 | 25 | 5 | 5 | 5/26 | 
+ | 1-2 | incomplete | 1 | 0 | 0 | 0 | 0 | 0 | 0/1 | 
+ | 3+ | 200-399 | 1 | 0 | 0 | 1 | 0 | 0 | 0/1 | 
+ | 3+ | 400-599 | 209 | 0 | 91 | 209 | 5 | 4 | 4/194 | 
+ | 3+ | 600+ | 109 | 0 | 48 | 109 | 1 | 1 | 1/106 | 
+ | 3+ | all | 400 | 16 | 150 | 319 | 6 | 5 | 5/371 | 
+ | 3+ | incomplete | 81 | 16 | 11 | 0 | 0 | 0 | 0/70 | 
+ | all | all | 435 | 16 | 178 | 352 | 14 | 13 | 13/406 | 
+Whole replies with ordered timestamps only. Mean ms before, during and after text add to mean total.
+Timing scenarios hold the rest of each reply fixed. Neither a speed prediction nor a truth check.
+| pictures | characters | timed | before | during | after | total | fresh by 2s now | first up to 700ms sooner | first by 300ms | first at 0 | still late at 0, any freshness |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+ | 0 | 400-599 | 2 | 1348.5 | 2445.5 | 41.5 | 3835.5 | 1 | 1 | 1 | 1 | 1 | 
+ | 0 | 600+ | 6 | 1452.8 | 2221.0 | 67.3 | 3741.2 | 2 | 2 | 4 | 4 | 2 | 
+ | 0 | all | 8 | 1426.8 | 2277.1 | 60.9 | 3764.8 | 3 | 3 | 5 | 5 | 3 | 
+ | 1-2 | 200-399 | 1 | 1476.0 | 646.0 | 19.0 | 2141.0 | 0 | 1 | 1 | 1 | 0 | 
+ | 1-2 | 400-599 | 20 | 1712.9 | 1521.5 | 77.8 | 3312.2 | 4 | 6 | 13 | 15 | 3 | 
+ | 1-2 | 600+ | 4 | 1536.8 | 1228.8 | 47.5 | 2813.0 | 1 | 3 | 3 | 3 | 1 | 
+ | 1-2 | all | 25 | 1675.2 | 1439.7 | 70.6 | 3185.5 | 5 | 10 | 17 | 19 | 4 | 
+ | 3+ | 200-399 | 1 | 2687.0 | 1256.0 | 71.0 | 4014.0 | 0 | 0 | 1 | 1 | 0 | 
+ | 3+ | 400-599 | 209 | 2206.1 | 2256.2 | 59.3 | 4521.6 | 4 | 36 | 87 | 108 | 90 | 
+ | 3+ | 600+ | 109 | 2135.9 | 3057.0 | 75.1 | 5268.0 | 1 | 7 | 30 | 39 | 69 | 
+ | 3+ | all | 319 | 2183.6 | 2526.7 | 64.8 | 4775.1 | 5 | 43 | 118 | 148 | 159 | 
+ | all | all | 352 | 2130.3 | 2443.9 | 65.1 | 4639.2 | 13 | 56 | 140 | 172 | 166 | 
+Starts without complete phase times 83 of 435

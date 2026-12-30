@@ -1,0 +1,28 @@
+10408 looks at a face, 54 of 100 can't be told, 40 of 100 by the eyes, 7 of 100 by the head
+
+228 glances, 232 an hour
+
+| a glance began as | times | an hour | it lasted, s, middle | the head hadn't turned, under 5 degrees | the lamp turned to them for it |
+|---|---:|---:|---:|---:|---:|
+| the eyes came | 44 | 45 | 0.5 | 7 of 22 | 18 |
+| the reading went | 89 | 91 | 0.5 | 38 of 83 | 37 |
+| the head came | 40 | 41 | 0.5 | 7 of 19 | 10 |
+| a new face | 55 | 56 | 0.4 | 0 of 0 | 29 |
+
+the lamp turned to a face as it looked at it 94 times, 96 an hour; 0 of them with no glance of that face near
+
+they ended as: the reading came back 108 · the record's end 43 · nothing could be read 39 · the eyes went 23 · the head went 15
+
+| the lamp turned to a glance, the yes came by | turns | head turned under 16 degrees | 16 to 30 | 30 to 60 | more, at the edge | not told |
+|---|---:|---:|---:|---:|---:|---:|
+| the eyes | 18 | 2 | 5 | 1 | 3 | 7 |
+| the head | 76 | 4 | 23 | 16 | 33 | 0 |
+
+- a new face that was nobody new, the world had them in the minute before: 23
+- turned to somebody the world didn't have near, across the room: 14 of 94, 0 not told
+
+- of 554 looks that say yes: 128 by the eyes, 426 by the head
+- the eyes came: 27 had a glance of the same face before, it had ended 2.2 s before in the middle, under 2 s in 13
+- within a second of the lamp's own move: 155 of 228, by chance 56 of 100 (the eyes came 34 · the reading went 56 · the head came 29 · a new face 36)
+
+- the reading went: 89 of 228 · **between, said and no more**

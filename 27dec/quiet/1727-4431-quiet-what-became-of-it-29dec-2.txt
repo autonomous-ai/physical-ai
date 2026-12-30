@@ -1,0 +1,53 @@
+| `stuffy-air`, last done by what it's told | questions | picked | none, or another | let go |
+|---|---:|---:|---:|---:|
+| never told as done | 7549 | 37 | 2390 | 5122 |
+| not on offer: the air is fine | 9 | 0 | 4 | 5 |
+| under 10 min | 17 | 0 | 13 | 4 |
+
+| picked at | how the act stood, one after the other |
+|---|---|
+| 09:17:53 | never told |
+| 09:26:19 | dropped, others are talking; its say dropped, others are talking, your ask |
+| 10:19:25 | picked for this moment, under way → dropped, others are talking; its say dropped, others are talking, your ask |
+| 10:27:17 | dropped, others are talking; its say dropped, others are talking, your ask |
+| 10:42:50 | dropped, others are talking; its say dropped, others are talking, your ask |
+| 10:49:44 | never told |
+| 10:50:05 | never told |
+| 10:50:08 | never told |
+| 10:51:07 | never told |
+| 10:51:56 | picked for this moment, under way → dropped, on a call; its say dropped, on a call, your ask |
+| 10:53:21 | never told |
+| 10:55:12 | never told |
+| 10:55:17 | never told |
+| 10:56:05 | never told |
+| 10:56:36 | never told |
+| 10:56:48 | picked for this moment, under way → dropped, others are talking; its say dropped, others are talking, your ask |
+| 10:57:18 | dropped, others are talking; its say dropped, others are talking, your ask |
+| 10:57:25 | dropped, others are talking; its say dropped, others are talking, your ask |
+| 10:57:31 | dropped, others are talking; its say dropped, others are talking, your ask |
+| 10:57:33 | dropped, others are talking; its say dropped, others are talking, your ask |
+| 10:58:07 | dropped, others are talking; its say dropped, others are talking, your ask |
+| 10:58:21 | dropped, others are talking; its say dropped, others are talking, your ask |
+| 10:59:35 | never told |
+| 11:02:50 | never told |
+| 11:05:13 | never told |
+| 11:06:22 | picked for this moment, under way → dropped, others are talking; its say dropped, others are talking, your ask |
+| 11:08:34 | never told |
+| 11:09:18 | never told |
+| 11:09:37 | never told |
+| 11:09:53 | never told |
+| 11:10:07 | never told |
+| 11:10:21 | never told |
+| 11:11:01 | never told |
+| 11:11:19 | never told |
+| 11:13:08 | never told |
+| 11:13:38 | never told |
+| 11:14:43 | picked for this moment, under way → dropped, others are talking; its say dropped, others are talking, your ask → picked for this moment, under way → did; its act.sleepy failed, not standing, your ask → picked for this moment, under way → dropped, others are talking; its say dropped, others are talking, your ask → picked for this moment, under way → dropped, others are talking; its say dropped, others are talking, your ask → picked for this moment, under way → did, your ask → dropped, their turn; its say dropped, their turn, your ask → picked for this moment, under way → did, your ask → picked for this moment, under way → did, your ask → picked for this moment, under way → dropped, others are talking; its say dropped, others are talking, your ask → dropped, on a call; its say dropped, on a call, your ask → dropped, model failed; its say dropped, model failed, your ask → dropped, others are talking; its say dropped, others are talking, your ask → picked for this moment, under way → dropped, on a call; its say dropped, on a call, your ask → picked for this moment, under way → dropped, model failed; its say dropped, model failed, your ask → picked for this moment, under way → dropped, others are talking; its say dropped, others are talking, your ask → picked for this moment, under way → dropped, their turn; its say dropped, their turn, your ask → picked for this moment, under way → did, your ask → picked for this moment, under way → dropped, others are talking; its say dropped, others are talking, your ask → picked for this moment, under way → dropped, others are talking; its say dropped, others are talking; its act.sleepy dropped, line not begun; its light dropped, line not begun, your ask → picked for this moment, under way → dropped, their turn; its say dropped, their turn, your ask |
+
+ended as: never told 23 · dropped, others are talking; its say dropped, others are talking, your ask 12 · dropped, on a call; its say dropped, on a call, your ask 1 · dropped, their turn; its say dropped, their turn, your ask 1
+
+| ended at | how | nobody had spoken for |
+|---|---|---:|
+
+0 ends to 37 picks: what is over the picks was asked for once more, or not picked by this question
+pauses by how long they grew: 5 s and more 766 · 10 s and more 415 · 20 s and more 192 · 40 s and more 62 · 60 s and more 28 · 120 s and more 12 · 300 s and more 5 · all 5007

@@ -1,0 +1,15 @@
+| in view | minutes |
+|---|---:|
+| nobody | 36.4 |
+| one face | 64.6 |
+| two and more, none but the largest large enough | 6.3 |
+| two and more, a second one large enough | 16.3 |
+
+| looks at | by the eyes, yes | by the eyes, no | by the head, yes | by the head, no | nothing told | glances, an hour | the lamp turned to them for it, an hour |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| the largest face | 176 | 10881 | 1249 | 1909 | 2070 | 292 | 35 |
+| another, large enough | 5 | 37 | 125 | 29 | 4105 | 21 | 5 |
+| another, too small | 0 | 4 | 0 | 0 | 2068 | 0 | 0 |
+
+- turned to a face of no look near: 0
+- 664 glances, 45 of them by another face, large enough: **it isn't**, too late comes first

@@ -1,0 +1,23 @@
+Previous whole reply to next start, seconds. Text match only, no cache or token inference.
+Audit {}
+| gap | current | starts | compared | characters | common beginning |
+|---|---|---:|---:|---:|---:|
+| 0–4 | picture | 307 | 307 | 10016348 | 8628069 |
+| >4–10 | picture | 19 | 19 | 608588 | 517887 |
+| >10–15 | picture | 5 | 5 | 159317 | 133347 |
+| >15–20 | picture | 5 | 5 | 161987 | 137804 |
+| >20–30 | picture | 9 | 9 | 291355 | 237322 |
+| >30 | picture | 1 | 1 | 33557 | 25586 |
+| unknown | text | 9 | 9 | 291420 | 256591 |
+| unknown | picture | 73 | 73 | 2464382 | 2037776 |
+All starts 428, pairs 428, characters 14026954, common 11974382.
+Common characters / all input characters. Unpaired starts contribute zero matches.
+| gap cutoff | all pairs | both requests text only |
+|---|---:|---:|
+| ≤4 s | 61.51% | 0.00% |
+| ≤10 s | 65.20% | 0.00% |
+| ≤15 s | 66.15% | 0.00% |
+| ≤20 s | 67.14% | 0.00% |
+| ≤30 s | 68.83% | 0.00% |
+| All timed | 69.01% | 0.00% |
+| All including unknown | 85.37% | 0.00% |

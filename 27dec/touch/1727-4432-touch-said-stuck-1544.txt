@@ -1,0 +1,8 @@
+read: {'body/joint_states': 5237, 'diagnostics': 436}
+| from | joint | said for, s | off its goal, most | at the end | in the 10 s behind: its goal went | it went |
+|---|---|---:|---:|---:|---:|---:|
+| 15:43:55 | head_pitch | 28 | 64 | 37 | 99 | 59 |
+| 15:44:25 | head_roll | 0 | 74 | 22 | 165 | 116 |
+| 15:47:33 | head_pitch | 4 | 23 | 0 | 56 | 29 |
+
+3 times said, 32 s in all; 0 of them over 5 s and never more than 15 counts off its goal; bar 0: held

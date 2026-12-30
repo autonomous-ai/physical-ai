@@ -1,0 +1,75 @@
+346 whole thoughts, 30 Dec, 15:51:03 to 30 Dec, 16:49:56; the record's thoughts lie between 29 Dec, 19:29:43 and 30 Dec, 16:50:00
+
+no talk open
+
+| with the evening's build | asked | it then wished to move | of 100 moves |
+|---|---:|---:|---:|
+| not by the record: they go | 4 | 1 | 8 |
+| still asked, something new | 51 | 10 | 83 |
+| still asked, somebody waits | 1 | 0 | 0 |
+| can't tell | 10 | 1 | 8 |
+
+| still asked by | asked | moves |
+|---|---:|---:|
+| air | 27 | 3 |
+| conversation_over | 17 | 3 |
+| hand_off | 5 | 3 |
+| a line for the lamp | 6 | 2 |
+| called | 5 | 2 |
+| conversation | 5 | 2 |
+| hand_on | 4 | 2 |
+| arrived | 1 | 1 |
+| room_busy | 1 | 1 |
+| faced_line | 1 | 0 |
+| laughed | 1 | 0 |
+| left | 1 | 0 |
+| room_quiet | 1 | 0 |
+
+fewer than 30 moves: too few
+
+| can't tell by the events; its page says | asked | moves |
+|---|---:|---:|
+| different there: somebody sits otherwise | 1 | 1 |
+| others talk | 9 | 0 |
+
+fewer than 10 moves: too few
+
+| others talk, no event | the room | asked | moves | asked by a voice in the two minutes before | moves of those |
+|---|---|---:|---:|---:|---:|
+| somebody here | busy | 7 | 0 | 3 | 0 |
+| nobody here | busy | 1 | 0 | 0 | 0 |
+| somebody here | quiet | 1 | 0 | 0 | 0 |
+
+fewer than 10 moves: too few
+
+| can't tell by the events; asked, as its page says, as | and the ask before it | asked | moves |
+|---|---|---:|---:|
+| something is new | after a whole one | 4 | 1 |
+| something is new | after one that brought nothing | 6 | 0 |
+
+fewer than 10 moves: too few
+
+| can't tell by the events; its second look had told | asked | moves |
+|---|---:|---:|
+| a thing or the light | 1 | 0 |
+| somebody came or went, the room not busy | 1 | 0 |
+| somebody came or went, the room busy | 1 | 0 |
+| somebody only sits otherwise | 4 | 1 |
+| its look had found nothing | 3 | 0 |
+
+fewer than 10 moves: too few
+
+| asked as somebody waits: who | in its picture | asked | moves |
+|---|---|---:|---:|
+| a hand pushes its body | nobody in view | 1 | 0 |
+
+| no other reason told; its second look had newly told | pages | asked | of 100 pages | moves |
+|---|---:|---:|---:|---:|
+| a thing or the light | 1 | 1 | 100 | 0 |
+| somebody came or went, the room not busy | 1 | 1 | 100 | 0 |
+| somebody came or went, the room busy | 2 | 1 | 50 | 0 |
+| somebody only sits otherwise | 10 | 4 | 40 | 1 |
+| no such find, or no look | 160 | 3 | 2 | 0 |
+| … of those with somebody there | 116 | 3 | 3 | 0 |
+
+laid to a look that is no news: 1.0 of 12 moves outside a talk, 0.9 against pages with somebody there alone · too few to say
