@@ -2,6 +2,7 @@
 """Somebody asks it for an act. What did the mind ask the body to do, how often, and was it done? The mind's half of "asking for an act" (PM and Builder 4, #13196, 8212190848, 8212257874).
 
     python3 -B -I did_it_do_it.py RUN        a played asks-12, dance10 or gate-dance12: a folder with cases.jsonl and the bus (one file, or one for each topic)
+    python3 -B -I did_it_do_it.py --rehearse RUN ...      any record, a day's folder too: are the acts called there as this script expects, and can it read the rest? Before the lists are played
     python3 -B -I did_it_do_it.py --test
 
 It reads mind/decision, act/progress, body/posture and world/state, and prints ids, names of acts, degrees, levels and seconds. No word that anybody said, and none of the lamp's.
@@ -187,6 +188,32 @@ def report(found, out=print):
     out(f"\nthe right one, once, done and in time: {count['yes']} of {len(found)}; not to be judged {count['?']}; the mind asked for nothing in {sum(not one['asked'] for one in found)}")
 
 
+def rehearse(bus, out=print):
+    """What the real lamp calls its acts, and whether each fact this script goes by is there. A skill's name may be somebody's own words: one that isn't among those here is told as "another skill"."""
+    of = collections.defaultdict(list)
+    for at, topic, body in bus:
+        of[topic].append((at, body))
+    out("messages: " + ", ".join(f"{topic} {len(of[topic])}" for topic in TOPICS))
+    lines = {name for _, body in of["mind/decision"] if body.get("cause") == "line" for name in (body["id"], body["cause_id"])}
+    ours, acts = set().union(*DOES.values()) | MOVES | ACTS, {}
+    for _, body in of["act/progress"]:
+        if body["kind"] == "speech" or not (body.get("asked_by") in lines or body.get("cause") in lines):
+            continue
+        verb, _, name = body["what"].partition(".")
+        what = body["what"] if verb == "light" or (name or verb) in ours else f"{verb}, another skill" if body["kind"] == "skill" else verb if not name else f"{verb}, a name not known here"
+        one = acts.setdefault(body["id"], [body["kind"], what, set(), body.get("cause") in lines, bool(MARKED.search(body["id"]))])
+        one[2].add(body["status"])
+    rows = collections.Counter((kind, what, "own ask" if own else "a step, or the cause is none of the line's", "marked in its words" if marked else "", "+".join(sorted(how))) for kind, what, how, own, marked in acts.values())
+    out(f"acts behind an answer to a line: {len(acts)}\n\n| kind | what | whose | | told | how many |\n|---|---|---|---|---|---:|")
+    for row, many in sorted(rows.items(), key=lambda row: -row[1]):
+        out(f"| {' | '.join(row)} | {many} |")
+    settings = collections.Counter(f"{act['actor']} {act['verb']}" for _, body in of["mind/decision"] if body.get("cause") == "line" for act in body.get("acts", []))
+    out("\nthe mind's own acts, by who does them: " + (", ".join(f"{name} {many}" for name, many in settings.most_common()) or "none"))
+    read = lambda rows, get: sum(get(body) for _, body in rows)
+    out(f"posture with share and aim: {read(of['body/posture'], lambda body: 'share' in body and {'yaw_rad', 'pitch_rad'} <= set(body.get('aim') or ()))} of {len(of['body/posture'])}")
+    out(f"the light at rest with on, colour and level: {read(of['world/state'], lambda body: {'on', 'colour', 'level'} <= set((body.get('self') or {}).get('light') or ()))} of {len(of['world/state'])}")
+
+
 def test():
     at = [1_000_000 + n * 30_000 for n in range(13)]
     cases = [{"id": f"asks-{n + 1:02}", "said": [{"from": at[n], "to": at[n] + 1_500}]} for n in range(12)]
@@ -245,21 +272,29 @@ def test():
     stopped = judge([{"id": "in-a-dance-01", "said": [{"from": 1_000, "to": 1_100}, {"from": 13_000, "to": 13_100}]}], [(3_000, "mind/decision", {"id": "d", "cause": "line", "cause_id": "l", "said": False, "acts": [{"actor": "body", "verb": "move", "setting": "dance_long"}]}),
                     (3_100, "act/progress", {"id": "d-0", "status": "started", "kind": "move", "what": "move.dance_long", "asked_by": "l"}), (13_200, "act/progress", {"id": "d-0", "status": "stopped", "kind": "move", "what": "move.dance_long", "asked_by": "l"})])
     assert stopped[0]["right"] == "yes", stopped
+    told = []
+    rehearse([(1, "mind/decision", {"id": "d", "cause": "line", "cause_id": "l", "acts": [{"actor": "skills", "verb": "run", "setting": "secret"}]}), (2, "act/progress", {"id": "d-0", "status": "done", "kind": "skill", "what": "run.secret", "cause": "l"}),
+              (3, "act/progress", {"id": "d-1", "status": "done", "kind": "move", "what": "act.nod", "cause": "l"}), (4, "body/posture", posture()), (4, "world/state", shows())], told.append)
+    assert "secret" not in " ".join(told) and "act.nod" in " ".join(told) and "1 of 1" in told[-1] and "1 of 1" in told[-2], told
     print("all as it should be")
 
 
 def main():
     asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    asks.add_argument("run", nargs="?"), asks.add_argument("--test", action="store_true")
+    asks.add_argument("run", nargs="*"), asks.add_argument("--rehearse", action="store_true"), asks.add_argument("--test", action="store_true")
     given = asks.parse_args()
     if given.test:
         return test()
     changed.WANTED = TOPICS
-    cases, bus = cases_of(given.run), sorted(why_it_took_them.rows([given.run]), key=lambda row: row[0])
+    if not given.run or len(given.run) > 1 and not given.rehearse:
+        asks.error("one RUN, or --rehearse and any records")
+    bus = sorted(why_it_took_them.rows(given.run), key=lambda row: row[0])
     missing = [topic for topic in TOPICS if not any(name == topic for _, name, _ in bus)]
     if missing:
         sys.exit(f"Not in this record, so nothing is counted: {', '.join(missing)}")
-    report(judge(cases, bus))
+    if given.rehearse:
+        return rehearse(bus)
+    report(judge(cases_of(given.run[0]), bus))
 
 
 if __name__ == "__main__":
