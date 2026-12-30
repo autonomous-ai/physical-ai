@@ -1,0 +1,16 @@
+c65ee5705a, when-to-ask/what_turned.py --steady, 30 Dec 15:51 to 16:50, every world/state; the first table as recorded, the second the steadied hour
+
+59 min of world/state
+| part | every turn | known turns | steady turns | which known ones |
+|---|---:|---:|---:|---|
+| how it feels | 42 | 42 | 0 | very_stuffy > stuffy 21, stuffy > very_stuffy 21 |
+| dust | 0 | 0 | 0 |  |
+| dark in the picture | 0 | 0 | 0 |  |
+| the person's own light | 47 | 3 | 3 | another of theirs 3 |
+59 min of world/state
+| part | every turn | known turns | steady turns | which known ones |
+|---|---:|---:|---:|---|
+| how it feels | 0 | 0 | 0 |  |
+| dust | 0 | 0 | 0 |  |
+| dark in the picture | 0 | 0 | 0 |  |
+| the person's own light | 47 | 3 | 3 | another of theirs 3 |

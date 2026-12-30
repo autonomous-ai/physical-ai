@@ -1,0 +1,48 @@
+e53914dc3e, slow_answers/right.py, among-30 of 17:35 on 95389d7aa7
+
+
+t1230s-among-30
+
+| | right | asked back | other words | nothing | question cut short | misread | not heard | right ones, s: middle · longest |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| all | 21 of 30 | 3 | 2 | 4 | 0 | 7 | 0 | 4.6 · 21.7 |
+| after 0.2 s | 7 of 10 | 0 | 1 | 2 | 0 | 2 | 0 | 7.4 · 21.7 |
+| after 0.5 s | 8 of 10 | 1 | 1 | 0 | 0 | 3 | 0 | 4.1 · 7.6 |
+| after 1.0 s | 6 of 10 | 2 | 0 | 2 | 0 | 2 | 0 | 6.1 · 12.9 |
+| and before it | 11 of 15 | 1 | 2 | 1 | 0 | 4 | 0 | 4.6 · 12.9 |
+
+| case | the answer | after, s | the question | not whole: each line from its beginning to its end, words of it, by the player's clock |
+|---|---|---:|---|---|
+| among-01 | right | 21.7 | whole |  |
+| among-02 | right | 4.3 | whole |  |
+| among-03 | right | 9.9 | whole |  |
+| among-04 | other words |  | misread | -33.9 to +0.2 s, 5 of 6 |
+| among-05 | other words |  | misread | -1.7 to +17.9 s, 4 of 5 |
+| among-06 | nothing |  | misread | -8.7 to +11.7 s, 6 of 7 |
+| among-07 | nothing |  | whole |  |
+| among-08 | asked back |  | misread | -15.0 to +20.6 s, 3 of 5 |
+| among-09 | nothing |  | misread | -2.3 to +47.7 s, 3 of 5 |
+| among-10 | right | 11.3 | whole |  |
+| among-11 | right | 2.7 | whole |  |
+| among-12 | asked back |  | whole |  |
+| among-13 | right | 1.7 | whole |  |
+| among-14 | right | 1.7 | whole |  |
+| among-15 | asked back |  | whole |  |
+| among-16 | right | 5.0 | whole |  |
+| among-17 | right | 7.6 | misread | +0.9 to -0.3 s, 5 of 6 |
+| among-18 | right | 12.9 | whole |  |
+| among-19 | right | 7.4 | misread | +1.4 to +3.2 s, 6 of 7 |
+| among-20 | right | 1.2 | whole |  |
+| among-21 | right | 4.9 | whole |  |
+| among-22 | right | 9.5 | whole |  |
+| among-23 | right | 4.1 | whole |  |
+| among-24 | right | 2.1 | whole |  |
+| among-25 | nothing |  | whole |  |
+| among-26 | right | 3.6 | whole |  |
+| among-27 | right | 6.1 | whole |  |
+| among-28 | right | 4.1 | whole |  |
+| among-29 | right | 4.6 | whole |  |
+| among-30 | right | 1.9 | whole |  |
+
+right, 27: missed · cut short, 3: held · the middle, 4.0 s: missed · none after 10 s: missed
+**missed**. By hand: every "other words".
