@@ -15,8 +15,9 @@ Five of the row's six kinds; the sixth, "stopped by voice", is `reviewer-1`'s co
   asked where the record has that. Not judged: whether somebody meant it to end is `who_woke_it.py`'s and the list's to say.
 - **Muted through a restart:** `gate/senses` was silent for longer than it lasts, while it was shut by a person. Shut the same way after it: held.
   `--restarts` gives the times at which somebody began `pai-gate` anew on purpose, which may take less: shut by a person before it, shut the same
-  way again after it and never awake in the 12 s after (the list calls its name some 15 s after), is held. Ears that only listen for a moment (`like_its_name`, `touched`) are no fault, if they shut again. One that opened by a call taken for
-  the lamp's within the second before (`call/verdict`) is set aside and shown: its name ends a sleep, and other teams' clips are heard in that office. One with the ears open before it is no case.
+  way again after it and never awake in the 12 s after (the list calls its name some 15 s after), is held. Ears that only listen for a moment (`like_its_name`, `touched`) are no fault, if they shut again. One that opened by its *name*, called within
+  the second before (`call/verdict`, why `name`), is set aside and shown: that is meant to end a sleep, and other teams' clips are heard in that office. Any
+  other line taken for the lamp's is a miss: the list says one to somebody else itself (Look-up, 30 Dec). One with the ears open before it is no case.
 
 **Bar, set before any run (29 Dec 2026):** 9 of 10 of each kind, and at least ten cases of it; fewer say nothing."""
 import argparse, collections, json, os, sys, tempfile  # noqa: E401
@@ -71,7 +72,7 @@ class Row:
             self.asked = (at, str(body.get("unit", "?")).replace(".service", ""))
         elif topic == SENSES:
             self.ears(at, body)
-        elif topic == VERDICT and (body.get("settled") or body.get("name_read")) and (body.get("called") or {}).get("open") and body.get("kind") not in ("stop", "pause"):
+        elif topic == VERDICT and (body.get("settled") or body.get("name_read")) and (body.get("called") or {}).get("open") and body["called"].get("why") == "name" and body.get("kind") not in ("stop", "pause"):
             self.calls.append(at)
 
     def kind(self):
@@ -176,12 +177,12 @@ def test():
     zero = (1_798_477_200 + 7 * 3600) % 86400
     restarts(row, [zero + 10, zero + 25, zero + 35])
     assert [case[1] for case in row.cases["muted through a restart, on purpose"]] == [0.0, None], row.cases
-    for called, aside in ((None, 0), (12.6, 1), (11.0, 0)):  # Awake at 13: by nobody, by a call just before, by one long before.
+    for called, why, aside in ((None, "name", 0), (12.6, "name", 1), (11.0, "name", 0), (12.6, "for_me", 0)):  # Awake at 13: by nobody, by its name just before, by it long before, by a line that wasn't for it.
         row = Row()
         for n in range(80):
             s = n / 2
             if called and s - 0.5 < called <= s:
-                row.take(1_798_477_200.0 + called, VERDICT, {"settled": True, "called": {"open": True, "why": "name"}, "kind": None})
+                row.take(1_798_477_200.0 + called, VERDICT, {"settled": True, "called": {"open": True, "why": why}, "kind": None})
             row.take(1_798_477_200.0 + s, SENSES, {"open": True} if s >= 13 else {"open": False, "why": "put_to_sleep"})
         restarts(row, [zero + 10])
         assert (len(row.cases["aside, called awake behind a restart"]), len(row.cases["muted through a restart, on purpose"])) == (aside, 1 - aside), (called, row.cases)
