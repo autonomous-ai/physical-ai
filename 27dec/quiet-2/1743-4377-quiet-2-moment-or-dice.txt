@@ -1,0 +1,23 @@
+2026-12-29, 08:02 to 18:00: 20 picks
+2026-12-30, 00:00 to 13:11: 15 picks
+35 picks: stuffy-air 21 · light-out 9 · not-feeling-well 5; 460 questions
+
+35 picks counted, 35 of them asked now
+
+| | answers | names a skill | of 100 | the one that was picked |
+|---|---:|---:|---:|---:|
+| picked | 175 | 38 | 22 | 36 |
+| none | 170 | 25 | 15 | 22 |
+| left | 175 | 49 | 28 | 47 |
+
+12 of 35 picks were the last of their talk: `left` is the same question
+
+| picks that are a yes in four or five of five | that same skill | what would be left: a yes | that same skill |
+|---|---:|---:|---:|
+| stuffy-air | 4 of 5 | 3 of 5 | 3 |
+| stuffy-air | 4 of 5 | 4 of 5 | 4 |
+
+a toss which of the two was picked gives as much in 8 of 100
+
+THE THROWS: no pick of these is owed to anybody
+{'calls': 460, 'prompt_tokens': 1818260, 'completion_tokens': 168063}

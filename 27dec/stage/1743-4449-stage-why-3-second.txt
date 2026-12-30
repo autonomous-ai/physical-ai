@@ -1,0 +1,21 @@
+All it leans on is there.
+
+| the face | the visit it named | what became of it | |
+|---|---|---|---:|
+| far | not kept | the old number is not kept | 12 |
+| far | seen within the minute | one visit | 14 |
+| far | seen within the minute | that visit is in view under another face | 1 |
+| far | seen within the minute | the new face is nobody by the eyes' own bar | 2 |
+| far | seen within the minute | the old number was a guess | 1 |
+| near | last seen over a minute ago | away by its number, there meanwhile under another | 1 |
+| near | last seen over a minute ago | away for over a minute | 3 |
+| near | last seen over a minute ago | the old number was a guess | 1 |
+| near | last seen over a minute ago | the stay was over | 1 |
+| near | not kept | the old number is not kept | 27 |
+| near | seen within the minute | one visit | 92 |
+| near | seen within the minute | taken away in the same look by `unlike` | 5 |
+| near | seen within the minute | that visit is in view under another face | 1 |
+| near | seen within the minute | the old number was a guess | 8 |
+
+Visits begun in all: 49 near, 170 far
+

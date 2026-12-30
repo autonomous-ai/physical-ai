@@ -1,0 +1,89 @@
+- `8aaa132eab`, 0.52 h: whole; of 477 steps 257 labelled clock and 220 change
+- `ffc9b46ab0`, 0.92 h: whole; of 625 steps, what was new: event 311, line 111, picture 94, own 49, looked 30, first 10, kept 5, the air 4, the light 4, what isn't well 3, how they are at the desk 3, what they do 1; no new thought step in 0 of 55 minutes
+Recorded starts and journal answers use their own times. An answer can cross the boundary.
+
+| our Qwen, an hour | build | begun | answered | tokens read | of them anew | written | pictures, KiB | tokens read, less by | anew, less by |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| a step | 8aaa132eab | 923 | 888 | 8,624,007 | 8,624,007 | 115,376 | 123,826 |  |  |
+| a step | ffc9b46ab0 | 682 | 616 | 6,859,571 | 6,826,597 | 86,579 | 170,047 | 20 of 100 | 21 of 100 |
+| whether a skill fits | 8aaa132eab | 459 | 226 | 1,454,345 | 571,558 | 75,254 | 0 |  |  |
+| whether a skill fits | ffc9b46ab0 | 727 | 516 | 2,661,969 | 981,794 | 118,953 | 0 | -83 of 100 | -72 of 100 |
+| where a thing is * | 8aaa132eab | 617 | 615 | 413,114 | 413,114 | 11,475 | – |  |  |
+| where a thing is * | ffc9b46ab0 | 248 | 248 | 148,615 | 148,615 | 4,459 | – | 64 of 100 | 64 of 100 |
+| what it sees * | 8aaa132eab | 341 | 341 | 174,915 | 174,915 | 24,141 | – |  |  |
+| what it sees * | ffc9b46ab0 | 341 | 341 | 139,865 | 139,865 | 38,451 | – | 20 of 100 | 20 of 100 |
+| the day so far * | 8aaa132eab | 14 | 14 | 90,466 | 90,466 | 7,368 | 0 |  |  |
+| the day so far * | ffc9b46ab0 | 17 | 17 | 115,572 | 115,572 | 6,716 | 0 | -28 of 100 | -28 of 100 |
+| who a line is for * | 8aaa132eab | 0 | 0 | 0 | 0 | 0 | 0 |  |  |
+| who a line is for * | ffc9b46ab0 | 10 | 10 | 6,647 | 6,647 | 20 | 0 | – | – |
+| whether they want not to be heard * | 8aaa132eab | 0 | 0 | 0 | 0 | 0 | 0 |  |  |
+| whether they want not to be heard * | ffc9b46ab0 | 13 | 8 | 2,616 | 2,616 | 356 | 0 | – | – |
+| whether they have finished * | 8aaa132eab | 0 | 0 | 0 | 0 | 0 | 0 |  |  |
+| whether they have finished * | ffc9b46ab0 | 4 | 4 | 2,433 | 2,433 | 9 | 0 | – | – |
+| whether it was answered * | 8aaa132eab | 0 | 0 | 0 | 0 | 0 | 0 |  |  |
+| whether it was answered * | ffc9b46ab0 | 4 | 4 | 2,304 | 2,304 | 9 | 0 | – | – |
+| no name * | 8aaa132eab | 0 | 0 | 0 | 0 | 0 | 0 |  |  |
+| no name * | ffc9b46ab0 | 8 | 7 | 2,129 | 2,129 | 293 | 0 | – | – |
+| whether they want the rest * | 8aaa132eab | 0 | 0 | 0 | 0 | 0 | 0 |  |  |
+| whether they want the rest * | ffc9b46ab0 | 5 | 1 | 2,127 | 2,127 | 10 | 0 | – | – |
+| whose words they are * | 8aaa132eab | 0 | 0 | 0 | 0 | 0 | 0 |  |  |
+| whose words they are * | ffc9b46ab0 | 8 | 8 | 2,074 | 2,074 | 403 | 0 | – | – |
+| whether they have finished, afresh * | 8aaa132eab | 0 | 0 | 0 | 0 | 0 | 0 |  |  |
+| whether they have finished, afresh * | ffc9b46ab0 | 1 | 1 | 749 | 749 | 2 | 0 | – | – |
+| whether it goes on with the line before * | 8aaa132eab | 0 | 0 | 0 | 0 | 0 | 0 |  |  |
+| whether it goes on with the line before * | ffc9b46ab0 | 2 | 2 | 524 | 524 | 4 | 0 | – | – |
+| whether words are its own * | 8aaa132eab | 0 | 0 | 0 | 0 | 0 | 0 |  |  |
+| whether words are its own * | ffc9b46ab0 | 2 | 2 | 338 | 338 | 4 | 0 | – | – |
+| whether a stop word was its own * | 8aaa132eab | 0 | 0 | 0 | 0 | 0 | 0 |  |  |
+| whether a stop word was its own * | ffc9b46ab0 | 1 | 1 | 278 | 278 | 2 | 0 | – | – |
+| what a stop word was * | 8aaa132eab | 0 | 0 | 0 | 0 | 0 | 0 |  |  |
+| what a stop word was * | ffc9b46ab0 | 1 | 1 | 209 | 209 | 2 | 0 | – | – |
+| **all** | 8aaa132eab | 2,354 | 2,085 | 10,756,848 | 9,874,061 | 233,615 | ≥ 123,826 |  |  |
+| **all** | ffc9b46ab0 | 2,075 | 1,788 | 9,948,021 | 8,234,872 | 256,271 | ≥ 170,047 | 8 of 100 | 17 of 100 |
+
+**In good time, without what lies behind a failed thought:** 8aaa132eab 26.3 of 31.0 min, 17 of 477 thoughts failed · ffc9b46ab0 45.1 of 55.0 min, 47 of 625 thoughts failed
+
+| our Qwen, a good hour | build | begun | less by | tokens read | less by |
+|---|---|---:|---:|---:|---:|
+| a step | 8aaa132eab | 1,050 |  | 9,810,004 |  |
+| a step | ffc9b46ab0 | 769 | 27 of 100 | 7,739,298 | 21 of 100 |
+| whether a skill fits | 8aaa132eab | 477 |  | 1,520,682 |  |
+| whether a skill fits | ffc9b46ab0 | 715 | -50 of 100 | 2,609,716 | -72 of 100 |
+| where a thing is * | 8aaa132eab | 710 |  | 474,576 |  |
+| where a thing is * | ffc9b46ab0 | 283 | 60 of 100 | 170,551 | 64 of 100 |
+| what it sees * | 8aaa132eab | 358 |  | 183,108 |  |
+| what it sees * | ffc9b46ab0 | 349 | 3 of 100 | 142,925 | 22 of 100 |
+| **all** | 8aaa132eab | 2,612 |  | 12,095,081 |  |
+| **all** | ffc9b46ab0 | 2,189 | 16 of 100 | – | – |
+
+Tokens: the mean of those answered in good time, times those begun in it. Rows with a * go by the time they ended.
+
+On the talk's service, not counted: 8aaa132eab 1434 an hour · ffc9b46ab0 1808 an hour
+
+## What became of those in the record (dev.sh)
+
+8aaa132eab | 2026-12-30T12:40:00+07:00 to 2026-12-30T13:11:00+07:00 | record edges 2026-12-29T19:29:43+07:00 to 2026-12-30T16:50:03+07:00 | edges covered
+Audit {'other rounds': 2} Step starts 257 clock 220 change
+ffc9b46ab0 | 2026-12-30T14:40:00+07:00 to 2026-12-30T15:35:00+07:00 | record edges 2026-12-29T19:29:43+07:00 to 2026-12-30T16:50:03+07:00 | edges covered
+Audit {} Step starts 378 clock 247 change
+| question | build | starts | starts/h | sizes missing | recorded KiB/h | KiB/h saved |
+|---|---|---:|---:|---:|---:|---:|
+| a step | 8aaa132eab | 477 | 923.2 | 0 | 123826.5 | – |
+| a step | ffc9b46ab0 | 625 | 681.8 | 0 | 170046.5 | -37.3% |
+| whether a skill fits | 8aaa132eab | 235 | 454.8 | 0 | 0.0 | – |
+| whether a skill fits | ffc9b46ab0 | 666 | 726.5 | 0 | 0.0 | – |
+| whether what they wait for is so | 8aaa132eab | 0 | 0.0 | 0 | 0.0 | – |
+| whether what they wait for is so | ffc9b46ab0 | 0 | 0.0 | 0 | 0.0 | – |
+| question | build | whole | failed | other end | no known end | second asks |
+|---|---|---:|---:|---:|---:|---:|
+| a step | 8aaa132eab | 457 | 17 | 3 | 0 | 0 |
+| whether a skill fits | 8aaa132eab | 114 | 6 | 115 | 0 | 2 |
+| a step | ffc9b46ab0 | 561 | 47 | 17 | 0 | 0 |
+| whether a skill fits | ffc9b46ab0 | 470 | 0 | 196 | 0 | 0 |
+
+8aaa132eab skill checks, recorded message bytes including second asks: 2553609 known, 1243364 on other ends, 66157 failed, 0 without known ends. Missing sizes: 0.
+
+
+ffc9b46ab0 skill checks, recorded message bytes including second asks: 8182708 known, 2610998 on other ends, 0 failed, 0 without known ends. Missing sizes: 0.
+
+Recorded first asks only. KiB is rounded down per ask. Check continuous capture independently.
