@@ -764,7 +764,15 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
             }
         }
         while let Some(tell) = tells.get(told).filter(|tell| tell.at_ms <= now_ms) {
-            fresh.saw(&finds(&tell.what, now, tell.since_ms * 1_000));
+            match tell.what.strip_prefix("them") {
+                // How somebody seems is a question of its own.
+                Some(words) => fresh.noticed(&pai_thought::face::New {
+                    words: words.trim().to_owned(),
+                    begins: true,
+                    at_us: now,
+                }),
+                None => fresh.saw(&finds(&tell.what, now, tell.since_ms * 1_000)),
+            }
             told += 1;
         }
         let facts = world.as_ref().map(|(_, world)| world);
