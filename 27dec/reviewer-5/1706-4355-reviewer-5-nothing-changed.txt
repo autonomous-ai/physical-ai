@@ -1,0 +1,40 @@
+- doing-eat, small, large, changed: changed: yes, the camera moved slightly closer and lower, revealing more background. · new: a framed picture and a bottle on a shelf in the upper right background. · hands: right hand holds a spoon near the mouth, just as it did a moment ago.
+- doing-eat, small, large, changed: changed: yes, the hand holding the spoon has shifted slightly. · new: nothing. · hands: right hand holds spoon to mouth, left hand holds bowl; same as before.
+- doing-read, small, large, changed: changed: yes, the book is tilted slightly more open and higher. · new: nothing. · hands: hands hold the book steady, same as before.
+- doing-violin, small, large, changed: changed: yes, the camera angle shifted slightly closer and lower. · new: nothing new appeared in the scene. · hands: his hands are actively playing the violin with the bow.
+- doing-violin, small, large, changed: changed: yes · new: nothing · hands: nothing
+- doing-piano, small, large, changed: changed: yes, the man's mouth is now open in a laugh, his hands have shifted slightly on the keys · new: nothing · hands: both hands are pressing the piano keys, fingers spread across the notes
+- doing-cook, small, large, changed: changed: yes · new: nothing · hands: right hand holds blender handle, left hand points at cord
+- doing-cook, small, large, changed: changed: yes, the chef's left hand is now pointing a finger instead of holding the cord · new: nothing · hands: right hand holds blender, left hand points at the pot handle; previously left hand held the cord
+- doing-chess, small, large, changed: changed: yes, the man in the foreground has moved his hand to the chess clock. · new: a man in a white shirt standing in the far left background. · hands: the man's hand is now pressing the chess clock button.
+- doing-chess, small, large, changed: changed: yes, the man in the foreground has moved his hand to the chess clock. · new: nothing · hands: the man's hand now touches the clock; before it hovered over the board.
+- doing-write, alike, changed: changed: yes · new: the pen on the paper has moved slightly to the left · hands: the center person's hand is writing on the paper
+- doing-write, small, large, changed: changed: yes, the camera moved closer and zoomed in slightly. · new: the gold globe statue on the far left is clearer now. · hands: the center person holds a pen and signs paper; the left person holds a blue pen.
+- doing-write, small, large, changed: changed: yes, the camera moved closer and the officer's head is lower · new: the blue pen in the signing officer's hand, the document on the table · hands: the officer signs the paper, the left man holds a blue pen
+- doing-left, small, large, changed: changed: yes, the camera has moved closer and lower, making objects appear larger. · new: a clear glass on the table in the foreground, a white cup on the table to the right. · hands: the man on the left holds a book; the man on the right holds his head.
+- doing-left, small, large, changed: changed: yes, the camera has shifted slightly closer and to the right. · new: a glass of water is visible on the table in the foreground. · hands: the older man's hand is on his forehead; the younger man's hands hold the book.
+- where-phone-books, small, large, changed: changed: yes, the yellow book has shifted slightly to the left and down. · new: nothing. · hands: nothing.
+- where-keys-hat, alike, changed: changed: yes · new: a small white square of paper appears left of the red beanie · hands: nothing
+- where-keys-hat, small, large, changed: changed: yes · new: a snack bar appears at the top left; a pen appears at the bottom right; a small blue box appears on the right edge. · hands: nothing
+- where-keys-hat, small, large, changed: changed: yes, the small white square is gone from the center. · new: a ZonePerfect bar appears at the top left, · a blister pack of pills sits near the top,
+- where-lighter, alike, changed: changed: yes · new: nothing · hands: nothing
+- where-keys-laptop, small, large, changed: changed: yes, the sunglasses are now above the passport, and the white cable is coiled differently. · new: nothing · hands: nothing
+- where-keys-laptop, small, large, changed: changed: yes, the white cable bundle is moved to the right, the black wallet is moved up. · new: nothing · hands: nothing
+- none-keys-desk, small, large, changed: changed: yes, the camera has moved closer and the view is shifted. · new: a small wooden block on the red stool, a pen on the desk · hands: nothing
+- none-keys-book, alike, changed: changed: yes · new: nothing · hands: left hand holds book open, right hand grips mug handle; same as before
+- none-keys-book, small, large, changed: changed: yes, the book is open to a new page, the mug is lifted higher. · new: nothing. · hands: left hand holds the book open; right hand now grips the mug handle, lifting it.
+- none-keys-book, small, large, changed: changed: yes, the coffee mug has moved from the right edge to the center-right. · new: nothing · hands: right hand holds the mug handle now; it held nothing a moment ago.
+- where-glasses-laptop, small, large, changed: changed: yes · new: nothing · hands: nothing
+- where-glasses-laptop, small, large, changed: changed: yes, the laptop screen content has changed to a profile page. · new: nothing · hands: nothing
+- none-glasses, small, large, changed: changed: yes · new: a brown object is on the laptop hinge · there: a desk surface; no person is present
+
+| nothing has changed | looks | says that something did | no `changed:` line |
+|---|---:|---:|---:|
+| alike, people | 20 | 1 | 0 |
+| alike, desks | 20 | 3 | 0 |
+| small, large, people | 20 | 14 | 0 |
+| small, large, desks | 20 | 11 | 0 |
+
+**alike: 4 of 40, at most 2: MISSED**
+
+**small, large: 25 of 40, at most 2: MISSED**

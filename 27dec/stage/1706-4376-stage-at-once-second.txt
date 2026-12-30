@@ -1,0 +1,21 @@
+0.98 h looked at; in view together: 0 for 39 of 100, 1 for 41 of 100, 2 for 10 of 100, 3 for 5 of 100, 4 for 3 of 100, 5 for 2 of 100, 6 for 1 of 100, 7 for 0 of 100
+
+| the number of people here, an hour | goes up | goes down | of 100 of the time it said fewer than were in one look within the last minute |
+|---|---:|---:|---:|
+| every face, held 0.5 s | 14.2 | 16.3 | 27 |
+| every face, held 1 s | 18.3 | 18.3 | 34 |
+| every face, held 2 s | 18.3 | 17.3 | 45 |
+| every face, held 5 s | 17.3 | 16.3 | 58 |
+| near ones alone, held 0.5 s | 5.1 | 4.1 | 6 |
+| near ones alone, held 1 s | 7.1 | 6.1 | 7 |
+| near ones alone, held 2 s | 8.1 | 7.1 | 11 |
+| near ones alone, held 5 s | 6.1 | 5.1 | 19 |
+| every face, held 2 s in all of 10 | 18.3 | 16.3 | 43 |
+| near ones alone, held 2 s in all of 10 | 8.1 | 7.1 | 10 |
+
+| `world/events`, an hour | |
+|---|---:|
+| face_came | 196.3 |
+| face_gone | 182.0 |
+| arrived | 1.0 |
+| left | 1.0 |

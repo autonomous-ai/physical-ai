@@ -1,0 +1,17 @@
+All it leans on is there.
+
+| the face | the visit it named | what became of it | |
+|---|---|---|---:|
+| far | last seen over a minute ago | away for over a minute | 1 |
+| far | seen within the minute | one visit | 7 |
+| far | seen within the minute | the old number is forgotten | 2 |
+| far | seen within the minute | the old number was a guess | 1 |
+| near | last seen over a minute ago | away by its number, there meanwhile under another | 7 |
+| near | last seen over a minute ago | away for over a minute | 23 |
+| near | last seen over a minute ago | the old number was a guess | 6 |
+| near | last seen over a minute ago | the stay was over | 9 |
+| near | not kept | the old number is forgotten | 11 |
+| near | seen within the minute | gone on with, and taken away in the same look by `unlike` | 1 |
+| near | seen within the minute | one visit | 215 |
+| near | seen within the minute | the old number was a guess | 6 |
+
