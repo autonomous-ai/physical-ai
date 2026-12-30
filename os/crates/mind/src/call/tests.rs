@@ -3951,6 +3951,12 @@ fn a_stop_words_sound_that_tells_nothing_is_no_stop_or_its_lines_to_tell() {
         let mut call = over_a_story(false, heard_us);
         assert!(!call.word_read(read, heard_us + S));
         assert_eq!(said(&mut call, heard_us + S), []);
+        // Unread, it waits for the second look that never comes ([`an_unread_stop_word_over_its_words_is_what_the_second_look_says`]).
+        if read.words_unknown {
+            assert_eq!(call.settled_us(), heard_us - 1);
+            call.second_look_over(heard_us + S + LOOK_WAIT_US);
+            assert_eq!(said(&mut call, heard_us + S + LOOK_WAIT_US), []);
+        }
         assert_eq!(call.settled_us(), heard_us);
 
         let mut call = over_a_story(true, heard_us);
@@ -3997,6 +4003,54 @@ fn an_unread_stop_word_where_somebody_was_heard_speaking_is_a_stop() {
         assert!(stop_heard(&mut call, None, heard_us));
         assert!(!call.word_read(&unknown, heard_us + S));
         assert_eq!(said(&mut call, heard_us + S), is, "spoke {spoke}");
+    }
+}
+
+/// Offline, "Lamp, stop." over the lamp's own words, no line noticed, its sound unread (Nova, E25, 30 Dec 19:38): the gate let go 43 ms
+/// after it held, and `pai-stop`'s second look, sure 0.91 without the lamp's voice, came 0.8 s later to nobody. Now the word waits for
+/// that look, before or after its reading, and is a stop where it is sure. The looks of that day at the lamp's own voice or at
+/// nobody (0.13, 0.43, 0.52), one of an older hint, and none at all (Jade, 30 Dec 14:58, a build with no second look) are none.
+#[test]
+fn an_unread_stop_word_over_its_words_is_what_the_second_look_says() {
+    let heard_us = 100 * S;
+    let unknown = HearingWord {
+        words_unknown: true,
+        ..around(heard_us, None)
+    };
+    let look = |heard, alone, before_ms: i64| StopLooked {
+        word_us: heard_us.checked_add_signed(-before_ms * MS as i64).unwrap(),
+        heard,
+        alone,
+    };
+    let stop = vec![(String::new(), false, Some(CallKind::Stop))];
+    for (looked, is) in [
+        (Some(look(0.839, 0.947, 40)), stop.clone()),
+        (Some(look(0.897, 0.723, 300)), stop.clone()),
+        // In the same block, the word dated by its step before the block's end.
+        (Some(look(0.946, 0.658, -30)), stop),
+        (Some(look(0.770, 0.144, 40)), vec![]),
+        (Some(look(0.508, 0.533, 40)), vec![]),
+        (Some(look(0.320, 0.046, 40)), vec![]),
+        (Some(look(0.839, 0.947, 1_500)), vec![]),
+        (Some(look(0.839, 0.947, -400)), vec![]),
+        (None, vec![]),
+    ] {
+        for look_first in [false, true] {
+            let mut call = over_a_story(false, heard_us);
+            if look_first && let Some(looked) = looked {
+                call.looked(looked, heard_us + 10 * MS);
+            }
+            assert!(!call.word_read(&unknown, heard_us + 40 * MS));
+            let after_us = heard_us + 850 * MS;
+            if !look_first && let Some(looked) = looked {
+                assert_eq!(said(&mut call, heard_us + 40 * MS), []);
+                assert_eq!(call.settled_us(), heard_us - 1, "held for the look");
+                call.looked(looked, after_us);
+            }
+            call.second_look_over(heard_us + 40 * MS + LOOK_WAIT_US);
+            assert_eq!(said(&mut call, after_us), is, "{looked:?} {look_first}");
+            assert_eq!(call.settled_us(), heard_us, "{looked:?} {look_first}");
+        }
     }
 }
 

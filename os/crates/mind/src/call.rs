@@ -50,7 +50,7 @@ use crate::{
 };
 use pai_msgs::{
     CallKind, CallPause, CallVerdict, Called, CalledWhy, EarOpen, Finished, HearingLine,
-    HearingWord, NameHeard, OpenedBy, OverWhat, ReadAgain, StopOver, TurnState, Voice,
+    HearingWord, NameHeard, OpenedBy, OverWhat, ReadAgain, StopLooked, StopOver, TurnState, Voice,
 };
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -111,6 +111,18 @@ const TAPS_KEPT: usize = 8;
 /// A stop this soon after its body or a skill was last seen acting is still
 /// for that: a word takes most of a second to be heard.
 const ACTED_US: u64 = 1_000_000;
+/// An unread stop word in no line, over the lamp's words, waits this long for `pai-stop`'s second look at it (`stop/looked`,
+/// contract 0.575). A look took 0.37 to 1.18 s from its hint on Nova (30 Dec), and the hint comes before the word.
+const LOOK_WAIT_US: u64 = 1_500_000;
+/// A look is of the word heard this long after its hint at the most: a score stays up for 0.9 s. In the hint's own block the word
+/// may be dated up to its steps before the block's end, where the hint is dated: so a little before too.
+const LOOK_SPAN_US: u64 = 1_000_000;
+const LOOK_AFTER_US: u64 = 100_000;
+/// From here on both looks together say a person said it. Of Nova's 30 Dec day, people's stops were 0.83 to 0.91, the lamp's
+/// own voice and nobody 0.10 to 0.52.
+const LOOKED_SURE: f32 = 0.7;
+/// Looks remembered, for a word read after its look came.
+const LOOKS_KEPT: usize = 8;
 
 /// What came of asking whether a line was said to the lamp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -487,6 +499,8 @@ struct Word {
     asked: bool,
     /// The lamp moved as it was heard: with nobody to say what it was, the arm stops.
     over_a_move: bool,
+    /// Unread, in no line, over the lamp's words: until when it waits for the second look ([`Call::looked`]).
+    look_by_us: Option<u64>,
 }
 
 /// A stop or a pause a model heard before its line had begun.
@@ -538,6 +552,8 @@ pub struct Call {
     over_a_move_us: Option<u64>,
     /// The stop words heard that aren't known yet for what they were, the oldest first.
     words: VecDeque<Word>,
+    /// `pai-stop`'s newest second looks (`stop/looked`).
+    looks: VecDeque<StopLooked>,
     /// Up to where `pai-hear` has decided about what it heard.
     listened_us: u64,
     /// The newest stop word read, or found in what the gate holds for.
@@ -1595,6 +1611,7 @@ impl Call {
                 line: open.map(|index| self.lines[index].id.clone()),
                 asked: false,
                 over_a_move,
+                look_by_us: None,
             });
         }
         match open {
@@ -1711,7 +1728,7 @@ impl Call {
     /// What stands in the sound a stop word was heard in (`hearing/word`), read at `now_us`. True when the model is to be asked
     /// what the word was ([`Self::word_judged`]). It is no line: whoever spoke says the rest in lines of their own. With no
     /// words in it nobody spoke, and where nobody could read it and nobody was heard speaking in it, nobody is known to have said "stop": over a move the arm
-    /// stops all the same, over its words alone it goes on (contract 0.403). But a word in a line is told by that line's own
+    /// stops all the same, over its words alone it goes on (contract 0.403) unless `pai-stop`'s second look is sure (0.575). But a word in a line is told by that line's own
     /// words then, at its next pause.
     pub fn word_read(&mut self, heard: &HearingWord, now_us: u64) -> bool {
         let word_us = heard.word_us;
@@ -1732,6 +1749,7 @@ impl Call {
             word.asked = heard.words.is_some();
             return word.asked;
         }
+        let held = self.words.iter().any(|word| word.at_us == word_us);
         let over_a_move = (self.words.iter()).any(|word| word.at_us == word_us && word.over_a_move);
         self.words.retain(|word| word.at_us != word_us);
         if heard.words.is_none() && !heard.words_unknown {
@@ -1743,6 +1761,7 @@ impl Call {
             line: None,
             asked: true,
             over_a_move: over_a_move || self.over_a_move_us == Some(word_us),
+            look_by_us: None,
         });
         if heard.words_unknown {
             // Somebody was heard speaking in its sound, and the lamp's own voice opens hardly any line: it was their stop, also
@@ -1755,14 +1774,69 @@ impl Call {
                         .is_none_or(|ended_us| ended_us >= heard.from_us)
                     && (line.unread || !line.heard)
             };
-            let answer = if !self.is_the_name(word_us) && self.lines.iter().any(unread) {
+            let the_name = self.is_the_name(word_us);
+            let answer = if !the_name && self.lines.iter().any(unread) {
                 Answer::Asks(CallKind::Stop)
+            } else if held && self.speaking && !over_a_move && !the_name {
+                // Over its own words nobody was noticed, as offline nothing reads them: `pai-stop`'s second look, without the
+                // lamp's voice, tells (Nova, E25, 30 Dec: "Lamp, stop." let go 43 ms after the hold, sure 0.91 came 0.8 s later).
+                match self.look_at(word_us) {
+                    Some(answer) => answer,
+                    None => {
+                        if let Some(word) = self.words.back_mut() {
+                            word.look_by_us = Some(now_us + LOOK_WAIT_US);
+                        }
+                        return false;
+                    }
+                }
             } else {
                 Answer::NobodyKnows
             };
             self.word_judged(word_us, answer, now_us);
         }
         !heard.words_unknown
+    }
+
+    /// What the newest second look of the word heard at `word_us` says: a stop where it is sure, else nobody knows.
+    fn look_at(&self, word_us: u64) -> Option<Answer> {
+        let of_it = |look: &&StopLooked| {
+            (word_us.saturating_sub(LOOK_SPAN_US)..=word_us + LOOK_AFTER_US).contains(&look.word_us)
+        };
+        let look = self.looks.iter().rev().find(of_it)?;
+        Some(if look.sure() >= LOOKED_SURE {
+            Answer::Asks(CallKind::Stop)
+        } else {
+            Answer::NobodyKnows
+        })
+    }
+
+    /// `pai-stop` looked again at a hint over the lamp's voice (`stop/looked`), read at `now_us`: a word that waits for it is judged by
+    /// it. One that has waited [`LOOK_WAIT_US`] for none is no stop, as before there was a second look ([`Self::second_look_over`]).
+    pub fn looked(&mut self, looked: StopLooked, now_us: u64) {
+        self.looks.push_back(looked);
+        if self.looks.len() > LOOKS_KEPT {
+            self.looks.pop_front();
+        }
+        let waiting: Vec<u64> = (self.words.iter())
+            .filter(|word| word.look_by_us.is_some())
+            .map(|word| word.at_us)
+            .collect();
+        for word_us in waiting {
+            if let Some(answer) = self.look_at(word_us) {
+                self.word_judged(word_us, answer, now_us);
+            }
+        }
+    }
+
+    /// The words that waited for a second look until `now_us` and got none are no stop over the lamp's words (contract 0.403).
+    pub fn second_look_over(&mut self, now_us: u64) {
+        let over: Vec<u64> = (self.words.iter())
+            .filter(|word| word.look_by_us.is_some_and(|by_us| by_us <= now_us))
+            .map(|word| word.at_us)
+            .collect();
+        for word_us in over {
+            self.word_judged(word_us, Answer::NobodyKnows, now_us);
+        }
     }
 
     /// Whether the ears had noticed somebody speaking at any time from `from_us` to `until_us`: a line was open then. Of the

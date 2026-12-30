@@ -17,8 +17,8 @@ use pai_msgs::{
     BodyPosture, CallKind, CallOpen, CallPause, CallVerdict, Called, Diagnostic, Finished,
     GateHold, GateSenses, GateStop, HearingHeard, HearingLine, HearingTurn, HearingWord, Level,
     LineSource, MindHearRequest, NameHeard, Online, ReadAgain, SaidLine, SkillEvent, StopHeard,
-    StopSettled, StopWord, TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState,
-    WorldState, WorldView,
+    StopLooked, StopSettled, StopWord, TouchEvent, TouchGesture, TouchSource, TurnState,
+    VoiceState, WorldState, WorldView,
 };
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -98,6 +98,19 @@ fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
 #[cfg(any(not(target_os = "linux"), test))]
 fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
     bus.subscribe_typed(StopHeard::TOPIC, SUBSCRIBER, StopHeard::TYPE)
+}
+
+/// `pai-stop`'s second looks over the lamp's voice, from `pai-stop` alone, as the kernel names it (Linux, every lamp).
+#[cfg(all(target_os = "linux", not(test)))]
+fn second_looks(bus: &Bus) -> std::io::Result<Subscriber> {
+    let (topic, of) = (StopLooked::TOPIC, StopLooked::TYPE);
+    bus.subscribe_from(topic, SUBSCRIBER, of, StopLooked::WRITERS)
+}
+
+/// Off Linux no kernel names a sender: read by its type alone.
+#[cfg(any(not(target_os = "linux"), test))]
+fn second_looks(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_typed(StopLooked::TOPIC, SUBSCRIBER, StopLooked::TYPE)
 }
 
 /// What stands in the sound a stop word was heard in, from `pai-hear` alone, as the kernel names it (Linux, every lamp).
@@ -1002,6 +1015,7 @@ pub fn serve(
     let mut asked_stops = stops_asked(bus)?;
     let mut heard = bus.subscribe_typed(HearingHeard::TOPIC, SUBSCRIBER, HearingHeard::TYPE)?;
     let mut read_words = word_reads(bus)?;
+    let mut looks = second_looks(bus)?;
     // The quick reading that nobody was asked about, for as long as the better one hasn't come.
     let mut passed_over: Option<HearingWord> = None;
     let mut own = Saying::on(bus)?;
@@ -1599,6 +1613,16 @@ pub fn serve(
             }
         });
         call.held_for(held_for, now_us);
+        any |= take(&mut looks, &mut counts, |message| {
+            match message.parse::<StopLooked>() {
+                Ok(looked) if looked.check().is_ok() => {
+                    call.looked(looked, now_us);
+                    true
+                }
+                _ => false,
+            }
+        });
+        call.second_look_over(now_us);
         let verdicts = call.take_for_talk(now_us, |id| {
             asking.is_some_and(|ask| ask.talk.is_some())
                 && over.iter().any(|line| {

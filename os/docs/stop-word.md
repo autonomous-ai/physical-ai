@@ -1850,7 +1850,7 @@ Nine recordings of the lamp's own microphone, with 280 stops really played to it
 - **What was tried besides:** a model taught on what the canceller leaves hears more (204 of 280), and its own voice more often too; the readers given the cleaned sound wrote 73 of 103 for 79 before.
 - `examples/looks_again.rs` runs just this on recordings, and tells how long it takes.
 
-**Nobody goes by it yet,** and none of this was measured on a lamp.
+**`pai-mind` goes by it for one case alone** (contract [0.575](contract/0.575.md)): a stop word over the lamp's words whose sound nobody could read, in no line. It waits up to 1.5 s for the look, the arm held, and both looks from 0.7 on make it a stop. On Nova (30 Dec) people's stops were 0.83 to 0.91, its own voice and nobody 0.10 to 0.52. The table above is of recordings, not of a lamp.
 
 ## Not shown
 
