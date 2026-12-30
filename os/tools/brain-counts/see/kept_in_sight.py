@@ -7,12 +7,15 @@ body/joint_states. Of a build before it the same numbers are the "before".
 
 FRESH   of the seconds in which it attends to a thing with a place, and the base points within 5 degrees of where it did as that picture was taken: how old the place is. Bar: at most 8 s in 9 of 10
 STAYS   of one naming's places that follow each other, with every joint within half a degree as the two pictures were taken: how many are over 4 of 160 points apart. Bar: at most 1 in 100, of 100 and more
-STILL   the base swings 3 degrees and more and is back within 1 degree in 3 s, for ten minutes on a thing; beside it the same while it attends to none. Bar: at most 1 in ten minutes
-Under ten minutes on a thing with a place nothing is said. Bars set before any run. No model; prints numbers alone."""
+STILL   where it points swings 3 degrees and more sideways, or 2.5 up or down, and is back within 1 degree in 3 s: sideways (the base) and up and down (head, shoulder and elbow together, as `head_settle.rs` has it), each by itself, for ten
+        minutes on a thing; beside it the same while it attends to none. Bar: at most 1 in ten minutes, both together. Up and down since Look-up (30 December, 15:08): a nod each second passed.
+Under ten minutes on a thing with a place nothing is said. How old a place is grows while nothing is said: each stretch is split where it passes 8 s, so that it
+doesn't hang on how often the mind speaks (Arena, 30 December, 15:04). Bars set before any run. No model; prints numbers alone."""
 import argparse, base64, bisect, datetime, gzip, json, math, statistics, sys
 
 MIND, POSE = "mind/state", "body/joint_states"
 GOOD_FOR, LEAST_S, HOLDS_MS = 8.0, 600, 3_000
+OFF = (3.0, 2.5)          # degrees sideways and up and down: just under what `pai-body` turns and nods for, 40 and 30 counts
 
 
 def read(names, since=0, until=1 << 60):
@@ -42,8 +45,13 @@ def read(names, since=0, until=1 << 60):
     return sorted(minds, key=lambda one: one[0]), sorted(poses, key=lambda one: one[0])
 
 
-def swings(track):
-    """How often the base goes 3 degrees and more off and is back within 1 in 3 s: `track` is (ms, degrees)."""
+def points(pose):
+    """Where it points, degrees sideways and up and down."""
+    return pose["base_yaw"], pose.get("head_pitch", 0.0) + pose.get("shoulder", 0.0) - pose.get("elbow", 0.0)
+
+
+def swings(track, off=OFF[0]):
+    """How often it goes `off` degrees and more off and is back within 1 in 3 s: `track` is (ms, degrees)."""
     count, n = 0, 0
     while n < len(track):
         at, was = track[n]
@@ -52,7 +60,7 @@ def swings(track):
             then, now = track[later]
             if then - at > 3_000:
                 break
-            if away is None and abs(now - was) >= 3:
+            if away is None and abs(now - was) >= off:
                 away = later
             elif away is not None and abs(now - was) <= 1:
                 back = later
@@ -68,7 +76,7 @@ def measure(minds, poses):
         n = bisect.bisect_right(times, at) - 1
         return poses[n][1] if n >= 0 and at - times[n] <= 1_000 else None
 
-    ages, turned_away, steps, jumps, on, off = [], 0.0, 0, 0, [], []
+    ages, turned_away, steps, jumps, moved, on, off = [], 0.0, 0, 0, 0, [], []
     last = None
     for (at, mind), later in zip(minds, [one[0] for one in minds[1:]] + [None]):
         lasts = min((later or at) - at, HOLDS_MS) / 1_000
@@ -90,6 +98,8 @@ def measure(minds, poses):
             if last[3] and then and all(abs(then[joint] - last[3].get(joint, 1e9)) <= 0.5 for joint in then):
                 steps += 1
                 jumps += max(abs(place[2]["x"] - last[2]["x"]) * 160, abs(place[2]["y"] - last[2]["y"]) * 120) > 4
+            else:
+                moved += 1
         last = place
 
     def swung(spans):
@@ -100,19 +110,23 @@ def measure(minds, poses):
                 whole[-1][1] = until
             else:
                 whole.append([since, until])
-        count = sum(swings([(at, pose["base_yaw"]) for at, pose in poses[bisect.bisect_left(times, since):bisect.bisect_right(times, until)] if "base_yaw" in pose]) for since, until in whole)
-        return count, sum(until - since for since, until in whole) / 1_000
-    return {"ages": ages, "turned_away": turned_away, "steps": steps, "jumps": jumps, "on": swung(on), "off": swung(off), "poses": len(poses)}
+        tracks = [[(at, points(pose)) for at, pose in poses[bisect.bisect_left(times, since):bisect.bisect_right(times, until)] if "base_yaw" in pose] for since, until in whole]
+        return [sum(swings([(at, where[way]) for at, where in track], OFF[way]) for track in tracks) for way in (0, 1)], sum(until - since for since, until in whole) / 1_000
+    return {"ages": ages, "turned_away": turned_away, "steps": steps, "jumps": jumps, "moved": moved, "on": swung(on), "off": swung(off), "poses": len(poses)}
+
+
+def older(ages, than):
+    """For how many seconds the place was older than that: `ages` are (its age as a stretch began, how long the stretch lasts)."""
+    return sum(min(lasts, max(0.0, age + lasts - than)) for age, lasts in ages)
 
 
 def at_share(ages, share):
-    """The age that so much of the time isn't over."""
-    ages, left = sorted(ages), share * sum(lasts for _, lasts in ages)
-    for age, lasts in ages:
-        left -= lasts
-        if left <= 1e-9:
-            return age
-    return 0.0
+    """The age that it isn't over for so much of the time."""
+    whole, least, most = sum(lasts for _, lasts in ages), 0.0, max((age + lasts for age, lasts in ages), default=0.0)
+    for _ in range(40):
+        half = (least + most) / 2
+        least, most = (half, most) if older(ages, half) > (1 - share) * whole else (least, half)
+    return most
 
 
 def show(got):
@@ -124,14 +138,15 @@ def show(got):
     if seconds < LEAST_S:
         print("TOO FEW")
         return "TOO FEW"
-    late = sum(lasts for age, lasts in got["ages"] if age > GOOD_FOR)
-    print(f"how old the place is: the middle {at_share(got['ages'], 0.5):.1f} s, nine in ten {at_share(got['ages'], 0.9):.1f}, the oldest {max((age for age, _ in got['ages']), default=0):.0f}; over 8 s in {late / max(faces, 1e-9) * 100:.0f} of 100 of the time")
-    print(f"places that follow each other with the lamp standing still: {got['steps']}, over 4 points apart {got['jumps']}")
-    per = {name: (count, seconds, count / max(seconds, 1e-9) * 600) for name, (count, seconds) in (("on a thing", got["on"]), ("on none", got["off"]))}
-    for name, (count, seconds_, rate) in per.items():
-        print(f"the base swings and is back, {name}: {count} in {seconds_ / 60:.1f} min, {rate:.1f} in ten minutes")
+    late = older(got["ages"], GOOD_FOR)
+    print(f"how old the place is: the middle {at_share(got['ages'], 0.5):.1f} s, nine in ten {at_share(got['ages'], 0.9):.1f}, the oldest {max((age + lasts for age, lasts in got['ages']), default=0):.0f}; over 8 s in {late / max(faces, 1e-9) * 100:.0f} of 100 of the time")
+    print(f"places that follow each other with the lamp standing still: {got['steps']}, over 4 points apart {got['jumps']}; left out, as it moved between the two pictures: {got['moved']}")
+    rate = {}
+    for name, ((sideways, up_and_down), seconds) in (("on a thing", got["on"]), ("on none", got["off"])):
+        rate[name] = (sideways + up_and_down) / max(seconds, 1e-9) * 600
+        print(f"swings and is back, {name}, {seconds / 60:.1f} min: sideways {sideways}, up and down {up_and_down}; {rate[name]:.1f} in ten minutes")
     says = [f"FRESH {'holds' if faces and late <= 0.1 * faces else 'MISSED'}", f"STAYS {'too few' if got['steps'] < 100 else 'holds' if got['jumps'] * 100 <= got['steps'] else 'MISSED'}",
-            f"STILL {'not known' if not got['poses'] else 'holds' if per['on a thing'][2] <= 1 else 'MISSED'}"]
+            f"STILL {'not known' if not got['poses'] else 'holds' if rate['on a thing'] <= 1 else 'MISSED'}"]
     print(" · ".join(says))
     return " · ".join(says)
 
