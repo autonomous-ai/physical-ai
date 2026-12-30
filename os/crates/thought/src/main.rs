@@ -405,6 +405,14 @@ fn event_told(event: &WorldEvent, no_start: bool) -> String {
         None => kind,
     }
 }
+/// What a step started by `event` alone is about: its `ref` when that is an id, else still `before`. The air's
+/// new feel (`stuffy`) is no id for a step's `cause_id`.
+fn stirred_id(event: &WorldEvent, before: Option<String>) -> Option<String> {
+    (event.r#ref.clone())
+        .filter(|_| event.kind.ref_is_an_id())
+        .or(before)
+}
+
 /// Only a sign-in needs the code placeholder in the thinking. For other private replies
 /// the thinking hears the words and the talk's withholding mark protects its record.
 fn secret_told(decision: MindDecision, secrets: &mut std::collections::VecDeque<String>) {
@@ -1189,7 +1197,7 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     if event.kind.starts_a_step_alone() {
                         fresh.stirred = true;
-                        fresh.stirred_id = event.r#ref.clone().or(fresh.stirred_id);
+                        fresh.stirred_id = stirred_id(&event, fresh.stirred_id);
                     }
                     if event.kind.is_of_a_face()
                         && let Some(track) = &event.r#ref
@@ -1948,6 +1956,15 @@ mod tests {
             since_us: None,
         };
         assert_eq!(event_told(&air, false), "air (stuffy)");
+        // Its feel is no id: a step it starts keeps the id before.
+        let before = Some("line-3".to_owned());
+        assert_eq!(stirred_id(&air, before.clone()), before);
+        let face = WorldEvent {
+            kind: WorldEventKind::FaceCame,
+            r#ref: Some("track-1".into()),
+            ..air
+        };
+        assert_eq!(stirred_id(&face, before).as_deref(), Some("track-1"));
     }
 
     /// That they left is told late, and says so: read as just now, the lamp looked after somebody long gone.

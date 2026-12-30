@@ -1192,6 +1192,12 @@ impl WorldEventKind {
         !self.is_the_lamps_own() && !self.is_of_the_list_alone()
     }
 
+    /// Whether its `ref`, when it has one, names something with an id (a track, a line, an ask) that a step can be
+    /// about. A change of the air or the health has its new value there instead (`stuffy`), which is no id.
+    pub fn ref_is_an_id(self) -> bool {
+        !matches!(self, Self::Air | Self::Health)
+    }
+
     /// Whether it says only that a face came, went or turned: `ref` is its track.
     pub fn is_of_a_face(self) -> bool {
         matches!(
