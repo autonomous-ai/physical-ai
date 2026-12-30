@@ -177,7 +177,8 @@ DANGER_TOLD, DANGER_HOME, DANGER_ASKED = (LOOP + ("--mind-script", os.path.join(
                                           for what, mind in (("told", "danger.model.json"), ("home", "danger.model.json"), ("asked", "danger-asked.model.json")))
 DANGER_UNSURE = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "danger-unsure.model.json"), "--thought-script", os.path.join(SCENE_FILES, "danger-told.thought.json"))
 DANGER_DOOR = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "danger-door.model.json"), "--thought-script", os.path.join(SCENE_FILES, "danger-told.thought.json"))
-DANGER_OVER_STORY = (*LOOP, "--mind-script", os.path.join(SCENE_FILES, "danger-over-story.model.json"), "--thought-script", os.path.join(SCENE_FILES, "danger-over-story.thought.json"))
+# Said by `pai-speak` itself: the stand-in voice ranks a warning of the mind's behind an answer, and the lamp's own doesn't.
+DANGER_OVER_STORY = (*LOOP, "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "danger-over-story.model.json"), "--thought-script", os.path.join(SCENE_FILES, "danger-over-story.thought.json"))
 # Without `--kit`, whose stand-in for the eyes has `eyes/who`: this scene answers on it.
 PHOTO_QUESTION = ("--full", "--brain", "--mind-script", os.path.join(SCENE_FILES, "photo-question.model.json"),
                   "--thought-script", os.path.join(SCENE_FILES, "photo-question.thought.json"))
