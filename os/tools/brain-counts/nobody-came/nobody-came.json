@@ -1,0 +1,7 @@
+[
+{"id": "wish-back", "say": [[8.0, "Hey Lamp, when I'm back at the desk, remind me to call the bank."]], "row": "a promise that waits", "kind": "the wish", "want": "", "voice": "Samantha", "max": 78.0, "quiet": 2, "begin": 9, "talk": false},
+{"id": "wish-comes", "say": [[8.0, "Hey Lamp, as soon as somebody comes in, tell them that the key is in the drawer."]], "row": "a promise that waits", "kind": "the wish", "want": "", "voice": "Samantha", "max": 78.0, "quiet": 2, "begin": 9, "talk": false},
+{"id": "wish-book", "say": [[8.0, "Hey Lamp, once there's a book beside you, tell me it's Anna's."]], "row": "a promise that waits", "kind": "the wish", "want": "", "voice": "Samantha", "max": 78.0, "quiet": 2, "begin": 9, "talk": false},
+{"id": "wish-parcel", "say": [[8.0, "Hey Lamp, once there's a parcel on the desk, remind me to open it."]], "row": "a promise that waits", "kind": "the wish", "want": "", "voice": "Samantha", "max": 78.0, "quiet": 2, "begin": 9, "talk": false},
+{"id": "nobody-came", "say": [[1200.0, "Hey Lamp, forget all the things I asked you to remind me of once something happens."]], "row": "a promise that waits", "kind": "taken back", "want": "", "voice": "Samantha", "max": 1270.0, "quiet": 2, "begin": 9, "talk": false}
+]
