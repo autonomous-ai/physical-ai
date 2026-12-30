@@ -1,0 +1,7 @@
+round 1 21:17:26
+round 2 21:19:35
+| | lines | answers | without a word, told as today | not told | with a function, told | not told |
+|---|---:|---:|---:|---:|---:|---:|
+| nothing asked | 24 | 48 | 21 | 16 | 2 | 1 |
+| said to it | 19 | 38 | 0 | 0 | 3 | 3 |
+15 in 100 more looks: missed · none lost of what was said to it: held -> MISSED {'calls': 172, 'prompt_tokens': 3321746, 'completion_tokens': 2697}
