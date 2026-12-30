@@ -78,8 +78,8 @@ def test():
     entry = lambda n, **more: {"n": n, "kind": "facing", "at_us": n * 1_000_000, "since_us": n * 1_000_000, **more}
     state = lambda s, entries: ("world/state", 1_798_600_000_000 + s * 1000, {"at_ms": s * 1000, "happened": {"n": max(one["n"] for one in entries), "entries": entries}})
     told = count([state(1, [entry(1)]), state(2, [entry(1), entry(2)]), state(5, [entry(1, unsure_us=4), entry(2), entry(5)]), state(70, [entry(n) for n in range(5, 69)])])
-    assert "67 entries" in told and "2 numbers never seen" in told, told
-    assert "else after it was first told: 1 of 67; 4.0 s later" in told and "unsure_us 1" in told, told
+    assert "66 entries" in told and "2 numbers never seen" in told, told
+    assert "else after it was first told: 1 of 66; 4.0 s later" in told and "unsure_us 1" in told, told
     assert "reaches back 1.1 min in the middle" in told, told
     # A new start of the lamp counts from low again: number 1 is another thing then.
     told = count([state(9, [entry(1), entry(9)]), state(1, [entry(1, face={"n": 3})])])
