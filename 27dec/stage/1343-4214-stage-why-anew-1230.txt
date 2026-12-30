@@ -1,0 +1,18 @@
+2 visits, 2 of them a coming with nobody there; 0 begun anew while somebody was there
+
+| the way | same | other | joined | back | left | brief | stays | all |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **undone**: taken for the lost one, and a print or a name undid it | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| **one more**: all the others are in view: one face more | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| **two new**: two or more new faces in one look | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| **two lost**: two or more lost in the same look: it may be either's | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| **one for one**: one lost, one new, and still not gone on with | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| all | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+- *same*: the same person, by the name
+- *other*: somebody else, by the name
+- *joined*: the lost one's visit goes on and this one is gone in the same look: the same person after all, known late
+- *back*: the lost one is there again beside it, so it was another
+- *left*: gone, and the lost one is there again later: nobody can say
+- *brief*: gone again within 2 s, nobody else came of it
+- *stays*: no name; the lost one never came back: most likely the same person

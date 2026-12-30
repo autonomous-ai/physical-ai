@@ -1,0 +1,50 @@
+13:11:16 to 13:16:17, 41 hands on the head, 1 sittings; no end told of 37
+
+| the lamp was, the hand | right | of | s until it changed, middle and most | bar 9 of 10 |
+|---|---:|---:|---|---|
+| awake, held: asleep | 14 | 15 | 3.02, 3.03 | held |
+| awake, short: still awake | 12 | 12 | – | held |
+| asleep, held: awake | 12 | 12 | 1.03, 1.05 | held |
+| asleep, short: sleeps on | 1 | 1 | – | too few |
+- aside: asleep, and awake before the hand can have done it: 1
+    13:11:16 1.29 s, awake, short: still awake: right
+    13:11:28 1.15 s, awake, short: still awake: right
+    13:11:30 1.10 s, awake, short: still awake: right
+    13:11:52 1.37 s, awake, short: still awake: right
+    13:12:35 0.91 s, awake, short: still awake: right
+    13:12:47 1.04 s, awake, short: still awake: right
+    13:12:48 0.89 s, awake, short: still awake: right
+    13:12:50 1.19 s, awake, short: still awake: right
+    13:12:53 0.85 s, awake, short: still awake: right
+    13:13:12 2.47 s, awake, short: still awake: right
+    13:14:19 1.14 s, awake, short: still awake: right
+    13:15:04 2.50 s, awake, short: still awake: right
+    13:11:23 3.85 s, awake, held: asleep: WRONG
+    13:12:00 10.88 s, awake, held: asleep: right, changed after 3.03 s
+    13:12:19 4.50 s, awake, held: asleep: right, changed after 3.01 s
+    13:12:37 3.12 s, awake, held: asleep: right, changed after 3.02 s
+    13:12:54 7.27 s, awake, held: asleep: right, changed after 3.01 s
+    13:13:06 4.97 s, awake, held: asleep: right, changed after 3.02 s
+    13:13:15 10.22 s, awake, held: asleep: right, changed after 3.02 s
+    13:13:30 3.74 s, awake, held: asleep: right, changed after 3.01 s
+    13:13:39 7.82 s, awake, held: asleep: right, changed after 3.02 s
+    13:13:58 15.73 s, awake, held: asleep: right, changed after 3.02 s
+    13:14:20 7.78 s, awake, held: asleep: right, changed after 3.02 s
+    13:14:48 5.20 s, awake, held: asleep: right, changed after 3.01 s
+    13:15:07 7.86 s, awake, held: asleep: right, changed after 3.02 s
+    13:15:19 3.78 s, awake, held: asleep: right, changed after 3.02 s
+    13:15:30 47.44 s, awake, held: asleep: right, changed after 3.02 s
+    13:12:16 1.14 s, asleep, held: awake: right, changed after 1.03 s
+    13:12:27 3.19 s, asleep, held: awake: right, changed after 1.03 s
+    13:12:42 5.04 s, asleep, held: awake: right, changed after 1.05 s
+    13:13:11 1.19 s, asleep, held: awake: right, changed after 1.04 s
+    13:13:26 3.81 s, asleep, held: awake: right, changed after 1.03 s
+    13:13:34 5.14 s, asleep, held: awake: right, changed after 1.03 s
+    13:13:47 10.50 s, asleep, held: awake: right, changed after 1.02 s
+    13:14:14 5.12 s, asleep, held: awake: right, changed after 1.02 s
+    13:14:28 19.81 s, asleep, held: awake: right, changed after 1.03 s
+    13:14:54 10.53 s, asleep, held: awake: right, changed after 1.04 s
+    13:15:15 3.83 s, asleep, held: awake: right, changed after 1.02 s
+    13:15:23 6.50 s, asleep, held: awake: right, changed after 1.03 s
+    13:12:41 0.24 s, asleep, short: sleeps on: right
+    13:13:02 2.34 s, aside: asleep, and awake before the hand can have done it: aside, changed after 0.17 s
