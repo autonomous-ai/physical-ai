@@ -1059,7 +1059,7 @@ fn done(answer: &str) -> bool {
 }
 
 /// Whether `line` asked for talk to be forgotten and `answer` says some was:
-/// done, and not "0 removed".
+/// done, and not "0 removed" (a reply that went while its line stayed, `kept_lines`, is some).
 fn forgot_something(line: &[u8], answer: &str) -> bool {
     let Ok(asked) = serde_json::from_slice::<serde_json::Value>(line) else {
         return false;
@@ -1067,8 +1067,10 @@ fn forgot_something(line: &[u8], answer: &str) -> bool {
     let op = asked["op"].as_str().unwrap_or_default();
     (matches!(op, "forget_person" | "forget_about")
         || pai_msgs::MEMORY_FORGETS_TELLING_EXCHANGES.contains(&op))
-        && serde_json::from_str::<serde_json::Value>(answer)
-            .is_ok_and(|answer| answer["ok"] == true && answer["removed"] != 0)
+        && serde_json::from_str::<serde_json::Value>(answer).is_ok_and(|answer| {
+            answer["ok"] == true
+                && (answer["removed"] != 0 || answer["kept_lines"].as_u64().unwrap_or(0) > 0)
+        })
 }
 
 #[cfg(test)]

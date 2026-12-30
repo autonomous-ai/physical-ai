@@ -1083,15 +1083,17 @@ async fn a_forget_in_a_care_turn_still_reaches_memory_and_a_failure_is_told_so()
 }
 
 /// Memory forgets by the words themselves, so the model is told what is still kept that comes closest
-/// by meaning, found or not, and may forget that too before it says it is done: also when it has
-/// spoken already. Where memory refused, nothing was looked for.
+/// by meaning, found or not. Found nothing, the words missed and the closest is what they named in
+/// other words: the model forgets it by its own words (#13157). Found something, the closest is a guess
+/// at what else they meant, and a forget of it is held at this line: the model is told to ask them
+/// first, with that line. Where memory refused, nothing was looked for, and the second forget goes.
 #[tokio::test]
 async fn a_forget_is_told_what_is_still_kept_that_comes_closest() {
     let kept = "They are allergic to nuts.";
-    for (first, looked) in [
-        (json!({"ok": true, "removed": 0}), true),
-        (json!({"ok": true, "removed": 1}), true),
-        (json!({"ok": false, "error": "too_much"}), false),
+    for (first, looked, held) in [
+        (json!({"ok": true, "removed": 0}), true, false),
+        (json!({"ok": true, "removed": 1}), true, true),
+        (json!({"ok": false, "error": "too_much"}), false, false),
     ] {
         let model = Scripted::new(vec![
             Turn::says(&["Of course."]).calling("forget", json!({"words": ["nut allergy"]})),
@@ -1113,19 +1115,92 @@ async fn a_forget_is_told_what_is_still_kept_that_comes_closest() {
         hear(&mind, line("l-9", "Forget my nut allergy")).await;
         let asked: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
         let ask = |words: Value| json!({"op": "forget_about", "about": [words]});
-        assert_eq!(
-            asked,
-            [
-                ask(json!(["nut", "allergy"])),
-                ask(json!(["allergic", "nuts"]))
-            ],
-            "{first}"
-        );
+        let mut sent = vec![ask(json!(["nut", "allergy"]))];
+        if !held {
+            sent.push(ask(json!(["allergic", "nuts"])));
+        }
+        assert_eq!(asked, sent, "{first}");
         let told = model.asked()[1].messages.last().unwrap()["content"].clone();
         let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
         let closest = if looked { json!([kept]) } else { Value::Null };
         assert_eq!(told[acts::CLOSEST], closest, "{told}");
+        let second = model.asked()[2].messages.last().unwrap()["content"].clone();
+        let second: Value = serde_json::from_str(second.as_str().unwrap()).unwrap();
+        assert_eq!(second["why"] == acts::ASK_FIRST, held, "{first} {second}");
+        if held {
+            assert_eq!(second[acts::CLOSEST], json!([kept]), "{second}");
+            assert_eq!(second["next"], acts::IF_CLOSEST, "{second}");
+        }
     }
+}
+
+/// Nova, 29 Dec (kit-nova-1229, s035-s037): "forget what I said about my car" took the Volvo, the
+/// model was told the husband's Fiat came closest, and forgot that too at the same line; "what does my
+/// husband drive?" then found nothing. The closest stays until a later line of theirs.
+#[tokio::test]
+async fn a_closest_line_is_not_forgotten_without_their_yes() {
+    let fiat = "Hey, Lamp. My husband drives a red Fiat.";
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling("forget", json!({"words": ["blue", "Volvo"]})),
+        Turn::says(&[]).calling("forget", json!({"words": ["red", "Fiat"]})),
+        Turn::says(&["Done."]),
+    ]);
+    let removed = json!({"ok": true, "removed": 1});
+    let stage = Arc::new(Stage::default().answering(acts::MEMORY_FORGET, Ok(removed)));
+    let senses = Given {
+        world: Some(standing()),
+        recalled: vec![fiat.to_owned()],
+        recall_wait: Duration::ZERO,
+    };
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(senses),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    hear(&mind, line("l-9", "Forget what I said about my car")).await;
+    let asked: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
+    assert_eq!(
+        asked,
+        [json!({"op": "forget_about", "about": [["blue", "Volvo"]]})]
+    );
+    let held = model.asked()[2].messages.last().unwrap()["content"].clone();
+    let held: Value = serde_json::from_str(held.as_str().unwrap()).unwrap();
+    assert_eq!(held["why"], acts::ASK_FIRST, "{held}");
+    assert_eq!(held[acts::CLOSEST], json!([fiat]), "{held}");
+}
+
+/// A thing they named themselves is no guess: "forget the blue Volvo and the red Fiat", with both
+/// forgets in one turn, sends both, though the Fiat line came back as the Volvo's closest first.
+#[tokio::test]
+async fn a_forget_they_named_goes_though_it_came_back_closest() {
+    let fiat = "Hey, Lamp. My husband drives a red Fiat.";
+    let model = Scripted::new(vec![
+        Turn::says(&[])
+            .calling("forget", json!({"words": ["blue", "Volvo"]}))
+            .calling("forget", json!({"words": ["red", "Fiat"]})),
+        Turn::says(&["Done."]),
+    ]);
+    let removed = json!({"ok": true, "removed": 1});
+    let stage = Arc::new(Stage::default().answering(acts::MEMORY_FORGET, Ok(removed)));
+    let senses = Given {
+        world: Some(standing()),
+        recalled: vec![fiat.to_owned()],
+        recall_wait: Duration::ZERO,
+    };
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(senses),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    hear(&mind, line("l-9", "Forget the blue Volvo and the red Fiat")).await;
+    let asked: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
+    let ask = |words: Value| json!({"op": "forget_about", "about": [words]});
+    assert_eq!(
+        asked,
+        [ask(json!(["blue", "Volvo"])), ask(json!(["red", "Fiat"]))]
+    );
 }
 
 /// Memory finds a forget's line by its words as written, so the model is told to copy them from the
@@ -6801,6 +6876,7 @@ fn an_answer(out: mpsc::Sender<String>) -> Answer {
         work_read: None,
         places: Vec::new(),
         names_it: false,
+        offered: Vec::new(),
         telling: crate::record::Telling::default(),
         pictures: Default::default(),
         view_us: 0,
