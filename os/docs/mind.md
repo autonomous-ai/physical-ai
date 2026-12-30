@@ -942,6 +942,10 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   before another look: in the first hundred questions (26 Dec) 11 answers
   asked for leave with the answer still missing, and 2 looked again. It is told what it said to them after each
   look before: not knowing that, it told them half an answer nine times over for one question.
+- **The time there, beside the pages** (`time::beside_pages`): a look about another place whose time matters names that place's zone (`zone`, as
+  `the_time` takes it), and the turn that tells it is told "In America/New_York it is now 11:22 in the morning, …, 12 hours behind here." That turn has
+  no `the_time` to call, and in its head the talk made "it's on right about now" of a game nine hours off (30 Dec, #13270). Of a zone that isn't
+  known, a clock that isn't set, or a place with the same time as here it says nothing.
 - **A look it says is a look** (`keeps_its_word`): "Let me try again." with nothing called was the last they heard, 4
   times of 6 (the lamp, 29 Dec). So once such an answer is out and called nothing, the model that thinks first is asked whether
   its words end with it saying that it looks once more (`says_it_looks.md`). Behind a yes the talk is shown its own words and that no

@@ -583,6 +583,10 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
   lại: trong một trăm câu hỏi đầu tiên (26 tháng 12) 11 câu trả lời
   xin phép trong khi vẫn thiếu câu trả lời, và 2 lần nó tự tra lại. Nó được cho biết đã nói gì với họ sau mỗi lần
   tra trước: khi không biết điều đó, nó kể nửa câu trả lời chín lần liền cho một câu hỏi.
+- **Giờ ở nơi đó, đặt cạnh các trang** (`time::beside_pages`): khi lần tra nói về một nơi khác và giờ ở đó có ý nghĩa, lời gọi nêu múi giờ của nơi ấy
+  (`zone`, giống như `the_time` nhận), và lượt kể kết quả được cho biết "In America/New_York it is now 11:22 in the morning, …, 12 hours behind here."
+  Lượt đó không có `the_time` để gọi, và khi tự tính trong đầu, nó đã nói "it's on right about now" về một trận đấu còn chín tiếng nữa mới bắt đầu (30/12, #13270).
+  Nếu không biết múi giờ, đồng hồ chưa được đặt, hoặc nơi đó cùng giờ với ở đây thì không nói gì.
 - **Nói tra nữa thì phải tra** (`keeps_its_word`): "Để mình thử lại." mà không gọi hàm nào là câu cuối cùng họ nghe được, 4
   trên 6 lần (đèn thật, 29/12). Vì vậy, khi một câu trả lời như thế đã nói ra mà không gọi gì, mô hình suy nghĩ trước được hỏi
   liệu lời ấy có kết thúc bằng việc đèn nói sẽ tra thêm một lần không (`says_it_looks.md`). Nếu có, mô hình trò chuyện được xem lời của

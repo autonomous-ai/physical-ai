@@ -79,6 +79,17 @@ pub fn there(args: &Value, here: Option<&(LocalTime, u64)>) -> Value {
     }
 }
 
+/// The time in `zone` as the pages about that place are told, a fact beside them. None where the zone isn't known or the
+/// clock isn't set, never a guess, nor where it is the same time as here.
+pub fn beside_pages(zone: &str, here: Option<&(LocalTime, u64)>) -> Option<String> {
+    let there = there(&json!({"place": zone}), here);
+    let (now, far) = (there["now"].as_str()?, there["from_here"].as_str()?);
+    (far != from_here(0)).then(|| {
+        let now = now.trim_start_matches("It is ").trim_end_matches('.');
+        format!("In {zone} it is now {now}, {far}.")
+    })
+}
+
 /// A day of the calendar: which day of the week it is and how far from today. A read, as [`THERE`] is.
 /// With nothing to ask, our Qwen counted for itself and was wrong ("Zero. It's Christmas!" on 27
 /// December), or sent "days until New Year's Eve" to the web (core-loop-m2's count, 27 Dec, #12992).
@@ -667,6 +678,32 @@ mod tests {
         let mut same = refused.clone();
         when_in_words(&mut same, &zone, now_ms);
         assert_eq!(same, refused);
+    }
+
+    /// Beside the pages: the time there and how far that is, nothing of a zone that isn't known, of a clock that isn't set, or of a place with the same time.
+    #[test]
+    fn the_time_beside_the_pages_is_a_fact_or_nothing() {
+        let here = (
+            LocalTime::zone("Asia/Ho_Chi_Minh").unwrap(),
+            1_798_647_720_000,
+        );
+        let told = |zone: &str| beside_pages(zone, Some(&here));
+        // 23:22 here on 30 December, the lamp's own words then: "it's on right about now", of 8 PM in New York.
+        let there = told("America/New_York").unwrap();
+        assert!(
+            there.starts_with("In America/New_York it is now 11:22 in the morning"),
+            "{there}"
+        );
+        assert!(there.ends_with("12 hours behind here."), "{there}");
+        assert!(
+            told("Europe/Lisbon")
+                .unwrap()
+                .contains("4:22 in the afternoon")
+        );
+        for nothing in ["Asia/Bangkok", "Lisbon", "", "system"] {
+            assert_eq!(told(nothing), None, "{nothing}");
+        }
+        assert_eq!(beside_pages("Europe/Lisbon", None), None);
     }
 
     #[test]

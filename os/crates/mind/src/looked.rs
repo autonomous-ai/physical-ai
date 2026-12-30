@@ -140,6 +140,8 @@ pub(crate) struct Looked {
     words: String,
     /// It is about where the lamp stands ([`search::Query`]).
     here: bool,
+    /// Whose clock the pages go by, if it was about another place ([`search::Query`]).
+    zone: Option<String>,
     /// The same as it was searched, with the area in it if it was about here.
     query: String,
     /// What came, as the model is told it, once it has.
@@ -380,8 +382,12 @@ impl Looked {
         } else {
             String::new()
         };
+        // The clock there as this is written: what they asked may have waited.
+        let clock = (self.zone.as_deref().filter(|_| found["ok"] == true))
+            .and_then(|zone| crate::time::beside_pages(zone, crate::time::zone_now().as_ref()))
+            .map_or_else(String::new, |clock| format!(" {clock}"));
         format!(
-            "You looked something up on the web for the person: {}.{asked} {}{before}{besides}\nTell them \
+            "You looked something up on the web for the person: {}.{asked}{clock} {}{before}{besides}\nTell them \
              now, in one short spoken turn, in your own voice. {}{again}",
             json!(self.query),
             came(found),
@@ -608,6 +614,7 @@ impl Mind {
                 },
                 words: String::new(),
                 here: false,
+                zone: None,
                 query: String::new(),
                 found: Some(json!({"ok": false, "why": search::why::FAILED})),
                 request,
@@ -639,6 +646,7 @@ impl Mind {
             asked,
             words: query.words.clone(),
             here: query.here,
+            zone: query.zone.clone(),
             query: query.words.clone(),
             found: None,
             request: None,
@@ -2565,6 +2573,48 @@ mod tests {
             let country = country.map_or(String::new(), |country| format!(", {country}"));
             let searched = set.then(|| format!("{AREA}{country}: rain"));
             assert_eq!(*room.queries.lock().unwrap(), Vec::from_iter(searched));
+        }
+    }
+
+    /// Pages about another place come with the time there: the turn that tells them can only look, and in its head the talk made "it's on right about now"
+    /// of a game nine hours off. Where no zone was named, none that is known, or nothing came, there is no word of the time.
+    #[tokio::test]
+    async fn pages_about_another_place_come_with_the_time_there() {
+        let pages = || Ok(rain());
+        for (args, comes, told) in [
+            (json!({"zone": "Pacific/Apia"}), pages(), true),
+            (json!({}), pages(), false),
+            (json!({"zone": "Hue"}), pages(), false),
+            (
+                json!({"zone": "Pacific/Apia", "here": true}),
+                pages(),
+                false,
+            ),
+            (
+                json!({"zone": "Pacific/Apia"}),
+                Err(search::why::FAILED),
+                false,
+            ),
+        ] {
+            let mut call = json!({"query": "is it open"});
+            (call.as_object_mut().unwrap()).extend(args.as_object().unwrap().clone());
+            let (room, web, mind, model) = lamp(vec![
+                Turn::says(&["Let me look."]).calling(search::NAME, call),
+                Turn::says(&["It's shut."]),
+            ]);
+            *room.area.lock().unwrap() = Some("Da Nang".into());
+            asked(&mind).await;
+            web.send(comes).unwrap();
+            let first = turn_asked(&room, 1).await;
+            worded(&mind, &first).await;
+            let note = model.asked().last().unwrap().words.clone();
+            assert!(note.contains("You looked something up"), "{note}");
+            assert_eq!(
+                note.contains("In Pacific/Apia it is now "),
+                told,
+                "{args}: {note}"
+            );
+            assert_eq!(note.contains("it is now"), told, "{args}: {note}");
         }
     }
 

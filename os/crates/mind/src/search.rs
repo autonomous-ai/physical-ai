@@ -68,6 +68,10 @@ pub fn tool(says: bool) -> Value {
         "description": "a few words, with the place. For how things stand now add day, month and year; for a price, the country"}});
     // What the person means is independent of whether the app knows the area.
     properties["here"] = json!({"type": "boolean", "description": "true for where you stand"});
+    // What the pages say of another place is by its clock: with the zone the program tells the time there beside them. In its head the
+    // talk made "it's on right about now" of a game nine hours off (look48, 30 Dec, #13270).
+    properties["zone"] = json!({"type": "string",
+        "description": "only if it is about another place and its time matters: that place's IANA name, such as Europe/London"});
     let mut required = vec!["query", "here"];
     if says {
         // The words and the call were two things of the model's: of 20 look-ups by voice it said 12 times that it
@@ -89,6 +93,8 @@ pub struct Query {
     pub words: String,
     /// It is about where the lamp stands (`here`).
     pub here: bool,
+    /// Whose clock it goes by, where that is another place's: as the model named it, known or not.
+    pub zone: Option<String>,
 }
 
 impl Query {
@@ -144,6 +150,9 @@ pub fn query_of(args: &Value) -> Option<Query> {
     (!words.is_empty()).then(|| Query {
         words: words.chars().take(MOST_QUERY_CHARS).collect(),
         here: args["here"] == true,
+        zone: (args["zone"].as_str().map(str::trim))
+            .filter(|zone| !zone.is_empty() && args["here"] != true)
+            .map(str::to_owned),
     })
 }
 
