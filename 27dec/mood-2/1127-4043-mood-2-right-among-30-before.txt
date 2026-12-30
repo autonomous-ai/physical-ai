@@ -1,0 +1,46 @@
+
+t1230d-among-30
+
+| | right | asked back | other words | nothing | question cut short | misread | not heard | right ones, s: middle · longest |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| all | 25 of 30 | 3 | 0 | 2 | 1 | 17 | 0 | 3.7 · 17.7 |
+| after 0.2 s | 8 of 10 | 1 | 0 | 1 | 1 | 4 | 0 | 3.8 · 6.3 |
+| after 0.5 s | 8 of 10 | 1 | 0 | 1 | 0 | 7 | 0 | 4.1 · 17.7 |
+| after 1.0 s | 9 of 10 | 1 | 0 | 0 | 0 | 6 | 0 | 2.9 · 7.0 |
+| and before it | 13 of 15 | 2 | 0 | 0 | 1 | 6 | 0 | 3.4 · 17.7 |
+
+| case | the answer | after, s | the question |
+|---|---|---:|---|
+| among-01 | nothing |  | whole |
+| among-02 | nothing |  | misread |
+| among-03 | right | 2.5 | misread |
+| among-04 | right | 3.8 | whole |
+| among-05 | right | 4.1 | whole |
+| among-06 | right | 3.2 | misread |
+| among-07 | right | 3.8 | misread |
+| among-08 | right | 4.0 | misread |
+| among-09 | right | 5.8 | misread |
+| among-10 | right | 3.4 | misread |
+| among-11 | right | 17.7 | whole |
+| among-12 | right | 3.1 | whole |
+| among-13 | right | 5.2 | whole |
+| among-14 | right | 1.8 | misread |
+| among-15 | asked back |  | whole |
+| among-16 | right | 3.7 | whole |
+| among-17 | right | 3.0 | misread |
+| among-18 | right | 7.0 | whole |
+| among-19 | right | 6.3 | misread |
+| among-20 | right | 4.3 | misread |
+| among-21 | right | 2.9 | misread |
+| among-22 | asked back |  | misread |
+| among-23 | asked back |  | misread |
+| among-24 | right | 2.0 | misread |
+| among-25 | right | 3.6 | whole |
+| among-26 | right | 7.0 | misread |
+| among-27 | right | 1.9 | misread |
+| among-28 | right | 4.3 | cut short |
+| among-29 | right | 3.3 | whole |
+| among-30 | right | 2.9 | whole |
+
+right, 27: missed · cut short, 3: held · the middle, 4.0 s: held · none after 10 s: missed
+**missed**. By hand: every "other words".
