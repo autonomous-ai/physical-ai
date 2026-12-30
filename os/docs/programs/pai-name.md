@@ -37,8 +37,6 @@ It keeps no sound: a fraction of a second, then only numbers.
 | `mic2/sleep_audio` | – | `pai-sound` |
 | `speaker/played` | – | `pai-sound` |
 | `voice/line` | – | `pai-speak` |
-| `voice/playout` | – | – |
-| `voice/said` | – | – |
 | `voice/saying` | event | `pai-speak` |
 | `voice/sentence` | event | – |
 

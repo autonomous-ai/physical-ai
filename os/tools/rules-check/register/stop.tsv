@@ -1,0 +1,25 @@
+stop/again.rs ANSWERS	plumbing	how long pai-stop waits for pai-sound's copy of four seconds in memory; without it the hint isn't looked at again
+stop/again.rs BLOCK	plumbing	samples in a message of mic2/over_voice
+stop/again.rs LAST	signal	how far back in a look a score counts, 0.9 s: the model's score stays up for as long after a word
+stop/again.rs NEEDS	plumbing	all the sound the model looks back over for those scores, in whole steps, so that the rest needn't be heard again
+stop/behind.rs AHEAD	signal	one frame of the speaker's sound behind the microphone's own: the echo's place is found to a few samples, and may be a little early
+stop/behind.rs AROUND	signal	how far around a jump of the echo its moment is sought: the looks for it are 0.1 s apart and 0.4 s wide
+stop/behind.rs BINS	plumbing	the frequencies of a frame
+stop/behind.rs CAPTURE_RATE	plumbing	the microphone's rate
+stop/behind.rs CAPTURE_SAMPLES	plumbing	the microphone's samples in 10 ms
+stop/behind.rs EARLY	signal	the first of an echo lies 2 ms before its loudest, which is what is found
+stop/behind.rs EVERY	plumbing	how often a room is fitted, each eight frames
+stop/behind.rs HALF	signal	a room is fitted from 0.6 s before and behind a moment: over eight seconds at once 5 dB of the lamp's voice went, over 1.2 s 13, as the path between the two clocks drifts
+stop/behind.rs HOP	plumbing	a frame every 16 ms
+stop/behind.rs JUMP_COST	signal	what a jump costs a way through the looks, against a true place's 20 to 40 a look: noise in one look can't move it
+stop/behind.rs LATEST	signal	the latest an echo is looked for, 150 ms, as in audio/place.rs
+stop/behind.rs LOOK	plumbing	how often the echo's place is looked for, every 0.1 s
+stop/behind.rs RENDER_SAMPLES	plumbing	the speaker's samples in 10 ms
+stop/behind.rs SAMPLES	plumbing	the four seconds a piece has
+stop/behind.rs SIZE	plumbing	the transform's length: a look and the latest echo, with room
+stop/behind.rs SOONEST	signal	the soonest an echo is looked for: with the sound itself; on nine recordings it lay from some 25 to 125 ms behind
+stop/behind.rs STEP	signal	measured property of microphone 2's chip: its block of 256 samples at 48 kHz, by which the echo jumps, as in audio/place.rs
+stop/behind.rs TAPS	signal	frames of the speaker's sound a room is fitted by, 0.1 s of it: cut into more short frames or fewer long ones, as long a room took out as much
+stop/behind.rs WIDE	signal	the sound compared in one look for the echo, 0.4 s, as in audio/place.rs
+stop/behind.rs WIN	plumbing	a frame of 64 ms: 32 and 128 took out as much
+stop/behind.rs at_the_microphones_rate::REACH	plumbing	length of the filter from 24 to 16 kHz

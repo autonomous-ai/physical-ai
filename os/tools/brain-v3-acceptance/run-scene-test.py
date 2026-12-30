@@ -128,7 +128,7 @@ class Table(unittest.TestCase):
                  "split-conversation"),
             "drawn by a number, for a count of many plays: each was played once on 28 Dec":
                 ("made-timers", "made-stories", "made-arrivals", "made-returns", "made-timers-steps", "made-reminders", "made-mutes",
-                 "made-asleep", "made-timers-whole", "made-timers-prompt", "made-timers-restarted", "made-forgets", "made-forgets-more",
+                 "made-asleep", "made-timers-whole", "made-timers-prompt", "made-timers-pairs", "made-timers-restarted", "made-forgets", "made-forgets-more",
                  "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-settings", "made-settings-more", "made-wishes",
                  "made-new-lamp", "made-world-gap", "made-one-gone", "made-room", "made-room-night", "made-airs", "made-skill-lines",
                  "made-touches", "made-slide", "made-company", "made-stops", "made-beside", "made-promises"),
@@ -171,6 +171,14 @@ class Table(unittest.TestCase):
 
     def test_every_scene_the_checker_knows_has_a_row_and_nothing_else(self):
         self.assertEqual(set(runner.SCENES), set(checker.SCENES))
+
+    def test_a_scene_whose_check_reads_the_streams_asks_is_given_them(self):
+        # `sleep-wakes` wasn't, and its check that each wake starts a fresh conversation left itself out without a word.
+        with open(os.path.join(HERE, "check.py"), encoding="utf-8") as source:
+            made = {part.split("(")[0]: part for part in re.split(r"^def ", source.read(), flags=re.M)[1:]}
+        reads = [name for name in runner.SCENES if "args.thought_requests" in made.get("scene_" + name.replace("-", "_"), "")]
+        self.assertGreater(len(reads), 20)
+        self.assertEqual([name for name in reads if name not in runner.STREAM_SCENES], [])
 
     def test_every_scene_file_and_model_exists(self):
         for name, spec in runner.SCENES.items():

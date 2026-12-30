@@ -69,6 +69,8 @@ pub(crate) struct Guest {
     pub(crate) cant_wait: bool,
     /// They can wait, by its clear word. Without one nobody knows, and a warning stays one.
     can_wait: bool,
+    /// Nobody talks to anybody else, so it was never asked whether they can wait.
+    nobody_talks: bool,
     /// What others said, as the questions were told it.
     said: String,
     /// Asked of the wish alone: the finished words can still change the answer.
@@ -201,7 +203,10 @@ impl Mind {
             };
         };
         let Some(talk) = self.their_talk(&world) else {
-            return Guest::default();
+            return Guest {
+                nobody_talks: true,
+                ..Guest::default()
+            };
         };
         let began = Instant::now();
         let told = talk.question(clock::now_us());
@@ -246,6 +251,7 @@ impl Mind {
             can_wait,
             said,
             of_wish: asked_of_wish,
+            ..Guest::default()
         }
     }
 
@@ -275,20 +281,26 @@ impl Mind {
 
     /// Somebody may be hurt, as another question has it. Whether that goes over whatever others say to each other: not if it
     /// can wait, as the `wish` has it and the finished `words` where they are others, and the words tell of no danger by
-    /// themselves either. Then it is said at their next pause. That other question is asked of what people said too, and
+    /// themselves either. Then it is a remark like any other. That other question is asked of what people said too, and
     /// somebody's sore back made a warning of "Who is that?": six of fifteen remarks went into the middle of a talk (28 Dec, the
     /// first day among people). Whether it can wait is asked of it too, and a danger that somebody had just named could, 3 times
     /// of 20: with the words alone beside it, none of 60 remarks was a warning, and 19 of those 20 were (28 Dec, #13038).
-    /// Without an answer by `until` it is a warning.
+    /// Where nobody else talks none of that was asked, and "Are you okay?" went out as a warning that stops for nobody, over the
+    /// answer to it: there the finished `words` are asked about by themselves, after what was said `lately` (Reviewer 1 on #13080,
+    /// 29 Dec). Without an answer by `until` it is a warning.
     pub(crate) async fn talks_over(
         &self,
         guest: impl Future<Output = Guest>,
         wish: Option<&str>,
+        lately: &str,
         words: &str,
         until: Instant,
     ) -> bool {
         let can_wait = async {
             let guest = guest.await;
+            if guest.nobody_talks {
+                return !self.is_danger(lately, words, until).await;
+            }
             if !guest.can_wait {
                 return false;
             }

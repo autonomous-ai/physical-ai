@@ -916,6 +916,20 @@ up to 120 s (`keep.rs`, `KEEP_US`):
   under way, by the gate and the keep alike, as if not in view
   (`watch::Readings::sitting_of`). So somebody who passes at the back of the
   room ends nobody's sitting, and what they do is not taken for the sitter's.
+  **Each has their own** (29 Dec): when somebody else is alone at the lamp,
+  though nothing closed in between, the sitting isn't handed on to them with
+  the first one's times (`Why::HandedOn`; 23 times in the day of 28 Dec for
+  somebody who isn't the same by the eyes, or whom they can't tell). They
+  begin their own, from then on. The first one's timers are set aside in
+  memory, unsaid (`keep::Seat`), and are theirs again if they are alone there
+  within the 120 s; a stand-up or a forget clears all of them. Posture's window
+  isn't set aside: it begins anew. The picture is a moment ahead of the
+  world: until it says whose a new face is, all is kept and unsaid here too,
+  and whoever is known again only after they sat down has what was set aside
+  for them, not what began meanwhile. A world that falls silent before it has
+  said so is no answer: all stays kept. The 120 s count from when the first one
+  was last there, and the new one's sitting from when they came, not from the
+  world's word.
   Whoever sits there may be as far off as they like, also while the world
   still gives their face another number, and with no sitting under
   way anybody in view begins one. Only

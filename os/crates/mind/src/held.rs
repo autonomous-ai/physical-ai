@@ -2106,6 +2106,7 @@ mod tests {
             start_us: 1,
             early: false,
             voice: None,
+            sure: None,
         }
     }
 

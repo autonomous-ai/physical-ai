@@ -815,6 +815,8 @@ pub struct Listed {
     told_by: Vec<(String, Vec<String>)>,
     wholes: Vec<Whole>,
     pub(crate) states: Vec<SkillState>,
+    /// `pai-skills` has answered. Else all of this is empty as it isn't known, and says nothing of what is off.
+    pub(crate) known: bool,
 }
 
 /// A skill with parts that have a switch each.
@@ -966,6 +968,7 @@ impl Listed {
             serde_json::from_value(reply["skills"].clone()).unwrap_or_default();
         Self {
             paged: crate::tasks::paged(reply),
+            known: reply["skills"].is_array(),
             states: listed
                 .iter()
                 .filter_map(|row| {
@@ -2131,6 +2134,7 @@ fn whole_talk(
         chars += words.chars().count();
         let its = std::iter::from_fn(|| marks.next_if(|mark| last || (mark.at as usize) < chars));
         pieces.push(pai_msgs::TalkPiece {
+            whole_so_far: false,
             unbroken,
             talk: id.to_owned(),
             n,

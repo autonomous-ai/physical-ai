@@ -15,9 +15,7 @@ isn't done.";
 /// that MacBook looked for it through Harness, failed in its sandbox, and said it was out of reach (#13129).
 pub(crate) fn on_computer(name: &str) -> String {
     format!(
-        "You are running on the computer {}, the one this job is for. Work on this computer directly, \
-         with its own files and apps; don't look for this computer elsewhere or reach it through Harness \
-         devices. Other machines the person names are still yours to use.",
+        "You are running on the computer {}, the one this job is for.",
         serde_json::json!(name)
     )
 }

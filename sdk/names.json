@@ -307,6 +307,12 @@
       "note": "Account and agent setup use the CLI."
     },
     {
+      "cli": "monitor",
+      "python": null,
+      "javascript": null,
+      "note": "Robot Monitor opens from a PhysicalAI checkout, by the CLI."
+    },
+    {
       "cli": null,
       "python": "pai.features()",
       "javascript": null,

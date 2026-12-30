@@ -17,6 +17,12 @@ pub const NAME: &str = "same_voice";
 /// How long it waits for an ask before it looks at the rest.
 const LOOK: Duration = Duration::from_millis(100);
 const REPORT: Duration = Duration::from_millis(950);
+/// From so many seconds of speech on a line is kept, and may be a voice's first.
+const LEAST_S: f64 = seconds(WhoseVoice::LEAST_SAMPLES);
+
+const fn seconds(samples: usize) -> f64 {
+    samples as f64 / 16_000.0
+}
 
 /// Whether the senses are open, by the gate's word, which lapses.
 struct Senses {
@@ -76,10 +82,14 @@ pub fn serve(
             let printed = made.is_some();
             // A mute while the print was made lets go of it, too.
             let whose = match made {
-                Some(print) if senses.open()? => {
+                // Too short to begin a voice by, or to change one.
+                Some((print, seconds)) if seconds < LEAST_S && senses.open()? => {
+                    lately.like(print, seconds)
+                }
+                Some((print, seconds)) if senses.open()? => {
                     // An older `pai-hear` doesn't say what it asks about.
                     let of = request.body["of"].as_str().unwrap_or(&request.call_id);
-                    lately.hear(of, print, monotonic_us())
+                    lately.hear_surely(of, print, seconds, monotonic_us())
                 }
                 Some(_) => {
                     lately.forget();
@@ -99,7 +109,14 @@ pub fn serve(
             let beside = whose.beside.into_iter();
             let answer = serde_json::json!(WhoseVoice {
                 voice: whose.voice,
-                changed: changed.map(|(of, voice)| VoiceOf { of, voice }).collect(),
+                sure: whose.sure,
+                changed: changed
+                    .map(|(of, voice)| VoiceOf {
+                        of,
+                        voice,
+                        sure: None,
+                    })
+                    .collect(),
                 beside: beside.map(|(of, voices)| BesideOf { of, voices }).collect(),
             });
             // Whoever asked may be gone.
@@ -135,21 +152,22 @@ fn why(whose: &Whose, printed: bool, held: usize) -> String {
     format!("{number} ({held} voices held, {changed} told anew)")
 }
 
-/// The print of the sound that came with `request`, if it is long enough to tell voices apart.
+/// The print of the sound that came with `request`, and how many seconds that is, if it is long enough to tell voices apart.
 fn made_of(
     request: &mut Request,
     print: &mut impl FnMut(&[f32]) -> Result<Vec<f32>, String>,
-) -> Option<Vec<f32>> {
+) -> Option<(Vec<f32>, f64)> {
     let bytes = request.attachment(WhoseVoice::ASKED_SAMPLES * 2).ok()??;
     let samples: Vec<f32> = (bytes.chunks_exact(2))
         .map(|pair| f32::from(i16::from_le_bytes([pair[0], pair[1]])) / 32_768.0)
         .collect();
-    if samples.len() < WhoseVoice::LEAST_SAMPLES {
+    if samples.len() < WhoseVoice::LIKE_SAMPLES {
         return None;
     }
     print(&samples)
         .inspect_err(|why| eprintln!("pai-same-voice: no print: {why}"))
         .ok()
+        .map(|print| (print, seconds(samples.len())))
 }
 
 #[cfg(test)]
@@ -161,10 +179,10 @@ mod tests {
     /// The sound of a voice is its first sample here, and what is the line's own is its second.
     fn print(samples: &[f32]) -> Result<Vec<f32>, String> {
         let number = |sample: f32| (sample * 32_768.0).round() as usize;
-        let mut print = vec![0.0; 512];
+        let mut print = vec![0.0; 192];
         // As long as one of a voice alone.
-        print[number(samples[0])] = 23.5 * 0.6_f32.sqrt();
-        print[100 + number(samples[1])] = 23.5 * 0.4_f32.sqrt();
+        print[number(samples[0])] = 7.8 * 0.6_f32.sqrt();
+        print[100 + number(samples[1])] = 7.8 * 0.4_f32.sqrt();
         Ok(print)
     }
 
@@ -248,9 +266,10 @@ mod tests {
                 .any(|one| one.of == of && one.voices.is_empty());
             assert_eq!(
                 alone,
-                answer.voice.is_some(),
+                answer.voice.is_some() && samples >= WhoseVoice::LEAST_SAMPLES,
                 "one voice alone is told as that"
             );
+            assert!(answer.sure.is_none() || answer.voice.is_some());
             let changed = answer.changed.into_iter().map(|one| (one.of, one.voice));
             (answer.voice, changed.collect::<Vec<_>>())
         };
@@ -269,7 +288,18 @@ mod tests {
         assert_eq!(changed, [("l-3".to_owned(), ben)]);
         assert_eq!(whose(1, long), (anna, Vec::new()));
         let short = whose(1, WhoseVoice::LEAST_SAMPLES - 1);
-        assert_eq!(short, nobody(), "too short");
+        assert_eq!(short, (anna, Vec::new()), "short, and hers");
+        assert_eq!(whose(5, WhoseVoice::LIKE_SAMPLES), nobody());
+        assert_eq!(
+            whose(5, WhoseVoice::LIKE_SAMPLES),
+            nobody(),
+            "short ones begin no voice"
+        );
+        assert_eq!(
+            whose(1, WhoseVoice::LIKE_SAMPLES - 1),
+            nobody(),
+            "too short"
+        );
         says(false);
         assert_eq!(whose(1, long), nobody());
         says(true);

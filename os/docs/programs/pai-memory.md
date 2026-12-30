@@ -65,7 +65,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 - **On a lamp:** `os/deploy/product/pai-memory.service`
 - **Tests:** beside the code and in `os/crates/memory/tests`
 - From `os/` run `cargo test --locked -p pai-memory --lib server::`.
-- **Scenes that check a topic it writes:** `asked-from-then-on`, `come-back-told`, `forget-everything`, `known-next-morning` (`memory/people/<id>`'s name), `seam-forget`
+- **Scenes that check a topic it writes:** `asked-from-then-on`, `come-back-told`, `forget-everything`, `seam-forget`
 
 <!-- /facts -->
 

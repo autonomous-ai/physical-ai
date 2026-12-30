@@ -12,7 +12,7 @@ use pai_msgs::{
     LightShow, LightSign, MemoryForgot, MemoryForgotOne, MindState, NameHeard, RoomActivity,
     RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone, SoundClasses,
     SpeakerPlayed, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus,
-    TasksProgress, TouchEvent, TouchState, VoiceMute, VoiceNow, VoicePlayout, VoiceState,
+    TasksProgress, TouchEvent, TouchState, VoiceMute, VoiceNow, VoiceState,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -59,7 +59,6 @@ pub enum Input {
     Pat,
     VoiceState,
     Line,
-    Playout,
     Played,
     Mute,
     Senses,
@@ -159,7 +158,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 67] = [
+    pub const ALL: [Input; 66] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -177,7 +176,6 @@ impl Input {
         Input::Pat,
         Input::VoiceState,
         Input::Line,
-        Input::Playout,
         Input::Played,
         Input::Mute,
         Input::Senses,
@@ -322,7 +320,6 @@ impl Input {
             Input::NameHeard => (NameHeard::TOPIC, NameHeard::TYPE),
             Input::VoiceState => (VoiceState::TOPIC, VoiceState::TYPE),
             Input::Line => (SaidLine::TOPIC, SaidLine::TYPE),
-            Input::Playout => (VoicePlayout::TOPIC, VoicePlayout::TYPE),
             Input::Played => (SpeakerPlayed::TOPIC, SpeakerPlayed::TYPE),
             Input::Mute => (VoiceMute::GATE_TOPIC, VoiceMute::TYPE),
             Input::Senses => (GateSenses::TOPIC, GateSenses::TYPE),
@@ -438,9 +435,6 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             .parse::<VoiceState>()
             .map(|v| world.voice_state(&v, at)),
         Input::Line => message.parse::<SaidLine>().map(|v| world.line(&v, at)),
-        Input::Playout => message
-            .parse::<VoicePlayout>()
-            .map(|v| world.playout(&v, at)),
         Input::Played => message.parse::<SpeakerPlayed>().map(|v| {
             if v.check().is_ok() {
                 world.played(&v, at);
@@ -542,7 +536,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             world.signals.sudden(&v, at);
             eprintln!("pai-world: a sudden sound: {}", world.sudden(&v, at));
         }),
-        // Said by the voice (`pai-voice`'s `hearing.rs`).
+        // Said by `pai-hear`.
         Input::HearingTurn => message.parse::<HearingTurn>().map(|v| {
             world.hearing_boot(&message.header.boot);
             world.hearing_turn(&v, at);
