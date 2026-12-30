@@ -1432,7 +1432,7 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         tools.retain(|tool| tool["function"]["name"] != "run_skill");
         tools.extend(skills.iter().map(|skill| skill.declared.clone()));
     }
-    for setting in settings.iter().take(32) {
+    for setting in settings.iter().take(MOST_SETTINGS) {
         let Some(name) = setting["name"].as_str().filter(|name| !fixed(name)) else {
             continue;
         };
@@ -1443,14 +1443,17 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         let description = setting["description"].as_str().unwrap_or_default();
         tools.push(function(name, description, parameters));
     }
-    // A move's and a skill's words come in the call, as a search's do ([`crate::search::say_of`]): DeepSeek writes none
-    // beside a call, so the act was one cloud round and its words a second, 0.6 to 1.5 s on (Jade, tool asks t1-t12, 29 Dec).
+    // A move's, a setting's and a skill's words come in the call, as a search's do ([`crate::search::say_of`]): DeepSeek
+    // writes none beside a call, so the act was one cloud round and its words a second, 0.6 to 1.5 s on (Jade, tool asks
+    // t1-t12, 29 Dec). A setting's first word came at 3.0 to 3.1 s so: a light, a volume (Nova and Jade, 30 Dec, #13107).
     for tool in &mut tools {
         let name = tool["function"]["name"].as_str().unwrap_or_default();
         let a_skill = (skills.iter()).any(|skill| skill.declared["function"]["name"] == name);
-        if (goes_on(name) || a_skill) && tool["function"]["parameters"]["properties"][SAY].is_null()
+        let sets = sets(name, settings);
+        if (goes_on(name) || a_skill || sets)
+            && tool["function"]["parameters"]["properties"][SAY].is_null()
         {
-            *tool = match is_a_move(name) {
+            *tool = match is_a_move(name) || sets {
                 true => with_say(
                     tool.take(),
                     json!({"type": "string", "description": SAYS_AS_IT_DOES}),
@@ -1463,6 +1466,23 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
     }
     tools
 }
+
+/// Whether `name` is one of the `settings` on offer that sets, changes or ends something: it takes a `say` as a move does
+/// ([`tools`]), which the lamp says and its program is never given. Not one that only reads, whose words are still to
+/// come; nor one that asks their yes first (their face); nor the schedule's, whose answer has the time it found to be
+/// said only once it is kept; nor one with a `say` of its own.
+pub fn sets(name: &str, settings: &[Value]) -> bool {
+    !fixed(name)
+        && crate::undone::lasts(name)
+        && !pai_msgs::is_their_face(name)
+        && !pai_schedule::tools::is_tool(name)
+        && (settings.iter().take(MOST_SETTINGS)).any(|setting| {
+            setting["name"] == name && setting["parameters"]["properties"][SAY].is_null()
+        })
+}
+
+/// The most settings offered to the model at once.
+const MOST_SETTINGS: usize = 32;
 
 /// How a move's `say` is told to the model: unlike a look's, it is the answer.
 const SAYS_AS_IT_DOES: &str = "your words to them as you do it, all you say";

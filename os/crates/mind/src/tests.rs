@@ -3674,6 +3674,38 @@ fn quieter_asked() -> Value {
     json!({"name": "volume", "value": "quieter"})
 }
 
+/// A setting's words come in its call, as DeepSeek writes none beside one: "a bit quieter" had its first word at 3.1 s,
+/// after a second round (Nova, 30 Dec, #13107). They are said as it is set, the setting is not given them, and no round
+/// follows where it did what was asked; one that failed is still worded.
+#[tokio::test]
+async fn a_settings_own_words_are_said_once_and_not_given_to_it() {
+    for (went, heard, rounds) in [
+        (Went::Did, vec!["Turning it down.", " "], 1),
+        (Went::Failed, vec!["Turning it down.", " ", "Hm.", " "], 2),
+    ] {
+        let stage = Stage {
+            settings: vec![volume_down()],
+            ..Stage::default()
+        }
+        .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 40}})))
+        .ending(ACT_CALL, Duration::from_millis(5), went, None);
+        let mut args = quieter_asked();
+        args["say"] = json!("Turning it down.");
+        let turns = vec![
+            Turn::says(&[]).calling("set_setting", args),
+            Turn::says(&["Hm."]),
+        ];
+        let (mind, model, _, stage) = acting(turns, stage);
+        let (decision, out) = hear(&mind, line("l-20", "a bit quieter")).await;
+        assert_eq!(out, heard, "{went:?}");
+        assert_eq!(model.asked().len(), rounds, "{went:?}");
+        let asked = stage.asked();
+        assert_eq!(asked[0].2["action"]["args"], quieter_asked(), "{went:?}");
+        let set = Some("volume.quieter".into());
+        assert_eq!(decision.acts, [Act::new("voice", "set_setting", set)]);
+    }
+}
+
 #[tokio::test]
 async fn a_setting_is_changed_by_its_owner_and_its_outcome_worded() {
     let stage = Stage {
@@ -4689,10 +4721,12 @@ async fn an_acts_own_words_are_said_once_with_no_round_after() {
 async fn a_moves_words_do_not_stand_for_a_call_beside_it_with_none() {
     let timer = json!({"name": "set_timer", "description": "",
                        "parameters": {"type": "object", "properties": {"seconds": {"type": "integer"}}}});
-    // Words that the model wrote into the timer of its own accord are never spoken, so they tell nothing either.
-    for asked in [
-        json!({"seconds": 600}),
-        json!({"seconds": 600, "say": "Ten minutes!"}),
+    // Words that the model wrote of its own accord into a function offered none are never spoken, so they tell nothing
+    // either.
+    let remember = json!({"text": "ten minutes", "say": "Ten minutes!"});
+    for (name, asked) in [
+        ("set_timer", json!({"seconds": 600})),
+        ("remember", remember),
     ] {
         let stage = Stage {
             settings: vec![timer.clone()],
@@ -4700,12 +4734,13 @@ async fn a_moves_words_do_not_stand_for_a_call_beside_it_with_none() {
         }
         .answering(BODY_MOVE, Ok(json!({"accepted": true})))
         .answering(ACT_CALL, Ok(json!({"ok": true})))
+        .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 3})))
         .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
         let (mind, model, _, _) = acting(
             vec![
                 Turn::says(&[])
                     .calling(acts::ACT, json!({"name": "nod", "say": "Nodding!"}))
-                    .calling("set_timer", asked.clone()),
+                    .calling(name, asked.clone()),
                 Turn::says(&["Ten minutes, set."]),
             ],
             stage,
@@ -4720,8 +4755,8 @@ async fn a_moves_words_do_not_stand_for_a_call_beside_it_with_none() {
     }
 }
 
-/// A move takes what the lamp says as it does it, and every skill's function what they hear meanwhile; a setting
-/// or a note takes neither, and a skill is never given those words as its own.
+/// A move and a setting take what the lamp says as it does it, and every skill's function what they hear meanwhile; a
+/// note or a read takes neither, and a skill is never given those words as its own.
 #[test]
 fn every_move_and_skill_takes_its_words_and_no_skill_is_given_them() {
     let catalog = json!({
@@ -4731,7 +4766,9 @@ fn every_move_and_skill_takes_its_words_and_no_skill_is_given_them() {
     });
     let skills = acts::skill_functions(&catalog, &[]);
     let light = json!({"name": "light", "description": "", "parameters": {"type": "object", "properties": {}}});
-    let tools = acts::tools(&library::todays(), &[light], &skills);
+    let list = json!({"name": pai_msgs::timer_tool::LIST, "description": "", "parameters": {"type": "object", "properties": {}}});
+    let timer = json!({"name": "set_timer", "description": "", "parameters": {"type": "object", "properties": {}}});
+    let tools = acts::tools(&library::todays(), &[light, list, timer], &skills);
     let says = |name: &str| {
         let tool = tools
             .iter()
@@ -4744,10 +4781,16 @@ fn every_move_and_skill_takes_its_words_and_no_skill_is_given_them() {
             .unwrap_or_default();
         parameters["properties"]["say"].is_object() && required.contains(&json!("say"))
     };
-    for name in [acts::ACT, acts::LOOK, acts::SET_POSE, "pomodoro"] {
+    for name in [acts::ACT, acts::LOOK, acts::SET_POSE, "pomodoro", "light"] {
         assert!(says(name), "{name}");
     }
-    for name in ["remember", acts::STOP, "light"] {
+    // One that only reads has its words still to come, and a timer's time is said once it is kept.
+    for name in [
+        "remember",
+        acts::STOP,
+        pai_msgs::timer_tool::LIST,
+        "set_timer",
+    ] {
         assert!(!says(name), "{name}");
     }
     let call = Call {
@@ -4762,7 +4805,7 @@ fn every_move_and_skill_takes_its_words_and_no_skill_is_given_them() {
         name: acts::SET_POSE.into(),
         args: json!({"pose": "lower", "say": "And down."}),
     };
-    let heard = search::say_of(&[run, pose]);
+    let heard = search::say_of(&[run, pose], &[]);
     assert_eq!(heard.as_deref(), Some("Focus time! And down."));
     // A skill's words are what they hear meanwhile: what it tells once it runs is still to come.
     let skill = tools

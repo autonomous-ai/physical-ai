@@ -105,12 +105,13 @@ impl Query {
 }
 
 /// What the person hears while the first look among `calls` goes on, by that call itself: one on the
-/// web, or one with its own eyes ([`crate::see`]). With no look, what the body acts say as they are done, in
-/// their order ([`crate::acts::tools`]).
-pub fn say_of(calls: &[Call]) -> Option<String> {
+/// web, or one with its own eyes ([`crate::see`]). With no look, what the body acts and the `settings` that set something
+/// say as they are done, in their order ([`crate::acts::tools`]).
+pub fn say_of(calls: &[Call], settings: &[Value]) -> Option<String> {
     let say = match calls.iter().find(|call| looks(call)) {
         Some(look) => said(look),
-        None => (calls.iter().filter(|call| crate::acts::goes_on(&call.name)))
+        None => (calls.iter())
+            .filter(|call| speaks(call, settings))
             .map(said)
             .filter(|say| !say.is_empty())
             .collect::<Vec<_>>()
@@ -126,6 +127,12 @@ fn said(call: &Call) -> String {
         .unwrap_or_default()
         .trim()
         .to_owned()
+}
+
+/// Whether `call` is offered words of its own to say as it is done: a body act, a skill's run, or a setting that sets
+/// something ([`crate::acts::sets`]). Words the model wrote into another of its own accord are never spoken.
+pub fn speaks(call: &Call, settings: &[Value]) -> bool {
+    crate::acts::goes_on(&call.name) || crate::acts::sets(&call.name, settings)
 }
 
 /// Whether `call` came with words of its own ([`say_of`]).

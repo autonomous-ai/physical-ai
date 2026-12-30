@@ -3042,7 +3042,7 @@ impl Mind {
             if answer.stopped.is_none()
                 && !looks
                 && answer.text[told..].trim().is_empty()
-                && let Some(say) = search::say_of(&calls[..calls.len().min(Calls::MOST)])
+                && let Some(say) = search::say_of(&calls[..calls.len().min(Calls::MOST)], &settings)
             {
                 by_say = true;
                 let mut bits = answer.marks.push(&say);
@@ -3054,6 +3054,13 @@ impl Mind {
                 let a_look = calls.iter().any(search::looks);
                 answer.says_it_looks = (first && a_look).then(|| answer.text.trim_end().len());
             }
+            // A setting's words are the lamp's: its program, the record and the next lines get the call without them.
+            let calls: Vec<Call> = (calls.into_iter())
+                .map(|call| match acts::sets(&call.name, &settings) {
+                    true => acts::unsaid(&call),
+                    false => call,
+                })
+                .collect();
             self.whole_so_far(answer, told).await;
             let before = answer.acts.len();
             let mut results = self
@@ -3120,13 +3127,13 @@ impl Mind {
             // them is seen, and needs no word.
             let seen = calls.iter().all(|call| acts::is_a_move(&call.name));
             // The calls' own words stand only where they were spoken ([`search::say_of`]): with a look in the round that is the
-            // look's alone, without one each motion's and skill's. A look bridges, a move is seen, and a program that took the
-            // line tells its part itself. So a timer beside "Nodding!" or "Let me check" is still told, and so is a skill begun
-            // beside a look (#13174, Builder 4 and core-loop-m2 on #13196). Words of the model's own stand for them all.
+            // look's alone, without one each motion's, setting's and skill's. A look bridges, a move is seen, and a program that took the
+            // line tells its part itself. So a timer with no words beside "Nodding!" or "Let me check" is still told, and so is a
+            // skill begun beside a look (#13174, Builder 4 and core-loop-m2 on #13196). Words of the model's own stand for them all.
             let a_look = calls.iter().any(search::looks);
             let tells = !by_say
                 || asked.iter().zip(&calls).all(|(asked, call)| {
-                    (!a_look && acts::goes_on(&call.name) && search::has_say(asked))
+                    (!a_look && search::speaks(call, &settings) && search::has_say(asked))
                         || search::looks(call)
                         || acts::is_a_move(&call.name)
                         || call.name == app_phrases::START_APP
