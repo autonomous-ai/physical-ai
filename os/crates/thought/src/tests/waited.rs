@@ -1311,3 +1311,118 @@ async fn a_first_thought_without_a_time_is_no_end() {
         1
     );
 }
+
+fn pose(base_yaw: f64) -> Option<pai_msgs::head_settle::Pose> {
+    Some(pai_msgs::head_settle::Pose {
+        base_yaw,
+        shoulder: 0.0,
+        elbow: 0.0,
+        head_roll: 0.0,
+        head_pitch: 0.0,
+    })
+}
+
+/// Its small look has nothing to hold its picture against: all of that place is new to it, so it thinks as the look is asked, and is told why. Not where a thought was shown the place just then.
+/// What the look then saw is told with the next where no thought was shown it.
+#[tokio::test]
+async fn a_place_it_has_no_picture_of_begins_a_thought() {
+    let (model, mut stream) = waits("laughter; again in 60").await;
+    let meets = |at_s: u64, yaw: f64| {
+        let mut fresh = Fresh::default();
+        fresh.meets(at_s * 1_000_000, pose(yaw));
+        fresh
+    };
+    let met = |at_s: u64, of: Option<pai_msgs::head_settle::Pose>| {
+        let mut fresh = Fresh::default();
+        fresh.met(at_s * 1_000_000, of, "A shelf, and a man with a red box.");
+        fresh
+    };
+    // The pictures of these have no pose, so no thought was shown a place at one.
+    for (what, at_s, fresh, thoughts) in [
+        ("a place", 60, meets(60, 0.8), 1),
+        ("what was there", 80, met(60, pose(0.8)), 0),
+        (
+            "the same, as somebody else sits there",
+            100,
+            meets(100, 0.8),
+            1,
+        ),
+    ] {
+        let began = thoughts_in(&mut stream, &model, (at_s, 10), &plain(), false, fresh).await;
+        assert_eq!(began, thoughts, "{what}");
+    }
+    assert_eq!(stream.take_news().get("a place"), Some(&2));
+    let told = model.asked().pop().unwrap().words;
+    assert!(
+        told.contains(
+            "for the first time since somebody else was here: you can't say what is new in it"
+        ),
+        "{told}"
+    );
+    assert!(
+        told.contains("and saw: \"A shelf, and a man with a red box.\""),
+        "{told}"
+    );
+    let mut fresh = met(105, None);
+    fresh.meets(105_000_000, None);
+    let began = thoughts_in(&mut stream, &model, (110, 10), &plain(), false, fresh).await;
+    assert_eq!(began, 0, "a thought was shown that one");
+}
+
+/// Alone it looks to its left: one thought for that, though the place is new to its small look too. Whatever that thought looks at in its turn is told with the next, or it would turn from one
+/// new place to the other without an end. As soon as something else has happened a new place is news again.
+#[tokio::test]
+async fn a_lamp_that_looks_round_by_itself_comes_to_rest() {
+    let looks = RECORD.split("actions:").next().unwrap().to_owned()
+        + "waits for: laughter; again in 60\nactions:\n- look: left";
+    let model = Scripted::new(vec![Turn::says(&[looks.as_str()]); 9]);
+    let mut stream = Stream::new(model.clone(), "opening".into())
+        .marked("run")
+        .only_for_what_it_waits_for();
+    let quiet = Fresh::default;
+    assert_eq!(
+        thoughts_in(&mut stream, &model, (10, 5), &plain(), false, quiet()).await,
+        1
+    );
+    let mut yaw = 0.4;
+    let mut meets = |at_s: u64| {
+        yaw += 0.4;
+        let mut fresh = Fresh::default();
+        fresh.meets(at_s * 1_000_000, pose(yaw));
+        fresh
+    };
+    // On its way there, then at the end of it.
+    assert_eq!(
+        thoughts_in(&mut stream, &model, (16, 2), &plain(), false, meets(16)).await,
+        0
+    );
+    let ended = an_end("run-1-0", "did, your ask");
+    assert_eq!(
+        thoughts_in(&mut stream, &model, (19, 5), &plain(), false, ended).await,
+        1
+    );
+    // The look that one asked for: on its way, at its end, and seconds behind it.
+    assert_eq!(
+        thoughts_in(&mut stream, &model, (25, 2), &plain(), false, meets(25)).await,
+        0
+    );
+    let ended = an_end("run-2-0", "did, your ask");
+    assert_eq!(
+        thoughts_in(&mut stream, &model, (28, 2), &plain(), false, ended).await,
+        0
+    );
+    assert_eq!(
+        thoughts_in(&mut stream, &model, (36, 2), &plain(), false, meets(35)).await,
+        0
+    );
+    // The head is turned later on, by somebody or to follow them.
+    assert_eq!(
+        thoughts_in(&mut stream, &model, (60, 5), &plain(), false, meets(60)).await,
+        1
+    );
+    // That one's look never tells its end.
+    let began = thoughts_in(&mut stream, &model, (66, 2), &plain(), false, meets(66)).await;
+    assert_eq!(began, 0);
+    let began = thoughts_in(&mut stream, &model, (90, 2), &plain(), false, meets(90)).await;
+    assert_eq!(began, 1);
+}
