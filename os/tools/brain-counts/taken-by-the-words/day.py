@@ -10,7 +10,7 @@ What it's for: a list of twenty can't see this fault. On 29 December, on build 9
 makes some 1,100. **The bar for the days after (Builder 4, #13122, 29 December): at most 10 of some 1,100.** The last line says how likely as few would be if nothing had changed.
 
 What counts: a line with words, not called by its name (by no verdict on it), whose last word of the lamp was over for 30 s and more as it ended. *Taken* is a verdict "for me" at any pause of it, also one taken back
-later. What it doesn't say: whether a line was meant for the lamp. On 29 December two readers found no bare word of this kind meant, and 5 of 8 longer lines; so for the longer ones somebody has to read."""
+later. *On a day with a second lamp in the room* (30 December, hear-m2 on #13165, 8204799019) all of it stands twice, with that lamp's lines and without, told by their words; the bar is for the table without. What it doesn't say: whether a line was meant for the lamp. On 29 December two readers found no bare word of this kind meant, and 5 of 8 longer lines; so for the longer ones somebody has to read."""
 import collections
 import datetime
 import gzip
@@ -25,9 +25,19 @@ BEFORE = (21, 1151)
 LENGTHS = ("one or two words", "three to six", "seven and more")
 
 
+# A second lamp's sentences for trouble: hear-m2's rule, and the words of Hear 2's `other_lamp.py`. For counts alone, never for a lamp.
+ITS = set("sorry i couldn't could you ask me again in a moment my thoughts are slow just now answer that asking the to i'm can't reach internet".split())
+KEY = {"sorry", "again", "slow", "answer", "thoughts", "ask"}
+
+
+def is_its(words):
+    said = re.findall(r"[a-z']+", words.lower().replace("’", "'"))
+    return bool(said) and sum(word in ITS for word in said) / len(said) >= 0.75 and bool(KEY & set(said))
+
+
 def read(lines):
-    """The last words of each line heard, its verdicts, and when each word of the lamp was over."""
-    heard, verdicts, said, over, answered = {}, {}, {}, {}, set()
+    """How long each line heard is, its verdicts, when each word of the lamp was over, and which lines a second lamp said."""
+    heard, verdicts, said, over, answered, its = {}, {}, {}, {}, set(), {}
     for text in lines:
         if not any(topic in text[:80] for topic in TOPICS):
             continue
@@ -35,7 +45,8 @@ def read(lines):
         topic, at, of = row["t"], row["at"], row["b"]
         if topic == "hearing/line" and of.get("words"):
             heard[of["line"]] = len(re.findall(r"[\w'-]+", of["words"]))
-        elif topic == "call/verdict":
+            its[of["line"]] = is_its(of["words"])
+        elif topic == "call/verdict" and of.get("line"):  # one that calls it by hand has none
             ended = at - (row["at_us"] - (of.get("ended_us") or row["at_us"])) / 1000
             verdicts.setdefault(of["line"], []).append((at, ended, of))
         elif topic == "voice/line" and of.get("by") == "lamp":
@@ -44,17 +55,17 @@ def read(lines):
                 answered.add(of["answers"])
         elif topic == "act/progress" and of.get("what") == "say" and of.get("status") in ("done", "stopped"):
             over[of["id"]] = at
-    return heard, verdicts, sorted(over.get(ask, at) for ask, at in said.items()), answered
+    return heard, verdicts, sorted(over.get(ask, at) for ask, at in said.items()), answered, {line for line, is_one in its.items() if is_one}
 
 
-def table(record, date, begins, ends):
+def table(record, date, begins, ends, without=frozenset()):
     """(soon or late, how long) → [lines, taken, taken back in the end, answered aloud]"""
-    heard, verdicts, over, answered = record
+    heard, verdicts, over, answered, _ = record
     count = collections.defaultdict(lambda: [0, 0, 0, 0])
     for line, its in verdicts.items():
         last, ended, end = its[-1]
         clock = datetime.datetime.fromtimestamp(last / 1000, ICT)
-        if line not in heard or clock.date().isoformat() != date or not begins <= clock.strftime("%H:%M") < ends:
+        if line not in heard or line in without or clock.date().isoformat() != date or not begins <= clock.strftime("%H:%M") < ends:
             continue
         why = {one["called"].get("why") for _, _, one in its}
         if "name" in why:
@@ -75,11 +86,11 @@ def as_few(taken, lines):
     return sum(math.comb(both, n) * share**n * (1 - share) ** (both - n) for n in range(taken + 1))
 
 
-def show(record, date, stretches):
+def show(record, date, stretches, without=frozenset()):
     whole = collections.defaultdict(lambda: [0, 0, 0, 0])
     for stretch in stretches:
         begins, ends = stretch.split("-")
-        count = table(record, date, begins, ends)
+        count = table(record, date, begins, ends, without)
         print(f"{date}, {begins} to {ends}")
         for late in (True, False):
             print(f"  {'30 s and more' if late else 'within 30 s'} after its last word")
@@ -112,7 +123,12 @@ def test():
     line("l4", 60_000, "one", ("name", True))  # called: not counted
     line("l5", 32_000, "one", (None, False))  # 30 s to the millisecond: late
     rows.append(row("hearing/line", noon + 70_000, line="l6", words="nobody was asked"))
-    count = table(read(rows), "2026-12-29", "11:00", "13:00")
+    rows.append(row("call/verdict", noon + 80_000, called={"open": True}, kind="touch"))
+    line("l7", 200_000, "Sorry, ask me again", ("for_me", True))  # a second lamp's
+    whole = read(rows)
+    assert whole[4] == {"l7"} and table(whole, "2026-12-29", "11:00", "13:00")[True, LENGTHS[1]] == [2, 1, 0, 0]
+    assert not is_its("Can you ask Tom about the keys?") and not is_its("just now") and is_its("My thoughts are slow just now.")
+    count = table(whole, "2026-12-29", "11:00", "13:00", whole[4])
     assert count[False, LENGTHS[0]] == [1, 1, 0, 0] and count[True, LENGTHS[0]] == [2, 1, 1, 0] and count[True, LENGTHS[1]] == [1, 0, 0, 0], dict(count)
     assert not table(read(rows), "2026-12-30", "11:00", "13:00") and not table(read(rows), "2026-12-29", "12:30", "13:00")
     assert 0.5 < as_few(21, 1151) < 0.6 and as_few(10, 1151) < 0.04 < as_few(12, 1151)
@@ -127,4 +143,10 @@ if __name__ == "__main__":
     else:
         path, day, *times = sys.argv[1:]
         with gzip.open(path, "rt", encoding="utf-8") if path.endswith(".gz") else open(path, encoding="utf-8") as record_file:
-            show(read(record_file), day, times)
+            whole_day = read(record_file)
+        if whole_day[4]:
+            print("== WITH A SECOND LAMP'S LINES, for comparison")
+        show(whole_day, day, times)
+        if whole_day[4]:
+            print("== WITHOUT THEM: the bar is for this one")
+            show(whole_day, day, times, whole_day[4])
