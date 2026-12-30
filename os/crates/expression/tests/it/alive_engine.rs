@@ -1969,17 +1969,22 @@ mod head {
     /// #8635: the first qualified touch looks up at once, not only the
     /// tap's release: all the way within 160 ms of it, inside the 300 ms
     /// the touch must be seen in. A hand that stays to the stroke lets the
-    /// look go, eased, for the lean.
+    /// look go, eased, for the lean. The touch leans in too (E18): the plain
+    /// twin leans into a stroke at the same moment, so the difference is the
+    /// look alone.
     #[test]
     fn a_touch_on_the_head_looks_up_within_300_ms_and_a_kept_hand_lets_it_go() {
         let (mut tapped, mut plain) = twins(vec![]);
         tapped.head(TouchGesture::Touch, 5, 20_000);
+        plain.head(TouchGesture::Stroke, 5, SECOND);
         let pitch = pai_expression::LOOK_UP.head_pitch;
         let first = looks(&mut tapped, &mut plain, 8);
         assert!(first.iter().all(|(_, _, named)| *named), "{first:?}");
         assert!((first[7].0 - pitch).abs() < 1e-9, "{first:?}");
         looks(&mut tapped, &mut plain, 42);
-        tapped.head(TouchGesture::Stroke, 5, SECOND);
+        for lamp in [&mut tapped, &mut plain] {
+            lamp.head(TouchGesture::Stroke, 5, SECOND);
+        }
         let after = looks(&mut tapped, &mut plain, 30);
         assert!(after[0].0 > pitch, "eased out: {after:?}");
         // The look is gone; the lean, still easing, is the stroke's own.
@@ -1996,6 +2001,8 @@ mod head {
             lamp.voice(Voice::Speaking);
         }
         tapped.head(TouchGesture::Touch, 5, 20_000);
+        // The touch leans in at once (E18), as the twin does into a stroke.
+        plain.head(TouchGesture::Stroke, 5, SECOND);
         // The voice stops within 150 ms of the touch (creature.md).
         let speaking = looks(&mut tapped, &mut plain, 5);
         assert!(speaking.iter().all(|(up, _, named)| !named && *up == 0.0));

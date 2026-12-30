@@ -394,9 +394,17 @@ shared with Memory and the policy).
 
 Off unless `pai-expression serve --head-touch`, and Controls runs with
 `--touch`. The owner's design is in [creature.md](creature.md#touch):
-- **A hand kept on the head a second** (Controls' head Stroke) is leaned
-  into: the head lifts a hair and tilts toward it (`LEAN`: pitch -0.015,
-  roll 0.02 rad, authored, to be looked at on a lamp), easing in over 0.5 s.
+- **A hand on the head** is leaned into: the head lifts a hair and tilts
+  toward it (`LEAN`: pitch -0.015, roll 0.02 rad, authored, to be looked at
+  on a lamp), easing in over 0.5 s. Awake and open, the lean starts at the
+  head's first qualified touch (Controls' `Touch`, at 20 ms), so it is under
+  way within 200 ms (E18, "You touch it, and it reacts"); the stroke at a
+  second (Controls' head Stroke) only goes on with it, and is where a muted
+  lamp's lean starts. A hand let go, a ghost beat under the shortest tap
+  (`HEAD_TAP_MIN_US`, 120 ms) among them, eases it back as below. Tests:
+  `a_touch_on_the_head_is_leaned_into_within_200_ms` and
+  `a_46_ms_ghost_beat_on_the_head_leaves_it_unleaned` in
+  `crates/expression/src/alive.rs`.
   It lasts while the head's state says that contact is still there, or that it
   pets the head (`world/state`'s `signals.pat`), and eases
   out over 0.6 s once it is gone, or once the state has said nothing for
@@ -432,8 +440,9 @@ Off unless `pai-expression serve --head-touch`, and Controls runs with
   - **From the first touch (#8635):** the look starts at the head's first
     qualified touch (Controls' `Touch`, at 20 ms), not only at the tap's
     release, so a tap held half a second is seen within 300 ms of the
-    touch; the tap then holds it from its release. A hand that stays to
-    the stroke (1 s) lets the look go, eased, for the lean. Tests:
+    touch; the tap then holds it from its release. The lean begins at the
+    same touch (above); a hand that stays to the stroke (1 s) lets the look
+    go, eased, and keeps the lean. Tests:
     `alive_engine`'s
     `a_touch_on_the_head_looks_up_within_300_ms_and_a_kept_hand_lets_it_go`
     and `a_touch_that_stops_speech_looks_up_once_the_voice_has_stopped`.

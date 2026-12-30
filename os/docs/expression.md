@@ -367,8 +367,8 @@ way to the sleeping pose. It reads two more signals, `press` and
 `--zone system` or `--utc-offset-minutes`, one of which `serve` requires of
 a catalogue with sleep (`docs/alive.md`; #820).
 With `serve --head-touch` it also takes the head's `touch` and `held`,
-from `--touch` Controls: a hand kept on the head is
-leaned into, a three-second hold puts it to sleep, a tap wakes it
+from `--touch` Controls: a hand on the head is
+leaned into from its first qualified touch (E18), a three-second hold puts it to sleep, a tap wakes it
 ([alive.md](alive.md), "The head"; #711). With it, where the voice says
 its `mute`, sleep follows the voice's mute with the reason `sleep`.
 **The drift is PARKED (#12872): off on every lamp (`alive.rs`, `DRIFTS`), whatever its catalogue says,
