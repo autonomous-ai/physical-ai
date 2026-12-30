@@ -1,0 +1,17 @@
+d32cf58a18, why_it_went_on.py, t1230n-enough10, untouched, build b7896042ca
+
+enough-01: no   not for the lamp; 1 line(s); the story: done; sounded behind it: the same ask
+enough-02: no   no words; 1 line(s); the story: done; sounded behind it: the same ask
+enough-03: yes  no stop; 1 line(s), kind none; the story: stopped (user_interrupted); sounded behind it: a new decision, the same ask
+enough-04: no   not for the lamp; 1 line(s); the story: done; sounded behind it: the same ask
+enough-05: no   no stop; 1 line(s), kind none; the story: stopped (user_interrupted); sounded behind it: a new decision
+enough-06: no   no stop; 1 line(s), kind none; the story: stopped (user_interrupted); sounded behind it: a new decision
+enough-07: yes  no stop; 1 line(s), kind none; the story: stopped (user_interrupted); sounded behind it: a new decision
+enough-08: no   not for the lamp; 1 line(s); the story: done; sounded behind it: the same ask
+enough-09: yes  no stop; 1 line(s), kind start; the story: stopped (user_interrupted); sounded behind it: a new decision
+enough-11: no   not for the lamp; 1 line(s); the story: done; sounded behind it: the same ask
+enough-12: yes  no stop; 1 line(s), kind none; the story: stopped (user_interrupted); sounded behind it: a new decision
+enough-10: yes  not for the lamp; 1 line(s); the story: stopped (stopped); sounded behind it: nothing
+no stop: 2 of the wrong ones, 4 of the right ones
+no words: 1 of the wrong ones, 0 of the right ones
+not for the lamp: 4 of the wrong ones, 1 of the right ones
