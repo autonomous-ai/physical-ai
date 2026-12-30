@@ -1834,6 +1834,8 @@ async fn what_called_by_its_sound_alone_unread_is_asked_about_once_it_has_words(
             .unwrap();
         tokio::time::sleep(Duration::from_millis(200)).await;
         assert!(talker.asked().is_empty(), "it waits for the better words");
+        // The room lasts 3 s, and where it is older nobody can be asked: on a slow disk the test took longer than that to get here.
+        lamp.room();
         let last = lamp.read_until_had("l-1", better, again).await;
         assert_eq!(last.called.open, answered, "{better:?}: {last:?}");
         assert_eq!(
