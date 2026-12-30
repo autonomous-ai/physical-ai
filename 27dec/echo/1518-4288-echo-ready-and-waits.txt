@@ -1,0 +1,69 @@
+in it: act/progress 1825, call/pause 1150, call/verdict 1220, ears/level 26111, hearing/line 2143, hearing/turn 12160, mind/decision 190, name/heard 355, speaker/played 16321, speaker/volume 3, voice/saying 385
+67 answers heard, 67 of them with the moment their sound came
+heard over a second after the ask: 36 of 67; 0 of these while or right after (0.3 s) another line of the lamp's own sounded, so 36 of 67 where nothing of its own did
+from the ask until its sound is here: the middle 703 ms, nine in ten 911
+from there until it is heard: the middle 300 ms, nine in ten 2056
+
+| waits for | in how many over 0.2 s | over 0.5 s | mean of all, ms | the longest |
+|---|---:|---:|---:|---:|
+| they talk | 25 | 18 | 482 | 10720 |
+| the asker | 0 | 0 | 0 | 0 |
+| not judged | 36 | 30 | 469 | 2520 |
+| its own | 0 | 0 | 0 | 0 |
+| nothing | 0 | 0 | 7 | 36 |
+
+the lines not judged, where that took over 0.2 s, were in the end: for somebody else 33, no words 3
+stood still over 0.2 s for a line without a word in the end: 3; a person in it by the ears, of a hundred: 50 and more 1, less 2, not said 0  [17, 20, 92]
+
+the longest:
+  10:55:29  899 + 13252 ms: they talk 10720, not judged 2520  (for somebody else)  asked for 2 times  f9.16b51d-1204-p2-s1
+  11:27:38  702 + 3925 ms: they talk 2040, not judged 1870  (for somebody else)  2b1608.182561-356-s1
+  11:28:39  869 + 3550 ms: they talk 2510, not judged 1020  (for somebody else)  2b1608.182561-410-s1
+  11:37:00  703 + 2451 ms: they talk 1250, not judged 1190  (for somebody else)  2b1608.182561-761-s1
+  10:53:12  769 + 2111 ms: not judged 1210, they talk 880  (for somebody else)  7daf9.16b51d-1112-s1
+  11:38:24  813 + 2075 ms: they talk 1250, not judged 820  (for somebody else)  2b1608.182561-837-s1
+  11:36:28  959 + 2056 ms: not judged 1220, they talk 820  (for somebody else)  2b1608.182561-738-s1
+  11:01:43  908 + 1942 ms: not judged 970, they talk 960  (for somebody else)  7daf9.16b51d-1515-s1
+  10:50:18  708 + 1917 ms: not judged 980, they talk 930  (for somebody else)  f7daf9.16b51d-992-s1
+  10:52:16  765 + 1903 ms: they talk 1150, not judged 740  (for somebody else)  7daf9.16b51d-1085-s1
+  11:26:08  958 + 1770 ms: they talk 990, not judged 770  (for somebody else)  2b1608.182561-294-s1
+  11:19:12  877 + 1769 ms: they talk 970, not judged 790  (for somebody else)  52b1608.182561-23-s1
+  11:31:38  973 + 1746 ms: they talk 990, not judged 740  (for somebody else)  2b1608.182561-540-s1
+  10:49:48  828 + 1681 ms: they talk 850, not judged 820  (for somebody else)  f7daf9.16b51d-969-s1
+
+36 answers stood still over 0.2 s for 37 lines; for more than one line: 1
+| the line was in the voice of | lines | stood still, s, all | in the end for the lamp | for somebody else | no words | never judged | the line lasted, s, middle | known that it needn't wait, s after it began, middle | under 1.2 s long |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| whoever asked | 1 | 2.4 | 0 | 1 | 0 | 0 | 9.4 | 3.3 | 0 |
+| another's | 30 | 55.4 | 0 | 29 | 1 | 0 | 2.7 | 2.6 | 0 |
+| no number | 6 | 5.9 | 0 | 4 | 2 | 0 | 2.8 | 2.0 | 0 |
+
+of the 30 lines in another's voice, freed first by: to others, by its words so far 19, the voice goes on beside 6, it leaves this answer 4, no word, at a pause 1
+the ear said that another's voice goes on beside in 6, 2.5 s after the line began, middle
+the asker's number was on the bus before that line began in 30, later in 0, by 0.0 s, middle; the line's own 2.6 s after it began, middle; longer than 1.8 s were 30
+
+| why the ear hadn't said that it's another's | lines | stood still, s, all | of that behind the moment it could have asked |
+|---|---:|---:|---:|
+| more than the first 1.8 s in the asker's line | 15 | 33.7 | 25.3 |
+| said | 6 | 8.1 | 4.2 |
+| not known whom the voice named | 3 | 4.5 | 2.8 |
+| too little speech in it | 3 | 3.8 | 0.0 |
+| its name was heard in that line | 3 | 5.3 | 4.2 |
+where it said so: 0.8 s after it could have asked, middle; nine in ten 0.9
+
+| the asker's own line | lines | the ear said that it's another's | it didn't |
+|---|---:|---:|---:|
+| short | 6 | 3 | 3 |
+| long, its name first | 4 | 3 | 1 |
+| long, up to half a second before its name | 4 | 0 | 4 |
+| long, more than that before its name | 0 | 0 | 0 |
+| long, its name not surely heard | 13 | 0 | 13 |
+| long, no word of any name here | 0 | 0 | 0 |
+| not known which | 0 | 0 | 0 |
+*By the ear's own rule it says nothing in the third, fourth and fifth. Where it did, the label here is wrong. What was spoken is told on the bus since its first block, a tenth of a second at a time.*
+*Who else is in a line is known to the ear alone: it's within the last two rows.* The asker's number counts as there if it's on the bus within half a second; the ear has it sooner.
+NO ONE PIECE
+
+if it waited for words and not for sound:
+heard over a second after the ask: 36 now, 16 then, of 67; ready and not heard, all: 64.2 s now, 18.5 then
+begun, and then a word was read in that line after all: 18 of 67; for the lamp 0, for others 18; until that word, ms: [(211, 'for others'), (230, 'for others'), (249, 'for others'), (261, 'for others'), (299, 'for others'), (316, 'for others'), (322, 'for others'), (344, 'for others'), (360, 'for others'), (464, 'for others'), (475, 'for others'), (593, 'for others'), (596, 'for others'), (630, 'for others'), (880, 'for others'), (950, 'for others'), (1540, 'for others'), (2496, 'for others')]

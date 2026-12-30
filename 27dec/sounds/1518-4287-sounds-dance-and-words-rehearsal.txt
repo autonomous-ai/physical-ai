@@ -1,0 +1,7 @@
+begun, by kind: move 1077, light 607, speech 159, skill 0, timer 0, setting 0
+what became of them: started 1843, done 1802, stopped 946, waits 352, failed 6
+a dance: act.happy_wiggle 10
+another move: move.look_at_face 519, move.drawn 255, act.listening 112, act.curious 42, act.tilt 27, act.acknowledge 22, act.lean 20, move.fold 18, act.nod 14, act.scanning 9, move.glance_at_sound 6, move.aim_desk 5, move.shift 4, act.confused 3, move.aim_right 3, act.greeting 3, act.laugh 2, move.aim_user 1, act.hide 1, act.doze 1
+whose the moves were: another's 1001, an answer's 70, nobody's known 6
+151 answers judged as if they had been asked to dance: no 118, ? 33
+a word for an end that this doesn't know: none
