@@ -11186,7 +11186,7 @@ fn a_new_start_takes_the_list_up_again_without_a_word_of_anybody() {
     assert!(other.world.happened().entries.is_empty());
 }
 
-/// Print 4483, 30 Dec: 1,906 entries in 55 minutes, some two thirds of them turns, judgements and the lamp's own acts, and the list reached
+/// Print 4483, 30 Dec: 1,906 entries in 55 minutes, some 4 in 10 of them turns, near and back, and judgements, and the list reached
 /// 1.8 minutes back. What somebody said and did stays longer than those; a line whose judgement gave way says the same as before.
 #[test]
 fn in_a_full_list_what_is_of_the_moment_gives_way_first() {
@@ -11211,14 +11211,27 @@ fn in_a_full_list_what_is_of_the_moment_gives_way_first() {
     };
     let before = list.to_the_lamp(&heard(&list).unwrap());
     assert!(before.is_some() && list.entries.iter().any(|one| one.judged.is_some()));
+    // An act of its own, and then nothing but turns.
+    run.ended(
+        "body",
+        at + 2 * S,
+        act("a-1", "move.nod", "did", at + 2 * S),
+    );
+    run.world.happened();
     for n in 0..200u64 {
         let at = T0 + (n + 10) * S;
-        run.ended("body", at, act(&format!("a-{n}"), "move.nod", "did", at));
-        run.world.view(at, false);
+        let track = Some("f1".to_owned());
+        let list = &mut run.world.grown.happened;
+        list.room(WorldEventKind::Facing, at, track, at, (None, None));
+        list.told();
     }
     let list = run.world.happened();
     list.check().unwrap();
     assert_eq!(list.entries.len(), pai_msgs::WorldHappened::ENTRIES_MOST);
+    assert!(
+        list.entries.iter().any(|one| one.went.is_some()),
+        "why did you just nod?"
+    );
     assert!(list.entries.iter().all(|one| one.judged.is_none()));
     let line = heard(&list).expect("the line is still there");
     assert_eq!(list.to_the_lamp(&line), before);
