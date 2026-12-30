@@ -73,6 +73,16 @@ def test(program):
     assert "their visit had begun anew before this look | 1 |" in told and "`unlike`" not in told, told
     assert "| far | not kept | the old number is not kept | 1 |" in told and "| far | not kept | one visit" not in told, told
     assert "Visits begun in all: " in told and " far" in told, told
+    assert "under another name: 0 near, 0 far" in told, told
+    # Somebody is known only in the second look, and was away for over a minute: the visit begun in the first has another name from then on.
+    more = [{"at": at + s * 1000, "t": "humans/faces/tracked", "b": {"faces": [face(one)], **eyes}} for s, one, eyes in
+            [(s, "f1", {}) for s in range(1, 20)] + [(100, "f2", {}), (101, "f2", {"again": {"f2": "f1"}})]]
+    more = [row for one in more for row in (one, {"at": one["at"] + 1, "t": "world/state", "b": {"people": [], "quiet_hours": False}})]
+    with tempfile.TemporaryDirectory() as folder:
+        file = pathlib.Path(folder) / "bus.jsonl"
+        file.write_text("".join(json.dumps(row) + "\n" for row in more))
+        _, told = count(program, [str(file)], (None, None))
+    assert "Visits begun in all: 3 near" in told and "under another name: 1 near, 0 far" in told, told
     print("ok")
 
 

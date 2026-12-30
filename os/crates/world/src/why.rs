@@ -11,6 +11,10 @@ struct Told {
     counts: BTreeMap<(bool, &'static str, &'static str), u32>,
     visits: BTreeSet<(String, u64)>,
     begun: [u32; 2],
+    /// Of these, those whose very face stood in another visit in the look before: with the same beginning, so that it has another name alone, or with another one.
+    renamed: [u32; 2],
+    moved: [u32; 2],
+    stands: BTreeMap<String, (String, u64)>,
 }
 
 static TOLD: Mutex<Option<Told>> = Mutex::new(None);
@@ -56,13 +60,22 @@ pub(crate) fn told(
 }
 
 /// Each visit that a face of the look is told under, near or not as it began.
-pub(crate) fn visit(visit: Visit, near: bool) {
+pub(crate) fn visit(id: &str, visit: Visit, near: bool) {
     let mut held = TOLD.lock().unwrap_or_else(|held| held.into_inner());
     let all = held.get_or_insert_default();
-    if let Some((track, since, _)) = visit
-        && all.visits.insert((track, since))
-    {
-        all.begun[usize::from(near)] += 1;
+    let Some((track, since, _)) = visit else {
+        return;
+    };
+    let stood = all.stands.insert(id.to_owned(), (track.clone(), since));
+    if !all.visits.insert((track, since)) {
+        return;
+    }
+    let near = usize::from(near);
+    all.begun[near] += 1;
+    match stood {
+        Some((_, before)) if before == since => all.renamed[near] += 1,
+        Some(_) => all.moved[near] += 1,
+        None => {}
     }
 }
 
@@ -77,5 +90,18 @@ pub fn table() -> String {
     }
     let [far, near] = held.as_ref().map_or([0; 2], |all| all.begun);
     text.push_str(&format!("\nVisits begun in all: {near} near, {far} far\n"));
+    for (says, of) in [
+        (
+            "the same face with the same beginning, under another name",
+            held.as_ref().map(|all| all.renamed),
+        ),
+        (
+            "the same face with another beginning",
+            held.as_ref().map(|all| all.moved),
+        ),
+    ] {
+        let [far, near] = of.unwrap_or_default();
+        text.push_str(&format!("- of these {says}: {near} near, {far} far\n"));
+    }
     text
 }
