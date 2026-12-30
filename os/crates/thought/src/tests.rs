@@ -14702,15 +14702,17 @@ async fn what_others_say_is_thought_about_once_they_have_stopped() {
             .await;
         }
         assert_eq!(soon, 4 * in_five, "{to:?} {open}");
-        let more = thoughts_in(
-            &mut stream,
-            &model,
-            (40, 20),
-            &still,
-            false,
-            Fresh::default(),
-        )
-        .await;
+        // With people it is the world that says when they have stopped.
+        let people = matches!(to, Some(SaidTo::Person | SaidTo::Phone));
+        let quiet = match people {
+            true => Fresh {
+                own: vec!["others_quiet".into()],
+                begins: true,
+                ..Fresh::default()
+            },
+            false => Fresh::default(),
+        };
+        let more = thoughts_in(&mut stream, &model, (40, 20), &still, false, quiet).await;
         assert_eq!(more, later, "{to:?} {open}");
         let fresh = Fresh {
             events: vec!["arrived".into()],
@@ -14725,6 +14727,53 @@ async fn what_others_say_is_thought_about_once_they_have_stopped() {
             "{to:?}: {told}"
         );
     }
+}
+
+/// Two people talk, and a television goes on behind them without a pause: what they said is thought about once they have stopped, once, and none of
+/// the television's sentences begins one.
+#[tokio::test]
+async fn a_television_does_not_keep_it_from_what_others_said() {
+    let still = awake();
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 20]);
+    let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+    thoughts_in(
+        &mut stream,
+        &model,
+        (10, 5),
+        &still,
+        false,
+        Fresh::default(),
+    )
+    .await;
+    let mut thoughts = Vec::new();
+    for n in 0..24 {
+        let id = format!("line-{n}");
+        let to = match n {
+            0 => pai_msgs::SaidTo::Person,
+            _ => pai_msgs::SaidTo::Radio,
+        };
+        let stopped = n == 3;
+        let fresh = Fresh {
+            lines: vec![format!("\"sentence {n}\"")],
+            line_ids: vec![id.clone()],
+            worded: true,
+            called: vec![(
+                id.clone(),
+                pai_msgs::Called {
+                    open: false,
+                    why: None,
+                },
+            )],
+            said_to: vec![(id, to)],
+            own: Vec::from_iter(stopped.then(|| "others_quiet".to_owned())),
+            begins: stopped,
+            ..Fresh::default()
+        };
+        thoughts
+            .push(thoughts_in(&mut stream, &model, (20 + 5 * n, 5), &still, false, fresh).await);
+    }
+    assert_eq!(thoughts.iter().sum::<usize>(), 1, "{thoughts:?}");
+    assert_eq!(thoughts[3], 1);
 }
 
 /// What came and was weighed by no thought is thought about still, though nothing else is new: its thought was answered with no record,

@@ -6625,9 +6625,10 @@ impl Stream {
                 }
                 Some(SaidTo::Themselves | SaidTo::NotKnown) => true,
                 Some(SaidTo::Nobody | SaidTo::Own) => false,
-                Some(SaidTo::Person | SaidTo::Phone | SaidTo::Pet | SaidTo::Radio) | None => {
-                    rested()
-                }
+                // That they have stopped is an event of the world's (`others_quiet`), which begins one. By the quiet of the room it never
+                // came with a television on, or where noise is taken for words.
+                Some(SaidTo::Person | SaidTo::Phone | SaidTo::Pet) => false,
+                Some(SaidTo::Radio) | None => rested(),
             }
         };
         (0..self.lines.len()).any(|n| counts(self.line_ids.get(n)))
