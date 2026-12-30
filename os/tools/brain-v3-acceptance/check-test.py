@@ -3132,10 +3132,10 @@ def lets_go_test():
            "FAIL attends")
 
 
-def looks_alone_scene(left_s=94.0, flip=None, still=None, stuck=None, refused=None, talks=False, up=(0, -10, 45, 140), raised=0):
+def looks_alone_scene(left_s=94.0, flip=None, still=None, stuck=None, stays_at=1.0, refused=None, talks=False, up=(0, -10, 45, 140), raised=0, rests_higher=0):
     """He left at 94 s; four looks 8 s apart from 100 s, each a turn out and back; `flip` goes the other way, `still`
-    doesn't move, `stuck` doesn't come back and `refused` isn't played. From before the look up until it is over the head stands
-    `raised` so many counts higher by itself."""
+    doesn't move, `stuck` doesn't come back, or only until `stays_at` of it is left, and `refused` isn't played. From before the look up until it is over the head stands
+    `raised` so many counts higher by itself, and from there on `rests_higher`."""
     r = Recording().world(5.0)
     if left_s:
         r.add(left_s, "world/events", {"kind": "left", "at_us": int(left_s * S)})
@@ -3155,9 +3155,13 @@ def looks_alone_scene(left_s=94.0, flip=None, still=None, stuck=None, refused=No
         arm = up[2:] if 116.5 <= t < 118.0 and still != "look up" else (0, 0)
         if 110.0 <= t < 116.5:
             where[0] = -raised
+        if t >= 116.5:
+            where[0] = -rests_higher
         for at, joint, counts, stays in turns:
-            if at + 0.5 <= t < at + 2.0 or stays and at + 0.5 <= t < at + 7.0:
-                where[joint] = counts
+            if at + 0.5 <= t < at + 2.0:
+                where[joint] += counts
+            elif stays and at + 2.0 <= t < at + 7.0:
+                where[joint] += counts * stays_at
         r.add(t, "body/joint_states", {"name": ["head_pitch", "head_roll", "base_yaw", "shoulder", "elbow"],
                                        "position": [c * math.pi / 2048 for c in (where[0], 0, where[1], *arm)]}, recv_us=int(t * S))
     return r
@@ -3174,6 +3178,8 @@ def looks_alone_test():
     expect("thought-looks-alone: a look up the head has no room for fails", run(looks_alone_scene(up=(0, -17, 0, 0))), 1, "went 17 counts")
     expect("thought-looks-alone: an arm that only leans back is no look up", run(looks_alone_scene(up=(0, 0, 60, 60))), 1, "FAIL look-up-seen")
     expect("thought-looks-alone: a head that stays there fails", run(looks_alone_scene(stuck="look right")), 1, "FAIL look-right-back")
+    expect("thought-looks-alone: one that comes only a third of the way back fails", run(looks_alone_scene(stuck="look right", stays_at=2 / 3)), 1, "FAIL look-right-back")
+    expect("thought-looks-alone: a head that rests higher behind the look than before it came back all the same", run(looks_alone_scene(rests_higher=135)), 0, "PASS look-up-back")
     expect("thought-looks-alone: a refused look fails", run(looks_alone_scene(refused="look down")), 1, "FAIL look-down-did")
     expect("thought-looks-alone: talk to nobody fails", run(looks_alone_scene(talks=True)), 1, "FAIL says-nothing")
 
