@@ -3049,8 +3049,8 @@ def scene_first_faced(messages, report, args, requests):
     # question, looked straight at the lamp and unanswered, 24 Dec 16:00).
     words = line.payload["text"].lower().strip(" ?.")
     judge = next((r for r in args.thought_requests or [] if any(words in t for t in texts(r, newest=True))), None)
-    if report.check(judge is not None, "judge-told", "a step of the stream was told the line's words" if judge
-                    else "no step of the stream was told the line's words"):
+    # Since 30 December none begins for a line (#13196): it's the question below that judges it, and a step may only hear of it behind the talk.
+    if judge is not None:
         faced = any("faced_line" in t for t in texts(judge, newest=True))
         report.check(faced, "judge-told-faced", "the same step was told that he faced the lamp at it" if faced
                      else "that step wasn't told that he faced the lamp at it")
@@ -3184,7 +3184,7 @@ def scene_sleep_wakes(messages, report, args, requests):
 
 
 ALONE_REST_LEAST = 0.9   # the done bar's rest share, alone
-ALONE_GAP_MOST_US = 120_000_000   # the longest the stream may go without a step while alone and awake
+ALONE_GAP_MOST_US = 150_000_000   # the longest the stream may go without a step while alone and awake: its script says every two minutes, and a thought takes its own time
 
 
 def scene_alone_awake(messages, report, args, requests):
@@ -3233,7 +3233,7 @@ def fresh_on_wake(report, requests, came_us, slept_us, back_us):
 
 
 def scene_sleep_muted(messages, report, args, requests):
-    """Muted with someone in view: awake, and the stream steps on through the muted minutes."""
+    """Muted with someone in view: awake, and nothing asks its model anything, as it neither sees nor hears (#13196, 30 December)."""
     came = events(messages, "arrived", "face_came")
     if not need(report, came, "arrived", "`world/events` arrival"):
         return
@@ -3246,9 +3246,8 @@ def scene_sleep_muted(messages, report, args, requests):
     report.check(not slept, "awake-muted", "awake through the muted span" if not slept
                  else f"asleep while muted, from {(slept[0] - start) / 1e6:.1f} s")
     thought = [m for m in steps(messages) if start <= m.at_us <= end]
-    least = int((end - start) / RHYTHM_SLOWEST_US) - 1
-    report.check(len(thought) >= max(least, 1), "thinks-muted",
-                 f"{len(thought)} step(s) in {(end - start) / 1e6:.0f} s muted (at least {max(least, 1)})")
+    # The one that was under way may still end.
+    report.check(len(thought) <= 1, "rests-muted", f"{len(thought)} step(s) in {(end - start) / 1e6:.0f} s muted (at most the one under way)")
 
 
 def scene_told_to_sleep(messages, report, args, requests):
@@ -8527,9 +8526,10 @@ def scene_repeat_quiet(messages, report, args, requests):
     end_us, sent = scene_end(messages)[-1].at_us, args.thought_requests or []
     start_us = came[0].at_us + 30_000_000
     grows_by_what_happened(messages, report, sent, start_us, end_us)
+    # A minute, as its script says, and the thought itself. The scene runs ten times as fast.
     at = [start_us] + sorted(request_us(r) for r in sent if start_us <= request_us(r) <= end_us) + [end_us]
     gap = max(b - a for a, b in zip(at, at[1:])) / 1e6
-    report.check(gap <= 60, "keeps-thinking", f"the longest time without a step was {gap:.0f} s")
+    report.check(gap <= 90, "keeps-thinking", f"the longest time without a step was {gap:.0f} s")
     after = [r for r in sent if request_us(r) > knock[0].at_us]
     report.check(any("sudden" in t or "knock" in t for r in after[:3] for t in texts(r)), "told-the-knock",
                  "a step just after the knock is told it")
