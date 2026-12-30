@@ -1,0 +1,20 @@
+f1c205ba61, played-used-to-a-voice, 30 Dec from 1440
+
+33924 pictures in 55.0 min, 0 holes, 0 lines not read
+
+| an hour | |
+|---|---:|
+| somebody else is the focus: called | 28 |
+| · turns asked for (`act/request`): called | 19 |
+| somebody else is the focus: heard | 48 |
+| · turns asked for (`act/request`): heard | 74 |
+| somebody else is the focus: speaking | 4 |
+| · turns asked for (`act/request`): speaking | 5 |
+| somebody else is the focus: facing | 184 |
+| · turns asked for (`act/request`): facing | 0 |
+| somebody else is the focus: arrived | 50 |
+| · turns asked for (`act/request`): arrived | 5 |
+| **turns asked for, all** | **104** |
+| the head is given a face, where it had none | 283 |
+| of these, more than half way from the middle to the side | 145 |
+| of 100 of the time it follows a face | 15 |
