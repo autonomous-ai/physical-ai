@@ -175,8 +175,8 @@ pub struct Now {
     pub hand: Option<u64>,
     /// Since when none pushes it, by the body's own word.
     pub free: Option<u64>,
-    /// When the body last ended a move that went as it was asked, while none has ended otherwise since.
-    pub moved: Option<u64>,
+    /// The body's last move, when it ended, and how ([`last_move`]).
+    pub moved: Option<(String, u64, String)>,
     /// The light that shows, whose it is and since when (`self.light`), so the stream doesn't ask
     /// for the one it already has.
     pub light: Option<pai_msgs::WorldLight>,
@@ -213,18 +213,27 @@ pub struct Waiting {
     pub since_us: u64,
 }
 
-/// When the last move of the body's ended, if that one went as it was asked: by whomever, a reflex too. Moves that never began say nothing of the
-/// body, and what an act is drawn with is no move of its own.
-fn last_move(world: &Value) -> Option<u64> {
-    let ended = world["happened"]["entries"].as_array()?.iter().rev();
-    let mut moves = ended.filter(|one| {
-        let went = &one["went"];
-        went["who"] == "body" && went["what"] != "move.drawn" && went["outcome"] != "dropped"
-    });
-    let last = moves.next()?;
-    (last["went"]["outcome"] == "did")
-        .then(|| last["at_us"].as_u64())
-        .flatten()
+/// The body's last move, when it ended, and how: whoever asked for it, a reflex too. One that never began says nothing of the body, and what an act
+/// is drawn with is no move of its own.
+fn last_move(world: &Value) -> Option<(String, u64, String)> {
+    use pai_msgs::{Actor, HappenedAct, Went};
+    let entries = world["happened"]["entries"].as_array()?;
+    let (at_us, act) = entries.iter().rev().find_map(|one| {
+        let act: HappenedAct = serde_json::from_value(one["went"].clone()).ok()?;
+        let moves = act.who == Actor::Body && act.what != "move.drawn";
+        (moves && act.outcome != Went::Dropped).then_some((one["at_us"].as_u64()?, act))
+    })?;
+    let why = (act.why.as_deref()).map_or_else(String::new, |why| format!(" ({why})"));
+    let how = match act.outcome {
+        _ if pai_msgs::RobotOutcome::is_not_known(act.outcome, act.why.as_deref()) => {
+            "nobody can tell whether it was done".to_owned()
+        }
+        Went::Did => "it was done".to_owned(),
+        Went::Failed => format!("it didn't work{why}"),
+        Went::Cut | Went::Dropped => format!("it was cut short{why}"),
+    };
+    let name = act.what.strip_prefix("act.").unwrap_or(&act.what);
+    Some((name.to_owned(), at_us, how))
 }
 
 /// A stand this near the whole is the full height: the body's own reading of it wavers a little.
@@ -589,17 +598,17 @@ impl Now {
         // 752 thoughts behind a push of two minutes went on saying so, and it told somebody twice that it couldn't turn, as it turned (30 Dec, #13196).
         if let Some(since) = self.free {
             text.push_str(&format!(
-                "No hand is pushing your body, for {}",
+                "No hand is pushing your body, for {}.",
                 long(since)
             ));
-            if let Some(at) = self.moved {
-                let ago = std::time::Duration::from_micros(now_us.saturating_sub(at));
+            if let Some((what, at_us, how)) = &self.moved {
+                let ago = std::time::Duration::from_micros(now_us.saturating_sub(*at_us));
                 text.push_str(&format!(
-                    ", and your last move went as asked, {}",
+                    " Your last move, {what}, {}: {how}.",
                     crate::ago(ago)
                 ));
             }
-            text.push_str(".\n");
+            text.push('\n');
         }
         let works = |one: &&pai_msgs::SelfUnwell| one.level == pai_msgs::Level::Warn;
         let unwell = self.unwell.iter().filter(|one| !its_own(one));

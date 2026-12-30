@@ -8683,38 +8683,37 @@ fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
     // That it is over is said too, and how its last move went: its own note "my head is stuck" had nothing on the page against it, and it told somebody
     // so twice as it turned to them (30 Dec, #13196). A move that never began, or that an act is drawn with, says nothing of the body.
     let since = |s: u64| now - s * 1_000_000;
-    let went = |ago: u64, who: &str, what: &str, how: &str| json!({"at_us": since(ago), "went": {"who": who, "what": what, "outcome": how}});
+    let went = |ago: u64, who: &str, what: &str, how: &str, why: Option<&str>| json!({"n": 1_000 - ago, "kind": "outcome", "at_us": since(ago), "since_us": since(ago), "went": {"who": who, "what": what, "outcome": how, "why": why}});
     let over = |entries: Vec<serde_json::Value>| {
-        let world = json!({"self": {"hand": {"pushed": false, "since_us": since(41 * 60)}}, "happened": {"entries": entries}});
+        let hand = json!({"pushed": false, "since_us": since(41 * 60)});
+        let world =
+            json!({"self": {"hand": hand}, "happened": {"entries": entries, "lost": false}});
         Now::of(&world).words(now)
     };
-    let did = || went(9, "body", "move.nod", "did");
-    let free = "No hand is pushing your body, for 41 min";
-    assert_eq!(over(vec![]), format!("{free}.\n"));
-    let moved = |ago: u64| format!("{free}, and your last move went as asked, {ago} s ago.\n");
-    assert_eq!(over(vec![did()]), moved(9));
-    let others = ["move.drawn", "act.listening"].map(|what| went(5, "body", what, "dropped"));
-    let light = went(4, "light", "light.warm", "failed");
-    assert_eq!(
-        over([vec![did(), light], others.to_vec()].concat()),
-        moved(9)
-    );
-    assert_eq!(
-        over(vec![did(), went(3, "body", "move.drawn", "failed")]),
-        moved(9)
-    );
-    // One that didn't go says so where it is told, and no "went as asked" stands beside it.
-    assert_eq!(
-        over(vec![did(), went(3, "body", "move.nod", "cut")]),
-        format!("{free}.\n")
-    );
-    assert_eq!(
-        over(vec![
-            went(3, "body", "move.nod", "failed"),
-            went(2, "body", "move.nod", "did")
-        ]),
-        moved(2)
-    );
+    let free = "No hand is pushing your body, for 41 min.";
+    assert_eq!(over(vec![]), format!("{free}\n"));
+    let nod = || went(9, "body", "move.nod", "did", None);
+    let done = format!("{free} Your last move, move.nod, 9 s ago: it was done.\n");
+    assert_eq!(over(vec![nod()]), done);
+    let says_nothing = [
+        went(5, "body", "act.listening", "dropped", Some("outranked")),
+        went(4, "light", "light.warm", "failed", None),
+        went(3, "body", "move.drawn", "failed", None),
+    ];
+    assert_eq!(over([vec![nod()], says_nothing.to_vec()].concat()), done);
+    for (how, why, told) in [
+        (
+            "cut",
+            Some("a hand holds it"),
+            "it was cut short (a hand holds it)",
+        ),
+        ("failed", None, "it didn't work"),
+        ("did", None, "it was done"),
+    ] {
+        let last = went(3, "body", "act.happy_wiggle", how, why);
+        let told = format!("{free} Your last move, happy_wiggle, 3 s ago: {told}.\n");
+        assert_eq!(over(vec![nod(), last]), told);
+    }
     // How long it has sat the same way (contract 0.148), as `pai-world` passes it on.
     let signals = pai_msgs::WorldSignals {
         sits_since_us: Some(now - 12 * 60 * 1_000_000),
