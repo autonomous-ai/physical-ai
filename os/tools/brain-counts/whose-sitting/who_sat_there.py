@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Somebody read the pictures of an ordinary hour and wrote down who sat at the lamp, as A, B, C. Did the lamp's world know who was back? Nobody is asked to do anything for it.
+"""Who sat at the lamp in an ordinary hour stands in a list, as A, B, C. Did the lamp's world know who was back, and who had left? Nobody is asked to do anything for it.
+The list comes from whoever was in the room, or from readers of what the lamp's looks say of that hour. No picture is needed and none is kept.
 
     python3 -B -I who_sat_there.py --day YYYY-MM-DD --list LIST [--from HH:MM] [--to HH:MM] FILE...
     python3 -B -I who_sat_there.py --test
@@ -14,12 +15,18 @@ ten seconds of their coming, held against the last word of every time before.
 - they were there before: right if it's tied to one of their own times, and to nobody else's
 - they're new in the list: right if it's tied to no time before
 - left out of the share, and shown: several faces in view and no place given, or none within a fifth of the picture of it; no face told; no word on any time of theirs before
+**Who has left,** from the ends in the same list:
+- each time: is their number among those gone out of view (`signals.gone`) within ten seconds of their going? Only of who had a number
+- the last one out, and nobody for 90 s: does the world say by then that nobody is there (`here.someone`)? It waits 20 s and then 60 s by its own design. Its bar is 9 of 10, of ten and more
+- beside it, without a bar: times somebody sat there and it said nobody did, from ten seconds after they came
+A list whose ends are only good to the minute can't say the first of these, so it has no bar either.
+
 Only counts are printed: no letter, no time, no number of a face.
 
 Bar, set on 30 December before any list: 9 of 10 of at least twenty judged, and of those who came back as well as of those who were new. Of whoever was there before the list begins nobody
 knows, so begin it with an empty desk.
 """
-import argparse, collections, contextlib, datetime, importlib.util, io, json, pathlib, sys, tempfile  # noqa: E401
+import argparse, collections, contextlib, datetime, importlib.util, io, json, pathlib, re, sys, tempfile  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("changed_seats", HERE / "changed_seats.py")
@@ -27,8 +34,20 @@ seats = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(seats)
 ws, Word = seats.ws, seats.Word
 SETTLED_MS, OLD_MS, BESIDE = seats.SETTLED_MS, seats.OLD_MS, 0.2
+EMPTY_MS = 90_000
+HERE_NOW, GONE = re.compile(r'"here"\s*:\s*(?=\{)'), re.compile(r'"gone"\s*:\s*(?=\[)')
 Time = collections.namedtuple("Time", "start end who where")
 KINDS = ("right", "wrong: not known again", "wrong: taken for somebody else", "several in view, and no telling which", "no face told", "no word on their times before")
+
+
+def whole(text):
+    """Of a word of the world: its people, whether somebody is there, and the numbers of those gone out of view."""
+    part = lambda which, none: ws.DECODE(text, which.search(text).end())[0] if which.search(text) else none
+    gone = [{one["n"], *(one.get("was") or [])} for one in part(GONE, [])]
+    return part(ws.PEOPLE, []), part(HERE_NOW, {}).get("someone"), gone
+
+
+ws.people = whole       # `messages` gives what this makes of the world's words
 
 
 def read(text, day):
@@ -65,11 +84,13 @@ def told(names, start, stop):
                 rows.append((at, topic == ws.WORLD, body))
     if broken:
         sys.exit(f"No count: {broken} lines of the record can't be read.")
-    out, look, looked = [], {}, 0
+    out, states, look, looked = [], [], {}, 0
     for at, world, body in sorted(rows, key=lambda row: row[:2]):
         if not world:
             look, looked = {face["id"]: (face["xmin"] + face["xmax"]) / 2 for face in body.get("faces") or []}, at
             continue
+        body, someone, gone = body
+        states.append((at, someone, gone))
         here = []
         for one in body if at - looked <= OLD_MS else []:
             face = one.get("face") if isinstance(one, dict) else None
@@ -77,7 +98,7 @@ def told(names, start, stop):
             if seen:
                 here.append((seen[-1], Word(face["n"], frozenset([face["n"], *(face.get("was") or [])]), one.get("person") or None)))
         out.append((at, here))
-    return out
+    return out, states
 
 
 def word(said, start, end, where):
@@ -117,8 +138,30 @@ def count(times, said):
     return kinds
 
 
+def left(times, said, states):
+    """Of those who went: [told as gone, of how many], [nobody there by then, of how many times the room was empty], and times it said nobody while somebody sat there."""
+    gone, empty, wrongly = [0, 0], [0, 0], 0
+    for one in times:
+        near = [state for state in states if one.end <= state[0] <= one.end + EMPTY_MS]
+        was = word(said, one.start, one.end, one.where)
+        if isinstance(was, Word) and near:
+            gone[0] += any(was.numbers & numbers for at, _, all_gone in near if at <= one.end + SETTLED_MS for numbers in all_gone)
+            gone[1] += 1
+        if near and not any(other.start < one.end + EMPTY_MS and other.end > one.end or other.end == one.end and other > one for other in times):
+            empty[0] += near[-1][1] is False
+            empty[1] += 1
+        wrongly += any(someone is False for at, someone, _ in states if one.start + SETTLED_MS <= at <= one.end)
+    return gone, empty, wrongly
+
+
+def show_left(gone, empty, wrongly, n):
+    print("\n**Who has left**\n\n| | |\n|---|---:|")
+    print(f"| told as gone within 10 s | {gone[0]} of {gone[1]} |\n| the last one out: nobody there by 90 s | {empty[0]} of {empty[1]} |\n| it said nobody was there while they were | {wrongly} of {n} |")
+    print(f"\n- 9 of 10 empty rooms known, of ten and more: {'too few, no verdict' if empty[1] < 10 else 'held' if empty[0] * 10 >= empty[1] * 9 else '**missed**'}")
+
+
 def show(kinds, people):
-    print(f"**An ordinary hour, read by people: {sum(kinds.values())} times somebody was there, {people} people. Does the lamp's world know who is back?**\n")
+    print(f"**An ordinary hour: {sum(kinds.values())} times somebody was there, {people} people. Does the lamp's world know who is back?**\n")
     print("| | back again | new in the list |\n|---|---:|---:|")
     for kind in KINDS:
         print(f"| {kind} | {kinds[True, kind]} | {kinds[False, kind]} |")
@@ -137,21 +180,26 @@ def test():
     zero = int(datetime.datetime(2026, 12, 29, 9, tzinfo=ws.ZONE).timestamp() * 1000)
     stamp = lambda second: datetime.datetime.fromtimestamp(zero / 1000 + second, ws.ZONE).strftime("%H:%M:%S")
 
-    def play(*visits, blind=False, places=True):
+    def play(*visits, blind=False, places=True, slow=20, leaves=None):
         """Each visit: from, until (seconds), who, where, the face's number, those it had before, its name to the world."""
         rows, text = [], "# made up\n"
         for start, end, who, where, *_ in visits:
             text += f"{stamp(start)} {stamp(end)} {who}{f' {where}' if places else ''}\n"
-        for half in range(2 * (max(one[1] for one in visits) + 5)):
+        for half in range(2 * (max(one[1] for one in visits) + (5 if leaves is None else 120))):
             here = [(n, one) for n, one in enumerate(visits) if one[0] <= half / 2 < one[1]]
             at = zero + half * 500
             rows.append({"at": at, "t": ws.FACES, "b": {"faces": [{"id": f"f{n}", "xmin": one[3] - 0.05, "xmax": one[3] + 0.05, "ymin": 0.2, "ymax": 0.5} for n, one in here]}})
             people = [{"track": f"f{n}", "ids": [f"f{n}"], **({} if blind else {"face": {"n": one[4], "ids": [f"f{n}"], "was": one[5]}}), **({"person": one[6]} if len(one) > 6 else {})} for n, one in here]
-            rows.append({"at": at + 50, "t": ws.WORLD, "b": {"now": 1, "people": people}})
+            seen = [one for one in visits if one[0] <= half / 2 and half / 2 < one[1] + slow]
+            gone = [{"n": one[4], "was": one[5], "last_us": 1} for one in visits if one[1] + 1 <= half / 2] if leaves != "never" else []
+            rows.append({"at": at + 50, "t": ws.WORLD, "b": {"now": 1, "people": people, "here": {"someone": bool(seen), "since_us": 1}, "signals": {"gone": gone}}})
         with tempfile.TemporaryDirectory(prefix="who-sat-there-test-") as folder:
             name = pathlib.Path(folder) / "record"
             name.write_text("".join(json.dumps(row) + "\n" for row in rows))
-            kinds = count(read(text, day), told([str(name)], zero - 1_000, zero + 10**7))
+            times, (said, states) = read(text, day), told([str(name)], zero - 1_000, zero + 10**7)
+        if leaves:
+            return left(times, said, states)
+        kinds = count(times, said)
         return {(("back" if back else "new"), KINDS.index(kind)): n for (back, kind), n in kinds.items()}
 
     a, b = (0, 60, "A", 0.3, 1, []), (30, 90, "B", 0.7, 2, [])
@@ -172,6 +220,11 @@ def test():
             assert str(no).startswith("No count"), no
         else:
             raise AssertionError(f"took a wrong list: {wrong}")
+    assert play(a, b, leaves="yes") == ([2, 2], [1, 1], 0), "one goes, then the last one"
+    assert play(a, b, leaves="never") == ([0, 2], [1, 1], 0), "nobody is told as gone"
+    assert play(a, slow=100, leaves="yes") == ([1, 1], [0, 1], 0), "somebody still there after 90 s"
+    assert play(a, (100, 130, "A", 0.3, 1, []), leaves="yes")[1] == [1, 1], "back within 90 s, so the room wasn't empty for long enough"
+    assert play((0, 60, "A", 0.3, 1, []), slow=-30, leaves="yes")[2] == 1, "said to have left while they sit there"
     for right, wrong, says in ((19, 1, "held"), (17, 3, "missed"), (5, 0, "too few")):
         with contextlib.redirect_stdout(io.StringIO()) as said:
             show(collections.Counter({(True, KINDS[0]): right, (True, KINDS[1]): wrong, (False, KINDS[0]): 5}), 6)
@@ -194,10 +247,11 @@ def main():
     times = [one for one in read(pathlib.Path(args.list).read_text(), args.day) if start <= one.start <= stop]
     if not times:
         sys.exit("No count: nobody in the list in that stretch.")
-    said = told(args.files, times[0].start, max(one.end for one in times))
+    said, states = told(args.files, times[0].start, max(one.end for one in times) + EMPTY_MS)
     if not said:
         sys.exit("No count: the record has no word of the world in that stretch.")
     show(count(times, said), len({one.who for one in times}))
+    show_left(*left(times, said, states), len(times))
 
 
 if __name__ == "__main__":
