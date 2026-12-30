@@ -686,7 +686,14 @@ impl Describer {
         if seen {
             self.views.sees(frame.at_us, &frame.jpeg);
         }
-        self.newest = self.running.is_some().then(|| frame.clone());
+        // Of the place that is asked of: the head may have turned on by the time the answer is there.
+        match &self.running {
+            None => self.newest = None,
+            Some(running) if same_place(running.frame.pose, frame.pose) => {
+                self.newest = Some(frame.clone());
+            }
+            Some(_) => {}
+        }
         let due = self
             .began_us
             .is_none_or(|began| now_us.saturating_sub(began) >= EVERY.as_micros() as u64);
@@ -1752,6 +1759,20 @@ mod tests {
             }
             if seen {
                 describer.turns(&there(), 21 * S);
+            }
+            // The head has turned on by the time the answer is there.
+            if newer {
+                let away = Frame {
+                    pose: Some(Pose {
+                        base_yaw: 0.9,
+                        shoulder: 0.0,
+                        elbow: 0.0,
+                        head_roll: 0.0,
+                        head_pitch: 0.2,
+                    }),
+                    ..frame(22 * S, 4)
+                };
+                assert!(!describer.show(&away, 22 * S, 4));
             }
             let Ended::Written { new, text, at_ms } = ended(&mut describer).await else {
                 panic!("not written");
