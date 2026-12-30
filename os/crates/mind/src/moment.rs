@@ -949,7 +949,8 @@ impl Mind {
         };
         // Neither an answer nor what somebody asked to be told.
         let own_words = talk.answers.is_none() && !due;
-        let night = own_words && quiet_night(world.as_ref());
+        // What they asked for once is theirs, and goes on in their quiet night too (contract 0.534).
+        let night = own_words && talk.asked.is_none() && quiet_night(world.as_ref());
         // A sign-in's words are known only below, once its account is.
         let known = own_words && !talk.asks_sign_in();
         // Its own words are for the one it is alone with: whose each line was is told by them.
@@ -1382,7 +1383,7 @@ impl Mind {
         // Beside somebody in need the words still go, without a move (91cedaf41c): a mark
         // dances neither in a care turn nor then, whosever words these are (0.339).
         let in_need = to == SaidFor::Own && self.somebody_in_need();
-        let night = to == SaidFor::Own && quiet_night(world);
+        let night = to == SaidFor::Own && asked.is_none() && quiet_night(world);
         // News too ([SaidFor::Due]) comes at once now beside a need ([Mind::since_need]), and could
         // carry a dance a mark would write: pai-act lets a dance through with its own phrase, not a
         // mark's (27 Dec, the lead).

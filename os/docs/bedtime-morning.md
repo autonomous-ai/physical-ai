@@ -18,7 +18,7 @@ most 12 per channel (two fifths of the day's 30) and the volume at most 35.
   does nothing: a core skill of that name is passed over. Only one that somebody installed on purpose runs.
 - **In the quiet hours that the owner set the lamp says nothing by itself,** as the setting says, but a warning of a danger.
   `pai-act` holds back what the talk or a skill would say unasked (`quiet_night`), `pai-mind` keeps the lamp's own words, and the
-  thinking is told at each moment that it is their quiet night and until when. Answers, reminders, timers and what comes of a
+  thinking is told at each moment that it is their quiet night and until when. Answers, reminders (one that waits for something to happen too), timers and what comes of a
   computer's work are said. In the night of a lamp whose owner never set one it may still speak first.
 
 **Their newest word wins** (contract 0.510). Asked for the most light there is inside the window, the lamp lets the limit on the

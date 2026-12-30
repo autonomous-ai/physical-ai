@@ -25,7 +25,9 @@ moves and its own voice. A hollow mark is one that was not for the robot, or did
 - **← →** open the moment before or after, **space** holds or goes live, **Esc** goes live. Live follows the newest.
 - **"Only moments where it did something"** hides the rest, and the arrow keys then skip them.
 
-**The open moment** is one step, one line someone said, or one reflex, in three columns:
+**The open moment** is one step, one line someone said, or one reflex. Above it stand a few plain sentences: what they
+said, what it thought, what it said and did, and if it didn't, why. An answer that looked something up is one moment, with
+what it said seconds later. Below them, three columns:
 
 | In: what it had | Thought: what it made of it | Out: what came of it |
 |---|---|---|
@@ -39,7 +41,7 @@ computer where this page runs for the same robot. `#moment=<id>` alone opens it 
 the journal and the bus name it. If it is older than the last 10 minutes, it is read from the day's record, whole, in the same
 three columns, and held. Without its time the whole day may be looked through, which can take a minute or two. There ← → open
 what came before and after in the record. Three things the record doesn't keep, and the page doesn't make up: the picture (only when it was taken), the
-feeling, and the exact place it had read up to in the list of what happened.
+feeling, and the exact place it had read up to in the list of what happened. Beside a copy of a record the strip isn't shown.
 
 **Below, closed until you open them:** the live flow with any topic raw; what it sees, hears and follows now; the
 conversation, with a box to type a line to it; every step in a table, those cut short too; the last 10 minutes in
