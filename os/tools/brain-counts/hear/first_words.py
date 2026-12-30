@@ -18,8 +18,18 @@ import argparse, base64, gzip, json, math, os, re, socket, struct, sys
 RATE, BEFORE, AFTER = 16_000, (0.3, 2.0), 0.5
 
 
+ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+NUMBERS = {word: str(n) for n, word in enumerate(ONES)}
+NUMBERS.update({ten: str(20 + 10 * n) for n, ten in enumerate(TENS)})
+NUMBERS.update({f"{ten} {ONES[m]}": str(20 + 10 * n + m) for n, ten in enumerate(TENS) for m in range(1, 10)})
+
+
 def words(text):
-    return re.findall(r"[^\W_]+(?:'[^\W_]+)?", (text or "").lower())
+    """Lower case, and a number under 100 as digits: a reader writes "20" where the person's line has "twenty"."""
+    said = re.sub(r"(?<=[a-z])-(?=[a-z])", " ", (text or "").lower())
+    said = re.sub(rf"\b({'|'.join(sorted(NUMBERS, key=len, reverse=True))})\b", lambda one: NUMBERS[one[0]], said)
+    return re.findall(r"[^\W_]+(?:'[^\W_]+)?", said)
 
 
 def record(path):
@@ -177,6 +187,7 @@ def test():
         run([("one", path, "Hey Lamp, stop now.", "The weather is fine.")], "", heard, said.append)
         assert "| one | 0.3 s | 0 of 2 | 2 of 2 | lost | 1 |" in said and "| one | 2.0 s | 2 of 2 | 2 of 2 | back | 3 |" in said, said
         assert not any("weather" in line for line in said)
+        assert words("Twenty-one, twenty minutes; someone") == words("21, 20 minutes; someone") == ["21", "20", "minutes", "someone"]
         said = []
         there([("one", path, "Hey Lamp, stop now.", "The weather is fine.")], said.append)
         assert said[1].startswith("| one | 1.6 | 3.3 | 1.7 |") and "weather" not in said[1], said
