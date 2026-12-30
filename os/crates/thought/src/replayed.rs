@@ -571,7 +571,9 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
     counted.found = found;
     // It says when a face that has turned to it asks for a look; it is shown no picture here.
     let mut describer = pai_thought::describe::Describer::new(model.clone());
-    let (mut sights, mut sighted) = (std::collections::VecDeque::new(), 0);
+    let mut sights =
+        std::collections::VecDeque::<(u64, Option<pai_thought::describe::Sight>)>::new();
+    let mut sighted = 0;
     let (mut told, mut looked) = (0, 0);
     // When the body last began or ended a move, and one the recorded thinking had asked for.
     let (mut moved_ms, mut own_ms) = (None, None);
