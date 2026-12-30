@@ -46,7 +46,7 @@ impl On {
             .map_or("", |(name, _)| name)
     }
 
-    fn named(name: &str) -> Option<Self> {
+    pub fn named(name: &str) -> Option<Self> {
         NAMES
             .iter()
             .find(|(one, _)| *one == name)

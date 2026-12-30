@@ -1459,7 +1459,7 @@ def first_minute_test():
     del alone.files["own.jsonl"]
     expect("first-faced: the lamp's own question never asked fails", alone.run("first-faced", *JUDGED), 1,
            "FAIL question-asked")
-    expect("first-faced: no step told of the line fails", faced("nothing new"), 1, "FAIL judge-told")
+    expect("first-faced: no step told of the line, and the question judged it, passes", faced("nothing new"), 0, "PASS called")
     expect("first-faced: never called fails", unnamed(facing=True, answered=True).run("first-faced", *JUDGED), 1, "FAIL called")
     expect("first-faced: not answered fails", unnamed(facing=True, called=True).run("first-faced", *JUDGED), 1, "FAIL answered-within-3s")
     expect("first-faced: answered after 3 s fails", unnamed(facing=True, called=True, answered=True, said_s=18.5).run("first-faced", *JUDGED),
@@ -2049,7 +2049,7 @@ def first_minute_test():
     expect("sleep-wakes: no step on the return fails", sleep(back_s=1100.0, step_back_ms=6000).run("sleep-wakes"), 1,
            "FAIL steps-on-wake")
 
-    def muted(every_s=8.0, asleep=False, said=True):
+    def muted(every_s=200.0, asleep=False, said=True):
         r = Recording().world(4.0)
         r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
         if said:
@@ -2062,9 +2062,9 @@ def first_minute_test():
         r.add(60.0, "mood/state", {"asleep": asleep, "mood": "calm"})
         r.world(140.0)
         return r
-    expect("sleep-muted: muted, awake and stepping every 8 s passes", muted().run("sleep-muted"), 0, "PASS thinks-muted")
+    expect("sleep-muted: muted, awake and asking nothing passes", muted().run("sleep-muted"), 0, "PASS rests-muted")
     expect("sleep-muted: asleep while muted fails", muted(asleep=True).run("sleep-muted"), 1, "FAIL awake-muted")
-    expect("sleep-muted: no steps while muted fails", muted(every_s=200.0).run("sleep-muted"), 1, "FAIL thinks-muted")
+    expect("sleep-muted: stepping every 8 s while muted fails", muted(every_s=8.0).run("sleep-muted"), 1, "FAIL rests-muted")
     expect("sleep-muted: never muted doesn't make the case", muted(said=False).run("sleep-muted"), 1, "FAIL muted")
 
     def told_to_sleep(muted=19.0, reason="sleep", woken=True, answered=True):

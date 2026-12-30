@@ -773,6 +773,9 @@ pub struct Fresh {
     pub of_line: Vec<(String, String)>,
     /// The slide over its eyes was opened.
     pub slide_opens: bool,
+    /// Looks that have nothing to be held against ([`Self::meets`]): when the picture was taken, and how the lamp stood; and what they saw.
+    pub meets: Vec<(u64, Option<pai_msgs::head_settle::Pose>)>,
+    pub met: Vec<(u64, Option<pai_msgs::head_settle::Pose>, String)>,
     /// Somebody has arrived: that they turn to it is news again.
     pub arrived: bool,
     /// The asks whose act was cut as another ask took its place: nothing came to nothing there.
@@ -867,6 +870,17 @@ impl Fresh {
         self.passed |= new.who;
         self.finds |= new.thing || new.who;
         self.looked.push((new.at_us, new.told()));
+    }
+
+    /// Its second look is asked of the picture of `at_us` with no older one of the place at `pose` beside it: it won't be able to say what is new there.
+    pub fn meets(&mut self, at_us: u64, pose: Option<pai_msgs::head_settle::Pose>) {
+        self.meets.push((at_us, pose));
+    }
+
+    /// What such a look saw there, once it has answered.
+    pub fn met(&mut self, at_us: u64, pose: Option<pai_msgs::head_settle::Pose>, seen: &str) {
+        self.met
+            .push((at_us, pose, seen.chars().take(SAID_CHARS).collect()));
     }
 
     /// Takes `pai-call`'s word on a line: a call at once, a "not called" only once it is settled.
@@ -1124,6 +1138,33 @@ impl Happening {
 
 /// Why a thought begins behind a look that one had asked for ([`is_a_look`]).
 const A_LOOK: &str = "a look";
+
+/// Why one begins as a look is asked that has no older picture of its place beside it ([`Fresh::meets`]), and how that is told.
+const A_PLACE: &str = "a place";
+const A_NEW_PLACE: &str = "you see this place for the first time, or for the first time since somebody else was here: you can't say what is new in it, so look at all of it";
+
+/// A look that a step has asked for ([`is_a_look`]), for as long as pictures of it may come.
+struct OwnMove {
+    ask: String,
+    from_us: u64,
+    ended_us: Option<u64>,
+    /// Asked for by a thought that a look or a place had begun.
+    of_a_look: bool,
+}
+
+impl OwnMove {
+    /// Whether the lamp sees what it saw at `at_us` by its own move, and that begins no thought: as long as it moves, for the end of a look does; and behind a look that a look had
+    /// brought for as long as its second look may take to come, or a lamp by itself would turn to a new place, think, and turn on, without an end.
+    fn brought(&self, at_us: u64) -> bool {
+        let every = crate::describe::EVERY.as_micros() as u64;
+        let until = match self.ended_us {
+            Some(at) => at + if self.of_a_look { every } else { 0 },
+            // The longest look, the one round, takes nine seconds. An end that never came must not hold what it sees for good.
+            None => self.from_us + 2 * every,
+        };
+        (self.from_us..=until).contains(&at_us)
+    }
+}
 
 /// Whether the act of a step, by its own words, was to see something: a look at a place, a peek or a look round. That is a question, and its end the answer: it looked over to where a
 /// bang had come from, and never said a word of what it saw or didn't (Radio on #13196, 30 December). A look at a person is none, nor is any other act.
@@ -1558,6 +1599,23 @@ impl Who {
         let named = |who: &&[Value; 2]| !who[1].is_null();
         (self.0.iter().filter(named)).any(|who| !there.has(who))
             && (there.0.iter().filter(named)).any(|who| !self.has(who))
+    }
+
+    /// Whether one of these has gone and the eyes are sure that somebody who is `there` now isn't them, by the prints of both faces (`happened.entries[].unlike` of `world`), with a
+    /// name or without one. It may come some looks after the face did.
+    pub(crate) fn gave_way_plainly_to(&self, there: &Self, world: &Value) -> bool {
+        let told = world["happened"]["entries"].as_array();
+        let is_none_of = |one: &Value, other: &Value| {
+            !one.is_null()
+                && told.into_iter().flatten().any(|told| {
+                    told["face"]["n"] == *one
+                        && (told["unlike"].as_array()).is_some_and(|others| others.contains(other))
+                })
+        };
+        (self.0.iter().filter(|who| !there.has(who))).any(|gone| {
+            (there.0.iter().filter(|who| !self.has(who)))
+                .any(|new| is_none_of(&new[0], &gone[0]) || is_none_of(&gone[0], &new[0]))
+        })
     }
 }
 
@@ -2291,6 +2349,18 @@ lines behind them.\n";
 /// Behind the moment of a thought that begins because something has just happened: what it does about it stands first too, and what it waits for right behind, as that was the line
 /// lost in 2 of 20 where it stood last of all. Its actions were there in 0.56 s in place of 1.37, and all 20 records whole; two readers who didn't know which was which liked them as
 /// well (30 December, #13196, print 4533; `os/tools/brain-counts/qwen/acts_first.py`). One that looks up by itself or for an hour it named has nobody and nothing waiting.
+const HAPPENED: [&str; 10] = [
+    "event",
+    "touch",
+    "a talk",
+    "a feeling",
+    "a meal",
+    "music",
+    "looked",
+    "turned",
+    "own",
+    "a timer",
+];
 const HAPPENED_FIRST: &str = "Something has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", \
 and the other eleven lines behind them.\n";
 
@@ -2576,9 +2646,14 @@ pub struct Stream {
     /// When the slide was opened, until a picture from after that was thought about: "it is open" by itself began one before there was anything to see (Radio on #13196, 30 December).
     opened_slide_us: Option<u64>,
     /// So is that a look it had asked for has ended ([`is_a_look`]): what it wanted to see is there now.
-    look_waits: bool,
+    look_waits: Option<u64>,
     /// The steps that began by that. What these look at is told with the next: a lamp that looks round an empty room would think on without an end.
     by_a_look: Vec<String>,
+    /// So is that it sees a place it has no older picture of.
+    place_waits: bool,
+    own_moves: Vec<OwnMove>,
+    /// The places that thoughts were shown, by when their newest picture was taken: what one has seen needs no second.
+    shown_places: Vec<(u64, Option<pai_msgs::head_settle::Pose>)>,
     /// So is what somebody was seen to do ([`crate::weigh::Deeds::done_since`]).
     deed_waits: Option<&'static str>,
     /// So is that a talk with it was over.
@@ -2880,8 +2955,11 @@ impl Stream {
             talk_waits: false,
             deed_waits: None,
             opened_slide_us: None,
-            look_waits: false,
+            look_waits: None,
             by_a_look: Vec::new(),
+            place_waits: false,
+            own_moves: Vec::new(),
+            shown_places: Vec::new(),
             on_the_phone: false,
             seen_on_a_call_us: None,
             they_talk: false,
@@ -3212,6 +3290,8 @@ impl Stream {
         self.line_ids.clear();
         self.again.clear();
         self.recent.clear();
+        self.place_waits = false;
+        self.shown_places.clear();
         self.let_go = 0;
         self.cause_id = None;
         // What it said it saw describes who was in front of it: a forget drops it too (Reviewer 1
@@ -6140,8 +6220,9 @@ impl Stream {
         self.keep_no_picture_of_who_has_gone(view);
         let for_them: Vec<String> = self.words_to_it().cloned().collect();
         let they_wait = self.goes_by_what_it_saw(view);
-        let just_now = self.only_waited
-            && !["first", "need", "unanswered", "an hour", "looks up"].contains(&new);
+        // By name, so that a new reason is told no such thing by itself: where it sees a place for the first time, or an account was linked, nothing has happened (Echo and Reviewer 1 on
+        // #13270, 30 December).
+        let just_now = self.only_waited && (HAPPENED.contains(&new) || On::named(new).is_some());
         let acts_first = they_wait || just_now;
         let shown = self.to_show(cause, view);
         let mut urls: Vec<String> = self
@@ -6202,7 +6283,7 @@ impl Stream {
         self.seen_counts.1 += u64::from(seeing);
         let id = self.next_id;
         self.next_id += 1;
-        if new == A_LOOK {
+        if [A_LOOK, A_PLACE].contains(&new) {
             self.by_a_look.push(step_id(&self.run, id));
             keep_newest(&mut self.by_a_look, MOST_KEPT);
         }
@@ -6247,7 +6328,15 @@ impl Stream {
         });
         (self.event_waits, self.find_waits) = (false, false);
         (self.talk_waits, self.deed_waits) = (false, None);
-        self.look_waits = false;
+        (self.look_waits, self.place_waits) = (None, false);
+        if let Some(newest) = self.recent.back().filter(|_| shown > 0) {
+            self.shown_places.push((newest.at_us, newest.pose));
+            keep_newest(&mut self.shown_places, MOST_KEPT);
+        }
+        if ![A_LOOK, A_PLACE].contains(&new) {
+            // Something else has happened since, and what it does about that is no going on.
+            self.own_moves.retain(|own| own.ended_us.is_none());
+        }
         if self.opens_its_eyes(view) {
             self.opened_slide_us = None;
         }
@@ -6633,7 +6722,14 @@ impl Stream {
                 did.went.starts_with("did") && self.words_of(&did.ask).is_some_and(is_a_look);
             let of_a_look = (did.ask.rsplit_once('-'))
                 .is_some_and(|(step, _)| self.by_a_look.iter().any(|by| by == step));
-            self.look_waits |= looked && !of_a_look;
+            if looked && !of_a_look {
+                self.look_waits = Some(now_us);
+            }
+            for own in &mut self.own_moves {
+                if own.ask == did.ask {
+                    own.ended_us.get_or_insert(now_us);
+                }
+            }
             // Cut by its own next act or by another part of the lamp: 21 in two hours, and nothing it has to understand (Reviewer 1 on #13196, 30 December).
             let (broke, outdone) = (self.broke, fresh.outdone.contains(&did.ask));
             self.keep_act(now_us, did);
@@ -6666,6 +6762,25 @@ impl Stream {
             let line = found.ask.line.as_ref();
             if !line.is_some_and(|line| self.looked_for.contains(line)) {
                 self.happens(now_us, found.at_us, What::Found(found));
+            }
+        }
+        for (at_us, pose) in std::mem::take(&mut fresh.meets) {
+            if self.is_news_of_a_place(at_us, pose) {
+                self.place_waits = true;
+                self.happens(now_us, at_us, What::Looked(A_NEW_PLACE.to_owned()));
+            }
+        }
+        // Where no thought was shown the place since, as the head had gone on by then or it was the lamp's own look, the next one is told what was there. A thought from before that look
+        // is none: what was put down between the two is in the first picture kept of the place, and no later look would find it new.
+        for (at_us, pose, seen) in std::mem::take(&mut fresh.met) {
+            let shown = (self.shown_places.iter())
+                .any(|(when, of)| *when >= at_us && crate::describe::same_place(*of, pose));
+            if !shown {
+                let told = format!(
+                    "you looked at a place for the first time, or for the first time since somebody else was here, and saw: \"{}\"",
+                    quoted(&seen)
+                );
+                self.happens(now_us, at_us, What::Looked(told));
             }
         }
         for (at_us, looked) in std::mem::take(&mut fresh.looked) {
@@ -6873,6 +6988,7 @@ impl Stream {
         if let Some(acts) = self.goes_early(now_us) {
             for act in &acts {
                 let words = format!("{} {}", record::name(act.action.kind), act.action.what);
+                self.moves(&act.id, &words, now_us);
                 self.asked.push_back((act.id.clone(), words));
             }
             if let Some(running) = self.running.as_mut() {
@@ -7254,6 +7370,7 @@ impl Stream {
                                     });
                                 }
                                 if !gone.contains(&ask) {
+                                    self.moves(&ask, &words, now_us);
                                     self.asked.push_back((ask, words));
                                 }
                             }
@@ -7463,6 +7580,34 @@ impl Stream {
             .collect()
     }
 
+    /// A step asks for `words`: is it a look, what it sees by that is its own doing.
+    fn moves(&mut self, ask: &str, words: &str, now_us: u64) {
+        if is_a_look(words) && !self.own_moves.iter().any(|own| own.ask == ask) {
+            let step = ask.rsplit_once('-').map_or(ask, |(step, _)| step);
+            self.own_moves.push(OwnMove {
+                ask: ask.to_owned(),
+                from_us: now_us,
+                ended_us: None,
+                of_a_look: self.by_a_look.iter().any(|by| by == step),
+            });
+            keep_newest(&mut self.own_moves, MOST_KEPT);
+        }
+    }
+
+    /// Whether a thought was shown the place at `pose` at about `at_us`.
+    fn was_shown(&self, at_us: u64, pose: Option<pai_msgs::head_settle::Pose>) -> bool {
+        let every = crate::describe::EVERY.as_micros() as u64;
+        (self.shown_places.iter()).any(|(when, of)| {
+            when.abs_diff(at_us) < every && crate::describe::same_place(*of, pose)
+        })
+    }
+
+    /// Whether a look without an older picture of its place, the one of `at_us`, begins a thought: not where one was shown that place just then, nor where the lamp had only turned there itself
+    /// (the PM on #13270, 30 December: of 39 things and people 16 were lost without it, and none with it).
+    fn is_news_of_a_place(&self, at_us: u64, pose: Option<pai_msgs::head_settle::Pose>) -> bool {
+        !self.was_shown(at_us, pose) && !self.own_moves.iter().any(|own| own.brought(at_us))
+    }
+
     /// Whether it sees the room for the first time since its slide was opened, and stands still.
     fn opens_its_eyes(&self, view: &View) -> bool {
         let moves = |posture: &pai_mind::now::Posture| {
@@ -7501,8 +7646,13 @@ impl Stream {
         if self.opens_its_eyes(view) {
             return Some("first sight");
         }
-        if self.look_waits {
+        // With a picture from after its end: the newest may be from while the head was still on its way (Reviewer 5 there).
+        let newest = self.recent.back().map(|frame| frame.at_us);
+        if self.look_waits.is_some_and(|ended| newest > Some(ended)) {
             return Some(A_LOOK);
+        }
+        if self.place_waits {
+            return Some(A_PLACE);
         }
         // A look has named a thing or somebody that is new here, or gone.
         if self.find_waits {
