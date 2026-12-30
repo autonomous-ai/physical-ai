@@ -5,7 +5,7 @@
     by_the_hour.py --test
     topics: world/state act/request act/progress mind/decision voice/line
 
-Each span is cut into hours from its beginning. An hour counts for a place, *with me*, *in the room* or *nobody* (`with_me.where`), if people were so for half of it at least, by `world/state` second by second and not by the thoughts: the new build has fewer of those. What came of it and was new is `same_result.py`'s: carried out, and noted.
+Each span is cut into hours from its beginning. An hour counts for a place, *with me*, *in the room* or *nobody* (`with_me.where`), if people were so for half of it at least, by `world/state` second by second and not by the thoughts: the new build has fewer of those. What came of it and was new is `same_result.py`'s: carried out (a remark said, a move, a light, a skill; no feeling, which shows with nearly every thought), and noted.
 
 **Bar, set on 30 Dec, 12:31 and 12:35, before any hour of the new build:** at a place, what was carried out an hour isn't under the lowest of the old hours there, and the same for what was noted. The middle of the old ones stands beside it: one dead hour makes the lowest say little (Reviewer 5). **Fewer than three old hours at a place, or none new: too few.**
 It muses less when nothing happens, and that's wanted: the thoughts are shown and have no bar.
@@ -58,7 +58,7 @@ def hours(found, told, spans):
                 if new and begin <= step["at"] < end and step["where"] in places:
                     if kind == "a note":
                         places[step["where"]][3] += 1
-                    elif (step["id"], kind) in began:
+                    elif kind != "a feeling that shows" and (step["id"], kind) in began:
                         places[step["where"]][2] += 1
             out.append((begin, places))
             begin = end

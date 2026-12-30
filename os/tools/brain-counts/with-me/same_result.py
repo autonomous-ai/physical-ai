@@ -14,6 +14,7 @@ Prints counts and seconds, never a word. **Without `--kept` a stand-in for the g
 
 **Bars, set on 30 Dec, 12:31, before this read anything:** at most 1 in 20 of the new lost, of what was carried out and of what was noted, each by itself; *and* as many thoughts taken out at random lose at least twice as much. Fewer than 40 new ones: too few to say.
 **The dice throw among the clock's thoughts alone,** as many as the gate leaves out of them (Reviewer 5): over all of them a gate that is blind to every fact would win by its events, as most comes of a thought that a line or somebody's coming began.
+**Feelings stand in a row of their own, without a bar** (Reviewer 5, 8211510908): one shows with nearly every new thing, in one word, and with them in it a gate that lost all twelve moves was "held". And a gate has to lose less than 95 of 100 draws as well as less than half their middle: one that throws dice and leaves out little passed now and then.
 *It can't say* what a lamp that thinks less often would write the next time: it'd have other notes and another page. Only two hours on the lamp say that."""
 import argparse
 import bisect
@@ -205,19 +206,19 @@ def tell(found, kept, by=None, since=0, began=None):
     stays, many, draw = kept - set(clocks), sum(name in kept for name in clocks), random.Random(1)
     draws = [stays | set(draw.sample(clocks, many)) for _ in range(DRAWS)]
     print(f"of {len(clocks)} thoughts the clock began {many} are asked, of {len(found) - len(clocks)} others {sum(step['id'] in stays for step in found)}\n\n| | new | lost | of 100 | bar | as many of the clock's out at random lose, of 100 | |\n|---|---:|---:|---:|---:|---:|---|")
-    halves = {"what was noted": {n for n, one in enumerate(all_deeds) if one[1] == "a note"}}
-    if began is not None:
-        halves = {"what was carried out": {n for n, (m, kind, *_) in enumerate(all_deeds) if (found[m]["id"], kind) in began}, **halves}
-    else:
-        halves = {"what it wished to do": {n for n, one in enumerate(all_deeds) if one[1] != "a note"}, **halves}
+    does = {n for n, one in enumerate(all_deeds) if one[1] not in ("a note", "a feeling that shows")}
+    halves = {("what was carried out" if began is not None else "what it wished to do"): does if began is None else {n for n in does if (found[all_deeds[n][0]]["id"], all_deeds[n][1]) in began},
+              "what was noted": {n for n, one in enumerate(all_deeds) if one[1] == "a note"}, "feelings that showed": {n for n, one in enumerate(all_deeds) if one[1] == "a feeling that shows"}}
     said = {}
     for name, its in halves.items():
         # What isn't in this half is left out as news, and still counts as said again behind it.
         deeds_ = [(n, kind, words, new and m in its) for m, (n, kind, words, new) in enumerate(all_deeds)]
         one = judge(found, deeds_, kept)[0]
         new, gone = one["all"]["new"], lost(one)
-        middle = sorted(lost(judge(found, deeds_, some)[0]) for some in draws)[DRAWS // 2]
-        said[name] = "too few" if new < 40 else "held" if gone * 20 <= new and middle >= 2 * gone and middle else "MISSED: lost" if gone * 20 > new else "MISSED: no better than luck"
+        chance = sorted(lost(judge(found, deeds_, some)[0]) for some in draws)
+        middle = chance[DRAWS // 2]
+        lucky = not middle or middle < 2 * gone or gone >= chance[DRAWS // 20]
+        said[name] = "no bar" if name.startswith("feelings") else "too few" if new < 40 else "held" if gone * 20 <= new and not lucky else "MISSED: lost" if gone * 20 > new else "MISSED: no better than luck"
         print(f"| {name} | {new} | {gone} | {share(gone, new)} | 5 | {share(middle, new)} | **{said[name]}** |")
     return said
 
@@ -284,6 +285,10 @@ def test():
     for one in many:
         one["deeds"] = [("a move", f"{word(int(one['id'][2:]))}")] if one["deeds"] else []
     assert tell(many, knows, began={(one["id"], "a move") for one in many[:400]})["what was carried out"] == "held"
+    # All its moves lost and every feeling kept: the feelings don't hide it.
+    moody = [{**one, "deeds": [("a move", word(n))] if n % 15 == 7 else [("a feeling that shows", word(n))]} for n, one in enumerate(many)]
+    said = tell(moody, {one["id"] for n, one in enumerate(moody) if n % 15 != 7}, began={(one["id"], kind) for one in moody for kind, _ in one["deeds"]})
+    assert said["what was carried out"] == "MISSED: lost" and said["feelings that showed"] == "no bar", said
     # A note of before the time asked for is none that's new in it.
     again = day([("", base, note(1))] + [("", base, record())] * 5 + [("", base, note(1)), ("", base, note(2))])
     out = io.StringIO()
