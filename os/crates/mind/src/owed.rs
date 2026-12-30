@@ -1113,6 +1113,15 @@ impl Owed {
         self.of.present(world, private)
     }
 
+    /// Whether it rings and its words are with the voice, whose asks are `at_voice`: they are said before any answer that hasn't
+    /// begun.
+    fn rings_at(&self, at_voice: &[String]) -> bool {
+        self.of.rings()
+            && self.begun_us != 0
+            && !self.sent.is_empty()
+            && at_voice.contains(&self.request.id)
+    }
+
     fn new(of: Of, begins: String, item: Value) -> Self {
         let what = match of {
             Of::Schedule => WHAT,
@@ -2294,13 +2303,22 @@ impl Mind {
                 }
             };
             if theirs {
-                let aloud = one.of.rings() && one.begun_us != 0 && !one.sent.is_empty();
-                notes.extend(one.note(&room, aloud && at_voice.contains(&one.request.id)));
+                notes.extend(one.note(&room, one.rings_at(&at_voice)));
                 one.told_in = Some(line.to_owned());
                 one.told_with = one.all();
             }
         }
         (!notes.is_empty()).then(|| notes.join("\n\n"))
+    }
+
+    /// The names of what rings and has the voice now: a line is told that it is said before its answer ([`Self::owed_note`]).
+    pub(crate) fn ringing(&self) -> Vec<String> {
+        let at_voice = self.senses.voice_asks();
+        let owed = self.owed.lock().ok();
+        let owed = owed.iter().flat_map(|owed| owed.iter());
+        owed.filter(|one| !one.said && one.rest.is_none() && one.rings_at(&at_voice))
+            .map(|one| one.begins.trim_end_matches('-').to_owned())
+            .collect()
     }
 
     /// The names of what is due and stood in what the model was told for `line` ([`Self::owed_note`]).
@@ -8266,6 +8284,38 @@ mod tests {
         // The voice has let go of them, and nobody has told the mind yet whether they were heard.
         room.voice_asks.lock().unwrap().clear();
         assert!(note().contains("once this answer is over"));
+    }
+
+    /// Its answer was begun at their pause, before the voice had the reminder's words: told that it is to give the news itself, it would
+    /// have given it behind them, once more. It is asked anew. With nothing that rings meanwhile it stays.
+    #[tokio::test]
+    async fn an_answer_begun_before_it_rings_is_asked_anew() {
+        for rings in [true, false] {
+            let (room, mind, model) = lamp(vec![
+                Turn::says(&["Yes, it's time for the call now!"]),
+                Turn::says(&["Yes, go ahead."]),
+            ]);
+            mind.due(&one(1));
+            let ask = room.asked.lock().unwrap()[0].clone();
+            let line = crate::tests::line("l-1", "Is it time?");
+            mind.begin(line.clone(), &tokio::runtime::Handle::current());
+            let by = Instant::now() + Duration::from_secs(3);
+            while model.asked().is_empty() && Instant::now() < by {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            if rings {
+                let mut owed = mind.owed.lock().unwrap();
+                (owed[0].begun_us, owed[0].sent) = (1, "Time to call Ana.".into());
+                room.voice_asks.lock().unwrap().push(ask.id.clone());
+            }
+            assert_eq!(mind.ringing().len(), usize::from(rings));
+            mind.hear_aloud(line).await.expect("answered");
+            let asked = model.asked();
+            assert_eq!(asked.len(), if rings { 2 } else { 1 });
+            let told = |nth: usize| format!("{:?}", asked[nth]);
+            assert!(told(0).contains("once this answer is over"));
+            assert!(!rings || told(1).contains("before this answer: "));
+        }
     }
 
     /// Words nobody heard any of are said at the next ask as they are, and the model isn't asked
