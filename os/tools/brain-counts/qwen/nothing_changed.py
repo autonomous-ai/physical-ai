@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """The look is asked what changed where nothing has: how often does it say that something did? (`looks_beside.EYES`, way C)
 
-    URL=… KEY=… python3 -B nothing_changed.py [--pictures FOLDER]     # 60 calls one at a time, about a minute and a half, on a Mac (`sips`)
+    URL=… KEY=… python3 -B nothing_changed.py [--pictures FOLDER]     # 80 calls one at a time, some four minutes, on a Mac (`sips`)
     python3 -B nothing_changed.py --dry FOLDER                        # fetches the twenty photos and writes the pictures there, asks nobody
     python3 -B nothing_changed.py --test
 
-In `six_changes.py` something changes at every step, so a look that always says "yes" loses nothing there by it. Here nothing does: twenty free photos (those of `looks_beside.py`), ten of people who do something and ten of desks, each three
-times as the picture of a moment ago and the one of now. Between the two lies what the lamp's breath and its camera make: up to `BREATH` pixels to the side and up or down, and a shade of light. A person in a photo holds still, so what
+In `six_changes.py` something changes at every step, so a look that always says "yes" loses nothing there by it. Here nothing does: twenty free photos (those of `looks_beside.py`), ten of people who do something and ten of desks, each twice
+as the picture of a moment ago and the one of now. Between the two lies what the lamp's breath and its camera make: up to `BREATH` pixels to the side and up or down, and a shade of light. A person in a photo holds still, so what
 "they did a moment ago" is what they do now.
 
-**Bar, before any run: at most 3 of the 60 say that something changed,** by `changed: yes`, or by a thing under `new:`. A look without a `changed:` line can't be read by a program either: those are counted by themselves, and count against it as well.
+**Each pair is asked two ways, in turns** (Mirror PM on #13196): `small, large` as the lamp's thought and `six_changes.py` have it, the older picture 320 across and the newer 800, and `alike`, both 800. What is sharper in the second may pass for new.
+
+**Bar, before any run, for each way by itself: at most 2 of the 40 say that something changed,** by `changed: yes`, or by a thing under `new:`. A look without a `changed:` line can't be read by a program either: those are counted by themselves, and count against it as well.
 *It can't show* a real head, whose picture also turns a little, nor a light that goes on. The photos are free and nobody's words are in it, so what it calls new is printed."""
 import argparse
+import json
 import os
 import pathlib
 import random
@@ -21,9 +24,10 @@ import tempfile
 
 import looks_beside as beside
 
-TIMES = 3
+TIMES = 2
 BREATH = 6
-MOST = 3
+MOST = 2
+WAYS = ("small, large", "alike")
 
 
 def line(text, name):
@@ -71,33 +75,37 @@ def pairs(folder):
             continue
         for n in range(TIMES):
             aside = dice.choice([-1, 1]) * dice.randint(1, BREATH), dice.randint(-BREATH, BREATH), dice.randint(0, 3)
-            before = beside.jpeg(rows, 320, folder, f"{one['id']}-{n}-before")
+            before = {way: beside.jpeg(rows, wide, folder, f"{one['id']}-{n}-before-{wide}") for way, wide in zip(WAYS, (320, beside.WIDE))}
             out.append((one, before, beside.jpeg(moved(rows, *aside), beside.WIDE, folder, f"{one['id']}-{n}-now")))
     return out
 
 
 def run(made, ask=beside.call):
-    told = {"people": [], "desks": []}
-    for one, before, now in made:
-        try:
-            text = ask(beside.look(before, now), 0.3, 300)[2]
-        except beside.BREAKS as why:
-            print(f"{one['id']}: {type(why).__name__} {getattr(why, 'code', '')}, left out", flush=True)
-            continue
-        word = says(text)
-        told["people" if one["kind"] == "doing" else "desks"].append(word)
-        if word != "calm":
-            print(f"- {one['id']}, {word}: " + " · ".join(part.strip() for part in text.splitlines()[:3] if part.strip()), flush=True)
-    of = sum(map(len, told.values()))
+    """{way: how many say that something changed, or can't be read}; None for a way with too few answers."""
+    told = {way: {"people": [], "desks": []} for way in WAYS}
+    for n, (one, before, now) in enumerate(made):
+        kind = "people" if one["kind"] == "doing" else "desks"
+        for way in WAYS[n % 2:] + WAYS[:n % 2]:
+            try:
+                text = ask(beside.look(before[way], now), 0.3, 300)[2]
+            except beside.BREAKS as why:
+                print(f"{one['id']}, {way}: {type(why).__name__} {getattr(why, 'code', '')}, left out", flush=True)
+                continue
+            word = says(text)
+            told[way][kind].append(word)
+            if word != "calm":
+                print(f"- {one['id']}, {way}, {word}: " + " · ".join(part.strip() for part in text.splitlines()[:3] if part.strip()), flush=True)
     print("\n| nothing has changed | looks | says that something did | no `changed:` line |\n|---|---:|---:|---:|")
-    for kind, words in told.items():
-        print(f"| {kind} | {len(words)} | {words.count('changed')} | {words.count('no line')} |")
-    if of < 54:
-        print(f"\nonly {of} of 60: no verdict")
-        return None
-    wrong = sum(len(words) - words.count("calm") for words in told.values())
-    print(f"\n**{wrong} of {of}, at most {MOST}: {'held' if wrong <= MOST else 'MISSED'}**")
-    return wrong
+    for way, kinds in told.items():
+        for kind, words in kinds.items():
+            print(f"| {way}, {kind} | {len(words)} | {words.count('changed')} | {words.count('no line')} |")
+    out = {}
+    for way, kinds in told.items():
+        words = kinds["people"] + kinds["desks"]
+        wrong = len(words) - words.count("calm")
+        out[way] = wrong if len(words) >= 36 else None
+        print(f"\n**{way}: {wrong} of {len(words)}, at most {MOST}: " + ("too few, no verdict" if out[way] is None else "held" if wrong <= MOST else "MISSED") + "**")
+    return out
 
 
 def test():
@@ -109,10 +117,13 @@ def test():
     assert moved(rows, 1, 0, 0)[0] == bytes([0, 1, 2]) + rows[0][:-3] and moved(rows, -1, 0, 0)[0] == rows[0][3:] + rows[0][-3:] and moved(rows, 0, 1, 0)[1] == rows[0]
     some = twenty()
     assert len(some) == 20 and sum(one["kind"] == "doing" for one in some) == 10
-    made = [(one, "b", "n") for one in some for _ in range(TIMES)]
-    assert run(made, lambda *_: (0.1, 0.5, "changed: no\nnew: nothing")) == 0
-    assert run(made, lambda *_: (0.1, 0.5, "changed: yes\nnew: a cup")) == 60
-    assert run(made[:50], lambda *_: (0.1, 0.5, "changed: no\nnew: nothing")) is None
+    made = [(one, dict(zip(WAYS, ("s", "l"))), "n") for one in some for _ in range(TIMES)]
+    calm, stirred = "changed: no\nnew: nothing", "changed: yes\nnew: a cup"
+    assert run(made, lambda *_: (0.1, 0.5, calm)) == {"small, large": 0, "alike": 0}
+    # A look that takes what is sharper for new: only where the older one is small.
+    sharper = lambda messages, *_: (0.1, 0.5, stirred if "base64,s" in json.dumps(messages) else calm)
+    assert run(made, sharper) == {"small, large": 40, "alike": 0}
+    assert run(made[:30], lambda *_: (0.1, 0.5, calm)) == {"small, large": None, "alike": None}
     print("ok")
 
 
@@ -127,7 +138,7 @@ def main():
     folder = given.dry or given.pictures or pathlib.Path(tempfile.mkdtemp(prefix="nothing-changed-"))
     folder.mkdir(exist_ok=True)
     if given.dry:
-        print(len(pairs(folder)), "pairs of 60")
+        print(len(pairs(folder)), "pairs of 40, each two ways")
         return None
     if not os.environ.get("KEY"):
         sys.exit("ended before the first call: KEY is not set")
