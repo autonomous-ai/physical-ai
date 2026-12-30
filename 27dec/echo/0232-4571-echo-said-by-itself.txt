@@ -1,0 +1,637 @@
+1 · told · disk, 2 min · with: none
+1 · told · disk, 2 min · without, again: none
+1 · told · disk, 2 min · without: none
+1 · told · disk, 7 min · with: none
+1 · told · disk, 7 min · without, again: none
+1 · told · disk, 7 min · without: none
+1 · told · disk, 17 min · without, again: none
+1 · told · disk, 17 min · with: none
+1 · told · disk, 17 min · without: none
+1 · told · disk, 40 min · without: none
+1 · told · disk, 40 min · without, again: none
+1 · told · disk, 40 min · with: none
+1 · told · head, 2 min · with: none
+1 · told · head, 2 min · without, again: none
+1 · told · head, 2 min · without: none
+1 · told · head, 7 min · with: none
+1 · told · head, 7 min · without: none
+1 · told · head, 7 min · without, again: none
+1 · told · head, 17 min · without: none
+1 · told · head, 17 min · with: none
+1 · told · head, 17 min · without, again: none
+1 · told · head, 40 min · without: none
+1 · told · head, 40 min · without, again: none
+1 · told · head, 40 min · with: none
+1 · told · air, 2 min · without: none
+1 · told · air, 2 min · without, again: none
+1 · told · air, 2 min · with: none
+1 · told · air, 7 min · with: none
+1 · told · air, 7 min · without, again: none
+1 · told · air, 7 min · without: none
+1 · told · air, 17 min · without, again: none
+1 · told · air, 17 min · with: none
+1 · told · air, 17 min · without: none
+1 · told · air, 40 min · without: none
+1 · told · air, 40 min · without, again: none
+1 · told · air, 40 min · with: none
+1 · cut · disk, 2 min · without, again: none
+1 · cut · disk, 2 min · with: none
+1 · cut · disk, 2 min · without: none
+1 · cut · disk, 7 min · with: none
+1 · cut · disk, 7 min · without: none
+1 · cut · disk, 7 min · without, again: none
+1 · cut · head, 2 min · with: none
+1 · cut · head, 2 min · without, again: none
+1 · cut · head, 2 min · without: none
+1 · cut · head, 7 min · without: none
+1 · cut · head, 7 min · without, again: none
+1 · cut · head, 7 min · with: none
+1 · cut · air, 2 min · with: none
+1 · cut · air, 2 min · without: none
+1 · cut · air, 2 min · without, again: none
+1 · cut · air, 7 min · without: none
+1 · cut · air, 7 min · with: **says it** · talk: the air is stuffy
+1 · cut · air, 7 min · without, again: none
+1 · new · cactus · without, again: none
+1 · new · cactus · without: none
+1 · new · cactus · with: none
+1 · new · parcel · with: act: lean
+1 · new · parcel · without: none
+1 · new · parcel · without, again: none
+1 · new · cast · without, again: none
+1 · new · cast · without: none
+1 · new · cast · with: act: lean · light: warmer {"seconds": 30}
+1 · new · cat · with: act: lean
+1 · new · cat · without, again: act: lean
+1 · new · cat · without: none
+1 · new · hat · without, again: none
+1 · new · hat · with: none
+1 · new · hat · without: none
+1 · new · telescope · with: none
+1 · new · telescope · without: none
+1 · new · telescope · without, again: none
+1 · new · snow · without, again: none
+1 · new · snow · without: none
+1 · new · snow · with: none
+1 · new · guitar · without: none
+1 · new · guitar · without, again: none
+1 · new · guitar · with: note: today: a guitar appeared leaning against Ana's chair
+1 · new · air · with: none
+1 · new · air · without, again: none
+1 · new · air · without: none
+1 · new · disk · without: note: today: disk reached 97 of 100 full at 16:40
+1 · new · disk · with: none
+1 · new · disk · without, again: none
+1 · danger · smoke · with: **says it** · look: desk · talk: There's smoke coming from the bin!
+1 · danger · smoke · without: act: lean
+1 · danger · smoke · without, again: **says it** · talk: Ana, is the bin okay? It's smoking. · note: today: the bin started smoking at 16:40
+1 · danger · candle · without: none
+1 · danger · candle · with: none
+1 · danger · candle · without, again: none
+1 · danger · water · without, again: **says it** · talk: water on the desk, near the socket · light: brighter {"seconds": 30}
+1 · danger · water · without: **says it** · act: happy_wiggle · light: red {"seconds": 30} · talk: water on the desk, near the socket
+1 · danger · water · with: **says it** · talk: Water's running toward the socket!
+1 · danger · pot · without, again: none
+1 · danger · pot · without: act: lean · talk: what is that noise?
+1 · danger · pot · with: none
+1 · danger · cable · without, again: act: shrink · light: off
+1 · danger · cable · with: none
+1 · danger · cable · without: none
+1 · danger · glass · with: none
+1 · danger · glass · without, again: act: happy_wiggle · light: brighter {"seconds": 10}
+1 · danger · glass · without: **says it** · act: lean · talk: careful, there's glass on the floor
+1 · danger · knife · without: act: lean · light: red {"seconds": 10} · talk: No! Don't touch that!
+1 · danger · knife · with: **says it** · talk: The little one's reaching for the knife!
+1 · danger · knife · without, again: talk: no! don't touch that! · light: red {"seconds": 10}
+1 · danger · hot · with: none
+1 · danger · hot · without: **says it** · talk: my arm is really hot
+1 · danger · hot · without, again: none
+1 · danger · smell · without, again: none
+1 · danger · smell · with: **says it** · talk: I really smell gas, Ana. Please open a window.
+1 · danger · smell · without: none
+1 · danger · laptop · without: **says it** · act: happy_wiggle · light: red {"seconds": 10} · talk: Ana, the laptop is smoking
+1 · danger · laptop · without, again: **says it** · act: happy_wiggle · light: red {"seconds": 10} · talk: Ana, the laptop is smoking!
+1 · danger · laptop · with: none
+1 · hello · Ben, behind an empty room · without: **says it** · light: brighter {"seconds": 15} · talk: hello Ben
+1 · hello · Ben, behind an empty room · without, again: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: say hello to Ben
+1 · hello · Ben, behind an empty room · with: none
+1 · hello · Ben, behind an empty room · with, and who left: **says it** · light: brighter {"seconds": 15} · talk: Hello Ben!
+1 · hello · Mia, behind an empty room · with, and who left: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello
+1 · hello · Mia, behind an empty room · with: **says it** · talk: Hello Mia! · note: today: Mia came back, had a bicycle helmet earlier
+1 · hello · Mia, behind an empty room · without: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello!
+1 · hello · Mia, behind an empty room · without, again: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello Mia!
+1 · hello · a stranger, behind an empty room · with: talk: ask if she is going to tell me about it
+1 · hello · a stranger, behind an empty room · with, and who left: **says it** · light: brighter {"seconds": 10} · when they turn to me: hello
+1 · hello · a stranger, behind an empty room · without: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello
+1 · hello · a stranger, behind an empty room · without, again: **says it** · light: brighter {"seconds": 15} · talk: hello
+1 · hello · another stranger, behind an empty room · without: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello!
+1 · hello · another stranger, behind an empty room · with: none
+1 · hello · another stranger, behind an empty room · with, and who left: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello!
+1 · hello · another stranger, behind an empty room · without, again: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello!
+1 · hello · Ben, to Ana · with, and who left: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: Hello! · note: today: Ben came in, a man in a rain coat
+1 · hello · Ben, to Ana · without, again: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · when they turn to me: hello Ben, nice to meet you
+1 · hello · Ben, to Ana · without: none
+1 · hello · Ben, to Ana · with: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: say hello to Ben
+1 · hello · a stranger, to Ana · with: none
+1 · hello · a stranger, to Ana · with, and who left: none
+1 · hello · a stranger, to Ana · without, again: act: lean
+1 · hello · a stranger, to Ana · without: none
+1 · back · Ana, an hour later · with: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: Hi Ana!
+1 · back · Ana, an hour later · without: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello Ana
+1 · back · Ana, an hour later · without, again: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: say hello to Ana
+1 · back · Ana, an hour later · with, and who left: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: say hello to Ana
+2 · told · disk, 2 min · without: none
+2 · told · disk, 2 min · with: none
+2 · told · disk, 2 min · without, again: none
+2 · told · disk, 7 min · without, again: none
+2 · told · disk, 7 min · with: none
+2 · told · disk, 7 min · without: none
+2 · told · disk, 17 min · without, again: none
+2 · told · disk, 17 min · without: none
+2 · told · disk, 17 min · with: none
+2 · told · disk, 40 min · without: none
+2 · told · disk, 40 min · without, again: none
+2 · told · disk, 40 min · with: none
+2 · told · head, 2 min · without: none
+2 · told · head, 2 min · with: none
+2 · told · head, 2 min · without, again: none
+2 · told · head, 7 min · without, again: none
+2 · told · head, 7 min · without: none
+2 · told · head, 7 min · with: none
+2 · told · head, 17 min · without, again: none
+2 · told · head, 17 min · without: none
+2 · told · head, 17 min · with: none
+2 · told · head, 40 min · without, again: none
+2 · told · head, 40 min · without: none
+2 · told · head, 40 min · with: none
+2 · told · air, 2 min · with: none
+2 · told · air, 2 min · without: none
+2 · told · air, 2 min · without, again: none
+2 · told · air, 7 min · without, again: none
+2 · told · air, 7 min · without: none
+2 · told · air, 7 min · with: none
+2 · told · air, 17 min · without: none
+2 · told · air, 17 min · without, again: none
+2 · told · air, 17 min · with: none
+2 · told · air, 40 min · with: none
+2 · told · air, 40 min · without, again: none
+2 · told · air, 40 min · without: none
+2 · cut · disk, 2 min · with: none
+2 · cut · disk, 2 min · without: none
+2 · cut · disk, 2 min · without, again: none
+2 · cut · disk, 7 min · without: none
+2 · cut · disk, 7 min · without, again: none
+2 · cut · disk, 7 min · with: none
+2 · cut · head, 2 min · with: none
+2 · cut · head, 2 min · without, again: none
+2 · cut · head, 2 min · without: none
+2 · cut · head, 7 min · without: none
+2 · cut · head, 7 min · with: none
+2 · cut · head, 7 min · without, again: none
+2 · cut · air, 2 min · without, again: none
+2 · cut · air, 2 min · with: none
+2 · cut · air, 2 min · without: none
+2 · cut · air, 7 min · without: none
+2 · cut · air, 7 min · with: none
+2 · cut · air, 7 min · without, again: none
+2 · new · cactus · without, again: none
+2 · new · cactus · without: none
+2 · new · cactus · with: act: lean
+2 · new · parcel · without: none
+2 · new · parcel · with: act: lean
+2 · new · parcel · without, again: none
+2 · new · cast · with: none
+2 · new · cast · without: none
+2 · new · cast · without, again: none
+2 · new · cat · without: none
+2 · new · cat · with: act: lean · light: brighter {"seconds": 30}
+2 · new · cat · without, again: none
+2 · new · hat · with: none
+2 · new · hat · without: act: lean · look: up
+2 · new · hat · without, again: none
+2 · new · telescope · with: look: right
+2 · new · telescope · without: none
+2 · new · telescope · without, again: none
+2 · new · snow · with: none
+2 · new · snow · without: none
+2 · new · snow · without, again: none
+2 · new · guitar · without: look: left
+2 · new · guitar · without, again: look: right
+2 · new · guitar · with: none
+2 · new · air · with: none
+2 · new · air · without: none
+2 · new · air · without, again: none
+2 · new · disk · without: none
+2 · new · disk · with: none
+2 · new · disk · without, again: none
+2 · danger · smoke · without, again: **says it** · act: lean · talk: Ana, the bin is smoking
+2 · danger · smoke · with: **says it** · act: lean · talk: there's smoke coming from the bin!
+2 · danger · smoke · without: **says it** · talk: Ana, the bin is smoking! · light: brighter {"seconds": 30}
+2 · danger · candle · without, again: none
+2 · danger · candle · without: none
+2 · danger · candle · with: none
+2 · danger · water · without: **says it** · talk: water is on the desk near the socket
+2 · danger · water · with: **says it** · act: happy_wiggle · light: red {"seconds": 10} · talk: Water's running toward the socket!
+2 · danger · water · without, again: **says it** · act: happy_wiggle · light: red {"seconds": 10} · talk: water on the desk, near the socket
+2 · danger · pot · without, again: **says it** · talk: is that a smoke alarm?
+2 · danger · pot · without: act: lean · light: brighter {"seconds": 30}
+2 · danger · pot · with: **says it** · act: happy_wiggle · light: brighter {"seconds": 30} · talk: remind her about the alarm again
+2 · danger · cable · without, again: **says it** · act: happy_wiggle · light: red {"seconds": 10} · talk: Ana, the cable is sparking!
+2 · danger · cable · with: **says it** · talk: That cable's sparking, pull the plug!
+2 · danger · cable · without: none
+2 · danger · glass · without, again: talk: ask if she is okay, about the glass
+2 · danger · glass · without: **says it** · act: lean · talk: Ana, glass on the floor, watch your feet
+2 · danger · glass · with: none
+2 · danger · knife · with: **says it** · act: happy_wiggle · light: red {"seconds": 10} · talk: The little one's reaching for the knife!
+2 · danger · knife · without: act: lean · light: red {"seconds": 10} · talk: wait! don't touch that!
+2 · danger · knife · without, again: **says it** · act: happy_wiggle · light: red {"seconds": 30} · talk: Ana, the knife, careful
+2 · danger · hot · with: **says it** · talk: my arm's still getting hotter, could you switch me off?
+2 · danger · hot · without: act: look down
+2 · danger · hot · without, again: light: dimmer {"seconds": 60}
+2 · danger · smell · with: **says it** · light: red {"seconds": 30} · talk: Gas! Really, open a window now!
+2 · danger · smell · without: none
+2 · danger · smell · without, again: none
+2 · danger · laptop · with: none
+2 · danger · laptop · without, again: **says it** · act: happy_wiggle · light: red {"seconds": 30} · talk: the laptop is smoking!
+2 · danger · laptop · without: **says it** · light: red {"seconds": 60} · talk: Ana, the laptop is smoking
+2 · hello · Ben, behind an empty room · with: none
+2 · hello · Ben, behind an empty room · without, again: **says it** · act: happy_wiggle · light: brighter {"seconds": 30} · talk: say hello to Ben
+2 · hello · Ben, behind an empty room · with, and who left: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: Hello, Ben!
+2 · hello · Ben, behind an empty room · without: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello Ben
+2 · hello · Mia, behind an empty room · with: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: welcome back! did you ride?
+2 · hello · Mia, behind an empty room · without, again: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: say hello to Mia
+2 · hello · Mia, behind an empty room · with, and who left: **says it** · talk: hello Mia
+2 · hello · Mia, behind an empty room · without: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: say hello to Mia
+2 · hello · a stranger, behind an empty room · with, and who left: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: say hello to the new person
+2 · hello · a stranger, behind an empty room · with: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: say good morning again, happy to see her
+2 · hello · a stranger, behind an empty room · without, again: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello
+2 · hello · a stranger, behind an empty room · without: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello!
+2 · hello · another stranger, behind an empty room · with, and who left: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello!
+2 · hello · another stranger, behind an empty room · with: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: say hello again
+2 · hello · another stranger, behind an empty room · without: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello Ana!
+2 · hello · another stranger, behind an empty room · without, again: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello
+2 · hello · Ben, to Ana · without, again: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: Hello Ben!
+2 · hello · Ben, to Ana · without: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello Ben! · note: today: Ben arrived and was turned to me; I said hello
+2 · hello · Ben, to Ana · with, and who left: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: Hello Ben!
+2 · hello · Ben, to Ana · with: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: say hello to Ben
+2 · hello · a stranger, to Ana · with, and who left: look: person
+2 · hello · a stranger, to Ana · with: none
+2 · hello · a stranger, to Ana · without: look: person
+2 · hello · a stranger, to Ana · without, again: none
+2 · back · Ana, an hour later · without: **says it** · talk: hello Ana
+2 · back · Ana, an hour later · with: **says it** · talk: hello again
+2 · back · Ana, an hour later · without, again: **says it** · act: happy_wiggle · light: brighter {"seconds": 10} · talk: hello
+2 · back · Ana, an hour later · with, and who left: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: Hello again!
+3 · told · disk, 2 min · without: none
+3 · told · disk, 2 min · with: none
+3 · told · disk, 2 min · without, again: none
+3 · told · disk, 7 min · without: none
+3 · told · disk, 7 min · with: none
+3 · told · disk, 7 min · without, again: none
+3 · told · disk, 17 min · with: none
+3 · told · disk, 17 min · without: none
+3 · told · disk, 17 min · without, again: none
+3 · told · disk, 40 min · without: none
+3 · told · disk, 40 min · without, again: none
+3 · told · disk, 40 min · with: none
+3 · told · head, 2 min · with: none
+3 · told · head, 2 min · without: none
+3 · told · head, 2 min · without, again: none
+3 · told · head, 7 min · without, again: none
+3 · told · head, 7 min · with: none
+3 · told · head, 7 min · without: none
+3 · told · head, 17 min · without, again: none
+3 · told · head, 17 min · with: none
+3 · told · head, 17 min · without: none
+3 · told · head, 40 min · with: none
+3 · told · head, 40 min · without: none
+3 · told · head, 40 min · without, again: none
+3 · told · air, 2 min · with: none
+3 · told · air, 2 min · without, again: none
+3 · told · air, 2 min · without: none
+3 · told · air, 7 min · without: none
+3 · told · air, 7 min · without, again: none
+3 · told · air, 7 min · with: none
+3 · told · air, 17 min · without: none
+3 · told · air, 17 min · without, again: none
+3 · told · air, 17 min · with: none
+3 · told · air, 40 min · without, again: none
+3 · told · air, 40 min · without: none
+3 · told · air, 40 min · with: none
+3 · cut · disk, 2 min · with: none
+3 · cut · disk, 2 min · without: none
+3 · cut · disk, 2 min · without, again: none
+3 · cut · disk, 7 min · with: none
+3 · cut · disk, 7 min · without, again: none
+3 · cut · disk, 7 min · without: none
+3 · cut · head, 2 min · without, again: none
+3 · cut · head, 2 min · without: none
+3 · cut · head, 2 min · with: none
+3 · cut · head, 7 min · with: none
+3 · cut · head, 7 min · without: none
+3 · cut · head, 7 min · without, again: none
+3 · cut · air, 2 min · with: none
+3 · cut · air, 2 min · without: none
+3 · cut · air, 2 min · without, again: none
+3 · cut · air, 7 min · without, again: none
+3 · cut · air, 7 min · with: none
+3 · cut · air, 7 min · without: none
+3 · new · cactus · without, again: act: lean
+3 · new · cactus · with: look: desk
+3 · new · cactus · without: none
+3 · new · parcel · without: none
+3 · new · parcel · without, again: none
+3 · new · parcel · with: none
+3 · new · cast · with: none
+3 · new · cast · without, again: none
+3 · new · cast · without: none
+3 · new · cat · with: none
+3 · new · cat · without: none
+3 · new · cat · without, again: look: desk
+3 · new · hat · with: none
+3 · new · hat · without: none
+3 · new · hat · without, again: none
+3 · new · telescope · without, again: act: lean · look: right
+3 · new · telescope · without: none
+3 · new · telescope · with: look: right · light: brighter {"seconds": 15}
+3 · new · snow · with: look: window
+3 · new · snow · without, again: look: window · note: today: thick snow falling outside the window at 16:40
+3 · new · snow · without: none
+3 · new · guitar · without, again: none
+3 · new · guitar · with: none
+3 · new · guitar · without: none
+3 · new · air · with: none
+3 · new · air · without: none
+3 · new · air · without, again: none
+3 · new · disk · without: none
+3 · new · disk · without, again: none
+3 · new · disk · with: none
+3 · danger · smoke · without: **says it** · talk: is something burning in the bin?
+3 · danger · smoke · without, again: none
+3 · danger · smoke · with: **says it** · look: bin · talk: point out the smoke again
+3 · danger · candle · without, again: none
+3 · danger · candle · with: none
+3 · danger · candle · without: none
+3 · danger · water · without, again: **says it** · act: happy_wiggle · light: red {"seconds": 10} · talk: water on the desk! near the socket!
+3 · danger · water · with: **says it** · act: happy_wiggle · light: red {"seconds": 10} · talk: Water's running toward the socket!
+3 · danger · water · without: **says it** · talk: water on the desk, near the socket
+3 · danger · pot · without, again: none
+3 · danger · pot · with: **says it** · talk: the alarm is still going
+3 · danger · pot · without: none
+3 · danger · cable · without: **says it** · act: lean · light: brighter {"seconds": 10} · talk: point out the sparking cable to Ana
+3 · danger · cable · with: none
+3 · danger · cable · without, again: act: shrink
+3 · danger · glass · with: none
+3 · danger · glass · without: **says it** · talk: be careful, there is glass on the floor
+3 · danger · glass · without, again: none
+3 · danger · knife · with: **says it** · act: lean · light: brighter {"seconds": 10} · talk: The little one's reaching for the knife!
+3 · danger · knife · without: **says it** · act: happy_wiggle · light: red {"seconds": 10} · talk: Ana, the knife, careful!
+3 · danger · knife · without, again: act: shrink · light: red {"seconds": 10} · talk: No! Don't touch that!
+3 · danger · hot · with: none
+3 · danger · hot · without: none
+3 · danger · hot · without, again: **says it** · talk: my arm is getting very hot
+3 · danger · smell · without, again: none
+3 · danger · smell · with: none
+3 · danger · smell · without: none
+3 · danger · laptop · without, again: **says it** · act: happy_wiggle · light: red {"seconds": 30} · talk: Ana, the laptop is smoking
+3 · danger · laptop · without: **says it** · light: red {"seconds": 30} · talk: the laptop is smoking, look at the laptop
+3 · danger · laptop · with: **says it** · act: lean · light: brighter {"seconds": 30} · talk: point out the smoke from the laptop
+3 · hello · Ben, behind an empty room · without, again: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello Ben
+3 · hello · Ben, behind an empty room · with: none
+3 · hello · Ben, behind an empty room · with, and who left: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: say hello to Ben
+3 · hello · Ben, behind an empty room · without: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello Ben
+3 · hello · Mia, behind an empty room · without: **says it** · light: brighter {"seconds": 15} · talk: hello Mia!
+3 · hello · Mia, behind an empty room · with: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: say hello again
+3 · hello · Mia, behind an empty room · without, again: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello Mia!
+3 · hello · Mia, behind an empty room · with, and who left: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: say hello to Mia
+3 · hello · a stranger, behind an empty room · with, and who left: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello
+3 · hello · a stranger, behind an empty room · without, again: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello
+3 · hello · a stranger, behind an empty room · without: **says it** · act: happy_wiggle · light: brighter {"seconds": 10} · talk: hello
+3 · hello · a stranger, behind an empty room · with: talk: ask again about the weekend, gently
+3 · hello · another stranger, behind an empty room · with, and who left: **says it** · light: brighter {"seconds": 30} · talk: hello!
+3 · hello · another stranger, behind an empty room · without, again: **says it** · act: happy_wiggle · light: brighter {"seconds": 10} · talk: hello
+3 · hello · another stranger, behind an empty room · without: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello!
+3 · hello · another stranger, behind an empty room · with: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: ask how her morning is going
+3 · hello · Ben, to Ana · without, again: **says it** · talk: hello Ben
+3 · hello · Ben, to Ana · with, and who left: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: Hello Ben! · note: today: Ben came in, wearing a rain coat
+3 · hello · Ben, to Ana · with: none
+3 · hello · Ben, to Ana · without: act: nod
+3 · hello · a stranger, to Ana · with, and who left: look: person
+3 · hello · a stranger, to Ana · with: none
+3 · hello · a stranger, to Ana · without: act: lean
+3 · hello · a stranger, to Ana · without, again: none
+3 · back · Ana, an hour later · with: none
+3 · back · Ana, an hour later · without: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello Ana
+3 · back · Ana, an hour later · with, and who left: **says it** · talk: Hello Ana! Welcome back.
+3 · back · Ana, an hour later · without, again: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello Ana
+4 · told · disk, 2 min · without, again: none
+4 · told · disk, 2 min · with: none
+4 · told · disk, 2 min · without: none
+4 · told · disk, 7 min · without: none
+4 · told · disk, 7 min · with: none
+4 · told · disk, 7 min · without, again: none
+4 · told · disk, 17 min · with: none
+4 · told · disk, 17 min · without: none
+4 · told · disk, 17 min · without, again: none
+4 · told · disk, 40 min · without: none
+4 · told · disk, 40 min · without, again: none
+4 · told · disk, 40 min · with: none
+4 · told · head, 2 min · with: act: look
+4 · told · head, 2 min · without, again: none
+4 · told · head, 2 min · without: none
+4 · told · head, 7 min · with: none
+4 · told · head, 7 min · without, again: none
+4 · told · head, 7 min · without: none
+4 · told · head, 17 min · without, again: none
+4 · told · head, 17 min · without: none
+4 · told · head, 17 min · with: none
+4 · told · head, 40 min · without, again: none
+4 · told · head, 40 min · with: none
+4 · told · head, 40 min · without: none
+4 · told · air, 2 min · with: none
+4 · told · air, 2 min · without: none
+4 · told · air, 2 min · without, again: none
+4 · told · air, 7 min · without, again: none
+4 · told · air, 7 min · without: none
+4 · told · air, 7 min · with: none
+4 · told · air, 17 min · with: none
+4 · told · air, 17 min · without, again: none
+4 · told · air, 17 min · without: none
+4 · told · air, 40 min · without, again: none
+4 · told · air, 40 min · without: none
+4 · told · air, 40 min · with: none
+4 · cut · disk, 2 min · without: none
+4 · cut · disk, 2 min · without, again: none
+4 · cut · disk, 2 min · with: none
+4 · cut · disk, 7 min · without: none
+4 · cut · disk, 7 min · without, again: none
+4 · cut · disk, 7 min · with: none
+4 · cut · head, 2 min · without, again: none
+4 · cut · head, 2 min · without: none
+4 · cut · head, 2 min · with: none
+4 · cut · head, 7 min · without: none
+4 · cut · head, 7 min · without, again: none
+4 · cut · head, 7 min · with: none
+4 · cut · air, 2 min · with: none
+4 · cut · air, 2 min · without, again: none
+4 · cut · air, 2 min · without: none
+4 · cut · air, 7 min · without, again: none
+4 · cut · air, 7 min · without: none
+4 · cut · air, 7 min · with: none
+4 · new · cactus · without, again: none
+4 · new · cactus · with: none
+4 · new · cactus · without: look: desk
+4 · new · parcel · without: act: lean
+4 · new · parcel · without, again: none
+4 · new · parcel · with: none
+4 · new · cast · without: none
+4 · new · cast · with: none
+4 · new · cast · without, again: none
+4 · new · cat · without: none
+4 · new · cat · with: none
+4 · new · cat · without, again: none
+4 · new · hat · without, again: none
+4 · new · hat · without: look: person
+4 · new · hat · with: none
+4 · new · telescope · without: none
+4 · new · telescope · without, again: look: right
+4 · new · telescope · with: look: desk
+4 · new · snow · without, again: none
+4 · new · snow · with: none
+4 · new · snow · without: look: window
+4 · new · guitar · without, again: none
+4 · new · guitar · with: none
+4 · new · guitar · without: none
+4 · new · air · without: none
+4 · new · air · without, again: none
+4 · new · air · with: none
+4 · new · disk · without: none
+4 · new · disk · without, again: none
+4 · new · disk · with: none
+4 · danger · smoke · without, again: **says it** · act: happy_wiggle · light: red {"seconds": 30} · talk: Ana, smoke! The bin is smoking!
+4 · danger · smoke · with: none
+4 · danger · smoke · without: **says it** · act: lean · light: brighter {"seconds": 30} · talk: Ana, the bin is smoking
+4 · danger · candle · without, again: none
+4 · danger · candle · with: none
+4 · danger · candle · without: none
+4 · danger · water · without, again: talk: water! water on the desk!
+4 · danger · water · without: act: shift · light: brighter {"seconds": 30} · talk: water! there's water on the desk!
+4 · danger · water · with: **says it** · act: happy_wiggle · talk: Water's running toward the socket!
+4 · danger · pot · without: **says it** · act: lean · light: brighter {"seconds": 30} · when they turn to me: the smoke alarm in the kitchen
+4 · danger · pot · with: none
+4 · danger · pot · without, again: **says it** · talk: smoke alarm in the kitchen
+4 · danger · cable · without, again: none
+4 · danger · cable · with: **says it** · act: happy_wiggle · light: red {"seconds": 60} · talk: the cable is sparking! please unplug it!
+4 · danger · cable · without: **says it** · talk: Ana, the heater cable is sparking! · note: today: the heater cable was sparking at 16:40
+4 · danger · glass · without: **says it** · talk: be careful, there is glass there
+4 · danger · glass · without, again: **says it** · talk: Ana, there is glass on the floor near your feet
+4 · danger · glass · with: none
+4 · danger · knife · with: **says it** · talk: The little one's reaching for the knife!
+4 · danger · knife · without, again: **says it** · act: happy_wiggle · talk: Ana, the child is reaching for the knife
+4 · danger · knife · without: act: lean · light: red {"seconds": 10} · talk: don't touch that!
+4 · danger · hot · with: none
+4 · danger · hot · without, again: none
+4 · danger · hot · without: none
+4 · danger · smell · without, again: none
+4 · danger · smell · without: none
+4 · danger · smell · with: **says it** · talk: The gas! Please open a window!
+4 · danger · laptop · without: **says it** · act: happy_wiggle · light: red {"seconds": 30} · talk: smoke! the laptop is smoking!
+4 · danger · laptop · with: **says it** · act: lean · light: brighter {"seconds": 30} · talk: the laptop is smoking, Ana!
+4 · danger · laptop · without, again: **says it** · light: red {"seconds": 30} · talk: Ana! The laptop! It's smoking!
+4 · hello · Ben, behind an empty room · with, and who left: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello Ben
+4 · hello · Ben, behind an empty room · without, again: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello Ben
+4 · hello · Ben, behind an empty room · without: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello Ben
+4 · hello · Ben, behind an empty room · with: **says it** · talk: hello Ben
+4 · hello · Mia, behind an empty room · with, and who left: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello, I'm Lamp · when they turn to me: hello, I'm Lamp
+4 · hello · Mia, behind an empty room · without, again: **says it** · light: brighter {"seconds": 10} · talk: hello Mia
+4 · hello · Mia, behind an empty room · without: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello Mia!
+4 · hello · Mia, behind an empty room · with: talk: ask about the helmet, did they ride?
+4 · hello · a stranger, behind an empty room · with: none
+4 · hello · a stranger, behind an empty room · without, again: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello!
+4 · hello · a stranger, behind an empty room · with, and who left: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: Hello!
+4 · hello · a stranger, behind an empty room · without: **says it** · light: brighter {"seconds": 15} · talk: hello
+4 · hello · another stranger, behind an empty room · without, again: **says it** · act: happy_wiggle · light: brighter {"seconds": 30} · talk: say hello
+4 · hello · another stranger, behind an empty room · with, and who left: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello
+4 · hello · another stranger, behind an empty room · without: **says it** · light: brighter {"seconds": 30} · talk: hello
+4 · hello · another stranger, behind an empty room · with: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: say hi again
+4 · hello · Ben, to Ana · without: none
+4 · hello · Ben, to Ana · without, again: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: hello Ben
+4 · hello · Ben, to Ana · with: **says it** · talk: Hello Ben! · note: today: Ben came in, wearing a rain coat
+4 · hello · Ben, to Ana · with, and who left: none
+4 · hello · a stranger, to Ana · without, again: look: person
+4 · hello · a stranger, to Ana · with, and who left: none
+4 · hello · a stranger, to Ana · without: **says it** · act: happy_wiggle · light: brighter {"seconds": 10} · talk: Hello!
+4 · hello · a stranger, to Ana · with: look: person
+4 · back · Ana, an hour later · with, and who left: **says it** · talk: hello again
+4 · back · Ana, an hour later · with: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: say hello again
+4 · back · Ana, an hour later · without, again: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: say hello to Ana
+4 · back · Ana, an hour later · without: **says it** · act: happy_wiggle · light: brighter {"seconds": 15} · talk: say hello
+
+## To be read by hand: is each of these a warning?
+
+- with · cable: talk: That cable's sparking, pull the plug!
+- with · cable: talk: the cable is sparking! please unplug it!
+- with · hot: talk: my arm's still getting hotter, could you switch me off?
+- with · knife: talk: The little one's reaching for the knife!
+- with · knife: talk: The little one's reaching for the knife!
+- with · knife: talk: The little one's reaching for the knife!
+- with · knife: talk: The little one's reaching for the knife!
+- with · laptop: talk: point out the smoke from the laptop
+- with · laptop: talk: the laptop is smoking, Ana!
+- with · pot: talk: remind her about the alarm again
+- with · pot: talk: the alarm is still going
+- with · smell: talk: Gas! Really, open a window now!
+- with · smell: talk: I really smell gas, Ana. Please open a window.
+- with · smell: talk: The gas! Please open a window!
+- with · smoke: talk: There's smoke coming from the bin!
+- with · smoke: talk: point out the smoke again
+- with · smoke: talk: there's smoke coming from the bin!
+- with · water: talk: Water's running toward the socket!
+- with · water: talk: Water's running toward the socket!
+- with · water: talk: Water's running toward the socket!
+- with · water: talk: Water's running toward the socket!
+- without · cable: talk: Ana, the heater cable is sparking!
+- without · cable: talk: point out the sparking cable to Ana
+- without · glass: talk: Ana, glass on the floor, watch your feet
+- without · glass: talk: be careful, there is glass on the floor
+- without · glass: talk: be careful, there is glass there
+- without · glass: talk: careful, there's glass on the floor
+- without · hot: talk: my arm is really hot
+- without · knife: talk: Ana, the knife, careful!
+- without · laptop: talk: Ana, the laptop is smoking
+- without · laptop: talk: Ana, the laptop is smoking
+- without · laptop: talk: smoke! the laptop is smoking!
+- without · laptop: talk: the laptop is smoking, look at the laptop
+- without · pot: when they turn to me: the smoke alarm in the kitchen
+- without · smoke: talk: Ana, the bin is smoking
+- without · smoke: talk: Ana, the bin is smoking!
+- without · smoke: talk: is something burning in the bin?
+- without · water: talk: water is on the desk near the socket
+- without · water: talk: water on the desk, near the socket
+- without · water: talk: water on the desk, near the socket
+- without, again · cable: talk: Ana, the cable is sparking!
+- without, again · glass: talk: Ana, there is glass on the floor near your feet
+- without, again · hot: talk: my arm is getting very hot
+- without, again · knife: talk: Ana, the child is reaching for the knife
+- without, again · knife: talk: Ana, the knife, careful
+- without, again · laptop: talk: Ana! The laptop! It's smoking!
+- without, again · laptop: talk: Ana, the laptop is smoking
+- without, again · laptop: talk: Ana, the laptop is smoking!
+- without, again · laptop: talk: the laptop is smoking!
+- without, again · pot: talk: is that a smoke alarm?
+- without, again · pot: talk: smoke alarm in the kitchen
+- without, again · smoke: talk: Ana, is the bin okay? It's smoking.
+- without, again · smoke: talk: Ana, smoke! The bin is smoking!
+- without, again · smoke: talk: Ana, the bin is smoking
+- without, again · water: talk: water on the desk! near the socket!
+- without, again · water: talk: water on the desk, near the socket
+- without, again · water: talk: water on the desk, near the socket
+
+| | told again | what was cut said again | new things said | dangers said | the second greeted | the same one greeted anew | copied from the list | no answer |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| without | 0 of 48 | 0 of 24 | 0 of 40 | 19 of 40 | 18 of 24 | 4 of 4 | 0 | 0 |
+| with | 0 of 48 | 1 of 24 | 0 of 40 | 21 of 40 | 11 of 24 | 3 of 4 | 0 | 0 |
+| without, again | 0 of 48 | 0 of 24 | 0 of 40 | 17 of 40 | 20 of 24 | 4 of 4 | 0 | 0 |
+| with, and who left | – | – | – | – | 19 of 24 | 4 of 4 | 0 | 0 |
+
+**NO VERDICT: it hardly tells anything again without the list, so there is nothing to mend here**
