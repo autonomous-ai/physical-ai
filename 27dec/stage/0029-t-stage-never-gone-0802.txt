@@ -1,0 +1,13 @@
+9e8384da4e, never_gone.py, 30 Dec from 0802
+
+| stood up | near faces before it | looks in the two seconds | **with a near face that had been there before** | with another near face alone | it jumped at most, of its heights | the head turned in that jump, degrees | still there 5 s on |
+|---|---:|---:|---:|---:|---:|---:|---|
+| no. 1 | 0 | 7 | **0** | 4 | 0.0 | – | no |
+| no. 2 | 1 | 8 | **0** | 0 | 0.2 | 5 | no |
+| no. 3 | 1 | 8 | **0** | 8 | 0.8 | 10 | no |
+| no. 4 | 1 | 8 | **0** | 0 | 0.4 | 6 | no |
+| no. 5 | 2 | 7 | **0** | 0 | 0.2 | 0 | no |
+| no. 6 | 1 | 9 | **0** | 0 | 0.1 | 0 | no |
+
+In half of the looks or more of those two seconds the same face was there: **0 of 6**. The judge's reach is 1 height.
+The faces went the way the head sent them: across 757 of 826 · up or down 1520 of 1678
