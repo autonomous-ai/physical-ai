@@ -22,9 +22,10 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import slow
 
+# As `bdf4432363` writes them, and the builds after it: with "Some(Lamp)" or "Lamp", and with the ask's end or without (the PM's print 3916).
 STAMP = r"^(\d+\.\d+) .*?"
-ASK = re.compile(STAMP + r"an ask: (whether a word is its name|who a line is for), told .*; headers at \d+ ms, begun at (\d+) ms, (?:whole at|not whole)(?: (\d+) ms)?")
-SAID_TO = re.compile(STAMP + r"pai-call: line (\S+) was said to: Some\((\w+)\) \(asked, (\d+) ms\)")
+ASK = re.compile(STAMP + r"an ask: (whether a word is its name|who a line is for), told .*; headers at \d+ ms, begun at (\d+) ms(?:, (?:whole at|not whole)(?: (\d+) ms)?)?")
+SAID_TO = re.compile(STAMP + r"pai-call: line (\S+) was said to: (?:Some\()?(\w+)\)? \(asked, (\d+) ms\)")
 THROWN = re.compile(STAMP + r"pai-mind: line (\S+): the talk begun beside the question is thrown away: (\w+)")
 NEAR_MS, LONG_MS = 150, 500
 
@@ -107,10 +108,18 @@ def test():
             # Its sound had called: this alone is waited for.
             ask(40_000, "whether a word is its name", 700, 710), said(40_000, "e", "Lamp", 705),
             f"{base + 3.3:.3f} lamp pai-mind[1]: pai-mind: line a: the talk begun beside the question is thrown away: called_otherwise"]
-    with tempfile.NamedTemporaryFile("w+", suffix=".txt") as file:
-        file.write("\n".join(rows))
-        file.flush()
-        asks, lines, thrown = read([file.name], "00:00", "24:00")
+    # The build of 29 Dec: no "Some", and an ask told as its one word was there.
+    older = [re.sub(r"Some\((\w+)\)", r"\1", row) for row in rows]
+    older = [re.sub(r"^(\S+)(.* begun at (\d+) ms), whole at (\d+) ms.*", lambda one: f"{float(one[1]) - (int(one[4]) - int(one[3])) / 1000:.3f}{one[2]}", row) for row in older]
+    assert not any("Some(" in row or "whole at" in row for row in older)
+    every = []
+    for told in (rows, older):
+        with tempfile.NamedTemporaryFile("w+", suffix=".txt") as file:
+            file.write("\n".join(told))
+            file.flush()
+            asks, lines, thrown = read([file.name], "00:00", "24:00")
+        every.append([(one["line"], one["named"], one["ms"]) for one in held(asks, lines)])
+    assert every[0] == every[1], every
     some = held(asks, lines)
     assert [(one["line"], one["named"], one["ms"]) for one in some] == [("a", True, 2_905), ("b", True, 0), ("c", False, 0), ("e", True, 705)], some
     text = "\n".join(tell(some, thrown, {"a"}))
