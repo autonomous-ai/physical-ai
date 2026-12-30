@@ -1,0 +1,19 @@
+535 visits begun anew with somebody lost: the head had moved in 424; by chance, in windows as long, it would have in 0
+
+| the nearest lost one sat, by the direction | right | wrong | nobody can say | right, where another one sat about as near | wrong | nobody can say |
+|---|---:|---:|---:|---:|---:|---:|
+| within half a face's width | 7 | 20 | 56 | 21 | 72 | 162 |
+| within one | 4 | 6 | 29 | 7 | 14 | 34 |
+| within two | 1 | 2 | 11 | 8 | 11 | 23 |
+| within four | 0 | 0 | 5 | 0 | 4 | 7 |
+| further off | 0 | 1 | 8 | 0 | 1 | 8 |
+
+| **the second guess:** the one seen last, of the lost ones in that direction | one was there | two | three and more |
+|---|---:|---:|---:|
+| right | 15 | 12 | 10 |
+| wrong: another one's visit went on | 36 | 16 | 15 |
+| wrong: that one is there again beside it | 11 | 6 | 1 |
+| nobody can say | 118 | 52 | 46 |
+| nobody had sat there | 188 | | |
+
+**37 right, 67 wrong, by whose visit went on**; beside it 18 wrong by the other one's return, in no share
