@@ -96,7 +96,8 @@ pub struct Hurt {
     pub next: String,
     /// Who would be hurt by it, and how.
     pub who: String,
-    /// The older picture of the place had nothing of the kind: a candle that goes on standing at the curtain isn't called out every ten seconds. A look that failed in between says nothing of it.
+    /// The older picture of the place had nothing of the kind, or something new is there now or somebody who came: a child climbs on the sill where the candle stands (Light on #13270, 31 December). A
+    /// candle that goes on standing at the curtain isn't called out every ten seconds, nor each time whoever sits beside it moves. A look that failed in between says nothing of it.
     pub anew: bool,
 }
 
@@ -980,7 +981,9 @@ impl Describer {
                     at_us,
                     next: std::mem::take(&mut said.next),
                     who,
-                    anew: was.as_ref().is_none_or(|was| !was.hurts),
+                    anew: was.as_ref().is_none_or(|was| !was.hurts)
+                        || said.names_new()
+                        || came(&said.who),
                 });
                 (self.places).retain(|place| !same_place(place.frame.pose, frame.pose));
                 // What is told as gone or changed may still stand in the older one, and its coming back would be nothing new.
@@ -1950,6 +1953,44 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    /// A candle stands at the curtain and was called out. Somebody comes, or a pan does: whatever is about to hurt them counts, also with nobody there by the senses. That the one beside the candle leans
+    /// back, or a thing is gone, makes it no other danger.
+    #[tokio::test]
+    async fn the_next_danger_at_a_place_counts_too() {
+        let empty = View {
+            nobody_here: true,
+            world: json!({"people": [], "here": {"someone": false}}),
+            ..View::default()
+        };
+        for (second, counts) in [
+            ("thing: no\nwho: came, a child\ndoing: no", true),
+            ("thing: new, a pan\nwho: no\ndoing: no", true),
+            ("thing: no\nwho: no\ndoing: they lean back", false),
+            ("thing: gone, a cup\nwho: left, somebody\ndoing: no", false),
+        ] {
+            let second: &'static str = Box::leak(
+                format!("changed: yes\n{second}\nnext: it falls\nhurt: badly, somebody\nseen: x.")
+                    .into_boxed_str(),
+            );
+            let (_model, mut describer) = describer(&[
+                "next: the curtain burns\nhurt: badly, whoever is there\nseen: A candle.",
+                second,
+            ]);
+            describer.turns(&empty, 0);
+            assert!(describer.show(&frame(0, 1), 0, 1));
+            ended(&mut describer).await;
+            assert!(describer.sees_hurt().is_some_and(|hurt| hurt.anew));
+            describer.turns(&empty, 20 * S);
+            assert!(describer.show(&frame(20 * S, 2), 20 * S, 2));
+            ended(&mut describer).await;
+            assert_eq!(
+                describer.sees_hurt().map(|hurt| hurt.anew),
+                Some(counts),
+                "{second}"
+            );
+        }
     }
 
     /// The look says that nothing has changed and that somebody is about to be hurt: the one before had overlooked it. It counts, once.
