@@ -866,6 +866,18 @@ fn private_room() -> bool {
     pai_env::var("PAI_PRIVATE_ROOM").as_deref() == Ok("on")
 }
 
+/// Whether the eyes see them on the phone, read sure enough: as `pai-mind` goes by it to hold its own words (`moment::on_a_call`).
+fn on_a_call(bus: &Bus) -> bool {
+    let doing = (bus.latest(pai_msgs::WorldDoing::TOPIC).ok().flatten())
+        .filter(|message| !message.expired)
+        .and_then(|message| message.parse::<pai_msgs::WorldDoing>().ok());
+    doing.is_some_and(|doing| {
+        doing.check().is_ok()
+            && doing.sure >= pai_mind::moment::SURE_ENOUGH
+            && doing.kind == pai_mind::moment::ON_A_CALL
+    })
+}
+
 /// The view from the newest world state and the online word.
 fn view(bus: &Bus, known: &mut Known) -> View {
     let world = fresh_latest(bus, WorldState::TOPIC);
@@ -1694,6 +1706,7 @@ fn run(args: Args) -> Result<(), String> {
             let wall_ms = pai_mind::clock::wall_ms();
             (view.closed, view.wall_ms) = (!gate_open, wall_ms);
             view.sent_to_sleep = permit.sent_to_sleep(std::time::Instant::now());
+            view.on_a_call = on_a_call(&bus);
             // At every look and not with a picture alone: that nobody was here is known too while the camera gives none or the line is down.
             if !view.world.is_null() {
                 describer.in_view(&view);

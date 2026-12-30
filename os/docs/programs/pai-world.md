@@ -6,7 +6,7 @@ The one shared picture of now. It joins what every sense and actor says into `wo
 
 - **What is so now:** who is in view, whether someone is here and since when, talk, the room, the air, touch, and the lamp itself.
 - **What changed:** one `world/events` message for each change, once the change has held long enough not to be a flicker.
-- **What the person is doing,** on `world/doing`, for `pai-mind` alone.
+- **What the person is doing,** on `world/doing`, for `pai-mind` and `pai-thought` alone, and for no model.
 - **What the senses said,** in `signals`: the newest of each, as it was said, for the programs that move or stop the lamp by it. It stays on the lamp too.
 - **What happened,** in `world/state`'s `happened`: one numbered list of what was heard, what the lamp said, what its acts came to and what changed in the room, which stays on the lamp.
 
@@ -96,7 +96,7 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | Topic | Kind | Read by |
 |---|---|---|
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
-| `world/doing` | kept | `pai-mind` |
+| `world/doing` | kept | `pai-mind`, `pai-thought` |
 | `world/events` | event | `pai-setup`, `pai-thought` |
 | `world/state` | kept | `lamp-update`, `pai-act`, `pai-attention`, `pai-body`, `pai-bridge`, `pai-control`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-thought` |
 
