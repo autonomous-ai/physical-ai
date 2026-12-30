@@ -14,7 +14,7 @@ when its answer's head came and when its first word did. The parts, each from th
   the tail    -> the mind has the answer. It takes a word for whole once something stands behind it, or the answer is over
 Only a line's last answer counts, and only a yes. `for the lamp`: of these lines, those settled as called.
 `occasions`: ten lines of one talk are one (the PM's ruling, #13165 8202193815). A new one begins where no such line had ended for a minute, as Stage, Mirror PM and Bus have it."""
-import argparse, collections, datetime, gzip, re, sys
+import argparse, collections, datetime, gzip, re, sys, tempfile
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 SAID = re.compile(r"pai-call: line (\S+), quiet for (\d+) ms, finished: (\w+) \(asked, (\d+) ms\)")
@@ -29,11 +29,15 @@ OCCASION_MS = 60_000
 
 
 def rows(names):
+    """Each row of the journal once: a day is copied away in pieces that overlap, as the lamp itself keeps an hour or three."""
+    names, had = list(dict.fromkeys(names)), set()
     for name in names:
         with (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")) as file:
             for text in file:
-                if "pai-" not in text:
+                if "pai-" not in text or text in had:
                     continue
+                if len(names) > 1:
+                    had.add(text)
                 head = text.split(" ", 1)[0]
                 try:
                     yield (float(head) if re.fullmatch(r"\d+\.\d+", head) else datetime.datetime.fromisoformat(head).timestamp()) * 1000, text
@@ -132,6 +136,12 @@ def test():
     text = "\n".join(tell("every line", some))
     assert occasions([]) == 0 and occasions([0, 59_000, 118_000]) == 1 and occasions([200_000, 0, 60_000]) == 3
     assert "3 lines on 1 occasions" in text and "| the tail | 180 |" in text, text
+    with tempfile.TemporaryDirectory() as folder:
+        written = [f"{base + n:.6f} lamp pai-mind[7]: pai-call: line {n}, quiet for 400 ms, finished: Yes (asked, 300 ms)\n" for n in range(6)]
+        for name, some_ in (("a", written[:4]), ("b", written[2:])):
+            with open(f"{folder}/{name}", "w") as out:
+                out.writelines(some_)
+        assert [text for _, text in rows([f"{folder}/a", f"{folder}/b", f"{folder}/a"])] == written
     print("ok")
 
 
