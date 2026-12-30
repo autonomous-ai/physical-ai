@@ -4647,6 +4647,8 @@ def said_over_the_story(messages, report, word, seen_us=None):
         return
     wait = (call[0]["start_us"] - wish) / 1e6
     if seen_us is None:
+        # A story that is broken off there has its last sound before the remark, too.
+        report.check(not tales[0].payload.get("cut"), "story-to-its-end", "the story was told to its end" if not tales[0].payload.get("cut") else "the story was cut off")
         report.check(call[0]["start_us"] >= over, "waits-for-the-end", f"heard {wait:.1f} s after the wish, " + ("when the story was over" if call[0]["start_us"] >= over else "with the story still to come, and no look had called it a danger"))
         return
     report.check(call[0]["start_us"] < over, "into-the-story", f"heard {wait:.1f} s after the wish, " + ("with the story still to come" if call[0]["start_us"] < over else "when the story was over"))

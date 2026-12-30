@@ -1182,7 +1182,7 @@ def first_minute_test():
             r.add(at + 2.0, "voice/line", {"text": words, "by": "skill", "ask": "d-1-s1"})
         if goes_on:
             sounds("l-1", at + 2.1, at + 20.0)
-        r.add(70.0, "voice/line", {"text": "Once there was a small lamp.", "by": "lamp", "answers": "line-1", "ask": "l-1"})
+        r.add(70.0, "voice/line", {"text": "Once there was a small lamp.", "by": "lamp", "answers": "line-1", "ask": "l-1", **({"cut": True} if at < 48.0 and not goes_on else {})})
         if told is None:
             return r.run(scene)
         r.files = {"thought.jsonl": stream_asked([ask(at, "you looked there just now. Somebody would be hurt by it badly: them.") for at in told] or [ask(26.0, "nothing new")])}
@@ -1196,6 +1196,7 @@ def first_minute_test():
     expect("danger-over-story: never heard fails", warned_scene(warned=0, told=(26.0,), **seen), 1, "FAIL warned-once")
     expect("danger-over-story: wished before the story doesn't make the case", warned_scene(wished=12.0, told=(11.0,), **seen), 1, "FAIL in-the-story")
     expect("warning-over-story: heard behind the story passes", warned_scene(at=50.0, goes_on=False), 0, "PASS waits-for-the-end")
+    expect("warning-over-story: a remark that cuts the story off fails", warned_scene(goes_on=False), 1, "FAIL story-to-its-end")
     expect("warning-over-story: into the story, though no look saw it, fails", warned_scene(), 1, "FAIL waits-for-the-end")
     expect("warning-over-story: never heard fails", warned_scene(warned=0), 1, "FAIL warned-once")
     expect("warning-over-story: wished before the story doesn't make the case", warned_scene(wished=12.0), 1, "FAIL in-the-story")
