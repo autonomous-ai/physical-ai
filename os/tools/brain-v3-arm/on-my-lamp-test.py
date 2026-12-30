@@ -157,7 +157,7 @@ class Home(unittest.TestCase):
             calls.append("urlopen")
             return io.BytesIO(model_bytes)
 
-        def arm_once(n):
+        def arm_once(n, sha="tip"):
             tmp = self.root / f"run{n}"
             tmp.mkdir()
             with patch.object(subprocess, "run", side_effect=command), patch.object(host, "git", return_value="tree"), \
@@ -165,7 +165,7 @@ class Home(unittest.TestCase):
                                                                  [spec["sha256"] + " models/m.bin"])), \
                     patch.object(host.urllib.request, "urlopen", side_effect=fetched), \
                     patch.object(host, "remote", return_value=b"[]"), contextlib.redirect_stdout(io.StringIO()):
-                return host.prepare(tmp, host.TESTED, "tip", 1, "lamp-7071")
+                return host.prepare(tmp, host.TESTED, sha, 1, "lamp-7071")
 
         arm_once(1)
         self.assertEqual(calls, ["gh", "archive", "tar", "urlopen"])
@@ -175,9 +175,9 @@ class Home(unittest.TestCase):
         with tarfile.open(bundle) as sent:
             self.assertEqual(sent.extractfile("files/m.bin").read(), model_bytes)
         # A cached file that fails its check is fetched again, never sent.
-        cache = self.root / "cache" / "tip"
+        cache, models = self.root / "cache" / "tip", self.root / "cache" / "models"
         (cache / "build" / "pai-body").write_bytes(b"bad!")
-        (cache / "models" / "m.bin").write_bytes(b"bad!bad")
+        (models / spec["sha256"]).write_bytes(b"bad!bad")
         calls.clear()
         bundle = arm_once(3)
         self.assertEqual(calls, ["gh", "tar", "urlopen"])
@@ -185,7 +185,32 @@ class Home(unittest.TestCase):
         with tarfile.open(bundle) as sent:
             self.assertEqual(sent.extractfile("pai-body").read(), binary)
             self.assertEqual(sent.extractfile("files/m.bin").read(), model_bytes)
-        self.assertEqual(sorted(p.name for p in cache.iterdir()), ["build", "models", "source.tar"])
+        self.assertEqual(sorted(p.name for p in cache.iterdir()), ["build", "source.tar"])
+        # A second build reuses the one model copy; the older build and unlisted models go.
+        (models / ("0" * 64)).write_bytes(b"old")
+        calls.clear()
+        bundle = arm_once(4, sha="next")
+        self.assertEqual(calls, ["gh", "archive", "tar"])
+        with tarfile.open(bundle) as sent:
+            self.assertEqual(sent.extractfile("files/m.bin").read(), model_bytes)
+        self.assertEqual(sorted(p.name for p in (self.root / "cache").iterdir()), [".lock", "models", "next"])
+        self.assertEqual([p.name for p in models.iterdir()], [spec["sha256"]])
+
+    def test_a_second_arm_at_once_waits_for_the_first(self):
+        waits = []
+
+        def flock(fd, op):
+            waits.append(op)
+            if op & host.fcntl.LOCK_NB:
+                raise BlockingIOError
+
+        out = io.StringIO()
+        with patch.object(host.fcntl, "flock", side_effect=flock), \
+                patch.object(host, "gather", return_value="bundle") as gather, contextlib.redirect_stdout(out):
+            self.assertEqual(host.prepare(self.root, host.TESTED, "tip", 1, "lamp-7071"), "bundle")
+        self.assertEqual(waits, [host.fcntl.LOCK_EX | host.fcntl.LOCK_NB, host.fcntl.LOCK_EX])
+        self.assertIn("Another arm is fetching this build", out.getvalue())
+        gather.assert_called_once()
 
     def test_archive_and_its_member_are_both_verified(self):
         buf = io.BytesIO()

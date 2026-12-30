@@ -25,9 +25,11 @@ change, the updater resumes. If it stops after the switch begins, use `back` and
   Before contacting the lamp, both paths require the build and your checkout to carry the same
   [list of withheld dances](../../acts/later.json). All regular moves remain available.
 - The computer checks the build's source tree, binary hashes and any missing models it downloads from
-  the build's `models.json`. It keeps the artifact, source and models of each build in
+  the build's `models.json`. It keeps the artifact and source of the build being armed in
   `~/.cache/lampos-brain-v3-arm/<sha>/` (or `$ON_MY_LAMP_CACHE`), so the next lamp on the same build
-  downloads nothing. A cached file that fails its check is downloaded again. Delete the folder to free space.
+  downloads nothing, and removes any other build there. Models are kept once, by SHA-256, in `models/`,
+  for every build that lists them; models the build doesn't list are removed. A cached file that fails
+  its check is downloaded again. A second arm started meanwhile waits for the first to finish fetching.
   The first switch saves the lamp's settings and data on the lamp in
   `/var/backups/pai-brain-v3/before.tar`. This is private, may contain credentials and is never uploaded.
   Later trials keep this first copy. The archive includes user-created skills, sign-ins and agent state.

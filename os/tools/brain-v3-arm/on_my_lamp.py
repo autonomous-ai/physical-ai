@@ -1,6 +1,7 @@
 """Select an ARM64 build, prepare arm.py's inputs and drive one lamp over SSH."""
 import argparse
 from datetime import datetime, timezone
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -158,9 +159,28 @@ def remote(lamp, command, *args, data=None, capture=False):
 
 
 def prepare(tmp, branch, sha, run, lamp):
+    """One arm at a time uses the cache; a second waits, then reuses what the first fetched."""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    with (CACHE / ".lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("Another arm is fetching this build. Waiting for it to finish.", flush=True)
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        return gather(tmp, branch, sha, run, lamp)
+
+
+def gather(tmp, branch, sha, run, lamp):
     src, art = tmp / "source", tmp / "build"
-    cache = CACHE / sha
-    (cache / "models").mkdir(parents=True, exist_ok=True)
+    cache, models = CACHE / sha, CACHE / "models"
+    # Keep only the build being armed; every lamp of it reuses it, an older one is not needed again.
+    for old in CACHE.iterdir():
+        if old.is_dir() and old not in (cache, models):
+            shutil.rmtree(old)
+    cache.mkdir(exist_ok=True)
+    models.mkdir(exist_ok=True)
+    for part in [*cache.glob("build.*"), *cache.glob("source.tar.*")]:
+        shutil.rmtree(part) if part.is_dir() else part.unlink()  # Left by an interrupted arm.
     src.mkdir()
     # This run writes its lamp's script and files beside the binaries, so it works on a copy.
     shutil.copytree(artifact(cache, sha, run), art)
@@ -175,6 +195,11 @@ def prepare(tmp, branch, sha, run, lamp):
     entries = {e["path"].removeprefix("/opt/pai/"): e for e in manifest}
     if len({Path(row.split()[1]).name for row in required}) != len(required):
         raise arm.Refused("two required models share a filename")
+    # Models are kept by their own SHA-256, one copy for every build that lists them.
+    listed = {e["sha256"] for e in manifest}
+    for old in models.iterdir():
+        if old.name not in listed:
+            old.unlink()  # Unlisted by this build, or a partial download.
     found = json.loads(remote(lamp, "inventory", json.dumps(required), capture=True))
     files = art / "files"
     files.mkdir()
@@ -183,7 +208,7 @@ def prepare(tmp, branch, sha, run, lamp):
         if digest not in found:
             print("Fetching", Path(path).name, flush=True)
             name = Path(path).name
-            cached_model(entries[path], cache / "models" / name, files / name)
+            cached_model(entries[path], models / entries[path]["sha256"], files / name)
     info = {"branch": branch, "sha": sha, "run": run, "date": git("show", "-s", "--format=%cI", sha)}
     (art / "build.json").write_text(json.dumps(info))
     shutil.copyfile(HERE / "lamp_side.py", art / "lamp_side.py")
