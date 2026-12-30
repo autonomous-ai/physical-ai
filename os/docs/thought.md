@@ -511,11 +511,13 @@ holds, each held against what the *last* thought had, so that what changes slowl
 | `need`, `unanswered` | somebody is in need, or its wake-up call has no answer: it thinks on without a break, as the silence is the news |
 | `line` | a line heard that no thought has been told, whoever it was for, or a better reading of one |
 | `event` | whatever happens, but that somebody talks or has paused, what is said of a line afterwards, how near a face is, and its own work begun (`weigh::begins`) |
+| `looked` | its second look found a thing or somebody that is new or gone; how somebody sits now is told with the next thought and begins none |
 | `own` | an act of its own that ended, words its voice said, an answer it looked up |
 | `kept` | a remark or a skill waits for room: it goes out behind a thought that ended since |
 | a fact's name | what of `world/state` counts (`pai_msgs::world_differs`): no age, no drifting number, nothing the lamp does itself |
 | `a page` | a routine is due, something they asked for, an account linked |
-| `picture` | the camera shows another one (`another.rs`): both small and grey, laid on each other as its breath shifts them, and one coarse cell lighter or darker by more than the camera's noise |
+| `to weigh` | what somebody is seen to do and that comes with no event (`weigh::Deeds`): a yawn, a cheer, music that begins |
+| `picture` | the camera shows another one (`another.rs`): both small and grey, laid on each other as its breath shifts them, and held cell against cell above the camera's noise. **Much of it, 70 of 100 cells, at once; any cell once nothing has moved for three seconds,** which finds a cup after the hand has gone |
 
 *What is new* stands with each thought in the lamp's record (`new`), and the journal counts it once a minute.
 

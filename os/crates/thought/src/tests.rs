@@ -14333,6 +14333,17 @@ async fn it_asks_its_model_only_when_something_is_new() {
         begins: true,
         ..Fresh::default()
     };
+    let found = |thing: bool| {
+        let mut fresh = Fresh::default();
+        fresh.saw(&crate::describe::New {
+            what: "a cup, or they lean on their hand".into(),
+            thing,
+            who: false,
+            at_us: 1,
+            within_us: 1,
+        });
+        fresh
+    };
     let talking = || Fresh {
         own: vec!["talking".into()],
         once: vec!["talking".into()],
@@ -14358,12 +14369,14 @@ async fn it_asks_its_model_only_when_something_is_new() {
             0,
             "somebody talks, no word yet",
         ),
+        (440, &still, false, found(false), 0, "somebody sits otherwise"),
+        (460, &still, false, found(true), 1, "its look found a thing"),
         (500, &still, false, line(), 1, "a line"),
         (600, &still, false, arrived(), 1, "somebody came"),
         (700, &lit, false, Fresh::default(), 1, "a routine is due"),
         (800, &lit, false, Fresh::default(), 0, "it is due still"),
     ] {
-        let got = thoughts_in(&mut stream, &model, (at_s, 40), view, cup, fresh).await;
+        let got = thoughts_in(&mut stream, &model, (at_s, 20), view, cup, fresh).await;
         assert_eq!(got, asked, "{what}: {:?}", stream.take_news());
         stream.take_news();
     }
@@ -14434,4 +14447,17 @@ async fn what_waits_for_room_is_said_though_nothing_is_new() {
     let before = model.asked().len();
     assert!(before <= 3, "{before}");
     assert_eq!(goes_on(&mut stream, 25, &among(false)).await.len(), 1);
+}
+
+/// Who comes, goes, is known or turns to the lamp is no fact of `world_differs`, as a face is lost for a look all the time: that begins a thought by
+/// its event alone. So these four may never leave [`crate::weigh::begins`] (Stage, 30 December).
+#[test]
+fn who_comes_and_goes_begins_a_thought_by_its_event() {
+    use pai_msgs::WorldEventKind as Kind;
+    for kind in [Kind::FaceCame, Kind::FaceGone, Kind::Known, Kind::Facing] {
+        assert!(crate::weigh::begins(kind), "{kind:?}");
+    }
+    for kind in [Kind::Talking, Kind::Paused, Kind::TalkingOver, Kind::Outcome] {
+        assert!(!crate::weigh::begins(kind), "{kind:?}");
+    }
 }

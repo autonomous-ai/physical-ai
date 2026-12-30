@@ -4,9 +4,13 @@
 //!
 //! The two are laid on each other first, as the lamp breathes with its arm and its camera with it: shifted by up to a cell, the way they
 //! fit best. Then the mean brightness of each coarse cell is held against the other's, as `pai-eyes` says how much changed
-//! (`eyes/src/glimpse.rs`). No share of the picture is asked for: a cup is one cell. Shifted by more, it looks elsewhere.
+//! (`eyes/src/glimpse.rs`).
+//!
+//! Somebody at the desk moves a hundred cells, and a cup is one. So there are two ways in: much of it is another picture at once, and any cell of
+//! it once nothing moves any more, which finds the cup after the hand has gone and doesn't wait for somebody who waves.
 //!
 //! What is kept is small and grey, never leaves the lamp, and goes with the camera's yes like every other picture.
+use std::ops::Range;
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::{colorspace::ColorSpace, options::DecoderOptions};
 
@@ -55,43 +59,51 @@ impl Grey {
         )
     }
 
-    /// Whether the two show something different.
-    pub fn is_another(&self, other: &Self) -> bool {
-        let Some((right, down)) = self.lies_on(other) else {
-            return true;
-        };
-        let cells = |at: usize, most: usize| (at..most - CELL).step_by(CELL);
+    /// How many of 100 cells show something else in the two; any at all is 1 at least.
+    pub fn differs(&self, other: &Self) -> usize {
+        let (right, down) = self.lies_on(other);
+        let cells = |most: usize| (0..most).step_by(CELL);
+        let all = cells(HIGH).count() * cells(WIDE).count();
         // By half a point it lies beside even so, and an edge between light and dark makes much of that: what one point to one side is too
         // bright and one to the other too dark is the same.
-        cells(CELL, HIGH).any(|top| {
-            cells(CELL, WIDE).any(|left| {
-                let around = (-1..=1).flat_map(|x| (-1..=1).map(move |y| (right + x, down + y)));
-                let (least, most) = around
-                    .map(|shift| self.brighter(other, (left, top), shift))
-                    .fold((i64::MAX, i64::MIN), |(least, most), by| {
-                        (least.min(by), most.max(by))
-                    });
-                let step = STEP * (CELL * CELL) as i64;
-                least >= step || most <= -step
-            })
-        })
+        // Of a cell at the rim only what the other shows too, a table's near edge among it.
+        let within = |from: usize, most: usize, by: isize| {
+            let rim = by.unsigned_abs() + 1;
+            from.max(rim)..(from + CELL).min(most - rim)
+        };
+        let other_there = |top: usize, left: usize| {
+            let around = (-1..=1).flat_map(|x| (-1..=1).map(move |y| (right + x, down + y)));
+            let (across, along) = (within(left, WIDE, right), within(top, HIGH, down));
+            let step = STEP * (across.len() * along.len()) as i64;
+            let (least, most) = around
+                .map(|shift| self.brighter(other, &across, &along, shift))
+                .fold((i64::MAX, i64::MIN), |(least, most), by| {
+                    (least.min(by), most.max(by))
+                });
+            least >= step || most <= -step
+        };
+        let others = cells(HIGH)
+            .flat_map(|top| cells(WIDE).map(move |left| (top, left)))
+            .filter(|(top, left)| other_there(*top, *left))
+            .count();
+        (others * 100).div_ceil(all)
     }
 
-    /// By how much the cell at `(left, top)` is brighter than the other's there, all its points together.
+    /// By how much what lies `across` and `along` is brighter than the other's there, all its points together.
     fn brighter(
         &self,
         other: &Self,
-        (left, top): (usize, usize),
+        across: &Range<usize>,
+        along: &Range<usize>,
         (right, down): (isize, isize),
     ) -> i64 {
-        (top..top + CELL)
+        along
+            .clone()
             .map(|y| {
-                let mine = &self.0[y * WIDE + left..][..CELL];
-                let theirs = &other.0[other.at(left, y, right, down)..][..CELL];
+                let mine = &self.0[y * WIDE + across.start..][..across.len()];
+                let theirs = &other.0[other.at(across.start, y, right, down)..][..across.len()];
                 let pairs = mine.iter().zip(theirs);
-                pairs
-                    .map(|(a, b)| i64::from(*a) - i64::from(*b))
-                    .sum::<i64>()
+                pairs.map(|(a, b)| i64::from(*a) - i64::from(*b)).sum::<i64>()
             })
             .sum()
     }
@@ -100,8 +112,9 @@ impl Grey {
         y.wrapping_add_signed(down) * WIDE + x.wrapping_add_signed(right)
     }
 
-    /// How far `other` is shifted against this one where the two fit best, from no shift on a point at a time. None at a whole cell and more.
-    fn lies_on(&self, other: &Self) -> Option<(isize, isize)> {
+    /// How far `other` is shifted against this one where the two fit best, from no shift on a point at a time and by less than a cell: turned further, nearly
+    /// all of it is another picture anyway.
+    fn lies_on(&self, other: &Self) -> (isize, isize) {
         let apart = |(right, down): (isize, isize)| -> u64 {
             (CELL..HIGH - CELL)
                 .map(|y| {
@@ -119,15 +132,83 @@ impl Grey {
                 .map(|(x, y)| (right + x, down + y))
                 .map(|shift| (shift, apart(shift)))
                 .into_iter()
-                .min_by_key(|(_, apart)| *apart)?;
-            if next.1 >= best.1 {
-                return Some(best.0);
+                .filter(|((x, y), _)| x.unsigned_abs().max(y.unsigned_abs()) < CELL)
+                .min_by_key(|(_, apart)| *apart);
+            match next {
+                Some(next) if next.1 < best.1 => best = next,
+                _ => return best.0,
             }
-            if next.0.0.unsigned_abs().max(next.0.1.unsigned_abs()) >= CELL {
-                return None;
-            }
-            best = next;
         }
+    }
+}
+
+/// How much of it makes another picture at once, in 100 cells. Beside a picture model's print, over ten minutes with people at the desk, it finds 12 of the
+/// 14 real changes of the scene, as 60 does, and 150 an hour in place of 285 (the PM on #13196, 30 December).
+const MUCH: usize = 70;
+/// Nothing moves: from one second to the next at most so many cells differ, for so long.
+const STILL: usize = 5;
+const STILL_FOR_US: u64 = 3_000_000;
+const SECOND_US: u64 = 1_000_000;
+
+/// What the camera shows, held against what it showed the last thought.
+#[derive(Clone, Debug, Default)]
+pub struct Pictures {
+    /// The one the last thought was shown.
+    had: Option<Grey>,
+    /// The newest, and when it was taken: nothing in it where it can't be read.
+    newest: Option<(u64, Option<Grey>)>,
+    /// The one of a second before, to tell whether anything moves.
+    before: Option<(u64, Grey)>,
+    /// When something last moved.
+    moved_us: u64,
+}
+
+impl Pictures {
+    /// Takes the one taken at `at_us`.
+    pub fn sees(&mut self, at_us: u64, jpeg: &[u8]) {
+        self.takes(at_us, Grey::of(jpeg));
+    }
+
+    /// The same of one that is grey already, a byte a point, of any size: for a replay.
+    pub fn sees_grey(&mut self, at_us: u64, grey: &[u8], wide: usize, high: usize) {
+        let point = |at: usize| grey[at / WIDE * high / HIGH * wide + at % WIDE * wide / WIDE];
+        self.takes(at_us, Some(Grey((0..WIDE * HIGH).map(point).collect())));
+    }
+
+    fn takes(&mut self, at_us: u64, grey: Option<Grey>) {
+        if let Some(now) = &grey
+            && (self.before.as_ref())
+                .is_none_or(|(was_us, _)| at_us.saturating_sub(*was_us) >= SECOND_US)
+        {
+            let still = (self.before.as_ref()).is_some_and(|(_, was)| now.differs(was) <= STILL);
+            if !still {
+                self.moved_us = at_us;
+            }
+            self.before = Some((at_us, now.clone()));
+        }
+        self.newest = Some((at_us, grey));
+    }
+
+    /// A thought is shown the newest.
+    pub fn is_shown(&mut self) {
+        self.had = self.newest.as_ref().and_then(|(_, grey)| grey.clone());
+    }
+
+    /// Whether the newest is another one than the last thought was shown.
+    pub fn is_another(&self) -> bool {
+        let Some((at_us, newest)) = &self.newest else {
+            return false;
+        };
+        let (Some(newest), Some(had)) = (newest, &self.had) else {
+            return true;
+        };
+        let differs = newest.differs(had);
+        let still = at_us.saturating_sub(self.moved_us) >= STILL_FOR_US;
+        differs >= MUCH || differs > 0 && still
+    }
+
+    pub fn forget(&mut self) {
+        *self = Self::default();
     }
 }
 
@@ -170,19 +251,29 @@ mod tests {
             &desk(6, |_, _| None),
             &desk(15, |_, _| None),
         ] {
-            assert!(!same.is_another(&plain) && !plain.is_another(same));
+            assert_eq!((same.differs(&plain), plain.differs(same)), (0, 0));
         }
         let cup = desk(0, |x, y| {
             ((40..70).contains(&x) && (180..215).contains(&y)).then_some(230)
         });
         let dark = desk(0, |_, _| Some(5));
-        assert!(cup.is_another(&plain) && plain.is_another(&cup) && dark.is_another(&plain));
+        assert!((1..=STILL).contains(&cup.differs(&plain)) && plain.differs(&cup) > 0);
+        assert!(dark.differs(&plain) >= MUCH);
+        // At the rim as well (Mirror PM, 30 December), also where the picture lies a little lower.
+        for (x, y) in [(0..18, 100..140), (150..210, 222..240), (300..320, 160..200)] {
+            for down in [0, 5] {
+                let thing = desk(down, |at, below| {
+                    (x.contains(&at) && y.contains(&(below - down))).then_some(255)
+                });
+                assert!(thing.differs(&plain) > 0, "{x:?} {y:?} {down}");
+            }
+        }
         let dusk = |by: usize| {
             let level = |light: usize| Some((light - by) as u8);
             desk(0, move |_, y| level(if y <= 150 { 200 } else { 120 }))
         };
-        assert!((0..30).all(|by| !dusk(by + 1).is_another(&dusk(by))));
-        assert!(dusk(30).is_another(&dusk(0)));
+        assert!((0..30).all(|by| dusk(by + 1).differs(&dusk(by)) == 0));
+        assert!(dusk(30).differs(&dusk(0)) >= MUCH);
     }
 
     #[test]

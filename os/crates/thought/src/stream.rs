@@ -33,7 +33,7 @@
 //!
 //! When the history grows past [`LONG_CHARS`], a second call writes the day so far from the older
 //! exchanges, and it is swapped in for them at a quiet moment: no step running, no change waiting.
-use crate::another::Grey;
+use crate::another::Pictures;
 use crate::record::{self, Refused};
 use pai_ipc::day_record::{About, DayRecord};
 use pai_mind::model::{Ask, Model, Piece};
@@ -741,6 +741,9 @@ pub struct Fresh {
     pub stirred: bool,
     /// An event came that begins a thought by itself ([`crate::weigh::begins`]), with somebody there too.
     pub begins: bool,
+    /// Its second look found a thing or somebody that wasn't there before, or is gone ([`Self::saw`]): that begins one as well. How somebody sits now
+    /// is only told with the next.
+    pub finds: bool,
     pub stirred_id: Option<String>,
     /// Those of `events` and `own` that are of a face alone, that it came, went or turned: as told, and the face's track.
     pub of_faces: Vec<(String, String)>,
@@ -830,6 +833,7 @@ impl Fresh {
     pub fn saw(&mut self, new: &crate::describe::New) {
         self.new |= new.thing && !new.who;
         self.passed |= new.who;
+        self.finds |= new.thing || new.who;
         self.looked.push((new.at_us, new.told()));
     }
 
@@ -1269,8 +1273,6 @@ struct ThoughtOf {
     /// What of `world/state` counts ([`pai_msgs::world_differs`]), and what is due by their pages, asked for or linked, which isn't in it.
     world: ToldWorld,
     pages: [Vec<String>; 3],
-    /// The newest picture that a thought was shown: when it was taken, and small and grey. One without pictures leaves it.
-    picture: Option<(u64, Option<Grey>)>,
     /// [`Stream::own`].
     own: u64,
 }
@@ -2318,10 +2320,12 @@ pub struct Stream {
     thought_of: Option<ThoughtOf>,
     /// An event that begins a thought ([`crate::weigh::begins`]) has come since.
     event_waits: bool,
+    /// So has something its second look found ([`Fresh::finds`]).
+    find_waits: bool,
     /// How many things came to it that it had asked for or done: an act that ended, words of its own, an answer looked up.
     own: u64,
-    /// The newest picture that was held against the last thought's: when it was taken, and small and grey.
-    newest_grey: Option<(u64, Option<Grey>)>,
+    /// What the camera shows, held against what the last thought was shown.
+    views: Pictures,
     /// What was new, for each thought begun since the counts were last taken.
     news: std::collections::BTreeMap<&'static str, u64>,
     /// Steps begun, and how many of them carried a picture, since the counts were last taken.
@@ -2574,8 +2578,9 @@ impl Stream {
             only_new: false,
             thought_of: None,
             event_waits: false,
+            find_waits: false,
             own: 0,
-            newest_grey: None,
+            views: Pictures::default(),
             news: std::collections::BTreeMap::new(),
             seen_counts: (0, 0),
             let_go: 0,
@@ -2902,7 +2907,8 @@ impl Stream {
         self.last_seeing = None;
         self.last_look = None;
         self.described = None;
-        (self.thought_of, self.newest_grey) = (None, None);
+        self.thought_of = None;
+        self.views.forget();
         self.last_aware = None;
         self.last_people = None;
         self.chose.clear();
@@ -3083,21 +3089,13 @@ impl Stream {
         self.recent.clear();
         self.look_failed_us = None;
         self.described = None;
-        self.forget_the_grey();
+        self.views.forget();
         if let Some(running) = &mut self.running {
             running.small = None;
         }
         // The question of where a thing is carries one too, and what it knows the thing by.
         self.finding = None;
         self.first_found = None;
-    }
-
-    /// Nor what the pictures are told apart by.
-    fn forget_the_grey(&mut self) {
-        self.newest_grey = None;
-        if let Some(of) = &mut self.thought_of {
-            of.picture = None;
-        }
     }
 
     /// It tried to look at `now_us` and got no answer: what it sees may be older than it seems, until a
@@ -3165,8 +3163,9 @@ impl Stream {
 
     /// Puts `what`, that was so at `at_us`, in the list in the place it came at.
     fn happens(&mut self, came_us: u64, at_us: u64, what: What) {
-        // What the world told, and whom a line was for, have begun their thought by themselves.
-        self.own += u64::from(!matches!(what, What::World(_) | What::Heard(_)));
+        // What the world told, whom a line was for, and what its second look saw begin their thought by themselves, or none.
+        let begun = matches!(what, What::World(_) | What::Heard(_) | What::Looked(_));
+        self.own += u64::from(!begun);
         let place =
             (self.past.iter().rposition(|past| past.came_us <= came_us)).map_or(0, |n| n + 1);
         self.past.insert(
@@ -5386,7 +5385,7 @@ impl Stream {
         {
             self.recent.clear();
             (self.described, self.first_found) = (None, None);
-            self.forget_the_grey();
+            self.views.forget();
         }
         let keeps = PICTURE_KEEPS.as_micros() as u64;
         // Counted from the newest, so the run of pictures before it is whole.
@@ -5482,17 +5481,16 @@ impl Stream {
             about
         });
         *self.news.entry(new).or_default() += 1;
-        let picture = match self.recent.back().filter(|_| seeing) {
-            Some(newest) if self.only_new => Some(self.grey_of(newest)),
-            _ => self.thought_of.take().and_then(|of| of.picture),
-        };
+        // One without pictures leaves it at what an earlier one was shown.
+        if seeing {
+            self.views.is_shown();
+        }
         self.thought_of = Some(ThoughtOf {
             world: ToldWorld::of(&view.world),
             pages: pages(view),
-            picture,
             own: self.own,
         });
-        self.event_waits = false;
+        (self.event_waits, self.find_waits) = (false, false);
         self.pending = false;
         self.stirred = false;
         self.alone = view.nobody_here;
@@ -5878,6 +5876,7 @@ impl Stream {
         let changed = fresh.changed();
         self.to_look_at |= fresh.to_look_at;
         self.event_waits |= fresh.begins;
+        self.find_waits |= fresh.finds;
         if changed && fresh.cause_id.is_some() {
             self.faced.clone_from(&fresh.cause_id);
             self.cause_id = fresh.cause_id;
@@ -5964,6 +5963,12 @@ impl Stream {
         }
         if !fresh.frames.is_empty() {
             self.look_failed_us = None;
+        }
+        if self.only_new
+            && let Some(newest) = fresh.frames.last()
+            && newest.jpeg.len() <= FRAME_MOST_BYTES
+        {
+            self.views.sees(newest.at_us, &newest.jpeg);
         }
         // The newest few wait for the next moment, whichever of them it shows.
         self.recent.extend(
@@ -6483,7 +6488,7 @@ impl Stream {
     /// change in the world state, then we process this. Otherwise we don't have to do anything" (the product owner, 30 December). Of the
     /// 650 to 980 thoughts an hour 6 to 8 in 10 had begun only because the last one was over. No time that passes is in it, and no share of a
     /// picture. While somebody is in need, or a wake-up call is unanswered, it thinks on: there the silence is the news.
-    fn what_is_new(&mut self, view: &View, now_us: u64) -> Option<&'static str> {
+    fn what_is_new(&self, view: &View, now_us: u64) -> Option<&'static str> {
         if !self.only_new {
             return Some("clock");
         }
@@ -6502,6 +6507,13 @@ impl Stream {
         if self.event_waits {
             return Some("event");
         }
+        if self.find_waits {
+            return Some("looked");
+        }
+        // What somebody was seen to do comes with no event: a yawn, a cheer, music that begins ([`crate::weigh::Deeds`]; Radio, 30 Dec).
+        if self.weigh.is_due() {
+            return Some("to weigh");
+        }
         if self.own != of.own {
             return Some("own");
         }
@@ -6517,27 +6529,7 @@ impl Stream {
         if of.pages != pages(view) {
             return Some("a page");
         }
-        let newest = self.recent.back()?;
-        let had = of.picture.as_ref();
-        if had.is_some_and(|(at_us, _)| *at_us == newest.at_us) {
-            return None;
-        }
-        let now = self.grey_of(newest);
-        let another = match (had, &now) {
-            (Some((_, Some(had))), (_, Some(now))) => now.is_another(had),
-            // The first since it could see, or one that can't be told from another.
-            _ => true,
-        };
-        self.newest_grey = Some(now);
-        another.then_some("picture")
-    }
-
-    /// `frame` small and grey, read once.
-    fn grey_of(&self, frame: &Frame) -> (u64, Option<Grey>) {
-        match &self.newest_grey {
-            Some(grey) if grey.0 == frame.at_us => grey.clone(),
-            _ => (frame.at_us, Grey::of(&frame.jpeg)),
-        }
+        (!self.recent.is_empty() && self.views.is_another()).then_some("picture")
     }
 
     /// Whether the thought that begins now is asked what it wants to do. While somebody waits for it always, and to wake somebody who hasn't
