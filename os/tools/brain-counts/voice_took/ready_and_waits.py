@@ -223,8 +223,13 @@ def read(told, finds=False, thrown=None):
     def is_open(line, moment):
         return moment < over.get(line, float("inf"))
 
+    def is_anothers(line, moment, its):
+        """Whether both have a voice's number and they aren't the same: at all, or, with a moment, on the bus by then. The ear has them a little sooner."""
+        asked_by = {voice[one] for one in its if one in voice}
+        return line in voice and bool(asked_by) and voice[line] not in asked_by and (moment is None or numbered.get(line, moment + 1) <= moment and any(numbered.get(one, moment + 1) <= moment for one in its))
+
     def begins_if(mode, ready, until, its):
-        """When a ready answer would begin: "today", as `desk.rs`, `quiet`, has it; "over", if no line that is over were waited for any more; "quiet", nor one that pauses. A line in which somebody
+        """When a ready answer would begin: "today", as `desk.rs`, `quiet`, has it; "over", if no line that is over were waited for any more; "quiet", nor one that pauses; "another", neither where it's another's voice. A line in which somebody
         called is waited for in each, until it is settled."""
         moment, open_ones = ready, open_ones_of(ready, until, its)
         near = [one for one in talk if one[0] < until and one[1] > ready and not one[3]]
@@ -233,7 +238,8 @@ def read(told, finds=False, thrown=None):
             talked = any(since <= moment < to and (line in its or not there_already(line, moment, its)) for since, to, line, _ in near)
             waits = unjudged_at(moment, open_ones, its, until)
             called = [line for line in waits if any(since <= moment for since in calls.get(line, ()))]
-            left = waits if mode == "today" else called + [line for line in waits if is_open(line, moment)] if mode == "over" else called
+            left = waits if mode == "today" else called + [line for line in waits if is_open(line, moment)] if mode == "over" \
+                else called + [line for line in waits if not is_anothers(line, moment if mode == "another" else None, its)] if mode in ("another", "another at last") else called
             if not talked and not left and not any(since <= moment < to for since, to in others):
                 break
             moment += STEP
@@ -245,7 +251,7 @@ def read(told, finds=False, thrown=None):
     def what_if(ready, until, its):
         """For each way when it begins, and what it would have begun into: until it really began, or was let go."""
         asked_by, got = {voice[line] for line in its if line in voice}, {}
-        for mode in ("today", "over", "quiet"):
+        for mode in ("today", "over", "quiet", "another", "another at last"):
             begins = begins_if(mode, ready, until, its)
             pending = [line for line in open_ones_of(ready, until, its) if began[line] <= begins < settled.get(line, (until, None))[0] and not there_already(line, begins, its)]
             speaks = sorted((max(since, begins), line) for since, to, line, goes_on in talk if to > begins and since < until and since > begins and not goes_on and (line in its or not there_already(line, since, its)))
@@ -442,12 +448,13 @@ def tell_words(found):
           + (f"; until that word, ms: {sorted((round(ms), who) for ms, who in into)}" if into else ""))
 
 
-WAYS = (("over", "no line that is over is waited for"), ("quiet", "nor one that pauses"))
+WAYS = (("over", "no line that is over is waited for"), ("quiet", "nor one that pauses"), ("another", "neither, if it's known by then to be another's voice"), ("another at last", "neither, if it was another's voice in the end"))
 
 
 def tell_quiet(found, thrown):
     """The PM's wish of 30 December, 15:23: an answer that's ready begins when it's quiet, and doesn't wait until somebody has judged the last line. Their bar: into a line for the lamp and into the asker's own words
-    no more than 1 in 20 of those that begin sooner, over 20 of them, and of the answers heard over a second after the ask at least half gone. An answer that was let go for such a line was never heard: it counts here."""
+    no more than 1 in 20 of those that begin sooner, over 20 of them, and of the answers heard over a second after the ask at least half gone. An answer that was let go for such a line was never heard: it counts here.
+    Sounds' bar, 15:32: at most 1 in 5 of them stands still again within two seconds, or it stutters. The third way is the PM's question of 15:33, whether "it's another's voice" parts the right ones from the wrong."""
     have = [one for one in found if one]
     off = sorted(one["waits"] - one["if"]["today"]["begins"] for one in have)
     print(f"\nif it began when it's quiet. {len(have)} answers heard, and {len(thrown)} ready and let go before a sound of them ({', '.join(f'{why} {count}' for why, count in collections.Counter(one['why'] for one in thrown).most_common()) or '–'})")
@@ -456,19 +463,28 @@ def tell_quiet(found, thrown):
     way = max(0.0, min(250.0, middle(off))) if off else 0.0
     late = lambda ms: sum(one["maker"] + ms(one) > 1000 for one in have)
     now = late(lambda one: one["waits"])
-    print("| | heard over 1 s after the ask | begin sooner, of all | into a line for the lamp | into the asker's own next words | into somebody's of no number | stand still again for anybody | after, s, middle |\n|---|---:|---:|---:|---:|---:|---:|---:|")
+    print("| | heard over 1 s after the ask | begin sooner, of all | into a line for the lamp | into the asker's own next words | into somebody's of no number | stand still again for anybody | after, s, middle | within 2 s |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|")
     says = {}
-    print(f"| today | {now} of {len(have)} | – | – | – | – | – | – |")
+    print(f"| today | {now} of {len(have)} | – | – | – | – | – | – | – |")
     for mode, name in WAYS:
         then = late(lambda one: min(one["waits"], one["if"][mode]["begins"] + way))
         sooner = [one["if"][mode] for one in [*have, *thrown] if one["waits"] - one["if"][mode]["begins"] > 200 + way]
         lamp, asker, unknown, still = (sum(bool(one[key]) for one in sooner) for key in ("for_the_lamp", "the_asker", "no_number", "stands_still"))
         after = [one["stands_still"] / 1000 for one in sooner if one["stands_still"] is not None]
-        print(f"| {name} | {then} of {len(have)} | {len(sooner)} of {len(have) + len(thrown)} | {lamp} | {asker} | {unknown} | {still} | {f'{middle(after):.1f}' if after else '–'} |")
+        print(f"| {name} | {then} of {len(have)} | {len(sooner)} of {len(have) + len(thrown)} | {lamp} | {asker} | {unknown} | {still} | {f'{middle(after):.1f}' if after else '–'} | {sum(ms <= 2 for ms in after)} |")
+        soon = sum(ms <= 2 for ms in after)
         harm = sum(bool(one["for_the_lamp"] or one["the_asker"]) for one in sooner)
-        says[mode] = "NOT TO BE SAID: the control is off" if near < 0.8 * len(off) else "TOO FEW" if len(sooner) < 20 else "BUILD IT" if harm * 20 <= len(sooner) and then * 2 <= now else f"NOT THIS: {harm} of {len(sooner)} into the wrong words, {now - then} of {now} long ones gone"
+        says[mode] = "NOT TO BE SAID: the control is off" if near < 0.8 * len(off) else "TOO FEW" if len(sooner) < 20 else "BUILD IT" if harm * 20 <= len(sooner) and soon * 5 <= len(sooner) and then * 2 <= now \
+            else f"NOT THIS: {harm} of {len(sooner)} into the wrong words, {soon} stand still again within 2 s, {now - then} of {now} long ones gone"
     for mode, name in WAYS:
         print(f"{name}: {says[mode]}")
+    wrong = lambda one, mode: one["if"][mode]["for_the_lamp"] or one["if"][mode]["the_asker"]
+    begins = lambda one, mode: one["waits"] - one["if"][mode]["begins"] > 200 + way
+    quiet = [one for one in [*have, *thrown] if begins(one, "quiet")]
+    for mode, name in WAYS[2:]:
+        good, bad = ([one for one in quiet if bool(wrong(one, "quiet")) == is_wrong] for is_wrong in (False, True))
+        print(f"of the {len(good)} that would begin sooner in any pause and into no wrong words, {sum(begins(one, mode) and not wrong(one, mode) for one in good)} still do {name.replace('neither, ', '')}; "
+              f"of the {len(bad)} into wrong words {sum(not (begins(one, mode) and wrong(one, mode)) for one in bad)} no longer")
     return says
 
 
