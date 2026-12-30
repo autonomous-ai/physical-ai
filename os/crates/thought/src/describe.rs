@@ -629,6 +629,54 @@ mod tests {
         assert!(asked[2].contains(&desk(78 * S, 0, true, None).data_url()));
     }
 
+    /// Beside a screen on which something always moves a cup is still found, where it stands.
+    #[tokio::test]
+    #[ignore = "red: nothing is ever still there, so the place is never asked of again"]
+    async fn what_never_stops_moving_hides_no_cup() {
+        let (_model, mut describer) = describer(&[
+            "seen: A desk and a television.",
+            "changed: yes\nnew: a cup\nthing: yes\nwho: no\nseen: A desk, a television and a cup.",
+            "changed: no",
+            "changed: no",
+            "changed: no",
+        ]);
+        let mut asked = Vec::new();
+        for at_s in 0..120 {
+            let picture = plays(at_s, at_s >= 60);
+            if describer.show(&picture, at_s * S, at_s * 1_000) {
+                asked.push(at_s);
+                ended(&mut describer).await;
+            }
+            describer.taken();
+        }
+        assert!(
+            asked.iter().any(|at_s| (60..80).contains(at_s)),
+            "{asked:?}"
+        );
+    }
+
+    /// The desk of [`desk`] with a film on its screen, and a cup on it or not.
+    fn plays(at_s: u64, cup: bool) -> Frame {
+        let grey: Vec<u8> = (0..160 * 120)
+            .map(|at| match (at % 160, at / 160 + (at_s % 3) as usize) {
+                (20..=34, 90..=107) if cup => 235,
+                (x @ 50..=110, y @ 30..=70) => {
+                    ((at_s * 53 + (x / 20 * 90 + y / 20 * 40) as u64) % 200) as u8
+                }
+                (_, 0..=75) => 200,
+                _ => 120,
+            })
+            .collect();
+        let mut jpeg = Vec::new();
+        jpeg_encoder::Encoder::new(&mut jpeg, 75)
+            .encode(&grey, 160, 120, jpeg_encoder::ColorType::Luma)
+            .unwrap();
+        Frame {
+            jpeg,
+            ..frame(at_s * S, 0)
+        }
+    }
+
     /// An answer that can't be used is none: it is asked again, no sooner than before.
     #[tokio::test]
     async fn a_picture_it_got_no_answer_to_is_asked_of_again() {
