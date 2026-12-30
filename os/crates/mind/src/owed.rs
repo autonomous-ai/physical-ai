@@ -8297,7 +8297,7 @@ mod tests {
             let (room, mind, model) = lamp(turns);
             mind.due(&one(1));
             let ask = room.asked.lock().unwrap()[0].clone();
-            let line = Line {
+            let line = crate::Line {
                 why: Some(pai_msgs::CalledWhy::ForMe),
                 start_us: clock::now_us(),
                 ..crate::tests::line("l-1", "Is it time?")
