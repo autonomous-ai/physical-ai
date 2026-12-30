@@ -13,7 +13,7 @@
 | what was done | an act has ended (`act/progress`), that isn't a piece of another | has it under its id, with that end; a speech by its words, or an exact wordless end in `self.last` |
 | how long | once a minute: how long ago the last face and the last touch were | is right to half a second |
 | the air | another reading | has its carbon dioxide and its fine dust |
-| after a forget | everything is forgotten, or one person | has no line with words from before |
+| after a forget | everything is forgotten, or one person | has no words heard or reply begun at or before the forget mark |
 
 A face counts as `humans/faces/tracked` has it: 0.70 sure or a tenth of the picture tall; one that is neither may count or not. Where `world/state` wasn't recorded nothing is a case.
 **An occasion** is what makes a kind count, ten of them (the PM's ruling, 8202193815): one talk, one coming and going. A new one begins where no case of the kind had come for a minute; for the ages and the air, which go on by themselves, with each ten minutes. The share stays that of the cases.
@@ -29,6 +29,7 @@ For speech with letters played, a second table reports all matching `said` links
 For those with no link, look for `said` under the same ask from `started` through 10 s after the end. Delay is to the first recorded match.
 Without a start or with a gap over 500 ms in the sampled list, absence is inconclusive. These tables change no score.
 The first state at or after each eligible minute is checked against face sightings and touches through that state.
+Record controls/touch and controls/pet. Only enabled touches and active strokes of a pat refresh the touch time.
 In the last 50 ms an input may still be in transit. The last table shows separately when only the preceding reading fits.
 The old minute-based verdict is for comparison only. No age is scored twice.
 **No word, no name and no id is printed.** The two passes read a day of the bus in some minutes, as `world/state` is large: ask for the hours that are wanted."""
@@ -47,7 +48,7 @@ HALF, WAITS, STAYS, BEFORE, LOOKS = 500, 2_500, 600, 150, 400
 # Measurement tolerance for ordering of an input and the first state in the bus record.
 AGE_SKEW_MS = 50
 WORLD = "world/state"
-TOPICS = ("humans/faces/tracked", "hearing/line", "call/verdict", "act/progress", "act/turns", "mind/decision", "controls/touch", "air/state", "memory/forgot", "memory/forgot_one")
+TOPICS = ("humans/faces/tracked", "hearing/line", "call/verdict", "act/progress", "act/turns", "mind/decision", "controls/touch", "controls/pet", "air/state", "memory/forgot", "memory/forgot_one")
 KINDS = ("who is here", "who has left", "a full room", "what was said", "what was done", "how long", "the air", "after a forget")
 
 
@@ -156,7 +157,11 @@ def cases(said):
     for topic in ("memory/forgot", "memory/forgot_one"):
         out.extend(("after a forget", at, FORGOT()) for at, _ in said[topic])
     seen, surely = [at for at, (_, high) in looks if high], [at for at, (low, _) in looks if low]
-    touched = [at for at, _ in said["controls/touch"]]
+    # World::touch and World::patted use the time of the last active stroke.
+    touched = [at for at, b in said["controls/touch"] if b.get("enabled") is True]
+    touched.extend(at for at, b in said.get("controls/pet", ())
+                   if b.get("enabled") is True and b.get("resting") is False and b.get("ended") is False)
+    touched.sort()
     first = max((times[0] for times in (at_look, [at for at, _ in said["air/state"]]) if times), default=0)
     for at in range((first // 60_000 + 1) * 60_000, (at_look[-1] if at_look else 0), 60_000):
         if not (looks[bisect.bisect_right(at_look, at) - 1][1][1] == 0 and at_look[bisect.bisect_right(at_look, at) - 1] > at - 2_000):
@@ -260,7 +265,16 @@ class FORGOT:
         if at is None:
             self.was = mark
             return None
-        return mark is not None and mark > self.was and not any((one.get("heard") or {}).get("words") and one.get("at_us", 0) < mark for one in told.get("entries") or [])
+        if mark is None or mark <= self.was:
+            return False
+        for one in told.get("entries") or ():
+            at_us = one.get("at_us", 0)
+            if (one.get("heard") or {}).get("words") and at_us <= mark:
+                return False
+            # A reply can finish after the mark even though it began before it.
+            if (one.get("said") or {}).get("text") and one.get("since_us", at_us) <= mark:
+                return False
+        return True
 
 
 def read(files, since, until, topics):
@@ -511,7 +525,7 @@ def test():
     said["hearing/line"] = [(t + 30_000, {"line": "l-1", "words": "x", "final": True}), (t + 31_000, {"line": "l-2", "words": " ", "final": True})]
     said["call/verdict"] = [(t + 30_400, {"line": "l-1", "settled": True, "called": {"open": False}, "said_to": "person"})]
     said["act/progress"] = [(t + 33_000, {"id": "a-1", "status": "started"}), (t + 35_000, {"id": "a-1", "status": "done", "cause": "l-1"}), (t + 35_000, {"id": "a-1/2", "status": "done", "cause": "a-1"})]
-    said["controls/touch"] = [(t + 50_000, {})]
+    said["controls/touch"] = [(t + 50_000, {"enabled": True})]
     said["air/state"] = [(t + n * 5_000, {"co2_ppm": 600 + n // 6, "pm2_5": 7.0}) for n in range(26)]
     said["memory/forgot"] = [(t + 100_000, {})]
     late = {"faces": 200, "line": 100, "act": 900, "forget": 300}
@@ -575,6 +589,38 @@ def test():
     new = {"happened": {"forgot_us": 50, "entries": []}}
     assert one_case("memory/forgot", {"person": "p-1"}, ten[:13] + [(at, new) for at, _ in ten[13:]]) == {"after a forget": [300]}
     assert one_case("memory/forgot", {}, [(at, {"happened": {"entries": []}}) for at, _ in ten]) == {}
+
+    def after_mark(topic, entry):
+        state = {"happened": {"forgot_us": 50, "entries": [entry]}}
+        return one_case(topic, {}, ten[:10] + [(at, state) for at, _ in ten[10:]])["after a forget"]
+
+    for topic in ("memory/forgot", "memory/forgot_one"):
+        for when in (49, 50, 51):
+            expected = [None] if when <= 50 else [0]
+            assert after_mark(topic, dict(at_us=when, heard=dict(words="x"))) == expected
+            assert after_mark(topic, dict(at_us=60, since_us=when, said=dict(text="x"))) == expected
+        assert after_mark(topic, dict(at_us=30, said=dict(text=""))) == [0]
+        assert after_mark(topic, dict(at_us=30, heard=dict(words_unknown=True))) == [0]
+
+    def touch_age(touch, pet, age):
+        inputs = collections.defaultdict(list, {
+            "humans/faces/tracked": [(59_000, {}), (61_000, {})],
+            "controls/touch": touch, "controls/pet": pet})
+        return held(cases(inputs), [(60_000, {"touch": {"ms_ago": age}})])["how long"]
+
+    tap = [(52_000, dict(enabled=True))]
+    active = dict(enabled=True, resting=False, ended=False)
+    pat = [(56_000, active)]
+    assert "controls/pet" in TOPICS
+    assert touch_age([], pat, 4_000) == touch_age(tap, pat, 4_000) == [0]
+    assert touch_age(tap, pat, 8_000) == [None]
+    assert touch_age(tap + [(58_000, dict(enabled=True))], pat, 2_000) == [0]
+    disabled = [(56_000, dict(enabled=False))]
+    assert touch_age(disabled, [], 4_000) == []
+    assert touch_age(tap + disabled, [], 8_000) == [0]
+    assert touch_age(tap + disabled, [], 4_000) == [None]
+    for change in (dict(enabled=False), dict(resting=True), dict(ended=True, resting=True)):
+        assert touch_age(tap, [(56_000, dict(active, **change))], 8_000) == [0]
     line = {"line": "l-9", "words": "x", "final": True}
     only_id = lambda **heard: [(at, {"happened": {"entries": [{"ref": "l-9", "heard": heard}]}}) for at, _ in ten]
     assert one_case("hearing/line", line, only_id(words_unknown=True)) == {"what was said": [None]} and one_case("hearing/line", line, only_id(care=True)) == {"what was said": [0]} == one_case("hearing/line", line, only_id(words="x"))
