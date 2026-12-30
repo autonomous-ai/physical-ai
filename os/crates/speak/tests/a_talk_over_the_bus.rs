@@ -20,12 +20,13 @@ use pai_speak::{
 };
 use serde_json::{Value, json};
 use std::{
+    cell::Cell,
     io::{Read, Write},
     net::{TcpListener, TcpStream},
     path::Path,
     sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, AtomicU16, Ordering},
+        Arc, Condvar, Mutex,
+        atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering},
     },
     thread,
     time::{Duration, Instant},
@@ -143,7 +144,7 @@ fn speaker(
     bus: &Bus,
     over: Arc<AtomicBool>,
     deaf: Arc<AtomicBool>,
-) -> (Heard, thread::JoinHandle<()>) {
+) -> (Heard, Arc<AtomicU64>, thread::JoinHandle<()>) {
     let mut play = bus
         .subscribe_typed(SpeakerPlay::TOPIC, "sound", SpeakerPlay::TYPE)
         .unwrap();
@@ -153,11 +154,15 @@ fn speaker(
         .unwrap();
     let heard = Heard::default();
     let out = heard.clone();
+    let stood_still = Arc::new(AtomicU64::new(0));
+    let stood = stood_still.clone();
     // pai-sound's own player, with a card that takes 20 ms at a time.
     let on = thread::spawn(move || {
         let (mut player, mut block) = (pai_sound::player::Player::default(), [0; 480]);
         let mut next = Instant::now();
+        let mut looked = Instant::now();
         while !over.load(Ordering::Relaxed) {
+            looks(&mut looked, &stood);
             while let Some(message) = play.recv(Duration::ZERO).unwrap() {
                 let (header, sound) = SpeakerPlay::split(&message.payload).unwrap();
                 let samples = sound.chunks_exact(2);
@@ -182,7 +187,13 @@ fn speaker(
             thread::sleep(next.saturating_duration_since(Instant::now()));
         }
     });
-    (heard, on)
+    (heard, stood_still, on)
+}
+
+/// Another look of a loop, and how long it was since the one before.
+fn looks(looked: &mut Instant, stood: &AtomicU64) {
+    let since = std::mem::replace(looked, Instant::now()).elapsed();
+    stood.fetch_max(since.as_millis() as u64, Ordering::Relaxed);
 }
 
 struct Lamp {
@@ -190,6 +201,8 @@ struct Lamp {
     unit: &'static str,
     bus: Bus,
     heard: Heard,
+    /// The longest that the program or its speaker stood still, in ms. The speaker looks every 20.
+    stood_still: Arc<AtomicU64>,
     client: Client,
     outcomes: pai_ipc::act_ends::Ends,
     lines: Subscriber,
@@ -231,13 +244,14 @@ impl Lamp {
         services: Vec<String>,
         folder: Option<std::path::PathBuf>,
     ) -> Self {
+        waits_for_room();
         // A socket's path is short, and a Mac's own folder for such files is not.
         let short = Some(std::env::temp_dir()).filter(|at| at.as_os_str().len() < 32);
         let dir = tempfile::tempdir_in(short.unwrap_or("/tmp".into())).unwrap();
         let bus = Bus::new(dir.path()).unwrap();
         let over = Arc::<AtomicBool>::default();
         let deaf = Arc::<AtomicBool>::default();
-        let (heard, sound) = speaker(&bus, over.clone(), deaf.clone());
+        let (heard, stood_still, sound) = speaker(&bus, over.clone(), deaf.clone());
         let is = Arc::new(Mutex::new(Diagnostic::ok(NAME)));
         let mut lamp = Self {
             client: Client::asking_private(&bus, SAY, "pai_msgs/Say", "act").unwrap(),
@@ -254,6 +268,7 @@ impl Lamp {
             unit,
             services,
             folder,
+            stood_still,
             killed: Arc::default(),
             speak: None,
             sound: Some(sound),
@@ -268,6 +283,7 @@ impl Lamp {
         let (killed, told) = (Arc::<AtomicBool>::default(), self.is.clone());
         self.killed = killed.clone();
         let (unit, folder) = (self.unit, self.folder.clone());
+        let stood = self.stood_still.clone();
         let (ready, is_ready) = std::sync::mpsc::channel();
         self.speak = Some(thread::spawn(move || {
             let mut serve = serve(&root, unit, services);
@@ -275,7 +291,9 @@ impl Lamp {
                 serve = serve.keeping(Keep::at(folder), own_lines);
             }
             ready.send(()).unwrap();
+            let mut looked = Instant::now();
             while !killed.load(Ordering::Relaxed) {
+                looks(&mut looked, &stood);
                 serve.step().unwrap();
                 *told.lock().unwrap() = serve.is();
             }
@@ -332,7 +350,35 @@ impl Drop for Lamp {
         self.dies();
         self.over.store(true, Ordering::Relaxed);
         let _ = self.sound.take().map(thread::JoinHandle::join);
+        if thread::panicking() {
+            let ms = self.stood_still.load(Ordering::Relaxed);
+            eprintln!("the program or its speaker had stood still for {ms} ms");
+        }
+        HELD.set(HELD.get() - 1);
+        if HELD.get() == 0 {
+            *AT_ONCE.0.lock().unwrap() += 1;
+            AT_ONCE.1.notify_one();
+        }
     }
+}
+
+/// How many tests may still have a lamp now. Each lamp is some threads that look every few milliseconds, and what it says of its sound
+/// goes by the clock: sixteen at once held each other up for a second and more, and tests went red that had nothing wrong (30 Dec).
+static AT_ONCE: (Mutex<usize>, Condvar) = (Mutex::new(4), Condvar::new());
+
+thread_local! {
+    /// The lamps of this test. Its second waits for nobody: it would wait for one that waits for it.
+    static HELD: Cell<usize> = const { Cell::new(0) };
+}
+
+/// A lamp more for this test, once there is room for it.
+fn waits_for_room() {
+    if HELD.get() == 0 {
+        let (room, left) = &AT_ONCE;
+        let room = left.wait_while(room.lock().unwrap(), |room| *room == 0);
+        *room.unwrap() -= 1;
+    }
+    HELD.set(HELD.get() + 1);
 }
 
 fn serve(root: &Path, unit: &'static str, services: Vec<String>) -> Serve {
