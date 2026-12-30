@@ -145,6 +145,8 @@ pub struct Talk {
     pub heard: Option<String>,
     /// The look-up of the thinking's own that it tells of ([`pai_msgs::MindTalk::LOOKED_UP`]).
     pub looked_up: Option<String>,
+    /// What its eyes said will happen and who is hurt by it badly ([`pai_msgs::MindTalk::HURTS`]).
+    pub hurts: Option<String>,
     /// What was asked of the lamp to be done once, as this does it ([`pai_msgs::MindTalk::ASKED`]).
     pub asked: Option<TakeBack>,
 }
@@ -422,6 +424,10 @@ impl Mind {
             looked_up: (talk.args.get(pai_msgs::MindTalk::LOOKED_UP))
                 .and_then(Value::as_str)
                 .map(str::to_owned),
+            hurts: (talk.args.get(pai_msgs::MindTalk::HURTS))
+                .and_then(Value::as_str)
+                .map(|hurts| hurts.split_whitespace().collect::<Vec<_>>().join(" "))
+                .filter(|hurts| !hurts.is_empty()),
             answers: talk.answers.as_ref().map(|line| Answers {
                 words: self.line_words(line).unwrap_or_default(),
                 line: line.clone(),
@@ -727,6 +733,7 @@ impl Mind {
     pub(crate) async fn word_ahead(&self, begins: &str) -> bool {
         let talk = Talk {
             looked_up: None,
+            hurts: None,
             asked: None,
             id: crate::owed::ahead_of(begins),
             what: crate::looked::WHAT.to_owned(),
@@ -914,7 +921,13 @@ impl Mind {
             && talk.answers.is_none()
             && !talk.asks_sign_in()
             && self
-                .is_surely_a_danger(&talk.what, by.checked_sub(TO_WORD_IT).unwrap_or(by))
+                .is_surely_a_danger(
+                    &talk.what,
+                    talk.hurts.as_deref(),
+                    // Over its own answer only a clear yes: a wrong one breaks into the story they asked for.
+                    talk.hurts.is_some() && busy == Some(quiet::ON_A_CALL),
+                    by.checked_sub(TO_WORD_IT).unwrap_or(by),
+                )
                 .await;
         let past = busy.filter(|_| warns);
         if let Some(why) = busy.filter(|_| !warns) {
@@ -991,7 +1004,12 @@ impl Mind {
                 false,
             );
             if chosen {
-                let _ = whom.set(self.ask_is_for(&talk.what, &lately, world.as_ref()));
+                let _ = whom.set(self.ask_is_for(
+                    &talk.what,
+                    talk.hurts.as_deref(),
+                    &lately,
+                    world.as_ref(),
+                ));
             }
             // Never give the account of a sign-in to another question. What somebody asked to be told once is theirs: that
             // the lamp said it would remind them is no remark they left open.

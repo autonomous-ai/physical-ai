@@ -117,6 +117,16 @@ async fn both(one: impl Future<Output = bool>, other: impl Future<Output = bool>
     tokio::try_join!(async { so(one.await) }, async { so(other.await) }).is_ok()
 }
 
+/// What the lamp `wishes` to say, and what its eyes said of who will be hurt, as a door is asked whether it is of a danger. With
+/// nobody there our Qwen let 58 warnings of 62 through by the words alone, and 61 told both (4598 on #13270, 31 Dec).
+pub(crate) fn means_to_say(wishes: &str, hurts: Option<&str>) -> String {
+    let means = format!("The lamp means to say: {}", quoted(wishes));
+    match hurts {
+        Some(hurts) => format!("{means}\n{hurts}"),
+        None => means,
+    }
+}
+
 impl Mind {
     /// `line` was said `to` them, as the judge has it.
     pub(crate) fn was_said_to(&self, line: &str, to: To) {
@@ -380,12 +390,19 @@ impl Mind {
         true
     }
 
-    /// Whether what the lamp `wishes` to say while they are on the phone, or while it is saying an answer, is of a danger. Only
-    /// a clear yes is one: without an answer it waits for the end of that, as all else does.
-    pub(crate) async fn is_surely_a_danger(&self, wishes: &str, until: Instant) -> bool {
-        let means = format!("The lamp means to say: {}", quoted(wishes));
-        let danger = Self::guest_word(self.guest_ask(IN_DANGER, means), until).await;
-        let warns = danger.as_deref() == Some("yes");
+    /// Whether what the lamp `wishes` to say while they are on the phone, or while it is saying an answer, is of a danger, by the wish
+    /// and by what its eyes said of who will be `hurt`. Without an answer in time it is one only if `unclear`: else it waits for the
+    /// end of that, as all else does.
+    pub(crate) async fn is_surely_a_danger(
+        &self,
+        wishes: &str,
+        hurts: Option<&str>,
+        unclear: bool,
+        until: Instant,
+    ) -> bool {
+        let danger = self.guest_ask(IN_DANGER, means_to_say(wishes, hurts));
+        let danger = Self::guest_word(danger, until).await;
+        let warns = danger.map_or(unclear, |danger| danger == "yes");
         if warns {
             eprintln!(
                 "pai-mind: they are on the phone or it is saying an answer, and it is a danger: it doesn't wait"
