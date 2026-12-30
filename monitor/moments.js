@@ -290,7 +290,7 @@
       // its words: on the line itself, else the words heard nearest its time (voice/heard)
       const near = (words || []).filter(w => w.kind === "heard" && Math.abs(w.at - at) < 5000).sort((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at))[0];
       return { id, at, start, text: (l.line && l.line[1].words && l.line[1].words + (l.line[1].final === false ? " …" : "")) || (near && near.text) || null,   // " …": still being said (contract 0.158)
-               called: !!(called && called.open), why: called ? called.why || null : null,
+               called: !!(called && called.open), judged: !!(verdict && verdict.called && (verdict.called.open || verdict.settled === true)), why: called ? called.why || null : null,
                kind: verdict ? verdict.kind || null : null, score: verdict && verdict.score != null ? verdict.score : null, waited: verdict ? verdict.waited_ms : null,
                unknown: verdict && !verdict.called ? UNTOLD : null, by: l.listening ? { step: l.listening[1].step || null, for_me: l.listening[1].for_me } : null,
                who: l.line ? l.line[1].who : null, model: l.model };
@@ -530,18 +530,22 @@
     already_said: "it had said that already", no_face: "it saw no face", no_answer: "the part for it gave no answer", expired: "it would have come too late" };
   const because = code => BECAUSE[code] || plain(code);
   // An open moment in a few plain sentences, for whoever has never seen this page: what was said to it, what it thought, what it said and did.
+  // Words that are left out on purpose, of somebody in need or before a forget, are told as that: never as if nothing had been said.
   function plainly(m) {
-    const out = [], said = m.came.flatMap(a => a.said), text = s => "“" + s.text.trim() + "”" + (s.cut ? " (cut short)" : "");
+    const d = m.made.decision, left = m.made.withheld || (d && d.withheld);
+    const out = [], said = m.came.flatMap(a => a.said).filter(s => s.text), text = s => "“" + s.text.trim() + "”" + (s.cut ? " (cut short)" : "");
     const did = m.came.filter(a => !a.said.length && a.outcome && ["did", "cut"].includes(a.outcome.outcome) && ["body", "light"].includes(a.outcome.who) && a.what);
-    if (m.kind === "line") { const l = m.had.heard[0]; out.push(["They said", l && l.text ? "“" + l.text.trim() + "”" : "something it caught no words of"]); }
+    if (m.kind === "line") { const l = m.had.heard[0]; out.push(["They said", l && l.text ? "“" + l.text.trim() + "”" : left ? "something whose words are left out here on purpose" : "something, and its words aren't here"]); }
     const thought = m.kind === "step" && m.made.answers.find(a => a.name === "thought");
     if (thought) out.push(["It thought", thought.text]);
     if (said.length) out.push(["It said", said.map(text).join(" Then: ")]);
     if (did.length) out.push([did.every(a => a.outcome.who === "light") ? "Its light" : "It did", [...new Set(did.map(a => plain(a.what.replace(/^(act|move|light)\./, "")) + (a.outcome.outcome === "cut" ? " (cut short)" : "")))].join(", ")]);
-    if (!said.length && !did.length) {
+    if (!said.length && left) out.push([d && d.said ? "What it said" : "Whether it said something, and what,", "is left out here on purpose"]);
+    else if (!said.length && d && d.said) out.push(["It said", "something, and its words aren't here"]);
+    else if (!said.length && !did.length) {
       const lost = m.came.filter(a => a.outcome && a.outcome.outcome === "dropped" && a.outcome.why).pop(), talk = lost && ["talk", "voice"].includes(lost.kind);
-      const why = m.made.decision && m.made.decision.quiet, no = m.kind === "line" && m.had.heard[0] && !m.had.heard[0].called;
-      out.push(["It", m.result === "nothing" ? "did nothing" + (no ? ", as this wasn't said to it" : why ? ": " + because(why) : "") : { held: "wanted to " + (talk ? "say" : "do") + " something and didn't" + (lost ? ": " + because(lost.outcome.why) : ""), failed: "tried, and it failed", cut: "was cut short", asked: "asked for something, and nothing says how it went" }[m.result] || "did something else"]);
+      const why = d && d.quiet, l = m.kind === "line" && m.had.heard[0], no = l && l.judged && !l.called;
+      out.push(["It", m.result === "nothing" ? (l && l.judged && l.called && !d ? "hasn't answered, as far as is known here" : "did nothing") + (no ? ", as this wasn't said to it" : why ? ": " + because(why) : "") : { held: "wanted to " + (talk ? "say" : "do") + " something and didn't" + (lost ? ": " + because(lost.outcome.why) : ""), failed: "tried, and it failed", cut: "was cut short", asked: "asked for something, and nothing says how it went" }[m.result] || "did something else"]);
     }
     return out;
   }
@@ -599,7 +603,7 @@
         const text = w.text || (sent && first === r ? (sent.words || {}).sent : null);
         if (text) add("voice/line", t, Object.assign({}, f, { ask: f.ask || r.id, text }));
       } else if (r.what === "ended") {
-        add("mind/decision", t, { id: r.id, cause: f.cause, cause_id: f.cause_id, answers: f.answers, also: f.also, said: f.said, quiet: f.quiet, acts: w.acts || [],
+        add("mind/decision", t, { id: r.id, cause: f.cause, cause_id: f.cause_id, answers: f.answers, also: f.also, said: f.said, quiet: f.quiet, withheld: r.withheld, acts: w.acts || [],
           says: rows.filter(x => x.what === "said" && x.id.startsWith(r.id + "-")).map(x => x.id) });
         const asked = of(r.id, "asked"), rounds = of(r.id, "answered");
         if (f.cause === "line" && asked.length && rounds.length) m.line(f.cause_id).model = { at: t, ended: f.ended, rounds: rounds.map(() => []),
