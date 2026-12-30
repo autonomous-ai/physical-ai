@@ -45,7 +45,7 @@ middle = V.middle
 SAYS_NOTHING = ("long, up to half a second before its name", "long, more than that before its name", "long, its name not surely heard")
 
 
-def read(told, finds=False):
+def read(told, finds=False, thrown=None):
     of = collections.defaultdict(list)
     for at, topic, body in sorted(told, key=lambda one: one[0]):
         of[topic].append((at, body))
@@ -216,6 +216,45 @@ def read(told, finds=False):
                 return to
         return None
 
+    pauses = collections.defaultdict(list)
+    for _, body in of["hearing/turn"]:
+        pauses[body["line"]].append((body["since_us"], body["state"]))
+
+    def is_open(line, moment):
+        return moment < over.get(line, float("inf"))
+
+    def begins_if(mode, ready, until, its):
+        """When a ready answer would begin: "today", as `desk.rs`, `quiet`, has it; "over", if no line that is over were waited for any more; "quiet", nor one that pauses. A line in which somebody
+        called is waited for in each, until it is settled."""
+        moment, open_ones = ready, open_ones_of(ready, until, its)
+        near = [one for one in talk if one[0] < until and one[1] > ready and not one[3]]
+        others = [span for span in sounds_of_others(its) if span[0] < until and span[1] > ready]
+        while moment < until:
+            talked = any(since <= moment < to and (line in its or not there_already(line, moment, its)) for since, to, line, _ in near)
+            waits = unjudged_at(moment, open_ones, its, until)
+            called = [line for line in waits if any(since <= moment for since in calls.get(line, ()))]
+            left = waits if mode == "today" else called + [line for line in waits if is_open(line, moment)] if mode == "over" else called
+            if not talked and not left and not any(since <= moment < to for since, to in others):
+                break
+            moment += STEP
+        return min(moment, until)
+
+    def open_ones_of(ready, until, its):
+        return [line for line, since in began.items() if since < until and line not in its and since > ready - 60 * S and settled.get(line, (until, None))[0] > ready]
+
+    def what_if(ready, until, its):
+        """For each way when it begins, and what it would have begun into: until it really began, or was let go."""
+        asked_by, got = {voice[line] for line in its if line in voice}, {}
+        for mode in ("today", "over", "quiet"):
+            begins = begins_if(mode, ready, until, its)
+            pending = [line for line in open_ones_of(ready, until, its) if began[line] <= begins < settled.get(line, (until, None))[0] and not there_already(line, begins, its)]
+            speaks = sorted((max(since, begins), line) for since, to, line, goes_on in talk if to > begins and since < until and since > begins and not goes_on and (line in its or not there_already(line, since, its)))
+            theirs = [line for _, line in speaks if line in its or line in voice and voice[line] in asked_by]
+            nobody_knows = [line for _, line in speaks if line not in its and (line not in voice or not asked_by)]
+            got[mode] = {"begins": (begins - ready) / 1000, "for_the_lamp": any(settled.get(line, (0, False))[1] for line in pending), "the_asker": bool(theirs), "no_number": bool(nobody_knows) and not theirs,
+                         "stands_still": (speaks[0][0] - begins) / 1000 if speaks else None}
+        return got
+
     def read_a_word(line, moment):
         return any(some for since, some in read_so[line] if since <= moment) or any(since <= moment for since in calls.get(line, ()))
 
@@ -225,6 +264,13 @@ def read(told, finds=False):
             sounds[body["of"]].append((body["start_us"], body["end_us"]))
     sounds = {ask: (min(a for a, _ in some), max(b for _, b in some)) for ask, some in sounds.items()}
     first, out = {}, []
+    of_ask = {}
+
+    def sounds_of_others(its):
+        return [span for ask, span in sounds.items() if of_ask.get(ask) not in its_causes(its)]
+
+    def its_causes(its):
+        return {cause for cause, some in lines.items() if some is its}
     for at, body in of["act/progress"]:
         if body["kind"] == "speech" and body["status"] == "started" and body.get("cause") in lines:
             first.setdefault(body["cause"], (at, body))
@@ -234,6 +280,17 @@ def read(told, finds=False):
         if body["kind"] == "speech" and body.get("cause") in first and body.get("took_ms") is not None and body["at_us"] <= first[body["cause"]][1]["at_us"]:
             asks[body["cause"]].add(body["id"])
             asked_us[body["cause"]] = min(asked_us.get(body["cause"], body["at_us"]), body["at_us"] - body["took_ms"] * 1000)
+    of_ask.update({body["id"]: body["cause"] for _, body in of["act/progress"] if body["kind"] == "speech" and body.get("cause") in lines})
+    if thrown is not None:
+        # Ready, and never heard: let go for a line that was for the lamp after all, mostly. They are in no count of what was heard, and just there the wait was right.
+        ends = {}
+        for _, body in of["act/progress"]:
+            if body["kind"] == "speech" and body.get("cause") in lines and body["cause"] not in first and body["status"] in ("stopped", "failed", "dropped") and body["id"] in says and body.get("took_ms") is not None:
+                ends.setdefault(body["cause"], body)
+        for cause, body in ends.items():
+            until, ready = body["at_us"], max(says[body["id"]], body["at_us"] - body["took_ms"] * 1000)
+            if ready < until:
+                thrown.append({"why": body.get("why") or "not said", "waits": (until - ready) / 1000, "if": what_if(ready, until, lines[cause])})
     for cause, (at, body) in first.items():
         heard, given = body["at_us"], asked_us[cause]
         ready = min((says[ask] for ask in asks[cause] if ask in says), default=None)
@@ -312,7 +369,7 @@ def read(told, finds=False):
                               "askers_number": None if its_number is None else (its_number - began[line]) / 1000, "its_number": (numbered[line] - began[line]) / 1000 if line in numbered else None,
                               "ms": ms, "by": by, "lasted": (over.get(line, heard) - began[line]) / 1000, "known": (min(known) - began[line]) / 1000 if known else None,
                               "for": "no words" if worded.get(line) is False else "never judged" if line not in settled else "for the lamp" if settled[line][1] else "for somebody else"})
-        out.append({"by_words": by_words, "stood_for": stood_for, "at": at, "id": body["id"], "again": sum(bool(AGAIN.search(ask)) for ask in asks[cause]), "behind": behind, "maker": (ready - given) / 1000, "waits": (heard - ready) / 1000, "its": its, "spent": spent,
+        out.append({"if": what_if(ready, heard, its) if thrown is not None else None, "by_words": by_words, "stood_for": stood_for, "at": at, "id": body["id"], "again": sum(bool(AGAIN.search(ask)) for ask in asks[cause]), "behind": behind, "maker": (ready - given) / 1000, "waits": (heard - ready) / 1000, "its": its, "spent": spent,
                     "wordless": [(ms, sure[line]) for line, ms in stood.items() if ms > 200 and worded.get(line) is False],
                     "whose": {("no words" if worded.get(line) is False else "never judged" if line not in settled else "for the lamp" if settled[line][1] else "for somebody else"): ms for line, ms in whose.items()}})
     return out
@@ -385,6 +442,36 @@ def tell_words(found):
           + (f"; until that word, ms: {sorted((round(ms), who) for ms, who in into)}" if into else ""))
 
 
+WAYS = (("over", "no line that is over is waited for"), ("quiet", "nor one that pauses"))
+
+
+def tell_quiet(found, thrown):
+    """The PM's wish of 30 December, 15:23: an answer that's ready begins when it's quiet, and doesn't wait until somebody has judged the last line. Their bar: into a line for the lamp and into the asker's own words
+    no more than 1 in 20 of those that begin sooner, over 20 of them, and of the answers heard over a second after the ask at least half gone. An answer that was let go for such a line was never heard: it counts here."""
+    have = [one for one in found if one]
+    off = sorted(one["waits"] - one["if"]["today"]["begins"] for one in have)
+    print(f"\nif it began when it's quiet. {len(have)} answers heard, and {len(thrown)} ready and let go before a sound of them ({', '.join(f'{why} {count}' for why, count in collections.Counter(one['why'] for one in thrown).most_common()) or '–'})")
+    near = sum(-50 <= ms <= 250 for ms in off)
+    print(f"control, today's rule played anew against when it really began: within a quarter second in {near} of {len(off)}, off by {middle(off) if off else 0:.0f} ms in the middle, {off[int(0.9 * (len(off) - 1))] if off else 0:.0f} nine in ten")
+    way = max(0.0, min(250.0, middle(off))) if off else 0.0
+    late = lambda ms: sum(one["maker"] + ms(one) > 1000 for one in have)
+    now = late(lambda one: one["waits"])
+    print("| | heard over 1 s after the ask | begin sooner, of all | into a line for the lamp | into the asker's own next words | into somebody's of no number | stand still again for anybody | after, s, middle |\n|---|---:|---:|---:|---:|---:|---:|---:|")
+    says = {}
+    print(f"| today | {now} of {len(have)} | – | – | – | – | – | – |")
+    for mode, name in WAYS:
+        then = late(lambda one: min(one["waits"], one["if"][mode]["begins"] + way))
+        sooner = [one["if"][mode] for one in [*have, *thrown] if one["waits"] - one["if"][mode]["begins"] > 200 + way]
+        lamp, asker, unknown, still = (sum(bool(one[key]) for one in sooner) for key in ("for_the_lamp", "the_asker", "no_number", "stands_still"))
+        after = [one["stands_still"] / 1000 for one in sooner if one["stands_still"] is not None]
+        print(f"| {name} | {then} of {len(have)} | {len(sooner)} of {len(have) + len(thrown)} | {lamp} | {asker} | {unknown} | {still} | {f'{middle(after):.1f}' if after else '–'} |")
+        harm = sum(bool(one["for_the_lamp"] or one["the_asker"]) for one in sooner)
+        says[mode] = "NOT TO BE SAID: the control is off" if near < 0.8 * len(off) else "TOO FEW" if len(sooner) < 20 else "BUILD IT" if harm * 20 <= len(sooner) and then * 2 <= now else f"NOT THIS: {harm} of {len(sooner)} into the wrong words, {now - then} of {now} long ones gone"
+    for mode, name in WAYS:
+        print(f"{name}: {says[mode]}")
+    return says
+
+
 def tell(found, what="answers"):
     have = [one for one in found if one]
     print(f"{len(found)} {what} heard, {len(have)} of them with the moment their sound came")
@@ -422,6 +509,7 @@ def main():
     asks.add_argument("--to", dest="ends", default="24:00")
     asks.add_argument("--finds", action="store_true")
     asks.add_argument("--whose", action="store_true", help="also whose lines they stood still for")
+    asks.add_argument("--quiet", action="store_true", help="also what if it began when it's quiet")
     asks.add_argument("runs", nargs="+")
     args = asks.parse_args()
     clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M")
@@ -429,13 +517,16 @@ def main():
     rows = [row for run in runs for row in run]
     print("in it: " + (", ".join(f"{topic} {count}" for topic, count in sorted(collections.Counter(topic for _, topic, _ in rows).items())) or "nothing"))
     # Each run by itself: two can have a line of the same id.
-    found = [one for run in runs for one in read(run, args.finds)]
+    thrown = [] if args.quiet else None
+    found = [one for run in runs for one in read(run, args.finds, thrown)]
     tell(found, "finds" if args.finds else "answers")
     if args.whose:
         tell_whose(found)
         tell_why(found)
         tell_sorted(found)
         tell_words(found)
+    if args.quiet:
+        tell_quiet(found, thrown)
 
 
 if __name__ == "__main__":

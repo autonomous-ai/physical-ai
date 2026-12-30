@@ -204,6 +204,47 @@ class Ready(unittest.TestCase):
         (said,) = day(10.3, 12.6, [its, *other(13.2, turn("l-2", "goes_on", 12.5))])["stood_for"]
         self.assertEqual((said["why"], round(said["said_after"], -1), round(said["from_asked"], -1)), ("said", 500, 600))
 
+    def test_if_it_began_when_its_quiet(self):
+        """Its sound is there at 10.5 s. Somebody else's two words are over at 11, and judged at 14: nobody made a sound since."""
+        verdict = lambda line, at, open_=False: (at, "call/verdict", {"line": line, "settled": True, "called": {"open": open_}, "at_us": int(at * S)})
+        final = lambda line, at, voice: (at, "hearing/line", {"line": line, "words": "x", "final": True, "sound": {"voice": voice}})
+        us = lambda at: int(at * S)
+
+        def play(heard, told, lets_go=None):
+            thrown = []
+            rows = [(9.9, "mind/decision", {"id": "d-1", "cause": "line", "cause_id": "l-1"}), (10.5, "voice/saying", {"of": "d-1-s1", "at": 0, "words": "x", "from": 0}), final("l-1", 9.5, 1),
+                    (heard, "act/progress", {"id": "d-1-s1", "kind": "speech", "status": "stopped" if lets_go else "started", "cause": "d-1", "at_us": us(heard), "took_ms": round((heard - 10) * 1000), **({"why": lets_go} if lets_go else {})}), *told]
+            found = R.read([(WALL + round(at * 1000), topic, body) for at, topic, body in rows], thrown=thrown)
+            self.assertEqual((len(found), len(thrown)), (0, 1) if lets_go else (1, 0))
+            return (thrown or found)[0]["if"]
+        begins = lambda got: tuple(round(got[mode]["begins"] / 1000, 1) for mode in ("today", "over", "quiet"))
+        others = [turn("l-2", "speaking", 10.2), turn("l-2", "ended", 11), final("l-2", 11.1, 2)]
+        story = play(14.1, [*others, verdict("l-2", 14)])
+        self.assertEqual(begins(story), (3.5, 0.5, 0.5))
+        self.assertEqual([story["over"][key] for key in ("for_the_lamp", "the_asker", "stands_still")], [False, False, None])
+        # It pauses from 11 on, is over at 13 and judged at 13.5.
+        pauses = [turn("l-2", "speaking", 10.2), turn("l-2", "pausing", 11), turn("l-2", "ended", 13), final("l-2", 13.1, 2), verdict("l-2", 13.5)]
+        self.assertEqual(begins(play(13.6, pauses)), (3.0, 2.5, 0.5))
+        # It was for the lamp: the answer was let go for it, and never heard.
+        self.assertTrue(play(12, [*others, verdict("l-2", 12, True)], "user_interrupted")["over"]["for_the_lamp"])
+        # In a line in which somebody called it waits in each way.
+        called = (10.6, "call/verdict", {"line": "l-2", "settled": False, "called": {"open": True}, "at_us": us(10.6)})
+        self.assertEqual(begins(play(14.1, [*others, called, verdict("l-2", 14)])), (3.5, 3.5, 3.5))
+        # Whoever asked goes on, or somebody else does, or somebody without a number: a second behind its beginning.
+        for number, who in ((1, "the_asker"), (2, None), (None, "no_number")):
+            on = [turn("l-3", "speaking", 12), turn("l-3", "ended", 12.5), (12.6, "hearing/line", {"line": "l-3", "words": "x", "final": True, "sound": {"voice": number} if number else {}}), verdict("l-3", 14)]
+            got = play(14.1, [*others, verdict("l-2", 11.9), *on])["over"]
+            self.assertEqual((got["the_asker"], got["no_number"], round(got["stands_still"] / 1000, 1)), (who == "the_asker", who == "no_number", 1.0))
+
+    def test_what_it_says_of_that(self):
+        way = lambda begins, harm=False: {"begins": begins, "for_the_lamp": harm, "the_asker": False, "no_number": False, "stands_still": None}
+        one = lambda harm=False, off=60.0: {"maker": 400.0, "waits": 3000.0, "why": "user_interrupted", "if": {"today": way(3000 - off), "over": way(100.0, harm), "quiet": way(100.0, True)}}
+        told = lambda *args: [says.split(":")[0] for says in R.tell_quiet(*args).values()]
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            says = [told([one()] * 30, []), told([one()] * 30, [one(True)] * 2), told([one()] * 10, []), told([one(off=900.0)] * 30, [])]
+        self.assertEqual(says, [["BUILD IT", "NOT THIS"], ["NOT THIS", "NOT THIS"], ["TOO FEW"] * 2, ["NOT TO BE SAID"] * 2])
+        self.assertIn("30 answers heard, and 2 ready and let go before a sound of them (user_interrupted 2)", out.getvalue())
+
     def test_what_the_sorting_says(self):
         one = lambda why: {"stood_for": [{"why": why, "by": "another's", "ms": 900, "from_asked": 300, "said_after": None, "asked": 1800}]}
         with contextlib.redirect_stdout(io.StringIO()):
