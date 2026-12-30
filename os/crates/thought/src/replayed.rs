@@ -273,6 +273,9 @@ struct Counted {
     others: BTreeMap<String, u64>,
     others_let_go: BTreeMap<String, u64>,
     took: BTreeMap<String, (u64, u64)>,
+    /// What looks found where nobody has been since the older picture: told with the next thought. And who came or went by a look alone: told to none.
+    finds_that_begin_none: usize,
+    finds_left_out: usize,
     /// Of `--found`: when it was, when a look told it, and when the next thought began.
     found: Vec<Found>,
     from_ms: u64,
@@ -466,6 +469,10 @@ fn print(counted: &Counted) {
     sum["lines_not_for_it"] = lines_not_for_it(counted, an_hour);
     sum["thoughts_by_a_place"]["within_10_s_of_another_thought"] =
         json!(counted.place_after_another);
+    sum["finds_by_no_sense"] = json!({
+        "begin_none_as_nobody_was_there": counted.finds_that_begin_none,
+        "left_out_as_nobody_came_or_went": counted.finds_left_out,
+    });
     if !counted.found.is_empty() {
         sum["found"] = found_told(&counted.found);
     }
@@ -774,7 +781,10 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                 false => took.1 += 1,
             }
         }
-        while let Some(tell) = tells.get(told).filter(|tell| tell.at_ms <= now_ms) {
+        while let Some(tell) = tells.get_mut(told).filter(|tell| tell.at_ms <= now_ms) {
+            // The older picture is the look before, wherever that looked: on the lamp it may be older, and then this holds back less.
+            let older_us = tell.looked_ms.saturating_sub(tell.since_ms) * 1_000;
+            let (nobody_since, nobody_passed) = describer.since(older_us);
             match tell.what.strip_prefix("them") {
                 // How somebody seems is a question of its own.
                 Some(words) => fresh.noticed(&pai_thought::face::New {
@@ -783,7 +793,17 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                     at_us: now,
                 }),
                 None if tell.what == A_PLACE => {}
-                None => fresh.saw(&finds(&tell.what, now, tell.since_ms * 1_000)),
+                // Nobody has come or gone by its senses: then the look's word for it is told to no thought.
+                None if nobody_passed && tell.what.starts_with("who") => {
+                    counted.finds_left_out += 1;
+                    tell.of = None;
+                }
+                None => {
+                    counted.finds_that_begin_none += usize::from(nobody_since);
+                    let mut new = finds(&tell.what, now, tell.since_ms * 1_000);
+                    new.nobody_since = nobody_since;
+                    fresh.saw(&new);
+                }
             }
             told += 1;
         }
@@ -824,6 +844,7 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
             view.timers = stream::timers_told_since(&view.world, false, wall, now, 0);
             view.clock = stream::clock(wall, zone).map(|(minute, weekday, _)| (minute, weekday));
         }
+        describer.senses(&view, now);
         if view.awake && !view.world.is_null() && describer.turns(&view, now) {
             counted.turned_looks.push(now_ms);
             let people = view.world["people"].as_array().into_iter().flatten();
@@ -967,6 +988,7 @@ fn finds(what: &str, now_us: u64, since_us: u64) -> pai_thought::describe::New {
         who,
         at_us: now_us,
         within_us: since_us,
+        nobody_since: false,
     }
 }
 
@@ -1139,6 +1161,29 @@ mod tests {
         );
         let counted = count_found(of, &["nothing"], &looks, Some(&[])).await;
         assert_eq!(began(&counted), [(0, "first")]);
+    }
+
+    /// Where nobody has been since the look before, a find begins none, and is counted. Once somebody has been there it does as ever.
+    #[tokio::test]
+    async fn a_find_in_a_room_where_nobody_was_begins_none() {
+        let nobody = |at_s| {
+            let mut world = world(at_s, "fresh", false);
+            world["b"]["people"] = json!([]);
+            world["b"]["people_in_view"] = json!(0);
+            world["b"]["here"]["someone"] = json!(false);
+            world
+        };
+        let empty: Vec<_> = (0..120).map(nobody).collect();
+        let looks = [20, 40, 60, 80, 100];
+        let counted = count_found(empty.clone(), &["nothing"], &looks, Some(&[30, 70])).await;
+        assert!(!began(&counted).iter().any(|(_, word)| *word == "looked"));
+        assert_eq!(counted.finds_that_begin_none, 2);
+        let mut passed = empty;
+        for at_s in 62..72 {
+            passed[at_s] = world(at_s as u64, "fresh", false);
+        }
+        let counted = count_found(passed, &["nothing"], &looks, Some(&[30, 70])).await;
+        assert_eq!(counted.finds_that_begin_none, 1);
     }
 
     /// Somebody turns to it and smiles: the look that asks for tells it, and not the next by itself, a minute later. A glance asks for none.

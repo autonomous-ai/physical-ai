@@ -470,6 +470,13 @@ impl Describer {
         self.here = Some(here);
     }
 
+    /// Whether, by its senses ([`Self::senses`]), nobody has been here since `of_us`, and whether nobody has come or gone.
+    pub fn since(&self, of_us: u64) -> (bool, bool) {
+        self.here.map_or_else(Default::default, |here| {
+            (here.somebody_us < of_us, here.changed_us < of_us)
+        })
+    }
+
     /// Who is turned to it at `now_us`. Somebody who looks at the lamp for [`TURNED`] is looked at, once for each time they turn: the eyes can't tell a smile, nor a glance at the
     /// lamp from one at the screen behind it, and the picture is hardly another one by it. As a thought once in a stay it lost 8 of 11 who looked or smiled at it within 5 s (the
     /// product owner on #13196, 30 December: "less, but don't lose anything").
@@ -737,12 +744,7 @@ impl Describer {
             }
             (Ok(mut said), _) if said.seen.is_some() => {
                 let at_us = frame.at_us;
-                let since = (beside.as_ref()).zip(self.here).map(|(beside, here)| {
-                    (
-                        here.somebody_us < beside.of_us,
-                        here.changed_us < beside.of_us,
-                    )
-                });
+                let since = beside.as_ref().map(|beside| self.since(beside.of_us));
                 let (nobody_since, nobody_passed) = since.unwrap_or_default();
                 // Who comes or goes is told by a sense as well. By the look alone nobody does.
                 if nobody_passed {
