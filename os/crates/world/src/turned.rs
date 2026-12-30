@@ -1,4 +1,4 @@
-//! The facts that hold still and that nothing else in `happened` tells (contract 0.570): each turn of one is an entry, so that
+//! The facts that hold still and that nothing else in `happened` tells (contract 0.571): each turn of one is an entry, so that
 //! what came and went between two looks of a reader isn't lost to them.
 use pai_msgs::{CannotListen, FactTurned, WorldFact, WorldView};
 use std::collections::BTreeMap;
@@ -33,8 +33,11 @@ impl Facts {
     }
 }
 
-/// Each fact as it stands, with since when where that is said. None where nobody can tell.
-fn stands(view: &WorldView) -> [(WorldFact, Option<(bool, Option<u64>)>); 4] {
+/// Whether a fact is so, and since when where that is said.
+type Stands = Option<(bool, Option<u64>)>;
+
+/// Each fact as it stands. None where nobody can tell.
+fn stands(view: &WorldView) -> [(WorldFact, Stands); 4] {
     let signals = view.signals.as_ref();
     let hears = signals
         .and_then(|signals| signals.listening)

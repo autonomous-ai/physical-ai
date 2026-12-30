@@ -1092,10 +1092,13 @@ pub enum WorldEventKind {
     Said,
     /// A sign of the ring's that is over (contract 0.487), in `happened` alone, with what it was.
     Sign,
-    /// What an entry told before is put right or added to (contract 0.570), in `happened` alone, with which one it was.
+    /// What an entry told before is put right or added to (contract 0.571), in `happened` alone, with which one it was.
     PutRight,
-    /// A fact of the world's turned that no other kind tells (contract 0.570), in `happened` alone, with which one.
+    /// A fact of the world's turned that no other kind tells (contract 0.571), in `happened` alone, with which one.
     Turned,
+    /// `pai-world` began anew (contract 0.571), in `happened` alone: nobody knows what was between `since_us`, when it last said
+    /// how things stood, and `at_us`. The entries before it are from then, without anybody's words.
+    Anew,
 }
 
 impl WorldEventKind {
@@ -1144,6 +1147,7 @@ impl WorldEventKind {
             | Self::Sign
             | Self::PutRight
             | Self::Turned
+            | Self::Anew
             | Self::Health => return None,
         })
     }
@@ -1160,7 +1164,13 @@ impl WorldEventKind {
     pub fn is_of_the_list_alone(self) -> bool {
         matches!(
             self,
-            Self::Heard | Self::Judged | Self::Said | Self::Sign | Self::PutRight | Self::Turned
+            Self::Heard
+                | Self::Judged
+                | Self::Said
+                | Self::Sign
+                | Self::PutRight
+                | Self::Turned
+                | Self::Anew
         )
     }
 

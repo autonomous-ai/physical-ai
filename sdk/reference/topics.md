@@ -9325,6 +9325,9 @@ What happened or changed, as the world saw it.
 | `judged` | Whether a line told before was for the lamp. |
 | `said` | The lamp said something. |
 | `sign` | A sign of the ring's that is over (contract 0.487), in `happened` alone, with what it was. |
+| `put_right` | What an entry told before is put right or added to (contract 0.571), in `happened` alone, with which one it was. |
+| `turned` | A fact of the world's turned that no other kind tells (contract 0.571), in `happened` alone, with which one. |
+| `anew` | `pai-world` began anew (contract 0.571), in `happened` alone: nobody knows what was between `since_us`, when it last said how things stood, and `at_us`. |
 
 <a id="type-woulddo"></a>
 

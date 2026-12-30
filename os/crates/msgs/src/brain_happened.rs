@@ -114,7 +114,7 @@ pub struct Happened {
     pub turned: Option<FactTurned>,
 }
 
-/// What is known by now of an entry that was told before (contract 0.570). That entry says it from now on as well, under its
+/// What is known by now of an entry that was told before (contract 0.571). That entry says it from now on as well, under its
 /// old number; this one has a number of its own, so that whoever took the old one learns of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PutsRight {
@@ -153,7 +153,7 @@ impl PutRightWhat {
     }
 }
 
-/// A fact that turned, and how it stands now (contract 0.570).
+/// A fact that turned, and how it stands now (contract 0.571).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FactTurned {
     pub fact: WorldFact,
@@ -498,13 +498,9 @@ impl Happened {
             }
         }
         if let Some(rights) = &self.rights
-            && (rights.n == 0
-                || rights.n >= self.n
-                || rights.what.is_of_a_line() != self.r#ref.is_some())
+            && (rights.n == 0 || rights.n >= self.n || self.r#ref.is_some())
         {
-            return invalid(
-                "it puts right an entry before it, and names its line if it is one".into(),
-            );
+            return invalid("it puts right an entry before it, named by its number alone".into());
         }
         if self
             .turned

@@ -7874,7 +7874,7 @@ fn a_line_told_before_its_last_second_was_read_is_named_after_it() {
     look(&mut run, T0 + 2 * S, "yes", T0 + S);
     let hers = (Some("f1".to_owned()), Some(0), Some(ana.to_owned()));
     let (n, _) = news;
-    // Whoever has read the line already learns of it by a new number (0.570).
+    // Whoever has read the line already learns of it by a new number (0.571).
     assert_eq!(told(&mut run, T0 + 2 * S), ((n + 1, 0), hers.clone(), true));
     let list = run.world.happened();
     let later = list.entries.last().unwrap();
@@ -7882,7 +7882,7 @@ fn a_line_told_before_its_last_second_was_read_is_named_after_it() {
         (later.kind, later.r#ref.as_deref(), later.rights),
         (
             WorldEventKind::PutRight,
-            Some("l-1"),
+            None,
             Some(pai_msgs::PutsRight {
                 n,
                 what: pai_msgs::PutRightWhat::WhoSaidIt
@@ -11000,4 +11000,54 @@ fn a_fact_that_turns_is_in_the_list_and_a_start_is_no_turn() {
     assert_eq!(turned(hears), [(Fact::CannotHear, false)]);
     assert_eq!(turned(json!({"in_need_us": 5})), [(Fact::InNeed, true)]);
     assert_eq!(turned(json!({})), [(Fact::InNeed, false)]);
+}
+
+/// Thirteen starts of `pai-world` in a day on the lamp, each with an empty list and 20 s without a word: what was told goes on, with
+/// one entry for what nobody knows, and nothing a person said or whose face it was comes back, as a forget may lie between.
+#[test]
+fn a_new_start_takes_the_list_up_again_without_a_word_of_anybody() {
+    let mut run = Replay::new();
+    run.world.happened_after(800);
+    run.presence(T0, true, 0);
+    run.feed(Input::Verdict, "call", T0, called_by_name("l-0", T0));
+    let line = json!({"line": "l-1", "final": true, "called": {"open": false}, "start_us": T0, "opened": "person",
+        "words": "The code is 4711.", "sound": {"for_ms": 700}});
+    run.feed(Input::HearingLine, "hear", T0 + S, line);
+    run.ended("body", T0 + S, act("a-1", "move.nod", "did", T0 + S));
+    let left = run.world.view(T0 + 2 * S, false);
+    let had = left.happened.clone().unwrap();
+    assert!(had.entries.iter().any(|one| one.heard.is_some()));
+
+    let mut anew = Replay::new();
+    let now = T0 + 22 * S;
+    anew.world.happened_after(now);
+    anew.world.takes_up(left.clone(), now);
+    anew.world.listens_from(now);
+    let list = anew.world.view(now, false).happened.unwrap();
+    list.check().unwrap();
+    let last = list.entries.last().unwrap();
+    assert_eq!(
+        (last.kind, last.at_us, last.since_us),
+        (WorldEventKind::Anew, now, T0 + 2 * S)
+    );
+    assert!(last.n > had.n);
+    let kinds: Vec<_> = list.entries.iter().map(|one| one.kind).collect();
+    assert!(
+        kinds.contains(&WorldEventKind::Outcome) && kinds.contains(&WorldEventKind::Called),
+        "{kinds:?}"
+    );
+    // Each under the number it was told by, so that nobody is told it twice.
+    for one in &list.entries[..list.entries.len() - 1] {
+        assert!(
+            had.entries
+                .iter()
+                .any(|before| before.n == one.n && before.kind == one.kind)
+        );
+    }
+    let wire = serde_json::to_string(&list).unwrap();
+    assert!(!wire.contains("4711") && !wire.contains("l-1"), "{wire}");
+    // From another start of the lamp, whose clock was ahead: nothing of it is taken.
+    let mut other = Replay::new();
+    other.world.takes_up(left, T0);
+    assert!(other.world.happened().entries.is_empty());
 }

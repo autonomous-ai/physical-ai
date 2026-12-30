@@ -90,6 +90,7 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `voice/line` | – | `pai-speak` |
 | `voice/now` | – | `pai-speak` |
 | `voice/state` | – | `pai-speak` |
+| `world/state` | kept | `pai-world` |
 
 ## What it writes
 
@@ -98,7 +99,7 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `world/doing` | kept | `pai-mind` |
 | `world/events` | event | `pai-setup`, `pai-thought` |
-| `world/state` | kept | `lamp-update`, `pai-act`, `pai-attention`, `pai-body`, `pai-bridge`, `pai-control`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-thought` |
+| `world/state` | kept | `lamp-update`, `pai-act`, `pai-attention`, `pai-body`, `pai-bridge`, `pai-control`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-world` |
 
 ## Services and actions
 

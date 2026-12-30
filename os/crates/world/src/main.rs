@@ -115,6 +115,9 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
             .map(|subscriber| (*input, subscriber))
         })
         .collect::<std::io::Result<Vec<_>>>()?;
+    // What the start before this one last said, read before the first word of this one takes its place.
+    let left: Option<pai_msgs::WorldView> =
+        (bus.latest(WorldState::TOPIC).ok().flatten()).and_then(|left| left.parse().ok());
     let mut out =
         bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), PUBLISHER)?;
     // What the person at the desk is doing, for pai-mind alone (contract
@@ -140,6 +143,9 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     // numbers go on from the clock: past any an earlier start gave, since entries come slower
     // than microseconds. The kept view can't say it: the bus sends one before it keeps it.
     world.happened_after(pai_bus::monotonic_us());
+    if let Some(left) = left {
+        world.takes_up(left, now().0);
+    }
     // Every topic is listened to by now, the forgets too.
     world.listens_from(now().0);
     let mut cadence = ViewCadence::default();

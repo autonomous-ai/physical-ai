@@ -2333,6 +2333,18 @@ impl World {
         self.grown.happened.told()
     }
 
+    /// What an earlier start last said, as the bus kept it, if it's of this start of the lamp: its list goes on.
+    pub fn takes_up(&mut self, left: WorldView, now_us: u64) {
+        let left_us = left.state.at_ms * 1_000;
+        if let Some(list) = left.happened
+            && left_us <= now_us
+            && list.n <= now_us
+            && list.check().is_ok()
+        {
+            self.grown.happened.take_up(list, left_us, now_us);
+        }
+    }
+
     /// The numbers of `happened` go on from `n`.
     pub fn happened_after(&mut self, n: u64) {
         self.grown.happened.after(n);

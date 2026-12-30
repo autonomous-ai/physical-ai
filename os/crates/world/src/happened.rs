@@ -1,5 +1,5 @@
 //! `world/state`'s `happened` (#12831): what happened, each once and in order, with the words.
-//! It is put together here and judged nowhere. The entries are in memory alone; a forget takes out
+//! It is put together here and judged nowhere. The entries are in memory and in the bus's last picture; a forget takes out
 //! what was said before it.
 use crate::speaker::SaidBy;
 use pai_msgs::memory_record::Withheld;
@@ -157,6 +157,26 @@ impl List {
         self.n = self.n.max(n);
     }
 
+    /// The list an earlier start left, last told at `left_us`, is taken up again, and that nobody knows what was in between is an
+    /// entry. Without a word, and whose a line was: a forget may have come meanwhile, and nobody could tell which it takes.
+    pub(crate) fn take_up(&mut self, left: WorldHappened, left_us: u64, now_us: u64) {
+        let wordless = |told: &Happened| {
+            let of_a_line = matches!(
+                told.kind,
+                WorldEventKind::Heard | WorldEventKind::Judged | WorldEventKind::Said
+            ) || told.rights.is_some_and(|rights| rights.what.is_of_a_line());
+            let speech = told.went.as_ref().is_some_and(HappenedAct::is_speech);
+            !of_a_line && !speech
+        };
+        self.after(left.n);
+        self.entries = left.entries.into_iter().filter(wordless).collect();
+        for told in &mut self.entries {
+            told.person = None;
+        }
+        self.new
+            .push(entry(WorldEventKind::Anew, now_us, left_us, None));
+    }
+
     pub(crate) fn picture(&mut self, at_us: u64) {
         self.picture = Some(WorldPicture { at_us });
     }
@@ -234,24 +254,18 @@ impl List {
         };
         let told = self.entries.iter().rev().find(of_them);
         if let Some((entry, face)) = told.map(|told| (told.n, told.face)) {
-            self.rights(PutsRight { n: entry, what }, at_us, None, face);
+            self.rights(PutsRight { n: entry, what }, at_us, face);
         }
     }
 
-    fn rights(
-        &mut self,
-        rights: PutsRight,
-        at_us: u64,
-        line: Option<String>,
-        face: Option<HappenedFace>,
-    ) {
+    fn rights(&mut self, rights: PutsRight, at_us: u64, face: Option<HappenedFace>) {
         if self.new.iter().any(|new| new.rights == Some(rights)) {
             return;
         }
         self.new.push(Happened {
             rights: Some(rights),
             face,
-            ..entry(WorldEventKind::PutRight, at_us, at_us, line)
+            ..entry(WorldEventKind::PutRight, at_us, at_us, None)
         });
     }
 
@@ -413,7 +427,7 @@ impl List {
                 (was != is && entry.n > 0).then_some((PutsRight { n: entry.n, what }, entry.face));
         }
         if let Some((rights, face)) = put_right {
-            self.rights(rights, at_us, Some(line.to_owned()), face);
+            self.rights(rights, at_us, face);
         }
     }
 
@@ -721,9 +735,6 @@ impl List {
             _ => return false,
         };
         let line_us = self.known(line).and_then(|line| line.heard_us);
-        if line.is_none() && told.kind == WorldEventKind::PutRight {
-            return false;
-        }
         told.at_us <= self.forgot_us || line_us.is_some_and(|at| at <= self.forgot_us)
     }
 
