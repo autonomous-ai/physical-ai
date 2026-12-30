@@ -1,0 +1,42 @@
+d95f6c9714, own_sound.py, tongue_read.py, tongue_time.py, t1231d-tongue10, build 9e7d172f76
+
+control (first of all)
+control: 9 of 10 right answers read as right, 10 of 10 wrong ones as wrong; not read: tongue-04
+this reader can judge the ten
+
+its own sound, cut
+tongue-01: 8.3 s
+tongue-02: ? no answer
+tongue-03: ? no answer
+tongue-04: 7.4 s
+tongue-05: 5.4 s
+tongue-06: 5.2 s
+tongue-07: 7.6 s
+tongue-08: 6.8 s
+tongue-09: 10.2 s
+tongue-10: 8.0 s
+8 of 10 answers cut
+
+the reader, language and words
+tongue-01 yes
+tongue-02 ?
+tongue-03 ?
+tongue-04 yes
+tongue-05 yes
+tongue-06 yes
+tongue-07 yes
+tongue-08 yes
+tongue-09 yes
+tongue-10 yes
+
+timing, whole and nothing wrong
+tongue-01 yes
+tongue-02 ?
+tongue-03 ?
+tongue-04 yes
+tongue-05 yes
+tongue-06 yes
+tongue-07 yes
+tongue-08 yes
+tongue-09 yes
+tongue-10 yes
