@@ -10,6 +10,8 @@ FILE, `--played` and which lines count: as in `surely_wrong.py`, whose numbers s
 - **by how many seconds** of the named face's lips told it
 - **by how well they fit**, the mean over those seconds: just over the bar of `speaker.rs`, -0.75, up to 0, or over 0
 
+Beside the last two stands how many lines with a face in view had so much (since 14:45): of a line that went to nobody, by the face whose lips fit it best. Only that says whether one second is wrong oftener than three.
+
 **What follows, said before any run:**
  1. *Soft lines.* Twenty at least on either side, and the share of wrong ones under 12 dB more than 10 of 100 above that from 12 dB up: those three commits come out on the test lamp as well, the same day, and nobody waits for the two
     people. No more than that: they aren't what makes it
@@ -38,6 +40,12 @@ def told_by(day, line, who):
     return len(fits), sum(fits.values()) / len(fits) if fits else None
 
 
+def nearest(day, line):
+    """`told_by` of the face in view whose lips fit the line best, whoever the world named."""
+    names = {name for (name, _), _ in day.near_reads(line["from"], line["end"])}
+    return max((told_by(day, line, name) for name in names), key=lambda one: -9 if one[1] is None else one[1], default=(0, None))
+
+
 def read(rows, seen, wrong):
     """{(table, row, whether wrong): lines}."""
     rows, _ = day_of.one_clock([row for row in rows if row[1] is not None])
@@ -48,9 +56,12 @@ def read(rows, seen, wrong):
     for name in seen:
         decibels = loud.get(name)
         found["loud", LOUD[2] if decibels is None else LOUD[decibels >= SOFT_DB], name in wrong] += 1
-        if name not in wrong:
-            continue
         line, how = day.lines.get(name), day.said.get(name)
+        if name not in wrong:
+            seconds, fit = nearest(day, line) if line else (0, None)
+            found["seconds", SECONDS[min(seconds, 3) - 1] if seconds else SECONDS[3], False] += 1
+            found["fit", FIT[3] if fit is None else FIT[2] if fit < lost_where.SAID_IT else FIT[fit > 0], False] += 1
+            continue
         # `Day` keeps lines of a second and more.
         seconds, fit = told_by(day, line, how[0][1]) if line and how and how[0][0] == "face" else (0, None)
         found["seconds", SECONDS[min(seconds, 3) - 1] if seconds else SECONDS[3], True] += 1
@@ -69,7 +80,7 @@ def show(found):
     print(f"\n1. {first}\n")
     words, all_ = [first], sum(bad for bad, _ in of.values())
     for n, (table, rows, bad, yes, no) in enumerate((("seconds", SECONDS, SECONDS[0], "half or more by one second alone", "not by one second alone"), ("fit", FIT, FIT[0], "half or more just over the bar", "the lips fit in earnest")), 2):
-        print(f"| {'seconds of lips' if table == 'seconds' else 'how well they fit'} | surely wrong |\n|---|---:|\n" + "\n".join(f"| {row} | {found[table, row, True]} |" for row in rows))
+        print(f"| {'seconds of lips' if table == 'seconds' else 'how well they fit'} | surely wrong | of |\n|---|---:|---:|\n" + "\n".join(f"| {row} | {found[table, row, True]} | {found[table, row, True] + found[table, row, False]} |" for row in rows))
         words.append("too few wrong ones" if all_ < ENOUGH else yes if 2 * found[table, bad, True] >= all_ else no)
         print(f"\n{n}. {words[-1]}\n")
     return words
@@ -90,7 +101,8 @@ def test():
     rows.append((zero + 90_000, day_of.WORLD, {"people": [{"track": "t1", "face": {"n": 1, "ids": ["f1"]}}], "said": said}))
     found = read(sorted(rows, key=lambda row: row[0]), [one[0] for one in plan], {one[0] for one in plan if one[2]})
     assert {key: n for key, n in found.items() if n} == {("loud", LOUD[0], True): 2, ("loud", LOUD[0], False): 1, ("loud", LOUD[1], True): 1, ("loud", LOUD[1], False): 1, ("loud", LOUD[2], True): 1, ("seconds", "1", True): 1, ("seconds", "2", True): 1,
-                                                         ("seconds", "3 and more", True): 1, ("seconds", SECONDS[3], True): 1, ("fit", FIT[0], True): 2, ("fit", FIT[1], True): 1, ("fit", FIT[3], True): 1}, found
+                                                         ("seconds", "3 and more", True): 1, ("seconds", SECONDS[3], True): 1, ("fit", FIT[0], True): 2, ("fit", FIT[1], True): 1, ("fit", FIT[3], True): 1,
+                                                         ("seconds", "1", False): 2, ("fit", FIT[2], False): 2}, found
     assert show(found) == ["too few on one side", "too few wrong ones", "too few wrong ones"]
     made = lambda soft, aloud, one, near: collections.Counter({("loud", LOUD[0], True): soft, ("loud", LOUD[0], False): 40 - soft, ("loud", LOUD[1], True): aloud, ("loud", LOUD[1], False): 40 - aloud, ("seconds", "1", True): one,
                                                               ("seconds", "2", True): soft + aloud - one, ("fit", FIT[0], True): near, ("fit", FIT[1], True): soft + aloud - near})
