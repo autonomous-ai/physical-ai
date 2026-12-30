@@ -6391,7 +6391,7 @@ Việc nhờ bằng lời thì `pai-mind` kể, như một lời nhắc đến g
 lời ở đó. Xem [0.261](../contract/0.261.md). Việc của agent (không phải skill) nhờ bằng lời, vẫn `started`, không chờ ai (kể cả chờ lượt ở agent), chưa có
 lời nào của chính nó, sau một phút (`engine::UNDER_WAY_AFTER_MS`, 60 s) kể từ khi bắt đầu được xác nhận có `untold`
 là `TaskWork::UNDER_WAY` (`u64::MAX`): một lời việc đang tiến triển ra sao, không phải kết quả. `tasks/work_told`
-với số đó ghi `dispatch.under_way_told`, nên chỉ kể một lần; kết quả vẫn kể khi xong. Không áp dụng cho việc từ trước
+với số đó ghi `dispatch.under_way_told`, nên chỉ kể một lần, và "tasks now" không tính lời đó là đã kể kết quả (`runtime.rs`, chặn `!under_way`); kết quả vẫn kể khi xong. Không áp dụng cho việc từ trước
 lần bật này, việc đã được yêu cầu dừng, giao kết quả im lặng (`silent`), hay `no_news` (E15, #13102).
 
 **Điều một agent hỏi người dùng** (`ask_person`, hợp đồng [0.312](../contract/0.312.md)): `person_asks.rs` giữ câu hỏi
