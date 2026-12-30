@@ -7,6 +7,7 @@ RECORD, WHEN, --without and --thinned as in delivered.py. --build: print a ROW a
 - **late**: only for a topic that is declared to come at least so often. The bus itself calls it late when none has come for twice as long, and so does this. A program may be silent on
   purpose, as eyes that are shut: so late ones are told beside the score and aren't in it.
 - **stops, begins**: a topic that is said steadily and is over long before the record is, or begins long after it. The recorder's file was full, or the program was down.
+  **read to**: a packed file that was taken before its end; what the topic did behind that isn't known.
 - By what went on: as in delivered.py. A topic with fewer than ten occasions of a kind has 0 there; one that comes only as something happens may be whole and have a low score.
 
 It prints topics, programs, counts and times, never a word. Bars, set before the first run: none missing, none out of order."""
@@ -120,9 +121,11 @@ def told(job):
             back[name] += number <= last.get((name, key), 0)
             last[name, key] = number
             came[name][key].setdefault(number, seen)
+    # Up to here `notes` has a line for each file that was cut short: a topic that says nothing up to there may have spoken behind it.
+    cut = bool(notes)
     if bare:
         notes.append(f"**{', '.join(map(os.path.basename, paths))}: {bare} lines without a writer's number,** so nothing can be told of them")
-    out = {name: None for name in declared if name not in came and (not only or name in only)}
+    out = {name: {"cut": cut} for name in declared if name not in came and (not only or name in only)}
     for name, writers in came.items():
         topic = delivered.Topic()
         for (source, boot), its in writers.items():
@@ -133,7 +136,7 @@ def told(job):
         period = periods.get(name)
         gaps = [(b - a, a) for a, b in zip(times, times[1:]) if not any(a < y and b > x for x, y in without)]
         out[name] = {
-            "who": who, "starts": len({key[1:] for key in topic.numbers}), "sent": sent, "recorded": recorded, "missing": missing, "back": back[name],
+            "cut": cut, "who": who, "starts": len({key[1:] for key in topic.numbers}), "sent": sent, "recorded": recorded, "missing": missing, "back": back[name],
             "period": period, "late": sum(gap * 1000 > LATE * period for gap, _ in gaps) if period else None, "longest": max(gaps, default=None),
             "first": times[0], "last": times[-1], "holes": holes_of(topic) if name not in thinned else [], "thinned": name in thinned,
             "kinds": {kind: tuple(its) for kind, its in delivered.by_kind(topic, going, []).items()}}
@@ -177,13 +180,13 @@ def main(args):
     topics, notes = {}, []
     with multiprocessing.Pool(min(WORKERS, len(jobs))) as pool:
         for its, said in pool.imap_unordered(told, [(paths, begins, ends, without, thinned, only, going) for paths in jobs]):
-            topics.update({name: one for name, one in its.items() if one or name not in topics})
+            topics.update({name: one for name, one in its.items() if "who" in one or name not in topics})
             notes += said
-    here = {name: one for name, one in sorted(topics.items()) if one}
+    here = {name: one for name, one in sorted(topics.items()) if "who" in one}
     if not here:
         sys.exit("nothing in this stretch")
     began, over = min(one["first"] for one in here.values()), max(one["last"] for one in here.values())
-    show(here, sorted(name for name, one in topics.items() if not one), notes, began, over, build)
+    show(here, {cut: sorted(name for name, one in topics.items() if "who" not in one and one["cut"] == cut) for cut in (False, True)}, notes, began, over, build)
 
 
 def show(here, silent, notes, began, over, build):
@@ -197,7 +200,7 @@ def show(here, silent, notes, began, over, build):
     for name, one in here.items():
         sent, missing, back = ("thinned", "-", "-") if one["thinned"] else (one["sent"], one["missing"], one["back"])
         edge = max(60, LATE * (one["period"] or 0) / 1000)
-        ends = [word for word, far in ((f"begins {clock(one['first'])}", one["first"] - began > edge), (f"**stops {clock(one['last'])}**", over - one["last"] > edge)) if one["period"] and far]
+        ends = [word for word, far in ((f"begins {clock(one['first'])}", one["first"] - began > edge), (f"read to {clock(one['last'])}" if one["cut"] else f"**stops {clock(one['last'])}**", over - one["last"] > edge)) if one["period"] and far]
         longest = f"{one['longest'][0]:.1f} s, {clock(one['longest'][1])}" if one["longest"] else "-"
         print(f"| `{name}` | {', '.join(map(code, one['who']))}, {one['starts']} starts | {sent} | {one['recorded']} | {missing} | {back} | {str(one['period']) + ' ms' if one['period'] else '-'} | "
               f"{'-' if one['late'] is None else one['late']} | {longest} | {', '.join(ends) or '-'} |")
@@ -222,8 +225,9 @@ def show(here, silent, notes, began, over, build):
         scores[name] = 10 * total / 6
         print(f"| `{name}` | " + " | ".join(cells) + f" | {scores[name]:.2f} |")
     print(f"\nEight hours on end: this record is {(over - began) / 3600:.1f} h from end to end; the kind counts 0 here.")
-    if silent:
-        print("\n**Listened to, and nobody said anything:** " + ", ".join(f"`{name}`" for name in silent))
+    for cut, words in ((False, "Listened to, and nobody said anything"), (True, "Not known, as the packed file was taken before its end and has nothing of this stretch")):
+        if silent[cut]:
+            print(f"\n**{words}:** " + ", ".join(f"`{name}`" for name in silent[cut]))
     if build:
         print()
         for name, score in scores.items():

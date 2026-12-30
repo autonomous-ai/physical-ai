@@ -77,11 +77,17 @@ class EveryTopic(unittest.TestCase):
         self.assertNotIn("without a writer's number", out.getvalue())
 
     def test_a_file_that_was_full_one_nobody_spoke_on_and_one_cut_short(self):
-        text = printed({"a_b.jsonl": (STEADY, steady("a/b", 600)), "b_c.jsonl": (STEADY, steady("b/c", 100)), "q_r.jsonl": (RARE, []), "z_z.jsonl.gz": (RARE, steady("z/z", 500))}, cut=20)
+        text = printed({"a_b.jsonl": (STEADY, steady("a/b", 600)), "b_c.jsonl": (STEADY, steady("b/c", 100)), "q_r.jsonl": (RARE, []), "z_z.jsonl.gz": (STEADY, steady("z/z", 200))}, cut=20)
+        self.assertRegex(text, r"\| `z/z` .* \| read to 10:0\d:\d\d \|\n")
         self.assertRegex(text, r"\| `a/b` .* \| - \|\n")
         self.assertRegex(text, r"\| `b/c` .* \| \*\*stops 10:01:39\*\* \|\n")
         self.assertIn("**Listened to, and nobody said anything:** `q/r`", text)
         self.assertIn("**z_z.jsonl.gz ends in the middle of its packing:**", text)
+
+    def test_a_topic_whose_file_was_cut_before_the_stretch_is_not_told_as_silent(self):
+        text = printed({"a_b.jsonl": (STEADY, steady("a/b", 600)), "q_r.jsonl": (RARE, []), "z_z.jsonl.gz": (STEADY, steady("z/z", 100))}, "--from", "10:05", cut=20)
+        self.assertIn("**Listened to, and nobody said anything:** `q/r`\n", text)
+        self.assertRegex(text, r"\*\*Not known, as the packed file .*:\*\* `z/z`\n")
 
     def test_lines_without_a_number_are_told(self):
         with tempfile.TemporaryDirectory() as folder:
