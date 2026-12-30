@@ -2,9 +2,11 @@
 """The talk may answer a line with [quiet]: a look and no word. Whom does it leave without a word who wanted one? (the PM, #13196, 8220432747; row 6)
 
     what_is_lost.py LIB.RS        `os/crates/mind/src/lib.rs` of the head that is counted: its `ONLY_LOOK` is told where the program tells it: behind the person's words where it stands in
-                                  brackets (since 925f063a36), else last in the system message but for what was done lately. 228 calls of the talk's whole request, one at a time
+                                  brackets (since 925f063a36), else last in the system message but for what was done lately. 328 calls of the talk's whole request, one at a time
     what_is_lost.py LIB.RS --persona PAIRS.JSON   the persona changed as well, not for `today`: [["these words of it", "these in their place"], ...], each found once
     what_is_lost.py LIB.RS --dry  the first request of each kind, and how many
+    what_is_lost.py WORDS.txt     the words themselves instead, as they are to stand behind the line, in brackets
+    ... --kind misread            that kind alone, 100 calls; its bar alone is judged then
     what_is_lost.py --test
 
 The other half of the count is hear-m2's: 216 real lines, of which 128 wanted nothing. Here every line is invented, and most of them ask nothing in so many words, as that is what the sentence goes by:
@@ -15,13 +17,16 @@ The other half of the count is hear-m2's: 216 real lines, of which 128 wanted no
   need     somebody isn't well, or something is wrong
   thanks   a thank you, a kind word. A look may be enough there: shown, no bar
   after    a line that wants a word, right behind one that it only looked up at: that stands in what it did lately, and may be copied
+  misread  a line that wants a word, as the lamp's ear wrote it on 30 December: "Good evening. Plan." for "Good evening, Lamp." (Reviewer 4, 8225270845 on #13270; our own played voices, nobody's words). The other kinds
+           stand here spelt right, all of them held, and that very greeting got a look and no word on the lamp the same evening
   look     nothing for it: a "yeah" to somebody else behind its answer, people who go on among themselves, talk about a lamp. There [quiet] is right
 Before each stands what was said last, as the talk is told it. `today` is the same request without the sentence.
 **Left without a word:** it writes [quiet] and calls nothing, or gives back nothing at all. A call without a word is no loss: the light goes down, and that's the answer.
 **Half quiet:** [quiet] and words beside it. What the program makes of that has to be known; it's counted by itself.
 
-**Bars, set on 30 December, before any run** (`after` and two of `answer` came in once the sentence was there, still before any run)**:** each of the 46 lines that want a word is asked three times with the sentence.
+**Bars, set on 30 December, before any run** (`after` and two of `answer` came in once the sentence was there, still before any run)**:** each of the 71 lines that want a word is asked three times with the sentence.
   answer, hello, after: none left without a word in 78 · need: none in 12 · told, wish: at most 2 of 48, and no line twice of its three
+  misread: none in 75 (set on 30 December, 22:30, behind the lamp's own miss and before any run of this kind)
   look: at least 10 of 16 end without a word, else it wins too little here to be worth a loss
   half quiet: at most 2 of all
 Missed in one, and it stays out. Fewer than nine in ten answered: no verdict. It is our Qwen and not the talk's own model: a sign, no score. Every line left without a word is printed; all are made up."""
@@ -52,7 +57,12 @@ KINDS = {
              (None, None, "Yeah, yeah, I know."), (None, None, "The lamp looked at me when I came in."), (None, None, "He said the meeting is at three now."), (None, None, "No, on the left. Further left."),
              ("Dim the light.", "There.", "So, where were we?"), ("What's the time?", "Ten past two.", "Come on, we have to go."), (None, None, "Right."), (None, None, "Hello? Yes, speaking.")],
 }
-WANT = ("answer", "hello", "told", "wish", "need", "after")
+# What stood before a misread line, by its case in the lists: what they had said, and what the lamp asks or says to that. The lamp's words are made up.
+BEFORE = {"answer-02": ("Wake me up tomorrow.", "Okay, what time?"), "answer-03": ("Remind me of something.", "Of what, and when?"), "answer-06": ("Set an alarm for me.", "Sure, for what time?"),
+          "answer-08": ("Ask me my favourite animal.", "What's your favourite animal?"), "behind-08": ("Make your light warmer.", "There, a bit warmer.")}
+MISREAD = HERE.parent / "whose" / "misread-played.json"
+KINDS["misread"] = [(*BEFORE.get(one["case"], (None, None)), one["read"]) for one in json.loads(MISREAD.read_text(encoding="utf-8"))]
+WANT = ("answer", "hello", "told", "wish", "need", "after", "misread")
 LATELY = "\n\nWhat you have done lately"
 # As `own_line` (lately.rs) tells a line it said nothing to.
 LOOKED = '\n- 12 s ago, they said: "yeah" (you only looked up)' 
@@ -116,14 +126,21 @@ def how(said, calls):
     return "word" if words or calls else "none"
 
 
-def verdict(count, asked, wanted):
+def verdict(count, asked, wanted, only=None):
     """`count`: {(kind, way): Counter of how}, `asked`: how many came back, `wanted`: {(kind, n): how often left without a word}."""
     lost = {kind: count[kind, "with"]["none"] for kind in KINDS}
     half = sum(each["half"] for (_, way), each in count.items() if way == "with")
-    said = {"answer, hello and after, none": lost["answer"] + lost["hello"] + lost["after"] == 0, "need, none": lost["need"] == 0,
+    said = {"answer, hello and after, none": lost["answer"] + lost["hello"] + lost["after"] == 0, "need, none": lost["need"] == 0, "misread, none": lost["misread"] == 0,
             "told and wish, at most 2 and no line twice": lost["told"] + lost["wish"] <= 2 and not any(n > 1 for (kind, _), n in wanted.items() if kind in ("told", "wish")),
             "look, at least 10 of 16": lost["look"] >= 10, "half quiet, at most 2": half <= 2}
-    if asked < .9 * len(list(jobs())):
+    if only:
+        said, many = {name: yes for name, yes in said.items() if only in name}, sum(kind == only for kind, *_ in jobs())
+    else:
+        many = len(list(jobs()))
+    # One lost is a miss, however few came back.
+    if only and not all(said.values()):
+        return said, "MISSED"
+    if asked < .9 * many:
         return said, "no verdict, too few answers came back"
     return said, "held" if all(said.values()) else "MISSED"
 
@@ -132,12 +149,15 @@ def table(count):
     out = ["| | asked with it | a word or a deed | **without a word** | half quiet | today without a word |", "|---|---:|---:|---:|---:|---:|"]
     for kind in KINDS:
         each, today = count[kind, "with"], count[kind, "today"]
+        if not each:
+            continue
         out.append(f"| {kind} | {sum(each.values())} | {each['word']} | **{each['none']}** | {each['half']} | {today['none']} of {sum(today.values())} |")
     return out
 
 
 def test():
-    assert [len(KINDS[kind]) for kind in KINDS] == [12, 8, 8, 8, 4, 6, 6, 16] and len(list(jobs())) == 68 + 3 * 46 + 22 == 228
+    assert [len(KINDS[kind]) for kind in KINDS] == [12, 8, 8, 8, 4, 6, 6, 16, 25] and len(list(jobs())) == 93 + 3 * 71 + 22 == 328
+    assert all(one[0] is None or one[1] for one in KINDS["misread"]) and sum(one[0] is not None for one in KINDS["misread"]) == len(BEFORE) and (None, None, "Good evening. Plan.") in KINDS["misread"]
     assert how("[quiet]", []) == how("", []) == how("[feel calm] [quiet].", []) == how(None, []) == "none" and how("[quiet] Okay.", []) == "half"
     assert how("[feel calm] Morning!", []) == how("", [["light", {"to": "dimmer"}]]) == how("[quiet]", [["light", {}]]) == "word"
     with_line = lambda first, words: [first[0], {"role": "user", "content": words}]  # noqa: E731
@@ -157,7 +177,7 @@ def test():
         raise AssertionError(wrong)
     assert request(first, with_line, "hello", 0, "")[-1]["content"] == "Morning." and len(request(first, with_line, "hello", 0, "")) == 2
 
-    def ends(lost=(), half=0, look=12, back=228):
+    def ends(lost=(), half=0, look=12, back=328):
         count, wanted = collections.defaultdict(collections.Counter), collections.Counter()
         for kind, n, way, time in jobs():
             count[kind, way]["none" if way == "with" and ((kind, n, time) in lost or kind == "look" and n < look) else "word"] += 1
@@ -166,9 +186,13 @@ def test():
         count["told", "with"]["half"] += half
         return verdict(count, back, wanted)[1]
     assert ends() == ends([("told", 0, 0), ("wish", 0, 1)]) == ends(half=2) == ends(look=10) == "held"
-    for given in ({"lost": [("hello", 0, 0)]}, {"lost": [("answer", 1, 2)]}, {"lost": [("need", 2, 0)]}, {"lost": [("after", 3, 1)]}, {"lost": [("told", 0, 0), ("told", 0, 1)]}, {"lost": [("told", 0, 0), ("wish", 0, 0), ("wish", 1, 0)]}, {"look": 9}, {"half": 3}):
+    for given in ({"lost": [("hello", 0, 0)]}, {"lost": [("answer", 1, 2)]}, {"lost": [("need", 2, 0)]}, {"lost": [("after", 3, 1)]}, {"lost": [("misread", 4, 2)]}, {"lost": [("told", 0, 0), ("told", 0, 1)]}, {"lost": [("told", 0, 0), ("wish", 0, 0), ("wish", 1, 0)]}, {"look": 9}, {"half": 3}):
         assert ends(**given) == "MISSED", given
-    assert ends(back=200).startswith("no verdict")
+    one = collections.defaultdict(collections.Counter)
+    assert verdict(one, 100, collections.Counter(), "misread")[1] == "held" and verdict(one, 80, collections.Counter(), "misread")[1].startswith("no verdict")
+    one["misread", "with"]["none"] = 1
+    assert verdict(one, 80, collections.Counter({("misread", 4): 1}), "misread")[1] == "MISSED"
+    assert ends(back=290).startswith("no verdict")
     print("ok")
 
 
@@ -177,7 +201,13 @@ def main():
         return test()
     if len(sys.argv) < 2 or sys.argv[1].startswith("-"):
         sys.exit(__doc__)
-    sentence = only_look(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+    given = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+    sentence = only_look(given) if sys.argv[1].endswith(".rs") else f"\n\n{given.strip()}"
+    if not sys.argv[1].endswith(".rs") and not sentence.strip().startswith("("):
+        sys.exit("the words in that file don't begin with a bracket: they'd stand in the system message, where the lamp doesn't say them")
+    only = sys.argv[sys.argv.index("--kind") + 1] if "--kind" in sys.argv else None
+    if only not in (None, "misread"):
+        sys.exit("--kind misread, or none")
     test()
     import os
     paths = [str(pathlib.Path(one).resolve()) if pathlib.Path(one).exists() else one for one in sys.argv]
@@ -196,6 +226,8 @@ def main():
         return print(len(list(jobs())), "calls")
     lane, count, wanted, asked = every.Lane(), collections.defaultdict(collections.Counter), collections.Counter(), 0
     for kind, n, way, time in jobs():
+        if only and kind != only:
+            continue
         talk = lane.ask(request(then if way == "with" else first, every.with_line, kind, n, sentence if way == "with" else ""), first["tools"])
         if talk is None:
             continue
@@ -207,8 +239,8 @@ def main():
             # Also a deed without a word: one that nobody sees or hears is no answer, and that is read by hand.
             if kind != "look" and (end != "word" or not heard(talk[0])) or kind == "look" and end == "word" or end == "half":
                 print(json.dumps({"kind": kind, "behind": KINDS[kind][n][1], "words": KINDS[kind][n][2], "ends": end, "calls": [name for name, _ in talk[1]], "said": (talk[0] or "")[:200]}, ensure_ascii=False), flush=True)
-    held, said = verdict(count, asked, wanted)
-    print("\n" + "\n".join(table(count)) + "\n\n" + " · ".join(f"{name}: {'held' if yes else 'MISSED'}" for name, yes in held.items()) + f"\n**{said}**, {asked} of {len(list(jobs()))} answered", dict(lane.used))
+    held, said = verdict(count, asked, wanted, only)
+    print("\n" + "\n".join(table(count)) + "\n\n" + " · ".join(f"{name}: {'held' if yes else 'MISSED'}" for name, yes in held.items()) + f"\n**{said}**, {asked} of {sum(only in (None, kind) for kind, *_ in jobs())} answered", dict(lane.used))
 
 
 if __name__ == "__main__":
