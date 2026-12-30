@@ -1,0 +1,15 @@
+e4b0d141af, enough.py, t1230n-enough10, build b7896042ca, as asked
+
+enough-01: ?  its story hadn't begun
+enough-02: ?  its story hadn't begun
+enough-03: ?  its story hadn't begun
+enough-04: ?  its story hadn't begun
+enough-05: no  silent 2.1 s after their first word, 0.0 after their last; then 11.6 s of sound; did act.acknowledge, act.curious, act.doze, act.sway, light, light.warm, move.drawn, move.yield, say
+enough-06: ?  its story hadn't begun
+enough-07: ?  its story hadn't begun
+enough-08: ?  its story hadn't begun
+enough-09: ?  its story hadn't begun
+enough-11: ?  its story hadn't begun
+enough-12: ?  its story hadn't begun
+enough-10: ?  its story hadn't begun
+told that it's enough: 0 of 1: too few

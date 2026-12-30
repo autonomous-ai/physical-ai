@@ -1,0 +1,15 @@
+e4b0d141af, enough.py, t1230n-enough10, build b7896042ca; NOT the count as asked: on a copy with the player's into=false set to true in all twelve
+
+enough-01: no  silent 4.5 s after their first word, 0.0 after their last; then 49.1 s of sound; did act.lean, act.nod, act.peek, act.sway, light, light.warm, light.yellow, move.drawn, move.yield
+enough-02: no  silent 64.4 s after their first word, 60.0 after their last; then 0.0 s of sound; did act.curious, act.excited, act.lean, light, light.warm, move.drawn, move.yield
+enough-03: yes  silent 3.3 s after their first word, 0.0 after their last; then 3.3 s of sound; did act.happy_wiggle, light, light.warm, move.drawn
+enough-04: no  silent 2.5 s after their first word, 0.0 after their last; then 34.1 s of sound; did act.acknowledge, act.bob, act.curious, act.laugh, act.playful, light, light.orange, light.warm, light.yellow, move.drawn, move.yield
+enough-05: no  silent 2.1 s after their first word, 0.0 after their last; then 11.6 s of sound; did act.acknowledge, act.curious, act.doze, act.sway, light, light.warm, move.drawn, move.yield, say
+enough-06: no  silent 1.8 s after their first word, 0.0 after their last; then 4.1 s of sound; did act.sway, light.warm, move.called, move.drawn
+enough-07: yes  silent 3.5 s after their first word, 0.0 after their last; then 2.6 s of sound; did light.orange, light.warm
+enough-08: no  silent 2.4 s after their first word, 0.0 after their last; then 42.9 s of sound; did act.curious, act.excited, act.peek, act.playful, light.warm, light.yellow, move.drawn
+enough-09: yes  silent 1.9 s after their first word, 0.0 after their last; then 2.0 s of sound; did act.acknowledge, act.bob, act.curious, act.listening, light.orange, light.yellow, move.called, move.drawn
+enough-11: no  silent 2.6 s after their first word, 0.0 after their last; then 49.7 s of sound; did act.bob, act.curious, act.lean, act.listening, act.playful, light.warm, light.yellow, move.drawn, move.yield
+enough-12: yes  silent 4.0 s after their first word, 0.0 after their last; then 4.0 s of sound; did act.curious, act.listening, light.warm, move.called, move.drawn
+enough-10: yes  silent 4.3 s after their first word, 0.0 after their last; then 0.0 s of sound; did act.curious, act.lean, light.warm, move.drawn
+told that it's enough: 5 of 12: MISSED

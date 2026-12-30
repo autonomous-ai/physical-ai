@@ -1,0 +1,15 @@
+e4b0d141af, holes.py, t1230n-look48, the list's own folder, 22:59 to 23:31, build b7896042ca, times as numbers
+
+it spoke 95 times; holes of a tenth of a second and more: 9
+  a line: 7
+  a line, and its sound wasn't all there: 2
+  before a new piece, a line was there, or its sound, or that isn't told: 2; in the middle of a sentence 0, behind a whole one 0, not told 2
+  t1  0.50 s, by itself, 2.0 s into it, 0.3 s into its sentence: all its sound was there; speaking (not known)
+  t2  0.34 s, by itself, 7.3 s into it, 4.6 s into its sentence: all its sound was there; speaking (not known)
+  t3  0.81 s, by itself, 7.0 s into it, 0.0 s into its sentence (? words, then 17), preceding piece starts at character ?: its sound came later; speaking (not known)
+  t4  1.01 s, an answer, 0.2 s into it, 0.0 s into its sentence (? words, then 2), preceding piece starts at character ?: its sound came later; speaking (not known)
+  t5  0.38 s, by itself, 9.0 s into it, 4.2 s into its sentence: all its sound was there; speaking (not known)
+  t6  0.36 s, by itself, 3.2 s into it, 0.4 s into its sentence: all its sound was there; speaking (not known)
+  t7  0.43 s, by itself, 14.8 s into it, 10.9 s into its sentence: all its sound was there; speaking (not known)
+  t8  0.56 s, by itself, 15.0 s into it, 11.2 s into its sentence: all its sound was there; speaking (not known)
+  t9  0.37 s, an answer, 1.5 s into it, 1.5 s into its sentence: all its sound was there; speaking (not known)
