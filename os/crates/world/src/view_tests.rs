@@ -11357,3 +11357,49 @@ fn the_first_word_that_a_guess_is_somebody_else_is_an_entry() {
         );
     }
 }
+
+/// "Everybody has left" is told once their place has been in the picture for long enough with nobody at it, and not because the lamp
+/// looked elsewhere: who sits at the edge of the picture is out of it by a small turn of the head.
+#[test]
+fn nobody_has_left_a_place_the_lamp_does_not_look_at() {
+    // Somebody near, `middle` across the picture, is last seen at T0. From then on the head points `turned` degrees to the left, till
+    // `back` when it looks there again. When everybody had left by it, in seconds.
+    let left = |middle: f64, turned: f64, back: Option<u64>| {
+        let mut run = Replay::new();
+        let mut face = face_json("1", 0.3, false, None);
+        (face["xmin"], face["xmax"]) = (json!(middle - 0.04), json!(middle + 0.04));
+        let mut told = None;
+        for s in 0..=300 {
+            let at = T0 + s * S;
+            let degrees = if s == 0 || back.is_some_and(|back| s >= back) {
+                0.0
+            } else {
+                turned
+            };
+            let aim = json!({ "yaw_rad": degrees.to_radians(), "pitch_rad": 0.0 });
+            run.feed(Input::Posture, "posture", at, json!({ "stand": "standing", "aim": aim, "moving": false, "at_us": at, "since_us": T0 }));
+            let faces = if s == 0 { json!([face]) } else { json!([]) };
+            run.feed(Input::Faces, "eyes", at, json!({ "faces": faces }));
+            run.presence(
+                at,
+                s < 20,
+                if s < 20 { 0 } else { u32::try_from(s).unwrap() },
+            );
+            run.world.view(at, false);
+            let news = run.world.take_events();
+            if told.is_none() && news.iter().any(|one| one.kind == WorldEventKind::Left) {
+                told = Some(s);
+            }
+        }
+        told
+    };
+    let there = left(0.06, 0.0, None).expect("gone while the lamp looked there");
+    // Turned to the right, the left edge is out of the picture: nobody can tell.
+    assert_eq!(left(0.06, -20.0, None), None);
+    // It looks there again: now it can be told, and not before it has looked for as long as ever.
+    let later = left(0.06, -20.0, Some(120)).expect("it has looked there since");
+    assert!(later >= 120 + 60, "{later}");
+    // Whose place stays in the picture is gone as before: a turn to the left brings the edge nearer the middle, and the middle stands far off it.
+    assert_eq!(left(0.06, 20.0, None), Some(there));
+    assert_eq!(left(0.5, -20.0, None), Some(there));
+}
