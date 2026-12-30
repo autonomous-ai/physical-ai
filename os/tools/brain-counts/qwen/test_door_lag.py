@@ -149,6 +149,25 @@ class LagTest(unittest.TestCase):
         self.assertEqual(bounds(measured, 90), (900, 2100))
         self.assertEqual(comparison((1500, 1500), bounds(measured, 90)), "UNKNOWN")
 
+    def test_rounded_events_still_show_center_shuffle(self):
+        def side(factor):
+            result = Count(samples=[(i * factor, 0, i * factor) for i in range(2000, 6000, 100)],
+                           errors=[500] * 40)
+            result.status["whole"] = 40
+            return result
+
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(report(side(1), side(1)), "NOT SHOWN TO BE LATER")
+            self.assertEqual(report(side(1), side(2)), "LATER")
+        self.assertIn("maximum ±ms 500", out.getvalue())
+        self.assertIn("Observed p50 and p90 together: UNKNOWN", out.getvalue())
+        self.assertIn("comparable rounding", out.getvalue())
+        broken = side(2)
+        broken.status["recording gap"] = 1
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertIsNone(report(side(1), broken))
+        self.assertNotIn("Exploratory shuffle", out.getvalue())
+
     def test_window_start_and_end(self):
         data = Index.read([ask("x", 10), reply("x", 310, 0), ask("y", 20),
                            reply("y", 320, 100, "cut"), ask("z", 30)])

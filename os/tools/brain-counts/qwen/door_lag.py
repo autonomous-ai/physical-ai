@@ -28,7 +28,9 @@ and marks on the same machine. Output is aggregate only. No network or model.
 A miss is later than any answer, so it stands last and p50 / p90 are of all
 events. For uncertain links or clocks, show bounds from instant to never on
 each side. Report the observed comparison separately from Quiet 2's exploratory
-shuffle. Events sharing a thought can be dependent. A shuffle assumes the two
+shuffle. Use recorded centers in the shuffle even with rounded marks. Its
+result assumes comparable rounding and exchangeability across both sides.
+A gap still blocks the shuffle. Events sharing a thought can be dependent. A shuffle assumes the two
 groups exchangeable and cannot establish equal speed.
 """
 import argparse
@@ -249,27 +251,28 @@ def report(before, door):
         print("| " + " | ".join(map(str, cells)) + " |")
     for side, result in (("before", before), ("door", door)):
         print(side, dict(sorted(result.status.items())), "uncertain timed events",
-              sum(error > 0 for error in result.errors))
+              sum(error > 0 for error in result.errors), "maximum ±ms", max(result.errors, default=0))
     if not sum(before.status.values()) or not sum(door.status.values()):
         print("No events on at least one side. UNKNOWN")
         return None
     old, new = before.every(), door.every()
-    settled = all(len(r.every()) == sum(r.status.values()) and not any(r.errors)
-                  for r in (before, door))
+    settled = all(len(r.every()) == sum(r.status.values()) for r in (before, door))
+    if settled and any(any(r.errors) for r in (before, door)):
+        print("Shuffle uses recorded centers, assuming comparable rounding on both sides.")
     decisions = []
     diagnostic = "NOT SHOWN TO BE LATER"
     for p in (50, 90):
         a, b = bounds(before, p), bounds(door, p)
         decisions.append(comparison(a, b))
         print(f"All events, a miss last, p{p}: before {display(a)}, door {display(b)}. {decisions[-1]}")
-        if settled and not a[0] == b[0] == NEVER:
+        if settled and not (a[0] == b[0] == NEVER):
             later, chance = by_lot(old, new, p)
             if later > 0 and chance <= 0.05:
                 diagnostic = "LATER"
             print(f"Exploratory shuffle p{p}: {100 * chance:.2f}% as much later or more")
     observed = "LATER" if "LATER" in decisions else "UNKNOWN" if "UNKNOWN" in decisions else "NO LATER"
     print("Observed p50 and p90 together:", observed)
-    if not settled or "UNKNOWN" in decisions:
+    if not settled or any(rank(old, p) == rank(new, p) == NEVER for p in (50, 90)):
         return None
     print("Shuffle at 5% per percentile (assumes exchangeable events):", diagnostic)
     return diagnostic
