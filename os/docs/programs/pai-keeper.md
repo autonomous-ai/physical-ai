@@ -34,7 +34,7 @@ No fixed bus service or action called.
 
 - Start in [`os/crates/keeper/src/main.rs`](../../../os/crates/keeper/src/main.rs).
 - **On a lamp:** no unit of its own
-- **Tests:** beside the code
+- **Tests:** beside the code and in `os/crates/keeper/tests/full_log.rs`
 - From `os/` run `cargo test --locked -p pai-keeper --lib keep::`.
 - **Scenes that check a topic it writes:** none
 
