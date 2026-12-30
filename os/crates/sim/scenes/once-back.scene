@@ -1,0 +1,18 @@
+# A different known person comes in first. The requester's reminder must wait.
+# The original caller returns twice, without saying another word. Only the first return earns the reminder.
+# Reuse come-back-told's two model scripts. The thought script says yes only when told the requester returned.
+0:03 arrive
+0:03 known p-24d4b96f58da6d4a
+0:07 speak 0:10 Hey Lamp, remind me to call the bank when I'm back.
+1:10 leave
+1:45 face new
+1:45 known p-0123456789abcdef
+1:45 arrive
+2:20 leave
+2:55 face new
+2:55 known p-24d4b96f58da6d4a
+2:55 arrive
+3:30 leave
+4:05 face new
+4:05 arrive
+4:40 end
