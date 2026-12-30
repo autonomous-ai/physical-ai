@@ -488,7 +488,10 @@ fn every_skill_folder_says_its_kind_and_version() {
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
             // Each with others in it as its kinds.
-            "posture" | "stand-up" => "2.0.0",
+            "stand-up" => "2.0.0",
+            // Each page says it is not the other: one is the lamp's height, one how a person sits.
+            "posture" => "2.1.0",
+            "pose" => "1.1.0",
             "light-out" | "morning-mail" | "not-feeling-well" | "rest-your-eyes" | "wind-down" => {
                 "1.1.0"
             }

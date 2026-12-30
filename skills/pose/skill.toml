@@ -6,7 +6,7 @@
 needs = ["voice", "body"]
 # Comes with the lamp (docs/skills.md, "Core and installable skills").
 kind = "core"
-version = "1.0.0"
+version = "1.1.0"
 tool = "set_pose"
 
 # What it may use, and nothing more: the body's stand. It reads no topic,
