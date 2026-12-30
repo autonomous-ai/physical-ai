@@ -157,7 +157,9 @@ class Home(unittest.TestCase):
             calls.append("urlopen")
             return io.BytesIO(model_bytes)
 
-        def arm_once(n, sha="tip"):
+        tip, later = "a" * 40, "b" * 40
+
+        def arm_once(n, sha=tip):
             tmp = self.root / f"run{n}"
             tmp.mkdir()
             with patch.object(subprocess, "run", side_effect=command), patch.object(host, "git", return_value="tree"), \
@@ -175,7 +177,8 @@ class Home(unittest.TestCase):
         with tarfile.open(bundle) as sent:
             self.assertEqual(sent.extractfile("files/m.bin").read(), model_bytes)
         # A cached file that fails its check is fetched again, never sent.
-        cache, models = self.root / "cache" / "tip", self.root / "cache" / "models"
+        root = self.root / "cache"
+        cache, models = root / tip, root / "models"
         (cache / "build" / "pai-body").write_bytes(b"bad!")
         (models / spec["sha256"]).write_bytes(b"bad!bad")
         calls.clear()
@@ -186,17 +189,34 @@ class Home(unittest.TestCase):
             self.assertEqual(sent.extractfile("pai-body").read(), binary)
             self.assertEqual(sent.extractfile("files/m.bin").read(), model_bytes)
         self.assertEqual(sorted(p.name for p in cache.iterdir()), ["build", "source.tar"])
-        # A second build reuses the one model copy; the older build and unlisted models go.
+        # A second build reuses the one model copy; the older build and unlisted models go,
+        # and nothing the tool did not make is touched.
         (models / ("0" * 64)).write_bytes(b"old")
+        (models / ("0" * 64 + ".77.part")).write_bytes(b"ol")
+        (models / "notes.txt").write_text("mine")
+        (root / "photos").mkdir()
+        (root / "photos" / "a.jpg").write_bytes(b"jpg")
+        (root / "list.txt").write_text("mine")
         calls.clear()
-        bundle = arm_once(4, sha="next")
+        bundle = arm_once(4, sha=later)
         self.assertEqual(calls, ["gh", "archive", "tar"])
         with tarfile.open(bundle) as sent:
             self.assertEqual(sent.extractfile("files/m.bin").read(), model_bytes)
-        self.assertEqual(sorted(p.name for p in (self.root / "cache").iterdir()), [".lock", "models", "next"])
-        self.assertEqual([p.name for p in models.iterdir()], [spec["sha256"]])
+        self.assertEqual(sorted(p.name for p in root.iterdir()),
+                         [host.MARKER, ".lock", later, "list.txt", "models", "photos"])
+        self.assertEqual((root / "photos" / "a.jpg").read_bytes(), b"jpg")
+        self.assertEqual(sorted(p.name for p in models.iterdir()), sorted([spec["sha256"], "notes.txt"]))
 
-    def test_a_second_arm_at_once_waits_for_the_first(self):
+    def test_a_folder_the_tool_did_not_make_is_refused_and_left_untouched(self):
+        root = self.root / "cache"
+        (root / ("c" * 40)).mkdir(parents=True)
+        (root / "file").write_text("mine")
+        with patch.object(host, "gather") as gather, self.assertRaisesRegex(host.arm.Refused, host.MARKER):
+            host.prepare(self.root, host.TESTED, "a" * 40, 1, "lamp-7071")
+        gather.assert_not_called()
+        self.assertEqual(sorted(p.name for p in root.iterdir()), ["c" * 40, "file"])
+
+    def test_a_second_arm_at_once_waits_for_the_first_and_names_it(self):
         waits = []
 
         def flock(fd, op):
@@ -204,12 +224,17 @@ class Home(unittest.TestCase):
             if op & host.fcntl.LOCK_NB:
                 raise BlockingIOError
 
+        root = self.root / "cache"
+        root.mkdir()
+        (root / host.MARKER).touch()
+        (root / ".lock").write_text("4242")
         out = io.StringIO()
         with patch.object(host.fcntl, "flock", side_effect=flock), \
                 patch.object(host, "gather", return_value="bundle") as gather, contextlib.redirect_stdout(out):
-            self.assertEqual(host.prepare(self.root, host.TESTED, "tip", 1, "lamp-7071"), "bundle")
+            self.assertEqual(host.prepare(self.root, host.TESTED, "a" * 40, 1, "lamp-7071"), "bundle")
         self.assertEqual(waits, [host.fcntl.LOCK_EX | host.fcntl.LOCK_NB, host.fcntl.LOCK_EX])
-        self.assertIn("Another arm is fetching this build", out.getvalue())
+        self.assertIn("Another arm (pid 4242) is fetching this build. Waiting for it to finish.", out.getvalue())
+        self.assertEqual((root / ".lock").read_text(), str(host.os.getpid()))
         gather.assert_called_once()
 
     def test_archive_and_its_member_are_both_verified(self):

@@ -25,6 +25,7 @@ NEWEST = "first/brain-v3"
 ACTS_LATER = "os/acts/later.json"
 # What is the same for every lamp of one build: its artifact, source and fetched models, by sha.
 CACHE = Path(os.environ.get("ON_MY_LAMP_CACHE", "~/.cache/lampos-brain-v3-arm")).expanduser()
+MARKER = ".lampos-brain-v3-arm-cache"
 
 
 def git(*args):
@@ -161,12 +162,23 @@ def remote(lamp, command, *args, data=None, capture=False):
 def prepare(tmp, branch, sha, run, lamp):
     """One arm at a time uses the cache; a second waits, then reuses what the first fetched."""
     CACHE.mkdir(parents=True, exist_ok=True)
-    with (CACHE / ".lock").open("w") as lock:
+    # The cache removes old builds, so it must be a folder this tool made, never one it was pointed at.
+    marker = CACHE / MARKER
+    if not marker.is_file():
+        if any(CACHE.iterdir()):
+            raise arm.Refused(f"{CACHE} is not empty and has no {MARKER}. Name a new folder for the cache.")
+        marker.touch()
+    with (CACHE / ".lock").open("a+") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            print("Another arm is fetching this build. Waiting for it to finish.", flush=True)
+            lock.seek(0)
+            print(f"Another arm (pid {lock.read().strip() or '?'}) is fetching this build. "
+                  "Waiting for it to finish.", flush=True)
             fcntl.flock(lock, fcntl.LOCK_EX)
+        lock.truncate(0)
+        lock.write(str(os.getpid()))
+        lock.flush()
         return gather(tmp, branch, sha, run, lamp)
 
 
@@ -174,8 +186,9 @@ def gather(tmp, branch, sha, run, lamp):
     src, art = tmp / "source", tmp / "build"
     cache, models = CACHE / sha, CACHE / "models"
     # Keep only the build being armed; every lamp of it reuses it, an older one is not needed again.
+    # Only folders named as a commit are this tool's builds.
     for old in CACHE.iterdir():
-        if old.is_dir() and old not in (cache, models):
+        if old.is_dir() and old != cache and re.fullmatch(r"[0-9a-f]{40}", old.name):
             shutil.rmtree(old)
     cache.mkdir(exist_ok=True)
     models.mkdir(exist_ok=True)
@@ -198,7 +211,8 @@ def gather(tmp, branch, sha, run, lamp):
     # Models are kept by their own SHA-256, one copy for every build that lists them.
     listed = {e["sha256"] for e in manifest}
     for old in models.iterdir():
-        if old.name not in listed:
+        made = re.fullmatch(r"[0-9a-f]{64}(\.\d+\.(download|part))?", old.name)
+        if made and old.is_file() and old.name not in listed:
             old.unlink()  # Unlisted by this build, or a partial download.
     found = json.loads(remote(lamp, "inventory", json.dumps(required), capture=True))
     files = art / "files"
