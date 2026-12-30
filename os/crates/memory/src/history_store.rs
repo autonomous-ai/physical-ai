@@ -402,7 +402,11 @@ mod tests {
             format!("On Fridays until nine. It costs ten. {extra}")
         );
         let gone = ask(&mut store, json!({"op":"forget_about","about":[["nine"]]}));
-        assert_eq!(gone["removed"], 1, "{gone}");
+        assert_eq!(
+            (&gone["removed"], &gone["kept_lines"]),
+            (&json!(0), &json!(1)),
+            "{gone}"
+        );
         let told = ask(&mut store, json!({"op":"recall","query":"nine"}));
         assert_eq!(told["entries"], json!([]), "{told}");
         // What was found and said back goes; the line it was asked in names none of it, and stays.

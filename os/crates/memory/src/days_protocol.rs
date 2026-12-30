@@ -1954,11 +1954,11 @@ fn extra(store: &mut Days, request: Extra) -> Result<Value> {
             json!({"ok":true,"removed":store.forget_app_facts(&source)?})
         }
         Extra::ExchangesForget { person, about } => {
-            json!({"ok":true,"removed":store.exchanges_forget(&one(person)?, &about)?})
+            forgot_by_words(store.exchanges_forget(&one(person)?, &about)?)
         }
         Extra::ForgetAbout { about, speaker } => {
             let asker = speaker.as_deref().and_then(Person::new);
-            json!({"ok":true,"removed":store.room_forget_about(&about, asker.as_ref())?})
+            forgot_by_words(store.room_forget_about(&about, asker.as_ref())?)
         }
         Extra::Adopt { person, to, ids } => {
             let to = one(Who::Id(to))?;
@@ -2276,6 +2276,9 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
                 Some(removed) => format!("ok removed={removed}"),
                 None => format!("ok entries={count}"),
             };
+            if let Some(kept) = response["kept_lines"].as_u64() {
+                outcome.push_str(&format!(" kept_lines={kept}"));
+            }
             if let Some((subjects, words)) = about {
                 outcome.push_str(&format!(" subjects={subjects} words={words}"));
             }
@@ -2350,6 +2353,17 @@ fn entry_ids_field(entries: &[Value]) -> String {
         field.push_str(&format!(",+{}", ids.len() - LOGGED_IDS));
     }
     field
+}
+
+/// A forget by words' answer: how many went whole, and `kept_lines`, when some, how many exchanges
+/// lost only the lamp's reply and kept their own line (`Days::forget_each`). Something was forgotten
+/// when either is above none.
+fn forgot_by_words((removed, kept_lines): (u64, u64)) -> Value {
+    let mut told = json!({"ok": true, "removed": removed});
+    if kept_lines > 0 {
+        told["kept_lines"] = kept_lines.into();
+    }
+    told
 }
 
 #[cfg(test)]
@@ -2629,55 +2643,66 @@ mod tests {
     /// A forget takes what was told of the thing it names, not a line of theirs about something else
     /// that the lamp's reply went over too. Jade, 30 Dec (kit-nova-1229, s025/s026/s035): the reply to
     /// "my husband drives a red Fiat" named the blue Volvo, and "forget what I said about my car"
-    /// (`removed=2 subjects=1 words=2`) took the husband's car with it. The reply goes, the line stays.
+    /// (`removed=2 subjects=1 words=2`) took the husband's car with it. The reply goes, the line stays
+    /// under its own id, and it is told apart from what went (`kept_lines`). A line of theirs with any
+    /// word of the thing goes whole, as before: "I drive a Volvo." answered "A blue Volvo, nice!".
     #[test]
     fn a_forget_keeps_a_line_of_theirs_only_the_lamps_reply_named_it_in() {
         let husband = "Hey, Lamp. My husband drives a red Fiat.";
-        for words in [["blue", "volvo"], ["drive", "volvo"]] {
-            let (_scratch, mut store) = Scratch::new("forget-by-their-line");
-            let mut at = NOW - 60_000;
-            let mut send = |mut request: Value| -> Value {
-                at += 1_000;
-                if request["op"] == "append" {
-                    request["at_unix_ms"] = at.into();
-                }
-                let line = answer(&mut store, request.to_string().as_bytes(), at).line;
-                serde_json::from_str(&line).unwrap()
-            };
-            let said = |heard: &str, said: &str| json!({"op":"append","heard":heard,"said":said});
-            for request in [
-                said(
-                    "Hey, Lamp. I drive a blue Volvo.",
-                    "A blue Volvo! Is it the old boxy kind, or a newer one?",
-                ),
-                said(
-                    husband,
-                    "A red Fiat! So there's a blue Volvo and a red Fiat on the drive. Is the Fiat the little round one, or one of the newer ones?",
-                ),
-            ] {
-                assert_eq!(send(request)["ok"], true);
+        let (_scratch, mut store) = Scratch::new("forget-by-their-line");
+        let mut at = NOW - 60_000;
+        let mut send = |store: &mut Days, mut request: Value| {
+            at += 1_000;
+            if request["op"] == "append" {
+                request["at_unix_ms"] = at.into();
             }
-            let told = send(json!({"op":"forget_about","about":[words]}));
-            assert_eq!(told["ok"], true, "{words:?} {told}");
-            let left: Vec<(String, String)> = store
-                .db
-                .prepare("SELECT heard,said||text FROM entries ORDER BY id")
-                .unwrap()
-                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
-                .unwrap()
-                .collect::<rusqlite::Result<_>>()
-                .unwrap();
-            assert_eq!(left, [(husband.to_owned(), String::new())], "{words:?}");
-            let found: i64 = store
-                .db
-                .query_row(
-                    "SELECT count(*) FROM search WHERE search MATCH 'volvo'",
-                    [],
-                    |r| r.get(0),
-                )
-                .unwrap();
-            assert_eq!(found, 0, "{words:?}");
+            answer(store, request.to_string().as_bytes(), at)
+        };
+        let said = |heard: &str, said: &str| json!({"op":"append","heard":heard,"said":said});
+        for request in [
+            said(
+                "Hey, Lamp. I drive a blue Volvo.",
+                "A blue Volvo! Is it the old boxy kind, or a newer one?",
+            ),
+            said(
+                husband,
+                "A red Fiat! So there's a blue Volvo and a red Fiat on the drive. Is the Fiat the little round one, or one of the newer ones?",
+            ),
+            said("Hey, Lamp. I drive a Volvo.", "A blue Volvo, nice!"),
+        ] {
+            let told: Value = serde_json::from_str(&send(&mut store, request).line).unwrap();
+            assert_eq!(told["ok"], true, "{told}");
         }
+        let told = send(
+            &mut store,
+            json!({"op":"forget_about","about":[["blue", "volvo"]]}),
+        );
+        assert_eq!(
+            told.line,
+            json!({"ok":true,"removed":2,"kept_lines":1}).to_string()
+        );
+        assert_eq!(
+            told.log,
+            "forget_about person=everyone ok removed=2 kept_lines=1 subjects=1 words=2"
+        );
+        let left: Vec<(u64, String, String)> = store
+            .db
+            .prepare("SELECT id,heard,said||text FROM entries ORDER BY id")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(left, [(2, husband.to_owned(), String::new())]);
+        let found: i64 = store
+            .db
+            .query_row(
+                "SELECT count(*) FROM search WHERE search MATCH 'volvo'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(found, 0);
     }
 
     /// A forget about a thing after a long talk (lamp-06c1, 21 Nov: ~101
