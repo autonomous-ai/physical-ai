@@ -199,17 +199,12 @@ writer, and preserve Body's local safety and privacy rules. See
 ## The startle: a glance at a sudden sound
 
 Added by the first builder on 2026-10-14 for the ears ([ears.md](ears.md)).
-Since #2822 its move is the Startle skill's own file
-([`skills/startle/skill.toml`](../../skills/startle/skill.toml), `[startle]`),
-not the catalogue's: `pai-expression serve` reads
-`/var/lib/pai/skills/startle/skill.toml` once when it starts (or the file
-`--startle` names; `replay` reads one only with `--startle`), adds it to the
-catalogue as the clip "glance at a sound" (`src/startle.rs`), and the journal
-says `the startle from PATH`. Without the file, or with one that fails the
-check below, there is no startle until a restart, and the journal says why.
-A catalogue's own `sudden` clip (one written before #2822 and kept on a
-lamp) is never played: it is dropped as the catalogue is read and named once
-in the journal with the fields this build does not read. Expression judges
+Its move is the program's own file
+([`startle.toml`](../crates/expression/startle.toml), `src/startle.rs`): a
+reflex of the lamp's, no skill, so nobody turns it off as one. Asked not to
+start at noises, it doesn't (below). A catalogue's own `sudden` clip is never
+played: it is dropped as the catalogue is read and named once in the journal
+with the fields this build does not read. `replay` has no start. Expression judges
 the sound within its own tick and asks `pai-act` for the move on `act/request`,
 drawn whole in the ask (`from: expression`, `what: glance_at_sound`,
 `src/startle.rs`), so it gets its turn as every move does, and what the lamp
@@ -221,8 +216,7 @@ so and the glance is `dropped`, `not_standing`.
 While somebody's wish that it doesn't start at noises holds (`no_start` on
 `memory/rules`, contract [0.502](contract/0.502.md)), neither the head nor the
 ring starts; the sound is still heard and told.
-pai-skills only checks the file (the
-`startle` core grant, [skills.md](skills.md)). A
+A
 `SuddenSound` marked short (a knock, a clap, something dropped) asks for the
 move once, on the tick it is received, if that tick is within 200 ms of the
 ears' report (the clip's stroke; the ears listen 300 ms before they tell a

@@ -64,15 +64,10 @@ pub fn tool() -> Option<Value> {
 }
 
 /// `declared`, a skill's function that looks ([`crate::acts::LOOKS`]), with what they hear meanwhile, as [`tool`]'s own.
-pub fn says_so(mut declared: Value) -> Value {
+pub fn says_so(declared: Value) -> Value {
     let own = tool().unwrap_or_default();
-    let parameters = &mut declared["function"]["parameters"];
-    parameters["properties"]["say"] = own["function"]["parameters"]["properties"]["say"].clone();
-    match parameters["required"].as_array_mut() {
-        Some(required) => required.push("say".into()),
-        None => parameters["required"] = json!(["say"]),
-    }
-    declared
+    let say = own["function"]["parameters"]["properties"]["say"].clone();
+    crate::acts::with_say(declared, say)
 }
 
 /// What a skill's note is, where it looked and there is no picture.
@@ -95,13 +90,43 @@ pub fn alone(jpeg: &[u8]) -> Value {
     content(&Value::Null, jpeg)[1].take()
 }
 
-/// The one sentence of such a check: `tell`, the last field of its JSON.
-pub fn found(answer: &str) -> Option<String> {
-    let json = answer.get(answer.find('{')?..=answer.rfind('}')?)?;
-    let tell = serde_json::from_str::<Value>(json).ok()?["tell"].take();
-    let tell = tell.as_str()?.trim();
-    (!tell.is_empty()).then(|| tell.to_owned())
+/// What such a check found.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Found {
+    /// Its one sentence for the talk: `tell`, the last field of its JSON.
+    pub tell: String,
+    /// With what the skill's function runs once more before a word is said (`again`): point light's turn to a book off to the
+    /// side. The look knew the place in 16 of 16, and the talk, told of it, said "I see it" and turned in 5 (27 Dec).
+    pub again: Option<serde_json::Map<String, Value>>,
 }
+
+pub fn found(answer: &str) -> Option<Found> {
+    let json = answer.get(answer.find('{')?..=answer.rfind('}')?)?;
+    let mut said = serde_json::from_str::<Value>(json).ok()?;
+    let tell = said["tell"].as_str()?.trim().to_owned();
+    let again = match said["again"].take() {
+        Value::Object(mut args) => {
+            // `{"toward": null}` is "nowhere else", written into the shape it was shown: run with that, it was refused, and a
+            // book right under the light was told as off to the side.
+            args.retain(|_, value| !value.is_null());
+            (!args.is_empty()).then_some(args)
+        }
+        _ => None,
+    };
+    (!tell.is_empty()).then_some(Found { tell, again })
+}
+
+/// Where a skill's question to its picture has this, it is given what they said, quoted.
+const ASKED: &str = "{asked}";
+
+/// `question`, with what they `said` where it asks for that.
+pub fn of_their_words(question: &str, said: &str) -> String {
+    question.replace(ASKED, &json!(said).to_string())
+}
+
+/// What the talk is told where the turn it was to make was refused: `tell` spoke of it as made.
+pub const NOT_TURNED: &str =
+    "You saw it, but it lies off to the side, and you couldn't turn to it. Say so in a few words.";
 
 /// Why the eyes gave none, read once they have refused: they say every refusal alike. Where `they_asked`
 /// for it, their wish not to be watched kept nothing back.
@@ -121,7 +146,8 @@ pub fn refused(
 
 /// What the model is told beside the picture: how long after the person's words it was taken, as
 /// what they held up may be down again, that small print is easily misread (it was told as sure in
-/// the count), as the eyes don't measure how sharp a picture is, and that the head was moving:
+/// the count), as the eyes don't measure how sharp a picture is, that nobody can see whether somebody is a he or a she (the
+/// thinking is told the same, `thought/record.md`), and that the head was moving:
 /// `there` is whether a turn asked before it has ended, None with none asked.
 pub fn told(seen: &Glimpse, said_us: u64, there: Option<bool>, world: Option<&Value>) -> Value {
     let after_s = seen.at_us.saturating_sub(said_us) as f64 / 1_000_000.0;
@@ -129,6 +155,7 @@ pub fn told(seen: &Glimpse, said_us: u64, there: Option<bool>, world: Option<&Va
         "ok": true,
         "taken": format!("{after_s:.1} s after they said it"),
         "print": "small or blurred print is easily misread: say so when you aren't sure of it",
+        "somebody": "whether somebody is a he or a she can't be seen, only told: until then they are \"they\"",
     });
     let doing = world.and_then(|world| world["self"]["doing"].as_array());
     let moves = || doing.is_some_and(|doing| doing.iter().any(|one| one["who"] == "body"));

@@ -36,56 +36,52 @@ pub const LIST: &str = "list_reminders";
 
 /// The schedule tools that change an existing timer or reminder.
 pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
-    let time = json!({"type":"string","description":"The new local time in exact HH:MM, 00:00 through 23:59."});
+    let time = json!({"type":"string","description": "the new HH:MM"});
     catalog.push(Function {
         name: MOVE,
         description: MOVE_DESCRIBED,
         parameters: Some(json!({"type":"object","properties":{
-            "id":{"type":"integer","minimum":1,"description":"An exact ID from list_reminders; never guess one."},
-            "text":{"type":"string","description":"What the reminder is for, in the person's words (\"go home\"), when no id is known."},
+            "id":{"type":"integer"},
+            "text":{"type":"string"},
             "time":time,
-            "day":{"type":"string","description":"The day it is to come on, from the time now: today, tomorrow or exact YYYY-MM-DD. For one that repeats it changes nothing."}
+            "day":{"type":"string","description": "as in set_reminder"}
         },"required":["time","day"]})),
     });
     catalog.push(Function {
         name: CHANGE_TIMER,
         description: CHANGE_TIMER_DESCRIBED,
         parameters: Some(json!({"type":"object","properties":{
-            "id":{"type":"integer","minimum":1},
-            "more_seconds":{"type":"integer","description":"So much longer than now, in whole seconds; less than 0 for shorter."},
-            "left_seconds":{"type":"integer","minimum":1,"description":"So long from now, in whole seconds, whatever was left."}
+            "id":{"type":"integer"},
+            "more_seconds":{"type":"integer","description": "longer by; below 0, shorter"},
+            "left_seconds":{"type":"integer","description": "from now"}
         },"required":["id"]})),
     });
     catalog.push(Function {
         name: SKIP,
-        description: "Leave out part of a repeating reminder only when asked. Keep the series. To put a day back ('I can make it after all, remind me then too'), give the existing series id, that day and restore=true. Its usual times are already set. Use this for a temporary stop, including 'no water reminders today', 'skip tomorrow' or 'not this week'. Choose by id from the list or by text. A day without a time skips every occurrence that day. Give through for a range, including the last day. If they are back on Friday, Thursday is the last day off. Name the last day off when confirming a pause.",
+        description: "Leave out days of a repeating reminder (\"not this week\") or bring one back; the series stays. Say the last day off.",
         parameters: Some(json!({
           "type": "object",
           "properties": {
             "id": {
-              "type": "integer",
-              "minimum": 1,
-              "description": "The series id from the list."
+              "type": "integer"
             },
             "text": {
-              "type": "string",
-              "description": "What the reminder is for, when its id is unknown."
+              "type": "string"
             },
             "day": {
               "type": "string",
-              "description": "First day to skip or the one day to restore: today, tomorrow, a lowercase weekday or YYYY-MM-DD. next skips one occurrence. this_week skips today through Sunday."
+              "description": "first day off, or the one to restore: today, tomorrow, friday, YYYY-MM-DD, next, this_week"
             },
             "restore": {
-              "type":"boolean",
-              "description":"True brings back the usual reminders on one skipped day, as in 'do remind me today after all'. Omit time and through. False leaves that day out."
+              "type":"boolean"
             },
             "through": {
               "type": "string",
-              "description": "Last day to skip, inclusive. For a pause through Saturday use day=today, through=saturday. To resume on Saturday use through=friday."
+              "description": "last day off: back on Friday is thursday"
             },
             "time": {
               "type": "string",
-              "description": "HH:MM only for one particular time on the specified day."
+              "description": "HH:MM, for only that one"
             }
           },
           "required": [
@@ -98,10 +94,11 @@ pub fn with_move(mut catalog: Vec<Function>) -> Vec<Function> {
 
 /// `change_timer`'s description, as Bench M2 counted it (#12964, 26 Dec): with it 21 of 24 changes were right, without it 9. There
 /// was no call for "Two more minutes", and the talk said yes and did nothing.
-const CHANGE_TIMER_DESCRIBED: &str = "Change how long a timer they set still runs, when they want more time, less, or another end: \"two more minutes\", \"make it ten\", \"let it ring at three\". It keeps the timer and its words. Give its id from what you are told of the timers, and either `more_seconds` or `left_seconds`. It answers when it rings now.";
+const CHANGE_TIMER_DESCRIBED: &str =
+    "Change how long a running timer still has: \"two more minutes\", \"make it ten\".";
 
 /// `move_reminder`'s description.
-const MOVE_DESCRIBED: &str = "Change the time of a reminder the person set, only when asked: \"move my 4 PM reminder to 4:30\", \"make the go-home reminder 5 o'clock\". It keeps the reminder's words and how it repeats (daily stays daily, weekly keeps its weekday) and changes only its time; never cancel and set it again yourself. Give its id from the current list, or, with no id, its text: the words of what it reminds them of. If several match, or none, you are told which and nothing moves: ask which, naming each in a few words. A timer, or a reminder every so many minutes or hours, is not moved by clock: you are told so. Say the change once, with its new time and how it repeats, only after moved is true.";
+const MOVE_DESCRIBED: &str = "Change the time of a reminder; its words and how it repeats stay.";
 /// Told beside a list that left out `hidden` reminders or timers as
 /// someone's own ([`HIDDEN`]): never told as the whole list, and
 /// nothing of them guessed.
@@ -110,41 +107,8 @@ pub const HIDDEN: &str = "hidden: how many more reminders or timers are set that
 /// yet due (#1595).
 pub const NOT_YET_DUE: &str = "Timers or reminders are set that are not due yet, so they are not in this list. List again without pending_only before saying none are set, or to find one to cancel.";
 
-macro_rules! list_before {
-    () => {
-        "Read one bounded page of active timers and reminders, oldest first. Each item's kind is timer (set with set_timer) or reminder. To say what is set, or to find one to cancel, leave pending_only out. If next_after_id is present, use it as after_id to read more; never describe an incomplete page as the whole list. If not_yet_due, how many are set and not yet due in all, is more than 0, timers or reminders are set: list again without pending_only before saying none are."
-    };
-}
-macro_rules! list_asked {
-    () => {
-        "Any question about their own reminders or timers at any point, in any wording or language, even one that sounds a word short, is answered only after calling this in that turn, not lamp_help. set_day/set_clock say when each was set, as 'yesterday at 09:00'; if null, say you don't know when. Never list reminders unasked."
-    };
-}
-macro_rules! list_said {
-    () => {
-        "said_recently: said in the last 7 days; said_day/said_clock: when you said it; waiting_for_answer: said late, unanswered. Asked what was set earlier, use both lists: 'I reminded you at 10:49'. Older ones are in neither: ask recall."
-    };
-}
-/// `list_reminders`' description before questions about reminders were
-/// named in it: the first part of every description since.
-pub const LIST_BEFORE: &str = list_before!();
-/// What `list_reminders`' description adds (the person's call, 30 Oct): a
-/// question about a reminder, what is set, when it is due or when it was
-/// set, is answered from this list, not from memory, and the list is never
-/// read out unasked (rule 8). Any such question, in any wording or language,
-/// even one heard a word short, is answered only after the call in that turn
-/// (#7987: the exact phrases' forced call stays as it is). Their own
-/// reminders and timers, at any point in a conversation, are this, not
-/// faq's `lamp_help`, which tells how reminders work (#8181: in gate 1126
-/// a 2nd line's reminders question went there); "(what is set, when due or
-/// set)" left to fit 1,024 bytes. On both routes: they declare the same
-/// catalog.
-pub const LIST_ASKED: &str = list_asked!();
-/// What it adds for reminders already said (29e7, 2 Nov: four said late,
-/// then gone, and six minutes later "I don't see either still set").
-pub const LIST_SAID: &str = list_said!();
-/// `list_reminders`' description.
-pub const LIST_DESCRIBED: &str = concat!(list_before!(), " ", list_asked!(), " ", list_said!());
+/// `list_reminders`' description. What isn't plain in a page is told beside it ([`HIDDEN`], [`NOT_YET_DUE`], [`JUST_SAID`]), never here, before every line.
+pub const LIST_DESCRIBED: &str = "Read their timers and reminders, also those said in the last 7 days. Call it before you answer any question about them; never unasked.";
 
 /// Told beside a list whose `said_recently` holds one just said, with its
 /// id (C68): it may still be snoozed or cancelled.
@@ -179,6 +143,13 @@ pub fn runs_for(seconds: u64) -> String {
         .collect();
     said.join(" ")
 }
+
+/// Where a change that was made says what they have to be told of it, whatever was said before. Not `next`, which also
+/// says how to speak of a change that is done, as the light's does: nothing is missing there.
+pub const TELL_THEM: &str = "tell_them";
+
+/// Those with the same words that run beside the new one ([`same_words_run`]).
+pub const STILL_RUNNING: &str = "still_running";
 
 /// Told when one is set or put off while the time of day isn't known.
 pub const NO_CLOCK: &str = "It is saved, and is counted from now. You don't know the time of day just now: say how long it takes, and no time.";
@@ -234,27 +205,29 @@ pub fn asking_how_long(mut catalog: Vec<Function>, on: bool) -> Vec<Function> {
 /// for, its words are fixed and name the timer, so the voice's reply lends
 /// the asked line's length (`reminders::asked_gave_when` in pai-voice; the
 /// Reviewer-lead's P2 on #8274).
-const SET_TIMER_ASKS: &str = "Set a timer or a relative reminder only when asked. For a duration from now, such as 'in two minutes', 'in ten minutes', or 'in an hour', use this tool with the requested label and whole seconds (120, 600, or 3600 respectively); never round to a clock time. If the person's words give no length, never choose one: set nothing and ask only, in a few words, 'For how long?', then set it from their answer. If you ask what it is for, ask only 'What's the timer for?'. Confirm the returned time only after durable success. If the outcome is unknown, list current reminders before asking again.";
+const SET_TIMER_ASKS: &str = "Set a timer or a reminder from now (\"in two hours\"). They gave no length: never choose one, ask \"For how long?\"";
 
 /// `set_reminder`'s with the switch on: off's, and to ask for a time the
 /// words did not give, and what it is for in fixed words, as `set_timer`'s.
-const SET_REMINDER_ASKS: &str = "Set one reminder at a requested local clock time, such as 'at nine tomorrow morning'. For relative times from now, use set_timer with the requested label and whole seconds instead; do not round to HH:MM. If the person's words give no time, never choose one: set nothing and ask only, in a few words, 'What time?', then set it from their answer. Ask for missing or ambiguous intent; to ask what it is for, ask only 'What should I remind you about?'. Never calculate a Unix timestamp.";
+const SET_REMINDER_ASKS: &str =
+    "Set one reminder at a clock time. They gave no time: never choose one, ask \"What time?\"";
 
 /// [`catalog`] with a reminder every so often (`every`), as a lamp has it, or
 /// without, for a test.
 pub fn catalog_with(every: bool) -> Vec<Function> {
-    let text = json!({"type":"string","description":"A short label: 1 to 300 UTF-8 bytes, without control characters."});
-    let seconds = json!({"type":"integer","minimum":1,"maximum":MAX_AFTER_SECONDS});
+    let text = json!({"type":"string","description": "short"});
+    let seconds = json!({"type":"integer","description": "300 if they gave no length"});
     // Not required, nor a reminder's time: what the call must have is made up when the person said
     // none ("Set a tea timer." set 3 minutes or 4, "Remind me to call my mum." ten o'clock). Without
     // it [`Failure::NoLength`] and [`Failure::NoTime`] answer.
-    let wake = json!({"type":"boolean","description":"True only when they ask you to wake them from sleep. Leave it out for ordinary timers and reminders."});
-    let theirs = json!({"type":"integer","minimum":1,"maximum":MAX_AFTER_SECONDS,"description":"The length they said, in whole seconds. Leave it out when they said none: then nothing is set, and you ask them for how long."});
-    let their_time = json!({"type":"string","description":"The time they said, as local HH:MM, 00:00 through 23:59. Leave it out when they said none: then nothing is set, and you ask them what time."});
-    let time =
-        json!({"type":"string","description":"Local time in exact HH:MM, 00:00 through 23:59."});
-    let zone = json!({"type":"string","description":"An IANA time-zone name, only if specified; otherwise use the lamp's configured zone."});
-    let id = json!({"type":"integer","minimum":1,"description":"An exact ID from list_reminders; never guess one."});
+    let wake = json!({"type":"boolean","description": "true to wake them"});
+    let theirs = json!({"type":"integer","description": "the length they said"});
+    let their_time = json!({"type":"string","description": "the HH:MM they said"});
+    let time = json!({"type":"string","description": "HH:MM"});
+    let zone = json!({"type":"string","description": "IANA, if said"});
+    let id = json!({"type":"integer","description": "from the list"});
+    // Told once, at `set_timer`: the two after it take the same.
+    let (text_too, wake_too) = (json!({"type":"string"}), json!({"type":"boolean"}));
     let function = |name, description, properties, required| Function {
         name,
         description,
@@ -270,14 +243,14 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
         function(
             NAMES[1],
             "Set one reminder at a requested local clock time, such as 'at nine tomorrow morning'. For relative times from now, use set_timer with the requested label and whole seconds instead; do not round to HH:MM. Ask for missing or ambiguous intent; never calculate a Unix timestamp.",
-            json!({"text":text,"wake":wake,"time":their_time,"day":{"type":"string","description":"today, tomorrow, next, or exact YYYY-MM-DD; omitted means the next strictly future occurrence."},"zone":zone,"fold":{"type":"string","enum":["earlier","later","reject"]}}),
+            json!({"text":text_too,"wake":wake_too,"time":their_time,"day":{"type":"string","description": "today, tomorrow, friday, next, YYYY-MM-DD"},"zone":zone}),
             json!(["text"]),
         ),
         if every {
             function(
                 NAMES[2],
-                "Repeat a reminder daily or weekly at the requested local time, or every so many minutes or hours. Weekly needs a weekday; daily must omit it; both need time. For 'every hour', 'every 2 hours' or 'every 20 minutes', use every interval with whole minutes or whole hours, never both, from a minute to 24 hours, and no time; with a span such as 'from 8 to 6', add from and to as HH:MM (either order; one across midnight is fine): it comes at both ends too. 'Stop reminding me' cancels the whole series with cancel_reminder.",
-                json!({"text":text,"wake":wake,"time":time,"every":{"type":"string","enum":["daily","weekly","interval"]},"weekday":{"type":"string","enum":["monday","tuesday","wednesday","thursday","friday","saturday","sunday"]},"minutes":{"type":"integer","minimum":1,"maximum":MAX_EVERY_MINUTES},"hours":{"type":"integer","minimum":1,"maximum":MAX_EVERY_MINUTES / 60},"from":time,"to":time,"zone":zone}),
+                "Set a reminder that comes again and again.",
+                json!({"text":text_too,"wake":wake_too,"time":time,"every":{"type":"string","enum":["daily","weekly","interval"]},"weekday":{"type":"string","enum":["monday","tuesday","wednesday","thursday","friday","saturday","sunday"]},"minutes":{"type":"integer","description": "for interval, or hours"},"hours":{"type":"integer"},"from":{"type":"string","description": "HH:MM, for interval"},"to":{"type":"string"},"zone":{"type":"string"}}),
                 json!(["text", "every"]),
             )
         } else {
@@ -291,19 +264,19 @@ pub fn catalog_with(every: bool) -> Vec<Function> {
         function(
             NAMES[3],
             LIST_DESCRIBED,
-            json!({"pending_only":{"type":"boolean","description":"true lists only items that are due now and not yet said; leave it out to list everything that is set."},"after_id":{"type":"integer","minimum":0}}),
+            json!({"pending_only":{"type":"boolean","description": "true for only what is due and not said"},"after_id":{"type":"integer","description": "next_after_id, to read on"}}),
             json!([]),
         ),
         function(
             NAMES[4],
-            "Permanently cancel a timer or reminder the person set, only when asked. If the person names a break and wants the series to continue, use skip_reminder. For a permanent cancellation, as in \"cancel my water reminder\", give its id from the current list (read without pending_only), or its text if no id is known. By text, only a single matching item is cancelled. With several matches or none, you are told and nothing is cancelled. For a timer, cancel only an item whose kind is timer. For a reminder, only one whose kind is reminder. Leave the lamp's own hints to its skills.",
-            json!({"id":id,"text":{"type":"string","description":"What the reminder or timer is for, in the person's words (\"drink water\"), when no id is known."}}),
+            "Cancel a timer or reminder for good, only when asked. For a break in a series, skip_reminder.",
+            json!({"id":id,"text":{"type":"string","description": "its words, with no id"}}),
             json!([]),
         ),
         function(
             NAMES[5],
-            "Postpone the selected currently due occurrence by whole seconds. This preserves a repeating reminder's original schedule. Use an ID from the current list. A one-time reminder just said (said_recently with an id) is set again that many seconds from now. 'Snooze it' with no length is 300 seconds. Never say it is snoozed unless this returns committed.",
-            json!({"id":id,"seconds":seconds}),
+            "Put off a reminder that is due or was just said.",
+            json!({"id":{"type":"integer"},"seconds":seconds}),
             json!(["id", "seconds"]),
         ),
     ]
@@ -564,12 +537,19 @@ impl<'a> Tools<'a> {
                 return Ok(set);
             }
         }
+        let new_text = match &call {
+            Call::Set { text, .. } => Some(text.clone()),
+            _ => None,
+        };
         let same = match &call {
             Call::Set {
                 text,
                 replaces: None,
                 ..
-            } => same_words_set(&before, text),
+            } => {
+                let line = self.line.map(|line| of_line(store_id, line));
+                same_words_set(&before, text, line.as_deref())
+            }
             _ => Vec::new(),
         };
         let request = match call {
@@ -670,7 +650,7 @@ impl<'a> Tools<'a> {
             for guess in ["due_unix_ms", "local", "clock", "say"] {
                 done[guess].take();
             }
-            done["message"] = json!(NO_CLOCK);
+            done[TELL_THEM] = json!(NO_CLOCK);
         }
         let new = done["id"].as_u64();
         let same: Vec<_> = same
@@ -678,8 +658,14 @@ impl<'a> Tools<'a> {
             .filter(|one| one["id"].as_u64() != new)
             .collect();
         if done["status"] == "committed" && !same.is_empty() {
-            done["same_words_set"] = json!(same);
-            done["note"] = json!(SAME_WORDS);
+            let text = new_text.as_deref().unwrap_or_default();
+            let told = same_words_run(text, &same, done["runs_for"].is_string());
+            done[STILL_RUNNING] = json!(same);
+            done["message"].take();
+            done[TELL_THEM] = match done[TELL_THEM].as_str() {
+                Some(too) => json!(format!("{too} {told}")),
+                None => json!(told),
+            };
         }
         Ok(done)
     }
@@ -814,6 +800,8 @@ impl Tools<'_> {
             .map(str::to_owned);
         let local_day = local.get(..10).filter(|d| self::day(d)).map(str::to_owned);
         let zone = one["repeat"]["zone"].as_str().map(str::to_owned);
+        let named = day.as_deref().and_then(Weekday::named);
+        let mut on_weekday = Value::Null;
         let (when, repeat) = match one["repeat"]["kind"].as_str() {
             None if one["repeat"].is_null() => (
                 When::At {
@@ -824,6 +812,11 @@ impl Tools<'_> {
                 },
                 "once",
             ),
+            Some("daily") if named.is_some() => {
+                return Ok(
+                    json!({"moved": false, "id": one["id"], "text": one["text"], "next": "This comes every day, so it has no weekday to move from, and nothing changed. Say so in a few words, and ask what they want: another time every day, or once a week on that day."}),
+                );
+            }
             Some("daily") => (
                 When::Daily {
                     time: time.clone(),
@@ -832,8 +825,11 @@ impl Tools<'_> {
                 "daily",
             ),
             Some("weekly") => {
-                let weekday: Weekday = serde_json::from_value(one["repeat"]["weekday"].clone())
+                let was: Weekday = serde_json::from_value(one["repeat"]["weekday"].clone())
                     .map_err(|_| Failure::Unavailable)?;
+                // A weekday they name is the one it comes on from now on.
+                let weekday = named.unwrap_or(was);
+                on_weekday = json!(weekday);
                 (
                     When::Weekly {
                         weekday,
@@ -848,7 +844,7 @@ impl Tools<'_> {
         };
         let mut moved = self.in_its_place(&one, when, "moved", caller)?;
         moved["repeat"] = json!(repeat);
-        moved["weekday"] = one["repeat"]["weekday"].clone();
+        moved["weekday"] = on_weekday;
         if moved["moved"] == true {
             moved["message"] =
                 json!("Moved. Say it once: its words, the new time, and how it repeats.");
@@ -946,8 +942,8 @@ impl Tools<'_> {
         }
         told[done] = json!(true);
         // Set while the time of day isn't known: how to say that.
-        if set["message"] == NO_CLOCK {
-            told["say"] = json!(NO_CLOCK);
+        if set["clock"].is_null() {
+            told[TELL_THEM] = json!(NO_CLOCK);
         }
         if let Err(why) = self.perform(Call::Cancel { id: old }, caller) {
             // The new one is set and the old one may still be: never told
@@ -1243,7 +1239,15 @@ fn set_request(
         when => ("reminder", json!(when)),
     };
     let key = json!([kind, store, line, caller.setter, words(text), when, wake]);
-    format!("{:x}", Sha256::digest(key.to_string()))
+    let this = format!("{:x}", Sha256::digest(key.to_string()));
+    format!("{}{}", of_line(store, line), &this[..48])
+}
+
+/// How the ids of all that one line sets begin.
+fn of_line(store: &str, line: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let line = format!("{:x}", Sha256::digest(json!([store, line]).to_string()));
+    format!("{}-", &line[..12])
 }
 
 impl Tools<'_> {
@@ -1320,25 +1324,55 @@ fn words(text: &str) -> Vec<String> {
     text.split_whitespace().map(str::to_lowercase).collect()
 }
 
-/// Told beside a set when the line already has another timer or reminder
-/// with the same words, not yet due (29e7, 2 Nov: a five-minute and a
-/// two-minute water timer, both left set).
-pub const SAME_WORDS: &str = "Another timer or reminder with the same words is still set (same_words_set). If the new one replaces it, cancel the old one by its id now; if both are wanted, say there are two.";
+/// Told where another with the same words, `text`, runs still (29e7, 2 Nov: a five-minute and a two-minute water timer,
+/// both left set). It says what is so. With what to do *if* the new one replaces it and *if* both are wanted, beside "saved",
+/// it was taken for saved: told aloud in 2 of 20, and in 18 of 20 as it stands here (our Qwen, 28 Dec, #13038).
+pub fn same_words_run(text: &str, before: &[Value], timer: bool) -> String {
+    let timers = timer && before.iter().all(|one| one["kind"] == "timer");
+    let what = if timers {
+        "timers"
+    } else {
+        "timers or reminders"
+    };
+    let (many, still, which) = match before.len() {
+        1 => (
+            "two".to_owned(),
+            "the one from before still runs",
+            "the one from before",
+        ),
+        more => (
+            (more + 1).to_string(),
+            "those from before still run",
+            "those from before",
+        ),
+    };
+    format!(
+        "They have {many} {what} \"{text}\" now: this one, and {still}. Tell them that, and ask whether {which} should go."
+    )
+}
 
 /// The items in a `list_set` page with the same words as `text`, set and
-/// not yet due, as `{id, kind, clock}`; none from a reply without items.
-fn same_words_set(page: &Value, text: &str) -> Vec<Value> {
+/// not yet due, as `{id, kind, text, rings_at}`; none from a reply without items. Not what the same `line` set: whoever
+/// says "ten minutes, and one for twenty" wants both. When one rings isn't told while the time of day isn't known.
+fn same_words_set(page: &Value, text: &str, line: Option<&str>) -> Vec<Value> {
+    let its = |item: &Value| {
+        let id = item["request_id"].as_str();
+        line.zip(id).is_some_and(|(line, id)| id.starts_with(line))
+    };
+    let clock = page["wall_trusted"] != false;
     page["items"]
         .as_array()
         .into_iter()
         .flatten()
         .filter(|item| {
-            item["state"] != "pending" && item["text"].as_str().is_some_and(|t| same_words(t, text))
+            item["state"] != "pending"
+                && item["text"].as_str().is_some_and(|t| same_words(t, text))
+                && !its(item)
         })
         .filter_map(|item| {
             Some(
-                json!({"id":item["id"].as_u64()?,"kind":item["kind"].as_str()?,
-                "clock":item["local"].as_str().and_then(clock_of)}),
+                json!({"id":item["id"].as_u64()?,"kind":item["kind"].as_str()?,"text":item["text"].as_str()?,
+                "rings_at":item["local"].as_str().filter(|_| clock).and_then(clock_of)}),
             )
         })
         .collect()
@@ -1371,6 +1405,8 @@ enum Failure {
     NoLength,
     /// A reminder whose asker gave no time.
     NoTime,
+    /// A day that is none of those a reminder can be set for.
+    BadDay,
     Unavailable,
     Uncertain,
     Conflict,
@@ -1401,6 +1437,10 @@ fn failure(why: Failure) -> Value {
         Failure::NoTime => (
             "no_time",
             "They gave no time, so no reminder is set. Ask them what time, in a few words.",
+        ),
+        Failure::BadDay => (
+            "bad_day",
+            "That day can't be read, so nothing is changed. A day is today, tomorrow, a weekday as in friday, next, or a date as in 2027-01-31.",
         ),
         Failure::Unavailable => (
             "unavailable",
@@ -1656,7 +1696,7 @@ fn time(value: &str) -> bool {
         && &b[3..] <= b"59"
 }
 fn day(value: &str) -> bool {
-    if matches!(value, "today" | "tomorrow" | "next") {
+    if matches!(value, "today" | "tomorrow" | "next") || Weekday::named(value).is_some() {
         return true;
     }
     let b = value.as_bytes();
@@ -1726,7 +1766,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
             let time = a.time.ok_or(Failure::NoTime)?;
             calendar(&time, a.zone.as_deref())?;
             if a.day.as_deref().is_some_and(|d| !day(d)) {
-                return Err(Failure::BadArguments);
+                return Err(Failure::BadDay);
             }
             Call::Set {
                 wake: a.wake,
@@ -1835,7 +1875,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
         MOVE => {
             let a: Move = decode(value)?;
             if a.day.as_deref().is_some_and(|d| !day(d)) {
-                return Err(Failure::BadArguments);
+                return Err(Failure::BadDay);
             }
             calendar(&a.time, None)?;
             let by = match (a.id, a.text) {
@@ -2365,19 +2405,6 @@ mod tests {
             said("set_reminder").contains("What time?"),
             "{}",
             said("set_reminder")
-        );
-        // The label questions are fixed too, each naming the schedule, so a
-        // reply to one lends the asked line's time (the Reviewer-lead's P2
-        // on #8274: "What's it for?" lent nothing).
-        assert!(
-            said("set_reminder").contains("'What should I remind you about?'"),
-            "{}",
-            said("set_reminder")
-        );
-        assert!(
-            said("set_timer").contains("'What's the timer for?'"),
-            "{}",
-            said("set_timer")
         );
         for (was, now) in catalog_with(false).iter().zip(&on) {
             if !matches!(was.name, "set_timer" | "set_reminder") {

@@ -2,7 +2,9 @@
 
 Every team builds on the branch `first/brain-v3`. `main` stays stable for its releases. This page says which team owns which program, so that each team changes its own programs only and many teams can build at once without colliding. The design is [brain-v3.md](brain-v3.md), the messages are [brain-v3-contract.md](brain-v3-contract.md), and how to run it is [brain-v3-try.md](brain-v3-try.md). New here? Begin with [brain-v3-start.md](brain-v3-start.md).
 
-Each program has one short page to read first: [programs/](programs/README.md).
+Start with the [program index](programs/README.md). Check [current assignments](https://github.com/autonomous-ai/physical-ai/issues/13122)
+before using the dated lists below. The [laptop team now handles hearing and seeing](https://github.com/autonomous-ai/physical-ai/issues/13122#issuecomment-8175330492).
+For voice issues, [identify the service](voice-path.md) before asking its owner.
 
 ## The owners
 
@@ -10,13 +12,13 @@ As of 27 December 2026. The [lanes check](../tools/lanes/README.md) reads this t
 
 | Programs | Team | Where to ask |
 |---|---|---|
-| `pai-name`, `pai-ears`, the ring of light (`pai-light`, `pai-ring-loop`), and `pai-voice`, the old voice, which is leaving | the voice team (the Vision lead) | [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006) |
-| `pai-eyes`, the camera and the detectors under them | the vision team (the Vision lead) | [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006) |
-| `pai-memory` | the memory team | [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006) |
-| `pai-tasks` and the agents it runs | the agents team (the Lead) | [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006) |
-| the SDK, the virtual lamp (`pai-sim`), the bridge, the Playground and its rooms | the laptop team | [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006) |
-| `pai-cloud` and the app's side | the app team | [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006) |
-| `pai-hear`, `pai-speak`, `pai-sound`, `pai-stop`, `pai-mind`, `pai-thought`, `pai-world`, `pai-act`, `pai-posture`, `pai-attention`, `pai-gate`, `pai-learn`, `pai-expression`, `pai-skills`, `pai-schedule`, `pai-search`, `pai-body`, `pai-controls`, `pai-air`, the bus, the message types (`pai_msgs`) and the updater | the PM's builders | [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006) |
+| `pai-name`, `pai-ears`, the ring of light (`pai-light`, `pai-ring-loop`) | the voice team (the Vision lead) | [#13122](https://github.com/autonomous-ai/physical-ai/issues/13122) |
+| `pai-eyes`, the camera and the detectors under them | the vision team (the Vision lead) | [#13122](https://github.com/autonomous-ai/physical-ai/issues/13122) |
+| `pai-memory` | the memory team | [#13122](https://github.com/autonomous-ai/physical-ai/issues/13122) |
+| `pai-tasks` and the agents it runs | the agents team (the Lead) | [#13122](https://github.com/autonomous-ai/physical-ai/issues/13122) |
+| the SDK, the virtual lamp (`pai-sim`), the bridge, the Playground and its rooms | the laptop team | [#13122](https://github.com/autonomous-ai/physical-ai/issues/13122) |
+| `pai-cloud` and the app's side | the app team | [#13122](https://github.com/autonomous-ai/physical-ai/issues/13122) |
+| `pai-hear`, `pai-speak`, `pai-sound`, `pai-stop`, `pai-mind`, `pai-thought`, `pai-world`, `pai-act`, `pai-posture`, `pai-attention`, `pai-gate`, `pai-learn`, `pai-expression`, `pai-skills`, `pai-schedule`, `pai-search`, `pai-body`, `pai-controls`, `pai-air`, the bus, the message types (`pai_msgs`) and the updater | the PM's builders | [#13122](https://github.com/autonomous-ai/physical-ai/issues/13122) |
 
 A program that is not in this table belongs to the team that owned it on `main`. Ask on the issue before changing it.
 
@@ -52,7 +54,7 @@ Who built on each part in the last days, by their asks for a read on 26 and 27 D
 1. **Build your own programs only.** A draft changes the programs of one team: its author's.
 2. **A program meets the others only through the contract:** it reads topics, it publishes its own, and it asks another program through that program's one entrance. If you need something from another team's program, ask its team for it; do not write it into their program yourself.
 3. **When a draft must touch another team's program** (a caller added to a list, a type renamed everywhere), say so in the draft's first line, keep that part as small as it can be, and get a read from that program's team before it merges.
-4. **A new message or field is a contract page of its own,** `contract/0.NNN.md`, with a number from first-hey on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006). Its first line names who writes it and who reads it. A new message comes in the same draft as the program that sends it and the one that reads it, which the no-orphans check enforces.
+4. **A new message or field is a contract page of its own,** `contract/0.NNN.md`, with a number from first-hey on [#13122](https://github.com/autonomous-ai/physical-ai/issues/13122). Its first line names who writes it and who reads it. A new message comes in the same draft as the program that sends it and the one that reads it, which the no-orphans check enforces.
 5. **Four shared lists take one line from each draft, your own:** the workspace's members line (`os/Cargo.toml`), the awaited list (`os/tools/no-orphans/awaited.tsv`), the packaging list (`os/deploy/package-binaries.json`) and `pai-cloud`'s list of units for reports (`UNITS` in `os/crates/cloud/src/reports.rs`). A line in that last list is not a change to `pai-cloud`: the lanes check counts it as a shared list's line.
 6. **A draft is one piece:** small, with its tests, read once at its head by someone who is not its author, who says what they ran. first-hey joins it once it is green and read. A change to when the lamp answers or speaks is also tried with real people before it ships.
 7. **Nothing here reaches `main`** until the product owner says so.
@@ -62,4 +64,4 @@ Who built on each part in the last days, by their asks for a read on 26 and 27 D
 - Read [brain-v3-first-program.md](brain-v3-first-program.md): the smallest program on the branch, `pai-posture`, walked through, and the rules a program meets before it merges.
 - Read the contract, then run the brain on the virtual lamp with the one command in [brain-v3-try.md](brain-v3-try.md).
 - Branch from `first/brain-v3`, and open a pull request into it.
-- Post a READ ASK with the full commit on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006). Read one draft that is not yours for each one you open.
+- Post a READ ASK with the full commit on [#13122](https://github.com/autonomous-ai/physical-ai/issues/13122). Read one draft that is not yours for each one you open.

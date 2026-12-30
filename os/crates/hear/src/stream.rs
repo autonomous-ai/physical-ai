@@ -551,6 +551,33 @@ pub(crate) mod tests {
         assert!(talk.line(&service).await.is_none());
     }
 
+    /// On a link where no connection opens in time, a line that waited behind an opening that failed doesn't open its
+    /// own: it is read whole at once, not a whole wait later. One that comes after the failure opens anew.
+    #[tokio::test]
+    async fn a_line_behind_an_opening_that_failed_does_not_open_again() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        // It takes each connection and never answers.
+        let mute = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("ws://{}/ws/listen", mute.local_addr().unwrap());
+        let took = Arc::new(AtomicUsize::new(0));
+        let taking = took.clone();
+        tokio::spawn(async move {
+            let mut held = Vec::new();
+            while let Ok((socket, _)) = mute.accept().await {
+                taking.fetch_add(1, Ordering::SeqCst);
+                held.push(socket);
+            }
+        });
+        let (service_now, talk) = (service(address), talk::Reader::default());
+        let began = tokio::time::Instant::now();
+        let (first, second) = tokio::join!(talk.line(&service_now), talk.line(&service_now));
+        assert!(first.is_none() && second.is_none());
+        assert_eq!(took.load(Ordering::SeqCst), 1);
+        assert!(began.elapsed() < CONNECT + Duration::from_secs(1));
+        let (address, _) = listener(1).await;
+        assert!(talk.line(&service(address)).await.is_some());
+    }
+
     /// The answer about a line comes when the next one has begun, at lengths whose sum of hundredths falls short. Of a line
     /// that was cut nobody gets it.
     #[tokio::test]

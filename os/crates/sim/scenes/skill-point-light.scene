@@ -1,0 +1,8 @@
+# "Point the light", whole: they ask for light on their book. The head bends over the desk, the light goes to a clear white, and it takes a
+# look. That look finds the book off to the left, so it turns there once, before it says a word. After two minutes the head comes up by itself, and the light stays.
+# The model is scripted: what the picture shows is another count's.
+0:05 arrive
+0:08 sit
+0:10 camera open
+0:12 say Hey Lamp, can you light my book?
+2:45 end

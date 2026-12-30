@@ -30,7 +30,7 @@ use pai_bus::{
 };
 use pai_msgs::{
     ActProgress, ActRequest, ActSort, Actor, AnswerEnd, CallKind, CallVerdict, CalledWhy, Claim,
-    GateMaySay, GateStop, HearingTurn, OwnSound, Priority, RobotOutcome, SaidLine, Speech,
+    GateMaySay, GateStop, HearingTurn, OwnSound, Priority, Ring, RobotOutcome, SaidLine, Speech,
     TalkPiece, TurnState, VoiceNow, VoicePhrase, Went,
 };
 use serde::Deserialize;
@@ -55,15 +55,16 @@ const WHAT: &str = "say";
 /// How long the real voice's `hm` and `waking` last (`pai-speak`, `own_sound`).
 const HM_MS: u32 = 360;
 const WAKING_MS: u32 = 620;
+/// And a timer's ring, 0.8 s.
+const RING_MS: u32 = 800;
 /// Who may ask it, as the real voice lists them. A caller let in
 /// as the same user has no unit, and an action's goal can be ended only by the unit that asked it.
-const CALLERS: [Writer; 8] = [
+const CALLERS: [Writer; 7] = [
     Writer::new("pai-control.service", "pai"),
     Writer::new("pai-cloud.service", "pai"),
     Writer::new("pai-body.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
     Writer::new("pai-seen.service", "pai"),
-    Writer::new("pai-voice.service", "root"),
     Writer::new("pai-mind.service", "pai"),
     Writer::new("pai-act.service", "pai"),
 ];
@@ -387,6 +388,13 @@ fn speak(
     if late() {
         return not_begun("expired", None);
     }
+    if rings_alone(body) {
+        // It has no words, and says so: by that the mind knows that it rang and told nothing.
+        return Ended {
+            heard: Some(0),
+            ..make_a_sound(RING_MS, cancelled, voices)
+        };
+    }
     let at_us = voices.bus.now().monotonic_us;
     tell(&voices.lines, body, ask.map(|ask| ask.id.as_str()), at_us);
     let stopped = match (ask, body["text"].as_str()) {
@@ -428,7 +436,12 @@ fn speak_for_an_act(
         return not_begun("someone_talking", None);
     }
     if let Some(sound) = its_sound(body) {
-        return make_a_sound(sound, cancelled, voices);
+        let ms = match sound {
+            OwnSound::Hm => HM_MS,
+            OwnSound::Waking => WAKING_MS,
+            OwnSound::Breath => OwnSound::BREATH_MS,
+        };
+        return make_a_sound(ms, cancelled, voices);
     }
     let line = SaidLine {
         private_read: false,
@@ -458,14 +471,16 @@ fn its_sound(body: &Value) -> Option<OwnSound> {
     OwnSound::deserialize(&body["sound"]).ok()
 }
 
+/// A timer that rings with no words, as `pai-speak` takes it from the mind: they are on the phone.
+fn rings_alone(body: &Value) -> bool {
+    body[Ring::ARG] == json!(Ring::Timer)
+        && body[pai_msgs::ActRequest::RINGS] == true
+        && (["talk", "text", "file", "sound"].iter()).all(|has| body.get(has).is_none())
+}
+
 /// A sound of the lamp's own is no speech: `voice/state` stays as it is and no line is told. It takes
 /// its time, silently, and a stop cuts it.
-fn make_a_sound(sound: OwnSound, cancelled: &Arc<AtomicBool>, voices: &Voices) -> Ended {
-    let ms = match sound {
-        OwnSound::Hm => HM_MS,
-        OwnSound::Waking => WAKING_MS,
-        OwnSound::Breath => OwnSound::BREATH_MS,
-    };
+fn make_a_sound(ms: u32, cancelled: &Arc<AtomicBool>, voices: &Voices) -> Ended {
     locked(&voices.state).sounds(cancelled);
     voices.begins(cancelled);
     super::wait(Duration::from_millis(ms.into()), cancelled);
@@ -1130,8 +1145,8 @@ fn serve_on(
         );
         match door.server.recv_goal(POLL) {
             Ok(Some(goal)) => {
-                // What answers nobody and came just after that verdict, as `Desk::may` has it.
-                if now.owed() && goal.body["answers"] == false {
+                // What answers nobody and came just after that verdict, as `Desk::may` has it: what rings at its time is taken.
+                if now.owed() && goal.body["answers"] == false && goal.body["rings"] != true {
                     door.refuse(goal, VoiceNow::ANSWER_FIRST, None);
                 } else if let Some(taken) =
                     take(&mut door, goal, &mut active, &done, &voices, may.as_ref())
@@ -1205,6 +1220,7 @@ fn take(
         talk = Some(begun);
     } else if file.is_none()
         && its_sound(&body).is_none()
+        && !rings_alone(&body)
         && body["text"]
             .as_str()
             .is_none_or(|text| text.trim().is_empty())

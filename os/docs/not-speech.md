@@ -1,5 +1,21 @@
 # Sounds that are not speech, and answers that are not answers
 
+## Software V3
+
+Follow [the hearing line](pai-hear.md) to distinguish a noise from a
+request. `pai-sound` reports whether a block is the lamp's own sound.
+`pai-hear` reports the line even if no words came back. `pai-mind` decides
+whether it was a call. For a call that got no answer, see
+[spoken failures](hear-and-speak.md#when-there-is-no-answer).
+
+See the [voice path](voice-path.md) for the full sequence.
+
+---
+
+> **Software V2 record.** The rest of this page describes the earlier
+> implementation and its tests. Its commands and service names apply to
+> those builds only.
+
 Two things the runtime now stops by itself, because telling the model to
 stop them did not work. Status on 2026-10-13: on lamp-4ace the first has
 been seen to act on a played sound, without a fault; the second was built
@@ -157,7 +173,7 @@ them under the gate's 30, all closed after the four seconds the provider
 waits. The model said nothing to any of them, as it should. Three other parts
 of the lamp still took each one for talk:
 
-- The provider's own room judgement ([room_told](../crates/voice/src/room_told.rs))
+- The provider's own room judgement (`crates/voice/src/room_told.rs`)
   counted each as something said and left alone. Three of them inside 37 s
   (38, 17 and 13 blocks) made the room busy at 23:24:39, and the session was
   told "the office around you is busy, with people talking to each other". It

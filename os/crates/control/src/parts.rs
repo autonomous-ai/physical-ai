@@ -69,7 +69,7 @@ use crate::feelings;
 use crate::protocol::{
     Angles, Error, ErrorCode, LookAt, LookTarget, Op, Pattern, StateKind, VolumeStep,
 };
-use crate::session::{Parts, Reply};
+use crate::session::{Given, Parts, Reply};
 use crate::turns;
 
 /// How long a `say` may wait to begin before the voice lets it go.
@@ -976,6 +976,7 @@ impl Lamp {
                 None
             }
             Talks::Words(words) => Some(TalkPiece {
+                whole_so_far: false,
                 unbroken: false,
                 talk: id.clone(),
                 n: 1,
@@ -1476,9 +1477,10 @@ impl Parts for Lamp {
                     .clone()
                     .ok_or_else(|| Error::new(ErrorCode::Off, crate::tools::OFF))?;
                 let (task, name, args) = (*task, name.clone(), Value::Object(args.clone()));
-                Ok(Reply::Later(Box::new(move || {
-                    tools.call(task, &name, &args)
-                })))
+                let given = Given::default();
+                let says = given.clone();
+                let run = Box::new(move || tools.call(task, &name, &args, &says));
+                Ok(Reply::Given(run, given))
             }
             // Up to five round trips to pai-tasks: run off the door's and
             // the parts' locks, its answer to the asking connection (Seventh's
@@ -1772,7 +1774,7 @@ mod tests {
     fn answer(lamp: &mut Lamp, client: &str, re: u64, op: &Op) -> Result<Value, Error> {
         match lamp.reply(client, re, op, 0)? {
             Reply::Now(answer) => Ok(answer),
-            Reply::Later(run) => run(),
+            Reply::Later(run) | Reply::Given(run, _) => run(),
         }
     }
 
@@ -2218,7 +2220,7 @@ mod tests {
         let watch = Arc::new(Mutex::new(crate::watch::Watch::new()));
         let mut lamp = Lamp::new(quiet()).watching(watch.clone()).posing(npu);
         let later = |reply: Result<Reply, Error>| match reply.unwrap() {
-            Reply::Later(run) => run(),
+            Reply::Later(run) | Reply::Given(run, _) => run(),
             Reply::Now(now) => panic!("answered at once: {now}"),
         };
         let answer = later(lamp.reply("c_1", 1, &pose, 0)).unwrap();
@@ -2678,7 +2680,7 @@ mod tests {
     /// The part's wait, on a thread as the door runs it.
     fn later(reply: Result<Reply, Error>) -> std::thread::JoinHandle<Result<Value, Error>> {
         match reply.unwrap() {
-            Reply::Later(run) => std::thread::spawn(run),
+            Reply::Later(run) | Reply::Given(run, _) => std::thread::spawn(run),
             Reply::Now(with) => panic!("a reply later was wanted, not {with}"),
         }
     }

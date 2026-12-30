@@ -27,6 +27,8 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | `act/now` | – | `pai-act` |
 | `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
+| `body/gaze_command` | kept | `pai-attention` |
+| `body/joint_states` | – | `pai-body` |
 | `call/verdict` | kept | `pai-mind` |
 | `gate/senses` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-hear`, `pai-mind` |
@@ -51,7 +53,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-controls`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `mind/state` | kept | `pai-world` |
 | `tasks/request` | event | `pai-tasks` |
@@ -82,7 +84,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 - **On a lamp:** `os/deploy/product/pai-thought.service`
 - **Tests:** beside the code and in `os/crates/thought/tests/full_log.rs`, `os/crates/thought/tests/opening40.rs`, `os/crates/thought/tests/program.rs`, `os/crates/thought/tests/senses_told.rs`
 - From `os/` run `cargo test --locked -p pai-thought --bin pai-thought`.
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-joke`, `first-two-talking`, `go-on-after-wait`, `idle-feeling`, `idle-shift`, `light-at-its-lowest`, `living-heard`, `model-gone`, `night-rest`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `thought-feeling-acts`, `thought-finds-thing`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-skill-twice`, `thought-tools`, `thought-waited`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-joke`, `first-two-talking`, `go-on-after-wait`, `idle-feeling`, `idle-shift`, `light-at-its-lowest`, `living-heard`, `model-gone`, `news-on-the-phone`, `night-rest`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `thought-acts-first`, `thought-feeling-acts`, `thought-finds-thing`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-no-room`, `thought-skill-twice`, `thought-theirs-first`, `thought-tools`, `thought-waited`, `thought-welcome`
 
 <!-- /facts -->
 

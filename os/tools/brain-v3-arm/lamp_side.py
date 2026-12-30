@@ -1,9 +1,11 @@
 """Run over the owner's SSH connection. No persistent service or credentials."""
+import contextlib
 import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -80,6 +82,8 @@ INSTALLED = (
     "tasks/.local/share/harness/node", "tasks/.cache", "tasks/.npm",
 )
 GIB = 1024 ** 3
+# Whose agent works all day in the folders that are copied. Nothing else of the lamp needs them to run.
+AGENTS = ("pai-hermes-gateway.service", "pai-openclaw-gateway.service")
 
 
 def exclusions():
@@ -105,14 +109,30 @@ def packing():
             *("--exclude=" + path for path in exclusions()), "-C", "/", *paths]
 
 
+def tar(*args, **kwargs):
+    """Runs GNU tar. Says what was written to while it read, by its exit 1: the archive is whole, but such a file or
+    folder may be in it as it was a moment earlier or later. Anything else that is wrong is exit 2 and raises."""
+    result = subprocess.run(["tar", *args], env=dict(os.environ, LC_ALL="C"), stderr=subprocess.PIPE, text=True, **kwargs)
+    if result.returncode not in (0, 1):
+        print(result.stderr, end="", file=sys.stderr, flush=True)
+        result.check_returncode()
+    return result
+
+
+def written_to(result):
+    # The folder below /etc or /var/lib is enough: a file's own name can be private.
+    changed = re.findall(r"^tar: ((?:etc|var/lib)/[^/:]+).*: (?:file changed as we read it|File removed before we read it|"
+                         r"File shrank by .*)$", result.stderr, re.M) if result.returncode else []
+    return sorted(set(changed))
+
+
 def archive_size():
     if BACKUP.exists():
         require(not BACKUP.is_symlink() and BACKUP.is_file() and BACKUP.stat().st_size > 0,
                 "Check the private backup before switching.")
         return 0
     # GNU tar can count even sparse files and archive headers without writing a byte to disk.
-    result = subprocess.run(["tar", "--totals", "-cf", "/dev/null", *packing()], env=dict(os.environ, LC_ALL="C"),
-                            stderr=subprocess.PIPE, text=True, check=True)
+    result = tar("--totals", "-cf", "/dev/null", *packing())
     for line in result.stderr.splitlines():
         if line.startswith("Total bytes written: "):
             return int(line.split()[3])
@@ -138,17 +158,33 @@ def capacity(build, saved):
                 f"have {free / GIB:.2f} GiB. Nothing switched.")
 
 
+@contextlib.contextmanager
+def agents_rest():
+    """The agent writes without a pause, and a database copied in the middle of that may be of no use. The switch
+    restarts it a moment later anyway, so it loses no more by this."""
+    running = [unit for unit in AGENTS if prop(unit, "ActiveState") in ("active", "activating")]
+    try:
+        if running:
+            print("The agent rests while the lamp's data is copied.", flush=True)
+            subprocess.run(["systemctl", "stop", *running], check=True)
+        yield
+    finally:
+        if running:
+            subprocess.run(["systemctl", "start", *running], check=True)
+
+
 def backup():
     # Never stream personal data to the computer. Publish only a complete archive.
     BACKUP.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     require(not BACKUP.is_symlink(), "Unexpected backup link.")
     if not BACKUP.exists():
-        with tempfile.NamedTemporaryFile(dir=BACKUP.parent) as tmp:
-            subprocess.run(["tar", "-cf", "-", *packing()],
-                           stdout=tmp, check=True)
+        with tempfile.NamedTemporaryFile(dir=BACKUP.parent) as tmp, agents_rest():
+            changed = written_to(tar("-cf", "-", *packing(), stdout=tmp))
             os.fsync(tmp.fileno())
             subprocess.run(["tar", "-tf", tmp.name], stdout=subprocess.DEVNULL, check=True)
             os.link(tmp.name, BACKUP)
+        if changed:
+            print("Still written to during the copy: " + ", ".join(changed), flush=True)
     require(BACKUP.is_file() and BACKUP.stat().st_size > 0, "Check the private backup before switching.")
     print(f"First backup on this lamp: {BACKUP}", flush=True)
 
@@ -303,6 +339,9 @@ def apply(action):
         try:
             body_on()
             pause_updates(info)
+            # Here the updater can't start the agent again in the middle of the copy, and a lost connection can't leave
+            # it stopped.
+            backup()
             body_on()
             switch("on")
             updates_off()
@@ -362,7 +401,6 @@ def run(action, *args):
         require(size > 0, "Empty build.")
         capacity(size, archive_size())
         receive(args[0], size)
-        backup()
         supervised("on")
     elif not STATE.exists():
         require(not MARK.exists(), "An interrupted trial needs attention. Restart the lamp.")

@@ -33,14 +33,19 @@ It keeps no sound: a fraction of a second, then only numbers.
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `board/state` | – | `pai-health` |
+| `body/now` | – | `pai-body` |
+| `body/posture` | kept | `pai-posture` |
+| `call/verdict` | kept | `pai-mind` |
+| `hearing/line` | event | `pai-hear`, `pai-mind` |
 | `mic2/audio` | – | `pai-sound` |
+| `mic2/over_voice` | – | `pai-sound` |
 | `mic2/sleep_audio` | – | `pai-sound` |
 | `speaker/played` | – | `pai-sound` |
 | `voice/line` | – | `pai-speak` |
-| `voice/playout` | – | – |
-| `voice/said` | – | – |
 | `voice/saying` | event | `pai-speak` |
 | `voice/sentence` | event | – |
+| `voice/state` | – | `pai-speak` |
 
 ## What it writes
 
@@ -53,7 +58,9 @@ It keeps no sound: a fraction of a second, then only numbers.
 
 No fixed bus service or action provided.
 
-No fixed bus service or action called.
+| It asks | Answered by |
+|---|---|
+| `hearing/its_name` | `pai-hear` |
 
 ## Its code and tests
 

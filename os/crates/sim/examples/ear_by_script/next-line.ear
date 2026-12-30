@@ -1,0 +1,13 @@
+# The sound lies near the end of a line for somebody else, and the next one begins before it is judged.
+model person the weather
+line a
+grows 300 I said the left
+sounds 0.97
+wait 400
+over I said the left one and then the weather
+line b
+grows 450 until Tuesday so we take the other road I think and not the one by the lake then and the weather
+over until Tuesday so we take the other road I think and not the one by the lake then and the weather
+wait 1500
+expect answered no
+expect talk-open 3000

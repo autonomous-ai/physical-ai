@@ -2,7 +2,7 @@
 group: Light
 position: 16
 name: point-light
-description: When asked to point or shine your light on a thing they name on the desk ("point the light at my book", "light my book"): puts your light on it.
+description: When asked to point or shine your light on something in front of you ("point the light at my book", "light my book"): your head bends over the desk, your light is on it, and you get the picture of it with that, so you need no look before.
 ---
 
 # Point the light
@@ -16,9 +16,10 @@ up after two minutes, or when you ask it for something else.
 
 What it can and cannot do:
 
-- It aims with what it sees: the voice's look at the desk, and the model
-  saying whether the thing is ahead, to the left or to the right. The eyes
-  find faces only, so the lamp cannot find a book by itself.
+- It aims with what it sees: one look at the desk, which says whether the
+  thing is ahead, to the left or to the right. The turn follows that look,
+  before the lamp says a word. The eyes find faces only, so the lamp cannot
+  find a book without it.
 - It turns its base by a share of what its camera sees across (half the
   half-picture, as it turns to a face there), within the reach its gaze is
   given; it does not move its arm to reach farther.

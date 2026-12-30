@@ -198,6 +198,13 @@ impl Talk {
         for words in self.cut.words(&piece.text) {
             self.part(words);
         }
+        // Whole for now, though no sentence ended: what it held for more is said, and more may follow.
+        if piece.whole_so_far
+            && piece.ended.is_none()
+            && let Some(rest) = self.cut.rest()
+        {
+            self.part(rest);
+        }
         if let Some(ended) = piece.ended {
             let whole = ended == AnswerEnd::Whole;
             // Half a sentence whose writer went isn't said.

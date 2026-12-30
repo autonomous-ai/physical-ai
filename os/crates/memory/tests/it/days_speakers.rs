@@ -253,7 +253,7 @@ fn forget_said_removes_exactly_that_speakers_room_lines_and_their_versions() {
     );
     let (gone, log) = ask(&mut store, json!({"op":"forget_said","speaker":MAI}), NOW);
     assert_eq!(counts(gone.clone()), json!({"ok":true,"removed":3}));
-    assert_eq!(log, "forget_said person=everyone ok entries=0");
+    assert_eq!(log, "forget_said person=everyone ok removed=3");
     for id in [hers, violet, corrected] {
         assert!(!exists(&store, "everyone", id), "{id}");
     }

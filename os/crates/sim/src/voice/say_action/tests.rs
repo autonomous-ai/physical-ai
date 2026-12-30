@@ -883,6 +883,16 @@ fn a_mute_ends_a_talk_by_the_person_and_lets_none_begin() {
     mind.goal("say-4", &rings, wait).unwrap().unwrap();
     let rang = end();
     assert_eq!((rang.0.as_str(), rang.1), ("say-4", Went::Did));
+
+    // On the phone it rings and says nothing, and its end says that no word was heard.
+    let alone = json!({"rings": true, "ring": "timer", "answers": false, "cause": "d-5",
+        "claim": minds_claim("skill", 20_000_000)});
+    mind.goal("say-7", &alone, wait).unwrap().unwrap();
+    let rang: RobotOutcome = acts.recv(wait).unwrap().unwrap().parse().unwrap();
+    assert_eq!(
+        (rang.ask.as_str(), rang.outcome, rang.heard),
+        ("say-7", Went::Did, Some(0))
+    );
     let _ = std::fs::remove_dir_all(root);
 }
 

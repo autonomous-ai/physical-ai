@@ -1,0 +1,9 @@
+# Words said to the lamp don't stand behind a thought that nobody waits for (29 Dec, #13122). Each of its own thoughts takes 3 s here, as on a
+# busy morning, and one begins as the one before it ends: so one is under way as he speaks. It is let go, theirs begins at once, and the lean
+# is asked of the body within a second and a half of his words. Behind the end of the slow thought it came 3 s later.
+# Run it with `pai-sim run DIR --brain --thought-script thought-theirs-first.thought.json`.
+0:05 arrive
+0:08 sit
+0:09 camera open
+0:22 say Hey Lamp, it was a long day.
+0:50 end

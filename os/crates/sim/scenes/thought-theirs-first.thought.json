@@ -1,0 +1,24 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "when": "write your actions first",
+      "first_ms": 500,
+      "every_ms": 60,
+      "say": "actions:\n- act: lean\n- note: today: a long day\nseeing: someone at the desk\nlistening: for me: a long day\nthe people: one, tired\nthe mood: still\nawareness: they are tired\nthought: stay close\nattending: nothing\nhabits: nothing\naction selection: come close\nlearning: they had a long day\nmy notes: how was it"
+    },
+    {
+      "when": "write your actions first",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "actions: none\nseeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: still\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing",
+      "again": true
+    },
+    {
+      "first_ms": 600,
+      "every_ms": 120,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: still\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: none",
+      "again": true
+    }
+  ]
+}

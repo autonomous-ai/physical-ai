@@ -1,0 +1,9 @@
+kind = "core"
+version = "1.0.0"
+
+[permissions]
+body = true
+core = ["own_move"]
+
+[[do]]
+body = { gesture = "nod" }

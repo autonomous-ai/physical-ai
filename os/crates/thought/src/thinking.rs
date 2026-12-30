@@ -18,12 +18,27 @@ pub struct Known {
 #[derive(Debug, Default)]
 pub struct Thinking {
     unanswered: bool,
+    /// The journal has it that the model can't be reached.
+    said_unreached: bool,
 }
 
 impl Thinking {
     /// An ask of the model ended: answered, whatever the answer was worth, or not.
     pub fn asked(&mut self, answered: bool) {
         self.unanswered = !answered;
+    }
+
+    /// The chat at start got no answer, and the journal says so.
+    pub fn unreached_at_start(&mut self) {
+        self.asked(false);
+        self.said_unreached = true;
+    }
+
+    /// Whether the journal still has it that the model can't be reached, and it has answered since: to be said once. After a power cut the
+    /// lamp is up before its network is, and the check that reads that line held a lamp that thought well for one that needs a restart
+    /// (E26 on #13122, 29 Dec).
+    pub fn answers_by_now(&mut self) -> bool {
+        !self.unanswered && std::mem::take(&mut self.said_unreached)
     }
 
     /// What keeps it from thinking now; none while it can.
@@ -60,6 +75,24 @@ mod tests {
         thinking.asked(false);
         assert_eq!(thinking.why(WELL), Some(MindState::UNANSWERED));
         thinking.asked(true);
+        assert_eq!(thinking.why(WELL), None);
+    }
+
+    /// Not reached at start, before the network was there: the first answer takes that back, once. Steps without one don't, nor does an
+    /// answer where it was reached at start.
+    #[test]
+    fn the_first_answer_takes_back_that_it_cant_be_reached() {
+        let mut thinking = Thinking::default();
+        thinking.asked(true);
+        assert!(!thinking.answers_by_now());
+        thinking.unreached_at_start();
+        assert_eq!(thinking.why(WELL), Some(MindState::UNANSWERED));
+        assert!(!thinking.answers_by_now());
+        thinking.asked(false);
+        assert!(!thinking.answers_by_now());
+        thinking.asked(true);
+        assert!(thinking.answers_by_now());
+        assert!(!thinking.answers_by_now());
         assert_eq!(thinking.why(WELL), None);
     }
 

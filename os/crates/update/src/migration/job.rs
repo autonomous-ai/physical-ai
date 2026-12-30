@@ -27,9 +27,12 @@ use crate::{
     round::Config,
     world::{Disk, Statvfs, Systemd},
 };
+pub(crate) use automatic::JOB_UNIT;
 use std::{fs, io, path::Path};
-pub(crate) use switch::put_back;
 pub(super) use switch::{ACTIVE, HELD};
+#[cfg(test)]
+pub(crate) use switch::{FLAGS, PHASES};
+pub(crate) use switch::{blocking, put_back_and_site};
 pub use switch::{
     cleanup_completed, held_health, migrate, recover_if_abandoned, restore, return_gone,
     return_gone_at,
