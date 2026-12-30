@@ -1416,6 +1416,10 @@ pub struct Mind {
     which: std::sync::Mutex<Option<tasks::AskedWhich>>,
     /// What somebody was asked for their yes to, for the lines after it ([`asked_first::note`]).
     asked_first: std::sync::Mutex<Vec<Asked>>,
+    /// What memory told as closest beside a forget that took something ([`acts::CLOSEST`]), the newest last,
+    /// for the lines after it too: each goes with their yes to the question about it alone, and a repeat of
+    /// the same forget is none ([`acts::forgets_offered`]). Kept until the talk is over ([`Mind::talk_over`]).
+    offered: std::sync::Mutex<Vec<String>>,
     /// What the talk waits for from somebody, for the thinking ([`asked_first::Waits`]).
     pub waits_for: Arc<asked_first::Waits>,
     /// The reminder or timer that is due, and the ended work they weren't told of ([`owed`]).
@@ -2041,6 +2045,7 @@ impl Mind {
             untold: std::sync::Mutex::default(),
             which: std::sync::Mutex::default(),
             asked_first: std::sync::Mutex::default(),
+            offered: std::sync::Mutex::default(),
             waits_for: Arc::default(),
             owed: std::sync::Mutex::default(),
             coming: std::sync::Mutex::default(),
@@ -4337,12 +4342,43 @@ impl Mind {
             // A closest beside a forget that took something is the model's guess at what else they
             // meant, by meaning: one forget of it at the line that was told it would take what they
             // never named (Nova, 29 Dec: "forget what I said about my car" took "my husband drives a
-            // red Fiat" too). It goes at a later line of theirs, once they have answered.
-            if !answer.offered.is_empty() {
-                let theirs = line.said().theirs().words();
-                if let Some(closest) = acts::forgets_offered(call, &answer.offered, &theirs) {
-                    results.push(acts::ask_first(closest));
-                    continue;
+            // red Fiat" too). It goes with their yes to the question about it alone: a later line of
+            // theirs that is none, the very request heard again among them, took it as well (Nova, 30 Dec:
+            // "forget that I'm allergic to walnuts" twice took "my daughter is allergic to peanuts", #13089).
+            let offered: Vec<String> = (answer.offered.iter())
+                .chain(self.offered.lock().as_deref().into_iter().flatten())
+                .cloned()
+                .collect();
+            let theirs = line.said().theirs().words();
+            let closest: Vec<String> = (acts::forgets_offered(call, &offered, &theirs).into_iter())
+                .map(str::to_owned)
+                .collect();
+            if !closest.is_empty() {
+                let whose = match answer.whose_yes(call) {
+                    Some(whose) => whose.clone(),
+                    None => {
+                        (self.who_said(answer, call).await).map_or(Whose::Anybody, Whose::Person)
+                    }
+                };
+                let whether = acts::forget_whether(&closest);
+                match self.their_yes(call, (acts::FORGET, &whether, whose), turn, answer) {
+                    // What it takes is let go of once it is gone, below.
+                    Yes::Said => {}
+                    Yes::Already(told) => {
+                        results.push(told);
+                        continue;
+                    }
+                    Yes::Cut => {
+                        results.push(acts::not_taken(rules::why::CUT));
+                        continue;
+                    }
+                    not_yet @ (Yes::AskFirst | Yes::SaidNo | Yes::TooSoon | Yes::HeldBack) => {
+                        let quoted: Vec<String> =
+                            closest.iter().map(|line| for_me::quoted(line)).collect();
+                        let will = format!("Forgotten: {}", quoted.join("; "));
+                        results.push(answer.asks_of(&not_yet, will, acts::ask_first(&closest)));
+                        continue;
+                    }
                 }
             }
             let actors = self.actors.clone();
@@ -4459,6 +4495,14 @@ impl Mind {
                     }
                     if calls[at].name == acts::FORGET {
                         self.let_go_of_hard();
+                        // What it took is no closest to ask about any more.
+                        if result["ok"] == true {
+                            let words = &calls[at].args["words"];
+                            acts::let_go_of_taken(&mut answer.offered, words);
+                            if let Ok(mut offered) = self.offered.lock() {
+                                acts::let_go_of_taken(&mut offered, words);
+                            }
+                        }
                         answer.forgot |= result["ok"] == true;
                         answer.names_it = true;
                         if result["ok"] == true || result["why"] == acts::NOTHING_FOUND {
@@ -4555,6 +4599,15 @@ impl Mind {
                 }
                 Err(_) => results.push(serde_json::json!({"ok": false, "why": "failed"})),
             }
+        }
+        // What this round was told as closest waits for their yes at the lines after it too.
+        if !answer.offered.is_empty()
+            && let Ok(mut offered) = self.offered.lock()
+        {
+            offered.retain(|line| !answer.offered.contains(line));
+            offered.append(&mut answer.offered);
+            let over = offered.len().saturating_sub(acts::MOST_OFFERED);
+            offered.drain(..over);
         }
         self.not_done(cause, calls, &results);
         // The words after the acts say only what the outcomes say (checklist test 35): waited
@@ -4794,6 +4847,10 @@ impl Mind {
         let went = told.get("gone").is_some();
         answer.forgot |= went;
         answer.forgotten = whose.filter(|_| went);
+        // Nor is anything memory told as closest before.
+        if went && let Ok(mut offered) = self.offered.lock() {
+            offered.clear();
+        }
         // As anything else asked of memory, it is no actor's act (contract's `mind/decision`).
         told
     }
@@ -5028,15 +5085,21 @@ impl Mind {
         Some(work::Answered { id, told })
     }
 
-    /// What waits for a yes goes with the talk it was asked in, as the world tells it.
+    /// What waits for a yes goes with the talk it was asked in, as the world tells it, and so does what memory
+    /// told as closest beside a forget ([`Mind::offered`]).
     pub(crate) fn talk_over(&self) {
         let over = |world: Value| world["conversation_open"] == false;
-        if self.asked_first.lock().is_ok_and(|open| !open.is_empty())
-            && self.senses.world().is_some_and(over)
-            && let Ok(mut open) = self.asked_first.lock()
-        {
+        let asked = self.asked_first.lock().is_ok_and(|open| !open.is_empty());
+        let offered = self.offered.lock().is_ok_and(|offered| !offered.is_empty());
+        if !(asked || offered) || !self.senses.world().is_some_and(over) {
+            return;
+        }
+        if asked && let Ok(mut open) = self.asked_first.lock() {
             open.clear();
             self.held_back.talk_over();
+        }
+        if let Ok(mut offered) = self.offered.lock() {
+            offered.clear();
         }
     }
 
@@ -6413,9 +6476,9 @@ struct Answer {
     /// This line asked memory to forget something, whatever memory answered. Kept, the line itself
     /// would be something of it: asked again, memory would forget that and the lamp say it was done.
     names_it: bool,
-    /// What memory still keeps closest to a forget's words, as this line's forgets that took something
-    /// were told it ([`acts::CLOSEST`]): none of it is forgotten at this line, only at a later line of
-    /// theirs, once they have answered.
+    /// What memory still keeps closest to a forget's words, as this round's forgets that took something
+    /// were told it ([`acts::CLOSEST`]): kept for the lines after it at the round's end ([`Mind::offered`]),
+    /// and forgotten with their yes to the question about it alone.
     offered: Vec<String>,
     /// Its rows of the day's record.
     telling: record::Telling,

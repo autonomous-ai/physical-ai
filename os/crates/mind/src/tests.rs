@@ -1170,6 +1170,81 @@ async fn a_closest_line_is_not_forgotten_without_their_yes() {
     assert_eq!(held[acts::CLOSEST], json!([fiat]), "{held}");
 }
 
+/// Nova, 30 Dec (kit-nova-1229, s032, #13089): "forget that I'm allergic to walnuts" took the walnut
+/// line, and memory told "my daughter is allergic to peanuts" as the closest. Heard again, the very same
+/// request forgot that one too. A closest goes with their yes to the question about it alone: the
+/// request again is none, and leaves it.
+#[tokio::test]
+async fn a_closest_line_goes_only_with_their_yes_to_the_question_about_it() {
+    let walnuts = "Hey Lamp, forget that I'm allergic to walnuts.";
+    let peanuts = "Hey Lamp, my daughter is allergic to peanuts.";
+    let (mine, hers) = (
+        json!(["allergic", "walnuts"]),
+        json!(["daughter", "allergic", "peanuts"]),
+    );
+    let forget = |words: &Value| Turn::says(&[]).calling("forget", json!({ "words": words }));
+    let ask = |words: &Value| json!({"op": "forget_about", "about": [words]});
+    let question = || Turn::says(&["Your daughter's peanut allergy too?"]);
+    let cases = [
+        (
+            "the same request twice",
+            vec![walnuts, walnuts],
+            vec![forget(&mine), question(), forget(&hers), question()],
+            vec![ask(&mine)],
+        ),
+        (
+            // Its question waits, and the request again is judged no yes to it.
+            "the same request while its question waits",
+            vec![walnuts, walnuts],
+            vec![
+                forget(&mine),
+                forget(&hers),
+                question(),
+                forget(&hers),
+                Turn::says(&["No"]),
+                question(),
+            ],
+            vec![ask(&mine)],
+        ),
+        (
+            "their yes to the question",
+            vec![walnuts, "Yes."],
+            vec![
+                forget(&mine),
+                forget(&hers),
+                question(),
+                Turn::says(&["Okay."]),
+                Turn::says(&["Yes"]),
+                // Nothing was left out.
+                Turn::says(&["No"]),
+                Turn::says(&["It's gone."]),
+            ],
+            vec![ask(&mine), ask(&hers)],
+        ),
+    ];
+    for (what, lines, turns, sent) in cases {
+        let model = Scripted::new(turns);
+        let removed = json!({"ok": true, "removed": 1});
+        let stage = Arc::new(Stage::default().answering(acts::MEMORY_FORGET, Ok(removed)));
+        let senses = Given {
+            world: Some(standing()),
+            recalled: vec![peanuts.to_owned()],
+            recall_wait: Duration::ZERO,
+        };
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        for (n, words) in lines.into_iter().enumerate() {
+            hear(&mind, line(&format!("l-{n}"), words)).await;
+        }
+        let asked: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
+        assert_eq!(asked, sent, "{what}");
+    }
+}
+
 /// A thing they named themselves is no guess: "forget the blue Volvo and the red Fiat", with both
 /// forgets in one turn, sends both, though the Fiat line came back as the Volvo's closest first.
 #[tokio::test]

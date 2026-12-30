@@ -166,41 +166,71 @@ pub const STAYS: &str = "still_on";
 /// said to them word for word in 6 of 10, and this one told in its own words 10 of 10 (27 Dec).
 pub const IF_IT_STAYS: &str =
     "Say that you have forgotten it, and that this one is still on. Ask whether it should go too.";
-/// Why a [`FORGET`] was not done: it would take a [`CLOSEST`] line the same line was told beside a
-/// forget that took something, which the person never named ([`forgets_offered`]).
+/// Why a [`FORGET`] was not done: it would take a [`CLOSEST`] line told beside a forget that took
+/// something, which the person never named, and they haven't said yes to the question about it
+/// ([`forgets_offered`]).
 pub const ASK_FIRST: &str = "ask_first";
 /// What the talk does with a [`FORGET`] held for [`ASK_FIRST`].
 pub const IF_CLOSEST: &str =
     "Ask them whether they meant this one too, in its own words. Forget it only after their yes.";
 
-/// The [`CLOSEST`] line, of those this line was told (`offered`), that a [`FORGET`] would take by
-/// memory's own match of its words, when the person's own line (`theirs`) doesn't name it in those
-/// words. Closest is what memory still keeps nearest by meaning, a guess at what they meant: "my
-/// husband drives a red Fiat" after "forget what I said about my car" (Nova, 29 Dec). It is forgotten
-/// at a later line of theirs, once they have answered, never at the one it was told at. What they
-/// named themselves ("forget the blue Volvo and the red Fiat") is no guess, and goes.
+/// The [`CLOSEST`] lines, of those the talk was told (`offered`), that a [`FORGET`] would take by
+/// memory's own match of its words, when the person's own line (`theirs`) doesn't name them in those
+/// words: memory takes every line with all of them, so all are asked about at once. Closest is what
+/// memory still keeps nearest by meaning, a guess at what they meant: "my husband drives a red Fiat"
+/// after "forget what I said about my car" (Nova, 29 Dec). It is forgotten with their yes to the
+/// question about it alone ([`forget_whether`]), never at the line it was told at, nor at a later one
+/// that is no yes: "forget that I'm allergic to walnuts" heard twice took "my daughter is allergic to
+/// peanuts" at the second (Nova, 30 Dec, #13089). What they named themselves ("forget the blue Volvo
+/// and the red Fiat") is no guess, and goes.
 pub(crate) fn forgets_offered<'a>(
     call: &Call,
     offered: &'a [String],
     theirs: &str,
-) -> Option<&'a str> {
+) -> Vec<&'a str> {
     if call.name != FORGET {
-        return None;
+        return Vec::new();
     }
     let about = pai_msgs::thought_forget::subjects_of(&[forget_words(&call.args["words"])]);
     if about.is_empty() || pai_msgs::thought_forget::about_any(&about, theirs) {
-        return None;
+        return Vec::new();
     }
-    let mut lines = offered.iter();
-    let taken = lines.find(|line| pai_msgs::thought_forget::about_any(&about, line))?;
-    Some(taken.as_str())
+    let mut taken: Vec<&str> = (offered.iter())
+        .filter(|line| pai_msgs::thought_forget::about_any(&about, line))
+        .map(String::as_str)
+        .collect();
+    taken.dedup();
+    taken
 }
 
-/// A [`FORGET`] held for the person's yes ([`forgets_offered`]): the closest line it would take, to ask
+/// Of the `offered` [`CLOSEST`] lines, those a [`FORGET`] that took something has taken too, by
+/// memory's own match of its `words`: none of them is to be asked about any more.
+pub(crate) fn let_go_of_taken(offered: &mut Vec<String>, words: &Value) {
+    let about = pai_msgs::thought_forget::subjects_of(&[forget_words(words)]);
+    offered.retain(|line| !pai_msgs::thought_forget::about_any(&about, line));
+}
+
+/// What the person is asked of the `closest` lines a [`FORGET`] would take ([`forgets_offered`]), as it
+/// goes on from "You asked somebody".
+pub(crate) fn forget_whether(closest: &[String]) -> String {
+    let quoted: Vec<String> = closest
+        .iter()
+        .map(|line| crate::for_me::quoted(line))
+        .collect();
+    format!(
+        "whether they meant this too, and it is to be forgotten: {}",
+        quoted.join(" and ")
+    )
+}
+
+/// The most [`CLOSEST`] lines that wait for their yes at once ([`forgets_offered`]): the oldest go first.
+pub(crate) const MOST_OFFERED: usize = 8;
+
+/// A [`FORGET`] held for the person's yes ([`forgets_offered`]): the closest lines it would take, to ask
 /// them about.
-pub(crate) fn ask_first(closest: &str) -> Value {
+pub(crate) fn ask_first(closest: &[String]) -> Value {
     let mut told = not_taken(ASK_FIRST);
-    told[CLOSEST] = json!([closest]);
+    told[CLOSEST] = json!(closest);
     told["next"] = IF_CLOSEST.into();
     told
 }
@@ -1408,7 +1438,7 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         ),
         function(
             FORGET,
-            "Forget one thing for good, only when clearly asked: \"forget what I told you about Anna\", never \"never mind\" or \"forget it\". Everything with all the words, as written, goes. Found nothing, and closest holds what they meant: forget that, by its own words. Found something: ask whether they meant closest too; forget it after their yes. Unsure: ask.",
+            "Forget one thing for good, only when clearly asked: \"forget what I told you about Anna\", never \"never mind\" or \"forget it\". Everything with all the words, as written, goes. Found nothing, and closest holds what they meant: forget that, by its own words. Found something, and closest may be what they meant too: call forget for it now, by its own words; it is held, and goes with their yes to your question. Unsure: ask.",
             json!({"type": "object", "properties": {"words": {
                 "type": "array", "items": {"type": "string"}, "description": FORGET_WORDS}},
                 "required": ["words"]}),
