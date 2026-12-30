@@ -2170,6 +2170,28 @@ mod tests {
         assert_eq!(told("touch"), (one("touch"), vec![], vec![], true));
     }
 
+    /// A face that came, went or turned, and a line said facing the lamp, begin no thought by any door, and are told with the next. Who arrives does.
+    #[test]
+    fn a_face_that_turned_begins_no_thought() {
+        for (kind, begins) in [
+            ("face_came", false),
+            ("face_gone", false),
+            ("facing", false),
+            ("facing_away", false),
+            ("faced_line", false),
+            ("arrived", true),
+            ("known", true),
+            ("touch", true),
+        ] {
+            let event = serde_json::json!({"kind": kind, "ref": "f", "at_us": 5});
+            let mut fresh = Fresh::default();
+            happened(&serde_json::from_value(event).unwrap(), false, &mut fresh);
+            let by = (fresh.begins, !fresh.events.is_empty(), fresh.stirred);
+            assert_eq!(by, (begins, begins, begins), "{kind}");
+            assert_eq!(fresh.events.len() + fresh.own.len(), 1, "{kind} is told");
+        }
+    }
+
     /// Each line is taken once, and its second reading as that. What the first reader made nothing of is
     /// no line until the second is had. After a forget no reading brings one of before it back.
     #[test]
