@@ -144,7 +144,7 @@ pub struct Turn {
     vad: VoiceActivityDetectorWrapper,
     /// The second detector; none without its model.
     second: Option<Second>,
-    /// Somebody called the lamp in the open line, and others had spoken in it before: until it is over both have to hear a voice for it to go on.
+    /// Something like the lamp's name was heard in the open line, and others had spoken in it before: until it is over both have to hear a voice for it to go on.
     beside: bool,
     judge: Box<dyn Classifier>,
     before: VecDeque<(u64, [i16; BLOCK], f32)>,
@@ -233,7 +233,7 @@ impl Turn {
     /// line would stay open for as long: from here on it goes on only where both detectors hear a voice. A line that opens with the call goes as ever,
     /// as the second one misses soft voices from across a room: so does one with a breath or a creak before it, which is no speech that would hold a line.
     pub fn called(&mut self, at_us: u64) {
-        self.beside |= self.second.is_some() && self.others_before(at_us);
+        self.beside |= self.others_before(at_us);
     }
 
     fn others_before(&self, at_us: u64) -> bool {
@@ -640,8 +640,7 @@ mod tests {
             if others {
                 since_us = heard.at * BLOCK_US;
             }
-            // As `called` does it, without the model's file.
-            heard.turn.beside |= heard.turn.others_before(since_us);
+            heard.turn.called(since_us);
             assert!(!hears(&mut heard, 100, true));
             assert_eq!(hears(&mut heard, 200, false), others, "{before}");
             if others {

@@ -62,7 +62,7 @@ not decide who should answer or whether to stop the speaker.
 
 1. **It begins** when the speech detector hears speech, and takes the 300 ms before that along.
    **Called in others' talk it goes on only where two detectors hear a voice,** the echo canceller's own and Silero VAD, which `pai-eyes` reads too
-   (`crates/silero`, [`speech.rs`](../crates/hear/src/speech.rs)): from when the name is heard, if somebody spoke in the line before it, until the line is over. The first alone takes the sum
+   (`crates/silero`, [`speech.rs`](../crates/hear/src/speech.rs)): from when something like the name is heard (`NameHeard::OPENS_EARS`), if somebody spoke in the line before it, until the line is over. The first alone takes the sum
    of many voices, which never pauses, for somebody who goes on, and a call stood open for up to two minutes (30 Dec 2026). A line that opens with the call goes by the first alone, as the
    second misses soft voices from across a room; so does every line without Silero's file. Counted: `tools/brain-counts/words-right/many_voices.py`.
 2. **Speech to text** gets the sound as it comes. The room's lines go to Parakeet, a talk's lines to Nova, from their
