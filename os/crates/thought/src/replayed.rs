@@ -277,8 +277,13 @@ struct Counted {
     found: Vec<Found>,
     from_ms: u64,
     to_ms: u64,
+    /// Lines with words, and of those the ones judged as not for the lamp, by whom they were for: when, and once each.
+    worded: std::collections::BTreeSet<String>,
+    not_for_it: BTreeMap<String, (u64, String)>,
     /// When a face that had turned to it asked for a look.
     turned_looks: Vec<u64>,
+    /// How long a question takes.
+    a_question_ms: u64,
     /// Looks at which there was no `world/state` to go by.
     blind_ms: u64,
     run: String,
@@ -317,6 +322,32 @@ fn found_told(found: &[Found]) -> Value {
         "to_the_thought_s": {"half": of(5), "nine_in_ten": of(9)},
         "each": found.iter().map(|one| json!({"at": one.at_ms, "look_s": after(one, one.looked_ms), "thought_s": after(one, one.thought_ms)})).collect::<Vec<_>>(),
     })
+}
+
+/// The worded lines that were judged as said to somebody else or to nobody, an hour, and how many questions those that somebody said would be if each asked one: none is
+/// asked while another is under way, so those that come meanwhile share the next.
+fn lines_not_for_it(counted: &Counted, an_hour: impl Fn(f64) -> f64) -> Value {
+    let lines = (counted.not_for_it.iter()).filter(|(line, _)| counted.worded.contains(*line));
+    let mut to = BTreeMap::<&str, u64>::new();
+    let mut said = Vec::new();
+    for (_, (at_ms, whom)) in lines {
+        *to.entry(whom).or_default() += 1;
+        // Its own voice, a radio and a sound nobody made say nothing a skill is for.
+        if !["own", "radio", "nobody"].contains(&whom.as_str()) {
+            said.push(*at_ms);
+        }
+    }
+    let n: u64 = to.values().sum();
+    said.sort_unstable();
+    let (mut questions, mut last) = (0_u64, None::<u64>);
+    for at_ms in said {
+        // One that hasn't begun yet when this line is judged has it in it.
+        if last.is_none_or(|began| at_ms > began) {
+            questions += 1;
+            last = Some(last.map_or(at_ms, |began| at_ms.max(began + counted.a_question_ms)));
+        }
+    }
+    json!({"n": n, "an_hour": an_hour(n as f64), "to": to, "questions_an_hour_if_each_asked_one": an_hour(questions as f64)})
 }
 
 pub(super) fn main(args: impl Iterator<Item = String>) -> ExitCode {
@@ -389,6 +420,7 @@ fn print(counted: &Counted) {
     });
     let looks = counted.turned_looks.len();
     sum["looks_for_a_face_that_turned"] = json!({"n": looks, "an_hour": an_hour(looks as f64)});
+    sum["lines_not_for_it"] = lines_not_for_it(counted, an_hour);
     if !counted.found.is_empty() {
         sum["found"] = found_told(&counted.found);
     }
@@ -460,6 +492,7 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
         from_ms: first.at_ms,
         to_ms: last.at_ms,
         run: run.clone(),
+        a_question_ms: given.whole_after_ms,
         clock: zone.is_some() && from_wall.is_some(),
         ..Counted::default()
     };
@@ -533,6 +566,14 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                     read = said
                         .parse::<HearingLine>()
                         .is_ok_and(|line| line.check().is_ok());
+                    if let Ok(line) = said.parse::<HearingLine>()
+                        && line
+                            .words
+                            .as_deref()
+                            .is_some_and(|words| !words.trim().is_empty())
+                    {
+                        counted.worded.insert(line.line);
+                    }
                     let of = world.as_ref().map(|(_, world)| world);
                     if let Some(Told {
                         id,
@@ -568,7 +609,19 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                     .ok()
                     .filter(|one| one.check().is_ok())
                 {
-                    Some(verdict) => fresh.judged(verdict),
+                    Some(verdict) => {
+                        if verdict.settled && verdict.to_the_lamp() == Some(false) {
+                            let to = verdict.said_to.and_then(|to| serde_json::to_value(to).ok());
+                            let to = to.map_or_else(
+                                || "not said".to_owned(),
+                                |to| to.as_str().map_or_else(|| to.to_string(), str::to_owned),
+                            );
+                            (counted.not_for_it)
+                                .entry(verdict.line.clone())
+                                .or_insert((now_ms, to));
+                        }
+                        fresh.judged(verdict);
+                    }
                     None => read = false,
                 },
                 MindDecision::TOPIC => match said
@@ -1001,6 +1054,32 @@ mod tests {
         assert_eq!(looks, [101]);
         assert_eq!(counted.found[0].looked_ms, Some(counted.turned_looks[0]));
         assert!(began(&counted).iter().all(|(at_s, _)| *at_s < 110));
+    }
+
+    /// Three lines in a row said to each other are two questions, as the third shares the second's; what a radio said is counted and asks none.
+    #[test]
+    fn lines_for_somebody_else_are_counted_with_the_questions_they_would_ask() {
+        let mut counted = Counted {
+            a_question_ms: 3_000,
+            ..Counted::default()
+        };
+        let lines = [
+            (1_000, "person"),
+            (2_000, "person"),
+            (3_000, "self"),
+            (9_000, "radio"),
+            (20_000, "person"),
+        ];
+        for (n, (at_ms, to)) in lines.into_iter().enumerate() {
+            let line = format!("l-{n}");
+            counted.worded.insert(line.clone());
+            counted.not_for_it.insert(line, (at_ms, to.to_owned()));
+        }
+        // One with no words is none.
+        (counted.not_for_it).insert("l-9".to_owned(), (30_000, "nobody".to_owned()));
+        let told = lines_not_for_it(&counted, |n| n);
+        assert_eq!((&told["n"], &told["to"]["person"]), (&json!(5), &json!(3)));
+        assert_eq!(told["questions_an_hour_if_each_asked_one"], 3.0);
     }
 
     /// A look tells once it's answered. One with no older picture beside it says how somebody is, and never what is different; and the next one is held
