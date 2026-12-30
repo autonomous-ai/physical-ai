@@ -5,19 +5,19 @@
       "when": ": laughed",
       "first_ms": 50,
       "every_ms": 1,
-      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: something changed\nthought: nothing\nhabits: nothing\naction selection: a small move\nlearning: nothing\nactions:\n- act: lean"
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: something changed\nthought: nothing\nhabits: nothing\naction selection: a small move\nlearning: nothing\nwaits for: laughter; again in 20\nactions:\n- act: lean"
     },
     {
-      "when": "away",
+      "when": ": sudden_sound",
       "first_ms": 800,
       "every_ms": 5,
-      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: something changed\nthought: nothing\nhabits: nothing\naction selection: a small move\nlearning: nothing\nactions:\n- act: nod"
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: something changed\nthought: nothing\nhabits: nothing\naction selection: a small move\nlearning: nothing\nwaits for: laughter; again in 20\nactions:\n- act: nod"
     },
     {
       "again": true,
       "first_ms": 300,
       "every_ms": 5,
-      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: rest\nlearning: nothing\nactions: nothing"
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: rest\nlearning: nothing\nwaits for: laughter; again in 20\nactions: nothing"
     }
   ]
 }

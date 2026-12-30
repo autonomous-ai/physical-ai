@@ -1,29 +1,29 @@
 {
- "model": "lamp-stream",
- "turns": [
-  {
-   "when": ": arrived",
-   "first_ms": 300,
-   "every_ms": 5,
-   "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: something changed\nthought: worth a move\nhabits: nothing\naction selection: a small move\nlearning: nothing\nactions:\n- body: glance"
-  },
-  {
-   "when": ": laughed",
-   "first_ms": 300,
-   "every_ms": 5,
-   "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: something changed\nthought: worth a move\nhabits: nothing\naction selection: a small move\nlearning: nothing\nactions:\n- act: lean"
-  },
-  {
-   "when": "away",
-   "first_ms": 800,
-   "every_ms": 5,
-   "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: something changed\nthought: worth a move\nhabits: nothing\naction selection: a small move\nlearning: nothing\nactions:\n- act: nod\n- act: lean"
-  },
-  {
-   "again": true,
-   "first_ms": 300,
-   "every_ms": 5,
-   "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: rest\nlearning: nothing\nactions: nothing"
-  }
- ]
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "when": ": arrived",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: something changed\nthought: worth a move\nhabits: nothing\naction selection: a small move\nlearning: nothing\nwaits for: laughter; again in 20\nactions:\n- body: glance"
+    },
+    {
+      "when": ": laughed",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: something changed\nthought: worth a move\nhabits: nothing\naction selection: a small move\nlearning: nothing\nwaits for: laughter; again in 20\nactions:\n- act: lean"
+    },
+    {
+      "when": ": sudden_sound",
+      "first_ms": 800,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: something changed\nthought: worth a move\nhabits: nothing\naction selection: a small move\nlearning: nothing\nwaits for: laughter; again in 20\nactions:\n- act: nod\n- act: lean"
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: rest\nlearning: nothing\nwaits for: laughter; again in 20\nactions: nothing"
+    }
+  ]
 }
