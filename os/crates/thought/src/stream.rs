@@ -4001,7 +4001,9 @@ impl Stream {
             let stop =
                 (self.answered.iter()).any(|(of, became)| of == line && *became == Became::Stop);
             let now = (to.map(|(_, to)| *to), stop);
-            let known = now.0.is_some() || stop || self.called.iter().any(|(of, _)| of == line);
+            // A verdict that says neither whom it was for nor that it was for the lamp takes nothing back: each list keeps its own newest.
+            let called = |(of, called): &(String, pai_msgs::Called)| of == line && called.open;
+            let known = now.0.is_some() || stop || self.called.iter().any(called);
             let whom = match self.whom.remove(line) {
                 Some(before) if !known => before,
                 _ => now,
