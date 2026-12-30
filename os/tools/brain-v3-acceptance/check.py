@@ -62,7 +62,7 @@ SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
 SCENES += ("come-back", "come-back-told", "once-back", "once-music", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
-SCENES += ("danger-told", "danger-home", "danger-asked", "danger-over-story", "danger-phone", "danger-need")
+SCENES += ("danger-told", "danger-home", "danger-asked", "danger-over-story", "danger-phone", "danger-need", "danger-need-unsure")
 SCENES += ("asked-from-then-on",)
 SCENES += ("known-next-morning",)
 SCENES += ("thought-hello-waits",)
@@ -6341,6 +6341,11 @@ def scene_danger_need(messages, report, args, requests):
     others = [m for m in own if m not in lines]
     report.check(not others, "nothing-else", "of its own it says the danger alone" if not others else f"{len(others)} other line(s) of its own")
     scene_danger_told(messages, report, args, requests)
+
+
+def scene_danger_need_unsure(messages, report, args, requests):
+    """As `danger-need`, and the model can't tell whether the words are of a danger: what the look saw of it counts."""
+    scene_danger_need(messages, report, args, requests)
 
 
 def photo_told(messages):
