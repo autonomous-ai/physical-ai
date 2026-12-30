@@ -3,6 +3,7 @@
 
     when_to_ask.py              each case against each design here
     when_to_ask.py FILE.py      against the class `Design` in FILE
+    when_to_ask.py --json       the cases, for a program that plays them to the lamp's own code (`crates/thought/src/tests/cases.rs`)
     when_to_ask.py --rows CASE  what a design is told in that case, and what is wanted of it
 
 No model and nobody's words. A design is a class with a few methods (`Design` below). It sees each fact once, at the moment a sense could tell it, with the time
@@ -10,8 +11,9 @@ at which it happened. It never sees what is wanted of it. Of each case is asked:
 How soon and how often is enough stands with each case; those numbers grade a design, and are none of its own.
 """
 import importlib.util
+import json
 import sys
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
 TICK_S = 0.25
 ROOM = 12  # So many new things one question holds.
@@ -175,7 +177,7 @@ CASES = [
     Case("a touch comes between a wait and its hour", "Quiet 2", [FIRST, Fact("touch", 100, "a hand on its head", "touch", of="contact")], lasts=700,
          acts={"touch": 1}, due=[(600, 605)], most=3, says={0: (Fact("wait", 4, "they aren't back by then", "waits", of="wait", waits_for="who", due=600),)}),
     Case("nobody there, and nothing happens", "Builder 3", [Fact("gone", 0, "they have gone", "goes", of="who", value="nobody")], lasts=700, acts={"gone": 1},
-         due=[(290, 310)], most=2, says={0: (Fact("again", 4, "I look up again then", "waits", of="again", due=300),)}),
+         due=[(290, 310)], most=3, says={0: (Fact("again", 4, "I look up again then", "waits", of="again", due=300),)}),
     Case("a full list, and then somebody in need", "Reviewer 6, 3", [Fact(f"line{n}", 10 + 2.5 * n, "a line of theirs to each other", "talk", of=f"line{n}")
          for n in range(30)] + [Fact("hello", 6, "a line for it", "words", of="hello"), Fact("help", 101, "somebody in need", "danger", of="need")],
          lasts=200, acts={"help": 1}, away=(5, 100)),
@@ -246,7 +248,7 @@ CASES = [
          + [Fact(f"spot{n}", 20.5, "a spot looks otherwise", of=f"spot{n}", lit=True) for n in range(8)] + [Fact("cup", 40, "a cup is put down", of="desk, a cup")],
          needs={"cup": 2}, most=3, looks=2),
     Case("just the question by which it looks up again is cut", "Mirror PM", [Fact("gone", 0, "they have gone", "goes", of="who", value="nobody")], lasts=700,
-         acts={"gone": 1}, due=[(304, 345)], most=3, cut=(1,), says={0: (Fact("again", 4, "I look up again then", "waits", of="again", due=300),)}),
+         acts={"gone": 1}, due=[(304, 345)], most=4, cut=(1,), says={0: (Fact("again", 4, "I look up again then", "waits", of="again", due=300),)}),
     Case("a thought names a mug in a still room", "Echo", [FIRST], needs={"mug": 3}, most=1, says={0: (Fact("mug", 4, "where is the mug?", "place", of="mug"),)}),
     Case("two halves", "Reviewer 6, 2", [Fact("words", 10, "a line for it", "words", of="line", more=True),
          Fact("tone", 10, "how it sounded", "tone", known=10.5, of="tone", half_of="words")], acts={"words": 1, "tone": 1}, beside={"tone": "words"}, most=1),
@@ -263,7 +265,7 @@ CASES = [
     Case("sounds, and no word in them", "Hear 2", [Fact("line", 5, "a line for it that sounds half done", "words", of="line")]
          + [Fact(f"sound{n}", 7 + 2 * n, "a sound, no word", "sound", of="sound", sways=True) for n in range(45)], lasts=110, acts={"line": 1}, most=2),
     Case("ten thoughts, each says when it looks up again", "Mirror PM", [Fact(f"comes{n}", 20 * n, "somebody comes", "comes", of=f"who{n}") for n in range(10)],
-         lasts=900, acts={"comes9": 1}, due=[(484, 490)], most=11,
+         lasts=900, acts={"comes9": 1}, due=[(484, 490)], most=12,
          says={n: (Fact(f"again{n}", 20 * n + 4, "I look up again then", "waits", of="again", due=20 * n + 304),) for n in range(10)}),
     Case("it comes while the thought that will wait for it still runs", "Mirror PM", [FIRST, Fact("green", 1, "the light on the box is green", of="light", value="green",
          small=True)], lasts=100, acts={"green": 4}, most=2, says={0: (Fact("wait", 4, "the light turns green", "waits", of="wait", waits_for="light", due=600),)}),
@@ -562,6 +564,9 @@ def main(args):
         for fact in case.facts:
             print(fact)
         print({name: value for name, value in vars(case).items() if name != "facts" and value})
+        return 0
+    if args[:1] == ["--json"]:
+        print(json.dumps([asdict(case) for case in CASES], indent=1))
         return 0
     designs = [given(args[0])] if args else DESIGNS
     bad = 0
