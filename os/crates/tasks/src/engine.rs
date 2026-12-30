@@ -4731,7 +4731,15 @@ impl<P: Persistence> Engine<P> {
             let seen_now = current.map(|seen| &seen.observed.boot_id);
             let owed = asked.owed || seen_now == Some(&now.boot_id);
             let under_way = status == WorkStatus::Started && watched_age(task, now).is_some();
-            if !(theirs && under_way || untold.is_some() && owed) {
+            // Ended in this boot (its end read now, or its hand-over ended
+            // by this start, as a power cut leaves it): still what the lamp
+            // was doing, so it stays known once told, as work begun in this
+            // boot does, never gone the moment its end was said (board E26,
+            // Alex task 375).
+            let ended_now = status != WorkStatus::Started
+                && (seen_now == Some(&now.boot_id)
+                    || (task.dispatch.finished.as_ref()).is_some_and(|f| f.boot_id == now.boot_id));
+            if !(theirs && (under_way || ended_now) || untold.is_some() && owed) {
                 return None;
             }
         }
@@ -6385,8 +6393,9 @@ mod tests {
 
     /// The lamp began again while an agent did what they had asked for: it is still named, and its end
     /// is owed until they heard it, whether it came before the lamp began again or after. Nothing else
-    /// of that time is: what they were told, what nobody asked for aloud, and what a build before this
-    /// one left with no word whether it was told.
+    /// of that time is: what they were told before it, what nobody asked for aloud, and what a build
+    /// before this one left with no word whether it was told. An end that came after stays known in
+    /// that boot once told (board E26).
     #[test]
     fn what_came_of_work_is_owed_over_a_restart() {
         let boot = |name: &str, ms| Clock {
@@ -6443,7 +6452,10 @@ mod tests {
                 word,
             };
             engine.handle(&told, &next, true).unwrap();
-            assert!(works(&engine, &next).is_empty(), "told");
+            // Told: an end that came before the lamp began again is gone;
+            // one that came in this boot stays known for it (board E26).
+            assert_eq!(works(&engine, &next).is_empty(), ended_before, "told");
+            assert!(works(&engine, &later).is_empty(), "told, a boot later");
         }
     }
 
@@ -7929,6 +7941,23 @@ mod tests {
                 work.untold.is_some(),
                 "{kind:?}: owed to whoever asked, once"
             );
+            // Told (board E26, Alex task 375: told, then gone from
+            // tasks/progress): still known as what it was doing, and why it
+            // ended, for whoever asks how it is going; owed no more.
+            let word = work.untold.unwrap();
+            let told = Request::WorkTold {
+                store_id: engine.store_id().into(),
+                id,
+                word,
+            };
+            engine.handle(&told, &rebooted(21_000), true).unwrap();
+            let known = engine.progress(&rebooted(22_000), &BTreeSet::new(), None);
+            known.check().unwrap();
+            let work = known.tasks.iter().find(|w| w.id == id);
+            let work = work.unwrap_or_else(|| panic!("{kind:?}: known after it was told"));
+            assert_eq!(work.status, WorkStatus::Failed);
+            assert_eq!(work.note.as_deref(), Some(crate::direct::RESTARTED));
+            assert_eq!(work.untold, None, "{kind:?}: told once");
         }
     }
 

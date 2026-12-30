@@ -5546,8 +5546,16 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   lần, kèm lý do. Không chạy tiếp: không engine nào trên đèn giữ được run
   mà tiến trình đã chết, và gửi lại việc khi không ai nhờ có thể làm hai
   lần. Việc trên máy tính sống qua lần khởi động lại của đèn và vẫn theo
-  giới hạn cũ. Test:
-  `engine::tests::a_lamp_job_cut_by_a_reboot_ends_on_the_first_read_and_is_told_once`.
+  giới hạn cũ. Khi đã báo, việc đó vẫn ở trên `tasks/progress` (`failed`,
+  lời đó, không có `untold`) đến hết lần bật này, nên khi được hỏi việc
+  đến đâu rồi đèn vẫn biết nó đang làm gì (việc 375 trên Alex, 30 Dec: đã
+  báo rồi biến mất, "known n"): việc giao trước lần bật này vẫn được hiện
+  khi còn đang làm, khi kết quả còn nợ người nhờ, và, khi đã báo, nếu kết
+  quả đó đến trong lần bật này (đọc được bây giờ, hoặc việc giao bị chính
+  lần bật này kết thúc); kết quả đã báo từ trước lần bật này thì không hiện
+  lại (`Engine::work`, `ended_now`). Test:
+  `engine::tests::a_lamp_job_cut_by_a_reboot_ends_on_the_first_read_and_is_told_once`,
+  `what_came_of_work_is_owed_over_a_restart`.
 - **Voice** (`agent_tasks`, `task_news`): đọc engine của target của đèn từ
   `{"op":"targets"}` và gọi đúng tên, nên một việc giao không nêu máy nào được
   nói là "OpenClaw on the lamp" và mô tả công cụ nói "OpenClaw here on the
