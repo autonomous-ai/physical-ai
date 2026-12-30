@@ -431,7 +431,9 @@ fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
     if event.kind.is_of_a_line() {
         fresh.once.push(event_told(event, no_start));
     }
-    if event.kind.starts_a_step_alone() {
+    let begins = pai_thought::weigh::begins(event.kind);
+    fresh.begins |= begins;
+    if event.kind.starts_a_step_alone() && begins {
         fresh.stirred = true;
         fresh.stirred_id = stirred_id(event, fresh.stirred_id.take());
     }
@@ -443,7 +445,7 @@ fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
     if !pai_thought::weigh::is_new(event.kind) {
         fresh.slight.push(event_told(event, no_start));
     }
-    if !event.kind.starts_a_step() {
+    if !event.kind.starts_a_step() || !begins {
         fresh.own.push(event_told(event, no_start));
     } else {
         if let Some(reference) = &event.r#ref {
@@ -1202,7 +1204,8 @@ fn run(args: Args) -> Result<(), String> {
         let mut stream = Stream::new(Arc::clone(&model), opening)
             .marked(&run)
             .showing(args.pictures)
-            .fetching_larger();
+            .fetching_larger()
+            .only_when_something_is_new();
         if let Some(chat) = &chat {
             let warmer = chat.clone().at_temperature(stream::THOUGHT_TEMPERATURE);
             stream = stream.thinking_with(Arc::new(warmer));
@@ -1252,6 +1255,8 @@ fn run(args: Args) -> Result<(), String> {
             let now = pai_mind::clock::now_us();
             let mut fresh = Fresh::default();
             for message in take(&mut events) {
+                // One was lost on the way: what it was nobody knows, so a thought looks. The clock made up for it once (Bus, 30 Dec).
+                fresh.begins |= message.gap > 0 || message.publisher_restarted;
                 if let Ok(event) = message.parse::<WorldEvent>()
                     && event.check().is_ok()
                 {
@@ -1268,8 +1273,7 @@ fn run(args: Args) -> Result<(), String> {
                     happened(&event, no_start, &mut fresh);
                 }
             }
-            // A line heard is told in the next step and starts none itself (#12464
-            // c7972389981). One said by someone turned to the lamp has its own event above,
+            // A line heard starts no step itself (#12464 c7972389981): whether it is worth a thought hangs on whom it was for (`Stream::a_line_counts`). One said by someone turned to the lamp has its own event above,
             // said after the line, so the step it starts has the line.
             let heard = take(&mut lines);
             let world = (!heard.is_empty())
@@ -1300,8 +1304,6 @@ fn run(args: Args) -> Result<(), String> {
                 }
                 if heard.is_some() {
                     fresh.worded = true;
-                    fresh.stirred = true;
-                    fresh.stirred_id = Some(id.clone());
                 }
                 fresh.heard.extend(heard);
                 fresh.lines.push(told);
@@ -1951,19 +1953,31 @@ fn run(args: Args) -> Result<(), String> {
                         "pai-thought: thoughts that waited until they had seen where its head turned to, in the last minute: {waits}"
                     );
                 }
+                let news: Vec<String> = (stream.take_news().iter())
+                    .map(|(what, n)| format!("{what} {n}"))
+                    .collect();
+                eprintln!(
+                    "pai-thought: new in the last minute: {}",
+                    if news.is_empty() {
+                        "nothing, so nothing was asked".to_owned()
+                    } else {
+                        news.join(", ")
+                    }
+                );
                 let cost = describer.take_cost();
-                if cost.asked + cost.written + cost.same + cost.failed > 0 {
+                if cost.asked + cost.written + cost.same + cost.failed + cost.unasked > 0 {
                     eprintln!(
                         "pai-thought: descriptions in the last minute: {} asked, {} written, {} \
                          the same, {} failed, {} of a place it kept no picture of, {} with no word of how it stood, the longest \
-                         {} ms",
+                         {} ms, {} not asked as nothing else was there",
                         cost.asked,
                         cost.written,
                         cost.same,
                         cost.failed,
                         cost.new_place,
                         cost.unplaced,
-                        cost.longest_ms
+                        cost.longest_ms,
+                        cost.unasked
                     );
                 }
                 seen_said = std::time::Instant::now();
@@ -2199,18 +2213,19 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// A head that turned is told, and as nothing new, so it ends no question whether a skill fits; a pat is new.
+    /// A head that turned is told, begins no thought, and is nothing new, so it ends no question whether a skill fits; a pat is new.
     #[test]
     fn a_head_that_turned_is_told_as_nothing_new() {
         let told = |kind: &str| {
             let event = serde_json::json!({"kind": kind, "ref": "f", "at_us": 5});
             let mut fresh = Fresh::default();
             happened(&serde_json::from_value(event).unwrap(), false, &mut fresh);
-            (fresh.events, fresh.slight, fresh.new)
+            (fresh.events, fresh.own, fresh.slight, fresh.new)
         };
         let one = |what: &str| vec![format!("{what} (f)")];
-        assert_eq!(told("facing"), (one("facing"), one("facing"), false));
-        assert_eq!(told("touch"), (one("touch"), vec![], true));
+        let facing = one("facing");
+        assert_eq!(told("facing"), (vec![], facing.clone(), facing, false));
+        assert_eq!(told("touch"), (one("touch"), vec![], vec![], true));
     }
 
     /// Each line is taken once, and its second reading as that. What the first reader made nothing of is
