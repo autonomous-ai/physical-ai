@@ -31,3 +31,5 @@
 `gate-dance12.json` and `gate-restart10.json` are lists for a real lamp by day, nobody within a metre: twelve dances ended by a typed stop (only the two dances that aren't held for review), and ten sleeps with `pai-gate` begun anew in the middle; `row_gate.py`, with `--restarts`, reads them.
 
 `what_else.py`, on `bus/touches-nobody-made`, asks the other question: what else happened just before such a touch.
+
+`stop-by-hand12.json` and `stop-by-button12.json`, made by `make_stops.py`, are lines F and G of the sheet for one person with a free hand: the player asks the lamp in writing to tell something long, `card` says when the hand comes, and `row_gate.py` finds each by itself.

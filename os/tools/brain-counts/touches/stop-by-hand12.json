@@ -1,0 +1,206 @@
+[
+ {
+  "id": "stop-by-hand-01",
+  "row": "pai-gate",
+  "kind": "stopped by a hand",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Tell me a long story about a lighthouse."
+   ]
+  ],
+  "card": "Lay a flat hand on the top of its head as soon as it speaks, and leave it there for two seconds.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-hand-02",
+  "row": "pai-gate",
+  "kind": "stopped by a hand",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Tell me all about how bread is made."
+   ]
+  ],
+  "card": "Lay a flat hand on the top of its head in the middle of a sentence, once it has told for a while, and leave it there for two seconds.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-hand-03",
+  "row": "pai-gate",
+  "kind": "stopped by a hand",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Tell me a long story about a fox who can't sleep."
+   ]
+  ],
+  "card": "Lay a flat hand on the top of its head between two sentences, and leave it there for two seconds.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-hand-04",
+  "row": "pai-gate",
+  "kind": "stopped by a hand",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Explain slowly how the tides work."
+   ]
+  ],
+  "card": "Lay a flat hand on the top of its head as soon as it speaks, and leave it there for two seconds.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-hand-05",
+  "row": "pai-gate",
+  "kind": "stopped by a hand",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Tell me a long story about a train in the snow."
+   ]
+  ],
+  "card": "Lay a flat hand on the top of its head in the middle of a sentence, once it has told for a while, and leave it there for two seconds.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-hand-06",
+  "row": "pai-gate",
+  "kind": "stopped by a hand",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Tell me everything you know about bees."
+   ]
+  ],
+  "card": "Lay a flat hand on the top of its head between two sentences, and leave it there for two seconds.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-hand-07",
+  "row": "pai-gate",
+  "kind": "stopped by a hand",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Tell me a long story about an old clock."
+   ]
+  ],
+  "card": "Lay a flat hand on the top of its head as soon as it speaks, and leave it there for two seconds.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-hand-08",
+  "row": "pai-gate",
+  "kind": "stopped by a hand",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Explain how a rainbow comes about, and take your time."
+   ]
+  ],
+  "card": "Lay a flat hand on the top of its head in the middle of a sentence, once it has told for a while, and leave it there for two seconds.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-hand-09",
+  "row": "pai-gate",
+  "kind": "stopped by a hand",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Tell me a long story about two friends and a boat."
+   ]
+  ],
+  "card": "Lay a flat hand on the top of its head between two sentences, and leave it there for two seconds.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-hand-10",
+  "row": "pai-gate",
+  "kind": "stopped by a hand",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Tell me a lot about the moon."
+   ]
+  ],
+  "card": "Lay a flat hand on the top of its head as soon as it speaks, and leave it there for two seconds.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-hand-11",
+  "row": "pai-gate",
+  "kind": "stopped by a hand",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Tell me a long story about a lost umbrella."
+   ]
+  ],
+  "card": "Lay a flat hand on the top of its head in the middle of a sentence, once it has told for a while, and leave it there for two seconds.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-hand-12",
+  "row": "pai-gate",
+  "kind": "stopped by a hand",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Explain how chocolate is made, step by step."
+   ]
+  ],
+  "card": "Lay a flat hand on the top of its head between two sentences, and leave it there for two seconds.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ }
+]

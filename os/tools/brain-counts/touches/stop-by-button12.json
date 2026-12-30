@@ -1,0 +1,206 @@
+[
+ {
+  "id": "stop-by-button-01",
+  "row": "pai-gate",
+  "kind": "stopped by the button",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Tell me a long story about a lighthouse."
+   ]
+  ],
+  "card": "Press the button, short, as soon as it speaks.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-button-02",
+  "row": "pai-gate",
+  "kind": "stopped by the button",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Tell me all about how bread is made."
+   ]
+  ],
+  "card": "Press the button, short, in the middle of a sentence, once it has told for a while.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-button-03",
+  "row": "pai-gate",
+  "kind": "stopped by the button",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Tell me a long story about a fox who can't sleep."
+   ]
+  ],
+  "card": "Press the button, short, between two sentences.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-button-04",
+  "row": "pai-gate",
+  "kind": "stopped by the button",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Explain slowly how the tides work."
+   ]
+  ],
+  "card": "Press the button, short, as soon as it speaks.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-button-05",
+  "row": "pai-gate",
+  "kind": "stopped by the button",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Tell me a long story about a train in the snow."
+   ]
+  ],
+  "card": "Press the button, short, in the middle of a sentence, once it has told for a while.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-button-06",
+  "row": "pai-gate",
+  "kind": "stopped by the button",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Tell me everything you know about bees."
+   ]
+  ],
+  "card": "Press the button, short, between two sentences.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-button-07",
+  "row": "pai-gate",
+  "kind": "stopped by the button",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Tell me a long story about an old clock."
+   ]
+  ],
+  "card": "Press the button, short, as soon as it speaks.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-button-08",
+  "row": "pai-gate",
+  "kind": "stopped by the button",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Explain how a rainbow comes about, and take your time."
+   ]
+  ],
+  "card": "Press the button, short, in the middle of a sentence, once it has told for a while.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-button-09",
+  "row": "pai-gate",
+  "kind": "stopped by the button",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Tell me a long story about two friends and a boat."
+   ]
+  ],
+  "card": "Press the button, short, between two sentences.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-button-10",
+  "row": "pai-gate",
+  "kind": "stopped by the button",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Tell me a lot about the moon."
+   ]
+  ],
+  "card": "Press the button, short, as soon as it speaks.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-button-11",
+  "row": "pai-gate",
+  "kind": "stopped by the button",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Tell me a long story about a lost umbrella."
+   ]
+  ],
+  "card": "Press the button, short, in the middle of a sentence, once it has told for a while.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ },
+ {
+  "id": "stop-by-button-12",
+  "row": "pai-gate",
+  "kind": "stopped by the button",
+  "typed": true,
+  "say": [
+   [
+    0.6,
+    "Explain how chocolate is made, step by step."
+   ]
+  ],
+  "card": "Press the button, short, between two sentences.",
+  "want": "silent within 0.2 s of the pads' word, it doesn't talk on, and it stays awake",
+  "max": 40,
+  "begin": 9,
+  "quiet": 5
+ }
+]
