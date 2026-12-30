@@ -138,6 +138,14 @@ struct Open {
     asked: Asked,
 }
 
+/// Whether how a pause sounded is still to come.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Sounding {
+    Due,
+    Ready,
+    Never(&'static str),
+}
+
 /// One microphone's turns.
 pub struct Turn {
     vad: VoiceActivityDetectorWrapper,
@@ -307,6 +315,22 @@ impl Turn {
                 Some((done.clamp(0.0, 1.0) * 100.0).round() as u8)
             }
             _ => None,
+        }
+    }
+
+    /// What became of how the pause since `until_us` sounded, for whoever was told it without.
+    pub fn sounding(&self, until_us: u64) -> Sounding {
+        let Some(open) = &self.open else {
+            return Sounding::Never("the line ended first");
+        };
+        if open.spoke_us != until_us || open.quiet == 0 {
+            return Sounding::Never("they went on");
+        }
+        match open.judged {
+            Judged::Heard(_) => Sounding::Ready,
+            Judged::Cannot => Sounding::Never("it can't say"),
+            Judged::Not if open.speech < ASKED_OF => Sounding::Never("too little speech"),
+            Judged::Not | Judged::Asked(_) => Sounding::Due,
         }
     }
 
@@ -570,6 +594,30 @@ mod tests {
             };
             *at
         }
+    }
+
+    #[test]
+    fn what_became_of_how_a_pause_sounded_is_known() {
+        let mut heard = Heard::new(Some(0.99));
+        assert_eq!(heard.hears(100, 0.9).len(), 1);
+        heard.hears(10, 0.0);
+        let until_us = (heard.at - 10) * BLOCK_US;
+        assert_eq!(heard.turn.sounding(until_us), Sounding::Due);
+        heard.hears(12, 0.0);
+        assert_eq!(heard.turn.sounding(until_us), Sounding::Ready);
+        heard.hears(1, 0.9);
+        let went_on = Sounding::Never("they went on");
+        assert_eq!(heard.turn.sounding(until_us), went_on);
+        heard.hears(400, 0.0);
+        let ended = Sounding::Never("the line ended first");
+        assert_eq!(heard.turn.sounding(until_us), ended);
+
+        let mut short = Heard::new(Some(0.99));
+        short.hears(10, 0.9);
+        short.hears(5, 0.0);
+        let until_us = (short.at - 5) * BLOCK_US;
+        let little = Sounding::Never("too little speech");
+        assert_eq!(short.turn.sounding(until_us), little);
     }
 
     #[test]
