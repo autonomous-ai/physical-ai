@@ -117,6 +117,16 @@ async fn both(one: impl Future<Output = bool>, other: impl Future<Output = bool>
     tokio::try_join!(async { so(one.await) }, async { so(other.await) }).is_ok()
 }
 
+/// What the lamp `wishes` to say, and what its eyes said of who will be hurt, as a door is asked whether it is of a danger. With
+/// nobody there our Qwen let 58 warnings of 62 through by the words alone, and 61 told both (4598 on #13270, 31 Dec).
+pub(crate) fn means_to_say(wishes: &str, hurts: Option<&str>) -> String {
+    let means = format!("The lamp means to say: {}", quoted(wishes));
+    match hurts {
+        Some(hurts) => format!("{means}\n{hurts}"),
+        None => means,
+    }
+}
+
 impl Mind {
     /// `line` was said `to` them, as the judge has it.
     pub(crate) fn was_said_to(&self, line: &str, to: To) {
@@ -349,14 +359,21 @@ impl Mind {
     }
 
     /// Whether the lamp's own `words`, all of them, may be said beside somebody in need: they are of a danger, and
-    /// tell nothing of anybody. Without both answers by `until` they are kept, as all else of its own is then.
-    pub(crate) async fn fits_beside_somebody_in_need(&self, words: &str, until: Instant) -> bool {
+    /// tell nothing of anybody. Without both answers by `until` they are kept, as all else of its own is then. Did its eyes see that
+    /// somebody will be hurt (`hurts`), no answer to the first is a yes: only the other one keeps them.
+    pub(crate) async fn fits_beside_somebody_in_need(
+        &self,
+        words: &str,
+        hurts: bool,
+        until: Instant,
+    ) -> bool {
         let means = format!("The lamp means to say: {}", quoted(words));
         let (danger, somebody) = tokio::join!(
             Self::guest_word(self.guest_ask(IN_DANGER, means.clone()), until),
             Self::guest_word(self.guest_ask(ABOUT_SOMEBODY, means), until)
         );
-        let fits = danger.as_deref() == Some("yes") && somebody.as_deref() == Some("no");
+        let danger = danger.map_or(hurts, |danger| danger == "yes");
+        let fits = danger && somebody.as_deref() == Some("no");
         eprintln!(
             "pai-mind: beside somebody in need its own words are {}",
             if fits { "a danger's: said" } else { "kept" }
@@ -378,6 +395,23 @@ impl Mind {
         }
         eprintln!("pai-mind: nobody can tell whether its words warn of a danger: they are said");
         true
+    }
+
+    /// Whether what the lamp `wishes` to say is of a danger, by the wish and by what its eyes said of who will be `hurt`, before anything
+    /// else keeps it: their call, the answer it is saying, or that the talk has their line. None without an answer by `until`.
+    pub(crate) async fn tells_of_a_danger(
+        &self,
+        wishes: &str,
+        hurts: Option<&str>,
+        until: Instant,
+    ) -> Option<bool> {
+        let danger = self.guest_ask(IN_DANGER, means_to_say(wishes, hurts));
+        let danger = Self::guest_word(danger, until).await;
+        eprintln!(
+            "pai-mind: something keeps its own words, and they are of a danger: {}",
+            danger.as_deref().unwrap_or("not known")
+        );
+        danger.map(|danger| danger == "yes")
     }
 
     pub(crate) fn guest_ask(&self, question: &str, asked: String) -> Answer {

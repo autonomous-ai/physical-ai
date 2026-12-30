@@ -5192,6 +5192,7 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
         let talk = moment::Talk {
             asked: None,
             looked_up: None,
+            hurts: None,
             id: id.into(),
             what: "tell him a story".into(),
             answers: None,
@@ -5249,6 +5250,7 @@ async fn a_remark_that_waited_is_told_what_was_said_though_the_page_still_has_th
         let talk = moment::Talk {
             asked: None,
             looked_up: None,
+            hurts: None,
             id: "s-1-1".into(),
             what: "tell him a story".into(),
             answers: None,
@@ -5301,6 +5303,7 @@ async fn what_the_thinking_may_not_keep_the_talk_does_not_either() {
         let talk = moment::Talk {
             asked: None,
             looked_up: None,
+            hurts: None,
             id: "s-1-1".into(),
             what: "say you are here".into(),
             answers: None,
@@ -5425,6 +5428,7 @@ async fn a_row_knows_no_more_of_a_forget_than_all_it_was_told_from() {
                 let talk = moment::Talk {
                     asked: None,
                     looked_up: None,
+                    hurts: None,
                     id: "s-1-1".into(),
                     what: "say you are here".into(),
                     answers: None,
@@ -8017,8 +8021,8 @@ async fn a_line_while_the_words_are_written_leaves_the_moment_unsaid() {
 }
 
 /// What a person is doing holds the lamp's own words on the lamp, and never reaches the model
-/// (contract 0.5): on a call, a moment takes nothing; working, it goes on, with nothing of it in the
-/// prompt.
+/// (contract 0.5): on a call, a moment that isn't of a danger takes nothing; working, it goes on, with
+/// nothing of it in the prompt.
 #[tokio::test]
 async fn a_call_holds_the_moment_and_what_a_person_does_never_reaches_the_model() {
     let desk = |doing: Option<(&str, f32)>| Desk(doing.map(|(kind, sure)| (kind.to_owned(), sure)));
@@ -8055,7 +8059,9 @@ async fn a_call_holds_the_moment_and_what_a_person_does_never_reaches_the_model(
                 );
             }
         } else {
-            assert!(model.asked().is_empty());
+            let asked = model.asked();
+            assert_eq!(asked.len(), 1, "whether it is a danger, and no more");
+            assert!(!asked[0].words.contains("call"));
             assert_eq!(
                 kept.all()[0].quiet.as_deref(),
                 Some(moment::quiet::ON_A_CALL)
@@ -19364,6 +19370,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
     let talk = moment::Talk {
         asked: None,
         looked_up: None,
+        hurts: None,
         id: "s-7-1".into(),
         what: "tell him the package came".into(),
         answers: None,
@@ -19535,6 +19542,7 @@ async fn a_talk_that_answers_a_line_reads_its_words_and_names_the_line() {
     let talk = moment::Talk {
         asked: None,
         looked_up: None,
+        hurts: None,
         id: "s-9-2".into(),
         what: "tell her where the keys are".into(),
         answers: Some(moment::Answers {
@@ -19685,6 +19693,7 @@ async fn an_answer_with_no_turn_of_the_voices_gives_the_line_with_a_place_to_tur
         let talk = moment::Talk {
             asked: None,
             looked_up: None,
+            hurts: None,
             id: format!("s-7-{}", answers.is_some()),
             what: "say something".into(),
             answers: answers.map(|line| moment::Answers {
@@ -20347,6 +20356,8 @@ struct Room {
     /// The lamp's last line has just been said to its end.
     quiet_now: bool,
     world: Mutex<Option<Value>>,
+    /// What the eyes see them do, and how surely.
+    doing: Mutex<Option<(String, f32)>>,
     /// The line the voice answers now.
     answering: Mutex<Option<String>>,
     /// The voice has none of the answer to that line: it only owes it.
@@ -20373,6 +20384,9 @@ struct Room {
 }
 
 impl Senses for Room {
+    fn doing(&self) -> Option<(String, f32)> {
+        self.doing.lock().unwrap().clone()
+    }
     fn may_say(&self) -> pai_msgs::GateMaySay {
         let may = self.may.lock().unwrap().clone();
         may.unwrap_or(pai_msgs::GateMaySay::of(pai_msgs::MaySay::All))
@@ -25370,6 +25384,7 @@ async fn a_talk_answering_a_line_the_talker_heard_is_not_said_again() {
     let talk = moment::Talk {
         asked: None,
         looked_up: None,
+        hurts: None,
         id: "t-1.2-0".into(),
         what: "tell him the time".into(),
         answers: Some(moment::Answers {
@@ -25458,6 +25473,7 @@ async fn its_own_words_know_what_they_said_last() {
         let talk = moment::Talk {
             asked: None,
             looked_up: None,
+            hurts: None,
             id: "t-1.2-0".into(),
             what: "say hello to Ana".into(),
             answers: answers.then(|| moment::Answers {
@@ -25490,6 +25506,7 @@ async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
     let talk = || moment::Talk {
         asked: None,
         looked_up: None,
+        hurts: None,
         task: None,
         withheld: None,
         forgot_us: None,
@@ -25527,6 +25544,7 @@ async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
         let more = moment::Talk {
             asked: None,
             looked_up: None,
+            hurts: None,
             id: "t-1.2-1".into(),
             ..talk()
         };
@@ -28812,7 +28830,7 @@ async fn it_knows_for_a_whole_visit_what_they_answered() {
 async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
     struct ByQuestion {
         is_for: Option<&'static str>,
-        harm: &'static str,
+        harm: Option<&'static str>,
         asked: std::sync::Mutex<Vec<model::Ask>>,
     }
     impl model::Model for ByQuestion {
@@ -28825,7 +28843,7 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             let answer = if told.contains("Is there somebody here it is for?") {
                 self.is_for
             } else if told.contains("If nobody hears it now") {
-                Some(self.harm)
+                self.harm
             } else if told.contains("Answer with one word") {
                 Some("no")
             } else {
@@ -28847,6 +28865,7 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
     let nobody = json!({"someone": false, "since_us": 1});
     let there = json!({"someone": true, "since_us": 1, "heard_us": 1});
     let chosen = json!({"chosen_us": 1});
+    let saw = json!({"chosen_us": 1, "hurts": "Somebody would be hurt by it badly: Ana."});
     let unsaid = Some(moment::quiet::NOBODY);
     for (what, here, args, is_for, asks, quiet) in [
         ("nobody", nobody.clone(), &chosen, Some("no"), true, unsaid),
@@ -28867,6 +28886,31 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             None,
             true,
             Some(moment::quiet::NO_VERDICT),
+        ),
+        (
+            "no word about harm",
+            nobody.clone(),
+            &chosen,
+            Some("no"),
+            true,
+            Some(moment::quiet::NO_VERDICT),
+        ),
+        // Its eyes saw that somebody will be hurt.
+        (
+            "no word, and its eyes saw it",
+            nobody.clone(),
+            &saw,
+            Some("no"),
+            true,
+            None,
+        ),
+        (
+            "its eyes saw it, and it is no danger",
+            nobody.clone(),
+            &saw,
+            Some("no"),
+            true,
+            unsaid,
         ),
         (
             "somebody behind it",
@@ -28911,7 +28955,11 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
     ] {
         let model = Arc::new(ByQuestion {
             is_for,
-            harm: if what == "a danger" { "yes" } else { "no" },
+            harm: match what {
+                "a danger" => Some("yes"),
+                "no word about harm" | "no word, and its eyes saw it" => None,
+                _ => Some("no"),
+            },
             asked: Default::default(),
         });
         let room = Arc::new(Room::default());
@@ -28958,6 +29006,16 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             quiet.is_some(),
             "{what}"
         );
+        if let Some(ask) = of("If nobody hears it now") {
+            let told = ask.messages[1]["content"].as_str().unwrap();
+            let saw = args["hurts"].as_str().map(|saw| format!("\n{saw}"));
+            let means = "The lamp means to say: \"ask where it went\"";
+            assert_eq!(
+                told,
+                format!("{means}{}", saw.unwrap_or_default()),
+                "{what}"
+            );
+        }
         if let Some(ask) = of("Is there somebody here it is for?") {
             let told = ask.messages[1]["content"].as_str().unwrap();
             assert_eq!(
@@ -29368,6 +29426,182 @@ async fn the_first_words_of_a_visit_can_be_a_warning() {
         assert_eq!(*stage.said_warns.lock().unwrap(), [warns]);
         let hurt = include_str!("may_be_hurt.md").trim_end();
         assert!(model.asked().iter().any(|ask| ask.system == hurt));
+    }
+}
+
+/// Answers each question a danger is asked at a door by itself: they are asked side by side, in no order. `None` never comes.
+struct AtTheDoor {
+    /// Of the wish, whether it is of a danger.
+    wish: Option<&'static str>,
+    /// Whether somebody may be hurt, by the wish or by the words.
+    hurt: Option<&'static str>,
+    /// Of the words, whether they can't wait or are of a danger.
+    danger: &'static str,
+    /// What the question of the wish was told.
+    told: std::sync::Mutex<Vec<String>>,
+}
+
+const A_WISH: &str = "warn them about the curtain";
+
+impl model::Model for AtTheDoor {
+    fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+        let part = |n: usize| ask.messages[n]["content"].as_str().unwrap_or_default();
+        let answer = if part(0) == include_str!("need-danger.md").trim_end() {
+            if part(1).contains(A_WISH) {
+                self.told.lock().unwrap().push(part(1).to_owned());
+                self.wish
+            } else {
+                Some(self.danger)
+            }
+        } else if part(0) == include_str!("guest-wait.md").trim_end() {
+            Some(self.danger)
+        } else if part(0) == include_str!("may_be_hurt.md").trim_end() {
+            self.hurt
+        } else if part(0).contains("Answer with one word") {
+            Some("no")
+        } else {
+            Some("The curtain!")
+        };
+        let (tx, rx) = mpsc::channel(2);
+        tokio::spawn(async move {
+            let Some(answer) = answer else {
+                return tokio::time::sleep(Duration::from_secs(60)).await;
+            };
+            let _ = tx.send(model::Piece::Text(answer.to_owned())).await;
+            let _ = tx.send(model::Piece::Done).await;
+        });
+        rx
+    }
+}
+
+/// They are on the phone, or the lamp is saying an answer, a long one or a story. A danger is said into it, as a warning: the voice ends
+/// its own words for one, but it has to be asked first. All else waits for the end of that, also when nobody can tell, and isn't worded.
+/// Are the words of no danger then, or of a small worry, they wait too: with no answer to that the first yes stands. What its eyes said
+/// of who will be hurt goes beside the wish, word for word, and with that and no answer in time it is said on the phone.
+#[tokio::test]
+async fn a_danger_does_not_wait_for_the_end_of_their_call_or_of_its_own_answer() {
+    const HURTS: &str = "What may well happen there next: the curtain catches fire. Somebody would be hurt by it badly: whoever is in the room.";
+    let (yes, no) = (Some("yes"), Some("no"));
+    for on_a_call in [true, false] {
+        for (what, hurts, wish, hurt, danger, said) in [
+            ("a danger", "", yes, yes, "yes", true),
+            ("of no danger in its words", "", yes, no, "no", false),
+            ("a small worry", "", yes, yes, "no", false),
+            ("no answer about its words", "", yes, None, "no", true),
+            ("no danger", "", no, yes, "yes", false),
+            ("no answer about the wish", " ", None, yes, "yes", false),
+            ("its eyes saw it", HURTS, yes, yes, "yes", true),
+            ("its eyes saw it, and a no", HURTS, no, yes, "yes", false),
+            (
+                "its eyes saw it, and no answer",
+                HURTS,
+                None,
+                yes,
+                "yes",
+                on_a_call,
+            ),
+        ] {
+            let what = format!("{what}, on a call: {on_a_call}");
+            let model = Arc::new(AtTheDoor {
+                wish,
+                hurt,
+                danger,
+                told: Default::default(),
+            });
+            let room = Arc::new(Room::default());
+            let stage = Arc::new(Stage {
+                says_end: Some(Went::Did),
+                ..Stage::default()
+            });
+            let kept = Arc::new(Kept::default());
+            let mind = Mind::new(model.clone(), room.clone(), kept, stage.clone());
+            *room.world.lock().unwrap() = Some(json!({"happened": {"n": 0, "entries": []}}));
+            if on_a_call {
+                *room.doing.lock().unwrap() = Some((moment::ON_A_CALL.into(), 0.9));
+            } else {
+                mind.aloud.store(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            let talk = json!({"id": "s-7-1", "what": A_WISH, "args": {(pai_msgs::MindTalk::HURTS): hurts}});
+            let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();
+            let by = std::time::Instant::now() + Duration::from_secs(4);
+            let decision = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
+            assert_eq!(decision.said, said, "{what}: {:?}", decision.quiet);
+            let means = format!("The lamp means to say: \"{A_WISH}\"");
+            let told = match hurts.trim() {
+                "" => means,
+                hurts => format!("{means}\n{hurts}"),
+            };
+            assert_eq!(model.told.lock().unwrap()[0], told, "{what}");
+            if said {
+                assert_eq!(*stage.said_warns.lock().unwrap(), [true], "{what}");
+            } else {
+                assert!(stage.said.lock().unwrap().is_empty(), "{what}");
+                let why = match on_a_call {
+                    true => moment::quiet::ON_A_CALL,
+                    false => moment::quiet::SUPERSEDED,
+                };
+                assert_eq!(decision.quiet.as_deref(), Some(why), "{what}");
+            }
+        }
+    }
+}
+
+/// They had just said something to the lamp as the thinking wished to warn them, and the talk has that line. What its eyes saw is no
+/// answer to it: a danger goes on by itself, as a warning, also when nobody can tell. A wish that is none is the talk's, as before, and
+/// so is each one its eyes had no part in, of which nobody asks.
+#[tokio::test]
+async fn a_danger_its_eyes_saw_is_no_second_answer_to_their_line() {
+    use moment::LineEnd;
+    let (yes, no) = (Some("yes"), Some("no"));
+    let the_talks = Some(moment::quiet::THE_TALKS);
+    for end in [LineEnd::Answered, LineEnd::Silent] {
+        for (what, saw, wish, hurt, danger, quiet) in [
+            ("a danger", true, yes, yes, "yes", None),
+            ("nobody can tell", true, None, yes, "yes", None),
+            ("of no danger in its words", true, yes, no, "no", the_talks),
+            ("no danger", true, no, no, "no", the_talks),
+            ("not seen", false, yes, no, "no", the_talks),
+        ] {
+            let warns = quiet.is_none();
+            // Nothing was said to their line yet: what is no warning is the answer to it then, as before.
+            let answers = end == LineEnd::Silent && (wish == no || !saw);
+            let what = format!("{what}, {end:?}");
+            let model = Arc::new(AtTheDoor {
+                wish,
+                hurt,
+                danger,
+                told: Default::default(),
+            });
+            let hearing = Arc::new(Hearing::default());
+            *hearing.said_to.lock().unwrap() = Some(held::SaidTo::TheLamp);
+            let stage = Arc::new(Stage {
+                says_end: Some(Went::Did),
+                ..Stage::default()
+            });
+            let kept = Arc::new(Kept::default());
+            let mind = Mind::new(model.clone(), hearing, kept, stage.clone());
+            mind.line_is("world-line-2", end);
+            let mut args = json!({(pai_msgs::MindTalk::HEARD): "world-line-2"});
+            if saw {
+                args[pai_msgs::MindTalk::HURTS] = json!("Somebody would be hurt by it badly: Ana.");
+            }
+            let talk = json!({"id": "s-7-1", "what": A_WISH, "args": args});
+            let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+            let by = std::time::Instant::now() + Duration::from_secs(4);
+            let decision = mind.talk_by(talk, by, |_| {}).await;
+            assert_eq!(
+                decision.said,
+                warns || answers,
+                "{what}: {:?}",
+                decision.quiet
+            );
+            let quiet = quiet.filter(|_| !answers);
+            assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+            assert_eq!(model.told.lock().unwrap().len(), usize::from(saw), "{what}");
+            if decision.said {
+                assert_eq!(*stage.said_warns.lock().unwrap(), [warns], "{what}");
+            }
+        }
     }
 }
 
@@ -29897,8 +30131,8 @@ async fn a_new_line_invalidates_the_early_answer_about_their_talk() {
 
 /// Beside somebody in need (contract 0.339) its own words are said when they are of a danger and tell nothing of
 /// anybody, by two questions of all it is about to say: a secret in the second sentence keeps the first back too.
-/// With no answer to either they are kept, and nothing is asked of words nobody waits to hear. Else it is no
-/// matter.
+/// With no answer to either they are kept, and nothing is asked of words nobody waits to hear. Did its eyes see that somebody will be
+/// hurt, only no answer to the second keeps them. Else it is no matter.
 #[tokio::test]
 async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
     let word = |word: &str| Turn::says(&[word]);
@@ -29923,6 +30157,27 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
             false,
         ),
         (
+            "its eyes saw it, and nobody says if it's a danger",
+            &fire,
+            [hangs(), word("no")],
+            true,
+            true,
+        ),
+        (
+            "its eyes saw it, and it's no danger",
+            &fire,
+            [word("no"), word("no")],
+            true,
+            false,
+        ),
+        (
+            "its eyes saw it, and nobody says if it tells on them",
+            &fire,
+            [word("yes"), hangs()],
+            true,
+            false,
+        ),
+        (
             "nobody says if it tells on them",
             &fire,
             [word("yes"), hangs()],
@@ -29943,7 +30198,11 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
         if in_need {
             mind.place.goes_on(std::time::Instant::now());
         }
-        let talk = json!({"id": "s-7-1", "what": "tell them of the pan"});
+        let mut talk = json!({"id": "s-7-1", "what": "tell them of the pan"});
+        if what.starts_with("its eyes saw it") {
+            talk["args"] =
+                json!({(pai_msgs::MindTalk::HURTS): "Somebody would be hurt by it badly: Ana."});
+        }
         let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
         let by = std::time::Instant::now() + Duration::from_secs(2);
         let decision = mind.talk_by(talk, by, |_| {}).await;
@@ -29989,6 +30248,13 @@ async fn in_their_quiet_night_only_a_danger_is_said_unasked() {
             true,
         ),
         (
+            "a danger, written slowly",
+            true,
+            "The pan is on fire!",
+            [word("yes"), word("no")],
+            true,
+        ),
+        (
             "a danger, known late",
             true,
             "The pan is on fire!",
@@ -30018,6 +30284,10 @@ async fn in_their_quiet_night_only_a_danger_is_said_unasked() {
         ),
     ] {
         let mut turns = vec![Turn::says(&[says])];
+        if what.ends_with("written slowly") {
+            let slowly = Turn::says(&[says, " Quick,", " come", " here."]);
+            turns = vec![slowly.every(moment::WHOLE_WITHIN / 2)];
+        }
         turns.extend(asked);
         let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         *room.world.lock().unwrap() = Some(json!({"quiet_hours": night}));
