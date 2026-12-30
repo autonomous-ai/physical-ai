@@ -2730,11 +2730,23 @@ pub fn holds_us(kind: ActionKind) -> u64 {
     }
 }
 
+/// Whether it is for the light: the ring's own for a moment, or one asked of `pai-light`.
+fn is_a_light(request: &ActRequest) -> bool {
+    match request.action.kind {
+        ActionKind::Light => true,
+        ActionKind::Call => {
+            pai_msgs::Actor::of_call(&request.action.what) == pai_msgs::Actor::Light
+        }
+        _ => false,
+    }
+}
+
 /// The claim one request is sent under: `person` for what a person asked for,
 /// as every part knows it by (the contract's claim lines). A light keeps its asker's: over the person's
-/// own light from the app or a switch it would hide what they set since.
+/// own light from the app or a switch it would hide what they set since. So does one called of `pai-light` for a while: "make it cosy" stood over their every later wish
+/// (core-loop-m2 on #13196, 30 December).
 fn claim_of(request: &ActRequest) -> Priority {
-    if request.action.kind != ActionKind::Light && by_a_person(request) {
+    if !is_a_light(request) && by_a_person(request) {
         Priority::Person
     } else {
         priority_at(rank_of(request))
@@ -3137,12 +3149,7 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
         ActFor::Own
     };
     let output = match request.action.kind {
-        ActionKind::Light => Output::Light,
-        ActionKind::Call
-            if pai_msgs::Actor::of_call(&request.action.what) == pai_msgs::Actor::Light =>
-        {
-            Output::Light
-        }
+        _ if is_a_light(request) => Output::Light,
         ActionKind::Talk => Output::Speak,
         _ => Output::Move,
     };
@@ -7898,6 +7905,22 @@ mod tests {
         assert!(turns.has_head("s2"));
         let its = claim_of(&step("s3", "light", "warm"));
         assert!(claim_of(&marked("m3", "light", "warm")) > its);
+    }
+
+    /// "Make it cosy": what they ask of the light is no claim of a person's, by either way it is asked. Theirs is the light that stays, and it ends this one; at `person` nothing
+    /// they asked for later could be seen. What else they ask a part for keeps `person`.
+    #[test]
+    fn a_light_a_person_asks_for_never_stands_over_their_next_one() {
+        let theirs = |kind: &str, what: &str| {
+            let mut asked = req("a1", "l-1", "talk", kind, what);
+            asked.asked_by = Some("l-1".into());
+            assert!(by_a_person(&asked));
+            claim_of(&asked)
+        };
+        assert_eq!(theirs("light", "warm"), Priority::Conversation);
+        assert_eq!(theirs("call", "light"), Priority::Conversation);
+        assert_eq!(theirs("call", "timer"), Priority::Person);
+        assert_eq!(theirs("body", "look_up"), Priority::Person);
     }
 
     /// The ring keeps one light for each name: what the lamp marks in its words is under one of its own, so no idea of the
