@@ -136,23 +136,53 @@ def trace(events, voices, local):
         yield "voice "+json.dumps(voice)
 
 
+def companions(key, decisions, typed, heard, withheld):
+    """Other lines answered together, in either order. Never infer a link by time."""
+    groups = decisions.get(key, [])
+    if len(groups) != 1 or groups[0] is None:
+        return "unresolved decision"
+    others = groups[0] - {key}
+    if not others:
+        return "decision covers this line only"
+    spoken = others - typed.keys()
+    known = (spoken - withheld) & heard
+    return (f"other typed={len(others) - len(spoken)} "
+            f"other with words={len(known)} "
+            f"other unresolved={len(spoken - known)}")
+
+
 def report(bus, day, local=False):
     typed, replies = {}, defaultdict(list)
+    decisions = defaultdict(list)
+    heard, withheld = set(), set()
     for r in bus:
         topic = r.get("t", r.get("topic"))
-        if topic not in ("hearing/line", "voice/line"):
+        if topic not in ("hearing/line", "voice/line", "mind/decision"):
             continue
         b = obj(r.get("b", r.get("body")))
         key = b.get("line")
+        if topic == "mind/decision":
+            if b.get("cause") == "line":
+                keys = {b.get("cause_id"), *(b.get("also") or [])}
+                group = None if hidden(r) or hidden(b) or not all(keys) else keys
+                for ref in keys:
+                    decisions[ref].append(group)
+            continue
+        if topic == "hearing/line" and key:
+            if hidden(r) or hidden(b):
+                withheld.add(key)
+            elif b.get("final") and tokens(b.get("words")):
+                heard.add(key)
         if topic == "voice/line":
             replies[b.get("answers")].append({"withheld": True} if hidden(r) else b)
         elif (key and b.get("final") and not hidden(r) and not hidden(b) and
               (key.startswith("typed-") or b.get("opened") == "typed" or obj(b.get("called")).get("why") == "typed")):
             typed[key] = tokens(b.get("words"))
     expected = [tokens(c["say"][0][1]) for c in CASES]
-    if list(typed.values()) != expected:
+    if withheld.intersection(typed) or list(typed.values()) != expected:
         yield "unresolved: expected exactly the six typed lines in order"
         return
+    yield f"other final lines with words in recording={len(heard - typed.keys() - withheld)}"
     events = defaultdict(list)
     for r in day:
         if r.get("by") in ("mind", "talker") and r.get("what") in ("asked", "answered"):
@@ -161,6 +191,7 @@ def report(bus, day, local=False):
                 events[f["cause_id"]].append(r)
     for key, case in zip(typed, CASES):
         yield case["id"]+" "+case["kind"]
+        yield "  "+companions(key, decisions, typed, heard, withheld)
         yield from ("  "+s for s in trace(events[key], replies[key], local))
 
 

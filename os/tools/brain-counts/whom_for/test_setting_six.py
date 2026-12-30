@@ -96,10 +96,34 @@ class SettingSix(unittest.TestCase):
             self.assertEqual(refused.returncode, 2)
             self.assertFalse(refused.stdout)
 
+    def test_nearby_and_linked_are_distinct(self):
+        nearby = dict(line="bystander-secret", final=True, words="Private speech.")
+        self.bus.append(dict(t="hearing/line", b=nearby))
+
+        def decision(key, *also, **opts):
+            self.bus.append(dict(t="mind/decision", b=dict(cause="line", cause_id=key,
+                                                           also=also, **opts)))
+
+        decision("typed-secret-0")
+        decision("typed-secret-1", "bystander-secret")
+        decision("bystander-secret", "typed-secret-2")
+        decision("typed-secret-3", "unknown")
+        decision("typed-secret-4", "typed-secret-5")
+        out = self.check_report("other final lines with words in recording=1")
+        self.assertEqual(out.count("decision covers this line only"), 1)
+        self.assertEqual(out.count("other with words=1"), 2)
+        self.assertEqual(out.count("other unresolved=1"), 1)
+        self.assertEqual(out.count("other typed=1"), 2)
+        nearby["withheld"] = True
+        decision("typed-secret-0")
+        out = self.check_report("other final lines with words in recording=0")
+        self.assertNotIn("other with words=1", out)
+        self.assertIn("unresolved decision", out)
+
     def test_no_call(self):
         self.day[1]["words"].update(text="Private words. Here.", calls=[])
         del self.day[2:5]
-        self.check_report("setting-01 pace\n  R1 voice words 1-3\n  no setting call\nsetting-02")
+        self.check_report("setting-01 pace\n  unresolved decision\n  R1 voice words 1-3\n  no setting call\nsetting-02")
 
 
 if __name__ == "__main__":
