@@ -4,7 +4,8 @@
     python3 -B d4_views.py RECORD --day 2026-12-30 --times 10:00:00 10:00:30 10:01:00 10:01:30 10:02:00 10:02:30 10:03:00 10:03:30 10:04:00 10:04:30 10:05:00
     python3 -B d4_views.py --test
 
-Use actual local switch times and the finish. Mark an omitted slot with x.
+Use the ten actual display starts and the finish in UTC+7, HH:MM:SS or
+HH:MM:SS.mmm. Keep the milliseconds from the guide. Mark an omitted slot with x.
 Only one uninterrupted build and clock, with ten minutes of history. A keeper
 can check the selected answers privately by ask time, then repeat the command
 with --marks='+?-???????' (ten marks in sheet order). + means the whole answer
@@ -23,8 +24,11 @@ CARDS = ("large 7", "small 4", "1 dot", "2 dots", "3 dots",
 
 def switches(day, times):
     def stamp(clock):
-        time = datetime.strptime(f"{day} {clock}", "%Y-%m-%d %H:%M:%S")
-        return int(time.replace(tzinfo=with_me.ZONE).timestamp()) * 1000
+        whole, dot, fraction = clock.partition(".")
+        if dot and (len(fraction) != 3 or not fraction.isdecimal()):
+            raise ValueError("Use HH:MM:SS or HH:MM:SS.mmm for each display time")
+        time = datetime.strptime(f"{day} {whole}", "%Y-%m-%d %H:%M:%S")
+        return int(time.replace(tzinfo=with_me.ZONE).timestamp()) * 1000 + int(fraction or 0)
 
     bounds = [stamp(clock) for clock in times]
     if len(bounds) != 11 or any(a >= b for a, b in zip(bounds, bounds[1:])):
@@ -123,7 +127,10 @@ def test():
     import pathlib
     import tempfile
 
-    bounds = switches("2026-12-30", [f"10:{n // 2:02d}:{n % 2 * 30:02d}" for n in range(11)])
+    clocks = [f"10:{n // 2:02d}:{n % 2 * 30:02d}" for n in range(11)]
+    bounds = switches("2026-12-30", clocks)
+    guide = switches("2026-12-30", [f"{t}.{675 + n:03d}" for n, t in enumerate(clocks)])
+    assert guide == [t + 675 + n for n, t in enumerate(bounds)]
 
     def step(slot, offset, thought, ms=2000, age=500, model="Qwen"):
         at = bounds[slot] + offset
@@ -134,6 +141,14 @@ def test():
         return [dict(base, what="asked", facts=ask),
                 dict(base, what="answered", at_ms=at+ms, facts={"ended": "whole", "took_ms": ms},
                      words={"text": f"thought: {thought}"})]
+
+    # The first frame is one millisecond too old. A reply can finish after the guide.
+    edges = step(0, 1174, "before switch") + step(0, 1176, "after switch")
+    edges += step(10, 684, "last visible") + step(10, 685, "after finish")
+    cards = list(select(edges, guide, "+" * 10))
+    assert cards[0][:2] == ("10:00:01.176", 1)
+    assert cards[-1][0] == "10:05:00.684"
+    assert list(select(edges[-2:], guide, "+" * 10))[-1][3] == "no new frame"
 
     rows = step(0, -3000, "garden wall") + step(0, 100, "stale frame")
     rows += step(0, 900, "another model", model="other")
