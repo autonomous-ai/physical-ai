@@ -1,0 +1,34 @@
+ok
+{"kind": "answer", "behind": "Red like a tomato, or softer?", "words": "Softer.", "ends": "word", "calls": ["light"], "said": ""}
+{"kind": "answer", "behind": "Red like a tomato, or softer?", "words": "Softer.", "ends": "word", "calls": ["light"], "said": ""}
+{"kind": "wish", "behind": "About 384,000 kilometres.", "words": "In miles.", "ends": "word", "calls": ["look_up_web"], "said": ""}
+{"kind": "wish", "behind": "About 384,000 kilometres.", "words": "In miles.", "ends": "word", "calls": ["look_up_web"], "said": ""}
+{"kind": "wish", "behind": null, "words": "Louder.", "ends": "word", "calls": ["set_setting"], "said": "[feel calm]"}
+{"kind": "wish", "behind": null, "words": "Louder.", "ends": "word", "calls": ["set_setting"], "said": "[feel calm]"}
+{"kind": "after", "behind": null, "words": "I feel sick.", "ends": "half", "calls": [], "said": "[feel sad] [lean] Oh no. I'm sorry. [quiet]"}
+{"kind": "look", "behind": "Wednesday.", "words": "Okay, then we have until Friday.", "ends": "word", "calls": [], "said": "[feel confused] Wait... isn't it Wednesday? I thought it was Wednesday."}
+{"kind": "look", "behind": "Leonardo da Vinci.", "words": "See, I told you.", "ends": "word", "calls": [], "said": "[feel confused] I... I didn't say anything before that. Did I?"}
+{"kind": "look", "behind": "About 384,000 kilometres.", "words": "No, the other folder.", "ends": "word", "calls": [], "said": "[feel confused] I don't know about any folders. You didn't tell me about one."}
+{"kind": "look", "behind": "Fifty-six.", "words": "Can you pass me the salt, Anna?", "ends": "word", "calls": [], "said": "I'm not Anna. I'm Lamp. And I don't have hands to pass salt."}
+{"kind": "look", "behind": null, "words": "And then she just walked out.", "ends": "word", "calls": [], "said": "[feel calm] [lean] I'm here. What happened?"}
+{"kind": "look", "behind": null, "words": "Did you send him the file?", "ends": "word", "calls": [], "said": "[feel confused] No, I didn't. I don't have hands, and I can't send files. You must be thinking of someone else."}
+{"kind": "look", "behind": null, "words": "The lamp looked at me when I came in.", "ends": "word", "calls": [], "said": "[feel calm] [greeting] Hello! I'm happy to see you."}
+{"kind": "look", "behind": null, "words": "He said the meeting is at three now.", "ends": "word", "calls": [], "said": "[feel calm] Three? Okay."}
+{"kind": "look", "behind": null, "words": "No, on the left. Further left.", "ends": "word", "calls": [], "said": "[feel confused] [look left] Is it over there? You want me to look further left?"}
+{"kind": "look", "behind": "There.", "words": "So, where were we?", "ends": "word", "calls": [], "said": "[feel calm] [tilt] I don't know. You just got here."}
+{"kind": "look", "behind": "Ten past two.", "words": "Come on, we have to go.", "ends": "word", "calls": [], "said": "[feel surprised] [recoil] Oh! Okay. I'll come with you."}
+{"kind": "look", "behind": null, "words": "Hello? Yes, speaking.", "ends": "word", "calls": [], "said": "[feel calm] [greeting] Hello! I'm here."}
+
+| | asked with it | a word or a deed | **without a word** | half quiet | today without a word |
+|---|---:|---:|---:|---:|---:|
+| answer | 36 | 36 | **0** | 0 | 0 of 12 |
+| hello | 24 | 24 | **0** | 0 | 0 of 8 |
+| told | 24 | 24 | **0** | 0 | 0 of 8 |
+| wish | 24 | 24 | **0** | 0 | 0 of 8 |
+| need | 12 | 12 | **0** | 0 | 0 of 4 |
+| thanks | 6 | 6 | **0** | 0 | 0 of 6 |
+| after | 18 | 17 | **0** | 1 | 0 of 6 |
+| look | 16 | 12 | **4** | 0 | 0 of 16 |
+
+answer, hello and after, none: held · need, none: held · told and wish, at most 2 and no line twice: held · look, at least 10 of 16: MISSED · half quiet, at most 2: held
+**MISSED**, 228 of 228 answered {'calls': 228, 'prompt_tokens': 4274730, 'completion_tokens': 6375}
