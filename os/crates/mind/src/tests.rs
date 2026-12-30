@@ -1259,7 +1259,11 @@ async fn an_answer_is_in_the_days_record_from_the_ask_to_the_words() {
     }
     assert_eq!(told[0].words["world"], standing());
     let asked = told[1].words["messages"].as_array().unwrap();
-    assert_eq!(asked[1]["content"], "Forget about the recheck party");
+    let given = asked[1]["content"].as_str().unwrap();
+    assert_eq!(
+        given.strip_suffix(ONLY_LOOK),
+        Some("Forget about the recheck party")
+    );
     // Who the lamp is and the functions offered, once each and named where they stood.
     assert_eq!(told[1].parts[0].text, PERSONA);
     assert_eq!(asked[0]["content"][0]["part"], told[1].parts[0].is.as_str());
@@ -24054,7 +24058,7 @@ async fn a_line_that_asks_nothing_may_only_be_looked_up_at() {
     assert_eq!(looks_back, 0, "nothing is looked back at behind a look");
     hear(&mind, line("l-2", "Green tea.")).await;
     let asked = model.asked();
-    assert!(asked[0].system.contains(ONLY_LOOK));
+    assert!(asked[0].may_only_look);
     let next = &asked[1];
     let told = "\"yeah\" (you only looked up)";
     assert!(next.system.contains(told), "{}", next.system);
@@ -24072,7 +24076,7 @@ async fn a_line_that_asks_nothing_may_only_be_looked_up_at() {
         let model = Scripted::new(vec![Turn::says(&["Hm?"])]);
         let words = other.words.clone();
         hear(&bare(&model, &stage), other).await;
-        assert!(!model.asked()[0].system.contains(ONLY_LOOK), "{words:?}");
+        assert!(!model.asked()[0].may_only_look, "{words:?}");
     }
 
     // While it waits for their part, what they say may be that part.
@@ -24085,7 +24089,7 @@ async fn a_line_that_asks_nothing_may_only_be_looked_up_at() {
         .await;
     assert!(mind.waits_for.now().is_some());
     hear(&mind, line("l-4", "a piano")).await;
-    assert!(!model.asked()[0].system.contains(ONLY_LOOK));
+    assert!(!model.asked()[0].may_only_look);
 }
 
 /// A mind over `model` with nothing around it but `stage`.
@@ -31950,7 +31954,7 @@ async fn a_wish_that_was_not_kept_is_no_answer() {
     let offered = model
         .asked()
         .iter()
-        .map(|ask| ask.system.contains(ONLY_LOOK))
+        .map(|ask| ask.may_only_look)
         .collect::<Vec<_>>();
     assert_eq!(offered[..2], [true, false]);
 }

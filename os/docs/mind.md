@@ -331,7 +331,7 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    line that says nothing is decided at its end, with `quiet` saying why (`no_words`,
    `model_failed`, `usage_limit`, `model_empty`, `only_looked`, `cut`, `superseded`, `acted`).
 8. It may answer a line with a look and no word. With each line a person says aloud it is told so
-   (`ONLY_LOOK` in `lib.rs`), and writes `[quiet]` where the line asks it nothing and tells it nothing,
+   behind the words themselves, in brackets (`ONLY_LOOK` in `lib.rs`), and writes `[quiet]` where the line asks it nothing and tells it nothing,
    or was for somebody else after all. That is its answer: `quiet` is `only_looked`, no step of the
    thinking speaks for it, and the next line is told `(you only looked up)` behind it, while what the
    lamp had asked before still stands. Once it has called something it isn't told so any more: what was done is said. Nor is it with a typed line, a job of its own at its time, a call without words, words

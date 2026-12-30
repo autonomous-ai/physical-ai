@@ -242,7 +242,7 @@ Khi kết luận một câu không dành cho đèn, bộ xét gửi người ngh
    được quyết định ở cuối, với `quiet` cho biết lý do (`no_words`, `model_failed`, `usage_limit`, `model_empty`, `only_looked`,
    `cut`, `superseded`, `acted`).
 8. Nó có thể đáp lại một câu chỉ bằng một cái nhìn, không lời nào. Với mỗi câu người ta nói thành tiếng, nó được
-   cho biết điều đó (`ONLY_LOOK` trong `lib.rs`), và viết `[quiet]` khi câu ấy không hỏi và không kể gì với nó, hoặc
+   cho biết điều đó ngay sau lời họ nói, trong ngoặc (`ONLY_LOOK` trong `lib.rs`), và viết `[quiet]` khi câu ấy không hỏi và không kể gì với nó, hoặc
    rốt cuộc là nói với người khác. Đó là câu trả lời của nó: `quiet` là `only_looked`, không bước suy nghĩ nào nói
    thay, và ở câu sau nó được kể `(you only looked up)` cạnh câu ấy, còn điều đèn đã hỏi trước đó vẫn giữ nguyên.
    Khi nó đã gọi một hàm nào thì không còn được cho biết điều này: việc đã làm phải được nói ra. Nó cũng không được cho biết với câu gõ, việc nó tự làm khi đến giờ, tiếng gọi không có lời, lời của người đang cần giúp, hoặc khi một điều

@@ -57,12 +57,12 @@ pub(crate) fn renew(told: &mut Value, deeds: &str) {
     }
 }
 
-/// `told`, the system message, no longer offers a look without a word ([`crate::ONLY_LOOK`]).
-pub(crate) fn has_to_say(told: &mut Value) {
-    if let Value::String(text) = &mut told["content"]
-        && let Some(at) = text.rfind(crate::ONLY_LOOK)
+/// `message` no longer offers a look without a word ([`crate::ONLY_LOOK`]).
+pub(crate) fn has_to_say(message: &mut Value) {
+    if let Value::String(text) = &mut message["content"]
+        && text.ends_with(crate::ONLY_LOOK)
     {
-        text.replace_range(at..at + crate::ONLY_LOOK.len(), "");
+        text.truncate(text.len() - crate::ONLY_LOOK.len());
     }
 }
 

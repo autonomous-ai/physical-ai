@@ -1780,12 +1780,12 @@ pub fn set_note(set: &[(&str, bool)]) -> String {
     )
 }
 
-/// With each line a person says aloud, unless something waits for what they say: that it may only look up. Once a line counted as said
-/// to it the talk had to say something, and of the lines it took among people 128 of 216 and 124 of 198 asked nothing of it (two
-/// readers, 28 to 30 Dec, #13196).
-pub(crate) const ONLY_LOOK: &str = "\n\nNot every line wants a word back. A hello does, and a thank you, an answer to what you asked, or \
-something on their mind. If the last line asks you nothing and tells you nothing, or was for somebody else after all, write only \
-[quiet]: you have looked up, as a friend does, and that is enough.";
+/// Behind each line a person says aloud, unless something waits for what they say: that it may only look up. Once a line counted as
+/// said to it the talk had to say something, and of the lines it took among people 128 of 216 and 124 of 198 asked nothing of it (two
+/// readers, 28 to 30 Dec, #13196). Behind the line and not among all it is told: there it was heeded a third as often.
+pub(crate) const ONLY_LOOK: &str = "\n\n(Much of what you hear isn't for an answer: a \"yeah\" or \"okay\" they say to themselves or to each other, \
+half a sentence, talk that goes on without you. If the last line is that, a friend looks up and says nothing: write only [quiet]. A \
+hello, a thank you, an answer to what you asked or offered, news, a wish, something on their mind: those do get a word.)";
 
 /// Behind the settings, while it doesn't look at the people here by itself.
 const LOOKS_AWAY: &str = " While watching_desk is off you don't look at them, or at their desk and what they do there, by \
@@ -3148,9 +3148,7 @@ impl Mind {
                 (was_looking && looked && calls.iter().any(|call| call.name == tasks::START_TASK))
                     .then_some(said_from);
             // From here on it has done or found something for them, and they hear of it (core-loop-m2, 30 Dec): no look any more.
-            if let Some(system) = ask.messages.first_mut() {
-                lately::has_to_say(system);
-            }
+            ask.messages.iter_mut().for_each(lately::has_to_say);
             // With what it said as it called: told only the calls, it said "Let me look" again beside
             // what it saw, in 8 of 12 answers (the test lamp, 26 Dec).
             ask.messages.push(serde_json::json!({
