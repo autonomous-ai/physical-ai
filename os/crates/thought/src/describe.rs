@@ -294,9 +294,13 @@ fn asks_beside(called: &str, older: &Frame, newer: &Frame, now_us: u64) -> Ask {
         taken(older),
         taken(newer)
     );
+    let pictures = match crate::both::cut(&older.jpeg, &newer.jpeg) {
+        Some(cut) => cut.map(|jpeg| crate::stream::jpeg_url(&jpeg)),
+        None => [older.data_url(), newer.data_url()],
+    };
     asks(
         AGAIN,
-        with_pictures(&told, &[&older.data_url(), &newer.data_url()]),
+        with_pictures(&told, &pictures.each_ref().map(String::as_str)),
     )
 }
 
@@ -1557,6 +1561,25 @@ mod tests {
             assert_eq!(sight.bears_out("came, somebody", now), came);
             assert_eq!(sight.bears_out("Left, somebody", now), left);
         }
+    }
+
+    /// Both pictures of a question are cut to what both show, where the lamp has breathed between them; the first of a place goes as it was taken.
+    #[test]
+    fn two_pictures_go_out_laid_on_each_other() {
+        let look = |at_us, right| Frame {
+            jpeg: crate::both::tests::office((right, 0), false, None),
+            ..frame(at_us, 0)
+        };
+        let (older, newer) = (look(0, 0), look(S, 10));
+        let asked = |older: &Frame, newer: &Frame| {
+            let ask = asks_beside("The older one", older, newer, 2 * S);
+            serde_json::to_string(&ask.messages).unwrap()
+        };
+        let sent = asked(&older, &newer);
+        assert!(!sent.contains(&older.data_url()) && !sent.contains(&newer.data_url()));
+        assert_eq!(sent.matches("data:image/jpeg;base64,").count(), 2);
+        let as_they_are = asked(&older, &look(S, 0));
+        assert!(as_they_are.contains(&older.data_url()));
     }
 
     /// Somebody comes in whom no sense has noticed. A picture taken since shows them too, and they count. Does it show nobody, or fails, or is there none of that place, then they may be a dream, and
