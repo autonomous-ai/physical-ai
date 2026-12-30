@@ -10,10 +10,10 @@ An ask that was given up says one of two things in the journal (`model.rs`):
   "given up, and its answer didn't end"          its first word had come and was handed on, and when isn't told
 So HELD wants nine in ten with every one that isn't known counted as late, MISSED means under nine in ten even with every one of those counted
 as in time. Between the two, or with fewer than ten asked: no verdict.
-**"The rest" goes by the answers and not by the asks.** It is asked two ways at once, and a "no" said at once lets the one that thinks go
-(`rest.rs`): the sooner that comes, the more are given up, so its asks can't tell. `pai-mind: waits for LINE: …, the rest N ms, …` says how long an
+**"The rest" goes by the answers and not by the asks.** It goes out at a pause already, several asks side by side, and they are let go
+as soon as nobody needs them (`rest.rs`): how many are given up says nothing of a wait. `pai-mind: waits for LINE: …, the rest N ms, …` says how long an
 answer stood for it. Counted are those that stood for it at all; nine in ten for no more than 1 s, fewer than ten no verdict.
-What this can't see: an answer that never began, and one given up before the service had sent anything at all has no line, in builds without `fourth/pictures-weighed`."""
+What this can't see: an answer without that line, and an ask given up before the service had sent anything at all has no line, in builds without `fourth/pictures-weighed`."""
 import gzip
 import re
 import sys
