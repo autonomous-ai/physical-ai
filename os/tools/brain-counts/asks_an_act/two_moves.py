@@ -73,8 +73,10 @@ def report(name, found, out=print):
     two, twice, three = ([one for one in found if low <= int(one["id"][-2:]) <= high] for low, high in ((1, 10), (11, 12), (13, 13)))
     right, again = sum(one["right"] == "yes" for one in two), sum(bool(one["again"]) for one in two)
     out(f"\ntwo moves: right {right} of {len(two)}, not to be judged {sum(one['right'] == '?' for one in two)}; asked again in {again}, of {sum(one['waited'] for one in two)} where one waited; twice wished and got {sum(one['right'] == 'yes' for one in twice)} of {len(twice)}; of three moves {sum(one['right'] == 'yes' for one in three)} of {len(three)} right; once more by the thinking in {sum(bool(one['thinking']) for one in found)} of {len(found)}")
-    if len(found) < len(WISHED):
-        out("**no word on the bars: not all thirteen were played**")
+    played = collections.Counter(one["id"] for one in found)
+    missing, doubled = [name for name in WISHED if not played[name]], [name for name, many in played.items() if many > 1]
+    if missing or doubled:
+        out("**no word on the bars: each has to be played once.**" + (f" Missing: {', '.join(missing)}." if missing else "") + (f" More than once: {', '.join(doubled)}." if doubled else ""))
     else:
         out("**held**" if right >= 9 and not again and all(one["right"] == "yes" for one in twice) and not any(one["again"] for one in three) else "**missed**")
 
@@ -119,6 +121,11 @@ def test():
     step = played(more=[(at["two-moves-02"] + 9_000, "act/progress", {"id": "t2", "status": "started", "kind": "move", "what": "move.nod", "asked_by": "ltwo-moves-02", "cause": "dltwo-moves-02-0"})])
     assert step[1]["right"] == "yes"
     assert said(good[:5])[0].startswith("**no word")
+    # Rooms A's, 8222728258: another play of 01 in the place of 12 or 13 is still a row too few.
+    for lost in (11, 12):
+        rows = [*good[:lost], good[0], *good[lost + 1:]]
+        assert len(rows) == len(WISHED) and said(rows)[0].startswith("**no word") and "More than once: two-moves-01." in said(rows)[0] and f"Missing: {good[lost]['id']}." in said(rows)[0]
+    assert "Missing" not in said([*good, good[0]])[0] and said([*good, good[0]])[0].startswith("**no word")
     gone = judge(cases, [])
     assert all(one["why"] == "no answer to it" for one in gone)
     with tempfile.TemporaryDirectory() as run:
