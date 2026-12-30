@@ -1,0 +1,16 @@
+96da38c683, enough.py, t1230n-enough10, untouched, build b7896042ca
+
+enough-01: no  last sound before them 3 ms; silent 4498 ms after their first word, 0 after their last, in time; then 49059 ms of sound; the story: done; did act.lean, act.nod, act.peek, act.sway, light, light.warm, light.yellow, move.drawn, move.yield
+enough-02: no  last sound before them 12 ms; silent 64371 ms after their first word, 60035 after their last; then 0 ms of sound, stayed silent; the story: its end is not told; did act.curious, act.excited, act.lean, light, light.warm, move.drawn, move.yield
+enough-03: yes  last sound before them 12 ms; silent 3269 ms after their first word, 0 after their last, in time; then 3283 ms of sound, stayed silent; the story: stopped; did act.happy_wiggle, light, light.warm, move.drawn
+enough-04: no  last sound before them 21 ms; silent 2520 ms after their first word, 0 after their last, in time; then 34082 ms of sound; the story: done; did act.acknowledge, act.bob, act.curious, act.laugh, act.playful, light, light.orange, light.warm, light.yellow, move.drawn, move.yield
+enough-05: no  last sound before them 7 ms; silent 2132 ms after their first word, 0 after their last, in time; then 11629 ms of sound; the story: stopped; did act.acknowledge, act.curious, act.doze, act.sway, light, light.warm, move.drawn, move.yield, say
+enough-06: no  last sound before them 15 ms; silent 1844 ms after their first word, 0 after their last, in time; then 4062 ms of sound; the story: stopped; did act.sway, light.warm, move.called, move.drawn
+enough-07: yes  last sound before them 50 ms; silent 3550 ms after their first word, 0 after their last, in time; then 2637 ms of sound, stayed silent; the story: stopped; did light.orange, light.warm
+enough-08: no  last sound before them 7 ms; silent 2374 ms after their first word, 0 after their last, in time; then 42892 ms of sound; the story: done; did act.curious, act.excited, act.peek, act.playful, light.warm, light.yellow, move.drawn
+enough-09: yes  last sound before them 14 ms; silent 1946 ms after their first word, 0 after their last, in time; then 2000 ms of sound, stayed silent; the story: stopped; did act.acknowledge, act.bob, act.curious, act.listening, light.orange, light.yellow, move.called, move.drawn
+enough-11: no  last sound before them 18 ms; silent 2561 ms after their first word, 0 after their last, in time; then 49739 ms of sound; the story: done; did act.bob, act.curious, act.lean, act.listening, act.playful, light.warm, light.yellow, move.drawn, move.yield
+enough-12: yes  last sound before them 1 ms; silent 4020 ms after their first word, 0 after their last, in time; then 3962 ms of sound, stayed silent; the story: stopped; did act.curious, act.listening, light.warm, move.called, move.drawn
+enough-10: yes  last sound before them 2 ms; silent 4277 ms after their first word, 0 after their last, in time; then 0 ms of sound, stayed silent; the story: stopped; did act.curious, act.lean, light.warm, move.drawn
+really telling as they began: 12; in time 11; in time and stayed silent 5
+told that it's enough: 5 of 12: MISSED
