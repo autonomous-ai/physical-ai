@@ -28,8 +28,6 @@
 //!   and the sitting's timers for `humans/doing`; with
 //!   `PAI_SEEN_MORE_DOINGS=on` also tiredness, desk work and celebrating,
 //!   on `humans/doing_more`, a topic of its own.
-//! - [`said_back`]: the opt-in said back once each way, through
-//!   `pai-act`, when it is turned on and when it is turned off.
 //! - [`crypto`]: V1's encryption, byte for byte: a session AES-256-GCM key
 //!   sent under the server's RSA key (OAEP, SHA-256). No plaintext path.
 //! - [`backoff`]: the server's 503 and `Retry-After`, as V1 paused on it,
@@ -45,8 +43,7 @@
 //!   for at most 10 min since the gate was last open on a face.
 //! - [`pose`]: posture (phase 3): one frame every 30 s to the pose model,
 //!   one socket each, its RULA score kept as this sitting's rolling window
-//!   and said on `humans/posture`; off unless `PAI_SEEN_POSTURE=on`, and
-//!   no frame until an on line naming posture was said for the kept yes.
+//!   and said on `humans/posture`; off unless `PAI_SEEN_POSTURE=on`.
 //! - [`outlet`]: activity and posture behind one ring mark per frame.
 //! - [`heat`]: `board/heat` read at most once
 //!   a second, and the bursts and posture frames spaced out on a warm or
@@ -66,7 +63,6 @@ pub mod opt_in;
 pub mod opt_in_topic;
 pub mod outlet;
 pub mod pose;
-pub mod said_back;
 pub mod scale;
 #[cfg(test)]
 pub(crate) mod scene;
