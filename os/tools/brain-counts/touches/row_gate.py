@@ -14,7 +14,7 @@ Five of the row's six kinds; the sixth, "stopped by voice", is `reviewer-1`'s co
 - **Mute on and off:** the ears as `gate/senses` tells them, shut as `muted`, `put_to_sleep` or `slide`, and open again. A time of day each, and who
   asked where the record has that. Not judged: whether somebody meant it to end is `who_woke_it.py`'s and the list's to say.
 - **Muted through a restart:** `gate/senses` was silent for longer than it lasts, while it was shut by a person. Shut the same way after it: held.
-  `--restarts` gives the times at which somebody began `pai-gate` anew on purpose, which may take less: shut by a person before it, shut the same
+  Begun anew on purpose may take less. Then it goes by its own last word, "gate_stopping"; `--restarts` gives the times by hand where that is missing. Shut by a person before it, shut the same
   way again after it and never awake in the 12 s after (the list calls its name some 15 s after), is held. Ears that only listen for a moment (`like_its_name`, `touched`) are no fault, if they shut again. One that opened by its *name*, called within
   the second before (`call/verdict`, why `name`), is set aside and shown: that is meant to end a sleep, and other teams' clips are heard in that office. Any
   other line taken for the lamp's is a miss: the list says one to somebody else itself (Look-up, 30 Dec). One with the ears open before it is no case.
@@ -29,7 +29,7 @@ VOICE, ACT, SENSES, MUTES, VERDICT = "voice/state", "act/now", "gate/senses", "g
 nobody.WANTED += (VOICE, ACT, SENSES, MUTES, VERDICT)
 TOLD = ("talk", "app", "computer", "skill", "agent")
 SHUT, LISTENS = ("muted", "put_to_sleep", "slide"), ("like_its_name", "touched")
-SOON_S, EDGE_S, LASTS_S, ENOUGH, CALLED_S = 0.2, 0.1, 1.5, 10, 1.0
+SOON_S, EDGE_S, LASTS_S, ENOUGH, CALLED_S, AGAIN_S = 0.2, 0.1, 1.5, 10, 1.0, 3.0
 
 
 class Row:
@@ -37,7 +37,7 @@ class Row:
         self.first = self.at = None
         self.topics = collections.Counter()
         self.speaks, self.speaks_at, self.act, self.act_at = None, 0.0, None, 0.0
-        self.told_senses, self.calls = [], []
+        self.told_senses, self.calls, self.stopped = [], [], []
         self.waits, self.cases, self.shut, self.senses_at, self.asked = [], collections.defaultdict(list), None, None, None
 
     def take(self, at, topic, body):
@@ -97,6 +97,8 @@ class Row:
         why = body.get("why")
         if why != "gate_stopping":  # Its last word as it is stopped: shut, and says nothing of whose mute it was.
             self.told_senses.append((at, why if not body["open"] and why in SHUT else "listens" if body["open"] and why in LISTENS else "open" if body["open"] else "shut"))
+        elif not self.stopped or at - self.stopped[-1] > AGAIN_S:
+            self.stopped.append(at)
         shut = why if not body["open"] and why in SHUT else self.shut if why in LISTENS else None if body["open"] else self.shut
         silent = self.senses_at is not None and at - self.senses_at > LASTS_S
         by = self.asked[1] if self.asked and at - self.asked[0] < 1.0 else "not in the record"
@@ -109,7 +111,8 @@ class Row:
 
 
 def restarts(row, times):
-    """Of each restart on purpose: shut by a person before it, and whether that held."""
+    """Of each restart on purpose: shut by a person before it, and whether that held. None given: each time it said itself that it stops."""
+    times = times or [(at + 7 * 3600) % 86400 for at in row.stopped]
     for time in times:
         day = lambda at: (at + 7 * 3600) % 86400  # noqa: E731
         before = [one for one in row.told_senses if time - 5 <= day(one[0]) < time]
@@ -132,6 +135,7 @@ def read(files, first=None, last=None):
 def show(row):
     print(f"{nobody.clock(row.first)} to {nobody.clock(row.at)}, {(row.at - row.first) / 60:.0f} min; never said in it: "
           f"{', '.join(t for t in (nobody.TOUCH, VOICE, ACT, nobody.ASK, SENSES, MUTES) if not row.topics[t]) or 'none'}")
+    print(f"it said itself that it stops: {len(row.stopped)} times" + (": " + ", ".join(nobody.clock(at) for at in row.stopped[:24]) if row.stopped else ""))
     for kind in ("by a hand", "by the button", "while it dances", "mute on and off", "muted through a restart", "aside"):
         of = {name: cases for name, cases in row.cases.items() if name.startswith(kind)}
         if not of and kind != "aside":
@@ -177,6 +181,8 @@ def test():
     zero = (1_798_477_200 + 7 * 3600) % 86400
     restarts(row, [zero + 10, zero + 25, zero + 35])
     assert [case[1] for case in row.cases["muted through a restart, on purpose"]] == [0.0, None], row.cases
+    row.cases.clear(), restarts(row, [])  # Nobody wrote a time down: by its own last word, once.
+    assert len(row.stopped) == 1 and [case[1] for case in row.cases["muted through a restart, on purpose"]] == [0.0], (row.stopped, row.cases)
     for called, why, aside in ((None, "name", 0), (12.6, "name", 1), (11.0, "name", 0), (12.6, "for_me", 0)):  # Awake at 13: by nobody, by its name just before, by it long before, by a line that wasn't for it.
         row = Row()
         for n in range(80):
@@ -208,7 +214,7 @@ def main():
     args.add_argument("files", nargs="*")
     args.add_argument("--from", dest="first")
     args.add_argument("--to", dest="last")
-    args.add_argument("--restarts", default="", help="HH:MM:SS,...: when somebody began pai-gate anew on purpose")
+    args.add_argument("--restarts", default="", help="HH:MM:SS,...: when somebody began pai-gate anew on purpose; left out, each time it said itself that it stops")
     args.add_argument("--test", action="store_true")
     args = args.parse_args()
     if args.test:
