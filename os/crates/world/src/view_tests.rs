@@ -10709,3 +10709,47 @@ fn who_sat_there_is_not_forgotten_for_those_who_walk_by() {
         ["f1"]
     );
 }
+
+/// However many sat at the lamp before: somebody across the room who is missed for one look keeps their visit, under the same number or under one that the
+/// eyes say follows it, whoever else comes into view meanwhile (Learn's cases on #13196).
+#[test]
+fn who_sat_there_costs_nobody_across_the_room_their_visit() {
+    for before in [0, 12, 13, 14, 15, 16, 40] {
+        for (others, follows) in [
+            (0, false),
+            (1, false),
+            (2, false),
+            (0, true),
+            (1, true),
+            (2, true),
+        ] {
+            let mut run = Replay::new();
+            let mut look = |ms: u64, faces: Vec<Value>| {
+                let now = T0 + ms * MS;
+                run.feed(Input::Faces, "eyes", now, json!({ "faces": faces }));
+                run.presence(now, true, 0);
+                run.world.view(now, false).people
+            };
+            let far = |id: &str| face_json(id, 0.05, false, None);
+            for n in 0..before {
+                look(
+                    n * 2_000,
+                    vec![face_json(&format!("n{n}"), 0.3, true, None)],
+                );
+                look(n * 2_000 + 1_000, vec![]);
+            }
+            let at = 200_000;
+            let first = look(at, vec![far("a")]).remove(0).visit.unwrap().id;
+            let beside: Vec<Value> = (0..others).map(|n| far(&format!("b{n}"))).collect();
+            look(at + 100, beside.clone());
+            let mut back = far(if follows { "a2" } else { "a" });
+            if follows {
+                back["follows"] = json!("a");
+            }
+            let people = look(at + 200, beside.into_iter().chain([back.clone()]).collect());
+            let theirs = |one: &pai_msgs::WorldPerson| one.ids.iter().any(|id| *id == back["id"]);
+            let theirs = people.into_iter().find(theirs).unwrap().visit.unwrap().id;
+            assert_eq!(theirs, first, "{before} before, {others} beside, {follows}");
+        }
+    }
+}

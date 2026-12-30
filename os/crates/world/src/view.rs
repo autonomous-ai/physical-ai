@@ -65,7 +65,7 @@ pub const DOING_US: u64 = 15_000_000;
 /// The consents are said each second, each good for three
 /// (`ConsentState::LASTS`): older, the seen-activity yes has lapsed.
 pub const CONSENT_US: u64 = 3_000_000;
-/// At most this many faces' tracks are remembered.
+/// At most this many faces' tracks are remembered of those that were near once, as many as the eyes keep prints of, and as many of the others.
 const TRACKS_KEPT: usize = 16;
 /// A laughter score over this, in a window the lamp wasn't speaking in, is a
 /// laugh (`crates/ears/examples/score_wav.rs`).
@@ -845,12 +845,16 @@ impl Grown {
                 .iter()
                 .any(|f| to_code(&f.id).as_ref() == Some(id))
         };
-        while self.tracks.len() > TRACKS_KEPT
-            && let Some(gone) = (0..self.tracks.len())
-                .filter(|&at| !in_look(&self.tracks[at].id))
-                .min_by_key(|&at| (self.last_of(at), self.tracks[at].seen))
-        {
-            self.tracks.remove(gone);
+        // Each of the two for itself: whoever walked by across a busy room took the number of who had sat there, whom the eyes still knew
+        // (30 Dec, #13196), and none of those who sat there may cost one across the room theirs (Mirror PM, Learn).
+        for near in [true, false] {
+            while self.tracks.iter().filter(|kept| kept.near == near).count() > TRACKS_KEPT
+                && let Some(gone) = (0..self.tracks.len())
+                    .filter(|&at| self.tracks[at].near == near && !in_look(&self.tracks[at].id))
+                    .min_by_key(|&at| (self.last_of(at), self.tracks[at].seen))
+            {
+                self.tracks.remove(gone);
+            }
         }
         seen.sort_by(|a, b| b.height.total_cmp(&a.height));
         if let Some(face) = faces
@@ -1037,15 +1041,12 @@ impl Grown {
 
     /// What goes with the id at `at`: somebody the eyes know, when it is the newest one kept of
     /// them, and else a number, when it is the newest under it that isn't only guessed. Without it
-    /// they would be somebody new, whether a name or a print knows them again. One that was never near
-    /// goes before all who were: the eyes keep as many as this, and none that was never near, so whoever
-    /// walked by across a busy room took the number of who had sat there (30 Dec, #13196).
-    fn last_of(&self, at: usize) -> (bool, bool, bool) {
+    /// they would be somebody new, whether a name or a print knows them again.
+    fn last_of(&self, at: usize) -> (bool, bool) {
         let kept = &self.tracks[at];
         let later = || self.tracks.iter().skip(at + 1);
         (
             kept.person().is_some() && later().all(|other| other.person() != kept.person()),
-            kept.near,
             later().all(|other| other.track != kept.track || other.guessed),
         )
     }
