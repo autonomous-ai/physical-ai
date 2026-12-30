@@ -32,7 +32,8 @@ def read(cases, bus, journal):
         ends = cases[at + 1]["a"] if at + 1 < len(cases) else case["z"]
         ends = min(ends, case["z"] + 5000)
         inside = [m for m in bus if begins <= m["at"] < ends]
-        gates = [m for m in bus if m["t"] == "gate/senses" and m["at"] <= wished]
+        # As the first word began: a name in the wish itself pricks up a sleeping lamp's ears, and they close again without any wish.
+        gates = [m["b"] for m in bus if m["t"] == "gate/senses" and m["at"] <= begins]
         year = time.gmtime(begins / 1000 + ICT_S).tm_year
         asked = []
         for line in journal:
@@ -44,15 +45,9 @@ def read(cases, bus, journal):
         rows.append(
             {
                 "id": case["id"],
-                "open_before": gates[-1]["b"].get("open") if gates else None,
+                "open_before": gates[-1].get("open") is True and gates[-1].get("why") != "like_its_name" if gates else None,
                 "asked": asked,
                 "shut_ms": shut[0]["at"] - wished if shut else None,
-                "called": any(
-                    act.get("verb") == "go_to_sleep"
-                    for m in inside
-                    if m["t"] == "mind/decision"
-                    for act in m["b"].get("acts") or []
-                ),
                 "own": [m["b"].get("said") for m in inside if m["t"] == "mind/decision" and m["b"].get("said")],
             }
         )
@@ -64,7 +59,7 @@ def told(rows, own):
         asked = ", ".join(f"{word} {ms} ms" for word, ms in row["asked"]) or "never asked"
         shut = "OPEN" if row["shut_ms"] is None else f"shut after {row['shut_ms'] / 1000:.1f} s"
         asleep = "" if row["open_before"] is not False else " · asleep already, counts for nothing"
-        print(f"{row['id']}  {shut}{asleep} · the question: {asked} · go_to_sleep in a decision: {'yes' if row['called'] else 'no'}")
+        print(f"{row['id']}  {shut}{asleep} · the question: {asked}")
         if own:
             for said in row["own"]:
                 print(f"            it said: {said}")
@@ -79,7 +74,7 @@ def told(rows, own):
 def test():
     began = 1_798_600_000_000
     said = lambda at: [{"from": at + 1000, "to": at + 3000}]
-    cases = [{"id": f"c-{n}", "a": began + n * 60_000, "e": 0, "z": began + n * 60_000 + 30_000, "said": said(began + n * 60_000)} for n in range(4)]
+    cases = [{"id": f"c-{n}", "a": began + n * 60_000, "e": 0, "z": began + n * 60_000 + 30_000, "said": said(began + n * 60_000)} for n in range(5)]
     gate = lambda at, open_: {"t": "gate/senses", "at": at, "b": {"open": open_}}
     bus = [
         gate(began, True),
@@ -89,6 +84,12 @@ def test():
         gate(began + 60_000 + 2_500, True),
         {"t": "mind/decision", "at": began + 60_000 + 8_000, "b": {"acts": [{"verb": "say"}], "said": "Okay."}},
         gate(began + 119_000, False),  # the third: asleep as it began
+    ]
+    # The fifth: asleep, its ears pricked up by the name in the wish, and closed again. That is no wish it followed.
+    bus += [
+        gate(began + 239_000, False),
+        {"t": "gate/senses", "at": began + 242_000, "b": {"open": True, "why": "like_its_name"}},
+        gate(began + 245_000, False),
     ]
     clock = lambda ms: time.strftime("%b %d %H:%M:%S", time.gmtime(ms / 1000 + ICT_S)) + f".{ms % 1000:03}000"
     line = lambda ms, what: f"{clock(ms)} lamp pai-mind[1]: pai-mind: line l-1: they want not to be heard: {what}"
@@ -100,10 +101,11 @@ def test():
     rows = read(cases, bus, journal)
     assert rows[0]["shut_ms"] == 6_000 and rows[0]["asked"] == [("yes", 900)], rows[0]
     assert rows[1]["shut_ms"] is None and rows[1]["asked"] == [("nobody can tell", 3001)], rows[1]
-    assert rows[1]["own"] == ["Okay."] and not rows[1]["called"], rows[1]
+    assert rows[1]["own"] == ["Okay."], rows[1]
     assert rows[2]["open_before"] is False, rows[2]
     # A gate that says nothing more behind the wish isn't taken for a shut one.
     assert rows[3]["shut_ms"] is None and rows[3]["asked"] == [], rows[3]
+    assert rows[4]["open_before"] is False and rows[4]["shut_ms"] == 2_000, rows[4]
     print("ok")
 
 
