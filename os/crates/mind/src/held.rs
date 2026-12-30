@@ -947,6 +947,17 @@ impl Held {
         let at_us = crate::clock::now_us();
         (self.calls).fetch_add(calls.len() as u64, std::sync::atomic::Ordering::SeqCst);
         if let Ok(mut did) = self.did.lock() {
+            // One too many before, and called again now: this is what came of it. Kept both, of eleven cancelled two had no
+            // place left. One that was refused stays, whatever comes after it.
+            for (_, call, _) in &calls {
+                if let Some(at) = did.iter().position(|deed| {
+                    deed.line == line
+                        && crate::acts::was_too_many(&deed.result)
+                        && (&deed.call.name, &deed.call.args) == (&call.name, &call.args)
+                }) {
+                    did.remove(at);
+                }
+            }
             did.extend(calls.into_iter().map(|(ask, call, result)| Deed {
                 line: line.to_owned(),
                 said_us,
