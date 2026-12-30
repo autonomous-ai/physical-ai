@@ -209,3 +209,29 @@ async fn a_second_one_who_turns_is_thought_about() {
         assert!(turned[0].contains(told), "{told}: {}", turned[0]);
     }
 }
+
+/// The first one's face is lost and found while they talk with it, and only then does the second one turn: still somebody new to it.
+#[tokio::test]
+async fn a_second_one_who_turns_after_the_first_ones_face_was_lost_is_thought_about() {
+    let mut desk = Desk::empty(vec![Turn::says(&[KEEPS_A_HELLO])]).await;
+    desk.goes_on(4, &room(&[("v-1", false)]), event("arrived (t-0)"))
+        .await;
+    desk.goes_on(1, &room(&[("v-1", true)]), turns("t-0")).await;
+    let it_said = spoken(desk.at_s, "Hello there!");
+    desk.goes_on(5, &room(&[("v-1", true)]), it_said).await;
+    for visit in ["v-5", "v-6", "v-7"] {
+        assert_eq!(
+            desk.goes_on(20, &room(&[(visit, true)]), turns("t-0"))
+                .await
+                .len(),
+            0,
+            "{visit}: the same one"
+        );
+        desk.goes_on(5, &room(&[(visit, true)]), event("a bang"))
+            .await;
+    }
+    let turned = desk
+        .goes_on(5, &room(&[("v-7", false), ("v-2", true)]), turns("t-1"))
+        .await;
+    assert_eq!(turned.len(), 1);
+}
