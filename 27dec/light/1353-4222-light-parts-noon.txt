@@ -1,0 +1,20 @@
+457 whole thoughts, 31,877 letters each, about 7,590 tokens without the pictures; 0 left out, as a part of theirs is missing; in 420 the answer takes up something of the page
+
+| part | letters, over all thoughts | tokens, about | of 100 of the page | in, of 100 | other than before, of 100 | taken up, of 100 |
+|---|---:|---:|---:|---:|---:|---:|
+| manners.md | 7,718 | 1,838 | 24.2 | 100 | 0 | 19 |
+| record.md | 7,629 | 1,816 | 23.9 | 100 | 0 | 19 |
+| memory: what they asked, and else | 5,307 | 1,264 | 16.6 | 100 | 0 | 18 |
+| the time so far | 2,958 | 704 | 9.3 | 100 | 47 | 15 |
+| the page of what was | 2,265 | 539 | 7.1 | 100 | 2 | 16 |
+| steps.md | 1,562 | 372 | 4.9 | 100 | 0 | 4 |
+| character.md | 994 | 237 | 3.1 | 100 | 0 | 3 |
+| the moment: words of its own | 885 | 211 | 2.8 | 100 | 100 | 8 |
+| the moment: The picture: … | 744 | 177 | 2.3 | 100 | 100 | 13 |
+| the moment: Notes you asked to be … | 557 | 133 | 1.7 | 100 | 68 | 23 |
+| the moment: Your eyes: on … | 297 | 71 | 0.9 | 100 | 50 | 9 |
+| the newest entry | 149 | 36 | 0.5 | 100 | 100 | 4 |
+| the moment: You have weighed all that … | 124 | 30 | 0.4 | 88 | 8 | 0 |
+| the moment: You have the time to … | 117 | 28 | 0.4 | 95 | 46 | 0 |
+| the moment: Heard since the last moment: … | 109 | 26 | 0.3 | 33 | 100 | 8 |
+| *23 kinds of line under 0.3 of 100 each* | 462 | 110 | 1.5 | | | |
