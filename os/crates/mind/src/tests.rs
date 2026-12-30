@@ -32940,13 +32940,23 @@ async fn what_a_line_ends_is_asked_once_more_where_no_answer_came() {
 
 /// Neither asking brought an answer: what they said isn't lost. It is asked about with their next line, whatever that is, and ends the wish then:
 /// they have said it, and needn't say it twice. Not where somebody else speaks next, nor where they asked something of the lamp since: words from
-/// before a wish end none.
+/// before a wish end none; nor where nobody can tell whose they were, as whoever comes hours later would be taken for them.
 #[tokio::test]
 async fn what_nobody_could_tell_is_asked_with_their_next_line() {
     use pai_msgs::memory_asked::TakeBack;
     let first = "The meeting is over, you may talk now.";
-    for (next, newer, both) in [("7", false, true), ("8", false, false), ("7", true, false)] {
-        let told = format!("{next}, a newer wish: {newer}");
+    let by = |face: Option<&str>, words: &str| Line {
+        face: face.map(str::to_owned),
+        ..from("7", words)
+    };
+    for (whose, next, newer, both) in [
+        (Some("7"), Some("7"), false, true),
+        (Some("7"), Some("8"), false, false),
+        (Some("7"), None, false, false),
+        (None, None, false, false),
+        (Some("7"), Some("7"), true, false),
+    ] {
+        let told = format!("{whose:?}, then {next:?}, a newer wish: {newer}");
         let (mind, _, senses, stage) = remembering(
             vec![
                 Turn::says(&["Okay, I'm back."]),
@@ -32960,7 +32970,7 @@ async fn what_nobody_could_tell_is_asked_with_their_next_line() {
         let now = if both { "1 over" } else { "1 stands" };
         let thinks = Scripted::new(vec![none(), none(), Turn::says(&[now])]);
         mind.thinks_first_with(thinks.clone());
-        hear(&mind, from("7", first)).await;
+        hear(&mind, by(whose, first)).await;
         asked_times(&thinks, 2).await;
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert!(!mind.asks_let_off(), "nobody asks it any more: {told}");
@@ -32968,20 +32978,24 @@ async fn what_nobody_could_tell_is_asked_with_their_next_line() {
         *senses.gone_after.lock().unwrap() = None;
         let second = Line {
             line: "l-2".into(),
-            ..from(next, "What time is it?")
+            ..by(next, "What time is it?")
         };
         hear(&mind, second).await;
         asked_times(&thinks, 3).await;
         tokio::time::sleep(Duration::from_millis(100)).await;
         let words = thinks.asked()[2].words.clone();
-        assert_eq!(words.contains(first), both, "{told}: {words}");
-        assert!(words.contains("What time is it?"), "{words}");
+        let earlier = format!("s ago the person said to the robot: \"{first}\"");
+        assert_eq!(words.contains(&earlier), both, "{told}: {words}");
+        assert!(!words.contains(first) || both, "{told}: {words}");
+        let now = "Now the person says to the robot: \"What time is it?\"";
+        assert!(words.contains(now), "{words}");
         let off: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
         let ends = usize::from(both);
         assert_eq!(off, vec![json!(TakeBack::of(Some(ANA), 1)); ends], "{told}");
         // Answered, it is over with that line.
         let kept = mind.let_off_open.lock().unwrap().len();
-        assert_eq!(kept, usize::from(next == "8"), "{told}");
+        let waits = whose.is_some() && next != whose;
+        assert_eq!(kept, usize::from(waits), "{told}");
     }
 }
 
@@ -33380,6 +33394,8 @@ async fn a_let_off_goes_by_what_was_said_to_it_and_keeps_a_secret() {
             face: line.face.clone(),
             voice: line.voice,
             said: Vec::new(),
+            before: Vec::new(),
+            said_us: 0,
             of: Vec::new(),
             forgot_us: 0,
             asking: asking.clone(),
