@@ -72,6 +72,7 @@ def test(program):
     assert any(f"| near | last seen over a minute ago | {what} | 1 |" in told for what in meanwhile), told
     assert "their visit had begun anew before this look | 1 |" in told and "`unlike`" not in told, told
     assert "| far | not kept | the old number is not kept | 1 |" in told and "| far | not kept | one visit" not in told, told
+    assert "Visits begun in all: " in told and " far" in told, told
     print("ok")
 
 

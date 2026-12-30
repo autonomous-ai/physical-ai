@@ -203,6 +203,10 @@ impl World {
             let now = self.grown.visit_of(&id);
             why::told((&id, &was), (lost, then, now), turned, near, at_us);
         }
+        for face in &look.faces.faces {
+            let near = face.ymax - face.ymin >= pai_msgs::SOMEONE_TALL;
+            why::visit(self.grown.visit_of(&face.id), near);
+        }
         self.signals.faces(look, at_us);
     }
 

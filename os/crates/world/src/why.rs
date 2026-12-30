@@ -9,6 +9,8 @@ type Visit = Option<(String, u64, u64)>;
 struct Told {
     pairs: BTreeSet<(String, String)>,
     counts: BTreeMap<(bool, &'static str, &'static str), u32>,
+    visits: BTreeSet<(String, u64)>,
+    begun: [u32; 2],
 }
 
 static TOLD: Mutex<Option<Told>> = Mutex::new(None);
@@ -53,6 +55,17 @@ pub(crate) fn told(
     *all.counts.entry((near, when, what)).or_default() += 1;
 }
 
+/// Each visit that a face of the look is told under, near or not as it began.
+pub(crate) fn visit(visit: Visit, near: bool) {
+    let mut held = TOLD.lock().unwrap_or_else(|held| held.into_inner());
+    let all = held.get_or_insert_default();
+    if let Some((track, since, _)) = visit
+        && all.visits.insert((track, since))
+    {
+        all.begun[usize::from(near)] += 1;
+    }
+}
+
 /// The table, counts alone.
 pub fn table() -> String {
     let held = TOLD.lock().unwrap_or_else(|held| held.into_inner());
@@ -62,5 +75,7 @@ pub fn table() -> String {
         let near = if *near { "near" } else { "far" };
         text.push_str(&format!("| {near} | {when} | {what} | {n} |\n"));
     }
+    let [far, near] = held.as_ref().map_or([0; 2], |all| all.begun);
+    text.push_str(&format!("\nVisits begun in all: {near} near, {far} far\n"));
     text
 }
