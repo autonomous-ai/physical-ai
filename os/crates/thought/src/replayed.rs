@@ -629,6 +629,7 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                         heard,
                         care,
                         again,
+                        first,
                     }) = line_told(said, of, now)
                     {
                         match heard_lines.takes(&id, again, heard.is_some()) {
@@ -646,6 +647,7 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                                     line: id,
                                     told,
                                     words,
+                                    first,
                                 });
                             }
                             Takes::Nothing => {}
