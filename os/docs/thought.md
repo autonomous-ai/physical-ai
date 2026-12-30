@@ -519,7 +519,7 @@ thought begins by the first of these that holds:
 | `event` | `weigh::always`: somebody comes, leaves or is known, a hand raised to it, a bang, a talk with it is over in which its voice answered or something was said to it (`Stream::has_talked`; its name misheard is none), work has ended, and it may see and hear again |
 | `touch` | a hand was on it and is off again: stroked for half a minute is one touch |
 | `looked` | its small look has named a thing or somebody that is new here, or gone (`describe.rs`) |
-| `turned` | somebody turned to it for the first time in their visit (`Stream::turned_told`): whoever sits at the desk looks up some 360 times an hour, for a second |
+| `turned` | somebody turned to it: since somebody arrived at most once for each who is there, and again one whom it knows as somebody else (`turns_anew`): whoever sits at the desk looks up some 360 times an hour, for a second, and a face lost and found is another visit |
 | `own` | what a step had asked for failed or was cut, but by no other ask that took its place, its words broke off, or an answer it had looked up is there. What ended as it was meant to begins none |
 | `a timer`, `a page`, `asked for` | a timer rings; a routine is due, something was asked of it, an account linked; whether what they wait for has happened got no answer |
 | **a name of its list** | **what a thought said it waits for** (`waits.rs`), below |
@@ -534,7 +534,7 @@ stands by itself until it has come and a whole thought was told, or until a thou
 wrote the line in 20 of 20 recorded moments, one to six names, 5 minutes in the middle with somebody there and 15 with nobody, and wished for no more and no less than without it (30 December, `os/tools/brain-counts/qwen/waits_for.py`).
 **Told is what stood in a thought that came whole:** a cut or failed one leaves everything as it was. The waits lie on disk beside what it saw today (`seen.rs`), are taken up again after a new start, and go with every forget, also one that came while the program was down (`Stream::forget_waits`).
 
-**What found no room goes out by itself** (`Stream::is_there_room`), with no thought for it: once nobody has said a word for ten seconds, and once in each silence, as somebody who listens on the phone is silent for minutes.
+**What found no room goes out by itself** (`Stream::is_there_room`), with no thought for it: once nobody has said a word for ten seconds, and in the same silence only once it has lasted twice as long, as somebody who listens on the phone is silent for minutes.
 
 That somebody is speaking or has paused is a state its moment tells and no event of its list any more: these were three in four, and with a thought a minute they pushed out of its text who had come and who had left. Of who came and is out of sight as it thinks it is told both.
 
@@ -606,7 +606,7 @@ hours and the gate's holds don't stop it either: each closes the lamp's ears or 
 its own speech, as it already does. **A gap is no sleep and no new day:**
 offline, or with `pai-world` gone, it begins no step, and nothing is forgotten by that. The step under way ends, and what it wished goes out: whoever carries it out asks for the facts of then. What people said, what they
 did after, what it looked up and what it keeps to say stay, and what comes meanwhile waits for the first step after. That one is told the gap as a gap, once: `for 40 s you couldn't tell who or what was around you`, or `for 40 s you
-couldn't think, as your connection was gone`. Put to sleep, muted or shut by its slide its eyes and ears were shut on purpose, and that is told alike as they open, once: `for 1 h your eyes and ears were shut, as somebody wanted it: you don't know what was in between`. No quiet is counted over it: until 30 December an hour asleep read `Nothing has been said for 1 h`. That it couldn't tell who was there is told only if that was so the whole time. Who turned to it in the gap and is turned to it still gets what it kept for them, without turning again. Until 27 December one look without a world cleared all that, as for a night (#13006). What it keeps to say until somebody turns to it is for
+couldn't think, as your connection was gone`. That its eyes and ears were shut, put to sleep, muted or by its slide, is told alike as they open, once: `for 1 h your eyes and ears were shut: you don't know what was in between`. No quiet is counted over it: until 30 December an hour asleep read `Nothing has been said for 1 h`. That it couldn't tell who was there is told only if that was so the whole time. Who turned to it in the gap and is turned to it still gets what it kept for them, without turning again. Until 27 December one look without a world cleared all that, as for a night (#13006). What it keeps to say until somebody turns to it is for
 whoever was in view as it chose it (`Stream::is_theirs`). Chosen for somebody it knows, it is let go when somebody else it knows turns (`let go, somebody else is there`), and waits while the eyes haven't said who
 this is. Of somebody it doesn't know by name nobody can tell, as another number is no other person: it is said to whoever turns.
 

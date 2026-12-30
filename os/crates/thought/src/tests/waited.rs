@@ -148,10 +148,19 @@ async fn a_day_at_a_desk_is_noticed_and_asks_nobody() {
 #[tokio::test]
 async fn what_is_always_waited_for_begins_one_thought_each() {
     let (model, mut stream) = waits("nothing").await;
-    let facing =
-        desk(json!({"people": [{"track": "t-1", "visit": {"id": "v-1"}, "facing": true}]}));
-    let another =
-        desk(json!({"people": [{"track": "t-2", "visit": {"id": "v-2"}, "facing": true}]}));
+    let faces = |visit: &str, person: Option<&str>| {
+        desk(
+            json!({"people": [{"track": "t-1", "visit": {"id": visit}, "facing": true, "person": person}]}),
+        )
+    };
+    let facing = faces("v-1", None);
+    let (ana, ben) = (faces("v-2", Some("p-ana")), faces("v-4", Some("p-ben")));
+    let came = Fresh {
+        events: vec!["arrived (t-2)".into()],
+        begins: true,
+        arrived: true,
+        ..Fresh::default()
+    };
     let looked = Fresh {
         finds: true,
         looked: vec![(1, "new: a red cup".into())],
@@ -196,7 +205,22 @@ async fn what_is_always_waited_for_begins_one_thought_each() {
             Fresh::default(),
             0,
         ),
-        ("somebody else turns to it", &another, Fresh::default(), 1),
+        (
+            "their face was lost and found: another visit",
+            &faces("v-3", None),
+            Fresh::default(),
+            0,
+        ),
+        ("and is known by now", &ana, Fresh::default(), 0),
+        ("somebody comes", &plain(), came, 1),
+        ("and turns to it", &ana, Fresh::default(), 1),
+        (
+            "somebody it knows as another turns to it",
+            &ben,
+            Fresh::default(),
+            1,
+        ),
+        ("and the first again", &ana, Fresh::default(), 0),
         ("a look has found a thing", &plain(), looked, 1),
         ("a talk is over", &plain(), over, 1),
         ("its name was misheard", &plain(), misheard, 0),
@@ -628,7 +652,11 @@ async fn what_found_no_room_goes_out_by_itself() {
         tried.extend(out.iter().map(|fit| (at_s, fit.act_request().unwrap().id)));
     }
     let at: Vec<u64> = tried.iter().map(|(at, _)| *at).collect();
-    assert_eq!(at, [79], "once they have rested, and once in this silence");
+    assert_eq!(
+        at,
+        [79, 92, 118, 170, 274],
+        "once they have rested, and in this silence only as it has lasted twice as long"
+    );
     assert_eq!(
         model.steps.lock().unwrap().len(),
         before,

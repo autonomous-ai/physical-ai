@@ -429,6 +429,7 @@ fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
     }
     // Whether anything was said in it the stream knows.
     fresh.talk_over |= event.kind == WorldEventKind::ConversationOver;
+    fresh.arrived |= event.kind == WorldEventKind::Arrived;
     if event.kind.is_of_a_line() {
         fresh.once.push(event_told(event, no_start));
     }

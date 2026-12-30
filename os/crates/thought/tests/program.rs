@@ -83,7 +83,7 @@ fn next_step(steps: &mut pai_bus::Subscriber, program: &mut Running) -> ThoughtS
 fn stirring(picture: &serde_json::Value) -> serde_json::Value {
     let mut picture = picture.clone();
     let n = monotonic_us() / 300_000;
-    picture["people"] = serde_json::json!([{"track": format!("t-{n}"), "visit": {"id": format!("v-{n}"), "spoken": false}, "facing": true}]);
+    picture["people"] = serde_json::json!([{"track": format!("t-{n}"), "visit": {"id": format!("v-{n}"), "spoken": false}, "facing": true, "person": format!("person-{n}")}]);
     picture
 }
 

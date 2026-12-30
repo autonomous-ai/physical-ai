@@ -759,6 +759,8 @@ pub struct Fresh {
     pub of_faces: Vec<(String, String)>,
     /// A talk with the lamp is over.
     pub talk_over: bool,
+    /// Somebody has arrived: that they turn to it is news again.
+    pub arrived: bool,
     /// The asks whose act was cut as another ask took its place: nothing came to nothing there.
     pub outdone: Vec<String>,
     /// Those of `events` and `own` that a line heard says itself (`WorldEventKind::is_of_a_line`):
@@ -1342,13 +1344,33 @@ fn hand_off(world: &Value, at_us: u64) -> Option<Contact> {
     off.then_some((touch.session_id, touch.source, touch.contact_id))
 }
 
-/// The visits of those who are turned to the lamp now. Each is told of once ([`Stream::turned_told`]): whoever sits at the desk looks up some 360 times an hour, for a second.
-fn turned_to_it(world: &Value) -> Vec<String> {
+/// Who is turned to the lamp now: their visit, and memory's id where it knows them.
+fn turned_to_it(world: &Value) -> Vec<(String, Option<String>)> {
     let people = world["people"].as_array().into_iter().flatten();
     people
         .filter(|one| one["facing"] == true)
-        .filter_map(|one| one["visit"]["id"].as_str().map(str::to_owned))
+        .filter_map(|one| {
+            let person = one["person"].as_str().map(str::to_owned);
+            Some((one["visit"]["id"].as_str()?.to_owned(), person))
+        })
         .collect()
+}
+
+/// Whether that somebody turns to it is news: since somebody arrived at most once for each who is there, and again for one whom it knows as somebody else. Whoever sits at the desk
+/// looks up some 360 times an hour, for a second; and by their visits alone, which begin anew as a face is lost and found, it was 42 and 39 thoughts an hour (the PM's two hours on
+/// #13196, 30 December).
+fn turns_anew(world: &Value, told: &[(String, Option<String>)]) -> bool {
+    let people = world["people"].as_array().into_iter().flatten();
+    let there = people.filter(|one| one["visit"]["id"].is_string()).count();
+    let knew: Vec<_> = (told.iter())
+        .filter_map(|(_, person)| person.as_ref())
+        .collect();
+    (turned_to_it(world).iter())
+        .filter(|(visit, _)| !told.iter().any(|(of, _)| of == visit))
+        .any(|(_, person)| {
+            there > told.len()
+                || !knew.is_empty() && person.as_ref().is_some_and(|one| !knew.contains(&one))
+        })
 }
 
 /// What a thought is told from their pages and not by the world: routines that are due, what they asked for, and what is linked.
@@ -1987,7 +2009,7 @@ async fn whole(
 struct Running {
     /// What had come of what was waited for, and how many of [`Stream::came_since`] it was told of; whose turn to it; and the world it was given.
     came: (CameOf, usize),
-    turned: Vec<String>,
+    turned: Vec<(String, Option<String>)>,
     world: Value,
     /// The newest picture it was shown, small and grey ([`crate::another`]).
     grey: Option<Grey>,
@@ -2438,8 +2460,8 @@ pub struct Stream {
     touch_waits: Option<u64>,
     /// The hand that a thought has begun for.
     touch_told: Option<Contact>,
-    /// The visits of whom a whole thought was told that they turned to it.
-    turned_told: std::collections::VecDeque<String>,
+    /// Who a whole thought was told had turned to it since somebody arrived ([`turns_anew`]).
+    turned_told: Vec<(String, Option<String>)>,
     /// An event that begins a thought ([`crate::weigh::always`]) has come since.
     event_waits: bool,
     /// When a talk was last over.
@@ -2720,7 +2742,7 @@ impl Stream {
             came_since: Vec::new(),
             touch_waits: None,
             touch_told: None,
-            turned_told: std::collections::VecDeque::new(),
+            turned_told: Vec::new(),
             event_waits: false,
             talk_over_us: 0,
             find_waits: false,
@@ -3056,6 +3078,7 @@ impl Stream {
         self.thought_of = None;
         self.waits_for.forget();
         self.came_since.clear();
+        self.turned_told.clear();
         self.views.forget();
         self.last_aware = None;
         self.last_people = None;
@@ -4705,7 +4728,7 @@ impl Stream {
         }
     }
 
-    /// Its eyes and ears were shut because somebody wanted it so, and are open again. That is told as it is: without a word on it an hour asleep read
+    /// Its eyes and ears were shut, and are open again. By whom it doesn't say: they are shut as well while `pai-gate` is begun anew (Reviewer 1). That is told as it is: without a word on it an hour asleep read
     /// "nothing has been said for 1 h" (Welcome on #13196, 30 Dec).
     fn opens_again(&mut self, closed: bool, now_us: u64, fresh: &mut Fresh) {
         if closed {
@@ -4722,7 +4745,7 @@ impl Stream {
         self.opened_us = Some(now_us);
         if self.last_whole_us.is_some() {
             fresh.own.push(format!(
-                "for {long} your eyes and ears were shut, as somebody wanted it: you don't know what was in between"
+                "for {long} your eyes and ears were shut: you don't know what was in between"
             ));
         }
     }
@@ -6410,6 +6433,12 @@ impl Stream {
         let changed = fresh.changed();
         self.to_look_at |= fresh.to_look_at;
         self.event_waits |= fresh.begins;
+        if fresh.arrived {
+            self.turned_told.clear();
+            if let Some(running) = &mut self.running {
+                running.turned.clear();
+            }
+        }
         self.waits_for.sees(&view.world);
         self.touch_waits = self.touch_waits.max(fresh.touched);
         self.came_since.append(&mut fresh.came);
@@ -6810,14 +6839,12 @@ impl Stream {
                             let said = record.waits.unwrap_or_default();
                             self.waits_for
                                 .told(came, said, &running.world, clock, now_us);
-                            for visit in running.turned {
-                                if !self.turned_told.contains(&visit) {
-                                    self.turned_told.push_back(visit);
+                            for one in running.turned {
+                                if !self.turned_told.contains(&one) {
+                                    self.turned_told.push(one);
                                 }
                             }
-                            while self.turned_told.len() > MOST_KEPT {
-                                self.turned_told.pop_front();
-                            }
+                            keep_newest(&mut self.turned_told, MOST_KEPT);
                             // One without pictures leaves it at what an earlier one was shown.
                             if running.seeing {
                                 self.views.is_shown(running.grey);
@@ -7158,8 +7185,7 @@ impl Stream {
         if self.find_waits {
             return Some("looked");
         }
-        let turned = turned_to_it(&view.world);
-        if turned.iter().any(|visit| !self.turned_told.contains(visit)) {
+        if turns_anew(&view.world, &self.turned_told) {
             return Some("turned");
         }
         if self.broke != of.broke {

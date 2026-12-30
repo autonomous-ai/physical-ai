@@ -107,7 +107,7 @@ async fn awake_again_it_thinks_once() {
     assert_eq!(lamp.for_s(300, 1, &view, &[("unmuted", true)]).await, 1);
     // And it is told that it doesn't know, and nothing of that hour as if it had listened.
     let told = &lamp.model.asked()[1].words;
-    let shut = "for 1 h your eyes and ears were shut, as somebody wanted it: you don't know what was in between";
+    let shut = "for 1 h your eyes and ears were shut: you don't know what was in between";
     assert_eq!(told.matches(shut).count(), 1, "{told}");
     assert!(!told.contains("Nothing has been said for"), "{told}");
 }
