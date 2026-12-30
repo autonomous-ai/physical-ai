@@ -71,7 +71,8 @@ def judge(folder):
         elif topic == "act/progress" and body.get("kind") == "speech" and body.get("status") in ("stopped", "failed"):
             cut[body["id"]] = body.get("heard") or 0
         elif topic == "hearing/line" and body.get("start_us") and (body.get("sound") or {}).get("for_ms"):
-            lines.setdefault(body["line"], (body["start_us"], body["sound"]["for_ms"]))
+            # Told at each pause "so far": the last word on it is how long it was.
+            lines[body["line"]] = (body["start_us"], body["sound"]["for_ms"])
         elif topic == "voice/line" and body.get("by", "lamp") == "lamp" and body.get("text"):
             said[body.get("ask") or at] = (at, body.get("ask"), body["text"])
     if not clocks:
@@ -145,7 +146,9 @@ def test():
             into, text = spoil(n) or (False, spoken[n])
             # True: into the breath. A number: so many ms from there.
             began = at + (7_500 if into is False else 4_800 + (0 if into is True else into))
-            told += [{"t": "hearing/line", "at": at + 6_500, "b": {"line": f"l{n}", "final": True, "start_us": (at - base + 100) * 1000, "sound": {"for_ms": 5_800}}}]
+            # Begun by others, and told of first at their pause, before the caller speaks.
+            told += [{"t": "hearing/line", "at": at + 50, "b": {"line": f"l{n}", "start_us": (at - base - 900) * 1000, "sound": {"for_ms": 700}}}]
+            told += [{"t": "hearing/line", "at": at + 6_500, "b": {"line": f"l{n}", "final": True, "start_us": (at - base - 900) * 1000, "sound": {"for_ms": 6_800}}}]
             told += [] if n < silent else [{"t": "act/progress", "at": began, "b": {"id": f"s{n}", "kind": "speech", "status": "started", "cause": f"l{n}", "at_us": (began - base) * 1000}}]
             if ends(n) is not None:
                 told += [{"t": "act/progress", "at": began + 900, "b": {"id": f"s{n}", "kind": "speech", "status": "stopped", "heard": ends(n), "at_us": (began + 900 - base) * 1000}}]
