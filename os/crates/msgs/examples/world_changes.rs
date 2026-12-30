@@ -3,6 +3,7 @@
 //!
 //!     gzip -dc BUS*.jsonl.gz | cargo run --release -p pai-msgs --example world_changes
 //!
+//! With `-- --moves` it prints each fact that moved, with the lamp's clock.
 //! With `-- --ids` it prints in place of the table the id of each step that would have been asked, one a line, for a script that asks what came of the others.
 //!
 //! Reads one message a line: `{"t", "at", "b"}` or a recorder's `{"header", "payload_b64"}`, `world/state` and `thought/step` whole. A step begun by a
@@ -159,7 +160,32 @@ impl Count {
     }
 }
 
+/// Each fact that moved from one picture of the world to the next, by the lamp's clock: what `facts_moved.py` is held against.
+fn moves() {
+    let mut last: Option<(u64, ToldWorld)> = None;
+    for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+        let Some((topic, body)) = message(&line) else {
+            continue;
+        };
+        let Some(at_ms) = body["at_ms"].as_u64().filter(|_| topic == "world/state") else {
+            continue;
+        };
+        let now = ToldWorld::of(&body);
+        for name in last
+            .iter()
+            .filter(|(was, _)| *was <= at_ms)
+            .flat_map(|(_, had)| had.differs(&now))
+        {
+            println!("{at_ms} {name}");
+        }
+        last = Some((at_ms, now));
+    }
+}
+
 fn main() {
+    if std::env::args().any(|one| one == "--moves") {
+        return moves();
+    }
     let mut count = Count::default();
     for line in std::io::stdin().lock().lines().map_while(Result::ok) {
         if let Some((topic, body)) = message(&line) {
