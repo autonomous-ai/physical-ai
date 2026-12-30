@@ -14778,3 +14778,32 @@ async fn what_no_thought_has_weighed_begins_one() {
         assert!(asked[2], "{what}: {asked:?}");
     }
 }
+
+/// Others talk for two minutes without a rest, and stop. The one thought behind it is told all of it, and each sentence once: with the newest twelve alone it
+/// thought about half a talk, and had the other half as history with the next.
+#[tokio::test]
+async fn a_long_talk_of_others_is_told_whole_once_they_have_stopped() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 10]);
+    let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+    let view = awake();
+    let quiet = Fresh::default;
+    thoughts_in(&mut stream, &model, (10, 5), &view, false, quiet()).await;
+    for n in 0..24 {
+        let (id, at_s) = (format!("line-{n}"), 20 + 5 * n);
+        let mut fresh = heard_words(&id, &format!("sentence number {n} of theirs"));
+        fresh.heard[0].at_us = at_s * 1_000_000;
+        fresh.heard[0].to_lamp = Some(false);
+        fresh.said_to = vec![(id, pai_msgs::SaidTo::Person)];
+        thoughts_in(&mut stream, &model, (at_s, 1), &view, false, fresh).await;
+    }
+    assert_eq!(model.asked().len(), 1, "they talk still");
+    thoughts_in(&mut stream, &model, (140, 20), &view, false, quiet()).await;
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2);
+    let told = &asked[1].words;
+    for n in 0..24 {
+        let sentence = format!("sentence number {n} of theirs");
+        assert_eq!(told.matches(&sentence).count(), 1, "{sentence}: {told}");
+    }
+    assert!(told.contains("(12 earlier, told below)"), "{told}");
+}
