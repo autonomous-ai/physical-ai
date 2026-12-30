@@ -83,7 +83,7 @@ def test():
     assert abs(at_home - 3) < 1.1 and share > 1 / 20, (at_home, share)
     stayed, left = ends(parts, moves, turned, at_home)
     assert len(stayed) >= 18 and not left and all(24 < s < 26 for s in stayed), stayed
-    assert show(*lamp(lambda n: False)) == "yes, a fault people see" and show(*lamp(lambda n: n % 10)) == "yes, a fault people see"
+    assert show(*lamp(lambda n: False)) == "yes, a fault people see" and show(*lamp(lambda n: n % 2)) == "yes, a fault people see"
     assert show(*lamp(lambda n: n % 10 != 5)) == "now and then, no verdict"
     # Somebody else's move within the 15 s leaves it out; later it ends the count of that one.
     parts, moves, _, turned = lamp(lambda n: False, [(60, "thought"), (135, "thought")])
