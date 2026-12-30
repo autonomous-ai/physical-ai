@@ -5,9 +5,9 @@ use crate::speaker::SaidBy;
 use pai_msgs::memory_record::Withheld;
 use pai_msgs::{
     CallVerdict, Called, Happened, HappenedAct, HappenedCut, HappenedFace, HappenedLine,
-    HappenedSaid, HappenedSign, HearingLine, LightSign, MindDecision, OwnLine, ReadAgain,
-    RobotOutcome, SaidLine, SeenTurned, SignLooks, SignWhat, Went, WorldEventKind, WorldHappened,
-    WorldPerson, WorldPicture,
+    HappenedSaid, HappenedSign, HearingLine, LightSign, MindDecision, OwnLine, PutRightWhat,
+    PutsRight, ReadAgain, RobotOutcome, SaidLine, SeenTurned, SignLooks, SignWhat, Went,
+    WorldEventKind, WorldHappened, WorldPerson, WorldPicture,
 };
 use std::collections::VecDeque;
 
@@ -30,6 +30,23 @@ struct Line {
     called: Option<Called>,
     said_to: Option<pai_msgs::SaidTo>,
     to_the_lamp: Option<bool>,
+}
+
+/// Who said a line as its entry has it, to hold against what is known of it later: the face's id alone, as whose it is comes
+/// and goes with memory.
+#[derive(Debug, PartialEq, Eq)]
+enum WhoSaid {
+    Face(String),
+    NobodyInView,
+    CantTell,
+}
+
+fn said_by(line: &HappenedLine) -> WhoSaid {
+    match line.said_by() {
+        pai_msgs::SaidBy::Somebody { face, .. } => WhoSaid::Face(face.to_owned()),
+        pai_msgs::SaidBy::NobodyInView => WhoSaid::NobodyInView,
+        pai_msgs::SaidBy::CantTell => WhoSaid::CantTell,
+    }
 }
 
 /// The list, and what came since it was last told.
@@ -82,6 +99,8 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         went: None,
         sign: None,
         unlike: Vec::new(),
+        rights: None,
+        turned: None,
     }
 }
 
@@ -194,6 +213,46 @@ impl List {
             // The other way: a turn of its own once it has held.
             (Some(_), _) => {}
         }
+    }
+
+    /// A fact turned ([`crate::turned`]).
+    pub(crate) fn turned(&mut self, turned: pai_msgs::FactTurned, since_us: u64, at_us: u64) {
+        self.new.push(Happened {
+            turned: Some(turned),
+            ..entry(WorldEventKind::Turned, at_us, since_us, None)
+        });
+    }
+
+    /// What was told of the face `n` since it `came` is put right, if anything was: the last entry about them, by its number.
+    /// What isn't told yet says it itself, and the number may have been another's before.
+    pub(crate) fn put_right(&mut self, (n, came): (u64, u64), what: PutRightWhat, at_us: u64) {
+        let of_them = |told: &&Happened| {
+            told.face.is_some_and(|face| face.n == n)
+                && told.kind != WorldEventKind::PutRight
+                && told.heard.is_none()
+                && told.at_us >= came
+        };
+        let told = self.entries.iter().rev().find(of_them);
+        if let Some((entry, face)) = told.map(|told| (told.n, told.face)) {
+            self.rights(PutsRight { n: entry, what }, at_us, None, face);
+        }
+    }
+
+    fn rights(
+        &mut self,
+        rights: PutsRight,
+        at_us: u64,
+        line: Option<String>,
+        face: Option<HappenedFace>,
+    ) {
+        if self.new.iter().any(|new| new.rights == Some(rights)) {
+            return;
+        }
+        self.new.push(Happened {
+            rights: Some(rights),
+            face,
+            ..entry(WorldEventKind::PutRight, at_us, at_us, line)
+        });
     }
 
     /// The face `n` is plainly none of `others`: each entry of it says so.
@@ -326,12 +385,15 @@ impl List {
         by: &SaidBy,
         (face_n, person): (Option<u64>, Option<String>),
         not_by: Vec<u64>,
+        at_us: u64,
     ) {
+        let mut put_right = None;
         let mut its = (self.entries.iter_mut().chain(&mut self.new))
             .filter(|told| told.r#ref.as_deref() == Some(line));
         if let Some(entry) = its.find(|told| told.heard.is_some())
             && let Some(heard) = &mut entry.heard
         {
+            let was = said_by(heard);
             heard.unseen = matches!(by, SaidBy::Unseen(_));
             heard.not_by = not_by;
             heard.seen_by = by.told();
@@ -341,6 +403,17 @@ impl List {
             };
             heard.person = person;
             entry.face = face_n.map(|n| HappenedFace { n, away_s: None });
+            let is = said_by(heard);
+            let what = match was {
+                WhoSaid::CantTell => PutRightWhat::WhoSaidIt,
+                _ => PutRightWhat::NotWhoSaidIt,
+            };
+            // Not numbered yet, it isn't told yet either.
+            put_right =
+                (was != is && entry.n > 0).then_some((PutsRight { n: entry.n, what }, entry.face));
+        }
+        if let Some((rights, face)) = put_right {
+            self.rights(rights, at_us, Some(line.to_owned()), face);
         }
     }
 
@@ -642,10 +715,15 @@ impl List {
         let line = match (&told.said, told.kind) {
             (Some(_), _) if told.since_us <= self.forgot_us => return true,
             (Some(said), _) => said.answers.as_ref(),
-            (None, WorldEventKind::Heard | WorldEventKind::Judged) => told.r#ref.as_ref(),
+            (None, WorldEventKind::Heard | WorldEventKind::Judged | WorldEventKind::PutRight) => {
+                told.r#ref.as_ref()
+            }
             _ => return false,
         };
         let line_us = self.known(line).and_then(|line| line.heard_us);
+        if line.is_none() && told.kind == WorldEventKind::PutRight {
+            return false;
+        }
         told.at_us <= self.forgot_us || line_us.is_some_and(|at| at <= self.forgot_us)
     }
 

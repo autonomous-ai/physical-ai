@@ -106,6 +106,90 @@ pub struct Happened {
     /// Given exactly with `outcome`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub went: Option<HappenedAct>,
+    /// Given exactly with `put_right`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rights: Option<PutsRight>,
+    /// Given exactly with `turned`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turned: Option<FactTurned>,
+}
+
+/// What is known by now of an entry that was told before (contract 0.570). That entry says it from now on as well, under its
+/// old number; this one has a number of its own, so that whoever took the old one learns of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PutsRight {
+    /// The entry's number. It may have gone from the list since.
+    pub n: u64,
+    pub what: PutRightWhat,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PutRightWhat {
+    /// Whoever came is somebody who was here before, by their name or the eyes' print.
+    SameAsBefore,
+    /// They were told as somebody who was here before, and are not that one.
+    NotTheOneBefore,
+    /// They are plainly not those who were here before (`unlike`), where nothing had been said of it.
+    SomebodyElse,
+    /// Who said the line, or that nobody in view did, where it couldn't be told.
+    WhoSaidIt,
+    /// Who said the line was told otherwise.
+    NotWhoSaidIt,
+}
+
+impl PutRightWhat {
+    /// Whether what was told before wasn't so. Else there is only more to it.
+    pub fn was_told_otherwise(self) -> bool {
+        matches!(
+            self,
+            Self::SameAsBefore | Self::NotTheOneBefore | Self::NotWhoSaidIt
+        )
+    }
+
+    /// Of a line, and not of a face.
+    pub fn is_of_a_line(self) -> bool {
+        matches!(self, Self::WhoSaidIt | Self::NotWhoSaidIt)
+    }
+}
+
+/// A fact that turned, and how it stands now (contract 0.570).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FactTurned {
+    pub fact: WorldFact,
+    /// Whether it is so now. Of what somebody was seen at, always.
+    pub so: bool,
+}
+
+/// The facts that hold still on a lamp, by its own record, and that no other kind of entry tells. A dark picture is none: a
+/// film on a screen turned it 32 times in 14 minutes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorldFact {
+    /// Music plays in the room.
+    Music,
+    /// Somebody here is in need.
+    InNeed,
+    /// The lamp's own account is signed out.
+    SignedOut,
+    /// The ears can't make out sounds, though nobody shut them.
+    CannotHear,
+    /// Somebody at the desk was seen drinking.
+    Drank,
+    Ate,
+    Yawned,
+    Stretched,
+    Celebrated,
+}
+
+impl WorldFact {
+    /// Something somebody was seen at: it has happened, and is never over.
+    pub fn is_seen_at(self) -> bool {
+        matches!(
+            self,
+            Self::Drank | Self::Ate | Self::Yawned | Self::Stretched | Self::Celebrated
+        )
+    }
 }
 
 /// The very face something is about.
@@ -406,10 +490,27 @@ impl Happened {
             (K::Said, self.said.is_some()),
             (K::Outcome, self.went.is_some()),
             (K::Sign, self.sign.is_some()),
+            (K::PutRight, self.rights.is_some()),
+            (K::Turned, self.turned.is_some()),
         ] {
             if given != (self.kind == kind) {
                 return invalid(format!("{kind:?} and what it carries go together"));
             }
+        }
+        if let Some(rights) = &self.rights
+            && (rights.n == 0
+                || rights.n >= self.n
+                || rights.what.is_of_a_line() != self.r#ref.is_some())
+        {
+            return invalid(
+                "it puts right an entry before it, and names its line if it is one".into(),
+            );
+        }
+        if self
+            .turned
+            .is_some_and(|turned| turned.fact.is_seen_at() && !turned.so)
+        {
+            return invalid("what somebody was seen at is never over".into());
         }
         if let Some(person) = &self.person
             && (self.face.is_none() || self.heard.is_some() || !crate::known::is_person_id(person))

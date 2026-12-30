@@ -7874,7 +7874,21 @@ fn a_line_told_before_its_last_second_was_read_is_named_after_it() {
     look(&mut run, T0 + 2 * S, "yes", T0 + S);
     let hers = (Some("f1".to_owned()), Some(0), Some(ana.to_owned()));
     let (n, _) = news;
-    assert_eq!(told(&mut run, T0 + 2 * S), ((n, 0), hers.clone(), true));
+    // Whoever has read the line already learns of it by a new number (0.570).
+    assert_eq!(told(&mut run, T0 + 2 * S), ((n + 1, 0), hers.clone(), true));
+    let list = run.world.happened();
+    let later = list.entries.last().unwrap();
+    assert_eq!(
+        (later.kind, later.r#ref.as_deref(), later.rights),
+        (
+            WorldEventKind::PutRight,
+            Some("l-1"),
+            Some(pai_msgs::PutsRight {
+                n,
+                what: pai_msgs::PutRightWhat::WhoSaidIt
+            })
+        )
+    );
     // What is read later says nothing of it any more.
     look(&mut run, T0 + 4 * S, "no", T0 + 3 * S);
     assert_eq!(told(&mut run, T0 + 4 * S).1, hers);
@@ -10906,4 +10920,84 @@ fn who_is_back_by_their_print_has_their_number_and_not_who_was_taken_for_them() 
             assert_ne!(told[1], "f1", "lost {lost}");
         }
     }
+}
+
+/// What of the list puts right what was told before, with the kind of the entry it names.
+fn put_right(list: &pai_msgs::WorldHappened) -> Vec<(pai_msgs::PutRightWhat, WorldEventKind)> {
+    list.check().unwrap();
+    let named = |n: u64| list.entries.iter().find(|one| one.n == n).unwrap().kind;
+    let rights = list.entries.iter().filter_map(|one| one.rights);
+    rights
+        .map(|rights| (rights.what, named(rights.n)))
+        .collect()
+}
+
+/// The list on 30 Dec 2026: 67 of 338 new visits in a morning were somebody who had been there before, and nobody who had read
+/// "a face came" learnt of it, nor of one who is plainly somebody else.
+#[test]
+fn a_face_told_as_new_is_put_right_with_a_number_of_its_own() {
+    use pai_msgs::PutRightWhat as What;
+    let gone_s = |second: u64| second * 2;
+    let look = |faces: &'static [(&'static str, f32, Option<&'static str>)], unlike: Value| Half {
+        faces,
+        unlike,
+        body: None,
+        moves: false,
+        yaw: None,
+    };
+    // Ana is known by her name, goes for five minutes, and is known again only three seconds after she came back.
+    let story = |back: &'static [(&'static str, f32, Option<&'static str>)], not: Value| {
+        move |half: u64| match half {
+            0..20 => look(&[("f1", 0.5, Some(ANA))], json!({})),
+            _ if half < gone_s(310) => look(&[], json!({})),
+            _ if half < gone_s(313) => look(&[("f2", 0.5, None)], json!({})),
+            _ => look(back, not.clone()),
+        }
+    };
+    let (_, _, view) = at_the_desk(gone_s(330), story(&[("f2", 0.5, Some(ANA))], json!({})));
+    let list = view.happened.unwrap();
+    let told = put_right(&list);
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0].0, What::SameAsBefore);
+    // Somebody else, by the eyes' print: said once, however often they look.
+    let other = story(&[("f2", 0.5, None)], json!({"f2": ["f1"]}));
+    let list = at_the_desk(gone_s(330), other).2.happened.unwrap();
+    let told: Vec<_> = put_right(&list).into_iter().map(|(what, _)| what).collect();
+    assert_eq!(told, [What::SomebodyElse]);
+    // Known in the very look they came in: nothing was told otherwise, and nothing is put right.
+    let at_once = |half: u64| match half {
+        0..20 => look(&[("f1", 0.5, Some(ANA))], json!({})),
+        _ if half < gone_s(310) => look(&[], json!({})),
+        _ => look(&[("f2", 0.5, Some(ANA))], json!({})),
+    };
+    let list = at_the_desk(gone_s(330), at_once).2.happened.unwrap();
+    assert_eq!(put_right(&list), []);
+}
+
+/// A fact that turns is an entry each time, so that one that came and went between two looks of a reader is there twice; a start
+/// is no turn, and neither is an ear that was shut on purpose.
+#[test]
+fn a_fact_that_turns_is_in_the_list_and_a_start_is_no_turn() {
+    use pai_msgs::{FactTurned, WorldFact as Fact};
+    let mut facts = crate::turned::Facts::default();
+    let mut turned = |signals: Value| {
+        let mut view = Replay::new().world.view(T0, false);
+        view.signals = Some(serde_json::from_value(signals).unwrap());
+        let turned = facts.turned(&view);
+        turned
+            .into_iter()
+            .map(|(FactTurned { fact, so }, _)| (fact, so))
+            .collect::<Vec<_>>()
+    };
+    let hears = json!({"listening": {"since_us": 1}});
+    let deaf = |why: &str| json!({"listening": {"since_us": 2, "cannot": why}});
+    assert_eq!(turned(hears.clone()), []);
+    assert_eq!(turned(deaf("shut")), []);
+    assert_eq!(turned(hears.clone()), []);
+    assert_eq!(turned(deaf("no_sound")), [(Fact::CannotHear, true)]);
+    // Nobody says: it stands as it did.
+    assert_eq!(turned(json!({})), []);
+    assert_eq!(turned(hears), [(Fact::CannotHear, false)]);
+    assert_eq!(turned(json!({"in_need_us": 5})), [(Fact::InNeed, true)]);
+    assert_eq!(turned(json!({})), [(Fact::InNeed, false)]);
 }

@@ -18,9 +18,9 @@ use crate::{World, same};
 use pai_msgs::{
     AirFeel, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, EyesLight, Faces,
     HappenedFace, Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner,
-    LightShow, LipsRead, MusicStyle, OpenedBy, PhotoAsk, SeenLight, SelfUnwell, SpeakingState,
-    SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight, WorldSignals,
-    WorldState, consent,
+    LightShow, LipsRead, MusicStyle, OpenedBy, PhotoAsk, PutRightWhat, SeenLight, SelfUnwell,
+    SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight,
+    WorldSignals, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -310,6 +310,7 @@ pub(crate) struct Grown {
     arrived_at: Option<u64>,
     events: Vec<WorldEvent>,
     pub(crate) happened: crate::happened::List,
+    facts: crate::turned::Facts,
     changes: Changes,
     /// The faces in view, and when the eyes said them.
     faces: Option<(u64, Vec<FaceSeen>)>,
@@ -1139,6 +1140,7 @@ impl Grown {
         let mistaken = now.guessed && of_them.iter().any(|other| other.track == now.track);
         let numbers: Vec<u64> = of_them.iter().map(|other| other.n).collect();
         let changed = now.unlike != numbers;
+        let (had_none, came) = (now.unlike.is_empty(), now.came);
         if mistaken {
             self.as_itself(id);
         }
@@ -1152,6 +1154,12 @@ impl Grown {
         }
         if let Some(n) = n {
             self.happened.unlike(n, &numbers);
+            // Told as one of them, that has been put right already.
+            if had_none && !mistaken && !numbers.is_empty() {
+                let at_us = self.look_us();
+                self.happened
+                    .put_right((n, came), PutRightWhat::SomebodyElse, at_us);
+            }
         }
     }
 
@@ -1182,6 +1190,9 @@ impl Grown {
         };
         let same_stay = self.same_stay(before.seen, now.came);
         let gone = before.seen;
+        let told = (now.n, now.came);
+        // A guess puts nothing right.
+        let sure = !guessed;
         let (since, away) = match same_stay {
             true => (before.since, before.away),
             false => (now.came, Some(now.came.saturating_sub(gone))),
@@ -1189,6 +1200,11 @@ impl Grown {
         self.tell_as(face, track, since, away);
         for kept in self.tracks.iter_mut().filter(|kept| kept.id == face) {
             kept.guessed = guessed;
+        }
+        if sure {
+            let at_us = self.look_us();
+            self.happened
+                .put_right(told, PutRightWhat::SameAsBefore, at_us);
         }
         if same_stay && !guessed {
             self.the_other_one(gone);
@@ -1226,9 +1242,16 @@ impl Grown {
 
     /// `face`, taken for a lost one, is told as itself from now on, since it came.
     fn as_itself(&mut self, face: &str) {
-        let Some((n, came)) = self.kept(face).map(|kept| (kept.n, kept.came)) else {
+        let Some((n, came, as_another)) =
+            (self.kept(face)).map(|kept| (kept.n, kept.came, kept.track != kept.id))
+        else {
             return;
         };
+        if as_another {
+            let at_us = self.look_us();
+            self.happened
+                .put_right((n, came), PutRightWhat::NotTheOneBefore, at_us);
+        }
         // The number, and how long the lost one was away, are not theirs.
         if self
             .tracks
@@ -1244,6 +1267,11 @@ impl Grown {
             kept.was.clear();
         }
         self.tell_as(face, face, came, None);
+    }
+
+    /// When the eyes last looked.
+    fn look_us(&self) -> u64 {
+        self.faces.as_ref().map_or(0, |(at, _)| *at)
     }
 
     /// `face` is told as `track` from now on, there since `since`, and `away` before that.
@@ -2216,7 +2244,9 @@ impl World {
             let (n, person) = self.whose_line(&line);
             let not_by = self.not_by(&line);
             if let Some(by) = self.mouths.said_by(&line) {
-                self.grown.happened.said_by(&line, by, (n, person), not_by);
+                self.grown
+                    .happened
+                    .said_by(&line, by, (n, person), not_by, at_us);
             }
             // Said to the lamp, and only now it is known that nobody in view said it: a call by its name is over before one second
             // of lips is read.
@@ -2717,6 +2747,11 @@ impl World {
         // Last: a change seen in this look is news in it, and has happened.
         self.grown.ready_since = ready_us;
         view.news = self.grown.news(now_us);
+        for (turned, since_us) in self.grown.facts.turned(&view) {
+            self.grown
+                .happened
+                .turned(turned, since_us.min(now_us), now_us);
+        }
         view.happened = Some(self.grown.happened.told());
         view
     }

@@ -43,6 +43,8 @@ pub fn is_new(kind: WorldEventKind) -> bool {
         Kind::Outcome
         | Kind::Said
         | Kind::Sign
+        | Kind::PutRight
+        | Kind::Turned
         | Kind::TaskBegan
         | Kind::FaceCame
         | Kind::FaceGone

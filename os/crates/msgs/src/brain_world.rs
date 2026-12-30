@@ -1092,6 +1092,10 @@ pub enum WorldEventKind {
     Said,
     /// A sign of the ring's that is over (contract 0.487), in `happened` alone, with what it was.
     Sign,
+    /// What an entry told before is put right or added to (contract 0.570), in `happened` alone, with which one it was.
+    PutRight,
+    /// A fact of the world's turned that no other kind tells (contract 0.570), in `happened` alone, with which one.
+    Turned,
 }
 
 impl WorldEventKind {
@@ -1138,6 +1142,8 @@ impl WorldEventKind {
             | Self::Judged
             | Self::Said
             | Self::Sign
+            | Self::PutRight
+            | Self::Turned
             | Self::Health => return None,
         })
     }
@@ -1152,7 +1158,10 @@ impl WorldEventKind {
 
     /// Told in `happened` alone, with its words or its judgment.
     pub fn is_of_the_list_alone(self) -> bool {
-        matches!(self, Self::Heard | Self::Judged | Self::Said | Self::Sign)
+        matches!(
+            self,
+            Self::Heard | Self::Judged | Self::Said | Self::Sign | Self::PutRight | Self::Turned
+        )
     }
 
     /// How a line was spoken, which `happened` leaves out: its `heard`
