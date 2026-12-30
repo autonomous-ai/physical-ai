@@ -16,14 +16,12 @@ Give both hours of one day with as many people about; an hour with people and on
 import argparse
 import collections
 import datetime
+import glob
 import json
 import os
 import re
-import sys
 import tempfile
-
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "what_called_for_it"))
-import what_called  # noqa: E402
+import zlib
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 KINDS = ("a move", "a light", "a remark", "a note", "a search")
@@ -33,9 +31,32 @@ def ms(day, clock):
     return int(datetime.datetime.strptime(f"{day} {clock}", "%Y-%m-%d %H:%M").replace(tzinfo=ZONE).timestamp() * 1000)
 
 
+def lines(path):
+    with open(path, "rb") as file:
+        data = file.read()
+    if data[:2] != b"\x1f\x8b":
+        yield from data.splitlines()
+        return
+    while data:
+        unpack = zlib.decompressobj(31)
+        try:
+            text = unpack.decompress(data)
+        except zlib.error:
+            return
+        yield from text.splitlines()
+        data = unpack.unused_data
+
+
+def files(folder):
+    """The day's files, oldest first, packed or plain. One that lies there both ways, as while it is being packed, counts once."""
+    plain = glob.glob(os.path.join(folder, "day.*.jsonl"))
+    packed = [path for path in glob.glob(os.path.join(folder, "day.*.jsonl.gz")) if path[:-3] not in plain]
+    return sorted(plain + packed, key=os.path.getmtime)
+
+
 def rows(folder, begin, end):
-    for path in what_called.files(folder):
-        for line in what_called.lines(path):
+    for path in files(folder):
+        for line in lines(path):
             try:
                 row = json.loads(line)
             except ValueError:
