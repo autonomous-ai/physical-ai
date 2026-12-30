@@ -1,0 +1,34 @@
+name: first look
+on:
+  push:
+    branches: ['first/run-*']
+permissions:
+  contents: read
+jobs:
+  pair:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: system packages and Rust
+        run: |
+          sudo timeout -k 10 400 apt-get update >/dev/null
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config clang libclang-dev libasound2-dev >/dev/null
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: the pairs out of the program itself
+        working-directory: os
+        env:
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+        run: |
+          mkdir -p "$HOME/look"
+          LOOK_AT="$HOME/look" cargo test --locked -p pai-thought --lib pairs_to_look_at -- --nocapture
+          ls -l "$HOME/look"; test "$(ls "$HOME/look" | wc -l)" = 9
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pairs-made-up-room
+          path: ~/look
+          retention-days: 7

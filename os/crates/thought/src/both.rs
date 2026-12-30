@@ -216,6 +216,48 @@ pub(crate) mod tests {
         jpeg
     }
 
+    /// A room with upright lines, a red, a green and a blue box, written to `LOOK_AT` before and after they are cut.
+    #[test]
+    fn pairs_to_look_at() {
+        let Some(to) = std::env::var_os("LOOK_AT").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let room = |right: isize, down: isize| {
+            let mut points = Vec::new();
+            for y in 0..240_isize {
+                for x in 0..320_isize {
+                    let (x, y) = (x + right + 40, y + down + 40);
+                    let light = (60 + (x / 23 * 7 + y / 17 * 13) % 11 * 12) as u8;
+                    let within = |left: isize, top: isize| {
+                        (left..left + 50).contains(&x) && (top..top + 60).contains(&y)
+                    };
+                    points.extend(match () {
+                        () if x % 40 < 2 => [10, 10, 10],
+                        () if within(90, 100) => [220, 20, 20],
+                        () if within(180, 130) => [20, 190, 40],
+                        () if within(260, 160) => [30, 50, 220],
+                        () => [light, light, light],
+                    });
+                }
+            }
+            let mut jpeg = Vec::new();
+            Encoder::new(&mut jpeg, QUALITY)
+                .encode(&points, 320, 240, ColorType::Rgb)
+                .unwrap();
+            jpeg
+        };
+        let older = room(0, 0);
+        for (right, down) in [(6, 0), (3, -2), (-16, -12)] {
+            let newer = room(right, down);
+            let [was, now] = cut(&older, &newer, None).unwrap();
+            let size = Picture::of(&now).unwrap();
+            println!("LOOK {right} {down}: {} x {}, apart {:?} before, {:?} after", size.wide, size.high, apart(&older, &newer), apart(&was, &now));
+            for (name, jpeg) in [("was", was), ("now", now), ("newer", newer)] {
+                std::fs::write(to.join(format!("{}x{}-{name}.jpg", size.wide, size.high)), jpeg).unwrap();
+            }
+        }
+    }
+
     /// How far two lie from each other, a point on the average, and how many of 1,000 are far off.
     fn apart(one: &[u8], other: &[u8]) -> (u64, u64) {
         let (one, other) = (Picture::of(one).unwrap(), Picture::of(other).unwrap());
