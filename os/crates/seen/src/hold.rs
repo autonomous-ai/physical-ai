@@ -8,7 +8,7 @@
 //! so posture was said once in seven and a half minutes. The rule:
 //!
 //! - **Begins** only when the gate is open as it always is
-//!   ([`crate::gate`]): the opt-in on and said, the privacy open, the lamp
+//!   ([`crate::gate`]): the opt-in on, the privacy open, the lamp
 //!   awake, and someone at the desk with a face in view. There is no
 //!   stranger check (the owner's word on #6543, "just remove it
 //!   completely"): whose face it is is never asked.
@@ -21,7 +21,7 @@
 //!   person is forgiven; the second in a row ends it ([`FAR_IN_ROW`]).
 //!   Posture keeps its one frame every 30 s, even on a hot board
 //!   ([`crate::heat::Pace::holding`]), and activity its bursts, each
-//!   behind the gate as ever; the opt-in, the said-back line, the
+//!   behind the gate as ever; the opt-in, the
 //!   privacy and sleep must still hold (a lease or a state not known closes
 //!   that step, and the hold stays).
 //! - **Ends** (the gate closed as today, then [`crate::keep`]'s 120 s keep
@@ -120,7 +120,7 @@ pub enum End {
     NoAnswerYet,
     StoodUp,
     Forgot,
-    /// The gate's opt-in, said-back, privacy or sleep rule (its word).
+    /// The gate's opt-in, privacy or sleep rule (its word).
     Gate(Closed),
     /// [`MOST_US`] since the gate was last open on a face.
     TooLong,
@@ -307,8 +307,6 @@ impl Hold {
             Some(End::StoodUp)
         } else if !inputs.opted_in {
             Some(End::Gate(Closed::NoOptIn))
-        } else if !inputs.said_on {
-            Some(End::Gate(Closed::NotSaidYet))
         } else if inputs.privacy_open == Some(false) {
             Some(End::Gate(Closed::PrivacyClosed))
         } else if inputs.asleep == Some(true) {

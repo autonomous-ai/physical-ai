@@ -15,17 +15,9 @@
 //! `pai_msgs::consent::read_or`, the one rule every reader kept. No message,
 //! one that has run out or one that can't be read is no
 //! ([`Topic::now`] says none), and a no reaches the gate within a second.
-//!
-//! What the lamp last said back (phase 0's seventh line,
-//! [`crate::said_back`]) is kept in `pai-seen`'s own state folder
-//! ([`Record`], [`SAID_FILE`]), never under `consent/`, so a restart says
-//! neither again. A record left over after a removed yes means nothing,
-//! because the yes is what the gate reads.
 use pai_msgs::ConsentFollow;
-use pai_msgs::consent::{self, Kept};
-use serde_json::{Value, json};
-use std::io::{self, Read};
-use std::path::{Path, PathBuf};
+use pai_msgs::consent::Kept;
+use std::io;
 
 /// The yes's key in its file.
 pub const KEY: &str = "seen_activity";
@@ -37,76 +29,11 @@ pub const FILE: &str = "seen-activity.json";
 /// `pai-seen`'s subscriber's name on `consent/state`.
 pub const CONSENT_SUBSCRIBER: &str = "seen_consent";
 
-/// `pai-seen`'s own state folder on the product (systemd's
-/// `StateDirectory=pai-seen`).
-pub const STATE_FOLDER: &str = "/var/lib/pai-seen";
-
-/// The said-back record's file in the state folder: on, with the yes's
-/// `at_unix_s` (`null` for a yes with no time) and whether the line said
-/// named posture and tiredness, desk work and celebrating, or off.
-pub const SAID_FILE: &str = "said-back.json";
-
 /// Where the opt-in is kept.
 pub trait Reader {
     /// What the kept opt-in says now. Anything missing or unreadable is
     /// [`Kept::default`]: no yes.
     fn read(&self) -> Kept;
-}
-
-/// What the lamp last said back of the opt-in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Said {
-    /// That it is on, for the kept yes with this `at_unix_s` (`None` for a
-    /// yes with no time), and whether the line said named posture
-    /// ([`crate::said_back::POSTURE_ON_LINE`]): posture sends no frame for
-    /// a yes whose line did not name it; and whether it named tiredness,
-    /// desk work and celebrating ([`crate::said_back::MORE_ON_LINE`]):
-    /// `humans/doing_more` is said for no yes whose line did not name them.
-    On {
-        for_at_unix_s: Option<u64>,
-        posture: bool,
-        more: bool,
-    },
-    /// That it is off.
-    Off,
-}
-
-impl Said {
-    /// The on said back for `kept`, naming posture or not, and tiredness,
-    /// desk work and celebrating or not.
-    pub fn on_for(kept: &Kept, posture: bool, more: bool) -> Self {
-        Self::On {
-            for_at_unix_s: kept.at_unix_s,
-            posture,
-            more,
-        }
-    }
-
-    /// Whether this is the on said back for `kept`, whichever line it was.
-    pub fn is_on_for(&self, kept: &Kept) -> bool {
-        kept.yes
-            && matches!(self, Self::On { for_at_unix_s, .. } if *for_at_unix_s == kept.at_unix_s)
-    }
-
-    /// Whether this is the on said back for `kept` with the line that named
-    /// posture.
-    pub fn names_posture_for(&self, kept: &Kept) -> bool {
-        self.is_on_for(kept) && matches!(self, Self::On { posture: true, .. })
-    }
-
-    /// Whether this is the on said back for `kept` with a line that named
-    /// tiredness, desk work and celebrating.
-    pub fn names_more_for(&self, kept: &Kept) -> bool {
-        self.is_on_for(kept) && matches!(self, Self::On { more: true, .. })
-    }
-}
-
-/// Where what was last said back is kept.
-pub trait Store {
-    /// What was last said back, if anything. Missing or unreadable is none.
-    fn said(&self) -> Option<Said>;
-    /// Keep what was said back.
-    fn set_said(&self, said: Said) -> io::Result<()>;
 }
 
 /// The opt-in as `consent/state` says it ([`pai_msgs::ConsentFollow`]): from
@@ -150,142 +77,6 @@ impl Reader for Topic {
     }
 }
 
-/// The opt-in as the loop takes it at each step, from what `consent/state`
-/// says now ([`Topic::now`]): the gate fails closed, the line said back
-/// waits. With no good message (none heard yet, the last run out, or one
-/// that can't be read) the gate is closed at once, but nothing is said
-/// back: the line said back follows the last opt-in known, and nothing at
-/// all before the first. A voice restarting, or a start before its first
-/// message, is no person's off.
-#[derive(Clone, Debug, Default)]
-pub struct Known {
-    last: Option<Kept>,
-}
-
-/// One step's opt-in ([`Known::step`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Step {
-    /// The last opt-in known (none known yet: no yes).
-    pub kept: Kept,
-    /// Whether the gate may open: a good message now, and its yes one the
-    /// latch takes ([`OptIn::on`]).
-    pub gate: bool,
-    /// Whether the line said back is owed as on (the latch's answer for the
-    /// last opt-in known); none before the first good message.
-    pub said_back: Option<bool>,
-}
-
-impl Known {
-    /// This step's opt-in from `now`, the latch told when the file is gone.
-    pub fn step(&mut self, now: Option<(Kept, bool)>, latch: &mut OptIn) -> Step {
-        let fresh = now.is_some();
-        if let Some((kept, gone)) = now {
-            if gone {
-                latch.gone();
-            }
-            self.last = Some(kept);
-        }
-        let kept = self.last.clone().unwrap_or_default();
-        let on = latch.on(&kept);
-        Step {
-            gate: fresh && on,
-            said_back: self.last.is_some().then_some(on),
-            kept,
-        }
-    }
-}
-
-/// The said-back record, as a file in `pai-seen`'s own state folder.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Record {
-    pub path: PathBuf,
-}
-
-impl Record {
-    /// The product's: [`SAID_FILE`] in [`STATE_FOLDER`].
-    pub fn product() -> Self {
-        Self::in_folder(Path::new(STATE_FOLDER))
-    }
-
-    /// [`SAID_FILE`] in `folder`.
-    pub fn in_folder(folder: &Path) -> Self {
-        Self {
-            path: folder.join(SAID_FILE),
-        }
-    }
-}
-
-/// The said-back file's bytes: `{"version":1,"said":"on","for_at_unix_s":N|null}`,
-/// with `"posture":true` when the line named posture and `"more":true`
-/// when it named tiredness, desk work and celebrating, or
-/// `{"version":1,"said":"off"}`. A record with no `posture` (one kept
-/// before posture) is a line that did not name it, and the same for
-/// `more`.
-pub fn said_bytes(said: Said) -> Vec<u8> {
-    let value = match said {
-        Said::On {
-            for_at_unix_s,
-            posture,
-            more,
-        } => {
-            let mut value = json!({"version": 1, "said": "on", "for_at_unix_s": for_at_unix_s});
-            if posture {
-                value["posture"] = json!(true);
-            }
-            if more {
-                value["more"] = json!(true);
-            }
-            value
-        }
-        Said::Off => json!({"version": 1, "said": "off"}),
-    };
-    serde_json::to_vec(&value).unwrap_or_default()
-}
-
-impl Store for Record {
-    fn said(&self) -> Option<Said> {
-        let file = std::fs::File::open(&self.path).ok()?;
-        let mut text = String::new();
-        file.take(consent::MOST_BYTES + 1)
-            .read_to_string(&mut text)
-            .ok()?;
-        if text.len() as u64 > consent::MOST_BYTES {
-            return None;
-        }
-        let Value::Object(value) = serde_json::from_str::<Value>(&text).ok()? else {
-            return None;
-        };
-        // Only `true` names posture: anything else is the plain line.
-        let posture = value.get("posture").and_then(Value::as_bool) == Some(true);
-        let more = value.get("more").and_then(Value::as_bool) == Some(true);
-        match value.get("said")?.as_str()? {
-            "off" => Some(Said::Off),
-            "on" => match value.get("for_at_unix_s")? {
-                Value::Null => Some(Said::On {
-                    for_at_unix_s: None,
-                    posture,
-                    more,
-                }),
-                at => at.as_u64().map(|at| Said::On {
-                    for_at_unix_s: Some(at),
-                    posture,
-                    more,
-                }),
-            },
-            _ => None,
-        }
-    }
-
-    /// Written whole: to a file beside it, then renamed over it.
-    fn set_said(&self, said: Said) -> io::Result<()> {
-        let mut next = self.path.clone().into_os_string();
-        next.push(".next");
-        let next = PathBuf::from(next);
-        std::fs::write(&next, said_bytes(said))?;
-        std::fs::rename(&next, &self.path)
-    }
-}
-
 /// The opt-in as the gate takes it: a kept yes, and no forget since it was
 /// given.
 ///
@@ -323,6 +114,18 @@ impl OptIn {
         self.forgot_at_unix_s = None;
     }
 
+    /// Whether the gate may open by what `consent/state` says now ([`Topic::now`]), the latch told when the file is gone. With no
+    /// good message (none heard yet, the last run out, or one that can't be read) it is closed at once.
+    pub fn may(&mut self, now: Option<(Kept, bool)>) -> bool {
+        let Some((kept, gone)) = now else {
+            return false;
+        };
+        if gone {
+            self.gone();
+        }
+        self.on(&kept)
+    }
+
     /// Whether `kept` is a yes the gate takes.
     pub fn on(&self, kept: &Kept) -> bool {
         if !kept.yes {
@@ -341,7 +144,9 @@ impl OptIn {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_msgs::consent;
     use pai_msgs::{Consent, ConsentState};
+    use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant};
 
     fn folder(name: &str) -> PathBuf {
@@ -553,187 +358,32 @@ mod tests {
         let _ = std::fs::remove_dir_all(folder);
     }
 
-    /// No good message closes the gate at once but says nothing back: before
-    /// the first, nothing is owed; after a yes, the line said back holds the
-    /// last opt-in known (a voice restarting is no person's off); a no that
-    /// comes is owed at once; the file gone lets the forget's latch go.
+    /// No good message closes the gate at once, and the next good one opens it again; the file gone lets the forget's
+    /// latch go.
     #[test]
-    fn no_good_message_closes_the_gate_and_says_nothing_back() {
+    fn no_good_message_closes_the_gate_at_once() {
         let yes = |at| Kept {
             yes: true,
             by: Some(consent::BY_APP.into()),
             at_unix_s: Some(at),
             ..Kept::default()
         };
-        let (mut known, mut latch) = (Known::default(), OptIn::default());
-        let step = known.step(None, &mut latch);
-        assert_eq!(
-            step,
-            Step {
-                kept: Kept::default(),
-                gate: false,
-                said_back: None
-            },
-            "a start, before the first message"
-        );
-        let step = known.step(Some((yes(7), false)), &mut latch);
-        assert!(step.gate && step.said_back == Some(true));
-        let step = known.step(None, &mut latch);
-        assert!(!step.gate, "run out: the gate closes");
-        assert_eq!(step.said_back, Some(true), "and nothing is owed back");
-        assert_eq!(step.kept, yes(7));
+        let mut latch = OptIn::default();
+        assert!(!latch.may(None), "a start, before the first message");
+        assert!(latch.may(Some((yes(7), false))));
+        assert!(!latch.may(None), "run out");
+        assert!(latch.may(Some((yes(7), false))), "the voice is back");
         let no = Kept {
             no: true,
             by: Some(consent::BY_APP.into()),
             ..Kept::default()
         };
-        let step = known.step(Some((no.clone(), false)), &mut latch);
-        assert!(!step.gate && step.said_back == Some(false));
+        assert!(!latch.may(Some((no, false))));
         // A forget holds a yes from before it until the file is seen gone.
         latch.forgot(100);
-        assert!(!known.step(Some((yes(50), false)), &mut latch).gate);
-        let step = known.step(Some((Kept::default(), true)), &mut latch);
-        assert!(!step.gate);
-        assert!(
-            known.step(Some((yes(50), false)), &mut latch).gate,
-            "the latch let go"
-        );
-    }
-
-    #[test]
-    fn the_record_is_kept_in_its_own_folder_never_the_consent_folder() {
-        assert_eq!(
-            Record::product().path,
-            Path::new(STATE_FOLDER).join(SAID_FILE)
-        );
-        assert!(!Record::product().path.starts_with(consent::FOLDER));
-        assert_eq!(
-            Path::new(consent::FOLDER).join(FILE),
-            consent::file_in(Path::new(consent::FOLDER), KEY).unwrap()
-        );
-    }
-
-    #[test]
-    fn the_said_back_is_kept_in_the_state_folder() {
-        let folder = folder("said");
-        let record = Record::in_folder(&folder);
-        assert_eq!(record.said(), None, "missing");
-        for said in [
-            Said::On {
-                for_at_unix_s: Some(7),
-                posture: false,
-                more: false,
-            },
-            Said::On {
-                for_at_unix_s: None,
-                posture: false,
-                more: false,
-            },
-            Said::On {
-                for_at_unix_s: Some(7),
-                posture: true,
-                more: false,
-            },
-            Said::On {
-                for_at_unix_s: Some(7),
-                posture: false,
-                more: true,
-            },
-            Said::On {
-                for_at_unix_s: None,
-                posture: true,
-                more: true,
-            },
-            Said::Off,
-        ] {
-            record.set_said(said).unwrap();
-            assert_eq!(Record::in_folder(&folder).said(), Some(said));
-        }
-        for text in [
-            "",
-            "[1]",
-            r#"{"said":"on","for_at_unix_s":"7"}"#,
-            r#"{"said":"on"}"#,
-            r#"{"said":"maybe"}"#,
-            r#"{"for_at_unix_s":7}"#,
-        ] {
-            std::fs::write(&record.path, text).unwrap();
-            assert_eq!(record.said(), None, "{text}");
-        }
-        let yes = |at| Kept {
-            yes: true,
-            by: None,
-            at_unix_s: at,
-            ..Kept::default()
-        };
-        // A record kept before posture: the plain line.
-        std::fs::write(
-            &record.path,
-            r#"{"version":1,"said":"on","for_at_unix_s":7}"#,
-        )
-        .unwrap();
-        assert_eq!(
-            record.said(),
-            Some(Said::On {
-                for_at_unix_s: Some(7),
-                posture: false,
-                more: false
-            })
-        );
-        let said = Said::On {
-            for_at_unix_s: Some(7),
-            posture: false,
-            more: false,
-        };
-        assert!(said.is_on_for(&yes(Some(7))));
-        assert!(!said.names_posture_for(&yes(Some(7))), "the plain line");
-        let posture = Said::On {
-            for_at_unix_s: Some(7),
-            posture: true,
-            more: false,
-        };
-        assert!(posture.is_on_for(&yes(Some(7))));
-        assert!(posture.names_posture_for(&yes(Some(7))));
-        assert!(!posture.names_posture_for(&yes(Some(8))), "another yes");
-        // Tiredness, desk work and celebrating: only a line that named them.
-        assert!(!said.names_more_for(&yes(Some(7))), "the plain line");
-        assert!(!posture.names_more_for(&yes(Some(7))), "posture's line");
-        let more = Said::on_for(&yes(Some(7)), false, true);
-        assert!(more.is_on_for(&yes(Some(7))));
-        assert!(more.names_more_for(&yes(Some(7))));
-        assert!(!more.names_posture_for(&yes(Some(7))));
-        assert!(!more.names_more_for(&yes(Some(8))), "another yes");
-        assert!(!Said::Off.names_more_for(&yes(Some(7))));
-        assert_eq!(
-            String::from_utf8(said_bytes(more)).unwrap(),
-            r#"{"for_at_unix_s":7,"more":true,"said":"on","version":1}"#
-        );
-        assert_eq!(
-            String::from_utf8(said_bytes(said)).unwrap(),
-            r#"{"for_at_unix_s":7,"said":"on","version":1}"#,
-            "a record kept before more reads the same"
-        );
-        assert!(!said.is_on_for(&yes(Some(8))), "another yes");
-        assert!(!said.is_on_for(&yes(None)));
-        assert!(!said.is_on_for(&Kept::default()), "no yes");
-        assert!(!Said::Off.is_on_for(&yes(Some(7))));
-        let _ = std::fs::remove_dir_all(folder);
-    }
-
-    #[test]
-    fn a_record_left_after_the_yes_was_removed_turns_nothing_on() {
-        let folder = folder("left");
-        let file = Voiced::in_folder(&folder).by_default(false);
-        let record = Record::in_folder(&folder);
-        record
-            .set_said(Said::On {
-                for_at_unix_s: Some(7),
-                posture: false,
-                more: false,
-            })
-            .unwrap();
-        assert!(!OptIn::default().on(&file.read()));
-        let _ = std::fs::remove_dir_all(folder);
+        assert!(!latch.may(Some((yes(50), false))));
+        assert!(!latch.may(Some((Kept::default(), true))));
+        assert!(latch.may(Some((yes(50), false))), "the latch let go");
     }
 
     #[test]
@@ -780,7 +430,6 @@ mod tests {
         let asks = |kept: &Kept| {
             may_request(&Inputs {
                 opted_in: latch.on(kept),
-                said_on: true,
                 privacy_open: Some(true),
                 someone: Some(true),
                 faces: Some(1),
