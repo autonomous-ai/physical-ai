@@ -119,7 +119,8 @@ a paired computer and the app's preview still have the ring to themselves.
 While somebody speaks, that sign goes with their voice: the light stands at
 the bottom of the ring and goes up both sides, to the whole ring at their
 loudest (`voice/level`, from `pai-hear`). One level up alone can't be seen
-over a light that is already bright; how much of the ring is lit can. It is so only in the sign of a call or of a touch, so a line that may
+over a light that is already bright; how much of the ring is lit can, with
+the rest of it out: a tenth of a light looks lit on the real ring. It is so only in the sign of a call or of a touch, so a line that may
 be for somebody else moves nothing.
 
 The sign carries its own ID on `light/show`. The ring confirms the

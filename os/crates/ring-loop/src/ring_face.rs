@@ -1468,10 +1468,11 @@ struct Spoken {
 /// How much of its light the pixel at `angle` from the top gives for somebody the ring listens to, by how loud they are,
 /// from 0 to 1. The light stands at the bottom and goes up both sides with the voice, to the whole ring at its loudest.
 /// How much of the ring is lit is seen over any light, where more light than a bright one is not.
+/// The rest of the ring is out: on the real ring a tenth of a light looks as lit as the whole of it.
 fn listens(angle: f32, level: f32) -> f32 {
     let from_bottom = (angle - PI).abs() / PI;
     let edge = 0.2 + 1.0 * level - from_bottom;
-    0.1 + 0.9 * (edge / 0.12 + 0.5).clamp(0.0, 1.0)
+    (edge / 0.12 + 0.5).clamp(0.0, 1.0)
 }
 
 /// The wanted colour of one pixel, each channel as a share of the ceiling.
@@ -1846,7 +1847,10 @@ mod tests {
             assert!((most.iter().zip(&still)).all(|(now, still)| now.abs_diff(*still) <= 3));
             // It stands at the bottom: pixel 0 is at the top.
             let ring = heard(level, Some(0));
-            assert!(ring[PIXEL_COUNT / 2] > 2 * ring[0], "{level}: {ring:?}");
+            assert!(
+                ring[PIXEL_COUNT / 2] > 0 && ring[0] == 0,
+                "{level}: {ring:?}"
+            );
         }
     }
 
