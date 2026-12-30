@@ -2363,8 +2363,8 @@ fn entry_ids_field(entries: &[Value]) -> String {
 
 /// A forget by words' answer: how many went whole, and `kept_lines`, when some, how many exchanges
 /// lost only the lamp's reply and kept their own line (`Days::forget_each`). Something was forgotten
-/// when either is above none. `unsure`, when some: the lines of exchanges left as they were, as the
-/// words can't tell whether they are about the thing; the person is asked, and their yes forgets one
+/// when either is above none. `unsure`, when some: the lines of exchanges left (their reply went, not
+/// counted in either, as they haven't said yet), as the words can't tell whether they are about the thing; the person is asked, and their yes forgets one
 /// by its own words.
 fn forgot_by_words((removed, kept_lines, unsure): crate::days::ByWords) -> Value {
     let mut told = json!({"ok": true, "removed": removed});
@@ -2718,9 +2718,10 @@ mod tests {
 
     /// A line of theirs goes with a forget when it names the thing, or has a word of it beside a reply
     /// that names it. A subject put together from the line and the reply is no answer either way: the
-    /// exchange is left as it was and its line told back (`unsure`), for the person to be asked, and
-    /// their yes forgets it by its own words. Nova, 30 Dec (kit-nova-1229, s027/s028/s038,
-    /// follow.journal 1588 `removed=2 subjects=1 words=2`): "forget about my yoga class" took the
+    /// line stays and is told back (`unsure`), for the person to be asked, and their yes forgets it by
+    /// its own words; the lamp's reply goes at once, as a no leaves it.
+    /// Nova, 30 Dec (kit-nova-1229, s027/s028/s038, follow.journal 1588 `removed=2 subjects=1
+    /// words=2`): "forget about my yoga class" took the
     /// pottery class too, for its line has "class" and the reply to it "yoga". "I'm off to yoga
     /// tonight." answered "Enjoy the class!" is the same words the other way about, and is about yoga:
     /// after their yes nothing of yoga is left.
@@ -2766,21 +2767,27 @@ mod tests {
                     .collect::<rusqlite::Result<_>>()
                     .unwrap()
             };
-            // Nothing of it went before they said: a no keeps it as it was.
-            assert_eq!(left(&store), [(unsure.0.to_owned(), unsure.1.to_owned())]);
-            let Some(yes) = yes else { continue };
+            let yoga_found = |store: &Days| -> i64 {
+                store
+                    .db
+                    .query_row(
+                        "SELECT count(*) FROM search WHERE search MATCH 'yoga'",
+                        [],
+                        |r| r.get(0),
+                    )
+                    .unwrap()
+            };
+            // Their line stays until they say, and the lamp's reply, with a word of the thing, went:
+            // after a no, nothing of yoga is left and their pottery line still is.
+            assert_eq!(left(&store), [(unsure.0.to_owned(), String::new())]);
+            let Some(yes) = yes else {
+                assert_eq!(yoga_found(&store), 0);
+                continue;
+            };
             let told = forget(&mut store, &yes);
             assert_eq!(told.line, json!({"ok":true,"removed":1}).to_string());
             assert_eq!(left(&store), []);
-            let found: i64 = store
-                .db
-                .query_row(
-                    "SELECT count(*) FROM search WHERE search MATCH 'yoga'",
-                    [],
-                    |r| r.get(0),
-                )
-                .unwrap();
-            assert_eq!(found, 0);
+            assert_eq!(yoga_found(&store), 0);
         }
     }
 

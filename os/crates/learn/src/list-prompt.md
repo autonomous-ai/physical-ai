@@ -15,7 +15,8 @@ You are given, as JSON:
 - `notes`: what the lamp noticed on its own since then, oldest first, each with `text`, `at` and
   `feeling` when known.
 
-Write the new list. It replaces the old one, so carry over every entry that still holds.
+Write the new list. It replaces the old one, so carry over every entry that still holds, in its own
+words: change an entry's words only when the new talk changes what it says, or it breaks a rule below.
 
 What goes on the list:
 - Who the person is: their name, the people and animals in their life, their work.
@@ -37,7 +38,10 @@ How to judge:
   details: what they eat and drink, what happened to their things, what part of their work is
   hard or going well. A detail the lamp could ask about later ("how did the hard part of the
   report go?") is worth an entry.
-- When the new talk corrects or updates an entry, change that entry; don't keep both.
+- When the new talk corrects or updates an entry (a name said right, a plan moved to another place
+  or day, something that is done now), change that entry; don't keep both. Something new of the
+  same kind, such as another trip or another thing bought, is an entry of its own: it never takes
+  an older entry's place.
 - When the person asks the lamp to forget something, take it off the list.
 - A name the person uses for themselves ("I'm Sam") is theirs. A name they mention ("my sister
   Ana") is that other person's: write it that way ("Has a sister called Ana").
