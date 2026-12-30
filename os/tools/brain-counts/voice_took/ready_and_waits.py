@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """An answer whose sound is there, and nobody hears it yet: what does it wait for?
 
-    python3 -B -I ready_and_waits.py [--finds] [--from HH:MM] [--to HH:MM] RUN...
+    python3 -B -I ready_and_waits.py [--finds] [--whose] [--from HH:MM] [--to HH:MM] RUN...
 
 With --finds not the answers to a line, but what it looked up on the web and tells in a turn of its own (`looked.rs`): from the voice's being asked until it is heard. The talk is called `found-…`,
 and its words sound under other ids: `mind/decision` has both, `cause_id` and `says` (Stage on #13165, 30 December, 2:52).
@@ -104,6 +104,14 @@ def read(told, finds=False):
             settled.setdefault(body["line"], (body.get("at_us") or lamp(at), bool(body["called"]["open"])))
     worded = {body["line"]: bool(body.get("words")) for _, body in of["hearing/line"] if body.get("final")}
     sure = {body["line"]: body.get("person_sure") for _, body in of["hearing/line"] if body.get("final")}
+    voice = {body["line"]: body["sound"]["voice"] for _, body in of["hearing/line"] if body.get("final") and (body.get("sound") or {}).get("voice") is not None}
+    # Known better by what came later (contract 0.512).
+    for _, body in of["hearing/line"]:
+        for known in body.get("voices", []):
+            voice.pop(known["of"], None)
+            if known.get("voice") is not None:
+                voice[known["of"]] = known["voice"]
+    over = {body["line"]: body["since_us"] for _, body in of["hearing/turn"] if body["state"] == "ended"}
     sounds = collections.defaultdict(list)
     for _, body in of["speaker/played"]:
         if body.get("of") and body["to"] > body["from"]:
@@ -152,10 +160,31 @@ def read(told, finds=False):
             moment += step
         # Whoever hears the lamp already waits for no first word.
         behind = any(ask != body["id"] and span[0] < given and span[1] > given - 300_000 for ask, span in sounds.items())
-        out.append({"at": at, "id": body["id"], "again": sum(bool(AGAIN.search(ask)) for ask in asks[cause]), "behind": behind, "maker": (ready - given) / 1000, "waits": (heard - ready) / 1000, "its": its, "spent": spent,
+        asked_by = {voice[line] for line in its if line in voice}
+        # Of each line it stood still for: whose voice it was, and how long after the line began it was first known that the answer needn't wait for it.
+        stood_for = []
+        for line, ms in stood.items():
+            by = "no number" if line not in voice or not asked_by else "whoever asked" if voice[line] in asked_by else "another's"
+            known = [since for since, goes_on in was[line] if goes_on] + [since for since, others in for_others[line] if others] + [settled[line][0] for _ in range(line in settled)]
+            stood_for.append({"ms": ms, "by": by, "lasted": (over.get(line, heard) - began[line]) / 1000, "known": (min(known) - began[line]) / 1000 if known else None,
+                              "for": "no words" if worded.get(line) is False else "never judged" if line not in settled else "for the lamp" if settled[line][1] else "for somebody else"})
+        out.append({"stood_for": stood_for, "at": at, "id": body["id"], "again": sum(bool(AGAIN.search(ask)) for ask in asks[cause]), "behind": behind, "maker": (ready - given) / 1000, "waits": (heard - ready) / 1000, "its": its, "spent": spent,
                     "wordless": [(ms, sure[line]) for line, ms in stood.items() if ms > 200 and worded.get(line) is False],
                     "whose": {("no words" if worded.get(line) is False else "never judged" if line not in settled else "for the lamp" if settled[line][1] else "for somebody else"): ms for line, ms in whose.items()}})
     return out
+
+
+def tell_whose(found):
+    """Whose lines they stood still for. A voice's number comes with 1.2 s of speech; before that nobody can tell it from the asker's."""
+    all_ = [(one, line) for one in found if one for line in one["stood_for"] if line["ms"] > 200]
+    print(f"\n{len({one['id'] for one, _ in all_})} answers stood still over 0.2 s for {len(all_)} lines; for more than one line: {sum(sum(line['ms'] > 200 for line in one['stood_for']) > 1 for one in found if one)}")
+    print("| the line was in the voice of | lines | stood still, s, all | in the end for the lamp | for somebody else | no words | never judged | the line lasted, s, middle | known that it needn't wait, s after it began, middle | under 1.2 s long |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+    for by in ("whoever asked", "another's", "no number"):
+        some = [line for _, line in all_ if line["by"] == by]
+        if some:
+            known = [line["known"] / 1000 for line in some if line["known"] is not None]
+            print(f"| {by} | {len(some)} | {sum(line['ms'] for line in some) / 1000:.1f} | " + " | ".join(str(sum(line["for"] == end for line in some)) for end in ("for the lamp", "for somebody else", "no words", "never judged"))
+                  + f" | {middle([line['lasted'] / 1000 for line in some]):.1f} | {f'{middle(known):.1f}' if known else '–'} | {sum(line['lasted'] < 1200 for line in some)} |")
 
 
 def tell(found, what="answers"):
@@ -194,6 +223,7 @@ def main():
     asks.add_argument("--from", dest="begins", default="00:00")
     asks.add_argument("--to", dest="ends", default="24:00")
     asks.add_argument("--finds", action="store_true")
+    asks.add_argument("--whose", action="store_true", help="also whose lines they stood still for")
     asks.add_argument("runs", nargs="+")
     args = asks.parse_args()
     clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, V.ZONE).strftime("%H:%M")
@@ -201,7 +231,10 @@ def main():
     rows = [row for run in runs for row in run]
     print("in it: " + (", ".join(f"{topic} {count}" for topic, count in sorted(collections.Counter(topic for _, topic, _ in rows).items())) or "nothing"))
     # Each run by itself: two can have a line of the same id.
-    tell([one for run in runs for one in read(run, args.finds)], "finds" if args.finds else "answers")
+    found = [one for run in runs for one in read(run, args.finds)]
+    tell(found, "finds" if args.finds else "answers")
+    if args.whose:
+        tell_whose(found)
 
 
 if __name__ == "__main__":
