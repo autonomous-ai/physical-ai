@@ -159,6 +159,11 @@ pub const NOTHING_FOUND: &str = "nothing_found";
 /// meaning. Memory forgets by the words themselves, and "my nut allergy" may be kept as "allergic to
 /// nuts": the model alone can say whether that is what they meant.
 pub const CLOSEST: &str = "closest";
+/// Of what memory answered a [`FORGET`]: the lines it left as they were, as their words can't tell
+/// whether they are about the thing ("my pottery class is on Monday evenings", answered "... and yoga on
+/// Thursday", for [yoga, class]). They are told as [`CLOSEST`] lines, and held as those are
+/// ([`forgets_offered`]): one goes only after the person's yes.
+pub const UNSURE: &str = "unsure";
 /// Beside what a [`FORGET`] came to: what the same person asked for about the very thing, which a forget doesn't end
 /// ([`crate::still_on`]).
 pub const STAYS: &str = "still_on";
@@ -1755,6 +1760,7 @@ fn told(reply: Result<Value, String>) -> Value {
                 "next",
                 "removed",
                 "kept_lines",
+                UNSURE,
             ] {
                 if !body[field].is_null() {
                     told[field] = body[field].clone();
@@ -2039,8 +2045,13 @@ pub(crate) fn act_with_reader(
             }
             let mut result = told(actors.ask(MEMORY_FORGET, ask, &body));
             // Nothing found is no forget done: the model says it kept nothing of it. A reply that went
-            // while the person's own line stayed (`kept_lines`) is something forgotten.
-            if result["ok"] == true && result["removed"] == 0 && result["kept_lines"].is_null() {
+            // while the person's own line stayed (`kept_lines`) is something forgotten, and a line left
+            // for them to be asked about ([`UNSURE`]) something found.
+            if result["ok"] == true
+                && result["removed"] == 0
+                && result["kept_lines"].is_null()
+                && result[UNSURE].is_null()
+            {
                 result = not_taken(NOTHING_FOUND);
             }
             (None, result)
