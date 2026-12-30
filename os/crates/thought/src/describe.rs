@@ -326,6 +326,8 @@ pub struct Describer {
     held: Option<Held>,
     /// The look just asked, when its pictures were taken, and whether it was for a face that had turned, until it is written into the day's record ([`Self::newly_asked`]).
     asked: Option<(Ask, Vec<u64>, bool)>,
+    /// The picture it has just written down had no older one of its place beside it: when it was taken, and how the lamp stood ([`Self::met_a_place`]).
+    met: Option<(u64, Option<Pose>)>,
     /// The places it has written down, the last one written last.
     places: Vec<Place>,
     /// [`WITHIN`], shorter in a test.
@@ -348,6 +350,7 @@ impl Describer {
             wished_us: None,
             held: None,
             asked: None,
+            met: None,
             places: Vec::new(),
             within: WITHIN,
         }
@@ -650,6 +653,7 @@ impl Describer {
             }
             (Ok(mut said), _) if said.seen.is_some() => {
                 let at_us = frame.at_us;
+                self.met = beside.is_none().then_some((at_us, frame.pose));
                 let was = self
                     .places
                     .iter()
@@ -706,6 +710,11 @@ impl Describer {
         Some(ended)
     }
 
+    /// Whether the look that has just ended had no older picture to hold its own against, once: it can't say what is new there, so all of it is, to the lamp.
+    pub fn met_a_place(&mut self) -> Option<(u64, Option<Pose>)> {
+        self.met.take()
+    }
+
     /// What they cost since this was last asked.
     pub fn take_cost(&mut self) -> Cost {
         std::mem::take(&mut self.cost)
@@ -722,6 +731,7 @@ impl Describer {
         self.turned.clear();
         self.wished_us = None;
         self.held = None;
+        self.met = None;
     }
 }
 
@@ -1672,6 +1682,24 @@ mod tests {
                 .iter()
                 .all(|place| place.frame.at_us != 3 * S)
         );
+    }
+
+    /// The first look at a place has nothing to be held against, and says so, once. The second has.
+    #[tokio::test]
+    async fn a_place_is_met_once() {
+        let (_, mut describer) = describer(&[
+            "seen: A desk.",
+            "changed: yes\nthing: new, a cup\nwho: no\nseen: A cup.",
+        ]);
+        let mut met = Vec::new();
+        for (at_s, cup) in [(1, false), (20, true)] {
+            let at_us = at_s * 1_000_000;
+            assert!(describer.show(&desk(at_us, 0, cup, None), at_us, at_s * 1_000));
+            ended(&mut describer).await;
+            met.push(describer.met_a_place().map(|(at_us, _)| at_us));
+            assert!(describer.met_a_place().is_none());
+        }
+        assert_eq!(met, [Some(1_000_000), None]);
     }
 
     /// Each look stands in the day's record, what it was asked of and what it said, whole: once each, and nothing of a picture but when it was taken.

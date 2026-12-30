@@ -1763,6 +1763,9 @@ fn run(args: Args) -> Result<(), String> {
                         if let Some(new) = new {
                             fresh.saw(&new);
                         }
+                        if let Some((at_us, pose)) = describer.met_a_place() {
+                            fresh.met(at_us, pose, &text);
+                        }
                         seen.add(at_ms, mood, &text).map(drop)
                     }
                     Some(Ended::Same { of_ms, at_ms }) => seen.still(of_ms, at_ms),
