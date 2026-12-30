@@ -44,9 +44,13 @@ def count(rows, start, end):
     aims = []
     for at, topic, body in rows:
         if start - 60_000 <= at <= end:
-            held[topic].append((at, body))
+            # By when the look was taken: what was seen before it was told may be said behind it.
+            taken = at - body["age_ms"] if topic == "humans/faces/tracked" and body.get("age_ms") is not None else body["stamp"] * 1000 if topic == "humans/bodies/tracked" and body.get("stamp") else at
+            held[topic].append((taken, body))
             if topic == "body/joint_states":
                 turn(aims, at, body)
+    for its in held.values():
+        its.sort(key=lambda row: row[0])
     if not any(held.values()):
         sys.exit("NOTHING READ: none of its topics in that stretch")
     missing = [topic for topic in TOPICS if not held[topic]]
@@ -85,6 +89,9 @@ def test():
     assert "| 0 · 32 |" in two or "| 0 · 33 |" in two, told
     assert "| 1 · 1 | 0 |" in two and "| 0 · 0 | 1 |" in three, told
     assert "Not in that stretch: humans/bodies/tracked" in told and "Told 3 times" in told and not re.search(r"\d\d:\d\d", told), told
+    # Said behind the "arrived", and seen before it: it stands in the first column and not in the last.
+    late = (t0 + 5_100, "humans/faces/tracked", {"age_ms": 300, "faces": [{"id": "a", "xmin": 0.7, "xmax": 0.8, "ymin": 0.3, "ymax": 0.5, "confidence": 0.9}]})
+    assert "| no. 1 | 1 · 1 |" in count([came(5, 4.9), late], t0, t0 + 9_000) and "| 0 · 0 |\n" in count([came(5, 4.9), late], t0, t0 + 9_000)
     print("ok")
 
 
