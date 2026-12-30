@@ -81,7 +81,7 @@ pub mod yours;
 
 use acts::Actors;
 use asked_first::{Asked, For, Reply, Whose};
-use model::{Ask, Call, Model, Piece};
+use model::{Ask, Call, Calls, Model, Piece};
 use pai_msgs::{AnswerOver, memory_record::Withheld};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -3954,6 +3954,13 @@ impl Mind {
         // A forget or privacy mark can come after the job in the same round.
         answer.work_privacy.observe(calls);
         answer.wish_changes.observe(calls);
+        if calls.len() > Calls::MOST {
+            eprintln!(
+                "pai-mind: line {cause}: {} calls in one answer: the first {} are done, and it is told that the others aren't",
+                calls.len(),
+                Calls::MOST
+            );
+        }
         for (at, call) in calls.iter().enumerate() {
             answer.asking = at;
             if call.name == acts::STOP {
@@ -3981,6 +3988,11 @@ impl Mind {
                 let mut held = acts::not_taken("earlier_save_failed");
                 held["next"] = "Not asked. An earlier save or change failed or wasn't confirmed. Check what happened before deciding again.".into();
                 results.push(held);
+                continue;
+            }
+            // Behind the two above: a save past the most is one that failed, and what takes away after it is held with it.
+            if at >= Calls::MOST {
+                results.push(acts::too_many());
                 continue;
             }
             // "What's on your left?" asks a turn and a picture at once: the picture is of where the

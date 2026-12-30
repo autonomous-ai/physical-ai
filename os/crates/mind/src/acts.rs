@@ -1533,6 +1533,14 @@ pub(crate) fn unreadable() -> Value {
     told
 }
 
+/// What the model is told of each call past the most that are done of one answer ([`crate::model::Calls::MOST`]). Dropped
+/// without a word, "cancel all" left two of ten reminders, and it said that all were gone (the test lamp, 30 Dec, #13165).
+pub(crate) fn too_many() -> Value {
+    let mut told = not_taken("too_many_at_once");
+    told["next"] = "Not done: you called too many at once, and those before it went first. If they still want it, call it now.".into();
+    told
+}
+
 /// What `call` did to a wish that is between the two of them is told without its words: the last deeds are
 /// told with others in the room too.
 fn between_us(result: &mut Value, call: &Call) {

@@ -1267,7 +1267,8 @@ pub struct Calls {
 }
 
 impl Calls {
-    /// The most calls one answer may carry.
+    /// The most calls of one answer that are done. All of them are read: one further is told as not done
+    /// ([`crate::acts::too_many`]), as whoever called it must know that it wasn't.
     pub const MOST: usize = 8;
 
     /// Reads one chunk's call fragments, if any.
@@ -1287,7 +1288,6 @@ impl Calls {
             });
             let open = match open {
                 Some(open) => open,
-                None if self.pending.len() >= Self::MOST => continue,
                 None => {
                     self.pending
                         .push((index, String::new(), String::new(), String::new()));
