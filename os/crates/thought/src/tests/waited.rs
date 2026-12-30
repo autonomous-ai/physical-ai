@@ -533,6 +533,34 @@ async fn it_waits_for_their_talk_or_their_call_to_stop() {
     }
 }
 
+/// A television is on: the room stays busy, and a voice is always heard. Their talk or their call is over all the same once only the television has been heard for a minute, and once.
+#[tokio::test]
+async fn a_television_keeps_nobody_talking() {
+    use pai_msgs::SaidTo::{Person, Phone, Radio};
+    for (line, to) in [("their talk", Person), ("their call", Phone)] {
+        let (model, mut stream) = waits(line).await;
+        let on = desk(json!({"room": "busy", "voices_recent": 1}));
+        let mut began = Vec::new();
+        for at_s in (20..200).step_by(10) {
+            let at_us = at_s * 1_000_000;
+            // They talk until 0:50, the television beside them all along.
+            let who = if at_s <= 50 && at_s % 20 != 0 {
+                to
+            } else {
+                Radio
+            };
+            let fresh = Fresh {
+                said_to: vec![(format!("line-{at_us}"), who)],
+                ..judged(at_us, "and then she said")
+            };
+            if thoughts_in(&mut stream, &model, (at_s, 10), &on, false, fresh).await > 0 {
+                began.push(at_s);
+            }
+        }
+        assert_eq!(began, [110], "{line}");
+    }
+}
+
 /// Somebody says one sentence to another in a quiet room, and that was it.
 #[tokio::test]
 async fn one_sentence_is_no_talk() {
