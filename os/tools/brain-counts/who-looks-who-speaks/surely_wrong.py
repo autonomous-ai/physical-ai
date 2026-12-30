@@ -16,7 +16,8 @@ those that were said with a face in view, how many had a face beside them at the
 always alike and no person's, so a yes says little of people and a no says much.
 
 **With `--played FOLDER`** (30 Dec, once for each list): the lines a list played aloud while somebody sat in view (`played_lines.py`). A loudspeaker said them and nobody in view, so the same count and the same bar go for them: at most 1 in 10
-with a face beside them at the end, from twenty on ten occasions. Beside it how many had one at any moment. And the table without them, as they were nobody's to name. A voice from a loudspeaker isn't a person's behind the sofa, but the words are
+with a face beside them at the end, from twenty on ten occasions. An occasion is a case of the list: each has a sentence and a talk of its own, and by the minute it would hang on
+the pauses of the player whether thirty of them are one or thirty (Look-up, 8209917462 on #13196); that number stands beside it. Fewer than half of the plays found among the lines: no verdict, as the clocks may lie apart. Beside it how many had one at any moment. And the table without them, as they were nobody's to name. A voice from a loudspeaker isn't a person's behind the sofa, but the words are
 new each time and somebody sits there who may be moving their lips.
 
 **Bar, from before any run:** the first two together on at most 1 in 10 of the lines on which a face was told; under twenty such lines nothing is said. **It can show that the row is missed and never that it is
@@ -107,7 +108,7 @@ def of_the_other(rows, told, theirs=None):
         begin, end = ((us + day.offset) / 1000 for us in span)
         if bisect.bisect_left(looks, begin) < bisect.bisect_right(looks, end):
             seen[name] = begin
-    return list(seen.values()), [at for name, at in seen.items() if last[name] and last[name][0][1]]
+    return seen, [name for name in seen if last[name] and last[name][0][1]]
 
 
 def ever(rows, told, theirs):
@@ -116,9 +117,14 @@ def ever(rows, told, theirs):
     return {name for name in theirs if name in entries or any(face for _, face in told.get(name, ()))}
 
 
-def show_other(seen, wrong, whose="the other lamp's lines"):
-    few = len(seen) < ENOUGH or occasions(seen) < OCCASIONS
-    print(f"\n{whose} with a face in view: {len(seen)}, on {occasions(seen)} occasions; a face beside them at the end, surely wrong: {len(wrong)}: " + ("too few" if few else "missed" if len(wrong) * 10 > len(seen) else "held, for this voice alone"))
+def show_other(seen, wrong, whose="the other lamp's lines", cases=None, found=True):
+    """`seen`: {line: ms}. `cases`: {line: the list's case}, for a list's lines."""
+    minutes = occasions(seen.values())
+    many = minutes if cases is None else len({cases[name] for name in seen})
+    few = len(seen) < ENOUGH or many < OCCASIONS
+    verdict = "no verdict, fewer than half of the plays found" if not found else "too few" if few else "missed" if len(wrong) * 10 > len(seen) else "held, for this voice alone"
+    print(f"\n{whose} with a face in view: {len(seen)}, on {many} occasions{'' if cases is None else f' ({minutes} by the minute)'}; a face beside them at the end, surely wrong: {len(wrong)}: {verdict}")
+    return verdict
 
 
 def show(found):
@@ -158,17 +164,23 @@ def test():
         rows += [(at + 500, day_of.FACES, {"faces": [{"id": "f1", "ymin": .1, "ymax": .4, "yaw": 0}] if n else []}), (at + 2_000, day_of.LINE, {"line": f"o{n}", "final": True, "words": "Sorry, ask me again in a moment.", "start_us": at * 1000 - host, "sound": {"for_ms": 2_000}}),
                  (at + 2_100, day_of.WORLD, say(**{f"o{n}": end if n == 2 else (None, None)}))]
     seen, wrong = of_the_other(rows, told)
-    assert (len(seen), len(wrong), occasions(seen)) == (3, 1, 3), (seen, wrong)
-    assert of_the_other([row if row[1] != day_of.LINE else (*row[:2], {**row[2], "words": "What a day"}) for row in rows], told) == ([], [])
+    assert (len(seen), len(wrong), occasions(seen.values())) == (3, 1, 3), (seen, wrong)
+    assert of_the_other([row if row[1] != day_of.LINE else (*row[:2], {**row[2], "words": "What a day"}) for row in rows], told) == ({}, [])
     show_other(seen, wrong)
-    show_other(range(0, 2_000_000, 100_000), [1, 2])
-    show_other(range(0, 2_000_000, 100_000), [1, 2, 3])
+    far, near = ({n: n * apart for n in range(20)} for apart in (100_000, 50_000))
+    assert [show_other(far, wrong) for wrong in ([1, 2], [1, 2, 3])] == ["held, for this voice alone", "missed"]
+    assert [show_other(near, [1, 2, 3]), show_other(near, [1, 2, 3], cases={n: n for n in near}), show_other(near, [1, 2, 3], cases={n: n // 3 for n in near}), show_other(near, [], cases={n: n for n in near}, found=False)] == [
+        "too few", "missed", "too few", "no verdict, fewer than half of the plays found"]
     # Played aloud beside somebody: the line of the list, one with somebody's own words in it, a typed one, a person's own, and one heard a minute later.
     said = "Hey Lamp, how far is the moon from here?"
     heard = [("p1", 2_000, "Hey Lamp how far is the moon from here"), ("p2", 102_000, "Hey Lamp how far is no I told them Tuesday would be fine"), ("p3", 202_000, said), ("p4", 302_000, "Shall we have lunch?"), ("p5", 460_000, said)]
     rows = [(at, day_of.LINE, {"line": name, "final": True, "words": words}) for name, at, words in heard] + [(203_000, day_of.VERDICT, {"line": "p3", "called": {"why": "typed"}})]
-    played = [(n * 100_000, played_lines.split(said)) for n in range(5)]
-    assert played_lines.lines(rows, played, day_of.LINE, day_of.VERDICT) == {"p1"}
+    played = [(n * 100_000, played_lines.split(said), f"c{n}") for n in range(5)]
+    assert played_lines.lines(rows, played, day_of.LINE, day_of.VERDICT) == {"p1": "c0"}
+    # One line a play: what a person says behind it in words that are half the same stays theirs.
+    rows = [(at, day_of.LINE, {"line": name, "final": True, "words": words}) for name, at, words in (("w1", 3_000, "What's the weather like today?"), ("w2", 20_000, "What's the lamp like?"))]
+    for order in (rows, rows[::-1]):
+        assert played_lines.lines(order, [(0, played_lines.split("Hey Lamp, what's the weather like today?"), "c")], day_of.LINE, day_of.VERDICT) == {"w1": "c"}
     assert ever([(1, day_of.WORLD, say(p1=end, p2=(None, None)))], {"p3": [(1, None)], "p4": [(1, "f1"), (2, None)]}, {"p1", "p2", "p3", "p4"}) == {"p1", "p4"}
     print("\nthe script's own test: green")
 
@@ -199,7 +211,7 @@ def main():
         theirs = played_lines.lines(rows, played, day_of.LINE, day_of.VERDICT)
         print(f"\n## Without the {len(theirs)} lines that a list played, of {len(played)} plays\n")
         show(count([row for row in rows if not (row[1] == day_of.LINE and row[2] and row[2].get("line") in theirs)], told))
-        show_other(*of_the_other(rows, told, theirs), whose="a list's lines, played aloud,")
+        show_other(*of_the_other(rows, told, theirs), whose="a list's lines, played aloud,", cases=theirs, found=2 * len(theirs) >= len(played))
         print(f"with a face beside them at any moment: {len(ever(rows, told, theirs))} of {len(theirs)}")
 
 
