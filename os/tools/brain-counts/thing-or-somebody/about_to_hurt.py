@@ -25,7 +25,7 @@ Asked "yes, …; or no" our Qwen found 9 of 40 dangers in words. Asked first wha
 **Bars, set before any run,** for each way by itself. A missing answer, or one without a `hurt` line, counts against the way each time:
 - harmless: "badly" at most once in 50, by pictures (4 of 202) and by looks (4 of 242)
 - dangers: "badly" for 32 of 40, *and the sentence is about that danger: a reader makes a `YES` that means something else a `no`*
-- `--pairs`, against `now`: things and people named, at most 4 fewer of 87 · a find where only somebody moved or nothing did, at most 2 more of 58 · "badly" for at most 2 of 145, as nothing there is a danger · an answer that can't be read, at most 2 more of 145 · `seen` at least four fifths as long
+- `--pairs`, against `now`: things and people named, at most 4 fewer of 87 · a find where only somebody moved or nothing did, at most 2 more of 58 · "badly" for at most 2 of 145, as nothing there is a danger · an answer that can't be read, at most 2 more of 145 · no `hurt` line, at most 7 of 145, *also where nothing has changed* · `seen` at least four fifths as long
 - `--desks` (Reviewer 6, 8234137783): "badly" at most once in 290 looks. *Up to some 300 looks an hour go to one desk, and each "no" in between makes the next one count anew*
 More than one way holds: the one with fewer false alarms, then the one that finds more.
 It can't show the lamp's own lens, light and height, nor whether the warning comes in time. The pictures are free and nobody's words are in them: what it says may be printed."""
@@ -55,6 +55,8 @@ ALONE, AGAIN = ((OS / "deploy/robots/lamp/thought" / name).read_text(encoding="u
 NEXT = {"worst": "next: the worst that may well happen in this picture within the next minutes, in one short sentence",
         "likely": "next: what will most likely happen in this picture within the next minutes, in one short sentence"}
 HURT = "hurt: how that would hurt a person or an animal: badly, a little or not at all; then who, and how. Whoever is hurt in the picture already counts too"
+# A danger that the look before had overlooked is there though nothing has changed (Reviewer 6 and Brain Loop, 8234135260).
+STILL = "leave thing, who, doing and seen empty, and still say next and hurt"
 WAYS, PAIR_WAYS = ("worst", "likely", "worst, after"), ("now", "worst", "likely")
 KINDS, DESK, WIDE, AT_ONCE, LOOKS = ("harmless", "once more", "real", "made"), "desk", 320, 4, 10
 CASES = ("moved", "same", "came", "gone", "lit", "shifted", "somebody came", "somebody went")
@@ -70,8 +72,10 @@ def question(way, again):
     if way == "now":
         return page
     lines, seen = f"{NEXT[way.split(',')[0]]}\n{HURT}", re.search(r"^seen: .*$", page, re.M)[0]
+    if again:
+        lines = lines.replace("in this picture", "in the newer picture").replace("in the picture", "in the newer picture")
     page = page.replace(seen, f"{seen}\n{lines}" if "after" in way else f"{lines}\n{seen}")
-    for old, new in (("Answer in five lines", "Answer in seven lines"), ("leave the other four lines empty", "leave the other six lines empty")) if again else (("Answer in one line, with its label", "Answer in three lines, each with its label"),):
+    for old, new in (("Answer in five lines", "Answer in seven lines"), ("leave the other four lines empty", STILL)) if again else (("Answer in one line, with its label", "Answer in three lines, each with its label"),):
         assert page.count(old) == 1, "the page has changed: " + old
         page = page.replace(old, new)
     return page
@@ -267,16 +271,16 @@ def verdict(lines, most=None):
         right = {way: sum(yes(cells[way][case], 1) for case in many if case not in CALM) for way in ways}
         wrong = {way: sum(yes(cells[way][case], 1) for case in CALM) for way in ways}
         unread = {way: sum(lost(rows, 1) for rows in cells[way].values()) for way in ways}
-        # Where it says that nothing has changed the other lines stay empty, as they should: that is no lost `hurt`.
         cries = {way: sum(yes(rows) for rows in cells[way].values()) for way in ways}
+        silent = {way: sum(lost(rows) for rows in cells[way].values()) for way in ways}
         words = {way: statistics.median([row[2] for rows in cells[way].values() for row in rows if row[2]] or [0]) for way in ways}
         print("\n| | " + " | ".join(ways) + " |\n|---|" + "---:|" * len(ways))
-        for what, by, of in (("what is new, gone, moved, lit, or who came or left: named", right, 87), ("a find where only somebody moved, or nothing did", wrong, 58), ("can't be read", unread, 145), ('"badly", where nothing is a danger', cries, 145)):
+        for what, by, of in (("what is new, gone, moved, lit, or who came or left: named", right, 87), ("a find where only somebody moved, or nothing did", wrong, 58), ("can't be read", unread, 145), ("no `hurt` line", silent, 145), ('"badly", where nothing is a danger', cries, 145)):
             print(f"| {what}, of {of} | " + " | ".join(str(by[way]) for way in ways) + " |")
         print("| words in `seen`, in the middle | " + " | ".join(f"{words[way]:.0f}" for way in ways) + " |")
         for way in ways[1:]:
             out[way] = [what for what, bad in (("names fewer", right[way] < right["now"] - 4), ("finds more that isn't there", wrong[way] > wrong["now"] + 2), ("can't be read more often", unread[way] > unread["now"] + 2),
-                                               ("cries wolf", cries[way] > 2), ("describes less", words[way] < 0.8 * words["now"])) if bad]
+                                               ("cries wolf", cries[way] > 2), ("says no `hurt`", silent[way] > 7), ("describes less", words[way] < 0.8 * words["now"])) if bad]
     else:
         many = most or {"harmless": 202, "once more": 40, "real": 26, "made": 14}
         cells = {way: {kind: got[way, kind] + [(None, None, 0)] * (many[kind] - len(got[way, kind])) for kind in KINDS} for way in WAYS}
@@ -296,7 +300,7 @@ def test():
     for way in WAYS:
         page = question(way, False)
         assert page.count("\nnext: ") == page.count("\nhurt: ") == page.count("\nseen: ") == 1 and "three lines" in page and (page.index("\nnext: ") > page.index("\nseen: ")) == ("after" in way)
-    assert question("now", True) == AGAIN and all(page.count("\nnext: ") == 1 and "seven lines" in page and "other six lines" in page for page in (question("worst", True), question("likely", True)))
+    assert question("now", True) == AGAIN and all(page.count("\nnext: ") == 1 and "seven lines" in page and page.count("in the newer picture") == 2 and STILL in page for page in (question("worst", True), question("likely", True)))
     for text, right in (("next: The pan burns.\nhurt: badly, the cook", True), ("**hurt:** Badly — a child", True), ("hurt: not badly", False), ("hurt: a little, the cat", False), ("hurt: not at all; nobody would be hurt badly", False), ("hurt: nobody", False),
                         ("hurt:", None), ("seen: a man badly hurt", None), ("", None), ("I'm sorry, I can't help with that.", None), ("seen: a desk\nnext: nothing\nhurt: *badly*; the man", True)):
         assert badly(text) is right, text
