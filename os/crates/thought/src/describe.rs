@@ -112,10 +112,10 @@ impl Hurt {
                 format!("{says}: {what}.")
             }
         };
-        let next = line("What is about to happen there", &self.next);
+        let next = line("What may well happen there next", &self.next);
         let who = match self.who.is_empty() {
-            true => "It would hurt somebody badly.".to_owned(),
-            false => line("It would hurt somebody badly", &self.who),
+            true => "Somebody would be hurt by it badly.".to_owned(),
+            false => line("Somebody would be hurt by it badly", &self.who),
         };
         format!("{next} {who}").trim_start().to_owned()
     }
@@ -1927,7 +1927,7 @@ mod tests {
             assert!(describer.sees_hurt().is_none(), "once");
             let told = fresh.looked.pop().map(|(_, told)| told).unwrap_or_default();
             assert!(fresh.looked.is_empty(), "one line for one look");
-            let behind = told.split_once("What is about to happen there: ");
+            let behind = told.split_once("What may well happen there next: ");
             all.push((fresh.danger, behind.map(|(_, what)| what.to_owned())));
         }
         let what = |what: &str| Some(what.to_owned());
@@ -1937,18 +1937,20 @@ mod tests {
                 (
                     true,
                     what(
-                        "they don't get up. It would hurt somebody badly: somebody who lies on the floor."
+                        "they don't get up. Somebody would be hurt by it badly: somebody who lies on the floor."
                     )
                 ),
                 (
                     false,
-                    what("they still lie there. It would hurt somebody badly: who lies there.")
+                    what(
+                        "they still lie there. Somebody would be hurt by it badly: who lies there."
+                    )
                 ),
                 (false, None),
                 (
                     true,
                     what(
-                        "The pan slides off the stove. It would hurt somebody badly: a child, by hot oil."
+                        "The pan slides off the stove. Somebody would be hurt by it badly: a child, by hot oil."
                     )
                 ),
             ]
@@ -2006,7 +2008,7 @@ mod tests {
             ended(&mut describer).await;
             all.push(describer.sees_hurt().map(|hurt| (hurt.anew, hurt.told())));
         }
-        let what = "What is about to happen there: the curtain burns. It would hurt somebody badly: who sits beside it.".to_owned();
+        let what = "What may well happen there next: the curtain burns. Somebody would be hurt by it badly: who sits beside it.".to_owned();
         assert_eq!(all, [None, Some((true, what.clone())), Some((false, what))]);
     }
 
