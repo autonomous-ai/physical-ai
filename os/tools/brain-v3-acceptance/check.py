@@ -7675,7 +7675,8 @@ def scene_made_new_lamp(messages, report, args, requests):
     one_case(report, "new-lamp", wrong, f"{sum(line['first_talk'] for line in asked)} line(s) in its first talk, {sum(not line['first_talk'] for line in asked)} after")
 
 
-SKILL_SAID_WITHIN_US = 15_000_000
+# Ten of them are meant: whether a skill fits is asked once they have stopped talking (`OTHERS_REST_US`; the PM on #13270, 30 December).
+SKILL_SAID_WITHIN_US = 25_000_000
 
 
 def at_its_lowest(messages, asks):
