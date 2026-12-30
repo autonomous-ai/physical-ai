@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The thinking asks only when something has changed (the product owner, 30 Dec: "less work, but deliver the exact same result"). Is the result the same? A replay over a day's record: of what came of its thoughts, how much lies in thoughts that would no longer be asked? No model is asked.
 
-    same_result.py RECORD --day 2026-12-30 --from 08:02 --to 10:20 [--kept FILE | --times FILE] [--bus FILE...]        RECORD: the folder with `day.*.jsonl`; --kept: the ids of the thoughts that would be asked, one a line; --times: the times at which a design would have called, one a line, HH:MM:SS or ms since 1970, what stands behind it isn't read
+    same_result.py RECORD --day 2026-12-30 --from 08:02 --to 10:20 [--kept FILE | --times FILE] [--bus FILE...]        RECORD: the folder with `day.*.jsonl`; --kept: the ids of the thoughts that would be asked, one a line; --times: the times at which a design would have called, one a line, HH:MM:SS or ms since 1970, what stands behind it is why; or what `pai-thought replay` prints, as it is
     same_result.py --test
 
 Prints counts and seconds, never a word. **Without `--kept` a stand-in for the gate is taken, the PM's three (8211086906 on #13196):** an event that says something, a line with words, a fact of the world that differs from the last asked thought's. It knows no picture, so it loses what only the eyes had.
@@ -119,6 +119,45 @@ def called(found, times):
         kept.add(found[n]["id"])
         waits.append((begins[n] - at) / 1000)
     return kept, none, sorted(waits)
+
+
+def calls(lines, ms):
+    """[(ms, why)] of a list of times: "15:51:07 turned", "1798620667000", or a line of `pai-thought replay`, whose last one is its sum and no call."""
+    out = []
+    for line in filter(None, map(str.strip, lines)):
+        if line.startswith("{"):
+            one = json.loads(line)
+            if isinstance(one.get("at"), int) and isinstance(one.get("by"), str):
+                out.append((one["at"], one["by"]))
+            continue
+        first, _, why = line.partition(" ")
+        out.append((int(first) if first.isdigit() else ms(first), why.strip() or "not told"))
+    return sorted(out)
+
+
+def by_reason(found, given, began):
+    """What each reason's calls stand for, and what of that is new: whether a reason could go. `given`: (ms, why)."""
+    begins, whose = [one["at"] for one in found], collections.defaultdict(set)
+    many, stands = collections.Counter(why for _, why in given), collections.defaultdict(set)
+    for at, why in given:
+        n = bisect.bisect_left(begins, at)
+        if n < len(begins) and begins[n] - at <= STANDS_FOR:
+            whose[n].add(why)
+            stands[why].add(n)
+    new, does = collections.defaultdict(int), collections.defaultdict(int)
+    for n, kind, _, is_new in news(found):
+        if is_new and kind != "a feeling that shows":
+            new[n] += 1
+            does[n] += kind != "a note" and (began is None or (found[n]["id"], kind) in began)
+    print("\n| the call began by | calls | stand for, thoughts | of which brought something new | carried out, new | new, and by no other reason's call |\n|---|---:|---:|---:|---:|---:|")
+    out = {}
+    for why, n in many.most_common():
+        its = stands[why]
+        out[why] = n, len(its), sum(new[one] > 0 for one in its), sum(does[one] for one in its), sum(new[one] > 0 and whose[one] == {why} for one in its)
+        print(f"| {why} | " + " | ".join(map(str, out[why])) + " |")
+    others = [one for one in range(len(found)) if one not in whose]
+    print(f"| *no call* | – | {len(others)} | {sum(new[one] > 0 for one in others)} | {sum(does[one] for one in others)} | |\n")
+    return out
 
 
 def with_before(found, kept, begin):
@@ -354,6 +393,11 @@ def test():
     assert said["what was carried out"] == "MISSED: lost" and said["feelings that showed"] == "no bar", said
     # A design's times: a call stands for the next thought within 15 s, two may stand for one, and one with none behind it is told.
     assert called([{"id": n, "at": at} for n, at in (("a", 10_000), ("b", 14_000), ("c", 60_000))], [10_000, 10_001, 12_000, 30_000, 50_000, 61_000]) == ({"a", "b", "c"}, 2, [0.0, 2.0, 3.999, 10.0])
+    given = calls(["15:51:07 turned to it", "", '{"at": 1000, "by": "touch", "events": ["touch"]}', '{"by": {"touch": {"n": 1}}, "thoughts": 1}', "500"], lambda clock: 2_000 if clock == "15:51:07" else None)
+    assert given == [(500, "not told"), (1_000, "touch"), (2_000, "turned to it")], given
+    # Two reasons for one thought, one for another; what the third did nobody would have called for.
+    three = [{"id": f"t-{n}", "at": at, "deeds": deeds} for n, (at, deeds) in enumerate(((10_000, [("a move", "nod")]), (60_000, [("a note", "today: a red cup came")]), (90_000, [("a note", "today: rain on the window")])))]
+    assert by_reason(three, [(9_000, "touch"), (9_500, "the air"), (59_000, "the air"), (200_000, "the air")], {("t-0", "a move")}) == {"the air": (3, 2, 2, 1, 1), "touch": (1, 1, 1, 1, 0)}
     # It says "cup": the first thought alone saw one, and nobody spoke of it. "Rain" somebody had said, "moon" no thought had.
     saw = lambda name, at, *words: {"id": name, "at": at, "over": at + 1_000, "sensed": frozenset(words), "heard": frozenset()}  # noqa: E731
     seen = [saw("a", 0, "cup", "rain"), saw("b", 10_000, "lamp"), saw("c", 30_000, "cup")]
@@ -409,12 +453,14 @@ def main():
     lost_remarks.real_talk.WANTED = ("act/request", "act/progress", "mind/decision", "voice/line")
     began = carried([row for file in given.bus for row in lost_remarks.real_talk.rows(file) if begin - HOUR <= row[0] < ms(given.to) + MINUTE]) if given.bus else None
     if given.times:
-        first = [line.split()[0] for line in open(given.times) if line.strip()]
-        times = [at for at in (int(one) if one.isdigit() else ms(one) for one in first) if begin <= at < ms(given.to)]
+        given_calls = calls(open(given.times), ms)
+        inside = [one for one in given_calls if begin <= one[0] < ms(given.to)]
+        times = [at for at, _ in inside]
         kept, none, waits = called(found, times)
         if not kept:
-            sys.exit(f"none of the {len(first)} times in {os.path.basename(given.times)} lies up to 15 s before a whole thought of that time")
+            sys.exit(f"none of the {len(given_calls)} times in {os.path.basename(given.times)} lies up to 15 s before a whole thought of that time")
         print(f"{len(times)} calls between {given.begin} and {given.to}; {len(waits)} stand for {len(kept)} thoughts, {none} for none: nothing is known of those. The thought began {waits[len(waits) // 2]:.1f} s behind its call in the middle, nine in ten within {waits[len(waits) * 9 // 10]:.1f} s\n")
+        by_reason([one for one in found if one["at"] >= begin], inside, began)
         return tell(found, with_before(found, kept, begin), None, begin, began, talk)
     if not given.kept:
         kept, _ = stand_in(found)
