@@ -1853,16 +1853,25 @@ nhắc chiếc Volvo xanh, và quên "my car" đã xóa cả hai). Lời nghe c�
 từ nào của chủ đề thì vẫn bị xóa cả lượt như trước ("I drive a Volvo." được
 đáp "A blue Volvo, nice!", quên theo [blue, volvo]). Chủ đề ghép từ cả hai
 không cho câu trả lời nào: khi lời nghe có vài từ của một chủ đề, mà cả nó
-lẫn lời đáp đều không có đủ mọi từ của chủ đề nào, thì không gì của lượt
-nói bị xóa, và lời nghe được trả lại trong `unsure: [line]` (nhật ký ghi
+lẫn lời đáp đều không có đủ mọi từ của chủ đề nào, thì lời nghe được giữ
+lại, và được trả lại trong `unsure: [line]` (nhật ký ghi
 `unsure=N`, chỉ là số đếm) để hỏi người đó (`line_of`,
 `thought_forget::unsure`). Nova, 30/12: "my pottery class is on Monday
 evenings", được đáp "... and yoga on Thursday", đã bị xóa cả lượt khi quên
 theo [yoga, class]; "I'm off to yoga tonight." được đáp "Enjoy the class!"
 là cùng các từ đó theo chiều ngược lại. Mind giữ câu như vậy như một dòng
 `closest`: họ đồng ý thì nó bị quên theo chính lời của nó, họ từ chối thì
-cả lượt nói được giữ nguyên, kể cả lời đáp của đèn. Mỗi chủ đề được xét
-riêng. Lịch sử của luồng suy nghĩ cũng giữ lượt nói như vậy. Lời nghe được ghi lại
+nó được giữ. Lời đáp của đèn bị xóa ngay, nên điều đã quên thì mất ở mọi
+nơi dù họ trả lời thế nào (lời đáp luôn có một từ của chủ đề, chính từ mà
+lời nghe thiếu). Nó bị xóa tại chỗ: dòng giữ nguyên id, lời nghe và mọi thứ
+được làm ra từ nó (ghi chú của cuộc trò chuyện, các mục của đêm), chỉ lời
+đáp và nội dung tìm kiếm của nó thay đổi, nên một lời từ chối không làm mất
+gì của họ. Nó không được tính vào `removed` hay `kept_lines`, vì họ chưa trả
+lời, mà vào `unsure_replies` (nhật ký ghi `unsure_replies=N`), và các danh
+sách đã học mất những gì học được từ câu đó trở đi, như sau mọi lần quên.
+Mỗi chủ đề được xét riêng. Lịch sử của luồng suy nghĩ cũng giữ lời nghe như
+vậy, và bỏ lời đáp của nó. Lời đáp bị xóa trong khi một lời nghe không có
+từ nào của chủ đề được giữ (`kept_lines`) thì làm theo cách khác: lời nghe được ghi lại
 trong cùng giao dịch thành một mục riêng: một dòng mới dưới id của lượt nói,
 cùng thời điểm và người nói, không có lời đáp. Vì vậy `forget_last` và
 `exchanges_after`, vốn đi theo id, thấy nó ở đúng chỗ cũ, còn `said_after`,

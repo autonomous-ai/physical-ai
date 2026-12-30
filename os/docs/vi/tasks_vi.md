@@ -6024,8 +6024,10 @@ có `--targets-from-machines`:
   lần thứ hai. Giọng nói nói việc `harness_not_running` bằng lời `failed`
   thường của Task news.
 - **Lời nói.** Dòng health nói `computers_need_sign_in` ("Harness is not signed
-  in: tasks go to the lamp's own agent; sign in to hand tasks to your
-  computers") thay cho `not_signed_in`, và `harness_status` của giọng nói nói
+  in; only the person's computers need it: the lamp's own work goes to its own
+  agent": chỉ các máy của người dùng cần đăng nhập, việc của đèn vẫn đi tới
+  trợ lý của chính đèn; khi phần tasks có cảnh báo khác thì dòng health nói
+  cảnh báo đó trước) thay cho `not_signed_in`, và `harness_status` của giọng nói nói
   như trên.
 - **Test:** `a_lamp_never_signed_in_hands_work_to_its_own_engine`,
   `a_sign_out_starts_the_daemon_again_for_the_lamps_own_target`,

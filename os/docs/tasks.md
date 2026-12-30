@@ -1800,10 +1800,12 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
   |---|---|
   | `no_harness` | Harness is not installed on this lamp; hand-overs are off until it is |
   | `no_computer` | No computer to hand tasks to yet: the task targets are missing or empty |
-  | `computers_need_sign_in` | Harness is not signed in: tasks go to the lamp's own agent; sign in to hand tasks to your computers |
+  | `computers_need_sign_in` | Harness is not signed in; only the person's computers need it: the lamp's own work goes to its own agent |
   | `not_signed_in` | Harness is not signed in to the person's account; hand-overs fail until it is |
 
-  Their level is ok: a lamp not yet set up isn't unwell. With the sign-in
+  Their level is ok: a lamp not yet set up isn't unwell. A warning of
+  its own (targets not valid, a store set aside, unread tasks, a failed
+  hand-over) keeps its message; these are said only when nothing else is. With the sign-in
   read, `signed_in` is `yes`, `offline` or `no`. `computers_need_sign_in`
   is said in place of `not_signed_in` while the lamp's own target names
   this computer's own id (signed out, #6407, "The lamp itself, signed

@@ -1288,7 +1288,7 @@ impl crate::model::Model for SameThing {
 
 /// "Forget what I said about the interview", and its reminder rings all the same: the talk is told which of what stands
 /// for them is about that very thing, and of nothing else. Somebody else's isn't even asked about, nor any where nothing
-/// was forgotten.
+/// was forgotten, nor where memory only left a line to ask them about (`unsure`): the lamp asked, and forgot nothing yet.
 #[tokio::test]
 async fn a_forget_is_told_what_of_theirs_is_still_on() {
     let item = |id: u64, text: &str, person: Option<&str>| {
@@ -1319,7 +1319,15 @@ async fn a_forget_is_told_what_of_theirs_is_still_on() {
             false,
         ),
         (json!([]), gone(), "The interview", 0, false),
+        (
+            two(),
+            json!({"ok": true, "removed": 0, "unsure": ["My interview mate is called Sam."]}),
+            "The interview",
+            0,
+            false,
+        ),
     ] {
+        let unsure = answer[acts::UNSURE][0].clone();
         let model = Scripted::new(vec![
             Turn::says(&[]).calling("forget", json!({"words": ["interview"]})),
             Turn::says(&["It's forgotten."]),
@@ -1362,6 +1370,11 @@ async fn a_forget_is_told_what_of_theirs_is_still_on() {
                 .any(|one| one.to_string().contains(acts::STAYS))
         });
         assert_eq!(after, on);
+        if !unsure.is_null() {
+            let told = told_of(&model)[0].clone();
+            assert_eq!(told[acts::CLOSEST][0], unsure, "{told}");
+            assert_eq!(told["next"], acts::IF_CLOSEST, "{told}");
+        }
     }
 }
 

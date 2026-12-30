@@ -2873,11 +2873,23 @@ impl Days {
         // a forget only removes links, so a second time adds none.
         keep_origins(&tx)?;
         let (mut removed, mut kept_lines, mut gone, mut unsent) = (0, 0, Vec::new(), None);
-        let mut unsure = Vec::new();
+        // Replies that went beside a line left for them to be asked about: not counted in
+        // `kept_lines`, which says something they meant was forgotten, as they haven't said yet.
+        let (mut unsure, mut unsure_replies, mut unsure_from) = (Vec::new(), 0, None);
         for id in matching {
             let line = match line_of(&tx, person, id, subjects)? {
-                Their::Unsure(heard) => {
+                // Their line stays until they say, with all that was made from it: only the lamp's
+                // reply goes, in place, as it would after their no. Their yes takes it whole.
+                Their::Unsure(rid, heard) => {
+                    tx.execute("UPDATE entries SET said='',text='' WHERE rid=?1", [rid])?;
+                    tx.execute(
+                        "UPDATE search SET body=?2 WHERE rowid=?1",
+                        params![rid, crate::search::text(&format!("{heard}  "))],
+                    )?;
+                    crate::semantic::index(&mut self.semantic, &tx, person, id, &heard);
                     unsure.push(heard);
+                    unsure_replies += 1;
+                    unsure_from = unsure_from.into_iter().chain([rid]).min();
                     continue;
                 }
                 Their::Goes => None,
@@ -2931,8 +2943,10 @@ impl Days {
         }
         tx.commit()?;
         self.told(gone);
+        // A reply that went in place is no exchange gone, but what was learned from it may be.
+        self.forgot_from = self.forgot_from.into_iter().chain(unsure_from).min();
         self.unsent = crate::history_unsent::joined(self.unsent, unsent);
-        if removed + kept_lines > 0 {
+        if removed + kept_lines + unsure_replies > 0 {
             self.forget_set_aside()?;
         }
         Ok((removed, kept_lines, unsure))
@@ -5065,8 +5079,9 @@ fn event_day(proposal: &tidy::Proposal, at: u64, local: &LocalTime) -> Option<Da
 }
 
 /// What a forget by words came to ([`Days::forget_each`]): how many records went whole, how many
-/// exchanges lost only the lamp's reply and kept their own line, and the lines of those it left as they
-/// were, which the words can't tell are about the thing ([`Their::Unsure`]).
+/// exchanges lost only the lamp's reply and kept their own line, and the lines of those it left for the
+/// person to be asked, which the words can't tell are about the thing ([`Their::Unsure`]): the reply
+/// of each went, in place.
 pub type ByWords = (u64, u64, Vec<String>);
 
 /// A room's forget by subject takes this many records whatever share of the
@@ -5292,9 +5307,11 @@ enum Their {
     /// Only the lamp's reply named the thing: the reply goes, and the line stays, at its time `0`, said by
     /// `2` when somebody was seen saying it.
     Stays(u64, String, Option<String>),
-    /// The words can't tell whether it is about the thing ([`crate::subjects::unsure`]): nothing of it
-    /// goes, and the line is told back, for the person to be asked.
-    Unsure(String),
+    /// The words can't tell whether it is about the thing ([`crate::subjects::unsure`]): their line
+    /// (`1`), in record `0`, stays with all made from it, and is told back, for the person to be asked.
+    /// The lamp's reply goes, as a no to the ask leaves it: it always has a word of the thing, the one
+    /// their line lacks, so there is no reply without one to keep.
+    Unsure(u64, String),
 }
 
 /// A forget by words finds what the person named, and a forget takes what was told of it: their own
@@ -5305,11 +5322,11 @@ enum Their {
 /// together from the line and the reply is no answer either way (Nova, 30 Dec: "my pottery class is on
 /// Monday evenings", answered "... and yoga on Thursday", went whole with a forget of [yoga, class];
 /// "I'm off to yoga tonight." answered "Enjoy the class!" is the same words the other way about), so
-/// nothing of it goes until the person says ([`Their::Unsure`]). Of `person`'s record `id`.
+/// their line stays until the person says, and the lamp's reply goes ([`Their::Unsure`]). Of `person`'s record `id`.
 fn line_of(db: &Connection, person: &Person, id: u64, subjects: &[Vec<String>]) -> Result<Their> {
     let line = db
         .query_row(
-            "SELECT e.at_unix_ms,e.heard,(SELECT s.speaker FROM speakers s WHERE s.rid=e.rid),e.said||' '||e.text FROM entries e WHERE e.person=?1 AND e.id=?2 AND e.kind='exchange'",
+            "SELECT e.at_unix_ms,e.heard,(SELECT s.speaker FROM speakers s WHERE s.rid=e.rid),e.said||' '||e.text,e.rid FROM entries e WHERE e.person=?1 AND e.id=?2 AND e.kind='exchange'",
             params![person.as_str(), id],
             |r| {
                 Ok((
@@ -5317,18 +5334,20 @@ fn line_of(db: &Connection, person: &Person, id: u64, subjects: &[Vec<String>]) 
                     r.get::<_, String>(1)?,
                     r.get::<_, Option<String>>(2)?,
                     r.get::<_, String>(3)?,
+                    r.get::<_, u64>(4)?,
                 ))
             },
         )
         .optional()?;
-    let Some((at, heard, speaker, reply)) = line.filter(|(_, heard, ..)| !heard.trim().is_empty())
+    let Some((at, heard, speaker, reply, rid)) =
+        line.filter(|(_, heard, ..)| !heard.trim().is_empty())
     else {
         return Ok(Their::Goes);
     };
     Ok(if crate::subjects::line_goes(subjects, &heard, &reply) {
         Their::Goes
     } else if crate::subjects::unsure(subjects, &heard, &reply) {
-        Their::Unsure(heard)
+        Their::Unsure(rid, heard)
     } else {
         Their::Stays(at, heard, speaker)
     })
