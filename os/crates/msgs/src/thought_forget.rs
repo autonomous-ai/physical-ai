@@ -101,7 +101,8 @@ pub fn about_any(subjects: &[Vec<String>], text: &str) -> bool {
 /// read together is one the words can't tell: the line has some word of a subject, and neither it nor
 /// the reply has all of one. "My pottery class is on Monday evenings." answered "... and yoga on
 /// Thursday" and "I'm off to yoga tonight." answered "Enjoy the class!" are both so for [yoga, class]:
-/// only the person can say whether they meant it, so it is asked of them and nothing goes before.
+/// only the person can say whether they meant it, so it is asked of them and their line stays until
+/// then; the lamp's reply goes, as it always has a word of the subject, the one the line lacks.
 /// Each subject is read by itself.
 pub fn unsure(subjects: &[Vec<String>], line: &str, reply: &str) -> bool {
     let both = format!("{line} {reply}");
