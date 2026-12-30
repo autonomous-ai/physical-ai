@@ -746,7 +746,7 @@ pub struct Decision {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Heard {
     pub decision: Decision,
-    /// The final round explicitly chose silence. No new code on the decision wire.
+    /// The final round explicitly chose silence.
     chose_quiet: bool,
     /// A search took this line and owns the telling, even if it has finished already.
     lookup_started: bool,
@@ -773,6 +773,8 @@ pub mod quiet {
     pub const USAGE_LIMIT: &str = pai_msgs::TalkPiece::USAGE_LIMIT;
     /// The model answered with nothing to say.
     pub const MODEL_EMPTY: &str = "model_empty";
+    /// It only looked up, and that is its answer ([`super::ONLY_LOOK`]).
+    pub const ONLY_LOOKED: &str = "only_looked";
     /// The caller stopped reading the answer.
     pub const CUT: &str = "cut";
     /// A newer line came before this answer ended.
@@ -1790,6 +1792,13 @@ pub fn set_note(set: &[(&str, bool)]) -> String {
     )
 }
 
+/// Behind each line a person says aloud, unless something waits for what they say: that it may only look up. Once a line counted as
+/// said to it the talk had to say something, and of the lines it took among people 128 of 216 and 124 of 198 asked nothing of it (two
+/// readers, 28 to 30 Dec, #13196). Behind the line and not among all it is told: there it was heeded a third as often.
+pub(crate) const ONLY_LOOK: &str = "\n\n(Much of what you hear isn't for an answer: a \"yeah\" or \"okay\" they say to themselves or to each other, \
+half a sentence, talk that goes on without you. If the last line is that, a friend looks up and says nothing: write only [quiet]. A \
+hello, a thank you, an answer to what you asked or offered, news, a wish, something on their mind: those do get a word.)";
+
 /// Behind the settings, while it doesn't look at the people here by itself.
 const LOOKS_AWAY: &str = " While watching_desk is off you don't look at them, or at their desk and what they do there, by \
 yourself. Only watching_desk on begins that again: a picture you take when they ask is that one alone.";
@@ -2649,8 +2658,27 @@ impl Mind {
             ended::WHOLE => Some(quiet::ACTED),
             code => Some(code),
         };
+        let chose_quiet = answer.chose_quiet && quiet == Some(quiet::MODEL_EMPTY);
+        // It chose to say nothing to a person, and that is its answer. Not where something it tried came to nothing, nor to words
+        // in need: those still wait for one.
+        let only_looked = chose_quiet
+            && answer.called == 0
+            && !line.care
+            && !line.is_note()
+            && !self.at_its_time(&line.line);
+        let quiet = if only_looked {
+            Some(quiet::ONLY_LOOKED)
+        } else {
+            quiet
+        };
+        if only_looked {
+            for id in line.also().iter().chain([&line.line]) {
+                self.held.only_looked_up(id, line.said_us());
+            }
+        }
         // Nothing said, nothing done, and not meant: the stream's talk may still answer the line.
-        let silent = answer.acts.is_empty()
+        let silent = !only_looked
+            && answer.acts.is_empty()
             && !answer.heeded
             && matches!(
                 quiet,
@@ -2758,7 +2786,7 @@ impl Mind {
         }
         Heard {
             lookup_started: answer.lookup_started,
-            chose_quiet: answer.chose_quiet && quiet == Some(quiet::MODEL_EMPTY),
+            chose_quiet,
             decision,
             ended,
             back_at: answer.back_at,
@@ -3175,6 +3203,8 @@ impl Mind {
             correction_of =
                 (was_looking && looked && calls.iter().any(|call| call.name == tasks::START_TASK))
                     .then_some(said_from);
+            // From here on it has done or found something for them, and they hear of it (core-loop-m2, 30 Dec): no look any more.
+            ask.messages.iter_mut().for_each(lately::has_to_say);
             // With what it said as it called: told only the calls, it said "Let me look" again beside
             // what it saw, in 8 of 12 answers (the test lamp, 26 Dec).
             ask.messages.push(serde_json::json!({
@@ -3533,6 +3563,8 @@ impl Mind {
         if let Some(system) = ask.messages.first_mut() {
             lately::renew(system, &self.deeds(&now, world.as_ref()));
         }
+        // It has answered: what it promised is asked for now, and no look without a word.
+        ask.messages.iter_mut().for_each(lately::has_to_say);
         ask.messages.extend(undone::shown(own, answer.called > 0));
         let pieces = (self.model).ask_telling(ask.clone(), answer.telling.by().taken());
         let mut pieces = answer.telling.asked(self.model.as_ref(), &ask, pieces);

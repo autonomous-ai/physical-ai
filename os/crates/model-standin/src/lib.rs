@@ -30,7 +30,7 @@
 //!   words (any case). With none, any text fits.
 //! - `holds`: and holds each of these too (any case).
 //! - `ends`: and whose last message's text ends with these (any case, any
-//!   space at its end left out).
+//!   space at its end left out, and a note to the model in brackets, a paragraph of its own behind them).
 //! - `first`: and whose first message, what the model is told before anything, in one system message or
 //!   more, holds these words (any case), so a program that asks its model two kinds of question gets
 //!   each its own answer.
@@ -216,8 +216,13 @@ impl Turn {
                 first.contains(&words.to_lowercase())
             })
             && self.ends.as_deref().is_none_or(|words| {
-                let text = last.text.trim_end().to_lowercase();
-                text.ends_with(&words.to_lowercase())
+                let text = last.text.trim_end();
+                // A note to the model in brackets, a paragraph of its own behind the words, is no part of them.
+                let said = match text.rsplit_once("\n\n(") {
+                    Some((said, note)) if note.ends_with(')') => said,
+                    _ => text,
+                };
+                said.to_lowercase().ends_with(&words.to_lowercase())
             })
     }
 }

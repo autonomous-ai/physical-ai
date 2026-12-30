@@ -597,6 +597,8 @@ fn a_turn_can_ask_how_the_message_ends() {
         first: String::new(),
     };
     assert!(turn.fits(&last("Voice A said: \"And Tomorrow?\"\n")));
+    let noted = "Voice A said: \"And tomorrow?\"\n\n(You may be brief.)";
+    assert!(turn.fits(&last(noted)), "a note behind it isn't part of it");
     assert!(!turn.fits(&last(
         "Voice A said: \"And tomorrow?\"\nVoice B said: \"No.\""
     )));

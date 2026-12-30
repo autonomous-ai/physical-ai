@@ -1359,7 +1359,11 @@ async fn an_answer_is_in_the_days_record_from_the_ask_to_the_words() {
     }
     assert_eq!(told[0].words["world"], standing());
     let asked = told[1].words["messages"].as_array().unwrap();
-    assert_eq!(asked[1]["content"], "Forget about the recheck party");
+    let given = asked[1]["content"].as_str().unwrap();
+    assert_eq!(
+        given.strip_suffix(ONLY_LOOK),
+        Some("Forget about the recheck party")
+    );
     // Who the lamp is and the functions offered, once each and named where they stood.
     assert_eq!(told[1].parts[0].text, PERSONA);
     assert_eq!(asked[0]["content"][0]["part"], told[1].parts[0].is.as_str());
@@ -16521,6 +16525,38 @@ async fn whoever_wants_no_rest_of_just_now_waits_for_thinking_only_where_somethi
     }
 }
 
+/// "Yeah" into its story: the look alone is an answer to that, and no end of the story. What was cut goes on, whether it is said to be the
+/// rest alone or what they want first; only where they want none of it is it silent, and then it keeps it.
+#[tokio::test]
+async fn a_look_at_a_scrap_that_cut_a_story_does_not_end_it() {
+    let rest = "Then a ship came.";
+    for (at_once, thinks, said) in [
+        (["yes", "nothing"], ["yes", "nothing"], rest),
+        (["yes", "first"], ["yes", "first"], rest),
+        (["no", "nothing"], ["no", "nothing"], ""),
+    ] {
+        let (mind, _, _, _) = acting(
+            vec![
+                Turn::says(&["Once upon a time. ", rest]),
+                Turn::says(&["[quiet]"]),
+                // Asked anew where they want something first, and then the rest.
+                Turn::says(&["[quiet]"]),
+            ],
+            Stage::default(),
+        );
+        mind.thinks_first_with(Scripted::new(thinks.map(|word| Turn::says(&[word])).into()));
+        mind.at_once_with(Scripted::new(
+            at_once
+                .map(|word| Turn::says(&["They listen.\n", word, "\n"]))
+                .into(),
+        ));
+        hear(&mind, line("l-1", "tell me a story")).await;
+        let (_, came) = hear(&mind, over("l-2", "yeah", "l-1", 17)).await;
+        assert_eq!(came.concat().trim(), said, "{at_once:?}");
+        assert_eq!(mind.held.rests().len(), 1, "it is kept as before");
+    }
+}
+
 /// Who only listens hears on at once, with the thinking still on its way: by a "yes" and a "nothing" said at once, where the talk is
 /// whole and calls nothing at all. On any other word, and where it calls something, also what only tells, the model that thinks decides.
 #[tokio::test]
@@ -25571,6 +25607,61 @@ async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
     }
 }
 
+/// A line that asks nothing of it may be answered with a look. That is its answer: no step of the thinking speaks for it, and what
+/// the lamp had asked before it still stands for the next line. A typed line, and a call without words, are told nothing of this.
+#[tokio::test]
+async fn a_line_that_asks_nothing_may_only_be_looked_up_at() {
+    let model = Scripted::new(vec![
+        Turn::says(&["[quiet]"]),
+        Turn::says(&["Green it is."]),
+    ]);
+    let stage = Arc::new(Stage::default());
+    let mind = bare(&model, &stage);
+    let (heard, out) = hear(&mind, line("l-1", "yeah")).await;
+    assert!(!heard.said && heard.acts.is_empty(), "{out:?}");
+    assert_eq!(heard.quiet.as_deref(), Some(quiet::ONLY_LOOKED));
+    assert!(mind.has_begun("l-1"), "it has its answer");
+    let looks_back = model.asked().len() - 1;
+    assert_eq!(looks_back, 0, "nothing is looked back at behind a look");
+    hear(&mind, line("l-2", "Green tea.")).await;
+    let asked = model.asked();
+    assert!(asked[0].may_only_look);
+    let next = &asked[1];
+    let told = "\"yeah\" (you only looked up)";
+    assert!(next.system.contains(told), "{}", next.system);
+    let own = |one: &Value| one["role"] == "assistant" && one["content"] == "What kind?";
+    assert!(next.messages.iter().any(own), "{:?}", next.messages);
+
+    for other in [
+        Line {
+            why: Some(pai_msgs::CalledWhy::Typed),
+            ..line("l-3", "ok")
+        },
+        Line {
+            why: Some(pai_msgs::CalledWhy::Name),
+            ..line("l-3", "")
+        },
+        note("l-3", "Say: the wash is done."),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["Hm?"])]);
+        let words = other.words.clone();
+        hear(&bare(&model, &stage), other).await;
+        assert!(!model.asked()[0].may_only_look, "{words:?}");
+    }
+
+    // While it waits for their part, what they say may be that part.
+    let model = Scripted::new(vec![Turn::says(&["A piano it is."])]);
+    let mind = bare(&model, &stage);
+    let waits = Scripted::new(vec![Turn::says(&["their answer to the riddle"])]);
+    let (they, lamp) = ("Ask me a riddle.", "What has keys and opens no door?");
+    (mind.waits_for.clone())
+        .answered(waits, Sayer::default(), they.to_owned(), lamp.to_owned())
+        .await;
+    assert!(mind.waits_for.now().is_some());
+    hear(&mind, line("l-4", "a piano")).await;
+    assert!(!model.asked()[0].may_only_look);
+}
+
 /// A mind over `model` with nothing around it but `stage`.
 fn bare(model: &Arc<Scripted>, stage: &Arc<Stage>) -> Arc<Mind> {
     Mind::new(
@@ -26050,6 +26141,14 @@ async fn what_its_words_left_undone_is_done_behind_them() {
         let shown = &asked[1].messages[asked[1].messages.len() - 2..];
         assert_eq!(shown[0]["content"], "Okay, no nuts.");
         assert_eq!(shown[1], undone::shown(None, false)[0]);
+        // The first ask may be met with a look alone, the look back at it no more.
+        assert!(asked[0].may_only_look);
+        let offers = |one: &Value| {
+            one["content"]
+                .as_str()
+                .is_some_and(|t| t.contains(ONLY_LOOK))
+        };
+        assert!(!asked[1].messages.iter().any(offers));
         let remembers = |ask: &&(&str, String, Value)| ask.0 == "memory/remember";
         assert_eq!(stage.asked().iter().filter(remembers).count(), kept);
     }
@@ -31212,6 +31311,46 @@ async fn a_better_reading_that_asks_the_same_keeps_the_talk_begun() {
     }
 }
 
+/// A line's first words can be a scrap of what was said: of 30 called lines read twice 13 had four words and more other the second
+/// time (the lamp, 29 and 30 Dec, #13196). Only looked up at the first words, the better ones have their answer all the same, and it isn't
+/// remembered as a look; it stays one where both ask the same.
+#[tokio::test]
+async fn a_look_at_the_first_words_is_no_answer_to_better_ones() {
+    let word = |word: &str| Turn::says(&[word]);
+    let slow = |turn: Turn| turn.every(Duration::from_millis(400));
+    for (what, asked_the_same, anew, said) in [
+        ("no", word("no"), word("New."), vec!["New. "]),
+        (
+            "no answer",
+            word("").ending(crate::model::End::Failed),
+            word("New."),
+            vec!["New. "],
+        ),
+        ("yes", word("yes"), slow(word("New.")), vec![]),
+    ] {
+        let turns = vec![word("[quiet]"), asked_the_same, anew, word("Next.")];
+        let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let mut line = said_ago("h-1.2-3", "Hey Lamp, yeah what", 1);
+        mind.begin(line.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        assert!(model.asked()[0].may_only_look);
+        line.words = "Hey Lamp, what time is it?".into();
+        mind.hear_aloud(line).await.expect("answered");
+        let heard: Vec<String> = (stage.said.lock().unwrap().iter())
+            .map(|said| said.1.clone())
+            .collect();
+        assert_eq!(heard, said, "{what}");
+        let next = said_ago("h-1.2-4", "Hey Lamp, and then?", 0);
+        mind.hear_aloud(next).await.expect("answered");
+        let told = format!("{:?}", model.asked().last().unwrap());
+        assert_eq!(
+            told.contains("(you only looked up)"),
+            said.is_empty(),
+            "{what}: {told}"
+        );
+    }
+}
+
 /// Words alone are asked about: with other words and something else changed, it is asked anew at once.
 /// So it is when its name was misheard: told that its name isn't in the words, it spoke to "Halen" in 5
 /// answers of 24 (26 Dec; Reviewer 1 on #12964).
@@ -33942,6 +34081,14 @@ async fn a_wish_that_was_not_kept_is_no_answer() {
     assert_eq!(decision.quiet.as_deref(), Some(quiet::MODEL_EMPTY));
     let told = model.asked()[1].messages.last().unwrap()["content"].clone();
     assert!(told.as_str().unwrap().contains(r#""ok":false"#), "{told}");
+    assert!(!mind.has_begun(&decision.cause_id), "it has no answer yet");
+    // Behind a call it is offered no look: what was done, or wasn't, is said.
+    let offered = model
+        .asked()
+        .iter()
+        .map(|ask| ask.may_only_look)
+        .collect::<Vec<_>>();
+    assert_eq!(offered[..2], [true, false]);
 }
 
 /// "You can talk to me again": the one they mean, theirs or the room's, though memory has both under
@@ -39009,5 +39156,107 @@ async fn what_it_says_before_it_looks_is_whole_for_the_voice_while_it_looks() {
         );
         assert!(!hearing.is_finished());
         hearing.abort();
+    }
+}
+/// A deliberate silence can arrive in any number of pieces. The next line still gets its answer.
+#[tokio::test]
+async fn quiet_across_every_stream_boundary() {
+    for mark in ["[quiet]", " [quiet]", "[quiet]\n", "\n[quiet] "] {
+        for mask in 0..(1 << (mark.len() - 1)) {
+            let mut start = 0;
+            let mut parts = Vec::new();
+            for end in 1..mark.len() {
+                if mask & (1 << (end - 1)) != 0 {
+                    parts.push(&mark[start..end]);
+                    start = end;
+                }
+            }
+            parts.push(&mark[start..]);
+            let (mind, model, kept, stage) = acting(
+                vec![Turn::says(&parts), Turn::says(&["Yes", "?"])],
+                Stage::default(),
+            );
+            let (first, out) = hear_how(&mind, line("l-1", "Okay.")).await;
+            assert!(first.chose_quiet, "{parts:?} {:?}", first.decision);
+            assert!(
+                !first.decision.said && out.concat().trim().is_empty(),
+                "{parts:?} {out:?}"
+            );
+            assert!(first.decision.acts.is_empty() && first.decision.says.is_empty());
+            assert!(marks_told(&stage).is_empty() && asked_of_act(&stage).is_empty());
+            assert_eq!(first.decision.quiet.as_deref(), Some(quiet::ONLY_LOOKED));
+            assert!(mind.has_begun("l-1"));
+            assert!(stage.asked().is_empty(), "{:?}", stage.asked());
+            assert_eq!(model.asked().len(), 1);
+            let (next, words) = hear_how(&mind, line("l-2", "Hey Lamp.")).await;
+            assert!(!next.chose_quiet && next.decision.said && next.decision.acts.is_empty());
+            assert_eq!(words.concat().trim(), "Yes?");
+            assert_eq!(model.asked().len(), 2);
+            assert_eq!(kept.all().len(), 2);
+        }
+    }
+}
+
+#[tokio::test]
+async fn quiet_with_following_words() {
+    for parts in [
+        vec!["[quiet] Ready."],
+        vec!["[quiet]", " Ready."],
+        vec!["[qu", "iet] ", "Ready."],
+    ] {
+        let (mind, model, _, stage) = acting(vec![Turn::says(&parts)], Stage::default());
+        let (heard, out) = hear_how(&mind, line("l-1", "Ready?")).await;
+        eprintln!(
+            "mixed: said={} chosen={} out={out:?}",
+            heard.decision.said, heard.chose_quiet
+        );
+        assert!(heard.decision.said && !heard.chose_quiet);
+        assert_eq!(out.concat().trim(), "Ready.");
+        assert!(marks_told(&stage).is_empty() && asked_of_act(&stage).is_empty());
+        assert!(!mind.held.looked_up_at(&["l-1".into()]));
+        assert_eq!(model.asked().len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn quiet_between_two_speakers() {
+    for (face, voice, other, other_voice) in [("f1", 1, "f2", 2), ("f2", 2, "f1", 1)] {
+        let model = Scripted::new(vec![
+            Turn::says(&["[qu", "iet]"]),
+            Turn::says(&["Green it is."]),
+        ]);
+        let stage = Arc::new(Stage::default());
+        let mind = bare(&model, &stage);
+        let (_, out) = hear(
+            &mind,
+            Line {
+                face: Some(other.into()),
+                voice: Some(other_voice),
+                ..line("l-1", "okay")
+            },
+        )
+        .await;
+        assert!(out.is_empty());
+        let (next, out) = hear(
+            &mind,
+            Line {
+                face: Some(face.into()),
+                voice: Some(voice),
+                ..line("l-2", "Green tea.")
+            },
+        )
+        .await;
+        assert!(next.said);
+        assert_eq!(out.concat().trim(), "Green it is.");
+        let asked = model.asked();
+        assert_eq!(asked.len(), 2);
+        let next = &asked[1];
+        assert!(next.system.contains("\"okay\" (you only looked up)"));
+        assert!(
+            next.messages
+                .iter()
+                .any(|m| m["role"] == "assistant" && m["content"] == "What kind?")
+        );
+        assert!(marks_told(&stage).is_empty() && asked_of_act(&stage).is_empty());
     }
 }
