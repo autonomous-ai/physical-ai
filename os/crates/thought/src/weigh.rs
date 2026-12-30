@@ -91,19 +91,22 @@ pub struct Deeds {
     /// How often they were seen to drink and to eat. It begins anew when they stand up.
     times: [u32; 2],
     music: bool,
+    /// Music has played in this stay, by now.
+    had_music: bool,
 }
 
 impl Deeds {
-    /// What anybody was seen to do since `before`, in one word, or none: told as a fact, with no event, so nothing else begins a thought by it (Reviewer 5 and Radio on #13196,
+    /// What anybody was seen to do since `before`, in one word, or none. Of a meal and of music the first of a stay alone (the PM there): the next sip is told with the next thought.
+    /// It is told as a fact, with no event, so nothing else begins a thought by it (Reviewer 5 and Radio on #13196,
     /// 30 December; the product owner: "less, but don't lose anything"). A hand that let go has a word of its own (`touch`).
     pub fn done_since(&self, before: &Self) -> Option<&'static str> {
-        let more = |(now, was): (&u32, &u32)| now > was;
+        let first = |(now, was): (&u32, &u32)| *now > 0 && *was == 0;
         if self.at_us[..3] != before.at_us[..3] {
             Some("a feeling")
-        } else if self.times.iter().zip(&before.times).any(more) {
+        } else if self.times.iter().zip(&before.times).any(first) {
             Some("a meal")
         } else {
-            (self.music != before.music).then_some("music")
+            (self.music && !before.music && !before.had_music).then_some("music")
         }
     }
 
@@ -122,6 +125,7 @@ impl Deeds {
         // Neither where nobody can tell just now: that isn't its end.
         let heard = &world["heard"];
         let unsure = self.music && !heard["music_stopped_ms_ago"].is_u64();
+        self.had_music = world["here"]["someone"] != false && (self.had_music || self.music);
         self.music = heard["music_playing_s"].is_u64() || unsure;
         let more = |(now, was): (&u32, &u32)| now > was;
         self.at_us != before.at_us

@@ -339,14 +339,16 @@ impl Describer {
     /// Whether a look is wished for by that just now.
     pub fn turns(&mut self, view: &View, now_us: u64) -> bool {
         let people = view.world["people"].as_array().into_iter().flatten();
-        let facing: Vec<&str> = people
-            .filter(|one| one["facing"] == true)
-            .filter_map(|one| one["visit"]["id"].as_str())
+        let seen: Vec<_> = people
+            .filter_map(|one| Some((one["visit"]["id"].as_str()?, one["turned"].as_str())))
             .collect();
-        self.turned
-            .retain(|(visit, ..)| facing.contains(&visit.as_str()));
-        for visit in &facing {
-            if !self.turned.iter().any(|(of, ..)| of == visit) {
+        // Where the eyes can't tell for a moment nobody has turned away, and nobody turns to it as they can again (the laptop team on #13196).
+        (self.turned).retain(|(of, ..)| {
+            seen.iter()
+                .any(|(visit, to)| visit == of && *to != Some("away"))
+        });
+        for (visit, to) in &seen {
+            if *to == Some("to") && !self.turned.iter().any(|(of, ..)| of == visit) {
                 self.turned.push(((*visit).to_owned(), now_us, false));
             }
         }
@@ -1241,7 +1243,7 @@ mod tests {
 
     fn faces(turned: &[(&str, bool)]) -> View {
         let people = turned.iter().map(
-            |(visit, facing)| json!({"track": visit, "visit": {"id": visit}, "facing": facing}),
+            |(visit, facing)| json!({"track": visit, "visit": {"id": visit}, "facing": facing, "turned": if *facing { "to" } else { "away" }}),
         );
         View {
             world: json!({"people": people.collect::<Vec<_>>(), "here": {"someone": true}}),
@@ -1268,6 +1270,11 @@ mod tests {
             let ana = (200..205).contains(&tenth) || (300..400).contains(&tenth) || tenth >= 500;
             let view = faces(&[("v-1", ana), ("v-2", (520..540).contains(&tenth))]);
             describer.in_view(&view);
+            // For half a second the eyes can't tell which way they look: no new turn.
+            let mut view = view;
+            if (560..565).contains(&tenth) {
+                view.world["people"][0]["turned"].take();
+            }
             describer.turns(&view, now);
             let picture = desk(now, 0, false, None);
             if tenth % 10 == 0 && describer.show(&picture, now, now / 1_000) {
