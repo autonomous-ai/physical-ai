@@ -2,7 +2,7 @@
 """A thought was worth it if something would be missing without it: it did something itself, or it was the first to hold what the lamp later said, did or answered by (the PM asks for that one line, 8217553542 on
 #13196, 30 December). How many of an hour's thoughts were, and begun by what? For the first measure of the product owner's piece: no wasted call. No model is asked, and no word is printed.
 
-    worth_it.py RECORD --day 2026-12-31 --part 08:30 09:30 [--part 09:45 10:45 ...] [--bus FILE...]        RECORD: the folder with `day.*.jsonl`
+    worth_it.py RECORD --day 2026-12-31 --old 08:30 09:30 [--old 14:45 15:45] --new 09:45 10:45 [--new 13:30 14:30] [--bus FILE...]        RECORD: the folder with `day.*.jsonl`
     worth_it.py --test
 
 Each thought stands in one row, the first that fits:
@@ -14,8 +14,9 @@ Each thought stands in one row, the first that fits:
 
 **What chance gives:** what it said and did in the *other* stretches, held against the thoughts of this one at the same minute, as many things as here. "Held it first" says something only as far as it is over that. *A cup that stood there in both
 hours counts as chance too, so it is rather too much.* With one stretch alone there is nothing to hold against.
-**Bar, set on 30 December, 18:50, before this read anything,** for a later part against the first, each with 20 and more that were worth it: 8 of 10 as many of them an hour, or more. That is the numerator; that a door saves is
-the denominator, and stands beside it. Under 20: too few to say. *It goes by words:* "mug" for "cup" is another, and a move that names nothing has no ground here."""
+**Bar, set on 30 December, 18:50, before this read anything,** for the new hours together against the old ones together: 8 of 10 as many that were worth it an hour, or more. That is the numerator; that a door saves is
+the denominator, and stands beside it. Under 20 in the old ones: too few to say. **Under two hours on a side it can't be told yet,** unless it's under a half and 8 of 10 would hardly ever show so few: one hour is a throw, and a lamp just as good would miss it one time
+in three (Reviewer 6 and Quiet 2, #13196; as `by_the_hour.py --alive`). *It goes by words:* "mug" for "cup" is another, and a move that names nothing has no ground here."""
 import argparse
 import bisect
 import collections
@@ -26,6 +27,7 @@ import re
 import sys
 import tempfile
 
+import by_the_hour
 import lost_remarks
 import same_result as same
 import with_me
@@ -111,8 +113,9 @@ def by_chance(one, others):
     return round(sum(each) / len(each)) if each else None
 
 
-def tell(parts):
-    """`parts`: [(its name, what `part` gives)]. The verdicts of all but the first."""
+def tell(old, new=()):
+    """`old` and `new`: [(its name, what `part` gives)]. The verdict of the new hours together against the old."""
+    parts = [*old, *new]
     print("| of the whole thoughts | " + " | ".join(name for name, _ in parts) + " |\n|---|" + "---:|" * len(parts))
     line = lambda name, each: print(f"| {name} | " + " | ".join(each) + " |")  # noqa: E731
     counts = [collections.Counter(one["rows"].values()) for _, one in parts]
@@ -129,12 +132,16 @@ def tell(parts):
     print("\n| begun by, thoughts and those worth it | " + " | ".join(name for name, _ in parts) + " |\n|---|" + "---:|" * len(parts))
     for why, _ in names.most_common():
         line(why, [f"{len(its)}, {sum(one['rows'][name] in WORTH for name in its)}" for _, one in parts for its in [[name for name, its_why in one["why"].items() if its_why == why]]])
-    said = []
-    for n, (name, one) in enumerate(parts[1:], 1):
-        ratio = (worth[n] / one["hours"]) / (worth[0] / parts[0][1]["hours"]) if worth[0] else 0
-        # The second may well have few because few are left: then the first alone has to be enough.
-        said.append("too few to say" if worth[0] < 20 else "held" if ratio >= 0.8 else "MISSED")
-        print(f"\n{name} against {parts[0][0]}: {ratio:.2f} times as many an hour that were worth it, {(len(one['rows']) / one['hours']) / max(1e-9, len(parts[0][1]['rows']) / parts[0][1]['hours']):.2f} times as many thoughts: **{said[-1]}**")
+    if not new:
+        return None
+    many, hours, thoughts = ([sum(some) for some in (its[:len(old)], its[len(old):])] for its in (worth, [one["hours"] for _, one in parts], [len(one["rows"]) for _, one in parts]))
+    if many[0] < 20:
+        said, share = "too few to say", 0
+    else:
+        share = (many[1] / hours[1]) / (many[0] / hours[0])
+        few = sum(by_the_hour.chance((many[0], hours[0]), (many[1], hours[1]), 0.8)[:many[1] + 1])
+        said = ("held" if share >= 0.8 else "MISSED") if min(hours) >= 2 else "under a half" if share < 0.5 and few <= 0.05 else "can't be told yet"
+    print(f"\nthe new hours together, {hours[1]:.1f}, against the old, {hours[0]:.1f}: {share:.2f} times as many an hour that were worth it, {(thoughts[1] / hours[1]) / (thoughts[0] / hours[0]):.2f} times as many thoughts: **{said}**")
     return said
 
 
@@ -171,12 +178,15 @@ def test():
         why = begun_by(folder)
         parts = [(name, part(folder, start + hour * HOUR, start + (hour + 1) * HOUR, why)) for name, hour in (("before", 0), ("keeps what matters", 3), ("keeps the rest", 6), ("keeps few", 9))]
     print()
-    assert tell(parts) == ["held", "MISSED", "MISSED"]
+    before, matters, rest, few = parts
+    # One hour each shows only the worst; two of each are judged.
+    assert [tell([before], [one]) for one in (matters, rest, few)] == ["can't be told yet", "under a half", "under a half"]
+    assert [tell([before] * 2, [one] * 2) for one in (matters, rest, few)] == ["held", "MISSED", "MISSED"] and tell([before]) is None
     assert sum(row in WORTH for row in parts[0][1]["rows"].values()) == 50
     # Things nobody saw in the other hour are no chance; the same things in both are all of it, and half as many things there count twice.
     assert by_chance(parts[0][1], [parts[1][1]]) == 0 and by_chance(parts[0][1], [parts[0][1]]) == 50 and by_chance(parts[0][1], []) is None
     assert by_chance(parts[0][1], [{**parts[0][1], "things": parts[0][1]["things"][:25]}]) == 50
-    assert tell([parts[3], parts[0]]) == ["too few to say"]
+    assert tell([few] * 2, [before] * 2) == "too few to say"
     print("ok")
 
 
@@ -184,16 +194,17 @@ def main():
     given = argparse.ArgumentParser()
     given.add_argument("record", nargs="?")
     given.add_argument("--day", default=datetime.datetime.now(with_me.ZONE).strftime("%Y-%m-%d"))
-    given.add_argument("--part", nargs=2, action="append", default=[], metavar=("FROM", "TO"))
+    given.add_argument("--old", nargs=2, action="append", default=[], metavar=("FROM", "TO"))
+    given.add_argument("--new", nargs=2, action="append", default=[], metavar=("FROM", "TO"))
     given.add_argument("--bus", nargs="+")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
         return test()
-    if not given.record or not given.part:
-        sys.exit("RECORD and at least one --part FROM TO")
+    if not given.record or not given.old:
+        sys.exit("RECORD and at least one --old FROM TO")
     ms = lambda clock: int(datetime.datetime.fromisoformat(f"{given.day}T{clock}").replace(tzinfo=with_me.ZONE).timestamp() * 1000)
-    spans = [(f"{begin} to {end}", ms(begin), ms(end)) for begin, end in given.part]
+    spans = [(f"{begin} to {end}", ms(begin), ms(end)) for begin, end in given.old + given.new]
     began = None
     if given.bus:
         lost_remarks.real_talk.WANTED = ("act/request", "act/progress", "mind/decision", "voice/line")
@@ -207,7 +218,7 @@ def main():
     empty = [name for name, one in parts if len(one["rows"]) < 2]
     if empty:
         sys.exit(f"NOTHING READ in {', '.join(empty)}: is it the record of the memory the lamp was on?")
-    return tell(parts)
+    return tell(parts[:len(given.old)], parts[len(given.old):])
 
 
 if __name__ == "__main__":
