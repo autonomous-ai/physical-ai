@@ -10,7 +10,10 @@ An ask that was given up says one of two things in the journal (`model.rs`):
   "given up, and its answer didn't end"          its first word had come and was handed on, and when isn't told
 So HELD wants nine in ten with every one that isn't known counted as late, MISSED means under nine in ten even with every one of those counted
 as in time. Between the two, or with fewer than ten asked: no verdict.
-What this can't see: one given up before the service had sent anything at all has no line, in builds without `fourth/pictures-weighed`."""
+**"The rest" goes by the answers and not by the asks.** It is asked two ways at once, and a "no" said at once lets the one that thinks go
+(`rest.rs`): the sooner that comes, the more are given up, so its asks can't tell. `pai-mind: waits for LINE: …, the rest N ms, …` says how long an
+answer stood for it. Counted are those that stood for it at all; nine in ten for no more than 1 s, fewer than ten no verdict.
+What this can't see: an answer that never began, and one given up before the service had sent anything at all has no line, in builds without `fourth/pictures-weighed`."""
 import gzip
 import re
 import sys
@@ -21,6 +24,8 @@ QUESTIONS = {
     "whether it goes on with the line before": "does it go on with the line before?",
 }
 ASK = re.compile(r"pai-mind: an ask(?: was given up, and its answer didn't end| was given up at (?P<ms>\d+) ms(?:, without a word yet)?)?: (?P<what>[^,;]+), told ")
+REST = "whether they want the rest"
+STOOD = re.compile(r"pai-mind: waits for [^:]+: .*\bthe rest (\d+) ms")
 LATE = "given up after more than a second, without a word"
 BEGUN = re.compile(r"begun at (\d+) ms")
 SOON_MS = 1000
@@ -28,6 +33,8 @@ SOON_MS = 1000
 
 def read(lines, asks):
     for line in lines:
+        if (stood := STOOD.search(line)) and int(stood[1]):
+            asks["stood"].append(int(stood[1]))
         if (hit := ASK.search(line)) and hit["what"] in QUESTIONS:
             begun = BEGUN.search(line)
             late = hit["ms"] and int(hit["ms"]) > SOON_MS
@@ -50,18 +57,26 @@ def tell(asks):
         begun = sorted(ms for ms in its if isinstance(ms, int))
         soon = sum(ms <= SOON_MS for ms in begun)
         at = lambda share: f"{begun[min(len(begun) - 1, int(len(begun) * share))] / 1000:.1f} s" if begun else "–"
-        print(f"| {name} | {len(its)} | {soon} | {len(begun) - soon} | {its.count(LATE)} | {its.count(None)} | {at(0.5)} | {at(0.9)} | {verdict(its)} |")
+        print(f"| {name} | {len(its)} | {soon} | {len(begun) - soon} | {its.count(LATE)} | {its.count(None)} | {at(0.5)} | {at(0.9)} | {'see below' if what == REST else verdict(its)} |")
+    stood = sorted(asks["stood"])
+    soon = sum(ms <= SOON_MS for ms in stood)
+    at = lambda share: f"{stood[min(len(stood) - 1, int(len(stood) * share))] / 1000:.1f} s" if stood else "–"
+    print("\n| | answers that stood for it | up to 1 s | longer | the middle | nine in ten | the longest | |\n|---|---:|---:|---:|---:|---:|---:|---|")
+    print(f"| {QUESTIONS[REST]} | {len(stood)} | {soon} | {len(stood) - soon} | {at(0.5)} | {at(0.9)} | {at(1)} | {verdict(stood)} |")
 
 
 def test():
-    asks = {what: [] for what in QUESTIONS}
+    asks = {what: [] for what in [*QUESTIONS, "stood"]}
     told = "Dec 30 11:22:02.2 lamp pai-mind[1]: pai-mind: an ask"
     read([f"{told}: whose words they are, told 9 bytes, functions 0, lines 2; 280 tokens, 2 in the answer; headers at 700 ms, begun at 1001 ms",
           f"{told} was given up, and its answer didn't end: whose words they are, told 9 bytes, functions 0, lines 2",
           f"{told} was given up at 4100 ms, without a word yet: whose words they are, told 9 bytes, functions 0, lines 2",
           f"{told} was given up at 600 ms, without a word yet: whose words they are, told 9 bytes, functions 0, lines 2",
           f"{told} was given up at 2300 ms: whose words they are, told 9 bytes, functions 0, lines 2, pictures 90 bytes",
-          f"{told}: who a line is for, told 9 bytes, functions 0, lines 2; begun at 5 ms", "pai-call: line x, 3 words"], asks)
+          f"{told}: who a line is for, told 9 bytes, functions 0, lines 2; begun at 5 ms", "pai-call: line x, 3 words",
+          "pai-mind: waits for 9f-line-1: the talk begun 66 ms, the rest 793 ms, not to be heard 0 ms",
+          "pai-mind: waits for 9f-line-2: the talk begun 66 ms, the rest 0 ms, not to be heard 9 ms"], asks)
+    assert asks.pop("stood") == [793]
     assert asks["whose words they are"] == [1001, None, LATE, None, LATE] and sum(map(len, asks.values())) == 5
     assert verdict([900] * 9 + [1001]) == "HELD" and verdict([900] * 9 + [None]) == "HELD"
     assert verdict([900] * 8 + [None] * 2).endswith("not known") and verdict([900] * 18 + [LATE] * 12) == "MISSED" and verdict([900] * 8 + [1001] * 2) == "MISSED"
@@ -70,7 +85,7 @@ def test():
 
 
 def main(paths):
-    asks = {what: [] for what in QUESTIONS}
+    asks = {what: [] for what in [*QUESTIONS, "stood"]}
     for path in paths:
         with (gzip.open if path.endswith(".gz") else open)(path, "rt", errors="replace") as lines:
             read(lines, asks)
