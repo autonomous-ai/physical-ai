@@ -25,6 +25,9 @@ And what it was taken for a call by (`why`), with whether its first reader had m
 **A line it took for its own by words that were gone again** gets a look and no word from Wednesday's build on (`read_better`). That's right among others, and it may cost something inside a talk with it, where the talk speaks for the lamp too and not
 the words alone (Builder 4, #13122 8178246516). So these stand in a table of their own, by whether a talk with it was open just before, with what became of them; whether it was let go is the mind's own word (`mind/decision`, `no_words`), as one of somebody in need isn't. *No bar:* where they had to say it again inside a talk, somebody looks at each.
 
+**A second lamp in the room** (30 December, hear-m2 #13165 8204799019) says its trouble aloud, and ours answers it. Its lines are nobody's who talks with ours, so they no longer keep a question from counting as about nothing. And what comes within ten
+seconds behind one of them stands apart, in no bar: the sound of that lamp may be what was asked about.
+
 **Bar, set before the first run, over the two days together:** six or more about nothing, by the rough words too: a row of its own. Two or fewer: one evening's oddity. Between: whoever leads the rows says."""
 import argparse
 import bisect
@@ -38,6 +41,9 @@ import re
 import sys
 import tempfile
 
+# The sentences of trouble a second lamp says, by hear-m2's measure (`hear/after/their_lines.py` at 8bbb8ad3d8): three in four of a line's words are of them. For counts alone, never for the lamp.
+LAMPS = set("sorry i couldn't could you ask me again in a moment my thoughts are slow just now answer that asking the to i'm can't reach internet".split())
+LAMPS_OWN = {"sorry", "again", "slow", "answer", "thoughts", "ask"}
 WORLD, WHEN = re.compile(r'"(?:t|topic)": ?"world/state"'), re.compile(r'"(?:at|at_unix_ms)": ?(\d+(?:\.\d+)?)')
 OWN = re.compile(r'"at_ms": ?(\d+)')
 TALKS = re.compile(r'"conversation_open": ?(true|false)')
@@ -73,6 +79,12 @@ def rows_of(paths):
                     if topic == "world/state":  # one a second, some kilobytes each: only what's asked of it is kept
                         body = {"conversation_open": body.get("conversation_open"), "at_ms": body.get("at_ms")}
                     yield at / 1000 if at > 1e14 else at, topic, body
+
+
+def a_lamps(words):
+    """Whether a line is another lamp's, by its words."""
+    words = re.findall(r"[a-z']+", (words or "").lower())
+    return bool(words) and sum(word in LAMPS for word in words) / len(words) >= 0.75 and bool(LAMPS_OWN & set(words))
 
 
 def questions(text):
@@ -120,8 +132,9 @@ def count(paths, since=0, until=float("inf")):
 
     def opens(name):
         return bool((verdicts.get(name, {}).get("called") or {}).get("open"))
-    spoken = [(at - ((body.get("sound") or {}).get("for_ms") or 0), at, name, opens(name)) for name, (at, body) in lines.items() if body.get("words")]
-    tally, listed = collections.defaultdict(collections.Counter), []
+    spoken = [(at - ((body.get("sound") or {}).get("for_ms") or 0), at, name, opens(name)) for name, (at, body) in lines.items() if body.get("words") and not a_lamps(body["words"])]
+    others_lamp = [(at - ((body.get("sound") or {}).get("for_ms") or 0), at, name) for name, (at, body) in lines.items() if a_lamps(body.get("words"))]
+    tally, listed, beside = collections.defaultdict(collections.Counter), [], []
 
     by_why, day = collections.Counter(), lambda at: datetime.datetime.fromtimestamp(at / 1000, ZONE).strftime("%d %b")
 
@@ -140,6 +153,11 @@ def count(paths, since=0, until=float("inf")):
         if hand or sure_for_it or to_it:
             return
         rough = any(HEARD.search(one) for one in put)
+        # The line itself may be that lamp's.
+        if any(over >= begun - BEFORE and start < last for start, over, _ in others_lamp):
+            its["beside a second lamp"] += 1
+            beside.append(ended)
+            return
         others = any(over >= begun - BEFORE and start < last and not mine and whose != name for start, over, whose, mine in spoken)
         answered = any(last <= over and start <= last + AFTER and mine and whose != name for start, over, whose, mine in spoken)
         its["about nothing"] += 1
@@ -199,7 +217,7 @@ def count(paths, since=0, until=float("inf")):
         print(f"| {where} | {' | '.join(str(gone[where, kind]) for kind in kinds)} |")
     print()
     print_by(by_why)
-    names = ["lines", "said something", "asked", "about nothing", "… by its words about what it heard", "… into others' talk", "… somebody said something to it then"]
+    names = ["lines", "said something", "asked", "about nothing", "… by its words about what it heard", "… into others' talk", "… somebody said something to it then", "beside a second lamp"]
     print(f"| what it goes back to | {' | '.join(names)} |\n|---|{'---:|' * len(names)}")
     for kind in sorted(tally):
         print(f"| {kind} | {' | '.join(str(tally[kind][name]) for name in names)} |")
@@ -207,6 +225,8 @@ def count(paths, since=0, until=float("inf")):
         print("\n| when the line was over | what it goes back to | taken for a call by | turned to it | by the ears | others spoke | somebody said something to it then |\n|---|---|---|---|---|---|---|")
         print("\n".join(row for _, row in sorted(listed)))
     found = len(listed)
+    if others_lamp:
+        print(f"\na second lamp's lines: {len(others_lamp)}, taken for a call {sum(opens(name) for *_, name in others_lamp)}; {len(beside)} questions within ten seconds of one, in no bar")
     print(f"\n{found} about nothing: " + ("a row of its own" if found >= 6 else "an oddity" if found <= 2 else "between the bars"))
     return found
 
@@ -239,6 +259,17 @@ def test():
             got = count([file.name])
             assert got == want, (n, got, want)
             assert count([file.name], since=200_000) == 0
+    # A second lamp: what it says is nobody's talk with ours, and a question right behind it stands apart.
+    trouble = "Sorry, my thoughts are slow just now. Ask me again in a moment."
+    assert a_lamps(trouble) and not a_lamps("Hey Lamp, what's the time?") and not a_lamps("Could you tell me that?") and not a_lamps(None)
+    for text, want, apart in ((line(95_000, "b", words=trouble, says="Yes.") + line(100_000, "a", stop=True, says=ask), 0, 1), (line(80_000, "b", words=trouble, says="Yes.") + line(100_000, "a", stop=True, says=ask), 1, 0),
+                              (line(94_000, "c", says="Yes.") + line(95_000, "b", words=trouble) + line(100_000, "a", stop=True, says=ask), 0, 0), (line(100_000, "a", words=trouble, stop=True, says=ask), 0, 1)):
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as file, io.StringIO() as out:
+            file.write(text)
+            file.flush()
+            with contextlib.redirect_stdout(out):
+                assert count([file.name]) == want, text
+            assert f"; {apart} questions within ten seconds of one" in out.getvalue(), out.getvalue()
     # Its first words are taken back by the better reader: it's a line without words, and one end, the first.
     back = line(100_000, "a", words="made up", person_sure=90, says="Did you say something?")
     back += row(101_500, "hearing/line", {"line": "a", "final": True, "again": "none", "person_sure": 90, "sound": {"for_ms": 1_000}})
