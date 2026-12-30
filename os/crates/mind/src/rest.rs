@@ -38,12 +38,9 @@
 //!   since. Asked the first two of each, "can you hear me?" brought back a story from before a timer, and a line waited for
 //!   the slowest of up to twelve, 1.5 s in the middle, with the talk's first word there after 0.8 s (the lamp, 27 Dec). This
 //!   one was right in 102 of 102. What they want before that rest is asked once it is the one they want.
-<<<<<<< 026086191264640b1637fcd89d5a27cf31ce0e60
 //! - **And only of those they told it to wait in.** Who says "wait" means to come back; who speaks over it has said nothing of the kind.
 //!   Asked of every one, it held up 31 of 92 answers beside people by over a second, one of them by 37 s, and nobody had asked for one
 //!   (the test lamp, 30 Dec).
-//! - **The answer waits for that one too:** told that such a rest comes by itself behind its answer, the talk made it up in
-=======
 //! - **Whoever asks the same question again wants it from the beginning.** That is about what the lamp was telling, so without being told
 //!   that it picked the old answer in 18 of 32, and they heard its second half, or both. Told, in none; another question about the same
 //!   thing brought one in 2 of 28 in place of 5, and whoever came back to it got it in 30 of 32, 28 before (Mood 2, 29 Dec).
@@ -52,7 +49,6 @@
 //!   talk has called something that lasts they asked for something new, and the older rest is kept as it was. What takes something away
 //!   ([`undone::takes_away`]) waits as before, and so does a look on the web: "how long does it cook?" may want the rest.
 //! - **Else the answer waits for that one too:** told that such a rest comes by itself behind its answer, the talk made it up in
->>>>>>> 9ef9003c08738f5086754c81b8923a2b701be7bd
 //!   most of 24 (28 Dec).
 //! - **They end with their answer:** a newer line, or a stop, leaves nothing running that nobody reads.
 //! - **Where the answer before it asks them something, it waits for what they say.** "What should we call him?", and the story went on
@@ -104,13 +100,10 @@ pub struct Rest {
     pub line: String,
     /// Nothing else was said since it was cut.
     pub just_cut: bool,
-<<<<<<< 026086191264640b1637fcd89d5a27cf31ce0e60
     /// They told it to wait in the middle of it.
     pub waited: bool,
-=======
     /// They want it, and it waits for what they say to what the lamp asked them.
     pub asked: Option<crate::held::AskedThem>,
->>>>>>> 9ef9003c08738f5086754c81b8923a2b701be7bd
     /// What the person had said to it.
     pub about: String,
     pub heard: String,
@@ -551,19 +544,14 @@ impl Mind {
         let kept = rests.iter().rev();
         let kept = kept.filter(|rest| self.untold([&rest.decision]).is_none());
         let (just, before): (Vec<Rest>, Vec<Rest>) = kept.cloned().partition(|rest| rest.just_cut);
-<<<<<<< 026086191264640b1637fcd89d5a27cf31ce0e60
-        // Of one they only spoke over they are asked nothing any more: every answer waited for it, and nobody came back to one.
-        let before: Vec<Rest> = (before.into_iter()).filter(|rest| rest.waited).collect();
-        let later = before
-            .last()
-=======
         let waiting = before.iter().find_map(|rest| {
             let asked = rest.asked.as_ref()?;
             Some((rest.clone(), ask_turns_away(rest, asked, &words)))
         });
+        // Of one they only spoke over they are asked nothing any more: every answer waited for it, and nobody came back to one.
+        let before: Vec<Rest> = (before.into_iter()).filter(|rest| rest.waited).collect();
         let later = (before.last())
             .filter(|_| waiting.is_none())
->>>>>>> 9ef9003c08738f5086754c81b8923a2b701be7bd
             .map(|oldest| ask_later(&before, &self.since(oldest, &rests, line), &words));
         if just.is_empty() && waiting.is_none() && later.is_none() {
             return None;
@@ -710,11 +698,8 @@ mod tests {
             decision: "d-1".to_owned(),
             line: "l-1".to_owned(),
             just_cut: true,
-<<<<<<< 026086191264640b1637fcd89d5a27cf31ce0e60
             waited: false,
-=======
             asked: None,
->>>>>>> 9ef9003c08738f5086754c81b8923a2b701be7bd
             about: "a story".to_owned(),
             heard: "One \"two\".".to_owned(),
             unheard: "Three {words}.".to_owned(),
@@ -769,11 +754,8 @@ mod tests {
             decision: "d-1".to_owned(),
             line: "l-1".to_owned(),
             just_cut: false,
-<<<<<<< 026086191264640b1637fcd89d5a27cf31ce0e60
             waited: true,
-=======
             asked: None,
->>>>>>> 9ef9003c08738f5086754c81b8923a2b701be7bd
             about: about.to_owned(),
             heard: heard.to_owned(),
             unheard: unheard.to_owned(),
@@ -823,11 +805,8 @@ mod tests {
             decision: "d-1".to_owned(),
             line: "l-1".to_owned(),
             just_cut: true,
-<<<<<<< 026086191264640b1637fcd89d5a27cf31ce0e60
             waited: false,
-=======
             asked: None,
->>>>>>> 9ef9003c08738f5086754c81b8923a2b701be7bd
             about: "a story".to_owned(),
             heard: "One day.".to_owned(),
             unheard: "Then a whale came.".to_owned(),

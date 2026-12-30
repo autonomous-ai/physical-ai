@@ -150,25 +150,17 @@ no stop: the person may want the rest.
     ([contract 0.476](contract/0.476.md)), and nothing of the talk's
     own answer. The rest and something else, also where only the second question has no answer: the talk is asked anew,
     without those words and told that they follow, and the mind says them behind that answer. What they heard once more, which
-<<<<<<< 026086191264640b1637fcd89d5a27cf31ce0e60
-    the talk tells with all its words before it, "no", no answer, or a question of the lamp's own that waits for their yes:
-    the rest stays for the next line.
-  - **Of what they told it to wait in before, one question** (`src/rest_later.md`), beside those two. Of an answer they only spoke over they are
-    asked nothing any more once another line has come: every answer waited for that, and nobody came back to one (29 and 30 Dec); the talk is
-    told that it was cut off there and that it doesn't have the words that were left. The question: the newest first, each with how
-    long ago its answer began, and with what was said since: is what they say now about one of those? So a line waits no
-    longer for seven than for one. It is asked without thinking: the model writes first in a few words what they talk about, and
-=======
     the talk tells with all its words before it, "no", no answer, or a question of the lamp's own, for their yes or
     at the end of that answer ("What should we call him?"): the rest stays for the next line. Told that its answer ends as a statement,
     the talk asked them something in 12 of 20, and the story went on over whatever they'd have said (29 Dec). Of that next line alone it
     is asked whether it turns away (`src/rest_turns_away.md`), as that they want the rest is known by then: a plain "no", and the rest comes
     behind the answer to it; any other word, and it is one of those from before. Behind something the answer has just changed for them ("Better
     like this?") nobody has to say anything, and the rest goes on.
-  - **Of all that was cut before, one question** (`src/rest_later.md`), beside those two: the newest first, each with how
+  - **Of what they told it to wait in before, one question** (`src/rest_later.md`), beside those two. Of an answer they only spoke over they are
+    asked nothing any more once another line has come: every answer waited for that, and nobody came back to one (29 Dec); the talk is told that
+    it was cut off there and that it doesn't have the words that were left. The question: the newest first, each with how
     long ago its answer began, and with what was said since: is what they say now about one of those? Whoever asks the same question again
     wants it answered from the beginning, and is told no old rest. So a line waits no longer for seven than for one. It is asked without thinking: the model writes first in a few words what they talk about, and
->>>>>>> 9ef9003c08738f5086754c81b8923a2b701be7bd
     then its one word, which is the answer as soon as it is there. Half a second; thinking first it took up to 2 s, and held 7 of 13
     late answers whose own words were there already (28 Dec). Where the talk has called something that lasts, a timer or a setting, they asked for something
     new: that waits for this question no longer, and the rest is kept. What takes something away, a forget or a cancel, still waits. What they want before that rest is asked once it is the one they want, and then it goes

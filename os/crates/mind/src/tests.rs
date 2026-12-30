@@ -16065,7 +16065,7 @@ async fn the_rest_waits_where_its_own_answer_asks_them_something() {
         ("He has none.", "", ""),
     ] {
         let tom = || Turn::says(&["Tom it is."]);
-        let (mind, _, _, _) = acting(
+        let (mind, talk, _, _) = acting(
             vec![
                 Turn::says(&[story, rest]),
                 Turn::says(&[says]),
@@ -16089,8 +16089,17 @@ async fn the_rest_waits_where_its_own_answer_asks_them_something() {
         if then.is_empty() {
             continue;
         }
+        let before = talk.asked().len();
         let (_, came) = hear(&mind, line("l-3", "call him Tom")).await;
         assert_eq!(came.concat().trim(), then, "{turns_away}");
+        // It comes by itself, so the talk isn't told that its words are gone and to tell it anew: they'd hear it twice.
+        for asked in &talk.asked()[before..] {
+            let told = format!("{asked:?}");
+            assert!(
+                !told.contains("the words that were left are gone"),
+                "{told}"
+            );
+        }
         let asked = &thinks.asked()[2].messages[0]["content"].to_string();
         for part in [
             "tell me a story",
@@ -16104,8 +16113,15 @@ async fn the_rest_waits_where_its_own_answer_asks_them_something() {
         }
         assert_eq!(mind.held.rests().len(), 1, "kept until it is heard");
         // It holds for that one line: after it the rest is one of those from before.
+        let before = talk.asked().len();
         hear(&mind, line("l-4", "how late is it")).await;
         assert!(mind.held.rests().iter().all(|rest| rest.asked.is_none()));
+        // They turned away, and nothing brings it any more: so the talk isn't told that it is still kept.
+        if turns_away != "no" {
+            let told = format!("{:?}", &talk.asked()[before..]);
+            assert!(told.contains("the words that were left are gone"), "{told}");
+            assert!(!told.contains("is still kept"), "{told}");
+        }
     }
 }
 
@@ -16181,9 +16197,8 @@ async fn nobody_who_wants_no_older_rest_waits_for_the_model_that_thinks() {
     }
 }
 
-<<<<<<< 026086191264640b1637fcd89d5a27cf31ce0e60
-/// Of an older answer that they only spoke over they are asked nothing: every answer waited for that, by up to 37 s, and nobody had asked
-/// for one (the test lamp, 30 Dec). Where they had said "wait" they are. The talk is told which of the two it is.
+/// Of an older answer that they only spoke over they are asked nothing: every answer waited for that, by up to 15.6 s, and among people
+/// nobody ever heard one (29 Dec, #13165). Where they had said "wait" they are, and the talk is told of both that there is a rest.
 #[tokio::test]
 async fn only_an_older_rest_that_they_told_to_wait_is_asked_of() {
     for waited in [false, true] {
@@ -16194,7 +16209,38 @@ async fn only_an_older_rest_that_they_told_to_wait_is_asked_of() {
                 Turn::says(&["Sure."]),
             ],
             Stage::default(),
-=======
+        );
+        mind.thinks_first_with(Scripted::new(vec![
+            Turn::says(&["no"]),
+            Turn::says(&["nothing"]),
+            Turn::says(&["nothing"]),
+        ]));
+        let at_once = Scripted::new(vec![
+            Turn::says(&["They ask the time.\nyes"]),
+            Turn::says(&["They ask the time.\nfirst"]),
+            Turn::says(&["They are back for it.\n1\n"]),
+        ]);
+        mind.at_once_with(at_once.clone());
+        hear(&mind, line("l-1", "tell me a story")).await;
+        hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
+        if waited {
+            mind.held.they_said_wait();
+        }
+        let (_, came) = hear(&mind, line("l-3", "go on")).await;
+        let said = if waited { "Then a ship came." } else { "Sure." };
+        assert_eq!(came.concat().trim(), said);
+        assert_eq!(at_once.asked().len(), 2 + usize::from(waited));
+        let told = format!("{:?}", model.asked().last().unwrap());
+        assert_eq!(told.contains("is still kept"), waited, "{told}");
+        assert_eq!(
+            told.contains("the words that were left are gone"),
+            !waited,
+            "{told}"
+        );
+        assert_eq!(mind.held.rests().len(), 1, "kept: {waited}");
+    }
+}
+
 /// A look on the web sets nothing. "How long does it cook?", asked of an older answer, may bring one: the question about that answer is
 /// waited for as before, or they'd be told what was found in place of the rest they wanted.
 #[tokio::test]
@@ -16221,6 +16267,7 @@ async fn a_look_on_the_web_is_no_deed_that_ends_the_wait_for_an_older_rest() {
     ]));
     hear(&mind, line("l-1", "how do I cook rice")).await;
     hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
+    mind.held.they_said_wait();
     let began = std::time::Instant::now();
     hear(&mind, line("l-3", "how long does it cook")).await;
     assert!(began.elapsed() >= slow, "{:?}", began.elapsed());
@@ -16257,37 +16304,10 @@ async fn a_deed_waits_for_no_question_about_an_older_rest() {
             stage
                 .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 40}})))
                 .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None),
->>>>>>> 9ef9003c08738f5086754c81b8923a2b701be7bd
         );
         mind.thinks_first_with(Scripted::new(vec![
             Turn::says(&["no"]),
             Turn::says(&["nothing"]),
-<<<<<<< 026086191264640b1637fcd89d5a27cf31ce0e60
-            Turn::says(&["nothing"]),
-        ]));
-        let at_once = Scripted::new(vec![
-            Turn::says(&["They ask the time.\nyes"]),
-            Turn::says(&["They are back for it.\n1\n"]),
-        ]);
-        mind.at_once_with(at_once.clone());
-        hear(&mind, line("l-1", "tell me a story")).await;
-        hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
-        if waited {
-            mind.held.they_said_wait();
-        }
-        let (_, came) = hear(&mind, line("l-3", "go on")).await;
-        let said = if waited { "Then a ship came." } else { "Sure." };
-        assert_eq!(came.concat().trim(), said);
-        assert_eq!(at_once.asked().len(), 1 + usize::from(waited));
-        let told = format!("{:?}", model.asked().last().unwrap());
-        assert_eq!(told.contains("is still kept"), waited, "{told}");
-        assert_eq!(
-            told.contains("the words that were left are gone"),
-            !waited,
-            "{told}"
-        );
-        assert_eq!(mind.held.rests().len(), 1, "kept: {waited}");
-=======
         ]));
         mind.at_once_with(Scripted::new(vec![
             Turn::says(&["They ask the time.\nyes"]),
@@ -16296,13 +16316,13 @@ async fn a_deed_waits_for_no_question_about_an_older_rest() {
         ]));
         hear(&mind, line("l-1", "tell me a story")).await;
         hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
+        mind.held.they_said_wait();
         let began = std::time::Instant::now();
         let (heard, _) = hear(&mind, line("l-3", "a bit quieter")).await;
         assert_eq!(began.elapsed() >= slow, waits, "{does}");
         assert_eq!(heard.acts.len(), usize::from(!waits));
         assert_eq!(mind.held.rests().len(), 1, "the story is kept: {does}");
         drop(stage);
->>>>>>> 9ef9003c08738f5086754c81b8923a2b701be7bd
     }
 }
 

@@ -259,13 +259,10 @@ struct Paused {
     offered: bool,
     /// It is what the line answered now cut, or came right after: nothing else was said since.
     just_cut: bool,
-<<<<<<< 026086191264640b1637fcd89d5a27cf31ce0e60
     /// They told it to wait there, and so mean to come back to it. Who only spoke over it has said nothing of the kind.
     waited: bool,
-=======
     /// What the lamp asked them in an answer before it, and whether no line has come since ([`Held::asked_them`]).
     asked: Option<(AskedThem, bool)>,
->>>>>>> 9ef9003c08738f5086754c81b8923a2b701be7bd
     /// The line whose answer has said it, as it was written, until the voice tells how that ended ([`Held::said`]).
     by: Option<String>,
 }
@@ -287,11 +284,8 @@ impl Paused {
             at_us,
             offered: true,
             just_cut: true,
-<<<<<<< 026086191264640b1637fcd89d5a27cf31ce0e60
             waited,
-=======
             asked: None,
->>>>>>> 9ef9003c08738f5086754c81b8923a2b701be7bd
             by: None,
         })
     }
@@ -1421,12 +1415,12 @@ impl Held {
         offered(&kept.unwrap_or_default())
     }
 
-<<<<<<< 026086191264640b1637fcd89d5a27cf31ce0e60
     /// As if they had told it to wait in each of those kept.
     #[cfg(test)]
     pub(crate) fn they_said_wait(&self) {
         (self.paused.lock().unwrap().iter_mut()).for_each(|paused| paused.waited = true);
-=======
+    }
+
     /// The rest of `decision` waits for what they say to what the lamp `asked` them. That holds for their next line alone.
     pub fn asked_them(&self, decision: &str, asked: AskedThem) {
         if let Ok(mut paused) = self.paused.lock()
@@ -1434,7 +1428,6 @@ impl Held {
         {
             paused.asked = Some((asked, true));
         }
->>>>>>> 9ef9003c08738f5086754c81b8923a2b701be7bd
     }
 
     /// The rests whose decision is `one` of those are let go.
@@ -1687,8 +1680,13 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
                 .filter(|paused| !self.was_heard(paused, telling.as_ref(), false));
             let kept: Vec<_> = kept.collect();
             let waits = kept.iter().any(|paused| speaks.somebody_came(&paused.told));
-            // Of one they only spoke over nobody is asked any more, and the talk hasn't its words. What an agent wrote is read on by itself.
-            let is_kept = |paused: &&Paused| waits || paused.waited || paused.told.job.is_some();
+            // Of one they only spoke over nobody is asked any more, and the talk hasn't its words. What an agent wrote is read on by
+            // itself, and so is what waits for their word to what the lamp asked them: told anew as well, they'd hear it twice. That holds
+            // for the one line that is their word to it, as in [`Held::kept_after`]: behind it nothing brings the rest any more.
+            let is_kept = |paused: &&Paused| {
+                let their_word = paused.asked.as_ref().is_some_and(|(_, next)| *next);
+                waits || paused.waited || their_word || paused.told.job.is_some()
+            };
             let (kept, gone): (Vec<&Paused>, Vec<&Paused>) = kept.into_iter().partition(is_kept);
             // A program's note was said to nobody's words.
             let about = |paused: &&Paused| match paused.told.about.as_str() {
@@ -1759,11 +1757,8 @@ fn offered(paused: &[Paused]) -> Vec<Rest> {
             decision: paused.told.decision.clone(),
             line: paused.told.line.clone(),
             just_cut: paused.just_cut,
-<<<<<<< 026086191264640b1637fcd89d5a27cf31ce0e60
             waited: paused.waited,
-=======
             asked: paused.asked.as_ref().map(|(asked, _)| asked.clone()),
->>>>>>> 9ef9003c08738f5086754c81b8923a2b701be7bd
             about: paused.told.about.clone(),
             heard: heard.to_owned(),
             unheard: unheard.to_owned(),
