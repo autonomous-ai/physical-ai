@@ -1,0 +1,33 @@
+f366f7ca9c, a_voice_begins_into_it.py, among-30 of 10:46, 11:17, 17:35, 22:29
+
+answers begun: 130; they stood still for 450.1 s together
+voices that began into one: 216; for the lamp 9, not for it 207, never judged 0
+
+the line before: 177 such voices, judged 177
+  saved 330.3 s, 73%: held (bar: half)
+  for the lamp in the end 9: MISSED (bar: 1 in 20 of at least 40); known only after more than 2 s 8: MISSED (bar: one)
+    10:58:38, known after 4.2 s
+    11:03:18, known after 2.0 s
+    11:20:58, known after 2.9 s
+    11:31:41, known after 5.8 s
+    11:32:34, known after 2.1 s
+    11:38:28, known after 2.2 s
+    17:35:35, known after 5.5 s
+    22:32:14, known after 4.1 s
+    22:34:10, known after 1.8 s
+
+each other: 11 such voices, judged 11
+  saved 22.8 s, 5%: MISSED (bar: half)
+  for the lamp in the end 0: too few for the bar (bar: 1 in 20 of at least 40); known only after more than 2 s 0: held (bar: one)
+
+busy: 207 such voices, judged 207
+  saved 428.8 s, 95%: held (bar: half)
+  for the lamp in the end 8: held (bar: 1 in 20 of at least 40); known only after more than 2 s 7: MISSED (bar: one)
+    10:58:38, known after 4.2 s
+    11:03:18, known after 2.0 s
+    11:20:58, known after 2.9 s
+    11:31:41, known after 5.8 s
+    11:32:34, known after 2.1 s
+    11:38:28, known after 2.2 s
+    22:32:14, known after 4.1 s
+    22:34:10, known after 1.8 s
