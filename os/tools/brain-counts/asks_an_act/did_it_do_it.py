@@ -267,7 +267,8 @@ def test():
     assert day(warm("light.blue"))[2]["why"] == "besides: light.blue"
     off = lambda rows: rows + [(at[7] + 3_400, "act/progress", {"id": "d-l7-9", "status": "done", "kind": "light", "what": "light.off", "asked_by": "l7"})]
     assert day(off)[7]["why"] == "besides: light.off"
-    done_only = lambda after: lambda rows: [(row[0] if row[2].get("status") != "done" else at[2] + 3_100 + after, *row[1:]) for row in rows if not (row[1] == "act/progress" and row[2]["id"] == "d-l2-0" and row[2]["status"] == "started")] if False else [((at[2] + 3_100 + after) if row[1] == "act/progress" and row[2]["id"] == "d-l2-0" else row[0], *row[1:]) for row in rows if not (row[1] == "act/progress" and row[2]["id"] == "d-l2-0" and row[2]["status"] == "started")]
+    warmer = lambda row: row[1] == "act/progress" and row[2]["id"] == "d-l2-0"
+    done_only = lambda after: lambda rows: [(at[2] + 3_100 + after, *row[1:]) if warmer(row) else row for row in rows if not (warmer(row) and row[2]["status"] == "started")]
     assert day(done_only(1_500))[2]["right"] == "yes" and day(done_only(5_000))[2]["right"] == "?", day(done_only(5_000))[2]
     level = day(named(of=["light.dimmer"], to=["light.2"]))
     assert level[5]["right"] == "yes" and day(warm("light.3"))[2]["why"] == "besides: light.3"
