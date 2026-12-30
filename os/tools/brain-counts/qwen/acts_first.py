@@ -3,7 +3,11 @@
 
     URL=... KEY=... python3 -B acts_first.py     # ten made-up moments, twice, two ways: 40 calls one at a time, about a minute and a half
     python3 -B acts_first.py --dry      # the first moment as it is sent, asks nobody
+    python3 -B acts_first.py --second     # the second try, with ten other moments
     python3 -B acts_first.py --test
+
+**The first try, 30 December, print 4512: MISSED by its own bars.** 1.6 s sooner, and does something as often; but whole records in 18 of 20 and a time that can be read in 18, both by one. What got lost was the last line of all, `waits for`,
+the one the door goes by. **`--second`** asks for that line right behind the actions (`SECOND`), on ten moments nobody has seen, with the same bars, set again before the run.
 
 - `last`: this checkout's own question for a thought (`deploy/robots/lamp/thought/`), its actions behind the twelve lines
 - `first`: the same, and one line more behind the moment, `ASKED`. The opening stays the one the service knows
@@ -33,6 +37,7 @@ import waits_for
 
 OS = pathlib.Path(__file__).resolve().parents[3]
 ASKED = "Something has just happened. This once write your actions first, as they stand in the record, and the twelve lines behind them.\n"
+SECOND = "Something has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n"
 WAYS = ("last", "first")
 LABELS = (*waits_for.LABELS, "waits for")
 # (when, what was, who is there, what happened, what it saw a moment ago)
@@ -49,15 +54,28 @@ MOMENTS = (
     ("09:40 on Saturday 17 January 2026", "You wished to nod to Ana as she sat down.", "Ana is here, turned to you.", "2 s ago, your act: nod (failed, your motors are off)", "a woman who looks at you with her head to one side"),
 )
 
+OTHERS = (
+    ("13:10 on Monday 19 January 2026", "Leo went for lunch an hour ago.", "Leo is here, turned to you.", "3 s ago: arrived (track-1) · 1 s ago: known (track-1), Leo", "a man with a paper bag who sits down and smiles"),
+    ("10:45 on Monday 19 January 2026", "Leo and Mia have drawn on a large sheet of paper.", "Leo and Mia are here, busy.", "1 s ago: laughed (track-2)", "a woman who laughs with a pencil in her hand"),
+    ("16:20 on Tuesday 20 January 2026", "Mia has read for a while.", "Mia is here, turned to you.", "2 s ago: hand_raised (track-1)", "a woman who waves at you with one hand"),
+    ("19:30 on Tuesday 20 January 2026", "Leo said that he is going home.", "Nobody is here.", "4 s ago: left (track-1)", "the desk, and a phone lying beside the keyboard"),
+    ("11:05 on Wednesday 21 January 2026", "Mia has written since nine.", "Mia is here, busy, not turned to you.", "2 s ago, a look found something new: gone, the blue cup beside the keyboard", "a woman who types; beside her keyboard is an empty place"),
+    ("15:35 on Wednesday 21 January 2026", "Mia asked you for a word that means tired, and you gave her three.", "Mia is here, not turned to you.", "1 s ago: conversation_over", "a woman who writes with her head on her hand"),
+    ("09:15 on Thursday 22 January 2026", "Mia has been on the phone for ten minutes. You wait for her call to end.", "Mia is here, not turned to you.", "1 s ago, what you were waiting for has come: their call is over", "a woman who puts her phone down and looks at the wall"),
+    ("14:00 on Thursday 22 January 2026", "Leo has typed for two hours without a break. You wait for a stretch.", "Leo is here, turned to you.", "1 s ago, what you were waiting for has come: a stretch", "a man who stretches both arms over his head"),
+    ("17:25 on Friday 23 January 2026", "Leo's timer ran for the tea.", "Leo is here, busy, not turned to you.", "2 s ago: a timer they had set has rung, and your voice has told them", "a man with headphones who looks at his screen"),
+    ("08:40 on Friday 23 January 2026", "You turned your head to the window, and a hand stopped you.", "Mia is here, turned to you.", "2 s ago, your act: look right (cut, hand, your ask)", "a woman who takes her hand off you"),
+)
 
-def asked(way, one):
+
+def asked(way, one, says=ASKED):
     part = lambda name: (OS / "deploy/robots/lamp/thought" / name).read_text(encoding="utf-8").strip()  # noqa: E731
     when, was, who, came, saw = one
     system = "\n\n".join([part("character.md"), part("steps.md"), part("manners.md"), part("record.md"), "Your page of what was:\n" + was])
     events = "\n".join(f"  - {event}" for event in came.split(" · "))
     moment = (f"A new moment (change).\nIt is {when}.\n{who} Nobody speaks.\nEvents since the last moment:\n{events}\nWhat you saw a moment ago: \"{saw}\"\n"
               "Your light now: warm at level 3 of 5, the person's own light.\nNo picture from your camera comes with this moment.\n")
-    return [{"role": "system", "content": system}, {"role": "user", "content": moment + ASKED * (way == "first")}]
+    return [{"role": "system", "content": system}, {"role": "user", "content": moment + says * (way == "first")}]
 
 
 def call(messages):
@@ -94,14 +112,14 @@ def acts(text):
     return [line.strip(" -") for line in (found[1] if found else "").splitlines() if line.strip(" -*")] or ["none"]
 
 
-def run(ask, dice):
+def run(ask, dice, moments=MOMENTS, says=ASKED):
     rows, pairs = {way: [] for way in WAYS}, []
-    for n, (turn, one) in enumerate((turn, one) for turn in range(2) for one in MOMENTS):
+    for n, (turn, one) in enumerate((turn, one) for turn in range(2) for one in moments):
         both = {}
         for way in WAYS[:: 1 if n % 2 else -1]:
             for attempt in range(2):
                 try:
-                    got = ask(asked(way, one))
+                    got = ask(asked(way, one, says))
                     break
                 except urllib.error.HTTPError as why:
                     if why.code < 500 and why.code != 429:
@@ -154,6 +172,10 @@ def test():
     assert last[0] == first[0] and first[1]["content"] == last[1]["content"] + ASKED and "waits for: ..." in last[0]["content"]
     good = lambda messages: steps(before if ASKED in messages[1]["content"] else behind)  # noqa: E731
     assert all(run(good, random.Random(1)).values())
+    assert not {one[0] for one in OTHERS} & {one[0] for one in MOMENTS} and asked("first", OTHERS[0], SECOND)[1]["content"].endswith(SECOND)
+    moved = "actions:\n- act: lean\n- talk: ask\nwaits for: the air; again in 10\n" + "\n".join(f"{label}: x" for label in LABELS[:-1])
+    assert acts(moved) == ["act: lean", "talk: ask"] and there(steps(moved)) < 1 and waits_for.is_whole(moved)
+    assert all(run(lambda messages: steps(moved if SECOND in messages[1]["content"] else behind), random.Random(1), OTHERS, SECOND).values())
     worse = lambda messages: steps(f"actions: none\n{lines}".replace("; again in 10", "") if ASKED in messages[1]["content"] else behind)  # noqa: E731
     assert list(run(worse, random.Random(1)).values()) == [True, True, False, False]
 
@@ -167,11 +189,12 @@ def test():
 def main():
     if "--test" in sys.argv:
         return test()
+    given = (OTHERS, SECOND) if "--second" in sys.argv else (MOMENTS, ASKED)
     if "--dry" in sys.argv:
-        return print(asked("first", MOMENTS[0])[1]["content"])
+        return print(asked("first", given[0][0], given[1])[1]["content"])
     if not os.environ.get("KEY"):
         sys.exit("ended before the first call: KEY is not set")
-    run(call, random.Random())
+    run(call, random.Random(), *given)
 
 
 if __name__ == "__main__":
