@@ -12,6 +12,7 @@ BUS as `why_it_took_them.py`. Told of each line, as it stood as it was settled:
     voice     whether the ear gave it the same voice's number as that line: the very one who had just been talking to somebody else
     noise     whether the ear's hearing of the unlifted sound, together with how sure it is of a person, makes it nobody's (`heard_unlifted.py`)
     unseen    how long nobody had been in view
+  the piece whether the room's own reader wrote a call by its name when it was given the piece up to the sound and no more (contract 0.547): then the name counts as written, though no reading of the whole line has it
   greeted   whether the words open with "hey", "hi" or "hello": then a sound of the name from 0.8 on calls also where another word than its name is written
 Then for each fact how many of the lines it would have marked. `others` counts up to 10 s: longer and the talk may be over; the row for 30 s stands beside it.
 Set before the run: one fact that marks at least 6 of the 8 not meant, and at most 1 in 10 of the meant ones by `--all` over `its-story20`, `friend24` and `begins-20`, is worth asking the judge about. None, and there is no one fact."""
@@ -26,10 +27,12 @@ clock = lambda at: datetime.datetime.fromtimestamp(at / 1000, ZONE).strftime("%H
 
 def lay_out(bus):
     lines = {one["line"]: one for one in heard_unlifted.lines_of(bus)}
-    voices, to, written = {}, {}, collections.defaultdict(bool)
+    voices, to, written, piece, nobody_read = {}, {}, collections.defaultdict(bool), collections.defaultdict(bool), collections.defaultdict(bool)
     for at, topic, body in sorted(bus, key=lambda row: row[0]):
         name = body.get("line")
         if topic == "hearing/line" and name:
+            piece[name] |= bool((body.get("sound") or {}).get("named"))
+            nobody_read[name] |= bool(body.get("words_unknown"))
             voices[name] = (body.get("sound") or {}).get("voice") or voices.get(name)
             written[name] |= any("lamp" in second_lines.plain(words) for words in (body.get("words"), (body.get("other_reading") or {}).get("words")))
         elif topic == "call/verdict" and name and body.get("settled"):
@@ -45,7 +48,7 @@ def lay_out(bus):
         gap = None if theirs is None else max(0, one["began"] - (theirs["began"] + theirs["ms"]))
         voice = None if theirs is None or None in (voices.get(name), voices.get(theirs["line"])) else voices[name] == voices[theirs["line"]]
         noise = one["sure"] is not None and heard_unlifted.both(one["sure"] / 100, one["heard"]) < 0.5
-        out.append({**door, "ms": one["ms"], "words": len(one["words"].split()), "minute": len(minute), "to_people": sum(to.get(other["line"]) == "person" for other in minute), "gap": gap, "voice": voice, "noise": noise,
+        out.append({**door, "ms": one["ms"], "words": len(one["words"].split()), "minute": len(minute), "to_people": sum(to.get(other["line"]) == "person" for other in minute), "gap": gap, "voice": voice, "noise": noise, "piece": piece[name], "nobody_read": nobody_read[name],
                     "greeted": bool(re.match(r"\W*(hey|hi|hello)\b", one["words"], re.I))})
     return sorted(out, key=lambda one: one["at"])
 
@@ -54,10 +57,10 @@ def report(some, each, out=print):
     say = lambda flag: "?" if flag is None else "yes" if flag else ""
     ago = lambda ms: "" if ms is None else f"{ms / 1000:.0f} s"
     if each:
-        out("| at | way in | called by | name's sound | greeted | words | lines in the minute, of them to people | faces | nobody seen for | **others** just before | the same **voice** | a **noise** |")
-        out("|---|---|---|---:|---|---:|---:|---:|---:|---:|---|---|")
+        out("| at | way in | called by | name's sound | written in the piece up to it | a reading failed | greeted | words | lines in the minute, of them to people | faces | nobody seen for | **others** just before | the same **voice** | a **noise** |")
+        out("|---|---|---|---:|---|---|---|---:|---:|---:|---:|---:|---|---|")
         for one in some:
-            out(f"| {clock(one['at'])} | {one['way']} | {one['why'] or '?'} | {'' if one['score'] is None else round(one['score'], 2)} | {say(one['greeted'])} | {one['words']} | {one['minute']}, {one['to_people']} | {one['faces']} | {ago(one['unseen'])} | "
+            out(f"| {clock(one['at'])} | {one['way']} | {one['why'] or '?'} | {'' if one['score'] is None else round(one['score'], 2)} | {say(one['piece'])} | {say(one['nobody_read'])} | {say(one['greeted'])} | {one['words']} | {one['minute']}, {one['to_people']} | {one['faces']} | {ago(one['unseen'])} | "
                 f"{ago(one['gap'])} | {say(one['voice'])} | {say(one['noise'])} |")
         out("")
     many = len(some)
