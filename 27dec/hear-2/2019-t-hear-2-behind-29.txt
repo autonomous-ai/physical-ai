@@ -1,0 +1,22 @@
+bdf3e57f25, talked_on_behind.py, 29 Dec 08:02 to 18:02, hear-m2's 132 lines
+
+
+## h29
+11 answers behind 5 s and more of somebody else's talk in the same line, of 123
+
+| their words ended | talked on, s | the step | the voice known | others follow | asked whose | theirs told | the line opens with the name · surely heard | line |
+|---|---:|---|---:|---:|---:|---:|---|---|
+| 08:57:50 | 9.2 | no answer in time | 0.7 | – | -4.3 | – | no · yes | -line-56 |
+| 09:16:53 | 11.9 | no answer in time | 4.9 | 0.6 | 1.5 | – | yes · yes | line-229 |
+| 10:53:01 | 47.0 | not asked | – | 0.7 | – | – | no · no | line-309 |
+| 11:42:14 | 5.8 | theirs, and not cut | – | 0.9 | 0.7 | 1.6 | no · yes | line-606 |
+| 11:49:37 | 5.6 | not asked | – | 0.7 | – | – | no · no | line-682 |
+| 17:11:45 | 5.9 | no answer in time | – | 1.1 | 3.6 | – | no · yes | line-294 |
+| 17:18:32 | 9.3 | no answer in time | – | 0.8 | 2.2 | – | yes · yes | line-374 |
+| 17:38:30 | 31.4 | no answer in time | 17.2 | 0.8 | -16.7 | – | no · yes | line-448 |
+| 17:47:42 | 40.1 | no answer in time | – | 0.8 | -5.6 | – | yes · yes | line-513 |
+| 18:00:57 | 15.4 | no answer in time | – | 1.0 | -2.3 | – | yes · yes | line-600 |
+| 18:01:32 | 9.0 | not asked | – | 0.8 | – | – | no · no | line-603 |
+
+by the voice alone 0, not asked 3, no answer in time 7, theirs, and not cut 1, cut late 0
+A PIECE, if it isn't mended since: no answer in time

@@ -1,0 +1,16 @@
+bdf3e57f25, talked_on_behind.py, 30 Dec 11:17 to 19:50, every answer
+
+
+## hear2-30.jsonl.gz
+5 answers behind 5 s and more of somebody else's talk in the same line, of 261
+
+| their words ended | talked on, s | the step | the voice known | others follow | asked whose | theirs told | the line opens with the name · surely heard | line |
+|---|---:|---|---:|---:|---:|---:|---|---|
+| 12:01:16 | 78.4 | no answer in time | 13.4 | – | 0.0 | – | yes · yes | line-356 |
+| 13:45:44 | 112.0 | not asked | – | 0.8 | – | – | yes · yes | -line-79 |
+| 15:01:04 | 6.4 | no answer in time | – | 4.1 | 5.8 | – | no · no | line-147 |
+| 18:26:36 | 10.7 | cut late | – | – | 10.6 | 12.1 | no · yes | ine-1158 |
+| 18:29:12 | 8.6 | cut late | – | – | 9.0 | 10.6 | no · yes | ine-1175 |
+
+by the voice alone 0, not asked 1, no answer in time 2, theirs, and not cut 0, cut late 2
+NO PIECE: none in four and more
