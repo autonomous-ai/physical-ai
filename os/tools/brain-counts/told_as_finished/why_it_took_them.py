@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Nobody is there, another voice in the room goes on, and the lamp answers it: by which way did each of those lines come in (Builder 4, #13165, 8203911251)?
 
-    python3 -B -I why_it_took_them.py [--from HH:MM:SS] [--to HH:MM:SS] BUS      BUS as changed.py. No model, no word printed
+    python3 -B -I why_it_took_them.py [--from HH:MM:SS] [--to HH:MM:SS] BUS...      BUS as changed.py, or a day's folder with a file for each topic (`mind_decision.jsonl`, packed or not, also one still being written). No model, no word printed
     python3 -B -I why_it_took_them.py --test
 
 Wanted of the bus: mind/decision, call/verdict, hearing/line, voice/line, world/state. One missing altogether, and it says NOT COUNTED.
@@ -25,7 +25,7 @@ So "the judge" and "its timer" are talks that nobody ever called it for. A talk 
 **Whose they were,** first of all: `its` is hear-m2's rule of `their_lines.py` (`8bbb8ad3d8`, 8204799019), word for word: a line is the other lamp's if three in four of its words come from our own trouble
 sentences. The table of the ways stands three times: all, the other lamp's, and the rest. The rest may hold scraps of it too. For counts alone, never for the lamp.
 Set by Builder 4 before the run: one way in for 21 or more of 41 is where a design begins. With another number of lines: more than half. If nearly all are the other lamp's, that says something about two lamps and nothing about a home with a television (8204882842)."""
-import argparse, collections, datetime, os, re, sys
+import argparse, bisect, collections, datetime, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import changed
@@ -41,6 +41,19 @@ KEYS = {"sorry", "again", "slow", "answer", "thoughts", "ask"}
 def its(words):
     words = re.findall(r"[a-z']+", (words or "").lower())
     return bool(words) and sum(word in OTHERS for word in words) / len(words) >= .75 and bool(KEYS & set(words))
+
+
+def rows(names):
+    """All of WANTED in them. A day of the lamp's own recorder is a folder with one file for each topic; its last line, or its last packed block, may be half written."""
+    for name in names:
+        files = [name]
+        if os.path.isdir(name) and not any(os.path.exists(os.path.join(name, one)) for one in ("bus.jsonl", "bus.jsonl.gz", "rec.jsonl")):
+            files = [path for topic in changed.WANTED for path in (os.path.join(name, topic.replace("/", "_") + end) for end in (".jsonl", ".jsonl.gz")) if os.path.exists(path)]
+        for file in files:
+            try:
+                yield from changed.rows(file)
+            except EOFError:
+                pass
 
 
 def asks(text):
@@ -70,7 +83,11 @@ def lay_out(bus):
             one = decisions.setdefault(body["id"], {"at": at, "line": body.get("cause_id") or "", "said": False, "acts": []})
             one["said"] |= bool(body.get("said"))
             one["acts"] = [act.get("verb") or "?" for act in body.get("acts") or [] if isinstance(act, dict)] or one["acts"]
-    out = []
+    out, times, said_at = [], [then["at"] for then in world], [at for at, _ in spoken]
+    before = lambda some, when, at: some[bisect.bisect_right(when, at) - 1] if bisect.bisect_right(when, at) else None
+    replies = collections.defaultdict(list)
+    for _, said in spoken:
+        replies[said.get("answers")].append(said)
     for one in sorted(decisions.values(), key=lambda one: one["at"]):
         if not (one["said"] or one["acts"]):
             continue
@@ -79,11 +96,11 @@ def lay_out(bus):
         if called.get("why") == "typed" or line and line["typed"]:
             out.append({"way": "typed", "at": one["at"], "line": one["line"], "begun": "typed"})
             continue
-        near = [then for then in world if then["at"] <= one["at"]]
-        lag = near[-1]["lag"] if near else None
+        now = before(world, times, one["at"]) or {}
+        lag = now.get("lag")
         began = line["start_us"] / 1000 + lag if line and lag is not None else one["at"] if one["line"].startswith("own-") else None
-        then = next((then for then in reversed(near) if began is not None and then["at"] <= began), None)
-        last = next((said for at, said in reversed(spoken) if began is not None and at <= began), None)
+        then = before(world, times, began) if began is not None else None
+        last = (before(spoken, said_at, began) or (0, None))[1] if began is not None else None
         after_timer = bool(last) and (last.get("own") == "reminder" or any((last.get(key) or "").startswith("own-") for key in ("answers", "ask")))
         if one["line"].startswith("own-"):
             way = "its timer"
@@ -103,11 +120,10 @@ def lay_out(bus):
             begun = "its reminder" if last.get("own") == "reminder" else "its own remark"
         else:
             begun = out[-1]["begun"] if out else "before the record"
-        answers = [said for at, said in spoken if said.get("answers") == one["line"]]
-        now = near[-1] if near else {}
+        answers = replies[one["line"]]
         out.append({"way": way, "at": one["at"], "begun": begun, "answers_it": way in ("after a timer", "its question", "open talk") and bool(last) and (after_timer or not last.get("answers")), "whose": "nobody's" if way == "its timer" else "the other lamp's" if line and its(line["words"]) else "the rest", "faces": now.get("faces"), "unseen": one["at"] - now["lag"] - now["unseen_us"] / 1000 if now.get("unseen_us") else None, "sure": (line or {}).get("sure"),
                     "asks": bool(answers) and asks(answers[-1].get("text")), "said": one["said"], "acts": one["acts"], "last_asked": bool(last) and asks(last.get("text")),
-                    "over": any(began is not None and began < at < one["at"] and said.get("answers") != one["line"] for at, said in spoken)})
+                    "over": began is not None and any(said.get("answers") != one["line"] for _, said in spoken[bisect.bisect_right(said_at, began):bisect.bisect_left(said_at, one["at"])])})
     return out
 
 
@@ -233,7 +249,27 @@ def test():
     assert "last words had been a question in 2" in text, text
     short = [row for row in bus if row[1] != "world/state"]
     assert report(short, lines.append) == [] and lines[-1].endswith("world/state")
+    folder(bus, some)
     print("ok")
+
+
+def folder(bus, some):
+    """The same record as the lamp's recorder keeps a day: a file for each topic, one packed and broken off."""
+    import base64, gzip, json, tempfile
+    changed.WANTED = TOPICS
+    with tempfile.TemporaryDirectory() as name:
+        for topic in TOPICS:
+            text = "".join(json.dumps({"header": {"topic": topic, "at_unix_ms": at}, "payload_b64": base64.b64encode(json.dumps(body).encode()).decode()}) + "\n" for at, one, body in bus if one == topic)
+            path = os.path.join(name, topic.replace("/", "_") + ".jsonl")
+            if topic == "world/state":
+                whole = gzip.compress(text.encode())
+                more = gzip.compress(b'{"header": {"topic": "world/state"' + os.urandom(4_000))
+                open(path + ".gz", "wb").write(whole + more[:2_000])
+            else:
+                open(path, "w").write(text + '{"header": {"topic": "' + topic)
+        read = [row for row in rows([name])]
+    assert len(read) == len(bus), (len(read), len(bus))
+    assert [(one["at"], one["way"], one["begun"]) for one in report(read, lambda text: None)] == [(one["at"], one["way"], one["begun"]) for one in some]
 
 
 def main():
@@ -242,12 +278,12 @@ def main():
     given = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     given.add_argument("--from", dest="since", default="00:00:00")
     given.add_argument("--to", default="24:00:00")
-    given.add_argument("bus")
+    given.add_argument("bus", nargs="+")
     given = given.parse_args()
     changed.WANTED = TOPICS
     whole = lambda text: (text + ":00" if text.count(":") == 1 else text)
     clock = lambda at: f"{datetime.datetime.fromtimestamp(at / 1000, ZONE):%H:%M:%S}"
-    report(row for row in changed.rows(given.bus) if whole(given.since) <= clock(row[0]) < whole(given.to))
+    report(row for row in rows(given.bus) if whole(given.since) <= clock(row[0]) < whole(given.to))
 
 
 if __name__ == "__main__":
