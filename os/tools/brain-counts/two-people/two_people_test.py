@@ -55,6 +55,10 @@ def play(skip=(), **bad):
                     (later if bad.get("told") == "late" and kind[0] == "back" else again)[back] = was
                 if bad.get("turn_new") and kind[0] == "turn":
                     again.pop(back)
+            stayer = tp.other(mover) if mover else None
+            if bad.get("moves") and step.startswith("back-swap") and t >= 12 and ids[stayer] == who[stayer]:
+                again[f"f{900 + new}"] = who[mover] if bad["moves"] == "wrong" else ids[stayer]
+                ids[stayer] = f"f{900 + new}"
             seat = after if t >= (14 if bad.get("slow") else 8) else right
             faces = []
             for person in sorted(there):
@@ -90,7 +94,7 @@ def play(skip=(), **bad):
                 body["again"] = dict(again)
             rows.append((now + t * S + 100, tp.FACES, body))
         if back:
-            who[mover], new = ids[mover], new + 1
+            who, new = ids, new + 1
         right = after
         shoulders = lambda sure, wide: {"score": 0.5, "keypoints": [{"x": 0.5 + (wide if k == 5 else 0), "y": 0.5, "score": sure} for k in range(17)]}  # noqa: E731
         for t in range(long):
@@ -146,7 +150,7 @@ def table(skip=(), mirrored=False, **bad):
 
 
 def bars(got):
-    return {what: bar for (_, what), (_, bar) in got.items() if bar not in (tp.HELD, "")}
+    return {what: bar for (_, what), (_, bar) in got.items() if bar not in (tp.HELD, "they fit", "")}
 
 
 def test():
@@ -166,17 +170,19 @@ def test():
     gaze, lips, chews, hand, scratch = "A looks at the lamp, or beside it", "who speaks", "the same, where the quiet one chews", "an open hand beside the head", "a scratched head, taken for one"
     back, nobody, behind, side, does = "back in the picture: told as who they are", "nobody there: seconds with somebody", "their back to the lamp: seconds with somebody", "sideways: seconds with somebody", "what they do"
     speech, music, laugh, walk, knock = "speech, where it is", "music, where it is", "laughter, where it is", "footsteps, where it is", "knocks heard as a door"
+    moved, seats = "moved over to the other's seat: told as the other", "looks where the one asked to turn away did, and where the other one did"
+    unsure = "NOT CHECKED: who is A and who is B isn't sure"
     still, elsewhere = "still, and clapping: windows with any of the five", "music, laughter, door or footsteps in another's block"
     for bad, wanted in (
             (dict(ghost=True), {ghost: held}), (dict(small=True), {}), (dict(one_face=True), {both: held}),
             (dict(not_found=True), {}),
             (dict(not_found="twice"), {found: held, same: held}), (dict(slow=True), {}),
-            (dict(turn_new=True), {same: held}), (dict(turns_not=True), {same: "none lost"}),
+            (dict(turn_new=True), {same: held}), (dict(turns_not=True), {same: "none lost", seats: unsure}),
             (dict(gaze="wrong"), {gaze: held}), (dict(gaze="late"), {}), (dict(gaze="none"), {gaze: gone}),
             (dict(lips="chew"), {lips: held, chews: held}), (dict(lips="close"), {lips: held}), (dict(lips="one"), {lips: held}), (dict(lips="low"), {lips: held}), (dict(lips="none"), {lips: gone, chews: gone}),
             (dict(hands="few"), {hand: held}), (dict(hands="scratch"), {scratch: held}), (dict(hands="late"), {}),
             (dict(told="wrong"), {back: held}), (dict(told="one_wrong"), {back: held}), (dict(told="late"), {}), (dict(told="nothing"), {back: held}), (dict(own_number=True), {back: gone}),
-            (dict(body="ghost"), {nobody: held}), (dict(body="narrow"), {behind: held}), (dict(body="unsure"), {side: held}), (dict(body="silent"), {behind: held}), (dict(body="none"), {behind: gone, side: gone}),
+            (dict(body="ghost"), {nobody: held}), (dict(body="narrow"), {behind: held}), (dict(body="unsure"), {side: held}), (dict(body="silent"), {behind: held}), (dict(moves="wrong"), {moved: held}), (dict(moves="right"), {}), (dict(body="none"), {nobody: gone, behind: gone, side: gone}),
             (dict(doing="do-read"), {does: held}), (dict(doing="none"), {does: gone}),
             (dict(sounds="clap"), {still: held}), (dict(sounds="elsewhere"), {elsewhere: held}), (dict(sounds="one_knock"), {knock: held}), (dict(sounds="few"), {speech: held, laugh: held, walk: held}),
             (dict(sounds="gaps"), {}), (dict(sounds="none"), dict.fromkeys((speech, music, laugh, walk, knock, still, elsewhere), gone))):
@@ -213,6 +219,6 @@ def test():
         with contextlib.redirect_stdout(told):
             tp.main(types.SimpleNamespace(steps=steps, apart=5 * S, mirrored=False, files=[record]))
     told = told.getvalue()
-    assert told.startswith("76 of 76 steps") and told.count("| held |") == len(good) and "MISSED" not in told, told
+    assert told.startswith("76 of 76 steps") and told.count("| held |") == len(good) - 1 and "MISSED" not in told, told
     assert not re.search(r"\bf\d|1767|\d\d:\d\d", told), "a number of a face, or a time of day"
     print("test: green")

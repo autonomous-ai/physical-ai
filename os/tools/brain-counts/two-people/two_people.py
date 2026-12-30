@@ -18,7 +18,7 @@ The script checks that by who turns away, and stops where it doesn't fit.
 | XGaze | A looks at the lamp, or 60 cm beside it: what most looks of the step say | 10 of 12 right, 1 wrong at most |
 | Light-ASD (with Face Mesh) | a turn's seconds, judged as the world does (`speaker.rs`): who speaks · the quiet one chews | 9 of 12 right, 1 wrong at most · never the one who chews |
 | Hands | an open hand · a scratched head | 8 of 10 · 1 of 5 at most |
-| SFace | back in the picture under a new number: told as who they are | 7 of 8 right, none wrong |
+| SFace | back in the picture under a new number: told as who they are · whoever moves over to the other's seat: told as the other | 7 of 8 right, none wrong · none |
 | MoveNet | nobody there: seconds with somebody · the back, and the side: seconds with somebody | none · 8 of 10 each |
 | PE-Core | what they do, by the reads that hold nothing older | more than half right in each of the three |
 | YAMNet (ten's bars) | 0.5 or more: speech, and music · laughter, and footsteps · knocks · still and clapping | 8 of 10 windows each · 3 windows each · 2 of 3 · none of the five; and music, laughter, door and footsteps in no other block |
@@ -108,15 +108,15 @@ class Sitting:
     def face_of(self, who, faces):
         return next((one for one in faces if self.people.get(one["id"]) == who), None)
 
-    def seats_fit(self):
-        """Whoever is asked to turn away is the one who does."""
+    def turned(self):
+        """{True: looks in which whoever was asked to turn away did, False: in which the other one did}"""
         away = collections.Counter()
         for step in self.steps("turn-"):
             for _, faces, _ in self.within(FACES, step, 2, -3):
                 for who in "AB":
                     one = self.face_of(who, faces)
                     away[who == step.split("-")[1]] += one is None or one.get("facing") is False
-        return away[True] >= away[False]
+        return away
 
 
 def share(part, whole):
@@ -132,7 +132,7 @@ def nobody_there(day):
     some = sum(bool(faces) for _, faces, _ in looks)
     bodies = seconds_with(day, "out", 10, -35)
     return [("YuNet", "nobody there: looks with a face", share(some, len(looks)), verdict(len(looks), some * 100 <= len(looks))),
-            ("MoveNet", "nobody there: seconds with somebody", share(*bodies), verdict(bodies[1], not bodies[0]))]
+            ("MoveNet", "nobody there: seconds with somebody", share(*bodies), verdict(len(day.said[BODIES]), not bodies[0]))]
 
 
 def seconds_with(day, step, skip, end):
@@ -205,13 +205,13 @@ def who_speaks(day):
             ("Light-ASD (with Face Mesh)", "the same, where the quiet one chews", told(chewed), verdict(len(lips), not chewed["wrong"]))]
 
 
-def known_as(day, who, numbers, since, until):
-    """How a face that is `who`, and none of `numbers`, was told to be somebody the lamp had: right, wrong, nothing said; None if no new one came."""
+def known_as(day, who, numbers, since, until, came_by=None):
+    """How a face that is `who`, and none of `numbers`, was told to be somebody the lamp had: right, wrong, nothing said; None if no new one came (by `came_by`; it may be told of until `until`)."""
     new, told = set(), set()
     for at, faces, body in day.looks:
         if since <= at < until:
             for one in faces:
-                if day.people.get(one["id"]) == who and one["id"] not in numbers:
+                if day.people.get(one["id"]) == who and one["id"] not in numbers and (one["id"] in new or at < (came_by or until)):
                     new.add(one["id"])
                     told |= {day.people.get(was) for was in (one.get("follows"), (body.get("again") or {}).get(one["id"])) if was}
     if not new:
@@ -259,10 +259,17 @@ def came_back(day):
         who, (since, until) = step.split("-")[2], day.at[step]
         had = {one["id"] for at, faces, _ in day.looks if at < since + 2 * S for one in faces}
         after = [day.at[later][0] for later in steps if later.split("-")[2] == who and day.at[later][0] > since]
-        came[known_as(day, who, had, since + 2 * S, min(after + [until + 20 * S])) or "no new number"] += 1
+        came[known_as(day, who, had, since + 2 * S, min(after + [until + 20 * S]), until + S) or "no new number"] += 1
     whole = sum(came.values())
+    moved = collections.Counter()
+    for step in (step for step in steps if step.startswith("back-swap")):
+        since, until = day.at[step]
+        had = {one["id"] for at, faces, _ in day.looks if at < since + 2 * S for one in faces}
+        moved[known_as(day, other(step.split("-")[2]), had, since + 2 * S, until) or "kept their number"] += 1
+    swaps = sum(moved.values())
     return [("SFace", "back in the picture: told as who they are", f"{share(came['right'], whole)} right, {came['wrong']} wrong, {came['nothing said']} nothing said, {came['no new number']} without a new number",
-             verdict(came["right"] + came["wrong"] + came["nothing said"], came["right"] >= 7 and not came["wrong"]))]
+             verdict(came["right"] + came["wrong"] + came["nothing said"], came["right"] >= 7 and not came["wrong"])),
+            ("SFace", "moved over to the other's seat: told as the other", f"{share(moved['wrong'], swaps)}, {moved['kept their number']} kept their number, {moved['nothing said']} nothing said", verdict(swaps if day.looks else 0, not moved["wrong"]))]
 
 
 def bodies(day):
@@ -310,10 +317,12 @@ def sounds(day):
 
 def count(began, rows, mirrored=False):
     day = Sitting(began, rows, mirrored)
-    if day.looks and not day.seats_fit():
+    turned = day.turned()
+    if turned[True] < turned[False]:
         raise SystemExit("whoever was asked to turn away isn't the one who did: B sat at A's left hand, or the picture is mirrored. Again with --mirrored turned round")
     parts = ((nobody_there, "out"), (both_there, "look-"), (where_they_look, "look-"), (who_speaks, "speak-"), (turned_away, "turn-"), (hands, "hand-"), (came_back, "back-"), (bodies, "body-"), (what_they_do, "do-"), (sounds, "sound-"))
-    return day, [row for part, start in parts if day.steps(start) for row in part(day)]
+    seats = ("the seats", "looks where the one asked to turn away did, and where the other one did", f"{turned[True]}, {turned[False]}", "they fit" if turned[True] > turned[False] else "NOT CHECKED: who is A and who is B isn't sure")
+    return day, [seats] + [row for part, start in parts if day.steps(start) for row in part(day)]
 
 
 def main(args):
