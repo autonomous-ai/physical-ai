@@ -1608,10 +1608,15 @@ impl Run<'_, '_> {
                 // A retired unit the round that took this build could not
                 // retire (its stop refused, or that round's updater older
                 // than this one): retired now, at the same build (#13093).
-                let installed = installed_units(self.config).map_err(|error| {
-                    Outcome::Failed(format!("the units cannot be read: {error}"))
-                })?;
-                self.retiring = self.retiring_here(&manifest, &installed);
+                // Only a managed updater retires, so the units are read only
+                // then: a root of no units (the publisher's verify-only
+                // check) stays up to date without examining them.
+                if self.managed_updater() {
+                    let installed = installed_units(self.config).map_err(|error| {
+                        Outcome::Failed(format!("the units cannot be read: {error}"))
+                    })?;
+                    self.retiring = self.retiring_here(&manifest, &installed);
+                }
                 if changes.is_empty() && self.setting_writes.is_empty() && self.retiring.is_empty()
                 {
                     return Err(Outcome::UpToDate(manifest.sequence));
