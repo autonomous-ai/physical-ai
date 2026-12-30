@@ -31,10 +31,9 @@ def write(program, names, ends, out, whole):
     count = collections.Counter()
 
     def others():
-        for name in names:
-            for at, _, topic, body in btw.lines(name):
-                if topic not in OWN and (ends[0] is None or ends[0] <= at <= ends[1]):
-                    yield at, 0, topic, json.dumps({"t": topic, "at": at, "b": json.loads(body)}, ensure_ascii=False) + "\n"
+        for at, _, topic, body in heapq.merge(*map(btw.lines, names), key=lambda row: row[0]):
+            if topic not in OWN and (ends[0] is None or ends[0] <= at <= ends[1]):
+                yield at, 0, topic, json.dumps({"t": topic, "at": at, "b": json.loads(body)}, ensure_ascii=False) + "\n"
 
     def world(said):
         for line in said:
@@ -75,6 +74,14 @@ def test(program):
             assert 170 <= count["world/state"] <= 400 and count["world/events"] == len(kinds), count
             assert all(at + 10_000 <= one["at"] <= at + 190_000 for one in said) and [one["at"] for one in said] == sorted(one["at"] for one in said)
             assert "the old world" not in out.read_text() and (count["voice/line"] == 180) is whole and (out.stat().st_mode & 0o777) == 0o600, count
+            # The same day as one file a topic is the same day.
+            parts = []
+            for topic in sorted({row["t"] for row in rows}):
+                parts.append(str(pathlib.Path(folder) / (topic.replace("/", "-") + ".jsonl")))
+                pathlib.Path(parts[-1]).write_text("".join(json.dumps(row) + "\n" for row in rows if row["t"] == topic))
+            apart = pathlib.Path(folder) / f"apart-{whole}.jsonl"
+            write(program, parts, (at + 10_000, at + 190_000), apart, whole)
+            assert apart.read_text() == out.read_text(), "file behind file, and not by time"
             # Each event stands in the list of the state right before it.
             state = None
             for one in said:

@@ -168,23 +168,23 @@ def record(names, ends, out):
     """The recording; and what of it `whose_sitting` needs, with the lamp's own world."""
     ahead, rows, topics, first = clock(names) or 0, [], {}, None
     with open(out, "w") as to:
-        for n, name in enumerate(names):
-            for at, _, topic, body in lines(name):
-                if ends[0] is not None and at < ends[0] or ends[1] is not None and at > ends[1]:
-                    continue
-                at_us = at * 1000 - ahead
-                if first is None:
-                    first = at
-                    to.write(json.dumps({"recording": {"format": 1, "boot": None, "recv_us": at_us, "recv_unix_ms": at}}) + "\n")
-                topics[topic] = topics.get(topic, 0) + 1
-                if topic == ws.WORLD:
-                    rows.append((at, topic, ws.people(body)))
-                    body = json.dumps({"people": [], "quiet_hours": json.loads(body).get("quiet_hours", False)})
-                elif topic in (ws.FACES, ws.PRESENCE):
-                    rows.append((at, topic, json.loads(body)))
-                header = {"topic": topic, "kind": "latest", "enc": "json", "source": SOURCES.get(topic, "record"), "boot": "0123456789abcdef",
-                          "seq": topics[topic], "at_us": at_us, "at_unix_ms": at}
-                to.write(json.dumps({"n": len(rows), "recv_us": at_us, "header": header, "payload_b64": base64.b64encode(body.encode()).decode()}) + "\n")
+        # A day may lie there as one file a topic: by time and not file behind file, else each topic has a world of its own (the PM on #13196, 30 Dec: some forty).
+        for at, _, topic, body in heapq.merge(*map(lines, names), key=lambda row: row[0]):
+            if ends[0] is not None and at < ends[0] or ends[1] is not None and at > ends[1]:
+                continue
+            at_us = at * 1000 - ahead
+            if first is None:
+                first = at
+                to.write(json.dumps({"recording": {"format": 1, "boot": None, "recv_us": at_us, "recv_unix_ms": at}}) + "\n")
+            topics[topic] = topics.get(topic, 0) + 1
+            if topic == ws.WORLD:
+                rows.append((at, topic, ws.people(body)))
+                body = json.dumps({"people": [], "quiet_hours": json.loads(body).get("quiet_hours", False)})
+            elif topic in (ws.FACES, ws.PRESENCE):
+                rows.append((at, topic, json.loads(body)))
+            header = {"topic": topic, "kind": "latest", "enc": "json", "source": SOURCES.get(topic, "record"), "boot": "0123456789abcdef",
+                      "seq": topics[topic], "at_us": at_us, "at_unix_ms": at}
+            to.write(json.dumps({"n": len(rows), "recv_us": at_us, "header": header, "payload_b64": base64.b64encode(body.encode()).decode()}) + "\n")
     return ahead, rows, topics
 
 
