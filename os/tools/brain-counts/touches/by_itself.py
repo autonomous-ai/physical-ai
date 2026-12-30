@@ -1,6 +1,6 @@
 """The lamp moves and nobody asked for it. What was the *body* doing by itself just then? (D5 on #13196, 30 December: 19 moves in an hour alone, 8 with no asker.)
 
-    python3 -B -I by_itself.py FILE... [--from HH:MM[:SS]] [--to HH:MM[:SS]] [--all]
+    python3 -B -I by_itself.py FILE... [--from HH:MM[:SS]] [--to HH:MM[:SS]] [--empty] [--all]
     python3 -B -I by_itself.py --test
 
 FILE as for `nobody.py`, with `body/joint_states`, `body/posture`, `body/now`, `act/progress`, `body/gaze_command`, `world/state`; `act/request`, `hearing/line`,
@@ -12,15 +12,18 @@ its acts and nobody's: no word, no id, no name.
 - **What it was,** the first of these that's true of it:
   1. **getting up, lying down:** the stand went up or down by 5 percent or more. Beside it what the bus had last before it, up to 10 s: that's when, no proof of why
   2. **an act:** `body/now` has an ask, another's move or a reflex in it, or one ended within a second before. By `act/progress`: who asked
-  3. **it follows:** a gaze was commanded in it (`body/gaze_command`)
+  3. **it follows:** in it a gaze had a face or a thing (`body/gaze_command`). *Most of them have nothing: `pai-attention` says one after each look (Moves, 30 Dec)*
   4. **told to stop, and slipped:** the goal of the joint that turned farthest came back by 10 counts or more to where the joint stood
   5. **moved with its goal still:** that joint's goal stayed within a degree. It sank, or something moved it; a hand if `body/hand` says so
-  6. **its own goal turned:** a pose, a shift at rest, a mood. The body's or the feelings', and the bus doesn't say which
-- **Somebody there** by `world/state`'s `here`, at its beginning.
+  6. **the way home from a look:** its own goal turned, and the last thing it followed was less than 15 s before: 6 s until it lets go, up to 8 for the way
+     (Moves). Nobody asked, and still it's the glance's and not the body's
+  7. **its own goal turned:** a pose, a shift at rest, a mood. The body's or the feelings', and the bus doesn't say which
+- **Somebody there** by `world/state`'s `here`, at its beginning. **`--empty`: the room is known to have been empty,** and all of it counts as nobody there: in the
+  hour that this was written for the lamp believed that it had company for 56 of 60 minutes (Light, 30 Dec).
 - **Tries nobody sees:** a goal that goes 15 counts or more ahead of a joint that doesn't turn, and comes back. It pushes at a stop. Counted by the hour, as
   such a push is heard, and since 30 December, evening, there may be more of them (a wait that grows, in place of five minutes).
 
-**Bars, set before any run (30 Dec 2026),** for time with nobody there: of 4, 5 and 6 together at most 2 an hour; tries at most 4 an hour. Getting up is counted
+**Bars, set before any run (30 Dec 2026),** for time with nobody there: of 4, 5 and 7 together at most 2 an hour; tries at most 4 an hour. Getting up is counted
 and not judged: whether there was a reason is for whoever has the ears and the eyes. Under half an hour with nobody there: no verdict."""
 import argparse, collections, math, os, sys  # noqa: E401
 
@@ -31,12 +34,13 @@ JOINTS, POSTURE, NOW, PROGRESS, GAZE, WORLD = "body/joint_states", "body/posture
 BEFORE = {"act/request": "an ask", "hearing/line": "a line", "call/verdict": "a verdict on a line", "thought/step": "a thought"}
 nobody.WANTED += (JOINTS, POSTURE, NOW, PROGRESS, GAZE, WORLD, *BEFORE)
 SPEED, OVER_S, BREAK_S, SIZE, SHARE, AHEAD, BACK, COUNT = 2.0, 0.4, 0.6, 3.0, 5, 15 * 360 / 4096, 10 * 360 / 4096, 360 / 4096
-KINDS = ("getting up", "lying down", "an act", "it follows", "told to stop, and slipped", "moved with its goal still", "its own goal turned")
-OWN, HALF_HOUR = KINDS[4:], 1800
+KINDS = ("getting up", "lying down", "an act", "it follows", "told to stop, and slipped", "moved with its goal still", "the way home from a look", "its own goal turned")
+OWN, HALF_HOUR, HOME_S = (KINDS[4], KINDS[5], KINDS[7]), 1800, 15.0
 
 
 class Body:
-    def __init__(self):
+    def __init__(self, empty=False):
+        self.empty = empty
         self.joints, self.moves, self.tries, self.topics = collections.deque(), [], [], collections.Counter()
         self.now, self.last_move, self.here, self.acts, self.before = None, -9.0, None, {}, collections.deque(maxlen=60)
         self.stands, self.gazed, self.hand, self.share, self.ahead = collections.deque(maxlen=400), -9.0, False, None, {}
@@ -61,7 +65,8 @@ class Body:
             who = body.get("asked_by") or (body.get("from") if isinstance(body.get("from"), str) else None) or "?"
             self.acts[body.get("id")] = f"{body.get('what')} ({who})"
         elif topic == GAZE:
-            self.gazed = at
+            if body.get("thing") or body.get("face") and not body.get("let_go"):
+                self.gazed = at
         elif topic == nobody.HAND:
             self.hand = bool(body.get("pushed"))
         elif topic == WORLD:
@@ -72,10 +77,13 @@ class Body:
         if topic in BEFORE:
             self.before.append((at, BEFORE[topic]))
 
+    def alone(self):
+        return self.empty or self.here is False
+
     def turn(self, at, joints):
         if self.last is not None and at - self.last <= 1.0:
             self.whole_s += at - self.last
-            self.alone_s += (at - self.last) * (self.here is False)
+            self.alone_s += (at - self.last) * (self.alone())
         elif self.last is not None:
             self.joints.clear()
         self.last = at
@@ -91,11 +99,11 @@ class Body:
                     self.ahead[n] = (at, is_)
             elif pushed is not None:
                 if abs(is_ - pushed[1]) <= 6 * COUNT and abs(goal - is_) <= BACK and at - pushed[0] < 5:
-                    self.tries.append((at, n, self.here is False))
+                    self.tries.append((at, n, self.alone()))
                 del self.ahead[n]
         move = self.moves[-1] if self.moves and at - self.moves[-1]["till"] <= BREAK_S else None
         if fast and move is None:
-            move = {"at": first_at, "till": at, "rows": list(self.joints), "alone": self.here is False, "plays": None, "gaze": False, "hand": False, "here": self.here,
+            move = {"at": first_at, "till": at, "rows": list(self.joints), "alone": self.alone(), "plays": None, "gaze": False, "home": first_at - self.gazed <= HOME_S, "hand": False, "here": self.here,
                     "before": [what for when, what in self.before if first_at - 10 <= when <= first_at][-1:]}
             self.moves.append(move)
         if move is not None:
@@ -136,8 +144,10 @@ class Body:
                 kind, why = KINDS[4], ""
             elif max(goals) - min(goals) <= 1.0:
                 kind, why = KINDS[5], "a hand, by the arm" if move["hand"] else ""
-            else:
+            elif move["home"]:
                 kind, why = KINDS[6], ""
+            else:
+                kind, why = KINDS[7], ""
             out.append({"at": move["at"], "s": move["till"] - move["at"], "joint": most, "deg": went[most], "kind": kind, "why": why, "alone": move["alone"]})
         return out
 
@@ -187,13 +197,16 @@ def test():
             roll = [0.0 if t < 510 else -4.0, max(4 - (t - 500) * 4, -4)]
         if 600 <= t < 700:
             roll = [min(-4 + (t - 600) * 5, 3), min(-4 + (t - 600) * 5, 3)]  # A pose of its own.
-        if t >= 700:
+        if 1000 <= t < 1100:
+            there = min(max((t - 1000.4) * 10, 0), 9) - min(max((t - 1010) * 5, 0), 9)
+            roll = [3.0 + there, 3.0 + there]
+        elif t >= 700:
             roll = [3.0 + (3 if 800 <= t < 801 or 900 <= t < 901 else 0), 3.0]  # Two tries that nobody sees.
         return shoulder, roll
 
     for n in range(int(3600 * 12)):
         t = n / 12
-        if 60 < t < 3000 and not any(a - 2 <= t <= a + 12 for a in (100, 200, 300, 400, 500, 600, 700, 800, 900)):
+        if 60 < t < 3000 and not any(a - 2 <= t <= a + 12 for a in (100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1010)):
             if n % 6:
                 continue
         shoulder, roll = course(t)
@@ -201,16 +214,27 @@ def test():
         if n % 12 == 0 or 100 <= t <= 104 or 200 <= t <= 204:
             say(t, POSTURE, {"share": round(shoulder / 30 * 100), "stand": "standing"})
             say(t, NOW, {"ask": "a1" if 300 <= t < 302 else None})
+    # Most gazes have nothing to follow; at 700 one has a thing, the head goes there, and home by itself some seconds later.
+    for t in range(0, 3000):
+        say(t + 0.05, GAZE, {"face": None, "thing": None} if t % 2 else {"face": {"track": "f"}, "let_go": True})
+    say(1000.5, GAZE, {"thing": {"x": 1}}), say(1000.9, GAZE, {"thing": {"x": 1}})
     say(96.0, "hearing/line", {}), say(299.9, PROGRESS, {"id": "a1", "what": "move.nod", "asked_by": "thought"}), say(299.95, NOW, {"ask": "a1"})
     for at, topic, what in sorted(told, key=lambda row: row[0]):
         body.take(1_798_474_000 + at, topic, what)
     moves = body.done()
     assert [(round(move["at"] - 1_798_474_000), move["kind"]) for move in moves] == [
-        (100, "getting up"), (200, "lying down"), (300, "an act"), (400, "told to stop, and slipped"), (500, "moved with its goal still"), (600, "its own goal turned")], [
+        (100, "getting up"), (200, "lying down"), (300, "an act"), (400, "told to stop, and slipped"), (500, "moved with its goal still"), (600, "its own goal turned"),
+        (1000, "it follows"), (1010, "the way home from a look")], [
             (round(move["at"] - 1_798_474_000, 1), move["kind"], move["why"]) for move in moves]
     assert moves[0]["why"] == "a line" and moves[1]["why"] == "nothing in 10 s before" and moves[2]["why"] == "move.nod (thought)", moves
     assert len(body.tries) == 2, body.tries
     assert show(body) == (False, True)
+    company = [(at, topic, {"here": {"someone": True}} if topic == WORLD else what) for at, topic, what in told]
+    for empty, alone in ((False, 0), (True, 8)):  # It believes that it has company, and the room is known to be empty.
+        body = Body(empty)
+        for at, topic, what in sorted(company, key=lambda row: row[0]):
+            body.take(1_798_474_000 + at, topic, what)
+        assert sum(move["alone"] for move in body.done()) == alone and (body.alone_s > 3000) == empty
     print("ok")
 
 
@@ -220,11 +244,12 @@ if __name__ == "__main__":
     args.add_argument("--from", dest="first")
     args.add_argument("--to", dest="last")
     args.add_argument("--all", action="store_true", help="also the moves with somebody there")
+    args.add_argument("--empty", action="store_true", help="the room is known to have been empty, whatever the lamp believed")
     args.add_argument("--test", action="store_true")
     said = args.parse_args()
     if said.test:
         sys.exit(test())
-    seen = Body()
+    seen = Body(said.empty)
     for when, on, what in nobody.rows(said.files, said.first, said.last):
         if on is not None and isinstance(what, dict):
             seen.take(when, on, what)
