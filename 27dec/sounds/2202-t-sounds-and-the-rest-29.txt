@@ -1,0 +1,15 @@
+b5f90991e9, and_the_rest.py, 29 Dec 08:02 to 14:53
+
+answers that began: 69; not said to their end: 2, in 2 parts
+
+| by whom | broke off | nothing left worth telling | the rest came by itself | came as they asked | never came |
+|---|---:|---:|---:|---:|---:|
+| a stop | 1 | 1 | 0 | 0 | 0 |
+| a line for the lamp | 0 | 0 | 0 | 0 | 0 |
+| a line for somebody else | 0 | 0 | 0 | 0 | 0 |
+| a sound with no word | 0 | 0 | 0 | 0 | 0 |
+| a fault | 0 | 0 | 0 | 0 | 0 |
+| nobody | 1 | 0 | 0 | 0 | 1 |
+
+broke off with nobody meaning it, and the rest never came: 1 of 69: HELD
+rest29  09:44:34  after 1.2 s, by nobody (user_interrupted); 5 words left: never came

@@ -1,0 +1,14 @@
+b5f90991e9, and_the_rest.py, ten lists from 19:02 to 21:37
+
+answers that began: 191; not said to their end: 5, in 5 parts
+
+| by whom | broke off | nothing left worth telling | the rest came by itself | came as they asked | never came |
+|---|---:|---:|---:|---:|---:|
+| a stop | 0 | 0 | 0 | 0 | 0 |
+| a line for the lamp | 5 | 1 | 0 | 2 | 2 |
+| a line for somebody else | 0 | 0 | 0 | 0 | 0 |
+| a sound with no word | 0 | 0 | 0 | 0 | 0 |
+| a fault | 0 | 0 | 0 | 0 | 0 |
+| nobody | 0 | 0 | 0 | 0 | 0 |
+
+broke off with nobody meaning it, and the rest never came: 0 of 191: HELD
