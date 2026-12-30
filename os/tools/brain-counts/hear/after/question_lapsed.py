@@ -3,6 +3,7 @@
 
     question_lapsed.py ASKS.json --test          no model
     question_lapsed.py ASKS.json OUT.jsonl       the relay's names as in word_or_look.py; one call at a time; begun again it goes on
+    question_lapsed.py ASKS.json OUT.jsonl --half    behind that, into the same OUT: Reviewer 4's third way, only the half that orders words is left out
 
 Only the lines of ASKS (real_asks.py) where that line stood and somebody had said something "not to you" since the lamp asked. Each is asked twice with it and twice without, always with Builder 4's sentence behind the line. ASKS and OUT hold people's words and stay on this Mac; printed are numbers.
 Bars, before any call: nothing asked: without a word in at least 15 in 100 more of the answers than with it · said to it: no more answers lost and no fewer functions called than with it. Fewer than 20 and 12 lines: no verdict.
@@ -23,7 +24,20 @@ def others_since(x):
 def without(messages):
     first = messages[0]; return [{**first, "content": "\n".join(l for l in first["content"].split("\n") if not l.startswith(TOLD))}, *messages[1:]]
 
+HALF = re.compile(r" To anything else you say what you think of it: this time you don't keep the talk going by asking\.")
+def half(messages):
+    """Reviewer 4's third way: what to do with a yes stays, what orders words goes"""
+    first = messages[0]; return [{**first, "content": "\n".join(HALF.sub("", l) if l.startswith(TOLD) else l for l in first["content"].split("\n"))}, *messages[1:]]
+
 def chosen(X): return [i for i, x in enumerate(X) if x["words"].strip() and told(x) and (others_since(x) or 0) > 0]
+
+def by_line(X, R, way):
+    """what goes for good and not by lot: a function, or an answer, there both times with it and neither time in the other way"""
+    I = [i for i in chosen(X) if all((i, w, t) in R for w in ("with", way) for t in TURNS)]; out = []
+    for name, J in (("nothing asked", [i for i in I if X[i]["kind"] in NOTHING]), ("said to it", [i for i in I if X[i]["kind"] not in NOTHING])):
+        has = {"function": lambda r: bool(r[1]), "answer": lambda r: found(*r)[0] != "quiet"}
+        out.append(f"{way}, {name}, {len(J)} lines: looks {sum(found(*R[i, way, t])[0] == 'quiet' for i in J for t in TURNS)} of {2 * len(J)}" + "".join(f" · {k} gone for good {sum(all(h(R[i, 'with', t]) for t in TURNS) and not any(h(R[i, way, t]) for t in TURNS) for i in J)}, come for good {sum(all(h(R[i, way, t]) for t in TURNS) and not any(h(R[i, 'with', t]) for t in TURNS) for i in J)}" for k, h in has.items()))
+    return out
 
 def verdict(X, R):
     I = [i for i in chosen(X) if all((i, w, t) in R for w in ("with", "without") for t in TURNS)]; P = ["| | lines | answers | without a word, told as today | not told | with a function, told | not told |", "|---|---:|---:|---:|---:|---:|---:|"]; n = {}
@@ -36,6 +50,7 @@ def verdict(X, R):
 
 def test(X):
     I = chosen(X); assert all(told(X[i]) == 1 and TOLD not in json.dumps(without(X[i]["messages"])) and len(without(X[i]["messages"])[0]["content"].split("\n")) == len(X[i]["messages"][0]["content"].split("\n")) - 1 for i in I)
+    assert all(TOLD in half(X[i]["messages"])[0]["content"] and "To anything else you say what you think of it" not in half(X[i]["messages"])[0]["content"] for i in I)
     R = {(i, w, t): ("[quiet]" if w == "without" and X[i]["kind"] in NOTHING else "Hm.", []) for i in I for w in ("with", "without") for t in TURNS}; good = verdict(X, R)[-1]
     assert good.endswith("HELD on our Qwen") or good.startswith("NO VERDICT"), good
     s = next(i for i in I if X[i]["kind"] not in NOTHING); assert not verdict(X, {**R, (s, "without", 0): ("[quiet]", [])})[-1].endswith("HELD on our Qwen") and not verdict(X, {**R, (s, "with", 0): ("Hm.", ["light"])})[-1].endswith("HELD on our Qwen")
@@ -50,11 +65,11 @@ def main():
     for t in TURNS:
         for i in chosen(X):
             m = X[i]["messages"]
-            for way in (("with", "without") if t == 0 else ("without", "with")):
+            for way in ("half",) if "--half" in sys.argv else (("with", "without") if t == 0 else ("without", "with")):
                 if (i, way, t) in R: continue
-                got = lane.ask(with_it(m if way == "with" else without(m), say), X[i]["tools"])
+                got = lane.ask(with_it({"with": lambda m: m, "without": without, "half": half}[way](m), say), X[i]["tools"])
                 if got is None: continue
                 R[i, way, t] = got; open(out, "a").write(json.dumps({"n": i, "way": way, "turn": t, "text": got[0], "calls": got[1]}, ensure_ascii=False) + "\n")
         print("round", t + 1, time.strftime("%H:%M:%S"), flush=True)
-    print("\n".join(verdict(X, R)), dict(lane.used))
+    print("\n".join(verdict(X, R) + by_line(X, R, "without") + (by_line(X, R, "half") if "--half" in sys.argv else [])), dict(lane.used))
 if __name__ == "__main__": main()
