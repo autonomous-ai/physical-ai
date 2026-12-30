@@ -1,0 +1,42 @@
+c55d428b19, list_made.py, program 19459bc4 (gz f6fac8b0), 30 Dec 14:40 to 15:35, one file by time
+
+All it leans on is there.
+
+**the oldest goes first:** Full, it reaches back 205 s in the middle, 114 at one in ten (32252 pictures); its oldest act 0 s and 0, the oldest line 192 s and 101
+**what is of the moment goes first:** Full, it reaches back 325 s in the middle, 207 at one in ten (31769 pictures); its oldest act 0 s and 0, the oldest line 320 s and 204
+
+978 entries
+Full, it reaches back 325 s in the middle, 207 at one in ten (31769 pictures); its oldest act 0 s and 0, the oldest line 320 s and 204
+
+| kind | entries |
+|---|---:|
+| Heard | 323 |
+| Facing | 149 |
+| FacingAway | 136 |
+| Near | 99 |
+| MovedBack | 85 |
+| FaceCame | 75 |
+| FaceGone | 58 |
+| PutRight: SomebodyElse | 27 |
+| PutRight: SameAsBefore | 13 |
+| Arrived | 5 |
+| Left | 5 |
+| PutRight: NotTheOneBefore | 3 |
+
+"Another person", as told by `face_came`: 17 near, 58 far
+The eyes say of them they are unlike at least one from before: 26 near, 22 far; 0.0 s after they came in the middle, 4.8 at one in ten the latest
+
+24:06 | Left | since 22:45 | at the desk: nobody says | a body seen 0 s ago | 
+31:05 | Arrived | since 31:05 | at the desk: nobody says | a body seen 0 s ago | 500 s after they were last seen
+43:02 | Left | since 41:41 | at the desk: nobody says | a body seen 0 s ago | 
+45:41 | Arrived | since 45:41 | at the desk: nobody says | a body seen 0 s ago | 239 s after they were last seen
+48:05 | Left | since 46:45 | at the desk: nobody says | a body seen 0 s ago | 
+48:08 | Arrived | since 48:08 | at the desk: nobody says | a body seen 0 s ago | 82 s after they were last seen
+49:47 | Left | since 48:26 | at the desk: nobody says | a body seen 0 s ago | 
+49:53 | Arrived | since 49:53 | at the desk: nobody says | a body seen 0 s ago | 87 s after they were last seen
+51:50 | Left | since 50:29 | at the desk: nobody says | a body seen 0 s ago | 
+52:07 | Arrived | since 52:07 | at the desk: nobody says | a body seen 0 s ago | 98 s after they were last seen
+52:10 | the one who came 2 s ago is one from before
+
+A fact back within ten seconds: {}
+

@@ -1,0 +1,34 @@
+c55d428b19, list_made.py, program 19459bc4 (gz f6fac8b0), 30 Dec 15:51 to 16:50, one file by time
+
+All it leans on is there.
+
+**the oldest goes first:** Full, it reaches back 233 s in the middle, 70 at one in ten (35060 pictures); its oldest act 0 s and 0, the oldest line 229 s and 65
+**what is of the moment goes first:** Full, it reaches back 256 s in the middle, 69 at one in ten (33751 pictures); its oldest act 0 s and 0, the oldest line 253 s and 64
+
+1247 entries
+Full, it reaches back 256 s in the middle, 69 at one in ten (33751 pictures); its oldest act 0 s and 0, the oldest line 253 s and 64
+
+| kind | entries |
+|---|---:|
+| Heard | 472 |
+| FaceCame | 194 |
+| FaceGone | 179 |
+| PutRight: NotTheOneBefore | 119 |
+| Facing | 100 |
+| FacingAway | 80 |
+| Near | 42 |
+| MovedBack | 25 |
+| PutRight: SameAsBefore | 13 |
+| PutRight: SomebodyElse | 13 |
+| PutRight: WhoSaidIt | 8 |
+| Arrived | 1 |
+| Left | 1 |
+
+"Another person", as told by `face_came`: 10 near, 184 far
+The eyes say of them they are unlike at least one from before: 8 near, 30 far; 0.0 s after they came in the middle, 4.3 at one in ten the latest
+
+28:32 | Left | since 27:11 | at the desk: nobody says | a body seen 0 s ago | 
+40:22 | Arrived | since 40:22 | at the desk: nobody says | a body seen 0 s ago | 791 s after they were last seen
+
+A fact back within ten seconds: {}
+
