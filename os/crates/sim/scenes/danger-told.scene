@@ -1,0 +1,11 @@
+# Somebody sits at the desk, busy. At 1:15 a candle burns under the curtain in the camera's picture (`camera thing`), and they don't say or do anything. The look says what
+# may well come of it and that somebody would be hurt badly; the thinking is told it word for word, and the lamp calls it out, once (31 December, #13270). Both models are
+# scripted, so it says nothing on whether they see it: only that nothing between them loses it. Run it with
+# `pai-sim run DIR --kit --full --brain --mind-script danger.model.json --thought-script danger-told.thought.json`.
+# The script can't see a picture. As in `once-thing` it goes by how old the one before is: over a minute only once the thing lies there.
+0:00 camera open
+0:03 arrive
+0:03 known p-24d4b96f58da6d4a
+0:06 sit
+1:15 camera thing
+2:00 end
