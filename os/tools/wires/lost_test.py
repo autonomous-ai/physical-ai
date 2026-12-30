@@ -27,10 +27,13 @@ class Merged(unittest.TestCase):
     def git(self, *args):
         return subprocess.run(("git", *args), cwd=self.folder.name, check=True, capture_output=True, text=True).stdout.strip()
 
-    def tree(self, fields):
+    def tree(self, fields, more=None):
         for path, text in ((MSGS, message(*fields)), (USES, uses(*fields))):
             os.makedirs(os.path.join(self.folder.name, os.path.dirname(path)), exist_ok=True)
             with open(os.path.join(self.folder.name, path), "w") as file:
+                file.write(text)
+        for path, text in (more or {}).items():
+            with open(os.path.join(self.folder.name, os.path.dirname(MSGS), path), "w") as file:
                 file.write(text)
         self.git("add", "-A")
         return self.git("write-tree")
@@ -70,6 +73,30 @@ class Merged(unittest.TestCase):
         for code, said in self.joined(["old", "new"], ["new"], ["old", "new", "yours"], ["old", "new", "yours"]):
             self.assertEqual(code, 1, said)
             self.assertIn("came back: mind `old`, taken out by the first", said)
+
+    def test_a_field_lost_from_one_message_while_another_has_its_name(self):
+        """`Told` has it in the merge and `Heard` no longer does; and a topic with a digit in it is one."""
+        heard = lambda *fields: {"heard.rs": message(*fields).replace("Told", "Heard")}
+        root = self.git("commit-tree", self.tree(["at"], heard("other")), "-m", "base")
+        first = self.git("commit-tree", self.tree(["at"], heard("other", "at")), "-p", root, "-m", "side")
+        second = self.git("commit-tree", self.tree(["at", "yours"], heard("other")), "-p", root, "-m", "side")
+        merged = self.git("commit-tree", self.tree(["at", "yours"], heard("other")), "-p", first, "-p", second, "-m", "join")
+        code, said = self.run_on(merged)
+        self.assertEqual(code, 1, said)
+        self.assertIn("lost: msgs `Heard.at`, had by the first", said)
+        self.assertIn("1 merges, 1 to look at.", said)
+
+    def test_a_topic_with_a_digit(self):
+        topic = {"sound.rs": 'pub const TOPIC: &str = "mic2/over_voice";\n'}
+        says = lambda text: {"sound.rs": topic["sound.rs"], "../../mind/src/says.rs": text}
+        with_it, without = says('fn say() { out("mic2/over_voice"); }\n'), says("fn say() {}\n")
+        root = self.git("commit-tree", self.tree(["at"], without), "-m", "base")
+        first = self.git("commit-tree", self.tree(["at"], with_it), "-p", root, "-m", "side")
+        second = self.git("commit-tree", self.tree(["at", "yours"], without), "-p", root, "-m", "side")
+        merged = self.git("commit-tree", self.tree(["at", "yours"], without), "-p", first, "-p", second, "-m", "join")
+        code, said = self.run_on(merged)
+        self.assertEqual(code, 1, said)
+        self.assertIn("lost: mind `mic2/over_voice`, had by the first", said)
 
     def test_no_merge_is_no_clean_answer(self):
         self.git("commit", "-qm", "alone", "--allow-empty")

@@ -3,8 +3,8 @@
 usage: lost.py MERGE...        each of these merges by itself
        lost.py BASE..HEAD      every merge on the way
 
-For each program: the names of fields, messages and topics (`os/crates/msgs`) that its code uses, as they stand in the merge, against what both
-sides and their common base had. It reads git alone and builds nothing.
+For each program: the names of fields, messages and topics (`os/crates/msgs`) that its code uses, and for `msgs` which message has which field, as
+they stand in the merge, against what both sides and their common base had. It reads git alone and builds nothing.
 - **lost**: a side has it, the merge doesn't, and no side had taken it out.
 - **came back**: the base has it and the merge too, though a side had taken it out.
 A hit is a place to look at and no fault yet: a function of the same name counts as well. And it can't see two changes joined wrongly while
@@ -39,9 +39,14 @@ def words(commit):
         ends = begins + int(out[at:begins].split()[-1])
         text, at = code(out[begins:ends].decode(errors="replace")), ends + 1
         program = path.split("/")[2] if path.startswith("os/") else "sdk"
-        by[program] |= set(re.findall(r"[A-Za-z_][A-Za-z0-9_]+", text)) | set(re.findall(r'"([a-z_]+(?:/[a-z_]+)+)"', text))
+        by[program] |= set(re.findall(r"[A-Za-z_][A-Za-z0-9_]+", text)) | set(re.findall(r'"([a-z0-9_]+(?:/[a-z0-9_]+)+)"', text))
         if program == "msgs":
             names |= set(re.findall(r"^\s+pub ([a-z_0-9]+):", text, flags=re.M)) | set(re.findall(r"pub (?:struct|enum) (\w+)", text))
+            # Many a field's name stands in more than one message: which message has it is told by itself.
+            for message, inside in re.findall(r"^pub struct (\w+)[^{;]*\{\n(.*?)^\}", text, flags=re.M | re.S):
+                its = {f"{message}.{field}" for field in re.findall(r"^    pub (?:r#)?([a-z_0-9]+):", inside, flags=re.M)}
+                by[program] |= its
+                names |= its
             names |= set(re.findall(r'const [A-Z_]*TOPIC[A-Z_]*: &str = "([^"]+)"', text))
     return by, names
 
