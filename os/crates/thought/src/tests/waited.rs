@@ -1363,10 +1363,24 @@ async fn a_place_it_has_no_picture_of_begins_a_thought() {
         told.contains("and saw: \"A shelf, and a man with a red box.\""),
         "{told}"
     );
-    let mut fresh = met(105, None);
+    let mut fresh = Fresh::default();
+    fresh.met(105_000_000, None, "A desk with a cup.");
     fresh.meets(105_000_000, None);
     let began = thoughts_in(&mut stream, &model, (110, 10), &plain(), false, fresh).await;
     assert_eq!(began, 0, "a thought was shown that one");
+    // The cup may have been put down since that thought: the next is told of it.
+    let began = thoughts_in(
+        &mut stream,
+        &model,
+        (140, 10),
+        &plain(),
+        false,
+        meets(140, 1.6),
+    )
+    .await;
+    assert_eq!(began, 1);
+    let told = model.asked().pop().unwrap().words;
+    assert!(told.contains("and saw: \"A desk with a cup.\""), "{told}");
 }
 
 /// Alone it looks to its left: one thought for that, though the place is new to its small look too. Whatever that thought looks at in its turn is told with the next, or it would turn from one
