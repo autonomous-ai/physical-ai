@@ -152,6 +152,8 @@ struct FaceKept {
     unlike: Vec<u64>,
     /// The body it was last seen on ([`crate::same_body`]).
     body: Option<u64>,
+    /// It was near the lamp once, by the eyes' own bar: only of such a face they read a print, by which they may know it again.
+    near: bool,
 }
 
 impl FaceKept {
@@ -807,6 +809,7 @@ impl Grown {
                     places: VecDeque::new(),
                     unlike: Vec::new(),
                     body: None,
+                    near: false,
                 });
             }
             let Some(kept) = self.tracks.iter_mut().find(|kept| kept.id == id) else {
@@ -817,6 +820,7 @@ impl Grown {
             }
             kept.seen = at_us;
             kept.body = body.of(face).or(kept.body);
+            kept.near |= face.ymax - face.ymin >= pai_msgs::SOMEONE_TALL;
             let wide = f64::from((face.xmax - face.xmin).clamp(0.0, 1.0));
             kept.places.push_back((at_us, middle_of(face), wide));
             while (kept.places.front()).is_some_and(|(at, ..)| at_us.saturating_sub(*at) > MOVED_US)
@@ -1033,12 +1037,15 @@ impl Grown {
 
     /// What goes with the id at `at`: somebody the eyes know, when it is the newest one kept of
     /// them, and else a number, when it is the newest under it that isn't only guessed. Without it
-    /// they would be somebody new, whether a name or a print knows them again.
-    fn last_of(&self, at: usize) -> (bool, bool) {
+    /// they would be somebody new, whether a name or a print knows them again. One that was never near
+    /// goes before all who were: the eyes keep as many as this, and none that was never near, so whoever
+    /// walked by across a busy room took the number of who had sat there (30 Dec, #13196).
+    fn last_of(&self, at: usize) -> (bool, bool, bool) {
         let kept = &self.tracks[at];
         let later = || self.tracks.iter().skip(at + 1);
         (
             kept.person().is_some() && later().all(|other| other.person() != kept.person()),
+            kept.near,
             later().all(|other| other.track != kept.track || other.guessed),
         )
     }
