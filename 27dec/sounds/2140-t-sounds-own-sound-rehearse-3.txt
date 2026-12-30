@@ -1,0 +1,7 @@
+d95f6c9714, own_sound.py --rehearse, about-30 of 21:25
+
+in it: act/progress 180, mind/decision 29, speaker/played 2864, speaker/play of 13 asks
+told whole with no place of their own: 3, of these how long isn't told: 0
+things that sounded and ended: 13; their sound whole 12, a block lost 0, none of it there 0
+the first 5 are 20.8 s, at 16 kHz 20.8 s; loudest sample 32768
+IT CAN BE CUT
