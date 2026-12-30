@@ -41,7 +41,8 @@ import tempfile
 
 LATELY = 30_000
 STEPS = {"brighter": "dimmer", "dimmer": "brighter", "warmer": "cooler", "cooler": "warmer"}
-WAY = {"warm": "warmer", "cool": "cooler", "white": "cooler", "bright": "brighter", "dim": "dimmer"}
+# The same step without its time. A colour is none: "warm" once more behind "warm" changes nothing (Arena, 8205016405), and stood among the steps till then.
+WAY = {"dim": "dimmer", "lift": "brighter"}
 
 
 def way(what):
@@ -63,6 +64,29 @@ def beyond(step, to, before):
         return False
     at, to = SHADES.index(colour), SHADES.index(to)
     return to > min(at + 1, 2) if step == "warmer" else to < max(at - 1, 0)
+
+
+def last(times, at, just=False):
+    """The place of the last of `times` before `at`, or at it too."""
+    return (bisect.bisect_right if just else bisect.bisect_left)(times.at, at) - 1
+
+
+class Times(list):
+    """Rows in the order of their time, found by that alone."""
+
+    def __init__(self, some):
+        super().__init__(some)
+        self.at = [one[0] for one in some]
+
+
+def leads(to, before):
+    """The step that a level or a colour is from the light before it, or None."""
+    level, colour = before
+    if to.isdigit() and level:
+        return "brighter" if int(to) > level else "dimmer" if int(to) < level else None
+    if to in SHADES and colour in SHADES and to != colour:
+        return "warmer" if SHADES.index(to) > SHADES.index(colour) else "cooler"
+    return None
 
 
 def light(action):
@@ -128,10 +152,12 @@ def count(found):
                     went.setdefault(name, at)
         elif topic == "thought/step":
             steps[body.get("id")] = body.get("at_us")
+    stood, showed = Times(stood), Times(showed)
+
     def before(cause):
         """(whether a sign was up, whose the light was) as that thought began."""
         began_us = steps.get(cause)
-        n = bisect.bisect_right(stood, (began_us / 1000 + ahead + 1, False, "")) - 1 if began_us is not None and ahead is not None else -1
+        n = last(stood, began_us / 1000 + ahead, True) if began_us is not None and ahead is not None else -1
         if n < 0 or began_us / 1000 + ahead - stood[n][0] > 3_000:
             return None, None, None, None
         return stood[n][1], asks[stood[n][2]][1] if stood[n][2] in asks else None, began_us / 1000 + ahead, stood[n][2]
@@ -140,7 +166,7 @@ def count(found):
     def another(cause, asked):
         """Whether another light stood in the world as it was asked for than as that thought began."""
         since = before(cause)[2]
-        its = [n for n in (bisect.bisect_right(showed, (when + 1, -1, "")) - 1 for when in (since, asked) if when is not None) if n >= 0]
+        its = [n for n in (last(showed, when, True) for when in (since, asked) if when is not None) if n >= 0]
         return None if len(its) < 2 else showed[its[0]][1:] != showed[its[1]][1:]
     count.another, count.showed = another, showed
     talk = sorted((went[name], what, name) for name, (_, by, what, _) in asks.items() if by == "talk" and name in went)
@@ -153,7 +179,7 @@ def count(found):
     for n, (at, what, name) in enumerate(talk):
         # Till the next light that they ask for: what comes behind that is behind that.
         until = min([at + LATELY] + [later for later, _, _ in talk[n + 1:n + 2]])
-        shown = bisect.bisect_left(showed, (at, -1, "")) - 1
+        shown = last(showed, at)
         old = showed[shown][1:] if shown >= 0 else (None, None)
         same = lambda own: own == what or beyond(what, own, old)  # noqa: B023,E731
         # The wish may have gone out a moment before the talk's light was seen to go.
@@ -176,7 +202,8 @@ def count(found):
         for since in range(int(found[0][0]), int(found[-1][0]), LATELY):
             n = bisect.bisect_right(starts, since + LATELY) - 1
             if n < 0 or since - starts[n] >= LATELY:
-                stretches.append({what for at, _, what, _ in own if since <= at < since + LATELY})
+                # A level is a step by the light there was, here as behind theirs (Arena on #13165).
+                stretches.append({one for at, _, what, _ in own if since <= at < since + LATELY for one in (what, leads(what, showed[max(last(showed, at), 0)][1:] if showed else (None, None)))})
     chance = sum(times * sum(what in one for one in stretches) for what, times in ways.items()) / (len(stretches) * len(talk)) if stretches and talk else 0.0
     return out, chance, len([1 for _, by, _, _ in asks.values() if by == "thought"])
 
@@ -239,7 +266,7 @@ def saw(record, cases):
         if name == "not told yet":
             out["sign", sign] += 1
             if since_ms is not None and since_ms >= went and ask == talks:
-                names, n = NAMES.findall(page), bisect.bisect_right(showed_of(), (since_ms + 1, -1, "")) - 1
+                names, n = NAMES.findall(page), last(showed_of(), since_ms, True)
                 level, colour = showed_of()[n][1:] if n >= 0 else (None, None)
                 out["names", "the same" if names and names[-1] == (colour, str(level)) else "another"] += 1
             out["which", None if since_ms is None else "before" if since_ms < went else "page" if ask == talks else "world"] += 1
@@ -292,7 +319,7 @@ def test():
     assert tell(*count(day(0, 0))).startswith("nothing can be said") and tell(*count(day(2, 0, lamp="blue"))) == "no fault"
     assert tell(*count(day(2, 0, chance=True))) == "no fault", "it does that all the time"
     assert tell(*count(day(2, 0, starts=False))) == "no fault", "wished and never begun"
-    assert tell(*count(day(2, 0, what="warm", lamp="warmer"))).startswith("a fault") and tell(*count(day(5, 0, n=19))) == "too few to say"
+    assert tell(*count(day(2, 0, what="warmer", lamp="warmer"))).startswith("a fault") and tell(*count(day(5, 0, n=19))) == "too few to say"
     back = count(day(5, 0, lamp="brighter"))[0]
     assert all(one[4] and not one[2] for one in back)
     assert light({"kind": "light", "what": "warm"}) == light({"kind": "call", "what": "light", "args": {"to": "warm"}}) == "warm" and light({"kind": "call", "what": "set_volume", "args": {"to": "3"}}) is None
@@ -312,6 +339,11 @@ def test():
     showing = [(at, topic, {**body, "self": {"light": {**body["self"]["light"], "level": 3, "colour": "warm"}}}) for at, topic, body in world(20)]
     by_level = lambda lamp: tell(*count(sorted(day(2, 0, lamp=lamp) + showing, key=lambda one: one[0])))  # noqa: E731
     assert by_level("2") == "no fault" and by_level("1").startswith("a fault"), "to 2 once more is nothing, to 1 is the step nobody asked for"
+    assert [leads(to, (3, "warm")) for to in ("2", "3", "5", "orange", "white", "warm", "blue")] == ["dimmer", None, "brighter", "warmer", "cooler", None, None]
+    assert by_level("1").startswith("a fault") and tell(*count(sorted(day(2, 0, lamp="1", chance=True) + showing, key=lambda one: one[0]))) == "no fault", "it does that all the time, by level too"
+    assert way("light.dim") == "dimmer" and way("warm") == "warm"
+    none = [(at, topic, {"self": {"light": None}}) if n % 3 == 0 else (at, topic, body) for n, (at, topic, body) in enumerate(showing)] + [(1_000_500, "world/state", {"self": {}})]
+    count(sorted(day(2, 0, lamp="1") + none, key=lambda one: one[0]))
     both = lambda shut_s, **more: tell(*count(sorted(day(2, 0, **more) + world(shut_s), key=lambda one: one[0])))  # noqa: E731
     both(20)
     assert tell.holds is False and all(count.again), "it held them all, and nothing else was asked for: a fifth and more"
