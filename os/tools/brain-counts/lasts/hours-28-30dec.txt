@@ -1,0 +1,2894 @@
+== 1798466387 210608
+3709566  3328    2    2686 pai-attention.service
+3709578  9900   16    2686 pai-act.service
+3709599  5312    2    2686 pai-eyes-camera-helper.service
+3709611  2976    2    2686 pai-health.service
+3709614   408    2    2686 pai-air.service
+3709650  2820    3    2686 pai-controls.service
+3709653  2184    1    2686 pai-posture.service
+3709663  2936    2    2685 pai-gate.service
+3709669 23600    6    2685 pai-cloud.service
+3709686  5324    3    2685 pai-setup-settings.service
+3709695  6444   11    2685 pai-light.service
+3709733  4792    5    2685 pai-services.service
+3709737  3112    1    2685 pai-search.service
+3709744  4580    2    2685 pai-setup-reset.service
+3709745 52896    9    2685 pai-npu.service
+3709750  5156    2    2685 pai-setup-recover.service
+3709820 36440    5    2684 pai-ears.service
+3709843  9976    7    2684 pai-sound.service
+3709851 27996    2    2684 pai-name.service
+3709853 24068    1    2684 pai-stop.service
+3710034  8792    6    2682 pai-bridge.service
+3711208 11428   45    2673 pai-control.service
+3711274 11800    3    2673 pai-speak.service
+3711277  6988    2    2673 pai-expression.service
+3711537  6352    6    2662 pai-body.service
+3722115 123580  17    2520 pai-memory.service
+3722149 121268  14    2519 pai-eyes.service
+3722153  6108   10    2519 pai-schedule.service
+3722155 86528    1    2519 pai-same-voice.service
+3722168  8472    3    2519 pai-world.service
+3722196  4112    2    2518 pai-seen.service
+3722199  2976    3    2518 pai-learn.service
+3722206 14692    8    2518 pai-thought.service
+3722208 10256    8    2518 pai-hear.service
+3722218 103404   3    2518 pai-hear.service
+3722240 28968   50    2518 pai-mind.service
+3725786 14544   19    2497 pai-skills.service
+3769070 19640    1       8 pai-act-run@6872-3709578-996.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-act-run@6872-3709578-996.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-apps-folders.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-cloud.service
+== 1798469988 214209
+3709566  3328    2    6287 pai-attention.service
+3709578 10040   17    6287 pai-act.service
+3709599  5312    2    6287 pai-eyes-camera-helper.service
+3709611  3056    2    6287 pai-health.service
+3709614   408    2    6287 pai-air.service
+3709650  2820    3    6287 pai-controls.service
+3709653  2184    1    6287 pai-posture.service
+3709663  2936    2    6287 pai-gate.service
+3709669 23788    6    6287 pai-cloud.service
+3709686  5324    3    6287 pai-setup-settings.service
+3709695  6844   11    6287 pai-light.service
+3709733  4792    5    6286 pai-services.service
+3709737  3112    1    6286 pai-search.service
+3709744  4580    2    6286 pai-setup-reset.service
+3709745 52772    9    6286 pai-npu.service
+3709750  5156    2    6286 pai-setup-recover.service
+3709820 36440    5    6285 pai-ears.service
+3709843 10236    7    6285 pai-sound.service
+3709851 28260    2    6285 pai-name.service
+3709853 24068    1    6285 pai-stop.service
+3710034  8792    6    6283 pai-bridge.service
+3711208 12224   45    6274 pai-control.service
+3711274 12856    3    6274 pai-speak.service
+3711277  6988    2    6274 pai-expression.service
+3711537  7240    6    6264 pai-body.service
+3722115 124024  17    6121 pai-memory.service
+3722149 123380  14    6120 pai-eyes.service
+3722153  6108   10    6120 pai-schedule.service
+3722155 86524    1    6120 pai-same-voice.service
+3722168  8472    3    6120 pai-world.service
+3722196  4112    2    6120 pai-seen.service
+3722199  2976    3    6120 pai-learn.service
+3722206 15688    8    6120 pai-thought.service
+3722208 10440    8    6120 pai-hear.service
+3722218 103404   3    6119 pai-hear.service
+3722240 31220   50    6119 pai-mind.service
+3725786 20124   18    6098 pai-skills.service
+3832412 19672    2      16 pai-act-run@7101-3709578-996.service
+3832594 19668    1       5 pai-act-run@7102-3709578-996.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-act-run@7102-3709578-996.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-act-run@7101-3709578-996.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-apps-folders.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-cloud.service
+== 1798473589 217811
+3709566  3328    2    9888 pai-attention.service
+3709578 10740   16    9888 pai-act.service
+3709599  5312    2    9888 pai-eyes-camera-helper.service
+3709611  3212    2    9888 pai-health.service
+3709614   408    2    9888 pai-air.service
+3709650  2812    3    9888 pai-controls.service
+3709653  2184    1    9888 pai-posture.service
+3709663  3064    2    9888 pai-gate.service
+3709669 23788    6    9888 pai-cloud.service
+3709686  4372    3    9888 pai-setup-settings.service
+3709695  8428    3    9888 pai-light.service
+3709733  3768    5    9888 pai-services.service
+3709737  2820    1    9888 pai-search.service
+3709744  4028    2    9887 pai-setup-reset.service
+3709745 51384    9    9887 pai-npu.service
+3709750  4372    2    9887 pai-setup-recover.service
+3709820 38608    5    9887 pai-ears.service
+3709843 10240    7    9886 pai-sound.service
+3709851 28260    2    9886 pai-name.service
+3709853 24068    1    9886 pai-stop.service
+3710034  8792    6    9884 pai-bridge.service
+3711208 12224   45    9875 pai-control.service
+3711274 12880    3    9875 pai-speak.service
+3711277  6988    2    9875 pai-expression.service
+3711537  7232    6    9865 pai-body.service
+3846286 124608  17    2804 pai-memory.service
+3846310 111908  14    2803 pai-eyes.service
+3846314  5420   10    2803 pai-schedule.service
+3846324 86528    1    2803 pai-same-voice.service
+3846337  8476    3    2803 pai-world.service
+3846364  3852    2    2803 pai-seen.service
+3846367  3180    3    2802 pai-learn.service
+3846373 13736    8    2802 pai-thought.service
+3846375 11808    8    2802 pai-hear.service
+3846391 103440   3    2802 pai-hear.service
+3846413 27664   50    2802 pai-mind.service
+3850082 11872   18    2781 pai-skills.service
+3931893 18720    1     621 pai-act-run@7213-3709578-996.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-act-run@7213-3709578-996.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-apps-folders.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-cloud.service
+== 1798477190 221412
+3709566  3328    2   13490 pai-attention.service
+3709578 10784   16   13490 pai-act.service
+3709599  5312    2   13489 pai-eyes-camera-helper.service
+3709611  3296    2   13489 pai-health.service
+3709614   408    2   13489 pai-air.service
+3709650  2640    3   13489 pai-controls.service
+3709653  2184    1   13489 pai-posture.service
+3709663  3064    2   13489 pai-gate.service
+3709669 23788    6   13489 pai-cloud.service
+3709686  4372    3   13489 pai-setup-settings.service
+3709695  8508   11   13489 pai-light.service
+3709733  3456    5   13489 pai-services.service
+3709737  2820    1   13489 pai-search.service
+3709744  4028    2   13489 pai-setup-reset.service
+3709745 49504    9   13489 pai-npu.service
+3709750  4372    2   13489 pai-setup-recover.service
+3709820 38608    5   13488 pai-ears.service
+3709843 10244    7   13488 pai-sound.service
+3709851 28260    2   13488 pai-name.service
+3709853 24068    1   13488 pai-stop.service
+3710034  8792    6   13486 pai-bridge.service
+3711208 12224   45   13476 pai-control.service
+3711274 12880    3   13476 pai-speak.service
+3711277  6988    2   13476 pai-expression.service
+3711537  7496    6   13466 pai-body.service
+3846286 124796  17    6405 pai-memory.service
+3846310 112112  14    6404 pai-eyes.service
+3846314  5420   10    6404 pai-schedule.service
+3846324 86528    1    6404 pai-same-voice.service
+3846337  8524    3    6404 pai-world.service
+3846364  3816    2    6404 pai-seen.service
+3846367  3176    3    6404 pai-learn.service
+3846373 15520    8    6404 pai-thought.service
+3846375 12408   10    6403 pai-hear.service
+3846391 103356   3    6403 pai-hear.service
+3846413 28260   50    6403 pai-mind.service
+3850082 12716   18    6382 pai-skills.service
+4042980 19576    1      98 pai-act-run@7278-3709578-996.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-act-run@7278-3709578-996.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-apps-folders.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-cloud.service
+== 1798480792 225013
+   1591  6280   16      28 pai-act.service
+   1595  3076    2      28 pai-attention.service
+   1610  3328    3      28 pai-learn.service
+   1624  2172    1      27 pai-posture.service
+   1639  4868    3      27 pai-setup-settings.service
+   1653  5496    2      27 pai-eyes-camera-helper.service
+   1660  2916    2      27 pai-health.service
+   1681 36016    9      27 pai-npu.service
+   1684  4844    5      27 pai-services.service
+   1688  5156    2      27 pai-setup-recover.service
+   1691  5504   11      27 pai-light.service
+   1695  3364    3      27 pai-controls.service
+   1696  4580    2      27 pai-setup-reset.service
+   1697  2968    2      27 pai-gate.service
+   1701 86528    1      27 pai-same-voice.service
+   1725  5680   10      27 pai-schedule.service
+   1726 125156  17      27 pai-memory.service
+   1743 24520    6      27 pai-cloud.service
+   1786 37152    5      26 pai-ears.service
+   1811  1068    1      26 pai-search.service
+   1844  9132    7      25 pai-sound.service
+   1848 19376    1      25 pai-act-run@7405-1591-996.service
+   1853  8172    9      25 pai-hear.service
+   1858 24556    2      25 pai-name.service
+   1859 23356    1      25 pai-stop.service
+   1860   960    2      25 pai-air.service
+   1866  8096    3      25 pai-world.service
+   1895 85912    3      25 pai-hear.service
+   1911 14616    8      25 pai-thought.service
+   1925  3436    2      25 pai-seen.service
+   1942 17608   48      25 pai-mind.service
+   1950 109612  14      24 pai-eyes.service
+   2050  9348    6      23 pai-bridge.service
+   3214 11892   18      15 pai-skills.service
+   3216  9728   45      15 pai-control.service
+   3282  7884    4      15 pai-speak.service
+   3285  5688    2      15 pai-expression.service
+   3553  6260    6       4 pai-body.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-act-run@7405-1591-996.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-apps-folders.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-cloud.service
+== 1798484393 228614
+   1591 10100   16    3629 pai-act.service
+   1595  3312    2    3629 pai-attention.service
+   1624  2168    1    3629 pai-posture.service
+   1639  3520    3    3629 pai-setup-settings.service
+   1653  3412    2    3629 pai-eyes-camera-helper.service
+   1660  3172    2    3629 pai-health.service
+   1681 51048    9    3628 pai-npu.service
+   1684  4792    5    3628 pai-services.service
+   1688  3964    2    3628 pai-setup-recover.service
+   1691  7712   11    3628 pai-light.service
+   1695  3512    3    3628 pai-controls.service
+   1696  3668    2    3628 pai-setup-reset.service
+   1697  2952    2    3628 pai-gate.service
+   1743 23060    6    3628 pai-cloud.service
+   1786 37648    5    3628 pai-ears.service
+   1811  3100    1    3628 pai-search.service
+   1844 10084    7    3627 pai-sound.service
+   1858 27872    2    3627 pai-name.service
+   1859 23504    1    3627 pai-stop.service
+   1860   392    2    3627 pai-air.service
+   2050  8340    6    3624 pai-bridge.service
+   3216 12016   45    3616 pai-control.service
+   3282 10472    3    3616 pai-speak.service
+   3285  6724    2    3616 pai-expression.service
+   3553  6148    6    3606 pai-body.service
+  14396 127312  17    3464 pai-memory.service
+  14430 114740  14    3463 pai-eyes.service
+  14434  4772   10    3463 pai-schedule.service
+  14436 86528    1    3463 pai-same-voice.service
+  14439  8192    3    3463 pai-world.service
+  14455  7196    2    3462 pai-seen.service
+  14458  3628    3    3462 pai-learn.service
+  14482 14424    8    3462 pai-thought.service
+  14485 11328    9    3462 pai-hear.service
+  14519 104252   3    3462 pai-hear.service
+  14527 29868   50    3462 pai-mind.service
+  19400 13780   19    3439 pai-skills.service
+  70290 19648    1      17 pai-act-run@7623-1591-996.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-act-run@7623-1591-996.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-apps-folders.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-cloud.service
+== 1798487994 232216
+   1591 10724   16    7230 pai-act.service
+   1595  3360    2    7230 pai-attention.service
+   1624  2168    1    7230 pai-posture.service
+   1639  3292    3    7230 pai-setup-settings.service
+   1653  3412    2    7230 pai-eyes-camera-helper.service
+   1660  3248    2    7230 pai-health.service
+   1681 51048    9    7230 pai-npu.service
+   1684  3544    5    7230 pai-services.service
+   1688  3504    2    7230 pai-setup-recover.service
+   1691  7832   11    7230 pai-light.service
+   1695  3512    3    7230 pai-controls.service
+   1696  3416    2    7230 pai-setup-reset.service
+   1697  2952    2    7230 pai-gate.service
+   1743 23264    6    7229 pai-cloud.service
+   1786 37912    5    7229 pai-ears.service
+   1811  3728    1    7229 pai-search.service
+   1844 10216    7    7228 pai-sound.service
+   1858 27872    2    7228 pai-name.service
+   1859 23504    1    7228 pai-stop.service
+   1860   392    2    7228 pai-air.service
+   2050  8320    6    7226 pai-bridge.service
+   3216 12032   45    7217 pai-control.service
+   3282 15276    3    7217 pai-speak.service
+   3285  6744    2    7217 pai-expression.service
+   3553  7196    6    7207 pai-body.service
+  14396 127312  17    7065 pai-memory.service
+  14430 114740  14    7064 pai-eyes.service
+  14434  4772   10    7064 pai-schedule.service
+  14436 86528    1    7064 pai-same-voice.service
+  14439  8192    3    7064 pai-world.service
+  14455 11412    2    7064 pai-seen.service
+  14458  3628    3    7064 pai-learn.service
+  14482 14968    8    7064 pai-thought.service
+  14485 11700    8    7064 pai-hear.service
+  14519 103668   3    7063 pai-hear.service
+  14527 32836   50    7063 pai-mind.service
+  19400 15988   18    7040 pai-skills.service
+ 113165 19640    1      22 pai-act-run@7918-1591-996.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-act-run@7918-1591-996.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-apps-folders.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-cloud.service
+== 1798491595 235817
+ 151107  8820   16    2028 pai-act.service
+ 151114  3312    2    2028 pai-attention.service
+ 151132  2184    1    2028 pai-posture.service
+ 151136  4876    3    2028 pai-setup-settings.service
+ 151149  7996    5    2028 pai-light.service
+ 151232  5220    2    2028 pai-setup-recover.service
+ 151234  3032    2    2028 pai-health.service
+ 151236  4824    2    2028 pai-eyes-camera-helper.service
+ 151243  2880    3    2028 pai-controls.service
+ 151244  4580    2    2028 pai-setup-reset.service
+ 151245  3068    2    2028 pai-gate.service
+ 151256  4048    5    2027 pai-services.service
+ 151266 35680    9    2027 pai-npu.service
+ 151278 24384    6    2027 pai-cloud.service
+ 151288   440    1    2027 pai-search.service
+ 151333 40520    5    2027 pai-ears.service
+ 151353  9844    7    2027 pai-sound.service
+ 151359 28728    3    2026 pai-name.service
+ 151360 23848    1    2026 pai-stop.service
+ 151361   412    2    2026 pai-air.service
+ 151684  9172    6    2024 pai-bridge.service
+ 152713  9220   45    2015 pai-control.service
+ 152779  9388    3    2015 pai-speak.service
+ 152782  6536    2    2015 pai-expression.service
+ 153053  5912    6    2005 pai-body.service
+ 163661 125816  17    1874 pai-memory.service
+ 163696 110188  14    1873 pai-eyes.service
+ 163700  5144   10    1873 pai-schedule.service
+ 163702 85440    1    1873 pai-same-voice.service
+ 163704  8516    3    1873 pai-world.service
+ 163733  5236    2    1873 pai-seen.service
+ 163743  3092    3    1873 pai-learn.service
+ 163746 13428    8    1873 pai-thought.service
+ 163750 12864    8    1873 pai-hear.service
+ 163759 103356   3    1872 pai-hear.service
+ 163784 28456   51    1872 pai-mind.service
+ 167386 12876   18    1852 pai-skills.service
+ 233090 19684    1     283 pai-act-run@8126-151107-996.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-act-run@8126-151107-996.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-apps-folders.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-cloud.service
+== 1798495197 239418
+ 151107  9704   17    5630 pai-act.service
+ 151114  3312    2    5630 pai-attention.service
+ 151132  2184    1    5629 pai-posture.service
+ 151136  3844    3    5629 pai-setup-settings.service
+ 151149  8140   11    5629 pai-light.service
+ 151232  4000    2    5629 pai-setup-recover.service
+ 151234  3088    2    5629 pai-health.service
+ 151236  4824    2    5629 pai-eyes-camera-helper.service
+ 151243  2872    3    5629 pai-controls.service
+ 151244  3768    2    5629 pai-setup-reset.service
+ 151245  3068    2    5629 pai-gate.service
+ 151256  2784    5    5629 pai-services.service
+ 151266 52256    9    5629 pai-npu.service
+ 151278 24480    6    5628 pai-cloud.service
+ 151288  2964    1    5628 pai-search.service
+ 151333 40520    5    5628 pai-ears.service
+ 151359 28728    3    5628 pai-name.service
+ 151360 24112    1    5628 pai-stop.service
+ 151361   412    2    5628 pai-air.service
+ 151684  9172    6    5625 pai-bridge.service
+ 152713 10580   45    5617 pai-control.service
+ 152779 11360    3    5616 pai-speak.service
+ 152782  6656    2    5616 pai-expression.service
+ 153053  6300    6    5606 pai-body.service
+ 163661 126456  17    5475 pai-memory.service
+ 163696 112776  14    5474 pai-eyes.service
+ 163700  5328   10    5474 pai-schedule.service
+ 163702 84924    1    5474 pai-same-voice.service
+ 163704  8540    3    5474 pai-world.service
+ 163733  5236    2    5474 pai-seen.service
+ 163743  3092    3    5474 pai-learn.service
+ 163746 14244    8    5474 pai-thought.service
+ 163750 12864    8    5474 pai-hear.service
+ 163759 103100   3    5474 pai-hear.service
+ 163784 29892   51    5473 pai-mind.service
+ 167386 14284   19    5453 pai-skills.service
+ 296406  9964    7     578 pai-sound.service
+ 304964 19628    2       4 pai-act-run@8192-151107-996.service
+ 304973 19648    1       1 pai-act-run@8193-151107-996.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-act-run@8193-151107-996.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-act-run@8192-151107-996.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-apps-folders.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-cloud.service
+== 1798498798 243019
+ 355888  9756   16    1043 pai-act.service
+ 355889  3316    2    1043 pai-attention.service
+ 355925  2092    1    1043 pai-posture.service
+ 355931  4876    3    1043 pai-setup-settings.service
+ 355944  4800    2    1043 pai-eyes-camera-helper.service
+ 355967  2976    2    1043 pai-health.service
+ 355983  5332    2    1043 pai-setup-recover.service
+ 355994  6628   11    1042 pai-light.service
+ 355995  3592    5    1042 pai-services.service
+ 356003 52288    9    1042 pai-npu.service
+ 356017  2832    3    1042 pai-controls.service
+ 356021  4640    2    1042 pai-setup-reset.service
+ 356022  2912    2    1042 pai-gate.service
+ 356050 24484    6    1042 pai-cloud.service
+ 356072  2584    1    1042 pai-search.service
+ 356101 39112    5    1042 pai-ears.service
+ 356121  9800    7    1042 pai-sound.service
+ 356127 28288    3    1042 pai-name.service
+ 356128 24032    1    1042 pai-stop.service
+ 356130  1948    2    1041 pai-air.service
+ 356333  9156    6    1039 pai-bridge.service
+ 357517 12408   45    1030 pai-control.service
+ 357583 10784    3    1030 pai-speak.service
+ 357586  6708    2    1030 pai-expression.service
+ 358016  6316    6    1019 pai-body.service
+ 369173 126480  17     881 pai-memory.service
+ 369208 124000  14     879 pai-eyes.service
+ 369212  5396   10     879 pai-schedule.service
+ 369214 85060    1     879 pai-same-voice.service
+ 369227  8372    3     879 pai-world.service
+ 369252  4640    2     879 pai-seen.service
+ 369255  3516    3     879 pai-learn.service
+ 369262 14644    8     879 pai-thought.service
+ 369264 10436    8     879 pai-hear.service
+ 369278 104044   3     879 pai-hear.service
+ 369296 28840   50     879 pai-mind.service
+ 372930 13244   19     857 pai-skills.service
+ 388733 22468    2      10 pai-act-run@8480-355888-996.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-act-run@8480-355888-996.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-apps-folders.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-cloud.service
+== 1798502399 246621
+ 355888 10268   16    4645 pai-act.service
+ 355889  3316    2    4644 pai-attention.service
+ 355925  2092    1    4644 pai-posture.service
+ 355931  4532    3    4644 pai-setup-settings.service
+ 355944  4792    2    4644 pai-eyes-camera-helper.service
+ 355967  3116    2    4644 pai-health.service
+ 355983  4400    2    4644 pai-setup-recover.service
+ 355994  8496   11    4644 pai-light.service
+ 355995  2484    5    4644 pai-services.service
+ 356003 52120    9    4644 pai-npu.service
+ 356017  2828    3    4644 pai-controls.service
+ 356021  4072    2    4644 pai-setup-reset.service
+ 356022  3072    2    4644 pai-gate.service
+ 356050 24628    6    4643 pai-cloud.service
+ 356072  2828    1    4643 pai-search.service
+ 356101 39008    5    4643 pai-ears.service
+ 356121  9572    7    4643 pai-sound.service
+ 356127 28724    3    4643 pai-name.service
+ 356128 24032    1    4643 pai-stop.service
+ 356130  1948    2    4643 pai-air.service
+ 356333  9156    6    4640 pai-bridge.service
+ 357517 12340   45    4631 pai-control.service
+ 357583 11792    3    4631 pai-speak.service
+ 357586  6708    2    4631 pai-expression.service
+ 358016  6580    6    4621 pai-body.service
+ 450947 126620  17    1024 pai-memory.service
+ 450981 112440  14    1023 pai-eyes.service
+ 450987  5440   10    1023 pai-schedule.service
+ 450989 85284    1    1023 pai-same-voice.service
+ 451002  8428    3    1023 pai-world.service
+ 451004 12900   18    1023 pai-skills.service
+ 451027  4292    2    1023 pai-seen.service
+ 451030  3380    3    1023 pai-learn.service
+ 451035 14088    8    1022 pai-thought.service
+ 451037 10380    8    1022 pai-hear.service
+ 451052 103188   3    1022 pai-hear.service
+ 451074 29156   50    1022 pai-mind.service
+ 474091 19608    1       8 pai-act-run@8690-355888-996.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-act-run@8690-355888-996.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-apps-folders.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-cloud.service
+== 1798506000 250222
+ 528351  8832   16     753 pai-act.service
+ 528352  3256    2     753 pai-attention.service
+ 528372  3192    3     753 pai-learn.service
+ 528384  2180    1     752 pai-posture.service
+ 528402  4940    3     752 pai-setup-settings.service
+ 528417  5496    2     752 pai-eyes-camera-helper.service
+ 528425  3068    2     752 pai-health.service
+ 528447  4784    5     752 pai-services.service
+ 528453  5312    2     752 pai-setup-recover.service
+ 528454 36196    9     752 pai-npu.service
+ 528479  6280   11     752 pai-light.service
+ 528496  2912    3     752 pai-controls.service
+ 528497  4576    2     752 pai-setup-reset.service
+ 528498  3068    2     752 pai-gate.service
+ 528501 86460    1     752 pai-same-voice.service
+ 528507 24488    6     752 pai-cloud.service
+ 528511 126776  17     752 pai-memory.service
+ 528514  5668   10     752 pai-schedule.service
+ 528531  2876    1     752 pai-search.service
+ 528567 34676    5     751 pai-ears.service
+ 528577  9684    7     751 pai-sound.service
+ 528578  9824    8     751 pai-hear.service
+ 528589 28224    3     751 pai-name.service
+ 528590 23904    1     751 pai-stop.service
+ 528591   412    2     751 pai-air.service
+ 528597  8488    3     751 pai-world.service
+ 528616 105368   3     751 pai-hear.service
+ 528637 16628    8     751 pai-thought.service
+ 528661  4648    2     751 pai-seen.service
+ 528675 24780   49     750 pai-mind.service
+ 528682 111744  14     750 pai-eyes.service
+ 528777  9164    6     749 pai-bridge.service
+ 529948 12300   19     740 pai-skills.service
+ 529951 11084   45     739 pai-control.service
+ 529997  8684    3     739 pai-speak.service
+ 530020  6940    2     739 pai-expression.service
+ 530294  6520    6     729 pai-body.service
+ 545746 19756    1      54 pai-act-run@8922-528351-996.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act-run@8922-528351-996.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-apps-folders.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-cloud.service
+== 1798509602 253823
+ 528351  9124   16    4354 pai-act.service
+ 528352  3316    2    4354 pai-attention.service
+ 528372  3692    3    4354 pai-learn.service
+ 528384  2180    1    4354 pai-posture.service
+ 528402  4940    3    4354 pai-setup-settings.service
+ 528417  5496    2    4354 pai-eyes-camera-helper.service
+ 528425  3128    2    4354 pai-health.service
+ 528447  4784    5    4354 pai-services.service
+ 528453  5348    2    4354 pai-setup-recover.service
+ 528454 36268    9    4354 pai-npu.service
+ 528479  6424   11    4353 pai-light.service
+ 528496  2912    3    4353 pai-controls.service
+ 528497  4576    2    4353 pai-setup-reset.service
+ 528498  3068    2    4353 pai-gate.service
+ 528501 86460    1    4353 pai-same-voice.service
+ 528507 24648    6    4353 pai-cloud.service
+ 528511 127924  17    4353 pai-memory.service
+ 528514  5668   10    4353 pai-schedule.service
+ 528531  3192    1    4353 pai-search.service
+ 528567 35732    5    4353 pai-ears.service
+ 528577  9692    7    4353 pai-sound.service
+ 528578 13184   10    4353 pai-hear.service
+ 528589 28224    3    4353 pai-name.service
+ 528590 23904    1    4353 pai-stop.service
+ 528591   412    2    4353 pai-air.service
+ 528597  8488    3    4353 pai-world.service
+ 528616 104256   3    4353 pai-hear.service
+ 528637 17760    8    4352 pai-thought.service
+ 528661  4648    2    4352 pai-seen.service
+ 528675 26868   50    4352 pai-mind.service
+ 528682 112272  14    4352 pai-eyes.service
+ 528777  9484    6    4350 pai-bridge.service
+ 529948 13636   18    4341 pai-skills.service
+ 529951  8812   45    4341 pai-control.service
+ 529997  8616    3    4341 pai-speak.service
+ 530020  6992    2    4341 pai-expression.service
+ 530294  6256    6    4330 pai-body.service
+ 586532 19560    1      20 pai-act-run@8953-528351-996.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-act-run@8953-528351-996.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-apps-folders.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-cloud.service
+== 1798513203 257425
+ 528351  9744   16    7955 pai-act.service
+ 528352  3316    2    7955 pai-attention.service
+ 528372  3608    3    7955 pai-learn.service
+ 528384  2180    1    7955 pai-posture.service
+ 528402  4136    3    7955 pai-setup-settings.service
+ 528417  5496    2    7955 pai-eyes-camera-helper.service
+ 528425  3276    2    7955 pai-health.service
+ 528447  2640    5    7955 pai-services.service
+ 528453  4324    2    7955 pai-setup-recover.service
+ 528454 52732    9    7955 pai-npu.service
+ 528479  6524   11    7955 pai-light.service
+ 528496  2912    3    7955 pai-controls.service
+ 528497  3972    2    7955 pai-setup-reset.service
+ 528498  3068    2    7955 pai-gate.service
+ 528501 86460    1    7955 pai-same-voice.service
+ 528507 24632    6    7955 pai-cloud.service
+ 528511 129768  17    7955 pai-memory.service
+ 528514  5664   10    7955 pai-schedule.service
+ 528531  2976    1    7954 pai-search.service
+ 528567 37052    5    7954 pai-ears.service
+ 528577  9320    7    7954 pai-sound.service
+ 528578 15252    9    7954 pai-hear.service
+ 528589 28488    3    7954 pai-name.service
+ 528590 23904    1    7954 pai-stop.service
+ 528591   408    2    7954 pai-air.service
+ 528597  8584    3    7954 pai-world.service
+ 528616 103024   3    7954 pai-hear.service
+ 528637 17988    8    7954 pai-thought.service
+ 528661  7724    2    7953 pai-seen.service
+ 528675 30292   50    7953 pai-mind.service
+ 528682 113816  14    7953 pai-eyes.service
+ 528777  9484    6    7952 pai-bridge.service
+ 529948 14784   18    7942 pai-skills.service
+ 529951  7420   45    7942 pai-control.service
+ 529997  9136    3    7942 pai-speak.service
+ 530020  7136    2    7942 pai-expression.service
+ 530294  6036    6    7932 pai-body.service
+ 627046 19232    1     214 pai-act-run@9023-528351-996.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-act-run@9023-528351-996.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-apps-folders.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-cloud.service
+== 1798516805 2949
+  12693  9800   16    2638 pai-act.service
+  12699  3364    2    2638 pai-attention.service
+  12723  2980    3    2638 pai-learn.service
+  12726  6260   11    2638 pai-light.service
+  12753   768    2    2637 pai-air.service
+  12756  2120    1    2637 pai-posture.service
+  12766  4628    3    2637 pai-setup-settings.service
+  12781  5432    2    2637 pai-eyes-camera-helper.service
+  12788  3044    2    2637 pai-health.service
+  12805  5288    2    2637 pai-setup-recover.service
+  12824  4736    5    2637 pai-services.service
+  12836 54628    9    2637 pai-npu.service
+  12841  5700   10    2637 pai-schedule.service
+  12842 128632  17    2637 pai-memory.service
+  12924 23020    6    2635 pai-cloud.service
+  12933   996    1    2635 pai-search.service
+  12955  9424    7    2634 pai-sound.service
+  12956 21308    9    2634 pai-hear.service
+  12961 28684    3    2634 pai-name.service
+  12962 23816    1    2634 pai-stop.service
+  12968  8556    3    2634 pai-world.service
+  12995 102232   3    2634 pai-hear.service
+  13045 16016    8    2634 pai-thought.service
+  13073 12396    2    2634 pai-seen.service
+  13117 28320   49    2634 pai-mind.service
+  13131 132900  14    2634 pai-eyes.service
+  13261  8288    6    2632 pai-bridge.service
+  13293  3292    3    2631 pai-controls.service
+  13294  4568    2    2631 pai-setup-reset.service
+  13295  3020    2    2631 pai-gate.service
+  13298 86312    1    2631 pai-same-voice.service
+  13308 45176    5    2631 pai-ears.service
+  14657 15280   19    2605 pai-skills.service
+  14659 11164   45    2605 pai-control.service
+  14725  8996    3    2605 pai-speak.service
+  14730  7048    2    2605 pai-expression.service
+  15317  6988    6    2595 pai-body.service
+  53969 19688    1      66 pai-act-run@51-12693-996.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-act-run@51-12693-996.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
+== 1798520406 6551
+  12693  9668   16    6239 pai-act.service
+  12699  3364    2    6239 pai-attention.service
+  12723  2980    3    6239 pai-learn.service
+  12726  6396   11    6239 pai-light.service
+  12753   768    2    6239 pai-air.service
+  12756  2120    1    6239 pai-posture.service
+  12766  3768    3    6239 pai-setup-settings.service
+  12781  5432    2    6239 pai-eyes-camera-helper.service
+  12788  3124    2    6239 pai-health.service
+  12805  4180    2    6238 pai-setup-recover.service
+  12824  3096    5    6238 pai-services.service
+  12836 53640    9    6238 pai-npu.service
+  12841  5696   10    6238 pai-schedule.service
+  12842 128384  17    6238 pai-memory.service
+  12924 23068    6    6236 pai-cloud.service
+  12933   356    1    6236 pai-search.service
+  12955  9436    7    6236 pai-sound.service
+  12956 26912    9    6236 pai-hear.service
+  12961 28684    3    6236 pai-name.service
+  12962 23816    1    6236 pai-stop.service
+  12968  8556    3    6236 pai-world.service
+  12995 102232   3    6236 pai-hear.service
+  13045 16460    8    6235 pai-thought.service
+  13073 12288    2    6235 pai-seen.service
+  13117 30896   50    6235 pai-mind.service
+  13131 133196  14    6235 pai-eyes.service
+  13261  8288    6    6234 pai-bridge.service
+  13293  3292    3    6232 pai-controls.service
+  13294  3812    2    6232 pai-setup-reset.service
+  13295  3020    2    6232 pai-gate.service
+  13298 86312    1    6232 pai-same-voice.service
+  13308 45176    5    6232 pai-ears.service
+  14657 17224   18    6207 pai-skills.service
+  14659 11216   45    6207 pai-control.service
+  14725  9224    3    6207 pai-speak.service
+  14730  7068    2    6207 pai-expression.service
+  15317  7252    6    6196 pai-body.service
+ 100215 19640    1      25 pai-act-run@142-12693-996.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-act-run@142-12693-996.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
+== 1798524007 10152
+  12693  9764   16    9840 pai-act.service
+  12699  3364    2    9840 pai-attention.service
+  12723  2980    3    9840 pai-learn.service
+  12726  6396   11    9840 pai-light.service
+  12753   768    2    9840 pai-air.service
+  12756  2120    1    9840 pai-posture.service
+  12766  3716    3    9840 pai-setup-settings.service
+  12781  5432    2    9840 pai-eyes-camera-helper.service
+  12788  3204    2    9840 pai-health.service
+  12805  4136    2    9840 pai-setup-recover.service
+  12824  3096    5    9839 pai-services.service
+  12836 42664    9    9839 pai-npu.service
+  12841  5696   10    9839 pai-schedule.service
+  12842 121016  17    9839 pai-memory.service
+  12924 23068    6    9837 pai-cloud.service
+  12933   356    1    9837 pai-search.service
+  12955  9140    7    9837 pai-sound.service
+  12956 26948    8    9837 pai-hear.service
+  12961 28684    3    9837 pai-name.service
+  12962 23816    1    9837 pai-stop.service
+  12968  8556    3    9837 pai-world.service
+  12995 102232   3    9837 pai-hear.service
+  13045 16104    8    9837 pai-thought.service
+  13073 12620    2    9837 pai-seen.service
+  13117 30908   50    9836 pai-mind.service
+  13131 132792  14    9836 pai-eyes.service
+  13261  8288    6    9835 pai-bridge.service
+  13293  2452    3    9834 pai-controls.service
+  13294  3776    2    9834 pai-setup-reset.service
+  13295  3020    2    9834 pai-gate.service
+  13298 85792    1    9834 pai-same-voice.service
+  13308 44144    5    9833 pai-ears.service
+  14657 17244   18    9808 pai-skills.service
+  14659 11192   45    9808 pai-control.service
+  14725  9224    3    9808 pai-speak.service
+  14730  7068    2    9808 pai-expression.service
+  15317  7252    6    9798 pai-body.service
+ 138285 19656    1     413 pai-act-run@160-12693-996.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-act-run@160-12693-996.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
+== 1798527609 13753
+  12693  9708   16   13442 pai-act.service
+  12699  3364    2   13442 pai-attention.service
+  12723  2980    3   13441 pai-learn.service
+  12726  6452   11   13441 pai-light.service
+  12753   768    2   13441 pai-air.service
+  12756  2120    1   13441 pai-posture.service
+  12766  3716    3   13441 pai-setup-settings.service
+  12781  5432    2   13441 pai-eyes-camera-helper.service
+  12788  3280    2   13441 pai-health.service
+  12805  4136    2   13441 pai-setup-recover.service
+  12824  3096    5   13441 pai-services.service
+  12836 35116    9   13441 pai-npu.service
+  12841  5696   10   13441 pai-schedule.service
+  12842 99928   17   13441 pai-memory.service
+  12924 22144    6   13439 pai-cloud.service
+  12933  2888    1   13438 pai-search.service
+  12955  9140    7   13438 pai-sound.service
+  12956 26948   11   13438 pai-hear.service
+  12961 28676    3   13438 pai-name.service
+  12962 23816    1   13438 pai-stop.service
+  12968  8556    3   13438 pai-world.service
+  12995 102232   3   13438 pai-hear.service
+  13045 16216    8   13438 pai-thought.service
+  13073 12620    2   13438 pai-seen.service
+  13117 30364   50   13437 pai-mind.service
+  13131 132772  14   13437 pai-eyes.service
+  13261  8728    6   13436 pai-bridge.service
+  13293  2452    3   13435 pai-controls.service
+  13294  3776    2   13435 pai-setup-reset.service
+  13295  3020    2   13435 pai-gate.service
+  13298 85788    1   13435 pai-same-voice.service
+  13308 42200    5   13435 pai-ears.service
+  14657 17624   18   13409 pai-skills.service
+  14659 11216   45   13409 pai-control.service
+  14725  9224    3   13409 pai-speak.service
+  14730  7068    2   13409 pai-expression.service
+  15317  6780    6   13399 pai-body.service
+ 181245 19696    1     128 pai-act-run@180-12693-996.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-act-run@180-12693-996.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
+== 1798531210 17355
+  12693 10148   16   17043 pai-act.service
+  12699  3364    2   17043 pai-attention.service
+  12723  2980    3   17043 pai-learn.service
+  12726  6452   11   17043 pai-light.service
+  12753   728    2   17043 pai-air.service
+  12756  2120    1   17043 pai-posture.service
+  12766  3568    3   17043 pai-setup-settings.service
+  12781  5432    2   17042 pai-eyes-camera-helper.service
+  12788  3360    2   17042 pai-health.service
+  12805  3996    2   17042 pai-setup-recover.service
+  12824  3260    5   17042 pai-services.service
+  12836 35120    9   17042 pai-npu.service
+  12841  5696   10   17042 pai-schedule.service
+  12842 86140   17   17042 pai-memory.service
+  12924 19924    6   17040 pai-cloud.service
+  12933  2884    1   17040 pai-search.service
+  12955  9140    7   17040 pai-sound.service
+  12956 28532   10   17040 pai-hear.service
+  12961 28468    3   17040 pai-name.service
+  12962 23740    1   17040 pai-stop.service
+  12968  8536    3   17040 pai-world.service
+  12995 101296   3   17039 pai-hear.service
+  13045 16232    8   17039 pai-thought.service
+  13073 12620    2   17039 pai-seen.service
+  13117 34496   51   17039 pai-mind.service
+  13131 123928  14   17039 pai-eyes.service
+  13261  8652    6   17038 pai-bridge.service
+  13293  2452    3   17036 pai-controls.service
+  13294  3636    2   17036 pai-setup-reset.service
+  13295  3020    2   17036 pai-gate.service
+  13298 84812    1   17036 pai-same-voice.service
+  13308 41796    5   17036 pai-ears.service
+  14657 17660   18   17011 pai-skills.service
+  14659 11168   45   17011 pai-control.service
+  14725  9224    3   17011 pai-speak.service
+  14730  7068    2   17011 pai-expression.service
+  15317  6780    6   17000 pai-body.service
+ 209998 19672    1     980 pai-act-run@204-12693-996.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-act-run@204-12693-996.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
+== 1798535687 21832
+  12693 10192   16   21520 pai-act.service
+  12699  3364    2   21520 pai-attention.service
+  12726  6532   11   21520 pai-light.service
+  12753   728    2   21520 pai-air.service
+  12756  2120    1   21520 pai-posture.service
+  12766  3568    3   21520 pai-setup-settings.service
+  12781  5432    2   21520 pai-eyes-camera-helper.service
+  12788  3464    2   21520 pai-health.service
+  12805  3996    2   21519 pai-setup-recover.service
+  12836 31432    9   21519 pai-npu.service
+  12841  5696   10   21519 pai-schedule.service
+  12842 87384   17   21519 pai-memory.service
+  12933  2884    1   21517 pai-search.service
+  12955  9140    7   21517 pai-sound.service
+  12961 28324    3   21517 pai-name.service
+  12962 23604    1   21517 pai-stop.service
+  12968  8536    3   21517 pai-world.service
+  13131 120984  14   21516 pai-eyes.service
+  13261  8652    6   21515 pai-bridge.service
+  13293  2452    3   21513 pai-controls.service
+  13294  3636    2   21513 pai-setup-reset.service
+  13295  3020    2   21513 pai-gate.service
+  13298 84292    1   21513 pai-same-voice.service
+  13308 42060    5   21513 pai-ears.service
+  14657 19148   18   21488 pai-skills.service
+  14659 11096   45   21488 pai-control.service
+  14730  7092    2   21488 pai-expression.service
+  15317  7036    6   21477 pai-body.service
+ 244238  3160    3    3193 pai-learn.service
+ 244256 24720    9    3193 pai-hear.service
+ 244261  3316    5    3193 pai-services.service
+ 244263 16220    8    3193 pai-thought.service
+ 244276  9264    3    3193 pai-speak.service
+ 244282 22832    6    3193 pai-cloud.service
+ 244286 105060   3    3193 pai-hear.service
+ 244303 13836    2    3193 pai-seen.service
+ 244320 32692   51    3193 pai-mind.service
+ 267246 19436    1      15 pai-act-run@286-12693-996.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-act-run@286-12693-996.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
+== 1798539288 25433
+  12693  9580   16   25121 pai-act.service
+  12699  3364    2   25121 pai-attention.service
+  12726  6532   11   25121 pai-light.service
+  12753   704    2   25121 pai-air.service
+  12756  2120    1   25121 pai-posture.service
+  12766  3324    3   25121 pai-setup-settings.service
+  12781  5432    2   25121 pai-eyes-camera-helper.service
+  12788  3496    2   25121 pai-health.service
+  12805  3744    2   25121 pai-setup-recover.service
+  12836 25032    9   25120 pai-npu.service
+  12841  5696   10   25120 pai-schedule.service
+  12842 88616   17   25120 pai-memory.service
+  12933  2772    1   25118 pai-search.service
+  12955  8976    7   25118 pai-sound.service
+  12961 28324    3   25118 pai-name.service
+  12962 23508    1   25118 pai-stop.service
+  12968  8536    3   25118 pai-world.service
+  13131 122436  14   25117 pai-eyes.service
+  13261  8608    6   25116 pai-bridge.service
+  13293  2452    3   25115 pai-controls.service
+  13294  3400    2   25115 pai-setup-reset.service
+  13295  3020    2   25115 pai-gate.service
+  13298 77280    1   25115 pai-same-voice.service
+  13308 40012    5   25114 pai-ears.service
+  14657 21284   18   25089 pai-skills.service
+  14659 11064   45   25089 pai-control.service
+  14730  7092    2   25089 pai-expression.service
+  15317  6088    6   25079 pai-body.service
+ 289725  3172    3    1916 pai-learn.service
+ 289737  3260    5    1916 pai-services.service
+ 289748 14376    9    1916 pai-hear.service
+ 289754 10660    3    1916 pai-speak.service
+ 289762 22824    6    1916 pai-cloud.service
+ 289764 16940    8    1916 pai-thought.service
+ 289768 105160   3    1916 pai-hear.service
+ 289798 12368    2    1916 pai-seen.service
+ 289810 31380   50    1916 pai-mind.service
+ 311226 19228    1      81 pai-act-run@352-12693-996.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-act-run@352-12693-996.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
+== 1798542890 29034
+  12693  9588   17   28723 pai-act.service
+  12699  3364    2   28723 pai-attention.service
+  12726  6532   11   28722 pai-light.service
+  12753   700    2   28722 pai-air.service
+  12756  2120    1   28722 pai-posture.service
+  12766  2996    3   28722 pai-setup-settings.service
+  12781  5404    2   28722 pai-eyes-camera-helper.service
+  12788  3568    2   28722 pai-health.service
+  12805  3476    2   28722 pai-setup-recover.service
+  12836 21216    9   28722 pai-npu.service
+  12933  2856    1   28719 pai-search.service
+  12955  8976    7   28719 pai-sound.service
+  12961 28324    3   28719 pai-name.service
+  12962 23396    1   28719 pai-stop.service
+  13261  8600    6   28717 pai-bridge.service
+  13293  2384    3   28716 pai-controls.service
+  13294  3104    2   28716 pai-setup-reset.service
+  13295  3020    2   28716 pai-gate.service
+  13308 39984    5   28716 pai-ears.service
+  14659 10972   45   28690 pai-control.service
+  14730  7116    2   28690 pai-expression.service
+  15317  6572    6   28680 pai-body.service
+ 289737  3220    5    5517 pai-services.service
+ 289754 10696    4    5517 pai-speak.service
+ 350239 21836    6     238 pai-cloud.service
+ 354851 126572  17     181 pai-memory.service
+ 354874 111212  14     180 pai-eyes.service
+ 354877  5820   10     179 pai-schedule.service
+ 354879 86456    1     179 pai-same-voice.service
+ 354893  8344    3     179 pai-world.service
+ 354918  5228    2     179 pai-seen.service
+ 354921  3112    3     179 pai-learn.service
+ 354924 13668    9     179 pai-thought.service
+ 354928  9400    8     179 pai-hear.service
+ 354936 105320   3     179 pai-hear.service
+ 354957 24124   49     178 pai-mind.service
+ 358964 13456   18     157 pai-skills.service
+ 368180 19764    2      26 pai-act-run@460-12693-996.service
+ 370957 19760    1       0 pai-act-run@461-12693-996.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-act-run@460-12693-996.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-act-run@461-12693-996.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
+== 1798546491 32636
+  12693  9648   16   32324 pai-act.service
+  12699  3364    2   32324 pai-attention.service
+  12726  7896   11   32324 pai-light.service
+  12753   700    2   32324 pai-air.service
+  12756  2120    1   32324 pai-posture.service
+  12766  2964    3   32324 pai-setup-settings.service
+  12781  5404    2   32323 pai-eyes-camera-helper.service
+  12788  3568    2   32323 pai-health.service
+  12805  3444    2   32323 pai-setup-recover.service
+  12836 20232    9   32323 pai-npu.service
+  12933  2960    1   32321 pai-search.service
+  12955  8976    7   32321 pai-sound.service
+  12961 28324    3   32321 pai-name.service
+  12962 23388    1   32321 pai-stop.service
+  13261  8568    6   32319 pai-bridge.service
+  13293  2384    3   32317 pai-controls.service
+  13294  3072    2   32317 pai-setup-reset.service
+  13295  3020    2   32317 pai-gate.service
+  13308 39464    5   32317 pai-ears.service
+  14659 10964   45   32292 pai-control.service
+  14730  7116    2   32292 pai-expression.service
+  15317  6836    6   32281 pai-body.service
+ 289737  3220    5    9119 pai-services.service
+ 289754 11880    3    9119 pai-speak.service
+ 350239 23152    6    3839 pai-cloud.service
+ 354851 130316  17    3782 pai-memory.service
+ 354874 114736  14    3781 pai-eyes.service
+ 354877  5820   10    3781 pai-schedule.service
+ 354879 86456    1    3781 pai-same-voice.service
+ 354893  8344    3    3781 pai-world.service
+ 354918  5228    2    3781 pai-seen.service
+ 354921  3112    3    3780 pai-learn.service
+ 354924 15180    8    3780 pai-thought.service
+ 354957 31696   50    3780 pai-mind.service
+ 358964 15316   18    3758 pai-skills.service
+ 386814 15048    8    2490 pai-hear.service
+ 386821 104952   3    2490 pai-hear.service
+ 428665 19624    1       7 pai-act-run@723-12693-996.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-act-run@723-12693-996.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
+== 1798550092 36237
+ 457917  3448    2    2878 pai-attention.service
+ 457933  5436    2    2878 pai-eyes-camera-helper.service
+ 457941  3172    2    2878 pai-health.service
+ 457943   984    2    2878 pai-air.service
+ 457966  6640   11    2878 pai-light.service
+ 457979 28452    3    2878 pai-name.service
+ 457992  2184    1    2878 pai-posture.service
+ 458006  4824    3    2878 pai-setup-settings.service
+ 458123 10056   17    2876 pai-act.service
+ 458142  3412    3    2876 pai-controls.service
+ 458145  4636    2    2876 pai-setup-reset.service
+ 458146  3084    2    2876 pai-gate.service
+ 458174  5208    2    2876 pai-setup-recover.service
+ 458175  4800    5    2876 pai-services.service
+ 458194 52896    9    2876 pai-npu.service
+ 458219  3108    1    2875 pai-search.service
+ 458227 38264    5    2875 pai-ears.service
+ 458249 10912    8    2875 pai-sound.service
+ 458252 34796    2    2875 pai-stop.service
+ 458486  8984    6    2873 pai-bridge.service
+ 459967 11368   45    2850 pai-control.service
+ 460035 11656    3    2849 pai-speak.service
+ 460038  7176    2    2849 pai-expression.service
+ 460304  6732    6    2839 pai-body.service
+ 467017 25440    6    2743 pai-cloud.service
+ 470535 127564  17    2712 pai-memory.service
+ 470569 114972  14    2711 pai-eyes.service
+ 470573  5824   10    2710 pai-schedule.service
+ 470575 83900    1    2710 pai-same-voice.service
+ 470577  8460    3    2710 pai-world.service
+ 470613  8028    2    2710 pai-seen.service
+ 470616  3712    3    2710 pai-learn.service
+ 470622 15220    8    2710 pai-thought.service
+ 470656 32796   50    2710 pai-mind.service
+ 473981 14232   18    2691 pai-skills.service
+ 513189 15836    8     577 pai-hear.service
+ 513195 105460   3     577 pai-hear.service
+ 525938 19728    2      13 pai-act-run@975-458123-996.service
+ 526126 19728    1       1 pai-act-run@976-458123-996.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-act-run@975-458123-996.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-act-run@976-458123-996.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
+== 1798553694 39838
+ 457917  3448    2    6479 pai-attention.service
+ 457933  5436    2    6479 pai-eyes-camera-helper.service
+ 457941  3228    2    6479 pai-health.service
+ 457943   984    2    6479 pai-air.service
+ 457966  8460    5    6479 pai-light.service
+ 457979 28752    3    6479 pai-name.service
+ 457992  2184    1    6479 pai-posture.service
+ 458006  4824    3    6479 pai-setup-settings.service
+ 458123 10436   16    6477 pai-act.service
+ 458142  3568    3    6477 pai-controls.service
+ 458145  4636    2    6477 pai-setup-reset.service
+ 458146  3084    2    6477 pai-gate.service
+ 458174  5208    2    6477 pai-setup-recover.service
+ 458175  4800    5    6477 pai-services.service
+ 458194 53292    9    6477 pai-npu.service
+ 458219  3172    1    6477 pai-search.service
+ 458227 40888    5    6477 pai-ears.service
+ 458249 11044    8    6476 pai-sound.service
+ 458252 34588    2    6476 pai-stop.service
+ 458486  8984    6    6474 pai-bridge.service
+ 459967 11324   45    6451 pai-control.service
+ 460035 12096    3    6451 pai-speak.service
+ 460038  7252    2    6451 pai-expression.service
+ 460304  6972    6    6440 pai-body.service
+ 467017 25528    6    6344 pai-cloud.service
+ 470535 133924  17    6313 pai-memory.service
+ 470569 116304  14    6312 pai-eyes.service
+ 470573  5824   10    6312 pai-schedule.service
+ 470575 83876    1    6312 pai-same-voice.service
+ 470577  8460    3    6312 pai-world.service
+ 470613  8028    2    6311 pai-seen.service
+ 470616  3712    3    6311 pai-learn.service
+ 470622 15452    8    6311 pai-thought.service
+ 470656 34188   50    6311 pai-mind.service
+ 473981 15892   18    6292 pai-skills.service
+ 513189 26964    8    4178 pai-hear.service
+ 513195 105436   3    4178 pai-hear.service
+ 591812 19196    1     119 pai-act-run@1155-458123-996.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-act-run@1155-458123-996.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
+== 1798557295 43439
+ 457917  3448    2   10080 pai-attention.service
+ 457933  5436    2   10080 pai-eyes-camera-helper.service
+ 457941  3288    2   10080 pai-health.service
+ 457943   984    2   10080 pai-air.service
+ 457966  9736   11   10080 pai-light.service
+ 457979 28752    3   10080 pai-name.service
+ 457992  2184    1   10080 pai-posture.service
+ 458006  4824    3   10080 pai-setup-settings.service
+ 458123 10460   17   10078 pai-act.service
+ 458142  3568    3   10078 pai-controls.service
+ 458145  4636    2   10078 pai-setup-reset.service
+ 458146  3208    2   10078 pai-gate.service
+ 458174  5208    2   10078 pai-setup-recover.service
+ 458175  4800    5   10078 pai-services.service
+ 458194 53308    9   10078 pai-npu.service
+ 458219  3172    1   10078 pai-search.service
+ 458227 40888    5   10078 pai-ears.service
+ 458249 11052    8   10077 pai-sound.service
+ 458252 34820    2   10077 pai-stop.service
+ 458486  8940    6   10076 pai-bridge.service
+ 459967 11376   45   10052 pai-control.service
+ 460035 12104    3   10052 pai-speak.service
+ 460038  7252    2   10052 pai-expression.service
+ 460304  6972    6   10041 pai-body.service
+ 467017 25476    6    9945 pai-cloud.service
+ 470535 134076  17    9914 pai-memory.service
+ 470569 126520  14    9913 pai-eyes.service
+ 470573  5824   10    9913 pai-schedule.service
+ 470575 83876    1    9913 pai-same-voice.service
+ 470577  8460    3    9913 pai-world.service
+ 470613  8028    2    9912 pai-seen.service
+ 470616  3712    3    9912 pai-learn.service
+ 470622 15460    8    9912 pai-thought.service
+ 470656 34188   50    9912 pai-mind.service
+ 473981 16544   18    9893 pai-skills.service
+ 513189 26920    8    7779 pai-hear.service
+ 513195 105436   3    7779 pai-hear.service
+ 712382 19616    2      36 pai-act-run@1213-458123-996.service
+ 712789 19612    1       3 pai-act-run@1214-458123-996.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-act-run@1213-458123-996.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-act-run@1214-458123-996.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
+== 1798560896 47041
+ 457917  3448    2   13682 pai-attention.service
+ 457933  5436    2   13682 pai-eyes-camera-helper.service
+ 457941  3340    2   13682 pai-health.service
+ 457943   984    2   13682 pai-air.service
+ 457966 10108   11   13682 pai-light.service
+ 457979 28752    3   13682 pai-name.service
+ 457992  2184    1   13681 pai-posture.service
+ 458006  4824    3   13681 pai-setup-settings.service
+ 458123 10712   17   13680 pai-act.service
+ 458142  3568    3   13679 pai-controls.service
+ 458145  4636    2   13679 pai-setup-reset.service
+ 458146  3208    2   13679 pai-gate.service
+ 458174  5208    2   13679 pai-setup-recover.service
+ 458175  4800    5   13679 pai-services.service
+ 458194 53196    9   13679 pai-npu.service
+ 458219  3736    1   13679 pai-search.service
+ 458227 40888    5   13679 pai-ears.service
+ 458249 11060    8   13679 pai-sound.service
+ 458252 34836    2   13679 pai-stop.service
+ 458486  8940    6   13677 pai-bridge.service
+ 459967 11388   45   13653 pai-control.service
+ 460035 12656    3   13653 pai-speak.service
+ 460038  7252    2   13653 pai-expression.service
+ 460304  7236    6   13643 pai-body.service
+ 467017 25744    6   13547 pai-cloud.service
+ 470535 134076  17   13516 pai-memory.service
+ 470569 117388  14   13514 pai-eyes.service
+ 470573  5824   10   13514 pai-schedule.service
+ 470575 83876    1   13514 pai-same-voice.service
+ 470577  8460    3   13514 pai-world.service
+ 470613  8028    2   13514 pai-seen.service
+ 470616  3712    3   13514 pai-learn.service
+ 470622 15812    8   13514 pai-thought.service
+ 470656 34948   50   13513 pai-mind.service
+ 473981 17400   19   13494 pai-skills.service
+ 513189 26776    8   11380 pai-hear.service
+ 513195 103892   3   11380 pai-hear.service
+ 763836 22196    2      17 pai-act-run@1384-458123-996.service
+ 763989 19492    1       2 pai-act-run@1385-458123-996.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-act-run@1385-458123-996.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-act-run@1384-458123-996.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
+== 1798564497 50642
+ 457917  3448    2   17283 pai-attention.service
+ 457933  5436    2   17283 pai-eyes-camera-helper.service
+ 457941  3400    2   17283 pai-health.service
+ 457943   960    2   17283 pai-air.service
+ 457966 10116   11   17283 pai-light.service
+ 457979 28752    3   17283 pai-name.service
+ 457992  2184    1   17283 pai-posture.service
+ 458006  5072    3   17283 pai-setup-settings.service
+ 458123 10496   16   17281 pai-act.service
+ 458142  3568    3   17281 pai-controls.service
+ 458145  4636    2   17281 pai-setup-reset.service
+ 458146  3208    2   17281 pai-gate.service
+ 458174  5208    2   17281 pai-setup-recover.service
+ 458175  4800    5   17281 pai-services.service
+ 458194 53360    9   17281 pai-npu.service
+ 458219  3800    1   17280 pai-search.service
+ 458227 40888    5   17280 pai-ears.service
+ 458249 11084    8   17280 pai-sound.service
+ 458252 34732    2   17280 pai-stop.service
+ 458486  9260    6   17278 pai-bridge.service
+ 459967 12876   45   17254 pai-control.service
+ 460035 12920    3   17254 pai-speak.service
+ 460038  7252    2   17254 pai-expression.service
+ 460304  7920    6   17244 pai-body.service
+ 467017 25744    6   17148 pai-cloud.service
+ 470535 139620  17   17117 pai-memory.service
+ 470569 117652  14   17116 pai-eyes.service
+ 470573  5824   10   17115 pai-schedule.service
+ 470575 83876    1   17115 pai-same-voice.service
+ 470577  8496    3   17115 pai-world.service
+ 470613 11852    2   17115 pai-seen.service
+ 470616  3712    3   17115 pai-learn.service
+ 470622 16244    8   17115 pai-thought.service
+ 470656 35560   50   17115 pai-mind.service
+ 473981 22588   20   17095 pai-skills.service
+ 513189 26772    8   14982 pai-hear.service
+ 513195 103868   3   14981 pai-hear.service
+ 820488 19728    1     162 pai-act-run@1568-458123-996.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-act-run@1568-458123-996.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
+== 1798568099 54243
+ 457917  3448    2   20884 pai-attention.service
+ 457933  5436    2   20884 pai-eyes-camera-helper.service
+ 457941  3464    2   20884 pai-health.service
+ 457943   960    2   20884 pai-air.service
+ 457966 10116   11   20884 pai-light.service
+ 457979 28752    3   20884 pai-name.service
+ 457992  2184    1   20884 pai-posture.service
+ 458006  5072    3   20884 pai-setup-settings.service
+ 458123 10600   16   20882 pai-act.service
+ 458142  3568    3   20882 pai-controls.service
+ 458145  4636    2   20882 pai-setup-reset.service
+ 458146  3208    2   20882 pai-gate.service
+ 458174  5208    2   20882 pai-setup-recover.service
+ 458175  4800    5   20882 pai-services.service
+ 458194 53360    9   20882 pai-npu.service
+ 458219  3872    1   20882 pai-search.service
+ 458227 40888    5   20882 pai-ears.service
+ 458249 11088    8   20881 pai-sound.service
+ 458252 34744    2   20881 pai-stop.service
+ 458486  9260    6   20879 pai-bridge.service
+ 459967 12896   45   20856 pai-control.service
+ 460035 13196    3   20856 pai-speak.service
+ 460038  7276    2   20856 pai-expression.service
+ 460304  8184    6   20845 pai-body.service
+ 467017 25744    6   20749 pai-cloud.service
+ 470535 134772  17   20718 pai-memory.service
+ 470569 117652  14   20717 pai-eyes.service
+ 470573  6612   10   20717 pai-schedule.service
+ 470575 83876    1   20717 pai-same-voice.service
+ 470577  8512    3   20717 pai-world.service
+ 470613 11852    2   20716 pai-seen.service
+ 470616  3712    3   20716 pai-learn.service
+ 470622 16556    9   20716 pai-thought.service
+ 470656 36008   50   20716 pai-mind.service
+ 473981 22824   19   20697 pai-skills.service
+ 513189 26772    9   18583 pai-hear.service
+ 513195 103868   3   18583 pai-hear.service
+ 881685 19512    1       6 pai-act-run@1681-458123-996.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-act-run@1681-458123-996.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
+== 1798571700 57845
+ 457917  3448    2   24486 pai-attention.service
+ 457933  5436    2   24486 pai-eyes-camera-helper.service
+ 457941  3504    2   24485 pai-health.service
+ 457943   960    2   24485 pai-air.service
+ 457966 10116   11   24485 pai-light.service
+ 457979 28752    3   24485 pai-name.service
+ 457992  2184    1   24485 pai-posture.service
+ 458006  5072    3   24485 pai-setup-settings.service
+ 458123 10964   16   24483 pai-act.service
+ 458142  3568    3   24483 pai-controls.service
+ 458145  4636    2   24483 pai-setup-reset.service
+ 458146  3208    2   24483 pai-gate.service
+ 458174  5208    2   24483 pai-setup-recover.service
+ 458175  4800    5   24483 pai-services.service
+ 458194 53388    9   24483 pai-npu.service
+ 458219  3872    1   24483 pai-search.service
+ 458227 40888    5   24483 pai-ears.service
+ 458249 11088    8   24483 pai-sound.service
+ 458252 34816    2   24483 pai-stop.service
+ 458486  9260    6   24481 pai-bridge.service
+ 459967 12908   45   24457 pai-control.service
+ 460035 13204    3   24457 pai-speak.service
+ 460038  7276    2   24457 pai-expression.service
+ 460304  8180    6   24446 pai-body.service
+ 467017 25744    6   24350 pai-cloud.service
+ 470535 143196  17   24319 pai-memory.service
+ 470569 117652  14   24318 pai-eyes.service
+ 470573  6612   10   24318 pai-schedule.service
+ 470575 83876    1   24318 pai-same-voice.service
+ 470577  8512    3   24318 pai-world.service
+ 470613 11852    2   24318 pai-seen.service
+ 470616  3712    3   24318 pai-learn.service
+ 470622 16384    8   24318 pai-thought.service
+ 470656 36008   50   24317 pai-mind.service
+ 473981 22652   18   24298 pai-skills.service
+ 513189 26772    9   22184 pai-hear.service
+ 513195 103868   3   22184 pai-hear.service
+ 918469 19760    1     255 pai-act-run@1696-458123-996.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-act-run@1696-458123-996.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
+== 1798575301 61446
+ 457917  3448    2   28087 pai-attention.service
+ 457933  5436    2   28087 pai-eyes-camera-helper.service
+ 457941  3504    2   28087 pai-health.service
+ 457943   960    2   28087 pai-air.service
+ 457966 10116   11   28087 pai-light.service
+ 457979 29016    3   28086 pai-name.service
+ 457992  2184    1   28086 pai-posture.service
+ 458006  5072    3   28086 pai-setup-settings.service
+ 458123 10600   16   28085 pai-act.service
+ 458142  3568    3   28084 pai-controls.service
+ 458145  4636    2   28084 pai-setup-reset.service
+ 458146  3208    2   28084 pai-gate.service
+ 458174  5208    2   28084 pai-setup-recover.service
+ 458175  4800    5   28084 pai-services.service
+ 458194 53388    9   28084 pai-npu.service
+ 458219  3732    1   28084 pai-search.service
+ 458227 40888    5   28084 pai-ears.service
+ 458249 11092    8   28084 pai-sound.service
+ 458252 34712    2   28084 pai-stop.service
+ 458486  9260    6   28082 pai-bridge.service
+ 459967 12908   45   28058 pai-control.service
+ 460035 13204    3   28058 pai-speak.service
+ 460038  7276    2   28058 pai-expression.service
+ 460304  8172    6   28048 pai-body.service
+ 467017 25744    6   27952 pai-cloud.service
+ 470535 143276  17   27920 pai-memory.service
+ 470569 117652  14   27919 pai-eyes.service
+ 470573  6612   10   27919 pai-schedule.service
+ 470575 83876    1   27919 pai-same-voice.service
+ 470577  8512    3   27919 pai-world.service
+ 470613 11844    2   27919 pai-seen.service
+ 470616  3712    3   27919 pai-learn.service
+ 470622 16344    8   27919 pai-thought.service
+ 470656 36272   50   27918 pai-mind.service
+ 473981 22744   18   27899 pai-skills.service
+ 513189 26772    8   25785 pai-hear.service
+ 513195 103868   3   25785 pai-hear.service
+ 971072 19748    1      67 pai-act-run@1756-458123-996.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-act-run@1756-458123-996.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
+== 1798578902 65047
+ 457917  3448    2   31688 pai-attention.service
+ 457933  5436    2   31688 pai-eyes-camera-helper.service
+ 457941  3504    2   31688 pai-health.service
+ 457943   960    2   31688 pai-air.service
+ 457966 10140   11   31688 pai-light.service
+ 457979 29016    3   31688 pai-name.service
+ 457992  2184    1   31688 pai-posture.service
+ 458006  5072    3   31688 pai-setup-settings.service
+ 458123 10616   16   31686 pai-act.service
+ 458142  3568    3   31686 pai-controls.service
+ 458145  4636    2   31686 pai-setup-reset.service
+ 458146  3208    2   31686 pai-gate.service
+ 458174  5208    2   31686 pai-setup-recover.service
+ 458175  4800    5   31686 pai-services.service
+ 458194 53388    9   31686 pai-npu.service
+ 458219  3732    1   31685 pai-search.service
+ 458227 40888    5   31685 pai-ears.service
+ 458249 11096    8   31685 pai-sound.service
+ 458252 34756    2   31685 pai-stop.service
+ 458486  9260    6   31683 pai-bridge.service
+ 459967 12924   45   31659 pai-control.service
+ 460035 13204    3   31659 pai-speak.service
+ 460038  7276    2   31659 pai-expression.service
+ 460304  8436    6   31649 pai-body.service
+ 467017 25744    6   31553 pai-cloud.service
+ 470535 143464  17   31522 pai-memory.service
+ 470569 117716  14   31521 pai-eyes.service
+ 470573  6612   10   31520 pai-schedule.service
+ 470575 83876    1   31520 pai-same-voice.service
+ 470577  8596    3   31520 pai-world.service
+ 470613 11844    2   31520 pai-seen.service
+ 470616  3712    3   31520 pai-learn.service
+ 470622 16848    8   31520 pai-thought.service
+ 470656 37852   50   31520 pai-mind.service
+ 473981 23024   18   31501 pai-skills.service
+1008779 15056    9    1220 pai-hear.service
+1008785 103636   3    1220 pai-hear.service
+1034509 19624    1      13 pai-act-run@1930-458123-996.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-act-run@1930-458123-996.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
+== 1798582504 68648
+ 457917  3448    2   35289 pai-attention.service
+ 457933  5436    2   35289 pai-eyes-camera-helper.service
+ 457941  3504    2   35289 pai-health.service
+ 457943   960    2   35289 pai-air.service
+ 457966 10856   11   35289 pai-light.service
+ 457979 29016    3   35289 pai-name.service
+ 457992  2184    1   35289 pai-posture.service
+ 458006  5072    3   35289 pai-setup-settings.service
+ 458123 10616   16   35287 pai-act.service
+ 458142  3568    3   35287 pai-controls.service
+ 458145  4636    2   35287 pai-setup-reset.service
+ 458146  3208    2   35287 pai-gate.service
+ 458174  5208    2   35287 pai-setup-recover.service
+ 458175  4800    5   35287 pai-services.service
+ 458194 53388    9   35287 pai-npu.service
+ 458219  3732    1   35287 pai-search.service
+ 458227 40892    5   35287 pai-ears.service
+ 458249 11100    8   35286 pai-sound.service
+ 458252 34712    2   35286 pai-stop.service
+ 458486  9260    6   35284 pai-bridge.service
+ 459967 12960   45   35261 pai-control.service
+ 460035 13204    3   35261 pai-speak.service
+ 460038  7276    2   35261 pai-expression.service
+ 460304  8116    6   35250 pai-body.service
+ 467017 25744    6   35154 pai-cloud.service
+ 470535 143456  17   35123 pai-memory.service
+ 470569 117716  14   35122 pai-eyes.service
+ 470573  6612   10   35122 pai-schedule.service
+ 470575 83876    1   35122 pai-same-voice.service
+ 470577  8596    3   35122 pai-world.service
+ 470613 11844    2   35121 pai-seen.service
+ 470616  3712    3   35121 pai-learn.service
+ 470622 17320    8   35121 pai-thought.service
+ 470656 38116   50   35121 pai-mind.service
+ 473981 23076   18   35102 pai-skills.service
+1008779 17432    8    4822 pai-hear.service
+1008785 103636   3    4821 pai-hear.service
+1126030 19560    1       2 pai-act-run@2043-458123-996.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-act-run@2043-458123-996.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
+== 1798586105 72250
+1243508  9420   17     728 pai-act.service
+1243509  3344    2     728 pai-attention.service
+1243527  6992   11     728 pai-light.service
+1243530  2184    1     728 pai-posture.service
+1243544  4872    3     728 pai-setup-settings.service
+1243618  5128    2     726 pai-setup-recover.service
+1243621  3076    2     726 pai-health.service
+1243624  5436    2     726 pai-eyes-camera-helper.service
+1243643  4800    5     726 pai-services.service
+1243656 52756    9     726 pai-npu.service
+1243668  3580    3     726 pai-controls.service
+1243671  4692    2     726 pai-setup-reset.service
+1243673  3020    2     726 pai-gate.service
+1243709 37500    5     725 pai-ears.service
+1243733 10840    8     725 pai-sound.service
+1243743 28224    3     725 pai-name.service
+1243744 34584    2     725 pai-stop.service
+1243746   412    2     725 pai-air.service
+1244050  1076    1     723 pai-search.service
+1244260  9164    6     722 pai-bridge.service
+1245600 10220   45     700 pai-control.service
+1245667  9168    3     700 pai-speak.service
+1245670  6988    2     700 pai-expression.service
+1245934  6604    6     689 pai-body.service
+1257697 23192    6     306 pai-cloud.service
+1261657 127120  17     274 pai-memory.service
+1261689 112880  14     273 pai-eyes.service
+1261693  5844   10     273 pai-schedule.service
+1261695 83964    1     273 pai-same-voice.service
+1261708  8440    3     273 pai-world.service
+1261736  5196    2     273 pai-seen.service
+1261739  3164    3     272 pai-learn.service
+1261745 14452    8     272 pai-thought.service
+1261747 14792    8     272 pai-hear.service
+1261756 105380   3     272 pai-hear.service
+1261781 27948   49     272 pai-mind.service
+1265579 12172   18     250 pai-skills.service
+1275763 22384    2      48 pai-act-run@2192-1243508-996.service
+1276327 19676    1       4 pai-act-run@2193-1243508-996.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-act-run@2193-1243508-996.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-act-run@2192-1243508-996.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
+== 1798589706 75851
+1243508 10316   16    4329 pai-act.service
+1243509  3344    2    4329 pai-attention.service
+1243527  7292   11    4329 pai-light.service
+1243530  2184    1    4329 pai-posture.service
+1243544  4872    3    4329 pai-setup-settings.service
+1243618  5164    2    4327 pai-setup-recover.service
+1243621  3240    2    4327 pai-health.service
+1243624  5436    2    4327 pai-eyes-camera-helper.service
+1243643  4800    5    4327 pai-services.service
+1243656 52756    9    4327 pai-npu.service
+1243668  3404    3    4327 pai-controls.service
+1243671  4692    2    4327 pai-setup-reset.service
+1243673  3020    2    4327 pai-gate.service
+1243709 38292    5    4327 pai-ears.service
+1243733 10840    8    4327 pai-sound.service
+1243743 28488    3    4326 pai-name.service
+1243744 34848    2    4326 pai-stop.service
+1243746   412    2    4326 pai-air.service
+1244050  3124    1    4324 pai-search.service
+1244260  9164    6    4323 pai-bridge.service
+1245600 11316   45    4301 pai-control.service
+1245667 10292    3    4301 pai-speak.service
+1245670  7256    2    4301 pai-expression.service
+1245934  6868    6    4290 pai-body.service
+1328376 19516    1     107 pai-act-run@2325-1243508-996.service
+1332940 126184  17      74 pai-memory.service
+1332962 111004  14      73 pai-eyes.service
+1332974  5984   10      73 pai-schedule.service
+1332976 83964    1      73 pai-same-voice.service
+1332978  8036    3      73 pai-world.service
+1332999  3496    2      73 pai-seen.service
+1333012  3168    3      73 pai-learn.service
+1333026 13844    8      73 pai-thought.service
+1333028 11596    8      73 pai-hear.service
+1333045 85436    3      73 pai-hear.service
+1333059 17984   48      72 pai-mind.service
+1336842 11892   18      51 pai-skills.service
+1337082 23972    6      44 pai-cloud.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-act-run@2325-1243508-996.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
+== 1798593307 79452
+1243508 10316   16    7930 pai-act.service
+1243509  3344    2    7930 pai-attention.service
+1243527  7292   11    7930 pai-light.service
+1243530  2184    1    7930 pai-posture.service
+1243544  4872    3    7930 pai-setup-settings.service
+1243618  5164    2    7928 pai-setup-recover.service
+1243621  3316    2    7928 pai-health.service
+1243624  5436    2    7928 pai-eyes-camera-helper.service
+1243643  4800    5    7928 pai-services.service
+1243656 52776    9    7928 pai-npu.service
+1243668  3404    3    7928 pai-controls.service
+1243671  4692    2    7928 pai-setup-reset.service
+1243673  3020    2    7928 pai-gate.service
+1243709 38292    5    7928 pai-ears.service
+1243733 10840    8    7928 pai-sound.service
+1243743 28488    3    7928 pai-name.service
+1243744 34848    2    7928 pai-stop.service
+1243746   412    2    7928 pai-air.service
+1244050  3124    1    7925 pai-search.service
+1244260  9164    6    7924 pai-bridge.service
+1245600 11324   45    7902 pai-control.service
+1245667 10336    3    7902 pai-speak.service
+1245670  7256    2    7902 pai-expression.service
+1245934  6848    6    7892 pai-body.service
+1332940 130312  17    3676 pai-memory.service
+1332962 114428  14    3675 pai-eyes.service
+1332974  5984   10    3674 pai-schedule.service
+1332976 83964    1    3674 pai-same-voice.service
+1332978  8508    3    3674 pai-world.service
+1332999  3496    2    3674 pai-seen.service
+1333012  3728    3    3674 pai-learn.service
+1333026 16856    8    3674 pai-thought.service
+1333059 26476   50    3674 pai-mind.service
+1336842 13328   18    3653 pai-skills.service
+1337082 23456    6    3645 pai-cloud.service
+1381829 12692    9    1027 pai-hear.service
+1381834 104876   3    1027 pai-hear.service
+1393003 19092    1     136 pai-act-run@2347-1243508-996.service
+n NRestarts=0 Id=pai-schedule.service
+n NRestarts=0 Id=pai-cloud.service
+n NRestarts=0 Id=pai-same-voice.service
+n NRestarts=0 Id=pai-light.service
+n NRestarts=0 Id=pai-health.service
+n NRestarts=0 Id=pai-memory.service
+n NRestarts=0 Id=pai-seen.service
+n NRestarts=0 Id=pai-bridge.service
+n NRestarts=0 Id=pai-mind.service
+n NRestarts=0 Id=pai-air.service
+n NRestarts=0 Id=pai-skills.service
+n NRestarts=0 Id=pai-act-run@2347-1243508-996.service
+n NRestarts=0 Id=pai-world.service
+n NRestarts=0 Id=pai-body.service
+n NRestarts=0 Id=pai-name.service
+n NRestarts=0 Id=pai-ears.service
+n NRestarts=0 Id=pai-expression.service
+n NRestarts=0 Id=pai-controls.service
+n NRestarts=0 Id=pai-stop.service
+n NRestarts=0 Id=pai-setup-language.service
+n NRestarts=0 Id=pai-setup-settings.service
+n NRestarts=0 Id=pai-setup-reset.service
+n NRestarts=0 Id=pai-control.service
+n NRestarts=0 Id=pai-setup-recover.service
+n NRestarts=0 Id=pai-search.service
+n NRestarts=0 Id=pai-thought.service
+n NRestarts=0 Id=pai-sound.service
+n NRestarts=0 Id=pai-eyes.service
+n NRestarts=0 Id=pai-apps-start.service
+n NRestarts=0 Id=pai-air-clock.service
+n NRestarts=0 Id=pai-gate.service
+n NRestarts=0 Id=pai-services.service
+n NRestarts=0 Id=pai-npu.service
+n NRestarts=0 Id=pai-posture.service
+n NRestarts=0 Id=pai-eyes-camera-helper.service
+n NRestarts=0 Id=pai-speak.service
+n NRestarts=0 Id=pai-learn.service
+n NRestarts=0 Id=pai-act.service
+n NRestarts=0 Id=pai-hear.service
+n NRestarts=0 Id=pai-attention.service
+n NRestarts=0 Id=pai-apps-folders.service
