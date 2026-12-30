@@ -2226,7 +2226,7 @@ pub struct Stream {
     slight: Vec<(u64, String)>,
     /// The facts it was last asked with, and how many times it was asked.
     fitted: (Asked, u64),
-    /// Those facts, and the skills picked while nothing else was so: each has one turn in a moment.
+    /// Those facts, and the skills picked while nothing else was so: each has one turn in a moment. What is [slight](Self::is_slight) begins none.
     had: (Asked, Vec<String>),
     /// When the last of each question beside the steps was asked: whether a skill fits, and what somebody waits for.
     fits_asked_us: Option<u64>,
@@ -4754,13 +4754,21 @@ impl Stream {
     }
 
     /// What has happened to the lamp since the page of the day, as one that changes with each of them.
-    fn each_news(&self) -> std::collections::BTreeSet<String> {
+    /// Only what is new to weigh by itself, with `weighty`.
+    fn each_news(&self, weighty: bool) -> std::collections::BTreeSet<String> {
         // An act is the lamp's own, whichever part asked for it: a skill's light, a glow while it is spoken to. So is
         // a line, whoever gave it the words.
         let own = |past: &Happening| matches!(past.what, What::Act(_) | What::Said(_));
         let across = |past: &Happening| matches!(&past.what, What::World(what) if self.is_across(past.at_us, what));
+        let left_out = |past: &Happening| {
+            weighty && matches!(&past.what, What::World(what) if self.is_slight(past.at_us, what))
+        };
         let news = |past: &&Happening| {
-            past.is_news() && !own(past) && !self.not_judged_yet(past) && !across(past)
+            past.is_news()
+                && !own(past)
+                && !self.not_judged_yet(past)
+                && !across(past)
+                && !left_out(past)
         };
         let each = self.past.iter().filter(news).map(|past| {
             // `pai-call`'s word on a line is news too.
@@ -4773,6 +4781,7 @@ impl Stream {
         // What no step has taken yet is told by now ([`Self::just_now`]), and is the same news once one has.
         let waiting = self
             .waiting_news()
+            .filter(|(at_us, what)| !(weighty && self.is_slight(*at_us, what)))
             .map(|(at_us, _)| format!("{at_us} {:?}", None::<bool>));
         each.chain(waiting).collect()
     }
@@ -4922,7 +4931,7 @@ impl Stream {
         let facts = format!(
             "{}{}{ids:?}{doing:?}{music:?}{:?}",
             self.changed(view, now_us),
-            Vec::from_iter(self.each_news()).join("\n"),
+            Vec::from_iter(self.each_news(false)).join("\n"),
             // What its eyes show may be what they wait for, with nothing else changed.
             self.last_seeing.as_ref().map(|seen| &seen.what),
         );
@@ -5051,18 +5060,20 @@ impl Stream {
             return;
         }
         let moment = self.changed(view, now_us);
-        let news = self.each_news();
+        let news = self.each_news(false);
         // An entry that leaves the list, for its room or with the page of the day, is no news.
-        let knew = |of: &Asked| {
+        let knew = |of: &Asked, news: &std::collections::BTreeSet<String>| {
             of.as_ref()
                 .is_some_and(|(at, heard)| *at == moment && news.is_subset(heard))
         };
-        if knew(&self.fitted.0) {
+        if knew(&self.fitted.0, &news) {
             return;
         }
-        // By the same: else a skill just picked had a second turn in its moment, as an entry left the list.
-        if !knew(&self.had.0) {
-            self.had = (Some((moment.clone(), news.clone())), Vec::new());
+        // By the same: else a skill just picked had a second turn in its moment, as an entry left the list. Nor does a head that turned
+        // begin a new one: whoever looks up as the lamp says "a sip of water" would hear it again.
+        let weighty = self.each_news(true);
+        if !knew(&self.had.0, &weighty) {
+            self.had = (Some((moment.clone(), weighty)), Vec::new());
         }
         // One whose maker's own numbers aren't met isn't asked about: that was said already.
         let own: std::collections::BTreeMap<String, (u64, bool)> = (self.skills.0.iter())
