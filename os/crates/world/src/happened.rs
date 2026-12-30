@@ -733,18 +733,17 @@ impl List {
 
     /// Said before the last forget, or about a line that was.
     fn is_forgotten(&self, told: &Happened) -> bool {
-        if told
+        let of_somebody = told
             .turned
             .is_some_and(|turned| turned.fact.is_of_somebody())
-        {
+            || told.rights.is_some_and(|rights| rights.what.is_of_a_line());
+        if of_somebody {
             return told.at_us <= self.forgot_us;
         }
         let line = match (&told.said, told.kind) {
             (Some(_), _) if told.since_us <= self.forgot_us => return true,
             (Some(said), _) => said.answers.as_ref(),
-            (None, WorldEventKind::Heard | WorldEventKind::Judged | WorldEventKind::PutRight) => {
-                told.r#ref.as_ref()
-            }
+            (None, WorldEventKind::Heard | WorldEventKind::Judged) => told.r#ref.as_ref(),
             _ => return false,
         };
         let line_us = self.known(line).and_then(|line| line.heard_us);

@@ -11048,6 +11048,50 @@ fn what_somebody_was_seen_at_leaves_the_list_with_a_forget_and_with_the_yes() {
     }
 }
 
+/// Whose face it was is put right, and who said a line: a new start keeps the first under its number, as the arrivals it is about, and
+/// lets go of the second, as the line (Learn on #13196).
+#[test]
+fn a_new_start_keeps_what_puts_a_face_right_and_not_what_puts_a_line_right() {
+    use pai_msgs::{PutRightWhat as What, PutsRight};
+    let look = |faces: &'static [(&'static str, f32, Option<&'static str>)]| Half {
+        faces,
+        unlike: json!({}),
+        body: None,
+        moves: false,
+        yaw: None,
+    };
+    let (_, _, mut left) = at_the_desk(660, |half| match half {
+        0..20 => look(&[("f1", 0.5, Some(ANA))]),
+        _ if half < 620 => look(&[]),
+        _ if half < 626 => look(&[("f2", 0.5, None)]),
+        _ => look(&[("f2", 0.5, Some(ANA))]),
+    });
+    let list = left.happened.as_mut().unwrap();
+    let face = list.entries.iter().find(|one| one.rights.is_some());
+    let face = face.expect("she is put right").clone();
+    let line = pai_msgs::Happened {
+        n: list.n + 1,
+        face: None,
+        rights: Some(PutsRight {
+            n: face.n,
+            what: What::WhoSaidIt,
+        }),
+        ..face.clone()
+    };
+    list.n += 1;
+    list.entries.push(line);
+    list.check().unwrap();
+    let now = left.state.at_ms * 1_000 + 20 * S;
+    let mut anew = Replay::new();
+    anew.world.happened_after(now);
+    anew.world.takes_up(left, now);
+    anew.world.listens_from(now);
+    let list = anew.world.view(now, false).happened.unwrap();
+    let kept: Vec<_> = (list.entries.iter().filter(|one| one.rights.is_some())).collect();
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert_eq!((kept[0].n, kept[0].rights), (face.n, face.rights));
+}
+
 /// Music plays on while the ears are shut for a while: nobody can tell, so it isn't over, and as it's heard again it hasn't begun.
 /// The first music of a still room is a turn, and so is its end.
 #[test]
