@@ -1087,15 +1087,6 @@ impl Mind {
         let acts = self.senses.acts();
         // What it remembers stands behind the functions: it moves with who speaks and as the day's notes grow.
         let mut who = who_it_is(&acts, self.senses.character().as_deref());
-        // So do the rules told at every line, how to answer words of harm and what only see shows: behind what moves they
-        // were read anew at every line, the functions too (#13107).
-        who.push_str(care);
-        // A program's note has no question that eyes could answer, and a call with nothing in it that can be read is
-        // offered nothing, below.
-        let unreadable = line.all_words().trim().is_empty() && left.open.is_empty();
-        if !line.is_note() && !unreadable {
-            who.push_str(crate::see::TOLD);
-        }
         let stays = who.len();
         who.push_str(&read.remembered.told());
         let mut system = prompt_now(who, world, time.as_deref(), &read.recalled.lines);
@@ -1270,6 +1261,7 @@ impl Mind {
                  Use the whole line to tell what they are asking you."
             ));
         }
+        system.push_str(care);
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.
         if let Some(cut) = &left.held {
@@ -1306,6 +1298,10 @@ impl Mind {
             tools.extend(crate::see::tool());
             tools.extend(acts::turn_skills(&read.turnable, &read.by_itself));
             tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
+            // A call with nothing in it that can be read is offered nothing, below.
+            if !(line.all_words().trim().is_empty() && left.open.is_empty()) {
+                system.push_str(crate::see::TOLD);
+            }
         }
         // The running apps' own tools: a name the lamp's own functions have stays theirs.
         let apps = if line.care {

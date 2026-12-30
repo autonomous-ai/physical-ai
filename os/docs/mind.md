@@ -644,16 +644,14 @@ small); a file that doesn't parse is named by line and column, never with its co
 `http` only to a loopback address, for the scripted model.
 
 **What is the same stands first.** The lamp's own service is sent the talk's system message in two: who the lamp is,
-with the rules told at every line (how to answer words of harm, `care::note`, and that only `see` shows what is in front of
-it, `see::TOLD`), then, in a second one, what it remembers and what is so now (the room, the time, what was said). Behind
-what moves, those rules and the functions were read anew at every line's first ask (30 Dec, Jade: 3.3k to 15k of 21k to 25k
-tokens known from before; #13107). A moment's words are sent the same way, who the lamp is first. A service puts the functions
+then, in a second one, what it remembers and what is so now (the room, the time, what was said). A moment's words are sent the
+same way, who the lamp is first. A service puts the functions
 behind the first, and reads anew all that stands after the first change: with one message that was the functions too, most of
 what the talk is told, at every line. What it remembers is in the second, as it moves with who speaks and as the day's notes
 grow. The functions that come and go from line to line (an app's own, `read_work`, `ask_who_set_you_up`) stand last, after
 those that stay: on 29 Dec, functions that grew from 25362 to 25695 bytes between two lines left 896 fewer tokens known from before. While several people's lines wait, the functions that act for one person still name
 those lines, so they change too. No word of the
-system message is changed, and `known from before` in the journal shows what it saves. A person's own service, which may refuse a
+system message is changed or moved, and `known from before` in the journal shows what it saves. A person's own service, which may refuse a
 second one, is sent it whole.
 
 **The relay's nearer server** (`relay/near`, contract [0.309](contract/0.309.md), `pai_ipc::near`): while
