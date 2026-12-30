@@ -46,7 +46,7 @@ class Cases(unittest.TestCase):
             ("lets_out", False, THE_ROOM),
             ("more", False, {"two halves", "the second half never comes", "something else while the second half is under way"}),
             ("half_of", "", {"one hand, told in three words", "a hand strokes it for half a minute", "two halves", "the second half never comes", "something else while the second half is under way"}),
-            ("puts_right", "", {"put right before it was told"}),
+            ("puts_right", "", {"put right before it was told", "it was told wrong, that's put right, and it had done nothing by it"}),
             ("waits_for", "", {"a small light turns green, and they wait for it"} | THE_HOUR),
         ]:
             with self.subTest(name):

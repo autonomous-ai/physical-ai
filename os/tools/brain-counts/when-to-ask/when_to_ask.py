@@ -84,6 +84,9 @@ class Design:
     def says(self, now, waits):
         """What the answer of a whole question waits for, as facts with `waits_for` or `due`; none, if it waits for nothing."""
 
+    def did(self, now, ids):
+        """By these facts the lamp has now said or done something."""
+
     def keeps(self):
         """What it has on disk, for the one that is begun anew."""
 
@@ -112,6 +115,7 @@ class Case:
     unsure: dict = field(default_factory=dict)  # Id: how many answers aren't sure of it.
     lost: dict = field(default_factory=dict)  # Id: from how many texts it falls out, though the question was to hold it.
     says: dict = field(default_factory=dict)  # By the number of a question from 0: what its answer waits for.
+    does: dict = field(default_factory=dict)  # By the number of a question from 0: ids of the facts by which its answer said or did something.
     anew: float = None  # When the design is begun anew.
     out: tuple = ()  # (from, to): what it kept has to go out in there.
 
@@ -184,12 +188,14 @@ CASES = [
          Fact("goes", 500, "they have gone", "goes", of="visitor", value="gone"), Fact("back", 1200, "the internet is there again", "sense", of="internet")],
          lasts=1300, acts={"first": 1235, "comes": 1135, "goes": 735}, most=45, away=(0, 1200)),
     Case("it was told wrong, and that's put right", "Stage a, Radio 1", [NEW, Fact("anna", 2, "it's who was here before", "who", known=20, of="other", value="before",
-         puts_right="new")], acts={"new": 1, "anna": 1}, most=2),
+         puts_right="new")], acts={"new": 1, "anna": 1}, most=2, does={0: ("new",)}),
+    Case("it was told wrong, that's put right, and it had done nothing by it", "the PM", [NEW, Fact("anna", 2, "it's who was here before", "who", known=20,
+         of="other", value="before", puts_right="new")], acts={"new": 1}, most=1),
     Case("put right before it was told", "Stage a", [FIRST, Fact("new", 1, "somebody new is here", "comes", of="other", value="new"),
          Fact("anna", 1, "it's who was here before", "who", known=2, of="other", value="before", puts_right="new")], most=1),
     Case("two come in one look, and one is put right", "Bus 2", [Fact("one", 2, "somebody new is here", "comes", of="left", value="new"),
          Fact("two", 2, "somebody new is here", "comes", of="right", value="new"),
-         Fact("right", 2, "that one was here before", "who", known=7, of="right", value="before", puts_right="two")], acts={"one": 1, "two": 1, "right": 1}, most=2),
+         Fact("right", 2, "that one was here before", "who", known=7, of="right", value="before", puts_right="two")], acts={"one": 1, "two": 1, "right": 1}, most=2, does={0: ("one", "two")}),
     Case("one goes, another sits down", "Stage b", [FIRST, Fact("gone", 20, "they have gone", "goes", of="who", value="nobody"),
          Fact("one", 35, "somebody is here, nobody can tell whether it's them", "comes", of="who", value="one, not known who")], acts={"gone": 1, "one": 1}, most=3),
     Case("it leans to and fro", "Light 1", [FIRST] + leans(40), most=1),
@@ -293,6 +299,7 @@ def played(case, design):
             running = None
             design.ended(now, whole, doubts, stood)
             if whole:
+                design.did(now, case.does.get(len(asked) - 1, ()))
                 design.says(now, list(case.says.get(len(asked) - 1, ())))
         for look in [look for look in looking if now >= look[0]]:
             looking.remove(look)
@@ -438,6 +445,7 @@ class AListOfWhatHappened(Design):
         self.failed, self.not_before, self.doubts, self.look_again, self.out = 0, 0, {}, [], False
         self.halves = set()  # Of what more is under way.
         self.places = []  # Of what a thought has named.
+        self.acted_by = set()
         self.own = set()  # Which waits a thought has set.
         self.late = []  # The wishes whose hour is why it asks now.
 
@@ -464,7 +472,8 @@ class AListOfWhatHappened(Design):
         same = fact.margin and was is not None and abs(fact.value - was) < fact.margin
         if fact.kind == "worded" or same:
             return
-        before = fact.like and (fact.like in self.told or any(one.id == fact.like for one, _ in self.under_way))
+        right = fact.puts_right and fact.puts_right not in self.acted_by  # Nothing was said or done by it, so it goes along.
+        before = right or fact.like and (fact.like in self.told or any(one.id == fact.like for one, _ in self.under_way))
         if fact.margin:
             self.values[fact.of] = fact.value
         self.new.append((fact, waited or not (fact.sways or fact.small or fact.meant or fact.talks or fact.first or fact.lit or before or fact.kind in ("talk", "voice", "reading", "no room"))))
@@ -506,6 +515,9 @@ class AListOfWhatHappened(Design):
                     if self.doubts[fact.id] <= len(self.UNSURE_S):
                         self.look_again.append((now + self.UNSURE_S[self.doubts[fact.id] - 1], fact))
         self.under_way = []
+
+    def did(self, now, ids):
+        self.acted_by |= set(ids)
 
     def says(self, now, waits):
         self.places = [wait.id for wait in waits if wait.kind == "place"]

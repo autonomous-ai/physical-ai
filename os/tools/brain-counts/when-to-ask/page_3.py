@@ -1,4 +1,4 @@
-"""The PM's page, version 3 (#13196, 8218945541), as a design for when_to_ask.py: each line by the page's own number, and nothing added to it.
+"""The PM's page, version 3.1 (#13196, 8218945541 with the four lines of 8219078879), as a design for when_to_ask.py: each line by the page's own number, and nothing added to it.
 
 The changes below are no part of the page: each is off, and mends just the cases `page_3_test.py` names for it."""
 from when_to_ask import ROOM, Ask, standing
@@ -10,17 +10,13 @@ AGAIN_S = (0, 5, 15, 30)  # 14: "the pause". How long it is the page leaves open
 
 
 class Design(Any):
-    RIGHT = False  # 11: what it was told and wasn't so, put right, begins one. More about what was so goes along.
-    ROOM_COMES = False  # 5, 8: what it made up and waits only for room goes out with it, and no thought is begun for that.
-    WAKING = False  # 10, 16: a spot with nothing to hold it against is known now, and isn't "new to me here".
-    PLACE = False  # 8: the answer to "where is it?" is for the head, and begins no thought.
     ONE_HOUR = False  # 9: when it looks up again is one hour, and the newest thought's word takes the place of the one before.
     CAME = False  # 8: what came while the thought ran that now says it waits for it has come, and begins the next one.
     DONE = False  # 8: what a thought waits for has come, so its hour is over too.
     NO_ANSWER = False  # 14, 16: a look that brought no answer at all isn't "not sure": it's asked again behind the pause.
 
     def __init__(self):
-        self.untold, self.told, self.late = [], {}, []  # 1, 14; the waits whose hour is why it asks.
+        self.untold, self.told, self.acted_by, self.late = [], {}, set(), []  # 1, 14; the waits whose hour is why it asks.
         self.awaited, self.halves = set(), set()
         self.later = []  # Looks that brought no answer, and when they are asked again.
         self.asked_for, self.waits = {}, {}  # 8: set by a person or a skill; by a thought.
@@ -36,14 +32,14 @@ class Design(Any):
         self.untold.append(fact)
         later = fact.kind == "touch" and fact.later_of  # 11: that a hand strokes is a later word on the hand, and no new one.
         every = list(self.asked_for.values()) + list(self.waits.values())
-        right = self.RIGHT and fact.puts_right in self.told
+        right = fact.puts_right in self.acted_by  # 11: it wasn't so, and the lamp had already said or done something by it.
         if self.begins(fact) and not later or right or any(wait.waits_for == fact.of for wait in every):  # 7, 8, 10
             self.awaited.add(fact.id)
             self.cut |= bool(self.under_way) and fact.kind in CUTS  # 12
 
     def knows(self, now, fact):
         self.halves.discard(fact.half_of)
-        self.out |= fact.lets_out and self.ROOM_COMES
+        self.out |= fact.lets_out  # 5, 8: what's made up and waits for room alone goes out with it.
         if fact.kind == "worded" or fact.sways or fact.lit or fact.kind == "seen" and fact.like in self.understood:  # 2, 3, 15
             return
         if fact.id in self.told or fact.id in self.understood or any(one.id == fact.id for one in self.untold):  # 1, 6
@@ -88,7 +84,7 @@ class Design(Any):
         if sure:
             self.understood.add(id)
             self.on_the_list(fact)
-            if not (fact.small or self.WAKING and fact.first or self.PLACE and fact.kind == "place"):  # 7, 16: new to it here.
+            if not (fact.small or fact.first or fact.kind == "place"):  # 7, 10, 16: new to it here; with nothing to hold it against it's known. 8: a place is for the head.
                 self.awaited.add(id)
             self.over(fact.ends)
             self.come(fact)
@@ -125,6 +121,9 @@ class Design(Any):
             self.failed += 1
         self.under_way, self.was_cut = [], False
 
+    def did(self, now, ids):  # 11
+        self.acted_by |= set(ids)
+
     def says(self, now, waits):  # 8, 9: each stands by itself until it has come, or its time.
         for wait in waits:
             if wait.kind == "place":  # 8: "to name a thing is to wait for its place", and 17: that question goes behind the naming.
@@ -138,11 +137,11 @@ class Design(Any):
                 self.waits[wait.id] = wait
 
     def keeps(self):  # 6
-        return self.told, self.untold, self.awaited, self.asked_for, self.waits, self.understood
+        return self.told, self.acted_by, self.untold, self.awaited, self.asked_for, self.waits, self.understood
 
     def lets_out(self, now):
         out, self.out = self.out, False
         return out
 
     def takes_up(self, kept):
-        self.told, self.untold, self.awaited, self.asked_for, self.waits, self.understood = kept
+        self.told, self.acted_by, self.untold, self.awaited, self.asked_for, self.waits, self.understood = kept
