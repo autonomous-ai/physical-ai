@@ -3,9 +3,12 @@
 # again, not even by the lamp's own "The picnic is gone", and the day's record has nothing of it.
 # Run it with `pai-sim run DIR --kit --full --brain --mind-script seam-forget.model.json --thought-script
 # seam-nobody-told.thought.json`; the record is in `DIR/memory/Record`.
+# Each laugh begins a thought: the first knows of the picnic, the second comes behind the forget.
 0:05 arrive
 0:08 sit
 0:14 say Hey Lamp, the picnic is on Friday
+0:23 laugh 0:24
 0:28 say Hey Lamp, forget about the picnic
 0:46 say Hey Lamp, what did I tell you just now?
+0:55 laugh 0:56
 1:02 end

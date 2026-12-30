@@ -2980,13 +2980,60 @@ fn the_product_makes_the_folder_the_eyes_keep_a_sitting_in() {
         .1;
     assert!(eyes.contains("\nRuntimeDirectory=pai-eyes\n"));
     let service = section(eyes, "Service");
-    let empties = "-/usr/bin/find /run/pai-eyes -mindepth 1 -delete";
-    for step in ["ExecStartPre=", "ExecStopPost="] {
+    // After a stop, all but the run's stop note, which exit-note takes
+    // after this line; the next start empties it with the rest.
+    for line in [
+        "ExecStartPre=-/usr/bin/find /run/pai-eyes -mindepth 1 -delete",
+        "ExecStopPost=-/usr/bin/find /run/pai-eyes -mindepth 1 ! -name stop-note.json -delete",
+    ] {
         assert!(
-            service.contains(&format!("{step}{empties}").as_str()),
-            "pai-eyes.service does not empty its folder at {step}"
+            service.contains(&line),
+            "pai-eyes.service does not empty its folder as `{line}`"
         );
     }
+}
+
+/// #13050: a unit's stop note is read by exit-note, the drop-in's
+/// `ExecStopPost=`, which systemd runs after the unit's own. So no unit's
+/// own `ExecStopPost=` may delete its runtime folder's contents wholesale
+/// unless it spares `stop-note.json`, or the note is gone before it is read.
+#[test]
+fn no_unit_deletes_its_stop_note_before_exit_note_reads_it() {
+    let mut checked = 0;
+    for (name, text) in install::PRODUCT {
+        let service = section(text, "Service");
+        let folders: Vec<String> = service
+            .iter()
+            .filter_map(|line| line.strip_prefix("RuntimeDirectory="))
+            .flat_map(str::split_whitespace)
+            .map(|folder| format!("/run/{folder}"))
+            .collect();
+        for line in service
+            .iter()
+            .filter(|line| line.starts_with("ExecStopPost="))
+        {
+            for folder in &folders {
+                let words: Vec<&str> = line.split_whitespace().collect();
+                let wholesale = words.iter().any(|word| {
+                    let word = word.trim_end_matches('/');
+                    word == folder || *word == format!("{folder}/*")
+                }) && (words.contains(&"-delete")
+                    || words.iter().any(|word| word.ends_with("/rm")));
+                if wholesale {
+                    checked += 1;
+                    assert!(
+                        line.contains("! -name stop-note.json"),
+                        "{name} deletes its stop note before exit-note reads it: {line}"
+                    );
+                }
+            }
+        }
+    }
+    // pai-eyes empties its kept folder after each stop (#10243).
+    assert!(
+        checked >= 1,
+        "the check found no folder emptied after a stop"
+    );
 }
 
 /// #10243: the eyes' runtime folder is made at boot, so the parts that hide
@@ -3607,6 +3654,22 @@ fn the_bundle_contains_only_enabled_skills_and_no_parked_files() {
     }
 }
 
+/// Stuffy air is in the product's install again, alone of the optional nudges (the PM, 30 Dec, #13165
+/// c8205931251): a lamp gets it as a core skill, and the bundle carries it.
+#[test]
+fn stuffy_air_is_in_the_product_install() {
+    assert!(install::PRODUCT_SKILLS.contains(&"stuffy-air"));
+    assert!(
+        !(install::NOT_PRODUCT_SKILLS.iter()).any(|(name, _)| *name == "stuffy-air"),
+        "stuffy-air is not left out"
+    );
+    for nudge in ["rest-your-eyes", "sip-of-water", "stand-up", "wind-down"] {
+        assert!(!install::PRODUCT_SKILLS.contains(&nudge), "{nudge}");
+    }
+    let bundle = pai_update::product_skills::make(&skills_root(), install::PRODUCT_SKILLS).unwrap();
+    assert!(bundle.skills.iter().any(|skill| skill == "stuffy-air"));
+}
+
 /// #811, from lamp-06c1, and every skill since (the owner, 19 Oct): a home
 /// lamp gets `pai-skills` and every product skill whole but its tests,
 /// byte for byte, and no other skill. Installed
@@ -3742,7 +3805,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .iter()
         .map(|name| pai_skills::load(&root.join(name)).unwrap())
         .collect();
-    assert_eq!(installed.len(), 10);
+    assert_eq!(installed.len(), 11);
     assert!(!root.join("prepare-unplug").exists());
     assert!(!root.join("bedtime-morning").exists());
     assert!(
@@ -3752,7 +3815,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     assert!(!root.join("sit-back").exists());
     let inventory = pai_skills::load_each(&root);
-    assert_eq!(inventory.len(), 10);
+    assert_eq!(inventory.len(), 11);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = pai_skills::package::list(&root).unwrap();
     assert!(
@@ -3767,7 +3830,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     let (live, errors) = pai_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 10);
+    assert_eq!(live.len(), 11);
     assert!(installed.iter().all(|skill| skill.enabled));
     assert_eq!(
         pai_skills::tools_file(&installed),
@@ -4484,7 +4547,7 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
         ),
         (
             "silero_vad_16k_op15.onnx",
-            include_str!("../../eyes/src/own_speech.rs"),
+            include_str!("../../silero/src/lib.rs"),
             "MODEL_FILE: &str = ",
             "MODEL_BYTES: u64 = 1_250_932;",
         ),

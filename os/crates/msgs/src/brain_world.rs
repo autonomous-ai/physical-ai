@@ -119,7 +119,7 @@ pub enum SpeakerSeen {
 /// One stay of one person at the lamp: a hello is for that, and for no other.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldVisit {
-    /// `visit-<when they came>-<track>`. The same through a look aside, a face lost and found again under another
+    /// `visit-<when they came>-<the passing id they came with>`. The same through a look aside, a face lost and found again under another
     /// passing id, and once the eyes know who it is; another once they come back after having been away.
     pub id: String,
     /// The lamp has said something since they came, and it was heard.
@@ -689,6 +689,11 @@ pub struct WorldTurn {
     /// line, or people's among themselves, is open too (contract 0.355).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub of_a_talk: bool,
+    /// A talk with the lamp is open without this line too: the lamp thinks of an answer or says it, the time after its
+    /// words isn't over, or it was called just now (contract 0.560). `conversation_open` says so for the line's own sake
+    /// as well, for as long as it is said: whoever holds a line for a talk goes by this, or each keeps the other open.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub talk_without_it: bool,
 }
 
 /// `world/state` with Brain v3's additions: today's [`WorldState`], and
@@ -1087,6 +1092,13 @@ pub enum WorldEventKind {
     Said,
     /// A sign of the ring's that is over (contract 0.487), in `happened` alone, with what it was.
     Sign,
+    /// What an entry told before is put right or added to (contract 0.571), in `happened` alone, with which one it was.
+    PutRight,
+    /// A fact of the world's turned that no other kind tells (contract 0.571), in `happened` alone, with which one.
+    Turned,
+    /// `pai-world` began anew (contract 0.571), in `happened` alone: nobody knows what was between `since_us`, when it last said
+    /// how things stood, and `at_us`. The entries before it are from then, without a word and without whoever was there.
+    Anew,
 }
 
 impl WorldEventKind {
@@ -1133,6 +1145,9 @@ impl WorldEventKind {
             | Self::Judged
             | Self::Said
             | Self::Sign
+            | Self::PutRight
+            | Self::Turned
+            | Self::Anew
             | Self::Health => return None,
         })
     }
@@ -1147,7 +1162,16 @@ impl WorldEventKind {
 
     /// Told in `happened` alone, with its words or its judgment.
     pub fn is_of_the_list_alone(self) -> bool {
-        matches!(self, Self::Heard | Self::Judged | Self::Said | Self::Sign)
+        matches!(
+            self,
+            Self::Heard
+                | Self::Judged
+                | Self::Said
+                | Self::Sign
+                | Self::PutRight
+                | Self::Turned
+                | Self::Anew
+        )
     }
 
     /// How a line was spoken, which `happened` leaves out: its `heard`
@@ -1192,6 +1216,12 @@ impl WorldEventKind {
         !self.is_the_lamps_own() && !self.is_of_the_list_alone()
     }
 
+    /// Whether its `ref`, when it has one, names something with an id (a track, a line, an ask) that a step can be
+    /// about. A change of the air or the health has its new value there instead (`stuffy`), which is no id.
+    pub fn ref_is_an_id(self) -> bool {
+        !matches!(self, Self::Air | Self::Health)
+    }
+
     /// Whether it says only that a face came, went or turned: `ref` is its track.
     pub fn is_of_a_face(self) -> bool {
         matches!(
@@ -1230,8 +1260,9 @@ impl WorldEventKind {
 pub struct WorldEvent {
     pub kind: WorldEventKind,
     pub at_us: u64,
-    /// What it is about: a track, an outcome's ask. Written as null when
-    /// there is none, as `pai-world` writes it.
+    /// What it is about: a track, an outcome's ask, or the new value of
+    /// `air` (its feel, `stuffy`) or `health` (its code). Written as null
+    /// when there is none, as `pai-world` writes it.
     #[serde(default)]
     pub r#ref: Option<String>,
     /// When it began to be so, on the same clock as `at_us` and never after

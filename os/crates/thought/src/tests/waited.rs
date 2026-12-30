@@ -1388,6 +1388,13 @@ async fn what_only_a_cut_thought_was_shown_to_a_side_is_told() {
         let (shown, _, mut stream, model) =
             behind_a_look("scanning", ended, [&there; 2], &there, second).await;
         assert_eq!(shown, [2, 6, 8]);
+        // Its answer comes by the machine's own clock: the one that isn't cut is whole before they speak, however busy the machine is.
+        let began = Instant::now();
+        while !cut && stream.stepping() && began.elapsed() < Duration::from_secs(10) {
+            let_pass(4).await;
+            stream.poll(20_000_002, &there, Fresh::default());
+        }
+        assert_eq!(stream.stepping(), cut);
         let mut met = Fresh::default();
         met.met(13_000_000, pose(0.6), "A shelf with a red box.");
         stream.poll(21_000_000, &there, met);
@@ -1929,4 +1936,55 @@ async fn whom_the_eyes_find_again_after_a_new_start_have_not_joined() {
         (told.iter()).all(|one| !one.words.contains("has come: another person")),
         "{told:#?}"
     );
+}
+
+/// A night in an empty office: every ten minutes a look finds a mouse that has moved, and nobody was there. None begins a thought. The first of the morning is told the newest of them and
+/// how many more there were, and what was said in the evening stands there still.
+#[tokio::test]
+async fn a_night_of_finds_that_nobody_can_have_made_leaves_room_for_the_evening() {
+    let (model, mut stream) = waits("another person; again in 600").await;
+    let evening = heard_words("l-1", "my exam is at nine tomorrow");
+    thoughts_in(&mut stream, &model, (16, 2), &plain(), false, evening).await;
+    let empty = View {
+        nobody_here: true,
+        ..desk(json!({"here": {"someone": false}, "people": []}))
+    };
+    let before = model.asked().len();
+    for n in 0..150_u64 {
+        let mut fresh = Fresh::default();
+        fresh.saw(&crate::describe::New {
+            what: format!("moved, the grey mouse, now at the far edge of the desk, beside the lamp's own foot ({n})"),
+            thing: true,
+            who: false,
+            anybody: false,
+            others: false,
+            twice: false,
+            at_us: (100 + 200 * n) * 1_000_000,
+            within_us: 200_000_000,
+        });
+        thoughts_in(
+            &mut stream,
+            &model,
+            (100 + 200 * n, 1),
+            &empty,
+            false,
+            fresh,
+        )
+        .await;
+    }
+    assert_eq!(model.asked().len(), before);
+    let comes = Fresh {
+        events: vec!["arrived (t-1)".into()],
+        begins: true,
+        ..Fresh::default()
+    };
+    thoughts_in(&mut stream, &model, (31_000, 5), &plain(), false, comes).await;
+    let told = json!(model.asked().pop().unwrap().messages).to_string();
+    let finds = told.matches("grey mouse").count();
+    assert_eq!(finds, crate::stream::MOST_PER_MOMENT, "{told}");
+    assert!(
+        told.contains("(149)") && told.contains("(138 more since the last moment, not kept)"),
+        "{told}"
+    );
+    assert!(told.contains("my exam is at nine"), "{told}");
 }

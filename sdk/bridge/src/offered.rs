@@ -240,6 +240,8 @@ pub const NOT_OFFERED: &[&str] = &[
     "camera/decoded",
     // What an installed skill's owner is asked by the lamp, and their yes or no.
     "control/skill_yes",
+    // That a hand is off again: a program has `controls/touch_state` for it.
+    "controls/touch_ended",
     // Between the lamp's own parts: whether a person speaks in a sound, whether the lamp may say
     // something, up to where the hearing has decided and the line that is open, the next line for a
     // paired computer, what people said on days that are over, where the lamp's own services are asked,
@@ -251,6 +253,12 @@ pub const NOT_OFFERED: &[&str] = &[
     // What a sleeping lamp heard: for its own ear alone.
     "hearing/its_name",
     "hearing/open",
+    // Lamp to lamp: what another lamp said, what this one asks to be said and who had it, and who is here.
+    "lamps/ask",
+    "lamps/heard",
+    "lamps/near",
+    "lamps/sent",
+    "lamps/speaking",
     // Why the ring shows a sign, and of which ask: with that an answer to a line shows that the line was there.
     "light/sign",
     "memory/night",

@@ -439,6 +439,7 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         | Input::Gesture
         | Input::Posture
         | Input::Touch
+        | Input::TouchEnded
         | Input::Air
         | Input::HearingTurn
         | Input::HearingLine
@@ -626,6 +627,23 @@ fn touched(
     }
 }
 
+/// The end of a hand on the lamp.
+fn let_go(at_us: u64, n: u64, source: TouchSource, gesture: TouchGesture) -> TouchEnded {
+    TouchEnded {
+        stamp: stamp(n, at_us - n),
+        session_id: format!("s{n}"),
+        reader_session_id: format!("r{n}"),
+        enabled: n == 1,
+        source,
+        name: format!("place{n}"),
+        contact_id: n,
+        gesture,
+        began_us: at_us - 9_000_000 * n,
+        ended_us: at_us - 3_000_000 * n,
+        lost: n == 2,
+    }
+}
+
 /// The lamp's senses at two moments that have nothing in common, as they speak at `at_us`, `second` after
 /// they began to.
 #[rustfmt::skip]
@@ -664,8 +682,8 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
             RoomPresence { someone: false, someone_now: Some(false), nobody_s: 90, seen_empty: true, by: None },
         ], checked!(RoomPresence)).together(&["someone", "someone_now", "nobody_s", "seen_empty", "by"]),
         sense(Input::NameHeard, [
-            NameHeard { hearing: 4, score: 0.9, ago_ms: 100, rising: true },
-            NameHeard { hearing: 5, score: 0.6, ago_ms: 300, rising: false },
+            NameHeard { hearing: 4, score: 0.9, ago_ms: 100, rising: true, greeted: None },
+            NameHeard { hearing: 5, score: 0.6, ago_ms: 300, rising: false, greeted: None },
         ], checked!(NameHeard)).once(),
         sense(Input::Press, [
             pressed(at_us, 1, ControlSource::Button, Gesture::Tap, ControlIntent::Stop, 100_000),
@@ -817,6 +835,14 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
             TouchEvent { active_names: vec!["pad1".into()], active_mask: 1, position: None, toward_pad: None, distance: 0.0, speed: 0.0,
                 ..touched(at_us, 2, TouchSource::Head, TouchGesture::Stroke, TouchIntent::Stroke) },
         ], checked!(TouchEvent)).together(&["gesture", "when_speaking", "when_quiet", "when_asleep", "released_us", "began_us", "observed_us", "active_mask", "active_names"]).once(),
+        sense(Input::TouchEnded, [
+            let_go(at_us, 1, TouchSource::Head, TouchGesture::Stroke),
+            let_go(at_us, 2, TouchSource::Head, TouchGesture::Hold),
+        ], checked!(TouchEnded)).once(),
+        sense(Input::TouchEnded, [
+            let_go(at_us, 1, TouchSource::Strip, TouchGesture::Stroke),
+            TouchEnded { enabled: true, ..let_go(at_us, 2, TouchSource::Head, TouchGesture::Stroke) },
+        ], checked!(TouchEnded)).once(),
         sense(Input::Air, [
             AirState { pm1_0: Some(1.0), pm2_5: Some(2.0), pm4_0: Some(3.0), pm10: Some(4.0), humidity: Some(40.0), temperature: Some(21.0), co2_ppm: Some(500), feel: AirFeel::Fresh, dust: Some(AirDust::NotElevated), pm2_5_times_dust_mark: AirDust::times_mark(Some(2.0)) },
             AirState { pm1_0: Some(30.0), pm2_5: Some(60.0), pm4_0: Some(80.0), pm10: Some(90.0), humidity: Some(70.0), temperature: Some(29.0), co2_ppm: Some(2_600), feel: AirFeel::VeryStuffy, dust: Some(AirDust::Dusty), pm2_5_times_dust_mark: AirDust::times_mark(Some(60.0)) },
@@ -903,6 +929,9 @@ const UNTOLD: &[(&str, &[&str])] = &[
         "controls/pet reader_session_id", "controls/pet session_id", "controls/pet stamp.at_us",
         "controls/pet stamp.clock_id", "controls/pet stamp.sequence", 
         "controls/touch observed_us", "controls/touch reader_session_id", 
+        "controls/touch_ended contact_id", "controls/touch_ended name", "controls/touch_ended reader_session_id",
+        "controls/touch_ended session_id", "controls/touch_ended stamp.at_us", "controls/touch_ended stamp.clock_id",
+        "controls/touch_ended stamp.sequence",
         "controls/touch stamp.at_us", "controls/touch stamp.clock_id", "controls/touch stamp.sequence",
         "ears/classes model_id", "ears/classes window.capture_epoch", "ears/classes window.completed_us",
         "ears/classes window.end_us", "ears/classes window.start_us", "humans/bodies/tracked model",
@@ -993,6 +1022,9 @@ const THE_TALK_ALONE: &[(&str, &[&str])] = &[
     ("contract 0.360: a hand on its head now is the thinking's too once its steps are counted with it", &[
         "controls/touch_state sources",
     ]),
+    ("contract 0.572: the thinking hears of a hand as it comes, and the end of one is on the list alone", &[
+        "controls/touch_ended enabled", "controls/touch_ended ended_us",
+    ]),
     ("the thinking hears of it as it happens (slide_shut, slide_open), and of no state", &["gate/senses open+why"]),
     ("the thinking reads the lines themselves (hearing/line), beside this view", &[
         "hearing/line care", "hearing/line words",
@@ -1016,6 +1048,10 @@ const NOT_YET: &[(&str, &[&str])] = &[
     ("Sounds, 0.370: what was heard, by name", &[
         "ears/classes kinds[].name", "ears/classes kinds[].score", "ears/classes scores.door",
         "ears/classes scores.footsteps",
+    ]),
+    ("Builder 4, 0.572: what the hand did, where and for how long, in the talk's words of what happened", &[
+        "controls/touch_ended began_us", "controls/touch_ended gesture", "controls/touch_ended lost",
+        "controls/touch_ended source",
     ]),
     ("Builder 3, 0.379: a head down on the desk", &["room/activity for_s", "room/activity state"]),
 ];

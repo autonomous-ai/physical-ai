@@ -90,6 +90,8 @@ pub struct Line {
     pub told: String,
     /// The words alone, whole: whether a thing was said already may lie in the last of them.
     pub words: String,
+    /// It was cut off, and these are the words that were heard of it.
+    pub cut: bool,
 }
 
 impl Mind {
@@ -467,6 +469,7 @@ impl Mind {
                 theirs: line.theirs,
                 told: own_line(line, &told, Some(self)),
                 words: in_a_row(&line.text),
+                cut: line.cut,
             })
             .collect();
         lines.sort_by_key(|line| std::cmp::Reverse(line.ago));
@@ -630,7 +633,12 @@ fn just_said<'a>(
 
 /// Whether `line` is the lamp's, heard to its end, and ends by asking something.
 fn is_question(line: &Own) -> bool {
-    line.lamps() && !line.cut && line.text.trim_end().ends_with('?')
+    line.lamps() && !line.cut && asks(&line.text)
+}
+
+/// Whether what the lamp said ends by asking them something.
+pub(crate) fn asks(said: &str) -> bool {
+    said.trim_end().ends_with('?')
 }
 
 fn own_line(line: &Own, told: &Told<'_>, mind: Option<&Mind>) -> String {

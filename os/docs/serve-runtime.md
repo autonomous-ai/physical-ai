@@ -238,7 +238,7 @@ few hours.
 
 Every process of the voice (`serve` and each `worker`), and since the same
 day every lampOS part (actions, air, body, controls, ears, expression, eyes,
-health, memory, name, policy, schedule, tasks: `let _log =
+health, hear, memory, name, npu, policy, schedule, seen, stop, tasks: `let _log =
 pai_ipc::log_relay::guard();` as the first line of `main`), starts by
 putting a pipe of its own on stderr (`crates/ipc/src/log_relay.rs`). A thread
 drains that pipe at once and copies whole lines to the real stderr without

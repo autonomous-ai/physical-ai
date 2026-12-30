@@ -106,6 +106,114 @@ pub struct Happened {
     /// Given exactly with `outcome`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub went: Option<HappenedAct>,
+    /// Given exactly with `put_right`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rights: Option<PutsRight>,
+    /// Given exactly with `turned`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turned: Option<FactTurned>,
+    /// With `touch`: what the contact was that is over, from `since_us` till `at_us` (contract 0.572). An entry without it is an older
+    /// `pai-world`'s, which told of a contact as it began and again as it became a stroke or a hold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub touched: Option<HappenedTouch>,
+}
+
+/// A hand on the lamp that is off again, or a button that was let go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HappenedTouch {
+    pub source: crate::TouchSource,
+    /// What it was: the last that `controls/touch` told of it.
+    pub gesture: crate::TouchGesture,
+    /// The hand patted the head (`controls/pet`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub patted: bool,
+    /// The pads stopped being read in the middle: it lasted till `at_us` at least, and nobody knows how much longer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lost: bool,
+}
+
+/// What is known by now of an entry that was told before (contract 0.571). That entry says it from now on as well, under its
+/// old number; this one has a number of its own, so that whoever took the old one learns of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PutsRight {
+    /// The entry's number. It may have gone from the list since.
+    pub n: u64,
+    pub what: PutRightWhat,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PutRightWhat {
+    /// Whoever came is somebody who was here before, by their name or the eyes' print.
+    SameAsBefore,
+    /// They were told as somebody who was here before, and are not that one.
+    NotTheOneBefore,
+    /// They are plainly not one or more of those who were here before (`unlike` has which), where nothing had been said of it. Whoever
+    /// comes back after somebody else is that too, so it is no word for somebody new.
+    SomebodyElse,
+    /// Who said the line, or that nobody in view did, where it couldn't be told.
+    WhoSaidIt,
+    /// Who said the line was told otherwise.
+    NotWhoSaidIt,
+}
+
+impl PutRightWhat {
+    /// Whether what was told before wasn't so. Else there is only more to it.
+    pub fn was_told_otherwise(self) -> bool {
+        matches!(
+            self,
+            Self::SameAsBefore | Self::NotTheOneBefore | Self::NotWhoSaidIt
+        )
+    }
+
+    /// Of a line, and not of a face.
+    pub fn is_of_a_line(self) -> bool {
+        matches!(self, Self::WhoSaidIt | Self::NotWhoSaidIt)
+    }
+}
+
+/// A fact that turned, and how it stands now (contract 0.571).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FactTurned {
+    pub fact: WorldFact,
+    /// Whether it is so now. Of what somebody was seen at, always.
+    pub so: bool,
+}
+
+/// The facts that hold still on a lamp, by its own record, and that no other kind of entry tells. A dark picture is none: a
+/// film on a screen turned it 32 times in 14 minutes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorldFact {
+    /// Music plays in the room.
+    Music,
+    /// Somebody here is in need.
+    InNeed,
+    /// The lamp's own account is signed out.
+    SignedOut,
+    /// The ears can't make out sounds, though nobody shut them.
+    CannotHear,
+    /// Somebody at the desk was seen drinking.
+    Drank,
+    Ate,
+    Yawned,
+    Stretched,
+    Celebrated,
+}
+
+impl WorldFact {
+    /// What somebody did or said shows in it: it goes with a forget, as their words do.
+    pub fn is_of_somebody(self) -> bool {
+        self.is_seen_at() || self == Self::InNeed
+    }
+
+    /// Something somebody was seen at: it has happened, and is never over.
+    pub fn is_seen_at(self) -> bool {
+        matches!(
+            self,
+            Self::Drank | Self::Ate | Self::Yawned | Self::Stretched | Self::Celebrated
+        )
+    }
 }
 
 /// The very face something is about.
@@ -406,10 +514,26 @@ impl Happened {
             (K::Said, self.said.is_some()),
             (K::Outcome, self.went.is_some()),
             (K::Sign, self.sign.is_some()),
+            (K::PutRight, self.rights.is_some()),
+            (K::Turned, self.turned.is_some()),
         ] {
             if given != (self.kind == kind) {
                 return invalid(format!("{kind:?} and what it carries go together"));
             }
+        }
+        if self.touched.is_some() && self.kind != K::Touch {
+            return invalid("touched is what a touch was".into());
+        }
+        if let Some(rights) = &self.rights
+            && (rights.n == 0 || rights.n >= self.n || self.r#ref.is_some())
+        {
+            return invalid("it puts right an entry before it, named by its number alone".into());
+        }
+        if self
+            .turned
+            .is_some_and(|turned| turned.fact.is_seen_at() && !turned.so)
+        {
+            return invalid("what somebody was seen at is never over".into());
         }
         if let Some(person) = &self.person
             && (self.face.is_none() || self.heard.is_some() || !crate::known::is_person_id(person))

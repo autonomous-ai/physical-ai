@@ -16,6 +16,7 @@ use pai_phonon::{
 use std::{
     os::unix::{fs::PermissionsExt, net::UnixListener},
     path::PathBuf,
+    process::ExitCode,
     sync::Arc,
     time::Instant,
 };
@@ -24,7 +25,9 @@ const USAGE: &str = "usage: pai-phonon serve [--socket PATH] [--state DIR]\n\
      \x20      pai-phonon bench [--state DIR] [--voice NAME] [--pin big|all]\n\
      PAI_PHONON_THREADS (1-4, default 1), PAI_PHONON_PIN (big, the default, or all)";
 
-fn main() {
+fn main() -> ExitCode {
+    // A line of its log never holds it up (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let flag = |name: &str| {
         args.iter()
@@ -54,8 +57,10 @@ fn main() {
     };
     if let Err(why) = result {
         eprintln!("pai-phonon: {why}");
-        std::process::exit(1);
+        // Not `process::exit`: that would lose what the log still holds.
+        return ExitCode::FAILURE;
     }
+    ExitCode::SUCCESS
 }
 
 /// The person's choice, from the unit's credentials.

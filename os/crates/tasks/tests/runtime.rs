@@ -3541,7 +3541,7 @@ fn a_lamp_never_signed_in_hands_work_to_its_own_engine() {
     });
     assert_eq!(
         report.message,
-        "Harness is not signed in: tasks go to the lamp's own agent; sign in to hand tasks to your computers"
+        "Harness is not signed in; only the person's computers need it: the lamp's own work goes to its own agent"
     );
     // The voice's call with no `where` prepares for `lamp`, and it starts.
     let prepared = prepared_for(&s, "lamp", |answer| answer["ok"] == true);

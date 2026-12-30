@@ -40,7 +40,7 @@ The [turn-end child](pai-turn-end.md) reads audio over a pipe. The room micropho
 |---|---|---|
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `hearing/heard` | kept | `pai-gate`, `pai-mind`, `pai-world` |
-| `hearing/line` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `hearing/line` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-memory`, `pai-mind`, `pai-name`, `pai-skills`, `pai-thought`, `pai-world` |
 | `hearing/turn` | kept | `pai-bridge`, `pai-eyes`, `pai-gate`, `pai-light`, `pai-mind`, `pai-speak`, `pai-world` |
 | `hearing/word` | event | `pai-mind` |
 
@@ -60,9 +60,9 @@ The [turn-end child](pai-turn-end.md) reads audio over a pipe. The room micropho
 
 - Start in [`os/crates/hear/src/main.rs`](../../../os/crates/hear/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-hear.service`
-- **Tests:** beside the code
+- **Tests:** beside the code and in `os/crates/hear/tests/full_log.rs`
 - From `os/` run `cargo test --locked -p pai-hear`.
-- **Scenes that check a topic it writes:** `answer-noise`, `asked-while-writing`, `asleep-called-off`, `cut-then-go-on`, `first-unnamed`, `known-next-morning`, `living-heard`, `reminder-asked`, `seam-tap-stop`, `task-long-talk`, `thought-busy`, `thought-hey`, `thought-lets-go`, `thought-reply`, `thought-theirs-first`, `thought-welcome`, `words-of-harm`
+- **Scenes that check a topic it writes:** `answer-noise`, `asked-at-a-pause`, `asked-while-writing`, `asleep-called-off`, `cut-then-go-on`, `first-unnamed`, `known-next-morning`, `living-heard`, `need-and-a-call`, `need-as-it-rings`, `reminder-asked`, `seam-tap-stop`, `task-long-talk`, `thought-busy`, `thought-hey`, `thought-lets-go`, `thought-reply`, `thought-theirs-first`, `thought-welcome`, `words-of-harm`
 
 <!-- /facts -->
 

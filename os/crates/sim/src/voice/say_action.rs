@@ -1145,8 +1145,8 @@ fn serve_on(
         );
         match door.server.recv_goal(POLL) {
             Ok(Some(goal)) => {
-                // What answers nobody and came just after that verdict, as `Desk::may` has it.
-                if now.owed() && goal.body["answers"] == false {
+                // What answers nobody and came just after that verdict, as `Desk::may` has it: what rings at its time is taken.
+                if now.owed() && goal.body["answers"] == false && goal.body["rings"] != true {
                     door.refuse(goal, VoiceNow::ANSWER_FIRST, None);
                 } else if let Some(taken) =
                     take(&mut door, goal, &mut active, &done, &voices, may.as_ref())

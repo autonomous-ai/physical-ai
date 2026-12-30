@@ -68,6 +68,8 @@ MOST_SPEED = 10
 LOOP = ("--kit", "--full", "--brain")
 STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")
 REMINDER_ASKED = os.path.join(SCENE_FILES, "reminder-asked.model.json")
+NEED_AS_IT_RINGS = os.path.join(SCENE_FILES, "need-as-it-rings.model.json")
+ASKED_AT_A_PAUSE = os.path.join(SCENE_FILES, "asked-at-a-pause.model.json")
 YOURS_LATER = os.path.join(SCENE_FILES, "yours-later.model.json")
 DUE_NO_MODEL = os.path.join(SCENE_FILES, "due-no-model.model.json")
 LIGHT_AT_ITS_LOWEST = os.path.join(SCENE_FILES, "light-at-its-lowest.model.json")
@@ -169,6 +171,8 @@ COME_BACK_TOLD = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "come-back-t
                          "--thought-script", os.path.join(SCENE_FILES, "come-back-told.thought.json"))
 ONCE_MUSIC = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-music.model.json"),
                      "--thought-script", os.path.join(SCENE_FILES, "once-music.thought.json"))
+ONCE_AWAY = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-away.model.json"),
+                    "--thought-script", os.path.join(SCENE_FILES, "once-music.thought.json"))
 ONCE_THING = LOOP + ("--mind-script", os.path.join(SCENE_FILES, "once-thing.model.json"),
                      "--thought-script", os.path.join(SCENE_FILES, "once-thing.thought.json"))
 # Without `--kit`, whose stand-in for the eyes has `eyes/who`: this scene answers on it.
@@ -240,7 +244,13 @@ SCENES = {
     "reminder-stalled": dict(file="reminder-stalled.scene", at="10:00", speed=1,
                              run=LOOP + ("--mind-script", STALLED)),
     "reminder-asked": dict(file="reminder-asked.scene", at="10:00", speed=1,
-                           run=LOOP + ("--mind-script", REMINDER_ASKED)),
+                           run=(*LOOP, "--lamp-speaks", "--mind-script", REMINDER_ASKED)),
+    "asked-at-a-pause": dict(file="asked-at-a-pause.scene", at="10:00", speed=1,
+                             run=(*LOOP, "--lamp-speaks", "--mind-script", ASKED_AT_A_PAUSE)),
+    "need-as-it-rings": dict(file="need-as-it-rings.scene", at="10:00", speed=1,
+                             run=(*LOOP, "--lamp-speaks", "--mind-script", NEED_AS_IT_RINGS)),
+    "need-and-a-call": dict(file="need-and-a-call.scene", at="10:00", speed=1,
+                            run=(*LOOP, "--lamp-speaks", "--mind-script", NEED_AS_IT_RINGS)),
     "light-at-its-lowest": dict(file="light-at-its-lowest.scene", at="10:00", speed=1,
                                 run=("--brain", "--mind-script", LIGHT_AT_ITS_LOWEST,
                                      "--asked-script", os.path.join(SCENE_FILES, "light-at-its-lowest.asked.json"))),
@@ -325,6 +335,7 @@ SCENES = {
     "come-back-told": dict(file="come-back-told.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK_TOLD),
     "once-back": dict(file="once-back.scene", at="10:00", speed=1, owner="Ana", run=COME_BACK_TOLD),
     "once-music": dict(file="once-music.scene", at="10:00", speed=1, owner="Ana", run=ONCE_MUSIC),
+    "once-away": dict(file="once-away.scene", at="10:00", speed=1, owner="Ana", run=ONCE_AWAY),
     "once-thing": dict(file="once-thing.scene", at="10:00", speed=1, owner="Ana", run=ONCE_THING),
     "photo-question": dict(file="photo-question.scene", at="10:00", speed=1, run=PHOTO_QUESTION),
     "who-set-up": dict(file="who-set-up.scene", at="10:00", speed=1, run=WHO_SET_UP),
@@ -530,6 +541,12 @@ SCENES = {
     # Two people talking to each other: a glance, no butting in (the PM's seven scenes, row 4).
     "first-two-talking": dict(file="first-two-talking.scene", at="10:00", speed=1,
                               run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
+    # Two at the desk, both in view: one goes, both are lost for a moment, one of them calls.
+    "two-one-goes": dict(file="two-one-goes.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
+    "two-both-lost": dict(file="two-both-lost.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
+    "two-first-goes": dict(file="two-first-goes.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
+    "two-second-calls": dict(file="two-second-calls.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
+    "two-talk-one-calls": dict(file="two-talk-one-calls.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
     "first-faced": dict(file="first-faced.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED, "--asked-script", ASKED_FACED)),
     "first-rest": dict(file="first-rest.scene", at="10:00", speed=10, run=("--brain",)),
     "sleep-afternoon": dict(file="sleep-quiet.scene", at="14:00", speed=10, run=("--brain",)),
@@ -592,6 +609,9 @@ SCENES = {
        for name, of, script in (("door-hand", "door-hand", "door"), ("door-pat", "door-pat", "door"), ("door-still", "door-still", "door"),
                                 ("door-said", "door-said", "door-said"), ("door-hour", "door-hour", "door-hour"),
                                 ("door-anew", "door-anew", "door-hour"), ("door-cut", "door-cut", "door-cut"))},
+    "door-nod": dict(file="door-nod.scene", at="10:00", speed=1,
+                     run=("--brain", "--mind-script", os.path.join(SCENE_FILES, "door-nod.model.json"),
+                          "--thought-script", os.path.join(SCENE_FILES, "door-hour.thought.json"))),
     # The umbrella of `thought-no-room`: here it's counted whether the remark cost a thought to go out.
     "door-kept": dict(file="door-kept.scene", at="10:00", speed=1,
                       run=(*LOOP, "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "thought-no-room.model.json"),

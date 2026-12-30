@@ -25,7 +25,7 @@ export declare const topics: {
   readonly agent_step: Topic<"agent/step", AgentStep>;
   /** The air at the lamp's sensor, from pai-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), fine dust by PM2.5 (… */
   readonly air_state: Topic<"air/state", AirState>;
-  /** A tool call the model made, as checked by whoever answered the line, the voice or `pai-mind`: its own `call` id (`app-<boot>-<request>-<n>`, never reused), its `line` as `hearing/line` names it (0.… */
+  /** A tool call the model made, as checked by `pai-mind`, which answered the line: its own `call` id (`app-<boot>-<request>-<n>`, never reused), its `line` as `hearing/line` names it (0.378), the `app`… */
   readonly apps_call: Topic<"apps/call", AppCall>;
   /** A call's answer: its `call` and `app`, and exactly one of the app's `result` (an object of at most 2,048 bytes) and an `error` line (the app's own, or the lamp's word: timeout, too_long, busy, priv… */
   readonly apps_called: Topic<"apps/called", AppCalled>;
@@ -101,6 +101,8 @@ export declare const topics: {
   readonly controls_state: Topic<"controls/state", ControlsState>;
   /** A touch gesture on the head or the strip, from `pai-controls --touch` */
   readonly controls_touch: Topic<"controls/touch", TouchEvent>;
+  /** A contact told on `controls/touch` is over: from when till when, and what it was, once for each (contract 0.572) */
+  readonly controls_touch_ended: Topic<"controls/touch_ended", TouchEnded>;
   /** Each touch source's state now, and its events kept */
   readonly controls_touch_state: Topic<"controls/touch_state", TouchState>;
   /** The cloud's reply under the same `req_id`: `list` (the owner's devices), `state` (`height_cm`, `online`, `today_ml`, `sips_today`, `goal_ml`, each only when the cloud has it), `command` (`ok`, `ref`… */
@@ -125,7 +127,7 @@ export declare const topics: {
   readonly expression_unplug_state: Topic<"expression/unplug_state", unknown>;
   /** How light the camera's picture is: the mean luma (`luma`, BT.601, 0 to 255) of the picture each look is made from, said by the eyes at the first look after the camera opens, then once a second and… */
   readonly eyes_light: Topic<"eyes/light", EyesLight>;
-  /** The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,… */
+  /** The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; **read by nobody in Brain v3**; it was f… */
   readonly eyes_near: Topic<"eyes/near", EyesNear>;
   /** `said`: the stop was asked for it; false when a stop asked no earlier had ended all of it already, so an ask repeated stops nothing twice */
   readonly gate_ask_stop_reply: Topic<"gate/ask_stop/reply", GateAskStopReply>;
@@ -165,6 +167,18 @@ export declare const topics: {
   readonly humans_hands_wanted: Topic<"humans/hands/wanted", HandsWanted>;
   /** How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… */
   readonly humans_posture: Topic<"humans/posture", HumanPosture>;
+  /** At once: `accepted`, and `why` (a short code) only when refused (contract 0.555) */
+  readonly lamps_ask_reply: Topic<"lamps/ask/reply", LampsAskReply>;
+  /** The private ask `lamps/ask` (stem `pai_msgs/LampsAsk`), from `pai-mind` and `pai-thought` alone: `op` (`tell`), `id`, `text` (one line, at most 400 characters), `to` (one lamp's name; absent, every… */
+  readonly lamps_ask_request: Topic<"lamps/ask/request", LampsAsk>;
+  /** What another lamp said, once: `id`, `from`, `to`, `mine`, `text`, `in_a_row` (which message between lamps since a person spoke), `at_us` (contract 0.555) */
+  readonly lamps_heard: Topic<"lamps/heard", LampsHeard>;
+  /** The names of the lamps heard from in the last 90 s, said when that changes. */
+  readonly lamps_near: Topic<"lamps/near", LampsNear>;
+  /** Once a text has been said the last time: `id` (the ask's), `got` (the lamps that said they have it), `at_us` (contract 0.555) */
+  readonly lamps_sent: Topic<"lamps/sent", LampsSent>;
+  /** Another lamp began or stopped speaking: `from`, `on`, `ms` (how long, once it stopped; absent when its end was never heard), `name` (while the name sounds in what it says; said again as that ends),… */
+  readonly lamps_speaking: Topic<"lamps/speaking", LampsSpeaking>;
   /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. */
   readonly light_command: Topic<"light/command", Light>;
   /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only. */
@@ -260,7 +274,7 @@ export declare const topics: {
   readonly seen_opt_in: Topic<"seen/opt_in", SeenOptIn>;
   /** The voice's answer: what its microphone made of the lamp's own last speaking turn; nothing is played (speaker-check.md) */
   readonly selftest_speaker: Topic<"selftest/speaker", SpeakerCheck>;
-  /** pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md) */
+  /** pai-selftest asks `pai-sound` for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md) */
   readonly selftest_speaker_request: Topic<"selftest/speaker/request", SpeakerCheckRequest>;
   /** `{linked: [{name, ended?, cant_read?, cant_write?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again, `cant_read` and `cant_write` where t… */
   readonly services_linked_reply: Topic<"services/linked/reply", ServicesLinkedReply>;
@@ -326,7 +340,7 @@ export declare const topics: {
   readonly voice_line: Topic<"voice/line", SaidLine>;
   /** Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for… */
   readonly voice_mute: Topic<"voice/mute", VoiceMute>;
-  /** Which line of a person's the voice is answering now: `answers`, the line's id on `hearing/line` (a note's, as `mind/hear` had it), or null, and `at_us`, when it was so. */
+  /** Said by `pai-speak`: which line of a person's is being answered now: `answers`, the line's id on `hearing/line` (a note's, as `mind/hear` had it), or null, and `at_us`, when it was so. */
   readonly voice_now: Topic<"voice/now", VoiceNow>;
   /** voice/permission */
   readonly voice_permission: Topic<"voice/permission", unknown>;
@@ -1019,6 +1033,24 @@ export type KeyValue = { key: string; value: string };
 /** One body point: `x` a share of the frame's width from its left edge, `y` of its height from its top, each 0 to 1, and how sure the model is of it. */
 export type Keypoint = { x: number; y: number; score: number };
 
+/** What a mind asks of `pai-lamps` (`lamps/ask`), answered at once (`LampsAskReply`). */
+export type LampsAsk = { op: "tell" } & { id: string; text: string; to?: string | null };
+
+/** `pai-lamps`' answer, at once. */
+export type LampsAskReply = { accepted: boolean; why?: string | null };
+
+/** What another lamp said (`lamps/heard`), once however often it came. */
+export type LampsHeard = { id: string; from: string; to?: string | null; mine: boolean; text: string; in_a_row: number; at_us: number };
+
+/** The lamps heard from lately (`lamps/near`), said when that changes and kept. */
+export type LampsNear = { lamps: Array<string>; at_us: number };
+
+/** Who has a text that was to be said (`lamps/sent`), once it has been said the last time. */
+export type LampsSent = { id: string; got: Array<string>; at_us: number };
+
+/** Another lamp began or stopped speaking (`lamps/speaking`). */
+export type LampsSpeaking = { from: string; on: boolean; ms?: number | null; words?: string | null; name?: boolean; at_us: number };
+
 /** Who holds the body now, as its lease says (`body/lease`). */
 export type LeaseState = "free" | "held" | "suspended";
 
@@ -1140,7 +1172,7 @@ export type MuteReason = "sleep";
 export type MutedBy = "sleep" | "button" | "restart_guard" | "unreadable";
 
 /** Something like the lamp's name was heard in what its microphone hears (`name/heard`): "Hey Lamp" or "Lamp ơi", as a sound, by a part that listens for nothing else, and how sure that part is. */
-export type NameHeard = { hearing?: number; score: number; ago_ms: number; rising?: boolean };
+export type NameHeard = { hearing?: number; score: number; ago_ms: number; rising?: boolean; greeted?: boolean | null };
 
 /** Why the lamp has no answer from the cloud. */
 export type NoAnswer = "timeout" | "away" | "unlisted" | "busy" | "cancelled";
@@ -1470,6 +1502,9 @@ export type TaskStep = { task: number; engine: string; n: number; at_unix_ms: nu
 /** @deprecated No longer sent: the robot's records of its turns are not told to programs any more. */
 export type Terminal = "completed" | "completed_with_gaps" | "completed_local" | "provider_failed" | "no_audio" | "cancelled_person" | "cancelled_privacy" | "cancelled_deadline" | "cancelled_fault" | "cancelled_other" | "unknown";
 
+/** A contact told on `controls/touch` is over (contract 0.572): when, and what it was. */
+export type TouchEnded = { stamp: ClockStamp; session_id: string; reader_session_id: string; enabled: boolean; source: TouchSource; name: string; contact_id: number; gesture: TouchGesture; began_us: number; ended_us: number; lost?: boolean };
+
 export type TouchEvent = { stamp: ClockStamp; session_id: string; reader_session_id: string; enabled: boolean; source: TouchSource; name: string; contact_id: number; gesture: TouchGesture; when_speaking: TouchIntent; when_quiet: TouchIntent; when_asleep?: TouchIntent | null; began_us: number; observed_us: number; released_us?: number | null; active_mask: number; active_names: Array<string>; position?: number | null; toward_pad?: number | null; distance: number; speed: number };
 
 export type TouchGesture = "touch" | "tap" | "stroke" | "hold" | "slide";
@@ -1598,7 +1633,7 @@ export type Withheld = "care" | "forgot" | "sign_in" | "between_us" | "private_r
 export type WorldEvent = { kind: WorldEventKind; at_us: number; ref?: string | null; since_us?: number | null };
 
 /** What happened or changed, as the world saw it. */
-export type WorldEventKind = "arrived" | "left" | "paused" | "touch" | "outcome" | "hand_on" | "hand_off" | "face_came" | "face_gone" | "known" | "facing" | "facing_away" | "near" | "moved_back" | "talking" | "talking_over" | "conversation" | "conversation_over" | "room_quiet" | "room_busy" | "air" | "task_began" | "task_ended" | "muted" | "unmuted" | "slide_shut" | "slide_open" | "quiet_hours" | "quiet_hours_over" | "health" | "laughed" | "called" | "faced_line" | "hand_raised" | "sudden_sound" | "heard" | "judged" | "said" | "sign";
+export type WorldEventKind = "arrived" | "left" | "paused" | "touch" | "outcome" | "hand_on" | "hand_off" | "face_came" | "face_gone" | "known" | "facing" | "facing_away" | "near" | "moved_back" | "talking" | "talking_over" | "conversation" | "conversation_over" | "room_quiet" | "room_busy" | "air" | "task_began" | "task_ended" | "muted" | "unmuted" | "slide_shut" | "slide_open" | "quiet_hours" | "quiet_hours_over" | "health" | "laughed" | "called" | "faced_line" | "hand_raised" | "sudden_sound" | "heard" | "judged" | "said" | "sign" | "put_right" | "turned" | "anew";
 
 /** The moment, as one snapshot (`world/state`). */
 export type WorldState = { people_in_view: number; known_in_view: number; facing_lamp: number; someone_talking: boolean; talking_to: TalkingTo; voices_recent: number; lamp_last_spoke_ms_ago?: number | null; lamp_last_spoke_kind?: SpokeKind | null; conversation_open: boolean; window_left_ms: number; tasks_running: number; privacy: SlideState; muted: boolean; quiet_hours: boolean; room: Room; at_ms: number; seq: number };

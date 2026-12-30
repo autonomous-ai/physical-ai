@@ -749,6 +749,7 @@ fn a_sleeping_lamp_wakes_at_its_name_and_not_at_the_one_before() {
             score: 0.97,
             ago_ms: 0,
             rising: false,
+            greeted: None,
         };
         names.publish_json(pai_bus::monotonic_us(), &name).unwrap();
     };
@@ -877,6 +878,7 @@ fn a_sleeping_lamp_pricks_up_its_ears_until_the_ear_knows_that_nobody_spoke_to_i
             score,
             ago_ms: 0,
             rising: false,
+            greeted: None,
         };
         names.publish_json(at, &name).unwrap();
         at

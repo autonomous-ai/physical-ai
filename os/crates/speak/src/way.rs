@@ -171,7 +171,11 @@ impl Way {
         if played.of.as_deref() != Some(&self.of) || self.ended.is_some() {
             return;
         }
-        self.heard = self.heard.max(played.to.min(self.sent));
+        // Whole is every sample. The end says no place of its own where its last stretch was told before it, and that may be lost.
+        self.heard = match played.ended {
+            Some(PlayedEnd::Whole) => self.sent,
+            _ => self.heard.max(played.to.min(self.sent)),
+        };
         self.ended = played.ended;
     }
 

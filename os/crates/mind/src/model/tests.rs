@@ -19,6 +19,9 @@ const WORDS: &str = "words";
 const HALF: &str = "half";
 const NOTHING: &str = "nothing";
 const SLOW: &str = "slow";
+/// Its head a second late: in time at the relay's nearer server ([`NEAR_HEAD_WITHIN`]).
+const A_SECOND_LATE: &str = "a-second-late";
+const FINISH_AT_LIMIT: &str = "finish-at-limit";
 
 /// A door that speaks HTTP/2 without TLS: its port, and how many connections came.
 async fn door() -> (u16, Arc<AtomicUsize>) {
@@ -59,6 +62,9 @@ async fn door_that_goes() -> (u16, Arc<AtomicUsize>, Arc<tokio::sync::Notify>) {
                         if said.contains(NOTHING) {
                             return std::future::pending().await;
                         }
+                        if said.contains(A_SECOND_LATE) {
+                            tokio::time::sleep(Duration::from_secs(1)).await;
+                        }
                         if said.contains(SLOW) {
                             let past = THERE_AFTER + THERE_WITHIN + Duration::from_millis(500);
                             tokio::time::sleep(past).await;
@@ -67,6 +73,10 @@ async fn door_that_goes() -> (u16, Arc<AtomicUsize>, Arc<tokio::sync::Notify>) {
                         let mut out = answer.send_response(head, false).unwrap();
                         let words = "data: {\"choices\":[{\"delta\":{\"content\":\"Yes.\"}}]}\n\n";
                         out.send_data(words.into(), false).unwrap();
+                        if said.contains(FINISH_AT_LIMIT) {
+                            let finish = "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n";
+                            out.send_data(finish.into(), false).unwrap();
+                        }
                         if said.contains(HALF) {
                             tokio::time::sleep(Duration::from_millis(600)).await;
                         }
@@ -393,6 +403,35 @@ async fn with_both_addresses_silent_one_question_waits_and_no_other() {
         own_came.load(Ordering::SeqCst) <= 2,
         "one at a time beside them"
     );
+}
+
+/// A dead nearer server holds a line for [`NEAR_HEAD_WITHIN`], not for the 4 s a person's own model has: then the relay's own
+/// address is asked (#13112, 31 Dec: headers at 5812 ms). One that begins within it is the one that answers.
+#[tokio::test]
+async fn a_nearer_server_has_its_own_head_bound() {
+    let (own, own_came) = door().await;
+    let (model, near) = follows(own);
+    says(&near, Some(faulty(Fault::NoHead).await), 1);
+    let asked = std::time::Instant::now();
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    let took = asked.elapsed();
+    assert!(took >= NEAR_HEAD_WITHIN, "{took:?}");
+    assert!(took < NEAR_HEAD_WITHIN + Duration::from_secs(1), "{took:?}");
+    assert_eq!(own_came.load(Ordering::SeqCst), 1);
+
+    let ((own, own_came), (there, there_came)) = (door().await, door().await);
+    let (model, near) = follows(own);
+    says(&near, Some(there), 1);
+    let asked = std::time::Instant::now();
+    assert_eq!(all(ask(&model, A_SECOND_LATE)).await, whole());
+    assert!(asked.elapsed() >= Duration::from_secs(1));
+    assert_eq!(
+        own_came.load(Ordering::SeqCst),
+        0,
+        "the nearer one answered in time"
+    );
+    assert_eq!(there_came.load(Ordering::SeqCst), 1);
+    assert!(model.there().is_some());
 }
 
 /// Silent for good, with the relay's own address there: three questions one after the other, and one of them waits.
@@ -1024,4 +1063,61 @@ fn only_the_lamps_own_service_is_told_how_long_an_answer_can_be() {
     assert_eq!(model.body(&talk).get("max_tokens"), None);
     let unsaid = Ask::line("s", WORDS, Vec::new());
     assert_eq!(model.body(&unsaid).get("max_tokens"), None);
+}
+
+/// The stop reason uses the last allowed piece. `[DONE]` crosses the limit, so the
+/// client's failure must also be a failure in the journal, despite the stop reason.
+#[tokio::test]
+async fn a_rejected_answer_is_not_whole_in_the_journal() {
+    const CHILD: &str = "PAI_MIND_JOURNAL_TEST_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        let (port, _) = door().await;
+        let mut question = Ask::line("s", FINISH_AT_LIMIT, Vec::new());
+        question.most = Some(2);
+        let answer = all(over_http2(port).ask(question)).await;
+        assert_eq!(answer.last(), Some(&Piece::Failed(TOO_LONG.into())));
+        return;
+    }
+
+    // Capture this request's stderr alone, even when the suite runs in parallel.
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "model::tests::a_rejected_answer_is_not_whole_in_the_journal",
+            "--exact",
+            "--nocapture",
+        ])
+        .env(CHILD, "1")
+        .output()
+        .unwrap();
+    let log = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{log}");
+    let line = log
+        .lines()
+        .find(|line| line.contains("pai-mind: an ask: "))
+        .expect("missing request timing");
+    assert!(line.contains(", not whole"), "{line}");
+}
+
+/// DeepSeek's thinking is off for the talk, and on for a question that is thought about first, on the same way. Another model may
+/// refuse the field, so there nobody thinks on that way.
+#[test]
+fn the_talks_model_thinks_first_only_where_it_is_known_how() {
+    let chat = |deepseek: bool| {
+        let mut extra = Map::new();
+        extra.insert("thinking".into(), json!({"type": "disabled"}));
+        let route = Route {
+            url: "http://127.0.0.1:9/v1/chat/completions".to_owned(),
+            model: "m".to_owned(),
+            extra,
+            deepseek,
+        };
+        ChatModel::new(route, "k").unwrap()
+    };
+    let (talks, ask) = (chat(true), Ask::line("s", "w", Vec::new()));
+    let thinks = talks.clone().thinking().unwrap();
+    assert_eq!(thinks.body(&ask)["thinking"]["type"], "enabled");
+    assert_eq!(thinks.body(&ask)["reasoning_effort"], "low");
+    assert_eq!(talks.body(&ask)["thinking"]["type"], "disabled");
+    assert!(talks.body(&ask)["reasoning_effort"].is_null());
+    assert!(chat(false).thinking().is_none());
 }

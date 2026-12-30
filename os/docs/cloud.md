@@ -2296,16 +2296,21 @@ Every report has:
   `at`, `<file>:<line>` of the line of source that decided it, or null when
   not known; left out when the unit kept no note. With the report's
   `build`, `at` names one line of one commit. `panic` is
-  `{file, line}` for a note of kind `panic` (no unit
-  writes one yet): where it panicked; said only when the unit exited with
+  `{file, line, main_thread}` for a unit that installed the panic
+  hook (`pai_ipc::stop_note::on_panic`): where it panicked, and whether it
+  was the main thread; said only when the unit exited with
   101, a Rust panic's exit, so a panic the process lived through (caught,
   or on a thread that ended alone) is never said of a later stop; null for
   any other stop. Never a
-  message, a payload or any text the unit was given:
+  message, a payload, a thread's name or any text the unit was given:
   `kind` must be one of the lists, and every `file` one of this build's own
   source files (`crates/cloud/build.rs`), or it is null. A signal (a
   segfault, an OOM kill, the watchdog) writes no note: it says only
-  `result` and `signal`. pai-body is the first unit to write one. Added
+  `result` and `signal`. pai-body writes a note for every stop it
+  decides; pai-body, pai-act, pai-controls, pai-eyes,
+  pai-mind, pai-schedule, pai-skills, pai-speak, pai-tasks and pai-memory install
+  the panic hook. A unit with no runtime folder of its own (no `RuntimeDirectory=`)
+  has nowhere to keep one, so its hook writes nothing. Added
   fields, so still `lamp-report/1`.
 - **`stopped`** adds nothing: the last word when the person says no, so the
   backend deletes what it has of this lamp.
@@ -3595,37 +3600,20 @@ file, no yes.
   `PAI_SEEN_POSTURE=on` exactly, set beside pai-seen's and the voice's
   (in no product unit since 30 Nov, so `false` in the product),
   so the app picks the disclosure below.
-- **What the lamp says.** Nothing new: pai-seen says its own on line once
-  when the yes appears, whoever gave it, and its off line when it goes
-  (`said_back::ON_LINE`, "I'll look now and then to see if you're eating,
-  drinking or slouching. I keep none of the pictures."; with posture,
-  `POSTURE_ON_LINE`; `OFF_LINE`, "Okay, I've stopped looking at the
-  desk."), and no picture goes before the on line has begun.
-- **What the app shows before the switch** (for the app, unowned (#7570)): the voice's
-  disclosure, `SEEN_DISCLOSURE` in `crates/voice/src/seen_yes.rs`, as #7476
-  words it with the lead's "you or anyone else":
-
-  > I can notice when you eat, drink, take a break, look tired or
-  > celebrate, and I react to what I notice. To do that, while you or anyone
-  > else is at the desk I'd send a few pictures from my camera to
-  > Autonomous's server to be labelled, and they're deleted once they're
-  > checked. My light shows each time I send one, and you can tell me to stop
-  > any time. Shall I?
-
-  With `"posture": true` in the reply (`PAI_SEEN_POSTURE=on`),
-  `SEEN_DISCLOSURE_POSTURE`:
-
-  > I can notice when you eat, drink, take a break, look tired or
-  > celebrate, and how you're sitting, and I react to what I notice. To do
-  > that, while you or anyone else is at the desk I'd send a few pictures from
-  > my camera to Autonomous's server to be labelled, and they're deleted once
-  > they're checked. My light shows each time I send one, and you can tell me
-  > to stop any time. Shall I?
-
-  #7506 turns posture on with activity in the product, so that is the
-  wording the app shows there, and the yes names everything the pictures are
-  labelled for. "Deleted once they're checked" still waits on the backend's
-  written retention confirmation (#6912).
+- **What the lamp says.** Nothing: pai-seen says no line of its own, on or
+  off (the product owner on #13196, 30 Dec 2026; seen.md). Aloud, the talk's
+  own answer to a yes or a stop is all that's heard.
+- **What the app shows before the switch** (for the app, unowned (#7570)): to
+  be written anew. The words it had came from the old voice's
+  `SEEN_DISCLOSURE`, which is gone from the code, and three things in them
+  don't hold: no light shows that a picture is sent (the product owner, 23 Dec
+  2026, #12464), "deleted once they're checked" is confirmed for the perception
+  service alone (#6912, [onboarding.md](onboarding.md)), and "look tired or celebrate" is looked for only
+  with `PAI_SEEN_MORE_DOINGS` on. Since the lamp says no line of its own, that
+  page is where a person learns it: that the lamp looks, at what, that pictures
+  go to a server for it and how often, and what is kept. The same yes lets the
+  lamp's thinking see a picture (`crates/eyes/src/glimpse.rs`, `may_look`), so
+  the page is about that too; `"posture": true` in the reply adds how they sit.
 - **Owed:** neither this yes nor the voice's records which disclosure was
   shown, so a changed wording does not ask again (a `disclosure` id in the
   set and the file, Heron's P3 on #7551).
@@ -4136,7 +4124,8 @@ adds the key itself (`pai_cloud::hermes_llm`).
   - **DeepSeek first:** `POST <relay>/v1/tools/search` `{"query", "count":
     5}` with the voice's key, the same search the voice's second route uses
     (`second_provider::net::search`), so the person needs no key of their
-    own; `summary` is given as `content`, `date` as `publishedDate`. Within
+    own; `summary` is given as `content`, `date` as `publishedDate`, and its
+    `rerank_score` (0 to 3) as `score`; no page is left out for it. Within
     6 s, its answer at most 512 KiB.
   - **DuckDuckGo then:** when DeepSeek answers 429, 5xx or something
     unreadable, has no page, or the lamp's budget for it is used, the search

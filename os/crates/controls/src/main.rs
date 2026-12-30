@@ -1053,6 +1053,8 @@ fn main() -> ExitCode {
     // Its log lines never block it or end it, and its last ones reach the
     // journal (`pai_ipc::log_relay`).
     let _log = pai_ipc::log_relay::guard();
+    // Where a panic happened, never its message, for the crash report.
+    pai_ipc::stop_note::on_panic();
     match parse(std::env::args().skip(1)) {
         Ok(None) => {
             println!("{USAGE}");

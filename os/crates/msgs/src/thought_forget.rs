@@ -78,14 +78,51 @@ pub fn subjects_of(about: &[Vec<String>]) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// Whether `text` has every word of one of `subjects`.
-pub fn about_any(subjects: &[Vec<String>], text: &str) -> bool {
+/// `text`'s words, folded ([`folded`]), handed to `found`.
+fn with_words<T>(text: &str, found: impl FnOnce(&[&str]) -> T) -> T {
     let text = folded(text);
     let words: Vec<&str> = text
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .collect();
-    subjects
-        .iter()
-        .any(|subject| subject.iter().all(|word| has_word(&words, word)))
+    found(&words)
+}
+
+/// Whether `text` has every word of one of `subjects`.
+pub fn about_any(subjects: &[Vec<String>], text: &str) -> bool {
+    with_words(text, |words| {
+        subjects
+            .iter()
+            .any(|subject| subject.iter().all(|word| has_word(words, word)))
+    })
+}
+
+/// Whether an exchange that a forget by `subjects` finds only with its `line` and the lamp's `reply`
+/// read together is one the words can't tell: the line has some word of a subject, and neither it nor
+/// the reply has all of one. "My pottery class is on Monday evenings." answered "... and yoga on
+/// Thursday" and "I'm off to yoga tonight." answered "Enjoy the class!" are both so for [yoga, class]:
+/// only the person can say whether they meant it, so it is asked of them and their line stays until
+/// then; the lamp's reply goes, as it always has a word of the subject, the one the line lacks.
+/// Each subject is read by itself.
+pub fn unsure(subjects: &[Vec<String>], line: &str, reply: &str) -> bool {
+    let both = format!("{line} {reply}");
+    let found = |subject: &[Vec<String>]| has_any_word(subject, line) && about_any(subject, &both);
+    !line_goes(subjects, line, reply) && subjects.chunks(1).any(found)
+}
+
+/// Whether a forget by `subjects` takes the person's `line` of an exchange with the lamp's `reply`: the
+/// line has every word of a subject, or a word of one whose every word is in the reply ("I drive a
+/// Volvo." answered "A blue Volvo, nice!", for [blue, volvo]). Each subject is read by itself.
+pub fn line_goes(subjects: &[Vec<String>], line: &str, reply: &str) -> bool {
+    let goes = |subject: &[Vec<String>]| {
+        about_any(subject, line) || (has_any_word(subject, line) && about_any(subject, reply))
+    };
+    subjects.chunks(1).any(goes)
+}
+
+/// Whether `text` has any one word of any of `subjects`, found as [`about_any`] finds them.
+pub fn has_any_word(subjects: &[Vec<String>], text: &str) -> bool {
+    with_words(text, |words| {
+        subjects.iter().flatten().any(|word| has_word(words, word))
+    })
 }

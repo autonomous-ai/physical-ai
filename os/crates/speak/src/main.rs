@@ -162,6 +162,10 @@ fn arguments() -> Option<Arguments> {
 }
 
 fn main() -> ExitCode {
+    // A line of its log never holds it up (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
+    // Where a panic happened, never its message, for the crash report.
+    pai_ipc::stop_note::on_panic();
     let Some((root, files, recordings, kept, clock)) = arguments() else {
         eprintln!("{USAGE}");
         return ExitCode::from(2);

@@ -13,7 +13,7 @@ no aim of their own.
 |---|---|
 | `signals.faces` | the eyes' newest look (`humans/faces/tracked`), taken once: the faces in view, each face's box, whether its mouth speaks (`speaking: yes`), whether it looks at the lamp (`looking`, else `facing`), and a track it follows (`follows`) |
 | `signals.body` | the surest body in view, for someone whose face is out of the picture |
-| `signals.name`, not yet `sure` | the lamp's name rising: `pai-name`'s first sign of a hearing, while the name is still being said, with when it began; one over 1.5 s old is no call |
+| `signals.name`, not yet `sure` | the lamp's name: each word sure of it (90 of 100) while the name is still being said, and the last word of a hearing only where none before it was sure, with when it began; one over 1.5 s old is no call |
 | `signals.turn` | a line as it begins, before any word of it is known (contract 0.142) |
 | `signals.verdict` | a line called by the lamp's name (`kind: "start"`), as `pai-mind` judged it: taken once per line, as it is read, at the moment the name is heard in an open line; and that it is settled what a line was (`settled`) |
 | `here` | whether someone is at the lamp, held a minute past the last sight or sound of them: who has come, and who was here all along |
@@ -59,11 +59,12 @@ The focus goes to the face with the best reason, in this order:
    of, and the call waits for its caller: none of those who were there, unless their mouth is seen to speak. Said by
    somebody else in view, or by them after all, it is theirs, and they are turned to. Where it can't be told the guess
    stays, and another line of the same talk takes nothing from who called.
-   **The name rising** (its first sign, about half a second
-   before the line is heard called) picks the caller the same way, as it is
+   **The name heard** (the sure words of a hearing: today's ear says them while the
+   name is still being said, about half a second before the line is heard called; an ear whose
+   yes is its only sure word says it once the name is over, and that one counts) picks the caller the same way, as it is
    read, and holds them for 2 s alone, whether a conversation is open or not:
    a glance, since a first sign can be a near miss. The line's call then
-   holds them as above, and a later first sign of the same face doesn't cut
+   holds them as above, and a later word of the name for the same face doesn't cut
    that call short. With the head's aim below, the head turns to who calls
    while the name is still being said.
 2. **`heard`**: the one who says the line the lamp hears now ("I heard you",

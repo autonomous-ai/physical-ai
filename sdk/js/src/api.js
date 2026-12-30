@@ -30,7 +30,7 @@ export const topics = Object.freeze({
   agent_step: new Topic("agent/step"),
   /** The air at the lamp's sensor, from pai-air (air.md): particles under 1, 2.5, 4 and 10 µm (µg/m³), humidity and temperature inside the base (warmed by the lamp, not the room's), fine dust by PM2.5 (… */
   air_state: new Topic("air/state"),
-  /** A tool call the model made, as checked by whoever answered the line, the voice or `pai-mind`: its own `call` id (`app-<boot>-<request>-<n>`, never reused), its `line` as `hearing/line` names it (0.… */
+  /** A tool call the model made, as checked by `pai-mind`, which answered the line: its own `call` id (`app-<boot>-<request>-<n>`, never reused), its `line` as `hearing/line` names it (0.378), the `app`… */
   apps_call: new Topic("apps/call"),
   /** A call's answer: its `call` and `app`, and exactly one of the app's `result` (an object of at most 2,048 bytes) and an `error` line (the app's own, or the lamp's word: timeout, too_long, busy, priv… */
   apps_called: new Topic("apps/called"),
@@ -106,6 +106,8 @@ export const topics = Object.freeze({
   controls_state: new Topic("controls/state"),
   /** A touch gesture on the head or the strip, from `pai-controls --touch` */
   controls_touch: new Topic("controls/touch"),
+  /** A contact told on `controls/touch` is over: from when till when, and what it was, once for each (contract 0.572) */
+  controls_touch_ended: new Topic("controls/touch_ended"),
   /** Each touch source's state now, and its events kept */
   controls_touch_state: new Topic("controls/touch_state"),
   /** The cloud's reply under the same `req_id`: `list` (the owner's devices), `state` (`height_cm`, `online`, `today_ml`, `sips_today`, `goal_ml`, each only when the cloud has it), `command` (`ok`, `ref`… */
@@ -130,7 +132,7 @@ export const topics = Object.freeze({
   expression_unplug_state: new Topic("expression/unplug_state"),
   /** How light the camera's picture is: the mean luma (`luma`, BT.601, 0 to 255) of the picture each look is made from, said by the eyes at the first look after the camera opens, then once a second and… */
   eyes_light: new Topic("eyes/light"),
-  /** The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,… */
+  /** The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; **read by nobody in Brain v3**; it was f… */
   eyes_near: new Topic("eyes/near"),
   /** `said`: the stop was asked for it; false when a stop asked no earlier had ended all of it already, so an ask repeated stops nothing twice */
   gate_ask_stop_reply: new Topic("gate/ask_stop/reply"),
@@ -170,6 +172,18 @@ export const topics = Object.freeze({
   humans_hands_wanted: new Topic("humans/hands/wanted"),
   /** How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s… */
   humans_posture: new Topic("humans/posture"),
+  /** At once: `accepted`, and `why` (a short code) only when refused (contract 0.555) */
+  lamps_ask_reply: new Topic("lamps/ask/reply"),
+  /** The private ask `lamps/ask` (stem `pai_msgs/LampsAsk`), from `pai-mind` and `pai-thought` alone: `op` (`tell`), `id`, `text` (one line, at most 400 characters), `to` (one lamp's name; absent, every… */
+  lamps_ask_request: new Topic("lamps/ask/request"),
+  /** What another lamp said, once: `id`, `from`, `to`, `mine`, `text`, `in_a_row` (which message between lamps since a person spoke), `at_us` (contract 0.555) */
+  lamps_heard: new Topic("lamps/heard"),
+  /** The names of the lamps heard from in the last 90 s, said when that changes. */
+  lamps_near: new Topic("lamps/near"),
+  /** Once a text has been said the last time: `id` (the ask's), `got` (the lamps that said they have it), `at_us` (contract 0.555) */
+  lamps_sent: new Topic("lamps/sent"),
+  /** Another lamp began or stopped speaking: `from`, `on`, `ms` (how long, once it stopped; absent when its end was never heard), `name` (while the name sounds in what it says; said again as that ends),… */
+  lamps_speaking: new Topic("lamps/speaking"),
   /** `Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light. */
   light_command: new Topic("light/command"),
   /** What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only. */
@@ -260,7 +274,7 @@ export const topics = Object.freeze({
   seen_opt_in: new Topic("seen/opt_in"),
   /** The voice's answer: what its microphone made of the lamp's own last speaking turn; nothing is played (speaker-check.md) */
   selftest_speaker: new Topic("selftest/speaker"),
-  /** pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md) */
+  /** pai-selftest asks `pai-sound` for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md) */
   selftest_speaker_request: new Topic("selftest/speaker/request"),
   /** `{linked: [{name, ended?, cant_read?, cant_write?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again, `cant_read` and `cant_write` where t… */
   services_linked_reply: new Topic("services/linked/reply"),
@@ -326,7 +340,7 @@ export const topics = Object.freeze({
   voice_line: new Topic("voice/line"),
   /** Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for… */
   voice_mute: new Topic("voice/mute"),
-  /** Which line of a person's the voice is answering now: `answers`, the line's id on `hearing/line` (a note's, as `mind/hear` had it), or null, and `at_us`, when it was so. */
+  /** Said by `pai-speak`: which line of a person's is being answered now: `answers`, the line's id on `hearing/line` (a note's, as `mind/hear` had it), or null, and `at_us`, when it was so. */
   voice_now: new Topic("voice/now"),
   /** voice/permission */
   voice_permission: new Topic("voice/permission"),

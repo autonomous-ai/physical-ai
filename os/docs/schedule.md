@@ -1,5 +1,8 @@
 # Schedule for timers, reminders and skills
 
+> **"The voice" on this page is the old `pai-voice`, which is gone since 30 December 2026, and `pai-actions` went before it.** `pai-mind` reads
+> `schedule/due` and words what is said, `pai-speak` says it. For how it is today begin with [the short page](programs/pai-schedule.md).
+
 ## Calling Schedule
 
 When enabled, Schedule answers both `call.sock` and the private bus service
@@ -111,7 +114,7 @@ Until 25 December 2026 `pai-actions` did.
   `already`. A request with no single match or no occurrence to change gives `nothing`.
   A replacement that might leave the old timer or reminder running too gives `partly`.
   Its private result includes `old_kept: true`.
-- A refusal ends with `dropped` and a code such as `not_found`, `conflict` or `bad_arguments`.
+- A refusal ends with `dropped` and a code such as `not_found`, `conflict`, `bad_day` or `bad_arguments`.
   An unavailable service or an uncertain result ends with `failed`. Neither carries an effect.
 - Only the private result has `thing`, `was` and `now` in words. For example, the tea timer
   might go from “5 min, 4 min left” to “8 min, 8 min left”. A replacement names the old id

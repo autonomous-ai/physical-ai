@@ -148,7 +148,7 @@ fn a_talk_is_heard_in_order_whatever_the_service_answers_first() {
     scene.sound();
     assert_eq!(
         scene.all,
-        ["It is warm and ", "sunny. ", "Take a hat! ", "Bye."]
+        ["It is warm and sunny. ", "Take a hat! ", "Bye."]
     );
     let end = scene.end();
     let heard = letters(text) as u32;
@@ -159,10 +159,9 @@ fn a_talk_is_heard_in_order_whatever_the_service_answers_first() {
             heard
         }
     );
-    assert_eq!(scene.heard(), [1, 2, 3, 4]);
+    assert_eq!(scene.heard(), [1, 2, 3]);
 }
 
-/// Words come as they are written: it is quiet between them, and it isn't over.
 /// Words with no sentence's end are held for more, until the writer says they are whole for now: then they are asked at
 /// once, and the talk stays open for more.
 #[test]
@@ -185,6 +184,7 @@ fn words_whole_for_now_are_said_before_the_talk_ends() {
     assert_eq!(scene.all, ["Done ", "It's on."]);
 }
 
+/// Words come as they are written: it is quiet between them, and it isn't over.
 /// A blank line stands before the look back, and what comes after it has a mark: its place is counted over all that was written.
 #[test]
 fn a_mark_behind_a_blank_line_keeps_its_place() {
@@ -209,7 +209,7 @@ fn a_talk_still_being_written_is_not_over() {
     let mut scene = Scene::new();
     scene
         .talk
-        .take(piece(1, "One two three four ", None))
+        .take(piece(1, "One two three four. ", None))
         .unwrap();
     scene.sound();
     for _ in 0..2_000 {
@@ -217,14 +217,14 @@ fn a_talk_still_being_written_is_not_over() {
     }
     assert_eq!(scene.talk.ended(), None);
     // To its very end, though nothing follows yet.
-    assert_eq!(scene.talk.way.heard() as usize, 15 * LONG);
+    assert_eq!(scene.talk.way.heard() as usize, 16 * LONG);
     scene.talk.take(piece(2, "five.", WHOLE)).unwrap();
     scene.sound();
     assert_eq!(
         scene.end(),
         End {
             how: How::Whole,
-            heard: 20
+            heard: 21
         }
     );
 }
@@ -301,6 +301,44 @@ fn a_talk_that_fails_says_what_came_before() {
             heard: 0
         }
     );
+}
+
+/// The service breaks off within a sentence (Rebrand, 30 Dec, #13196): the words of it that were heard were heard, as they are
+/// where the speaker fails there. Nothing of it is asked again, and nothing of it is begun once more.
+#[test]
+fn what_was_heard_of_a_part_that_broke_off_counts() {
+    for (text, first) in [("Hi there. Bye.", 0), ("One. Hi there. Bye.", 4)] {
+        let nth = usize::from(first > 0);
+        let mut scene = Scene::new();
+        scene.talk.take(piece(1, text, WHOLE)).unwrap();
+        scene.ask();
+        if nth > 0 {
+            scene.talk.sound(0, &[1; 4 * LONG]);
+            scene.talk.sounded(0);
+        }
+        // "Hi", and some of what follows it.
+        scene.talk.sound(nth, &[2; 4 * LONG]);
+        scene.talk.lost(nth);
+        scene.ask();
+        assert_eq!(scene.all.len(), 2, "asked again");
+        let how = How::Failed;
+        let heard = first + 2;
+        assert_eq!(scene.end(), End { how, heard }, "{text}");
+        let sounds: &[i16] = if nth > 0 { &[1, 2] } else { &[2] };
+        assert_eq!(scene.heard(), sounds);
+    }
+
+    // Ahead of its turn nobody has heard any of it.
+    let mut ahead = Scene::new();
+    ahead.talk.take(piece(1, "One. Two.", WHOLE)).unwrap();
+    ahead.ask();
+    ahead.talk.sound(1, &[2; LONG]);
+    ahead.talk.lost(1);
+    ahead.talk.sound(0, &[1; 4 * LONG]);
+    ahead.talk.sounded(0);
+    let how = How::Failed;
+    assert_eq!(ahead.end(), End { how, heard: 4 });
+    assert_eq!(ahead.heard(), [1]);
 }
 
 /// A phrase is told as it begins to sound, at most a quarter of a second before, and how it is said
@@ -456,4 +494,78 @@ fn a_ring_is_not_said_once_more() {
     plays(&mut talk, u64::MAX);
     let count = |of: i16| heard.iter().filter(|v| **v == of).count();
     assert_eq!((count(1), count(2), count(3)), (4_800, 7_200, 4_800));
+}
+
+/// No sentence ended, so nothing goes yet: the words are held until their writer says that they are whole, while it looks
+/// something up, and are then asked for as one piece, with no break inside them (#13224).
+#[test]
+fn words_held_for_a_sentence_go_whole_while_their_writer_looks() {
+    let mut scene = Scene::new();
+    scene
+        .talk
+        .take(piece(1, "Let me check the weather", None))
+        .unwrap();
+    scene.talk.take(piece(2, " ", None)).unwrap();
+    scene.sound();
+    (0..400).for_each(|_| scene.step());
+    assert_eq!(
+        (scene.heard(), scene.all.clone()),
+        (vec![], Vec::<String>::new()),
+        "held"
+    );
+    let whole = TalkPiece {
+        whole_so_far: true,
+        ..piece(3, "", None)
+    };
+    scene.talk.take(whole).unwrap();
+    scene.sound();
+    (0..400).for_each(|_| scene.step());
+    assert_eq!(
+        (scene.heard(), scene.all.clone()),
+        (vec![1], vec!["Let me check the weather ".to_owned()])
+    );
+}
+
+/// Somebody speaks into a sentence whose sound broke off (Rebrand, 30 Dec, #13196). It isn't begun once more, also where its first
+/// words were a part of their own: it would break off at the same place. Interrupted before that part, it is, as any sentence.
+#[test]
+fn a_sentence_whose_sound_broke_off_is_not_begun_once_more() {
+    for (first, stands, heard) in [
+        ("Here is the blue ", 14_400, 9_600 + 24_000),
+        ("Here it is. ", 14_400, 9_600 + 24_000),
+        ("Here is the blue ", 4_800, 4_800 + 9_600 + 24_000),
+    ] {
+        let mut talk = Talk::new("t");
+        talk.part(first.to_owned());
+        talk.part("notebook you wanted.".to_owned());
+        (talk.asked, talk.written) = (2, Some(true));
+        talk.sound(0, &[1; 9_600]);
+        talk.sounded(0);
+        talk.sound(1, &[2; 24_000]);
+        talk.lost(1);
+        let mut all = 0;
+        let mut plays = |talk: &mut Talk, to: u64| {
+            while talk.way.sent < to
+                && let Some(block) = talk.way.due()
+            {
+                all += block.samples.len() / 2;
+                talk.way.taken(block);
+                let sent = talk.way.sent;
+                talk.played(&SpeakerPlayed {
+                    of: Some("t".to_owned()),
+                    from: 0,
+                    to: sent,
+                    start_us: 0,
+                    end_us: 1,
+                    level: 0.3,
+                    coming: Vec::new(),
+                    ended: None,
+                });
+            }
+        };
+        plays(&mut talk, stands);
+        talk.once_more();
+        plays(&mut talk, u64::MAX);
+        assert_eq!(all, heard, "{first}, {stands}");
+    }
 }

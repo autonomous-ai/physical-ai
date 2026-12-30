@@ -1802,8 +1802,8 @@ impl CallPause {
         if self.until_us == 0 || self.at_us < self.until_us {
             return invalid("a pause is answered after it began".into());
         }
-        if self.to_others == Some(true) && self.finished != Finished::NotKnown {
-            return invalid("what was said to others holds no line open and ends none".into());
+        if self.to_others == Some(true) && self.finished == Finished::Yes {
+            return invalid("what was said to others ends no line".into());
         }
         if (self.theirs).is_some_and(|(from, to)| from >= to || self.finished != Finished::Yes) {
             return invalid("theirs are some words, of somebody who has finished".into());
@@ -1941,6 +1941,11 @@ pub struct CallVerdict {
     /// It calls nothing: `called.open` is false, and nobody acts on it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub seems_for_it: bool,
+    /// Not settled: a sleeping lamp's name has been *read* in this line, written as a call, and more than a stop or a "wait" was said behind it
+    /// (contract 0.562). By the sound alone it is never said. `pai-gate` wakes the lamp by it while they still speak: beside a television the
+    /// line can go on for long after whoever called is done.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub name_read: bool,
     /// The line's id, as `hearing/turn` carries it. Absent (empty) only with
     /// `kind` `stop` or `pause` (contract 0.56): the model can hear a stop
     /// before a line has begun. Kept a string, so a reader that keys on it
@@ -1985,6 +1990,10 @@ pub struct CallVerdict {
     /// again and again, as an event may be lost.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub again: Option<AgainHad>,
+    /// With `settled` (contract 0.566): the line belongs to a care turn, as `care` on `hearing/line` has it, whoever it was said
+    /// to. The voice ends what rings and hasn't begun, and says the answer to it first. No reader keeps it past the moment.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub care: bool,
 }
 
 impl CallVerdict {
@@ -2024,6 +2033,12 @@ impl CallVerdict {
         {
             return invalid("only a settled spoken call can confirm a name".into());
         }
+        let calls_by_name = self.called.open
+            && self.called.why == Some(CalledWhy::Name)
+            && !matches!(self.kind, Some(CallKind::Stop | CallKind::Pause));
+        if self.name_read && (self.settled || !calls_by_name) {
+            return invalid("a name is read in an open line that it calls by".into());
+        }
         if self.said_to.is_some() && self.to_the_lamp() != Some(false) {
             return invalid("said_to belongs to a settled line for someone else".into());
         }
@@ -2049,6 +2064,11 @@ impl CallVerdict {
         }
         if self.again.is_some() && !self.settled {
             return invalid("only a settled verdict has a second reading".into());
+        }
+        if self.care && !self.settled {
+            return invalid(
+                "only a settled verdict says that a line belongs to a care turn".into(),
+            );
         }
         if self.over.len() > 2 || (self.over.len() == 2 && self.over[0] == self.over[1]) {
             return invalid("over names each thing once".into());
@@ -2580,10 +2600,15 @@ impl MindDecision {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
     }
 
-    /// Whether the talk's model answered: a line got words or acts, which only the model gives. A
-    /// moment's words may be plain ones, said without it.
+    /// Whether the talk's model answered: a line got words or acts, and a model is named that took it. The lamp's own
+    /// sentence in place of an answer that never began names none. A moment's words may be plain ones, said without it.
     pub fn model_answered(&self) -> bool {
-        self.cause == MindCause::Line && (self.said || !self.acts.is_empty())
+        self.cause == MindCause::Line && self.answered() && !self.models.is_empty()
+    }
+
+    /// Whether whoever said it got words or acts, by whichever way: a "sorry" of the lamp's own is an answer to them, too.
+    pub fn answered(&self) -> bool {
+        self.said || !self.acts.is_empty()
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
@@ -2703,6 +2728,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (MindDecision::TOPIC, MindDecision::declaration()),
     ];
     topics.extend(crate::brain_world_topics());
+    topics.extend(crate::brain_lamps_topics());
     topics.extend(crate::brain_ask_topics());
     topics.extend(crate::brain_vision_topics());
     topics.extend(crate::brain_thought_topics());

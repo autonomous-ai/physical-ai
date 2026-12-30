@@ -120,7 +120,7 @@ fn which_way_they_are_turned() {
     };
     let (yes, no) = (
         "The one who spoke was facing you before they spoke too.",
-        "The one who spoke is turned away from you.",
+        "The one who spoke wasn't looking at you.",
     );
     let (to, ..) = told(Some(true));
     assert!(to.contains(yes) && !to.contains(no), "{to}");
@@ -187,7 +187,7 @@ fn a_look_after_a_gap_says_nothing_of_the_time_before_it() {
     let (before, as_they_began, off) = (
         Some("was facing you before they spoke too"),
         Some("turned to you as they began"),
-        Some("is turned away from you"),
+        Some("wasn't looking at you"),
     );
     let rows: [(Looks, Option<&str>); 13] = [
         // Lost as they begin, and seen again in the middle: the same way, the other way, and for the first time.

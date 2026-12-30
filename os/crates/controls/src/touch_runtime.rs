@@ -13,7 +13,7 @@ use crate::{
 use pai_bus::{Bus, Message, Published, Publisher, Subscriber};
 use pai_msgs::{
     ActRequest, ControlFault, ControlGesture, ControlsState, Diagnostic, GateStop, Hand, HeadPet,
-    Level, StopBy, TouchEvent, TouchState,
+    Level, StopBy, TouchEnded, TouchEvent, TouchState,
 };
 use std::{fs::File, io, path::Path, time::Duration};
 
@@ -84,6 +84,8 @@ pub struct Service<G: PinReader, S: StripReader> {
     /// `controls/pet`, declared only with head pads
     /// ([`Self::head_pet`]).
     pets: Option<Publisher>,
+    /// `controls/touch_ended`.
+    ends: Publisher,
     /// What a hand asks of the person's mute; none in shadow.
     mute: Option<crate::mute_ask::Asker>,
     /// With `PAI_SHUTDOWN=on`: [`pai_msgs::ShutdownRequest`], which setup's
@@ -363,6 +365,11 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
                 "controls",
             )?,
             pets: None,
+            ends: bus.publisher_declared(
+                TouchEnded::TOPIC,
+                &TouchEnded::declaration(),
+                "controls",
+            )?,
             mute: (config.enabled.then(|| crate::mute_ask::Asker::start(bus))).transpose()?,
             shutdown_requests: shutdown
                 .then(|| {
@@ -728,6 +735,9 @@ impl<G: PinReader, S: StripReader> Service<G, S> {
                 }
                 account(&mut self.counts, pets.publish_json(at_us, pet));
             }
+        }
+        for ended in &output.ends {
+            account(&mut self.counts, self.ends.publish_json(at_us, ended));
         }
         let privacy_route = self.privacy_route();
         if let Some(primary) = &mut self.primary {

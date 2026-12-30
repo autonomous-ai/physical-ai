@@ -2,7 +2,7 @@
   "model": "lamp-stream",
   "turns": [
     {
-      "when": "write your actions first",
+      "when": "it was a long day",
       "first_ms": 500,
       "every_ms": 60,
       "say": "actions:\n- act: lean\n- note: today: a long day\nseeing: someone at the desk\nlistening: for me: a long day\nthe people: one, tired\nthe mood: still\nawareness: they are tired\nthought: stay close\nattending: nothing\nhabits: nothing\naction selection: come close\nlearning: they had a long day\nmy notes: how was it"

@@ -3308,6 +3308,7 @@ dependencies = [
  "pai-env",
  "pai-ipc",
  "pai-msgs",
+ "pai-silero",
  "pai-turn-end-wire",
  "reqwest",
  "rustls",
@@ -3316,6 +3317,7 @@ dependencies = [
  "signal-hook",
  "sonora-agc2",
  "sonora-simd",
+ "tempfile",
  "tokio",
  "tokio-tungstenite",
  "webpki-roots 1.0.9",
@@ -3351,6 +3353,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-lamps"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-msgs",
+ "pai-name",
+ "rustix",
+ "serde",
+ "serde_json",
+ "signal-hook",
+]
+
+[[package]]
 name = "pai-lean"
 version = "0.1.0"
 dependencies = [
@@ -3367,6 +3382,7 @@ version = "0.1.0"
 dependencies = [
  "pai-bus",
  "pai-env",
+ "pai-ipc",
  "pai-local-time",
  "pai-memory",
  "pai-mind",
@@ -3537,9 +3553,13 @@ dependencies = [
 name = "pai-name"
 version = "0.1.0"
 dependencies = [
+ "ort",
  "pai-bus",
  "pai-ipc",
  "pai-msgs",
+ "pai-turn-end",
+ "rustix",
+ "serde",
  "serde_json",
  "sha2",
  "tempfile",
@@ -3601,6 +3621,7 @@ name = "pai-phonon"
 version = "0.1.0"
 dependencies = [
  "pai-env",
+ "pai-ipc",
  "pai-msgs",
  "pai-update",
  "ptts",
@@ -3709,6 +3730,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "pai-bus",
+ "pai-ipc",
  "serde_json",
  "tempfile",
  "tokio",
@@ -3737,6 +3759,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "signal-hook",
+ "tempfile",
  "tokio",
  "tokio-tungstenite",
  "tungstenite",
@@ -3769,6 +3792,7 @@ dependencies = [
  "jiff",
  "pai-bus",
  "pai-env",
+ "pai-ipc",
  "pai-local-time",
  "pai-msgs",
  "pdf-extract",
@@ -3827,6 +3851,14 @@ dependencies = [
  "tokio",
  "tower",
  "webpki-roots 1.0.9",
+]
+
+[[package]]
+name = "pai-silero"
+version = "0.1.0"
+dependencies = [
+ "sha2",
+ "tract-onnx",
 ]
 
 [[package]]
@@ -3962,6 +3994,7 @@ version = "0.1.0"
 dependencies = [
  "pai-bus",
  "pai-env",
+ "pai-ipc",
  "pai-msgs",
  "pai-name",
  "rustfft",
@@ -3969,6 +4002,7 @@ dependencies = [
  "signal-hook",
  "sonora-agc2",
  "sonora-simd",
+ "tempfile",
 ]
 
 [[package]]

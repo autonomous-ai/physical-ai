@@ -551,7 +551,7 @@ fn on_the_desks_clock_pai_world_sees_the_desks_person() {
 }
 
 /// The program says what happened on `world/state`, with a line's words, and one begun again gives higher
-/// numbers than the last one did, with none of its entries.
+/// numbers than the last one did. It says once that nobody knows what was in between, and no line of the last one's (0.571).
 #[test]
 fn what_happened_is_said_and_its_numbers_outlast_a_restart() {
     use pai_msgs::{HearingLine, WorldEventKind, WorldView};
@@ -593,7 +593,14 @@ fn what_happened_is_said_and_its_numbers_outlast_a_restart() {
             if let Some(line) = line.filter(|line| line.r#ref.as_deref() == Some(id)) {
                 let words = line.heard.as_ref().unwrap().words.as_deref();
                 assert_eq!(words, Some("Hello there."));
-                assert_eq!(lines.count(), 1);
+                let kinds: Vec<_> = lines.map(|told| told.kind).collect();
+                let (anew, heard) = (WorldEventKind::Anew, WorldEventKind::Heard);
+                let expected = if id == "l-1" {
+                    vec![heard]
+                } else {
+                    vec![anew, heard]
+                };
+                assert_eq!(kinds, expected);
                 numbers.push(line.n);
                 break;
             }

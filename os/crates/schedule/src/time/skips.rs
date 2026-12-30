@@ -14,15 +14,8 @@ fn day_on_or_after(value: &str, today: Date, start: Date) -> Result<Date, TimeEr
     match value {
         "today" => Ok(today),
         "tomorrow" => add_days(today, 1),
-        _ => {
-            if let Ok(weekday) = serde_json::from_value::<Weekday>(serde_json::json!(value)) {
-                let offset =
-                    (weekday.index() - start.weekday().to_monday_zero_offset()).rem_euclid(7);
-                add_days(start, i64::from(offset))
-            } else {
-                parse_date(value)
-            }
-        }
+        _ => Weekday::named(value)
+            .map_or_else(|| parse_date(value), |weekday| weekday.on_or_after(start)),
     }
 }
 

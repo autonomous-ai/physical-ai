@@ -52,14 +52,9 @@ pub mod why {
 
 /// How the model is told the function. Of 100 questions (26 Dec), five about "now" were asked with no
 /// date and got pages 30 to 53 days old or with none; four about who holds an office weren't looked up.
+/// That the call's `say` is spoken for the model, so that it writes no words beside it, stood here for a day: it wrote them all the same, beside
+/// 28 of 46 look-ups where it had been 40, and what was found came no sooner for it, 6.5 s with such words and 6.2 without (the lamp, 29 Dec, #13165).
 pub const DESCRIPTION: &str = "Look up on the web what you cannot know yourself: weather, news, a score, opening hours, a price, who holds an office. At once, with no offer; ask only which place, if you can't tell.";
-
-/// What is added where the call says itself what they hear meanwhile ([`say_of`]). Nothing else tells the model that its call speaks
-/// for it. With this, whole, the call had the words in 11 of 11 (the lamp, 27 Dec); since it was gone the model wrote "Ooh, Berlin. Let me look.
-/// One second." beside it in 40 of 46, and what was found was heard 2.4 s later for it (29 Dec, #13080). Whether it comes back with
-/// this only the lamp's own model can show: our Qwen writes so little beside the call either way (5 and 3 of 45).
-const SAYS: &str = " The few words that go with this call are its `say`, which they hear while it looks, so you write none beside it: \
-words that you are looking, with no call, look nothing up.";
 
 /// How the model is to tell what was found.
 pub const TELLING: &str = "Say what you found in a sentence or two. A price you find may be out of \
@@ -74,9 +69,7 @@ pub fn tool(says: bool) -> Value {
     // What the person means is independent of whether the app knows the area.
     properties["here"] = json!({"type": "boolean", "description": "true for where you stand"});
     let mut required = vec!["query", "here"];
-    let mut description = DESCRIPTION.to_owned();
     if says {
-        description.push_str(SAYS);
         // The words and the call were two things of the model's: of 20 look-ups by voice it said 12 times that it
         // looks, and in 5 of those it had called nothing (the test lamp, 26 Dec). So the call has them.
         properties["say"] = json!({"type": "string",
@@ -85,7 +78,7 @@ pub fn tool(says: bool) -> Value {
     }
     json!({"type": "function", "function": {
         "name": NAME,
-        "description": description,
+        "description": DESCRIPTION,
         "parameters": {"type": "object", "properties": properties, "required": required},
     }})
 }
@@ -111,18 +104,38 @@ impl Query {
     }
 }
 
-/// Whether `call` is a look, on the web or with its own eyes.
-pub(crate) fn looks(call: &Call) -> bool {
-    [NAME, crate::see::NAME].contains(&call.name.as_str()) || crate::acts::has_a_look(call)
+/// What the person hears while the first look among `calls` goes on, by that call itself: one on the
+/// web, or one with its own eyes ([`crate::see`]). With no look, what the body acts say as they are done, in
+/// their order ([`crate::acts::tools`]).
+pub fn say_of(calls: &[Call]) -> Option<String> {
+    let say = match calls.iter().find(|call| looks(call)) {
+        Some(look) => said(look),
+        None => (calls.iter().filter(|call| crate::acts::goes_on(&call.name)))
+            .map(said)
+            .filter(|say| !say.is_empty())
+            .collect::<Vec<_>>()
+            .join(" "),
+    };
+    (!say.is_empty()).then_some(say)
 }
 
-/// What the person hears while the first look among `calls` goes on, by that call itself: one on the
-/// web, or one with its own eyes ([`crate::see`]).
-pub fn say_of(calls: &[Call]) -> Option<&str> {
-    let say = calls.iter().find(|call| looks(call))?.args["say"]
-        .as_str()?
-        .trim();
-    (!say.is_empty()).then_some(say)
+/// What `call` itself says as it is done: its `say`, trimmed; empty if it has none.
+fn said(call: &Call) -> String {
+    call.args["say"]
+        .as_str()
+        .unwrap_or_default()
+        .trim()
+        .to_owned()
+}
+
+/// Whether `call` came with words of its own ([`say_of`]).
+pub fn has_say(call: &Call) -> bool {
+    !said(call).is_empty()
+}
+
+/// Whether `call` is a look: on the web, or with its own eyes ([`crate::see`]), a skill's too.
+pub fn looks(call: &Call) -> bool {
+    [NAME, crate::see::NAME].contains(&call.name.as_str()) || crate::acts::has_a_look(call)
 }
 
 /// The call's query, trimmed and cut to [`MOST_QUERY_CHARS`]; none if empty.

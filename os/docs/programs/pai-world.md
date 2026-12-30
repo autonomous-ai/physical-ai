@@ -43,6 +43,7 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `controls/pet` | – | `pai-controls` |
 | `controls/state` | – | `pai-controls` |
 | `controls/touch` | – | `pai-controls` |
+| `controls/touch_ended` | – | `pai-controls` |
 | `controls/touch_state` | – | `pai-controls` |
 | `ears/classes` | – | `pai-ears` |
 | `ears/sudden` | – | `pai-ears` |
@@ -90,6 +91,7 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `voice/line` | – | `pai-speak` |
 | `voice/now` | – | `pai-speak` |
 | `voice/state` | – | `pai-speak` |
+| `world/state` | kept | `pai-world` |
 
 ## What it writes
 
@@ -98,7 +100,7 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `world/doing` | kept | `pai-mind`, `pai-thought` |
 | `world/events` | event | `pai-setup`, `pai-thought` |
-| `world/state` | kept | `lamp-update`, `pai-act`, `pai-attention`, `pai-body`, `pai-bridge`, `pai-control`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-thought` |
+| `world/state` | kept | `lamp-update`, `pai-act`, `pai-attention`, `pai-body`, `pai-bridge`, `pai-control`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-world` |
 
 ## Services and actions
 
@@ -114,7 +116,7 @@ No fixed bus service or action provided.
 - **On a lamp:** `os/deploy/product/pai-world.service`
 - **Tests:** beside the code and in `os/crates/world/tests/full_log.rs`, `os/crates/world/tests/program.rs`
 - From `os/` run `cargo test --locked -p pai-world --lib`.
-- **Scenes that check a topic it writes:** `act-dance-wait`, `door-phone`, `first-arrival`, `first-faced`, `first-hold-wait`, `first-minute`, `first-minute-there`, `first-two-talking`, `first-unnamed`, `light-at-its-lowest`, `once-back`, `once-music`, `posture`, `seam-record`, `seam-stand-fold`, `sleep-muted`, `task`, `task-fails`, `task-long-company`, `thought-laugh`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-dance-wait`, `door-phone`, `first-arrival`, `first-faced`, `first-hold-wait`, `first-minute`, `first-minute-there`, `first-two-talking`, `first-unnamed`, `light-at-its-lowest`, `once-away`, `once-back`, `once-music`, `posture`, `seam-record`, `seam-stand-fold`, `sleep-muted`, `task`, `task-fails`, `task-long-company`, `thought-laugh`, `thought-welcome`, `two-both-lost`, `two-first-goes`, `two-one-goes`, `two-second-calls`, `two-talk-one-calls`
 
 <!-- /facts -->
 

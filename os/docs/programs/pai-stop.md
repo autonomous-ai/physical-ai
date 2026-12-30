@@ -53,7 +53,7 @@ No fixed bus service or action called.
 
 - Start in [`os/crates/stop/src/main.rs`](../../../os/crates/stop/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-stop.service`
-- **Tests:** beside the code and in `os/crates/stop/tests/count.rs`, `os/crates/stop/tests/program.rs`
+- **Tests:** beside the code and in `os/crates/stop/tests/count.rs`, `os/crates/stop/tests/full_log.rs`, `os/crates/stop/tests/program.rs`
 - From `os/` run `cargo test --locked -p pai-stop --lib`.
 - **Scenes that check a topic it writes:** `act-turns`, `split-stop`
 

@@ -44,6 +44,11 @@ const SUBSCRIBER: &str = "mind";
 /// it waits; told the name, in 13 of 15 (26 Dec, #12992).
 pub const NOT_BEGUN: &str = "not_begun";
 pub const WAITS_FOR: &str = "waits_for";
+/// What comes next for it, told beside both, and also where nothing can be named (the third of three moves). Told only
+/// that it hadn't begun, "nod, and then shake your head" had the shake asked for a second time while the first waited
+/// behind the nod, and it shook its head twice (30 Dec, #13196).
+pub const COMES_BY_ITSELF: &str =
+    "It is taken and comes by itself, in its turn. Asked for again it would come twice.";
 
 /// What the actors said.
 #[derive(Default)]
@@ -484,10 +489,20 @@ fn tell(
         let waits = outcome.is_none() && !begun;
         if let Some(fields) = taken.as_object_mut() {
             fields.remove(WAITS_FOR);
+            // It holds only as long as it waits.
+            if fields
+                .get("next")
+                .is_some_and(|next| next == COMES_BY_ITSELF)
+            {
+                fields.remove("next");
+            }
         }
         if waits {
             if let Some(ahead) = ahead {
                 taken[WAITS_FOR] = ahead.into();
+            }
+            if taken["next"].is_null() {
+                taken["next"] = COMES_BY_ITSELF.into();
             }
             return taken;
         }
@@ -866,7 +881,7 @@ mod tests {
         for (reply, earlier) in [
             (not_known(json!({"ok":true})), "unknown"),
             (
-                json!({"ok":true,"state":NOT_BEGUN,"waits_for":"a turn"}),
+                json!({"ok":true,"state":NOT_BEGUN,"waits_for":"a turn","next":COMES_BY_ITSELF}),
                 NOT_BEGUN,
             ),
         ] {
@@ -1153,12 +1168,12 @@ mod tests {
         };
         assert_eq!(
             now(None),
-            json!({"ok": true, "state": NOT_BEGUN, WAITS_FOR: ahead})
+            json!({"ok": true, "state": NOT_BEGUN, WAITS_FOR: ahead, "next": COMES_BY_ITSELF})
         );
         // What can't be named leaves no id for the model to read.
         assert_eq!(
             told(taken.clone(), None, false, None),
-            json!({"ok": true, "state": NOT_BEGUN})
+            json!({"ok": true, "state": NOT_BEGUN, "next": COMES_BY_ITSELF})
         );
         kept.keep(outcome("d-0-a1", Went::Did, None));
         assert_eq!(kept.named("d-0-a1"), None);

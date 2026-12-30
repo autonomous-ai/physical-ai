@@ -45,6 +45,11 @@
 //! A person's mute, and a person putting the lamp to sleep, shut the senses
 //! too ([`mute`], contract 0.19). The gate keeps them on disk; until the
 //! voice asks it on `gate/mute`, the voice's own record is what it reads.
+//! Put to sleep, a sound like its name ([`Gate::woken_by`]) opens the ears for
+//! one line, a touch for as long as `call/open` stands. The settled word on the
+//! line wakes the lamp or lets it sleep on, and so does its end where it had no
+//! word ([`Gate::turn`]). Its name read in the line, as a call, wakes it while they
+//! still speak.
 use pai_msgs::{
     ActNow, Acting, CallKind, CallOpen, CallVerdict, CalledWhy, ControlIntent, ControlsState,
     GateAskStopRequest, GateHold, GateMaySay, GateScope, GateSenses, GateStop, HearingHeard,
@@ -236,9 +241,10 @@ impl Gate {
     /// Whether `verdict`, for good, says that somebody spoke to the lamp since it was told to wait, or
     /// that the "wait" was none.
     fn spoken_to(&mut self, verdict: &CallVerdict) {
-        // A line heard in its sleep: for the lamp, it wakes. A "stop" is for what sounds. By the settled word alone:
-        // the first is said as the line begins, before anybody knows whether it has words at all.
-        if verdict.settled
+        // A line heard in its sleep: for the lamp, it wakes. A "stop" is for what sounds. By the settled word, or by one that says that its
+        // name was read in it, written as a call (contract 0.562): the line can be open for long yet, beside a television. Never by the first
+        // word alone, which is said as the line begins, before anybody knows whether it has words at all.
+        if (verdict.settled || verdict.name_read)
             && let Some(ajar) = &mut self.ajar
             && ajar.line.as_ref() == Some(&verdict.line)
         {
@@ -551,13 +557,17 @@ impl Gate {
     ///
     /// Whether that wakes it: only where no ear is there to listen, and then as surely as a name has to be heard to call it.
     pub fn woken_by(&mut self, heard: &NameHeard, sent_us: u64, now_us: u64) -> bool {
+        // Where the ear can tell that it was no greeting, "Lamp" and no more wakes nobody; and it tells so, or takes it all back, with the
+        // hearing's last word (contract 0.570).
+        let sure =
+            !heard.rising && heard.score >= NameHeard::ITS_NAME && heard.greeted != Some(false);
         // Called once more, and surely now, while a name nearly heard has its ears open: "Lamp? Lamp!" is as sure as the second.
         if let Some(Ajar {
-            by: OpenedAsleep::Name { sure, .. },
+            by: OpenedAsleep::Name { sure: was, .. },
             ..
         }) = &mut self.ajar
         {
-            *sure |= heard.score >= NameHeard::ITS_NAME;
+            *was |= sure;
         }
         let since = self.wanted.and_then(|(_, since)| since);
         let called =
@@ -570,7 +580,6 @@ impl Gate {
         if heard.score < NameHeard::OPENS_EARS {
             return false;
         }
-        let sure = heard.score >= NameHeard::ITS_NAME;
         if !self.ear_there(now_us) {
             return sure;
         }

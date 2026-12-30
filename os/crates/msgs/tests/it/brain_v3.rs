@@ -914,6 +914,17 @@ fn a_pause_is_asked_on_the_open_line_and_answered_on_a_topic_of_its_own() {
             .is_err()
         );
     }
+    // For others so far, and waited for or asked about all the same (contract 0.389): it only never ends the line.
+    for (finished, right) in [
+        ("not_known", true),
+        ("no", true),
+        ("asked", true),
+        ("yes", false),
+    ] {
+        let said = json!({"line": "l-7", "until_us": 9, "finished": finished, "to_others": true, "at_us": 12});
+        let said: CallPause = serde_json::from_value(said).unwrap();
+        assert_eq!(said.check().is_ok(), right, "{finished}");
+    }
     // Over, and somebody else's: the answer under way stays (contract 0.506).
     for (leaves, finished, right) in [
         ("l-3", "not_known", true),
@@ -1271,14 +1282,26 @@ fn a_mind_decision_names_acts_and_never_words() {
         said,
         acts: acts.to_vec(),
         quiet: quiet.map(str::to_owned),
+        models: vec!["a-model".to_owned()],
         ..read.clone()
     };
     assert!(line(true, &[], None).model_answered());
+    // "Sorry, my thoughts are slow just now": the lamp's own, as no model answered.
+    let own = MindDecision {
+        models: Vec::new(),
+        ..line(true, &[], None)
+    };
+    assert_eq!(own.check(), Ok(()));
+    assert!(
+        !own.model_answered() && own.answered(),
+        "they were told something"
+    );
     assert!(line(false, &read.acts, Some("acted")).model_answered());
-    assert!(!line(false, &[], Some("model_failed")).model_answered());
+    let nothing = line(false, &[], Some("model_failed"));
+    assert!(!nothing.model_answered() && !nothing.answered());
     let moment = MindDecision {
         cause: pai_msgs::MindCause::Moment,
-        ..read.clone()
+        ..line(true, &[], None)
     };
     assert!(!moment.model_answered());
     let act = read.acts[1].clone();

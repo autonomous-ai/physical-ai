@@ -4,11 +4,11 @@ mind/acts.rs Never ask when that is.	plumbing	what the function takes: an occasi
 mind/acts.rs \"forget what I told you about Anna\", never \"never mind\" or \"forget it\".	plumbing	what the function is for: words that only end a topic name nothing to forget; it stood there before
 mind/aloud.rs LOOK_EVERY	plumbing	how often a wait for the words' own outcome looks whether a newer line came
 mind/aloud.rs MOST_SAY_BYTES	plumbing	the most bytes one `voice/say` takes, the voice's own limit; a longer answer goes in parts
-mind/aloud.rs ONLINE_EVERY	plumbing	how often the wait for the internet to be back looks, as robot/online itself is said once a second; what ends the wait is that word, not a time
 mind/aloud.rs READ_EVERY	plumbing	the reader thread's longest wait for one message
 mind/app_phrases.rs TAKEN_WITHIN	plumbing	how long a start is waited on; pai-control lets go of an offer after the same time
 mind/asked_first.rs Do not ask about turning off or claim readiness.	safety	a missing arm receipt cannot be presented as a safe fold
 mind/asked_first.rs Only true if they take it back while you are folding, for example 'never mind'.	plumbing	the cancellation argument carries a withdrawal only and cannot grant consent
+mind/bus_door.rs CLOSEST	signal	how many of memory's best-ranked recall lines are marked closest; the fused rank has no score to cut at
 mind/bus_door.rs READ_EVERY	plumbing	how often a thread that keeps a topic read looks at it, or whether anyone still needs it; an answer reads for itself at once
 mind/bus_door.rs THINK_WITHIN	plumbing	how long a recall the model itself asked for is waited on, so that a memory that is stuck holds up no answer for good; nine in ten come in 0.44 s on the bench
 mind/call/saying.rs PIECES_KEPT	plumbing	how many pieces of the lamp's own words are kept beside the sound they lie in, so that memory has an end; more than sound in the longest line, and nothing is decided by it
@@ -32,12 +32,14 @@ mind/let_off.rs WITHIN	plumbing	how long an answer of the model is waited for; n
 mind/lib.rs MOST_ROUNDS	plumbing	a loop's end: a model that never stops calling is let go after 8 rounds; what an ask takes is 2 to 4
 mind/lib.rs NOT_TOLD	plumbing	which fields of the world view are for other programs, so the talker's prompt leaves them out
 mind/lib.rs They never said the word that was written, so they'd be puzzled to be asked about it.	plumbing	tells the model what it can't see: the bare name is written as another word 35 of 37 times, and whoever called doesn't know that; what it answers is the model's own (a call answered as one: 7 of 66 without it, 39 with it, 26 Dec)
+mind/lib.rs UNHEARD_WITHIN	plumbing	the most the first words of an answer to a line speech to text failed on are waited for: a model on a good link has begun within its first-word target of about 2 s (model::FIRST_WITHIN), while on the link that failed the hearing the client waits 5 s for a connection and 5 s more on the second route (sl1 on #13165, 30 Dec: 10.1 s)
 mind/lib.rs UNTOLD_KEPT	plumbing	the room for the ids of words with a sign-in's code or account in them; the lines they stand for are gone long before it is full
 mind/lib.rs While watching_desk is off you don't look at them, or at their desk and what they do there, by yourself.	plumbing	a fact told beside the settings: how pai-eyes stands while consent/state says no; it asks for nothing and forbids nothing
 mind/lib.rs Who is with you now you don't know:	plumbing	a fact told beside the line: nobody has told the lamp whose face or voice this is; it asks for nothing and forbids nothing
 mind/lib.rs \n\nYou didn't see who this line is from, so you don't know who is speaking.	plumbing	a fact told beside the line: the eyes saw no face saying it; it asks for nothing and forbids nothing
 mind/lib.rs \n\nYou saw who said this line, and you don't know whose face it is. Who is with you now you don't know: nobody has told you yet whose face or voice this is. Your days and your memory tell of the people you know, and this may be none of them.	plumbing	a fact told beside the line: the eyes saw the face saying it and know it as nobody's; it asks for nothing and forbids nothing
 mind/lib.rs the model never stopped calling	plumbing	the journal's line for that end; it decides nothing
+mind/lib.rs what it keeps there you don't know.	plumbing	a fact for whoever asks what becomes of a picture: the lamp can't know what a model out on the internet keeps; it decides nothing
 mind/looked.rs They asked already, so you don't ask whether to.	plumbing	tells the model what it can't see at this turn: the person asked for the look-up and still waits, so no leave is missing (asked for in 11 of 100 where the answer was still missing, 26 Dec); whether it looks again is the model's own
 mind/marks.rs STORY	plumbing	not new: the example that was in the talk's text, as lines. A line is told only while the lamp has the acts it marks, so no example names an act that has no file
 mind/marks.rs The names are never heard.	plumbing	not new: the same sentence, after the one on lights was put in before it. A fact: a mark is taken out of the words
@@ -47,6 +49,8 @@ mind/model.rs A_WORD	plumbing	how long the answer to a small question can be; it
 mind/model.rs CALL_OPENS	plumbing	the wire's own form: how a model's template opens a call, which the service failed to read as one; never a person's or the lamp's words
 mind/model.rs MOST_LINE_BYTES	plumbing	the most bytes of one line of a model's stream, past which it is none that ends
 mind/model.rs MOST_TAKEN	plumbing	the service's own limit: the longest answer DeepSeek's chat takes a question for
+mind/model.rs NEAR_HEAD_WITHIN	plumbing	how long the relay's nearer server may take to begin an answer before the same ask goes to the relay's own address: past the talk's head p90 (1181 ms on Nova, #13112) at about the first word's 2 s target; it chooses an address, never what is said
+mind/model.rs SERVICE_TIMES	plumbing	the header names a service or the relay tells its own time by, read for the journal only; no behaviour hangs on them
 mind/model.rs THERE_AFTER	plumbing	when HTTP/2 asks whether the connection is still there; a slow model answers the ping and is waited for as before
 mind/model.rs THERE_WITHIN	plumbing	how long the ping's answer may take before the connection is opened anew; it says nothing about the model or the person
 mind/model.rs THOUGHT_ABOUT	plumbing	how much a model may think before any answer; it ends only thinking that has no end

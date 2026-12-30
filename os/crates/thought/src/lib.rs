@@ -4,6 +4,7 @@
 //! (`docs/thought.md`).
 pub mod another;
 pub mod back;
+mod both;
 pub mod curious;
 pub mod day;
 mod day_rows;
@@ -30,6 +31,7 @@ pub mod stops;
 pub mod stream;
 mod taken;
 pub mod thinking;
+pub mod turning;
 mod voices;
 pub mod waits;
 pub mod weigh;

@@ -159,6 +159,22 @@ def test_practice_only_stops_before_login(folder, monkeypatch, capsys):
     assert capsys.readouterr().err.splitlines() == ["pai: desk is practice only and does not accept submissions."]
 
 
+@pytest.mark.parametrize("shipped", [True, False])
+@pytest.mark.parametrize("name, other", [("home-gym", "my-home-gym"), ("shadow-story", "shadow-theatre")])
+def test_a_practice_room_names_the_room_of_nearly_its_name(folder, monkeypatch, capsys, name, other, shipped):
+    from pai import env_publish, environments
+    if shipped:
+        monkeypatch.setattr(environments, "catalog", lambda: {"entries": {name: {"info": {"name": name, "scored_by": "goals"}}}})
+    (folder / ".pai-env.json").write_text(json.dumps({"name": name}))
+    monkeypatch.setattr(env_publish, "_get", lambda path, most: None)       # the site has no room of that ID
+    for function in ("credential", "pack", "request"):
+        monkeypatch.setattr(site, function, lambda *args: pytest.fail("must refuse locally"))
+    assert cli.main(["env", "submit"]) != 0
+    said = capsys.readouterr().err
+    assert f"You may mean {other}" in said and f"pai env open {other} --trust" in said
+    assert ("practice only" in said) == shipped
+
+
 @pytest.mark.parametrize("moved", [True, False])
 def test_unknown_or_moved_fork_stops_before_credentials_and_pack(folder, monkeypatch, capsys, moved):
     from pai import environments
@@ -172,11 +188,14 @@ def test_unknown_or_moved_fork_stops_before_credentials_and_pack(folder, monkeyp
         source.rename(source.with_name("renamed"))
     assert environments.created("my-fork") is None
     (folder / ".pai-env.json").write_text('{"name":"my-fork"}')
+    from pai import env_publish
+    monkeypatch.setattr(env_publish, "_get", lambda path, most: None)       # the site has no such room either
     for function in ("credential", "pack", "request"):
         monkeypatch.setattr(site, function, lambda *args: pytest.fail("must refuse locally"))
     assert cli.main(["env", "submit"]) != 0
-    assert capsys.readouterr().err.splitlines() == [
-        "pai: my-fork is practice only and does not accept submissions."]
+    said = capsys.readouterr().err
+    assert "pai does not know my-fork" in said and "--trust" in said and "practice only" not in said
+    assert "You may mean" not in said
 
 
 def test_local_problem_guide_stays_out_of_submission(tmp_path):
