@@ -282,6 +282,8 @@ struct Counted {
     not_for_it: BTreeMap<String, (u64, String)>,
     /// When a face that had turned to it asked for a look.
     turned_looks: Vec<u64>,
+    /// Of those, with somebody near it turned to it.
+    turned_near: u64,
     looks_alone: Alone,
     /// The thoughts that began by such a look.
     by_a_place: Alone,
@@ -450,7 +452,7 @@ fn print(counted: &Counted) {
         "knows_the_time_of_day": counted.clock,
     });
     let looks = counted.turned_looks.len();
-    sum["looks_for_a_face_that_turned"] = json!({"n": looks, "an_hour": an_hour(looks as f64)});
+    sum["looks_for_a_face_that_turned"] = json!({"n": looks, "an_hour": an_hour(looks as f64), "somebody_near_an_hour": an_hour(counted.turned_near as f64)});
     for (name, alone) in [
         ("looks_with_no_older_picture", counted.looks_alone),
         ("thoughts_by_a_place", counted.by_a_place),
@@ -813,6 +815,9 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
         }
         if view.awake && !view.world.is_null() && describer.turns(&view, now) {
             counted.turned_looks.push(now_ms);
+            let people = view.world["people"].as_array().into_iter().flatten();
+            let near = |one: &Value| one["near"] == true && one["turned"] == "to";
+            counted.turned_near += u64::from({ people }.any(near));
             told_sooner(&mut tells[told..], given, &mut counted.found, now_ms);
         }
         model.turn(now);
