@@ -5691,6 +5691,43 @@ async fn a_head_that_turns_ends_no_question_and_a_pat_does() {
     }
 }
 
+/// A skill has one turn in a moment, and a head that turns begins no new one: whoever looks up as it is picked, or after, isn't offered it
+/// again at once (Quiet 2 on #13196, 30 Dec). A pat does, also one that comes in the same instant as a turn.
+#[tokio::test]
+async fn a_head_that_turns_offers_no_skill_a_second_time() {
+    const S: u64 = 1_000_000;
+    let turn = || Fresh {
+        events: vec!["facing (f)".into()],
+        slight: vec!["facing (f)".into()],
+        ..Fresh::default()
+    };
+    let pat = || Fresh {
+        events: vec!["facing (f)".into(), "petted (head)".into()],
+        ..turn()
+    };
+    // What comes at 61 s, while the question is out, or at 65 s, when it is answered.
+    for (at_s, came, again) in [(61, turn(), 0), (65, turn(), 0), (65, pat(), 1)] {
+        let skills = ["sip-of-water", "stand-up"].map(|name| skill(name, "A hint.", &[], false));
+        let (model, stream) = Picks::stream(&["sip-of-water", "none", "none"], &skills);
+        let mut stream = stream;
+        let mut came = Some(came);
+        let _ = stream.poll(60 * S, &awake(), Fresh::default());
+        for tenth in 610..680 {
+            let fresh = came.take_if(|_| tenth == at_s * 10).unwrap_or_default();
+            let _ = stream.poll(tenth * 100_000, &awake(), fresh);
+            // Read from 62 s on: what comes at 61 s finds the question still out.
+            if tenth >= 620 {
+                tokio::time::sleep(Duration::from_millis(3)).await;
+            }
+        }
+        let asked = model.asked();
+        let offers = |ask: &&String| ask.contains("sip-of-water: ");
+        let offered = asked.iter().skip(1).filter(offers).count();
+        assert_eq!(offered, again, "{at_s}: {asked:#?}");
+        assert!(asked.len() > 1, "it is asked of the other: {asked:#?}");
+    }
+}
+
 /// An answer that takes long counts for as long as the moment it was asked for lasts, and no longer:
 /// minutes that pass change nothing, somebody who comes does.
 #[tokio::test]
