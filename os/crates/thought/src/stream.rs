@@ -2508,6 +2508,8 @@ pub struct Stream {
     turned_told: Vec<(String, Option<String>)>,
     /// An event that begins a thought ([`crate::weigh::always`]) has come since.
     event_waits: bool,
+    /// So is that a talk with it was over.
+    talk_waits: bool,
     /// Lines said on the phone, or to each other in a room that isn't quiet, have been heard, and that isn't over yet ([`Self::they_stopped`]).
     on_the_phone: bool,
     they_talk: bool,
@@ -2794,6 +2796,7 @@ impl Stream {
             touch_told: None,
             turned_told: Vec::new(),
             event_waits: false,
+            talk_waits: false,
             on_the_phone: false,
             they_talk: false,
             talk_over_us: 0,
@@ -6116,6 +6119,7 @@ impl Stream {
             due: view.world["signals"]["due"]["id"].clone(),
         });
         (self.event_waits, self.find_waits) = (false, false);
+        self.talk_waits = false;
         self.weigh_waits = false;
         // A hand that is still there when something else begins one has its own once it is off.
         if let Some(hand) = self
@@ -6631,7 +6635,7 @@ impl Stream {
         // #13196, 30 December).
         if fresh.talk_over {
             let since = std::mem::replace(&mut self.talk_over_us, now_us);
-            self.event_waits |= self.has_talked(since);
+            self.talk_waits |= self.has_talked(since);
         }
         self.keep_to_room();
         self.lines
@@ -7285,6 +7289,9 @@ impl Stream {
         // The hand that sent it to sleep was a switch: it is told of as it wakes.
         if off.is_some() && off != self.touch_told && !view.sent_to_sleep {
             return Some("touch");
+        }
+        if self.talk_waits {
+            return Some("a talk");
         }
         // A look has named a thing or somebody that is new here, or gone.
         if self.find_waits {
