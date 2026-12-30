@@ -116,7 +116,7 @@ def read(answer):
     """(what is different, whether a thing is, whether somebody came or went, whether both were answered), as `describe::read` and `describe::New` have it."""
     said = {}
     for line in reversed([line.strip() for line in answer.splitlines() if line.strip() and not line.strip().startswith("```")]):
-        found = re.match(r"^\W*(changed|new|thing|who|seen)\W*?:[ *]*(.*)$", line, re.I)
+        found = re.match(r"^\W*(changed|new|thing|who|seen|next|hurt)\W*?:[ *]*(.*)$", line, re.I)
         if not found or found[1].lower() in said:
             break
         said[found[1].lower()] = found[2].strip()
@@ -188,6 +188,7 @@ def show(sums, ways, cases=tuple(CASES)):
 def test():
     assert read("changed: yes\nnew: they lean back\nthing: no\nwho: no\nseen: Somebody.") == ("they lean back", False, False, True)
     assert read("Let me see.\n**changed:** yes\n**new:** a child\n**thing:** No.\n**who:** yes, at the door\n**seen:** Two.") == ("a child", False, True, True)
+    assert read("changed: yes\nnew: a cup\nthing: yes\nwho: no\nseen: x\nnext: they go on\nhurt: not at all") == ("a cup", True, False, True), "the lamp's page of 31 December"
     assert read("changed: no\nnew: a box\nthing: yes\nwho:\nseen:")[:3] == ("", False, False) and read("changed: yes\nnew: a box\nseen: x") == ("a box", True, False, False)
     assert right("moved", False, False, "now") and not right("moved", False, True, "now") and right("gone", True, False, "now") and right("somebody came", True, False, "was")
     assert not right("somebody came", True, False, "now") and right("somebody came", False, True, "now") and right("somebody came", True, True, "now") and not right("came", True, True, "now")
