@@ -8,7 +8,10 @@
     python3 -B door_lag.py --test
 
 Private CSV per hour, UTF-8, one row per agreed moment. Columns event_id,at_ms,
-thought_id. Use the original event time in Unix milliseconds, even after retries.
+thought_id. Use first knowable time in Unix milliseconds, even after retries.
+Optional coverage (full/gap) and uncertainty_ms (nonnegative integer) carry
+the sealed readers' evidence. Without them the sheet asserts full coverage
+and exact clocks. Never drop those columns when there are gaps or rounding.
 After sealing the event list, mark the FIRST whole thought that actually covers
 it. Leave thought_id empty for a miss. Alternatively use asked_ms (exact Unix ms
 of the same thought's start). Multiple events can share a thought.
@@ -122,6 +125,8 @@ class Mark:
     asked: Optional[int]
     event: str = ""
     friend: str = ""
+    coverage: str = "full"
+    error: int = 0
 
 
 def marks(lines):
@@ -148,7 +153,12 @@ def marks(lines):
         friend = row.get("friend", "").strip().lower()
         if "friend" in columns and friend not in ("act", "might", "no"):
             raise ValueError("Unknown friend category.")
-        yield Mark(int(at), row.get("thought_id", "").strip(), int(asked) if asked else None, event, friend)
+        coverage = row.get("coverage", "full").strip()
+        error = row.get("uncertainty_ms", "0").strip()
+        if coverage not in ("full", "gap") or not error.isdecimal() or int(error) >= NEVER:
+            raise ValueError("Invalid coverage or clock uncertainty.")
+        yield Mark(int(at), row.get("thought_id", "").strip(), int(asked) if asked else None,
+                   event, friend, coverage, int(error))
     if not seen:
         raise ValueError("Empty event sheet.")
 
@@ -157,9 +167,14 @@ def marks(lines):
 class Count:
     status: Counter = field(default_factory=Counter)
     samples: list = field(default_factory=list)
+    errors: list = field(default_factory=list)
 
     def add(self, index, sheet):
         for mark in sheet:
+            # A later link in a gap cannot prove it was the first covering thought.
+            if mark.coverage == "gap":
+                self.status["recording gap"] += 1
+                continue
             key = mark.thought
             if mark.asked is not None:
                 matches = index.by_time.get(mark.asked, set())
@@ -177,6 +192,7 @@ class Count:
                     status = "ask predates event"
                 else:
                     self.samples.append((wait, first, wait + first))
+                    self.errors.append(mark.error)
             self.status[status] += 1
 
     def every(self):
@@ -191,9 +207,18 @@ class Count:
 
 
 def bounds(count, p):
-    settled = count.every()
-    unknown = sum(count.status.values()) - len(settled)
-    return tuple(rank(settled + [limit] * unknown, p) for limit in (0, NEVER))
+    # Rank each endpoint independently. Subtracting the uncertainty of the
+    # middle observation after sorting would miss changes of order.
+    errors = count.errors or [0] * len(count.samples)
+    assert len(errors) == len(count.samples)
+    lows, highs = [], []
+    for (_, first, total), error in zip(count.samples, errors):
+        lows.append(max(first, total - error))
+        highs.append(min(NEVER - 1, total + error))
+    missed = count.status["miss"]
+    unknown = sum(count.status.values()) - len(lows) - missed
+    return (rank(lows + [NEVER] * missed + [0] * unknown, p),
+            rank(highs + [NEVER] * (missed + unknown), p))
 
 
 def comparison(old, new):
@@ -223,12 +248,14 @@ def report(before, door):
             cells.append(" / ".join(map(str, pair)) if pair else "–")
         print("| " + " | ".join(map(str, cells)) + " |")
     for side, result in (("before", before), ("door", door)):
-        print(side, dict(sorted(result.status.items())))
+        print(side, dict(sorted(result.status.items())), "uncertain timed events",
+              sum(error > 0 for error in result.errors))
     if not sum(before.status.values()) or not sum(door.status.values()):
         print("No events on at least one side. UNKNOWN")
         return None
     old, new = before.every(), door.every()
-    settled = all(len(r.every()) == sum(r.status.values()) for r in (before, door))
+    settled = all(len(r.every()) == sum(r.status.values()) and not any(r.errors)
+                  for r in (before, door))
     decisions = []
     diagnostic = "NOT SHOWN TO BE LATER"
     for p in (50, 90):
@@ -293,6 +320,7 @@ def compare(old, new, friend=None):
             side.add(index, events)
             results.append(side)
             total.samples.extend(side.samples)
+            total.errors.extend(side.errors)
             total.status.update(side.status)
         pairs.append(results)
     if len(pairs) > 1:

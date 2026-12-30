@@ -123,6 +123,32 @@ class LagTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             list(marks(io.StringIO(csv_text.replace("act", "invalid"))))
 
+    def test_evidence_gap_is_neither_a_miss_nor_a_known_first_answer(self):
+        from door_lag import bounds, NEVER
+        header = "event_id,at_ms,thought_id,friend,coverage,uncertainty_ms\n"
+        rows = [ask("x", 1700000000100), reply("x", 1700000000400)]
+        sheet = header + ("a,1700000000000,,act,gap,0\n"
+                          "b,1700000000000,x,no,gap,40\n"
+                          "c,1700000000000,,act,full,0\n")
+        measured = count(rows, marks(io.StringIO(sheet)))
+        self.assertEqual(measured.status, {"miss": 1, "recording gap": 2})
+        self.assertEqual(bounds(measured, 50), (0, NEVER))
+        self.assertEqual(bounds(measured, 90), (NEVER, NEVER))
+        for invalid in ("full,-1", "other,0", "full,"):
+            with self.assertRaises(ValueError):
+                list(marks(io.StringIO(header + "a,1700000000000,,act," + invalid)))
+
+    def test_clock_bounds_can_change_order(self):
+        from door_lag import bounds, comparison
+        header = "event_id,at_ms,thought_id,friend,coverage,uncertainty_ms\n"
+        rows = [ask("x", 1700000001000), reply("x", 1700000001300)]
+        sheet = header + ("a,1700000000300,x,act,full,0\n"
+                          "b,1700000000000,x,act,full,900\n")
+        measured = count(rows, marks(io.StringIO(sheet)))
+        self.assertEqual(bounds(measured, 50), (300, 900))
+        self.assertEqual(bounds(measured, 90), (900, 2100))
+        self.assertEqual(comparison((1500, 1500), bounds(measured, 90)), "UNKNOWN")
+
     def test_window_start_and_end(self):
         data = Index.read([ask("x", 10), reply("x", 310, 0), ask("y", 20),
                            reply("y", 320, 100, "cut"), ask("z", 30)])
