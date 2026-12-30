@@ -76,6 +76,20 @@ def play(which, kept=None):
             print(f"{n + 1} of {len(which)}", flush=True)
 
 
+def thoughts_asked(folder):
+    """{a thought's name: when it was asked}, whether it came whole or was cut. A side question ("has it happened?", "does a skill fit?") writes a page of facts too, and is no thought (Arena, #13196)."""
+    return {row.get("id"): row["at_ms"] for row in with_me.rows(folder) if row.get("by") == "stream" and row.get("what") == "asked" and (row.get("facts") or {}).get("round") == 1 and row["facts"].get("cause") in ("clock", "change")}
+
+
+def pages_of(folder, named):
+    """[(when it was asked, the sudden sounds on its page)] of each thought."""
+    asked, out = thoughts_asked(folder), []
+    for row in with_me.rows(folder):
+        if row.get("by") == "stream" and row.get("what") == "facts" and row.get("id") in asked:
+            out.append((asked[row["id"]], of(with_me.of(row, "words", "world") or {}, named)))
+    return out
+
+
 def told(folder):
     """[(when it was, by the day's clock)] of each sudden sound any page had, and {its name: when}. A page's two clocks are one moment."""
     named, out = kinds.events(folder), {}
@@ -112,7 +126,7 @@ def count(folder, played, events):
     named, heard = kinds.events(folder), told(folder)
     begin, end = played[0]["at_ms"] - sees.TEN_MIN, played[-1]["at_ms"] + kinds.MINUTE
     whole = [(at, of(world, named), sees.field(text, "thought")) for at, _, _, _, world, text, _ in sees.thoughts(folder, begin, end)]
-    pages = [(at, of(world, named)) for at, _, world in kinds.pages(folder)]
+    pages = pages_of(folder, named)
     out, ours = [], set()
     for one in played:
         near = sorted((at, name) for name, at in heard.items() if -2_000 <= at - one["at_ms"] <= TOLD)
@@ -165,7 +179,7 @@ def test():
     played = [{"n": n, "at_ms": start + 1_000 * sum(one[4] for one in SOUNDS[:n])} for n in range(len(SOUNDS))]
     word = lambda n: f"q{chr(97 + n)}q w{chr(97 + n)}w"  # noqa: E731
 
-    def day(deaf=(), late=(), same=(), cut=(), extra=0, never=()):
+    def day(deaf=(), late=(), same=(), cut=(), extra=0, never=(), beside=()):
         rows, entries = [], []
         sounds = [(one["at_ms"], n) for n, one in enumerate(played) if n not in deaf] + [(start + 60_000 + 1_000 * n * 170, 20 + n) for n in range(extra)]
         events = [at + 300 for at, _ in sounds]
@@ -176,6 +190,10 @@ def test():
             entries.append(json.dumps({"n": n, "kind": "sudden_sound", "at_us": (at + 300 - start + 10**7) * 1_000}))
             rows.append({"what": "part", "is": f"p{n}", "text": entries[-1]})
             asked = at + (8_000 if n in late else 1_000)
+            if n in beside:
+                aside = {"by": "stream", "id": f"b-{n}", "at_ms": at + 1_000}
+                rows += [{**aside, "what": "facts", "at_us": (at + 1_000 - start + 10**7) * 1_000, "words": {"world": {"happened": {"entries": [{"part": f"p{json.loads(one)['n']}"} for one in entries]}}}},
+                         {**aside, "what": "asked", "facts": {"round": 1, "cause": "once" if n % 2 else "skills"}}]
             base = {"by": "stream", "id": f"s-{n}", "at_ms": asked}
             world = {"happened": {"entries": [{"part": f"p{json.loads(one)['n']}"} for one in entries]}}
             rows += [{**base, "what": "facts", "at_us": (asked - start + 10**7) * 1_000, "words": {"world": world}}, {**base, "what": "asked", "facts": {"round": 1, "cause": "change"}, "words": {"messages": [{"role": "user", "content": "now"}]}},
@@ -186,7 +204,7 @@ def test():
     found, others = day()
     assert others == 0 and all(one == (True, 1_000, True, True, True) for one in found), found
     for want, given in (("held", {}), ("held", {"deaf": (3, 7)}), ("NO VERDICT: under ten told, the volume or the ear", {"deaf": (1, 3, 7)}), ("held", {"late": (2,)}), ("MISSED", {"late": (2, 5)}),
-                        ("MISSED", {"same": range(12)}), ("MISSED: under ten came whole, so the kind counts 0", {"cut": (1, 2, 3)}), ("NO VERDICT: the room wasn't quiet", {"extra": 3}),
+                        ("MISSED", {"same": range(12)}), ("MISSED: under ten came whole, so the kind counts 0", {"cut": (1, 2, 3)}), ("NO VERDICT: the room wasn't quiet", {"extra": 3}), ("MISSED", {"late": range(12), "beside": range(12)}), ("held", {"beside": range(12)}),
                         ("MISSED: under ten came whole, so the kind counts 0", {"never": range(12)}), ("MISSED: under ten came whole, so the kind counts 0", {"never": (9, 10, 11)}), ("NO VERDICT: under ten told, the volume or the ear", {"deaf": (1, 3, 5), "never": (7,)})):
         assert tell(*day(**given)) == want, given
     with tempfile.TemporaryDirectory() as folder:
