@@ -383,11 +383,13 @@ line, `pai-bus: consent/state heard nothing for N s: subscribed to again`.
 | `TouchEvent` | `controls/touch` | event | none / 500 ms | A touch gesture on the head or the strip, from `pai-controls --touch` |
 | `TouchState` | `controls/touch_state` | latest | 100 ms / 300 ms | Each touch source's state now, and its events kept |
 | `HeadPet` | `controls/pet` | event | none / 500 ms | A pet on the head (#3997) |
+| `TouchEnded` | `controls/touch_ended` | event | none / 500 ms | A contact told on `controls/touch` is over: from when till when, and what it was, once for each (contract 0.572) |
 
 `touch_topics()` declares `controls/touch` (`TouchEvent`, event, 500 ms
 transport lifespan) and `controls/touch_state` (`TouchState`, latest,
 100 ms declared period/300 ms lifespan), and `controls/pet` (`HeadPet` v1,
-event, 500 ms lifespan; #3997). `declaration_of` recognizes all three;
+event, 500 ms lifespan; #3997), and `controls/touch_ended` (`TouchEnded` v1, event, 500 ms lifespan;
+contract 0.572). `declaration_of` recognizes all four;
 `first_topics()` and the existing `controls_topics()` inventories are unchanged.
 A pet is its own type on its own topic, not a `TouchGesture` value, because
 older readers refuse an unknown gesture and would then refuse the whole

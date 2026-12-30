@@ -145,7 +145,7 @@ sees no new value: a new `TouchGesture` would make older readers refuse the
 whole retained `touch_state`. It is said when the pet is told apart, again at
 most every `PET_EVERY_US` (100 ms) while the contact lasts, and once more,
 `ended`, when it is let go. A reader fault that drops the contact sends no
-`ended`: the last message simply runs out. Its fields:
+`ended`: the last message simply runs out (`controls/touch_ended` says it, with `lost`). Its fields:
 
 | Field | Meaning |
 |---|---|
@@ -1163,6 +1163,7 @@ all actuator contracts are unchanged.
 | `controls/gesture`, `ControlGesture` v1 | Event, 500 ms lifespan | Source, gesture, one-way intent, original release/duration, enabled flag and stable event identity |
 | `controls/state`, `ControlsState` v1 | Latest, declared 100 ms heartbeat, 300 ms lifespan | Input health, observed button/base hold feedback, head activity, independent retained Stop and mute records; optional independent physical privacy evidence |
 | `diagnostics`, `Diagnostic` | Event, once a second | Reader faults, counts, drops, publication/recording errors and explicit lack of physical confirmation |
+| `controls/touch_ended`, `TouchEnded` v1 | Event, 500 ms lifespan | A contact told on `controls/touch` is over: from when till when, and what it was, once for each. `lost` where its input stopped being read in the middle ([0.572](contract/0.572.md)) |
 | `controls/pet`, `HeadPet` v1 | Event, 500 ms lifespan | A pet on the head, its intensity, and its end ("A pet", above) |
 
 State is also published on feedback transitions and gestures. Its session is

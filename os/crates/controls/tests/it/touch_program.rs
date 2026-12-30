@@ -238,6 +238,9 @@ fn enable_flag_changes_only_event_and_state_authority_fields() {
         for event in &mut frame.output.events {
             event.enabled = true;
         }
+        for ended in &mut frame.output.ends {
+            ended.enabled = true;
+        }
     }
     assert_eq!(shadow, enabled);
 }

@@ -927,11 +927,65 @@ impl HeadPet {
     }
 }
 
+/// A contact told on `controls/touch` is over (contract 0.572): when, and what it was. Once for each such contact, on a topic of its own, so
+/// that no reader of `controls/touch` takes it for one more gesture.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TouchEnded {
+    /// Clock ID, publication time and sequence number for this event.
+    pub stamp: ClockStamp,
+    /// ID of the controls session that recognized the contact.
+    pub session_id: String,
+    /// ID of the hardware reader session that supplied the samples.
+    pub reader_session_id: String,
+    /// Whether touch controls were enabled for this event.
+    pub enabled: bool,
+    /// Physical input that detected the contact.
+    pub source: TouchSource,
+    /// Configured button name, or `head` or `strip` for a touch surface.
+    pub name: String,
+    /// ID of the same contact on `controls/touch`.
+    pub contact_id: u64,
+    /// What the contact was: the last gesture told of it.
+    pub gesture: TouchGesture,
+    /// Time contact began on the event clock.
+    pub began_us: u64,
+    /// Time of the first sample without it on the same clock. With `lost`, of the last one with it.
+    pub ended_us: u64,
+    /// The input stopped being read in the middle of the contact: whether it lasted longer isn't known.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lost: bool,
+}
+
+impl TouchEnded {
+    pub const TYPE: &str = "pai_msgs/TouchEnded";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "controls/touch_ended";
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
+            .lasting(Duration::from_micros(TOUCH_EVENT_TTL_US))
+    }
+    pub fn check(&self) -> Result<(), Invalid> {
+        self.stamp.check()?;
+        for name in [&self.session_id, &self.reader_session_id, &self.name] {
+            control_name(name)?;
+        }
+        if self.stamp.sequence == 0
+            || self.contact_id == 0
+            || self.began_us > self.ended_us
+            || self.ended_us > self.stamp.at_us
+        {
+            return Err(Invalid("ended touch identity or times are invalid".into()));
+        }
+        Ok(())
+    }
+}
+
 /// Explicit opt-in inventory; the shipped v1 controls topic list is unchanged.
 pub fn touch_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (TouchEvent::TOPIC, TouchEvent::declaration()),
         (TouchState::TOPIC, TouchState::declaration()),
         (HeadPet::TOPIC, HeadPet::declaration()),
+        (TouchEnded::TOPIC, TouchEnded::declaration()),
     ]
 }
