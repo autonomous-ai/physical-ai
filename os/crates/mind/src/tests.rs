@@ -5437,6 +5437,14 @@ flowers on the desk.";
         Some(format!("39 s ago: Sam is back.\n{saw}"))
     );
     assert_eq!(told(json!({"saw": vase}), 0).as_deref(), Some(saw));
+    // That nothing there has changed is a fact beside it: it is as old as it was, and what somebody did may be over.
+    assert_eq!(
+        told(json!({"saw": vase, "still_us": 48_000_000}), 0),
+        Some(format!(
+            "{saw}\nYou looked again 1 s ago, and nothing there had changed that you could make out. How somebody looked, where they were turned and what \
+             they held may have, all the same."
+        ))
+    );
     // How somebody looked as they spoke: "I'm fine" says less than a face that has been crying.
     let face = json!({"at_us": 46_000_000, "what": "him, close to tears", "forgot_us": 7});
     let looked = "How the people there looked to you 3 s ago: him, close to tears";

@@ -534,6 +534,10 @@ pub struct MindState {
     /// What it last saw (0.162): a step's `seeing`, and when the picture it was shown was taken.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saw: Option<MindNotice>,
+    /// When the camera last showed a picture in which nothing could be told from the one `saw` was said of (0.568). It is said of the picture, and never of a
+    /// person: a look, or what somebody holds, may be another with no part of the picture different. None before one was, and without `saw`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub still_us: Option<u64>,
     /// How the people there seemed (0.353): the `people` of the newest step that was shown a picture, and
     /// when that was taken. None when it said nothing of anybody. It goes as `saw` does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -595,6 +599,7 @@ impl MindState {
             attends: None,
             aware: None,
             saw: None,
+            still_us: None,
             people: None,
             chose: Vec::new(),
             withheld: None,
@@ -631,6 +636,12 @@ impl MindState {
                     let most = ThoughtStep::TEXT_MOST;
                     return invalid(format!("{what} is empty or over {most} bytes"));
                 }
+            }
+        }
+        if let Some(still_us) = self.still_us {
+            let saw_us = self.saw.as_ref().map(|saw| saw.at_us);
+            if saw_us.is_none_or(|saw_us| still_us < saw_us) || still_us > self.at_us {
+                return invalid("still_us is without saw, before it or after at_us".into());
             }
         }
         if (self.withheld).is_some_and(|told| told.at_us == 0 || told.at_us > self.at_us) {

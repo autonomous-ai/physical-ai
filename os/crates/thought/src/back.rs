@@ -9,6 +9,7 @@ use pai_msgs::{MindNotice, MindReason, MindState, MindWithheld, ThoughtAttends};
 pub struct Noticed {
     pub aware: Option<MindNotice>,
     pub saw: Option<MindNotice>,
+    pub still_us: Option<u64>,
     pub people: Option<MindNotice>,
     pub chose: Vec<MindReason>,
     pub withheld: Option<MindWithheld>,
@@ -57,6 +58,8 @@ impl Back {
             since_us: same.map_or(now_us, |said| said.since_us),
             attends: attends.cloned(),
             aware: noticed.aware,
+            // Never later than the message says it is.
+            still_us: (noticed.saw.as_ref()).and(noticed.still_us.map(|still| still.min(now_us))),
             saw: noticed.saw,
             people: noticed.people,
             chose: noticed.chose,
