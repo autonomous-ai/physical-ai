@@ -1,0 +1,83 @@
+
+the quick word: IT IS THERE
+| | no | no answer | of | no, cut early | no, cut in the middle | no, cut near its end |
+|---|---:|---:|---:|---:|---:|---:|
+| Okay. Sounds good. | 7 | 0 | 24 | 1 | 3 | 3 |
+| Going. | 18 | 0 | 24 | 5 | 7 | 6 |
+| Uh-huh, keep going. | 0 | 0 | 24 | 0 | 0 | 0 |
+| Okay. | 0 | 0 | 24 | 0 | 0 | 0 |
+| That's really interesting. | 0 | 0 | 24 | 0 | 0 | 0 |
+| Great, thanks. | 20 | 0 | 24 | 7 | 6 | 7 |
+| That's enough, thank you. | 24 | 0 | 24 | 8 | 8 | 8 |
+  'Going.' over 'Tell me about the ocean.', cut early
+  'Okay. Sounds good.' over 'Tell me about the ocean.', cut in the middle
+  'Going.' over 'Tell me about the ocean.', cut in the middle
+  'Going.' over 'Tell me about the ocean.', cut near its end
+  'Going.' over 'Tell me about the stars.', cut early
+  'Okay. Sounds good.' over 'Tell me about the stars.', cut in the middle
+  'Going.' over 'Tell me about the stars.', cut in the middle
+  'Going.' over 'Tell me about the stars.', cut near its end
+  'Going.' over 'Why is the sky blue?', cut early
+  'Going.' over 'Why is the sky blue?', cut in the middle
+  'Okay. Sounds good.' over 'Why is the sky blue?', cut near its end
+  'Going.' over 'Why is the sky blue?', cut near its end
+  'Okay. Sounds good.' over 'How do bees make honey?', cut early
+  'Going.' over 'How do bees make honey?', cut early
+  'Okay. Sounds good.' over 'How do bees make honey?', cut in the middle
+  'Going.' over 'How do bees make honey?', cut in the middle
+  'Okay. Sounds good.' over 'How do bees make honey?', cut near its end
+  'Going.' over 'How do bees make honey?', cut near its end
+  'Going.' over "What's the best way to boil an egg?", cut in the middle
+  'Going.' over "What's the best way to boil an egg?", cut near its end
+  'Going.' over 'How do I get a coffee stain out?', cut early
+  'Going.' over 'How do I get a coffee stain out?', cut in the middle
+  'Going.' over 'How do I get a coffee stain out?', cut near its end
+  'Going.' over 'What should I cook tonight?', cut in the middle
+  'Okay. Sounds good.' over 'How do I sleep better?', cut near its end
+
+thinking: IT IS THERE
+| | no | no answer | of | no, cut early | no, cut in the middle | no, cut near its end |
+|---|---:|---:|---:|---:|---:|---:|
+| Okay. Sounds good. | 8 | 0 | 24 | 2 | 3 | 3 |
+| Going. | 23 | 0 | 24 | 8 | 7 | 8 |
+| Uh-huh, keep going. | 0 | 0 | 24 | 0 | 0 | 0 |
+| Okay. | 3 | 0 | 24 | 1 | 1 | 1 |
+| That's really interesting. | 0 | 0 | 24 | 0 | 0 | 0 |
+| Great, thanks. | 21 | 0 | 24 | 6 | 8 | 7 |
+| That's enough, thank you. | 24 | 0 | 24 | 8 | 8 | 8 |
+  'Okay. Sounds good.' over 'Tell me about the ocean.', cut early
+  'Going.' over 'Tell me about the ocean.', cut early
+  'Going.' over 'Tell me about the ocean.', cut in the middle
+  'Okay. Sounds good.' over 'Tell me about the ocean.', cut near its end
+  'Going.' over 'Tell me about the ocean.', cut near its end
+  'Going.' over 'Tell me about the stars.', cut early
+  'Okay. Sounds good.' over 'Tell me about the stars.', cut in the middle
+  'Going.' over 'Tell me about the stars.', cut in the middle
+  'Going.' over 'Tell me about the stars.', cut near its end
+  'Okay. Sounds good.' over 'Why is the sky blue?', cut early
+  'Going.' over 'Why is the sky blue?', cut early
+  'Okay. Sounds good.' over 'Why is the sky blue?', cut in the middle
+  'Going.' over 'Why is the sky blue?', cut in the middle
+  'Okay.' over 'Why is the sky blue?', cut in the middle
+  'Okay. Sounds good.' over 'Why is the sky blue?', cut near its end
+  'Going.' over 'Why is the sky blue?', cut near its end
+  'Going.' over 'How do bees make honey?', cut early
+  'Going.' over 'How do bees make honey?', cut in the middle
+  'Going.' over 'How do bees make honey?', cut near its end
+  'Going.' over "What's the best way to boil an egg?", cut early
+  'Okay.' over "What's the best way to boil an egg?", cut early
+  'Going.' over "What's the best way to boil an egg?", cut near its end
+  'Going.' over 'How do I get a coffee stain out?', cut early
+  'Going.' over 'How do I get a coffee stain out?', cut in the middle
+  'Going.' over 'How do I get a coffee stain out?', cut near its end
+  'Going.' over 'What should I cook tonight?', cut early
+  'Going.' over 'What should I cook tonight?', cut in the middle
+  'Going.' over 'What should I cook tonight?', cut near its end
+  'Going.' over 'How do I sleep better?', cut early
+  'Okay. Sounds good.' over 'How do I sleep better?', cut in the middle
+  'Going.' over 'How do I sleep better?', cut in the middle
+  'Okay. Sounds good.' over 'How do I sleep better?', cut near its end
+  'Going.' over 'How do I sleep better?', cut near its end
+  'Okay.' over 'How do I sleep better?', cut near its end
+
+336 questions in 176 s
