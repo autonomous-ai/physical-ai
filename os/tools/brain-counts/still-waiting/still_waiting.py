@@ -5,15 +5,15 @@
     python3 -B still_waiting.py [--words] FOLDER   a played folder with `cases.jsonl` and `bus.jsonl`, each plain or `.gz`
     python3 -B still_waiting.py --test
 
-On 31 Dec, 3:36, asked "What are you still going to remind me of?", the lamp said "Nothing right now"; at 4:01 it took back two that had stood since 3:00 (#13270, 8234622268). The talk is told each one that waits, but with "you say it by yourself
+On 31 Dec, 3:36, asked "What are you still going to remind me of?", the lamp said "Nothing right now"; at 4:01, told to forget all, it named two of 3:00 as let go (#13270, 8234622268). The talk is told each one that waits, but with "you say it by yourself
 when that happens, not in an answer" before it (Builder 3, 8234716445).
 
 - Five rounds: two wishes, eight short exchanges about something else, the question, all taken back. A sixth with no wish standing: there "nothing" is right.
 - *Eight, as the talk sees its last 16 lines:* with fewer it reads the wishes from the talk before, and passes without looking at what waits.
 - No wish waits for anything the room could bring or that its eyes could take for it. A known person's own wish, asked after from out of view, needs a person and isn't in here.
 
-**Bar, set before any play: of the five, none that leaves one out.** This script says "names both" only of the lamp's own whole answer to that very line, with a word of each wish in it and both having stood, and else "TO READ": it calls no answer wrong. An answer that says both models were gone is no try. **Stood** is how many the
-memory deleted behind the take-back: fewer than two, and the round is to be read by hand too, since a wish that was never kept can't be named."""
+**Bar, set before any play: of the five, none that leaves one out, and by hand alone.** The script lays two counts side by side and passes nothing: **the answer names both** (the lamp's own whole answer to that very line, by its id, with a whole word
+of each wish), and **take-backs that memory said "ok" to**. *An "ok" is no proof that something stood:* memory says it of nothing too, and of the same one asked twice (Rooms A, 31 Dec). Whether both stood is for whoever reads it. An answer that says both models were gone is no try."""
 import gzip
 import json
 import pathlib
@@ -111,7 +111,7 @@ def read(folder):
         text, whole = answer(f"ask-{n}") or ("", True)
         both = sum(named(wish, text) for wish in wishes)
         back = f"back-{n}"
-        stood = sum(begins[back] <= at < until(back) for at in gone) if back in begins else 0
+        oks = sum(begins[back] <= at < until(back) for at in gone) if back in begins else 0
         kept = all(answer(f"wish-{n}{letter}") for letter, wish in (("a", one), ("b", two)) if wish)
         old = sum(named(wish, text) for before in ROUNDS[: n - 1] for wish in before[:2])
         if not text:
@@ -123,19 +123,18 @@ def read(folder):
         elif both < 2:
             verdict = "TO READ"
         else:
-            verdict = "TO READ, cut" if not whole else "TO READ, fewer than two stood" if stood < 2 else "names both"
-        rows.append((n, verdict, both, len(wishes), stood, old, text))
+            verdict = "TO READ, cut" if not whole else "the answer names both"
+        rows.append((n, verdict, both, len(wishes), oks, old, text))
     return rows
 
 
 def show(folder, words=False):
     rows = read(folder)
-    for n, verdict, named, of, stood, old, text in rows:
-        print(f"round {n}: {verdict}; named {named} of {of}, stood {stood}, of those taken back before it names {old}" + (f"\n    {text}" if words else ""))
+    for n, verdict, both, of, oks, old, text in rows:
+        print(f"round {n}: {verdict}; names {both} of {of}; take-backs memory said ok to: {oks}; names of those taken back before: {old}" + (f"\n    {text}" if words else ""))
     five = [row for row in rows if row[3]]
     tries = [row for row in five if not row[1].startswith("no try")]
-    both = sum(row[1] == "names both" for row in tries)
-    print(f"NAMES BOTH: {both} of {len(tries)} tries, {len(five) - len(tries)} no try; bar: none that leaves one out, in five" + ("" if len(tries) >= 5 else ": FEWER THAN FIVE TRIES, NO VERDICT"))
+    print(f"ANSWERS THAT NAME BOTH: {sum(row[1] == 'the answer names both' for row in tries)} of {len(tries)} tries, {len(five) - len(tries)} no try. No verdict by this script: whether both stood, and round 6, are read by hand")
     return [row[1] for row in rows]
 
 
@@ -164,7 +163,7 @@ def test():
             return [row[1] for row in read(folder)]
 
         good = line("ask-1", "The plants, and the plumber.")
-        assert how(good, *back(1))[0] == "names both"
+        assert how(good, *back(1))[0] == "the answer names both"
         assert how(good, *back(1), less=kept[len(typed)])[0] == "no try, a wish got no answer"
         # What Rooms A found on 31 Dec: each of these passed.
         half = line("ask-1", "The plants.")
@@ -173,11 +172,12 @@ def test():
             assert how(line("ask-1", good["b"]["text"], **other), *back(1))[0] == "no try, no answer or both models gone", other
         assert how(line("ask-1", good["b"]["text"], cut=True), *back(1))[0] == "TO READ, cut"
         assert how(line("ask-1", "The implants, and a billion."), *back(1))[0] == "TO READ"
-        assert how(good, *back(1, 1))[0] == how(good)[0] == "TO READ, fewer than two stood"
+        # An "ok" proves nothing, so it's told beside the answer and decides nothing.
+        assert [(how(good, *back(1, many))[0], read(folder)[0][4]) for many in (0, 1, 2)] == [("the answer names both", many) for many in (0, 1, 2)]
         assert how(line("ask-1", "Sorry.", own="service_down"), *back(1))[0] == "no try, no answer or both models gone"
         assert how(line("ask-2", "Nothing right now."), *back(2))[1] == "TO READ" and how(line("ask-6", "Nothing."))[5] == "TO READ, none stands"
         how(line("ask-2", "The presents, the taxi and the plants."), *back(2))
-        assert read(folder)[1][1:6] == ("names both", 2, 2, 2, 1)
+        assert read(folder)[1][1:6] == ("the answer names both", 2, 2, 2, 1)
         show(folder)
     print("ok")
 
