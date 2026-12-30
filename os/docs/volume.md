@@ -31,7 +31,7 @@ runs `pai-volume`, serves the private `volume/call` service and reports the leve
 
 `volume_level`, `volume_to`, `volume_step` and `volume_muted` are never offered to the model. They answer in numbers, `{"ok": true, "result": {"level": {"volume", "raw", "max_volume"}}}`, and a set that isn't read back within a point is not done.
 
-The model is offered the volume as one of the lamp's settings (`set_setting {name: volume, value}`, contract 0.167): `louder`, `quieter`, `mute`, `unmute` or a level from 0 to 100. `pai-act` asks it on `volume/call` too, and it answers `{"ok": true, "result": {"name": "volume", "value", "already"?, "was"?}}`: the volume now, and whether it was that before, or what it was, so that "put it back to where it was" has its number. Its end on `act/progress` is `set_setting.volume`.
+The model is offered the volume as one of the lamp's settings (`set_setting {name: volume, value}`, contract 0.167): `louder`, `quieter`, `mute`, `unmute` or a level from 0 to 100. Its line sends "turn it up" and "I can barely hear you" to `louder`, one step up, and keeps `mute` and 0, which silence it, for a person who asks for silence, never for up (#13107: on lamp-74ff, 30 Dec, "I can barely hear you, turn it up" was muted). `pai-act` asks it on `volume/call` too, and it answers `{"ok": true, "result": {"name": "volume", "value", "already"?, "was"?}}`: the volume now, and whether it was that before, or what it was, so that "put it back to where it was" has its number. Its end on `act/progress` is `set_setting.volume`.
 
 ## The control
 
