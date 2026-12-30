@@ -13,15 +13,18 @@ have left, so only a face whose passing id is in the picture is looked at; of tw
 
 - the same one again is right if `n`, or one in `was`, is a number of the sitting before, or one that sitting was tied to; the other one is right if none is.
   So two people the world has once taken for one stay one, until it says otherwise: one confusion may cost two changes
+- where the world has a `person` for both, somebody it knows by name, that decides and not the numbers: equal is the same one. A name beats a print in
+  `pai-world`, and such a face gets a new number each time with nothing in `was` (Mirror PM and Stage, 30 Dec). It's compared and never printed.
+  What went by name says nothing of strangers, so both are counted apart
 - judged by the last word within 10 s of sitting down. "At once" is the first word there was. No face told by then, or none in the sitting before: wrong, and
   shown by itself, never left out
-- beside it, without a verdict: whether whoever sits there is tied to an earlier sitting of the *other* one; and with JOURNAL (`pai-seen`'s, its times as
+- beside it, without a verdict: in how many sittings the face's number changed while they sat there; whether whoever sits there is tied to an earlier sitting of the *other* one; and with JOURNAL (`pai-seen`'s, its times as
   seconds since 1970) what the sitting did, with "ended by getting up" as a word of its own
 Only the numbers of the changes and counts are printed: no number of a face, no passing id.
 
 Bar, before anybody sat down: 9 of the 10 right by ten seconds. Beside it what lamps that never look would get. Ten are few: held is a good sign, no proof.
 """
-import argparse, contextlib, datetime, importlib.util, io, json, pathlib, sys, tempfile  # noqa: E401
+import argparse, collections, contextlib, datetime, importlib.util, io, json, pathlib, sys, tempfile  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
 
@@ -36,6 +39,7 @@ def beside(name):
 lamp, ws = beside("sittings_on_the_lamp"), beside("whose_sitting")
 BEFORE_MS, SETTLED_MS, OLD_MS = 8_000, 10_000, 1_500   # they come into view before they sit; the bar's ten seconds; a look the world's word is held against
 RIGHT, WRONG, NO_FACE, NONE_BEFORE = "right", "wrong", "wrong: no face told", "wrong: no face told the sitting before"
+Word = collections.namedtuple("Word", "own numbers person")     # the face's number now, that and all it had before, and who it is if the world knows
 
 
 def listed(text):
@@ -50,8 +54,10 @@ def words(names, start, stop):
     """Each word of the world about the face in the picture: (when, all its numbers). And when the world said anything at all."""
     rows, broken = [], 0
     for name in names:
+        last = 0
         for at, topic, body in ws.messages(name):
-            broken += topic is None
+            broken += topic is None and start <= last <= stop       # elsewhere in the day, or at the end of a file still being written, it's no matter
+            last = at or last
             if topic in (ws.FACES, ws.WORLD) and start <= at <= stop:
                 rows.append((at, topic == ws.WORLD, len(rows), body))
     if broken:
@@ -64,26 +70,30 @@ def words(names, start, stop):
         spoke.append(at)
         if at - looked > OLD_MS:
             continue
-        faces = [one["face"] for one in body if isinstance(one, dict) and one.get("face")]
-        here = [(max(look[name] for name in face["ids"] if name in look), face) for face in faces if any(name in look for name in face["ids"])]
+        faces = [(one["face"], one.get("person")) for one in body if isinstance(one, dict) and one.get("face")]
+        here = [(max(look[name] for name in face["ids"] if name in look), face, person) for face, person in faces if any(name in look for name in face["ids"])]
         if here:
-            face = max(here, key=lambda one: one[0])[1]
-            said.append((at, frozenset([face["n"], *(face.get("was") or [])])))
+            _, face, person = max(here, key=lambda one: one[0])
+            said.append((at, Word(face["n"], frozenset([face["n"], *(face.get("was") or [])]), person or None)))
     return said, spoke
 
 
 def sittings(said, spoke, sat):
-    """Of each sitting: the world's first word of who is there, the last within ten seconds, and all it had said by the end."""
+    """Of each sitting: the world's first word of who is there, the last within ten seconds, the last by the end, and whether its number changed."""
     out = []
     for n, at in enumerate(sat):
         end = sat[n + 1] - BEFORE_MS if n + 1 < len(sat) else at + 25_000
         if not any(at - BEFORE_MS <= when <= at + SETTLED_MS for when in spoke):
             sys.exit(f"No count: the record has no word of the world around sitting {n + 1}.")
         mine = [one for one in said if at - BEFORE_MS <= one[0] < end]
-        soon = [numbers for when, numbers in mine if when <= at + SETTLED_MS]
+        soon = [word for when, word in mine if when <= at + SETTLED_MS]
         # A number of the sitting is each the face had while it was there; what the world had tied it to counts as it stood at the end, a guess taken back doesn't.
-        out.append((soon[0] if soon else None, soon[-1] if soon else None, mine[-1][1] if mine else None))
+        out.append((soon[0] if soon else None, soon[-1] if soon else None, mine[-1][1] if mine else None, len({word.own for _, word in mine}) > 1))
     return out
+
+
+def by_name(now, before):
+    return bool(now and before and now.person and before.person)
 
 
 def judged(same, now, before):
@@ -91,7 +101,8 @@ def judged(same, now, before):
         return NO_FACE
     if not before:
         return NONE_BEFORE
-    return RIGHT if bool(now & before) == same else WRONG
+    one = now.person == before.person if by_name(now, before) else bool(now.numbers & before.numbers)
+    return RIGHT if one == same else WRONG
 
 
 def never_look(sames):
@@ -124,24 +135,30 @@ def journal(name, sat):
 
 def show(all_said, order, steps=None):
     print("**Ten changes of two people: does the lamp's world know who is back?**\n")
-    print("| change | who sits down | at once | by ten seconds | tied to a sitting of the other one |" + (" its sitting |" if steps else ""))
-    print("|---:|---|---|---|---|" + ("---|" if steps else ""))
-    first, settled, sames, crossed = [], [], [], 0
+    print("| change | who sits down | at once | by ten seconds | by | tied to a sitting of the other one |" + (" its sitting |" if steps else ""))
+    print("|---:|---|---|---|---|---|" + ("---|" if steps else ""))
+    first, settled, sames, named, crossed = [], [], [], [], 0
     for n in range(1, len(order)):
-        same, (once, soon, _), before = order[n] == order[n - 1], all_said[n], all_said[n - 1][2]
+        same, (once, soon, _, _), before = order[n] == order[n - 1], all_said[n], all_said[n - 1][2]
         first.append(judged(same, once, before))
         settled.append(judged(same, soon, before))
         sames.append(same)
-        theirs = frozenset().union(*(all_said[k][2] or () for k in range(n) if order[k] != order[n]))
-        tied = bool(soon and soon & theirs)
+        theirs = [all_said[k][2] for k in range(n) if order[k] != order[n] and all_said[k][2]]
+        tied = bool(soon) and any(judged(True, soon, one) == RIGHT for one in theirs)
+        named.append(by_name(soon, before))
         crossed += tied
-        print(f"| {n} | {'the same one' if same else 'the other'} | {first[-1]} | {'right' if settled[-1] == RIGHT else f'**{settled[-1]}**'} | {'yes' if tied else 'no'} |"
+        print(f"| {n} | {'the same one' if same else 'the other'} | {first[-1]} | {'right' if settled[-1] == RIGHT else f'**{settled[-1]}**'} | {'name' if named[-1] else 'print'} |"
+              + f" {'yes' if tied else 'no'} |"
               + (f" {', '.join(sorted(steps[n])) or 'nothing'} |" if steps else ""))
     n, right = len(settled), settled.count(RIGHT)
     print(f"\n- right by ten seconds: {right} of {n}; at once {first.count(RIGHT)}; put right in between {sum(a != RIGHT and b == RIGHT for a, b in zip(first, settled))}")
     for same, name in ((True, "the same one"), (False, "the other")):
         here = [what for one, what in zip(sames, settled) if one == same]
         print(f"- {name} sat down: right {here.count(RIGHT)} of {len(here)}")
+    for by, word in ((False, "no name on both sides, so by print"), (True, "by name")):
+        here = [what for one, what in zip(named, settled) if one == by]
+        print(f"- {word}: right {here.count(RIGHT)} of {len(here)}")
+    print(f"- sittings in which the face's number changed: {sum(one[3] for one in all_said)} of {len(all_said)}")
     print(f"- no face told: {settled.count(NO_FACE)}; none the sitting before: {settled.count(NONE_BEFORE)}; tied to a sitting of the other one: {crossed}")
     guess = never_look(sames)
     print("- lamps that never look: " + ", ".join(f"{name} {hits}" for name, hits in guess.items()))
@@ -155,13 +172,13 @@ def test():
     assert (len(truth), sum(truth), max(never_look(truth).values())) == (10, 6, 7)
     sat = [zero + n * 40_000 for n in range(len(order))]
 
-    def play(faces, late=None, blind=(), stay=True, gap=None, wrapped=False):
+    def play(faces, late=None, blind=(), stay=True, gap=None, wrapped=False, known="", tail=""):
         """faces: of each sitting (n, was). late: from then on another word. The one before stays in the world's list for a while."""
         rows = []
         for i, at in enumerate(sat):
             for ms in range(-2_000, 25_000, 500):
                 n, was = late[i][1] if late and i in late and ms >= late[i][0] else faces[i]
-                people = [{"track": "a", "near": True, "ids": [f"f{i}"], **({} if i in blind else {"face": {"n": n, "ids": [f"f{i}"], "was": was}})}]
+                people = [{"track": "a", "near": True, "ids": [f"f{i}"], **({} if i in blind else {"face": {"n": n, "ids": [f"f{i}"], "was": was}}), **({"person": order[i]} if order[i] in known else {})}]
                 if stay and i:
                     people.insert(0, {"track": "b", "ids": [f"f{i - 1}"], "face": {"n": faces[i - 1][0], "ids": [f"f{i - 1}"], "was": faces[i - 1][1]}})
                 look = {"faces": [{"id": f"f{i}", "xmin": 0.4, "xmax": 0.5, "ymin": 0.3, "ymax": 0.5}]}
@@ -173,7 +190,7 @@ def test():
             return {"at": at, "t": topic, "b": body}
         with tempfile.TemporaryDirectory(prefix="changed-seats-test-") as folder, contextlib.redirect_stdout(io.StringIO()) as said:
             name = pathlib.Path(folder) / "record"
-            name.write_text("".join(json.dumps(line(*row)) + "\n" for row in rows))
+            name.write_text("".join(json.dumps(line(*row)) + "\n" for row in rows) + tail)
             show(sittings(*words([name], sat[0] - 20_000, sat[-1] + 40_000), sat), order)
         return said.getvalue()
 
@@ -192,6 +209,14 @@ def test():
     assert "ten seconds: 8 of 10" in play(good, blind=(4,)) and "no face told: 1; none the sitting before: 1" in play(good, blind=(4,))
     back = [(i, [*was, 0]) if order[i] == "R" else (i, was) for i, was in good]     # R is taken for the very first L
     assert "ten seconds: 6 of 10" in play(back) and "of the other one: 9" in play(back), "the two are one to it from then on"
+    # Somebody the lamp knows by name has a new number each time and nothing in `was`.
+    for known, by_print in (("L", 7), ("R", 7), ("LR", 0)):
+        some = [(i, []) if order[i] in known else one for i, one in enumerate(good)]
+        said = play(some, known=known)
+        assert "ten seconds: 10 of 10" in said and f"by print: right {by_print} of {by_print}" in said, said
+    assert "ten seconds: 4 of 10" in play([(i, []) for i in range(11)], known="") and "ten seconds: 6 of 10" in play([(1, [])] * 11, known="R"), "one known, no help"
+    assert "number changed: 2 of 11" in play(good, {i: (12_000, (i + 50, [*good[i][1], i])) for i in (1, 3)})
+    assert play(good, tail='{"at": 17981') == play(good) and play(good, tail='{"at": 1, "t": "world/state", "b": {"peo') == play(good), "a file still being written"
     try:
         play(good, gap=6)
     except SystemExit as no:
