@@ -7,12 +7,11 @@ use crate::scene::{S, Scene};
 /// under way.
 fn plan(scene: &mut Scene, keep: &mut Keep, at: u64, stood_up: bool, forgot: bool) -> Plan {
     scene.renew(at);
-    let inputs = scene.readings.inputs(scene.opted_in, true, at);
+    let inputs = scene.readings.inputs(scene.opted_in, at);
     let seen = scene.readings.on_track(at);
     let gate = crate::gate::may_request(&inputs);
     let desk = crate::gate::may_request(&Inputs {
         opted_in: true,
-        said_on: true,
         privacy_open: Some(true),
         asleep: Some(false),
         ..inputs
@@ -334,7 +333,7 @@ fn a_hold_ended_on_another_face_wipes_both_as_another_face() {
     assert_eq!(owner(&mut scene, &mut keep, S).posture, Step::Open);
     scene.faces(&[("f2", 0.4)], 2 * S);
     scene.renew(2 * S);
-    let inputs = scene.readings.inputs(scene.opted_in, true, 2 * S);
+    let inputs = scene.readings.inputs(scene.opted_in, 2 * S);
     let seen = scene.readings.on_track(2 * S);
     let gate = crate::gate::may_request(&inputs);
     let step = |keep: &mut Keep, sitting: bool, watching: bool| {
@@ -385,7 +384,7 @@ fn seat_step(
 ) -> Plan {
     scene.renew(at);
     scene.readings.sitting_of(seat.whose(), seat.face());
-    let inputs = scene.readings.inputs(scene.opted_in, true, at);
+    let inputs = scene.readings.inputs(scene.opted_in, at);
     let seen = scene.readings.on_track(at);
     let gate = crate::gate::may_request(&inputs);
     seat.step(
@@ -648,7 +647,7 @@ fn seat_desk_time_goes_on_across_a_carry() {
     let mut seat = Seat::default();
     let step = |scene: &mut Scene, seat: &mut Seat, at: u64| {
         scene.renew(at);
-        let inputs = scene.readings.inputs(scene.opted_in, true, at);
+        let inputs = scene.readings.inputs(scene.opted_in, at);
         let seen = scene.readings.on_track(at);
         let gate = crate::gate::may_request(&inputs);
         seat.step(

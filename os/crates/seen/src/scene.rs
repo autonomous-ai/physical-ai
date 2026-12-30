@@ -121,7 +121,7 @@ impl Scene {
     }
 
     pub fn gate(&self, at: u64) -> Result<(), Closed> {
-        may_request(&self.readings.inputs(self.opted_in, true, at))
+        may_request(&self.readings.inputs(self.opted_in, at))
     }
 }
 
