@@ -2182,8 +2182,6 @@ pub struct Stream {
     /// beside a new picture, so the stream can tell what in it is new (the PM's 21:18 on #12464,
     /// item 1), and said with a step shown none (contract 0.123). With when that picture was taken.
     last_seeing: Option<pai_msgs::MindNotice>,
-    /// When the camera last showed nothing that could be told from that ([`Pictures::still_as_said`]).
-    still_us: Option<u64>,
     /// Who was there for the step just before, if that one looked: who its picture could tell apart, and whether anybody was in view.
     last_look: Option<(Who, bool)>,
     /// The picture its newest words on what it sees were first said of ([`Described`]).
@@ -2514,7 +2512,6 @@ impl Stream {
             notes: std::collections::VecDeque::new(),
             last_whole_us: None,
             last_seeing: None,
-            still_us: None,
             last_look: None,
             described: None,
             last_aware: None,
@@ -2931,7 +2928,7 @@ impl Stream {
         self.cause_id = None;
         // What it said it saw describes who was in front of it: a forget drops it too (Reviewer 1
         // on #12745).
-        (self.last_seeing, self.still_us) = (None, None);
+        self.last_seeing = None;
         self.last_look = None;
         self.described = None;
         self.thought_of = None;
@@ -2968,7 +2965,6 @@ impl Stream {
         crate::back::Noticed {
             aware: self.last_aware.clone(),
             saw: self.last_seeing.clone(),
-            still_us: self.still_us,
             people: self.last_people.clone(),
             chose: self.chose.iter().cloned().collect(),
             withheld: self.last_withheld,
@@ -6157,11 +6153,12 @@ impl Stream {
             && newest.jpeg.len() <= FRAME_MOST_BYTES
         {
             self.views.sees(newest.at_us, &newest.jpeg);
-            // What it saw is as old as it is, and beside it stands when nothing there could last be told from it: in a still room no thought comes for minutes
-            // (Builder 3, Customize and Builder 4, 30 December).
-            let looked_us = (self.still_us).max(self.last_seeing.as_ref().map(|saw| saw.at_us));
-            if looked_us.is_some_and(|at_us| newest.at_us.saturating_sub(at_us) >= 1_000_000) {
-                self.still_us = self.views.still_as_said().or(self.still_us);
+            // As long as nothing there is different, that is what it sees now, whenever it last thought.
+            if let Some(saw) = &mut self.last_seeing
+                && newest.at_us.saturating_sub(saw.at_us) >= 1_000_000
+                && let Some(at_us) = self.views.still_as_said()
+            {
+                saw.at_us = at_us;
             }
         }
         // The newest few wait for the next moment, whichever of them it shows.
@@ -6477,7 +6474,6 @@ impl Stream {
                                     });
                                 }
                                 self.last_seeing = Some(notice(at_us, seeing));
-                                self.still_us = None;
                                 self.views.is_said();
                             }
                             // The newest picture decides, also when it says nothing of anybody: how

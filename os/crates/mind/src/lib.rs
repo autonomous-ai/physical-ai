@@ -1804,20 +1804,11 @@ pub fn awareness(mind: &pai_msgs::MindState, now_us: u64, forgot_us: u64) -> Opt
         return None;
     }
     let sees = saw.map_or(SEES_NOTHING.to_owned(), |saw| {
-        let told = format!(
+        format!(
             "What you saw {}, and all you saw (the rest you haven't seen yet): {}",
             since(saw.at_us),
             saw.what.trim()
-        );
-        // In a still room it thinks of nothing for minutes, and still looks: without this "what's on my desk?" had an answer of minutes ago (30 Dec).
-        match mind.still_us {
-            Some(still_us) => format!(
-                "{told}\nYou looked again {}, and nothing there had changed that you could make out. How somebody looked, where they were turned and what they \
-                 held may have, all the same.",
-                since(still_us)
-            ),
-            None => told,
-        }
+        )
     });
     let aware = aware.map(|aware| format!("{}: {}", since(aware.at_us), aware.what.trim()));
     let people = people.map(|people| {

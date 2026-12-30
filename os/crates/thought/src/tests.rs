@@ -14886,36 +14886,27 @@ async fn a_television_known_late_keeps_nobody_talking() {
     );
 }
 
-/// In a still room no thought comes for minutes, and it looks all the same: beside what it saw, which is as old as it is, stands when nothing there could last
-/// be told from it (Builder 3, Customize and Builder 4, 30 December). Once anything is different that stands still, until a thought has seen it.
+/// What it saw is as old as the last picture that shows just that, and not as its last thought: in a still room no thought comes for minutes, and the talk would
+/// be told that it saw the desk minutes ago (Builder 3, 30 December). Anything else there, and it is as old as it is.
 #[tokio::test]
-async fn beside_what_it_saw_stands_when_it_last_was_just_so() {
+async fn what_it_saw_is_as_old_as_the_picture_that_still_shows_it() {
     let model = Scripted::new(vec![Turn::says(&[RECORD]); 20]);
     let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
     let still = View {
         nobody_here: true,
         ..awake()
     };
-    let saw = |stream: &Stream| {
-        let noticed = stream.noticed();
-        let seconds = |us: u64| us / 1_000_000;
-        (
-            seconds(noticed.saw.unwrap().at_us),
-            noticed.still_us.map(seconds),
-        )
-    };
+    let saw = |stream: &Stream| stream.noticed().saw.unwrap().at_us / 1_000_000;
     let fresh = Fresh::default;
     let asked = thoughts_in(&mut stream, &model, (10, 120), &still, false, fresh()).await;
-    assert_eq!((asked, saw(&stream)), (1, (10, Some(129))));
+    assert_eq!((asked, saw(&stream)), (1, 129));
     // A cup, and no thought has seen it yet.
     thoughts_in(&mut stream, &model, (130, 2), &still, true, fresh()).await;
-    assert_eq!(saw(&stream), (10, Some(129)));
+    assert_eq!(saw(&stream), 129);
     let asked = thoughts_in(&mut stream, &model, (132, 60), &still, true, fresh()).await;
-    let (at_s, still_s) = saw(&stream);
-    assert_eq!((asked, still_s), (1, Some(191)));
-    assert!((132..140).contains(&at_s), "{at_s}");
+    assert_eq!((asked, saw(&stream)), (1, 191));
     stream.no_picture();
-    assert_eq!(saw(&stream), (at_s, Some(191)));
+    assert_eq!(saw(&stream), 191);
 }
 
 /// Whether something they wait for has happened got no answer: it is asked again though nothing in the room is new, behind one thought and with the growing
