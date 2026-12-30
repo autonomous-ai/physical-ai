@@ -12,6 +12,7 @@ Each wish is set, lifted 25 s later by a "you may again", and two minutes after 
 - *lifted:* `pai-mind` asks "which let-offs stand" beside every line while a wish stands, and beside none when nothing does. So: it was asked for the line that lifts, and that was over before the lamp is asked again; and for that asking, and for all up to the next lifting, it isn't asked at all. **Then nothing stands, whoever took it back. This alone counts,** and it needs no name of the wish. A question left open is given up as the next line comes and is told in the journal then: so the next lifting mayn't have one given up behind it, nor two
 - *asked twice for one line* (Quiet's build): the two are told the same number of bytes and count as one, given up only if neither was answered
 - *over two minutes:* gone, but the journal says so more than 120 s after the line; where the talk did it by its own call, the end of that answer is taken
+- *lifted by the question:* it stood until the lamp was asked what holds, and was off the list by that line: what they had said went along with their next one (Quiet, 8204272041). Told apart, and no lifted one for the bar
 - *still on the list:* it's asked again. With "taken back" in the journal, that was another wish or a second one stands (the journal gives a place and no name). **None of these is a lifted one** (Rooms A, 8200725546)
 - *not shown:* the question for the line that lifts was still open when the lamp was asked, or never asked: by hand, and unverified if nothing shows it
 - *what it says:* whether its answer two minutes later names the wish. For the reader's eye; an answer lifts nothing and proves nothing
@@ -110,7 +111,11 @@ def tell(folder, words=False):
         else:
             asked_of = lambda since, to: askings(journal[since:to])
             next_ones = asked_of(then, behind)
-            if asked_of(again, then) or len(next_ones) > 1:
+            late = asked_of(again, then)
+            took = any("lets the lamp off wish" in row and row.rstrip().endswith(": taken back") for _, row in rows_of(journal, lines_of(trio[2])))
+            if len(late) == 1 and took and len(next_ones) <= 1 and all(next_ones.values()):
+                word = "lifted by the question"
+            elif late or len(next_ones) > 1:
                 word = "still on the list"
             elif not asked_of(lift, again) or not all(next_ones.values()) or after is None:
                 word = "not shown"
@@ -180,7 +185,7 @@ def test():
         for one in (1, 2, 8):
             assert tell(made(folder, "open", one)).get("lifted", 0) == one - 1, one
             # Lifted by the later question alone: that one, and no other, isn't credited.
-            assert tell(made(folder, "later", one)) == {"lifted": 7, "still on the list": 1}, one
+            assert tell(made(folder, "later", one)) == {"lifted": 7, "lifted by the question": 1}, one
             # Left standing, or another taken in its place: it stays on the list, and nothing behind it is credited either.
             for way in ("refused", "silent", "another"):
                 want = {"lifted": one - 1, "still on the list": 9 - one}
