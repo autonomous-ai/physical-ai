@@ -13,8 +13,9 @@ isn't that. *A place it sees for the first time counts here as well: there it ca
 import argparse
 import collections
 import datetime
-import gzip
 import re
+
+import real_talk
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 LINE = re.compile(r"descriptions in the last minute: (\d+) asked, (\d+) written, (\d+) the same, (\d+) failed, (\d+) of a place it kept no picture of")
@@ -70,7 +71,7 @@ def main():
     given = given.parse_args()
     if given.test:
         return test()
-    lines = (text for name in given.files for text in (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")))
+    lines = (text for name in given.files for text in real_talk.lines(name))
     return tell(count(lines, given.begin, given.to))
 
 

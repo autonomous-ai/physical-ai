@@ -28,20 +28,30 @@ WANTED = ("call/verdict", "world/state", "act/request", "act/progress")
 BODY, BEFORE_MS, STALE_MS = {"act", "body", "look"}, 3_000, 5_000
 
 
+def lines(name):
+    """The lines of a file, packed or not, by its first two bytes and never by its name: the lamp's day is packed though it's called `.jsonl` (Pipeline, 8227429040 on #13270). By the name it was read as a day in which nothing happened."""
+    with open(name, "rb") as plain:
+        packed = plain.read(2) == b"\x1f\x8b"
+    with (gzip.open if packed else open)(name, "rt", errors="replace") as file:
+        try:
+            yield from file
+        except EOFError:        # one still being written
+            return
+
+
 def rows(name):
     if os.path.isdir(name):
         name = next(path for path in (os.path.join(name, one) for one in ("bus.jsonl", "bus.jsonl.gz", "rec.jsonl")) if os.path.exists(path))
-    with gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace") as file:
-        for text in file:
-            if not any(topic in text[:700] for topic in WANTED):
-                continue
-            try:
-                one = json.loads(text)
-                topic, at, body = (one["header"]["topic"], one["header"]["at_unix_ms"], json.loads(base64.b64decode(one["payload_b64"]))) if "header" in one else (one["t"], one["at"], one["b"])
-            except (ValueError, KeyError, TypeError):
-                continue
-            if topic in WANTED and isinstance(body, dict):
-                yield at, topic, body
+    for text in lines(name):
+        if not any(topic in text[:700] for topic in WANTED):
+            continue
+        try:
+            one = json.loads(text)
+            topic, at, body = (one["header"]["topic"], one["header"]["at_unix_ms"], json.loads(base64.b64decode(one["payload_b64"]))) if "header" in one else (one["t"], one["at"], one["b"])
+        except (ValueError, KeyError, TypeError):
+            continue
+        if topic in WANTED and isinstance(body, dict):
+            yield at, topic, body
 
 
 def count(told):
@@ -154,6 +164,17 @@ def test():
         with open(os.path.join(folder, "bus.jsonl"), "w") as file:
             file.write("\n".join(json.dumps({"t": topic, "at": at, "b": body}) for at, topic, body in told))
         assert count(list(rows(folder))) == (sums, during, long)
+        # Packed though it's called `.jsonl`, plain though it's called `.gz`, and packed and still being written: what's there is read.
+        with open(os.path.join(folder, "bus.jsonl"), "rb") as file:
+            plain = file.read()
+        packed, name = gzip.compress(plain), os.path.join(folder, "day.1.jsonl")
+        for data, called in ((packed, name), (packed, name + ".gz"), (plain, name + ".gz")):
+            with open(called, "wb") as file:
+                file.write(data)
+            assert count(list(rows(called))) == (sums, during, long), called
+        with open(name, "wb") as file:
+            file.write(packed[:-9])
+        assert list(rows(name))
     tell(sums, during, long)
     print("ok")
 
