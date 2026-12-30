@@ -12410,7 +12410,12 @@ async fn a_skill_and_a_remark_that_wait_for_room_come_one_at_a_time() {
         let quiet = stale(false, "stuffy");
         let mut asked = Vec::new();
         for n in 0..20 {
-            let out = stream.poll(90_000_000, &quiet, Fresh::default());
+            // Nobody says anything about the skill, and somebody speaks in between: that's another silence, and the remark's turn.
+            if n == 10 {
+                let _ = picked(&mut stream, 100_000_000, &talking, Fresh::default()).await;
+            }
+            let at_us = if n < 10 { 90_000_000 } else { 130_000_000 };
+            let out = stream.poll(at_us, &quiet, Fresh::default());
             let what = |out: &Out| match out {
                 Out::Fits(_) => Some("skill"),
                 Out::Say(_) => Some("remark"),
@@ -12969,6 +12974,7 @@ async fn eyes_shut_by_the_gate_never_offers_the_talk_a_picture() {
 mod found_before;
 mod gap;
 mod night;
+mod room;
 mod still;
 mod told;
 mod wake;
