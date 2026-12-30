@@ -14,7 +14,7 @@ doesn't hang on how often the mind speaks (Arena, 30 December, 15:04). Bars set 
 import argparse, base64, bisect, datetime, gzip, json, math, statistics, sys
 
 MIND, POSE = "mind/state", "body/joint_states"
-GOOD_FOR, LEAST_S, HOLDS_MS = 8.0, 600, 3_000
+GOOD_FOR, LEAST_S, HOLDS_MS = 8_000_000, 600, 3_000
 OFF = (3.0, 2.5)          # degrees sideways and up and down: just under what `pai-body` turns and nods for, 40 and 30 counts
 
 
@@ -92,7 +92,8 @@ def measure(minds, poses):
         if now and then and abs(now["base_yaw"] - then["base_yaw"]) > 5:
             turned_away += lasts
         else:
-            ages.append((age, lasts))
+            # In whole microseconds: a tenth of the time to the letter still holds (Arena).
+            ages.append((mind["at_us"] - attends["seen_at_us"], round(lasts * 1_000_000)))
         place = (attends["step"], attends["seen_at_us"], attends["at"], then)
         if last and last[0] == place[0] and last[1] != place[1]:
             if last[3] and then and all(abs(then[joint] - last[3].get(joint, 1e9)) <= 0.5 for joint in then):
@@ -115,23 +116,23 @@ def measure(minds, poses):
     return {"ages": ages, "turned_away": turned_away, "steps": steps, "jumps": jumps, "moved": moved, "on": swung(on), "off": swung(off), "poses": len(poses)}
 
 
-def older(ages, than):
-    """For how many seconds the place was older than that: `ages` are (its age as a stretch began, how long the stretch lasts)."""
-    return sum(min(lasts, max(0.0, age + lasts - than)) for age, lasts in ages)
+def older(ages, than_us):
+    """For how long the place was older than that, all in whole microseconds: `ages` are (its age as a stretch began, how long the stretch lasts)."""
+    return sum(min(lasts, max(0, age + lasts - than_us)) for age, lasts in ages)
 
 
-def at_share(ages, share):
-    """The age that it isn't over for so much of the time."""
-    whole, least, most = sum(lasts for _, lasts in ages), 0.0, max((age + lasts for age, lasts in ages), default=0.0)
-    for _ in range(40):
-        half = (least + most) / 2
-        least, most = (half, most) if older(ages, half) > (1 - share) * whole else (least, half)
-    return most
+def at_share(ages, tenths):
+    """The age, in seconds, that it isn't over for so many tenths of the time."""
+    whole, least, most = sum(lasts for _, lasts in ages), 0, max((age + lasts for age, lasts in ages), default=0)
+    while least < most:
+        half = (least + most) // 2
+        least, most = (half + 1, most) if 10 * older(ages, half) > (10 - tenths) * whole else (least, half)
+    return most / 1_000_000
 
 
 def show(got):
     faces = sum(lasts for _, lasts in got["ages"])
-    seconds = faces + got["turned_away"]
+    seconds = faces / 1_000_000 + got["turned_away"]
     print(f"on a thing with a place: {seconds / 60:.1f} min; of these turned away from where its picture was taken: {got['turned_away'] / 60:.1f}")
     if not got["poses"]:
         print("no body/joint_states in it: whether the head kept still can't be told")
@@ -139,13 +140,13 @@ def show(got):
         print("TOO FEW")
         return "TOO FEW"
     late = older(got["ages"], GOOD_FOR)
-    print(f"how old the place is: the middle {at_share(got['ages'], 0.5):.1f} s, nine in ten {at_share(got['ages'], 0.9):.1f}, the oldest {max((age + lasts for age, lasts in got['ages']), default=0):.0f}; over 8 s in {late / max(faces, 1e-9) * 100:.0f} of 100 of the time")
+    print(f"how old the place is: the middle {at_share(got['ages'], 5):.1f} s, nine in ten {at_share(got['ages'], 9):.1f}, the oldest {max((age + lasts for age, lasts in got['ages']), default=0) / 1_000_000:.0f}; over 8 s in {late / max(faces, 1) * 100:.0f} of 100 of the time")
     print(f"places that follow each other with the lamp standing still: {got['steps']}, over 4 points apart {got['jumps']}; left out, as it moved between the two pictures: {got['moved']}")
     rate = {}
     for name, ((sideways, up_and_down), seconds) in (("on a thing", got["on"]), ("on none", got["off"])):
         rate[name] = (sideways + up_and_down) / max(seconds, 1e-9) * 600
         print(f"swings and is back, {name}, {seconds / 60:.1f} min: sideways {sideways}, up and down {up_and_down}; {rate[name]:.1f} in ten minutes")
-    says = [f"FRESH {'holds' if faces and late <= 0.1 * faces else 'MISSED'}", f"STAYS {'too few' if got['steps'] < 100 else 'holds' if got['jumps'] * 100 <= got['steps'] else 'MISSED'}",
+    says = [f"FRESH {'holds' if faces and 10 * late <= faces else 'MISSED'}", f"STAYS {'too few' if got['steps'] < 100 else 'holds' if got['jumps'] * 100 <= got['steps'] else 'MISSED'}",
             f"STILL {'not known' if not got['poses'] else 'holds' if rate['on a thing'] <= 1 else 'MISSED'}"]
     print(" · ".join(says))
     return " · ".join(says)

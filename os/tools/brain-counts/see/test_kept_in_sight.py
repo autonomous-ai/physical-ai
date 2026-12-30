@@ -37,11 +37,19 @@ class Kept(unittest.TestCase):
             minds = [(WALL + ms, {"at_us": (10 ** 6 + ms) * 1_000, "attends": {"to": "thing", "step": "s-1", "since_us": 1, "seen_at_us": (10 ** 6 + ms - ms % 9_500) * 1_000, "at": {"x": 0.4, "y": 0.5}}})
                      for ms in sorted({*range(0, 760_000, each), *range(0, 760_000, 9_500)})]
             got = K.measure(minds, [(WALL + tenth * 100, {"base_yaw": 0.0}) for tenth in range(-200, 7_600)])
-            self.assertAlmostEqual(K.older(got["ages"], 8), 120, delta=2)
-            self.assertAlmostEqual(K.at_share(got["ages"], 0.5), 4.75, delta=0.1)
+            self.assertAlmostEqual(K.older(got["ages"], 8_000_000) / 1e6, 120, delta=2)
+            self.assertAlmostEqual(K.at_share(got["ages"], 5), 4.75, delta=0.1)
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertTrue(K.show(got).startswith("FRESH MISSED"))
-        self.assertEqual(K.older([(0.0, 8.0)], 8), 0)
+        self.assertEqual(K.older([(0, 8_000_000)], 8_000_000), 0)
+        # A new place every 8.5 s, 349 to 351 ms old as it comes: 67.92, 68 and 68.08 of 680 s.
+        for ms, says_ in ((349, "holds"), (350, "holds"), (351, "MISSED")):
+            for each in (1_000, 500, 250):
+                minds = [(WALL + at, {"at_us": (10 ** 6 + at) * 1_000, "attends": {"to": "thing", "step": "s-1", "since_us": 1, "seen_at_us": (10 ** 6 + at - at % 8_500 - ms) * 1_000, "at": {"x": 0.4, "y": 0.5}}})
+                         for at in sorted({*range(0, 680_001, each), *range(0, 680_001, 8_500)})]
+                with contextlib.redirect_stdout(io.StringIO()):
+                    said = K.show(K.measure(minds, [(WALL + tenth * 100, {"base_yaw": 0.0}) for tenth in range(-200, 6_801)]))
+                self.assertEqual(said.split(" · ")[0], f"FRESH {says_}", (ms, each))
 
     def test_one_that_wanders_while_the_lamp_stands_still(self):
         wanders = lambda s: (0.4 + (s % 2) * 0.05, 0.5)
