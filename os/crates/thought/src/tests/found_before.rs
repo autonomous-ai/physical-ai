@@ -345,3 +345,22 @@ async fn a_thing_named_without_a_picture_is_looked_for() {
         (1, (Some(169), 19))
     );
 }
+
+/// A picture that can't be told from another one, as it can't be read, is no reason to ask each second: it waits longer each time (Look-up).
+#[tokio::test]
+async fn with_nothing_to_hold_it_against_it_is_asked_seldom() {
+    let (model, mut stream) = finds(&[THERE; 200], &["the mug"; 1]);
+    let mut fresh = Fresh {
+        events: vec!["arrived (track-1)".into()],
+        ..Fresh::default()
+    };
+    for at_s in 10..130 {
+        let mut frame = picture(at_s * 1_000_000, DESK);
+        frame.jpeg = format!("no jpeg {at_s}").into_bytes();
+        fresh.frames = vec![frame];
+        stream.poll(at_s * 1_000_000, &awake(), std::mem::take(&mut fresh));
+        let_pass(3).await;
+    }
+    let asked = model.where_is.lock().unwrap().len();
+    assert!((3..=9).contains(&asked), "{asked}");
+}
