@@ -25464,7 +25464,7 @@ async fn a_line_that_asks_nothing_may_only_be_looked_up_at() {
     let mind = bare(&model, &stage);
     let (heard, out) = hear(&mind, line("l-1", "yeah")).await;
     assert!(!heard.said && heard.acts.is_empty(), "{out:?}");
-    assert_eq!(heard.quiet.as_deref(), Some(quiet::MODEL_EMPTY));
+    assert_eq!(heard.quiet.as_deref(), Some(quiet::ONLY_LOOKED));
     assert!(mind.has_begun("l-1"), "it has its answer");
     let looks_back = model.asked().len() - 1;
     assert_eq!(looks_back, 0, "nothing is looked back at behind a look");
@@ -25490,6 +25490,18 @@ async fn a_line_that_asks_nothing_may_only_be_looked_up_at() {
         hear(&bare(&model, &stage), other).await;
         assert!(!model.asked()[0].system.contains(ONLY_LOOK), "{words:?}");
     }
+
+    // While it waits for their part, what they say may be that part.
+    let model = Scripted::new(vec![Turn::says(&["A piano it is."])]);
+    let mind = bare(&model, &stage);
+    let waits = Scripted::new(vec![Turn::says(&["their answer to the riddle"])]);
+    let (they, lamp) = ("Ask me a riddle.", "What has keys and opens no door?");
+    (mind.waits_for.clone())
+        .answered(waits, Sayer::default(), they.to_owned(), lamp.to_owned())
+        .await;
+    assert!(mind.waits_for.now().is_some());
+    hear(&mind, line("l-4", "a piano")).await;
+    assert!(!model.asked()[0].system.contains(ONLY_LOOK));
 }
 
 /// A mind over `model` with nothing around it but `stage`.
@@ -33861,6 +33873,7 @@ async fn a_wish_that_was_not_kept_is_no_answer() {
     assert_eq!(decision.quiet.as_deref(), Some(quiet::MODEL_EMPTY));
     let told = model.asked()[1].messages.last().unwrap()["content"].clone();
     assert!(told.as_str().unwrap().contains(r#""ok":false"#), "{told}");
+    assert!(!mind.has_begun(&decision.cause_id), "it has no answer yet");
 }
 
 /// "You can talk to me again": the one they mean, theirs or the room's, though memory has both under

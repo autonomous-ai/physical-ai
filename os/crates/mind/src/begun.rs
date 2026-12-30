@@ -1411,12 +1411,14 @@ impl Mind {
         };
         let moved_for = |line: &str| self.held.moved_for(line);
         let words = all_said(line, &left.open, words, world, clock::now_us(), moved_for);
-        // Typed, it is for the lamp. And whoever is asked, waited for or still owed an answer isn't left with a look.
+        // Typed, it is for the lamp; what the lamp does at its time nobody says now. And whoever is asked, waited for or still owed an answer isn't left with a look.
         if spoke
             && !ask_them
             && line.worded()
             && line.why != Some(pai_msgs::CalledWhy::Typed)
+            && !self.at_its_time(&line.line)
             && left.which.is_none()
+            && self.waits_for.now().is_none()
             && left.held.is_none()
             && left.open.is_empty()
         {

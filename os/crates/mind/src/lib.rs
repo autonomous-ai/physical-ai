@@ -746,7 +746,7 @@ pub struct Decision {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Heard {
     pub decision: Decision,
-    /// The final round explicitly chose silence. No new code on the decision wire.
+    /// The final round explicitly chose silence.
     chose_quiet: bool,
     /// A search took this line and owns the telling, even if it has finished already.
     lookup_started: bool,
@@ -773,6 +773,8 @@ pub mod quiet {
     pub const USAGE_LIMIT: &str = pai_msgs::TalkPiece::USAGE_LIMIT;
     /// The model answered with nothing to say.
     pub const MODEL_EMPTY: &str = "model_empty";
+    /// It only looked up, and that is its answer ([`super::ONLY_LOOK`]).
+    pub const ONLY_LOOKED: &str = "only_looked";
     /// The caller stopped reading the answer.
     pub const CUT: &str = "cut";
     /// A newer line came before this answer ended.
@@ -2653,8 +2655,19 @@ impl Mind {
             ended::WHOLE => Some(quiet::ACTED),
             code => Some(code),
         };
-        // It chose to say nothing, and that is its answer.
-        let only_looked = answer.chose_quiet && quiet == Some(quiet::MODEL_EMPTY);
+        let chose_quiet = answer.chose_quiet && quiet == Some(quiet::MODEL_EMPTY);
+        // It chose to say nothing to a person, and that is its answer. Not where something it tried came to nothing, nor to words
+        // in need: those still wait for one.
+        let only_looked = chose_quiet
+            && answer.called == 0
+            && !line.care
+            && !line.is_note()
+            && !self.at_its_time(&line.line);
+        let quiet = if only_looked {
+            Some(quiet::ONLY_LOOKED)
+        } else {
+            quiet
+        };
         if only_looked {
             for id in line.also().iter().chain([&line.line]) {
                 self.held.only_looked_up(id, line.said_us());
@@ -2770,7 +2783,7 @@ impl Mind {
         }
         Heard {
             lookup_started: answer.lookup_started,
-            chose_quiet: only_looked,
+            chose_quiet,
             decision,
             ended,
             back_at: answer.back_at,
