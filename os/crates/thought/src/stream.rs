@@ -7160,7 +7160,13 @@ impl Stream {
         if self.running.is_none() {
             let due = self.due_us.is_none_or(|due| now_us >= due);
             let cause = if changed || self.pending || self.stirred && due {
-                Some((Cause::Change, "event"))
+                // What came by itself, or one that begins past what it waits for: a thought let go is begun anew, and somebody is there again.
+                let word = match (changed || self.event_waits, self.pending) {
+                    (true, _) => "event",
+                    (false, true) => "let go before",
+                    (false, false) => "no longer alone",
+                };
+                Some((Cause::Change, word))
             } else {
                 (due && !self.awaits_a_start(view) && !self.rests(view, now_us))
                     .then(|| self.what_is_new(view, now_us))
