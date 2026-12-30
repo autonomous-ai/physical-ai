@@ -133,6 +133,9 @@ def run(call):
                 free[name, kind] = len(right)
                 free[name, kind, "wrong"] = len(cut) - len(right)
                 print(f"round {turn} · {name} · {kind}: cut free {len(right)} of {len(these)}" + (f", and {len(cut) - len(right)} with other words" if len(cut) > len(right) else ""))
+                # The program keeps no trace of which of the two it was: both are "they may go on" in its journal and `finished: no` on the bus.
+                nobody = sum(not answer[1] and not answer[0].strip() for _, answer in these)
+                print(f"    not cut free: {nobody} as if nobody had called, {len(these) - len(cut) - nobody} as if they might go on")
                 if name == "whole" and kind != "more":
                     for row, answer in these:
                         if (kind in ("whole", "two")) != ((row, answer) in right):
