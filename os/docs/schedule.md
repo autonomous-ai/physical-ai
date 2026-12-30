@@ -1,5 +1,8 @@
 # Schedule for timers, reminders and skills
 
+> **"The voice" on this page is the old `pai-voice`, which is gone since 30 December 2026, and `pai-actions` went before it.** `pai-mind` reads
+> `schedule/due` and words what is said, `pai-speak` says it. For how it is today begin with [the short page](programs/pai-schedule.md).
+
 ## Calling Schedule
 
 When enabled, Schedule answers both `call.sock` and the private bus service

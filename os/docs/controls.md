@@ -2,6 +2,10 @@
 
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
+> **"The voice" on this page is the old `pai-voice`, which is gone since 30 December 2026.** What it did with a hand is done now by `pai-gate` (the
+> stop, the mute and sleep, by `gate/mute`), `pai-mind` (the call) and `pai-speak` (what is said). `PAI_HEAD_TOUCH` stands
+> in the units of `pai-body` and `pai-light` now. For how it is today begin with [the short page](programs/pai-controls.md) and [`pai-gate`'s](programs/pai-gate.md).
+
 Task 33 adds an opt-in touch path, described below. The later sections retain
 the installed Task 7 path and its evidence. Without `--touch` or the separately
 selected Task 755 privacy source, that path's schema, topics, recognition and
