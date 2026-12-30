@@ -58,7 +58,7 @@ def word_of(text, quick):
     return words[0] if words and words[0] in ("yes", "no") else ""
 
 
-def ask(text, quick):
+def ask(text, quick, word_of=word_of):
     row = next(line.split() for line in MODELS.read_text(encoding="utf-8").splitlines() if line.startswith("pai-thought "))
     base, key = os.environ.get("URL", row[2]), os.environ.get("KEY") or os.environ["LAMP_SENSOR_RELAY_KEY"]
     how = {"reasoning_effort": "none", "temperature": 0} if quick else {"reasoning_effort": "low", "temperature": 0.3}
