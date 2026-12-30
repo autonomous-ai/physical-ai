@@ -14339,6 +14339,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // renews; 06c1's head pushed at 300 from its rest of 130
                 // reads its weight again.
                 let still = is.position.abs_diff(held_from[index]) <= HAND_MOVED;
+                let hand = judge_hand(&mut made_way[index], (written[index], is.position));
                 held_still[index] = match held_still[index] {
                     (at, steps) if at.abs_diff(is.position) <= HAND_MOVED => {
                         (at, steps.saturating_add(1))
@@ -14356,10 +14357,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // quiet read among them (a servo whose goal is where it is
                 // reads little) is not the hand gone, and a joint sent home
                 // with the hand still on it pushes into it and jerks.
-                if !worn && (is.load > bound || is.position.abs_diff(written[index]) > HAND_MOVED) {
+                if !worn
+                    && (is.load > bound
+                        || hand && is.position.abs_diff(written[index]) > HAND_MOVED)
+                {
                     easing[index] = easing[index].max(HAND_STEPS);
                 }
-                if worn {
+                if worn || !hand && is.load <= bound {
                     in_hand[index] = 0;
                 } else if let Some(moved) = in_hand_after(
                     &mut in_hand[index],
@@ -14535,6 +14539,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                     held_from[index] = if pushed && hand {
                         written[index]
+                    } else if alone {
+                        is.position
                     } else {
                         commanded[index].round() as u16
                     };
