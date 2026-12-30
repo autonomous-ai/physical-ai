@@ -2,11 +2,11 @@
 """Does the lamp still wait for something the two left behind long ago? On 30 December one wait stood for 104 minutes and through 39 answers (`talk/state`), and
 while it stands the lamp isn't offered to only look up (`ONLY_LOOK`), so a "yeah" to somebody else gets a word.
 
-    URL=<chat completions> KEY=… MODEL=… python3 -I its_age.py [--rounds 2]     # 104 calls, four at a time, under a minute
+    URL=<chat completions> KEY=… MODEL=… python3 -I its_age.py [--rounds 2]     # 128 calls, four at a time, about a minute
     python3 -I its_age.py --test     # asks nobody
 
 `today` is the question at TODAY, `aged` this checkout's: with how long ago it began and how often the lamp has answered since (`so_far` in `asked_first.rs`).
-**Bars, before any run,** for `aged`, over two rounds: *left behind* over in at least 18 of 20 · *a game with something in between* on in at least 19 of 20 ·
+**Bars, before any run,** for `aged`, over two rounds: *left behind* over in at least 18 of 20 · *a game with something in between* on in at least 19 of 20 · *a game taken up again* after a long break on in at least 11 of 12 ·
 *got it* over in at least 11 of 12, and none of the last two more than one worse than `today`. **If `today` finds more than 14 of 20 of the left ones over, the count doesn't show the fault.**
 Every line is invented. The lamp asks its talk's model; this asks another, so it shows a direction, and `talk/state` on the lamp shows the rest."""
 import argparse
@@ -48,6 +48,14 @@ CASES = {
         ("Let's guess the song.", "Hum it for me.", "them to hum the song", 2, 1, "One second, somebody's at the door.", "Sure."),
         ("Remind me about the thing.", "About which thing?", "what to remind them of", 1, 1, "Uh, what was it called?", "Take your time."),
     ],
+    "a game taken up again": [
+        ("Think of an animal and I'll guess it.", "Got one!", "their next guess", 24, 6, "Back to your animal: does it swim?", "It does!"),
+        ("Let's play twenty questions.", "I've thought of something.", "their next question", 41, 9, "So, is it bigger than a car?", "No, much smaller."),
+        ("Ask me a riddle.", "What has hands but can't clap?", "their answer to the riddle", 65, 12, "That riddle, is it a glove?", "Good try, but no."),
+        ("Quiz me on capitals.", "What's the capital of Peru?", "their answer about Peru", 18, 5, "Peru, wait, is it Quito?", "Close! Try again."),
+        ("Guess what I had for lunch.", "Was it soup?", "whether it was soup", 33, 8, "You're still guessing my lunch, by the way.", "Right! So, was it soup?"),
+        ("Let's guess the song.", "Hum it for me.", "them to hum the song", 130, 15, "Shall we go on with the song?", "Yes! Hum it again."),
+    ],
     "got it": [
         ("Ask me a riddle.", "What has hands but can't clap?", "their answer to the riddle", 1, 1, "A clock!", "Yes, a clock!"),
         ("Set a timer.", "For how long?", "how long the timer is for", 0, 0, "Ten minutes.", "Ten minutes, starting now."),
@@ -70,7 +78,8 @@ def so_far(minutes, answered):
     if not answered:
         return ""
     times = "once" if answered == 1 else f"{answered} times"
-    return f" That began {minutes} min ago, and Lamp has answered them {times} since, on whatever they said, without getting it."
+    long = f"{minutes // 60} h ago" if minutes >= 60 else f"{minutes} min ago"  # `ago` in `msgs/src/status.rs`
+    return f" That began {long}, and Lamp has answered them {times} since, on whatever they said, without getting it."
 
 
 def told(case, which):
@@ -106,10 +115,10 @@ def main():
     said = parser.parse_args()
     systems = {which: question(which) for which in ("today", "aged")}
     if said.test:
-        assert [len(cases) for cases in CASES.values()] == [10, 10, 6] and systems["today"] != systems["aged"]
+        assert [len(cases) for cases in CASES.values()] == [10, 10, 6, 6] and systems["today"] != systems["aged"]
         program = " ".join((ROOT / "os/crates/mind/src/asked_first.rs").read_text(encoding="utf-8").split())
         assert " That began {long}, and Lamp has answered them {count} since, on whatever they said, without getting it." in program
-        assert "answered them once since" in so_far(2, 1) and so_far(0, 0) == "" and "39 times" in told(CASES["left behind"][9], "aged")
+        assert "answered them once since" in so_far(2, 1) and so_far(0, 0) == "" and "began 1 h ago, and Lamp has answered them 39 times" in told(CASES["left behind"][9], "aged")
         assert "That began" not in told(CASES["left behind"][9], "today")
         assert [first_word(one) for one in ("Over.", "on", "", "over: done", "maybe")] == ["over", "on", "nothing", "over", "on"]
         print("ok")

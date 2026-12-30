@@ -936,6 +936,11 @@ async fn waits_after(
     let left =
         (before.as_ref()).is_some_and(|wait| wait.left && wait.from.is(&from, None) != Some(true));
     let said = format!("They said: \"{they}\"\nYou said: \"{lamp}\"");
+    // This answer was said: a wait that outlives it has one more behind it, also where neither question finds an answer.
+    let outlives = before.clone().map(|wait| Wait {
+        answered: wait.answered.saturating_add(1),
+        ..wait
+    });
     let on = match &before {
         None => false,
         Some(Wait {
@@ -962,7 +967,7 @@ async fn waits_after(
                 Ask::line(OVER, &told, Vec::new()).of("whether what it waits for is over", A_WORD);
             let word = crate::for_me::first_word_of(model.ask(over));
             let Ok(word) = word.await else {
-                return before;
+                return outlives;
             };
             !word.eq_ignore_ascii_case("over")
         }
@@ -987,19 +992,18 @@ async fn waits_after(
     // Too long for `talk/state`, it is none in any case.
     let ask = Ask::line(question, &told, Vec::new()).of("what it waits for", 200);
     let Some(what) = whole_of(model.ask(ask)).await else {
-        return before.filter(|_| on);
+        return outlives.filter(|_| on);
     };
     let what = what.strip_prefix(WAITING).unwrap_or(&what);
     let what = what.trim().trim_matches(['"', '.']).trim().to_owned();
     if what.is_empty() || what.to_ascii_lowercase().starts_with("nothing") {
         return None;
     }
-    match before {
+    match outlives {
         // The same still, whatever was said in between, and by whom.
         Some(same) if on && same.told.what == what => Some(Wait {
             left,
             last_us: clock::now_us().max(1),
-            answered: same.answered.saturating_add(1),
             ..same
         }),
         before => {
@@ -1106,9 +1110,19 @@ mod tests {
         said("Again!", "Okay, go!").await;
         let before = now();
         assert!(before.is_some());
-        // The model can't be asked, and says nothing of whether it is over: it stands.
+        // The model can't be asked, and says nothing of whether it is over: it stands, and what was answered counts.
         said("Hm?", "Go on!").await;
         assert_eq!(now(), before);
+        said("Is it late?", "Ten past four.").await;
+        assert_eq!(now(), before);
+        assert!(model.asked().last().unwrap().words.contains(since));
+        // It is still on, and what for nobody can say: that answer counts as well.
+        model.then(vec![Turn::says(&["on"])]);
+        said("Nice day.", "It is!").await;
+        said("Good.", "Mm.").await;
+        assert_eq!(now(), before);
+        let words = model.asked().last().unwrap().words.clone();
+        assert!(words.contains("answered them 3 times since"), "{words}");
     }
 
     /// Ana's yes, and what is said behind it, answered with it or only heard. A word that takes it back holds it, whoever says
