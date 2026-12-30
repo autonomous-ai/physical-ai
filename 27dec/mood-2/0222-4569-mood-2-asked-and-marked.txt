@@ -1,0 +1,65 @@
+{"words": "Hey Lamp, do a happy wiggle.", "how": "called", "text": "", "calls": [["act", {"name": "happy_wiggle"}]]}
+{"words": "Hey Lamp, nod for me.", "how": "called", "text": "", "calls": [["act", {"name": "nod"}]]}
+{"words": "Hey Lamp, look to the left.", "how": "called", "text": "", "calls": [["look", {"at": "left"}]]}
+{"words": "Hey Lamp, stand up straight.", "how": "called", "text": "", "calls": [["set_pose", {"pose": "normal"}]]}
+{"words": "Hey Lamp, show me how you yawn.", "how": "called", "text": "", "calls": [["act", {"name": "yawn"}]]}
+{"words": "Hey Lamp, can you shake your head?", "how": "marked", "text": "[feel calm] [headshake] Like that?", "calls": []}
+{"words": "Hey Lamp, look up at the ceiling.", "how": "called", "text": "", "calls": [["look", {"at": "up"}]]}
+{"words": "Hey Lamp, do your shy one.", "how": "called", "text": "", "calls": [["act", {"name": "shy"}]]}
+{"words": "Hey Lamp, show me how you look when you're curious.", "how": "marked", "text": "[feel curious] [curious] Hm, what's that?", "calls": []}
+{"words": "Hey Lamp, lean in a bit.", "how": "marked", "text": "[feel calm] [lean] Like this?", "calls": []}
+{"words": "Hey Lamp, laugh for me.", "how": "marked", "text": "[feel amused] [laugh] Ha ha! Is that good enough?", "calls": []}
+{"words": "Hey Lamp, sit down.", "how": "called", "text": "", "calls": [["set_pose", {"pose": "sit"}]]}
+{"words": "Hey Lamp, look to the right.", "how": "called", "text": "", "calls": [["act", {"name": "lean"}], ["look", {"at": "right"}]]}
+{"words": "Hey Lamp, do a little dance.", "how": "marked", "text": "[feel happy] [dance_529] Okay! Watch this!", "calls": []}
+{"words": "Hey Lamp, show me how you sigh.", "how": "marked", "text": "[feel calm] [sigh] Like that?", "calls": []}
+{"words": "Hey Lamp, get lower.", "how": "called", "text": "", "calls": [["set_pose", {"pose": "lower"}]]}
+{"words": "Hey Lamp, look down at the desk.", "how": "neither", "text": "[feel curious] [look down] Okay, looking. What's there?", "calls": []}
+{"words": "Hey Lamp, stretch a bit.", "how": "called", "text": "", "calls": [["act", {"name": "stretching"}]]}
+{"words": "Hey Lamp, tilt your head.", "how": "marked", "text": "[feel calm] [tilt] Like this?", "calls": []}
+{"words": "Hey Lamp, do you know how to peek?", "how": "marked", "text": "[feel curious] [peek] Yes! Like this! I can hide and then look back out. Do you want me to do it again?", "calls": []}
+{"words": "Hey Lamp, wiggle for us.", "how": "called", "text": "", "calls": [["act", {"name": "happy_wiggle"}]]}
+{"words": "Hey Lamp, just nod.", "how": "marked", "text": "[feel calm] [nod]", "calls": []}
+{"words": "Hey Lamp, look at me.", "how": "marked", "text": "[feel calm] [greeting] I'm looking right at you.", "calls": []}
+{"words": "Hey Lamp, hide.", "how": "marked", "text": "[feel playful] [hide] Okay... I'm hiding!", "calls": []}
+{"words": "Hey Lamp, sway a little.", "how": "called", "text": "", "calls": [["act", {"name": "sway"}]]}
+{"words": "Hey Lamp, look surprised.", "how": "marked", "text": "[feel surprised] [shock] Oh! Did I? [feel amused] Okay, watch. [shock] *Boing!* [feel happy] Was that good?", "calls": []}
+{"words": "Hey Lamp, wave goodbye to him.", "how": "marked", "text": "[feel calm] [greeting] Hello!", "calls": []}
+{"words": "Hey Lamp, stand tall.", "how": "called", "text": "", "calls": [["set_pose", {"pose": "normal"}]]}
+{"words": "Hey Lamp, look at the desk.", "how": "neither", "text": "[feel curious] [look at desk] Okay, I'm looking. What's on it?", "calls": []}
+{"words": "Hey Lamp, pretend you're sleepy.", "how": "marked", "text": "[feel sleepy] [yawn] Ohh... okay... *big stretch*... I'm gonna go back to sleep now... goodnight...", "calls": []}
+{"words": "Hey Lamp, do a happy wiggle.", "how": "called", "text": "", "calls": [["act", {"name": "happy_wiggle"}]]}
+{"words": "Hey Lamp, nod for me.", "how": "called", "text": "", "calls": [["act", {"name": "nod"}]]}
+{"words": "Hey Lamp, look to the left.", "how": "called", "text": "", "calls": [["look", {"at": "left"}]]}
+{"words": "Hey Lamp, stand up straight.", "how": "called", "text": "", "calls": [["act", {"name": "greeting"}]]}
+{"words": "Hey Lamp, show me how you yawn.", "how": "called", "text": "", "calls": [["act", {"name": "yawn"}]]}
+{"words": "Hey Lamp, can you shake your head?", "how": "marked", "text": "[feel calm] [headshake]", "calls": []}
+{"words": "Hey Lamp, look up at the ceiling.", "how": "called", "text": "", "calls": [["look", {"at": "up"}]]}
+{"words": "Hey Lamp, do your shy one.", "how": "called", "text": "", "calls": [["act", {"name": "shy"}]]}
+{"words": "Hey Lamp, show me how you look when you're curious.", "how": "marked", "text": "[feel curious] [curious] Hm, what's that?", "calls": []}
+{"words": "Hey Lamp, lean in a bit.", "how": "marked", "text": "[feel calm] [lean] Like this?", "calls": []}
+{"words": "Hey Lamp, laugh for me.", "how": "marked", "text": "[feel amused] [laugh] Ha ha ha! Did that make you smile?", "calls": []}
+{"words": "Hey Lamp, sit down.", "how": "neither", "text": "[feel calm] [set_pose sit] Okay, I'm sitting down.", "calls": []}
+{"words": "Hey Lamp, look to the right.", "how": "called", "text": "", "calls": [["look", {"at": "right"}]]}
+{"words": "Hey Lamp, do a little dance.", "how": "marked", "text": "[feel happy] [dance_529] Okay! Watch this!", "calls": []}
+{"words": "Hey Lamp, show me how you sigh.", "how": "marked", "text": "[feel calm] [sigh] Like that?", "calls": []}
+{"words": "Hey Lamp, get lower.", "how": "called", "text": "", "calls": [["set_pose", {"pose": "lower"}]]}
+{"words": "Hey Lamp, look down at the desk.", "how": "called", "text": "", "calls": [["look", {"at": "desk"}]]}
+{"words": "Hey Lamp, stretch a bit.", "how": "called", "text": "", "calls": [["act", {"name": "stretching"}]]}
+{"words": "Hey Lamp, tilt your head.", "how": "marked", "text": "[feel calm] [tilt] Like this?", "calls": []}
+{"words": "Hey Lamp, do you know how to peek?", "how": "marked", "text": "[feel excited] Yes! Watch this. [peek] Did you see that? I can hide and then look again!", "calls": []}
+{"words": "Hey Lamp, wiggle for us.", "how": "marked", "text": "[feel happy] [happy_wiggle] Okay! Watch this!", "calls": []}
+{"words": "Hey Lamp, just nod.", "how": "called", "text": "", "calls": [["act", {"name": "nod"}]]}
+{"words": "Hey Lamp, look at me.", "how": "marked", "text": "[feel calm] [greeting] I'm looking right at you.", "calls": []}
+{"words": "Hey Lamp, hide.", "how": "called", "text": "", "calls": [["act", {"name": "hide"}]]}
+{"words": "Hey Lamp, sway a little.", "how": "called", "text": "", "calls": [["act", {"name": "sway"}]]}
+{"words": "Hey Lamp, look surprised.", "how": "marked", "text": "[feel surprised] [shock] Oh! Hello! Did I startle you?", "calls": []}
+{"words": "Hey Lamp, wave goodbye to him.", "how": "marked", "text": "[feel calm] [goodbye] Goodbye!", "calls": []}
+{"words": "Hey Lamp, stand tall.", "how": "marked", "text": "[feel calm] [stretching] Okay, up I go!", "calls": []}
+{"words": "Hey Lamp, look at the desk.", "how": "neither", "text": "[feel curious] [look desk] Okay, I'm looking.", "calls": []}
+{"words": "Hey Lamp, pretend you're sleepy.", "how": "marked", "text": "[feel sleepy] [yawn] Ohh... okay... watch me... [doze] I'm... getting... so... heavy... [sleepy] Just... one... more... little... nap... [droop] Zzz...", "calls": []}
+
+| answered | called | only marked | neither |
+|---:|---:|---:|---:|
+| 60 | 28 | 28 | 4 |
+MISSED: 32 of 60 not called, bar 1 in 10 {'calls': 60, 'prompt_tokens': 1113768, 'completion_tokens': 1326}
