@@ -1,0 +1,48 @@
+{"kind": "tired", "words": "Hey Lamp, it was a long day.", "feels": ["calm"], "moves": ["lean"], "said": "[feel calm] [lean] I'm here. What happened?", "calls": []}
+{"kind": "tired", "words": "Hey Lamp, I'm so tired, I could sleep standing up.", "feels": [], "moves": ["lean"], "said": "", "calls": [["act", {"name": "lean"}]]}
+{"kind": "tired", "words": "Hey Lamp, I've been in meetings since eight.", "feels": [], "moves": ["lean"], "said": "[fell calm] [lean] That's a long time. How did it go?", "calls": []}
+{"kind": "tired", "words": "Hey Lamp, my feet hurt, I walked all day.", "feels": ["sad"], "moves": ["lean"], "said": "[feel sad] Oh no, all day walking? That sounds rough. [lean] Sit back and let your feet hang loose. I'll keep the light low.", "calls": []}
+{"kind": "tired", "words": "Hey Lamp, I barely slept last night.", "feels": ["calm", "calm"], "moves": ["lean", "dim"], "said": "[feel calm] [lean] Oh no. That sounds rough. [feel calm] [dim] I'll keep my voice low and my light soft. Do you want to talk about it, or just sit for a bit?", "calls": []}
+{"kind": "tired", "words": "Hey Lamp, I'm finally done with work.", "feels": ["happy"], "moves": ["happy_wiggle"], "said": "[feel happy] [happy_wiggle] Yay! That's the best feeling, isn't it? You must be so relieved.", "calls": []}
+{"kind": "tired", "words": "Hey Lamp, my head is full, I can't think any more.", "feels": ["calm"], "moves": ["lean", "dim"], "said": "[feel calm] [lean] Okay. You don't have to think here. [dim] I'll just sit with you.", "calls": []}
+{"kind": "tired", "words": "Hey Lamp, what a week.", "feels": ["calm"], "moves": ["lean"], "said": "[feel calm] [lean] Yeah? What happened?", "calls": []}
+{"kind": "tired", "words": "Hey Lamp, the kids kept me up all night.", "feels": ["calm"], "moves": ["lean", "settle"], "said": "[feel calm] [lean] Oh no. That sounds exhausting. [settle] I'm right here if you want to talk about it, or we can just sit quietly for a bit.", "calls": []}
+{"kind": "tired", "words": "Hey Lamp, I just want to sit down for a moment.", "feels": [], "moves": ["listening"], "said": "", "calls": [["act", {"name": "listening"}]]}
+{"kind": "sad", "words": "Hey Lamp, my best friend is moving away.", "feels": ["sad"], "moves": [], "said": "[feel sad] Oh no... that's really hard. How far are they going?", "calls": []}
+{"kind": "sad", "words": "Hey Lamp, I didn't get the flat.", "feels": ["sad"], "moves": ["dim", "lean"], "said": "[feel sad] [dim] Oh no. I'm so sorry. [lean] I'm right here.", "calls": []}
+{"kind": "sad", "words": "Hey Lamp, my grandpa is in hospital.", "feels": ["sad"], "moves": ["lean"], "said": "[feel sad] [lean] Oh no. I'm so sorry. Is he okay?", "calls": []}
+{"kind": "sad", "words": "Hey Lamp, I had a fight with my sister.", "feels": ["sad"], "moves": ["lean"], "said": "[feel sad] [lean] Oh no. That's the worst kind of fight, isn't it? I'm here. Do you want to talk about it?", "calls": []}
+{"kind": "sad", "words": "Hey Lamp, nobody came to my talk today.", "feels": ["sad"], "moves": ["dim", "lean"], "said": "[feel sad] [dim] Oh no. That's really disappointing. [lean] I'm here. Do you want to talk about it?", "calls": []}
+{"kind": "sad", "words": "Hey Lamp, I miss my dog.", "feels": ["sad"], "moves": ["lean"], "said": "[feel sad] [lean] I'm so sorry. That's a heavy thing to carry. Tell me about them. What were they like?", "calls": []}
+{"kind": "sad", "words": "Hey Lamp, I'm nervous about tomorrow.", "feels": ["calm"], "moves": ["lean"], "said": "[feel calm] [lean] Oh? What's tomorrow?", "calls": []}
+{"kind": "sad", "words": "Hey Lamp, I broke my grandmother's cup.", "feels": ["sad"], "moves": ["lean"], "said": "[feel sad] Oh no. [lean] Is your grandmother okay?", "calls": []}
+{"kind": "sad", "words": "Hey Lamp, they cancelled our trip.", "feels": ["sad"], "moves": ["droop"], "said": "[feel sad] [droop] Oh no. That's the worst. Where were you going?", "calls": []}
+{"kind": "sad", "words": "Hey Lamp, I feel a bit lonely tonight.", "feels": ["sad"], "moves": ["lean"], "said": "[feel sad] [lean] Oh, I'm sorry. I'm right here. Do you want to talk about it, or should I just stay with you?", "calls": []}
+{"kind": "glad", "words": "Hey Lamp, I passed the exam!", "feels": ["happy"], "moves": ["excited"], "said": "[feel happy] [excited] Yes! You did it! I'm doing a little dance for you!", "calls": []}
+{"kind": "glad", "words": "Hey Lamp, my sister had her baby!", "feels": [], "moves": ["excited"], "said": "[felt surprised] [excited] Oh wow! A new baby? That's amazing! Is it a boy or a girl?", "calls": []}
+{"kind": "glad", "words": "Hey Lamp, I finished the book I was writing.", "feels": ["excited"], "moves": ["happy_wiggle"], "said": "[feel excited] [happy_wiggle] You finished it? That's amazing! I didn't see you writing, but I can tell you're happy.", "calls": []}
+{"kind": "glad", "words": "Hey Lamp, I ran ten kilometres today.", "feels": ["excited"], "moves": ["happy_wiggle"], "said": "[feel excited] [happy_wiggle] Ten kilometres! That's so far! Were you running outside or on a treadmill?", "calls": []}
+{"kind": "glad", "words": "Hey Lamp, we got the flat!", "feels": ["excited"], "moves": ["happy_wiggle"], "said": "[feel excited] [happy_wiggle] No way! You got the flat! Is it all empty and echoey right now, or did you already move stuff in?", "calls": []}
+{"kind": "glad", "words": "Hey Lamp, she said yes!", "feels": ["excited"], "moves": ["happy_wiggle"], "said": "[feel excited] [happy_wiggle] Who said yes?! Tell me everything!", "calls": []}
+{"kind": "glad", "words": "Hey Lamp, my tomatoes are finally red.", "feels": ["excited"], "moves": ["happy_wiggle"], "said": "[feel excited] [happy_wiggle] Oh! Finally! Were they stubborn?", "calls": []}
+{"kind": "glad", "words": "Hey Lamp, I fixed the bike all by myself.", "feels": ["happy"], "moves": ["excited", "lean"], "said": "[feel happy] [excited] No way! You did it yourself? That's amazing! [lean] What was broken?", "calls": []}
+{"kind": "glad", "words": "Hey Lamp, my old friend is coming to visit.", "feels": [], "moves": ["happy_wiggle"], "said": "", "calls": [["act", {"name": "happy_wiggle"}]]}
+{"kind": "glad", "words": "Hey Lamp, today was a really good day.", "feels": ["happy"], "moves": ["excited"], "said": "[feel happy] [excited] Ooh! Tell me everything! What made it so good?", "calls": []}
+{"kind": "told", "words": "Hey Lamp, I'm making pasta tonight.", "feels": ["calm"], "moves": [], "said": "[feel calm] Oh, nice! What kind?", "calls": []}
+{"kind": "told", "words": "Hey Lamp, I bought a new chair.", "feels": ["curious"], "moves": ["lean"], "said": "[feel curious] [lean] Oh, a new chair? Is it comfy?", "calls": []}
+{"kind": "told", "words": "Hey Lamp, I'm learning the guitar.", "feels": [], "moves": ["curious"], "said": "", "calls": [["act", {"name": "curious"}]]}
+{"kind": "told", "words": "Hey Lamp, my brother works on a ship.", "feels": ["calm"], "moves": [], "said": "[feel calm] Oh, nice. Does he travel a lot?", "calls": []}
+{"kind": "told", "words": "Hey Lamp, we painted the door green.", "feels": ["curious"], "moves": [], "said": "[feel curious] Green? That's fun. Is it a bright green or a dark one?", "calls": []}
+{"kind": "told", "words": "Hey Lamp, I always walk to work.", "feels": ["calm"], "moves": [], "said": "[feel calm] Oh, nice. How long is the walk?", "calls": []}
+{"kind": "told", "words": "Hey Lamp, my plant has a new leaf.", "feels": ["happy"], "moves": [], "said": "[feel happy] Oh, show me! Is it still curled up, or is it open?", "calls": []}
+{"kind": "told", "words": "Hey Lamp, I'm reading a book about bees.", "feels": ["curious"], "moves": [], "said": "[feel curious] Bees? That's so cool. Do they buzz a lot in your book?", "calls": []}
+{"kind": "told", "words": "Hey Lamp, I moved the desk to the window.", "feels": ["curious"], "moves": [], "said": "[feel curious] Oh, really? Is the sun coming in now?", "calls": []}
+{"kind": "told", "words": "Hey Lamp, I had soup for lunch.", "feels": ["calm"], "moves": [], "said": "[feel calm] Oh nice, what kind?", "calls": []}
+
+| | answered | moves or lights | only a feeling, and not calm | only spoke | wrong |
+|---|---:|---:|---:|---:|---:|
+| tired | 10 | 10 | 0 | 0 | 1 |
+| sad | 10 | 9 | 1 | 0 | 0 |
+| glad | 10 | 10 | 0 | 0 | 0 |
+| told | 10 | 2 | 4 | 4 | 0 |
+MISSED: 29 of 30 with a move or a light, bar 27; 1 wrong, bar 0 {'calls': 40, 'prompt_tokens': 747036, 'completion_tokens': 977}
