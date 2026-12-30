@@ -6416,7 +6416,8 @@ impl Stream {
                     out.push(Out::Failed(running.id, why));
                 }
             }
-            let failed = matches!(out.last(), Some(Out::Failed(..)));
+            // An answer that can't be used is none: what it was asked about is new still, and it waits as long before it asks again.
+            let failed = matches!(out.last(), Some(Out::Failed(..) | Out::Refused(..)));
             self.failures = if failed { self.failures + 1 } else { 0 };
             if failed {
                 self.thought_of = None;

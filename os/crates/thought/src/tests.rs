@@ -11593,6 +11593,8 @@ async fn what_a_failed_step_was_asked_about_is_still_new() {
         Fresh::default(),
         Fresh::default(),
         new(),
+        // It waits its five seconds from here on.
+        Fresh::default(),
         Fresh::default(),
         Fresh::default(),
     ]
