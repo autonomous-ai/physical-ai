@@ -3068,8 +3068,16 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     restarted while it was under way. Please ask again."), so whoever asked
     is told once, with why. Not resumed: no lamp engine keeps a run whose
     process died, and a job re-sent unasked could run twice. A computer's
-    job outlives the lamp's boot and keeps the bound. Test:
-    `engine::tests::a_lamp_job_cut_by_a_reboot_ends_on_the_first_read_and_is_told_once`.
+    job outlives the lamp's boot and keeps the bound. Once told it stays on
+    `tasks/progress` (`failed`, that note, no `untold`) for the rest of this
+    boot, so the lamp still knows what it was doing when asked how it goes
+    (Alex task 375, 30 Dec: told, then gone, "known n"): work handed over
+    before this start stays there while it is under way, while its end is
+    owed, and, once told, while that end came in this boot (read now, or its
+    hand-over ended by this start); an end told from before this start is
+    not shown again (`Engine::work`, `ended_now`). Tests:
+    `engine::tests::a_lamp_job_cut_by_a_reboot_ends_on_the_first_read_and_is_told_once`,
+    `what_came_of_work_is_owed_over_a_restart`.
   - **The voice** (`agent_tasks`, `task_news`): reads the lamp's target's
     engine from `{"op":"targets"}` and names it, so a hand-over naming no
     machine is said as "OpenClaw on the lamp" and the tool descriptions
