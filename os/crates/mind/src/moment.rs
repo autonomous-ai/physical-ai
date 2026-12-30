@@ -100,6 +100,9 @@ pub mod quiet {
     /// Its own words, and none of a danger, while somebody is in need. As `pai-act` says of any hold: why stays
     /// on the lamp.
     pub const HELD: &str = "held";
+    /// The thinking wished it as a danger its eyes saw ([`super::Talk::hurts`]), and asked at a door that lets out nothing else the model
+    /// clearly said that it is none: it ends here. With no answer it is told as the door has it, and the thinking keeps it.
+    pub const NO_DANGER: &str = "no_danger";
     /// It would have brought up once more what they left open ([`crate::asked_before`]).
     pub const ASKED_BEFORE: &str = "asked_before";
     /// It was asked for once, and was taken back meanwhile, or is between the two of them and somebody else is there.
@@ -918,7 +921,7 @@ impl Mind {
         };
         if the_talks && hurts.is_some() {
             let tells = self.tells_of_a_danger(&talk.what, hurts, until).await;
-            past = tells.unwrap_or(true).then_some(quiet::THE_TALKS);
+            past = tells.unwrap_or(true).then_some(quiet::NO_DANGER);
             danger = Some(tells);
         }
         if the_talks
@@ -930,9 +933,9 @@ impl Mind {
                     taken: vec![talk.id.clone()],
                     ..Taken::default()
                 };
-                return self
-                    .quiet(&mut reply, kept, decide(false, Some(quiet::THE_TALKS)))
-                    .await;
+                // Asked only where its eyes saw one, and then it was a clear no.
+                let why = danger.map_or(quiet::THE_TALKS, |_| quiet::NO_DANGER);
+                return self.quiet(&mut reply, kept, decide(false, Some(why))).await;
             }
             // From here on it is the answer to that line: whose it is, what they said, and what was said since.
             talk.answers = Some(Answers {
@@ -1636,20 +1639,27 @@ impl Mind {
             None
         } else if in_need {
             let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
-            let fits = ended
-                && !own_words.is_empty()
-                && self
-                    .fits_beside_somebody_in_need(&own_words, hurts, until)
-                    .await;
+            let fits = if ended && !own_words.is_empty() {
+                self.fits_beside_somebody_in_need(&own_words, hurts, until)
+                    .await
+            } else {
+                Err(quiet::HELD)
+            };
             // Only a warning is let out here.
-            danger = fits;
-            (!fits).then_some(quiet::HELD)
+            danger = fits.is_ok();
+            fits.err()
         } else if own_words.is_empty() {
             None
         } else if night {
             let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
             danger = ended && self.may_be_a_warning(&own_words, until).await;
-            (!danger).then_some(quiet::HELD)
+            // Without an answer it was said: here the model clearly called it none.
+            let none = if ended && hurts {
+                quiet::NO_DANGER
+            } else {
+                quiet::HELD
+            };
+            (!danger).then_some(none)
         } else {
             // A known warning goes out even if the question about the room
             // is still unanswered by then. A missing answer is never a warning.

@@ -358,7 +358,7 @@ impl Mind {
         !matches!(hurt, Ok(Some(word)) if word == "no")
     }
 
-    /// Whether the lamp's own `words`, all of them, may be said beside somebody in need: they are of a danger, and
+    /// Whether the lamp's own `words`, all of them, may be said beside somebody in need, else why not: they are of a danger, and
     /// tell nothing of anybody. Without both answers by `until` they are kept, as all else of its own is then. Did its eyes see that
     /// somebody will be hurt (`hurts`), no answer to the first is a yes: only the other one keeps them.
     pub(crate) async fn fits_beside_somebody_in_need(
@@ -366,17 +366,22 @@ impl Mind {
         words: &str,
         hurts: bool,
         until: Instant,
-    ) -> bool {
+    ) -> Result<(), &'static str> {
         let means = format!("The lamp means to say: {}", quoted(words));
         let (danger, somebody) = tokio::join!(
             Self::guest_word(self.guest_ask(IN_DANGER, means.clone()), until),
             Self::guest_word(self.guest_ask(ABOUT_SOMEBODY, means), until)
         );
         let danger = danger.map_or(hurts, |danger| danger == "yes");
-        let fits = danger && somebody.as_deref() == Some("no");
+        let fits = match (danger, somebody.as_deref()) {
+            (true, Some("no")) => Ok(()),
+            (true, _) => Err(quiet::HELD),
+            (false, _) if hurts => Err(quiet::NO_DANGER),
+            (false, _) => Err(quiet::HELD),
+        };
         eprintln!(
             "pai-mind: beside somebody in need its own words are {}",
-            if fits { "a danger's: said" } else { "kept" }
+            fits.map_or("kept", |()| "a danger's: said")
         );
         fits
     }

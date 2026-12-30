@@ -29554,12 +29554,13 @@ async fn a_danger_its_eyes_saw_is_no_second_answer_to_their_line() {
     use moment::LineEnd;
     let (yes, no) = (Some("yes"), Some("no"));
     let the_talks = Some(moment::quiet::THE_TALKS);
+    let none = Some(moment::quiet::NO_DANGER);
     for end in [LineEnd::Answered, LineEnd::Silent] {
         for (what, saw, wish, hurt, danger, quiet) in [
             ("a danger", true, yes, yes, "yes", None),
             ("nobody can tell", true, None, yes, "yes", None),
-            ("of no danger in its words", true, yes, no, "no", the_talks),
-            ("no danger", true, no, no, "no", the_talks),
+            ("of no danger in its words", true, yes, no, "no", none),
+            ("no danger", true, no, no, "no", none),
             ("not seen", false, yes, no, "no", the_talks),
         ] {
             let warns = quiet.is_none();
@@ -30208,7 +30209,12 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
         let decision = mind.talk_by(talk, by, |_| {}).await;
         assert_eq!(decision.said, said, "{what}");
         assert_eq!(!stage.said.lock().unwrap().is_empty(), said, "{what}");
-        let quiet = (!said).then_some(moment::quiet::HELD);
+        // What its eyes saw ends only with a clear no: else the thinking is to keep it.
+        let held = match what {
+            "its eyes saw it, and it's no danger" => moment::quiet::NO_DANGER,
+            _ => moment::quiet::HELD,
+        };
+        let quiet = (!said).then_some(held);
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
         // The body keeps still beside them: the words go without what was marked in them.
         let moves = asked_of_act(&stage).len();
@@ -30269,6 +30275,13 @@ async fn in_their_quiet_night_only_a_danger_is_said_unasked() {
             false,
         ),
         (
+            "its eyes saw it, and it's no danger",
+            true,
+            "The cup is near the edge.",
+            [word("no"), word("no")],
+            false,
+        ),
+        (
             "a danger, never known",
             true,
             "The pan is on fire!",
@@ -30291,13 +30304,23 @@ async fn in_their_quiet_night_only_a_danger_is_said_unasked() {
         turns.extend(asked);
         let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         *room.world.lock().unwrap() = Some(json!({"quiet_hours": night}));
-        let talk = json!({"id": "s-7-1", "what": "say it"});
+        let mut talk = json!({"id": "s-7-1", "what": "say it"});
+        let saw = what.starts_with("its eyes saw it");
+        if saw {
+            talk["args"] =
+                json!({(pai_msgs::MindTalk::HURTS): "Somebody would be hurt by it badly: Ana."});
+        }
         let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
         let by = std::time::Instant::now() + Duration::from_secs(2);
         let decision = mind.talk_by(talk, by, |_| {}).await;
         assert_eq!(decision.said, said, "{what}");
         assert_eq!(!stage.said.lock().unwrap().is_empty(), said, "{what}");
-        let quiet = (!said).then_some(moment::quiet::HELD);
+        let held = if saw {
+            moment::quiet::NO_DANGER
+        } else {
+            moment::quiet::HELD
+        };
+        let quiet = (!said).then_some(held);
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
     }
 }
