@@ -16,7 +16,7 @@ use crate::marks::{self, Marked};
 use crate::model::{Ask, Call, Piece};
 use crate::owed::{Drafted, HeldBack, Wording as Owed};
 use crate::remembered::alone_in_view;
-use crate::{Decision, Mind, Sayer, new_id, person_with, prompt_remembering};
+use crate::{Decision, Mind, Sayer, new_id, person_with};
 use pai_bus::Bus;
 use pai_bus::service::{Request, Server, Writer};
 use pai_msgs::memory_asked::TakeBack;
@@ -621,6 +621,8 @@ struct Wording<'a> {
     /// The decision's id.
     id: &'a str,
     system: String,
+    /// How much of `system`, from its front, is the same at the next moment too ([`crate::model::Ask::stays`]).
+    stays: usize,
     ask: String,
     /// The words themselves, when no model is to be asked for them.
     plain: Option<String>,
@@ -1129,14 +1131,11 @@ impl Mind {
         }
         let none = [world.is_none(), time.is_none(), recalled.lines.is_empty()];
         self.told_from(&mut telling, world.as_ref(), &none);
-        let mut system = prompt_remembering(
-            &self.senses.acts(),
-            self.senses.character().as_deref(),
-            &remembered,
-            world.as_ref(),
-            time.as_deref(),
-            &recalled.lines,
-        );
+        // Who the lamp is stands before its function, as in the talk ([`crate::model::Ask::stays`]).
+        let mut who = crate::who_it_is(&self.senses.acts(), self.senses.character().as_deref());
+        let stays = who.len();
+        who.push_str(&remembered.told());
+        let mut system = crate::prompt_now(who, world.as_ref(), time.as_deref(), &recalled.lines);
         if own_words && let Some(of) = &remembered.person {
             system.push_str(&self.last_note(of, world.as_ref()).await);
         }
@@ -1181,6 +1180,7 @@ impl Mind {
             world: world.as_ref(),
             id: &id,
             system,
+            stays,
             ask: match &owed {
                 Some(Owed::Ask(ask)) => ask.clone(),
                 _ => {
@@ -1343,6 +1343,7 @@ impl Mind {
             world,
             id,
             system,
+            stays,
             ask,
             plain,
             ids,
@@ -1395,8 +1396,9 @@ impl Mind {
                     None => Vec::new(),
                 };
                 directions.offered(&tools);
-                let ask =
+                let mut ask =
                     Ask::line(&system, &ask, tools).of("a moment's words", crate::model::A_TALK);
+                ask.stays = stays;
                 telling.ask(self.model.as_ref(), ask)
             }
         };
