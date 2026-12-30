@@ -101,7 +101,9 @@ def faults(events, before, after):
         # By the new list's own hour: what fell due while the program was down is `schedule/due`'s to tell.
         known = {number for number, _ in later | told} | {one["id"] for one in new["b"]["items"]}
         silent = [one["id"] for one in old["b"]["items"] if one["due_unix_ms"] <= new["at"] and one["id"] not in known]
-        unnamed = max(one["pending"] - bool(one.get("oldest")) for one in behind)
+        # Those that waited unnamed before the start are none of these.
+        waited = was["pending"] - bool(was.get("oldest"))
+        unnamed = max(0, max(one["pending"] - bool(one.get("oldest")) for one in behind) - waited)
         if len(silent) > unnamed:
             out.append(f"LOST: {len(silent) - unnamed} that fell due while it was down")
         there = {one["id"]: one["due_unix_ms"] for one in new["b"]["items"]}
@@ -138,6 +140,15 @@ def tell(names):
 
 
 def test():
+    def due(at, sequence, pending):
+        oldest = {"id": 1, "delivery": 1} if pending else None
+        return {"at": at, "t": "schedule/due", "b": {"ready": True, "revision": 5, "pending": pending, "oldest": oldest, "stamp": {"sequence": sequence}}}
+
+    def listed(at, items):
+        return {"at": at, "t": "schedule/next", "b": {"items": items, "more": False}}
+    for was, now, lost in ((2, 3, 0), (2, 2, 1), (1, 1, 1), (0, 0, 1)):
+        events = [due(1000, 9, was), listed(1000, [{"id": 30, "due_unix_ms": 2000}]), due(3000, 1, now), listed(3100, [])]
+        assert len(faults(events, events[0], events[2])[0]) == lost, "an older one that waits unnamed hides one that is lost"
     def made(folder, starts=10, silent=1_500, **change):
         """`starts` new starts 60 s apart, with one timer standing and one due that is told 5 s behind it; `change` alters what the new program says."""
         rows, number, at, zero = [], 0, 0, 1_800_000_000_000
