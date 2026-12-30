@@ -78,6 +78,8 @@ pub struct New {
     pub anybody: bool,
     /// Whether the eyes bear that out: more since then for one who came, fewer now for one who left, or another by name ([`Sight`]). By a picture alone nobody comes.
     pub others: bool,
+    /// Whether another picture, taken since, was said to show it too that somebody came ([`Describer::asks_who_came`]).
+    pub twice: bool,
     /// When the newer picture was taken.
     pub at_us: u64,
     /// Since it last looked there, also where that look found nothing new: longer ago it wasn't.
@@ -89,6 +91,9 @@ impl New {
     /// two looks stays true however long it is told.
     pub fn told(&self) -> String {
         let doubt = match (self.anybody, self.who && !self.others) {
+            _ if self.who && self.twice => {
+                ". Your eyes and ears hadn't noticed anybody, but you looked twice and saw them both times"
+            }
             (false, _) => {
                 ". Nobody has been here in between, by your eyes and ears, so you may be wrong"
             }
@@ -108,7 +113,7 @@ impl New {
     pub(crate) fn borne_out(&self) -> (bool, bool) {
         (
             self.thing && self.anybody,
-            self.who && self.anybody && self.others,
+            self.who && (self.twice || self.anybody && self.others),
         )
     }
 }
@@ -248,6 +253,10 @@ fn in_its_form(text: &str, begins: &[&str]) -> String {
         .map_or_else(String::new, |_| text.to_owned())
 }
 
+fn came(who: &str) -> bool {
+    first_word(who).is_some_and(|word| word.eq_ignore_ascii_case("came"))
+}
+
 fn is_new(thing: &str) -> bool {
     first_word(thing).is_some_and(|word| word.eq_ignore_ascii_case("new"))
 }
@@ -314,6 +323,8 @@ struct Running {
     /// The first answer, while the second is asked, and [`Still::told`].
     first: Option<(Said, bool)>,
     again: bool,
+    /// What was said, while another picture is asked of for who came in it ([`Describer::asks_who_came`]).
+    coming: Option<Said>,
 }
 
 #[derive(Clone, Copy)]
@@ -475,6 +486,8 @@ pub struct Describer {
     /// Since when a look at one of them is wished for, and a picture of it that came while another look was under way: that one is asked of behind it.
     wished_us: Option<u64>,
     held: Option<Held>,
+    /// The newest picture that came while a look was under way.
+    newest: Option<Frame>,
     /// The look just asked, when its pictures were taken, and whether it was for a face that had turned, until it is written into the day's record ([`Self::newly_asked`]).
     asked: Option<(Ask, Vec<u64>, bool)>,
     /// The look just asked has no older picture of its place beside it: when its picture was taken, and how the lamp stood ([`Self::meets_a_place`]); and the same once it is written down.
@@ -504,6 +517,7 @@ impl Describer {
             turned: Vec::new(),
             wished_us: None,
             held: None,
+            newest: None,
             asked: None,
             meets: None,
             met: None,
@@ -599,6 +613,7 @@ impl Describer {
         if seen {
             self.views.sees(frame.at_us, &frame.jpeg);
         }
+        self.newest = self.running.is_some().then(|| frame.clone());
         let due = self
             .began_us
             .is_none_or(|began| now_us.saturating_sub(began) >= EVERY.as_micros() as u64);
@@ -667,6 +682,7 @@ impl Describer {
             asked_us: now_us,
             first: None,
             again: false,
+            coming: None,
         });
         self.cost.asked += 1;
         self.cost.turned += u32::from(turned);
@@ -768,6 +784,42 @@ impl Describer {
         None
     }
 
+    /// `said`, unless somebody came by it and no sense bears that out. By day that was three real people of 41 things in two hours, who had to wait for the next thought 70 to 155 s long; and in
+    /// an empty office it was nobody, 4 times in 67 minutes (the PM on #13270, 31 December). So a picture taken since is asked of beside the same older one: who is there is there still. The same
+    /// picture would only be dreamt of twice. Nothing while that is asked. Without a newer one of that place it is told as what may be wrong.
+    fn asks_who_came(&mut self, said: Said) -> Option<Said> {
+        let running = self.running.as_ref()?;
+        let doubted = said.changed != Some(false) && said.seen.is_some() && came(&said.who);
+        let beside = (running.beside).filter(|_| doubted).filter(|beside| {
+            !self.anybody_since(beside.of_us) || !self.bears_out(&said.who, beside.of_us)
+        });
+        let older = beside.and_then(|beside| {
+            let mut places = self.places.iter();
+            Some(
+                &places
+                    .find(|place| place.frame.at_us == beside.of_us)?
+                    .frame,
+            )
+        });
+        let newer = self.newest.as_ref().filter(|newest| {
+            newest.at_us > running.frame.at_us
+                && older.is_some_and(|older| same_place(older.pose, newest.pose))
+        });
+        let (Some(older), Some(newer)) = (older, newer) else {
+            return Some(said);
+        };
+        let now_us = running.asked_us + running.asked.elapsed().as_micros() as u64;
+        let ask = asks_beside("The older one", older, newer, now_us);
+        let pictures = vec![older.at_us, newer.at_us];
+        let call = Call::start(&self.model, ask.clone(), self.within);
+        self.asked = Some((ask, pictures, false));
+        let running = self.running.as_mut()?;
+        (running.call, running.about, running.coming) = (call, None, Some(said));
+        self.cost.asked += 1;
+        self.cost.once_more += 1;
+        None
+    }
+
     /// The description under way, once it has ended, or that a place showed nothing else and none was needed.
     pub fn taken(&mut self) -> Option<Ended> {
         if let Some(unasked) = self.unasked.take() {
@@ -791,9 +843,17 @@ impl Describer {
             Some((first, told)) => Ok(first.with(answer.ok(), told)),
             None => answer,
         };
-        let answer = match answer {
-            Ok(said) => Ok(self.once_more(said)?),
-            Err(why) => Err(why),
+        let (answer, twice) = match (self.running.as_mut()?.coming.take(), answer) {
+            (Some(said), again) => {
+                let twice =
+                    again.is_ok_and(|again| again.changed != Some(false) && came(&again.who));
+                (Ok(said), twice)
+            }
+            (None, Ok(said)) => {
+                let said = self.once_more(said)?;
+                (Ok(self.asks_who_came(said)?), false)
+            }
+            (None, Err(why)) => (Err(why), false),
         };
         let Running {
             frame,
@@ -882,6 +942,7 @@ impl Describer {
                         who: !said.who.is_empty(),
                         anybody,
                         others,
+                        twice,
                         at_us,
                         within_us: beside.within_us,
                     }),
@@ -959,6 +1020,7 @@ impl Describer {
         self.turned.clear();
         self.wished_us = None;
         self.held = None;
+        self.newest = None;
         (self.meets, self.met) = (None, None);
         self.unwritten.clear();
     }
@@ -1494,6 +1556,63 @@ mod tests {
             let now = since.last().unwrap();
             assert_eq!(sight.bears_out("came, somebody", now), came);
             assert_eq!(sight.bears_out("Left, somebody", now), left);
+        }
+    }
+
+    /// Somebody comes in whom no sense has noticed. A picture taken since shows them too, and they count. Does it show nobody, or fails, or is there none of that place, then they may be a dream, and
+    /// that is told. A thing beside them stays what it was, and where a sense has them nothing is asked again.
+    #[tokio::test]
+    async fn who_came_by_a_look_alone_is_looked_for_twice() {
+        let came = "changed: yes\nthing: moved, the grey mouse\nwho: came, somebody in a green coat\nseen: Somebody.";
+        let nobody = "changed: no\nthing:\nwho:\nseen:";
+        let empty = || View {
+            nobody_here: true,
+            world: json!({"people": [], "here": {"someone": false}}),
+            ..View::default()
+        };
+        let there = || View {
+            people: 1,
+            world: json!({"people": [{"face": {"n": 1}}], "here": {"someone": true}}),
+            ..View::default()
+        };
+        for (again, newer, seen, who, asks) in [
+            (came, true, false, true, 3),
+            (nobody, true, false, false, 3),
+            (
+                "changed: yes\nthing: no\nwho: left, somebody\nseen: A desk.",
+                true,
+                false,
+                false,
+                3,
+            ),
+            ("nothing that can be read", true, false, false, 3),
+            (came, false, false, false, 2),
+            (came, true, true, true, 2),
+        ] {
+            let (model, mut describer) = describer(&["seen: A desk.", came, again]);
+            describer.in_view(&empty());
+            describer.turns(&empty(), 0);
+            assert!(describer.show(&frame(0, 1), 0, 1));
+            ended(&mut describer).await;
+            describer.turns(&empty(), 20 * S);
+            assert!(describer.show(&frame(20 * S, 2), 20 * S, 2));
+            if newer {
+                assert!(!describer.show(&frame(21 * S, 3), 21 * S, 3));
+            }
+            if seen {
+                describer.turns(&there(), 21 * S);
+            }
+            let Ended::Written { new, text, at_ms } = ended(&mut describer).await else {
+                panic!("not written");
+            };
+            assert_eq!((text.as_str(), at_ms), ("Somebody.", 2));
+            let new = new.unwrap();
+            assert_eq!(new.borne_out(), (seen, who), "{again}");
+            assert_eq!(new.told().contains("saw them both times"), who && !seen);
+            assert_eq!(new.told().contains("may be wrong"), !who);
+            let asked = model.asked.lock().unwrap();
+            assert_eq!(asked.len(), asks, "{again}");
+            assert!(asks < 3 || asked[1] != asked[2], "another picture");
         }
     }
 
