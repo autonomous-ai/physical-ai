@@ -70,6 +70,8 @@ pub const MOST_PER_MOMENT: usize = 12;
 /// The most of each (events, lines, frames) kept between whole steps: while every step fails
 /// (the relay at its limit all night), older ones are let go and counted, never kept without end.
 pub const MOST_KEPT: usize = 4 * MOST_PER_MOMENT;
+/// The newest of its own unasked remarks of the day that a thought is told ([`Unasked`]); older ones are let go.
+const UNASKED_TOLD: usize = 10;
 /// Between the id of a talk that found no room and how often its voice has been asked for it again.
 const AGAIN: &str = "-again-";
 /// How old a picture may be and still be shown: a moment shows the model only what is there now
@@ -537,6 +539,8 @@ pub struct View {
     /// What has the voice or waits for it, by the ids of the asks, and when `act/now` said so. None
     /// while it isn't heard.
     pub voice: Option<(u64, Vec<String>)>,
+    /// Those of them that a person had asked for, as a skill's: its line doesn't say so.
+    pub asked_for: Vec<String>,
     /// The talk its voice is in now (`world/state`'s `signals.talk`, contract 0.162).
     pub talk: Option<Talk>,
     /// Somebody here is in need, since when (`signals.in_need_us`, contract 0.339).
@@ -707,6 +711,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         knows_us: 0,
         works: None,
         voice: None,
+        asked_for: Vec::new(),
         talk: Talk::of(state),
         in_need_us: state["signals"]["in_need_us"].as_u64(),
         owes: Owed::of(state),
@@ -817,6 +822,8 @@ pub struct Fresh {
     /// The lines the lamp itself said (`voice/line`'s words), each with when, and whether it was
     /// cut short: told in every moment while there is room, never a change.
     pub said: Vec<Said>,
+    /// When those of `said` were said that a person's computer had it read out: no remark of its own.
+    pub read_out: Vec<u64>,
     /// Of each talk that was cut short, its ask and how many of its characters were heard, spaces left
     /// out (`act/progress`).
     pub cut: Vec<(String, u32)>,
@@ -1003,6 +1010,14 @@ pub struct Said {
     pub due: bool,
 }
 
+/// Something the lamp said today that nobody had asked it for: its own remark or a skill's. The page of the day takes what was said out of the thinking's list, and by then a thought wished
+/// the same again without knowing that it had been said (42 of 51 such wishes of 30 December, Reviewer 4 on #13270). Told once the list has it no more, word for word, and never judged here.
+struct Unasked {
+    said: Said,
+    /// The local minute and the weekday it was said, where the clock was known.
+    clock: Option<(u16, usize)>,
+}
+
 impl Said {
     /// `line` of `voice/line`, said at `at_us`. What a step asks to say goes through `pai-mind`, whose
     /// ask the voice tells as a skill's.
@@ -1066,6 +1081,12 @@ enum What {
         what: String,
         line: String,
     },
+}
+
+/// Whether `said` is told among what has happened still, word for word.
+fn in_the_list(past: &std::collections::VecDeque<Happening>, said: &Said) -> bool {
+    past.iter()
+        .any(|past| matches!(&past.what, What::Said(told) if told.at_us == said.at_us))
 }
 
 /// The id of the newest look-up in `past` with these words that found something.
@@ -2702,6 +2723,10 @@ pub struct Stream {
     own_moves: Vec<OwnMove>,
     /// The places that thoughts were shown, by when their newest picture was taken: what one has seen needs no second.
     shown_places: Vec<(u64, Option<pai_msgs::head_settle::Pose>)>,
+    /// What it said today that nobody had asked for, oldest first.
+    unasked: std::collections::VecDeque<Unasked>,
+    /// The newest talks a person had asked for ([`View::asked_for`]).
+    asked_for: std::collections::VecDeque<String>,
     /// What looks without an older picture saw ([`Fresh::met`]), while only the thought under way was shown that place.
     saw_there: Vec<(u64, Option<pai_msgs::head_settle::Pose>, String)>,
     /// So is what somebody was seen to do ([`crate::weigh::Deeds::done_since`]).
@@ -3015,6 +3040,8 @@ impl Stream {
             own_moves: Vec::new(),
             shown_places: Vec::new(),
             saw_there: Vec::new(),
+            unasked: std::collections::VecDeque::new(),
+            asked_for: std::collections::VecDeque::new(),
             on_the_phone: false,
             seen_on_a_call_us: None,
             they_talk: false,
@@ -3278,6 +3305,7 @@ impl Stream {
             }
         });
         self.past = past;
+        self.unasked.retain(|one| !change.matches(&one.said.text));
         self.notes.retain(|(_, text)| !change.matches(text));
         let newest = self
             .past
@@ -3439,6 +3467,7 @@ impl Stream {
     pub fn forget_said(&mut self) {
         // What people said most of all, its acts, what the world said, and what people did after.
         self.past.clear();
+        self.unasked.clear();
         self.spoke_us = None;
         self.asked.clear();
         self.asked_skill.clear();
@@ -4622,6 +4651,7 @@ impl Stream {
         if !view.time.is_empty() {
             text.push_str(&format!("It is {}.\n", view.time));
         }
+        text.push_str(&self.unasked_told());
         for routine in &view.due {
             text.push_str(&format!("A routine due now, from their page: {routine}\n"));
         }
@@ -6598,6 +6628,84 @@ impl Stream {
         out
     }
 
+    /// Keeps what it has `said` unasked, for the thoughts of this day. Never what it said beside somebody in need: what is withheld ends once it is told no more, and this list would tell it for
+    /// the rest of the day (Echo on #13270, 31 December).
+    fn keeps_unasked(&mut self, said: Vec<Said>, view: &View) {
+        if self.withheld.is_none() {
+            let clock = view.clock;
+            self.unasked
+                .extend(said.into_iter().map(|said| Unasked { said, clock }));
+        }
+        for one in &mut self.unasked {
+            // A remark's line is written as it begins, so that it was cut stands here alone (Reviewer 4 on #13270).
+            if let Some((_, heard)) =
+                (self.cut.iter()).find(|(of, _)| one.said.ask.as_ref() == Some(of))
+            {
+                (one.said.cut, one.said.heard) = (true, Some(*heard));
+            }
+        }
+        for ask in &view.asked_for {
+            if !self.asked_for.contains(ask) {
+                self.asked_for.push_back(ask.clone());
+            }
+        }
+        while self.asked_for.len() > MOST_KEPT {
+            self.asked_for.pop_front();
+        }
+        let asked_for = &self.asked_for;
+        let today = view.clock.map(|(_, day)| day);
+        self.unasked.retain(|one| {
+            let day = one.clock.map(|(_, day)| day);
+            let before = view.in_need_us.is_none_or(|need| one.said.at_us < need);
+            let theirs = (one.said.ask.as_ref()).is_some_and(|ask| asked_for.contains(ask));
+            before && !theirs && (today.is_none() || day.is_none() || day == today)
+        });
+        // Those its list still has are told there, and count for none of the ten.
+        let mut left = (self.unasked.iter())
+            .filter(|one| !in_the_list(&self.past, &one.said))
+            .count()
+            .saturating_sub(UNASKED_TOLD);
+        let past = &self.past;
+        self.unasked.retain(|one| {
+            let goes = left > 0 && !in_the_list(past, &one.said);
+            left -= usize::from(goes);
+            !goes
+        });
+    }
+
+    /// What it has said today that nobody had asked for and that stands nowhere else in what a thought is told, as it was heard. By the clock and not how long ago: the words stay the same for
+    /// as long as it says nothing.
+    fn unasked_told(&self) -> String {
+        let told = self.unasked.iter().filter_map(|Unasked { said, clock }| {
+            let (heard, rest) = match (said.cut, said.heard) {
+                (false, _) => (said.text.as_str(), ""),
+                (true, Some(heard)) => pai_mind::held::parts(&said.text, heard, std::iter::empty()),
+                // Nobody has told how much of it was heard.
+                (true, None) => ("", ""),
+            };
+            if heard.trim().is_empty() || in_the_list(&self.past, said) {
+                return None;
+            }
+            let words = by_both_ends(heard).unwrap_or_else(|| quoted(heard));
+            let at = clock.map_or_else(String::new, |(minute, _)| {
+                format!("{:02}:{:02}: ", minute / 60, minute % 60)
+            });
+            let cut = if !rest.trim().is_empty() {
+                " (cut short, they heard no more of it)"
+            } else {
+                ""
+            };
+            Some(format!("- {at}\"{words}\"{cut}\n"))
+        });
+        let told: String = told.collect();
+        match told.is_empty() {
+            true => told,
+            false => {
+                format!("What you have said by yourself today, each with its time:\n{told}")
+            }
+        }
+    }
+
     fn step(&mut self, now_us: u64, view: &View, fresh: Fresh) -> Vec<Out> {
         let mut out = Vec::new();
         // The lamp's own lines are kept awake or not (it answers its name asleep too).
@@ -6605,7 +6713,12 @@ impl Stream {
         if its_voice_speaks(&view.now) {
             self.voice_us = Some(now_us);
         }
+        let mut unasked = Vec::new();
         for mut said in std::mem::take(&mut fresh.said) {
+            // A timer's line is one they had asked for, also where nobody was there for it.
+            if said.answers.is_none() && !said.due && !fresh.read_out.contains(&said.at_us) {
+                unasked.push(said.clone());
+            }
             said.due &= !view.nobody_here;
             // Called once more, a sleeper hadn't had the call before.
             if let Some(call) = self.unanswered_call.take_if(|_| said.due) {
@@ -6643,6 +6756,7 @@ impl Stream {
             self.withheld = Some(why);
             self.carried_us = None;
         }
+        self.keeps_unasked(unasked, view);
         self.keep_to_room();
         if fresh.model_answered {
             self.model_answered_us = Some(now_us);

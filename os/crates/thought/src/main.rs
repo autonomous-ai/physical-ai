@@ -918,6 +918,8 @@ fn view(bus: &Bus, known: &mut Known) -> View {
         .and_then(|act| Some((act.header.at_us, act.parse::<pai_msgs::ActNow>().ok()?)));
     if let Some((at_us, mut act)) = act.filter(|(_, act)| act.check().is_ok()) {
         let voice = act.voice.now.iter().chain(&act.voice.waiting);
+        let asked = voice.clone().filter(|held| held.asked_by.is_some());
+        view.asked_for = asked.map(|held| held.id.clone()).collect();
         view.voice = Some((at_us, voice.map(|held| held.id.clone()).collect()));
         // Its own are told by their words (`Stream::not_said_yet`).
         let own = pai_msgs::ActFrom::Thought;
@@ -1459,6 +1461,9 @@ fn run(args: Args) -> Result<(), String> {
                     let at = if line.source == pai_msgs::LineSource::Reply {
                         message.header.at_us
                     } else { now };
+                    if line.by == pai_msgs::LineBy::Computer {
+                        fresh.read_out.push(at);
+                    }
                     fresh.said.push(stream::Said::told(&line, at));
                 }
             }
