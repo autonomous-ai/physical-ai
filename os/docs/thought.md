@@ -976,7 +976,7 @@ before each question: then its words are all there is again, and where it was st
 **It is asked once of each picture, and its answer counts for every later one that shows the same there** (`find::LookedFor`, `another::Grey::still_at`; #13196,
 30 December: behind each thought it was asked 665 times an hour, mostly of the same thing in the same picture). The two pictures are held against each other on the lamp,
 small and grey, only where the thing lies and right beside it: somebody who moves elsewhere is no reason to ask, a hand that takes it is. If it is the same there, the place
-is told anew with the newer picture's time, moved as far as the breath or a push of less than a cell moved it: the body knows for eight seconds only where
+is told anew with the newer picture's time, moved as far as the breath or a push of less than a cell moved it, and not at all while no cell there differs, or the camera's noise would move it: the body knows for eight seconds only where
 the head pointed (`pai-body`, `placed.rs`), and with an older time a head that somebody called away wouldn't find its way back. It is held against the picture it was *asked* in, so what changes slowly adds up.
 It is asked all the same once something is different there, the head has turned, it is named otherwise, whoever was in that picture has gone, or the last question brought no answer.
 **Between two thoughts it is kept in sight** (`Stream::keeps_in_sight`): in a still room none begins for minutes, so once a second the newest picture says that it is still there, and
