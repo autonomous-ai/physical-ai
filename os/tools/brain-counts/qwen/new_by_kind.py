@@ -90,17 +90,17 @@ def kinds(found, named, whoever=COMES, credited=None):
 
 
 def who_came(found, named, whoever=COMES):
-    """(when, came or went, whether a face was in view within the minute around it) of each new one, as a thought first had it. The world's own "somebody is here" is no witness: it is set in the very step that says that somebody came, by a voice alone as well
+    """(when, came or went, whether a face was in view within the minute around it) of each new one, as a thought first had it. For whoever left, around the last sign of them (`since_us`): the world says "left" a minute after that and later, so that their face is never within the minute (Reviewer 5, 8210164970). The world's own "somebody is here" is no witness: it is set in the very step that says that somebody came, by a voice alone as well
     (Arena, 8209875267): in the hour alone of 30 December four came and went, and nobody did."""
     known, out, faces = None, [], []
     for at, _, _, _, world, _, _ in found:
         if (world.get("people_in_view") or 0) > 0:
             faces.append(at)
         told = [named.get(one["part"], {}) if "part" in one else one for one in with_me.of(world, "happened", "entries") or []]
-        entries = {(one.get("n"), one.get("kind"), one.get("at_us")) for one in told}
-        out += [(at, kind) for _, kind, _ in sorted(entries - (entries if known is None else known), key=str) if kind in whoever]
+        entries = {(one.get("n"), one.get("kind"), one.get("at_us"), one.get("since_us")) for one in told}
+        out += [(at, kind, at - max(0, (then or 0) - (sign or then or 0)) / 1_000) for _, kind, then, sign in sorted(entries - (entries if known is None else known), key=str) if kind in whoever]
         known = entries if known is None else known | entries
-    return [(at, kind, any(abs(face - at) <= MINUTE for face in faces)) for at, kind in out]
+    return [(at, kind, any(abs(face - sign) <= MINUTE for face in faces)) for at, kind, sign in out]
 
 
 def count(found, without=()):
@@ -178,6 +178,9 @@ def test():
     found, credited = [(at * 1_000, 0, 0, 0, world(n, seen, conversation_open=talk), "thought: a grey sky", 0) for at, n, seen, talk in steps], {}
     assert who_came(found, {}) == [(10_000, "arrived", False), (200_000, "arrived", True), (900_000, "arrived", False)], who_came(found, {})
     assert list(kinds(found, {}, credited=credited)) and credited == {10_000: 10_000, 200_000: 200_000}, "the one in a talk is no occasion"
+    # Somebody in view all the time gets up and goes: told 70 s after the last sign of them. The same with no face at all.
+    gone = lambda seen: [(at * 1_000, 0, 0, 0, {"people_in_view": seen if at <= 100 else 0, "happened": {"entries": [{"n": 1, "kind": "left", "at_us": 170 * 10**6, "since_us": 100 * 10**6}] if at >= 170 else []}}, "", 0) for at in range(0, 200, 5)]  # noqa: E731
+    assert [who_came(gone(seen), {}) for seen in (1, 0)] == [[(170_000, "left", True)], [(170_000, "left", False)]]
     # An hour alone is six of ten minutes, and whoever is gone for over a minute has begun anew.
     alone = [(n * 20, f"q{n}", empty) for n in range(180)]
     assert day([(at, "a grey sky", world) for at, _, world in alone])[1][2]["nobody there"] == 6
@@ -202,7 +205,7 @@ if __name__ == "__main__":
         show = lambda at: f"{sees.datetime.datetime.fromtimestamp(at / 1_000, with_me.ZONE):%d., %H:%M:%S}"  # noqa: E731
         inside = lambda at: at >= since and not any(a <= at < b for a, b in out)  # noqa: E731
         came = who_came(found, named)
-        print("\nEach who came or left, whether a face was in view within a minute of it, and the first thought of its occasion; none where a talk or a sound went before:\n\n| when | | a face | its occasion began |\n|---|---|---|---|")
+        print("\nEach who came or left, whether a face was in view within a minute of it (of the last sign of them, for who left), and the first thought of its occasion; none where a talk or a sound went before:\n\n| when | | a face | its occasion began |\n|---|---|---|---|")
         for at, kind, face in came:
             if inside(at):
                 print(f"| {show(at)} | {kind} | {'yes' if face else 'no'} | {show(credited[at]) if at in credited else '-'} |")
