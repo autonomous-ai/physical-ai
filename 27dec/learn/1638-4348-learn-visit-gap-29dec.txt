@@ -1,0 +1,11 @@
+World clock resets 2
+| first direct link per new id | near | far |
+|---|---:|---:|
+| clock bounds straddle cutoff | 0 | 1 |
+| gap at most one minute | 1146 | 93 |
+| id lifetimes overlap or tie | 6 | 1 |
+| missing or ambiguous visit | 6 | 1 |
+| visit already under way beside old id | 31 | 0 |
+| visit began a minute or more later | 183 | 10 |
+| visit began within the gap | 24 | 1 |
+All direct links 1503
