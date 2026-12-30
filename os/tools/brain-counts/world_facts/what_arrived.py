@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""The world says that somebody has arrived. By what?
+
+    what_arrived.py --day YYYY-MM-DD --from HH:MM --to HH:MM BUS...
+    what_arrived.py --test
+
+Somebody is here once the eyes see them near, once they say something to the lamp, or once a hand is on it (docs/world.md, `here`). So for each `arrived`, by its number, from BEFORE seconds ahead of its `since_us` until it was told:
+in how many looks the eyes had a face, how tall the tallest and how sure the surest, *where across the picture that one stood, and how far the head had turned meanwhile;* the surest body; how many lines were judged to be for the
+lamp, and by its name or not; how many touches. And in how many looks of the AFTER seconds behind it a face was there: somebody who comes stays longer than a few looks.
+Reads `world/events`, `humans/faces/tracked`, `humans/bodies/tracked`, `call/verdict`, `controls/touch`, `body/joint_states`. Numbers alone, no words, no clock times: prints are public. Whether anybody was there it can't say.
+"""
+import argparse, datetime, functools, glob, gzip, heapq, base64, json, math, re, sys  # noqa: E401
+
+from looked_there import ICT, joints, turn
+
+TOPICS = ("world/events", "humans/faces/tracked", "humans/bodies/tracked", "call/verdict", "controls/touch", "body/joint_states")
+BEFORE, AFTER = 3_000, 10_000  # ms
+
+
+def lines(path):
+    with (gzip.open if path.endswith(".gz") else open)(path, "rt", errors="replace") as rows:
+        try:
+            for row in rows:
+                if not any(f'"{topic}"' in row[:600] or f'"{topic}"' in row[-300:] for topic in TOPICS):
+                    continue
+                try:
+                    one = json.loads(row)
+                except ValueError:
+                    continue
+                if "header" in one and "payload_b64" in one:
+                    topic, at, body = one["header"]["topic"], one["header"]["at_unix_ms"], json.loads(base64.b64decode(one["payload_b64"]))
+                elif "b" in one and "at" in one:
+                    topic, at, body = one["t"], one["at"], one["b"]
+                else:
+                    continue
+                if topic in TOPICS:
+                    yield at, topic, body
+        except EOFError:
+            pass
+
+
+def count(rows, start, end):
+    held = {topic: [] for topic in TOPICS}
+    aims = []
+    for at, topic, body in rows:
+        if start - 60_000 <= at <= end:
+            held[topic].append((at, body))
+            if topic == "body/joint_states":
+                turn(aims, at, body)
+    if not any(held.values()):
+        sys.exit("NOTHING READ: none of its topics in that stretch")
+    missing = [topic for topic in TOPICS if not held[topic]]
+    out = ["| arrived | looks with a face · all | the tallest, of the picture | the surest | across | the head turned, degrees | the surest body | lines for the lamp · by its name | touches | looks with a face in the 10 s behind · all |", "|---|---|---:|---:|---:|---:|---:|---|---:|---|"]
+    word = lambda value, form=".2f": "–" if value is None else format(value, form)
+    came = [(at, at - (body["at_us"] - (body.get("since_us") or body["at_us"])) / 1000) for at, body in held["world/events"] if body.get("kind") == "arrived" and at >= start]
+    for number, (told, since) in enumerate(came, 1):
+        within = lambda topic, first, last: [body for at, body in held[topic] if first <= at <= last]
+        now = functools.partial(within, first=since - BEFORE, last=told)
+        looks = [body.get("faces") or [] for body in now("humans/faces/tracked")]
+        faces = [face for look in looks for face in look]
+        tall = max(faces, key=lambda face: face["ymax"] - face["ymin"], default=None)
+        bodies = [one["score"] for body in now("humans/bodies/tracked") for one in body.get("bodies") or []]
+        calls = [body for body in now("call/verdict") if (body.get("called") or {}).get("open")]
+        by_name = sum(body["called"].get("why") == "name" for body in calls)
+        turned = [aim[1:] for aim in aims if since - BEFORE <= aim[0] <= told]
+        behind = [bool(body.get("faces")) for body in within("humans/faces/tracked", told, told + AFTER)]
+        out.append(f"| no. {number} | {sum(map(bool, looks))} · {len(looks)} | {word(tall and tall['ymax'] - tall['ymin'])} | {word(max((face.get('confidence', 0) for face in faces), default=None))} | {word(tall and (tall['xmin'] + tall['xmax']) / 2)} | "
+                   f"{word(max((math.dist(turned[0], one) for one in turned), default=None), '.0f')} | {word(max(bodies, default=None))} | {len(calls)} · {by_name} | {len(now('controls/touch'))} | {sum(behind)} · {len(behind)} |")
+    if missing:
+        out += ["", f"**Not in that stretch: {', '.join(missing)}**"]
+    return "\n".join(out + ["", f"Told {len(came)} times"])
+
+
+def test():
+    t0 = 1_798_600_000_000
+    look = lambda s, tall=0: (t0 + int(s * 1000), "humans/faces/tracked", {"faces": [{"id": "a", "xmin": 0.7, "xmax": 0.8, "ymin": 0.3, "ymax": 0.3 + tall, "confidence": 0.71}] if tall else []})
+    came = lambda s, since: (t0 + int(s * 1000), "world/events", {"kind": "arrived", "at_us": int(s * 1e6), "since_us": int(since * 1e6)})
+    # Three looks with a face while the head turns, and never again; then a call by name with nobody seen; then a hand.
+    rows = [look(n / 10, 0.12 if n in (100, 101, 102) else 0) for n in range(900)] + [came(10.3, 10.0), came(40.2, 40.0), came(70.1, 70.0)]
+    rows += [(t0 + n * 100, "body/joint_states", joints(20 if n > 99 else 0)) for n in range(900)]
+    rows += [(t0 + 39_900, "call/verdict", {"called": {"open": True, "why": "name"}, "line": "x"}), (t0 + 39_950, "call/verdict", {"called": {"open": False}}), (t0 + 69_990, "controls/touch", {})]
+    told = count(sorted(rows, key=lambda row: row[0]), t0, t0 + 90_000)
+    one, two, three = told.splitlines()[2:5]
+    assert one.startswith("| no. 1 | 3 · 34 | 0.12 | 0.71 | 0.75 | 20 | – | 0 · 0 | 0 | 0 · 100 |") or one.startswith("| no. 1 | 3 · 34 | 0.12 | 0.71 | 0.75 | 20 | – | 0 · 0 | 0 | 0 · 101 |"), told
+    assert "| 0 · 32 |" in two or "| 0 · 33 |" in two, told
+    assert "| 1 · 1 | 0 |" in two and "| 0 · 0 | 1 |" in three, told
+    assert "Not in that stretch: humans/bodies/tracked" in told and "Told 3 times" in told and not re.search(r"\d\d:\d\d", told), told
+    print("ok")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("files", nargs="*")
+    for name in ("--day", "--from", "--to"):
+        parser.add_argument(name, dest=name.strip("-") + "_")
+    parser.add_argument("--test", action="store_true")
+    args = parser.parse_args()
+    if args.test:
+        return test()
+    if not (args.files and args.day_ and args.from_ and args.to_):
+        parser.error("FILE, --day, --from and --to, please")
+    start, end = (datetime.datetime.strptime(f"{args.day_} {text}", "%Y-%m-%d %H:%M").replace(tzinfo=ICT).timestamp() * 1000 for text in (args.from_, args.to_))
+    paths = sorted(path for given in args.files for path in (glob.glob(given) or [given]))
+    print(count(heapq.merge(*map(lines, paths), key=lambda row: row[0]), start, end))
+
+
+if __name__ == "__main__":
+    main()
