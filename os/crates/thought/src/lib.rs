@@ -24,6 +24,7 @@ pub mod people;
 pub mod record;
 mod round;
 pub mod seen;
+mod still;
 pub mod stops;
 pub mod stream;
 mod taken;

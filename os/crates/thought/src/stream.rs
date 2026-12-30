@@ -2782,6 +2782,15 @@ struct ForRoom {
     stepped: bool,
     /// Somebody spoke before it was said: their answer, which the lamp has spoken since, doesn't end it.
     gave_way: bool,
+    /// The question whether it is still so, under way ([`Stream::is_still_so`]).
+    asking: Option<StillAsking>,
+}
+
+/// A question whether what it kept is still so ([`crate::still`]), under way.
+struct StillAsking {
+    call: Call,
+    began: Instant,
+    about: Option<About>,
 }
 
 /// A skill whose run said nothing, as others were talking: kept as it was picked, and begun once there is room.
@@ -3283,6 +3292,10 @@ impl Stream {
         };
         self.to_say = held.filter(&stays);
         self.for_room = for_room.filter(|kept| stays(&kept.say));
+        if let Some(kept) = &mut self.for_room {
+            // It was asked with what is forgotten now.
+            kept.asking = None;
+        }
         cut
     }
 
@@ -4027,6 +4040,7 @@ impl Stream {
             to,
             stepped: false,
             gave_way,
+            asking: None,
             say,
         });
         true
@@ -4070,7 +4084,20 @@ impl Stream {
             return None;
         }
         if !room || theirs.is_none() || misses {
+            // What it was asked with is another moment's by the time there is room again.
+            if let Some(kept) = &mut self.for_room {
+                kept.asking = None;
+            }
             return None;
+        }
+        // What gave way to their words is weighed with these by its voice ([`Self::gave_way`]).
+        if self.only_waited && !gave_way {
+            if !self.is_still_so(view, chosen_us, now_us)? {
+                let kept = self.for_room.take()?;
+                self.not_in_us = 0;
+                self.lets_go(kept.say.id, "it is no longer so", now_us);
+                return None;
+            }
         }
         let ForRoom {
             mut say, to, again, ..
@@ -4080,6 +4107,50 @@ impl Stream {
         let words = format!("{} {}", record::name(say.action.kind), say.action.what);
         self.asked.push_back((say.id.clone(), words));
         Some(self.asks_its_voice(say, to, now_us))
+    }
+
+    /// Whether what it kept is still so, chosen at `chosen_us`: a skill that waits is held against its own conditions ([`Self::fits_still`]), and a
+    /// remark has none but its words. So its model is asked, for one word, with how things are now and what has happened since. One was tried
+    /// nine times in four minutes, about something that was gone (Reviewer 4 on #13270, 30 December). None until the answer is there. Without
+    /// one it is said as before.
+    fn is_still_so(&mut self, view: &View, chosen_us: u64, now_us: u64) -> Option<bool> {
+        let kept = self.for_room.as_mut()?;
+        if let Some(asking) = &mut kept.asking {
+            let answer = asking.call.taken()?;
+            if let Some(about) = &asking.about {
+                let took = (
+                    asking.began.elapsed().as_millis() as u64,
+                    asking.call.came(),
+                );
+                let (how, text, why) = match &answer {
+                    Ok(text) => ("whole", Some(text.as_str()), None),
+                    Err(why) => ("failed", None, Some(why.as_str())),
+                };
+                crate::day_rows::came_back(about, now_us, took, how, text, why);
+            }
+            return Some(!answer.is_ok_and(|text| crate::still::has_passed(&text)));
+        }
+        let (id, what) = (kept.say.id.clone(), kept.say.action.what.clone());
+        let mut now = String::new();
+        if !view.time.is_empty() {
+            now.push_str(&format!("It is {}.\n", view.time));
+        }
+        if view.who.is_empty() {
+            now.push_str("Nobody is in view.\n");
+        }
+        now.push_str(&self.facts(view, now_us, &[]));
+        let since: String = (self.happened(Some(chosen_us), now_us, ANSWERS_NOW, &[]).iter())
+            .map(|(at_us, what)| format!("  - {}, {what}\n", ago(now_us.saturating_sub(*at_us))))
+            .collect();
+        let came = ago(now_us.saturating_sub(chosen_us));
+        let ask = crate::still::ask(quoted(&what).as_ref(), &came, &now, &since);
+        let asking = StillAsking {
+            about: self.given(&format!("{id}-still"), "still", view, now_us, &ask),
+            call: Call::start(&self.model, ask, crate::still::WITHIN),
+            began: Instant::now(),
+        };
+        self.for_room.as_mut()?.asking = Some(asking);
+        None
     }
 
     /// The run `ask` of a skill it picked said and did nothing, as others were talking. What it wished to remark by itself was kept
@@ -4197,6 +4268,7 @@ impl Stream {
             again: 0,
             stepped: false,
             gave_way: false,
+            asking: None,
         });
     }
 
@@ -6907,6 +6979,9 @@ impl Stream {
             self.finding = None;
             self.let_fitting_go("nothing known now");
             self.waiting = None;
+            if let Some(kept) = &mut self.for_room {
+                kept.asking = None;
+            }
         }
         let changed = fresh.changed();
         self.to_look_at |= fresh.to_look_at;
