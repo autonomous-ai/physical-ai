@@ -2049,14 +2049,16 @@ def first_minute_test():
     expect("sleep-wakes: no step on the return fails", sleep(back_s=1100.0, step_back_ms=6000).run("sleep-wakes"), 1,
            "FAIL steps-on-wake")
 
-    def muted(every_s=200.0, asleep=False, said=True):
+    def muted(every_s=200.0, asleep=False, said=True, thinks=True):
         r = Recording().world(4.0)
         r.add(5.0, "world/events", {"kind": "arrived", "at_us": int(5 * S)})
+        if thinks:
+            step(r, 7.0, "m7", cause="event")
         if said:
             r.add(20.0, "world/state", {"people": [{"track": 1}], "muted": True, **facts("settled"),
                                         "self": {"posture": {"stand": "standing", "share": 100}}})
         t = 21.0
-        while t < 140.0:
+        while thinks and t < 140.0:
             step(r, t, f"m{int(t)}", cause="clock")
             t += every_s
         r.add(60.0, "mood/state", {"asleep": asleep, "mood": "calm"})
@@ -2065,6 +2067,7 @@ def first_minute_test():
     expect("sleep-muted: muted, awake and asking nothing passes", muted().run("sleep-muted"), 0, "PASS rests-muted")
     expect("sleep-muted: asleep while muted fails", muted(asleep=True).run("sleep-muted"), 1, "FAIL awake-muted")
     expect("sleep-muted: stepping every 8 s while muted fails", muted(every_s=8.0).run("sleep-muted"), 1, "FAIL rests-muted")
+    expect("sleep-muted: a thinking that never ran is no rest", muted(thinks=False).run("sleep-muted"), 1, "FAIL thought-before")
     expect("sleep-muted: never muted doesn't make the case", muted(said=False).run("sleep-muted"), 1, "FAIL muted")
 
     def told_to_sleep(muted=19.0, reason="sleep", woken=True, answered=True):

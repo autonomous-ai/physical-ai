@@ -3246,6 +3246,9 @@ def scene_sleep_muted(messages, report, args, requests):
     report.check(not slept, "awake-muted", "awake through the muted span" if not slept
                  else f"asleep while muted, from {(slept[0] - start) / 1e6:.1f} s")
     thought = [m for m in steps(messages) if start <= m.at_us <= end]
+    # With none before it either it's no rest: a thinking that never ran is as silent.
+    before = [m for m in steps(messages) if m.at_us < start]
+    report.check(bool(before), "thought-before", f"{len(before)} step(s) before it was muted")
     # The one that was under way may still end.
     report.check(len(thought) <= 1, "rests-muted", f"{len(thought)} step(s) in {(end - start) / 1e6:.0f} s muted (at most the one under way)")
 
