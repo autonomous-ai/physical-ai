@@ -228,7 +228,9 @@ names, and a page it asks to read to DeepSeek's fetch. With `PAI_MEMORY_NIGHTLY=
 (the product), a day's talk of each person the lamp knows (text only) goes once to
 the same DeepSeek model through the relay, for the memory's nightly pass
 ([memory.md](memory.md)). Beside all this `pai-thought` sends the lamp's other
-model through the relay what was heard and the newest camera pictures, each time it
+model through the relay what was heard and the newest camera pictures, and in a small
+look of its own the newest one beside the last it has kept of the same place, also of
+somebody who sat there before ([whose picture beside whose](thought.md#what-it-saw-today)), each time it
 thinks: when something is new, somebody comes or goes, or something it waited for has
 come, also while nobody speaks to it ([thought.md](thought.md)). A mute or a privacy change ends a line there
 too: an authority with no owner retires the request, which closes its
