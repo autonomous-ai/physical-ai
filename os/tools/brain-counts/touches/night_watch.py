@@ -12,6 +12,7 @@ word that anybody said or the lamp wrote.** `--empty`: the room is known to have
 - **A thought** is a row `asked` of the stream with `new` in it, `round` 1; what began it is that word, with the events that always begin one beside `event`. A small look's question has no `new`
   and is counted apart. *"Nobody there"* is the world it was told (`here.someone` false).
 - **What it did:** the acts, looks, lights, remarks and skills that its answer asks for, by our names of them. What the body really did stands on `act/progress`, by who asked.
+- **In a window shorter than an hour** the bar of 40 goes by the rate. While a list of ours speaks to the lamp nobody is there and yet it's spoken to: only a stretch with nothing played says something about "alone".
 - **A look round** is an act whose name says scan, around, round, peek or search. Two of them, the second beginning within three minutes of the first, are "one after another" (`AFTER_S`).
 - **The same place:** where head and base stood as the thought was asked, pitch, roll and base each within 3 degrees of an earlier thought's (`SAME_DEG`; a picture is the same place for the lamp
   up to 5 of 100 of its width). A place met again within ten minutes is said by itself.
@@ -40,8 +41,12 @@ def of(row, *path):
 
 
 def day_rows(folder):
-    for name in sorted(glob.glob(os.path.join(folder, "day.*.jsonl*"))):
-        with (gzip.open if name.endswith(".gz") else open)(name, "rt", errors="replace") as lines:
+    names = sorted(glob.glob(os.path.join(folder, "day.*.jsonl*")))
+    if not names:
+        raise SystemExit(f"NO RESULT: no day.*.jsonl in {os.path.basename(folder.rstrip('/'))}")
+    for name in names:
+        # The lamp's own are packed, though they are called .jsonl (Pipeline, 30 Dec): by the bytes and not by the name.
+        with nobody.opened(name) as lines:
             for line in lines:
                 if '"stream"' not in line:
                     continue
@@ -131,8 +136,8 @@ def show(found, looks, body, first, last, empty):
     alone = [one for one in found if empty or one["someone"] is False]
     print(f"{clock(first)} to {clock(last)}, {hours:.2f} h; {len(found)} thoughts, {len(alone)} with nobody there{' (the room is known to be empty)' if empty else ''}; it believed in company at {sum(one['someone'] is True for one in found)}; small looks asked {len(looks)}")
     most, when = most_in([one["at"] for one in alone], HOUR)
-    out = {"most": most <= MOST}
-    print(f"**thoughts with nobody there: {len(alone) / hours:.0f} an hour, the most in one hour {most}{f' from {clock(when)}' if when else ''}; bar {MOST}: {say(out['most'])}**")
+    out = {"most": most <= MOST and (hours >= 1 or len(alone) / hours <= MOST)}
+    print(f"**thoughts with nobody there: {len(alone) / hours:.0f} an hour, the most in {'one hour' if hours >= 1 else 'these minutes'} {most}{f' from {clock(when)}' if when else ''}; bar {MOST}: {say(out['most'])}**")
     tens = collections.Counter(int((one["at"] - first) // 600) for one in alone)
     print("in each ten minutes: " + " ".join(str(tens[n]) for n in range(math.ceil((last - first) / 600))) + "\n")
     print("| what began it | thoughts | that asked for something | acts, looks | lights | remarks | skills |\n|---|---:|---:|---:|---:|---:|---:|")
@@ -198,7 +203,7 @@ def test():
         body.take(began + t, JOINTS, {"name": [*HEAD, "shoulder"], "position": [0.0, 0.0, math.radians(turned(t)), 0.0]})
     body.take(began + 50, PROGRESS, {"id": "a", "what": "move.nod", "asked_by": "thought"})
     with tempfile.TemporaryDirectory() as folder:
-        with open(os.path.join(folder, "day.2026-12-31.jsonl"), "w") as file:
+        with gzip.open(os.path.join(folder, "day.2026-12-31.jsonl"), "wt") as file:  # Packed, as the lamp's own.
             file.write("".join(json.dumps(row) + "\n" for row in rows) + '{"by": "stream" broken\n')
         found, looks = thoughts(folder, lambda at: began <= at < began + 7200)
     assert (len(found), len(looks)) == (31, 1) and sum(one["someone"] is False for one in found) == 30
@@ -212,6 +217,8 @@ def test():
         wild.take(began + 60 * n, PROGRESS, {"id": n, "what": "move.scanning" if n else "move.dance_529", "asked_by": "thought"})
     got = show(busy, [], wild, began, began + 7200, False)
     assert got == {"most": False, "rounds": False, "dances": False, "places": False, "thing": True, "machine": False}, got
+    # In half an hour 25 are as many as 50 in a whole one.
+    assert show(busy[:25], [], Body(), began, began + 1800, False)["most"] is False and show(busy[:15], [], Body(), began, began + 1800, False)["most"] is True
     dead = Body()
     for t in range(0, 7200):
         dead.take(began + t, JOINTS, {"name": list(HEAD), "position": [0.0, 0.0, 0.0]})
@@ -235,13 +242,18 @@ def main():
     a, z = nobody.seconds(said.first), nobody.seconds(said.last)
     found, looks = thoughts(said.day, lambda at: a <= (at + 7 * 3600) % 86400 < z)
     body = Body()
-    for at, topic, what in nobody.rows(said.files, said.first, said.last) if said.files else ():
-        if topic in (JOINTS, PROGRESS):
-            body.take(at, topic, what)
-    if not found and not body.at:
-        return "no thought and no move in it"
+    told = [(at, n, topic, what) for name in nobody.each_file(said.files) for n, (at, topic, what) in enumerate(nobody.messages(name))
+            if topic in (JOINTS, PROGRESS) and a <= (at + 7 * 3600) % 86400 < z]
+    for at, _, topic, what in sorted(told, key=lambda row: row[:2]):
+        body.take(at, topic, what)
+    if not found:
+        return "NO RESULT: no thought in the day's record between these times. A lamp that thinks nothing would look the same: is it the right folder, and the right day?"
+    if said.files and not body.at:
+        return "NO RESULT: no body/joint_states between these times"
     known = [one["at"] for one in found] + body.at
     day = max(known) - (max(known) + 7 * 3600) % 86400
+    if min(known) < day:
+        return "NO RESULT: more than one day in it; give the folder or the files of the one night"
     # Up to now, if the hour is still going on.
     show(found, looks, body, day + a, min(day + z, max(known)) if max(known) - day < z - 120 else day + z, said.empty)
 
