@@ -101,6 +101,19 @@ class Count(unittest.TestCase):
             self.assertTrue(question["right"] and question["wrong"] and question["picture"]["by"], question["id"])
             self.assertIn(question["picture"]["licence"], ("CC0 1.0", "Public domain", "CC BY 2.0", "CC BY-SA 2.0", "CC BY-SA 3.0", "CC BY-SA 4.0"))
 
+    def test_a_picture_of_any_width_stays_as_it_is(self):
+        """Upright stripes, a red one among them: 314 wide each row was read a little later than the last, by `sips` as by whoever else goes by the format."""
+        for wide in (314, 315, 317, 320):
+            row = b"".join(b"\x20\x20\xd0" if 100 <= x < 160 else bytes([x // 20 % 2 * 200] * 3) for x in range(wide))
+            with tempfile.TemporaryDirectory() as folder:
+                plain, turned = pathlib.Path(folder, "plain.bmp"), pathlib.Path(folder, "turned.bmp")
+                pictures._write_bmp(plain, [row] * 40)
+                self.assertTrue(pictures._read_bmp(plain) == (wide, 40, [row] * 40), wide)
+                # By another program than this one: turned round twice by `sips`.
+                pictures._sips("-r", "180", "-s", "format", "bmp", plain, "--out", turned)
+                pictures._sips("-r", "180", "-s", "format", "bmp", turned, "--out", turned)
+                self.assertTrue(pictures._read_bmp(turned) == (wide, 40, [row] * 40), f"{wide}, by sips")
+
     def test_a_run_looks_answers_and_tells_a_failure_apart(self):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Model)
         threading.Thread(target=server.serve_forever, daemon=True).start()
