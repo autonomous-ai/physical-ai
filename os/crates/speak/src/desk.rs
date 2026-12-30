@@ -112,6 +112,8 @@ struct Saying {
     quieted: Option<&'static str>,
     /// Somebody said words while it stood still in the middle of its own.
     spoken_over: bool,
+    /// It answers somebody in need (contract 0.566): nothing that rings comes in between.
+    care: bool,
 }
 
 /// A line said to the lamp whose answer nobody has heard yet.
@@ -122,6 +124,8 @@ struct Owed {
     settled: bool,
     /// When the line ended, once that is known.
     ended_us: Option<u64>,
+    /// It is of a care turn (contract 0.566), whoever it was said to: nothing that rings goes before its answer.
+    care: bool,
 }
 
 /// A remark of the lamp's own that was begun. It may come in more asks than one, all with the same cause.
@@ -180,9 +184,9 @@ pub struct Desk {
     unheard: Vec<String>,
     /// The newest line said to the lamp whose answer nobody has heard yet, and whether that is for good.
     owed: Option<Owed>,
-    /// A line of a care turn whose answer isn't over yet (contract 0.566), whoever it was said to: nothing that rings goes before that.
-    /// It is told to nobody, and goes with the answer.
-    cared: Option<String>,
+    /// The lines whose answer is over, or that get none: the newest last. The verdict of a care turn may come only then, as such
+    /// words are answered at once: nothing is owed any more.
+    answered: Vec<String>,
     /// The last remark of its own that was heard.
     remark: Option<Remark>,
     /// The lines in which somebody called the lamp, as it stands, and of which it isn't settled yet. More than one, where a
@@ -224,7 +228,7 @@ impl Desk {
         let answers: Vec<String> = ask.lines().map(str::to_owned).collect();
         let taken = self.takes_words(ask, piece);
         if taken.is_err() {
-            self.answered(|line| answers.iter().any(|one| one == line));
+            self.no_longer_owed(|line| answers.iter().any(|one| one == line));
         }
         taken
     }
@@ -269,9 +273,10 @@ impl Desk {
         }
         // It came just after the verdict that would have ended it here ([`Desk::settled`]). Kept to wait, it
         // would have the voice's turn, for which that answer waits. What a person set to sound at its time is said now, and the
-        // answer behind it, but for the answer of a care turn.
-        let owed = self.owed.as_ref().is_some_and(|owed| owed.settled);
-        if ask.answers_nobody && (owed && !ask.rings || self.cared.is_some()) {
+        // answer behind it, but for the answer of a care turn, to its end.
+        let first = |owed: &Owed| owed.settled && (!ask.rings || owed.care);
+        let care = self.asks.iter().any(|one| one.care);
+        if ask.answers_nobody && (self.owed.as_ref().is_some_and(first) || ask.rings && care) {
             return Err(VoiceNow::ANSWER_FIRST);
         }
         // The rest of a remark whose moment went by while it was written.
@@ -306,7 +311,10 @@ impl Desk {
             act_gone: false,
             quieted: None,
             spoken_over: false,
+            care: false,
         };
+        let owed = self.owed.as_ref().filter(|owed| owed.care);
+        saying.care = owed.is_some_and(|owed| saying.answers(&owed.line));
         // Its sound may be there at once: what may not be said is over before anything looks for sound.
         if let Some(may) = &self.may_say {
             saying.goes_by(may);
@@ -362,6 +370,7 @@ impl Desk {
     /// A person's stop: all that was asked before they said it ends.
     pub fn stop(&mut self, stop: &GateStop) {
         let why = why_stopped(stop.by);
+        self.owed.take_if(|owed| owed.care);
         for saying in &mut self.asks {
             if saying.ask.asked_us <= stop.said() {
                 saying.end(why, Some(PERSON.to_owned()));
@@ -417,26 +426,27 @@ impl Desk {
         self.called.retain(|line| !answered(line));
     }
 
-    /// The answer to such a line is over, or none comes.
-    fn answered(&mut self, is: impl Fn(&str) -> bool) {
-        self.cared.take_if(|line| is(line));
-        self.no_longer_owed(is);
+    /// The answer to `lines` is over, or none comes.
+    fn answered(&mut self, lines: Vec<String>) {
+        self.no_longer_owed(|line| lines.iter().any(|one| one == line));
+        self.answered.retain(|line| !lines.contains(line));
+        self.answered.extend(lines);
+        let old = self.answered.len().saturating_sub(LEAVES_KEPT);
+        self.answered.drain(..old);
     }
 
     /// What the mind made of a line: one it says nothing to gets no answer, and none is owed once its
     /// answer is over, also when none of it came here.
     pub fn decided(&mut self, decision: &MindDecision) {
         if decision.cause == MindCause::Line && (!decision.said || decision.over.is_some()) {
-            self.answered(|line| {
-                decision.cause_id == line || decision.also.iter().any(|also| also == line)
-            });
+            let also = decision.also.iter().cloned();
+            self.answered(also.chain([decision.cause_id.clone()]).collect());
         }
     }
 
     /// The mind that owed an answer is gone, and the answer with it.
     pub fn mind_gone(&mut self) {
         self.owed = None;
-        self.cared = None;
         self.called.clear();
     }
 
@@ -613,11 +623,23 @@ impl Desk {
         self.called.retain(|line| *line != verdict.line);
         self.settled(&verdict.line, verdict.called.open);
         if verdict.care {
-            self.nothing_rings();
-            // A second reading may say it once that answer is over: then nothing is left to wait for.
-            let waits = self.asks.iter().any(|one| one.answers(&verdict.line));
-            if verdict.again.is_none() || waits {
-                self.cared = Some(verdict.line.clone());
+            self.cares(verdict);
+        }
+    }
+
+    /// Somebody is in need: nothing rings before their answer is over. What of it is here already says so itself, and what is still to
+    /// come is owed, whoever the line was said to. A newer line said to the lamp takes the place of that, as ever, and a stop ends it.
+    fn cares(&mut self, verdict: &CallVerdict) {
+        self.nothing_rings();
+        let mut here = false;
+        for one in (self.asks.iter_mut()).filter(|one| one.answers(&verdict.line)) {
+            one.care = true;
+            here = true;
+        }
+        if !here && !self.answered.contains(&verdict.line) {
+            self.owes(verdict);
+            if let Some(owed) = (self.owed.as_mut()).filter(|owed| owed.line == verdict.line) {
+                owed.care = true;
             }
         }
     }
@@ -638,6 +660,7 @@ impl Desk {
             Some(CallKind::Pause) => StopBy::Wait,
             _ => return,
         };
+        self.owed.take_if(|owed| owed.care);
         // What was asked since they said it isn't what they stopped.
         let said_us = verdict.ended_us.unwrap_or(verdict.at_us);
         for saying in self
@@ -671,6 +694,7 @@ impl Desk {
                 line: verdict.line.clone(),
                 settled: verdict.settled,
                 ended_us,
+                care: false,
             });
         }
     }
@@ -974,7 +998,13 @@ impl Desk {
         }
         while let Some(at) = self.asks.iter().position(|one| one.words.ended().is_some()) {
             let over = self.asks.remove(at);
-            self.answered(|line| over.ask.lines().any(|one| one == line));
+            let lines: Vec<String> = over.ask.lines().map(str::to_owned).collect();
+            // One that nobody heard is asked for again.
+            if over.begun.is_some() {
+                self.answered(lines);
+            } else {
+                self.no_longer_owed(|line| lines.iter().any(|one| one == line));
+            }
             self.tell.extend(over.over(now_us));
         }
         std::mem::take(&mut self.tell)

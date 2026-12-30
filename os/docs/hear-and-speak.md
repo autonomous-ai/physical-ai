@@ -105,8 +105,9 @@ behind it, whole, and its time to begin counts from the end of what rings: two t
 its way, and with somebody talking all the while a timer came 21 s late.
 
 **But whoever is in need is answered before anything rings** (contract 0.566): a settled verdict with `care`, whoever the line was
-said to, ends what rings, also as it sounds, and until that answer is over, or it is known that none comes, nothing that rings is
-taken. The mind offers it again behind it. What ends says `user_interrupted`, as by any line, and nothing here tells more. Where
+said to, ends what rings, also as it sounds, and until that answer is over nothing that rings is taken. That goes with what is
+owed and with the answer itself, and has no memory of its own: a newer line said to the lamp takes its place, a stop ends it, and
+behind an answer that was over before the verdict came nothing is owed. The mind offers what rings again behind it. What ends says `user_interrupted`, as by any line, and nothing here tells more. Where
 that verdict is lost, `world/state` tells the line once a second, and `in_need_us` with it: what rings then ends as well.
 
 **A piece that comes late** leaves a pause, as the sentence before it has ended. If the talk's writer is gone, its end
