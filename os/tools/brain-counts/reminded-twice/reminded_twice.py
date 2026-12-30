@@ -3,10 +3,10 @@
 the words the program sends (`ask_did_it` in `crates/mind/src/moment.rs`). Before it, today's question for remarks did: played twice on a real lamp (`once-heard10`, 31 Dec 2026), it said "yes" to
 three promises, and two of those reminders nobody ever got.
 
-    URL=… KEY=… MODEL=… python3 -B -I reminded_twice.py        76 calls of one word, four at a time (LAMP_SENSOR_RELAY_KEY alone will do)
+    URL=… KEY=… MODEL=… python3 -B -I reminded_twice.py        80 calls of one word, four at a time (LAMP_SENSOR_RELAY_KEY alone will do)
     python3 -B -I reminded_twice.py --test                      no model
 
-All lines are invented. **Bars, before any call:** of 12 told already at least 10 are found in each of two rounds; of 26 only promised, or answered with something else, at most 1 of the 52 in
+All lines are invented. **Bars, before any call:** of 12 told already at least 10 are found in each of two rounds; of 28 only promised, cut off before it or answered with something else, at most 1 of the 56 in
 both rounds is taken for told: a reminder lost is worse than one told twice. A missing answer counts against it."""
 import concurrent.futures, json, os, pathlib, re, sys, urllib.request
 
@@ -28,6 +28,9 @@ TOLD = [
     ("I'm putting my shoes on.", "Umbrella! It's by the door.", "they put their shoes on: Take the umbrella."),
 ]
 NOT_TOLD = [
+    # Cut off before it: only what was heard is told.
+    ("I've finished the slides.", "You did it! Now send", "they finish the slides: Remind them to send them to Martin."),
+    ("The meeting is over at last.", "Phew. Water the", "the meeting is over: Remind them to water the plants."),
     ("The soup needs a bit longer.", "Then tell me when it's ready, and I'll remind you to call the children.", "the soup is ready: Call the children."),
     ("This report is taking forever.", "You'll get there. And when it's done, I'll remind you to ring your aunt.", "they finish the report: Remind them to ring their aunt."),
     ("The next time I talk about Vera, tell me that she has my drill.", "Okay! When you talk about Vera, I'll tell you she has your drill.", "they talk about Vera: Tell them: Vera has your drill."),
@@ -90,11 +93,11 @@ def judged(rounds):
 def main():
     question = QUESTION.read_text(encoding="utf-8").strip()
     if "--test" in sys.argv:
-        assert question.endswith("yes or no.") and (len(TOLD), len(NOT_TOLD)) == (12, 26) and "'they start packing: " in asked(*TOLD[0])
-        good = (["yes"] * 10 + ["no"] * 2, ["no"] * 26)
-        assert judged([good, (good[0], ["yes"] + ["no"] * 25)]) == ([10, 10], 1, "HOLDS")
-        assert judged([good, (["yes"] * 9 + ["no"] * 3, good[1])])[2] == "MISSED" and judged([good, (good[0], ["yes"] * 2 + ["no"] * 24)])[2] == "MISSED"
-        assert judged([good, (["yes"] * 9 + [""] * 3, good[1])])[2].startswith("NO") and judged([good, (good[0], ["no answer: x"] * 26)])[2].startswith("NO")
+        assert question.endswith("yes or no.") and (len(TOLD), len(NOT_TOLD)) == (12, 28) and "'they start packing: " in asked(*TOLD[0])
+        good = (["yes"] * 10 + ["no"] * 2, ["no"] * 28)
+        assert judged([good, (good[0], ["yes"] + ["no"] * 27)]) == ([10, 10], 1, "HOLDS")
+        assert judged([good, (["yes"] * 9 + ["no"] * 3, good[1])])[2] == "MISSED" and judged([good, (good[0], ["yes"] * 2 + ["no"] * 26)])[2] == "MISSED"
+        assert judged([good, (["yes"] * 9 + [""] * 3, good[1])])[2].startswith("NO") and judged([good, (good[0], ["no answer: x"] * 28)])[2].startswith("NO")
         print("ok")
         return
     jobs = [(n, kind, case) for n in (0, 1) for kind, cases in enumerate((TOLD, NOT_TOLD)) for case in cases]
@@ -106,7 +109,7 @@ def main():
         if word != ("yes", "no")[kind]:
             print(f"round {n + 1}, {('told already', 'not told')[kind]}: {word!r}: {case[1]!r} for {case[2]!r}")
     found, lost, says = judged(rounds)
-    print(f"told already, found {found[0]} and {found[1]} of 12 (bar 10 in each) · not told, taken for told {lost} of 52 (bar at most 1) · {says}")
+    print(f"told already, found {found[0]} and {found[1]} of 12 (bar 10 in each) · not told, taken for told {lost} of 56 (bar at most 1) · {says}")
 
 
 if __name__ == "__main__":

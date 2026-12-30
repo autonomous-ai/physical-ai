@@ -34952,6 +34952,7 @@ async fn a_promise_to_remind_them_is_not_the_reminder() {
             there: 1,
             listed: Some(true),
             secret: false,
+            night: false,
         };
         let mind = Mind::new(
             Arc::new(Asks(tx)),
