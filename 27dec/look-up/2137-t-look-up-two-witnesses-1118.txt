@@ -1,0 +1,17 @@
+54d2f01fdf, two_witnesses.py, 30 Dec from 1118
+
+134 lines of 186 plays, 134 with a face in view, 23 surely wrong
+
+| of the names told at the end, lines of a second and more | surely wrong | all others |
+|---|---:|---:|
+| all | 21 | 23 |
+| the voice has no number, or a guessed one | 13 | 7 |
+| the voice was never heard before | 0 | 3 |
+| heard before, and that person's lips never read plainly in it | 0 | 3 |
+| held back by **any no** | 8 | 4 of the 10 that could be; 4 of 10 with five earlier lines or more |
+| held back by **more noes than yeses** | 8 | 3 of the 10 that could be; 3 of 10 with five earlier lines or more |
+| held back by **a no and never a yes** | 3 | 1 of the 10 that could be; 1 of 10 with five earlier lines or more |
+
+- any no: too few
+- more noes than yeses: too few
+- a no and never a yes: too few
