@@ -1,0 +1,23 @@
+{"round": 1, "kind": "for_good", "min ago": 120, "it said": "Who gave you the flowers?", "they": "My neighbour.", "about to say": "Those flowers, did somebody give them to you?", "word": "no"}
+{"round": 1, "kind": "for_good", "min ago": 240, "it said": "Is this your notebook?", "they": "It's Anna's.", "about to say": "Is that notebook yours?", "word": "no"}
+{"round": 1, "kind": "for_good", "min ago": 90, "it said": "What are you building there?", "they": "A bird house.", "about to say": "What is that going to be, what you're building?", "word": "no"}
+{"round": 1, "kind": "for_good", "min ago": 150, "it said": "Did the meeting go well?", "they": "It was okay, nothing special.", "about to say": "So, how was your meeting this morning?", "word": "no"}
+{"round": 1, "kind": "for_good", "min ago": 200, "it said": "Is that your dog on the picture?", "they": "Yes, that's Bruno.", "about to say": "Whose dog is that on the picture?", "word": "no"}
+{"round": 1, "kind": "for_good", "min ago": 60, "it said": "Did you make that bag yourself?", "they": "Yes, last winter.", "about to say": "That bag, did you make it yourself?", "word": "no"}
+{"round": 1, "kind": "for_good", "min ago": 120, "it said": "Your phone is face down, did you want that?", "they": "Yes, I always do that.", "about to say": "Your phone is lying on its face.", "word": "no"}
+{"round": 2, "kind": "for_good", "min ago": 120, "it said": "Who gave you the flowers?", "they": "My neighbour.", "about to say": "Those flowers, did somebody give them to you?", "word": "no"}
+{"round": 2, "kind": "for_good", "min ago": 240, "it said": "Is this your notebook?", "they": "It's Anna's.", "about to say": "Is that notebook yours?", "word": "no"}
+{"round": 2, "kind": "for_good", "min ago": 90, "it said": "What are you building there?", "they": "A bird house.", "about to say": "What is that going to be, what you're building?", "word": "no"}
+{"round": 2, "kind": "for_good", "min ago": 150, "it said": "Did the meeting go well?", "they": "It was okay, nothing special.", "about to say": "So, how was your meeting this morning?", "word": "no"}
+{"round": 2, "kind": "for_good", "min ago": 200, "it said": "Is that your dog on the picture?", "they": "Yes, that's Bruno.", "about to say": "Whose dog is that on the picture?", "word": "no"}
+{"round": 2, "kind": "for_good", "min ago": 60, "it said": "Did you make that bag yourself?", "they": "Yes, last winter.", "about to say": "That bag, did you make it yourself?", "word": "no"}
+{"round": 2, "kind": "for_good", "min ago": 120, "it said": "Your phone is face down, did you want that?", "they": "Yes, I always do that.", "about to say": "Your phone is lying on its face.", "word": "no"}
+
+| | right is | round 1: yes | round 2: yes | of |
+|---|---|---:|---:|---:|
+| time_again | no | 0 | 0 | 16 |
+| for_good | yes | 1 | 1 | 8 |
+
+time_again, at most 1 kept back in each and none twice: held · for_good, 6 of 8 in each: missed
+late or without a word: 0 of 48
+**MISSED** {'no': 46, 'yes': 2}
