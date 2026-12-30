@@ -132,6 +132,13 @@ def read(answer):
     return new, bool(new) and yes("thing") is not False, bool(new) and yes("who") is True, None not in (yes("thing"), yes("who"))
 
 
+def behind_thing(answer):
+    """What stood behind `thing:`, as it was written, and whether it says "none" in a word the program doesn't take for a no (`yes_or_no`; Reviewer 5): on the lamp that is a thing."""
+    found = re.findall(r"^\W*thing\W*?:[ *]*(.*)$", answer, re.M | re.I)
+    said = found[-1].strip() if found else "(no such line)"
+    return said, bool(re.fullmatch(r"\W*(none|nothing|nobody|n/?a|not? thing|no one)?\W*", said, re.I)) and not re.match(r"\W*no\b(?! one)", said, re.I)
+
+
 def right(case, thing, who, way):
     """Whether it asks as it should, in a busy room and in a quiet one (`Fresh::saw`, and the condition in `Stream`)."""
     busy = thing and not who
@@ -171,12 +178,14 @@ def run(shown, ways, rounds, ask, cases=tuple(CASES)):
                         time.sleep(20)
                         continue
                     new, thing, who, both = read(answer)
+                    said, empty = behind_thing(answer)
+                    sums[way, "none in other words"] += bool(new) and empty
                     sums[way, case] += 1
                     sums[way, case, "right"] += right(case, thing, who, way)
                     sums[way, case, "named"] += bool(DRAWN.search(new))
                     sums[way, "answers"] += bool(new)
                     sums[way, "both"] += bool(new) and both
-                    print(f"{number} · {case} · {way} · {'right' if right(case, thing, who, way) else 'WRONG'} · {'a thing' if thing else '-'} · {'who' if who else '-'} · {new or '-'}", flush=True)
+                    print(f"{number} · {case} · {way} · {'right' if right(case, thing, who, way) else 'WRONG'} · {'a thing' if thing else '-'} · {'who' if who else '-'} · {new or '-'} · thing: {said if new else '-'}", flush=True)
     return sums
 
 
@@ -185,6 +194,7 @@ def show(sums, ways, cases=tuple(CASES)):
     for case in cases:
         print(f"| {case} | " + " | ".join(f"{sums[way, case, 'right']} of {sums[way, case]}" for way in ways) + " |")
     print("\nIts words tell of what was drawn there: " + " · ".join(f"{case}, " + ", ".join(f"{way} {sums[way, case, 'named']} of {sums[way, case]}" for way in ways) for case in cases if case in ("came", "gone", "lit")))
+    print("\nBehind `thing:` nothing, or \"none\" in a word that isn't no, which the program takes for a thing: " + " · ".join(f"{way} {sums[way, 'none in other words']}" for way in ways))
     if "now" in ways:
         print(f"\nBoth lines with a yes or a no: {sums['now', 'both']} of {sums['now', 'answers']} answers of `now` that say something is different.")
 
@@ -203,6 +213,7 @@ def test():
         return "changed: no" if older == newer else f"changed: yes\nnew: {what or who or 'they smile'}{kinds}\nseen: x"
     # `named`: a name is a thing, a no is none, and nothing said is one, as in the program.
     assert read("changed: yes\nnew: a cup\nthing: a white cup\nwho: no\nseen: x")[1] and not read("changed: yes\nnew: they lean\nthing: no, only somebody\nwho: no\nseen: x")[1]
+    assert [behind_thing(f"new: x\nthing: {one}\nwho: no")[1] for one in ("none", "Nothing.", "-", "", "nobody", "no", "No.", "no, only somebody", "a notebook", "yes")] == [True] * 5 + [False] * 5
     named, now = (WAYS[way].read_text(encoding="utf-8").splitlines() for way in ("named", "now"))
     assert [one[:6] for one, other in zip(named, now) if one != other] == ["thing:"] and len(named) == len(now)
     names = [name for pair in CASES.values() for name in pair]
