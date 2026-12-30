@@ -55,6 +55,8 @@ struct Relay {
 }
 static RELAY: OnceLock<Relay> = OnceLock::new();
 
+/// How long the last lines are given to reach the journal, before a process ends or becomes another.
+const LAST_LINES: Duration = Duration::from_millis(500);
 /// Kept for the journal while it does not take lines: at most this much.
 pub const MOST_HELD: usize = 64 * 1024;
 /// A line longer than this goes out in pieces rather than waiting for its
@@ -127,7 +129,7 @@ pub struct Guard {
 impl Drop for Guard {
     fn drop(&mut self) {
         if self.installed {
-            finish(Duration::from_millis(500));
+            finish(LAST_LINES);
         }
     }
 }
@@ -168,7 +170,7 @@ pub fn replace_with(program: &mut Command) -> io::Error {
     let Some(relay) = RELAY.get() else {
         return program.exec();
     };
-    finish(Duration::from_millis(500));
+    finish(LAST_LINES);
     if let Err(error) = rustix::stdio::dup2_stderr(&relay.real) {
         return error.into();
     }
