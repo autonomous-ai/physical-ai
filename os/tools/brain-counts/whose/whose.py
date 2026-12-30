@@ -77,7 +77,8 @@ def sounded(folder):
 
 
 def lies_in(clip, lines):
-    return [line for line, (first, last) in lines.items() if min(last, clip["to"]) - max(first, clip["from"]) >= INSIDE_MS]
+    # A bare "Yes." is shorter than that: half of such a line is enough.
+    return [line for line, (first, last) in lines.items() if min(last, clip["to"]) - max(first, clip["from"]) >= min(INSIDE_MS, (last - first) / 2)]
 
 
 def one(said, target, lines, taken, called=None):
@@ -156,6 +157,9 @@ def test():
                                       ({"a": both}, {"a": True}, 0, None), ({"a": both, "b": mine}, {"a": True}, None, True), ({}, {}, None, None),
                                       ({"a": before}, {"a": True}, None, None)):
         assert one(said, 1, lines, taken, called) is got, (lines, taken, called)
+    # A bare "Yes." of 200 ms in its clip, one that only touches it, and a long line that does.
+    clip = {"from": 9000, "to": 12000}
+    assert [lies_in(clip, {"a": span}) for span in ([11400, 11600], [8850, 9050], [8000, 9250], [8000, 9300])] == [["a"], [], [], ["a"]]
     cases = json.loads(pathlib.Path(__file__).with_name("whose-40.json").read_text())
     assert [sum(case["kind"] == kind for case in cases) for kind in KINDS] == [10] * 4
     calls = [case["say"][0][1] for case in cases if case["kind"] == "murmur"]
