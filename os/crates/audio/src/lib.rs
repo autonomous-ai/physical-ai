@@ -44,6 +44,11 @@ pub const CAPTURE_SAMPLES: usize = 160;
 pub const RENDER_SAMPLES: usize = 240;
 pub const BLOCK_MS: u32 = 10;
 
+/// How long after the speaker's last sound its echo can still come: the longest delay [`EchoProcessor::capture`] takes, and as
+/// much again for the room.
+const ECHO_COMES_FOR: u32 = 2 * MAX_DELAY_MS as u32 / BLOCK_MS;
+const MAX_DELAY_MS: u16 = 500;
+
 pub type CaptureBlock = [i16; CAPTURE_SAMPLES];
 pub type RenderBlock = [i16; RENDER_SAMPLES];
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -76,6 +81,8 @@ pub struct EchoProcessor {
     /// The canceller of [`Self::with_over_voice`], and its last block.
     over_voice: Option<Box<AudioProcessing>>,
     over_voice_block: Option<CaptureBlock>,
+    /// Blocks since the speaker was last given a sound.
+    silent: u32,
 }
 
 impl EchoProcessor {
@@ -98,6 +105,7 @@ impl EchoProcessor {
             linear: None,
             over_voice: None,
             over_voice_block: None,
+            silent: u32::MAX,
         }
     }
 
@@ -120,7 +128,9 @@ impl EchoProcessor {
     /// anybody speak?", and shuts out short words over the lamp with the echo;
     /// this one is for a listener that knows the word it waits for, and
     /// keeps more of the echo. Off by default. On, [`Self::capture`] returns
-    /// exactly the blocks it returns off, and costs a second canceller.
+    /// exactly the blocks it returns off, and costs a second canceller while
+    /// the lamp sounds. With no echo to take out both return the same, so it
+    /// rests then, and the first one's blocks are its own.
     pub fn with_over_voice(mut self) -> Self {
         self.over_voice = Some(Box::new(Self::build(self.noise_suppression, false, true)));
         self.reset();
@@ -156,6 +166,7 @@ impl EchoProcessor {
             *over_voice = Self::build(self.noise_suppression, false, true);
         }
         self.over_voice_block = None;
+        self.silent = u32::MAX;
         self.observer.reset();
         if let Some(steady) = self.steady.as_mut() {
             steady.reset();
@@ -172,6 +183,12 @@ impl EchoProcessor {
         // Whose the sound is, is judged by what the speaker was given, as it was given: a move of the reference would
         // look like a sound that isn't the lamp's.
         self.observer.render(samples);
+        let sounds = samples.iter().any(|sample| *sample != 0);
+        self.silent = if sounds {
+            0
+        } else {
+            self.silent.saturating_add(1)
+        };
         let steadied;
         let samples = match self.steady.as_mut() {
             Some(steady) => {
@@ -184,7 +201,9 @@ impl EchoProcessor {
         self.inner
             .process_render_f32(&[&self.render_input], &mut [&mut self.render_output])
             .map_err(|e| io::Error::other(format!("AEC render: {e:?}")))?;
-        if let Some(over_voice) = self.over_voice.as_deref_mut() {
+        if self.silent <= ECHO_COMES_FOR
+            && let Some(over_voice) = self.over_voice.as_deref_mut()
+        {
             over_voice
                 .process_render_f32(&[&self.render_input], &mut [&mut self.render_output])
                 .map_err(|e| io::Error::other(format!("AEC render: {e:?}")))?;
@@ -210,10 +229,10 @@ impl EchoProcessor {
     ) -> Result<CaptureBlock> {
         self.linear = None;
         self.over_voice_block = None;
-        if device_delay_ms > 500 {
+        if device_delay_ms > MAX_DELAY_MS {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "AEC device delay exceeds 500 ms",
+                format!("AEC device delay exceeds {MAX_DELAY_MS} ms"),
             )
             .into());
         }
@@ -247,6 +266,10 @@ impl EchoProcessor {
                 .all(|sample| sample.is_finite())
         {
             self.linear = Some(self.linear_output[0].map(float_to_pcm));
+        }
+        if self.silent > ECHO_COMES_FOR {
+            self.over_voice_block = self.over_voice.is_some().then_some(clean);
+            return Ok(clean);
         }
         // Only for `over_voice`: it never fails the block above.
         if let Some(over_voice) = self.over_voice.as_deref_mut()

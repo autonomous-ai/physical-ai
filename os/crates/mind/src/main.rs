@@ -268,9 +268,6 @@ fn run(args: Args) -> Result<(), String> {
         Ok(record) => mind.recording(record),
         Err(error) => eprintln!("pai-mind: the day's record isn't kept: {error}"),
     }
-    // Counted with the talk's model asked first, and not with the stream's alone, which takes nearly every line that
-    // nobody answered (Bench M2 (b) on #12992, 26 Dec).
-    let answered_within = (talks.is_some()).then_some(pai_mind::call::ANSWERED_WITHIN);
     match thinks_first(&args) {
         Ok(model) => mind.thinks_first_with(model),
         Err(why) => eprintln!(
@@ -278,13 +275,16 @@ fn run(args: Args) -> Result<(), String> {
         ),
     }
     let asking = match stream {
-        Ok(model) => Some(Asking {
-            model: Arc::new(model.at_temperature(0.0)),
-            talks,
-            runtime: runtime.handle().clone(),
-            talk: Some(Arc::clone(&mind)),
-            answered_within,
-        }),
+        Ok(model) => {
+            let model: Arc<dyn Model> = Arc::new(model.at_temperature(0.0));
+            mind.at_once_with(Arc::clone(&model));
+            Some(Asking {
+                model,
+                talks,
+                runtime: runtime.handle().clone(),
+                talk: Some(Arc::clone(&mind)),
+            })
+        }
         Err(why) => {
             eprintln!("pai-mind: nobody to ask whom a line was said to: {why}");
             None
@@ -305,13 +305,20 @@ fn run(args: Args) -> Result<(), String> {
         runtime.spawn(async move {
             let behind = chat.behind().map(|next| ("the model behind it", next));
             for (which, chat) in [("its model", Arc::new(chat))].into_iter().chain(behind) {
+                let answer = chat.next_answer();
                 match chat.reach().await {
                     Ok(status) if (200..300).contains(&status) => {
                         eprintln!("pai-mind: {which} answers (HTTP {status})");
+                        continue;
                     }
                     Ok(status) => eprintln!("pai-mind: {which} can't be reached: HTTP {status}"),
                     Err(why) => eprintln!("pai-mind: {which} can't be reached: {why}"),
                 }
+                // The check reads the newest of these lines, and nobody asks again: the first line that it answers takes this one back.
+                tokio::spawn(async move {
+                    answer.await;
+                    eprintln!("pai-mind: {which} answers by now");
+                });
             }
         });
         if args.own_keys.is_some() {

@@ -621,11 +621,13 @@ mod tests {
             operation: "pre_open_lock",
             code: None,
             detail: "lock directory ancestor has an untrusted owner".into(),
+            at: None,
         };
         let close = pai_body::linux::Diagnostic {
             operation: "tty_close",
             code: Some(5),
             detail: "input/output error".into(),
+            at: None,
         };
         assert_eq!(
             why_not(Some(&lock), None, std::slice::from_ref(&close)),

@@ -40,7 +40,7 @@ shutdown: ...`) and one JSON line of the steps at the end:
 | Say | The lamp says `shutdown::GOING_TO_SLEEP`, "Going to sleep now. Unplug me when my light turns green." (`pai_msgs::GOING_TO_SLEEP`), asked of `pai-act` as set-up's own line (`from: part`, `part:shutdown`, [brain-v3-contract.md](brain-v3-contract.md)) with `args.priority: safety`, so no other line goes before it. It is asked in the lamp's language (`pai_msgs::setup_lines`), and `pai-speak` says it as written. It is waited for until it has been said whole. Otherwise it is said as "not said" with why, and the shutdown goes on. A dry run says it too, so that it can be heard. | 10 s (`SAY_WITHIN`) |
 | Pause | `pai-keeper pause`: each part that honours `robot/pause` takes no new work, and the body goes to rest, folding if it stands. A product lamp has no keeper (lamp-52e6 on 7071): that is said as "no keeper on this lamp: the body rests as it stops", and no resume is asked; any other failed pause is said too. Either way the body's own stop folds it. | one command |
 | Rest | The body's `body/joint_states`, fresh, every 100 ms: every joint still within 0.01 rad (about 6 counts) for 2 s (`STILL_FOR`, HAL-4.12's two seconds). | 15 s (`REST_WITHIN`): a standing lamp folds over its 6 s stand time and is then still for 2 s. After it the shutdown goes on and says so. |
-| Stop | `systemctl stop pai.target` with every part named and each read back `inactive` or `failed`, and the reset's starters and writers stopped with it (`reset::stop_and_wait`). The body folds on its stop and keeps its torque. Stopped, the pause is cleared, so a lamp started again without a power-up is not left paused. The voice is stopped on its own first, with `pai-setup-done.path`, which would otherwise start the target, and with it the voice, again while it stops (lamp-52e6, 28 Oct: the voice back for 6 s between the two stops) (`VOICE_FIRST`; a dry run starts the path again with the rest): a voice that loses the privacy switch while it stops counts it a fault, so its restart guard muted lamp-52e6 at each next power-on (27 Oct). Every other stop of the target is voice-first by the units themselves: the product's `pai-voice.service` is `After=pai-controls.service` and pai-controls is no longer after the voice, so `systemctl stop pai.target`, the reset's `reset::stop_and_wait` and the keeper's `stop lamp` and `restart` (the app's restart) stop the voice before Controls. `VOICE_FIRST` stays for a lamp whose units are older. | each part's own `TimeoutStopSec` (the body's 25 s) |
+| Stop | `systemctl stop pai.target` with every part named and each read back `inactive` or `failed`, and the reset's starters and writers stopped with it (`reset::stop_and_wait`). The body folds on its stop and keeps its torque. Stopped, the pause is cleared, so a lamp started again without a power-up is not left paused. Earlier Software V2 builds stopped the voice on its own first, with `pai-setup-done.path`, which would otherwise start the target, and with it the voice, again while it stops (lamp-52e6, 28 Oct: the voice back for 6 s between the two stops) (`VOICE_FIRST`; a dry run starts the path again with the rest): a voice that loses the privacy switch while it stops counts it a fault, so its restart guard muted lamp-52e6 at each next power-on (27 Oct). Every other stop of the target is voice-first by the units themselves: the product's `pai-voice.service` is `After=pai-controls.service` and pai-controls is no longer after the voice, so `systemctl stop pai.target`, the reset's `reset::stop_and_wait` and the keeper's `stop lamp` and `restart` (the app's restart) stop the voice before Controls. `VOICE_FIRST` stays for a lamp whose units are older. | each part's own `TimeoutStopSec` (the body's 25 s) |
 | Let go | 0.4 s after the stop (`LET_GO_AFTER`, HAL-4.12), `pai-body-measure let-go` as the body's user (`setpriv --reuid=pai --regid=pai --groups=dialout`; the servo port's owner refuses root): it takes the port and its lock as the body does, reads each joint, and only for a lamp that is down, the head within 20 counts of `lamp.env`'s `--home` and the arm within 20 of its `--folded-arm` (a seated lamp has none, and its arm is not judged), writes torque off to all five and reads each joint's torque back. One JSON line, each joint with where it was and its torque. A lamp found up keeps its torque: let go, it would fall. | the port's own read deadlines, well under a second |
 | Light | Only after a let-go whose report says so, `"let_go": {"let_go": true, …}` under the port's report: the setup light's ring writer (`pai_ring::linux::open_setup`, which the voice has let go with its stop) shows the whole ring in soft green, steady (`SetupLook::Unplug`), and is left with that frame on. A lamp not let go (found up, `"let_go": false`, or a let-go that failed) is never lit green, since green is the "Unplug me" the lamp just said and an arm held up by its torque would fall: `not_lit` "not let go: keep it plugged in" (`NOT_LET_GO`; `a_lamp_not_let_go_never_turns_the_ring_green`). | one frame |
 | Sync | `sync`. | |
@@ -62,16 +62,11 @@ go and lit, and then starts again every `lamp*` unit that was active before its 
 a person asks: `pai-cloud` reads it for the app (below); the button's, below; the voice's
 comes with a later change. The runner itself is not behind it: it is only ever started by
 one of those, or by hand. The product sets it on in every unit whose part reads it (#4867).
-For the button it is set on three units: Controls
-(`pai-controls.service`), the voice (`pai-voice.service`, which hands it to
-its ring worker, and to its provider worker so a model with no
-`prepare_to_unplug` says to turn it off from the app first, #4595, unplug.md) and setup's watcher (`pai-setup-reset.service`).
-The product sets it on in all four, those three and `pai-cloud.service`
-(#4867); before that it was off in all four until the button's 5 to 15 s
-hold, beside the 2 to 5 s sleep on the same button, was checked on a
-product lamp (#3697). The app's Turn off was shown
-on lamp-0c89 (#3698) and was on with it in #4633; it is on again with the
-switch (#4867). Setup's
+In Software V3 the switch is set in `pai-controls.service`, `pai-setup-reset.service`,
+`pai-cloud.service` and `pai-light.service`. The shutdown announcement goes to
+[`pai-speak`](programs/pai-speak.md).
+
+Setup's
 `the_product_sets_the_shutdown_switch_in_every_unit_whose_part_reads_it_or_in_none`
 fails if the product sets it in some of those units and not the others, or
 if a part that reads it has no unit listed.
@@ -169,8 +164,8 @@ button's request is not heard.
    through [The request](#the-request).
 
 3. **"I'm unplugging you"** (#5763): with `PAI_UNPLUG=on` and
-   `PAI_UNPLUG_OFF_SOCKET` set (both in the product), the prepare-unplug
-   skill's confirmed fold asks the change helper the same
+   `PAI_UNPLUG_OFF_SOCKET` set (both in the product), the body's
+   confirmed fold asks the change helper the same
    `{"shutdown":"lamp"}` as the app (the helper takes that one request from
    `pai-skills.service` and no other, #5747), so the person hears this runner's line,
    not "You can unplug me now" from a running lamp (unplug.md, step 7).

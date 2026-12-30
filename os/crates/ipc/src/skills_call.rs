@@ -16,9 +16,6 @@ pub const SKILLS_CALL_TYPE: &str = "pai_msgs/SkillsCall";
 /// The only server its answers are taken from where the lamp's users are:
 /// pai-skills' unit, which runs as `pai`.
 pub const SERVER: &[Writer] = &[Writer::new("pai-skills.service", "pai")];
-/// Who may call it: pai-voice's unit, which runs as root. pai-skills adds
-/// its own user off Linux and in the virtual lamp's container.
-pub const CALLERS: &[Writer] = &[Writer::new("pai-voice.service", "root")];
 /// The voice's name as it asks.
 const SOURCE: &str = "voice";
 /// The longest call line `call.sock` reads and `skills/call` takes whole:

@@ -531,6 +531,13 @@ pub const QUEUED_NOT_READY: &str =
 /// task says it; a skill run fails with it.
 pub const SWITCHED: &str =
     "This task ended because the lamp switched to another agent. Please ask again.";
+/// What a task on the lamp's own agent ends with when the lamp restarted
+/// under it (a power cut, a reboot): its run went with the old boot's
+/// processes (`engine::cut_by_boot`). Carried as the observation's answer,
+/// as [`SWITCHED`] is, so whoever asked hears why, once, and that they can
+/// ask again (board E26).
+pub const RESTARTED: &str =
+    "This task ended because the lamp restarted while it was under way. Please ask again.";
 /// The code a task for an agent that is not the lamp's default is refused
 /// with at once ([`not_default_for`]): its gateway is not run, so waiting
 /// for it would only end in "not ready" minutes later.

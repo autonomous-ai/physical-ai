@@ -1,41 +1,29 @@
 # Preparing to unplug (#1674)
 
-The core `prepare-unplug` skill runs when the person tells the lamp they are
-unplugging it, will unplug it, or are turning it off. Its description names the
-present tense too ("I'm unplugging you now", "I'm going to unplug you") and asks
-for the call before any words: with "will unplug" alone, lamp-52e6 heard "Lamp,
-I'm unplugging you now." twice and answered in words with no call (#5747). A
-deterministic trigger on the heard words is a follow-up; Skills has no trigger
-on heard text today, so the call is still the model's. It is installed with the product, but its tool is not
-advertised unless Skills runs with `PAI_UNPLUG=on`. Body, Expression and Voice
-need the same opt-in. The code's default stays off; the product's four units
-set it on since #5747, after lamp-52e6's row 1 on #1699 (20 Oct).
+The body owns the fold. When someone says they are about to unplug the lamp,
+the talk calls `prepare_to_unplug` before speaking. The person must wait for
+confirmation. If the body is unavailable or the fold fails, the warning is:
 
-`body.prepare_unplug` is reserved to a `kind = "core"` skill declaring the
-core-only grant `core = ["prepare_unplug"]` in `[permissions]` (the shipped
-`prepare-unplug`, tool `prepare_to_unplug`). Packages cannot install, replace
-or remove it, and an installable or add-on declaring the grant is refused. The
-loader rejects a skill without the grant, as well as automatic triggers and
-additional steps. Runtime admission rechecks the grant, and the bus request
-boundary refuses a caller without it before reading or writing the latch. The
-runtime never knows the operation by the skill's name: a renamed copy without
-the declaration gets nothing of it. This is an operation restriction within the trusted local skill runtime,
-not cryptographic authentication or proof of a person's spoken consent.
-Installed skill definitions and callers of the local tool socket remain trusted;
-this check does not exclude another local process with bus write access.
+> I couldn't fold my arm. Please keep your hands clear. My arm could drop if I lose power.
+
+`PAI_UNPLUG=on` enables the feature on Skills, Body, Expression and Voice.
+The product sets it on. With the feature off neither function is offered.
+The body defines the function in `os/crates/body/src/unplug.rs`. The existing
+tool runner in `pai-skills` binds it with the core `prepare_unplug` grant
+even when the installed skills folder is empty. A previous release's
+`prepare-unplug` folder is ignored. Nothing in a folder can replace the
+warning or start another copy. The bus still calls the operation
+`prepare-unplug` so existing callers and recordings keep working.
 
 The composite step requires `body = true`, `speak = true`, and explicit read
-grants for `body/unplug_request`, `body/unplug_state`, `expression/unplug_state`,
+grants for `body/now`, `body/unplug_request`, `body/unplug_state`, `expression/unplug_state`,
 `ring/unplug_state` and `body/unplug_cancel` (`READ_TOPICS`). The loader validates every grant; runtime admission
 and the dedicated request/ready-speech paths check the run's captured grants
 again. Failure speech also requires `speak`. No light action or camera access
-is granted by this skill.
+is granted by this operation.
 
-Permission lifetime follows the existing Skills contract: a run captures its
-skill's grants when started and may finish on them even if the catalog reloads
-or the skill is removed meanwhile. Reload affects future admissions; it does
-not revoke an already admitted 32-second unplug run. The delayed speech uses
-that same snapshot. Independently, live physical readiness still expires and
+Each run keeps its grants through a catalog reload. A reload only affects
+future runs. Delayed speech uses that same snapshot. Independently, live physical readiness still expires and
 Voice cancels its completion reply if the body's proof is lost. This feature
 does not add a new revocation protocol or change ordinary skill lifetimes.
 
@@ -87,11 +75,9 @@ below). An ordinary bedtime request belongs to the bedtime skill.
    `PAI_UNPLUG=on` (and no other worker), as it does each worker's switches.
    There is no second ring writer and no synthetic privacy/mute event.
 6. Skills requires all three fresh, matching receipts before asking Voice for
-   the skill's `ready` line, “My arm is folded. You can unplug me now.”
-   Every line it says is the skill's own, in `skills/prepare-unplug/skill.toml`'s
-   `[unplug]` (`ready`, `failed`, `stay`, `timeout`, `check`, `not_off`, `updating`), read only
-   with its core grant (#940, the first move of "Everything is a skill",
-   21 Oct). Every line but `ready` goes to Voice as exact words (`text` with
+   the guarded line “My arm is folded. You can unplug me now.”
+   The exact words come from `UnplugLines::built_in()`.
+   Every line but `ready` goes to Voice as exact words (`text` with
    `"exact": true`, say.rs): rendered as written, never a turn for the chat
    model, and held while the lamp speaks or owes an answer rather than dropped
    (#5777: on lamp-52e6, 10 Nov 12:43, the model refused the turn-off question it had then,
@@ -112,8 +98,7 @@ below). An ordinary bedtime request belongs to the bedtime skill.
    model's last word was its own "I'm preparing to fold", and it answered three
    asks to unplug "I'm still folding" with no call); its `exact_line` event
    carries the words. An exact line that is not a fixed line (a computer's, the
-   pairing pin, a service's read) is never kept nor journalled. A file from before `[unplug]` says the words pai-skills kept
-   before, for this release only, and the journal says so. The request carries
+   pairing pin, a service's read) is never kept nor journalled. The request carries
    `unplug_request`; Voice keeps that completion guard while the reply is
    queued or under way. An ordinary tool answer or an old asleep frame is
    never readiness. Privacy, playback ownership and the voice's own gates
@@ -123,7 +108,7 @@ below). An ordinary bedtime request belongs to the bedtime skill.
    line is never said. The lamp folds at once, as whoever says it has a hand
    on the plug, and is asked for no yes to that; only turning itself off waits
    for one (contract [0.320](contract/0.320.md)). `tools.json` says so
-   (`asks_then`, from the skill's own), and `pai-mind` asks whether to turn
+   (`asks_then`, from the built-in lines), and `pai-mind` asks whether to turn
    itself off, in its own words and the person's language
    (`mind/src/asked_first.rs`). What they say is judged by the model alone, by
    one question; the mind then sends the next run itself, with `said_yes` true
@@ -305,7 +290,7 @@ and the body has one path for both:
 - **Spoken.** `stay_plugged_in` is a second reserved tool of `prepare-unplug`
   ("never mind", "don't unplug", "I'm not unplugging you", "stay on"). The
   model recognises the words; there is no keyword list. It is in the
-  skills' `tools.json` whenever `prepare-unplug` is loaded, latch or not, so
+  skills' `tools.json` whenever the fold is enabled, latch or not, so
   a Live session that asked for the unplug already has it (Live takes a
   changed catalog only between conversations); with no Skills request in
   force, or one already cancelled, the call is refused. No skill may declare

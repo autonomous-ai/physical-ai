@@ -12,8 +12,9 @@ struct Position {
     name: OnceLock<u64>,
     timed: OnceLock<f64>,
     first_words: OnceLock<f64>,
-    /// The words of the reading written last, each with its time.
-    each: Mutex<Vec<Word>>,
+    /// The words of the live reading and of the whole one, as each was written last, with their times. Which of them comes later
+    /// says nothing about which one a line is told with.
+    each: Mutex<[Vec<Word>; 2]>,
 }
 
 impl Address {
@@ -41,7 +42,7 @@ impl Address {
             return false;
         };
         let each = self.0.each.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(each) = words_of(text, &each) else {
+        let Some(each) = each.iter().rev().find_map(|each| words_of(text, each)) else {
             return self.words_before_name();
         };
         let first = before_a_call(each.iter().map(|word| word.word.as_str())).map(|at| &each[at]);
@@ -63,12 +64,24 @@ impl Address {
         self.0.name.set(offset_us).is_ok()
     }
 
+    /// What the whole reading has.
     pub fn write(&self, text: &str, each: &[Word]) -> String {
-        self.live(text, each, &[])
+        self.keeps(1, each);
+        self.called(text, each, &[])
     }
 
+    /// What the live one has.
     pub fn live(&self, text: &str, each: &[Word], after: &[Word]) -> String {
-        *self.0.each.lock().unwrap_or_else(PoisonError::into_inner) = each.to_vec();
+        self.keeps(0, each);
+        self.called(text, each, after)
+    }
+
+    fn keeps(&self, reading: usize, each: &[Word]) {
+        let mut kept = self.0.each.lock().unwrap_or_else(PoisonError::into_inner);
+        kept[reading] = each.to_vec();
+    }
+
+    fn called(&self, text: &str, each: &[Word], after: &[Word]) -> String {
         let Some(&at) = self.0.name.get() else {
             return text.to_owned();
         };
@@ -211,6 +224,11 @@ mod tests {
             address.words_before_name_in(last),
             "without times: as it was heard"
         );
+        // The live reading is asked for its words once more as the line ends: the whole one's stay its own.
+        address.write(last, &each(last, 0.6));
+        address.live(first, &each(first, 0.2), &[]);
+        assert!(!address.words_before_name_in(last));
+        assert!(address.words_before_name_in(first));
     }
 
     /// What somebody said to a person or into a telephone before that is no call's own greeting.
@@ -246,6 +264,7 @@ mod tests {
             to,
         };
         let result = |words: &str, to, each| crate::words::Heard {
+            sure: None,
             words: words.into(),
             each,
             r#final: false,

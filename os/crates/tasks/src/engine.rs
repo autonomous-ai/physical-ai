@@ -417,6 +417,9 @@ struct Observed {
     data: Observation,
     observed: Audit,
     last_seen: Audit,
+    /// When the work ended with this once more, after it had gone on or had another answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    again: Option<Audit>,
     seen_count: u64,
     speech: Option<Speech>,
     /// When the voice told this news in its own words ([`Request::Told`],
@@ -431,6 +434,11 @@ struct Observed {
 impl Observed {
     fn matches(&self, digest: &str, waiting: bool) -> bool {
         self.digest == digest && self.waiting == waiting
+    }
+
+    /// When the work came to this, the last time it did.
+    fn since(&self) -> &Audit {
+        self.again.as_ref().unwrap_or(&self.observed)
     }
 }
 
@@ -1252,6 +1260,22 @@ fn gone_past_bound(task: &Task, now: &Clock) -> bool {
                     || now.monotonic_ms.saturating_sub(gone.since.monotonic_ms) >= GONE_AFTER_MS)
         })
 }
+/// Whether a read of `job` that failed with `failure` found gone the run of
+/// `task`, unsettled and handed to the lamp's own agent in an earlier boot
+/// (board E26, Alex task 372): that boot took the gateway and the process
+/// running it, so no later read finds it and nothing waits out the
+/// [`GONE_READS`] / [`GONE_AFTER_MS`] bound. A computer's run outlives the
+/// lamp's boot and keeps the bound.
+fn cut_by_boot(job: &ObservationJob, failure: &str, task: &Task, now: &Clock) -> bool {
+    failure == RUN_GONE
+        && crate::direct::lamp_path(job.engine.argument(), &job.machine_id, &job.agent_id)
+        && !task.observations.iter().any(|o| settled(&o.data))
+        && task
+            .dispatch
+            .finished
+            .as_ref()
+            .is_some_and(|handed| handed.boot_id != now.boot_id)
+}
 fn given_on(task: &Task) -> bool {
     task.close
         .as_ref()
@@ -1514,7 +1538,10 @@ impl State {
                     || !observed
                         .observed
                         .follows(d.finished.as_ref().ok_or_else(fail)?)
-                    || !observed.last_seen.follows(&observed.observed)
+                    || !observed.last_seen.follows(observed.since())
+                    || (observed.again.as_ref()).is_some_and(|again| {
+                        !again.check(self) || !again.follows(&observed.observed)
+                    })
                     || !task.updated.follows(&observed.last_seen)
                     || observed.seen_count == 0
                 {
@@ -4102,7 +4129,15 @@ impl<P: Persistence> Engine<P> {
         if !self.forgotten(forgotten, task) {
             if let Some(occasion) = task.asked.as_ref().and_then(|a| a.occasion.as_ref()) {
                 let related = self.related_work(task, now, forgotten);
-                job.launch.prompt = occasion.prompt(&job.launch.prompt, &related);
+                // An agent on a person's computer is told it is on that computer, by the name the
+                // person knows it by (#13129); one in the cloud runs elsewhere, the lamp's own is home.
+                // A target re-pointed since this was queued names another computer: no line then.
+                let computer = task.target_alias != crate::runtime::PAI_TARGET
+                    && !task.launch.target.engine.cloud()
+                    && (self.targets.get(&task.target_alias))
+                        .is_some_and(|t| t.machine_id == task.launch.target.machine_id);
+                let on = (self.places().remove(&task.target_alias)).filter(|_| computer);
+                job.launch.prompt = occasion.prompt(&job.launch.prompt, &related, on.as_deref());
                 if self.answer_ended
                     && occasion.hears_answer()
                     && ours_there(task)
@@ -4513,7 +4548,7 @@ impl<P: Persistence> Engine<P> {
                     return None;
                 }
                 let newest = task.current_answer()?;
-                let found = &newest.observed;
+                let found = newest.since();
                 if !settled(&newest.data) || found.boot_id != now.boot_id {
                     return None;
                 }
@@ -4711,7 +4746,15 @@ impl<P: Persistence> Engine<P> {
             let seen_now = current.map(|seen| &seen.observed.boot_id);
             let owed = asked.owed || seen_now == Some(&now.boot_id);
             let under_way = status == WorkStatus::Started && watched_age(task, now).is_some();
-            if !(theirs && under_way || untold.is_some() && owed) {
+            // Ended in this boot (its end read now, or its hand-over ended
+            // by this start, as a power cut leaves it): still what the lamp
+            // was doing, so it stays known once told, as work begun in this
+            // boot does, never gone the moment its end was said (board E26,
+            // Alex task 375).
+            let ended_now = status != WorkStatus::Started
+                && (seen_now == Some(&now.boot_id)
+                    || (task.dispatch.finished.as_ref()).is_some_and(|f| f.boot_id == now.boot_id));
+            if !(theirs && (under_way || ended_now) || untold.is_some() && owed) {
                 return None;
             }
         }
@@ -4729,7 +4772,7 @@ impl<P: Persistence> Engine<P> {
                         WorkStatus::Done | WorkStatus::Failed | WorkStatus::Stopped
                     )
             })
-            .map(|seen| &seen.observed)
+            .map(Observed::since)
             .filter(|at| at.boot_id == now.boot_id && at.monotonic_ms <= now.monotonic_ms)
             .map(|at| at.monotonic_ms);
         Some(TaskWork {
@@ -5163,6 +5206,7 @@ impl<P: Persistence> Engine<P> {
                         data: ended,
                         observed: at.clone(),
                         last_seen: at.clone(),
+                        again: None,
                         seen_count: 1,
                         speech: None,
                         told: None,
@@ -5297,7 +5341,13 @@ impl<P: Persistence> Engine<P> {
             .iter()
             .position(|o| o.matches(&observed_digest, waiting));
         let id = if let Some(oi) = duplicate {
-            let observed = &mut next.tasks[index].observations[oi];
+            let task = &mut next.tasks[index];
+            let stands = task.current_answer().map(|current| current.id);
+            let went_on = task.taken_up;
+            let observed = &mut task.observations[oi];
+            if went_on || stands != Some(observed.id) {
+                observed.again = Some(at.clone());
+            }
             observed.seen_count = observed.seen_count.checked_add(1).ok_or_else(exhausted)?;
             observed.last_seen = at.clone();
             observed.id
@@ -5312,6 +5362,7 @@ impl<P: Persistence> Engine<P> {
                 data: observation,
                 observed: at.clone(),
                 last_seen: at.clone(),
+                again: None,
                 seen_count: 1,
                 speech: None,
                 told: None,
@@ -5342,19 +5393,32 @@ impl<P: Persistence> Engine<P> {
         self.read_job(job)?;
         let index = find(&self.state, job.task_id)?;
         let task = &self.state.tasks[index];
-        // Its run gone read after read, past the bound: ended as failed,
-        // kept as its agent's last reading, so it is settled, no longer
-        // watched or counted as work under way, and told once as stopped.
-        if run_gone(job, failure) && gone_past_bound(task, now) {
-            eprintln!(
-                "tasks: task {}: its agent's run is gone, {} reads in a row: ended as failed, told once",
-                task.id, GONE_READS
-            );
+        // Its run gone read after read, past the bound, or gone with the
+        // boot it was handed over in: ended as failed, kept as its agent's
+        // last reading, so it is settled, no longer watched or counted as
+        // work under way, and told once; cut by the boot, with why.
+        let cut = cut_by_boot(job, failure, task, now);
+        if cut || run_gone(job, failure) && gone_past_bound(task, now) {
+            if cut {
+                eprintln!(
+                    "tasks: task {}: its agent's run went with the boot it was handed over in: ended as failed, told once",
+                    task.id
+                );
+            } else {
+                eprintln!(
+                    "tasks: task {}: its agent's run is gone, {} reads in a row: ended as failed, told once",
+                    task.id, GONE_READS
+                );
+            }
             let ended = Observation {
                 agent_id: job.agent_id.clone(),
                 state: "failed".into(),
                 ask: None,
-                answer: String::new(),
+                answer: if cut {
+                    crate::direct::RESTARTED.into()
+                } else {
+                    String::new()
+                },
                 truncated: false,
                 tools: 0,
             };
@@ -6344,8 +6408,9 @@ mod tests {
 
     /// The lamp began again while an agent did what they had asked for: it is still named, and its end
     /// is owed until they heard it, whether it came before the lamp began again or after. Nothing else
-    /// of that time is: what they were told, what nobody asked for aloud, and what a build before this
-    /// one left with no word whether it was told.
+    /// of that time is: what they were told before it, what nobody asked for aloud, and what a build
+    /// before this one left with no word whether it was told. An end that came after stays known in
+    /// that boot once told (board E26).
     #[test]
     fn what_came_of_work_is_owed_over_a_restart() {
         let boot = |name: &str, ms| Clock {
@@ -6402,7 +6467,10 @@ mod tests {
                 word,
             };
             engine.handle(&told, &next, true).unwrap();
-            assert!(works(&engine, &next).is_empty(), "told");
+            // Told: an end that came before the lamp began again is gone;
+            // one that came in this boot stays known for it (board E26).
+            assert_eq!(works(&engine, &next).is_empty(), ended_before, "told");
+            assert!(works(&engine, &later).is_empty(), "told, a boot later");
         }
     }
 
@@ -6786,6 +6854,73 @@ mod tests {
         let progress = engine.progress(&clock(1200), &BTreeSet::new(), None);
         let text = json!(progress).to_string();
         assert!(!text.contains("Large print") && !text.contains("compare them"));
+    }
+
+    /// #13129: the agent of a job on a person's computer is told it runs on that computer, by the
+    /// name the person knows it by (its told name, else "computer N"), so it works there and doesn't
+    /// look for it; the person's words stay their goal. The robot's own agent, an agent in the cloud
+    /// and a job whose target was re-pointed to another machine while it waited are told nothing.
+    #[test]
+    fn a_job_on_a_computer_is_told_it_runs_on_that_computer() {
+        let words = "Find Zorbat in Kitsu on the MK1 MacBook Pro.";
+        type Change = fn(&mut Target);
+        let named = || BTreeMap::from([("desk".to_owned(), "MK1 MacBook Pro".to_owned())]);
+        let same: Change = |_| {};
+        let cloud: Change = |desk| {
+            desk.engine = EngineKind::DevinCloud;
+            desk.project = String::new();
+        };
+        let moved: Change = |desk| desk.machine_id = "cccccccccccccccccccccccccccccccc".into();
+        let (mk, other) = ("MK1 MacBook Pro", "computer 1");
+        let cases = [
+            (mk, named(), same, same, Some(mk)),
+            (other, BTreeMap::new(), same, same, Some(other)),
+            (pai_msgs::ROBOT, named(), same, same, None),
+            (mk, named(), cloud, same, None),
+            (mk, named(), same, moved, None),
+        ];
+        for (on, names, first, later, told) in cases {
+            let (mut engine, _) = opened();
+            let mut both = targets();
+            first(both.get_mut("desk").unwrap());
+            both.insert(
+                crate::runtime::PAI_TARGET.into(),
+                Target {
+                    machine_id: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into(),
+                    project: crate::runtime::PAI_PROJECT.into(),
+                    engine: EngineKind::Hermes,
+                },
+            );
+            engine.set_targets(both.clone()).unwrap();
+            engine.set_names(names);
+            let mut ask = start(&engine, "a-1", words, Some(on));
+            let request = serde_json::from_value(json!({
+                "id":"a-1","at_us":7,"from":"talk","cause":"line-1","words":words
+            }))
+            .unwrap();
+            if let Request::Start { occasion, .. } = &mut ask {
+                *occasion = Some(Box::new(crate::handover::Occasion::new(&request, false)));
+            }
+            engine.handle(&ask, &clock(1000), true).unwrap();
+            later(both.get_mut("desk").unwrap());
+            engine.set_targets(both).unwrap();
+            let job = engine.begin_launch(&clock(1100)).unwrap().unwrap();
+            let prompt = &job.launch.prompt;
+            match told {
+                Some(name) => {
+                    let here = format!(
+                        "You are running on the computer \"{name}\", the one this job is for."
+                    );
+                    assert!(prompt.contains(&here), "{prompt}");
+                }
+                None => assert!(
+                    !prompt.contains("running on the computer"),
+                    "{on}: {prompt}"
+                ),
+            }
+            assert!(prompt.contains(&format!("\n\n{words}\n\n")), "{prompt}");
+            assert_eq!(engine.state.tasks[0].launch.prompt, words);
+        }
     }
 
     /// That they asked to be told as it ends is kept with the work, over a restart of `pai-tasks`, and
@@ -7768,6 +7903,97 @@ mod tests {
         let works = engine.works(&clock(60_000 + 6 * 120_000), None);
         let work = works.iter().find(|work| work.task_id == id).unwrap();
         assert_eq!(work.answer.as_deref(), Some("Vienna."));
+    }
+
+    /// Board E26 (Alex, task 372): a job on the lamp's own agent, under way
+    /// when the power went. In the boot it was handed over in, a read that
+    /// finds its run gone only counts toward the bound. After a reboot (the
+    /// store kept, its run gone with the old boot's processes) the first
+    /// such read ends it failed, once, with the lamp's words that the restart
+    /// cut it, owed to whoever asked. Any engine on the lamp's own path.
+    #[test]
+    fn a_lamp_job_cut_by_a_reboot_ends_on_the_first_read_and_is_told_once() {
+        use pai_agent_gateway::Engine as Gateway;
+        for (kind, gateway) in [
+            (EngineKind::Hermes, Gateway::Hermes),
+            (EngineKind::Codex, Gateway::Codex),
+        ] {
+            let lamp = std::sync::Arc::new(crate::direct::Direct::new(
+                Box::new(crate::direct::tests::Fake::of(gateway)),
+                std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            ));
+            lamp.set_lamp_machine(Box::new(|| Some("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into())));
+            crate::direct::set_test_lamp(Some(lamp));
+            let (mut engine, id) = lamp_accepted(kind, 1_000);
+            // Asked aloud: its end is owed to whoever asked.
+            engine.state.tasks[0].asked.as_mut().unwrap().cause = Some("line-1".into());
+            let read = |engine: &mut Engine<Memory>, at: &Clock| {
+                let request = Request::Observe {
+                    guard: guard(engine, "observe"),
+                    id,
+                };
+                engine.handle(&request, at, false).unwrap();
+                let job = engine.begin_observation(at).unwrap().unwrap();
+                engine.observation_failed(&job, RUN_GONE, at).unwrap();
+            };
+            read(&mut engine, &clock(31_000));
+            let task = &engine.state.tasks[0];
+            assert!(
+                task.observations.is_empty(),
+                "{kind:?}: same boot, the bound holds"
+            );
+            assert!(task.gone.is_some(), "{kind:?}: counted");
+            // The power cut: a new boot, the store as it was written.
+            let memory = engine.persistence.clone();
+            let rebooted = |monotonic_ms| Clock {
+                boot_id: "after-the-power-cut".into(),
+                monotonic_ms,
+            };
+            let mut engine =
+                Engine::open(memory, lamp_targets(kind), STORE, RESTART, &rebooted(9_000)).unwrap();
+            engine.close_told(true);
+            read(&mut engine, &rebooted(20_000));
+            crate::direct::set_test_lamp(None);
+            let task = &engine.state.tasks[0];
+            let ended: Vec<_> = task.observations.iter().map(|o| &o.data).collect();
+            assert_eq!(
+                ended.len(),
+                1,
+                "{kind:?}: ended on the first read after the boot"
+            );
+            assert_eq!(ended[0].state, "failed");
+            assert_eq!(ended[0].answer, crate::direct::RESTARTED);
+            assert!(
+                engine.watched(&rebooted(20_000)).is_empty(),
+                "no longer watched"
+            );
+            let told = engine.progress(&rebooted(20_000), &BTreeSet::new(), None);
+            told.check().unwrap();
+            let work = &told.tasks[0];
+            assert_eq!(work.status, WorkStatus::Failed);
+            assert_eq!(work.note.as_deref(), Some(crate::direct::RESTARTED));
+            assert!(
+                work.untold.is_some(),
+                "{kind:?}: owed to whoever asked, once"
+            );
+            // Told (board E26, Alex task 375: told, then gone from
+            // tasks/progress): still known as what it was doing, and why it
+            // ended, for whoever asks how it is going; owed no more.
+            let word = work.untold.unwrap();
+            let told = Request::WorkTold {
+                store_id: engine.store_id().into(),
+                id,
+                word,
+            };
+            engine.handle(&told, &rebooted(21_000), true).unwrap();
+            let known = engine.progress(&rebooted(22_000), &BTreeSet::new(), None);
+            known.check().unwrap();
+            let work = known.tasks.iter().find(|w| w.id == id);
+            let work = work.unwrap_or_else(|| panic!("{kind:?}: known after it was told"));
+            assert_eq!(work.status, WorkStatus::Failed);
+            assert_eq!(work.note.as_deref(), Some(crate::direct::RESTARTED));
+            assert_eq!(work.untold, None, "{kind:?}: told once");
+        }
     }
 
     /// Twelve's P2 on #8666: a computer's task whose computer is offline
@@ -8825,6 +9051,18 @@ mod tests {
         lamp_launched_in(engine_kind, at, None, outcome)
     }
 
+    /// The lamp's own target, for `engine_kind`.
+    fn lamp_targets(engine_kind: EngineKind) -> BTreeMap<String, Target> {
+        BTreeMap::from([(
+            crate::runtime::PAI_TARGET.to_owned(),
+            Target {
+                machine_id: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into(),
+                project: "lamp-project".into(),
+                engine: engine_kind,
+            },
+        )])
+    }
+
     /// [`lamp_launched`] in the named `session`, if any.
     fn lamp_launched_in(
         engine_kind: EngineKind,
@@ -8832,16 +9070,14 @@ mod tests {
         session: Option<&str>,
         outcome: LaunchOutcome,
     ) -> (Engine<Memory>, u64) {
-        let targets = BTreeMap::from([(
-            crate::runtime::PAI_TARGET.to_owned(),
-            Target {
-                machine_id: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into(),
-                project: "lamp-project".into(),
-                engine: engine_kind,
-            },
-        )]);
-        let mut engine =
-            Engine::open(Memory::default(), targets, STORE, SESSION, &clock(0)).unwrap();
+        let mut engine = Engine::open(
+            Memory::default(),
+            lamp_targets(engine_kind),
+            STORE,
+            SESSION,
+            &clock(0),
+        )
+        .unwrap();
         engine.close_told(true);
         let request = Request::Prepare {
             guard: guard(&engine, "prepare"),
@@ -13706,6 +13942,15 @@ mod tests {
         assert_eq!(look(&mut engine, at, at_work), (Done, Started));
         at += WATCH_LATER_MS;
         assert_eq!(look(&mut engine, at, data("Two.")), (Started, Done));
+        // In the same words as before, and yet it ended only now. A look that finds it still so changes nothing.
+        let ended = |engine: &Engine<Memory>, at: u64| {
+            engine.progress(&clock(at), &BTreeSet::new(), None).tasks[0].ended_boot_ms
+        };
+        assert_eq!(ended(&engine, at), Some(at));
+        let listed = engine.settled_within(&clock(at + 1_000), crate::progress::SETTLED_FOR_MS);
+        assert_eq!(listed[0].ago_ms, 1_000);
+        observe(&mut engine, id, "Two.", at + 1_000);
+        assert_eq!(ended(&engine, at + 1_000), Some(at));
     }
 
     #[test]

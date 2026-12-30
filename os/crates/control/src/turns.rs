@@ -180,12 +180,18 @@ impl Turn {
     /// are over, however many parts it said them in (`over`), or when it came to something else. Why an answer was cut is
     /// the voice's to say: the end of its words has the decision's id for its cause.
     fn answered(&mut self, line: &str, let_go: &dyn Fn() -> bool) -> Over {
+        // Its words had begun: with the mind gone after that, some of them were heard, or may have been.
+        let mut begun = false;
+        let gone = |begun: bool| match begun {
+            true => ("cut_short", Some("the mind is gone".to_owned())),
+            false => dropped("the mind is gone"),
+        };
         while !let_go() {
             let decision = match self.decisions.recv(LOOK) {
                 Ok(Some(message)) => message.parse::<MindDecision>().ok(),
-                Ok(None) if self.gone(MindDecision::TOPIC) => return dropped("the mind is gone"),
+                Ok(None) if self.gone(MindDecision::TOPIC) => return gone(begun),
                 Ok(None) => None,
-                Err(_) => return dropped("the mind is gone"),
+                Err(_) => return gone(begun),
             };
             while let Ok(Some(message)) = self.ends.recv(Duration::ZERO) {
                 if let Ok(told) = message.parse::<ActProgress>()
@@ -203,6 +209,7 @@ impl Turn {
                 let went = self.went.remove(&decision.id);
                 match (decision.over, went) {
                     (None, went) if decision.said => {
+                        begun = true;
                         self.went.extend(went.map(|went| (decision.id, went)));
                     }
                     (Some(AnswerOver::Whole), _) => return ("finished", None),
@@ -540,19 +547,27 @@ pub(crate) mod tests {
         assert_eq!(turn.join().unwrap(), ("dropped", ended), "nobody is asked");
     }
 
-    /// The mind goes away with the line in hand: the turn doesn't wait for ever.
+    /// The mind goes away with the line in hand: the turn doesn't wait for ever. Gone in the middle of its answer, that
+    /// was cut short: they heard some of it, or may have.
     #[test]
     fn a_turn_ends_when_nobody_is_left_to_answer_it() {
-        let mut lamp = Lamp::new();
-        let (turn, _) = lamp.turn(LONG, || true);
-        lamp.opens("h-1");
-        lamp.line("h-1", Some("Are you there?"));
-        let Lamp {
-            bus, tells, _dir, ..
-        } = lamp;
-        drop(tells);
-        let gone = Some("dropped: the mind is gone".to_owned());
-        assert_eq!(turn.join().unwrap(), ("dropped", gone));
-        drop(bus);
+        for (begun, over) in [
+            (false, ("dropped", "dropped: the mind is gone")),
+            (true, ("cut_short", "the mind is gone")),
+        ] {
+            let mut lamp = Lamp::new();
+            let (turn, _) = lamp.turn(LONG, || true);
+            lamp.opens("h-1");
+            lamp.line("h-1", Some("Are you there?"));
+            if begun {
+                lamp.begins("d-1", "h-1");
+            }
+            let Lamp {
+                bus, tells, _dir, ..
+            } = lamp;
+            drop(tells);
+            assert_eq!(turn.join().unwrap(), (over.0, Some(over.1.to_owned())));
+            drop(bus);
+        }
     }
 }

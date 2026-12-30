@@ -24,9 +24,12 @@ struct Line {
     care: bool,
     /// Whose voice it was, where the ears gave it a number.
     voice: Option<u64>,
+    /// How sure that is: no work is known by a guess.
+    sure: Option<u8>,
     /// `pai-call`'s settled word, and whether an entry has told it.
     called: Option<Called>,
     said_to: Option<pai_msgs::SaidTo>,
+    to_the_lamp: Option<bool>,
 }
 
 /// The list, and what came since it was last told.
@@ -73,6 +76,7 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         person: None,
         heard: None,
         said_to: None,
+        to_the_lamp: None,
         judged: None,
         said: None,
         went: None,
@@ -211,7 +215,7 @@ impl List {
         at_us: u64,
     ) {
         let known = self.line(&line.line);
-        let voice = known.voice;
+        let (voice, sure) = (known.voice, known.sure);
         if known.heard_us.is_some() {
             // Coming is a repeat of the first words and NotRead found no replacement.
             if matches!(line.again, Some(ReadAgain::Better | ReadAgain::None)) {
@@ -226,7 +230,7 @@ impl List {
                         heard.sound = line.sound.or(heard.sound);
                         // It is read again, and whose voice it is may be known better since the first time (`voices`).
                         if let Some(sound) = &mut heard.sound {
-                            sound.voice = voice;
+                            (sound.voice, sound.sure) = (voice, sure);
                         }
                         heard.care |= line.care;
                     }
@@ -242,8 +246,9 @@ impl List {
         }
         known.heard_us = Some(at_us);
         known.voice = line.sound.and_then(|sound| sound.voice);
+        known.sure = line.sound.and_then(|sound| sound.sure);
         known.care = line.care;
-        let said_to = known.said_to;
+        let (said_to, to_the_lamp) = (known.said_to, known.to_the_lamp);
         let heard = HappenedLine {
             words: line.words.clone(),
             who: line.who,
@@ -263,6 +268,7 @@ impl List {
             face: face_n.map(|n| HappenedFace { n, away_s: None }),
             heard: Some(heard),
             said_to,
+            to_the_lamp,
             ..entry(
                 WorldEventKind::Heard,
                 at_us,
@@ -274,19 +280,20 @@ impl List {
 
     /// Whose voice `line` is, by all that has been heard since it was said (contract 0.512): its entry says so from now on, and
     /// so does the work it gave.
-    pub(crate) fn voice_is(&mut self, line: &str, voice: Option<u64>, has_work: bool) {
+    pub(crate) fn voice_is(&mut self, known: &pai_msgs::VoiceOf, has_work: bool) {
+        let (line, voice, sure) = (known.of.as_str(), known.voice, known.sure);
         if let Some(known) = self.lines.iter_mut().find(|known| known.id == line) {
-            known.voice = voice;
+            (known.voice, known.sure) = (voice, sure);
         }
         for told in self.entries.iter_mut().chain(&mut self.new) {
             if told.r#ref.as_deref() == Some(line)
                 && let Some(sound) = told.heard.as_mut().and_then(|heard| heard.sound.as_mut())
             {
-                sound.voice = voice;
+                (sound.voice, sound.sure) = (voice, sure);
             }
         }
         if (self.task_voices.remove(line).is_some() || has_work)
-            && let Some(voice) = voice
+            && let Some(voice) = voice.filter(|_| !pai_msgs::HeardSound::a_guess(sure))
         {
             self.task_voices.insert(line.to_owned(), voice);
         }
@@ -298,9 +305,12 @@ impl List {
         (work.goal.is_some() && work.line_us > self.forgot_us).then_some(line)
     }
 
-    /// The number of the voice that said `line`.
+    /// The number of the voice that said `line`, where that is no guess.
     pub(crate) fn voice_of(&self, line: &str) -> Option<u64> {
-        self.lines.iter().find(|known| known.id == line)?.voice
+        let known = self.lines.iter().find(|known| known.id == line)?;
+        known
+            .voice
+            .filter(|_| !pai_msgs::HeardSound::a_guess(known.sure))
     }
 
     /// Whether `line` was over before.
@@ -308,8 +318,8 @@ impl List {
         (self.lines.iter()).any(|known| known.id == line && known.heard_us.is_some())
     }
 
-    /// Who said `line` is known only now, or that nobody in view did: its own entry says so, when it named
-    /// nobody.
+    /// Who said `line` is known only now, or that nobody in view did, or that it wasn't whom its entry names: the entry
+    /// says so from now on.
     pub(crate) fn said_by(
         &mut self,
         line: &str,
@@ -319,21 +329,18 @@ impl List {
     ) {
         let mut its = (self.entries.iter_mut().chain(&mut self.new))
             .filter(|told| told.r#ref.as_deref() == Some(line));
-        let entry = its.find(|told| {
-            told.heard
-                .as_ref()
-                .is_some_and(|heard| heard.face.is_none())
-        });
-        if let Some(entry) = entry
+        if let Some(entry) = its.find(|told| told.heard.is_some())
             && let Some(heard) = &mut entry.heard
         {
             heard.unseen = matches!(by, SaidBy::Unseen(_));
             heard.not_by = not_by;
             heard.seen_by = by.told();
-            if let SaidBy::Face { face, who, .. } = by {
-                (heard.face, heard.who, heard.person) = (Some(face.clone()), *who, person);
-                entry.face = face_n.map(|n| HappenedFace { n, away_s: None });
-            }
+            (heard.face, heard.who) = match by {
+                SaidBy::Face { face, who, .. } => (Some(face.clone()), *who),
+                _ => (None, None),
+            };
+            heard.person = person;
+            entry.face = face_n.map(|n| HappenedFace { n, away_s: None });
         }
     }
 
@@ -345,6 +352,7 @@ impl List {
         let known = self.line(&verdict.line);
         let told = known.called.replace(verdict.called).is_some();
         known.said_to = verdict.said_to;
+        known.to_the_lamp = verdict.to_the_lamp();
         if told || known.heard_us.is_none() {
             return;
         }
@@ -357,11 +365,13 @@ impl List {
                 line.called = Some(verdict.called);
             }
             heard.said_to = verdict.said_to;
+            heard.to_the_lamp = verdict.to_the_lamp();
             return;
         }
         self.new.push(Happened {
             judged: Some(verdict.called),
             said_to: verdict.said_to,
+            to_the_lamp: verdict.to_the_lamp(),
             ..entry(
                 WorldEventKind::Judged,
                 verdict.at_us,
@@ -369,6 +379,19 @@ impl List {
                 Some(verdict.line.clone()),
             )
         });
+    }
+
+    /// The last word on a line, once more by its better words: whether it says something else than the one told, which stands from
+    /// now on.
+    pub(crate) fn corrected(&mut self, verdict: &CallVerdict) -> bool {
+        let known = self.line(&verdict.line);
+        let was = known.to_the_lamp;
+        let other = verdict.settled && was.is_some() && was != verdict.to_the_lamp();
+        if other {
+            known.called = None;
+            self.judged(verdict);
+        }
+        other
     }
 
     /// What `pai-mind` decided: an answer whose words no record may have is told so with them. It is

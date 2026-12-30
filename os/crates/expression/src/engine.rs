@@ -962,6 +962,15 @@ impl Engine {
         self.talks(now_us) && !self.thinks(now_us)
     }
 
+    /// Whether it has begun to say something that isn't over: also while it stands still for somebody in the middle of it,
+    /// where its face listens ([`Self::speaks`]) and it says on as soon as the line wasn't for it.
+    pub fn is_saying(&self, now_us: u64) -> bool {
+        self.legacy_voice.is_some_and(|(at, now)| {
+            let age = std::time::Duration::from_micros(now_us.saturating_sub(at));
+            now.with_what_it_holds() == Voice::Speaking && age <= VoiceState::LASTS
+        })
+    }
+
     /// Whether its voice is at rest, as `voice/state` says.
     pub fn voice_rests(&self, now_us: u64) -> bool {
         self.legacy_voice.is_some_and(|(at, now)| {
@@ -1981,6 +1990,7 @@ impl Engine {
                 && mode == Voice::Resting
                 && !behaviour
                 && (!joints_fresh || self.feeling.shows(now_us)),
+            with_an_act: mode == Voice::Speaking,
             go_on,
         };
         if let Some(felt) = felt {

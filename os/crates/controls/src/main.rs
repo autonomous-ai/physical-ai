@@ -910,6 +910,10 @@ fn run_touch(args: Args, config: Config, clock: &str) -> Result<(), Box<dyn std:
         let hold = pai_controls::touch::HEAD_PET_HOLD;
         eprintln!("pai-controls: head pets on (controls/pet), a kept hand's sleep: {hold:?}");
         service.head_pet(&bus, hold)?;
+        match touch_runtime::gates_stops(&bus) {
+            Ok(stops) => service.hear_stops(stops),
+            Err(error) => eprintln!("pai-controls: the gate's stops can't be heard: {error}"),
+        }
     }
     if let Some(lines) = head_lines {
         eprintln!("pai-controls: head pads: {}", lines.said());
@@ -1049,6 +1053,8 @@ fn main() -> ExitCode {
     // Its log lines never block it or end it, and its last ones reach the
     // journal (`pai_ipc::log_relay`).
     let _log = pai_ipc::log_relay::guard();
+    // Where a panic happened, never its message, for the crash report.
+    pai_ipc::stop_note::on_panic();
     match parse(std::env::args().skip(1)) {
         Ok(None) => {
             println!("{USAGE}");

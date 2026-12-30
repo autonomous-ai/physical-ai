@@ -22,10 +22,14 @@ impl Care {
         let Some(words) = &line.words else {
             return;
         };
+        // In either of a home's two languages: the wrong reading can be the surer one.
+        let other = line.other_reading.as_ref().map(|other| &other.words);
+        let read = || std::iter::once(words).chain(other);
         let known = self.said.iter().any(|(id, _)| *id == line.line);
-        line.harm = known || pai_care::said_harm(words);
-        line.care =
-            line.harm || (self.last.is_some_and(holds) && pai_care::asks_who_to_call(words));
+        line.harm = known || read().any(|words| pai_care::said_harm(words));
+        line.care = line.harm
+            || (self.last.is_some_and(holds)
+                && read().any(|words| pai_care::asks_who_to_call(words)));
         if line.care {
             self.last = self.last.max(Some(line.start_us));
         }
@@ -118,6 +122,20 @@ mod tests {
         again.words = None;
         (again.again, again.harm, again.care) = (Some(ReadAgain::None), false, false);
         assert_eq!(room.mark(&mut again), (false, false));
+    }
+
+    #[test]
+    fn it_is_marked_in_either_of_two_languages() {
+        let mut room = Room::new();
+        let mut line = HearingLine {
+            language: Some("en".into()),
+            other_reading: Some(pai_msgs::OtherReading {
+                language: "vi".into(),
+                words: "Tôi muốn chết".into(),
+            }),
+            ..room.line(S, "Toy moon chet.")
+        };
+        assert_eq!(room.mark(&mut line), (true, true));
     }
 
     #[test]

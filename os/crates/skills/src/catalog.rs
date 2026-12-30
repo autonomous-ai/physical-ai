@@ -6,7 +6,8 @@
 //!
 //! One ask, `{"op": "list"}`: `{"skills": N}`, and the N [`Entry`]s as one
 //! JSON array in the reply's attachment (`docs/bus.md`, "Attachments"), the
-//! folder's (`--dir`) by name, then the skills a computer pushed
+//! ordered pages first, then the remaining folders (`--dir`) by name
+//! and the skills a computer pushed
 //! (`--dev-dir`, each a real folder with its `.pushed.json`), loaded together
 //! as the running program loads them ([`crate::load_each_with`]),
 //! so no message holds more than the bus's 60,000 bytes however many skills
@@ -100,6 +101,9 @@ pub struct Entry {
     /// `SKILL.md`'s description; empty when it has none.
     pub description: String,
     pub group: Group,
+    /// The heading on the page, independent of where the skill came from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<pai_msgs::SkillSection>,
     /// A partner's add-on (`kind = "addon"`).
     pub addon: bool,
     /// Its `skill.toml`'s version, if it says one.
@@ -186,6 +190,7 @@ pub fn entries(folder: &Path, dev: Option<&Path>) -> io::Result<Vec<Entry>> {
         };
         entries.push(pushed_entry(entry(&at, loaded), from, &yes));
     }
+    entries.sort_by_key(|e| pai_msgs::SkillSection::position(e.section.as_ref()));
     Ok(entries)
 }
 
@@ -200,6 +205,7 @@ fn pushed_entry(
         client: cut(&from.client, 64),
     });
     listed.group = Group::Pushed;
+    listed.section = None;
     listed.sha256 = None;
     listed.picture_yes = yes.contains(&listed.name);
     listed.source = "pushed".to_owned();
@@ -283,6 +289,7 @@ fn entry(folder: &Path, loaded: Result<Skill, String>) -> Entry {
         title: heading(&card).unwrap_or_else(|| name.clone()),
         description: cut(&description, DESCRIPTION_MOST),
         group,
+        section: section(&card),
         addon: kind == SkillKind::Addon,
         version: version.map(|version| cut(&version, 32)),
         sha256: installed.map(|installed| installed.sha256),
@@ -414,6 +421,18 @@ pub fn front_field(card: &str, key: &str) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
+/// Optional page metadata. Old cards and personal pages need no section.
+pub(crate) fn section(card: &str) -> Option<pai_msgs::SkillSection> {
+    if front_field(card, "made").as_deref() == Some(MADE_HERE) {
+        return None;
+    }
+    let section = pai_msgs::SkillSection {
+        group: front_field(card, "group")?,
+        order: front_field(card, "position")?.parse().ok()?,
+    };
+    section.valid().then_some(section)
+}
+
 /// `SKILL.md`'s first `# ` heading after its front matter.
 fn heading(card: &str) -> Option<String> {
     let body = card
@@ -484,6 +503,21 @@ mod tests {
             pid: 1,
             uid: 0,
             unit: Some("pai-cloud.service".into()),
+        }
+    }
+
+    #[test]
+    fn old_or_incomplete_pages_keep_their_place_and_their_switches() {
+        for fields in [
+            "",
+            "group: Light",
+            "position: 2",
+            "group: Light\nposition: 0",
+            "made: here\ngroup: Light\nposition: 1",
+            "group: Light\nposition: text",
+        ] {
+            let card = format!("---\nname: lamp\n{fields}\n---\ngroup: Light\nposition: 2");
+            assert_eq!(section(&card), None);
         }
     }
 
@@ -592,7 +626,7 @@ mod tests {
             ("watch", "[permissions]\nbody = true\ncamera = true"),
             ("curtsy", "[permissions]\nbody = true"),
         ] {
-            skill(&dev, name, "", "Pushed.", toml);
+            skill(&dev, name, "group: Light\nposition: 1\n", "Pushed.", toml);
             fs::write(
                 dev.join(name).join(crate::PUSHED_FROM),
                 r#"{"computer":"laptop","client":"c_1","sha256":"ab","at_unix_ms":1}"#,
@@ -600,6 +634,12 @@ mod tests {
             .unwrap();
         }
         let entries = entries(&folder, Some(&dev)).unwrap();
+        assert!(
+            entries
+                .iter()
+                .filter(|e| e.group == Group::Pushed)
+                .all(|e| e.section.is_none())
+        );
         let pushed: Vec<(&str, bool, bool)> = entries
             .iter()
             .filter(|entry| entry.group == Group::Pushed)

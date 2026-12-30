@@ -129,6 +129,8 @@ pub const FROM_NOW_ON: &str = "from_now_on";
 const UNTIL: &str = "until";
 /// Whether one of those is something of theirs that stays between the two of them.
 pub(crate) const BETWEEN_US: &str = "between_us";
+/// Whether one of those is that the body isn't to start at a sudden noise, which it does before anybody could think of a wish.
+pub(crate) const NO_START: &str = "no_start_at_noises";
 /// Of a [`CORRECT`]: the number of the wish that changes, on its own list. Memory's kept things have
 /// numbers of theirs, so one name for both said nothing of which was meant.
 pub(crate) const CHANGES_WISH: &str = "asked_number";
@@ -164,8 +166,51 @@ pub const STAYS: &str = "still_on";
 /// said to them word for word in 6 of 10, and this one told in its own words 10 of 10 (27 Dec).
 pub const IF_IT_STAYS: &str =
     "Say that you have forgotten it, and that this one is still on. Ask whether it should go too.";
+/// Why a [`FORGET`] was not done: it would take a [`CLOSEST`] line the same line was told beside a
+/// forget that took something, which the person never named ([`forgets_offered`]).
+pub const ASK_FIRST: &str = "ask_first";
+/// What the talk does with a [`FORGET`] held for [`ASK_FIRST`].
+pub const IF_CLOSEST: &str =
+    "Ask them whether they meant this one too, in its own words. Forget it only after their yes.";
+
+/// The [`CLOSEST`] line, of those this line was told (`offered`), that a [`FORGET`] would take by
+/// memory's own match of its words, when the person's own line (`theirs`) doesn't name it in those
+/// words. Closest is what memory still keeps nearest by meaning, a guess at what they meant: "my
+/// husband drives a red Fiat" after "forget what I said about my car" (Nova, 29 Dec). It is forgotten
+/// at a later line of theirs, once they have answered, never at the one it was told at. What they
+/// named themselves ("forget the blue Volvo and the red Fiat") is no guess, and goes.
+pub(crate) fn forgets_offered<'a>(
+    call: &Call,
+    offered: &'a [String],
+    theirs: &str,
+) -> Option<&'a str> {
+    if call.name != FORGET {
+        return None;
+    }
+    let about = pai_msgs::thought_forget::subjects_of(&[forget_words(&call.args["words"])]);
+    if about.is_empty() || pai_msgs::thought_forget::about_any(&about, theirs) {
+        return None;
+    }
+    let mut lines = offered.iter();
+    let taken = lines.find(|line| pai_msgs::thought_forget::about_any(&about, line))?;
+    Some(taken.as_str())
+}
+
+/// A [`FORGET`] held for the person's yes ([`forgets_offered`]): the closest line it would take, to ask
+/// them about.
+pub(crate) fn ask_first(closest: &str) -> Value {
+    let mut told = not_taken(ASK_FIRST);
+    told[CLOSEST] = json!([closest]);
+    told["next"] = IF_CLOSEST.into();
+    told
+}
+
 /// The most words that name what to forget.
 pub const MOST_FORGET_WORDS: usize = 6;
+/// What the model is told of a [`FORGET`]'s words. Memory finds a line by its words as written, so
+/// "fall" never finds "my son fell off the roof": the model has the told line in front of it (in
+/// recall, the note or [`CLOSEST`]), and copies its words from there (#13157, Jade 29 Dec).
+pub(crate) const FORGET_WORDS: &str = "one to three single words that name it, each copied as it stands in the line you were told it in (recall, the note or closest), not as they say it now";
 /// The most bytes of a setting the decision names.
 const MOST_SETTING: usize = 32;
 
@@ -206,17 +251,24 @@ pub fn changes_the_view(name: &str) -> bool {
     turns_the_head(name) || name == LIGHT
 }
 
+/// Whether an actor gave something to be worded with its act: `next`, a skill's note or the answer the person asked for, or
+/// what the schedule has them told ([`pai_schedule::tools::TELL_THEM`]): "Ten minutes!" was said, and nobody heard that
+/// another timer with the same words was still set (28 Dec). A `next` inside a `result` is none: the light's says how to
+/// speak of a change that is done.
+pub(crate) fn has_more_to_tell(result: &Value) -> bool {
+    !result["next"].is_null() || !result["result"][pai_schedule::tools::TELL_THEM].is_null()
+}
+
 /// Whether the words the person already heard are the whole answer to a round's acts: each did
 /// what was asked ([`all_did`]), or it is under way: a motion ([`goes_on`]), or work the agent has begun, whose
 /// end is told as a line of its own. A second call could only say the same again ("Like this!", then "I'm
 /// wiggling!"; a job announced twice in one breath, 3 of the 3 with words before the call, 26 Dec). Never when the
-/// actor gave something to be worded (`next`: a skill's note, the answer the person asked for), nor when more may be
-/// meant ([`CLOSEST`]).
+/// actor gave something to be worded ([`has_more_to_tell`]), nor when more may be meant ([`CLOSEST`]).
 pub fn said_already(calls: &[Call], results: &[Value]) -> bool {
     !results.is_empty()
         && calls.len() == results.len()
         && calls.iter().zip(results).all(|(call, result)| {
-            result["next"].is_null()
+            !has_more_to_tell(result)
                 && result[CLOSEST].is_null()
                 && (all_did(std::slice::from_ref(result))
                     || crate::tasks::is_preparing(&call.name, result)
@@ -249,7 +301,7 @@ pub const GO_TO_SLEEP: &str = "go_to_sleep";
 pub const ACT: &str = "act";
 
 /// The function that sets its light (`pai-light`'s).
-const LIGHT: &str = "light";
+pub(crate) const LIGHT: &str = "light";
 
 /// The function that turns its head to a place, by the one list's name and places
 /// (`pai_msgs::RobotTool`).
@@ -504,6 +556,8 @@ pub struct SkillFunction {
     /// What the person says yes to before it runs, as it goes on from "You asked somebody"
     /// ([`crate::asked_first`]).
     pub asks_then: Option<String>,
+    /// Its skill looks at something, and whoever called it has the picture ([`LOOKS`]): what that is asked first, or null.
+    pub looks: Option<Value>,
     /// A skill made on this lamp without its own function takes no arguments.
     made: bool,
 }
@@ -553,15 +607,20 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                 _ => json!({"type": "object", "properties": {}}),
             };
             let asks_then = catalog[ASKS_THEN][name].as_str().map(str::to_owned);
+            let looks = catalog[LOOKS].get(name).cloned();
             let mut declared =
                 function(name, tool["description"].as_str().unwrap_or(""), parameters);
             if asks_then.is_some() {
                 declared = crate::asked_first::declared(declared);
             }
+            if looks.is_some() {
+                declared = crate::see::says_so(declared);
+            }
             (!covered).then(|| SkillFunction {
                 declared,
                 skill: skill.to_owned(),
                 asks_then,
+                looks,
                 made: false,
             })
         })
@@ -610,6 +669,7 @@ pub(crate) fn skills_for(catalog: &Value, settings: &[Value], owner: bool) -> Ve
             ),
             skill: skill.clone(),
             asks_then: None,
+            looks: None,
             made: true,
         });
     }
@@ -751,10 +811,101 @@ pub struct Listed {
     /// `when`, the sentence the thinking goes by, this left out what another program starts, and a person's own words
     /// were nowhere in it: "for bed" was "that the day is ending".
     pub by_itself: Vec<(String, String)>,
+    /// Of the parts of a skill, by the name of their switch: the facts that tell them, where nothing else does (contract 0.520).
+    told_by: Vec<(String, Vec<String>)>,
+    wholes: Vec<Whole>,
     pub(crate) states: Vec<SkillState>,
+    /// `pai-skills` has answered. Else all of this is empty as it isn't known, and says nothing of what is off.
+    pub(crate) known: bool,
+}
+
+/// A skill with parts that have a switch each.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Whole {
+    name: String,
+    /// The name of each part's switch, and what it does.
+    parts: Vec<(String, String)>,
+    /// That its own name is all of it, and what its parts are.
+    all_of_it: String,
+}
+
+/// What [`Listed::by_itself_now`] says beside a part whose fact isn't there.
+const NO_READING: &str =
+    "Just now you have no reading that would tell you of it, so it doesn't come.";
+
+/// Each switch of a skill with kinds: its name, what it does for somebody, and how it stands.
+fn switches_of(listed: &pai_msgs::SkillListed) -> Vec<(String, String, pai_msgs::SkillTurn)> {
+    let part = |does| format!("A part of {}. {does}", listed.skill);
+    (parts_of(listed).into_iter())
+        .map(|(name, does, turned)| (name, part(does), turned))
+        .collect()
+}
+
+/// [`switches_of`], without whose part it is.
+fn parts_of(listed: &pai_msgs::SkillListed) -> Vec<(String, String, pai_msgs::SkillTurn)> {
+    let mut switches: Vec<(String, String, _)> = Vec::new();
+    for kind in &listed.kinds {
+        let named = || format!("Its {}.", kind.kind.replace('_', " "));
+        let does = kind.does.clone().unwrap_or_else(named);
+        match switches.iter_mut().find(|(name, ..)| *name == kind.skill) {
+            Some((_, all, _)) => all.push_str(&format!(" {does}")),
+            None => switches.push((kind.skill.clone(), does, kind.turned)),
+        }
+    }
+    switches
+}
+
+impl Whole {
+    fn of(listed: &pai_msgs::SkillListed) -> Option<Self> {
+        let parts: Vec<_> = (parts_of(listed).into_iter())
+            .map(|(name, does, _)| (name, does))
+            .collect();
+        // Read as one of its own parts, its name turned off all of them where one was meant (28 Dec).
+        let names: Vec<_> = parts.iter().map(|(name, _)| name.as_str()).collect();
+        let all_of_it = format!(
+            "This name is all of it. Its parts can each be off or on by themselves: {}.",
+            names.join(", ")
+        );
+        (listed.turned.is_some() && !parts.is_empty()).then(|| Self {
+            name: listed.skill.clone(),
+            parts,
+            all_of_it,
+        })
+    }
 }
 
 impl Listed {
+    /// [`Self::by_itself`] while `world` is so. A part that only a fact tells can't come without it, and is on all the same: asked "do
+    /// you tell me when I slouch?", the lamp could only say yes, where nothing reads how they sit (Look-up on #13038).
+    pub fn by_itself_now(&self, world: Option<&Value>) -> Vec<(String, String)> {
+        let there = |path: &String| {
+            let path = format!("/{}", path.replace('.', "/"));
+            world.is_some_and(|world| world.pointer(&path).is_some_and(|fact| !fact.is_null()))
+        };
+        let blind = |name: &str| {
+            let mut told_by = self.told_by.iter();
+            told_by.any(|(its, facts)| its == name && !facts.iter().any(there))
+        };
+        // The whole of it promises no more than what of it can come: "I watch how you sit, and when you slouch I tell you", asked
+        // what it does there, with no picture of anybody's sitting since November (28 Dec, #13038).
+        let whole = |name: &str| {
+            let whole = self.wholes.iter().find(|whole| whole.name == name)?;
+            let can: Vec<&str> = (whole.parts.iter().filter(|(part, _)| !blind(part)))
+                .map(|(_, does)| does.as_str())
+                .collect();
+            let some = !can.is_empty() && can.len() < whole.parts.len();
+            some.then(|| format!("{} {}", can.join(" "), whole.all_of_it))
+        };
+        let told = |(name, does): &(String, String)| {
+            let does = match blind(name) {
+                true => format!("{does} {NO_READING}"),
+                false => whole(name).unwrap_or_else(|| does.clone()),
+            };
+            (name.clone(), does)
+        };
+        self.by_itself.iter().map(told).collect()
+    }
+
     /// Only active pauses need the local zone. Read it on the same blocking worker as the list.
     pub(crate) fn pause_clock(&self) -> Option<PauseClock> {
         if !self.states.iter().any(|state| state.rest.is_some()) {
@@ -817,6 +968,7 @@ impl Listed {
             serde_json::from_value(reply["skills"].clone()).unwrap_or_default();
         Self {
             paged: crate::tasks::paged(reply),
+            known: reply["skills"].is_array(),
             states: listed
                 .iter()
                 .filter_map(|row| {
@@ -829,19 +981,51 @@ impl Listed {
                         camera_waits: row.camera_waits,
                     })
                 })
+                .chain(
+                    (listed.iter().flat_map(switches_of))
+                        .filter(|(_, _, turned)| *turned != pai_msgs::SkillTurn::On)
+                        .map(|(name, _, switch)| SkillState {
+                            name,
+                            switch,
+                            rest: None,
+                            camera_waits: false,
+                        }),
+                )
                 .collect(),
             by_itself: (listed.iter())
                 .filter_map(|row| {
                     let does = row.by_itself.clone()?;
-                    let does = match row.turned {
-                        Some(_) => does,
-                        None => format!("{does} {PART_OF_YOU}"),
+                    let parts = switches_of(row);
+                    let does = match (row.turned, Whole::of(row)) {
+                        (None, _) => format!("{does} {PART_OF_YOU}"),
+                        (Some(_), Some(whole)) => format!("{does} {}", whole.all_of_it),
+                        (Some(_), None) => does,
                     };
-                    Some((row.skill.clone(), does))
+                    let parts = parts.into_iter().map(|(name, does, _)| (name, does));
+                    Some(std::iter::once((row.skill.clone(), does)).chain(parts))
+                })
+                .flatten()
+                .collect(),
+            wholes: listed.iter().filter_map(Whole::of).collect(),
+            told_by: (listed.iter())
+                .flat_map(|row| {
+                    let names: std::collections::BTreeSet<&String> =
+                        row.kinds.iter().map(|kind| &kind.skill).collect();
+                    names.into_iter().filter_map(|name| {
+                        let its = row.kinds.iter().filter(|kind| kind.skill == *name);
+                        let facts: Option<Vec<String>> =
+                            its.map(|kind| kind.seen.clone()).collect();
+                        Some((name.clone(), facts?))
+                    })
                 })
                 .collect(),
             turnable: (listed.into_iter().filter(|listed| listed.turned.is_some()))
-                .map(|listed| (listed.skill, listed.does))
+                .flat_map(|listed| {
+                    let alone: Vec<_> = (switches_of(&listed).into_iter())
+                        .map(|(name, does, _)| (name, does))
+                        .collect();
+                    std::iter::once((listed.skill, listed.does)).chain(alone)
+                })
                 .collect(),
         }
     }
@@ -874,9 +1058,9 @@ pub fn turn_skills(skills: &[(String, String)], by_itself: &[(String, String)]) 
             ),
             json!({"type": "object", "properties": {
                 "skills": {"type": "array", "items": {"type": "string", "enum": names},
-                    "description": "the ones they mean; all that fit when they mean a kind"},
+                    "description": "all that fit"},
                 "to": {"type": "string", "enum": pai_msgs::SkillTurn::WORDS,
-                    "description": "only when they want it changed; off_until_tomorrow for \"not today\""},
+                    "description": "off_until_tomorrow for \"not today\"; left out to see how it stands"},
             }, "required": ["skills"]}),
         )
     })
@@ -921,6 +1105,7 @@ pub fn kept_in_care(name: &str, settings: &[Value]) -> bool {
 pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
     // A yes is the person's ([`with_their_yes`]), never the model's own word.
     if let Some(args) = call.args.as_object_mut() {
+        args.remove(LOOKS);
         args.remove(pai_msgs::SkillsRunRequest::SAID_YES);
         if let Some(args) = args.get_mut("args").and_then(Value::as_object_mut) {
             args.remove(pai_msgs::SkillsRunRequest::SAID_YES);
@@ -933,8 +1118,20 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
         Some(found) => {
             // An alias names only its own skill. No consent, schedule,
             // or step selection can come from the model's arguments.
+            // What it says is the lamp's ([`tools`]), never the skill's, unless its function has a `say` of its own.
+            let own = found.looks.is_none()
+                && !found.declared["function"]["parameters"]["properties"][SAY].is_null();
+            let say =
+                (call.args.as_object_mut().filter(|_| !own)).and_then(|args| args.remove(SAY));
             let given = if found.made { json!({}) } else { call.args };
             let mut args = json!({"skill": found.skill, "args": given});
+            if let Some(say) = say {
+                args[SAY] = say;
+            }
+            if let Some(first) = &found.looks {
+                let takes = &found.declared["function"]["parameters"]["properties"];
+                args[LOOKS] = json!({"first": first, "takes": takes});
+            }
             if let Some(whether) = &found.asks_then {
                 // A person can withdraw the request while the skill is still
                 // working. This can only carry a no, never grant consent.
@@ -953,6 +1150,41 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
         None => call,
     }
 }
+
+/// The functions whose skill looks at something, in `tools.json`, and in the act such a call is made ([`as_run`]): the
+/// picture is the call's answer, as [`crate::see`]'s is. Its look step was the old voice's to take, and without one the
+/// talk was told to say what is right on a page and had none: it judged it unseen (Desk tutor on the virtual lamp, 27 Dec).
+pub const LOOKS: &str = "looks";
+/// Whether `call` is one of these.
+pub(crate) fn has_a_look(call: &Call) -> bool {
+    call.args[LOOKS].is_object()
+}
+/// What a look's `again` asks of `call`, the skill's run it came of: only what its function takes, and isn't given already. A book
+/// right under the light was "toward": "middle", or null, in the shape it was shown: refused, it was told as off to the side
+/// (Look-up, and 1 of 32 in the count of 28 Dec).
+pub(crate) fn asked_otherwise(
+    call: &Call,
+    mut again: serde_json::Map<String, Value>,
+) -> Option<serde_json::Map<String, Value>> {
+    let takes = &call.args[LOOKS]["takes"];
+    again.retain(|name, value| {
+        let one_of = takes[name]["enum"].as_array();
+        one_of.is_some_and(|known| known.contains(value)) && call.args["args"][name] != *value
+    });
+    (!again.is_empty()).then_some(again)
+}
+/// `call`, a skill's run, as it is made once more with `args` over its own.
+pub(crate) fn once_more(call: &Call, args: serde_json::Map<String, Value>) -> Call {
+    let mut call = call.clone();
+    if let Some(given) = call.args["args"].as_object_mut() {
+        given.extend(args);
+        // A yes is the person's, never a picture's.
+        given.remove(pai_msgs::SkillsRunRequest::SAID_YES);
+    }
+    call
+}
+/// What they hear while it looks.
+pub(crate) const SAY: &str = "say";
 
 /// What a skill's function asks them once it began, in `tools.json` by the function's name and in the act it is made
 /// ([`as_run`]).
@@ -1009,6 +1241,39 @@ pub(crate) fn keeps(name: &str) -> bool {
     ["remember", CORRECT].contains(&name) || is_a_wish(name)
 }
 
+pub(crate) fn takes_away(name: &str) -> bool {
+    matches!(
+        name,
+        FORGET
+            | FORGET_ME
+            | NOT_ANY_MORE
+            | FORGET_FACE
+            | "cancel_reminder"
+            | pai_schedule::tools::SKIP
+            | crate::tasks::REMOVE_SKILL
+    )
+}
+
+pub(crate) fn saves(name: &str) -> bool {
+    use pai_schedule::tools::{LIST, is_tool};
+    (keeps(name) && name != NOT_ANY_MORE)
+        || matches!(
+            name,
+            SET_SETTING | REMEMBER_FACE | KEEP_PHOTO_FACE | crate::tasks::MAKE_SKILL
+        )
+        || (is_tool(name) && name != LIST && !takes_away(name))
+}
+
+/// The model wrote the whole round before seeing any results. Don't remove the old
+/// thing behind a failed save. After it sees what happened it can ask again.
+pub(crate) fn removal_after_failed_save(name: &str, calls: &[Call], results: &[Value]) -> bool {
+    takes_away(name)
+        && calls
+            .iter()
+            .zip(results)
+            .any(|(call, result)| saves(&call.name) && result["ok"] != true)
+}
+
 /// Whether `name` keeps, or takes back, what a person asks of the lamp from then on.
 pub(crate) fn is_a_wish(name: &str) -> bool {
     [FROM_NOW_ON, REMIND_WHEN, NOT_ANY_MORE].contains(&name)
@@ -1050,9 +1315,9 @@ pub(crate) fn as_a_wish(mut call: Call) -> Call {
 }
 
 /// What `set_reminder` is told of [`REMIND_WHEN`].
-const AN_OCCASION: &str = "What is for when something happens (\"when I'm back\", \"when it gets dark\") is `remind_when`, never this. ";
+const AN_OCCASION: &str = "When something happens is remind_when. ";
 /// The schedule's own sentence on words without a time.
-const NO_TIME: &str = "If the person's words give no time,";
+const NO_TIME: &str = "They gave no time:";
 
 /// `set_reminder`, told that what waits for something to happen has a function of its own. With one function for both,
 /// a time and an occasion, the talk asked for the time in one of four, or made one up (Qwen, 27 Dec). It stands before
@@ -1069,137 +1334,83 @@ fn or_for_an_occasion(mut reminder: Value) -> Value {
 /// The functions the model is given for one line: the fixed few, the installed skills' (or, with
 /// none known, `run_skill`), then the settings on offer.
 pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
-    let names: Vec<&str> = acts.acts.iter().map(|act| act.name.as_str()).collect();
     let mut tools = vec![
+        // Its names stand with what each shows, before the talk ([`crate::library`]): told here too they were two lists.
         function(
             ACT,
-            "Do one of your acts, by its name in the list of them. When someone asks you for one, \
-             do the one they name or the nearest to it. On your own, do one when it fits what was \
-             said: a nod for yes, a headshake for no.",
-            json!({"type": "object", "properties": {"name": {"type": "string", "enum": names}},
-                   "required": ["name"]}),
+            "Do one of your acts, as named above: the one they ask for, or the nearest. On your own, nod for yes, headshake for no.",
+            json!({"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}),
         ),
         function(
             "run_skill",
-            "Start one of your skills by its name, when the person asks for it. Not for timers, \
-             reminders, the volume, the light, your height or an act by its name: those have \
-             their own functions.",
+            "Start one of your skills by name, when asked.",
             json!({"type": "object", "properties": {
-                "skill": {"type": "string"},
-                "args": {"type": "object", "description": "numbers, states and yes or no only"}},
+                "skill": {"type": "string"}, "args": {"type": "object"}},
                 "required": ["skill"]}),
         ),
         function(
             SET_POSE,
-            "Set how tall you stand, when someone asks. \"normal\" is your full height: \"stand up\", \
-             \"stand up straight\", \"stand tall\", \"get up\" and \"back to your normal height\" \
-             all ask for it. \"lower\" is for \
-             \"get lower\", \"sit\" for \"sit down\". The moment's line on your body says how far \
-             up you stand now: 100% is your full height, and as tall as you go. \"Back to normal\" \
-             asks for it while you are under 100%; at 100% it means what was changed last, such \
-             as the light.",
+            "How tall you stand, when asked. normal is your full height, 100%: \"stand up\", \"stand tall\". \"Back to normal\" is this while you are under 100%.",
             json!({"type": "object", "properties": {"pose": {"type": "string", "enum": POSES}},
                    "required": ["pose"]}),
         ),
         function(
             STOP,
-            "Stop what you are saying and doing, all of it, when the person asks you to stop or to \
-             be quiet, however they say it. What you were saying is not gone on with. It is not \
-             for one thing that has a function of its own, such as a timer, and not for somebody \
-             who only speaks of stopping. If they asked for nothing more, write only [quiet] once \
-             it is done. If they did, answer that.",
+            "Stop all you say and do, when asked to stop or be quiet now. If they asked nothing more, then write only [quiet].",
             json!({"type": "object", "properties": {}}),
         ),
         function(
             "remember",
-            "Keep a fact they ask you to remember, in their words. How they want you to address them belongs to from_now_on.",
+            "Keep a fact they ask you to remember, in their words.",
             json!({"type": "object", "properties": {"text": {"type": "string"}},
                    "required": ["text"]}),
         ),
         function(
             FROM_NOW_ON,
-            "Keep what the person asks of you for good: who you are to be, what you are to call them, how you are to speak or \
-             behave with them, what you are to leave out, or what of theirs you are to keep between \
-             the two of you. Playing along in one answer keeps nothing: without this you have \
-             forgotten it by the next. Not for this one answer, and not for something about them, \
-             which is remember. For a time is for good until then: \
-             asked to be quiet for an hour or until seven, saying nothing now is not enough, you \
-             would speak again at the next thing you notice. When it changes one they asked before, \
-             give that one's number: this takes its place, and without it the old one still holds. \
-             Then tell them in a few words that you will, also when you \
-             are to be quiet.",
+            // Without the sentence on being quiet for an hour it said "I'll be quiet until noon" and kept nothing: right
+            // 0 of 6 times; the longer texts before it, which had the sentence, 5 of 6 (our Qwen, 28 Dec).
+            "Keep how they want things from now on or until a time: who you are, what you call them, how you speak or behave, what you leave out or keep between you two. Playing along keeps nothing. Asked to be quiet for an hour or until seven, saying nothing now is not enough: you would speak again at the next thing you notice. Not for one answer.",
             json!({"type": "object", "properties": {
-                "text": {"type": "string",
-                    "description": "one short sentence to yourself that says how things are from now on, \
-                                    with every condition they gave"},
-                UNTIL: {"type": "string",
-                    "description": "only when they said for how long: the day and time it ends, by \
-                                    your clock, as YYYY-MM-DDTHH:MM"},
-                BETWEEN_US: {"type": "boolean",
-                    "description": "true when it is something of theirs that you are to keep \
-                                    between the two of you: nobody else is told it then"},
-                "number": {"type": "integer",
-                    "description": "the number, under \"What they asked of you\", of the one this \
-                                    takes the place of; left out when it takes nobody's place"},
+                "text": {"type": "string", "description": "one short sentence to yourself, with every condition"},
+                UNTIL: {"type": "string", "description": "if they said how long: YYYY-MM-DDTHH:MM"},
+                BETWEEN_US: {"type": "boolean", "description": "nobody else may be told"},
+                NO_START: {"type": "boolean",
+                    "description": "true when it is that you are not to start, jump or look up at a bang or a \
+                                    sudden noise: your body does that by itself, before you can think, and \
+                                    only this keeps it still"},
+                "number": {"type": "integer", "description": "the one under \"What they asked of you\" that it replaces"},
             }, "required": ["text"]}),
         ),
         function(
             REMIND_WHEN,
-            "Keep one thing that you are to remind them of, tell them or somebody else, or ask them, as soon as \
-             something happens: \"remind me to call the bank when I'm back\", \"tell Mum when she walks in\", \"let me \
-             know when the music stops\". You see and hear this room all day, also between your answers, so you will \
-             notice it by yourself, and say it then: never ask when that will be. What happens anywhere else (\"when \
-             I'm at the shop\") you would never notice: tell them that instead. Saying that you will keeps nothing: \
-             without this you have forgotten it.",
+            "Remind, tell or ask somebody something as soon as something happens in this room: \"when I'm back\", \"when Mum walks in\". Never ask when that is. Elsewhere (\"at the shop\") you can't notice: say so.",
             json!({"type": "object", "properties": {
-                WHEN: {"type": "string", "description": "What has to happen first, whole, as they said it: 'when \
-                    they are back', 'when Ben is here', 'when the music stops'."},
-                "text": {"type": "string", "description": "What you are to remind, tell or ask then, and whom."},
-                EACH_TIME: {"type": "boolean", "description": "true when they want it every time that happens \
-                    (\"whenever I come home\"), and not only the next time"},
-                BETWEEN_US: {"type": "boolean", "description": "true when it is to stay between the two of you: you \
-                    say it only when they are alone with you"}},
+                WHEN: {"type": "string", "description": "what has to happen, as they said it"},
+                "text": {"type": "string", "description": "what to say, and to whom"},
+                EACH_TIME: {"type": "boolean", "description": "true for \"whenever\""},
+                BETWEEN_US: {"type": "boolean"}},
                 "required": [WHEN, "text"]}),
         ),
         function(
             NOT_ANY_MORE,
-            "Take back one thing the person asked of you before, when they no longer want that one. \
-             When they want you to be yourself again, only who they asked you to be ends: whatever \
-             else they asked stays until they take it back too. Only one that is under \"What they \
-             asked of you\".",
-            json!({"type": "object", "properties": {"number": {"type": "integer",
-                   "description": "its number there"}}, "required": ["number"]}),
+            "End one under \"What they asked of you\" that they no longer want. \"Be yourself again\" ends only who you were to be.",
+            json!({"type": "object", "properties": {"number": {"type": "integer"}}, "required": ["number"]}),
         ),
         function(
             CORRECT,
-            "Keep what is right, when someone tells you that a thing you said or keep, or what they \
-             asked of you, is wrong or has changed. It takes the old one's place, and you are told which one it put aside \
-             (was). If that was about something else, keep that one again with remember.",
+            "Put right what you said or keep, or what they asked of you, when it is wrong or has changed. If it replaced something else (you are told), remember that again.",
             json!({"type": "object", "properties": {
-                "text": {"type": "string", "description": "what is right, as one whole sentence"},
-                "number": {"type": "integer", "description": "the number of the kept thing it \
-                    corrects, when what you were told gives one"},
-                CHANGES_WISH: {"type": "integer", "description": "the number, under \"What they \
-                    asked of you\", of the one that this changes: text is then all of what they ask, \
-                    as it is now"},
-                UNTIL: {"type": "string", "description": "only beside asked_number, when that one has an \
-                    end: the day and time it ends now, by your clock, as YYYY-MM-DDTHH:MM, also where \
-                    that stays as it was"}},
+                "text": {"type": "string", "description": "what is right, whole"},
+                "number": {"type": "integer", "description": "of what was kept or said that it puts right, if told"},
+                CHANGES_WISH: {"type": "integer", "description": "the one under \"What they asked of you\"; text is then all they ask now"},
+                UNTIL: {"type": "string", "description": "its end"}},
                 "required": ["text"]}),
         ),
         function(
             FORGET,
-            "Forget one thing for good, only when the person clearly asks you to: \"forget about \
-             the party\", \"forget what I told you about Anna\". Never for \"never mind\", \
-             \"forget it\" or \"I forgot\". Everything you kept with all of the words goes. What \
-             you still keep that comes closest is given back as closest: where one of those says the \
-             thing they meant, forget it too, by the words it stands in, before you say it is \
-             forgotten. The others stay, and you say nothing of them. If you can't tell what to \
-             forget, ask first.",
+            "Forget one thing for good, only when clearly asked: \"forget what I told you about Anna\", never \"never mind\" or \"forget it\". Everything with all the words, as written, goes. Found nothing, and closest holds what they meant: forget that, by its own words. Found something: ask whether they meant closest too; forget it after their yes. Unsure: ask.",
             json!({"type": "object", "properties": {"words": {
-                "type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": MOST_FORGET_WORDS,
-                "description": "the one to three words that name it, one word each, as it was \
-                                said and with no filler: \"the recheck party\" is recheck, party"}},
+                "type": "array", "items": {"type": "string"}, "description": FORGET_WORDS}},
                 "required": ["words"]}),
         ),
     ];
@@ -1226,7 +1437,48 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         let description = setting["description"].as_str().unwrap_or_default();
         tools.push(function(name, description, parameters));
     }
+    // A move's and a skill's words come in the call, as a search's do ([`crate::search::say_of`]): DeepSeek writes none
+    // beside a call, so the act was one cloud round and its words a second, 0.6 to 1.5 s on (Jade, tool asks t1-t12, 29 Dec).
+    for tool in &mut tools {
+        let name = tool["function"]["name"].as_str().unwrap_or_default();
+        let a_skill = (skills.iter()).any(|skill| skill.declared["function"]["name"] == name);
+        if (goes_on(name) || a_skill) && tool["function"]["parameters"]["properties"][SAY].is_null()
+        {
+            *tool = match is_a_move(name) {
+                true => with_say(
+                    tool.take(),
+                    json!({"type": "string", "description": SAYS_AS_IT_DOES}),
+                ),
+                // A skill may tell or ask something once it runs (`next`, a yes first): its words are only what they
+                // hear meanwhile, as a look's, and whether a round words it after is `said_already`'s to say.
+                false => crate::see::says_so(tool.take()),
+            };
+        }
+    }
     tools
+}
+
+/// How a move's `say` is told to the model: unlike a look's, it is the answer.
+const SAYS_AS_IT_DOES: &str = "your words to them as you do it, all you say";
+
+/// `call` as it is kept to be told of later or compared: what it said as it was done is no part of what it asked.
+pub(crate) fn unsaid(call: &Call) -> Call {
+    let mut call = call.clone();
+    if let Some(args) = call.args.as_object_mut() {
+        args.remove(SAY);
+    }
+    call
+}
+
+/// `declared` with `say` among the arguments it needs.
+pub(crate) fn with_say(mut declared: Value, say: Value) -> Value {
+    let parameters = &mut declared["function"]["parameters"];
+    parameters["properties"][SAY] = say;
+    match parameters["required"].as_array_mut() {
+        Some(required) => required.push(SAY.into()),
+        None => parameters["required"] = json!([SAY]),
+    }
+    declared
 }
 
 /// The key words of a forget, each a single word; none for anything else.
@@ -1355,11 +1607,41 @@ pub fn not_taken(why: &str) -> Value {
     json!({"ok": false, "state": "not_done", "why": why})
 }
 
+/// "Go to sleep", asked in writing: only of an answer said aloud is it known when it is over, so it sleeps after none other.
+pub(crate) fn not_aloud() -> Value {
+    let mut told = not_taken("asked_in_writing");
+    told["next"] = "Tell them that you go to sleep when somebody says it to you aloud, and that you are still awake.".into();
+    told
+}
+
 /// What the model is told of a call whose arguments nobody can read. Taken as none, "ten minutes" was whatever the
 /// function does by itself.
 pub(crate) fn unreadable() -> Value {
     let mut told = not_taken("arguments_unreadable");
     told["next"] = "Nothing was done: what you wrote for it was cut off or no object. Call it once more, whole.".into();
+    told
+}
+
+/// Why a call past the most of one answer wasn't done.
+const TOO_MANY: &str = "too_many_at_once";
+
+/// Whether this came of a call that nobody was asked, as it was one too many: called again, it is no longer of any account.
+pub(crate) fn was_too_many(result: &Value) -> bool {
+    result["why"] == TOO_MANY
+}
+
+/// What the model is told of each call past the most that are done of one answer ([`crate::model::Calls::MOST`]). Dropped
+/// without a word, "cancel all" left two of ten reminders, and it said that all were gone (the test lamp, 30 Dec, #13165).
+/// The next round may take away first what a save was to replace: so a save is told to go before that.
+pub(crate) fn too_many(name: &str) -> Value {
+    let mut told = not_taken(TOO_MANY);
+    told["next"] = if saves(name) {
+        "Not done, and nothing of it is kept yet: you called too many at once, and those before it went first. If they \
+         still want it, call it now, before anything that takes an old one away."
+    } else {
+        "Not done: you called too many at once, and those before it went first. If they still want it, call it now."
+    }
+    .into();
     told
 }
 
@@ -1465,7 +1747,14 @@ fn told(reply: Result<Value, String>) -> Value {
                 not_taken(body["why"].as_str().unwrap_or("refused"))
             };
             for field in [
-                "why", "error", "result", "say", "message", "next", "removed",
+                "why",
+                "error",
+                "result",
+                "say",
+                "message",
+                "next",
+                "removed",
+                "kept_lines",
             ] {
                 if !body[field].is_null() {
                     told[field] = body[field].clone();
@@ -1650,8 +1939,8 @@ pub(crate) fn act_with_reader(
             if when.is_none() && call.args[OLD_WAITS] == true {
                 let mut said = not_taken("when_is_missing");
                 said["next"] = format!(
-                    "it was to be done once, when something happens: take it back with {NOT_ANY_MORE}, and set it \
-                     as it is now with {REMIND_WHEN}"
+                    "it was to be done once, when something happens: set the new one with {REMIND_WHEN} first, \
+                     then take the old one back with {NOT_ANY_MORE}"
                 )
                 .into();
                 return (None, said);
@@ -1678,7 +1967,8 @@ pub(crate) fn act_with_reader(
                     Some(when) => Keep::once(person, at_unix_ms, when, &text)?,
                     None => Keep::of(person, at_unix_ms, &text)?,
                 };
-                Ok(keep.until(until).secret(call.args[BETWEEN_US] == true))
+                let keep = keep.until(until).secret(call.args[BETWEEN_US] == true);
+                Ok(keep.no_start(call.args[NO_START] == true))
             };
             let keep = match line(words) {
                 Ok(keep) if keep.fits() => keep,
@@ -1748,8 +2038,9 @@ pub(crate) fn act_with_reader(
                 body[SPEAKER] = speaker.into();
             }
             let mut result = told(actors.ask(MEMORY_FORGET, ask, &body));
-            // Nothing found is no forget done: the model says it kept nothing of it.
-            if result["ok"] == true && result["removed"] == 0 {
+            // Nothing found is no forget done: the model says it kept nothing of it. A reply that went
+            // while the person's own line stayed (`kept_lines`) is something forgotten.
+            if result["ok"] == true && result["removed"] == 0 && result["kept_lines"].is_null() {
                 result = not_taken(NOTHING_FOUND);
             }
             (None, result)
@@ -1899,6 +2190,7 @@ fn whole_talk(
         chars += words.chars().count();
         let its = std::iter::from_fn(|| marks.next_if(|mark| last || (mark.at as usize) < chars));
         pieces.push(pai_msgs::TalkPiece {
+            whole_so_far: false,
             unbroken,
             talk: id.to_owned(),
             n,

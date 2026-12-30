@@ -153,6 +153,9 @@ pub struct Gate {
     /// anybody is: nothing nobody asked for
     /// is shown or said ([`unasked`]).
     pub in_need: bool,
+    /// It is the quiet night that its owner set (`world/state`'s `quiet_hours`): the lamp says nothing by itself
+    /// ([`says_by_itself`]).
+    pub quiet_night: bool,
     /// Nobody is there, by `world/state`'s own word. Not known, as with the camera closed, isn't nobody: words for
     /// whoever is there are said then ([`ActRequest::only_if_here`]).
     pub nobody: bool,
@@ -1316,6 +1319,7 @@ impl Turns {
             cause: None,
             what: None,
             since_us: at_us,
+            beat: None,
         });
     }
 
@@ -1341,6 +1345,15 @@ impl Turns {
         let turn = self.held.get_mut(&Device::Head);
         if let Some(turn) = turn.filter(|turn| turn.act.id == id) {
             turn.until_us = now_us.saturating_add(MOVE_HOLDS_US);
+        }
+    }
+
+    /// The body has begun a move of the act `id`: its beat goes with the act's turn, for as long as that move plays.
+    pub fn beats(&mut self, id: &str, beat: Option<pai_msgs::ActBeat>) {
+        if let Some(turn) = self.held.get_mut(&Device::Head)
+            && turn.act.id == id
+        {
+            turn.act.beat = beat;
         }
     }
 
@@ -2283,10 +2296,12 @@ impl Turns {
                 cause: end.cause.clone(),
                 what: Some(name.to_owned()),
                 since_us: at_us,
+                beat: None,
             }),
         }
         .map(|act| ActHeld {
             since_us: at_us,
+            beat: None,
             ..act
         });
     }
@@ -2744,6 +2759,7 @@ fn act_of(request: &ActRequest, since_us: u64) -> ActHeld {
         cause: request.cause.clone(),
         what: what.filter(|name| pai_msgs::RobotOutcome::act("run", Some(name)).is_some()),
         since_us,
+        beat: None,
     }
 }
 
@@ -2856,6 +2872,7 @@ impl Whose {
 /// The words of a talk that has none: it plays a recording.
 fn nothing_said(talk: &str) -> pai_msgs::TalkPiece {
     pai_msgs::TalkPiece {
+        whole_so_far: false,
         unbroken: false,
         talk: talk.to_owned(),
         n: 1,
@@ -2997,7 +3014,17 @@ fn unasked(request: &ActRequest) -> bool {
             false
         }
     };
-    by_itself && !by_a_person(request) && !request.answers_a_call() && !request.owed()
+    let wanted = by_a_person(request) || request.answers_a_call() || request.owed();
+    // The air reads like smoke: nobody asked, and it can't wait for anybody ([`ActRequest::warns`]).
+    by_itself && !wanted && !request.warns()
+}
+
+/// What the lamp's own minds and skills would say though nobody asked: a remark, a hello, a skill's line. A computer or a
+/// program somebody set to work goes on telling what comes of it. What the thinking has to say goes to `pai-mind`, which
+/// keeps it but for a danger ([`unasked`]).
+fn says_by_itself(request: &ActRequest) -> bool {
+    let ours = !matches!(request.from, ActFrom::Computer | ActFrom::Program);
+    ours && request.action.kind == ActionKind::Talk && unasked(request)
 }
 
 /// What a skill, a part of the lamp, a computer or a program has to say by itself, a reminder or a warning: it waits
@@ -3045,6 +3072,9 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     // It says no more than that: why it is held stays on the lamp.
     if gate.in_need && unasked(request) {
         return Some("held");
+    }
+    if gate.quiet_night && says_by_itself(request) {
+        return Some("quiet_night");
     }
     if gate.nobody && request.only_if_here() {
         return Some("world_holds");
@@ -3159,6 +3189,7 @@ mod tests {
             head_elsewhere: false,
             head_plays: None,
             in_need: false,
+            quiet_night: false,
             nobody: false,
         }
     }
@@ -3263,6 +3294,71 @@ mod tests {
             own("thought", "talk", "tell them that the pan is on fire"),
         ] {
             assert_eq!(held(&goes, &in_need), None, "{goes:?}");
+        }
+    }
+
+    /// The air reads like smoke at three in the morning, or as somebody lies on the floor: that is said (the laptop team, 28 Dec,
+    /// with the marks `pai-skills` puts on the smoke line). The same skill's remark waits.
+    #[test]
+    fn a_warning_is_said_whatever_the_night_or_somebodys_need() {
+        let mut smoke = req("a-1", "a", "skill", "talk", "The air smells of smoke.");
+        smoke.action.args = [ActRequest::RINGS, ActRequest::WARNS]
+            .map(|arg| (arg.to_owned(), json!(true)))
+            .into();
+        (smoke.action.args).insert("priority".into(), json!("safety"));
+        let mut remark = smoke.clone();
+        remark.action.args.remove(ActRequest::WARNS);
+        for (what, gate) in [
+            ("by day", open()),
+            (
+                "at night",
+                Gate {
+                    quiet_night: true,
+                    ..open()
+                },
+            ),
+            (
+                "in need",
+                Gate {
+                    in_need: true,
+                    ..open()
+                },
+            ),
+        ] {
+            assert_eq!(held(&smoke, &gate), None, "{what}");
+            assert_eq!(held(&remark, &gate).is_some(), what != "by day", "{what}");
+        }
+    }
+
+    /// In the quiet night that its owner set it says nothing by itself. It answers, tells what somebody set or asked for, and
+    /// what comes of a computer's work; and it still moves and lights up.
+    #[test]
+    fn in_their_quiet_night_it_says_nothing_by_itself() {
+        let night = Gate {
+            quiet_night: true,
+            ..open()
+        };
+        let own = |from: &str, kind: &str, what: &str| req("a-1", "a", from, kind, what);
+        for unasked in [
+            own("talk", "talk", "hello"),
+            own("skill", "talk", "Fancy a stretch?"),
+        ] {
+            assert_eq!(held(&unasked, &night), Some("quiet_night"), "{unasked:?}");
+            assert_eq!(held(&unasked, &open()), None, "by day: {unasked:?}");
+        }
+        let mut answer = own("talk", "talk", "answer");
+        answer.action.answers = Some("l-1".into());
+        let mut reminder = own("talk", "talk", "a reminder");
+        reminder.asked_by = Some("l-1".into());
+        for goes in [
+            answer,
+            reminder,
+            own("computer", "talk", "The build is done."),
+            own("thought", "talk", "tell them that the pan is on fire"),
+            own("thought", "act", "happy_wiggle"),
+            own("thought", "light", "blue"),
+        ] {
+            assert_eq!(held(&goes, &night), None, "{goes:?}");
         }
     }
 

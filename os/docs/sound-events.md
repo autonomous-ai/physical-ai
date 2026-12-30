@@ -24,12 +24,23 @@ a patch (982 ms) is heard three times, at the end, in the middle and at the
 begin of a second of silence. The answer is the surest of Speech,
 Child speech, Conversation, Narration and Whispering in the surest patch.
 
-Before padding, `ears/somebody` gives just its own copy of a quiet line one
-uniform gain toward 64 RMS in signed 16-bit samples (about −54 dBFS). The gain
-never exceeds 2 or the headroom of the loudest sample. Silence and louder lines
-keep their level. This avoids losing short, soft words in the log-mel features
-without changing the transcription, the room scores or the number of passes.
+`ears/somebody` lifts just its own copy of what is quiet to 64 RMS in signed
+16-bit samples (about −54 dBFS), however soft it is, up to the headroom of the
+loudest sample: each patch by its own loudness, and a sound shorter than a patch
+by its own, before the silence around it. Silence and louder patches keep their
+level. The model hears how loud a sound is and not only what it is: with 6 dB of
+lift at most, as it was until 29 Dec 2026, people's sentences at −65 dBFS were a
+noise to it in 74 of 80, and lifted as here in 5. It changes
+neither the transcription, nor the room scores, nor the number of passes.
 Speech from a television is speech too. This score cannot say who called the lamp.
+
+The call is made at each pause with the whole line so far. Of a line that goes
+on, only what is new is heard: `pai-ears` keeps, of the last line asked, the
+surest of the patches that stay where they are as it grows and a SHA-256 of the
+sound they heard (never the sound), and hears the rest and the last patch. The
+answer is the same, to the bit, as hearing the line whole. A line that begins
+otherwise is heard whole again. The microphones shutting drops what is kept, within a second
+and with no call, and nothing kept in one opening is gone on from in another.
 
 It is answered only while the microphones are open. It needs no yes to room
 sounds (the PM on #12964, 26 Dec): what it is given is a line the hearing had

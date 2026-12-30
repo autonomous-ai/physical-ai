@@ -60,7 +60,7 @@ class WorkspacePaths(unittest.TestCase):
             "sdk/mcp/pyproject.toml": "dev sdk sim guide-parity-container",
             "sdk/agent-skill/physical-ai/SKILL.md": "dev sdk sim",
             "sdk/js/package.json": "dev",
-            "skills/bedtime-morning/skill.toml": "arm64 clippy sdk sim virtual-robot",
+            "skills/sit-back/skill.toml": "arm64 clippy sdk sim virtual-robot",
             "models/name/SOURCE.md": "arm64 clippy sim",
             "team/builders/README.md": "doc-links",
             "robots/lamp/robot.toml": "robot-cts virtual-robot",

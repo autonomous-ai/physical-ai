@@ -7,7 +7,7 @@ from urllib.request import urlopen
 
 import pytest
 
-from pai import __version__, cli, environments, sim_background, sim_files
+from pai import __version__, cli, env_cli, environments, sim_background, sim_files
 
 
 def test_environment_help_identifies_the_running_sdk(capsys):
@@ -167,6 +167,20 @@ with pai.connect():
         out, err = capfd.readouterr()
         assert "Recorded tickets" not in out and "goals met" not in out
         assert "Rubric not evaluated." in out and "No official score." in out
+
+        # Another environment was opened since: nothing runs, so nobody is told to wait for it.
+        with env_cli._connect(json.loads(Path(".pai-env.json").read_text())["robot"]) as robot:
+            robot.call("sim/scene", {"scene": "open-office"})
+        assert cli.main(["env", "test"]) != 0
+        err = capfd.readouterr().err
+        assert "is in open-office now, not in sample" in err and "pai env open sample" in err
+        assert "Wait for the current run" not in err
+        practice["variants"][0].pop("rubric")
+        (root / "challenge.json").write_text(json.dumps({"practice": [practice]}))
+        monkeypatch.chdir("..")
+        assert cli.main(["env", "open", "sample", "--no-open"]) == 0
+        monkeypatch.chdir("sample")
+        assert cli.main(["env", "test", "--json"]) == 0
     finally:
         sim_background.stop()
 

@@ -282,7 +282,16 @@ cd dj-club
 
 When you're ready for an official run, run `pai login`, then `pai env submit` inside the `dj-club` folder. It sends in your program. Keep secrets out of it. Your terminal gives you a link, not a score: you watch your run first, and then the site shows how it did.
 
-FILAMENT is one of four rooms that count. See [the others, the rules and the leaderboard](https://robot.autonomous.ai).
+FILAMENT is one of four rooms that count:
+
+| Room | Open it |
+|---|---|
+| FILAMENT | `pai env open dj-club` |
+| A day with Margaret | `pai env open a-day-with-margaret --trust` |
+| Home Gym | `pai env open my-home-gym --trust` |
+| Shadow Story | `pai env open shadow-theatre --trust` |
+
+**Have Chrome ready for the last three.** `--trust` lets a room's own code run on your computer. Run `cd ..` before you open another room. See [the rules and the leaderboard](https://robot.autonomous.ai).
 
 **Can I use a coding agent?** Yes. But an agent can only fix what you can describe. People who watch their runs and know what `music/now` tells them ask better questions. Do the half hour above by hand first.
 
@@ -322,6 +331,7 @@ The rooms stay open, and so does the project. Many of the best things to work on
 PhysicalAI is young, and there's a lot to do. A first contribution can be small: a skill, an example, a room, or a page that confused you.
 
 - **[How to contribute](CONTRIBUTING.md)** takes you from an idea to a merged change.
+- **Brain v3, the robot's next brain,** is being built on its own branch, `first/brain-v3`. **[Start here](https://github.com/autonomous-ai/physical-ai/blob/first/brain-v3/os/docs/brain-v3-start.md)** to run it, put it on your lamp, and build with us.
 - **[Discussions](https://github.com/autonomous-ai/physical-ai/discussions)** is where people ask questions, show what they made and argue about how a lamp should behave.
 - **Something broken?** [Open an issue](https://github.com/autonomous-ai/physical-ai/issues). For a security problem, [report it privately](.github/SECURITY.md).
 

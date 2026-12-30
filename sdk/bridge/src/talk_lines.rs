@@ -3,7 +3,8 @@
 //! The old voice also writes the two topics itself, piece by piece, before anybody
 //! can know whether a line is marked: on a lamp those never pass. On the virtual
 //! lamp they do, for nobody is heard there, and the old voice's lines beside them
-//! are left alone, so nothing is told twice. `voice/line` itself passes through here.
+//! are left alone, so nothing is told twice. `voice/line` itself passes through here, with
+//! the request's number put in ([`numbered`]).
 //!
 //! Only what was in the old topics is made: the words, that they are whole, and
 //! the request, the old voice's own number or one made from the heard line's id, on
@@ -34,9 +35,9 @@
 use crate::feeds::GateFrom;
 use pai_bus::{Bus, Kind, Message, Subscriber};
 use pai_msgs::{
-    ActNow, ActRequest, ActTurn, AppCall, GateHold, HearingLine, HearingTurn, LightShow, LineBy,
-    LineSource, MindCause, MindDecision, MindMomentReply, OwnLine, ReadAgain, SaidLine, Speech,
-    SpokeKind, TalkingTo, VoiceNow, VoiceState, WorldEvent, WorldState,
+    ActNow, ActRequest, ActTurn, AppCall, GateHold, HearingLine, HearingTurn, LightRequest,
+    LightShow, LineBy, LineSource, MindCause, MindDecision, MindMomentReply, OwnLine, ReadAgain,
+    Rules, SaidLine, Speech, SpokeKind, TalkingTo, VoiceNow, VoiceState, WorldEvent, WorldState,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -70,7 +71,7 @@ const SAID_BY: &[pai_bus::Writer] = &[
 /// one: no program is told them. A hold names no line either. `hear2/turn` is the hearing part's while
 /// it runs beside the old voice.
 /// An object left with nothing in it goes too: that it is there would say the same.
-const NOT_TOLD: [(&str, &str); 16] = [
+const NOT_TOLD: &[(&str, &str)] = &[
     (HearingTurn::TOPIC, "words"),
     ("hear2/turn", "words"),
     ("voice/stt", "used"),
@@ -87,8 +88,14 @@ const NOT_TOLD: [(&str, &str); 16] = [
     (WorldState::TOPIC, "self.light.asked_by"),
     // The light as the lamp chose it stays on the lamp.
     (LightShow::TOPIC, "chosen"),
-    // Which models the lamp asks is its own matter.
+    (LightShow::TOPIC, "more_at_ms"),
+    (Rules::TOPIC, "no_start"),
+    // Why a light went back is told on `act/progress`.
+    (LightRequest::TOPIC, "gone"),
+    (LightShow::TOPIC, "request.gone"),
+    // Which models the lamp asks is its own matter, and so is how it came to an act.
     (MindDecision::TOPIC, "models"),
+    (MindDecision::TOPIC, "acts.looked_back"),
 ];
 /// A remark the lamp kept back is told as any line that waited past its time (contract 0.394), and in the mind's own
 /// answer and decision as one that is held.
@@ -184,11 +191,34 @@ fn said(line: &SaidLine) -> Option<Value> {
     }
     let mut said = json!({"text": line.text, "finished": true});
     // The old voice's number, else one of the line's.
-    let answers = line.answers.as_deref().map(request);
-    if let Some(request) = line.request.or(answers) {
-        said["request"] = request.into();
+    if let Some(number) = answered(line) {
+        said["request"] = number.into();
     }
     Some(said)
+}
+
+/// The number of the request `line` answers, if it answers one: its own, else the heard line's.
+fn answered(line: &SaidLine) -> Option<u64> {
+    line.request.or(line.answers.as_deref().map(request))
+}
+
+/// `message`, one of `voice/line`'s, with the number of the request it answers, as `voice/said` has it:
+/// what speaks names the heard line alone.
+fn numbered(mut message: Message) -> Message {
+    let line = message.parse::<SaidLine>().ok();
+    let number = line
+        .filter(|line| line.request.is_none())
+        .as_ref()
+        .and_then(answered);
+    if let Some(number) = number
+        && let Ok(Value::Object(mut line)) = message.json()
+    {
+        line.insert("request".to_owned(), number.into());
+        if let Ok(payload) = serde_json::to_vec(&line) {
+            message.payload = payload;
+        }
+    }
+    message
 }
 
 /// `message` as the old `topic` has it, saying `words`.
@@ -267,19 +297,26 @@ fn part(
     }
 }
 
-/// Takes the field at the dotted `path` out of `body`, and each object that is left empty by it.
+/// Takes the field at the dotted `path` out of `body`, from every item of a list on the way, and each
+/// object that is left empty by it. An item of a list stays: how many there are is told.
 fn remove(body: &mut Map<String, Value>, path: &str) -> bool {
     let Some((head, rest)) = path.split_once('.') else {
         return body.remove(path).is_some();
     };
-    let Some(Value::Object(inner)) = body.get_mut(head) else {
-        return false;
-    };
-    let took = remove(inner, rest);
-    if took && inner.is_empty() {
-        body.remove(head);
+    match body.get_mut(head) {
+        Some(Value::Object(inner)) => {
+            let took = remove(inner, rest);
+            if took && inner.is_empty() {
+                body.remove(head);
+            }
+            took
+        }
+        Some(Value::Array(items)) => items
+            .iter_mut()
+            .filter_map(Value::as_object_mut)
+            .fold(false, |took, item| remove(item, rest) | took),
+        _ => false,
     }
-    took
 }
 
 /// Tells each `why` in `value` that is [`OTHERS_TALK`] as `instead`; whether there was one.
@@ -789,7 +826,8 @@ impl Talk {
         let lines = self.topic == SaidLine::TOPIC;
         told.extend(
             own.into_iter()
-                .filter(|message| !self.by_lines && (!lines || passes(&marks, message))),
+                .filter(|message| !self.by_lines && (!lines || passes(&marks, message)))
+                .map(|message| if lines { numbered(message) } else { message }),
         );
         for message in speaking.into_iter().flatten() {
             if (self.by_lines || message.header.source == "speak")
@@ -835,6 +873,62 @@ mod tests {
 
     fn words(text: &str) -> Value {
         json!({"text": text, "finished": true, "request": request("l1")})
+    }
+
+    /// Whether `api.d.ts` has `path` in the message of `topic`, through its lists and shared types.
+    fn typed(types: &str, topic: &str, path: &str) -> bool {
+        let of = |text: &str| {
+            let name = text.trim_start_matches("Array<");
+            let end = name.find(|c: char| !c.is_alphanumeric() && c != '_');
+            name[..end.unwrap_or(name.len())].to_owned()
+        };
+        let Some((_, message)) = types.split_once(&format!("Topic<\"{topic}\", ")) else {
+            return false;
+        };
+        let mut name = of(message);
+        path.split('.').all(|field| {
+            let declared = types.split_once(&format!("export type {name} = "));
+            let body = declared.and_then(|(_, body)| body.lines().next());
+            let found = body.and_then(|body| {
+                [": ", "?: "].iter().find_map(|is| {
+                    let (_, kind) = body.split_once(&format!(" {field}{is}"))?;
+                    Some(of(kind))
+                })
+            });
+            name = found.clone().unwrap_or_default();
+            found.is_some()
+        })
+    }
+
+    /// The pages a program's author reads list what a program really gets: both catalogues and the
+    /// types, which are made with `topics.md` from one source (`gen.py`, `LEFT_OUT`).
+    #[test]
+    fn the_pages_list_what_a_program_really_gets() {
+        let python = include_str!("../../python/src/pai/catalog.json");
+        let types = include_str!("../../js/src/api.d.ts");
+        assert_eq!(python, include_str!("../../js/src/catalog.json"));
+        let catalog: Value = serde_json::from_str(python).unwrap();
+        let shown = |topic: &str, path: &str| {
+            let said = &catalog["topics"][topic];
+            let row = (said["fields"].as_array().into_iter().flatten())
+                .any(|row| row["name"].as_str() == Some(path));
+            let mut at = &said["example"];
+            let example = path.split('.').all(|field| {
+                at = at.get(0).unwrap_or(at).get(field).unwrap_or(&Value::Null);
+                !at.is_null()
+            });
+            row || example || typed(types, topic, path)
+        };
+        // The way to look finds what is there.
+        assert!(shown(MindDecision::TOPIC, "said") && shown(MindDecision::TOPIC, "acts.verb"));
+        assert!(typed(types, MindDecision::TOPIC, "acts.verb"));
+        let named: Vec<_> = [(MindDecision::TOPIC, "withheld")]
+            .iter()
+            .chain(NOT_TOLD)
+            .chain(pai_msgs::FIELDS_STAY_ON_THE_LAMP)
+            .filter(|(topic, path)| shown(topic, path))
+            .collect();
+        assert!(named.is_empty(), "on the pages, and not sent: {named:?}");
     }
 
     #[test]
@@ -961,6 +1055,33 @@ mod tests {
         }
         let care = says("voice", json!({"text": "", "own": "care"}));
         assert_eq!(run(SaidLine::TOPIC, "to", &[care]), [] as [Value; 0]);
+    }
+
+    #[test]
+    fn a_line_has_the_number_of_the_request_it_answers() {
+        let parts = [
+            hears(json!({})),
+            says("speak", json!({"answers": "l1", "cut": true, "later": 1})),
+            says("speak", json!({"answers": "l1", "request": 7})),
+            says(
+                "speak",
+                json!({"by": "skill", "source": "exact", "app": "tea"}),
+            ),
+        ];
+        let all = run(SaidLine::TOPIC, "nr", &parts);
+        // Its question on `voice/heard`, and the answer on `voice/said`, have the same.
+        assert_eq!(all[0]["request"], words("")["request"]);
+        assert_eq!(
+            all[0]["request"],
+            run(SAID, "nq", &parts[..2])[0]["request"]
+        );
+        // What else it carries stays, also what this bridge doesn't know.
+        assert_eq!(
+            (&all[0]["cut"], &all[0]["later"]),
+            (&json!(true), &json!(1))
+        );
+        assert_eq!(all[1]["request"], 7);
+        assert_eq!(all[2].get("request"), None, "it answers nobody");
     }
 
     #[test]
@@ -1191,6 +1312,7 @@ mod tests {
             hearing.publish_json(pai_bus::monotonic_us(), &of).unwrap();
             let mut show = light_show(id);
             show["chosen"] = json!({"on": true, "colour": "pink", "level": 1});
+            show["request"]["gone"] = json!({"why": "stop"});
             shows.publish_json(pai_bus::monotonic_us(), &show).unwrap();
             let message = reads.recv(Duration::from_secs(1)).unwrap().unwrap();
             let mut marks = marks.lock().unwrap();
@@ -1217,6 +1339,35 @@ mod tests {
         for told in shown("lc") {
             assert_eq!(told.get("chosen"), None, "{told}");
         }
+    }
+
+    #[test]
+    fn light_requests_gone_stays_on_the_lamp() {
+        let root = std::env::temp_dir().join(format!("lg{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let marks = Marks::on(&bus, GateFrom::Simulator).unwrap();
+        let mut asks = bus
+            .publisher(LightRequest::TOPIC, Kind::Event, "act")
+            .unwrap();
+        let mut reads = bus.subscribe(LightRequest::TOPIC, "test").unwrap();
+        let back = json!({
+            "claim": {"source": "pai-act", "priority": 1, "clock_id": "c", "until_us": 1},
+            "light": {"on": true, "colour": "pink", "level": 2},
+            "id": "k1",
+        });
+        for gone in [
+            json!({"why": "stop"}),
+            json!({"why": "stop", "by": "person", "by_ask": "s1"}),
+        ] {
+            let mut asked = back.clone();
+            asked["gone"] = gone;
+            asks.publish_json(pai_bus::monotonic_us(), &asked).unwrap();
+            let message = reads.recv(Duration::from_secs(1)).unwrap().unwrap();
+            let told = marks.lock().unwrap().for_programs(message).unwrap();
+            assert_eq!(told.json().unwrap(), back);
+        }
+        drop((reads, asks, marks));
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
@@ -1276,6 +1427,21 @@ mod tests {
         assert_eq!(
             told(kept),
             Some(json!({"id": "d3", "cause_id": "l4", "cause": "moment", "said": true}))
+        );
+        // Nor how it came to an act, of each of them; the acts are told.
+        let acts = json!([
+            {"actor": "light", "verb": "set", "setting": "red", "looked_back": true},
+            {"actor": "body", "verb": "nod"},
+            {"actor": "voice", "verb": "say", "looked_back": true},
+        ]);
+        let acts = told(json!({"cause_id": "l5", "cause": "moment", "acts": acts}));
+        assert_eq!(
+            acts.unwrap()["acts"],
+            json!([
+                {"actor": "light", "verb": "set", "setting": "red"},
+                {"actor": "body", "verb": "nod"},
+                {"actor": "voice", "verb": "say"},
+            ])
         );
         drop((reads, decides, hearing, marks));
         let _ = std::fs::remove_dir_all(root);

@@ -17,10 +17,11 @@ use pai_bus::{
 use pai_ipc::{act_ends::ActEnds, act_in::ActIn, near::Near};
 use pai_msgs::{
     ActHeldAsk, ActProgress, ActRequest, ActSort, Actor, Audio, CallPause, CallVerdict, Diagnostic,
-    GateHold, GateMaySay, GateStop, HearingTurn, Level, MindDecision, PhrasesEnd, Ring,
+    GateHold, GateMaySay, GateStop, Happened, HearingTurn, Level, MindDecision, PhrasesEnd, Ring,
     RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, TurnState, VoiceNow, VoicePhrase,
-    VoiceSaying, VoiceState, Went,
+    VoiceSaying, VoiceState, Went, WorldHappened, WorldState,
 };
+use serde::Deserialize;
 use serde_json::json;
 use std::{
     collections::HashMap,
@@ -56,15 +57,17 @@ pub struct Doors {
     hold: Subscriber,
     may_say: Subscriber,
     turns: Subscriber,
+    world: Subscriber,
     verdicts: Subscriber,
     pauses: Subscriber,
     decisions: Subscriber,
 }
 
 impl Doors {
-    /// Each from its writers alone, as the kernel names them.
-    pub fn on(bus: &Bus) -> io::Result<Self> {
-        let goals = Server::bind_private(bus, SAY, TYPE, NAME, CALLERS)?;
+    /// Each from its writers alone, as the kernel names them. `asks` is the same bus on the host's clock, on which every ask
+    /// is judged, also in a scene.
+    pub fn on(bus: &Bus, asks: &Bus) -> io::Result<Self> {
+        let goals = Server::bind_private(asks, SAY, TYPE, NAME, CALLERS)?;
         Self::of(bus, goals, false)
     }
 
@@ -107,6 +110,7 @@ impl Doors {
                 GateMaySay::WRITERS,
             )?,
             turns: bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?,
+            world: bus.subscribe_typed(WorldState::TOPIC, NAME, WorldState::TYPE)?,
             verdicts: from(
                 bus,
                 anybody,
@@ -222,19 +226,27 @@ fn writes_down(ends: &ActEnds, ask: &Ask, deadline: Instant) -> Result<(), &'sta
         what: SAYS.to_owned(),
         at_us: ask.asked_us.max(1),
     };
-    let taken = ends.holds().takes(held, deadline);
+    let taken = ends.holds().takes_also_unwritten(held, deadline);
     taken.then_some(()).ok_or("too_late")
 }
 
-/// The end of what holds for `long` from now.
-fn lasts(long: Duration) -> u64 {
-    monotonic_us() + long.as_micros() as u64
+/// The end of what holds for `long` from `now_us`.
+fn lasts(now_us: u64, long: Duration) -> u64 {
+    now_us + long.as_micros() as u64
 }
 
 /// By when `pai-sound` has told more of what it plays: it does so all the while, and what it told last holds this long.
-fn tells_by() -> u64 {
+fn tells_by(now_us: u64) -> u64 {
     let holds = SpeakerPlayed::declaration().lifespan_ms.unwrap_or_default();
-    lasts(Duration::from_millis(holds))
+    lasts(now_us, Duration::from_millis(holds))
+}
+
+/// What it tells of itself couldn't be told, or not be kept: said in the journal, and it goes on. Whoever reads it may miss
+/// something; whoever listens to the lamp may not. (A lamp whose `/run` was full was silent for three minutes, 28 Dec 2026.)
+/// A publisher says it once for each such time.
+fn told_or_not<T>(what: &str, told: io::Result<T>) -> Option<T> {
+    told.inspect_err(|error| eprintln!("pai-speak: {what} isn't told: {error}"))
+        .ok()
 }
 
 /// The messages that wait on `subscriber`.
@@ -287,8 +299,29 @@ impl Serve {
         };
         // Before the first ask is taken: whoever waits for the end of what the last voice had learns by
         // it that nobody will tell.
-        serve.says_now()?;
+        serve.says_now();
         Ok(serve)
+    }
+
+    /// What it says is stamped with its bus's clock: a scene's on the virtual lamp, whose readers judge its age by that.
+    pub fn on_a_scene(mut self) -> Self {
+        for publisher in [
+            &mut self.play,
+            &mut self.phrases,
+            &mut self.sayings,
+            &mut self.lines,
+            &mut self.now,
+            &mut self.state,
+        ] {
+            publisher.stamp_monotonic_clock();
+        }
+        self.ends.stamp_monotonic_clock();
+        self
+    }
+
+    /// The time now, on its bus's clock.
+    fn now_us(&self) -> u64 {
+        self.bus.now().monotonic_us
     }
 
     /// The folders whose recordings it plays; none without.
@@ -405,12 +438,13 @@ impl Serve {
                 }
             }
         }
+        let now_us = self.now_us();
         for message in waiting(&mut self.doors.played) {
             if let Ok(played) = message.parse::<SpeakerPlayed>()
                 && played.check().is_ok()
             {
                 self.begun |= played.of.is_none();
-                self.under_way_until = tells_by();
+                self.under_way_until = tells_by(now_us);
                 self.desk.played(&played);
             }
         }
@@ -419,16 +453,17 @@ impl Serve {
         // Asked again: what came since the first look may have taken a while (a file read, an ask written down).
         self.holds();
         self.sound()?;
-        self.told()?;
+        self.told();
         self.keeps();
-        self.says_now()?;
+        self.says_now();
         self.says_state()
     }
 
     /// What people and the gate say, up to now.
     fn is_told(&mut self) {
+        let now_us = self.now_us();
         for message in waiting(&mut self.doors.stops) {
-            if let Some(stop) = GateStop::read(&message).filter(|stop| stop.fresh(monotonic_us())) {
+            if let Some(stop) = GateStop::read(&message).filter(|stop| stop.fresh(now_us)) {
                 self.desk.stop(&stop);
             }
         }
@@ -450,12 +485,16 @@ impl Serve {
             }
         }
         while let Some(goal) = self.doors.goals.recv_goal(Duration::ZERO)? {
+            // An ask's times are the host's, also in a scene; what the desk weighs them against is its bus's.
+            let (hosts_us, now_us) = (monotonic_us(), self.now_us());
             let goals = &mut self.doors.goals;
-            match door::read(&goal, monotonic_us()) {
+            match door::read(&goal, hosts_us).map(|read| read.on_the_bus(hosts_us, now_us)) {
                 Ok(Read::More(piece)) => match self.desk.more(piece) {
                     Ok(()) => {
                         let id = goals.accept(goal)?;
-                        goals.finish(&id, Result_::Succeeded, &json!({"outcome": "taken"}))?;
+                        let done =
+                            goals.finish(&id, Result_::Succeeded, &json!({"outcome": "taken"}));
+                        told_or_not("a piece taken", done);
                     }
                     Err(why) => goals.refuse(goal, why)?,
                 },
@@ -555,7 +594,7 @@ impl Serve {
         let Some((ask, cause)) = ask else {
             return;
         };
-        let now_us = monotonic_us();
+        let now_us = self.now_us();
         let told = RobotOutcome {
             ask,
             cause,
@@ -676,7 +715,8 @@ impl Serve {
 
     /// Hand the speaker what is due of the ask that sounds.
     fn sound(&mut self) -> io::Result<()> {
-        let nothing_told = monotonic_us() >= self.under_way_until;
+        let now_us = self.now_us();
+        let nothing_told = now_us >= self.under_way_until;
         if !self.begun {
             if !nothing_told {
                 return Ok(());
@@ -687,10 +727,11 @@ impl Serve {
                 drop: true,
                 ..SpeakerPlay::default()
             };
-            let sent =
-                (self.play).publish_bytes(monotonic_us(), Audio::ENCODING, &all.block(&[])?)?;
+            let sent = (self.play).publish_bytes(now_us, Audio::ENCODING, &all.block(&[])?);
+            // It may have come all the same: whoever plays it tells.
+            let sent = told_or_not(SpeakerPlay::TOPIC, sent).unwrap_or_default();
             if sent.delivered + sent.dropped > 0 {
-                self.under_way_until = tells_by();
+                self.under_way_until = tells_by(now_us);
                 return Ok(());
             }
         }
@@ -700,9 +741,11 @@ impl Serve {
         let mut handed = false;
         while let Some(block) = talk.way.due() {
             let payload = block.header.block(&block.samples)?;
-            let sent = self
-                .play
-                .publish_bytes(monotonic_us(), Audio::ENCODING, &payload)?;
+            let sent = self.play.publish_bytes(now_us, Audio::ENCODING, &payload);
+            // It may have come all the same. Said again at the next look, it is passed over where it did.
+            let Some(sent) = told_or_not(SpeakerPlay::TOPIC, sent) else {
+                return Ok(());
+            };
             if sent.delivered == 0 {
                 if sent.dropped == 0 {
                     talk.way.nobody();
@@ -717,30 +760,27 @@ impl Serve {
             && let Some(block) = talk.way.again()
         {
             let payload = block.header.block(&block.samples)?;
-            self.play
-                .publish_bytes(monotonic_us(), Audio::ENCODING, &payload)?;
+            let sent = self.play.publish_bytes(now_us, Audio::ENCODING, &payload);
+            told_or_not(SpeakerPlay::TOPIC, sent);
             handed = true;
         }
         if handed {
-            self.under_way_until = tells_by();
+            self.under_way_until = tells_by(now_us);
         }
         Ok(())
     }
 
     /// What the gate holds. One that says nothing any more holds nothing.
     fn holds(&mut self) {
+        let now_us = self.now_us();
         for message in waiting(&mut self.doors.hold) {
             let hold = message.parse::<GateHold>().ok();
             if let Some(hold) = hold.filter(|hold| hold.check().is_ok()) {
-                self.hold_until = Some(lasts(GateHold::LASTS));
+                self.hold_until = Some(lasts(now_us, GateHold::LASTS));
                 self.desk.hold(Some(hold));
             }
         }
-        if self
-            .hold_until
-            .take_if(|by| *by <= monotonic_us())
-            .is_some()
-        {
+        if self.hold_until.take_if(|by| *by <= now_us).is_some() {
             self.desk.hold(None);
         }
         for message in waiting(&mut self.doors.may_say) {
@@ -753,13 +793,14 @@ impl Serve {
 
     /// Who talks, and to whom. A turn that nobody renews is over, and nobody hears where no hearing is.
     fn hears(&mut self) {
+        let now_us = self.now_us();
         let mut begins = false;
         for message in waiting(&mut self.doors.turns) {
             let turn = message.parse::<HearingTurn>().ok();
             if let Some(turn) = turn.filter(|turn| turn.check().is_ok()) {
                 let newest = self.line.as_ref() == Some(&turn.line);
                 if turn.state != TurnState::Ended {
-                    self.turn_until = Some(lasts(HearingTurn::LASTS));
+                    self.turn_until = Some(lasts(now_us, HearingTurn::LASTS));
                     if !newest {
                         self.line = Some(turn.line.clone());
                         begins = true;
@@ -775,12 +816,18 @@ impl Serve {
         if begins && let Some(first) = self.voices().first().cloned() {
             self.on.spawn(async move { first.ready().await });
         }
-        let lapsed = self
-            .turn_until
-            .take_if(|by| *by <= monotonic_us())
-            .is_some();
+        let lapsed = self.turn_until.take_if(|by| *by <= now_us).is_some();
         if lapsed || self.doors.turns.notices().contains(&Notice::SourceGone) {
             self.desk.talks(None);
+        }
+        // Looked at while something rings alone: whoever sits up without a word is awake too.
+        let world = waiting(&mut self.doors.world).last();
+        if self.desk.rings_on()
+            && let Some(world) = world.as_ref()
+            && let Ok(world) = world.parse::<serde_json::Value>()
+            && let Some(at_us) = world["signals"]["stirred_us"].as_u64()
+        {
+            self.desk.stirred(at_us);
         }
         // Read before the pauses and gone by after them: what the mind says of a line on `call/pause` before its verdict is
         // here by then, and isn't missed between the two.
@@ -801,6 +848,9 @@ impl Serve {
                 self.desk.judged(&verdict);
             }
         }
+        // Taken before the verdicts and gone by after them: of what the world knows the mind's own word is here by then, unless it was
+        // lost. The mind's own says more, as which answer a line leaves alone.
+        self.hears_of_the_lost(world.as_ref());
         for message in waiting(&mut self.doors.decisions) {
             let decision = message.parse::<MindDecision>().ok();
             if let Some(decision) = decision.filter(|decision| decision.check().is_ok()) {
@@ -812,10 +862,32 @@ impl Serve {
         }
     }
 
+    /// The mind's last word on a line for which something waits, where it never came: as the world has it.
+    fn hears_of_the_lost(&mut self, world: Option<&Message>) {
+        let waits = self.desk.waits_for_a_word();
+        let Some(world) = world.filter(|_| !waits.is_empty()) else {
+            return;
+        };
+        let world = world.parse::<serde_json::Value>().unwrap_or_default();
+        let Ok(happened) = WorldHappened::deserialize(&world["happened"]) else {
+            return;
+        };
+        let in_need = world["signals"]["in_need_us"].is_u64();
+        for line in waits {
+            // It may stand in an entry of its own.
+            let of_it = |one: &&Happened| one.r#ref.as_ref() == Some(&line);
+            let of_it = || happened.entries.iter().rev().filter(of_it);
+            let first = || of_it().find_map(|one| one.heard.as_ref()?.called);
+            if let Some(called) = of_it().find_map(|one| one.judged).or_else(first) {
+                self.desk.told_by_the_world(&line, called.open, in_need);
+            }
+        }
+    }
+
     /// Which person's line it answers, and where that answer stands still, as that changes and once a second. While it is said the mind
     /// knows that its answer is on its way, however long that takes, and takes nothing back.
-    fn says_now(&mut self) -> io::Result<()> {
-        let now_us = monotonic_us();
+    fn says_now(&mut self) {
+        let now_us = self.now_us();
         let (answers, owed) = self.desk.answers().unzip();
         let owed = owed.unwrap_or(false);
         let silent = self.desk.silent();
@@ -834,15 +906,14 @@ impl Serve {
                 silent: silent.is_some(),
                 heard: silent.flatten(),
             };
-            self.now.publish_json(now_us, &now)?;
+            told_or_not(VoiceNow::TOPIC, self.now.publish_json(now_us, &now));
             self.answered = Some(now);
         }
-        Ok(())
     }
 
     /// Whether it speaks, or thinks of what to say: as that changes, and once a second.
     fn says_state(&mut self) -> io::Result<()> {
-        let now_us = monotonic_us();
+        let now_us = self.now_us();
         let state = self.desk.state();
         let state = VoiceState {
             state,
@@ -856,14 +927,15 @@ impl Serve {
             self.told = Some((state, now_us));
             // The mind shows itself on this topic also while it has nothing to say.
             let minds = self.bus.publishers(MindDecision::TOPIC)?;
-            self.desk.is_judged(!minds.is_empty());
-            self.state.publish_json(now_us, &state)?;
+            self.desk
+                .judged_by(minds.into_iter().map(|mind| mind.boot).collect());
+            told_or_not(VoiceState::TOPIC, self.state.publish_json(now_us, &state));
         }
         Ok(())
     }
 
-    fn told(&mut self) -> io::Result<()> {
-        let now_us = monotonic_us();
+    fn told(&mut self) {
+        let now_us = self.now_us();
         for tell in self.desk.tell(now_us) {
             match tell {
                 Tell::Begun { ask, at_us } => {
@@ -871,48 +943,44 @@ impl Serve {
                         continue;
                     };
                     if let Some(line) = ask.line.as_ref().filter(|line| !of_a_talk(line)) {
-                        self.lines.publish_json(now_us, line)?;
+                        told_or_not(SaidLine::TOPIC, self.lines.publish_json(now_us, line));
                     }
                     let begun = json!({"event": "begun", "at_us": at_us});
-                    self.doors.goals.feedback(&open.goal, &begun)?;
+                    let begun = self.doors.goals.feedback(&open.goal, &begun);
+                    told_or_not("that it has begun", begun);
                     let took_ms = at_us.saturating_sub(ask.asked_us) / 1_000;
                     let ids = (ask.id.as_str(), ask.cause.as_deref());
                     let started =
                         ActProgress::started(ids, ActSort::Speech, SAYS.to_owned(), at_us, took_ms);
-                    self.ends.goes_on(&started)?;
+                    told_or_not(ActProgress::TOPIC, self.ends.goes_on(&started));
                 }
                 Tell::Phrase { of, mark, at_us } => {
-                    self.phrase(of, Some(mark), at_us, None)?;
+                    self.phrase(of, Some(mark), at_us, None);
                 }
                 Tell::Saying(saying) => {
-                    self.sayings.publish_json(now_us, &saying)?;
+                    let told = self.sayings.publish_json(now_us, &saying);
+                    told_or_not(VoiceSaying::TOPIC, told);
                 }
-                Tell::Over(end) => self.over(*end, now_us)?,
+                Tell::Over(end) => self.over(*end, now_us),
             }
         }
-        Ok(())
     }
 
-    fn phrase(
-        &mut self,
-        of: String,
-        mark: Option<String>,
-        at_us: u64,
-        ended: Option<PhrasesEnd>,
-    ) -> io::Result<()> {
+    fn phrase(&mut self, of: String, mark: Option<String>, at_us: u64, ended: Option<PhrasesEnd>) {
         let phrase = VoicePhrase {
             of,
             mark,
             at_us,
             ended,
         };
-        self.phrases.publish_json(monotonic_us(), &phrase).map(drop)
+        let told = (self.phrases).publish_json(self.bus.now().monotonic_us, &phrase);
+        told_or_not(VoicePhrase::TOPIC, told);
     }
 
-    fn over(&mut self, end: Outcome, now_us: u64) -> io::Result<()> {
+    fn over(&mut self, end: Outcome, now_us: u64) {
         let id = end.ask.id.clone();
         let Some(open) = self.open.remove(&id) else {
-            return Ok(());
+            return;
         };
         // A cut can fall inside the first word. A completed talk can be
         // punctuation alone, with no sound at all.
@@ -923,7 +991,7 @@ impl Serve {
             .as_ref()
             .filter(|line| of_a_talk(line) && heard);
         if let Some(line) = line.filter(|line| !line.text.trim().is_empty()) {
-            self.lines.publish_json(now_us, line)?;
+            told_or_not(SaidLine::TOPIC, self.lines.publish_json(now_us, line));
         }
         // One given up before its first word has no phrase: the end of its ask is the end of what was
         // marked in it (contract 0.254), and a newer answer to that line keeps its own.
@@ -933,7 +1001,7 @@ impl Serve {
             } else {
                 PhrasesEnd::Cut
             };
-            self.phrase(end.ask.speech().to_owned(), None, now_us, Some(how))?;
+            self.phrase(end.ask.speech().to_owned(), None, now_us, Some(how));
         }
         let (result, outcome) = match (end.outcome, end.why) {
             (Went::Did, _) => (Result_::Succeeded, "spoken"),
@@ -942,9 +1010,8 @@ impl Serve {
             (Went::Failed, _) => (Result_::Failed, "unavailable"),
             _ => (Result_::Failed, "dropped"),
         };
-        self.doors
-            .goals
-            .finish(&open.goal, result, &json!({"outcome": outcome}))?;
+        let done = (self.doors.goals).finish(&open.goal, result, &json!({"outcome": outcome}));
+        told_or_not("how it ended", done);
         let told = RobotOutcome {
             ask: id,
             cause: end.ask.cause,
@@ -963,6 +1030,5 @@ impl Serve {
             heard: Some(end.heard),
         };
         self.ended(now_us, &told);
-        Ok(())
     }
 }

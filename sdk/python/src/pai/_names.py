@@ -9,15 +9,20 @@ from ._catalog import catalog
 
 
 class Topic:
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, kept: str | None = None) -> None:
+        """``kept``: what is said of a released name that the catalog no longer lists."""
         self.name = name
+        self._kept = kept
 
     def __repr__(self) -> str:
         return f"Topic({self.name!r})"
 
     @property
     def info(self) -> dict[str, Any]:
-        return catalog()["topics"][self.name]
+        topics = catalog()["topics"]
+        if self._kept is not None and self.name not in topics:
+            return {"group": "", "kind": "unknown", "summary": self._kept, "type": "unknown", "fields": [], "example": None}
+        return topics[self.name]
 
     def latest(self, *args: Any, **kwargs: Any) -> Any:
         from . import latest

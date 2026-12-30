@@ -49,6 +49,8 @@ tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync"
 [dev-dependencies]
 # The world's own picture, told by the note a line is answered with.
 pai-world = { path = "../world" }
+# What a verdict does to the ears of a sleeping lamp.
+pai-gate = { path = "../gate" }
 # A door that speaks HTTP/2: the version reqwest builds, so no new package.
 h2 = "0.4"
 http = "1"

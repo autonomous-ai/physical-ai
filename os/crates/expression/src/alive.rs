@@ -2132,6 +2132,34 @@ mod routine_tests {
         }
     }
 
+    /// Put to sleep, it is the gate that says when its name woke it: something like the name, too unsure for that, doesn't
+    /// lift the head of a lamp that sleeps on (Quiet 2, 28 Dec).
+    #[test]
+    fn a_name_lifts_no_head_before_the_gate_says_that_it_is_awake() {
+        let mut life = life();
+        let mute = |muted: bool| VoiceMute {
+            muted,
+            reason: muted.then_some(MuteReason::Sleep),
+            muted_by: None,
+            control: false,
+            hears_name: muted,
+        };
+        life.voice_mute(START, &mute(true));
+        assert!(life.step(START, &resting()).asleep);
+        let now = START + SECOND;
+        life.voice_mute(now, &mute(true));
+        life.name(now, now, 0);
+        let planned = life.step(now + FRAME, &resting());
+        assert!(
+            planned.asleep && !planned.names.contains(&"waking"),
+            "{:?}",
+            planned.names
+        );
+        life.voice_mute(now + SECOND, &mute(false));
+        let planned = life.step(now + SECOND, &resting());
+        assert!(planned.names.contains(&"waking"), "{:?}", planned.names);
+    }
+
     #[test]
     fn a_manual_head_sleep_cannot_be_taken_or_released_by_the_routine() {
         let mut life = life();
@@ -2189,6 +2217,7 @@ mod routine_tests {
                         due_unix_ms: 1_000,
                         late_by_ms: None,
                         late: false,
+                        wake: false,
                     }),
                 }),
                 _ => context.voice = Some(Voice::Thinking),

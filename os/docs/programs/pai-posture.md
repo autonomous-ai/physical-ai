@@ -32,7 +32,7 @@ It turns the raw angles of the joints into one fact, `body/posture`: where the l
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `body/posture` | kept | `pai-act`, `pai-mind`, `pai-stop`, `pai-world` |
+| `body/posture` | kept | `pai-act`, `pai-mind`, `pai-name`, `pai-stop`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 
 ## Services and actions

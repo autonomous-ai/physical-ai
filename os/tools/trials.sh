@@ -142,7 +142,7 @@ DROPIN=zz-trial.conf
 # @BUS@ is pai-bus. CAUSE's keepfile
 # takes them too.
 # ---------------------------------------------------------------------------
-ROWS="light-out scenes who-was-here activity forget thread reports nudges smoky dusty settings point sip-of-water stand-up wind-down guard"
+ROWS="light-out scenes who-was-here activity forget thread reports nudges smoky settings point sip-of-water stand-up wind-down guard"
 # Rows not here, and why: printed by `list`.
 NOT_HERE="bedtime    Bedtime and Morning (#1732): a draft, not merged; three switches, --zone and its daily state, and it moves the body
 updates    the update stack (#1680: #1788 to #1945, open): updates.md's rehearsal, a file channel and a test key, not a switch"
@@ -327,31 +327,6 @@ keep air/state latest {"pm1_0":280.0,"pm2_5":300.0,"pm4_0":310.0,"pm10":320.0,"h
       EXAMPLE='pai-skills: smoky-air Done: …'
       IN="pai-skills.service"
       WAIT=150 ;;
-    dusty)
-      # #1836 (on pai-voice, held out of the product): dusty-air's trigger
-      # is pm2_5 at 125 or more for an hour, while the voice rests and a
-      # face is in view. The trial's copy holds 30 s in place of an hour,
-      # has no [quiet] hours and a 1 m cooldown in place of a day, so it can
-      # be tried now and again; pai-air is paused, and the trial says the
-      # dust and a face near the lamp itself. Its line: the skill's Done.
-      ABOUT="dusty air: dusty-air says its line after the air stays very dusty (#1836)"
-      NOTE="a build with #1836, the voice resting, nobody at the lamp (the trial says a face itself), and pai-air paused by the trial (started again after). The lamp says \"The air here has been very dusty for about an hour. I can't tell where it's coming from.\" once"
-      SETASIDE="copy @SKILLS_DIR@/dusty-air"
-      SETUP="rm -rf @SKILLS_DIR@/dusty-air && cp -a @SRC@/dusty-air @SKILLS_DIR@/dusty-air
-sed -e 's/^for = \"60m\"/for = \"30s\"/' -e 's/^cooldown = \"24h\"/cooldown = \"1m\"/' -e '/^\[quiet\]/,/^to = /d' @SRC@/dusty-air/skill.toml >@SKILLS_DIR@/dusty-air/skill.toml
-chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/dusty-air"
-      PAUSE="pai-air.service"
-      # No switch of its own: the marker restarts pai-skills, which loads
-      # skills as it starts, and shows the trial's process is the one running.
-      SWITCHES="pai-skills.service|PAI_TRIAL=dusty"
-      CAUSE='keep humans/faces/tracked latest {"faces":[{"id":"trial","xmin":0.35,"ymin":0.2,"xmax":0.65,"ymax":0.6,"confidence":0.9}]} pai_msgs/Faces
-keep air/state latest {"pm1_0":120.0,"pm2_5":140.0,"pm4_0":150.0,"pm10":200.0,"humidity":45.0,"temperature":30.0,"co2_ppm":700,"feel":"fresh"} pai_msgs/AirState'
-      AFTER='pub air/state latest {"pm1_0":30.0,"pm2_5":40.0,"pm4_0":42.0,"pm10":45.0,"humidity":45.0,"temperature":30.0,"co2_ppm":700,"feel":"fresh"} pai_msgs/AirState
-pub humans/faces/tracked latest {"faces":[]} pai_msgs/Faces'
-      PROOF='dusty-air Done'
-      EXAMPLE='pai-skills: dusty-air Done: …'
-      IN="pai-skills.service"
-      WAIT=120 ;;
     settings)
       # #1982 (on pai-voice): root's helper for changes after setup, as
       # pai-cloud asks it with PAI_SETTINGS_CHANGE=on (the first builder's

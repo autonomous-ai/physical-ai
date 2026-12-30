@@ -58,6 +58,10 @@ sudo timeout -k 15s 180s systemd-nspawn --directory="$root" --machine="$image" \
     --link-journal=no --console=pipe systemd.unit=smoke.service || status=$?
 # nspawn's pipe console does not reliably carry the guest journal.
 sudo cat "$root/smoke/console.log"
+# For report.py, also after a failed run: without it the smoke did not run.
+if [[ -n ${SMOKE_COUNT:-} ]] && sudo test -f "$root/smoke/count"; then
+    sudo cat "$root/smoke/count" >"$SMOKE_COUNT"
+fi
 if (( status != 0 )); then exit "$status"; fi
 sudo test -f "$root/smoke/passed"
 echo "Unit start smoke passed in ${SECONDS}s including guest prep"

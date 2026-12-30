@@ -2,11 +2,11 @@
 
 ## What it owns
 
-It keeps timers, reminders and scheduled skills. On `schedule/due` it names the next thing to say and the next skill to run separately.
+It keeps timers, reminders and scheduled skills. On `schedule/due` it names the next thing to say, the next skill to run and every due job the lamp is to do itself.
 
 - **The store:** a private database on the lamp. A change is saved before anyone sees it, so a power cut loses nothing that was confirmed.
 - **Time:** repeats, days, time zones, and what happens when the clock was wrong or the lamp was off.
-- **What is too late:** an old timer or reminder is dropped, not said.
+- **What is late:** however late a timer or reminder is, it stays due until it has been said ([0.352](../contract/0.352.md)), also when the lamp was off as it fell due. `pai-mind` tells the model how long ago that was. One that repeats is said once, for the newest time it missed, and goes on with the next.
 - **A [page’s own time](../skill-format.md#a-pages-own-time)** comes from the enabled skills list. When due, `pai-tasks` starts it without a model choosing. If the lamp was off, the schedule skips that start. It keeps the name and time for `pai-mind` to tell someone when the room has company, even if the next run has already happened.
 - **The tools for them:** setting, listing, moving, putting off and cancelling, with the words the model reads and what it is told after each. A change comes from `pai-act` and ends with one end on `act/progress`; the list is answered at once.
 - **One change, once:** each change names the store, its revision and a request id, so the same ask sent twice is done once.
@@ -32,7 +32,7 @@ It keeps timers, reminders and scheduled skills. On `schedule/due` it names the 
 | `act/holds/schedule` | – | `pai-act` |
 | `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
-| `schedule/due` | – | `pai-act`, `pai-mind`, `pai-tasks`, `pai-world` |
+| `schedule/due` | – | `pai-act`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-world` |
 | `schedule/next` | – | `pai-world` |
 
 ## Services and actions
@@ -53,7 +53,7 @@ It keeps timers, reminders and scheduled skills. On `schedule/due` it names the 
 - **On a lamp:** `os/deploy/product/pai-schedule.service`
 - **Tests:** beside the code and in `os/crates/schedule/tests`
 - From `os/` run `cargo test --locked -p pai-schedule --lib`.
-- **Scenes that check a topic it writes:** `act-two-marks`, `due-no-model`, `light-at-its-lowest`, `power-gone`, `reminder`, `reminder-asked`, `sleeps-and-rings`, `story-due`, `task-long-talk`, `thought-gave-way`, `thought-pale`, `yours-later`
+- **Scenes that check a topic it writes:** `act-two-marks`, `asked-at-a-pause`, `due-no-model`, `held-at-the-last`, `light-at-its-lowest`, `need-as-it-rings`, `power-gone`, `reminder`, `reminder-asked`, `rings-on-the-phone`, `skill-light-out`, `sleeps-and-rings`, `story-due`, `story-talked-into`, `task-long-talk`, `thought-acts-first`, `thought-gave-way`, `thought-no-room`, `thought-pale`, `yours-later`
 
 <!-- /facts -->
 
@@ -63,7 +63,7 @@ The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026
 
 | Rule | What replaces it |
 |---|---|
-| What was just said can be snoozed for 2 min (`SAID_SNOOZABLE_MS`) | The model sees what was said and when, and can set any of it again |
+| What was just said can be snoozed for 10 min (`SAID_SNOOZABLE_MS`) | The model sees what was said and when, and can set any of it again |
 | Flags for "late" and "waiting for an answer" (`LATE_AFTER_MS`, `SAID_LATE_MS`, `NOTICE_GRACE_MS`) | The age alone |
 
 **Look at these too**, which came with the tools from `pai-actions` and which no audit has read:

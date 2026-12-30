@@ -21,6 +21,10 @@ pub const LONGEST: u32 = 1280;
 /// The most the eyes are waited for: they need up to 40 ms.
 pub const WITHIN: Duration = Duration::from_millis(500);
 
+/// The most a skill's pose takes to begin once its run was taken: 0.4 to 0.8 s on the virtual lamp (27 Dec). A head that
+/// hasn't begun by then is there already, as at the second look at one page.
+pub const BEGINS: Duration = Duration::from_millis(1_200);
+
 /// About the time to the camera's next frame.
 pub const FRAME: Duration = Duration::from_millis(40);
 /// The most a turn of the head asked before it, in the same answer, is waited for: on the lamp a look
@@ -59,6 +63,71 @@ pub fn tool() -> Option<Value> {
     RobotTool::named(NAME)?.declared(ToolCaller::Talk)
 }
 
+/// `declared`, a skill's function that looks ([`crate::acts::LOOKS`]), with what they hear meanwhile, as [`tool`]'s own.
+pub fn says_so(declared: Value) -> Value {
+    let own = tool().unwrap_or_default();
+    let say = own["function"]["parameters"]["properties"]["say"].clone();
+    crate::acts::with_say(declared, say)
+}
+
+/// What a skill's note is, where it looked and there is no picture.
+pub const UNSEEN: &str = "You have no picture, so you know nothing of what is there. Say that you couldn't see it, and \
+why. Judge nothing.";
+
+/// What it is where the picture was to be checked first, and no answer came: judged with its first word, "7 x 8 = 54" was
+/// "Looks good to me" (our Qwen, 27 Dec, `os/tools/brain-counts/talk/page_check.py`).
+pub const UNCHECKED: &str = "You have the picture, but it couldn't be checked just now, so you don't know whether what \
+stands there is right. Tell them that in a few words, and that they can ask again.";
+
+/// The most that check is waited for. They have heard that it looks; twenty pages took 0.8 s each in the middle.
+pub const CHECKED: Duration = Duration::from_secs(10);
+
+/// The most tokens of its answer: a full page, each line twice.
+pub const A_CHECK: u32 = 2_000;
+
+/// The picture alone, for a question of its own.
+pub fn alone(jpeg: &[u8]) -> Value {
+    content(&Value::Null, jpeg)[1].take()
+}
+
+/// What such a check found.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Found {
+    /// Its one sentence for the talk: `tell`, the last field of its JSON.
+    pub tell: String,
+    /// With what the skill's function runs once more before a word is said (`again`): point light's turn to a book off to the
+    /// side. The look knew the place in 16 of 16, and the talk, told of it, said "I see it" and turned in 5 (27 Dec).
+    pub again: Option<serde_json::Map<String, Value>>,
+}
+
+pub fn found(answer: &str) -> Option<Found> {
+    let json = answer.get(answer.find('{')?..=answer.rfind('}')?)?;
+    let mut said = serde_json::from_str::<Value>(json).ok()?;
+    let tell = said["tell"].as_str()?.trim().to_owned();
+    let again = match said["again"].take() {
+        Value::Object(mut args) => {
+            // `{"toward": null}` is "nowhere else", written into the shape it was shown: run with that, it was refused, and a
+            // book right under the light was told as off to the side.
+            args.retain(|_, value| !value.is_null());
+            (!args.is_empty()).then_some(args)
+        }
+        _ => None,
+    };
+    (!tell.is_empty()).then_some(Found { tell, again })
+}
+
+/// Where a skill's question to its picture has this, it is given what they said, quoted.
+const ASKED: &str = "{asked}";
+
+/// `question`, with what they `said` where it asks for that.
+pub fn of_their_words(question: &str, said: &str) -> String {
+    question.replace(ASKED, &json!(said).to_string())
+}
+
+/// What the talk is told where the turn it was to make was refused: `tell` spoke of it as made.
+pub const NOT_TURNED: &str =
+    "You saw it, but it lies off to the side, and you couldn't turn to it. Say so in a few words.";
+
 /// Why the eyes gave none, read once they have refused: they say every refusal alike. Where `they_asked`
 /// for it, their wish not to be watched kept nothing back.
 pub fn refused(
@@ -77,7 +146,8 @@ pub fn refused(
 
 /// What the model is told beside the picture: how long after the person's words it was taken, as
 /// what they held up may be down again, that small print is easily misread (it was told as sure in
-/// the count), as the eyes don't measure how sharp a picture is, and that the head was moving:
+/// the count), as the eyes don't measure how sharp a picture is, that nobody can see whether somebody is a he or a she (the
+/// thinking is told the same, `thought/record.md`), and that the head was moving:
 /// `there` is whether a turn asked before it has ended, None with none asked.
 pub fn told(seen: &Glimpse, said_us: u64, there: Option<bool>, world: Option<&Value>) -> Value {
     let after_s = seen.at_us.saturating_sub(said_us) as f64 / 1_000_000.0;
@@ -85,6 +155,7 @@ pub fn told(seen: &Glimpse, said_us: u64, there: Option<bool>, world: Option<&Va
         "ok": true,
         "taken": format!("{after_s:.1} s after they said it"),
         "print": "small or blurred print is easily misread: say so when you aren't sure of it",
+        "somebody": "whether somebody is a he or a she can't be seen, only told: until then they are \"they\"",
     });
     let doing = world.and_then(|world| world["self"]["doing"].as_array());
     let moves = || doing.is_some_and(|doing| doing.iter().any(|one| one["who"] == "body"));
@@ -127,6 +198,8 @@ mod tests {
             at_us: 2,
             at_unix_ms: 1,
             changed_pct: None,
+            pose: None,
+            larger: None,
         };
         let moves = json!({"self": {"doing": [{"who": "body", "what": "nod"}]}});
         for (there, world, moving) in [

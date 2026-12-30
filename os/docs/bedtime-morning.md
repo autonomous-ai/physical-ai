@@ -1,19 +1,33 @@
 # Bedtime and Morning (#1672)
 
-**Current product (#10573).** The core skill applies the local 21:00–06:00
-ceilings of 12 per light channel (40 % of the day's 30) and 35 raw volume. It has no face or voice
-subscriptions, no triggers, and no action steps. A face arriving in the
-evening or morning cannot start a glow or hum from this skill. Welcome back
-handles its usual greeting independently. Mood says
-when the lamp sleeps and wakes ([One sleep rule](alive.md#one-sleep-rule)).
+**The night is the lamp's own now (28 December 2026), and its owner's.** No skill has it any more. While it lasts the light is at
+most 12 per channel (two fifths of the day's 30) and the volume at most 35.
+
+| The owner's quiet hours, in the app | The night |
+|---|---|
+| never set | 21:00 to 06:00 |
+| set, 23:00 to 08:00 | 23:00 to 08:00 |
+| switched off | none |
+
+- **"Off" is kept** as `off` in `/etc/pai/setup/quiet-hours`. Without a line nobody ever set anything, and that is another case.
+- **A wake-up call** somebody set is as loud in that night as they have the lamp by day; after it the night is as before.
+- **Who does it:** `pai-skills`' limits client (`crates/skills/src/limits.rs`), under the source `quiet-at-night`. It reads the
+  setting each second. A changed window takes the place of the limit that stands, so what the talk says of its end is right.
+- **"Turn it off" from before counts on.** Somebody who had turned the skill `bedtime-morning` off has no night until they set one.
+- **On a lamp that is updated** the skill's folder goes with the update. If somebody changed something in it, it stays there and
+  does nothing: a core skill of that name is passed over. Only one that somebody installed on purpose runs.
+- **In the quiet hours that the owner set the lamp says nothing by itself,** as the setting says, but a warning of a danger.
+  `pai-act` holds back what the talk or a skill would say unasked (`quiet_night`), `pai-mind` keeps the lamp's own words, and the
+  thinking is told at each moment that it is their quiet night and until when. Answers, reminders, timers and what comes of a
+  computer's work are said. In the night of a lamp whose owner never set one it may still speak first.
 
 **Their newest word wins** (contract 0.510). Asked for the most light there is inside the window, the lamp lets the limit on the
 light go until the window is over. The one on the volume stays, and the next evening both are back.
 
-The earlier presentation rules below document historical behavior and
-the generic routine tests.
+**All below is history:** how the skill `bedtime-morning` was before, and the rules that skills with limits and routines of their
+own still go by. Its folder is a fixture of the tests now (`crates/skills/tests/fixtures/bedtime-morning`).
 
-The product installer includes the [core skill](../../skills/bedtime-morning/skill.toml)
+The product installer includes the [core skill](../crates/skills/tests/fixtures/bedtime-morning/skill.toml)
 at `/var/lib/pai/skills/bedtime-morning/`, enabled with `enabled = true`
 since #5753, after its nights on lamp-06c1 (#2803, #2804). Before that it
 shipped `enabled = false`, turned on by editing the installed `skill.toml`.

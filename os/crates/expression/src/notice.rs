@@ -267,15 +267,13 @@ pub fn line_for_it(view: &WorldView) -> Option<&str> {
 fn last_judged(happened: &WorldHappened) -> Option<bool> {
     let entries = &happened.entries;
     entries.iter().rev().find_map(|entry| {
-        let (judged, line) = match (&entry.judged, &entry.heard) {
-            (Some(judged), _) => {
-                let said = entries.iter().filter(|other| other.r#ref == entry.r#ref);
-                (judged, said.rev().find_map(|other| other.heard.as_ref())?)
-            }
-            (None, Some(line)) => (line.called.as_ref()?, line),
-            (None, None) => return None,
-        };
-        line.words.as_ref().map(|_| judged.open)
+        let for_it = happened.to_the_lamp(entry)?;
+        let mut same = entries
+            .iter()
+            .rev()
+            .filter(|other| other.r#ref == entry.r#ref);
+        let line = same.find_map(|other| other.heard.as_ref())?;
+        line.words.as_ref().map(|_| for_it)
     })
 }
 
@@ -357,14 +355,17 @@ fn arc(person: &Light, clock_id: &str, now_us: u64) -> Option<ActRequest> {
         kind: PatternKind::Pulse,
         period_ms: LightPattern::PULSE_DEFAULT_MS,
         low: 1,
+        beat_ms: None,
+        high_us: None,
     };
     // At the lowest nobody would see it.
     let light = Light {
         level: person.level.max(LightPattern::PULSE_LEAST_LEVEL),
         ..person.clone()
     };
-    let id = glow::ask_id(CAUSE, clock_id, now_us);
-    let ask = glow::ask(id, CAUSE, now_us, &light, Some(pattern), None, ARC_US);
+    let cause = ActRequest::WAITS;
+    let id = glow::ask_id("waits", clock_id, now_us);
+    let ask = glow::ask(id, cause, now_us, &light, Some(pattern), None, ARC_US);
     person.on.then_some(ask)
 }
 
@@ -461,6 +462,8 @@ fn point(clock_id: &str, now_us: u64, standing: Option<&Light>) -> ActRequest {
         kind: PatternKind::Circle,
         period_ms: LightPattern::CIRCLE_DEFAULT_MS,
         low: 1,
+        beat_ms: None,
+        high_us: None,
     };
     let id = glow::ask_id("thinks", clock_id, now_us);
     glow::ask(
@@ -904,6 +907,7 @@ mod tests {
         );
         assert_eq!(ask.action.args["level"], 2);
         assert_eq!(ask.action.args["pattern"]["kind"], "pulse");
+        assert_eq!(ask.cause.as_deref(), Some(ActRequest::WAITS));
         ask.check().unwrap();
         // They look up from their page, and get it for an answer; and as they come back.
         let here = |someone, joined| Presence {
@@ -948,6 +952,7 @@ mod tests {
         assert!(step(80 * S, &Said::default(), here(false, false), false).is_none());
         let (_, ask) = step(90 * S, &Said::default(), here(true, false), false).unwrap();
         assert!(!ask.action.args.contains_key("pattern"));
+        assert_eq!(ask.cause.as_deref(), Some(CAUSE));
     }
 
     /// Nothing of it over a light they put out, under a hold, or in an empty room; it is seen once that is over.
@@ -1502,7 +1507,8 @@ mod tests {
                 "privacy": "open", "muted": false, "quiet_hours": false, "room": "quiet",
                 "at_ms": 1, "seq": 1, "focus": null,
                 "happened": {"n": 1, "entries": [{"n": 1, "kind": "heard", "at_us": 1, "since_us": 1,
-                    "ref": "l1", "heard": {"words": "Did you feed the cat?", "faced": false, "called": judged}}]},
+                    "ref": "l1", "to_the_lamp": !others,
+                    "heard": {"words": "Did you feed the cat?", "faced": false, "called": judged}}]},
                 "signals": {"turn": {"line": "now", "state": state, "since_us": 1}},
             });
             if state != "ended" {
@@ -1840,11 +1846,11 @@ mod tests {
                 line["called"] = called(open);
             }
             json!({"n": n, "kind": "heard", "at_us": n, "since_us": n, "ref": format!("l{n}"),
-                   "heard": line})
+                   "to_the_lamp": judged, "heard": line})
         };
         let judged = |n: u64, of: u64, open: bool| {
             json!({"n": n, "kind": "judged", "at_us": n, "since_us": n, "ref": format!("l{of}"),
-                   "judged": called(open)})
+                   "to_the_lamp": open, "judged": called(open)})
         };
         let lifts = |entries: Vec<Value>, conversation: bool, verdict: Option<(&str, bool)>| {
             let mut view = json!({
@@ -1893,6 +1899,11 @@ mod tests {
             judged(4, 3, true),
         ];
         assert!(lifts(to_it, false, None));
+        // A stop opens nothing and was for the lamp: whoever goes on after it isn't talking to others.
+        let mut stop = vec![heard(1, words, None), judged(2, 1, false)];
+        assert!(!lifts(stop.clone(), false, None));
+        stop[1]["to_the_lamp"] = json!(true);
+        assert!(lifts(stop, false, None));
     }
 
     /// Not over a light they put out, nor while the gate holds the lamp's own; a hold that ends

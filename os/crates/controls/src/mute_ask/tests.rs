@@ -35,7 +35,7 @@ fn a_hand_asks_by_the_mute_it_found() {
     ];
     // `s` asleep, `l` a lift, `-` nothing.
     for (source, gesture, quiet, wanted) in [
-        ("head", "tap", "attend", "-lll"),
+        ("head", "tap", "attend", "--ll"),
         ("head", "stroke", "stroke", "-l-l"),
         ("head", "hold", "sleep", "s--s"),
         ("head", "touch", "notice", "----"),
@@ -119,7 +119,7 @@ fn a_mute_is_asked_until_it_is_taken_and_a_lift_only_of_the_mute_it_found() {
     };
 
     // Before the gate's first word: no lift, and a mute.
-    asker.felt(&felt("head", "tap", "attend", 1));
+    asker.felt(&felt("head", "stroke", "stroke", 1));
     asker.felt(&felt("head", "hold", "sleep", 2));
     let (request, muted) = next(&mut gate, &mut said, &asleep);
     assert!(muted);
@@ -148,7 +148,7 @@ fn a_mute_is_asked_until_it_is_taken_and_a_lift_only_of_the_mute_it_found() {
     }
     // A lift refused, and the person muted anew meanwhile: let go.
     said.publish_json(1, &asleep).unwrap();
-    asker.felt(&felt("head", "tap", "attend", 5));
+    asker.felt(&felt("head", "stroke", "stroke", 5));
     let (request, muted) = next(&mut gate, &mut said, &asleep);
     assert!(!muted);
     gate.reply(request, refused()).unwrap();

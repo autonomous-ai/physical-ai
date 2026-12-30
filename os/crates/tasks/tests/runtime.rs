@@ -4128,8 +4128,9 @@ fn a_sign_ins_answer_from_the_action_layer_names_it() {
             let kept = bus.latest(pai_msgs::TaskSignIn::TOPIC).unwrap();
             if let Some(message) = kept {
                 let words = String::from_utf8(message.payload.clone()).unwrap();
+                // The whole code: its first digits alone also stand in a time now and then.
                 assert!(
-                    !words.contains("1234") && !words.contains("someone"),
+                    !words.contains("12345678") && !words.contains("someone"),
                     "{words}"
                 );
                 let said = message.parse::<pai_msgs::TaskSignIn>().unwrap();
@@ -5603,8 +5604,9 @@ fn a_task_on_openclaw_is_held_in_the_queue_until_its_gateway_serves() {
     });
     // The scripted Harness gives every launch the same agent, so the second
     // ends `reused_remote_id`: what counts is that it was sent.
+    // It leaves the queue a moment before that.
     s.wait(&coding["id"], |v| {
-        v["task"]["dispatch"]["state"] != "queued"
+        v["task"]["dispatch"]["state"] != "queued" && s.counts.launches.load(Ordering::SeqCst) == 2
     });
     pai_tasks::gateway::asked_for_tests(false);
     assert_eq!(s.counts.launches.load(Ordering::SeqCst), 2);

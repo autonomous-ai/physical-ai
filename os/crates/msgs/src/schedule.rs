@@ -123,7 +123,7 @@ pub struct ScheduleTold {
     pub delivery: u64,
     pub words: ScheduleWords,
     pub said_unix_ms: i64,
-    /// The sound alone finished the timer. No words were spoken.
+    /// The sound alone finished the timer, and no words were spoken: from a build before contract 0.538. Since then a timer that only rang is still due.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ring_only: bool,
 }
@@ -171,6 +171,10 @@ pub struct ScheduleNotice {
     /// On the lamp only: it sounded during a call, and its words wait for the talk (contract 0.511).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rang: bool,
+    /// On the lamp only: a wake-up call somebody set. It sounds as loud as they have the lamp by day, in their quiet night
+    /// too (contract 0.534).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub wake: bool,
 }
 
 impl ScheduleNotice {

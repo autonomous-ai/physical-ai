@@ -535,7 +535,6 @@ fn requested_audio_refuses_valid_search_and_watch_settings() {
     assert!(skill.requested_audio().is_none() && skill.triggers.is_empty());
     let spec = skill.watch.unwrap();
     assert_eq!(spec.every_us, 600_000_000);
-    assert_eq!(spec.asked_within_us, 30_000_000);
     assert_eq!(spec.most_us, 3_600_000_000);
 
     // Search and watch have their own valid shapes above. Adding their
@@ -1737,6 +1736,7 @@ impl OpenLease {
             let open = pai_msgs::GateSenses {
                 open: true,
                 why: None,
+                name: false,
             };
             while flag.load(std::sync::atomic::Ordering::Relaxed) {
                 let now = pai_ipc::monotonic_us();

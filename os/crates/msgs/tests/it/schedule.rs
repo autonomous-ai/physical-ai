@@ -14,6 +14,7 @@ fn notice() -> ScheduleNotice {
         due_unix_ms: 1_791_964_800_000,
         late_by_ms: Some(1_234),
         late: true,
+        wake: false,
     }
 }
 

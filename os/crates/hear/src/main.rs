@@ -2,6 +2,7 @@
 //! purpose.
 use pai_bus::Bus;
 use pai_hear::{
+    asleep::Asleep,
     ear::{self, Services, Topics},
     opened::Door,
     settings,
@@ -84,6 +85,8 @@ fn run(args: &Args) -> io::Result<()> {
     let set = settings::read(&args.settings, args.key.as_deref(), args.own.as_deref())?
         .nearer(|| Near::follow(&bus, ear::NAME, near::Service::Listening));
     let services = Services {
+        asleep: Asleep::bind(&bus)?,
+        also: set.also,
         live: set.live,
         by: set.by,
         talk: set.talk,

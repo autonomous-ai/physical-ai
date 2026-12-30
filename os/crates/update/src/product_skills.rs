@@ -1302,8 +1302,10 @@ mod tests {
             .keys()
             .filter(|path| path.ends_with(&format!("/{CORE_BRIEF}")))
             .collect();
-        assert_eq!(briefs.len(), 1, "{briefs:?}");
-        assert!(briefs[0].ends_with("/sit-back/scripts/agent.py"));
+        let pilots: Vec<&str> = (briefs.iter())
+            .map(|path| path.split('/').nth_back(2).unwrap())
+            .collect();
+        assert_eq!(pilots, ["posture", "stuffy-air"]);
         for path in briefs {
             let name = path.split('/').nth_back(2).unwrap();
             let pilot = pai_skills::core_agent::pilot(name).unwrap();

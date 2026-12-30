@@ -1,0 +1,7 @@
+{
+  "model": "lamp-asked",
+  "turns": [
+    {"first": "Do they now count on it that the lamp has done something for them", "again": true, "first_ms": 200, "every_ms": 10, "say": "yes"},
+    {"again": true, "first_ms": 200, "every_ms": 10, "say": "person"}
+  ]
+}

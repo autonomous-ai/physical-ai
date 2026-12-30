@@ -143,6 +143,10 @@ struct Pending {
     /// This occurrence has sounded. Its words are still pending.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     rang: bool,
+    /// The same of a timer (contract 0.538), under a name of its own: a build from before refuses a store in which a timer
+    /// `rang`, and passes over this. There it rings once more, and is said.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    timer_rang: bool,
     overdue_at_detection_ms: u64,
     recovered_late: bool,
     /// What kept this start waiting and whether the person heard it.
@@ -319,7 +323,7 @@ impl Item {
     }
 
     fn rang(&self) -> bool {
-        self.pending.as_ref().is_some_and(|pending| pending.rang)
+        (self.pending.as_ref()).is_some_and(|pending| pending.rang || pending.timer_rang)
     }
 
     /// A timer: a duration from now (`set_timer`'s `After`), the only kind
@@ -647,7 +651,9 @@ impl State {
                         || m.delivery >= item.delivery
                         || !(time::MIN_UNIX_MS..=time::MAX_UNIX_MS).contains(&m.unix_ms)
                 })
-                || (item.rang() && (item.wake || item.timer() || item.speech().is_none()))
+                || (item.rang() && (item.wake || item.speech().is_none()))
+                || (item.pending.as_ref())
+                    .is_some_and(|p| p.rang && item.timer() || p.timer_rang && !item.timer())
                 || item.pending.as_ref().is_some_and(|p| match &p.blocked {
                     Some(why) => item.text.spoken() || !pai_msgs::is_code(why),
                     None => p.told,
@@ -1195,6 +1201,7 @@ impl<P: Persistence> Engine<P> {
                 if remaining <= 0 {
                     item.pending = Some(Pending {
                         rang: false,
+                        timer_rang: false,
                         overdue_at_detection_ms: remaining.unsigned_abs(),
                         recovered_late: recovered && remaining < 0,
                         blocked: None,
@@ -1455,6 +1462,7 @@ impl<P: Persistence> Engine<P> {
             ScheduleNotice {
                 words: item.speech(),
                 rang: item.rang(),
+                wake: item.wake,
                 id: item.id,
                 delivery: item.delivery,
                 due_unix_ms: Self::shown(item, now).unix_ms,
@@ -1526,8 +1534,9 @@ impl<P: Persistence> Engine<P> {
         self.read_for(request, now, false)
     }
 
-    /// Only the talker's pending reads and the in-process list adapter need
-    /// the setter. Keep the socket, the app and the stored receipts unchanged.
+    /// Only the talker's reads and the in-process list adapter need the setter,
+    /// the talker's also before an item is due: it words one 10 s ahead. Keep
+    /// the socket, the app and the stored receipts unchanged.
     pub(crate) fn read_for(
         &mut self,
         request: Request,
@@ -1794,7 +1803,7 @@ impl<P: Persistence> Engine<P> {
                 if with_setter && item.rang() {
                     view["rang"] = json!(true);
                 }
-                if with_setter && item.pending.is_some() {
+                if with_setter {
                     view["person"] = json!(item.person);
                 }
                 let mut body = json!({"item":view});
@@ -1825,8 +1834,17 @@ impl<P: Persistence> Engine<P> {
         {
             return Ok(receipt.response.clone());
         }
+        // Asked again, as its answer was lost. A timer's bell leaves no receipt.
+        if let Request::Rung { id, delivery, .. } = &request
+            && (self.state.items.iter()).any(|item| {
+                item.id == *id && item.delivery == *delivery && item.rang() && item.timer()
+            })
+        {
+            return Ok(self.reply(json!({"rung":true,"id":id,"delivery":delivery})));
+        }
         self.guard(guard)?;
         let mut next = self.state.clone();
+        let mut receipt_kept = true;
         let body = match &request {
             Request::Set {
                 text, when, person, ..
@@ -2074,14 +2092,17 @@ impl<P: Persistence> Engine<P> {
                 {
                     return Err(err("not_found", "Wrong delivery kind."));
                 }
-                if ring_only && !next.items[index].timer() {
-                    // Keep the original pending item. Cancellation, snooze and forget
-                    // still reach it, and a restart knows to offer only the words.
-                    next.items[index]
-                        .pending
-                        .as_mut()
-                        .expect("checked pending")
-                        .rang = true;
+                if ring_only {
+                    // A sound tells nobody what it was for, of a timer neither. Keep the original pending item. Cancellation,
+                    // snooze and forget still reach it, and a restart knows to offer only the words.
+                    let timer = next.items[index].timer();
+                    let pending = next.items[index].pending.as_mut().expect("checked pending");
+                    match timer {
+                        true => pending.timer_rang = true,
+                        false => pending.rang = true,
+                    }
+                    // A build from before 0.538 refuses the receipt of a bell whose item didn't `rang`.
+                    receipt_kept = !timer;
                 } else {
                     // Record this delivery in the very commit that settles it, before a
                     // series advances. A skill or a job the talk ran is not speech.
@@ -2092,7 +2113,7 @@ impl<P: Persistence> Engine<P> {
                             next.told.remove(0);
                         }
                         next.told.push(ScheduleTold {
-                            ring_only,
+                            ring_only: false,
                             id: *id,
                             delivery: *delivery,
                             words,
@@ -2120,7 +2141,7 @@ impl<P: Persistence> Engine<P> {
             .checked_add(1)
             .ok_or_else(|| err("full", "Schedule revision is exhausted."))?;
         let response = with_identity(body, &next.store_id, next.revision);
-        next.last_receipt = Some(Receipt {
+        next.last_receipt = receipt_kept.then(|| Receipt {
             request,
             response: response.clone(),
         });
@@ -2418,6 +2439,27 @@ mod tests {
             let item = engine.read_for(get, &at, true).unwrap();
             assert_eq!(item["item"]["wake"] == true, wake, "{item}");
         }
+        // The bus says it of the one that is due, for whoever keeps the lamp low at night (contract 0.534).
+        for wake in [false, true] {
+            let stamp = ClockStamp {
+                clock_id: "test-boot".into(),
+                sequence: 1,
+                at_us: 61_000_000,
+            };
+            let due = engine.due(&at, stamp, true).oldest.unwrap();
+            assert_eq!(due.wake, wake, "{due:?}");
+            let guard = Guard {
+                store_id: engine.state.store_id.clone(),
+                revision: engine.state.revision,
+                request_id: format!("over-{wake}"),
+            };
+            let cancel = Request::Cancel {
+                guard,
+                id: due.id,
+                asker: None,
+            };
+            engine.answer(cancel, &at).unwrap();
+        }
     }
 
     #[test]
@@ -2450,9 +2492,16 @@ mod tests {
             )
             .unwrap();
         assert_eq!(engine.next().items[0].person.as_deref(), Some(person));
-        at.boot_ms += 60_000;
-        at.unix_ms += 60_000;
         let get = Request::Get { id: 1 };
+        // Ten seconds before it is due the talk has it worded, and has to know whose it is.
+        at.boot_ms += 50_000;
+        at.unix_ms += 50_000;
+        let raw = engine.answer(get.clone(), &at).unwrap();
+        assert!(!raw.to_string().contains(person));
+        let ahead = engine.read_for(get.clone(), &at, true).unwrap();
+        assert_eq!(ahead["item"]["person"], person);
+        at.boot_ms += 10_000;
+        at.unix_ms += 10_000;
         let pending = Request::List {
             after_id: 0,
             limit: 8,

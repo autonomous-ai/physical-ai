@@ -1,0 +1,9 @@
+# What the lamp does about somebody's words goes out as soon as it is written, not once the whole thought is (29 Dec, #13122). The step
+# before has looked; then he says something to it, and the stream asks for its actions first. The script writes the record behind them
+# slowly, 3 s and more, as on a busy morning: the lean is asked of the body long before the step is on the bus, and once.
+# Run it with `pai-sim run DIR --brain --thought-script thought-acts-first.thought.json`.
+0:05 arrive
+0:08 sit
+0:09 camera open
+0:20 say Hey Lamp, it was a long day.
+0:45 end

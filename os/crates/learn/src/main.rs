@@ -18,11 +18,16 @@ use std::time::Duration;
 
 /// The part's name in its `diagnostics` reports.
 const HEALTH_NAME: &str = "learn";
-const USAGE: &str = "usage: pai-learn [--bus-root ABSOLUTE_DIR] --second-config FILE\n\
+const USAGE: &str = "usage: pai-learn [--bus-root ABSOLUTE_DIR] --second-config FILE [--models FILE]\n\
+                 [--clock-file FILE --boot-id BOOT]\n\
   --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
   --second-config  the voice's second route's settings: the model the list is asked of,\n\
                 made between conversations and kept in pai-memory's learned pages\n\
                 (docs/learn.md, \"The list\")\n\
+  --models      the owner's door, over the robot's own (default /etc/pai/models): the thinking's\n\
+                line says which model is asked what they left there\n\
+  --clock-file, --boot-id  a virtual lamp's scene clock, for what it hears on the bus; memory is\n\
+                asked on the computer's\n\
        pai-learn list --second-config FILE [--model NAME]\n\
   the list engine once, off the bus: what's new and the current list as JSON on\n\
   stdin, the new list as JSON on stdout, asked of the model the second route's\n\
@@ -71,8 +76,21 @@ fn take(
     any
 }
 
-fn run(root: PathBuf, config: PathBuf) -> std::io::Result<()> {
-    let bus = Bus::new(&root)?;
+fn run(
+    root: PathBuf,
+    config: PathBuf,
+    models: PathBuf,
+    clock: Option<(PathBuf, String)>,
+) -> std::io::Result<()> {
+    let mut bus = Bus::new(&root)?;
+    if let Some((file, boot)) = &clock {
+        let reading = pai_mind::clock::Reading::attach(file)?;
+        let (wall, monotonic) = (Arc::clone(&reading), Arc::clone(&reading));
+        bus = bus
+            .clocks(move || wall.now().1, move || monotonic.now().0)
+            .boot_id(Some(boot));
+        pai_mind::clock::run_on(reading, boot)?;
+    }
     let stop = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
@@ -90,7 +108,7 @@ fn run(root: PathBuf, config: PathBuf) -> std::io::Result<()> {
     };
     let _learner = {
         let (between, stop) = (Arc::clone(&between), Arc::clone(&stop));
-        thread::spawn(move || learning(root, config, between, stop))
+        thread::spawn(move || learning(root, config, models, between, stop))
     };
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
@@ -192,11 +210,12 @@ fn chat(
 async fn whole_answer(
     chat: &pai_mind::model::ChatModel,
     messages: Vec<serde_json::Value>,
+    what: &'static str,
 ) -> Result<String, String> {
     use pai_mind::model::{Ask, Model, Piece};
     let mut pieces = chat.ask(Ask {
         messages,
-        what: "a list to learn from",
+        what,
         ..Ask::default()
     });
     let mut text = String::new();
@@ -229,7 +248,7 @@ fn ask_list(
     input: &serde_json::Value,
 ) -> Result<Vec<String>, String> {
     let messages = pai_learn::list::ask(input)?;
-    let answer = runtime.block_on(whole_answer(chat, messages))?;
+    let answer = runtime.block_on(whole_answer(chat, messages, "a list to learn from"))?;
     pai_learn::list::read(&answer)
 }
 
@@ -274,9 +293,15 @@ const MEMORY_WITHIN: Duration = Duration::from_secs(5);
 /// between conversations ([`pai_learn::learner::due`]) each known speaker's new lines go to the engine
 /// with their current list, and the new list replaces that speaker's
 /// `learned` page.
-fn learning(root: PathBuf, config: PathBuf, between: Arc<BetweenTalks>, stop: Arc<AtomicBool>) {
+fn learning(
+    root: PathBuf,
+    config: PathBuf,
+    models: PathBuf,
+    between: Arc<BetweenTalks>,
+    stop: Arc<AtomicBool>,
+) {
     use pai_bus::service::Client;
-    use pai_learn::learner;
+    use pai_learn::{learner, left};
     let opened = (|| -> Result<_, String> {
         let bus = Bus::new(&root).map_err(|error| format!("bus: {error}"))?;
         let client = |name: &str, ty: &str| {
@@ -300,12 +325,16 @@ fn learning(root: PathBuf, config: PathBuf, between: Arc<BetweenTalks>, stop: Ar
     let mut lamp = Lamp {
         runtime,
         config,
+        models,
         recall,
         remember,
         page,
         told: None,
+        between: between.clone(),
     };
     let mut learner = learner::Learner::default();
+    let mut left = left::Left::default();
+    let mut unasked: Option<String> = None;
     let mut tried: Option<u64> = None;
     let mut said: Option<String> = None;
     eprintln!(
@@ -323,7 +352,17 @@ fn learning(root: PathBuf, config: PathBuf, between: Arc<BetweenTalks>, stop: Ar
         lamp.told = pai_mind::time::zone_now().map(|(zone, _)| {
             Box::new(move |at| pai_mind::time::told(&zone, at)) as Box<dyn Fn(u64) -> String>
         });
-        match learner.round(&mut lamp) {
+        let lists = learner.round(&mut lamp);
+        // Whatever became of the lists: it is another model that is asked this.
+        let (marked, why) = left.round(&mut lamp);
+        if marked > 0 {
+            eprintln!("pai-learn: {marked} exchanges that they left there");
+        }
+        if let Some(why) = why.as_ref().filter(|why| unasked.as_ref() != Some(why)) {
+            eprintln!("pai-learn: whether they left it there isn't known of all: {why}");
+        }
+        unasked = why;
+        match lists {
             Ok(Some(made)) => {
                 said = None;
                 eprintln!(
@@ -349,11 +388,14 @@ fn learning(root: PathBuf, config: PathBuf, between: Arc<BetweenTalks>, stop: Ar
 struct Lamp {
     runtime: tokio::runtime::Runtime,
     config: PathBuf,
+    /// The owner's door.
+    models: PathBuf,
     recall: pai_bus::service::Client,
     remember: pai_bus::service::Client,
     page: pai_bus::service::Client,
     /// A time told where the lamp stands; none while that isn't known.
     told: Option<Box<dyn Fn(u64) -> String>>,
+    between: Arc<BetweenTalks>,
 }
 
 /// One private ask of memory.
@@ -388,6 +430,22 @@ impl pai_learn::learner::World for Lamp {
     }
 }
 
+impl pai_learn::left::Asks for Lamp {
+    fn answer(&mut self, messages: Vec<serde_json::Value>) -> Result<String, String> {
+        use pai_mind::{door, route};
+        // The thinking's own model, and thinking first: without that it took 7 of 8 plans it had wished them luck with for
+        // something they had left there (#13038, 28 Dec). Nobody waits for it.
+        let (line, _) = door::line(door::PROGRAM, &self.models)?
+            .ok_or("the door has no line for the thinking")?;
+        let chat = route::thinking_first(&self.config, None, &line).map_err(|no| no.to_string())?;
+        self.runtime
+            .block_on(whole_answer(&chat, messages, "whether they left it there"))
+    }
+    fn between_talks(&self) -> bool {
+        self.between.now(monotonic_us())
+    }
+}
+
 fn main() -> ExitCode {
     let given: Vec<String> = std::env::args().skip(1).collect();
     if given.first().map(String::as_str) == Some("list") {
@@ -397,11 +455,16 @@ fn main() -> ExitCode {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));
     let mut config = None;
+    let mut models = PathBuf::from(pai_mind::door::OWNER);
+    let (mut clock_file, mut boot_id) = (None, None);
     let mut args = given.into_iter();
     while let Some(arg) = args.next() {
         match (arg.as_str(), args.next()) {
             ("--bus-root", Some(value)) => root = PathBuf::from(value),
             ("--second-config", Some(value)) => config = Some(PathBuf::from(value)),
+            ("--models", Some(value)) => models = PathBuf::from(value),
+            ("--clock-file", Some(value)) => clock_file = Some(PathBuf::from(value)),
+            ("--boot-id", Some(value)) if !value.is_empty() => boot_id = Some(value),
             _ => {
                 eprintln!("{USAGE}");
                 return ExitCode::from(2);
@@ -416,7 +479,11 @@ fn main() -> ExitCode {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     };
-    match run(root, config) {
+    if clock_file.is_some() != boot_id.is_some() {
+        eprintln!("pai-learn: --clock-file and --boot-id go together\n{USAGE}");
+        return ExitCode::from(2);
+    }
+    match run(root, config, models, clock_file.zip(boot_id)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("pai-learn: stopped: {error}");

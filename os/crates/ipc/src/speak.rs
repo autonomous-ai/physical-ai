@@ -59,6 +59,7 @@ fn whose(source: String, waits: Duration) -> Args {
 /// `words`, all of them, as the talk `id`.
 fn whole(id: &str, words: &str) -> TalkPiece {
     TalkPiece {
+        whole_so_far: false,
         unbroken: false,
         talk: id.to_owned(),
         n: 1,

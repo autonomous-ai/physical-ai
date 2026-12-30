@@ -13,6 +13,24 @@ dùng thư mục nào, hãy nói tên thư mục với đèn. Đèn chuyển câ
 lần cho chính tác nhân đó. Bạn cũng có thể dừng công việc. Nếu máy tính yêu cầu
 bạn nhấp chuột hoặc nhấn phím, hãy làm việc đó trên máy tính. Xem [0.485](../contract/0.485.md).
 
+## Tác nhân biết nó đang chạy trên máy tính nào (#13129)
+
+Tác nhân do đèn khởi chạy trên máy tính của bạn được cho biết một câu trong
+phần giới thiệu công việc: `You are running on the computer "<name>", the one
+this job is for.` Tên là tên bạn biết (tên đèn dùng để gọi máy, lấy từ
+`targets.names.json`; nếu không có thì là `office` cho bí danh đó hoặc
+`computer N`, thêm ` 2` khi hai tên trùng nhau (`Name 2`)). Ngoài câu đó, đèn
+không nói gì thêm về việc dùng máy hay công cụ nào. Lời bạn
+nói vẫn là mục tiêu của công việc, không đổi. Câu này chỉ có trong công việc
+có phần giới thiệu (một `tasks/request` Start từ lời nói); prepare và confirm
+qua socket không thêm, câu trả lời gửi lại cho cùng tác nhân cũng không. Tác
+nhân trên đám mây, tác nhân của chính đèn, và công việc mà bí danh đích bị trỏ
+sang máy khác trong lúc chờ đều không nhận câu này. Trước đây, khi được nhờ "find Zorbat in Kitsu
+on the MK1 MacBook Pro", tác nhân đi tìm chiếc MacBook đó qua Harness trong khi
+đang chạy trên nó, rồi báo là không với tới được. Câu này nằm ở
+`handover::on_computer`, được đưa vào phần giới thiệu (`Occasion::prompt`) bởi `Engine::begin_launch`, nơi mọi lần
+giao việc cho máy tính đều đi qua.
+
 ## Hướng dẫn cho robot đã cài đặt (#10751)
 
 Hermes và OpenClaw đọc nội dung của `/etc/pai/ROBOT.md` trong tệp
@@ -3837,9 +3855,20 @@ grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần ri�
   xong. Hermes từ chối xóa khi lượt còn giữ phiên, nên việc xóa được hỏi lại,
   và câu trả lời không bao giờ chờ nó. Các id nằm trong
   `/var/lib/pai-tasks/hermes-direct.json` (0600, `direct::KEPT_FILE`) từ
-  trước lúc giao cho tới khi xóa xong: phiên bị bỏ lại do rớt hay khởi động
-  lại được xóa ở một lần nhìn sau, cách nhau tối đa 30 s khi rảnh, và cuộc
-  trò chuyện duy nhất mà bản trước giữ cũng vậy.
+  trước lúc giao cho tới khi xóa xong: phiên bị bỏ lại do rớt, khởi động lại
+  hay do một lượt còn giữ nó được hỏi xóa lại ở mỗi lần nhìn sau
+  (`direct::IDLE_READY_EVERY`, 30 s, khi rảnh), và cuộc trò chuyện duy nhất
+  mà bản trước giữ cũng vậy. Lời từ chối của một lượt (`409
+  session_active_turn`, lease của nó trên phiên) chỉ ghi log một lần cho mỗi
+  phiên, không phải mỗi lần nhìn (#13125: lamp-74ff ghi cùng một lỗi 409 mỗi
+  30 s suốt hơn 20 phút). Lượt chạy mà phía này kết thúc do rớt (gateway mất,
+  hoặc trạng thái không trả lời trong 30 s) có thể vẫn chạy trong Hermes: khi
+  việc xóa phiên của nó bị từ chối, nó được yêu cầu dừng (`POST
+  /v1/runs/{id}/stop`, cách hủy duy nhất API của Hermes có), một lần, để
+  không gì chạy hai lần. Lượt chạy tự kết thúc thì không bao giờ bị yêu cầu
+  dừng. pai-tasks không có đồng hồ riêng nào kết thúc một lượt: lượt im lặng
+  là việc của kiểm tra kẹt (ở trên), và lease của chính Hermes tự nhả phiên
+  khi không còn lượt nào gia hạn nó.
 - **Tool của chính robot.** Cài đặt của Hermes có một server `robot`
   (`/usr/bin/python3 -m pai.agent_tools`, từ SDK mà lamp-update đặt ở
   `/usr/local/lib/pai/sdk-python`), khởi động một lần cho mọi việc. Nó có một
@@ -3930,8 +3959,13 @@ Kiểm thử: `direct::tests` chạy mỗi kịch bản ở trên một lần ch
 một phiên giả (`<kịch bản>::openclaw`, `<kịch bản>::hermes`): giao việc, tiến
 độ, hàng đợi, kẹt, rớt, chạy kỹ năng, make; và thêm phần riêng của Hermes:
 các việc chạy song song, các lượt của một việc theo thứ tự, lời giao launcher, bước chờ
-phiên của chính nó sẵn sàng. Chưa chạy trên đèn: toàn bộ đường này (chưa có
-hàng kiểm tra trên đèn Hermes).
+phiên của chính nó sẵn sàng. `pai_agent_gateway::hermes::tests` kiểm phiên
+mà một lượt vẫn giữ:
+`a_turn_a_drop_left_running_is_stopped_once_and_its_session_goes_after_its_end`,
+`a_session_held_past_a_runs_own_end_goes_at_a_later_look`,
+`a_held_session_is_asked_for_at_each_look_and_its_refusal_logged_once`.
+Chưa chạy trên đèn: toàn bộ đường này (chưa có hàng kiểm tra trên đèn
+Hermes).
 
 #### Codex và Claude Code chạy trực tiếp (`PAI_TASKS_CODEX_DIRECT`, `PAI_TASKS_CLAUDE_DIRECT`, bật trong sản phẩm)
 
@@ -4820,7 +4854,11 @@ Người dùng có thể bảo đèn dừng việc đang giao ("dừng việc đ
 (`pai-mind`) gọi `stop_agent_task`; `pai-act` hỏi việc nào đang chạy rồi gọi `tasks/stop`.
 Không cần hỏi lại, và ai nói với đèn cũng dừng được. Nếu nhiều việc đang chạy mà chưa rõ
 việc nào thì chưa dừng gì cả: đèn hỏi lại. Đèn chỉ nói đúng điều phần tasks trả lời, không bao
-giờ báo đã dừng khi chưa được xác nhận. Xem [tasks.md](../tasks.md), "Stop that task".
+giờ báo đã dừng khi chưa được xác nhận. Mỗi lần dừng, dù được trả lời ở đâu, journal đều có một dòng
+`pai-mind: line <line>: a stop of work: <mã>[, task N][, queued <id>][, K going]` (`tasks::stop_journal`):
+việc còn đang chuẩn bị được rút ngay trong `pai-mind`, chưa có số, nên `pai-act` và `pai-tasks` không hề
+biết; trước dòng này lần dừng đó không để lại dấu vết gì (Nova, 29/12 22:08:54, #13103). Không có lời nói:
+`queued` chỉ lấy từ lời gọi khi lần dừng đã thành công; `task` là số mà lời gọi nêu. Xem [tasks.md](../tasks.md), "Stop that task".
 
 ## Chính đèn, với OpenClaw (#6226)
 
@@ -5595,6 +5633,29 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   việc 91 trên lamp-ee17 ("Vienna.") được báo hai lần. Test:
   `engine::tests::a_task_whose_run_stays_gone_is_ended_failed_once_across_a_restart`,
   `a_settled_and_told_task_whose_run_is_gone_is_never_ended_again`.
+- **Việc trên đèn bị cắt vì khởi động lại** (board E26, việc 372 trên Alex:
+  một việc Hermes đang làm khi mất điện nằm đó 5 phút sau khi bật lại, rồi
+  kết thúc không có lý do): một việc trên agent của chính đèn (đường trực
+  tiếp), chưa xong và được giao ở lần bật đèn trước, mà lần đọc đầu tiên ở
+  lần bật này thấy run đã mất (`observe_failed`), được kết thúc `failed`
+  ngay ở lần đọc đó, không chờ `GONE_READS` / `GONE_AFTER_MS`
+  (`engine::cut_by_boot`, một dòng journal): lần bật trước đã mang theo
+  gateway và tiến trình của nó, với mọi engine. Lời cuối của nó là
+  `direct::RESTARTED` ("This task ended because the lamp restarted while
+  it was under way. Please ask again."), nên người đã nhờ được báo một
+  lần, kèm lý do. Không chạy tiếp: không engine nào trên đèn giữ được run
+  mà tiến trình đã chết, và gửi lại việc khi không ai nhờ có thể làm hai
+  lần. Việc trên máy tính sống qua lần khởi động lại của đèn và vẫn theo
+  giới hạn cũ. Khi đã báo, việc đó vẫn ở trên `tasks/progress` (`failed`,
+  lời đó, không có `untold`) đến hết lần bật này, nên khi được hỏi việc
+  đến đâu rồi đèn vẫn biết nó đang làm gì (việc 375 trên Alex, 30 Dec: đã
+  báo rồi biến mất, "known n"): việc giao trước lần bật này vẫn được hiện
+  khi còn đang làm, khi kết quả còn nợ người nhờ, và, khi đã báo, nếu kết
+  quả đó đến trong lần bật này (đọc được bây giờ, hoặc việc giao bị chính
+  lần bật này kết thúc); kết quả đã báo từ trước lần bật này thì không hiện
+  lại (`Engine::work`, `ended_now`). Test:
+  `engine::tests::a_lamp_job_cut_by_a_reboot_ends_on_the_first_read_and_is_told_once`,
+  `what_came_of_work_is_owed_over_a_restart`.
 - **Voice** (`agent_tasks`, `task_news`): đọc engine của target của đèn từ
   `{"op":"targets"}` và gọi đúng tên, nên một việc giao không nêu máy nào được
   nói là "OpenClaw on the lamp" và mô tả công cụ nói "OpenClaw here on the
@@ -6419,7 +6480,7 @@ lời ở đó. Xem [0.261](../contract/0.261.md).
 trong bộ nhớ, nhận từ `pai-control` (`tasks/ask_person`, `tasks/asked`) và nhận câu trả lời từ `pai-act`
 (`tasks/answer_ask`). Trên `tasks/progress`, việc đó chờ người dùng, `note` là câu hỏi và `asks` là số của nó, nên được kể
 như trên. Sau 25 phút không ai trả lời thì là `no_answer`.
-Từ hợp đồng [0.505](../contract/0.505.md), người giao việc mà mắt đèn không thấy được nhận ra qua giọng nói: trong phòng riêng, khi không ai trong tầm nhìn, giọng đã giao việc được hỏi và được trả lời. Khi đèn không biết đó có phải họ không, nó chỉ nói một lần rằng có một câu hỏi đang chờ.
+Từ hợp đồng [0.505](../contract/0.505.md), người giao việc mà mắt đèn không thấy được nhận ra qua giọng nói: trong phòng riêng, khi không ai trong tầm nhìn, giọng đã giao việc được hỏi và được trả lời. Chỉ tính khi đèn biết chắc đó là giọng nào (`sure`, [0.548](../contract/0.548.md)). Khi đèn không biết đó có phải họ không, nó chỉ nói một lần rằng có một câu hỏi đang chờ.
 
 ## Đóng harness của chính đèn khi việc xong, chờ kể tin tối đa một phút (#6530)
 

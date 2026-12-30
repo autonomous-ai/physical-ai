@@ -95,6 +95,18 @@ const STABLE: &str = "tests/fixtures/21233";
 /// Each 21233 text must be there once, so the rest of the file is held to its
 /// shipped bytes.
 const CHANGED: &[(&str, &str, &str)] = &[
+    // #13050: exit-note also takes the unit's own stop note, of which it
+    // reads only the kind and file:line.
+    (
+        "exit-note.conf",
+        "# sandbox, so it can write /run/pai-exits; it reads only systemd's $SERVICE_RESULT, $EXIT_CODE\n\
+         # and $EXIT_STATUS and `systemctl show`'s restarts and times, never a journal. A success writes\n\
+         # nothing, and the note never fails a stop.\n",
+        "# sandbox, so it can write /run/pai-exits; it reads only systemd's $SERVICE_RESULT, $EXIT_CODE\n\
+         # and $EXIT_STATUS, `systemctl show`'s restarts and times, and of the unit's own stop note only its\n\
+         # kind and file:line, never a message or the journal. A success writes nothing, and the note never\n\
+         # fails a stop.\n",
+    ),
     // #10152: pai-eyes asks its camera helper on the bus's private call
     // camera/reauthorize, so it names no helper socket; the helper is
     // pai-eyes-camera-helper.service (pinned below, `added_digest`).
@@ -123,6 +135,19 @@ const CHANGED: &[(&str, &str, &str)] = &[
         "product/pai-eyes.service",
         " --camera-helper /run/pai-eyes-camera/camera.sock ",
         " --camera-helper on ",
+    ),
+    // #13050: the eyes' folder is emptied after a stop but for the run's
+    // stop note, which exit-note (run after the unit's own ExecStopPost=)
+    // takes into the crash report; the next start empties it with the rest.
+    (
+        "product/pai-eyes.service",
+        "# outlives the run that wrote it. As lampos, its owner.\n\
+         ExecStartPre=-/usr/bin/find /run/pai-eyes -mindepth 1 -delete\n\
+         ExecStopPost=-/usr/bin/find /run/pai-eyes -mindepth 1 -delete\n",
+        "# outlives the run that wrote it. As lampos, its owner. After a stop the run's stop note (stop-note.json, cloud.md,\n\
+         # \"Health and crash reports\") is left for exit-note, which runs after this line; the next start empties it with the rest.\n\
+         ExecStartPre=-/usr/bin/find /run/pai-eyes -mindepth 1 -delete\n\
+         ExecStopPost=-/usr/bin/find /run/pai-eyes -mindepth 1 ! -name stop-note.json -delete\n",
     ),
     // #10152: pai-control asks `pose` and `status` on the bus's npu/app, so
     // pai-npu takes no --socket and serves no npu.sock.
@@ -394,14 +419,14 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("558c74bb6cbfd9207d1f052f34e3dc6d077595986907a5ce6919d4c201e95afa")
         }
         "product/pai-speak.service" => {
-            Some("8c48d695ca18a2b3669952dd4d8602f862c143a397dbff443943141553aca589")
+            Some("038e125447581e483ca64616871f5c5373faa3453004ce5691ece47cf7ea1320")
         }
         "product/pai-stop.service" => {
             Some("bb5ea0e75df2058aa69d558fc504cc7482f270fb4e86b71396a7ec1ddab6a437")
         }
         // Whose voice said a line, a child of the old voice's until now.
         "product/pai-same-voice.service" => {
-            Some("c8b56afd4bd8006cd03753adce6e7f59af8913ca9f8f0f337ad61ddbeb77953f")
+            Some("187684e9f9d3e5396cf94d39f6eb46ab5043e904a2cf0770ff9ab56c5e3c53cd")
         }
         _ => None,
     }
@@ -477,8 +502,6 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // comment is no longer in the bundle: light-out is one of the five.)
         // Pin both bundles so another edit, even in a comment, still fails.
         // #11312: faq's knowledge names Ask Grok under Linked accounts.
-        // #12018 (Brain v3) adds two core skills, company-lean (with its move)
-        // and company-look, which the choice starts for Mood's want.
         // The PM's 11:49 on #11876 (Brain v3): with `PAI_SKILLS_ASK` gone,
         // welcome-back's SKILL.md and the comments of welcome-back,
         // watch-you-leave and smoky-air's skill.toml say the choice weighs
@@ -508,15 +531,21 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.328: `mail` is new, also to themselves (`me`), and `calendar` puts things in.
         // Contract 0.320: prepare-unplug says what is asked as it folds (`asks_then`), and its own
         // question after the fold (`ask_off`) is gone: `pai-mind` asks, and brings the yes.
+        // #13006: company-lean and company-look are out, nothing asked for them.
         // #12992: the FAQ describes voice shutdown, night limits, saved pictures and the current skills.
         // #13006: the droop can be switched off. The unplug skill waits for proof before asking.
         // #13006: the FAQ explains button release, what survives forgetting a conversation, recordings and how long
         // written entries and pictures are kept.
         // #13006: a failed fold warns people to keep their hands clear in prepare-unplug.
         // #13006: bedtime-morning holds the light at two fifths of the day's.
+        // #13038: the body owns the guarded fold. No installable files for it remain in the bundle.
+        // #13038: posture comes with sit-back as one of its kinds, and the FAQ names both so.
+        // #13038: the night is the lamp's own, by its owner's quiet hours. The skill that had it leaves the bundle.
+        // #13038: point-light's look finds the thing and turns to it once (`look.md`), and its page says that it looks itself.
+        // #13110: stuffy-air is in the product's install again, alone of the optional nudges (the PM, 30 Dec, #13165).
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "df10da66a6577acc8064824d9f3bccc59a01655d1c9cf56cd559039ba0796e5d",
+            "e44964f50903fef822e1856d862134d93a7c29344b19689018db2090016c83f8",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -554,9 +583,12 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.341 lets an agent page declare its own local [schedule], and 0.358 any skill on its chosen days.
         // Contract 0.383: each linked service by its one name.
         // Contract 0.328: a skill done by its page may have `"write"` in an account.
+        // #13038: `[was]`, `[seen]` and `[does]`, a skill's kinds with a switch, a fact and a line each. Contract 0.523
+        // takes out `[startle]` and its grant: only that skill used them.
+        // #13038: a watch asks for no words any more, only that somebody asked aloud, and says how it stands; a record of the room says where it begins.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "3b99dd832a80b740955efdd88f4e8dec7239ac61ae11118477f181503eaaba73",
+            "2ee4822dc82f39564c63e56673e3558b9a405a6021767f799c2d30b36d0ed48e",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
@@ -602,11 +634,12 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #12831: the door of an agent at its work.
         // One connection carries all of an agent's work.
         // Contract 0.383: each linked service by its one name.
+        // Retiring the old voice removes the unavailable turns.finished event.
         // A clip may be as loud as the lamp's own sounds, and hello says how loud (`app.py`, `client.py`, `debug.py`
         // and `testing.py` above with it).
         "sdk-python/lampos/control.schema.json" => Some((
             "8a0d7c7fe6375518f6d857ca0e36284fb25506da7a539945bc53b9ea76480abb",
-            "5477fe23e41f2e9588ed3772a39e6fd6678d8ddb6926b3fdfdf2a8e557b01d0f",
+            "454fef3dcd8e18e2e69a32d6fad6d284650ccd99bcee27f8735832df72206419",
         )),
         "sdk-python/lampos/lamp.hardware.json" => Some((
             "31eb7a476d3914e3785a3a252d5e9ba767f6a293fc63f2d8512c1954e91edae3",
@@ -635,6 +668,19 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // #12192: HAT v2's room microphone has its gain set at each start, by its
+    // card's name.
+    (
+        "product/pai-ears.service",
+        "ExecStartPre=-/usr/bin/amixer -c device_cmedia sset Mic capture 4\n",
+        "ExecStartPre=-/usr/bin/amixer -c device_cmedia sset Mic capture 4\n\
+         # HAT v2's room microphone is on the board's own codec (sndi2s4), its gain 10 (3 dB a step). The board maker's\n\
+         # start script sets it by card number, so where the camera's sound part came up first it stayed 0 and the room was heard\n\
+         # 30 dB too low: on 2 of 5 lamps read (#12192). By the card's name here, both sides, at each start; HAT v1 has the codec\n\
+         # and doesn't use it.\n\
+         ExecStartPre=-/usr/bin/amixer -c sndi2s4 cset \"name='ADCL PGA Volume'\" 10\n\
+         ExecStartPre=-/usr/bin/amixer -c sndi2s4 cset \"name='ADCR PGA Volume'\" 10\n",
+    ),
     // `pai-peek` retired (#12964): nothing starts after it, reads an agent's steps for it, or removes
     // what it kept.
     (
@@ -733,6 +779,12 @@ const EDITED: &[(&str, &str, &str)] = &[
          # The bus, for services/linked, services/read and services/change.\n\
          ReadWritePaths=-/run/pai-bus\n",
     ),
+    (
+        "product/pai-services.service",
+        "RestrictSUIDSGID=yes\n",
+        "# No RestrictSUIDSGID here: every folder of the bus carries its group's bit on, so with it this program could open\n\
+         # none of its own there, and no account could be read or changed (docs/bus.md). It is root with no capability.\n",
+    ),
     // `PAI_DESK_TIME` is out: the mind knows the sitting from `world/state` (contract 0.170, 0.326).
     (
         "product/pai-skills.service",
@@ -783,7 +835,7 @@ const EDITED: &[(&str, &str, &str)] = &[
         "InaccessiblePaths=-/var/lib/pai-thought\n",
         "InaccessiblePaths=-/var/lib/pai-thought\n\
          # The lamp's own few lines as sound, in what may be a person's own voice (hear-and-speak.md).\n\
-         InaccessiblePaths=-/var/lib/pai-speak\n",
+         InaccessiblePaths=-/var/lib/pai-speak -/run/pai-speak\n",
     ),
     // pai-cloud's state folder closed to pai-skills, which asks the relay's
     // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).
@@ -1289,10 +1341,10 @@ const EDITED: &[(&str, &str, &str)] = &[
     // `pai-light` draws the ring now, and is shown the face's folder as it starts.
     (
         "product/pai-waking.service",
-        "# The waking face (#1681, lampOS/docs/ring-choreography.md, \"The waking face\"): from power-on until the\n\
+        "from power-on until the\n\
          # voice asks for the ring, the asleep face's warm glow opening up the ring like an eye; pale and slow if no\n\
          # voice has asked within 5 minutes. On in the product (#2848), after cold power-ons 3 of 3 on lamp-06c1 (#2847).\n",
-        "# The waking face (#1681, lampOS/docs/ring-choreography.md, \"The waking face\"): from power-on until\n\
+        "from power-on until\n\
          # pai-light asks for the ring, the asleep face's warm glow opening up the ring like an eye; pale and slow if it\n\
          # hasn't asked within 5 minutes. On in the product (#2848), after cold power-ons 3 of 3 on lamp-06c1 (#2847).\n",
     ),
@@ -1892,7 +1944,8 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // What a new lamp has met (contract 0.212).
     // The settings program of setup.
     // `pai-peek` retired (#12964).
-    assert_eq!(install::PRODUCT.len(), 79);
+    // Retire the hourly records timer and its worker.
+    assert_eq!(install::PRODUCT.len(), 77);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1934,7 +1987,8 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // `pai-call` retired: it runs inside `pai-mind`. The unit of one act and its socket (contract 0.197).
     // What a new lamp has met (contract 0.212).
     // The settings program of setup. `pai-peek` retired (#12964).
-    assert_eq!(build.units.len(), 67);
+    // The hourly pai-records timer and service leave with the old voice.
+    assert_eq!(build.units.len(), 65);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

@@ -51,6 +51,14 @@ pub use crate::moves::{Asker, Priority, Source};
 pub const TICK: Duration = Duration::from_millis(20);
 /// One request and its replies, or the step fails.
 const EXCHANGE: Duration = Duration::from_millis(12);
+/// What `Bus::read` says when no reply came in `EXCHANGE`.
+const NO_REPLY: &str = "a reply did not come in time";
+/// What `Bus::expect_quiet` says after the count of bytes found waiting.
+const STRAY_BEFORE: &str = "unexpected bytes before a request";
+/// What `Bus::read` says after the count of bytes that were no reply.
+const NOISE: &str = "bytes of noise";
+/// What `Bus::read` says when bytes follow the last reply asked for.
+const STRAY_AFTER: &str = "bytes after the last reply";
 const POLL: Duration = Duration::from_millis(1);
 /// A mood older than this is rest: a silent sender is not a reason to hold
 /// a pose. A skill that holds `Mood::Reading` says it again inside this.
@@ -164,6 +172,11 @@ const TAKE_HOLD_SLACK: u16 = 12;
 /// apart, before the run ends. Just after the power comes on a servo may not
 /// answer yet: on lamp-52e6 on 2026-10-15, 19 s after power, the head's tilt
 /// did not acknowledge its goal and the run ended; 15 s later it stood.
+/// The same tries, as far apart, bound the first read of all five at start
+/// (`first_read`), for the same reason: a servo bus that comes up just after
+/// this program starts at boot is waited for there, nothing written, instead
+/// of refused and restarted by systemd 15 s later. A joint still silent
+/// after them is refused as before, "first read: ..." word for word.
 const TAKE_HOLD_TRIES: u8 = 10;
 const TAKE_HOLD_RETRY: Duration = Duration::from_millis(300);
 /// A start's read-back of what it just wrote is asked this many times in all
@@ -832,11 +845,12 @@ type Read = (Duration, u16);
 type Reads = [Read; 5];
 
 /// What is left of a joint's `load` once what its own motion costs it is taken off: something else than
-/// the move. `turns`: it pays for turning, too; the head's pitch on its way down is turned by its weight.
+/// the move. `helps`: what its weight does of the turning: the head's pitch on its way down is turned by it, and its motor pays
+/// for what goes faster than that.
 ///
 /// By how the joint really moved, never by what it was asked: a hand that slows it leaves more over, not
 /// less. And only toward its `goal`: turned away from it, it is a hand that turns it.
-fn left_over(load: u16, goal: u16, reads: &Reads, starting: f32, turns: bool) -> u16 {
+fn left_over(load: u16, goal: u16, reads: &Reads, starting: f32, helps: u16) -> u16 {
     let [now, _, then, _, before] = *reads;
     // A step that came late turned it farther, not faster.
     let speed = |(at, new): Read, (from, old): Read| {
@@ -850,7 +864,7 @@ fn left_over(load: u16, goal: u16, reads: &Reads, starting: f32, turns: bool) ->
     let toward = |new, old| (way * speed(new, old)).max(0.0);
     let (is, was) = (toward(now, then), toward(then, before));
     let faster = (is - was) / now.0.saturating_sub(then.0).max(TICK).as_secs_f32();
-    let turning = if turns { is * TURNING_COST } else { 0.0 };
+    let turning = (is * TURNING_COST - f32::from(helps)).max(0.0);
     load.saturating_sub((turning + faster.max(0.0) * starting) as u16)
 }
 
@@ -2510,6 +2524,11 @@ pub struct BodyReport {
     /// anything acts on it: the temperatures of each read again, per joint
     /// as `bad_reads`.
     pub hot_rereads: Vec<[u8; 5]>,
+    /// Reads of all five it took for the first read to answer, or to be
+    /// given up on: 1 when the servos answered at once, more when the wire
+    /// gave no reply at first and it was read again (`first_read`), up to
+    /// `TAKE_HOLD_TRIES`.
+    pub first_read_tries: u16,
     /// Bad temperature values that settled into the good one
     /// (`Bus::judge_temperatures`), the first 16: joint, last good, settled.
     /// A steady 150 that then stops on heat says so here.
@@ -2625,6 +2644,10 @@ pub struct BodyReport {
     /// from, cut, and the last such with why ([`crate::blend`]).
     pub blends: crate::blend::Blends,
     pub stop: Stop,
+    /// The line that decided `stop`, when it was a refusal at start: for
+    /// the stop note (`pai_ipc::stop_note`), never in the printed report.
+    #[serde(skip)]
+    pub stop_at: Option<pai_ipc::stop_note::Site>,
 }
 
 /// One time it let go under a hand or an overload: the joint and load that tripped
@@ -3293,7 +3316,7 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
         let mut bytes = [0u8; 64];
         match self.io.read(&mut bytes) {
             Ok(0) => Err("the servo port closed".into()),
-            Ok(count) => Err(format!("{count} unexpected bytes before a request")),
+            Ok(count) => Err(format!("{count} {STRAY_BEFORE}")),
             Err(error) if nothing_yet(&error) => Ok(()),
             Err(error) => Err(format!("read: {error}")),
         }
@@ -3350,11 +3373,11 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
                         return Err(failure);
                     }
                     if fed.discarded_bytes != 0 {
-                        return Err(format!("{} bytes of noise", fed.discarded_bytes));
+                        return Err(format!("{} {NOISE}", fed.discarded_bytes));
                     }
                     if tracker.is_complete() {
                         if parser.buffered_bytes() != 0 {
-                            return Err("bytes after the last reply".into());
+                            return Err(STRAY_AFTER.into());
                         }
                         return Ok(());
                     }
@@ -3365,7 +3388,7 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
                 Err(error) => return Err(format!("read: {error}")),
             }
             if self.runtime.now() >= deadline {
-                return Err("a reply did not come in time".into());
+                return Err(NO_REPLY.into());
             }
         }
     }
@@ -6469,6 +6492,18 @@ struct Stall {
     /// its own weight; latched on the mood pose alone it stayed up for
     /// minutes, and the rest then took that pose as its own (#3691).
     with_move: bool,
+    /// The hold made at rest that one made in a move (`with_move`) came on
+    /// top of: the pose's again once that one ends.
+    beneath: Option<(u16, u16)>,
+    /// A hand stopped it in the move that plays: that move is not laid over
+    /// the hold, or it would push the hand; the next one is.
+    in_this_move: bool,
+    /// A move has been laid over the hold made at rest. The goal is then the
+    /// move's over the held place, not the held place alone: a hold made at
+    /// rest says how far the pose goes, not that the joint may not move. A
+    /// standing lamp on 28 December whose head was held so lost
+    /// the nods of some 15 acts in 25 minutes.
+    laid: bool,
     /// Where it last stopped. A joint that stops there again (a standing
     /// shoulder resting short of its goal under its own weight, each time a
     /// scene or the rest moves its goal a little) is held again quietly: on
@@ -6606,7 +6641,15 @@ impl Stall {
         });
         // Held here from now on: a hand carrying it on goes from here.
         self.stood_at = Some(is.position);
+        let at_rest = if self.with_move {
+            self.beneath
+        } else {
+            self.hold
+        };
         self.with_move = moving.is_some() && !self.carried;
+        self.beneath = at_rest.filter(|_| self.with_move);
+        self.in_this_move = moving.is_some() && self.carried;
+        self.laid = false;
         let wanted = moving.filter(|_| self.with_move).unwrap_or(wanted);
         self.hold = Some((wanted, is.position));
         self.held = 0;
@@ -6617,21 +6660,65 @@ impl Stall {
         true
     }
 
+    /// Whether a hold keyed on `was` still stands with `wanted` asked.
+    fn stands(was: u16, wanted: u16) -> bool {
+        f32::from(wanted.abs_diff(was)) < WAKE_COUNTS
+    }
+
     /// Where it is held, while what is wanted of it has not moved
     /// `WAKE_COUNTS` from what was wanted when it stalled. A hold made in a
-    /// move (`with_move`) is judged on `moving`, and ends with the move.
+    /// move (`with_move`) is judged on `moving`, and ends with the move, onto
+    /// the one made at rest before it, if any (`beneath`). Whether that place
+    /// is the goal itself is [`Self::pins`].
     fn holding(&mut self, wanted: u16, moving: Option<u16>) -> Option<u16> {
-        let wanted = if self.with_move { moving } else { Some(wanted) };
-        match (self.hold, wanted) {
-            (Some((was, at)), Some(wanted)) if f32::from(wanted.abs_diff(was)) < WAKE_COUNTS => {
+        self.in_this_move &= moving.is_some();
+        if self.with_move {
+            if let (Some((was, at)), Some(moving)) = (self.hold, moving)
+                && Self::stands(was, moving)
+            {
+                self.held = self.held.saturating_add(1);
+                return Some(at);
+            }
+            // The way eases back to the hold beneath: `laid`.
+            (self.hold, self.with_move) = (self.beneath.take(), false);
+            self.laid = true;
+        }
+        match self.hold {
+            Some((was, at)) if Self::stands(was, wanted) => {
+                self.laid |= moving.is_some() && !self.in_this_move;
                 self.held = self.held.saturating_add(1);
                 Some(at)
             }
             _ => {
-                self.hold = None;
+                self.let_go();
                 None
             }
         }
+    }
+
+    /// Where the pose's way goes in place of `wanted`: the place held at
+    /// rest, while a move is laid over it (`moving`) or has been.
+    fn way(&self, wanted: u16, moving: bool) -> Option<u16> {
+        let at_rest = if self.with_move {
+            self.beneath
+        } else {
+            self.hold
+        };
+        let laid = self.with_move || self.laid || (moving && !self.in_this_move);
+        at_rest
+            .filter(|(was, _)| laid && Self::stands(*was, wanted))
+            .map(|(_, at)| at)
+    }
+
+    /// Its goal is the held place itself, with nothing laid over it.
+    fn pins(&self) -> bool {
+        self.hold.is_some() && !self.laid
+    }
+
+    /// Held no longer.
+    fn let_go(&mut self) {
+        (self.hold, self.beneath) = (None, None);
+        (self.with_move, self.laid, self.in_this_move) = (false, false, false);
     }
 }
 
@@ -6983,6 +7070,67 @@ fn run_on<P: PortIo, R: Runtime>(
     )
 }
 
+/// Whether a read failed for want of a reply on the wire, or on bytes that
+/// were not one, rather than on what a reply said: only such a read is a
+/// reason to read again (`first_read`).
+fn nothing_answered(detail: &str) -> bool {
+    detail == NO_REPLY
+        || detail == STRAY_AFTER
+        || detail.ends_with(&format!(" {STRAY_BEFORE}"))
+        || detail.ends_with(&format!(" {NOISE}"))
+}
+
+/// The first read of all five, before anything is written. A read the
+/// wire gave no reply to (`nothing_answered`) is read again, as a write
+/// taking hold is, `TAKE_HOLD_TRIES` reads in all, `TAKE_HOLD_RETRY` apart,
+/// nothing written in between. Between reads the wire is left quiet and a
+/// late reply that comes in is drained (`Bus::settle`), so a read is not
+/// failed by the one before it. Any other failure, or the last one, is the
+/// read's own error. `Err(None)`: asked to stop while waiting, which is
+/// polled every `TICK` and ends the wait at once.
+fn first_read<P: PortIo, R: Runtime>(
+    bus: &mut Bus<'_, P, R>,
+    tries: &mut u16,
+) -> Result<[Sample; 5], Option<String>> {
+    let started = bus.runtime.now();
+    loop {
+        *tries = tries.saturating_add(1);
+        let detail = match bus.samples() {
+            Ok(found) => {
+                if *tries > 1 {
+                    eprintln!(
+                        "pai-body: the servos answered the first read on read {tries}, {} ms after the first",
+                        bus.runtime.now().saturating_sub(started).as_millis()
+                    );
+                }
+                return Ok(found);
+            }
+            Err(detail) => detail,
+        };
+        let now = bus.runtime.now();
+        if !nothing_answered(&detail) || *tries >= u16::from(TAKE_HOLD_TRIES) {
+            if *tries > 1 {
+                eprintln!(
+                    "pai-body: the servos did not answer the first read in {tries} reads over {} ms",
+                    now.saturating_sub(started).as_millis()
+                );
+            }
+            return Err(Some(detail));
+        }
+        let due = now + TAKE_HOLD_RETRY;
+        loop {
+            if !matches!(bus.runtime.cancelled(), Ok(false)) {
+                return Err(None);
+            }
+            let now = bus.runtime.now();
+            if now >= due {
+                break;
+            }
+            bus.settle((due - now).min(TICK));
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_on_dyn<P: PortIo, R: Runtime>(
     bus: &mut Bus<'_, P, R>,
@@ -7015,6 +7163,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         bad_temperatures: [0; 5],
         temperature_flaps: [0; 5],
         hot_rereads: Vec::new(),
+        first_read_tries: 0,
         temperature_settles: Vec::new(),
         peak_load: [0; 3],
         eased: [0; 3],
@@ -7059,14 +7208,27 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         tipping: Tipping::default(),
         blends: crate::blend::Blends::default(),
         stop: Stop::Cancelled,
+        stop_at: None,
     };
     let refused = |why: String| Stop::Refused { why };
+    // A refusal, and the line that refused (`stop_at`), for the stop note.
+    macro_rules! refuse {
+        ($report:ident, $why:expr) => {{
+            $report.stop = refused($why);
+            $report.stop_at = Some(pai_ipc::site!());
+        }};
+    }
 
     // What is there, before anything is written.
-    let mut found = match bus.samples() {
+    let mut found = match first_read(bus, &mut report.first_read_tries) {
         Ok(found) => found,
-        Err(detail) => {
-            report.stop = refused(format!("first read: {detail}"));
+        Err(Some(detail)) => {
+            refuse!(report, format!("first read: {detail}"));
+            return report;
+        }
+        // Asked to stop while the servos had not answered: nothing written.
+        Err(None) => {
+            report.stop = Stop::Cancelled;
             return report;
         }
     };
@@ -7164,7 +7326,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         let why =
                             format!("temperature unreadable at start: {joint} reads {temperature}");
                         if !(arm_judged && standing.is_some_and(|up| found_up(up, &found))) {
-                            report.stop = refused(why);
+                            refuse!(report, why);
                             return report;
                         }
                         // Folding, these joints' temperatures are not judged.
@@ -7188,7 +7350,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     break;
                 }
                 (Err(detail), None) => {
-                    report.stop = refused(format!("first read: {detail}"));
+                    refuse!(report, format!("first read: {detail}"));
                     return report;
                 }
             };
@@ -7220,7 +7382,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut profiles = match bus.profiles() {
         Ok(profiles) => profiles,
         Err(detail) => {
-            report.stop = refused(format!("first read: {detail}"));
+            refuse!(report, format!("first read: {detail}"));
             return report;
         }
     };
@@ -7234,13 +7396,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         match read {
             Ok((min, max)) if min <= low && high <= max => {}
             Ok((min, max)) => {
-                report.stop = refused(format!(
-                    "pitch window {low}..={high} is outside the head pitch servo's own {min}..={max}"
-                ));
+                refuse!(
+                    report,
+                    format!(
+                        "pitch window {low}..={high} is outside the head pitch servo's own {min}..={max}"
+                    )
+                );
                 return report;
             }
             Err(detail) => {
-                report.stop = refused(format!("first read: {detail}"));
+                refuse!(report, format!("first read: {detail}"));
                 return report;
             }
         }
@@ -7265,7 +7430,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     ..limits
                 },
                 Err(why) => {
-                    report.stop = refused(why);
+                    refuse!(report, why);
                     return report;
                 }
             }
@@ -7297,14 +7462,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             match read {
                 Ok(range) => ranges[joint.index()] = range,
                 Err(detail) => {
-                    report.stop = refused(format!("first read: {detail}"));
+                    refuse!(report, format!("first read: {detail}"));
                     return report;
                 }
             }
         }
         report.own_ranges = Some(ranges);
         if let Some(why) = outside_own_ranges(&ranges, home, limits.pitch_window, standing) {
-            report.stop = refused(why);
+            refuse!(report, why);
             return report;
         }
         bus.windows = ranges.map(own_window);
@@ -7439,7 +7604,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                 }
                 Err(detail) => {
-                    report.stop = refused(format!("first read: {detail}"));
+                    refuse!(report, format!("first read: {detail}"));
                     return report;
                 }
             }
@@ -7465,9 +7630,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         follow_arm: false,
                         follow_force: None,
                     });
-                    report.stop = refused(format!(
-                        "{arm} found without torque at {goal}, outside its window"
-                    ));
+                    refuse!(
+                        report,
+                        format!("{arm} found without torque at {goal}, outside its window")
+                    );
                     return report;
                 }
                 Err(stop) => {
@@ -7479,7 +7645,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             profiles = match bus.profiles() {
                 Ok(profiles) => profiles,
                 Err(detail) => {
-                    report.stop = refused(format!("first read: {detail}"));
+                    refuse!(report, format!("first read: {detail}"));
                     return report;
                 }
             };
@@ -7527,7 +7693,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 refusal.get_or_insert(why);
                 continue;
             }
-            report.stop = refused(why);
+            refuse!(report, why);
             return report;
         }
     }
@@ -7547,7 +7713,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         arm_profiles = match bus.arm_profiles() {
             Ok(profiles) => profiles,
             Err(detail) => {
-                report.stop = refused(format!("first read: {detail}"));
+                refuse!(report, format!("first read: {detail}"));
                 return report;
             }
         };
@@ -7621,7 +7787,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             });
             bus.after_arm_wait = true;
             report.kept_holding = !rests;
-            report.stop = refused(format!("the arm is not folded: {why}"));
+            refuse!(report, format!("the arm is not folded: {why}"));
             return report;
         }
         // An arm joint round past the end of its range (#5693): no goal can
@@ -7661,7 +7827,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             });
             bus.after_arm_wait = true;
             report.kept_holding = true;
-            report.stop = refused(format!("the arm is not folded: {why}"));
+            refuse!(report, format!("the arm is not folded: {why}"));
             return report;
         }
         if let Some(Ok(mut fold)) = plan {
@@ -7775,10 +7941,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                                 follow_force: None,
                             });
                             bus.after_arm_wait = true;
-                            report.stop = refused(format!(
-                                "the {} stopped short of folded while lowered: {stop:?}",
-                                arm_part(joint)
-                            ));
+                            refuse!(
+                                report,
+                                format!(
+                                    "the {} stopped short of folded while lowered: {stop:?}",
+                                    arm_part(joint)
+                                )
+                            );
                             return report;
                         }
                         // An arm that rests ends the run held, as before: the
@@ -7804,7 +7973,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         });
                         bus.after_arm_wait = true;
                         report.kept_holding = true;
-                        report.stop = refused(format!("held where the fold stopped: {stop:?}"));
+                        refuse!(report, format!("held where the fold stopped: {stop:?}"));
                         return report;
                     }
                 }
@@ -7870,7 +8039,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 report.stand_ask = Some(ask);
                 // An arm that cannot be folded: refused as before.
                 if let Some(why) = refusal.take() {
-                    report.stop = refused(why);
+                    refuse!(report, why);
                     return report;
                 }
             }
@@ -7988,7 +8157,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 report.stop = Stop::Cancelled;
                 return report;
             }
-            report.stop = refused(why);
+            refuse!(report, why);
             return report;
         }
     }
@@ -8009,9 +8178,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // inside one turn by their own stored limits; this is the guard if
         // they did not).
         if may_wake && apart > 2_048.0 {
-            report.stop = refused(format!(
-                "{joint} is {apart:.0} counts from its home, more than half a turn: not woken across the seam"
-            ));
+            refuse!(
+                report,
+                format!(
+                    "{joint} is {apart:.0} counts from its home, more than half a turn: not woken across the seam"
+                )
+            );
             return report;
         }
         if may_wake && apart > f32::from(allowed.max(wake_reach)) {
@@ -8037,15 +8209,21 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 report.home = Some(home);
                 continue;
             }
-            report.stop = refused(format!(
-                "{joint} is {apart:.0} counts from its home, more than waking brings back ({wake_reach})"
-            ));
+            refuse!(
+                report,
+                format!(
+                    "{joint} is {apart:.0} counts from its home, more than waking brings back ({wake_reach})"
+                )
+            );
             return report;
         }
         if may_wake && apart > f32::from(allowed) {
             to_wake = true;
         } else if apart > f32::from(allowed) {
-            report.stop = refused(format!("{joint} is {apart:.0} counts from its home"));
+            refuse!(
+                report,
+                format!("{joint} is {apart:.0} counts from its home")
+            );
             return report;
         }
     }
@@ -8130,7 +8308,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     if standing.is_none()
         && let Some(why) = refusal.take()
     {
-        report.stop = refused(why);
+        refuse!(report, why);
         return report;
     }
 
@@ -8358,7 +8536,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     });
                     bus.after_arm_wait = true;
                     report.kept_holding = true;
-                    report.stop = refused(format!("held where the wake stopped: {stop:?}"));
+                    refuse!(report, format!("held where the wake stopped: {stop:?}"));
                     return report;
                 }
                 // Held as it is: a resting arm is nothing to let go of.
@@ -8481,6 +8659,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut kept_stops: [Option<KeptStop>; 2] = [None; 2];
     let mut seat_retreats: std::collections::VecDeque<Duration> = std::collections::VecDeque::new();
     let mut unlifted_said: Option<&'static str> = None;
+    // A stand has begun since that one: only this one can show that the joint lifts again. The failed one's arm
+    // sinks as it is let go, and that is no lifting.
+    let mut tries_again = false;
     let mut strained_by: Option<(&'static str, u16)> = None;
     let mut seated: Option<(&'static str, &'static str)> = None;
     // #7281, under `StrainGuard::cools`: the joint (servo order) of a seat
@@ -9335,9 +9516,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // With nobody in view it also glances, once it stands: as long as
         // rising takes is added to the wait for it.
         let mut answered_name = false;
+        // A name can be a mention, and only a line said to the lamp undoes a fold somebody asked
+        // for. A fold asked at the lowest rank is nobody's choice (`pai-act`'s while the mind can't
+        // think): a call undoes it as it does a rest of the lamp's own, sound alone too.
+        let raised = asked_now.addressed
+            || (asked_now.called && chosen == Some(false) && turning_by == Priority::Idle);
         if limits.look_at_name
             && asked_now.called
-            && (chosen != Some(false) || asked_now.addressed)
+            && (chosen != Some(false) || raised)
             && leaving.is_none()
             && mood != Mood::Speaking
             && called_at.is_none_or(|at| now.saturating_sub(at) >= CALLED_EVERY)
@@ -9697,7 +9883,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // A name can be a mention. Even the listening mood can come
         // before the verdict. Neither releases an explicit fold.
-        if chosen == Some(false) && (asked_now.addressed || asked_now.woken) {
+        if chosen == Some(false) && (raised || asked_now.woken) {
             chosen = Some(true);
             if let Some((clip, source)) = turning.take() {
                 gesture_fates
@@ -9905,6 +10091,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 lift_from = report
                     .last
                     .map(|last| ARM.map(|joint| last[joint.index()].position));
+                tries_again = true;
+            }
+            // Said for as long as it is so (contract 0.321): the joint that did not lift has, by the same measure.
+            if tries_again
+                && stand > 0.0
+                && let Some(from) = lift_from
+                && let Some(last) = report.last
+                && ARM.into_iter().zip(from).any(|(joint, from)| {
+                    unlifted_said == Some(joint.name())
+                        && last[joint.index()].position.abs_diff(from) > Standing::UNLIFTED_SLACK
+                })
+            {
+                unlifted_said = None;
             }
             if stand > 0.05 {
                 report.stood = true;
@@ -12351,7 +12550,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         let limping = in_a_hand && limits.limp;
         if leaving.is_some() {
             kept = [0.0; 3];
-            stalls.iter_mut().for_each(|stall| stall.hold = None);
+            stalls.iter_mut().for_each(Stall::let_go);
         }
         // A gesture is laid over the pose, outside what follows the mood,
         // and whole: its tilt too, whatever the head's own reach at this
@@ -12516,8 +12715,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else {
                 limits
             };
+            // Held at rest with a move laid over it, the pose's way stays at
+            // the held place, or eases back to it, and the move goes from there.
+            let held_way = stalls[index]
+                .way(wanted.round() as u16, gesturing)
+                .filter(|_| limits.give_way.is_some())
+                .map(f32::from);
+            let way = held_way.unwrap_or(wanted);
             velocity[index] = follow_step(
-                wanted - commanded[index],
+                way - commanded[index],
                 velocity[index],
                 &mut pulled[index],
                 // The head's roll at level 1's pace whatever the level
@@ -12529,9 +12735,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 },
                 step,
             );
+            // The held place is where the joint is, whatever the pose's bounds.
+            let within = held_way.unwrap_or(commanded[index]);
             let (floor, ceiling) = (
-                low_bound.min(commanded[index]),
-                high_bound.max(commanded[index]),
+                low_bound.min(commanded[index]).min(within),
+                high_bound.max(commanded[index]).max(within),
             );
             commanded[index] = (commanded[index] + velocity[index] * step).clamp(floor, ceiling);
             if newly_asked
@@ -12628,7 +12836,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 let target = if leads { GLANCE_LIFT_LEAD } else { 0.0 };
                 lift_lead += (target - lift_lead).clamp(-most, most);
             }
-            let led = if index == 0 && lift_lead > 0.0 {
+            // A head held where it stopped is not led past it.
+            let led = if index == 0 && lift_lead > 0.0 && held_way.is_none() {
                 (commanded[index] - lift_lead).max(low[index].min(commanded[index]))
             } else {
                 commanded[index]
@@ -12697,11 +12906,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
         // A joint told to stop pushing is held where it was until something
-        // else is wanted of it.
+        // else is wanted of it. A move laid over a hold made at rest has its
+        // goal already, made above from the held place within every bound.
         if limits.give_way.is_some() && !blind {
             for index in 0..3 {
                 let moving = moving_of(&wanted_of, index);
-                if let Some(at) = stalls[index].holding(wanted_of[index].round() as u16, moving) {
+                if let Some(at) = stalls[index].holding(wanted_of[index].round() as u16, moving)
+                    && stalls[index].pins()
+                {
                     // A hand can press a joint a little past the end its servo keeps: held at
                     // that end, as a goal past it would be refused and end the run.
                     let (low, high) = bus.head_window(COMMANDED[index]);
@@ -12891,7 +13103,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             || leaving.is_some()
             || limp_base
             || stand_velocity != 0.0
-            || stalls.iter().any(|stall| stall.hold.is_some())
+            || stalls.iter().any(Stall::pins)
             || test_held;
         // Whether the map holds the pose on this step (a goal it put back).
         let mut reach_holds = false;
@@ -12975,7 +13187,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 written[0],
                 arm_written,
                 [
-                    !(held[0] || test_held || relaxed || stalls[0].hold.is_some()),
+                    !(held[0] || test_held || relaxed || stalls[0].pins()),
                     stalls[3].hold.is_none(),
                     stalls[4].hold.is_none(),
                 ],
@@ -13544,7 +13756,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             stand,
                             tried: true,
                         });
-                        stalls[index].hold = None;
+                        stalls[index].let_go();
                     }
                 }
             }
@@ -13741,6 +13953,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     });
                 if unlifted && stand > 0.0 {
                     release_due = true;
+                    tries_again = false;
                 }
                 // #4390, #4501: an unlifted stand is said once; a hot or
                 // strained sit-down counts toward the seat, and the second
@@ -13882,13 +14095,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let mut is = samples[joint.index()];
             report.peak_load[index] = report.peak_load[index].max(is.load);
             // From here on a load is judged, and only what its own turning doesn't explain can be a hand. The pitch
-            // lifts the head's weight on the way up; on the way down the weight does its work.
+            // lifts the head's weight on the way up; on the way down the weight does its work, as much of it as the
+            // motor carries at rest. Quicker than that the motor drives it: 292 at 850 counts a second with nobody near, 28 Dec.
             let read = (read_at, is.position);
             let [one, two, three, four, _] = turned_from[index].unwrap_or([read; 5]);
             let reads = [read, one, two, three, four];
             turned_from[index] = Some(reads);
-            let turns = index != 0 || written[index] < is.position;
-            is.load = left_over(is.load, written[index], &reads, STARTING_COST[index], turns);
+            let helps = match (index != 0 || written[index] < is.position, rest_load[index]) {
+                (true, _) => 0,
+                // Nobody has seen it stand yet: it may be all weight.
+                (false, (0, 0)) => u16::MAX,
+                (false, (weighs, _)) => weighs,
+            };
+            is.load = left_over(is.load, written[index], &reads, STARTING_COST[index], helps);
             if !held[index] {
                 held_still[index] = (is.position, 0);
                 stopped_short[index] = None;

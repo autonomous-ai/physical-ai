@@ -52,7 +52,7 @@ OLD = ("\n\nWhat you do by yourself when its moment comes: nobody has to have as
        "on unless it says otherwise, and theirs to turn off and on again (turn_skills). After a pause you do it again, with no fixed time.")
 STAYED = "made by your light function, and it stays."
 STAYS = "made by your light function, and it stays when your words are over."
-PART = {"startle", "company-lean", "company-look"}
+PART = set()
 
 
 def skills():
@@ -63,7 +63,7 @@ def skills():
         toml = page.with_name("skill.toml")
         its = tomllib.loads(toml.read_text()) if toml.exists() else {}
         if page.parent.name != "prepare-unplug":
-            paged = "[[do]]" not in toml.read_text() and not its.get("limits") and not its.get("startle") if toml.exists() else True
+            paged = "[[do]]" not in toml.read_text() and not its.get("limits") if toml.exists() else True
             unasked = bool(its.get("trigger")) or ("tool" not in its and not paged)
             found[page.parent.name] = (head["description"], head.get("when") if "tool" not in its else None, unasked)
     return found

@@ -150,7 +150,7 @@ impl Mind {
                 eprintln!(
                     "pai-mind: {ask}: what the skill {skill} needs a yes for isn't known: {why}"
                 );
-                return lets.then(|| acts::not_taken("not_there"));
+                return lets.then(|| acts::not_taken(&why));
             }
         };
         if needs.stands == SkillStands::Free {

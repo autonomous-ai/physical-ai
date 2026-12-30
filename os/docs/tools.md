@@ -1,10 +1,25 @@
 # What the model may do other than speak
 
-Scope: `crates/voice/src/tools.rs`, the provider worker's `ToolDesk`
-(`crates/voice/src/provider_worker.rs`), and function calls in the provider
-link ([gemini-session-reliability.md](gemini-session-reliability.md),
-"Function calls"). It is step 3 of [brain-build.md](brain-build.md), and the
-written interface between the Voice and the Executive.
+## Software V3
+
+The talker (`pai-mind`) builds the list of functions for a reply. See
+[`tools` in mind/src/acts.rs](../crates/mind/src/acts.rs) for the declarations
+and [the voice path](voice-path.md) for how a spoken request reaches them.
+A call in the model's reply shows intent. Check the program's answer to see
+whether the work started and its outcome to see how it ended.
+
+For example, `list_reminders` reads from `schedule/call`. A `set_timer`
+request goes through `act/ask`. Match the request ID to the end on
+`act/progress` and check the effect in the private result.
+[Schedule](schedule.md#who-asks-and-how) explains the difference between
+creating a timer and finding one already set.
+
+## Earlier voice workers
+
+The rest of this page records the provider and second-route tool desks,
+including the former `crates/voice/src/tools.rs`, provider logs and timing
+experiments. The Gemini Live route ended on 23 December 2026. These are
+historical examples. Software V3 has no `pai-voice` worker to configure.
 
 A Live session can be told of functions. The model asks for one by name; it
 never supplies anything but that name and arguments that fit what was

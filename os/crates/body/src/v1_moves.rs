@@ -132,6 +132,22 @@ mod tests {
     /// the size and pace they have there (the product owner, 26 Dec): not what `body/move` plays by the name.
     const AS_DRAWN: [&str; 4] = ["nod", "headshake", "confused", "laugh"];
 
+    /// Drawn harder on the shoulder's motor than it may give for long, each in a jerk of a step or two (28 Dec, #13006):
+    /// whether they are drawn anew is the product owner's to say.
+    const HARD: [&str; 8] = [
+        "music_hiphop",
+        "music_groove",
+        "music_hype",
+        "excited",
+        "laugh",
+        "greeting",
+        "sad",
+        "scanning",
+    ];
+
+    /// The stand, by servo: base, shoulder, elbow, roll, pitch.
+    const STAND: [f32; 5] = [2_048.0, 2_650.0, 2_600.0, 2_044.0, 1_772.0];
+
     /// The names an act plays as recorded.
     fn kept() -> Vec<&'static str> {
         let names = NAMES.iter().map(|(name, _)| *name);
@@ -199,6 +215,36 @@ mod tests {
             std::fs::read_dir(recordings()).unwrap().count(),
             kept().len()
         );
+    }
+
+    /// What a recording asks of the shoulder's motor as it is played from the stand is no more than it may give for long,
+    /// 0.98 N m, but for the [`HARD`] ones; and one of those that is mended leaves the list. Worked out from the CAD's
+    /// masses, not weighed. `shy` is the nearest under it, at 0.9799: another stand or another mass puts it over.
+    #[test]
+    fn no_recording_but_the_hard_ones_works_the_shoulder_past_its_rating() {
+        const RATED_NM: f64 = 0.98;
+        const SHOULDER: usize = 1;
+        let pose = [STAND[4], STAND[3], STAND[0], STAND[1], STAND[2]].map(|count| count as u16);
+        for name in kept() {
+            let file = recording(name).unwrap();
+            // A step too quick for a servo, 1,000 counts a second, takes longer, as the body plays it.
+            let step = |frame: usize| {
+                let (from, to) = (file.frames[frame], file.frames[frame + 1]);
+                let furthest = from
+                    .iter()
+                    .zip(to)
+                    .map(|(from, to)| from.abs_diff(to))
+                    .max();
+                (u64::from(file.step_ms) * 1_000).max(u64::from(furthest.unwrap_or(0)) * 1_000)
+            };
+            let moving = crate::cog::worst_moving(pose, &file.frames, step).unwrap();
+            let load = moving.load_nm[SHOULDER];
+            assert_eq!(
+                load > RATED_NM,
+                HARD.contains(&name),
+                "{name}: {load:.3} N m"
+            );
+        }
     }
 
     /// What the lamp plays by a name today it also takes as positions, from the recording's file, and
@@ -282,7 +328,6 @@ mod tests {
     fn the_eight_dances_stay_clear_of_the_lamp_and_the_desk() {
         const SLOT: [usize; 5] = [2, 3, 4, 1, 0];
         // The base, shoulder, elbow, head roll and head pitch a lamp stands at.
-        const STAND: [f32; 5] = [2_048.0, 2_650.0, 2_600.0, 2_044.0, 1_772.0];
         let dances: Vec<&str> = NAMES
             .iter()
             .map(|(v1, _)| *v1)

@@ -50,7 +50,7 @@ Done by `pai-body`, `pai-eyes`.
 
 For talk:
 
-Turn your head to one of these places, when someone asks you to look there. "Look at me" is person. It only turns your head and brings no picture: to know what is there, see.
+Turn your head there, when asked. "Look at me" is person. For what is there, see.
 
 - `at`: `left`, `right`, `up`, `down`, `desk`, `person`, `wall`.
 
@@ -66,7 +66,7 @@ Done by `pai-light`.
 
 For talk:
 
-Change your own light, when somebody asks for it. Without seconds it holds until you put your light out yourself, as you do when nobody is there; what they want of it for then, however they say it, is from_now_on. seconds only when they say for how long, and then it goes back to what it was: "your light on for ten minutes" is on with seconds 600, and no timer. For "a moment", 5. pattern, with seconds, is how it moves, beside to: "be a candle" is to warm, pattern candle. A colour by its name: warm is a warm white, and white and warm are colours, not brightness ("make it warm" is warm, "make it white" is white). brighter and dimmer are one step, for more light, or for a light too bright, harsh or not soft enough; 1 to 5 goes straight to that level: "as bright as you can" is 5, "as low as you can" is 1. warmer (cosier, more golden) and cooler (whiter, more like daylight) are one step in tone, also for "a little warm" or "a bit cooler". on and off keep its colour. "Turn yourself up" or "down" is your voice, not your light.
+Change your own light, when somebody asks for it. Without seconds it holds until you put your light out yourself, as you do when nobody is there; what they want of it for then, however they say it, is from_now_on. seconds only when they say for how long, and then it goes back to what it was: "your light on for ten minutes" is on with seconds 600, and no timer. For "a moment", 5. pattern is how it moves, beside to: "be a candle" is to warm, pattern candle; without seconds it stays for as long as they are here. A colour by its name: warm is a warm white, and white and warm are colours, not brightness ("make it warm" is warm, "make it white" is white). brighter and dimmer are one step, for more light, or for a light too bright, harsh or not soft enough; 1 to 5 goes straight to that level: "as bright as you can" is 5, "as low as you can" is 1. warmer (cosier, more golden) and cooler (whiter, more like daylight) are one step in tone, also for "a little warm" or "a bit cooler". on and off keep its colour. "Turn yourself up" or "down" is your voice, not your light.
 
 - `pattern` (may be left out): `breathe`, `candle`, `pulse`.
 - `seconds` (may be left out): integer.
@@ -109,7 +109,7 @@ It takes nothing.
 
 Done by `pai-gate`.
 
-Go to sleep yourself, because somebody tells you to, in whatever words. Only this puts you to sleep: call it before you say a word about it. With words alone you stay awake, and go on hearing and seeing. How they wake you comes back with it: tell them so in your good night.
+Go to sleep, when told to in any words. Only this does it: call it before you say a word. How they wake you comes back: tell them.
 
 It takes nothing.
 
@@ -119,9 +119,9 @@ Done by `pai-eyes`.
 
 For talk:
 
-Take a picture of what is in front of you now and look at it yourself, with no move: the room you are in and what stands in it, somebody and what they are doing, what they hold up or show you, a label or a page to read, what lies on the desk. The few words that go with this call are its `say`, which they hear while you look, so you write none beside it.
+Take a picture and look: the room, the desk, somebody, what they wear, do or show you. The few words that go with this call are its `say`, which they hear while you look, so you write none beside it.
 
-- `say`: string. What they hear meanwhile: two to four words of yours. More than that is still being said when you have the picture, and holds your answer up. You have seen nothing yet, so no answer and no guess.
+- `say`: string. two to four words they hear meanwhile, no answer yet.
 
 For thinking:
 
@@ -139,18 +139,18 @@ It takes nothing.
 
 Done by `pai-eyes`.
 
-Know this person again. When they ask, or said yes when you asked if you may. What you keep of their face stays on the lamp. It takes a few seconds, and they should face you.
+Know this person again, when they ask or said yes to your asking. They face you for a few seconds.
 
-- `name` (may be left out): string. Their own name, as they said it. Leave it out if they haven't said it.
-- `new_name` (may be left out): boolean. Only after you were told to ask whether they want to be called by the new name, and they said yes.
-- `said` (may be left out): string. The words they said their name in, just as they said them. If they haven't said it, leave out both, and you'll be told to ask.
-- `spelled` (may be left out): boolean. Only after you were told to ask them to spell it, and they did.
+- `name` (may be left out): string. theirs, as they said it.
+- `new_name` (may be left out): boolean. when told to ask, and they said yes.
+- `said` (may be left out): string. the words they said it in.
+- `spelled` (may be left out): boolean. when told to have it spelled.
 
 ## `forget_face`
 
 Done by `pai-eyes`.
 
-Forget this person's face. Only when they ask.
+Forget this person's face, only when they ask.
 
 It takes nothing.
 
@@ -158,9 +158,9 @@ It takes nothing.
 
 Done by `pai-eyes`.
 
-Their yes or no, after you asked whether you should remember a face that someone added from a photo.
+Their answer, after you asked whether to remember a face from a photo.
 
-- `keep`: boolean. true if they said yes, false if they said no.
+- `keep`: boolean. true for yes.
 
 ## `recall`
 
@@ -252,7 +252,7 @@ Hand over a skill, or longer work: research, writing, code.
 
 ## `status`
 
-Done by `pai-services`, `pai-tasks`, `pai-control`, `pai-voice`.
+Done by `pai-services`, `pai-tasks`, `pai-control`.
 
 For talk and thinking:
 
@@ -296,9 +296,9 @@ Ask the person who gave you this work something only they can tell you: a choice
 
 ## `set_setting`
 
-Done by `pai-voice`, `pai-control`, `pai-tasks`, `pai-eyes`.
+Done by `pai-control`, `pai-tasks`, `pai-eyes`.
 
 Change one of your settings. Only when asked.
 
-- `name`: `volume`, `language`, `voice`, `speech_speed`, `usage_reports`, `watching_desk`, `work_goes_to`, `tell_others_i_was_here`, `ask_my_name`.
-- `value`: string or integer. volume: louder or quieter for a step, 0 to 100 when they say a number, mute or unmute. language: what you hear and speak from then on, by its name. voice: its name. speech_speed: slow, normal or fast. usage_reports: off; back on is done in the app. watching_desk: on or off; off when they don't want to be looked at or watched, as your camera stays on when you only turn your head away. work_goes_to, who does their longer work: robot, that is you, or a computer's own name, as status tells it. Of the person who said it: tell_others_i_was_here, yes or no; ask_my_name, no.
+- `name`: `volume`, `language`, `voice`, `speech_speed`, `usage_reports`, `watching_desk`, `quiet_at_night`, `work_goes_to`, `tell_others_i_was_here`, `ask_my_name`.
+- `value`: string or integer. volume: louder or quieter for a step, 0 to 100 when they say a number, mute or unmute. language: what you hear and speak from then on, by its name. voice: its name. speech_speed: slow, normal or fast. usage_reports: off; back on is done in the app. watching_desk: on or off; off when they don't want to be looked at or watched, as your camera stays on when you only turn your head away. quiet_at_night: two times as 22:00-07:00, when your light and voice stay low and you don't speak first; or off. work_goes_to, who does their longer work: robot, that is you, or a computer's own name, as status tells it. Of the person who said it: tell_others_i_was_here, yes or no; ask_my_name, no.

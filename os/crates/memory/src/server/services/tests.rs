@@ -388,6 +388,15 @@ fn the_mind_recalls_keeps_journals_and_forgets_one_thing_alone() {
     ] {
         assert!(Operation::Remember.line(Some(MIND.unit), body).is_err());
     }
+    // What somebody left there is `pai-learn`'s to say (contract 0.527), and nothing else of the store's.
+    let left = json!({"op":"left_there","speaker":"p-0123456789abcdef","number":1,"at_unix_ms":1});
+    let says =
+        |unit: &str, body: &Value| Operation::Remember.line(Some(unit), body.clone()).is_ok();
+    assert!(says(LEARN.unit, &left) && !says(MIND.unit, &left) && !says(THOUGHT.unit, &left));
+    assert!(!says(
+        LEARN.unit,
+        &json!({"op":"append","heard":"h","said":"s"})
+    ));
     let about = json!({"op":"forget_about","about":[["tea"]]});
     assert!(
         Operation::Forget
@@ -1022,6 +1031,33 @@ fn a_line_kept_reads_nothing_again_and_the_first_ask_of_a_day_tells_it() {
     worker.join().unwrap();
 }
 
+/// A store whose findable lines are counted after each of its own looks, by whoever writes them: another reader of
+/// the database would hold up their write.
+struct Fills {
+    store: crate::tiers::Tiered,
+    db: rusqlite::Connection,
+    findable: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl Memory for Fills {
+    fn answer(&mut self, line: &[u8], now_unix_ms: u64) -> protocol::Answer {
+        self.store.answer(line, now_unix_ms)
+    }
+
+    fn more_to_do(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
+        self.store.more_to_do()
+    }
+
+    fn idle(&mut self) -> io::Result<()> {
+        self.store.idle()?;
+        let count = "SELECT count(*) FROM semantic_vectors";
+        let findable = self.db.query_row(count, [], |r| r.get(0)).unwrap();
+        self.findable
+            .store(findable, std::sync::atomic::Ordering::Relaxed);
+        Ok(())
+    }
+}
+
 /// A lamp that comes from an older build has a month of lines that no find by meaning knows. As the
 /// lamp runs it, the tiers beside the store, they are all made findable at the model's own pace,
 /// not some each quiet minute, and nobody has to ask for it. One line the model fails on is left
@@ -1071,18 +1107,19 @@ fn an_older_builds_lines_are_all_made_findable_with_nobody_asking() {
     let backend = local::Local::new("test", Box::new(embed)).with_exchanges(true);
     store.enable_semantic(Box::new(backend)).unwrap();
     let options = tiers::Options::new(dir.clone(), tiers::Mode::Shadow, LocalTime::Offset(0));
-    let mut store = tiers::Tiered::start(store, options);
+    let written = Arc::new(AtomicUsize::new(0));
+    let mut store = Fills {
+        store: tiers::Tiered::start(store, options),
+        db: rusqlite::Connection::open(dir.join(crate::days::DATABASE)).unwrap(),
+        findable: Arc::clone(&written),
+    };
     let stop = server.stopper();
     let worker = thread::spawn(move || {
         // What the loop's quiet minute does first; from here on the model's own pace drives it.
         store.idle().unwrap();
         server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
     });
-    let db = rusqlite::Connection::open(dir.join(crate::days::DATABASE)).unwrap();
-    let findable = || -> usize {
-        let count = "SELECT count(*) FROM semantic_vectors";
-        db.query_row(count, [], |r| r.get(0)).unwrap()
-    };
+    let findable = || written.load(Ordering::Relaxed);
     let until = std::time::Instant::now() + 4 * WAIT;
     while findable() < lines - 1 {
         assert!(
@@ -1267,6 +1304,8 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
                     cut_answer: false,
                     words_unknown: false,
                     again: None,
+                    language: None,
+                    other_reading: None,
                 },
             )
             .unwrap();
@@ -2382,7 +2421,7 @@ fn a_row_handed_over_is_kept_until_a_forget() {
         fs::read_dir(&kept_in)
             .unwrap()
             .flat_map(|file| {
-                let text = fs::read_to_string(file.unwrap().path()).unwrap_or_default();
+                let text = crate::day_record::unpacked(&file.unwrap().path());
                 text.lines()
                     .filter_map(|line| serde_json::from_str(line).ok())
                     .collect::<Vec<Value>>()

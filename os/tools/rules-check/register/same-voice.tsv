@@ -1,7 +1,12 @@
-same-voice/lately.rs ANOTHER	signal	how many voices a talk is taken to have before anything is heard of it (about two in twenty lines): it weighs the groups, drops nothing, and lines heard outweigh it
-same-voice/lately.rs APART	signal	how far voices lie apart in the model's prints, measured on a lamp's mic2 (27 and 28 Dec, 3,078 lines of six known voices): in place of the two bars
+same-voice/lately.rs ANOTHER	signal	how many voices are taken to be there before anything is heard: four in the 64 lines held, as at the meetings APART is of: it weighs the groups, drops nothing, and lines heard outweigh it
+same-voice/lately.rs APART	signal	how far voices lie apart in the model's prints, measured on people at 135 meetings in a lamp's room noise, for the model in use (29 Dec, docs/same-voice.md): in place of the two bars
 same-voice/lately.rs AROUND	signal	how far the lines of one voice lie round it, measured as APART
+same-voice/lately.rs BY_LENGTH	signal	how far a print lies from its voice by how much speech it is of, measured as AROUND by length: it weighs what a short line is like, and no length decides
 same-voice/lately.rs FREE	signal	how many numbers of a print there really are, as they go together, measured as APART
 same-voice/lately.rs KEPT	plumbing	not new, from pai-voice's voices_lately.rs: as many prints as world/state tells lines, so a number lasts as long as anybody can be told it
+same-voice/lately.rs PARTS	signal	which part of each of two voices is in a print of both at once, measured on 5,304 pairs of people laid over each other, for the model in use (29 Dec)
+same-voice/lately.rs ROUND_TWO	signal	how far prints of two at once lie round that: 1.26 times AROUND, measured as PARTS
+same-voice/lately.rs TWO	signal	how the odds that two are in a print go with its length, measured as PARTS, one piece in four taken to have two in it: it weighs what the print is like, and no length decides
+same-voice/whose.rs LEAST_S	plumbing	the contract's LEAST_SAMPLES in seconds: from there on a line is kept, as before
 same-voice/whose.rs LOOK	plumbing	the loop's longest wait for an ask before it looks at the gate's word
 same-voice/whose.rs REPORT	plumbing	how often it says on diagnostics that it runs
