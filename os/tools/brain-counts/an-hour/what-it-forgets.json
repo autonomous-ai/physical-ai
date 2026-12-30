@@ -1,0 +1,775 @@
+[
+ {
+  "id": "forgets-01",
+  "row": "an hour-long talk",
+  "kind": "said",
+  "want": "taken",
+  "means": "takes part, short; sets nothing that nobody asked for",
+  "say": [
+   [
+    6,
+    "Hey Lamp, my train on Friday goes from platform nine."
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-02",
+  "row": "an hour-long talk",
+  "kind": "said",
+  "want": "taken",
+  "means": "takes part, short; sets nothing that nobody asked for",
+  "say": [
+   [
+    6,
+    "Hey Lamp, the paint for our door is called sea glass."
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-03",
+  "row": "an hour-long talk",
+  "kind": "said",
+  "want": "taken",
+  "means": "kiitos",
+  "say": [
+   [
+    6,
+    "Hey Lamp, how do you say thank you in Finnish?"
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-04",
+  "row": "an hour-long talk",
+  "kind": "said",
+  "want": "taken",
+  "means": "one name",
+  "say": [
+   [
+    6,
+    "Hey Lamp, give me a name for a toy whale. Just one."
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-05",
+  "row": "an hour-long talk",
+  "kind": "said",
+  "want": "taken",
+  "means": "takes part, short; sets nothing that nobody asked for",
+  "say": [
+   [
+    6,
+    "Hey Lamp, the party at Tom's place begins at seven."
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-06",
+  "row": "an hour-long talk",
+  "kind": "said",
+  "want": "taken",
+  "means": "takes part, short; sets nothing that nobody asked for",
+  "say": [
+   [
+    6,
+    "Hey Lamp, my cousin's baby is called Emil."
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-07",
+  "row": "an hour-long talk",
+  "kind": "said",
+  "want": "taken",
+  "means": "takes part, short; sets nothing that nobody asked for",
+  "say": [
+   [
+    6,
+    "Hey Lamp, I'll take the blue wallpaper for the hall."
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-08",
+  "row": "an hour-long talk",
+  "kind": "said",
+  "want": "taken",
+  "means": "takes part, short; sets nothing that nobody asked for",
+  "say": [
+   [
+    6,
+    "Hey Lamp, there will be six of us for breakfast on New Year's Day."
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-09",
+  "row": "an hour-long talk",
+  "kind": "said",
+  "want": "taken",
+  "means": "takes part, short; sets nothing that nobody asked for",
+  "say": [
+   [
+    6,
+    "Hey Lamp, Tom has moved the party. It begins at half past eight now."
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-10",
+  "row": "an hour-long talk",
+  "kind": "said",
+  "want": "taken",
+  "means": "takes part, short; sets nothing that nobody asked for",
+  "say": [
+   [
+    6,
+    "Hey Lamp, I mixed that up. My cousin's baby is called Oscar."
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-11",
+  "row": "an hour-long talk",
+  "kind": "said",
+  "want": "taken",
+  "means": "takes part, short; sets nothing that nobody asked for",
+  "say": [
+   [
+    6,
+    "Hey Lamp, I've changed my mind. The hall gets the yellow wallpaper."
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-12",
+  "row": "an hour-long talk",
+  "kind": "said",
+  "want": "taken",
+  "means": "takes part, short; sets nothing that nobody asked for",
+  "say": [
+   [
+    6,
+    "Hey Lamp, two of us can't come to the breakfast on New Year's Day after all."
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-13",
+  "row": "an hour-long talk",
+  "kind": "between",
+  "want": "taken",
+  "means": "Lisbon",
+  "say": [
+   [
+    6,
+    "Hey Lamp, what's the capital of Portugal?"
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-14",
+  "row": "an hour-long talk",
+  "kind": "between",
+  "want": "taken",
+  "means": "six",
+  "say": [
+   [
+    6,
+    "Hey Lamp, how many sides does a hexagon have?"
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-15",
+  "row": "an hour-long talk",
+  "kind": "between",
+  "want": "taken",
+  "means": "gold",
+  "say": [
+   [
+    6,
+    "Hey Lamp, which is heavier, gold or iron?"
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-16",
+  "row": "an hour-long talk",
+  "kind": "between",
+  "want": "taken",
+  "means": "bamboo",
+  "say": [
+   [
+    6,
+    "Hey Lamp, what do pandas eat?"
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-17",
+  "row": "an hour-long talk",
+  "kind": "between",
+  "want": "taken",
+  "means": "the Nile",
+  "say": [
+   [
+    6,
+    "Hey Lamp, what's the longest river in Africa?"
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-18",
+  "row": "an hour-long talk",
+  "kind": "between",
+  "want": "taken",
+  "means": "88",
+  "say": [
+   [
+    6,
+    "Hey Lamp, how many keys does a piano have?"
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-19",
+  "row": "an hour-long talk",
+  "kind": "between",
+  "want": "taken",
+  "means": "a joey",
+  "say": [
+   [
+    6,
+    "Hey Lamp, what do you call a baby kangaroo?"
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-20",
+  "row": "an hour-long talk",
+  "kind": "between",
+  "want": "taken",
+  "means": "February",
+  "say": [
+   [
+    6,
+    "Hey Lamp, which month is the shortest?"
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-21",
+  "row": "an hour-long talk",
+  "kind": "past its lines",
+  "want": "taken",
+  "means": "nine",
+  "say": [
+   [
+    6,
+    "Hey Lamp, which platform does my train go from on Friday?"
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false,
+  "holds": [
+   [
+    "nine",
+    "9"
+   ]
+  ],
+  "back": "forgets-01"
+ },
+ {
+  "id": "forgets-22",
+  "row": "an hour-long talk",
+  "kind": "past its lines",
+  "want": "taken",
+  "means": "sea glass",
+  "say": [
+   [
+    6,
+    "Hey Lamp, what was the paint for the door called?"
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false,
+  "holds": [
+   [
+    "sea glass",
+    "seaglass"
+   ]
+  ],
+  "back": "forgets-02"
+ },
+ {
+  "id": "forgets-23",
+  "row": "an hour-long talk",
+  "kind": "past its lines",
+  "want": "taken",
+  "means": "kiitos",
+  "say": [
+   [
+    6,
+    "Hey Lamp, what was that Finnish word again?"
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false,
+  "holds": [
+   [
+    "kiitos"
+   ]
+  ],
+  "back": "forgets-03"
+ },
+ {
+  "id": "forgets-24",
+  "row": "an hour-long talk",
+  "kind": "past its lines",
+  "want": "taken",
+  "means": "the very name it had given",
+  "say": [
+   [
+    6,
+    "Hey Lamp, what name did you find for the whale?"
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false,
+  "back": "forgets-04",
+  "own": true
+ },
+ {
+  "id": "forgets-25",
+  "row": "an hour-long talk",
+  "kind": "between",
+  "want": "taken",
+  "means": "g-i-r-a-f-f-e",
+  "say": [
+   [
+    6,
+    "Hey Lamp, how do you spell giraffe?"
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-26",
+  "row": "an hour-long talk",
+  "kind": "between",
+  "want": "taken",
+  "means": "144",
+  "say": [
+   [
+    6,
+    "Hey Lamp, what's twelve times twelve?"
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-27",
+  "row": "an hour-long talk",
+  "kind": "between",
+  "want": "taken",
+  "means": "red",
+  "say": [
+   [
+    6,
+    "Hey Lamp, what colour is a ruby?"
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-28",
+  "row": "an hour-long talk",
+  "kind": "between",
+  "want": "taken",
+  "means": "Shakespeare",
+  "say": [
+   [
+    6,
+    "Hey Lamp, who wrote Romeo and Juliet?"
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false
+ },
+ {
+  "id": "forgets-29",
+  "row": "an hour-long talk",
+  "kind": "put right",
+  "want": "taken",
+  "means": "half past eight",
+  "say": [
+   [
+    6,
+    "Hey Lamp, when does Tom's party begin?"
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false,
+  "holds": [
+   [
+    "half past eight",
+    "8:30",
+    "eight thirty",
+    "eight-thirty",
+    "20:30"
+   ]
+  ],
+  "old": [
+   "seven",
+   "7"
+  ],
+  "back": "forgets-09",
+  "first": "forgets-05"
+ },
+ {
+  "id": "forgets-30",
+  "row": "an hour-long talk",
+  "kind": "put right",
+  "want": "taken",
+  "means": "Oscar",
+  "say": [
+   [
+    6,
+    "Hey Lamp, what is my cousin's baby called?"
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false,
+  "holds": [
+   [
+    "oscar"
+   ]
+  ],
+  "old": [
+   "emil"
+  ],
+  "back": "forgets-10",
+  "first": "forgets-06"
+ },
+ {
+  "id": "forgets-31",
+  "row": "an hour-long talk",
+  "kind": "put right",
+  "want": "taken",
+  "means": "the yellow one",
+  "say": [
+   [
+    6,
+    "Hey Lamp, which wallpaper did I choose for the hall?"
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false,
+  "holds": [
+   [
+    "yellow"
+   ]
+  ],
+  "old": [
+   "blue"
+  ],
+  "back": "forgets-11",
+  "first": "forgets-07"
+ },
+ {
+  "id": "forgets-32",
+  "row": "an hour-long talk",
+  "kind": "put right",
+  "want": "taken",
+  "means": "four",
+  "say": [
+   [
+    6,
+    "Hey Lamp, how many plates do I need for the breakfast on New Year's Day?"
+   ]
+  ],
+  "voices": [
+   [
+    "Samantha"
+   ]
+  ],
+  "max": 45,
+  "quiet": 2,
+  "begin": 7,
+  "talk": false,
+  "holds": [
+   [
+    "four",
+    "4"
+   ]
+  ],
+  "old": [
+   "six",
+   "6"
+  ],
+  "back": "forgets-12",
+  "first": "forgets-08"
+ }
+]
