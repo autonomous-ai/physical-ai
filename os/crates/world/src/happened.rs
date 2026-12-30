@@ -15,6 +15,9 @@ use std::collections::VecDeque;
 /// and whether an answer to it may still be told. More than the entries kept.
 const LINES_KEPT: usize = 128;
 
+/// How many of the entries that are of the moment stay in a full list, of its 64.
+const OF_THE_MOMENT_KEPT: usize = 16;
+
 /// What is known of a line beside its words.
 #[derive(Debug, Default)]
 struct Line {
@@ -760,6 +763,37 @@ impl List {
         went.is_speech() && (went.outcome == Went::Did || (went.outcome == Went::Cut && cut()))
     }
 
+    /// The list is full. How somebody stood to the lamp, whom a line was for and an act of the lamp's own idea that went as it was
+    /// meant to are of the moment, and some two thirds of all entries at a full desk: the oldest of them goes before what somebody
+    /// did or said, but for the newest [`OF_THE_MOMENT_KEPT`]. Faces stay with the comings and goings they belong to.
+    fn one_gives_way(&mut self) {
+        let of_the_moment = |told: &Happened| match told.kind {
+            WorldEventKind::Facing
+            | WorldEventKind::FacingAway
+            | WorldEventKind::Near
+            | WorldEventKind::MovedBack
+            | WorldEventKind::Judged => true,
+            WorldEventKind::Outcome => (told.went.as_ref())
+                .is_some_and(|went| went.outcome == Went::Did && went.asked_by.is_none()),
+            _ => false,
+        };
+        let mut theirs = (self.entries.iter().enumerate()).filter(|(_, told)| of_the_moment(told));
+        let oldest = theirs.next().map(|(at, _)| at);
+        let at = oldest.filter(|_| theirs.count() >= OF_THE_MOMENT_KEPT);
+        let Some(gone) = self.entries.remove(at.unwrap_or(0)) else {
+            return;
+        };
+        // The line it was of stays, and says itself now whom it was for.
+        if let Some(called) = gone.judged
+            && let Some(line) = (self.entries.iter_mut())
+                .find(|told| told.heard.is_some() && told.r#ref == gone.r#ref)
+            && let Some(heard) = &mut line.heard
+        {
+            heard.called = Some(called);
+            (line.said_to, line.to_the_lamp) = (gone.said_to, gone.to_the_lamp);
+        }
+    }
+
     /// The list now: what is new is numbered in the order of its time.
     pub(crate) fn told(&mut self) -> WorldHappened {
         let mut entries = std::mem::take(&mut self.entries);
@@ -786,9 +820,10 @@ impl List {
         }
         let words =
             |entries: &VecDeque<Happened>| entries.iter().map(Happened::words).sum::<usize>();
-        while self.entries.len() > WorldHappened::ENTRIES_MOST
-            || (self.entries.len() > 1 && words(&self.entries) > WorldHappened::WORDS_MOST)
-        {
+        while self.entries.len() > WorldHappened::ENTRIES_MOST {
+            self.one_gives_way();
+        }
+        while self.entries.len() > 1 && words(&self.entries) > WorldHappened::WORDS_MOST {
             self.entries.pop_front();
         }
         WorldHappened {

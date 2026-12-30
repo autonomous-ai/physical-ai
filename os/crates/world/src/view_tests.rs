@@ -11185,3 +11185,43 @@ fn a_new_start_takes_the_list_up_again_without_a_word_of_anybody() {
     other.world.takes_up(left, T0);
     assert!(other.world.happened().entries.is_empty());
 }
+
+/// Print 4483, 30 Dec: 1,906 entries in 55 minutes, some two thirds of them turns, judgements and the lamp's own acts, and the list reached
+/// 1.8 minutes back. What somebody said and did stays longer than those; a line whose judgement gave way says the same as before.
+#[test]
+fn in_a_full_list_what_is_of_the_moment_gives_way_first() {
+    let mut run = Replay::new();
+    run.world.happened_after(100);
+    run.world.view(T0, false);
+    let asked = |id: &str, at: u64| {
+        let line = json!({"line": id, "final": true, "called": {"open": false}, "start_us": at, "opened": "person", "words": "Turn it up.",
+            "sound": {"for_ms": 700}});
+        (at, line)
+    };
+    let (at, line) = asked("l-1", T0 + S);
+    run.feed(Input::HearingLine, "hear", at, line);
+    run.world.view(at, false);
+    let mut verdict = called_by_name("l-1", at + S);
+    verdict["settled"] = json!(true);
+    run.feed(Input::Verdict, "call", at + S, verdict);
+    let list = run.world.happened();
+    let heard = |list: &pai_msgs::WorldHappened| {
+        let mut lines = list.entries.iter().filter(|one| one.heard.is_some());
+        lines.next().cloned()
+    };
+    let before = list.to_the_lamp(&heard(&list).unwrap());
+    assert!(before.is_some() && list.entries.iter().any(|one| one.judged.is_some()));
+    for n in 0..200u64 {
+        let at = T0 + (n + 10) * S;
+        run.ended("body", at, act(&format!("a-{n}"), "move.nod", "did", at));
+        run.world.view(at, false);
+    }
+    let list = run.world.happened();
+    list.check().unwrap();
+    assert_eq!(list.entries.len(), pai_msgs::WorldHappened::ENTRIES_MOST);
+    assert!(list.entries.iter().all(|one| one.judged.is_none()));
+    let line = heard(&list).expect("the line is still there");
+    assert_eq!(list.to_the_lamp(&line), before);
+    // The newest of every kind is always there.
+    assert_eq!(list.entries.last().unwrap().n, list.n);
+}
