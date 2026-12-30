@@ -10,7 +10,6 @@ const FAR: Option<f32> = Some(0.08);
 fn open() -> Inputs {
     Inputs {
         opted_in: true,
-        said_on: true,
         privacy_open: Some(true),
         someone: Some(true),
         faces: Some(1),
@@ -272,15 +271,6 @@ fn stood_up_privacy_sleep_opt_in_and_forget_end_it_at_once() {
             false,
             false,
             End::Gate(Closed::NoOptIn),
-        ),
-        (
-            Inputs {
-                said_on: false,
-                ..face_lost()
-            },
-            false,
-            false,
-            End::Gate(Closed::NotSaidYet),
         ),
     ];
     for (inputs, stood_up, forgot, end) in cases {

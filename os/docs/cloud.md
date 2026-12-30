@@ -3600,12 +3600,7 @@ file, no yes.
   `PAI_SEEN_POSTURE=on` exactly, set beside pai-seen's and the voice's
   (in no product unit since 30 Nov, so `false` in the product),
   so the app picks the disclosure below.
-- **What the lamp says.** Nothing new: pai-seen says its own on line once
-  when the yes appears, whoever gave it, and its off line when it goes
-  (`said_back::ON_LINE`, "I'll look now and then to see if you're eating,
-  drinking or slouching. I keep none of the pictures."; with posture,
-  `POSTURE_ON_LINE`; `OFF_LINE`, "Okay, I've stopped looking at the
-  desk."), and no picture goes before the on line has begun.
+- **What the lamp says.** Nothing, on or off ([seen.md](seen.md)): the app shows what the yes covers.
 - **What the app shows before the switch** (for the app, unowned (#7570)): the voice's
   disclosure, `SEEN_DISCLOSURE` in `crates/voice/src/seen_yes.rs`, as #7476
   words it with the lead's "you or anyone else":

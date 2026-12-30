@@ -307,8 +307,6 @@ impl Hold {
             Some(End::StoodUp)
         } else if !inputs.opted_in {
             Some(End::Gate(Closed::NoOptIn))
-        } else if !inputs.said_on {
-            Some(End::Gate(Closed::NotSaidYet))
         } else if inputs.privacy_open == Some(false) {
             Some(End::Gate(Closed::PrivacyClosed))
         } else if inputs.asleep == Some(true) {

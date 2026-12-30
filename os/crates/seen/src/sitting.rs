@@ -459,17 +459,17 @@ impl Sitting {
     }
 
     /// Take a burst that ended at `now_us`: what it saw ([`Sitting::saw`],
-    /// returned), and with `more_said` its tiredness, desk work and
+    /// returned), and with `more_on` its tiredness, desk work and
     /// celebrating ([`Sitting::saw_more`]). Only a burst that answered is
     /// taken: one busy or failed saw nothing, so it is no burst between two
     /// that saw the same sip, bite, yawn or cheer, and that one move, caught
     /// either side of it, counts once (the owner's call on #7401, 19 Nov).
-    pub fn took(&mut self, finished: &Finished, more_said: bool, now_us: u64) -> Vec<DoingSeen> {
+    pub fn took(&mut self, finished: &Finished, more_on: bool, now_us: u64) -> Vec<DoingSeen> {
         if finished.outcome != Outcome::Answered {
             return Vec::new();
         }
         let newly = self.saw(&finished.seen, now_us);
-        if more_said {
+        if more_on {
             self.saw_more(&finished.more, now_us);
         }
         newly
@@ -1067,7 +1067,7 @@ mod tests {
         assert_eq!(sitting.counts(), [0, 0, 0, 0, 0, 1]);
         sitting.took(&cheer, true, 115 * S);
         assert_eq!(sitting.counts(), [0, 0, 0, 0, 0, 1], "the same cheer");
-        // Without `more_said`, only what `humans/doing` says is taken.
+        // Without `more_on`, only what `humans/doing` says is taken.
         let mut sitting = Sitting::with_more(0, true);
         sitting.took(&answered, false, 100 * S);
         let more = sitting.doing_more(100 * S).unwrap();
