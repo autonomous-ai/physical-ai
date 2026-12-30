@@ -102,7 +102,7 @@ enum Heard {
     /// What was read of the piece up to the lamp's name, of which hearing, and whether it is a call there.
     ItsName(u64, Read, bool),
     /// The piece up to something like the lamp's name was read by itself: the line that it calls the lamp in, if it does.
-    Named(Option<String>),
+    Named(String, bool),
     /// The line's sound, after its first words.
     Sound(Vec<i16>, Ahead),
     Again(Read, Option<OfTwo>, Option<String>),
@@ -906,10 +906,17 @@ impl Ear {
                 other => other,
             };
             match told {
-                Heard::Named(calls) => {
+                Heard::Named(of, calls) => {
                     self.readings.retain(|reading| reading.line != line);
-                    if let Some(line) = calls {
-                        self.lines.named(&line);
+                    // No word: whether the piece had the name, and whether its line still stood open for it.
+                    let with = if calls { "with" } else { "without" };
+                    let open = self.lines.open() == Some(of.as_str());
+                    let stands = if open { "open" } else { "over" };
+                    log(&format!(
+                        "the name's piece: read {with} the name, its line {stands}"
+                    ));
+                    if calls {
+                        self.lines.named(&of);
                     }
                 }
                 Heard::ItsName(hearing, read, calls) => {
@@ -1363,7 +1370,7 @@ impl Ear {
             use pai_msgs::address::{has_name, needs_judge};
             let calls =
                 matches!(&words, Read::Words(words) if has_name(words) && !needs_judge(words));
-            Heard::Named(calls.then_some(line))
+            Heard::Named(line, calls)
         });
     }
 
