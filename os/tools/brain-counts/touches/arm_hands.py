@@ -15,6 +15,7 @@ For each push, from the moment it is first told:
 - **which joint the body took for held:** only the head's pitch and roll and the base can say "hand" (`pai-body`, `Glimpse::hand`). Such a joint is told
   to stop pushing, so what is asked of it jumps to where it is, or stops there. A second table has the three from 0.6 s before each push to 0.4 s
   behind it: how far behind, how hard it worked, and where asked and measured met.
+- **what it cost:** how long it was told of, and the acts that ended with why `hand` (`act/progress`), each once.
 - **by chance:** how much of all the time some joint was asked to turn like that. Pushes that fall into its moves only as often as that say nothing.
 It doesn't know whether a hand was there, and a real one comes in the middle of a move as well: that is for whoever knows the room.
 
@@ -25,9 +26,10 @@ import argparse, collections, json, math, os, sys, tempfile  # noqa: E401
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nobody  # noqa: E402
 
-JOINTS, POSTURE = "body/joint_states", "body/posture"
-nobody.WANTED += (JOINTS, POSTURE)
+JOINTS, POSTURE, PROGRESS = "body/joint_states", "body/posture", "act/progress"
+nobody.WANTED += (JOINTS, POSTURE, PROGRESS)
 ASKED_DEG, SHARE, STAND_S, MOVE_S = 1.0, 5, 6.0, 1.0
+ENDED = ("stopped", "failed")  # `ActStatus`: what never began is `stopped` too.
 MAY_SAY_HAND, BEFORE_S, BEHIND_S = ("head_pitch", "head_roll", "base_yaw"), 0.6, 0.4
 
 
@@ -36,6 +38,7 @@ class Arm:
         self.joints, self.stands, self.pushed, self.pushes, self.topics = collections.deque(), collections.deque(), False, [], collections.Counter()
         self.first = self.last = None
         self.looked = self.moved = 0
+        self.lost = {}  # An act that ended for a hand: when, by its id, once.
 
     def take(self, at, topic, body):
         self.topics[topic] += 1
@@ -54,6 +57,9 @@ class Arm:
             self.stands.append((at, body))
             while at - self.stands[0][0] > STAND_S:
                 self.stands.popleft()
+        elif topic == PROGRESS:
+            if body.get("why") == "hand" and body.get("status") in ENDED:
+                self.lost.setdefault(body.get("id"), at)
         elif topic == nobody.HAND:
             if body["pushed"] and not self.pushed:
                 self.pushes.append(self.push(at))
@@ -99,6 +105,13 @@ def three(push):
     return out
 
 
+def gave(push):
+    """The joint the body most likely took for held: of the three, the one whose gap closed most as the push came."""
+    closed = {name: abs(of["gap"][0]) - abs(of["gap"][1]) for name, of in three(push).items()}
+    best = max(closed, key=closed.get, default=None)
+    return best if best and closed[best] >= 1.0 else "not shown"
+
+
 def show(arm):
     print(f"{nobody.clock(arm.first)} to {nobody.clock(arm.last)}, {(arm.last - arm.first) / 60:.1f} min; rows: " + ", ".join(f"{t} {arm.topics[t]}" for t in (nobody.HAND, JOINTS, POSTURE)))
     print("| push | lasted | the stand | in the 6 s before | asked to turn by itself, degrees in the last second | most behind | how hard | in its own move |\n|---|---:|---|---|---|---|---:|---|")
@@ -112,6 +125,9 @@ def show(arm):
             print(f"| {nobody.clock(one['at'])} | {name} | {of['behind']:+.1f} | {of['hard']:.2f} | {of['gap'][0]:+.1f}, {of['gap'][1]:+.1f} | {of['asked'][0]:+.1f}, {of['asked'][1]:+.1f} |")
     n, mine = len(arm.pushes), sum(map(own, arm.pushes))
     print(f"\n{n} pushes, {mine} in a joint that its own move was turning; " + ", ".join(f"{way} {k}" for way, k in collections.Counter(p["way"] for p in arm.pushes).most_common()))
+    longest = max((p["s"] or 0 for p in arm.pushes), default=0)
+    print(f"what it cost: {sum(p['s'] or 0 for p in arm.pushes):.0f} s of \"a hand\", the longest {longest:.1f} s; acts that ended for a hand {len(arm.lost)}, at most {max(collections.Counter(int(at // 60) for at in arm.lost.values()).values(), default=0)} in one minute")
+    print("which joint gave way (its gap closed as the push came): " + (", ".join(f"{name} {k}" for name, k in collections.Counter(gave(p) for p in arm.pushes).most_common()) or "none"))
     if arm.looked:
         print(f"by chance: some joint was asked to turn in {100 * arm.moved / arm.looked:.0f} of 100 of the time")
     return 0
@@ -138,6 +154,8 @@ def test():
         say(s, JOINTS, {"name": ["shoulder", "head_roll"], "position": [math.radians(is_at if s < 10 else 25), math.radians(roll)], "velocity": [0, 0], "effort": [0.6, 0.2],
                         "commanded": [math.radians(asked), math.radians(roll) if pushed and s >= 20.1 else 0.0]})  # It gives way.
         say(s, POSTURE, {"stand": "standing" if s > 10 else "folded", "share": round(up), "moving": 5 < s < 10, "by_hand": False})
+        if n in (201, 203, 205):
+            say(s, PROGRESS, {"id": f"a{n // 204}", "status": "stopped", "why": "hand"})
         say(s + 0.01, nobody.HAND, {"pushed": pushed, "since_us": 1 if pushed else 0})
     with tempfile.TemporaryDirectory() as folder:
         with open(os.path.join(folder, "bus.jsonl"), "w") as out:
@@ -149,6 +167,7 @@ def test():
     assert (own(second), second["way"], second["joint"][0], second["asked"]) == (False, "as it was", "head_roll", {}), second
     of = three(second)["head_roll"]
     assert (round(of["behind"]), of["hard"], [round(gap) for gap in of["gap"]]) == (6, 0.2, [6, 0]), of
+    assert len(arm.lost) == 2 and gave(second) == "head_roll" and gave(first) == "not shown", (arm.lost, gave(first), gave(second))
     show(arm)
     print("ok")
     return 0
