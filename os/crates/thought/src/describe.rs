@@ -26,6 +26,10 @@ pub const EVERY: Duration = Duration::from_secs(10);
 /// Nothing moves while at most so many of 100 cells differ from one second to the next. Finer than for a thought: a hand that still holds
 /// the cup is more than that.
 const STILL: usize = 1;
+/// What moves for this long without a rest won't come to one: a film on a screen, a tree in the window. Then it looks all the same, once in so
+/// long, or a cup put down beside it would never be found (Radio and Mirror PM on #13196). With people at a desk the longest stretch without
+/// one was 26 s, so there it changes nothing.
+const RESTLESS: Duration = Duration::from_secs(30);
 /// A description not whole in this long is let go.
 pub const WITHIN: Duration = Duration::from_secs(20);
 
@@ -358,7 +362,7 @@ impl Describer {
 
     /// Whether the model needn't be asked of this one, `seen` among those that are told apart. What it said last of the place holds while
     /// that shows nothing else, and the day is told so, as when the model says it. Where something does, it is asked once nothing moves:
-    /// a hand that puts a cup down is not what is there afterwards.
+    /// a hand that puts a cup down is not what is there afterwards. What never rests isn't waited for ([`RESTLESS`]).
     fn is_known(&mut self, frame: &Frame, seen: bool, now_us: u64, at_ms: u64) -> bool {
         let Some(place) =
             (self.places.iter_mut().rev()).find(|place| same_place(place.frame.pose, frame.pose))
@@ -372,7 +376,10 @@ impl Describer {
             return false;
         };
         if newest.differs(answered) > 0 {
-            return !self.views.is_still();
+            let long = RESTLESS.as_micros() as u64;
+            let asked = |began| now_us.saturating_sub(began) < long;
+            let endless = self.views.restless_for_us() >= long && !self.began_us.is_some_and(asked);
+            return !self.views.is_still() && !endless;
         }
         place.looked_us = frame.at_us;
         let told = (self.unasked_us)
@@ -564,13 +571,23 @@ mod tests {
 
     /// A desk in front of a dark screen, `down` lines lower as the lamp breathes, with a cup on it or not, and a hand at `hand`.
     fn desk(at_us: u64, down: usize, cup: bool, hand: Option<usize>) -> Frame {
+        drawn(at_us, down, |x, y| match (x, y) {
+            (x, 76..=112) if hand.is_some_and(|hand| (hand..hand + 25).contains(&x)) => Some(40),
+            (20..=34, 90..=107) if cup => Some(235),
+            _ => None,
+        })
+    }
+
+    /// The same desk with what `more` puts there.
+    fn drawn(at_us: u64, down: usize, more: impl Fn(usize, usize) -> Option<u8>) -> Frame {
         let grey: Vec<u8> = (0..160 * 120)
-            .map(|at| match (at % 160, at / 160 + down) {
-                (x, 76..=112) if hand.is_some_and(|hand| (hand..hand + 25).contains(&x)) => 40,
-                (20..=34, 90..=107) if cup => 235,
-                (50..=110, 30..=70) => 40,
-                (_, 0..=75) => 200,
-                _ => 120,
+            .map(|at| {
+                let (x, y) = (at % 160, at / 160 + down);
+                more(x, y).unwrap_or(match (x, y) {
+                    (50..=110, 30..=70) => 40,
+                    (_, 0..=75) => 200,
+                    _ => 120,
+                })
             })
             .collect();
         let mut jpeg = Vec::new();
@@ -627,6 +644,36 @@ mod tests {
         // Beside the picture it wrote down, as before.
         let asked = model.asked.lock().unwrap();
         assert!(asked[2].contains(&desk(78 * S, 0, true, None).data_url()));
+    }
+
+    /// Beside a screen on which something always moves a cup is still found (Radio, 30 December), and that costs a third of what looking every ten
+    /// seconds did. Once the film is over nothing more is asked.
+    #[tokio::test]
+    async fn what_never_stops_moving_hides_no_cup() {
+        let (_model, mut describer) = describer(&[
+            "seen: A desk and a film.",
+            "changed: no",
+            "changed: no",
+            "changed: yes\nnew: a cup\nthing: yes\nwho: no\nseen: A desk, a film and a cup.",
+            "changed: yes\nnew: the film is over\nthing: yes\nwho: no\nseen: A desk and a cup.",
+        ]);
+        let mut asked = Vec::new();
+        for at_s in 0..180 {
+            let film = |x: usize, y: usize| match (x, y) {
+                (20..=34, 90..=107) if at_s >= 65 => Some(235),
+                (50..=110, 30..=70) if at_s < 100 => {
+                    Some(((at_s as usize * 53 + x / 20 * 90 + y / 20 * 40) % 200) as u8)
+                }
+                _ => None,
+            };
+            let picture = drawn(at_s * S, (at_s % 3) as usize, film);
+            if describer.show(&picture, at_s * S, at_s * 1_000) {
+                asked.push(at_s);
+                ended(&mut describer).await;
+            }
+            describer.taken();
+        }
+        assert_eq!(asked, [0, 30, 60, 90, 103]);
     }
 
     /// An answer that can't be used is none: it is asked again, no sooner than before.

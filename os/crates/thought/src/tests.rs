@@ -12979,6 +12979,7 @@ async fn eyes_shut_by_the_gate_never_offers_the_talk_a_picture() {
         assert!(!asks[0].words.contains("takes that one picture"));
     }
 }
+mod found_before;
 mod gap;
 mod night;
 mod still;
@@ -15636,6 +15637,11 @@ fn who_arrives_begins_a_thought_and_a_glance_none() {
         assert!(crate::weigh::begins(kind), "{kind:?}");
     }
     for kind in [
+        Kind::FaceCame,
+        Kind::FaceGone,
+        Kind::Facing,
+        Kind::FacingAway,
+        Kind::FacedLine,
         Kind::Talking,
         Kind::Paused,
         Kind::TalkingOver,
@@ -15854,4 +15860,158 @@ async fn a_television_keeps_nobody_talking() {
         came.push(thoughts_in(&mut stream, &model, (20 + 6 * n, 6), &still, false, fresh).await);
     }
     assert_eq!(came, [0, 0, 1, 0, 0, 0, 0, 0]);
+}
+
+/// Two sentences between others, then a television that talks on every three seconds, and each of its lines is known to be a radio's four seconds after it came.
+/// They have stopped all the same.
+#[tokio::test]
+async fn a_television_known_late_keeps_nobody_talking() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 20]);
+    let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+    let view = awake();
+    thoughts_in(&mut stream, &model, (10, 5), &view, false, Fresh::default()).await;
+    let mut thoughts = 0;
+    for at_s in 20..110_u64 {
+        let mut fresh = Fresh::default();
+        if at_s % 3 == 2 {
+            let id = format!("line-{at_s}");
+            fresh = heard_words(&id, &format!("words of second {at_s}"));
+            fresh.heard[0].at_us = at_s * 1_000_000;
+        }
+        if at_s >= 24 && (at_s - 4) % 3 == 2 {
+            let to = if at_s - 4 < 26 {
+                pai_msgs::SaidTo::Person
+            } else {
+                pai_msgs::SaidTo::Radio
+            };
+            fresh.said_to = vec![(format!("line-{}", at_s - 4), to)];
+        }
+        thoughts += thoughts_in(&mut stream, &model, (at_s, 1), &view, false, fresh).await;
+    }
+    assert!(
+        (1..=2).contains(&thoughts),
+        "{thoughts}: {:?}",
+        stream.take_news()
+    );
+}
+
+/// Whether something they wait for has happened got no answer: it is asked again though nothing in the room is new, behind one thought and with the growing
+/// wait of a thought that failed. A service in trouble had a thought behind each question (core-loop-m2 and Reviewer 5, 30 December).
+#[tokio::test]
+async fn what_they_wait_for_is_asked_again_when_nobody_answered() {
+    struct Fails(Mutex<(usize, usize)>, usize);
+    impl Model for Fails {
+        fn ask(&self, ask: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
+            let told = ask.messages[0]["content"].as_str().unwrap_or_default();
+            let mut asked = self.0.lock().unwrap();
+            let waits = told.contains("This is what you wait for");
+            let fails = waits && asked.0 < self.1;
+            (asked.0, asked.1) = (asked.0 + usize::from(waits), asked.1 + usize::from(!waits));
+            let (tx, rx) = tokio::sync::mpsc::channel(4);
+            let answer = if waits {
+                "1: nobody came: not yet"
+            } else {
+                RECORD
+            };
+            tokio::spawn(async move {
+                let end = if fails {
+                    Piece::Failed("status 503".to_owned())
+                } else {
+                    let _ = tx.send(Piece::Text(answer.to_owned())).await;
+                    Piece::Done
+                };
+                let _ = tx.send(end).await;
+            });
+            rx
+        }
+    }
+    let view = View {
+        nobody_here: true,
+        once: vec![crate::once::Once {
+            back: pai_msgs::memory_asked::TakeBack::of(Some("p-ana"), 7),
+            what: "what they asked you to do once".into(),
+            waits: "\"When I'm back\". Asked by them, 45 min ago.".into(),
+        }],
+        ..awake()
+    };
+    for (failing, asked, thoughts) in [(1, 2..=2, 1..=2), (99, 3..=9, 3..=9)] {
+        let model = std::sync::Arc::new(Fails(Mutex::default(), failing));
+        let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+        for at_s in 60..180 {
+            let frames = vec![a_desk(at_s * 1_000_000, 0, false)];
+            let fresh = Fresh {
+                frames,
+                ..Fresh::default()
+            };
+            stream.poll(at_s * 1_000_000, &view, fresh);
+            for later in 1..4 {
+                tokio::time::sleep(Duration::from_millis(3)).await;
+                stream.poll(at_s * 1_000_000 + later, &view, Fresh::default());
+            }
+        }
+        let (questions, all) = *model.0.lock().unwrap();
+        assert!(asked.contains(&questions), "{failing}: {questions}");
+        assert!(thoughts.contains(&all), "{failing}: {all}");
+    }
+}
+
+/// With no event of a face, whoever comes to an empty desk begins a thought by the fact that somebody is here, and the last to go another (Mirror PM, 30 December).
+#[tokio::test]
+async fn whoever_comes_to_an_empty_desk_begins_a_thought_and_the_last_to_go() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 10]);
+    let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+    let here = |someone: bool| {
+        let world = json!({"at_ms": 1_000, "people_in_view": u8::from(someone), "here": {"someone": someone, "since_us": 1}});
+        crate::stream::view(Some(&world), Some(true))
+    };
+    for (at_s, someone, asked, what) in [
+        (10, false, 1, "the first"),
+        (50, false, 0, "nobody is there"),
+        (90, true, 1, "somebody comes"),
+        (130, true, 0, "they are there still"),
+        (170, false, 1, "they have gone"),
+        (210, false, 0, "nobody is there"),
+    ] {
+        let view = here(someone);
+        let got = thoughts_in(
+            &mut stream,
+            &model,
+            (at_s, 30),
+            &view,
+            false,
+            Fresh::default(),
+        )
+        .await;
+        assert_eq!(got, asked, "{what}: {:?}", stream.take_news());
+        stream.take_news();
+    }
+}
+
+/// A line said facing the lamp begins no thought by itself, and is taken for the lamp's until somebody has told: a thought that has it already isn't let go
+/// for the verdict, to be asked for the very same words once more.
+#[tokio::test]
+async fn a_thought_that_has_a_faced_line_is_not_let_go_for_its_verdict() {
+    for faced in [true, false] {
+        let model = Scripted::new(vec![
+            Turn::says(&[RECORD]),
+            Turn::says(&["actions: none\nseeing: a", " desk"]).every(Duration::from_secs(5)),
+            Turn::says(&[RECORD]),
+        ]);
+        let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+        let view = awake();
+        thoughts_in(&mut stream, &model, (10, 5), &view, false, Fresh::default()).await;
+        // Something fell as they said it.
+        let falls = Fresh {
+            events: vec!["sudden_sound".into()],
+            begins: true,
+            faced_lines: Vec::from_iter(faced.then(|| "l-1".to_owned())),
+            ..heard_words("l-1", "what was that?")
+        };
+        assert!(stream.poll(20_000_000, &view, falls).is_empty());
+        let_pass(20).await;
+        assert!(stream.stepping());
+        let out = stream.poll(21_000_000, &view, by_name("l-1"));
+        let cut = matches!(out.as_slice(), [Out::Cut(_)]);
+        assert_eq!(cut, !faced, "{faced}: {out:?}");
+    }
 }
