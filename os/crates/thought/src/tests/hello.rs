@@ -235,3 +235,28 @@ async fn a_second_one_who_turns_after_the_first_ones_face_was_lost_is_thought_ab
         .await;
     assert_eq!(turned.len(), 1);
 }
+
+/// Somebody else sat there in the morning, had turned to it and left. Who sits down beside the first one much later and turns to it is somebody new all the same.
+#[tokio::test]
+async fn a_visitor_who_left_takes_no_later_ones_place() {
+    let mut desk = Desk::empty(vec![Turn::says(&[KEEPS_A_HELLO])]).await;
+    desk.goes_on(4, &room(&[("v-1", false)]), event("arrived (t-0)"))
+        .await;
+    desk.goes_on(1, &room(&[("v-1", true)]), turns("t-0")).await;
+    let it_said = spoken(desk.at_s, "Hello there!");
+    desk.goes_on(5, &room(&[("v-1", true)]), it_said).await;
+    let turned = desk
+        .goes_on(5, &room(&[("v-1", false), ("v-2", true)]), turns("t-1"))
+        .await;
+    assert_eq!(turned.len(), 1, "the one of the morning");
+    desk.goes_on(5, &room(&[("v-1", false)]), Fresh::default())
+        .await;
+    desk.at_s += 700;
+    desk.goes_on(5, &room(&[("v-1", false)]), Fresh::default())
+        .await;
+    let turned = desk
+        .goes_on(5, &room(&[("v-1", false), ("v-3", true)]), turns("t-1"))
+        .await;
+    assert_eq!(turned.len(), 1, "the one of the afternoon");
+    assert!(turned[0].contains("facing (t-1)"), "{}", turned[0]);
+}
