@@ -61,7 +61,7 @@ impl Talk {
 }
 
 /// Whether the lamp's own words go into a talk of others.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Guest {
     /// Why they are left unsaid.
     pub(crate) quiet: Option<&'static str>,
@@ -115,6 +115,19 @@ fn told(world: &Value, to: impl Fn(&str) -> Option<To>, forgot_us: u64) -> Optio
 async fn both(one: impl Future<Output = bool>, other: impl Future<Output = bool>) -> bool {
     let so = |it: bool| it.then_some(()).ok_or(());
     tokio::try_join!(async { so(one.await) }, async { so(other.await) }).is_ok()
+}
+
+/// Words that aren't said, and whether they were clearly called of no danger.
+pub(crate) struct NoDanger(pub bool);
+
+/// What the lamp `wishes` to say, and what its eyes said of who will be hurt, as a door is asked whether it is of a danger. With
+/// nobody there our Qwen let 58 warnings of 62 through by the words alone, and 61 told both (4598 on #13270, 31 Dec).
+pub(crate) fn means_to_say(wishes: &str, hurts: Option<&str>) -> String {
+    let means = format!("The lamp means to say: {}", quoted(wishes));
+    match hurts {
+        Some(hurts) => format!("{means}\n{hurts}"),
+        None => means,
+    }
 }
 
 impl Mind {
@@ -349,19 +362,27 @@ impl Mind {
     }
 
     /// Whether the lamp's own `words`, all of them, may be said beside somebody in need: they are of a danger, and
-    /// tell nothing of anybody. Without both answers by `until` they are kept, as all else of its own is then.
-    pub(crate) async fn fits_beside_somebody_in_need(&self, words: &str, until: Instant) -> bool {
+    /// tell nothing of anybody. Without both answers by `until` they are kept, as all else of its own is then. Did its eyes see that
+    /// somebody will be hurt (`hurts`), no answer to the first is a yes: only the other one keeps them.
+    pub(crate) async fn fits_beside_somebody_in_need(
+        &self,
+        words: &str,
+        hurts: bool,
+        until: Instant,
+    ) -> Result<(), NoDanger> {
         let means = format!("The lamp means to say: {}", quoted(words));
         let (danger, somebody) = tokio::join!(
             Self::guest_word(self.guest_ask(IN_DANGER, means.clone()), until),
             Self::guest_word(self.guest_ask(ABOUT_SOMEBODY, means), until)
         );
-        let fits = danger.as_deref() == Some("yes") && somebody.as_deref() == Some("no");
+        let none = NoDanger(danger.as_deref() == Some("no"));
+        let danger = danger.map_or(hurts, |danger| danger == "yes");
+        let fits = danger && somebody.as_deref() == Some("no");
         eprintln!(
             "pai-mind: beside somebody in need its own words are {}",
             if fits { "a danger's: said" } else { "kept" }
         );
-        fits
+        fits.then_some(()).ok_or(none)
     }
 
     /// Whether the lamp's own `words` may warn of a danger: in the quiet night its owner set it says nothing else by itself. No
@@ -378,6 +399,38 @@ impl Mind {
         }
         eprintln!("pai-mind: nobody can tell whether its words warn of a danger: they are said");
         true
+    }
+
+    /// Whether what the lamp `wishes` to say is of a danger, by the wish and by what its eyes said of who will be `hurt`, before anything
+    /// else keeps it: their call, the answer it is saying, or that the talk has their line. None without an answer by `until`.
+    pub(crate) async fn tells_of_a_danger(
+        &self,
+        wishes: &str,
+        hurts: Option<&str>,
+        until: Instant,
+    ) -> Option<bool> {
+        let danger = self.guest_ask(IN_DANGER, means_to_say(wishes, hurts));
+        let danger = Self::guest_word(danger, until).await;
+        eprintln!(
+            "pai-mind: something keeps its own words, and they are of a danger: {}",
+            danger.as_deref().unwrap_or("not known")
+        );
+        danger.map(|danger| danger == "yes")
+    }
+
+    /// Why `words` of a thought whose eyes saw a danger aren't said, once one question had them clearly of none and `why` kept them. Does
+    /// the other say no as well, whether somebody may be hurt, that is the end of it. Else the thinking still has it open.
+    pub(crate) async fn unless_no_danger(
+        &self,
+        why: &'static str,
+        lately: &str,
+        words: &str,
+        until: Instant,
+    ) -> &'static str {
+        match self.may_be_hurt(lately, words, until).await {
+            Ok(Some(word)) if word == "no" => quiet::NO_DANGER,
+            _ => why,
+        }
     }
 
     pub(crate) fn guest_ask(&self, question: &str, asked: String) -> Answer {
