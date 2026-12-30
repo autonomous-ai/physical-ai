@@ -1,3 +1,7 @@
+thought/another.rs CELL	signal	How many points of the small picture make a cell: pai-eyes' own grid of 16 by 12, and the most its breath may shift two pictures of one view
+thought/another.rs HIGH	signal	The size the camera's picture is made small to before it is held against the last thought's
+thought/another.rs STEP	signal	pai-eyes' own measure for a cell that changed (CELL_STEP), above the camera's noise. It tells one picture from another; what the lamp does with a new one is the model's
+thought/another.rs WIDE	signal	The size the camera's picture is made small to before it is held against the last thought's
 thought/curious.rs Remarks::KEPT	plumbing	How many of its remarks are kept to find the earlier one by its id: memory. One older than that is named by the voice's ask
 thought/day.rs WAIT_FORGETTING	plumbing	how long one question to pai-memory may take right after a forget, asked beside the loop: longer than it answers nobody then; when it runs out the thinking goes on without the pages
 thought/describe.rs MOST_PLACES	plumbing	Room: of how many places a small picture is kept in memory to compare with, the newest. One of a place let go is described alone, as at the first look.
