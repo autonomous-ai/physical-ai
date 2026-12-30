@@ -259,6 +259,8 @@ struct Paused {
     offered: bool,
     /// It is what the line answered now cut, or came right after: nothing else was said since.
     just_cut: bool,
+    /// They told it to wait there, and so mean to come back to it. Who only spoke over it has said nothing of the kind.
+    waited: bool,
     /// The line whose answer has said it, as it was written, until the voice tells how that ended ([`Held::said`]).
     by: Option<String>,
 }
@@ -280,6 +282,7 @@ impl Paused {
             at_us,
             offered: true,
             just_cut: true,
+            waited,
             by: None,
         })
     }
@@ -1387,6 +1390,12 @@ impl Held {
         offered(&kept.unwrap_or_default())
     }
 
+    /// As if they had told it to wait in each of those kept.
+    #[cfg(test)]
+    pub(crate) fn they_said_wait(&self) {
+        (self.paused.lock().unwrap().iter_mut()).for_each(|paused| paused.waited = true);
+    }
+
     /// The rests whose decision is `one` of those are let go.
     pub fn no_more_of(&self, one: impl Fn(&String) -> bool) {
         if let Ok(mut paused) = self.paused.lock() {
@@ -1596,6 +1605,7 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
             if let Some(newer) = newer.as_mut().filter(|newer| newer.told.says(paused)) {
                 newer.told.about.clone_from(&paused.told.about);
                 newer.told.job.clone_from(&paused.told.job);
+                newer.waited |= paused.waited;
                 return false;
             }
             if self.was_heard(paused, last_one, cut.is_some()) {
@@ -1634,13 +1644,22 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
                 .filter(|paused| !self.was_heard(paused, telling.as_ref(), false));
             let kept: Vec<_> = kept.collect();
             let waits = kept.iter().any(|paused| speaks.somebody_came(&paused.told));
+            // Of one they only spoke over nobody is asked any more, and the talk hasn't its words. What an agent wrote is read on by itself.
+            let is_kept = |paused: &&Paused| waits || paused.waited || paused.told.job.is_some();
+            let (kept, gone): (Vec<&Paused>, Vec<&Paused>) = kept.into_iter().partition(is_kept);
             // A program's note was said to nobody's words.
-            let about = kept.iter().map(|paused| match paused.told.about.as_str() {
+            let about = |paused: &&Paused| match paused.told.about.as_str() {
                 "" => "an answer of yours".to_owned(),
                 about => format!("your answer to \"{about}\""),
-            });
-            let about: Vec<String> = about.collect();
-            (!about.is_empty()).then(|| Cut::Paused(still_kept(&about.join(", and of "), waits)))
+            };
+            let kept: Vec<String> = kept.iter().map(about).collect();
+            let gone: Vec<String> = gone.iter().map(about).collect();
+            let notes = [
+                (!kept.is_empty()).then(|| still_kept(&kept.join(", and of "), waits)),
+                (!gone.is_empty()).then(|| not_kept(&gone.join(", and "))),
+            ];
+            let notes: Vec<String> = notes.into_iter().flatten().collect();
+            (!notes.is_empty()).then(|| Cut::Paused(notes.join("\n")))
         };
         let Some(told) = telling.as_ref() else {
             return before();
@@ -1697,6 +1716,7 @@ fn offered(paused: &[Paused]) -> Vec<Rest> {
             decision: paused.told.decision.clone(),
             line: paused.told.line.clone(),
             just_cut: paused.just_cut,
+            waited: paused.waited,
             about: paused.told.about.clone(),
             heard: heard.to_owned(),
             unheard: unheard.to_owned(),
@@ -1921,6 +1941,15 @@ fn still_kept(about: &str, waits: bool) -> String {
         "Tell of it only if what they say now asks for it."
     };
     format!("(For you to know: the rest of {about}, which was cut off, is still kept. {then})")
+}
+
+/// The same of what they only spoke over. Told that its rest was kept, and without its words, the talk made one up, or said that it had
+/// never spoken of such a thing (Qwen, 30 Dec, #13165).
+fn not_kept(about: &str) -> String {
+    format!(
+        "(For you to know: {about}: that was cut off, and the words that were left are gone. If they come back to it, say that you \
+were cut off there, and tell it anew.)"
+    )
 }
 
 /// The moves `asked` for and not refused: nobody saw one that was.
@@ -2580,6 +2609,10 @@ moving too, which makes a sound of its own. "
         );
         let next = held.for_the_next(Some(&judged(CallKind::Pause)), 0, &somebody());
         assert!(matches!(next, Some(Cut::Paused(_))), "{next:?}");
+        assert!(
+            held.rests().iter().all(|rest| rest.waited),
+            "they said wait"
+        );
         held
     }
 
@@ -2867,12 +2900,12 @@ moving too, which makes a sound of its own. "
         held.whole("d-2");
         let later = next(&held);
         assert!(
-            later.contains("is still kept") && !later.contains("Five"),
+            later.contains("the words that were left are gone") && !later.contains("Five"),
             "{later}"
         );
         assert_eq!(goes_on(&held), "Three four. Five six.");
         // Refused before its first word, it is offered again.
-        assert!(next(&held).contains("is still kept"));
+        assert!(next(&held).contains("the words that were left are gone"));
         // Cut in the middle, it goes on from there.
         assert_eq!(goes_on(&held), "Three four. Five six.");
         held.telling("l-4", "d-4", "Three four. Five six.");

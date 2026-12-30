@@ -32,6 +32,9 @@
 //!   since. Asked the first two of each, "can you hear me?" brought back a story from before a timer, and a line waited for
 //!   the slowest of up to twelve, 1.5 s in the middle, with the talk's first word there after 0.8 s (the lamp, 27 Dec). This
 //!   one was right in 102 of 102. What they want before that rest is asked once it is the one they want.
+//! - **And only of those they told it to wait in.** Who says "wait" means to come back; who speaks over it has said nothing of the kind.
+//!   Asked of every one, it held up 31 of 92 answers beside people by over a second, one of them by 37 s, and nobody had asked for one
+//!   (the test lamp, 30 Dec).
 //! - **The answer waits for that one too:** told that such a rest comes by itself behind its answer, the talk made it up in
 //!   most of 24 (28 Dec).
 //! - **They end with their answer:** a newer line, or a stop, leaves nothing running that nobody reads.
@@ -77,6 +80,8 @@ pub struct Rest {
     pub line: String,
     /// Nothing else was said since it was cut.
     pub just_cut: bool,
+    /// They told it to wait in the middle of it.
+    pub waited: bool,
     /// What the person had said to it.
     pub about: String,
     pub heard: String,
@@ -414,6 +419,8 @@ impl Mind {
         let kept = rests.iter().rev();
         let kept = kept.filter(|rest| self.untold([&rest.decision]).is_none());
         let (just, before): (Vec<Rest>, Vec<Rest>) = kept.cloned().partition(|rest| rest.just_cut);
+        // Of one they only spoke over they are asked nothing any more: every answer waited for it, and nobody came back to one.
+        let before: Vec<Rest> = (before.into_iter()).filter(|rest| rest.waited).collect();
         let later = before
             .last()
             .map(|oldest| ask_later(&before, &self.since(oldest, &rests, line), &words));
@@ -550,6 +557,7 @@ mod tests {
             decision: "d-1".to_owned(),
             line: "l-1".to_owned(),
             just_cut: true,
+            waited: false,
             about: "a story".to_owned(),
             heard: "One \"two\".".to_owned(),
             unheard: "Three {words}.".to_owned(),
@@ -600,6 +608,7 @@ mod tests {
             decision: "d-1".to_owned(),
             line: "l-1".to_owned(),
             just_cut: false,
+            waited: true,
             about: about.to_owned(),
             heard: heard.to_owned(),
             unheard: unheard.to_owned(),
@@ -649,6 +658,7 @@ mod tests {
             decision: "d-1".to_owned(),
             line: "l-1".to_owned(),
             just_cut: true,
+            waited: false,
             about: "a story".to_owned(),
             heard: "One day.".to_owned(),
             unheard: "Then a whale came.".to_owned(),
