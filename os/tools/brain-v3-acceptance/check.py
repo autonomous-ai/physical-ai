@@ -1998,7 +1998,8 @@ def scene_thought_note(messages, report, args, requests):
         # Not the first request alone: at a switch memory may come up a moment after the stream, which asks it again after 1, 2, 4
         # and 8 s (World's 85f26ebc29; 3 to 7 s in Bench M2 (b)'s forced case, 30 before).
         asks = stepped(args.thought_requests)
-        when_ms = lambda r: r["at_ms"] if "at_ms" in r else r["scene_us"] / 1000
+        # By the scene's clock, as the stream asks memory by it: it stands still while a busy machine is still starting the lamp (24 s, Welcome on #13270, 31 December).
+        when_ms = lambda r: r["scene_us"] / 1000 if r.get("scene_us") is not None else r["at_ms"]
         has = lambda text: YESTERDAY_IN_OPENING in text and YESTERDAY_LINE.lower() in text
         with_it = next((r for r in asks if has(request_text(r))), None)
         late_ms = when_ms(with_it) - when_ms(asks[0]) if with_it else None
