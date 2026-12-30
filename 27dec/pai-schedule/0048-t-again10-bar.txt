@@ -1,0 +1,5 @@
+again10 typed, 31 Dec 00:16 to 00:46, build b7896042ca, played by us; bar
+
+| kind | by the clock | by the bar | wrong | not known | right only by a silence, look at them | its share |
+|---|---:|---:|---|---|---|---:|
+| after a restart | 9 of 10 | 9 of 10 | again-3 (not timed) | – | – | 0.90 |

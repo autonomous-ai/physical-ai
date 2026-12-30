@@ -1,0 +1,17 @@
+again10 typed, 31 Dec 00:16 to 00:46, build b7896042ca, played by us; first
+
+00:19:19.085 first sound after 158 ms
+00:19:31.707 first sound after 166 ms
+00:19:44.650 first sound after 153 ms
+00:19:57.368 first sound after 167 ms
+00:24:21.205 first sound after 195 ms
+00:24:33.639 first sound after 182 ms
+00:24:46.543 first sound after 178 ms
+00:24:59.269 first sound after 191 ms
+00:32:24.709 first sound after 152 ms
+00:34:39.963 first sound after 190 ms
+00:36:56.895 first sound after 200 ms
+00:39:11.621 first sound after 159 ms
+00:41:26.239 first sound after 191 ms
+00:43:41.821 first sound after 184 ms
+00:45:57.584 first sound after 213 ms

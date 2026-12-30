@@ -1,0 +1,29 @@
+again10 typed, 31 Dec 00:16 to 00:46, build b7896042ca, played by us; board
+
+| | kind | |
+|---|---|---|
+| again-1 | after a restart | right |
+| again-1 | after a restart | right |
+| again-1 | after a restart | right |
+| again-1 | after a restart | right |
+| again-2 | after a restart | right |
+| again-2 | after a restart | right |
+| again-2 | after a restart | right |
+| again-2 | after a restart | right |
+| again-3 | after a restart | wrong: 0 were set |
+| again-3 | after a restart | wrong: 0 were set |
+| again-3 | after a restart | wrong: 0 were set |
+| again-3 | after a restart | wrong: 0 were set |
+| again-4 | after a restart | right |
+| again-5 | after a restart | right |
+| again-6 | after a restart | right |
+| again-7 | after a restart | right |
+| again-8 | after a restart | right |
+| again-9 | after a restart | right |
+| again-10 | after a restart | right |
+
+Not played: clock-01, clock-02, clock-03, clock-04, clock-05, clock-06, clock-07, clock-08, clock-09, clock-10, daily-01, daily-02, daily-03, daily-04, daily-05, daily-06, daily-07, daily-08, daily-09, daily-10
+
+Set, and not matched to any line of ours: 0
+
+after a restart: all right in 9 of 10 cases, 15 of 19 things. **held**
