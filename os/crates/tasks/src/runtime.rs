@@ -2509,6 +2509,17 @@ pub(crate) fn bind(path: &Path) -> io::Result<(UnixListener, Binding)> {
 /// How often the owner looks again for a store kept aside (#1505).
 const LOOK_ASIDE_EVERY: Duration = Duration::from_secs(60);
 
+/// What the owner reports and is told: the report, and `tasks/progress`
+/// with `--progress`; memory's forgets; the spoken pages' outcomes; and
+/// the app's page builds, which a forget lets go of too.
+type Reporting = (
+    Arc<Mutex<Report>>,
+    Option<Publisher>,
+    Option<crate::forgets::Forgets>,
+    Receiver<crate::skill_make::pages::Update>,
+    crate::skill_make::builds::Shelf,
+);
+
 /// The owner's switches: `serve --watch`, `--progress`, the `wait` lane
 /// (`--push-wait`), `--close-told`, `--set-up-later` and what starts a
 /// sign-in (`--sign-in-by-code`), and the `watch` lane.
@@ -2663,13 +2674,7 @@ fn owner<C: Clock>(
     clock: C,
     incoming: Receiver<Work>,
     (jobs, outcomes): (SyncSender<Job>, Receiver<Outcome>),
-    // The report, and `tasks/progress`, with `--progress`.
-    (current, mut work_out, mut forgets, page_results): (
-        Arc<Mutex<Report>>,
-        Option<Publisher>,
-        Option<crate::forgets::Forgets>,
-        Receiver<crate::skill_make::pages::Update>,
-    ),
+    (current, mut work_out, mut forgets, page_results, built): Reporting,
     // When to stop, and the file keeping the newest sign-in id (#5198).
     // And the index of the sessions the lamp started (#6274), and the
     // app's choice of the lamp's default engine (#6492).
@@ -3663,6 +3668,8 @@ fn owner<C: Clock>(
                         forgotten = Some(mark);
                         person_asks.forget_runs();
                         crate::works::forget_all();
+                        // The pages built from the app's chat, and their notes.
+                        built.forget();
                         let index = crate::session_index::forget(&session_index);
                         let hermes = crate::hermes_config::forget(
                             Path::new(HERMES_HOME),
@@ -3878,6 +3885,7 @@ fn owner<C: Clock>(
             // What is under way is opened again from the store, below.
             person_asks.forget_runs();
             crate::works::forget_all();
+            built.forget();
             works_due = Instant::now();
         }
         // "Tasks now" takes each task's line before the watch can let the
@@ -6426,6 +6434,9 @@ pub fn serve<C: Clock>(
     let no_harness: crate::skill_task::NoHarnessSlot = Arc::default();
     // Joined at the stop, so a skill's run is ended before the process exits.
     let (page_sender, page_results) = std::sync::mpsc::sync_channel(1);
+    // The app's page builds' outcomes: served on the make socket, let go of
+    // by the store's owner on a forget.
+    let built = crate::skill_make::builds::Shelf::default();
     let mut skill_port = None;
     let mut skill_served: Option<thread::JoinHandle<()>> = None;
     let skill_stop = stop.clone();
@@ -6513,9 +6524,15 @@ pub fn serve<C: Clock>(
             // A voice make handed to the lamp's Hermes runs in the same
             // namespace as a skill's run (#6643, the first
             // builder's guard).
+            // A page built from the app's chat runs the same way, on the
+            // owner's switch kept beside the app's default engine.
             match crate::skill_make::MakeHandOvers::lamp(&home, skill_harness.clone())
-                .start_reporting(stop.clone(), Some(page_sender))
-            {
+                .start_reporting(
+                    stop.clone(),
+                    Some(page_sender),
+                    Some(config.dir.join(crate::skill_make::builds::SWITCH_FILE)),
+                    built.clone(),
+                ) {
                 Ok(_) => eprintln!(
                     "tasks: a voice make's runs are taken on {}",
                     crate::skill_make::MAKE_SOCKET
@@ -6629,7 +6646,7 @@ pub fn serve<C: Clock>(
             });
         });
     }
-    let ports = (skill_port, page_results);
+    let ports = (skill_port, page_results, built);
     let served = serve_with_port(config, clock, stop, ports, move |session| {
         // The update hold (#5229): held, or lifted on a lamp following the
         // lamp-voice feed, the canary (#6300), decided once for every
@@ -6809,7 +6826,11 @@ pub fn serve_with_adapter<C: Clock, A: Adapter>(
         config,
         clock,
         stop,
-        (None, std::sync::mpsc::channel().1),
+        (
+            None,
+            std::sync::mpsc::channel().1,
+            crate::skill_make::builds::Shelf::default(),
+        ),
         make_adapter,
     )
 }
@@ -6818,9 +6839,10 @@ fn serve_with_port<C: Clock, A: Adapter>(
     config: Config,
     clock: C,
     stop: Arc<AtomicBool>,
-    (port, page_results): (
+    (port, page_results, built): (
         Option<crate::skill_task::SkillPort>,
         Receiver<crate::skill_make::pages::Update>,
+        crate::skill_make::builds::Shelf,
     ),
     make_adapter: impl FnOnce(&str) -> io::Result<A>,
 ) -> io::Result<()> {
@@ -7133,7 +7155,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
                 clock,
                 owner_rx,
                 (jobs_tx, outcomes_rx),
-                (report, work_out, forgets, page_results),
+                (report, work_out, forgets, page_results, built),
                 (owner_stop, sign_in_ids, session_index, engine_default),
                 (
                     switches.0,

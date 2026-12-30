@@ -278,6 +278,7 @@ pub fn reply(
                     || kind == crate::settings::WIFI_KIND
                     || crate::services::connector_kind(&kind).is_some()
                     || kind == crate::apps::INSTALL_KIND
+                    || kind == crate::build::SET_KIND
                     || crate::upload::id_of(&kind).is_some()
                     || crate::attach::id_of(&kind).is_some())
             {
@@ -299,6 +300,11 @@ pub fn reply(
                 return Some(starting.to_string());
             }
             let mut data = identity.data(now, &kind, &answered);
+            // A page built from chat (`crate::build`): a failure's code as
+            // `data.why` too, and never a reply past what the broker
+            // certainly carries.
+            crate::build::with_why(&mut data, &kind, &answered);
+            crate::build::carried(&mut data, &kind);
             // Harness's sign-in from the app (#5198): a refusal carries
             // plain words the app shows as is, beside its code.
             if let Err(why) = &answered

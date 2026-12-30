@@ -11,4 +11,11 @@ tasks/runtime/bus_tasks.rs MIND_TELLS	plumbing	Which services the talk alone may
 tasks/runtime/bus_tasks.rs PERSON_ASK	plumbing	the names of the two services only pai-control may ask: who may call what
 tasks/runtime/bus_tasks.rs SIGN_IN	plumbing	which calls the action layer alone may ask for signing a computer in: who may ask, never what is decided
 tasks/runtime/bus_yes.rs ASKED_FOR	plumbing	how long a sign-in's question waits for its answer: the owner's own CONFIRM_MS; was OFFER_FOR, which offers of work had too
+tasks/skill_make/builds.rs ID_LEAST	plumbing	a build's request id is at least 8 characters, so two of the app's ids don't meet
+tasks/skill_make/builds.rs ID_MOST	plumbing	a build's request id at most 64 characters of [A-Za-z0-9_-], so it can't carry anything into a log line
+tasks/skill_make/builds.rs KEPT	plumbing	the 8 newest finished builds kept for the app to fetch, in memory; the folder itself is removed
+tasks/skill_make/builds.rs KEPT_FOR	plumbing	a finished build kept 24 h for the app to fetch, then unknown
+tasks/skill_make/builds.rs MOST_ASK_BYTES	safety	the owner's words at most 3000 bytes, the bound a task's prompt has (engine.rs)
+tasks/skill_make/builds.rs MOST_NOTE_CHARS	plumbing	the agent's one-line note about the page at most 200 characters, shown to the owner as it is
+tasks/skill_make/builds.rs MOST_PAGE_BYTES	safety	a built page at most 512 KiB read back, so its reply stays under the broker's packet limit and pai-tasks' memory with 8 kept
 tasks/skill_make/pages.rs HISTORY	plumbing	bounds in-memory app receipts and deduplication IDs per process

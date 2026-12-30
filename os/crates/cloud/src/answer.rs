@@ -226,6 +226,25 @@ pub trait Lamp {
         false
     }
 
+    /// pai-tasks' make socket, for a page built from the app's chat
+    /// (`crate::build`), with the skills page and the settings change:
+    /// `build.set` is answered twice, as a change after setup is.
+    fn page_builds(&self) -> Option<std::path::PathBuf> {
+        None
+    }
+
+    /// The owner's build switch, as pai-tasks said it last
+    /// (`crate::build::is_on`).
+    fn page_builds_on(&self) -> bool {
+        false
+    }
+
+    /// Whether a build could be made, as pai-tasks said it last
+    /// (`crate::build::is_ready`): Hermes the lamp's agent, taking makes.
+    fn page_builds_ready(&self) -> bool {
+        false
+    }
+
     /// The Skills Store's owner upload and this lamp's key, for a made
     /// skill sent to the Store (with the skills page,
     /// fourteen-P13, `crate::share`).
@@ -414,7 +433,7 @@ const ALWAYS: Switch = |_| true;
 
 /// Every kind the app may ask that this lamp can answer, with its switch,
 /// in the order `system.info`'s `can` lists them (#2864).
-pub const KINDS: [(&str, Switch); 94] = [
+pub const KINDS: [(&str, Switch); 98] = [
     ("system.info", ALWAYS),
     ("system.version", ALWAYS),
     ("system.network", ALWAYS),
@@ -490,6 +509,12 @@ pub const KINDS: [(&str, Switch); 94] = [
     ("schedule.cancel", |lamp| lamp.schedule().is_some()),
     ("skills.make", MAKE_SKILL),
     ("skills.made", MAKE_SKILL),
+    // A page built from the app's chat: the switch's kinds with the part,
+    // the build's only while the owner has it on and Hermes is ready.
+    (crate::build::KINDS[0], BUILD),
+    (crate::build::KINDS[1], BUILD),
+    (crate::build::KINDS[2], BUILD_MAKE),
+    (crate::build::KINDS[3], BUILD),
     (crate::share::KINDS[0], SHARE),
     (crate::share::KINDS[1], SHARE),
     (crate::share::KINDS[2], SHARE),
@@ -553,6 +578,19 @@ const HARNESS_SIGN_IN: Switch = |lamp| lamp.harness_sign_in().is_some();
 const WIFI: Switch = |lamp| lamp.changes().is_some_and(|c| c.wifi_on());
 /// The switch, and a computer to make the skill on (fourteen-P15).
 const MAKE_SKILL: Switch = |lamp| lamp.make_skill().is_some() && lamp.make_skill_ready();
+/// pai-tasks' make socket and the settings change, for `build.set`'s
+/// second answer: `build.get`, `build.set`, and `build.made`, so a page
+/// already built is fetched after a switch-off or a missed poll.
+const BUILD: Switch = |lamp| build_part(lamp).is_some();
+/// The part, the owner's switch on, and Hermes ready to build, as
+/// pai-tasks said them last: the same rule as [`MAKE_SKILL`], for
+/// `build.make`.
+const BUILD_MAKE: Switch = |lamp| BUILD(lamp) && lamp.page_builds_on() && lamp.page_builds_ready();
+
+/// The build's socket, while `build.set` can be answered twice.
+fn build_part(lamp: &dyn Lamp) -> Option<std::path::PathBuf> {
+    lamp.page_builds().filter(|_| lamp.changes().is_some())
+}
 /// The skills page and the Store's upload (fourteen-P13).
 const SHARE: Switch = |lamp| lamp.skills().is_some() && lamp.share().is_some();
 const KEYS: Switch = |lamp| lamp.changes().is_some_and(|c| c.keys_on());
@@ -963,6 +1001,25 @@ pub fn answer(lamp: &mut impl Lamp, kind: &str, data: &Value) -> Result<Option<V
             let socket = lamp.make_skill().ok_or_else(|| not_here(kind))?;
             crate::make_skill::make(&socket, data)
         }
+        // A page built from the app's chat: asked of pai-tasks, which keeps
+        // the owner's switch and makes the build. Make and made are taken
+        // with the part alone, as a typed skill's are, so an app that asks
+        // anyway hears pai-tasks' own `off` or `not_ready`; the switch is
+        // answered `starting`, then its result.
+        kind if crate::build::KINDS.contains(&kind) && build_part(lamp).is_some() => {
+            let socket = build_part(lamp).ok_or_else(|| not_here(kind))?;
+            match kind {
+                crate::build::SET_KIND => {
+                    let on = crate::build::set_asked(data)?;
+                    let changes = lamp.changes().ok_or_else(|| not_here(kind))?;
+                    changes.start_with(kind, move || crate::build::set(&socket, on));
+                    Ok(None)
+                }
+                "build.get" => crate::build::get(&socket, data),
+                "build.make" => crate::build::make(&socket, data),
+                _ => crate::build::made(&socket, data),
+            }
+        }
         "skills.made" if lamp.make_skill().is_some() => {
             let socket = lamp.make_skill().ok_or_else(|| not_here(kind))?;
             let told = crate::make_skill::made(&socket, data)?;
@@ -1191,6 +1248,11 @@ pub mod tests {
         pub tasks_app: Option<std::path::PathBuf>,
         pub make_skill: Option<std::path::PathBuf>,
         pub make_skill_ready: bool,
+        /// A page built from chat: pai-tasks' socket, and its switch and
+        /// readiness as last said.
+        pub page_builds: Option<std::path::PathBuf>,
+        pub page_builds_on: bool,
+        pub page_builds_ready: bool,
         pub share: Option<crate::share::Store>,
         pub upload: Option<std::sync::Arc<crate::upload::Uploads>>,
         pub attachments: Option<std::sync::Arc<crate::attach::Attachments>>,
@@ -1336,6 +1398,15 @@ pub mod tests {
         }
         fn make_skill_ready(&self) -> bool {
             self.make_skill_ready
+        }
+        fn page_builds(&self) -> Option<std::path::PathBuf> {
+            self.page_builds.clone()
+        }
+        fn page_builds_on(&self) -> bool {
+            self.page_builds_on
+        }
+        fn page_builds_ready(&self) -> bool {
+            self.page_builds_ready
         }
         fn share(&self) -> Option<crate::share::Store> {
             self.share.clone()
@@ -2406,6 +2477,191 @@ pub mod tests {
         lamp.make_skill_ready = true;
         let can = named(&mut lamp);
         assert!(can.contains(&"skills.make".to_owned()) && can.contains(&"skills.made".to_owned()));
+    }
+
+    /// A page built from chat: no kind without pai-tasks' socket and the
+    /// settings change (`build.set` is answered twice); `build.get` and
+    /// `build.set` with both; `build.make` and `build.made` only while the
+    /// owner's switch is on and Hermes is ready, as pai-tasks said last.
+    /// Make and made are still taken with the part alone.
+    #[test]
+    fn a_page_built_from_chat_is_named_by_its_part_its_switch_and_hermes() {
+        let named = |lamp: &mut Fake| -> Vec<String> {
+            let info = answer(lamp, "system.info", &Value::Null).unwrap().unwrap();
+            serde_json::from_value::<Vec<String>>(info["can"].clone())
+                .unwrap()
+                .into_iter()
+                .filter(|kind| kind.starts_with("build."))
+                .collect()
+        };
+        let changes = || {
+            crate::settings::Changes::new(
+                "/nowhere/change.sock",
+                std::time::Duration::from_millis(50),
+            )
+        };
+        let mut lamp = Fake {
+            page_builds_on: true,
+            page_builds_ready: true,
+            ..lamp()
+        };
+        assert!(named(&mut lamp).is_empty(), "no part");
+        for kind in crate::build::KINDS {
+            assert_eq!(answer(&mut lamp, kind, &json!({})), Err(not_here(kind)));
+        }
+        lamp.page_builds = Some("/nowhere/make.sock".into());
+        assert!(
+            named(&mut lamp).is_empty(),
+            "no settings change: set can't answer twice"
+        );
+        assert_eq!(
+            answer(&mut lamp, "build.get", &json!({})),
+            Err(not_here("build.get"))
+        );
+        lamp.changes = Some(changes());
+        // `build.made` with the part alone: a page already built is still
+        // fetched once switched off or a poll missed.
+        let all = ["build.get", "build.set", "build.make", "build.made"];
+        let part = ["build.get", "build.set", "build.made"];
+        for (switched, ready, wanted) in [
+            (false, false, &part[..]),
+            (true, false, &part[..]),
+            (false, true, &part[..]),
+            (true, true, &all[..]),
+        ] {
+            lamp.page_builds_on = switched;
+            lamp.page_builds_ready = ready;
+            assert_eq!(named(&mut lamp), wanted, "on {switched}, ready {ready}");
+            assert_eq!(switched && ready, on(&lamp, "build.make"));
+            assert!(on(&lamp, "build.made"));
+        }
+        lamp.page_builds_on = false;
+        // Not named, still asked of pai-tasks, here unreached.
+        assert_eq!(
+            answer(&mut lamp, "build.made", &json!({"request_id": "build-001"})),
+            Err(crate::build::UNREACHED.to_owned())
+        );
+        assert_eq!(
+            answer(&mut lamp, "build.make", &json!({"request_id": "build-001"})),
+            Err(crate::build::BAD_REQUEST.to_owned())
+        );
+    }
+
+    /// `build.set`: `starting`, then pai-tasks' result as a change's is
+    /// said: its refusal of `on` while Hermes isn't ready, with its code as
+    /// `error` and `data.why`; then `{"on"}` once kept.
+    #[test]
+    fn the_owners_build_switch_is_answered_twice_and_refused_on_while_not_ready() {
+        let _said = crate::build::tests::said();
+        let (socket, seen) = crate::build::tests::tasks(
+            "set",
+            vec![
+                json!({"refused": "no_agent"}),
+                json!({"on": true, "ready": true}),
+            ],
+        );
+        let changes = crate::settings::Changes::new(
+            "/nowhere/change.sock",
+            std::time::Duration::from_millis(50),
+        );
+        let mut lamp = Fake {
+            page_builds: Some(socket.clone()),
+            changes: Some(changes.clone()),
+            ..lamp()
+        };
+        let me = crate::wire::Identity::default();
+        let sent = |lamp: &mut Fake, payload: &[u8]| -> Value {
+            serde_json::from_str(&crate::online::reply(&me, lamp, payload, "t").unwrap()).unwrap()
+        };
+        let set = br#"{"cmd":"data","kind":"build.set","data":{"on":true}}"#;
+        let result = |changes: &crate::settings::Changes| {
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            loop {
+                if let Some(outcome) = changes.take().pop() {
+                    return outcome;
+                }
+                assert!(std::time::Instant::now() < until, "no result");
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        };
+        // Its shape checked first: failed at once, nothing asked.
+        let bad = sent(
+            &mut lamp,
+            br#"{"cmd":"data","kind":"build.set","data":{"on":"yes"}}"#,
+        );
+        assert_eq!(bad["status"], "failure");
+        assert_eq!(bad["data"]["why"], "bad_request");
+        assert_eq!(sent(&mut lamp, set)["status"], "starting");
+        let refused = result(&changes);
+        assert_eq!(seen.recv().unwrap(), json!({"build_set": {"on": true}}));
+        assert_eq!(refused.kind, "build.set");
+        assert_eq!(refused.result, Err("no_agent".to_owned()));
+        let reply = refused.reply(&me, "t");
+        assert_eq!(
+            (&reply["status"], &reply["error"]),
+            (&json!("failure"), &json!("no_agent"))
+        );
+        assert_eq!(reply["data"]["why"], "no_agent");
+        assert_eq!(sent(&mut lamp, set)["status"], "starting");
+        let kept = result(&changes);
+        assert_eq!(kept.result, Ok(Some(json!({"on": true}))));
+        assert_eq!(kept.reply(&me, "t")["data"], json!({"on": true}));
+        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
+    }
+
+    /// `build.made` as it is sent on `fd_channel`: a page within 512 KiB
+    /// whose reply escapes past 1 MiB is told `failed`, `too_large`, in a
+    /// small reply; one within is sent whole.
+    #[test]
+    fn a_built_pages_reply_is_never_past_what_the_broker_carries() {
+        let most = crate::build::MOST_PAGE_BYTES;
+        let done = |id: &str, text: String| {
+            json!({"request_id": id, "state": "done",
+                "files": [{"path": "index.html", "text": text}], "note": "n"})
+        };
+        let (socket, _seen) = crate::build::tests::tasks(
+            "reply",
+            vec![
+                done("build-big", "\"".repeat(most)),
+                done("build-fit", "a".repeat(most)),
+            ],
+        );
+        let mut lamp = Fake {
+            page_builds: Some(socket.clone()),
+            changes: Some(crate::settings::Changes::new(
+                "/nowhere/change.sock",
+                std::time::Duration::from_millis(50),
+            )),
+            ..lamp()
+        };
+        let me = crate::wire::Identity::default();
+        let made = |lamp: &mut Fake, id: &str| {
+            crate::online::reply(
+                &me,
+                lamp,
+                json!({"cmd": "data", "kind": "build.made", "data": {"request_id": id}})
+                    .to_string()
+                    .as_bytes(),
+                "t",
+            )
+            .unwrap()
+        };
+        let big = made(&mut lamp, "build-big");
+        assert!(big.len() < 1024, "{}", big.len());
+        let big: Value = serde_json::from_str(&big).unwrap();
+        assert_eq!(big["status"], "success");
+        assert_eq!(
+            big["data"],
+            json!({"request_id": "build-big", "state": "failed", "why": "too_large"})
+        );
+        let fit = made(&mut lamp, "build-fit");
+        assert!(fit.len() <= crate::build::MOST_REPLY_BYTES);
+        let fit: Value = serde_json::from_str(&fit).unwrap();
+        assert_eq!(
+            fit["data"]["files"][0]["text"].as_str().unwrap().len(),
+            most
+        );
+        let _ = std::fs::remove_dir_all(socket.parent().unwrap());
     }
 
     /// 18 Nov: `system.info` says how many characters (and bytes) of words
