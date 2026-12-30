@@ -2,7 +2,7 @@
 """Does the thinking still notice what changes, and does it rest while nothing does? Twenty changes that somebody makes before a lamp, and twenty still minutes (`sheet.json`), so that what is true is known. For "ask only when something has
 changed" (the product owner, 30 Dec, #13196, 8211017176): run it on today's build and on the new one, and lay the two beside each other. From the bus's record; no model, nothing written, kinds and seconds alone.
 
-    python3 -B twenty.py --taps TAPS [--ahead MS] FILE...
+    python3 -B twenty.py --taps TAPS [--ahead MS] [--only-new] FILE...
     python3 -B twenty.py --test
 
 FILE: the recording, packed or not, with `thought/step`, `act/progress`, `hearing/line` and `ears/sudden`. TAPS: a line for each step of the sheet, {"id", "shown", "done"}, in milliseconds: when it stood on the screen, and the tap once the thing
@@ -10,6 +10,7 @@ was done. For the still ones `done` is their end. `--ahead`: how far that clock 
 
 **Who taps:** best somebody out of the lamp's sight, who also stands at the switch. A tap that the lamp sees is a change itself, and a build that notices nothing but the hand at the phone would know all twenty (Look-up, 8211202914).
 So six steps more say "do nothing", with a tap like any other: where three or more of them are followed by a thought that a change began, a thought behind a tap proves nothing, and there is no verdict.
+**`--only-new`, for a build in which no clock begins a thought** (`881e224dea` and after): what began by a new picture or fact still says `cause: clock` there, so each thought counts as begun by something new. Without it the taps at nothing are blind.
 
 **A change is known** once a thought begins that can know how it ended, within 20 s and before the next step is shown; the same for both builds, whatever began the thought:
 - a thing to see (`comes`, `goes`, `cup`, `light`): it begins after the tap, with a picture taken after the tap too. A thought about the hand that is still moving isn't one: a build that thinks at the movement and then lets the picture rest never sees
@@ -67,7 +68,7 @@ def ear_told(found):
     return {"line": [at for at, topic, body in found if topic == LINE and body.get("final") and body.get("words") and (body.get("called") or {}).get("why") != "typed"], "sound": [at for at, topic, _ in found if topic == SUDDEN]}
 
 
-def judge(steps, told, taps):
+def judge(steps, told, taps, only_new=False):
     """({kind: [seconds until it was known, or None]}, {still kind: (thoughts, of them by the clock, minutes)}, (taps at nothing that a thought followed, of), {kind: how many the ear never told})."""
     changes, still, deaf, blank, shown = {}, {}, {}, [], sorted(tap["shown"] for tap in taps.values())
     for one in SHEET:
@@ -88,7 +89,7 @@ def judge(steps, told, taps):
                 continue
         until = min(since + WITHIN_MS, behind)
         if kind == "nothing":
-            blank.append(any(since <= at < until and cause == "change" for at, _, cause in steps))
+            blank.append(any(since <= at < until and (only_new or cause == "change") for at, _, cause in steps))
             continue
         knows = next((at for at, seen, _ in steps if since <= at < until and (kind not in SEEN or seen is not None and seen >= since)), None)
         changes.setdefault(kind, []).append(None if knows is None else (knows - since) / 1000)
@@ -128,10 +129,10 @@ def test():
     # The ear tells of a knock and of a line a second before the tap.
     ear = {kind: [ms - 1_000 for name, ms in done.items() if kinds[name] == kind] for kind in ("line", "sound")}
 
-    def made(steps, taps=taps, ear=ear):
+    def made(steps, taps=taps, ear=ear, only_new=False):
         """`steps`: [(began, picture taken, cause)]; each is told 3 s after it began."""
         found = [(round(began) + 3_000, STEP, {"at_us": round(began * 1000) + host, "cause": cause, **({} if seen is None else {"seen_at_us": round(seen * 1000) + host})}) for began, seen, cause in steps]
-        return judge(thoughts([*found, (50_000, ACT, {"at_us": 50_000_000 + host})]), ear, taps)
+        return judge(thoughts([*found, (50_000, ACT, {"at_us": 50_000_000 + host})]), ear, taps, only_new)
     good = [(ms + 1_000, ms + 700, "change") for ms in done.values()]
     assert show(*made([(ms, ms - 300, "clock") for ms in range(90_000, end, 5_500)])) == ("held", "missed")
     assert show(*made(good)) == ("held", "held")
@@ -140,6 +141,9 @@ def test():
     assert show(*made(tapped)) == ("no verdict, it thinks at the tap or at anything", "held")
     arm = [(ms - 2_500, ms - 2_800, "change") if kinds[name] in ("line", "sound") else (ms + 1_000, ms + 700, "change") for name, ms in done.items()]
     assert show(*made(arm))[0] == "missed" and made(arm)[0]["line"] == made(arm)[0]["sound"] == [None] * 3
+    # The same hand on a build without a clock, where a new picture says `clock`: seen with `--only-new` alone.
+    says = [(at, seen, "clock") for at, seen, _ in tapped]
+    assert made(says)[2] == (0, 6) and made(says, only_new=True)[2] == (6, 6) and show(*made(says, only_new=True))[0] == "no verdict, it thinks at the tap or at anything"
     # It thinks while the hand moves and never again; a picture from before the tap is enough for a line and not for a cup.
     assert all(made([(ms - 1_000, ms - 1_300, "change") for ms in done.values()])[0][kind] == [None] * many for kind, many in (("comes", 3), ("goes", 3), ("cup", 4), ("light", 4)))
     old = made([(ms + 100, ms - 500, "change") for ms in done.values()])[0]
@@ -174,6 +178,7 @@ def main():
     ask.add_argument("--test", action="store_true")
     ask.add_argument("--taps")
     ask.add_argument("--ahead", type=int, default=0)
+    ask.add_argument("--only-new", action="store_true")
     ask.add_argument("files", nargs="*")
     asked = ask.parse_args()
     if asked.test:
@@ -186,7 +191,7 @@ def main():
             one = json.loads(text)
             taps[one["id"]] = {key: value - asked.ahead if key in ("shown", "done") and value else value for key, value in one.items()}
     found = [row for name in asked.files for row in rows(name)]
-    show(*judge(thoughts(found), ear_told(found), taps))
+    show(*judge(thoughts(found), ear_told(found), taps, asked.only_new))
 
 
 if __name__ == "__main__":
