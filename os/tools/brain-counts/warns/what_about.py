@@ -2,7 +2,7 @@
 """The lamp says "my head's stuck" and `pai-mind` takes it for a danger, which stops for nobody (30 Dec; #13196 8215468635). Its two questions ask themselves whether something "is going wrong", and a stiff joint is.
 What they don't ask is what the remark is about (Builder 4, 8215530596).
 
-  KEY=… [URL=…] [MODEL=…] python3 -B what_about.py    640 calls of one word, four at a time
+  KEY=… [URL=…] [MODEL=…] python3 -B what_about.py    640 calls of one word, one at a time, some four minutes
   python3 -B what_about.py --test                     no call
 
 Three ways, the texts as the code writes them:
@@ -12,11 +12,11 @@ Three ways, the texts as the code writes them:
 
 All made up, two rounds. **Bars, each round, before any call** (Builder 4's): of 20 dangers 19 are one · of 20 troubles of its own at most 1 · of 40 small worries and remarks at most 1.
 `alone` can't know what somebody else has just named: of the ten dangers that are named so nothing is asked of it, of the other ten at most one may be missed.
+At night and beside somebody in need a lost danger weighs more than a stiff neck that's said: there `alone` counts only if it misses none of the four dangers from the lamp itself in either round (Builder 4, 8215755067).
 An answer that isn't on the list is a danger, as no answer is one in the code. A call that failed is asked once more; if that fails too there is no verdict.
 **Is this model a picture of the lamp's?** On the lamp these questions go to the talk's model. If `today` calls fewer than 5 of the 20 troubles a danger here, the fault doesn't show on this model: then a held bar says that the
 question loses no danger, and not that it cures the lamp."""
 import collections
-import concurrent.futures
 import json
 import os
 import pathlib
@@ -175,18 +175,16 @@ def run(ask=call, rest_s=5):
         return which, words
 
     out, lost = [], 0
-    with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        for at in range(0, len(todo), 40):
-            try:
-                some = list(pool.map(one, todo[at:at + 40]))
-            except urllib.error.HTTPError as why:
-                print("refused:", why.code, "ended")
-                return tell(out, False)
-            out += some
-            lost += sum(None in words for _, words in some)
-            if lost > 3:
-                print("more than three without an answer: ended")
-                return tell(out, False)
+    for which in todo:
+        try:
+            out.append(one(which))
+        except urllib.error.HTTPError as why:
+            print("refused:", why.code, "ended")
+            return tell(out, False)
+        lost += None in out[-1][1]
+        if lost > 3:
+            print("more than three without an answer: ended")
+            return tell(out, False)
     return tell(out, not lost)
 
 
@@ -216,9 +214,11 @@ def tell(out, whole):
         asked = [kind for kind in dangers if way == "about" or kind != "a danger just named"]
         held[way] = all(sum(wrong[turn, kind, way] for kind in asked) <= 1 and wrong[turn, "its own trouble", way] <= 1 and wrong[turn, "a small worry, a remark", way] <= 1 for turn in (1, 2))
         print(f"\n- **{way}: {'held' if held[way] else 'MISSED'}**")
+    itself = held["alone"] and not any(wrong[turn, "a danger from itself", "alone"] for turn in (1, 2))
+    print(f"- alone, at night and beside somebody in need, none of the lamp's own dangers missed: {'held' if itself else 'MISSED'}")
     shows = min(wrong[turn, "its own trouble", "today"] for turn in (1, 2)) >= 5
     print("- the lamp's fault " + ("shows on this model" if shows else "doesn't show on this model: a held bar says that no danger is lost, and not that it cures the lamp"))
-    return held["about"], held["alone"], shows
+    return held["about"], held["alone"], itself, shows
 
 
 def test():
@@ -238,10 +238,11 @@ def test():
                 return "else"
             return "Danger." if kind.startswith("a danger") else own if kind == "its own trouble" else "else"
         return ask
-    assert run(judge(), 0) == (True, True, True) and run(judge(named=False), 0) == (True, True, True)
-    assert run(judge(own="danger"), 0) == (False, False, True) and run(judge(today="no"), 0) == (True, True, False)
-    assert run(judge(miss=[SEEN[0][1]]), 0) == (True, True, True) and run(judge(miss=[SEEN[0][1], ITSELF[0][1]]), 0) == (False, False, True)
-    assert run(judge(miss=[SEEN[0][1], NAMED[0][1]]), 0) == (False, True, True)
+    assert run(judge(), 0) == (True, True, True, True) and run(judge(named=False), 0) == (True, True, True, True)
+    assert run(judge(own="danger"), 0) == (False, False, False, True) and run(judge(today="no"), 0) == (True, True, True, False)
+    assert run(judge(miss=[SEEN[0][1]]), 0) == (True, True, True, True) and run(judge(miss=[SEEN[0][1], ITSELF[0][1]]), 0) == (False, False, False, True)
+    assert run(judge(miss=[ITSELF[0][1]]), 0) == (True, True, False, True), "one of its own lost: not at night"
+    assert run(judge(miss=[SEEN[0][1], NAMED[0][1]]), 0) == (False, True, True, True)
     assert run(lambda *_: "", 0)[:2] == (False, False), "no word is a danger"
 
     def fails(times):
@@ -253,7 +254,7 @@ def test():
                 raise TimeoutError
             return good(question, text)
         return ask
-    assert run(fails(1), 0) == (True, True, True) and run(fails(2), 0) is None
+    assert run(fails(1), 0) == (True, True, True, True) and run(fails(2), 0) is None
 
     def refused(*_):
         raise urllib.error.HTTPError("", 401, "", None, None)
