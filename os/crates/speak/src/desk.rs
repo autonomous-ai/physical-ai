@@ -691,8 +691,10 @@ impl Desk {
             owed.line != verdict.line && (after || newest)
         };
         if !self.owed.as_ref().is_some_and(newer) {
-            // One line more behind it: the mind answers both in one.
-            let care = self.owed.as_ref().is_some_and(|owed| owed.care);
+            // One line more behind it: the mind answers both in one. The answer to the first may be here and ends by this line: they
+            // haven't had it.
+            let owed = self.owed.as_ref().is_some_and(|owed| owed.care);
+            let care = owed || self.asks.iter().any(|one| one.care);
             self.owed = Some(Owed {
                 line: verdict.line.clone(),
                 settled: verdict.settled,

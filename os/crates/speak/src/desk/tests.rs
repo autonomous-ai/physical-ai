@@ -1981,6 +1981,44 @@ fn nothing_rings_between_the_early_and_the_last_word_on_the_line_behind_it() {
     assert_eq!(heard, ["a: begun", "a: Did - - 8"], "the ring: {taken:?}");
 }
 
+/// Their answer has just begun as they call "Lamp?" once more, and that ends it. They haven't had it, and the next one answers both: what
+/// falls due in between waits for that.
+#[test]
+fn the_need_goes_along_when_their_next_line_cuts_the_answer() {
+    let due = Ask {
+        answers_nobody: true,
+        rings: true,
+        cause: Some("due-1".to_owned()),
+        by_us: 60 * S,
+        ..answer("d")
+    };
+    let mut room = Room::new();
+    let said = |room: &mut Room, line: &str| {
+        room.desk.talks(of_line(line, TurnState::Speaking, None));
+        room.desk.talks(of_line(line, TurnState::Ended, Some(true)));
+    };
+    said(&mut room, "l-1");
+    room.desk.ask(answer("a"), line("t-a")).unwrap();
+    room.desk.judged(&CallVerdict {
+        care: true,
+        ..verdict("l-1", false)
+    });
+    room.steps(3);
+    said(&mut room, "l-2");
+    room.desk.judged(&verdict("l-2", true));
+    let no = Err(VoiceNow::ANSWER_FIRST);
+    assert_eq!(room.desk.ask(due.clone(), line("t-d")), no);
+    assert!(room.steps(1)[1].starts_with("a: Cut user_interrupted person"));
+    assert_eq!(room.desk.ask(due.clone(), line("t-d")), no, "a is gone");
+    let both = Ask {
+        cause: Some("l-2".to_owned()),
+        ..answer("b")
+    };
+    room.desk.ask(both, line("t-b")).unwrap();
+    assert_eq!(room.steps(160)[2..], ["b: begun", "b: Did - - 8"]);
+    assert_eq!(room.desk.ask(due, line("t-d")), Ok(()));
+}
+
 /// What rings waits for that answer and for nothing else: none comes, the mind is gone, or it is a second reading behind the answer.
 #[test]
 fn nothing_that_rings_waits_for_an_answer_that_never_comes() {
