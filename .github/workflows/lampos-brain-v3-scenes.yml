@@ -734,6 +734,10 @@ jobs:
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py door-hour --root "$HOME/.p" --no-build
         continue-on-error: true
+      - name: "when it asks its model: just nod, and the thought behind it is told that the nod was its voice's"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py door-nod --root "$HOME/.p" --no-build
+        continue-on-error: true
       - name: "when it asks its model: a remark refused in a call is asked for once more, when the call is over"
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py door-phone --root "$HOME/.p" --no-build

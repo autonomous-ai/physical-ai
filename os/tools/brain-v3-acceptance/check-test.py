@@ -3013,10 +3013,15 @@ def finds_thing_scene(there=-60, later=-60, place=True, looks=2, alone=True, ask
     return r
 
 
-def acts_first_scene(early=3.0, times=1, ends="done", waits=False):
+def told_his_words(at, first):
+    return ask(at, "A new moment. They said: Hey Lamp, it was a long day." + (" This once write your actions first." if first else ""))
+
+
+def acts_first_scene(early=3.0, times=1, ends="done", waits=False, first=True):
     """He says something at 20 s; the thought about it is whole at 25 s, and its lean was asked `early` s before, `times` times."""
     r = Recording().world(5.0)
     actions = [{"kind": "act", "what": "lean", "args": {}}, {"kind": "note", "what": "today: a long day", "args": {}}]
+    r.files = {"thought.jsonl": stream_asked([told_his_words(21.0, first)])}
     r.add(25.0, "thought/step", {"id": "s-7", "at_us": 21 * S, "cause": "change", "answers": {}, "actions": actions}, source="thought", recv_us=25 * S)
     for n in range(times):
         r.add(25.0 - early + n, "act/request", {"id": "s-7-0", "cause": "s-7", "from": "thought", "action": actions[0]}, source="thought", recv_us=int((25.0 - early + n) * S))
@@ -3028,7 +3033,8 @@ def acts_first_scene(early=3.0, times=1, ends="done", waits=False):
 
 
 def acts_first_test():
-    run = lambda r: r.run("thought-acts-first")
+    run = lambda r: r.run("thought-acts-first", "--thought-asked", "{dir}/thought.jsonl")
+    expect("thought-acts-first: not asked for its actions first fails", run(acts_first_scene(first=False)), 1, "FAIL actions-asked-first")
     expect("thought-acts-first: passes", run(acts_first_scene()), 0, "PASS before-the-thought")
     expect("thought-acts-first: a lean that waits until the head is free passes", run(acts_first_scene(waits=True)), 0, "PASS it-leans")
     expect("thought-acts-first: a lean that waits and is stopped fails", run(acts_first_scene(waits=True, ends="stopped")), 1, "FAIL it-leans")
@@ -3037,11 +3043,12 @@ def acts_first_test():
     expect("thought-acts-first: a lean the body doesn't do fails", run(acts_first_scene(ends="stopped")), 1, "FAIL it-leans")
 
 
-def theirs_first_scene(behind=0.8, began=0.1, times=1, after=3, own_whole=False):
+def theirs_first_scene(behind=0.8, began=0.1, times=1, after=3, own_whole=False, first=True):
     """A thought of its own begins at 18 s, and is whole at 19 s or not at all; he says something at 20 s; the thought about it began `began` s and asked for the lean `behind` s after."""
     r = Recording().world(5.0)
     step = lambda at, name, since, actions: r.add(at, "thought/step", {"id": name, "at_us": int(since * S), "cause": "clock", "answers": {}, "actions": actions}, source="thought", recv_us=int(at * S))
-    r.files = {"thought.jsonl": stream_asked([ask(5.0, "A new moment"), ask(18.0, "A new moment: they laughed")])}
+    r.files = {"thought.jsonl": stream_asked([ask(5.0, "A new moment"), ask(18.0, "A new moment: they laughed"),
+                                              told_his_words(20.0 + began, first)])}
     step(6.0, "own-1", 5.0, [])
     if own_whole:
         step(19.0, "own-2", 18.0, [])
@@ -3059,6 +3066,7 @@ def theirs_first_test():
     run = lambda r: r.run("thought-theirs-first", "--thought-asked", "{dir}/thought.jsonl")
     expect("thought-theirs-first: passes", run(theirs_first_scene()), 0, "PASS at-once")
     expect("thought-theirs-first: behind the end of its own thought fails", run(theirs_first_scene(behind=3.2, began=2.6)), 1, "FAIL at-once")
+    expect("thought-theirs-first: not asked for its actions first fails", run(theirs_first_scene(first=False)), 1, "FAIL actions-asked-first")
     expect("thought-theirs-first: asked twice fails", run(theirs_first_scene(times=2)), 1, "FAIL asked-once")
     expect("thought-theirs-first: one that was whole before his words shows nothing", run(theirs_first_scene(own_whole=True)), 1, "FAIL one-under-way")
     expect("thought-theirs-first: a stream that stands still behind it fails", run(theirs_first_scene(after=0)), 1, "FAIL goes-on")
