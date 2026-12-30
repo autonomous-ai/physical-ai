@@ -26,8 +26,8 @@ import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "every-skill")]
 
-# `outcomes::COMES_BY_ITSELF` at 52702c5cf5ae4426266ac32cffdbd25f043a82b4 (Builder 4), to the letter.
-NEXT = "It is taken and comes by itself, right behind that. Asked for again it would come twice."
+# `outcomes::COMES_BY_ITSELF` at 76f9eeb869719fd0ba2f65eb1d44c66b73aee4ac (Builder 4), to the letter.
+NEXT = "It is taken and comes by itself, in its turn. Asked for again it would come twice."
 SPOKEN = {"nod": "nod", "headshake": "headshake", "yawn": "yawn", "tilt": "head tilt", "happy_wiggle": "happy wiggle", "sigh": "sigh", "bob": "bob", "laugh": "laugh", "stretching": "stretch",
           "sway": "sway", "peek": "peek", "shy": "shy look", "greeting": "greeting", "goodbye": "goodbye", "hide": "hiding"}
 TWO = [("nod, and then shake your head.", "nod", "headshake"), ("shake your head and then nod.", "headshake", "nod"), ("can you yawn and then stretch?", "yawn", "stretching"),
