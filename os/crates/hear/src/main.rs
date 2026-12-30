@@ -6,7 +6,6 @@ use pai_hear::{
     ear::{self, Services, Topics},
     opened::Door,
     settings,
-    speech::Second,
     turn::Turn,
 };
 use pai_ipc::near::{self, Near};
@@ -16,7 +15,7 @@ use pai_turn_end_wire::{
 use std::{
     fs::File,
     io::{self, Read as _},
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::ExitCode,
     sync::{Arc, atomic::AtomicBool},
 };
@@ -111,15 +110,7 @@ fn run(args: &Args) -> io::Result<()> {
         .thread_name("speech-to-text")
         .enable_all()
         .build()?;
-    // `pai-eyes` is given this model, and it lies there for both.
-    let second = Second::open(Path::new(pai_silero::MODEL_FILE))
-        .inspect_err(|error| {
-            eprintln!(
-                "pai-hear: a line in others' talk ends by the older speech detector alone: {error}"
-            );
-        })
-        .ok();
-    let turn = Turn::new(Box::new(judge)).with_second(second);
+    let turn = Turn::new(Box::new(judge));
     ear::serve(
         &bus,
         args.topics,
