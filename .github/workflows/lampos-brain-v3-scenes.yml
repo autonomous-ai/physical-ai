@@ -59,8 +59,7 @@ jobs:
           for r in rows:
               if t(r)=="voice/line" and b(r).get("text"): a=b(r).get("ask"); print("SAID %.1f to %.1f cut=%s %s"%((first.get(a,z)-z)/1e6,(end.get(a,z)-z)/1e6,b(r).get("cut"),b(r)["text"][:44]))
           P
-            ls "$d" | tr '\n' ' ' | sed "s/^/TWO $w files /"; echo
-            grep -ah "pai-mind: line\|pai-call\|begun\|thrown" "$d"/*.log | tail -40 | cut -c1-230 | sed "s/^/TWO $w $n LOG /"
+            grep -ah "pai-mind: line\|pai-call\|begun\|thrown" "$d"/*.log | grep -av "an ask: a step" | head -50 | cut -c1-230 | sed "s/^/TWO $w $n LOG /"
             cp "$d/rec.jsonl" $HOME/kept/$w-$s-$n.jsonl
             rm -rf "$d"
           done
