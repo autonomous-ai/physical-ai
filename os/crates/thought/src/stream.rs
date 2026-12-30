@@ -869,6 +869,13 @@ impl Fresh {
         self.looked.push((new.at_us, new.told()));
     }
 
+    /// Takes what it noticed of whoever is there ([`crate::face`]). It is a reason in a busy room too: it is of who is near, and not of who passes.
+    pub fn noticed(&mut self, new: &crate::face::New) {
+        self.new |= new.begins;
+        self.finds |= new.begins;
+        self.looked.push((new.at_us, new.told()));
+    }
+
     /// Takes `pai-call`'s word on a line: a call at once, a "not called" only once it is settled.
     /// An early one is no no: the stream itself may still take that line as for the lamp. That a line's second
     /// reading was had (contract 0.265) is nothing new about it, unless the better words say that it was for somebody else after all:
@@ -7393,6 +7400,31 @@ impl Stream {
                 _ => "another",
             },
             pictures,
+            model,
+            world: &Value::Null,
+        };
+        crate::day_rows::given(&about, now_us, &given, ask);
+        Some(about)
+    }
+
+    /// Writes down there too that how somebody seems was asked, of the picture taken at `at_us`: `turned`, as they had turned to it.
+    pub fn face_asked(
+        &self,
+        n: u64,
+        ask: &Ask,
+        (at_us, turned): (u64, bool),
+        view: &View,
+        now_us: u64,
+    ) -> Option<About> {
+        let (record, model) = self.record.as_ref()?;
+        let mut about = record.about(&format!("{}-face", step_id(&self.run, n)));
+        about.knows(view.forgot_us());
+        let given = crate::day_rows::Given {
+            cause: "face",
+            cause_id: None,
+            events: &[],
+            new: if turned { "turned" } else { "another" },
+            pictures: vec![at_us],
             model,
             world: &Value::Null,
         };
