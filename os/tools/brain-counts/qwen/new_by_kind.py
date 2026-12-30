@@ -30,6 +30,7 @@ Prints numbers alone, never a word. What a thought is, and when it is new agains
 time one was heard, however many thoughts had it (Arena, 8202127590), for *somebody comes or goes* with each who came or left (8209275605; the PM's "one person who comes"), and where a kind lasts, every ten minutes, as a thought is held against no more than that. It belongs to its first thought: where that lies outside what is counted, it isn't counted again."""
 import bisect
 import collections
+import itertools
 import json
 import pathlib
 import sys
@@ -117,13 +118,14 @@ def no_table(there, works, begin, end):
         return "NO TABLE, somebody was in view and there is no `world/doing` of that time."
 
 
-def by_stretches(found, named, lost, bus, spans, without=(), whys=None):
-    """[(why there is no table, or None, its count)] of each stretch by itself, as if nothing had been recorded before it and behind it."""
+def by_stretches(found, named, lost, bus, spans, without=()):
+    """[(why there is no table, or None, its count)] of each stretch by itself, as if nothing had been recorded before it and behind it. `found`: each thought with what it waited for."""
     out = []
     for begin, end in spans:
         within = lambda rows: [row for row in rows if begin <= row[0] < end]  # noqa: E731,B023
         works, there, lasts, had = made_of(*map(within, bus))
-        out.append((no_table(there, works, begin, end), count(kinds(within(found), named, lost=within(lost), works=works, lasts=lasts, had=had), without, whys)))
+        its = [(one, why) for one, why in found if begin <= one[0] < end]
+        out.append((no_table(there, works, begin, end), count(kinds([one for one, _ in its], named, lost=within(lost), works=works, lasts=lasts, had=had), without, [why for _, why in its])))
     return out
 
 
@@ -263,15 +265,11 @@ def who_came(found, named, seen, whoever=COMES):
     return out
 
 
-def begun_by(folder):
-    """{when it was asked: what the thought waited for}, by the lamp's own word for it (`new`), of a build that has one."""
-    return {row["at_ms"]: row["facts"]["new"] for row in with_me.rows(folder) if row.get("by") == "stream" and row.get("what") == "asked" and row["facts"].get("round") == 1 and row["facts"].get("new")}
-
-
 def count(found, without=(), whys=None):
+    """`whys`: what each of them waited for, in the same order."""
     late, of, new, occasions = collections.deque(), collections.Counter(), collections.Counter(), collections.Counter()
     looked = collections.Counter()
-    for at, words, kind, first in found:
+    for (at, words, kind, first), why in itertools.zip_longest(found, whys or ()):
         while late and at - late[0][0] > sees.TEN_MIN:
             late.popleft()
         if len(words) < 2:
@@ -281,7 +279,7 @@ def count(found, without=(), whys=None):
             occasions[kind] += first
             is_new = not any(sees.alike(words, past) for _, past in late)
             new[kind] += is_new
-            if (whys or {}).get(at) in BY_A_LOOK:
+            if why in BY_A_LOOK:
                 looked[kind, "all"] += 1
                 looked[kind, "new"] += is_new
         late.append((at, words))
@@ -432,14 +430,23 @@ def test():
         bus = [(s * 1_000, True) for s in range(3_600)], [(s * 1_000, world(s)) for s in range(3_600)]
         its = [(s * 1_000, 0, 0, 0, {**one, "happened": {"entries": []}}, f"thought: {word} cup, {word} sky", 0) for s, word in ((100, "red"), (200, "green"), (1_810, "yellow"), (1_900, "purple"))]
         its += [(1_795_000, 0, 0, 0, world(1_795), "thought: yellow cup, yellow sky", 0)] if between else []
-        return by_stretches(sorted(its, key=lambda one: one[0]), {}, [], bus, [(0, 600_000), (1_800_000, 3_600_000)])
+        return by_stretches([(one, None) for one in sorted(its, key=lambda one: one[0])], {}, [], bus, [(0, 600_000), (1_800_000, 3_600_000)])
     alone, beside = split(False), split(True)
     assert alone == beside and [(why, sums[0]["somebody works"], sums[1]["somebody works"], sums[2]["somebody works"]) for why, sums in alone] == [(None, 2, 2, 1)] * 2, (alone, beside)
     assert by_stretches([], {}, [], ([], []), [(0, 600_000)])[0][0].startswith("NO TABLE")
     # What its small look alone began stands beside it, and changes no number of the table.
     dreams = [(0, {"mouse", "moved"}, "nobody there", True), (1_000, {"mouse", "moved"}, "nobody there", False), (2_000, {"quiet", "night"}, "nobody there", False)]
-    assert count(dreams, whys={0: "looked", 1_000: "a place", 2_000: "an hour"}) == (*count(dreams), collections.Counter({("nobody there", "all"): 2, ("nobody there", "new"): 1})), count(dreams, whys={})
+    assert count(dreams, whys=["looked", "a place", "an hour"]) == (*count(dreams), collections.Counter({("nobody there", "all"): 2, ("nobody there", "new"): 1})), count(dreams, whys=[])
     assert sees.moment_of("2026-12-31 16:00:30") - sees.moment_of("2026-12-31 16:00") == 30_000
+    # Asked in one millisecond: a thought its look began, a question beside it, one that came to nothing, and one an hour began. Each keeps its own word, however they stand in the file (Arena, 8234512100).
+    asks = [("s-1", "clock", "looked", "whole", "red cup"), ("s-1-skills", "skills", "an hour", "whole", "yes"), ("s-2", "clock", "a place", "let go", ""), ("s-3", "clock", "an hour", "whole", "grey sky")]
+    for order in itertools.permutations(asks):
+        rows = [row for name, cause, new, ended, words in order for row in ({"by": "stream", "id": name, "at_ms": 5_000, "what": "facts", "words": {"world": empty}}, {"by": "stream", "id": name, "at_ms": 5_000, "what": "asked", "facts": {"round": 1, "cause": cause, "new": new}, "words": {}},
+                                                                            {"by": "stream", "id": name, "at_ms": 5_100, "what": "answered", "facts": {"ended": ended}, "words": {"text": f"thought: a {words}"}})]
+        with tempfile.TemporaryDirectory() as folder:
+            pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, rows)))
+            its, whys = zip(*sees.thoughts_and_why(folder, 0, 10**13))
+            assert sorted(whys) == ["an hour", "looked"] and count(kinds(its, {}), whys=whys)[3] == {("nobody there", "all"): 1, ("nobody there", "new"): 1}, order
     # Over a boundary it counts once in both windows together.
     parts = [day([(at, "a grey sky", empty) for at in range(0, 300, 20)], without=[without])[1][2]["nobody there"] for without in ((0, 1_150_000), (1_150_000, 10**13))]
     assert sum(parts) == 1, parts
@@ -456,7 +463,7 @@ if __name__ == "__main__":
         if spans:
             if "--bus" not in sys.argv or any(end <= begin for begin, end in spans) or any(a[1] > b[0] for a, b in zip(sorted(spans), sorted(spans)[1:])):
                 sys.exit("--stretch needs --bus, and each stretch behind the one before")
-            its = by_stretches(list(sees.thoughts(sys.argv[1], min(spans)[0], max(end for _, end in spans))), events(sys.argv[1]), nothing(sys.argv[1]), read(sys.argv[sys.argv.index("--bus") + 1:]), sorted(spans), out, begun_by(sys.argv[1]))
+            its = by_stretches(list(sees.thoughts_and_why(sys.argv[1], min(spans)[0], max(end for _, end in spans))), events(sys.argv[1]), nothing(sys.argv[1]), read(sys.argv[sys.argv.index("--bus") + 1:]), sorted(spans), out)
             for (begin, end), (why, sums) in zip(sorted(spans), its):
                 print(f"\n{' to '.join(sees.datetime.datetime.fromtimestamp(at / 1_000, with_me.ZONE).strftime('%H:%M:%S') for at in (begin, end))}, by the senses, by itself:\n")
                 print(why) if why else (tell(*sums[:3]), tell_looked(sums[3]))
@@ -467,7 +474,8 @@ if __name__ == "__main__":
             tell(*sums)
             tell_looked(looked)
             sys.exit()
-        found = list(sees.thoughts(sys.argv[1], sees.clock("--from", "2026-01-01 00:00"), sees.clock("--to", "2099-01-01 00:00")))
+        both = list(sees.thoughts_and_why(sys.argv[1], sees.clock("--from", "2026-01-01 00:00"), sees.clock("--to", "2099-01-01 00:00")))
+        found, whys = [one for one, _ in both], [why for _, why in both]
         named = events(sys.argv[1])
         credited = {}
         given = pages(sys.argv[1])
@@ -495,7 +503,7 @@ if __name__ == "__main__":
                 print(f"\nBy the senses (`--bus`): {why}")
             else:
                 print(f"\nBy the senses (`--bus`); `world/state` is missing for {100 * gone:.0f} of 100; the eyes said what somebody does {len(inside_)} times, working or reading in {100 * sum(inside_) / max(1, len(inside_)):.0f} of 100:\n")
-                *sums, looked = count(kinds(found, named, lost=lost, works=works, lasts=lasts, had=had), out, begun_by(sys.argv[1]))
+                *sums, looked = count(kinds(found, named, lost=lost, works=works, lasts=lasts, had=had), out, whys)
                 tell(*sums)
                 tell_looked(looked)
         print("\nAs it was till 30 Dec, 11:00, with each face that came or went; no row stands on it:\n")

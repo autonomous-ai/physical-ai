@@ -67,6 +67,11 @@ def moment_of(text):
 
 
 def thoughts(folder, since, until):
+    return (one for one, _ in thoughts_and_why(folder, since, until))
+
+
+def thoughts_and_why(folder, since, until):
+    """Each whole thought with what it waited for, by the lamp's own word (`new`), None in a build that has none. By its name and not by when: other questions are asked in the same millisecond, and some thoughts come to nothing (Arena, 8234512100 on #13270)."""
     parts, facts, asked = {}, {}, {}
     for row in with_me.rows(folder):
         what, name = row.get("what"), row.get("id")
@@ -80,13 +85,13 @@ def thoughts(folder, since, until):
         # some, 105 of 1,474 in a morning's hour, and looked like thoughts with nothing in them.
         elif what == "asked" and row["facts"].get("round") == 1 and row["facts"].get("cause") in ("clock", "change"):
             said = [with_me.told(one.get("content"), parts) or "" for one in with_me.of(row, "words", "messages") or []]
-            asked[name] = (row["at_ms"], row["facts"].get("cause"), said[-1] if said else "", said[-2] if len(said) > 1 else "")
+            asked[name] = (row["at_ms"], row["facts"].get("cause"), said[-1] if said else "", said[-2] if len(said) > 1 else "", row["facts"].get("new"))
         elif what == "answered" and name in asked:
-            at, cause, moment, before = asked.pop(name)
+            at, cause, moment, before, why = asked.pop(name)
             world, text = facts.pop(name, None), with_me.of(row, "words", "text") or ""
             # By the record's own word and not by the text: a refused answer has text too, and ten of them made 63 new of 100 into 73 of 110 (Arena, 29 Dec, 22:27).
             if world is not None and (row.get("facts") or {}).get("ended") == "whole" and since <= at < until:
-                yield at, cause, moment, before, world, text, row["at_ms"] - at
+                yield (at, cause, moment, before, world, text, row["at_ms"] - at), why
 
 
 def since_face(world):
