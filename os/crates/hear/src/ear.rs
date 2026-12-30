@@ -1321,7 +1321,9 @@ impl Ear {
             return;
         }
         // Behind other words whom it was said to is asked, as ever. The mind can't tell: only a sure sound says what was before it.
-        if (self.turn).spoke_before(first_us.saturating_sub(NameHeard::SAID_BEFORE_US)) {
+        // The first sign comes when most of "Hey Lamp" is said, so its greeting began well before it. What was said within the piece
+        // stands in its words, and those are judged: only what was said before the piece is somebody else's.
+        if (self.turn).spoke_before(first_us.saturating_sub(NameHeard::BEFORE_US)) {
             return;
         }
         let at = |at_us: u64| {
