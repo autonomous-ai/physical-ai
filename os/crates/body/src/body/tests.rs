@@ -34702,3 +34702,75 @@ fn a_hand_that_holds_the_head_still_while_its_goal_goes_on_is_given_way_to_as_be
         );
     }
 }
+
+/// A bench, not a check: a hand that stops the head in the wake rise, printed row by row (#13202). Run with
+/// `cargo test -p pai-body --lib hand_in_the_wake_rise -- --ignored --nocapture`, here and on first/brain-v3, and compare.
+#[test]
+#[ignore = "a bench, prints and checks nothing"]
+fn hand_in_the_wake_rise() {
+    let ms = Duration::from_millis;
+    for lag in [None, Some(34.0f32), Some(45.0), Some(49.0)] {
+        for rem in [20.0f32, 40.0, 60.0] {
+            for load in [130u16, 200, 230] {
+                let (mut lamp, mut clock) = folded(Duration::from_secs(20));
+                lamp.servos[PITCH].load = 40;
+                lamp.short = lag.map(|l| (PITCH, l));
+                let start = lamp.servos[PITCH].position;
+                let top = f32::from(HOME[0] - 80);
+                let at = top + rem;
+                if at >= start - 5.0 {
+                    eprintln!(
+                        "ROW lag {lag:?} hand {rem} short of the end, load {load}: gap not in the rise (start {start})"
+                    );
+                    continue;
+                }
+                lamp.floor = Some((PITCH, at, load));
+                let limits = Limits {
+                    wake: true,
+                    speed: 100.0,
+                    ..giving_way(GiveWay::Return)
+                };
+                let mut seen = Vec::new();
+                let time = clock.time.clone();
+                let report = run(
+                    &mut lamp,
+                    &mut clock,
+                    limits,
+                    Some([HOME[0] - 80, HOME[1], HOME[2]]),
+                    rest_then_listen(&time),
+                    |g| seen.push(*g),
+                );
+                let during: Vec<_> = seen
+                    .iter()
+                    .skip_while(|g| !(clock_of(g) >= ms(6_000) && g.positions[0] <= at as u16))
+                    .collect();
+                if during.is_empty() {
+                    eprintln!(
+                        "ROW lag {lag:?} hand {rem} short of the end, load {load}: gap never reached"
+                    );
+                    continue;
+                }
+                let t0 = clock_of(during[0]);
+                let gap = |g: &&Glimpse| g.positions[0].saturating_sub(g.goals[0]);
+                let gave = during
+                    .iter()
+                    .position(|g| gap(g) > 6)
+                    .and_then(|i| during[i..].iter().find(|g| gap(g) <= 6))
+                    .map(|g| (clock_of(g) - t0).as_millis());
+                let hand = during
+                    .iter()
+                    .find(|g| g.hand)
+                    .map(|g| (clock_of(g) - t0).as_millis());
+                let told = during.iter().filter(|g| g.hand).count() * 20;
+                let worst = during.iter().map(gap).max().unwrap();
+                let last = gap(during.last().unwrap());
+                eprintln!(
+                    "ROW lag {lag:?} hand {rem} short of the end, load {load}: gap_max {worst} gap_at_end {last} let_off_ms {gave:?} told_ms {hand:?} told_for_ms {told} eased {} stalls {} stop {}",
+                    report.eased[0],
+                    report.stalls[0],
+                    crate::stop_name::of_stop(&report.stop).unwrap_or("-")
+                );
+            }
+        }
+    }
+}
