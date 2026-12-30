@@ -346,7 +346,7 @@ Same lamp, same way: the asks came from a speaker beside the lamp, the
 switches were read from the skills journal, and the answers were read from
 what the talk said. Each cell is right/played, and the first result of each
 trial is kept. People were talking near the lamp. Each first-try pause miss
-worked when asked again. Stop is still to play.
+worked when asked again. Stop is still to play for most.
 
 | Skill | It's yours | Pause today | Stop | Off | On | Explain |
 | --- | ---: | --- | --- | --- | --- | --- |
@@ -359,7 +359,10 @@ worked when asked again. Stop is still to play.
 | [desk-tutor](desk-tutor/) | 3/4 | no | — | yes | yes | yes |
 | [pose](pose/) | 3/4 | yes | — | no | yes | yes |
 | [act-it-out](act-it-out/) | 3/4 | no | — | yes | yes | yes |
-| [light-scenes](light-scenes/) | 2/3 | no | — | — | yes | yes |
+| [light-scenes](light-scenes/) | 3/4 | no | yes | — | yes | yes |
 
 Explain was also right for quiet-focus, meal-check, posture and move.
+Light-scenes' stop was played at 11:21: the reading light ended at once.
+A stop said while guard-mode watched ended what played, and the watch stayed
+on until asked off; that is not marked.
 Pose ran with its 1.1.0 page (#13194).
