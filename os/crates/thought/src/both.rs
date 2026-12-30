@@ -1,13 +1,18 @@
 //! Two pictures of one place, cut to what both show, before a model is asked what is different in them ([`crate::describe`]). The lamp breathes with its arm and the camera with it, and a shift
 //! was taken for a thing that had moved: of twenty pairs of an office with nobody in it the model found something in 1 as they were, in 9 with the second shifted by 2 % of its width, and in 17
 //! by 5 % (the PM on #13270, 31 December). What is lost is the rim that one of them alone shows.
-use crate::another::{Grey, HIGH, WIDE};
+use crate::another::{CELL, Grey, HIGH, WIDE};
 use jpeg_encoder::{ColorType, Encoder};
+use pai_msgs::head_settle::{Pose, picture_moved};
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::{colorspace::ColorSpace, options::DecoderOptions};
 
 /// How well what is cut is kept: written anew once, and seen by the model alone.
 const QUALITY: u8 = 90;
+
+/// How many points of the small picture the two may lie from where the joints say. Somebody who fills the picture and moves draws the fit after them, in five of six pairs as far as it goes, and all that stands behind
+/// them lay crookedly then (the PM on #13270, 31 December).
+const OFF: isize = 2;
 
 struct Picture {
     points: Vec<u8>,
@@ -44,8 +49,17 @@ impl Picture {
 }
 
 /// The two, each cut to what the other shows too. None where they lie on each other as they are, or can't be read or held against each other: then they go as they are.
-pub(crate) fn cut(older: &[u8], newer: &[u8]) -> Option<[Vec<u8>; 2]> {
-    let near = Grey::of(newer)?.lies_on(&Grey::of(older)?);
+/// `poses`: how the lamp stood at each, where the body has said so.
+pub(crate) fn cut(older: &[u8], newer: &[u8], poses: Option<[Pose; 2]>) -> Option<[Vec<u8>; 2]> {
+    let (was, now) = (Grey::of(older)?, Grey::of(newer)?);
+    let near = match poses.map(by_the_joints) {
+        None => now.lies_on(&was),
+        Some((from, off)) => {
+            let fit = now.lies_near(&was, from);
+            let is_near = fit.0.abs_diff(from.0).max(fit.1.abs_diff(from.1)) <= off;
+            if is_near { fit } else { from }
+        }
+    };
     let (older, newer) = (Picture::of(older)?, Picture::of(newer)?);
     let (wide, high) = (newer.wide, newer.high);
     if (older.wide, older.high) != (wide, high) {
@@ -63,6 +77,22 @@ pub(crate) fn cut(older: &[u8], newer: &[u8]) -> Option<[Vec<u8>; 2]> {
         older.jpeg((older_left, older_top), size)?,
         newer.jpeg((newer_left, newer_top), size)?,
     ])
+}
+
+/// Where the older one lies beside the newer by the turn of the aim, in points of the small pictures, and how far off that may be. The shoulder and the elbow carry the camera elsewhere, though the aim stays: what is
+/// near moves by that and the aim doesn't tell it.
+fn by_the_joints([was, now]: [Pose; 2]) -> ((isize, isize), usize) {
+    let aim = |pose: &Pose| [pose.base_yaw, pose.head_pitch + pose.shoulder - pose.elbow];
+    let [across, along] = picture_moved(aim(&was), aim(&now));
+    let points = |share: f32, most: usize| (share * most as f32).round() as isize;
+    let most = |at: isize| at.clamp(1 - CELL as isize, CELL as isize - 1);
+    let carried = [(was.shoulder, now.shoulder), (was.elbow, now.elbow)]
+        .map(|(was, now)| points(picture_moved([0.0, was], [0.0, now])[1], HIGH).unsigned_abs());
+    let off = OFF.unsigned_abs() + carried.into_iter().max().unwrap_or_default();
+    (
+        (most(-points(across, WIDE)), most(-points(along, HIGH))),
+        off,
+    )
 }
 
 /// How far the older one lies beside the newer, to a point of theirs, looked for around where the small ones lie: one point of these is two and more of the real ones.
@@ -137,7 +167,7 @@ pub(crate) mod tests {
         let older = office((0, 0), false, None);
         for (right, down) in [(1, 0), (3, -2), (-6, 1), (9, 5), (-16, -12), (0, 12)] {
             let newer = office((right, down), false, None);
-            let [was, now] = cut(&older, &newer).unwrap();
+            let [was, now] = cut(&older, &newer, None).unwrap();
             let size = Picture::of(&now).unwrap();
             assert_eq!(
                 (size.wide, size.high),
@@ -150,7 +180,7 @@ pub(crate) mod tests {
                 "{right} {down}: {before} {after}"
             );
         }
-        assert!(cut(&older, &older).is_none(), "as they are");
+        assert!(cut(&older, &older, None).is_none(), "as they are");
     }
 
     /// A cup is there still once they are cut, and somebody who moves beside it doesn't drag the picture along.
@@ -159,7 +189,7 @@ pub(crate) mod tests {
         let older = office((0, 0), false, Some(60));
         for at in [60, 75, 200] {
             let [far, with_it] = [false, true].map(|cup| {
-                let [was, now] = cut(&older, &office((8, -4), cup, Some(at))).unwrap();
+                let [was, now] = cut(&older, &office((8, -4), cup, Some(at)), None).unwrap();
                 let size = Picture::of(&now).unwrap();
                 assert_eq!((size.wide, size.high), (312, 236), "{at}");
                 apart(&was, &now).1
@@ -172,14 +202,53 @@ pub(crate) mod tests {
         }
     }
 
+    /// Somebody fills three quarters of the picture and moves by some points, while the lamp has breathed by eight. Laid by what fits best, everything goes after them; the joints know better.
+    #[test]
+    fn somebody_who_fills_the_picture_draws_nothing_after_them() {
+        let stands = |base_yaw: f64| Pose {
+            base_yaw,
+            shoulder: 0.9,
+            elbow: 0.8,
+            head_roll: 0.0,
+            head_pitch: -0.4,
+        };
+        let turned =
+            8.0 / 320.0 * f64::from(pai_msgs::head_settle::CAMERA_TURN[0]) * std::f64::consts::TAU
+                / 2_048.0;
+        let older = office((0, 0), false, None);
+        for by in [-22, 10] {
+            let (room, them) = (
+                office((8, 0), false, None),
+                office((8 + by, 0), false, None),
+            );
+            let (mut newer, them) = (Picture::of(&room).unwrap(), Picture::of(&them).unwrap());
+            for line in 0..240 {
+                let part = (line * 320 + 80) * 3..(line + 1) * 320 * 3;
+                newer.points[part.clone()].copy_from_slice(&them.points[part]);
+            }
+            let newer = newer.jpeg((0, 0), (320, 240)).unwrap();
+            let wide = |poses| {
+                Picture::of(&cut(&older, &newer, poses).unwrap()[1])
+                    .unwrap()
+                    .wide
+            };
+            assert!(wide(None).abs_diff(312) > 4, "{by}: {}", wide(None));
+            let by_joints = wide(Some([stands(0.2), stands(0.2 + turned)]));
+            assert!(by_joints.abs_diff(312) <= 4, "{by}: {by_joints}");
+        }
+    }
+
     #[test]
     fn what_cannot_be_held_against_each_other_goes_as_it_is() {
         let office = office((5, 5), false, None);
-        assert!(cut(b"no picture", &office).is_none() && cut(&office, b"no picture").is_none());
+        assert!(
+            cut(b"no picture", &office, None).is_none()
+                && cut(&office, b"no picture", None).is_none()
+        );
         let small = Picture::of(&office)
             .unwrap()
             .jpeg((0, 0), (200, 200))
             .unwrap();
-        assert!(cut(&small, &office).is_none());
+        assert!(cut(&small, &office, None).is_none());
     }
 }
