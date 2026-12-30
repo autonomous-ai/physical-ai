@@ -108,8 +108,10 @@ class Sat(two_at_once.Pairs):
         for what, says in (("right", "right"), ("another", "wrong: another one's visit went on"), ("beside", "wrong: that one is there again beside it"), ("open", "nobody can say")):
             out.append(f"| {says} | " + " | ".join(str(second[what, n]) for n in (1, 2, 3)) + " |")
         out.append(f"| nobody had sat there | {second['none', 0]} | | |")
-        good, bad = (sum(second[what, n] for what in whats for n in (1, 2, 3)) for whats in (("right",), ("another", "beside")))
-        out.append(f"\n**{good} right, {bad} wrong**" + ("" if good + bad >= 20 else ": under 20, too few to go by"))
+        # The verdict goes by those alone whose own visit is known: a right guess shows by that and nothing else, and a wrong one would show by the other one's return as well,
+        # so up to twice as often. Counted together, a guess that is right in 95 of 100 came out at 93 and a tossed coin at 31 to 37 (Mirror PM, 30 December).
+        good, bad, beside = (sum(second[what, n] for n in (1, 2, 3)) for what in ("right", "another", "beside"))
+        out.append(f"\n**{good} right, {bad} wrong, by whose visit went on**" + ("" if good + bad >= 20 else ": under 20, too few to go by") + f"; beside it {beside} wrong by the other one's return, in no share")
         return "\n".join(out)
 
 
@@ -143,7 +145,10 @@ def test():
     assert "| within half a face's width | 0 | 0 | 0 | 1 | 0 | 0 |" in told, told
     # Somebody began anew twice at one place: the last of the two is the one that goes on.
     told = play([(0, 0, a, b), (3, 0, b), (5, 0, b, ("c", o + 5, 0.3)), (8, 0, b), (10, 0, b, ("d", o + 10, 0.301)), (12, 0, b, ("c", o + 5, 0.3, "d"))]).says()
-    assert "| right | 0 | 1 | 0 |" in told and "**1 right, 0 wrong**" in told, told
+    assert "| right | 0 | 1 | 0 |" in told and "**1 right, 0 wrong, by whose visit went on**" in told, told
+    # They changed places, and only the other one is known later: wrong, and in no share.
+    told = play([(0, 0, a, b), (3, 0), (5, 0, ("d", o + 5, 0.3), ("e", o + 5, 0.7)), (7, 0, ("d", o + 5, 0.3), ("a", o, 0.7, "e"))]).says()
+    assert "**0 right, 1 wrong, by whose visit went on**" in told and "beside it 1 wrong" in told, told
     # The head moved once in a hundred seconds, and just as they were lost: 1 beside next to nothing by chance.
     looks = [(n, 0, a, b) for n in range(100)] + [(100, 0.2), (100.2, 0.2), (100.4, 0.2, ("c", o + 100.4, 0.5))]
     had, chance, n = play(looks).base()
