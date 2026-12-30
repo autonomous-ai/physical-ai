@@ -33,3 +33,5 @@ workspace = true
 [dev-dependencies]
 # The test of `sound/pair` names its caller in the kernel's place; the program's own build never has it.
 pai-bus = { path = "../bus", features = ["test-seam"] }
+# A program run with a log that takes no more (`log_relay::ends_with_a_full_log`).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
