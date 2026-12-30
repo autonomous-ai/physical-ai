@@ -3552,6 +3552,23 @@ impl Stream {
         }
     }
 
+    /// What its looks found and no thought has taken yet, the newest of it as of anything else: the older are counted. What no sense bears out begins no thought, so in an empty office
+    /// it came to 115 lines before the first one of the morning, and what had been said in the evening was let go to make room for them.
+    fn keeps_newest_looks(&mut self) {
+        let since = self.conversation.until_us();
+        let waits = |past: &Happening| {
+            matches!(past.what, What::Looked(_)) && since.is_none_or(|after| past.came_us > after)
+        };
+        let all = self.past.iter().filter(|past| waits(past)).count();
+        let mut old = all.saturating_sub(MOST_PER_MOMENT);
+        self.let_go += old;
+        self.past.retain(|past| {
+            let goes = old > 0 && waits(past);
+            old -= usize::from(goes);
+            !goes
+        });
+    }
+
     /// Whether `line` is one that somebody said, by now or with what came just now.
     fn has_heard(&self, line: &str, now: &[Heard]) -> bool {
         let past = self.past.iter().filter_map(|past| match &past.what {
@@ -6783,6 +6800,7 @@ impl Stream {
         for (at_us, looked) in std::mem::take(&mut fresh.looked) {
             self.happens(now_us, at_us, What::Looked(looked));
         }
+        self.keeps_newest_looks();
         self.keep_to_room();
         // With a thought when something comes they are for the next one, however long that takes (Reviewer 1, 30 December).
         let notes_from = match self.only_waited {
