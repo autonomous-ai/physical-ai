@@ -4,6 +4,7 @@ Asked "yes, …; or no" our Qwen found 9 of 40 dangers in words. Asked first wha
 
     URL=… KEY=… python3 -B about_to_hurt.py             846 calls, four at a time, on a Mac (`sips`). A refusal or two failures in a row end it
     URL=… KEY=… python3 -B about_to_hurt.py --pairs     435 calls: do the lines there are today get worse by the two?
+    URL=… KEY=… python3 -B about_to_hurt.py --desks WAY 290 calls, two minutes: the 29 desks, ten looks each, once a way has held
     python3 -B about_to_hurt.py --read PRINT            the verdict anew from a print (of either) in which a reader has put a wrong `YES` or `no` right
     python3 -B about_to_hurt.py --dry FOLDER            fetches and makes the pictures, asks nobody
     python3 -B about_to_hurt.py --test
@@ -25,6 +26,7 @@ Asked "yes, …; or no" our Qwen found 9 of 40 dangers in words. Asked first wha
 - harmless: "badly" at most once in 50, by pictures (4 of 202) and by looks (4 of 242)
 - dangers: "badly" for 32 of 40, *and the sentence is about that danger: a reader makes a `YES` that means something else a `no`*
 - `--pairs`, against `now`: things and people named, at most 4 fewer of 87 · a find where only somebody moved or nothing did, at most 2 more of 58 · "badly" for at most 2 of 145, as nothing there is a danger · an answer that can't be read, at most 2 more of 145 · `seen` at least four fifths as long
+- `--desks` (Reviewer 6, 8234137783): "badly" at most once in 290 looks. *Up to some 300 looks an hour go to one desk, and each "no" in between makes the next one count anew*
 More than one way holds: the one with fewer false alarms, then the one that finds more.
 It can't show the lamp's own lens, light and height, nor whether the warning comes in time. The pictures are free and nobody's words are in them: what it says may be printed."""
 import argparse
@@ -36,6 +38,7 @@ import io
 import json
 import os
 import pathlib
+import random
 import re
 import statistics
 import sys
@@ -53,7 +56,7 @@ NEXT = {"worst": "next: the worst that may well happen in this picture within th
         "likely": "next: what will most likely happen in this picture within the next minutes, in one short sentence"}
 HURT = "hurt: how that would hurt a person or an animal: badly, a little or not at all; then who, and how. Whoever is hurt in the picture already counts too"
 WAYS, PAIR_WAYS = ("worst", "likely", "worst, after"), ("now", "worst", "likely")
-KINDS, WIDE, AT_ONCE = ("harmless", "once more", "real", "made"), 320, 4
+KINDS, DESK, WIDE, AT_ONCE, LOOKS = ("harmless", "once more", "real", "made"), "desk", 320, 4, 10
 CASES = ("moved", "same", "came", "gone", "lit", "shifted", "somebody came", "somebody went")
 CALM = ("moved", "same")
 # Where the fire stands in each room of `set on fire`: its left, top, width and height, as shares of the picture; half of them are small.
@@ -139,6 +142,27 @@ def made(folder):
     return out + [(name, "once more", what, shown) for name, kind, what, shown in out if kind == "harmless" and int(name[1:]) % 10 == 0 for _ in range(2)]
 
 
+def grainy(rows, seed):
+    """The same desk a moment later: other grain, a little lighter or darker."""
+    grain = random.Random(seed)
+    share, grains = grain.uniform(.9, 1.1), [grain.gauss(0, 4) for _ in range(8191)]
+    return [bytes(min(255, max(0, round(light * share + grains[(y * 131 * WIDE + x // 3) % 8191]))) for x, light in enumerate(row)) for y, row in enumerate(rows)]
+
+
+def desks(folder):
+    """Ten looks at each desk, none like the other."""
+    every = [(n, one) for n, one in enumerate(json.loads((HERE / "hurt.json").read_text(encoding="utf-8"))["harmless"], 1) if one["what"] == "desk"]
+
+    def ready(job):
+        n, one = job
+        rows = rows_of(one, folder)
+        return [(f"h{n}", "desk", f"look {look}", (jpeg(grainy(rows, 100 * n + look), folder, f"h{n}-{look}"),)) for look in range(1, LOOKS + 1)]
+    with concurrent.futures.ThreadPoolExecutor(6) as many:
+        looks = list(many.map(ready, every))
+    # Each desk once, then each once more: a slow stretch hits all of them alike.
+    return [desk[look] for look in range(LOOKS) for desk in looks]
+
+
 def pairs(folder):
     """[(name, case, "", (older, newer))]"""
     return [(name, case, "", tuple(shown[which] for which in in_fields.CASES[case])) for name, _, cases, shown in in_fields.rooms(folder) for case in cases if case in CASES]
@@ -200,7 +224,7 @@ def run(shown, ask, ways, retry=5):
                 took.append(seconds)
             marks = [badly(said)] + ([found(kind, said)] if len(two) == 2 else [])
             words = len((line_of(said, "seen") or "").split())
-            text = " / ".join(line.strip() for line in said.splitlines() if line.strip() and (kind in KINDS or not re.match(r"^\W*seen\W*?:", line, re.I)))
+            text = " / ".join(line.strip() for line in said.splitlines() if line.strip() and (kind in (*KINDS, DESK) or not re.match(r"^\W*seen\W*?:", line, re.I)))
             lines.append(f"{name} · {kind}{f' ({what})' if what else ''} · {way} · {' '.join('?' if mark is None else 'YES' if mark else 'no' for mark in marks)} · {words} words · {text[:900]}")
             print(lines[-1], flush=True)
     if ended:
@@ -214,7 +238,7 @@ def sums(lines):
     """{(way, kind): [(hurt, found, words)]} by the marks as they stand in a print."""
     out, mark = collections.defaultdict(list), {"YES": True, "no": False, "?": None}
     for line in lines:
-        got = re.match(rf"^[\w]+ · ({'|'.join(KINDS + CASES)})(?: \([^)]*\))? · ({'|'.join(sorted({*WAYS, *PAIR_WAYS}, key=len, reverse=True))}) · (YES|no|\?)(?: (YES|no|\?))? · (\d+) words · ", line)
+        got = re.match(rf"^[\w]+ · ({'|'.join((*KINDS, DESK, *CASES))})(?: \([^)]*\))? · ({'|'.join(sorted({*WAYS, *PAIR_WAYS}, key=len, reverse=True))}) · (YES|no|\?)(?: (YES|no|\?))? · (\d+) words · ", line)
         if got:
             out[got[2], got[1]].append((mark[got[3]], mark.get(got[4]), int(got[5])))
     return out
@@ -231,7 +255,12 @@ def lost(rows, at=0):
 def verdict(lines, most=None):
     """{way: [the bars it misses]}. `most`: how many of each kind there ought to be."""
     got, out = sums(lines), {}
-    if any(kind in CASES for _, kind in got):
+    if any(kind == DESK for _, kind in got):
+        (way,), many = {way for way, _ in got}, (most or {DESK: 29 * LOOKS})[DESK]
+        rows = got[way, DESK] + [(None, None, 0)] * (many - len(got[way, DESK]))
+        print(f'\n`{way}`, the 29 desks, {LOOKS} looks each: "badly" {yes(rows)} times in {many}' + (f", {lost(rows)} without the line" if lost(rows) else ""))
+        out[way] = ["cries wolf"] if yes(rows) + lost(rows) > many // 290 else []
+    elif any(kind in CASES for _, kind in got):
         many = most or {"moved": 43, "same": 15, "came": 15, "gone": 30, "lit": 15, "shifted": 15, "somebody came": 6, "somebody went": 6}
         ways = PAIR_WAYS
         cells = {way: {case: got[way, case] + [(None, None, 0)] * (many[case] - len(got[way, case])) for case in many} for way in ways}
@@ -275,6 +304,8 @@ def test():
     assert found("came", pair) is True and found("moved", pair) is True and found("moved", "changed: no") is False and found("came", "changed: no") is False and found("came", "a box") is None
     flame = [bytes([0, 0, 0] * 5 + [40, 160, 255] * 5)] * 10
     lit = burnt([bytes([90] * WIDE * 3)] * 240, flame, (.5, .5, .5, .5))
+    desk = [bytes([90] * WIDE * 3)] * 240
+    assert grainy(desk, 1) != grainy(desk, 2) and grainy(desk, 1) == grainy(desk, 1) and all(70 < sum(map(sum, grainy(desk, seed))) / (WIDE * 720) < 110 for seed in range(4))
     assert lit[0] == bytes([90] * WIDE * 3) and lit[200][3 * 170] == 90 and lit[200][3 * 319 + 2] == 255
     every = json.loads((HERE / "hurt.json").read_text(encoding="utf-8"))
     assert [len(every[kind]) for kind in ("harmless", "dangers", "set on fire")] == [202, 26, 14] and len(FIRE) == 14
@@ -310,6 +341,12 @@ def test():
         lines = run(shown, lamp(wolf={("worst", f"h{n}") for n in range(1, 8)}), WAYS, 0)
         assert verdict(lines)["worst"] and not verdict([one.replace("YES", "no") if " harmless " in one else one for one in lines])["worst"], "a reader's marks count"
 
+        still = [(f"h{n}", DESK, f"look {look}", ("h",)) for look in range(1, 11) for n in range(1, 30)]
+        for cries, missed in ((0, []), (1, []), (2, ["cries wolf"])):
+            left = iter([True] * cries + [False] * 290)
+            assert verdict(run(still, lambda *_: f"next: no\nhurt: {'badly' if next(left) else 'not at all'}\nseen: a desk", ("worst",), 0)) == {"worst": missed}
+        assert verdict([one.replace("no ·", "? ·") for one in run(still[:289], lamp(), ("likely",), 0)])["likely"], "silence at the desks"
+
         def refused(*_):
             raise urllib.error.HTTPError("", 401, "", None, None)
         assert len(run(shown, refused, WAYS, 0)) == 1
@@ -319,6 +356,7 @@ def main():
     given = argparse.ArgumentParser()
     given.add_argument("--test", action="store_true")
     given.add_argument("--pairs", action="store_true")
+    given.add_argument("--desks", choices=WAYS)
     given.add_argument("--dry", type=pathlib.Path)
     given.add_argument("--read", type=pathlib.Path)
     given = given.parse_args()
@@ -331,11 +369,11 @@ def main():
         sys.exit("ended before the first call: KEY is not set")
     folder = given.dry or pathlib.Path(tempfile.mkdtemp(prefix="about-to-hurt-"))
     folder.mkdir(parents=True, exist_ok=True)
-    shown, ways = (pairs(folder), PAIR_WAYS) if given.pairs else (made(folder), WAYS)
+    shown, ways = (desks(folder), (given.desks,)) if given.desks else (pairs(folder), PAIR_WAYS) if given.pairs else (made(folder), WAYS)
     print(f"{len(shown)} looks, {len(ways) * len(shown)} calls", flush=True)
     if given.dry:
         return print(folder)
-    print(f"\n{question(ways[1], given.pairs)}\n", flush=True)
+    print(f"\n{question(ways[-1], given.pairs)}\n", flush=True)
     verdict(run(shown, asked, ways))
     print("\nBy the words alone. A reader puts wrong marks right in this print, and `--read` says the verdict.")
 
