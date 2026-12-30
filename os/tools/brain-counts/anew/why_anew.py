@@ -23,7 +23,9 @@ WAYS = {
 ENDS = {
     "same": "the same person, by the name",
     "other": "somebody else, by the name",
-    "back": "the lost one came back by themselves, so it was another",
+    "joined": "the lost one's visit goes on and this one is gone in the same look: the same person after all, known late",
+    "back": "the lost one is there again beside it, so it was another",
+    "left": "gone, and the lost one is there again later: nobody can say",
     "brief": "gone again within 2 s, nobody else came of it",
     "stays": "no name; the lost one never came back: most likely the same person",
 }
@@ -67,8 +69,10 @@ class Count:
         self.names = {}  # visit -> memory's ids it was told by
         self.first = {}
         self.born = []  # [visit, way, whom it may have been]
-        self.back = collections.defaultdict(list)  # visit -> when it came back after being lost
+        self.back = collections.defaultdict(list)  # visit -> when it came back after being lost, and who went and who was there in that look
+        self.late = []  # after how long one was known to be the lost one
         self.comings, self.visits, self.at, self.gaps = 0, 0, None, []
+        self.before = None
         self.began = None
 
     def take(self, world):
@@ -78,7 +82,7 @@ class Count:
         if self.at and at < self.at:  # another boot's clock
             self.last, self.look = {}, set()
         self.began = self.began or at
-        self.at = at
+        self.before, self.at = self.at, at
         here = {}
         for one in world.get("people") or []:
             visit = (one.get("visit") or {}).get("id")
@@ -89,7 +93,7 @@ class Count:
         there = bool(lost) or any(v not in new for v in here)
         for visit in here:
             if visit in self.last and visit not in self.look:
-                self.back[visit].append(at)
+                self.back[visit].append((at, self.look - set(here), set(here)))
         for visit in new:
             self.visits += 1
             self.first[visit] = at
@@ -99,8 +103,8 @@ class Count:
             newest = max(lost.values(), default=0)
             last = [v for v, t in lost.items() if t == newest]
             since = visit.split("-")[1] if visit.count("-") >= 2 else ""
-            # Its stay is told from when the face came. Seen long before this look it was told as somebody else till now.
-            if since.isdigit() and at - int(since) > 1_500_000:
+            # Its stay is told from when the face came. There before the last picture already, it was told as somebody else till now.
+            if since.isdigit() and self.before and int(since) <= self.before:
                 way = "undone"
             elif len(new) > 1:
                 way = "two new"
@@ -124,8 +128,14 @@ class Count:
         if mine and theirs:
             return "same" if mine & theirs else "other"
         began = self.first[visit]
-        if any(began <= at < began + STAY for one in before for at in self.back[one]):
+        backs = sorted((at, visit in went, visit in there) for one in before for at, went, there in self.back[one] if began <= at < began + STAY)
+        if any(went for _, went, _ in backs):
+            self.late.append((next(at for at, went, _ in backs if went) - began) / 1e6)
+            return "joined"
+        if any(there for *_, there in backs):
             return "back"
+        if backs:
+            return "left"
         if self.last.get(visit, began) - began < BRIEF:
             return "brief"
         return "stays"
@@ -144,6 +154,9 @@ class Count:
         if self.gaps:
             gaps = sorted(self.gaps)
             out.append(f"- one for one: the lost one was gone {gaps[len(gaps) // 2]:.1f} s in the middle, {gaps[int(len(gaps) * 0.9)]:.1f} s nine in ten")
+        if self.late:
+            late = sorted(self.late)
+            out.append(f"- joined: known after {late[len(late) // 2]:.1f} s in the middle, {late[int(len(late) * 0.9)]:.1f} s nine in ten")
         return "\n".join(out)
 
 
@@ -168,6 +181,10 @@ def test():
     assert play((0, a), (5, a, c), (6, a), (70, a))[0] == [("one more", "brief")]
     # The lost one is there again beside the new one.
     assert play((0, a), (3,), (5, c), (9, a, c))[0] == [("one for one", "back")]
+    # The new one goes in the very look in which the lost one is there again: it was them. Gone before that, nobody can say.
+    born, count = play((0, a), (3,), (5, c), (9, a), (70, a))
+    assert born == [("one for one", "joined")] and count.late == [4.0], (born, count.late)
+    assert play((0, a), (3,), (5, c), (7,), (9, a), (70, a))[0] == [("one for one", "left")]
     # Told as another first, since second 5, and by itself from second 9.
     assert play((0, a), (3,), (5, a), (9, c), (70, c))[0] == [("undone", "stays")]
     # By name.
@@ -177,7 +194,7 @@ def test():
     # After more than a minute, and at the very first, it's a coming.
     born, count = play((0, a), (61.5, c))
     assert born == [] and count.comings == 2, (born, count.comings)
-    assert "| all | 0 | 0 | 0 | 0 | 0 | 0 |" in count.told()
+    assert "| all | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |" in count.told()
     print("ok")
 
 
