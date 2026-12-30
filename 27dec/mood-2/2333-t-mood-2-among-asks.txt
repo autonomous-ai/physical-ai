@@ -1,0 +1,137 @@
+f203517aa1, among.py, asks-12 and asks-21, 30 Dec
+
+32 answers said aloud, 0 of them to a line whose yes was taken back later; not answered aloud: 2 for the lamp to the end, 0 taken back; by topic: {'call/verdict': 109, 'world/state': 6029, 'hearing/turn': 1370, 'hearing/line': 234, 'act/progress': 588, 'mind/decision': 73}
+
+
+a second lamp in the room: 0 lines by their words, none of them answered
+
+## all: 32 answers, the middle 2.4 s, nine in ten 6.2 s, over 4 s: 5
+another voice known in the line: 0; acted before a word: 1; since their first pause: the middle 2.5 s, nine in ten 6.2 s
+
+| part | mean, ms | share | in how many over 0.5 s | the largest in | without it: middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| talk on | 0 | 0% | 0 | 0 | 2.4 | 6.2 | 5 |
+| line over | 1508 | 50% | 32 | 24 | 1.3 | 2.6 | 1 |
+| read again | 1 | 0% | 0 | 0 | 2.4 | 6.2 | 5 |
+| for it? | 128 | 4% | 3 | 0 | 2.3 | 5.7 | 5 |
+| read again, waited | 27 | 1% | 1 | 0 | 2.4 | 6.2 | 5 |
+| first act | 16 | 1% | 0 | 0 | 2.4 | 6.2 | 5 |
+| acts | 0 | 0% | 0 | 0 | 2.4 | 6.2 | 5 |
+| words | 693 | 23% | 16 | 6 | 1.8 | 3.9 | 3 |
+| others talk | 13 | 0% | 0 | 0 | 2.4 | 6.1 | 5 |
+| voice | 646 | 21% | 21 | 2 | 1.8 | 5.3 | 5 |
+
+| gone together | the middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|
+| others talk, both ways | 2.4 | 6.1 | 5 |
+| the better reading, both ways | 2.4 | 6.2 | 5 |
+| both of these | 2.4 | 6.1 | 5 |
+| all but the line's end and the voice | 1.6 | 3.9 | 3 |
+| the line over 0.27 s sooner, if nothing waited for the reading | 2.08 | 5.93 | 5 |
+| the same, but not where the reading was waited for | 2.18 | 5.93 | 5 |
+
+the reading was waited for, 0.05 s or more, in 2 of 32; the whole wait to a hundredth: 2.35, 6.20
+
+## somebody else talked meanwhile: 3 answers, the middle 4.6 s, nine in ten 6.2 s, over 4 s: 2
+another voice known in the line: 0; acted before a word: 0; since their first pause: the middle 4.6 s, nine in ten 6.2 s
+
+| part | mean, ms | share | in how many over 0.5 s | the largest in | without it: middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| talk on | 0 | 0% | 0 | 0 | 4.6 | 6.2 | 2 |
+| line over | 2043 | 47% | 3 | 2 | 2.1 | 3.7 | 0 |
+| read again | 6 | 0% | 0 | 0 | 4.6 | 6.2 | 2 |
+| for it? | 142 | 3% | 0 | 0 | 4.6 | 6.2 | 2 |
+| read again, waited | 0 | 0% | 0 | 0 | 4.6 | 6.2 | 2 |
+| first act | 0 | 0% | 0 | 0 | 4.6 | 6.2 | 2 |
+| acts | 0 | 0% | 0 | 0 | 4.6 | 6.2 | 2 |
+| words | 1421 | 33% | 2 | 1 | 2.2 | 5.2 | 1 |
+| others talk | 140 | 3% | 0 | 0 | 4.6 | 6.1 | 2 |
+| voice | 600 | 14% | 2 | 0 | 4.1 | 5.3 | 2 |
+
+| gone together | the middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|
+| others talk, both ways | 4.6 | 6.1 | 2 |
+| the better reading, both ways | 4.6 | 6.2 | 2 |
+| both of these | 4.6 | 6.1 | 2 |
+| all but the line's end and the voice | 1.5 | 5.0 | 1 |
+| the line over 0.27 s sooner, if nothing waited for the reading | 4.35 | 5.94 | 2 |
+| the same, but not where the reading was waited for | 4.35 | 5.94 | 2 |
+
+the reading was waited for, 0.05 s or more, in 0 of 3; the whole wait to a hundredth: 4.62, 6.21
+
+## nobody else talked: 29 answers, the middle 2.3 s, nine in ten 6.2 s, over 4 s: 3
+another voice known in the line: 0; acted before a word: 1; since their first pause: the middle 2.5 s, nine in ten 6.2 s
+
+| part | mean, ms | share | in how many over 0.5 s | the largest in | without it: middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| talk on | 0 | 0% | 0 | 0 | 2.3 | 6.2 | 3 |
+| line over | 1453 | 50% | 29 | 22 | 1.3 | 2.6 | 1 |
+| read again | 0 | 0% | 0 | 0 | 2.3 | 6.2 | 3 |
+| for it? | 126 | 4% | 3 | 0 | 2.3 | 5.7 | 3 |
+| read again, waited | 30 | 1% | 1 | 0 | 2.3 | 6.2 | 3 |
+| first act | 17 | 1% | 0 | 0 | 2.3 | 6.2 | 3 |
+| acts | 0 | 0% | 0 | 0 | 2.3 | 6.2 | 3 |
+| words | 617 | 21% | 14 | 5 | 1.8 | 3.9 | 2 |
+| others talk | 0 | 0% | 0 | 0 | 2.3 | 6.2 | 3 |
+| voice | 650 | 22% | 19 | 2 | 1.7 | 5.5 | 3 |
+
+| gone together | the middle, s | nine in ten | over 4 s |
+|---|---:|---:|---:|
+| others talk, both ways | 2.3 | 6.2 | 3 |
+| the better reading, both ways | 2.3 | 6.2 | 3 |
+| both of these | 2.3 | 6.2 | 3 |
+| all but the line's end and the voice | 1.6 | 3.9 | 2 |
+| the line over 0.27 s sooner, if nothing waited for the reading | 2.05 | 5.93 | 3 |
+| the same, but not where the reading was waited for | 2.16 | 5.93 | 3 |
+
+the reading was waited for, 0.05 s or more, in 2 of 29; the whole wait to a hundredth: 2.32, 6.20
+
+| how the line was the lamp's | answers | the middle, s | nine in ten | over 4 s | of these nobody else talked | their middle, s |
+|---|---:|---:|---:|---:|---:|---:|
+| by its name, or a hand | 27 | 2.3 | 6.2 | 4 | 25 | 2.3 |
+| by the words, within 25 s of its own | 5 | 2.5 | 6.3 | 1 | 4 | 3.7 |
+| by the words, a first line | 0 | 0.0 | 0.0 | 0 | 0 | 0.0 |
+
+what was under way while the mind held one back, 2.5 s and more:
+  20:02:59  words 3021   5c6e2-line-231
+      +0.0 s  from here on it could have begun
+      +0.0 s  this settled for the lamp, name
+      +3.0 s  answer to this: said
+  20:08:28  words 3166   5c6e2-line-249
+      +0.0 s  from here on it could have begun
+      +0.0 s  this settled for the lamp, name
+      +3.2 s  answer to this: said
+
+each answer, the parts over 0.2 s:
+  20:01:45  6.2 s (6.2 at most), 0 in view   line over 4853, words 772, voice 562   5c6e2-line-227
+  20:02:07  3.6 s (3.6 at most), 0 in view   line over 930, for it? 822, words 1010, voice 812   5c6e2-line-228
+  20:02:23  3.2 s (3.2 at most), 0 in view   line over 1143, words 223, voice 1780   5c6e2-line-229
+  20:02:38  2.3 s (2.3 at most), 0 in view   line over 924, words 886, voice 475   5c6e2-line-230
+  20:02:59  6.8 s (6.8 at most), 0 in view   line over 1496, for it? 987, words 3021, voice 1305   5c6e2-line-231
+  20:03:16  2.5 s (2.5 at most), 0 in view   line over 1215, words 821, voice 457   5c6e2-line-232
+  20:03:29  6.3 s (6.3 at most), 0 in view   line over 5122, for it? 611, voice 477   5c6e2-line-233
+  20:04:00  2.4 s (2.4 at most), 0 in view   line over 1094, words 793, voice 546   5c6e2-line-235
+  20:04:33  6.2 s (6.2 at most), 0 in view   line over 4084, words 1027, voice 945   5c6e2-line-237
+  20:04:49  2.4 s (4.1 at most), 0 in view   line over 842, words 535, voice 1044   5c6e2-line-239
+  20:05:03  3.8 s (3.8 at most), 0 in view   line over 1255, words 1628, voice 925   5c6e2-line-240
+  20:06:19  2.3 s (2.3 at most), 0 in view   line over 1007, read again, waited 234, words 488, voice 563   5c6e2-line-241
+  20:06:33  2.0 s (2.0 at most), 0 in view   line over 1096, words 209, voice 711   5c6e2-line-242
+  20:06:47  2.1 s (2.1 at most), 0 in view   line over 925, words 357, voice 831   5c6e2-line-243
+  20:06:57  2.5 s (2.5 at most), 0 in view   line over 738, for it? 345, words 797, voice 664   5c6e2-line-244
+  20:07:24  4.0 s (4.0 at most), 0 in view   line over 3505, voice 400   5c6e2-line-245
+  20:07:47  2.3 s (3.2 at most), 0 in view   line over 872, words 848, voice 560   5c6e2-line-246
+  20:08:05  1.8 s (1.8 at most), 0 in view   line over 966, words 320, voice 473   5c6e2-line-247
+  20:08:17  1.8 s (1.8 at most), 0 in view   line over 1053, words 245, voice 480   5c6e2-line-248
+  20:08:28  4.6 s (4.6 at most), 0 in view   line over 893, words 3166, voice 551   5c6e2-line-249
+  20:08:54  1.9 s (1.9 at most), 0 in view   line over 813, words 425, voice 609   5c6e2-line-254
+  20:09:12  2.2 s (2.2 at most), 0 in view   line over 1152, for it? 403, others talk 302, voice 304   5c6e2-line-255
+  20:09:27  1.6 s (1.6 at most), 0 in view   line over 882, words 420, voice 295   5c6e2-line-257
+  20:09:37  3.7 s (5.4 at most), 0 in view   line over 2604, for it? 381, voice 581   5c6e2-line-258
+  20:09:49  2.2 s (2.2 at most), 0 in view   line over 1015, words 597, voice 601   5c6e2-line-259
+  20:10:26  2.3 s (2.3 at most), 0 in view   line over 922, read again, waited 635, voice 645   5c6e2-line-261
+  20:11:01  2.1 s (3.9 at most), 0 in view   line over 1032, words 549, voice 489   5c6e2-line-264
+  20:11:23  2.2 s (2.2 at most), 0 in view   line over 892, words 765, voice 504   5c6e2-line-265
+  20:11:43  1.8 s (1.8 at most), 0 in view   line over 1041, words 285, voice 467   5c6e2-line-266
+  20:12:07  1.8 s (1.8 at most), 0 in view   line over 1208, voice 414   5c6e2-line-267
+  20:12:25  2.4 s (5.5 at most), 0 in view   line over 1655, voice 565   5c6e2-line-269
+  20:12:44  3.5 s (3.5 at most), 0 in view, acted: light   line over 1043, first act 499, words 1305, voice 623   5c6e2-line-270
