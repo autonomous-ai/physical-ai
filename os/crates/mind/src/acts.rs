@@ -166,6 +166,39 @@ pub const STAYS: &str = "still_on";
 /// said to them word for word in 6 of 10, and this one told in its own words 10 of 10 (27 Dec).
 pub const IF_IT_STAYS: &str =
     "Say that you have forgotten it, and that this one is still on. Ask whether it should go too.";
+/// Why a [`FORGET`] was not done: it would take a [`CLOSEST`] line the same line was told, which the
+/// person never named ([`forgets_offered`]).
+pub const ASK_FIRST: &str = "ask_first";
+/// What the talk does with a [`FORGET`] held for [`ASK_FIRST`].
+pub const IF_CLOSEST: &str =
+    "Ask them whether they meant this one too, in its own words. Forget it only after their yes.";
+
+/// The [`CLOSEST`] line, of those this line was told (`offered`), that a [`FORGET`] would take by
+/// memory's own match of its words. Closest is what memory still keeps nearest by meaning, a guess at
+/// what they meant: "my husband drives a red Fiat" after "forget what I said about my car" (Nova, 29
+/// Dec). It is forgotten after the person's yes, at a line of theirs, never at the one it was told at.
+pub(crate) fn forgets_offered<'a>(call: &Call, offered: &'a [String]) -> Option<&'a str> {
+    if call.name != FORGET {
+        return None;
+    }
+    let about = pai_msgs::thought_forget::subjects_of(&[forget_words(&call.args["words"])]);
+    if about.is_empty() {
+        return None;
+    }
+    let mut lines = offered.iter();
+    let taken = lines.find(|line| pai_msgs::thought_forget::about_any(&about, line))?;
+    Some(taken.as_str())
+}
+
+/// A [`FORGET`] held for the person's yes ([`forgets_offered`]): the closest line it would take, to ask
+/// them about.
+pub(crate) fn ask_first(closest: &str) -> Value {
+    let mut told = not_taken(ASK_FIRST);
+    told[CLOSEST] = json!([closest]);
+    told["next"] = IF_CLOSEST.into();
+    told
+}
+
 /// The most words that name what to forget.
 pub const MOST_FORGET_WORDS: usize = 6;
 /// What the model is told of a [`FORGET`]'s words. Memory finds a line by its words as written, so
@@ -1328,7 +1361,7 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         ),
         function(
             FORGET,
-            "Forget one thing for good, only when clearly asked: \"forget what I told you about Anna\", never \"never mind\" or \"forget it\". Everything with all the words, as written, goes. If closest still holds what they meant, forget that too, by its own words. Unsure: ask.",
+            "Forget one thing for good, only when clearly asked: \"forget what I told you about Anna\", never \"never mind\" or \"forget it\". Everything with all the words, as written, goes. If closest still holds what they meant, ask them whether it is that one; forget it after their yes, by its own words. Unsure: ask.",
             json!({"type": "object", "properties": {"words": {
                 "type": "array", "items": {"type": "string"}, "description": FORGET_WORDS}},
                 "required": ["words"]}),

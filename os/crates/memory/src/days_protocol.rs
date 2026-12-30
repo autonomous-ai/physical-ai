@@ -2626,6 +2626,60 @@ mod tests {
         );
     }
 
+    /// A forget takes what was told of the thing it names, not a line of theirs about something else
+    /// that the lamp's reply went over too. Jade, 30 Dec (kit-nova-1229, s025/s026/s035): the reply to
+    /// "my husband drives a red Fiat" named the blue Volvo, and "forget what I said about my car"
+    /// (`removed=2 subjects=1 words=2`) took the husband's car with it. The reply goes, the line stays.
+    #[test]
+    fn a_forget_keeps_a_line_of_theirs_only_the_lamps_reply_named_it_in() {
+        let husband = "Hey, Lamp. My husband drives a red Fiat.";
+        for words in [["blue", "volvo"], ["drive", "volvo"]] {
+            let (_scratch, mut store) = Scratch::new("forget-by-their-line");
+            let mut at = NOW - 60_000;
+            let mut send = |mut request: Value| -> Value {
+                at += 1_000;
+                if request["op"] == "append" {
+                    request["at_unix_ms"] = at.into();
+                }
+                let line = answer(&mut store, request.to_string().as_bytes(), at).line;
+                serde_json::from_str(&line).unwrap()
+            };
+            let said = |heard: &str, said: &str| json!({"op":"append","heard":heard,"said":said});
+            for request in [
+                said(
+                    "Hey, Lamp. I drive a blue Volvo.",
+                    "A blue Volvo! Is it the old boxy kind, or a newer one?",
+                ),
+                said(
+                    husband,
+                    "A red Fiat! So there's a blue Volvo and a red Fiat on the drive. Is the Fiat the little round one, or one of the newer ones?",
+                ),
+            ] {
+                assert_eq!(send(request)["ok"], true);
+            }
+            let told = send(json!({"op":"forget_about","about":[words]}));
+            assert_eq!(told["ok"], true, "{words:?} {told}");
+            let left: Vec<(String, String)> = store
+                .db
+                .prepare("SELECT heard,said||text FROM entries ORDER BY id")
+                .unwrap()
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap();
+            assert_eq!(left, [(husband.to_owned(), String::new())], "{words:?}");
+            let found: i64 = store
+                .db
+                .query_row(
+                    "SELECT count(*) FROM search WHERE search MATCH 'volvo'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(found, 0, "{words:?}");
+        }
+    }
+
     /// A forget about a thing after a long talk (lamp-06c1, 21 Nov: ~101
     /// matching turns): every matching turn goes, none other, and each is
     /// told, in the answer and its pages and in the account's history

@@ -2129,7 +2129,13 @@ what goes (#13092), never one with another live source (#3113):
 `{ok:true,removed}`, the count of exchanges. All of them go in one
 transaction, each in turn as its own forget would: one commit, so a forget
 after a long talk answers in time (lamp-06c1, 21 Nov: ~101 matching turns
-took ~15 s at one commit each), and a failure part way removes none. A
+took ~15 s at one commit each), and a failure part way removes none. An
+exchange whose heard line has none of the subject's words, found by the
+lamp's reply alone, loses the reply and keeps the line: the line goes back
+by itself, with its time and speaker, in the same transaction
+(`line_not_about`; Jade, 30 Dec: the reply to "my husband drives a red
+Fiat" named the blue Volvo, and a forget of "my car" took both). The room's
+`forget_about` does the same. A
 turn's talk notes and nightly items kept past their exchanges' expiry (by
 `origins`) are found from what goes, through the `origins` index, not by
 joining every talk note and nightly item the person has: that join ran once

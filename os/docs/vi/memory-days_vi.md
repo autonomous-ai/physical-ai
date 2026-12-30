@@ -1836,7 +1836,12 @@ số ít) bị quên như `forget {id}` của một lượt nói, cùng những 
 `{ok:true,removed}`, số lượt nói. Tất cả bị xóa trong một giao dịch, lần
 lượt từng lượt như lệnh quên riêng của nó: một lần commit, nên quên sau một
 cuộc nói dài vẫn trả lời kịp (lamp-06c1, 21/11: ~101 lượt khớp mất ~15 s khi
-mỗi lượt một commit), và lỗi giữa chừng thì không xóa gì. Ghi chú trò
+mỗi lượt một commit), và lỗi giữa chừng thì không xóa gì. Một lượt nói mà
+lời nghe không có từ nào của chủ đề, chỉ khớp nhờ lời đáp của đèn, thì mất
+lời đáp và giữ lời nghe: lời nghe được ghi lại một mình, cùng thời điểm và
+người nói, trong cùng giao dịch (`line_not_about`; Jade, 30/12: lời đáp cho
+"my husband drives a red Fiat" nhắc chiếc Volvo xanh, và quên "my car" đã
+xóa cả hai). `forget_about` của phòng cũng vậy. Ghi chú trò
 chuyện và mục ban đêm của một lượt còn giữ quá hạn các lượt nói của chúng
 (qua `origins`) được tìm từ những gì bị xóa, qua chỉ mục của `origins`, không
 bằng cách nối mọi ghi chú và mục ban đêm của người đó: phép nối ấy chạy mỗi

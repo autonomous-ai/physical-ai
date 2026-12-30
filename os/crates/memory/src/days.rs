@@ -2871,6 +2871,7 @@ impl Days {
         keep_origins(&tx)?;
         let (mut removed, mut gone, mut unsent) = (0, Vec::new(), None);
         for id in matching {
+            let line = line_not_about(&tx, person, id, subjects)?;
             if let Some((count, took, kept)) = forget_in(
                 &tx,
                 person,
@@ -2885,6 +2886,33 @@ impl Days {
                 }
                 gone.extend(took);
                 unsent = crate::history_unsent::joined(unsent, kept);
+                // Only the lamp's reply named it (it went over something else they said, Jade 30 Dec:
+                // "my husband drives a red Fiat" / "So there's a blue Volvo and a red Fiat"): the reply
+                // went, and their own line stays, by itself, at its time.
+                if let Some((at, heard, speaker)) = line.filter(|_| count > 0) {
+                    let id = next_id(&tx, person)?;
+                    let record = Record {
+                        id,
+                        person: person.as_str().into(),
+                        kind: "exchange".into(),
+                        at_unix_ms: at,
+                        heard: heard.clone(),
+                        said: String::new(),
+                        text: String::new(),
+                        category: None,
+                        source_ids: vec![],
+                        supersedes: None,
+                        active: true,
+                    };
+                    insert_record(&tx, &record, &self.local, self.now)?;
+                    if let Some(speaker) = speaker {
+                        tx.execute(
+                            "INSERT INTO speakers(rid,speaker) SELECT rid,?3 FROM entries WHERE person=?1 AND id=?2",
+                            params![person.as_str(), id, speaker],
+                        )?;
+                    }
+                    crate::semantic::index(&mut self.semantic, &tx, person, id, &heard);
+                }
             }
         }
         tx.commit()?;
@@ -2897,7 +2925,9 @@ impl Days {
     }
 
     /// `person`'s own exchanges with every key word of any of `subjects`,
-    /// oldest first ([`Self::exchanges_forget`]).
+    /// oldest first ([`Self::exchanges_forget`]). The lamp's reply is looked
+    /// through too: what it said back of the thing goes with it, but a line
+    /// of theirs that doesn't name it stays ([`line_not_about`]).
     fn exchanges_about(&self, person: &Person, subjects: &[Vec<String>]) -> Result<Vec<u64>> {
         let mut statement = self.db.prepare(
             "SELECT id,heard,said||' '||text FROM entries WHERE person=?1 AND kind='exchange' ORDER BY id",
@@ -5224,6 +5254,37 @@ fn record_fields(row: &rusqlite::Row<'_>, person: &Person) -> rusqlite::Result<R
         supersedes: None,
         active: row.get(7)?,
     })
+}
+
+/// A forget by words finds what the person named, and a forget takes what was told of it: their own
+/// line when it names the thing, the lamp's reply whenever it does. `person`'s exchange `id` whose line
+/// (`heard`) has the words of none of `subjects`, found by the lamp's reply alone: its time, that line,
+/// and who was seen saying it, so the line stays when the exchange goes ([`Days::forget_each`]). None
+/// for anything else. A reply goes over more than its line (Jade, 30 Dec: "my husband drives a red
+/// Fiat" was answered "So there's a blue Volvo and a red Fiat on the drive"), so one forget of "my
+/// car" took the husband's too.
+fn line_not_about(
+    db: &Connection,
+    person: &Person,
+    id: u64,
+    subjects: &[Vec<String>],
+) -> Result<Option<(u64, String, Option<String>)>> {
+    let line = db
+        .query_row(
+            "SELECT e.at_unix_ms,e.heard,(SELECT s.speaker FROM speakers s WHERE s.rid=e.rid) FROM entries e WHERE e.person=?1 AND e.id=?2 AND e.kind='exchange'",
+            params![person.as_str(), id],
+            |r| {
+                Ok((
+                    r.get::<_, u64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                ))
+            },
+        )
+        .optional()?;
+    Ok(line.filter(|(_, heard, _)| {
+        !heard.trim().is_empty() && !crate::subjects::about_any(subjects, heard)
+    }))
 }
 
 fn read_record(db: &Connection, person: &Person, id: u64) -> Result<Option<Record>> {

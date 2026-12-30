@@ -2446,6 +2446,7 @@ impl Mind {
             says_it_looks: None,
             handed_on: false,
             names_it: false,
+            offered: Vec::new(),
             pictures: Default::default(),
             view_us: 0,
             telling: self.telling(
@@ -4136,6 +4137,13 @@ impl Mind {
                 results.push(result);
                 continue;
             }
+            // A closest is the model's guess at what they meant, by meaning: one forget of it at the line
+            // that was told it would take what they never named (Nova, 29 Dec: "forget what I said about
+            // my car" took "my husband drives a red Fiat" too). It goes only after their yes.
+            if let Some(closest) = acts::forgets_offered(call, &answer.offered) {
+                results.push(acts::ask_first(closest));
+                continue;
+            }
             let actors = self.actors.clone();
             let cut = line.cut.as_ref().map(|cut| cut.line.as_str());
             let (ask, cause, settings, call) = (
@@ -4258,6 +4266,10 @@ impl Mind {
                             let (stays, mut left) = tokio::join!(stays, left);
                             if left["ok"] == true {
                                 result[acts::CLOSEST] = left["found"].take();
+                                let lines = result[acts::CLOSEST].as_array().into_iter().flatten();
+                                answer.offered.extend(
+                                    lines.filter_map(|line| line.as_str().map(str::to_owned)),
+                                );
                             }
                             if !stays.is_empty() {
                                 result[acts::STAYS] = serde_json::json!(stays);
@@ -6179,6 +6191,9 @@ struct Answer {
     /// This line asked memory to forget something, whatever memory answered. Kept, the line itself
     /// would be something of it: asked again, memory would forget that and the lamp say it was done.
     names_it: bool,
+    /// What memory still keeps closest to a forget's words, as this line's forgets were told it
+    /// ([`acts::CLOSEST`]): none of it is forgotten at this line, only after the person's yes.
+    offered: Vec<String>,
     /// Its rows of the day's record.
     telling: record::Telling,
 }
