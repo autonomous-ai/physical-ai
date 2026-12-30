@@ -11369,3 +11369,122 @@ fn a_contact_is_one_entry_once_it_is_over() {
     run.feed(Input::TouchEnded, "controls", T0 + 18 * S, end);
     assert_eq!(touches(&mut run).len(), 3);
 }
+
+/// A face found in the place of a lost one is taken for them, and both are there a moment later: 119 times in an hour with people at the
+/// back of the room (30 Dec), and it had been a guess. Where the eyes had said it was the same person, it is put right.
+#[test]
+fn a_guess_taken_back_is_no_entry_and_what_the_eyes_said_is() {
+    use pai_msgs::PutRightWhat as What;
+    let play = |new: Value| {
+        let mut run = Replay::new();
+        run.world.view(T0 - S, false);
+        for half in 0..40u64 {
+            let at = T0 + half * 500 * MS;
+            // They turn away, so that something is told of them.
+            let mut second = face_json("f2", 0.3, half < 16, None);
+            for (name, value) in new.as_object().unwrap() {
+                second[name] = value.clone();
+            }
+            let first = face_json("f1", 0.3, true, None);
+            let look = match half {
+                0..10 => json!({"faces": [first]}),
+                10..12 => json!({"faces": []}),
+                12..24 => {
+                    json!({"faces": [second], "again": new.get("again").unwrap_or(&json!({}))})
+                }
+                _ => json!({"faces": [first, second]}),
+            };
+            run.feed(Input::Faces, "eyes", at, look);
+            run.presence(at, true, 0);
+            run.world.view(at, false);
+            assert_eq!(run.counts.unreadable, 0);
+        }
+        let list = run.world.happened();
+        let told = put_right(&list);
+        told.into_iter().map(|(what, _)| what).collect::<Vec<_>>()
+    };
+    // By the time alone they have a number of their own; by the place they had the other's, and it was told of that one.
+    assert_eq!(play(json!({})), []);
+    assert_eq!(play(json!({"follows": "f1"})), [What::NotTheOneBefore]);
+    let by_print = play(json!({"again": {"f2": "f1"}}));
+    assert_eq!(by_print, [What::NotTheOneBefore]);
+}
+
+/// Somebody sits down where Ana sat and is taken for her by the place alone. They turn away; then Ana is there again beside them.
+#[test]
+fn what_was_told_of_them_while_they_were_taken_for_her_is_not_left_as_hers() {
+    for follows in [true, false] {
+        let mut run = Replay::new();
+        run.world.view(T0 - S, false);
+        for half in 0..40u64 {
+            let at = T0 + half * 500 * MS;
+            let first = face_json("f1", 0.3, true, None);
+            let mut second = face_json("f2", 0.3, half < 16, None);
+            if follows {
+                second["follows"] = json!("f1");
+            }
+            let look = match half {
+                0..10 => json!({"faces": [first]}),
+                10..12 => json!({"faces": []}),
+                12..24 => json!({"faces": [second]}),
+                _ => json!({"faces": [first, second]}),
+            };
+            run.feed(Input::Faces, "eyes", at, look);
+            if !(10..24).contains(&half) {
+                run.world.known_faces(vec![crate::known::KnownFace {
+                    face: "f1".into(),
+                    person: "p-0123456789abcdef".into(),
+                }]);
+            }
+            run.presence(at, true, 0);
+            run.world.view(at, false);
+        }
+        let list = run.world.happened();
+        let away = |one: &&pai_msgs::Happened| one.kind == WorldEventKind::FacingAway;
+        let away = list.entries.iter().find(away).unwrap();
+        assert_eq!(
+            away.person, None,
+            "follows {follows}: her name on what somebody else did"
+        );
+        let right = list.entries.iter().filter_map(|one| one.rights);
+        let right: Vec<_> = right.map(|rights| (rights.n, rights.what)).collect();
+        let theirs = (away.n, pai_msgs::PutRightWhat::NotTheOneBefore);
+        assert_eq!(right, Vec::from_iter(follows.then_some(theirs)));
+    }
+}
+
+/// Somebody is taken for a lost one by the time alone and has turned away, and then the eyes' print says they are somebody else: whoever
+/// has read that entry learns of it, also when they are gone a look later (Learn on #13196).
+#[test]
+fn the_first_word_that_a_guess_is_somebody_else_is_an_entry() {
+    use pai_msgs::PutRightWhat as What;
+    for stays in [true, false] {
+        let mut run = Replay::new();
+        run.world.view(T0 - S, false);
+        for half in 0..35u64 {
+            let at = T0 + half * 500 * MS;
+            let look = match half {
+                0..10 => json!({"faces": [face_json("f1", 0.3, true, None)]}),
+                10..12 => json!({"faces": []}),
+                12..24 => json!({"faces": [face_json("f2", 0.3, half < 16, None)]}),
+                24 => {
+                    json!({"faces": [face_json("f2", 0.3, false, None)], "unlike": {"f2": ["f1"]}})
+                }
+                _ if stays => {
+                    json!({"faces": [face_json("f2", 0.3, false, None)], "unlike": {"f2": ["f1"]}})
+                }
+                _ => json!({"faces": []}),
+            };
+            run.feed(Input::Faces, "eyes", at, look);
+            run.presence(at, true, 0);
+            run.world.view(at, false);
+        }
+        assert_eq!(run.counts.unreadable, 0);
+        let told = put_right(&run.world.happened());
+        assert_eq!(
+            told,
+            [(What::SomebodyElse, WorldEventKind::FacingAway)],
+            "{stays}"
+        );
+    }
+}
