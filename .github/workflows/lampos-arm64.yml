@@ -735,6 +735,14 @@ jobs:
           --build-log os/arm64-schedule-example.jsonl
           --build-log os/arm64-expression-example.jsonl
           --out os/arm64-out
+      # Beside the export and in none of its lists: a count's own tool (`examples/witness.rs`), for whoever tries it on the test lamp.
+      - name: hand over the witness, a count's own tool
+        uses: actions/upload-artifact@v4
+        with:
+          name: witness-arm64-${{ github.event.pull_request.head.sha || github.sha }}
+          path: os/target/release/examples/witness
+          if-no-files-found: error
+          retention-days: 7
       # A restored target/release can also contain retired executables.
       # The fresh export covers every binary in the current Cargo inventory.
       - name: classify every exported product binary for the lamp-os package
