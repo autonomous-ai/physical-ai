@@ -1735,6 +1735,42 @@ fn what_is_owed_never_goes_before_an_answer_whichever_comes_first() {
     }
 }
 
+/// What a person set to sound at its time waits for whoever speaks, and for no answer that hasn't begun: with somebody talking all the
+/// while it came 21 s late (`board23` on the lamp, 30 December). The answer is said behind it, whole. One that is there already is
+/// broken at its next sentence, as ever.
+#[test]
+fn what_rings_waits_for_no_answer_that_has_not_begun() {
+    let due = |id: &str| Ask {
+        answers_nobody: true,
+        rings: true,
+        between: true,
+        cause: Some("due-1".to_owned()),
+        ..answer(id)
+    };
+    // Asked while they still speak, or once it is known that they spoke to the lamp.
+    for first in [true, false] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        if first {
+            room.desk.ask(due("d"), line("t-d")).unwrap();
+            assert!(room.steps(20).is_empty(), "somebody speaks");
+        }
+        room.desk
+            .talks(of_line("l-1", TurnState::Ended, Some(true)));
+        room.desk.judged(&verdict("l-1", true));
+        if !first {
+            room.desk.ask(due("d"), line("t-d")).unwrap();
+        }
+        assert_eq!(room.steps(3), ["d: begun"], "{first}");
+        room.desk.ask(answer("a"), line("t-a")).unwrap();
+        assert_eq!(
+            room.steps(300),
+            ["d: begun", "d: Did - - 8", "a: begun", "a: Did - - 8"],
+            "{first}"
+        );
+    }
+}
+
 /// Somebody calls it over its own words: they are silent, and it listens. An answer that sounds in a pause of its
 /// line is speaking.
 #[test]
