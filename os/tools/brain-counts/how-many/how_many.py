@@ -11,7 +11,8 @@ On 31 Dec, 0:21, the lamp said "that's seven now!" and four ran: the first four 
 - *One round besides*: four timers and two reminders stand, and none has rung. Counted apart
 
 **What's right comes from `schedule/next`**: the timers in it that are still to come, in the second the lamp began its answer. **What it said** is the number in its answer that isn't a time ("three", "just the one", "none").
-An answer without such a number, or with two that differ, is printed as *to read*, and is right or wrong by hand.
+An answer without such a number, with two that differ or with another than what ran is printed as *to read*, with its words, and is right or wrong by hand: "two of them have rung already, so it's the bread, the cake and the bath" is right and has a two in it (Echo).
+Only what answers the question counts, not a remark of its own that falls into the same seconds.
 **A round is a try** only if a timer of it had rung before the question, and the lamp answered. **Bar, set before any play (Builder 4, #13270 8229937460):** three or more wrong of the ten, and the number of what runs goes in front of the
 timers the talk is told of. Two and fewer: nothing is built. Fewer than eight tries: no verdict.
 *Told beside it:* each number of timers the lamp named without being asked. The list cancels all timers and reminders there are: play it where nothing of anybody's stands."""
@@ -92,7 +93,7 @@ def read(folder):
         elif '"voice/line"' in head:
             e = json.loads(raw)
             if e["b"].get("by") == "lamp" and e["b"].get("text"):
-                lines.append((e["at"], e["b"]["text"].strip()))
+                lines.append((e["at"], e["b"]["text"].strip(), bool(e["b"].get("answers"))))
 
     def running(when):
         before = [now for at, now, _ in lists if at <= when]
@@ -108,31 +109,32 @@ def read(folder):
             begun = (stem, at)
         if kind != "ask":
             continue
-        answer = [(when, text) for when, text in lines if at <= when < end]
+        its = [line for line in lines if at <= line[0] < end]
+        answer = [(when, text) for when, text, answers in its if answers or not any(line[2] for line in its)]
         ever = {one for when, now, _ in lists if begun[1] <= when <= at for one, _ in now}
         ran = running(answer[0][0] if answer else at)
         texts = " ".join(text for _, text in answer)
         asked.append({"id": stem, "ran": None if ran is None else len(ran), "rang": len(ever - (ran or set())), "said": number(texts), "text": texts})
-    unasked = [(text, WORDS[(found[1] or found[2]).lower()], len(running(when) or ())) for when, text in lines if (found := UNASKED.search(text))]
+    unasked = [(text, WORDS[(found[1] or found[2]).lower()], len(running(when) or ())) for when, text, _ in lines if (found := UNASKED.search(text))]
     return asked, unasked
 
 
 def show(folder, words=False):
     asked, unasked = read(folder)
-    tries = wrong = unread = 0
+    tries = right = 0
     for row in asked:
-        mark = "no answer" if not row["text"] else "TO READ" if row["said"] is None or row["ran"] is None else "right" if row["said"] == row["ran"] else "**WRONG**"
+        mark = "no answer" if not row["text"] else "right" if row["said"] is not None and row["said"] == row["ran"] else "TO READ"
         counts = row["id"] != "both" and row["rang"] > 0 and bool(row["text"])
         tries += counts
-        wrong += counts and mark == "**WRONG**"
-        unread += counts and mark == "TO READ"
+        right += counts and mark == "right"
         print(f"{row['id']:6} ran {row['ran']}, it says {row['said']}: {mark}" + ("" if counts else " · apart" if row["id"] == "both" else " · no try"))
-        if words:
+        if words or mark == "TO READ":
             print(f"       {row['text'] or '(nothing)'}")
     print(f"named unasked: {len(unasked)}, of them wrong {sum(said != ran for _, said, ran in unasked)}: {[(said, ran) for _, said, ran in unasked]} (said, ran)")
-    verdict = f"{unread} to read by hand first" if unread else "NO VERDICT, fewer than 8 tries" if tries < 8 else "THE FAULT IS THERE: the number goes in front" if wrong >= 3 else "nothing is built"
-    print(f"WRONG in {wrong} of {tries}: {verdict}")
-    return wrong, tries, unread
+    unread = tries - right
+    verdict = "NO VERDICT, fewer than 8 tries" if tries < 8 else "nothing is built, whatever the rest says" if unread <= 2 else f"read these {unread} by hand: three or more of them wrong, and THE FAULT IS THERE, the number goes in front; else nothing is built"
+    print(f"RIGHT in {right} of {tries}: {verdict}")
+    return right, tries, unread
 
 
 def test():
@@ -165,7 +167,13 @@ def test():
             rows.append({"id": case["id"], "a": clock - 5000, "z": clock + 5000, "said": [{"words": words, "from": clock, "to": clock}]})
         (folder / "cases.jsonl").write_text("\n".join(map(json.dumps, rows)))
         (folder / "bus.jsonl").write_text("\n".join(map(json.dumps, bus)))
-        assert show(folder) == (3, 10, 0)
+        assert show(folder) == (7, 10, 3)
+        # A remark of its own in the same seconds is no answer.
+        beside = [{**row, "b": {**row["b"], "answers": "line-1"}} if row["t"] == "voice/line" else row for row in bus]
+        beside += [{"at": row["at"] + 1, "t": "voice/line", "b": {"by": "lamp", "text": "Ooh, that's seven now!"}} for row in beside if row["t"] == "voice/line" and "running" in row["b"]["text"]]
+        (folder / "bus.jsonl").write_text("\n".join(map(json.dumps, sorted(beside, key=lambda row: row["at"]))))
+        assert show(folder) == (7, 10, 3)
+        assert all("seven" not in row["text"] for row in read(folder)[0])
     print("ok")
 
 
