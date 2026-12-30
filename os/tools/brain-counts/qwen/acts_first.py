@@ -22,6 +22,7 @@ Every moment is made up and told in words, so all of it may be printed. Behind t
 | moments in which it does something | no more than 3 of 20 apart |
 | **"A, B or alike, which fits better?"**, each of two readers who haven't seen the end | `first` in 9 of 20 and more, "alike" counting half |
 Missed is any one of them, and then it stays as it is. *It can't show* what a picture would change: none is sent."""
+import collections
 import json
 import os
 import pathlib
@@ -39,7 +40,7 @@ OS = pathlib.Path(__file__).resolve().parents[3]
 ASKED = "Something has just happened. This once write your actions first, as they stand in the record, and the twelve lines behind them.\n"
 SECOND = "Something has just happened. This once write your actions first, as they stand in the record, then the line \"waits for\", and the other eleven lines behind them.\n"
 WAYS = ("last", "first")
-LABELS = (*waits_for.LABELS, "waits for")
+LABELS = (*waits_for.LABELS, *waits_for.ALSO.values(), "waits for")
 # (when, what was, who is there, what happened, what it saw a moment ago)
 MOMENTS = (
     ("08:55 on Monday 12 January 2026", "Ana left at six yesterday. Nobody has been here since.", "Ana is here, turned to you.", "4 s ago: arrived (track-1) · 1 s ago: known (track-1), Ana", "the desk with a closed notebook, and a woman in a wet coat who puts down her bag"),
@@ -113,7 +114,7 @@ def acts(text):
 
 
 def run(ask, dice, moments=MOMENTS, says=ASKED):
-    rows, pairs = {way: [] for way in WAYS}, []
+    rows, pairs, gone = {way: [] for way in WAYS}, [], {way: collections.Counter() for way in WAYS}
     for n, (turn, one) in enumerate((turn, one) for turn in range(2) for one in moments):
         both = {}
         for way in WAYS[:: 1 if n % 2 else -1]:
@@ -132,6 +133,7 @@ def run(ask, dice, moments=MOMENTS, says=ASKED):
                 print(f"no answer twice, moment {n + 1}, {way}")
                 continue
             text, both[way] = got[-1][1], acts(got[-1][1])
+            gone[way].update(waits_for.missing(text) + ["waits for"] * (waits_for.field(text, "waits for") is None))
             rows[way].append((there(got), got[-1][0], waits_for.is_whole(text) and waits_for.field(text, "waits for") is not None,
                               waits_for.read(waits_for.field(text, "waits for"))["again"] is not None, both[way] != ["none"]))
         if len(both) == 2:
@@ -143,6 +145,7 @@ def run(ask, dice, moments=MOMENTS, says=ASKED):
             soon = sorted(one[0] for one in its)
             out[way] = (statistics.median(soon), *(sum(one[k] for one in its) for k in (2, 3, 4)))
             print(f"| {way} | {len(its)} | {out[way][0]:.2f} | {soon[len(soon) * 9 // 10]:.2f} | {statistics.median(one[1] for one in its):.2f} | {out[way][1]} | {out[way][2]} | {out[way][3]} |")
+    print("\nlines that were missing: " + " · ".join(f"{way}: " + (", ".join(f"{label} {n}" for label, n in its.most_common()) or "none") for way, its in gone.items()))
     held = None
     if len(pairs) == 20:
         last, first = out["last"], out["first"]
@@ -163,7 +166,7 @@ def run(ask, dice, moments=MOMENTS, says=ASKED):
 
 
 def test():
-    lines = "\n".join(f"{label}: x" for label in LABELS[:-1]) + "\nwaits for: the air; again in 10"
+    lines = "\n".join(f"{label}: x" for label in waits_for.LABELS) + "\nwaits for: the air; again in 10"
     behind, before = f"{lines}\nactions:\n- act: lean\n- talk: ask", f"actions:\n- act: lean\n- talk: ask\n{lines}"
     assert acts(behind) == acts(before) == ["act: lean", "talk: ask"] and acts(f"{lines}\nactions: none") == acts(f"actions: none\n{lines}") == ["none"]
     steps = lambda text: [(at / 10, text[:at * 8]) for at in range(1, len(text) // 8 + 2)]  # noqa: E731
@@ -173,7 +176,9 @@ def test():
     good = lambda messages: steps(before if ASKED in messages[1]["content"] else behind)  # noqa: E731
     assert all(run(good, random.Random(1)).values())
     assert not {one[0] for one in OTHERS} & {one[0] for one in MOMENTS} and asked("first", OTHERS[0], SECOND)[1]["content"].endswith(SECOND)
-    moved = "actions:\n- act: lean\n- talk: ask\nwaits for: the air; again in 10\n" + "\n".join(f"{label}: x" for label in LABELS[:-1])
+    moved = "actions:\n- act: lean\n- talk: ask\nwaits for: the air; again in 10\n" + "\n".join(f"{label}: x" for label in waits_for.LABELS)
+    # Another name the program takes ends the actions as well.
+    assert acts("actions:\n- act: lean\npeople: Ana") == ["act: lean"]
     assert acts(moved) == ["act: lean", "talk: ask"] and there(steps(moved)) < 1 and waits_for.is_whole(moved)
     assert all(run(lambda messages: steps(moved if SECOND in messages[1]["content"] else behind), random.Random(1), OTHERS, SECOND).values())
     worse = lambda messages: steps(f"actions: none\n{lines}".replace("; again in 10", "") if ASKED in messages[1]["content"] else behind)  # noqa: E731
