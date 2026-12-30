@@ -223,10 +223,22 @@ def read(told, finds=False, thrown=None):
     def is_open(line, moment):
         return moment < over.get(line, float("inf"))
 
+    # Whose voice each line was told to be, from when on: a number, another one later, or that it's nobody's that is known (contract 0.512: a correction counts from then on, Rebrand on #13196, 30 December, 16:09).
+    whose_was = collections.defaultdict(list)
+    for at, body in of["hearing/line"]:
+        if (body.get("sound") or {}).get("voice") is not None:
+            whose_was[body["line"]].append((lamp(at), body["sound"]["voice"]))
+        for known in body.get("voices", []):
+            whose_was[known["of"]].append((lamp(at), known.get("voice")))
+
+    def whose_at(line, moment):
+        """The number that line has: in the end, or as it was told by that moment."""
+        return voice.get(line) if moment is None else next((number for at, number in reversed(whose_was[line]) if at <= moment), None)
+
     def is_anothers(line, moment, its):
-        """Whether both have a voice's number and they aren't the same: at all, or, with a moment, on the bus by then. The ear has them a little sooner."""
-        asked_by = {voice[one] for one in its if one in voice}
-        return line in voice and bool(asked_by) and voice[line] not in asked_by and (moment is None or numbered.get(line, moment + 1) <= moment and any(numbered.get(one, moment + 1) <= moment for one in its))
+        """Whether both have a voice's number and they aren't the same: at all, or, with a moment, as the bus had it by then. The ear has them a little sooner."""
+        number, asked_by = whose_at(line, moment), {whose_at(one, moment) for one in its} - {None}
+        return number is not None and bool(asked_by) and number not in asked_by
 
     def begins_if(mode, ready, until, its):
         """When a ready answer would begin: "today", as `desk.rs`, `quiet`, has it; "over", if no line that is over were waited for any more; "quiet", nor one that pauses; "another", neither where it's another's voice. A line in which somebody

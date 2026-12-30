@@ -231,6 +231,13 @@ class Ready(unittest.TestCase):
         ways = lambda told: tuple(round(play(13.6, told)[mode]["begins"] / 1000, 1) for mode in ("another", "another at last"))
         self.assertEqual([ways(also(2, 11)), ways(also(2, 12)), ways(also(1, 11))], [(0.5, 0.5), (1.5, 0.5), (3.0, 3.0)])
         self.assertEqual(ways([one if one[1] != "hearing/line" else (one[0], one[1], {**one[2], "sound": {}}) for one in pauses]), (3.0, 3.0))
+        # Told to be the asker's at first, and another's later (Rebrand, 30 December, 16:09): from then on, or not at all if that comes behind the answer; and the other way round.
+        def corrected(first, then, at, of_="l-2"):
+            first_l = {"l-2": first, "l-1": 1}
+            told = [(when, topic, {**body, "sound": {"voice": first_l["l-2"]}}) if topic == "hearing/line" else (when, topic, body) for when, topic, body in pauses]
+            return [(11, "hearing/line", {"line": "l-2", "words": "x", "final": False, "sound": {"voice": first}}), *told, (at, "hearing/line", {"line": "l-9", "words": "x", "final": True, "voices": [{"of": of_, "voice": then}]})]
+        self.assertEqual([ways(corrected(1, 2, 12)), ways(corrected(1, 2, 14)), ways(corrected(2, 1, 12)), ways(corrected(2, None, 12))], [(1.5, 0.5), (3.0, 0.5), (0.5, 3.0), (0.5, 3.0)])
+        self.assertEqual(ways(corrected(1, 3, 12, of_="l-1")), (1.5, 0.5))
         # It was for the lamp: the answer was let go for it, and never heard.
         self.assertTrue(play(12, [*others, verdict("l-2", 12, True)], "user_interrupted")["over"]["for_the_lamp"])
         # In a line in which somebody called it waits in each way.
