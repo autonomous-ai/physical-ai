@@ -1,4 +1,5 @@
 world/happened.rs LINES_KEPT	plumbing	a bound on memory: the lines known by id, with no words
+world/happened.rs OF_THE_MOMENT_KEPT	plumbing	How many entries of the moment a full list keeps beside what happened: a share of its 64 places. It says what is kept, and never what the lamp does.
 world/here.rs HELD_US	plumbing	`RoomPresence::SOMEONE_WITHIN_S` in microseconds: a voice holds somebody as long as a face does, as it did in pai-eyes
 world/lib.rs PENDING_MOST	plumbing	a bound on memory: lines whose verdict hasn't come
 world/speaker.rs AHEAD	signal	how much better one face's lips must fit a line than another's to be the ones that said it: under it nobody is named; counted on 654 lines of two people in view
