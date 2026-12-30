@@ -1,0 +1,44 @@
+**world_state.jsonl.gz ends in the middle of its packing:** it is read up to there
+2026-12-30, 06:05:51 to 07:05:13, from the lamp's own record
+
+| topic | said by | sent, by its writer's numbers | in the record | **missing** | **out of order** | longest without one |
+|---|---|---:|---:|---:|---:|---:|
+| `act/request` | attention, expression, gate, mind, thought, 7 starts | 2693 | 2693 | 0 | 0 | - |
+| `world/state` | lamp_world, 2 starts | 32303 | 32303 | 0 | 0 | 17.2 s, 06:10:15 |
+| `schedule/due` | schedule, 2 starts | 3617 | 3617 | 0 | 0 | 17.7 s, 06:10:14 |
+| `controls/touch` | nobody here | 0 | 0 | - | - | - |
+
+## `act/request`: did `pai-act` take it?
+
+| what was asked | asked | told on `act/turns` | on `act/progress` alone | on neither, by a hole in the record | **on neither, and the record is whole** | within 0.2 s, of 100 of those on `act/turns` | middle, 99 in 100, longest, ms |
+|---|---:|---:|---:|---:|---:|---:|---|
+| act | 203 | 203 | 0 | 0 | 0 | 100.0 | 14, 33, 39 |
+| body | 29 | 29 | 0 | 0 | 0 | 100.0 | 16, 34, 34 |
+| call | 96 | 96 | 0 | 0 | 0 | 100.0 | 20, 36, 36 |
+| feel | 272 | 272 | 0 | 0 | 0 | 100.0 | 7, 30, 57 |
+| light | 324 | 324 | 0 | 0 | 0 | 100.0 | 4, 25, 27 |
+| note | 36 | 36 | 0 | 0 | 0 | 100.0 | 18, 32, 32 |
+| skill | 9 | 9 | 0 | 0 | 0 | 100.0 | 14, 26, 26 |
+| stop | 3 | 0 | 0 | - | none is told, by contract | - | -, -, - |
+| talk | 124 | 124 | 0 | 0 | 0 | 100.0 | 13, 31, 34 |
+
+`act/turns` itself: 1852 in the record, 0 missing by its writer's numbers
+
+Taken in another order than the same program asked: 0 of 1093
+
+## By what went on: right of all, and the share where there are ten occasions and more
+
+| topic | quiet | talking | dancing | writer begun anew | reader begun anew | eight hours on end | sum of the shares through six, times ten |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `act/request` | 943 of 943, 7 occasions, counts 0 | 1750 of 1750, 3 occasions, counts 0 | 0 of 0, 0 occasions, counts 0 | 2 of 2, 2 occasions, counts 0 | 0 of 0, 0 occasions, counts 0 | 0, the longest 1.0 h, counts 0 | 0.00 |
+| `world/state` | 13794 of 13794, 7 occasions, counts 0 | 18509 of 18509, 1 occasions, counts 0 | 0 of 0, 0 occasions, counts 0 | 1 of 1, 1 occasions, counts 0 | not in a record | 0, the longest 1.0 h, counts 0 | 0.00 |
+| `schedule/due` | 1934 of 1934, 7 occasions, counts 0 | 1683 of 1683, 1 occasions, counts 0 | 0 of 0, 0 occasions, counts 0 | 1 of 1, 1 occasions, counts 0 | not in a record | 0, the longest 1.0 h, counts 0 | 0.00 |
+| `controls/touch` | - | - | - | - | - | - | not to be told from this record |
+
+## `controls/touch`: did `pai-world` take it?
+
+0 with touch switched on (none), 0 told on `world/events`, within 0.2 s - of 100, the longest - ms; a `touch` with nothing before it: 0
+
+## What the bus itself could not hand to a reader, by `pai-bus drops`
+
+not given: so of who reads `world/state` and `schedule/due` nothing is told here
