@@ -436,7 +436,7 @@ fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
     if !pai_thought::weigh::is_new(event.kind) {
         fresh.slight.push(event_told(event, no_start));
     }
-    if !event.kind.starts_a_step() {
+    if !event.kind.starts_a_step() || !begins {
         fresh.own.push(event_told(event, no_start));
     } else {
         if let Some(reference) = &event.r#ref {
@@ -2155,18 +2155,19 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// A head that turned is told, and as nothing new, so it ends no question whether a skill fits; a pat is new.
+    /// A head that turned is told, begins no thought, and is nothing new, so it ends no question whether a skill fits; a pat is new.
     #[test]
     fn a_head_that_turned_is_told_as_nothing_new() {
         let told = |kind: &str| {
             let event = serde_json::json!({"kind": kind, "ref": "f", "at_us": 5});
             let mut fresh = Fresh::default();
             happened(&serde_json::from_value(event).unwrap(), false, &mut fresh);
-            (fresh.events, fresh.slight, fresh.new)
+            (fresh.events, fresh.own, fresh.slight, fresh.new)
         };
         let one = |what: &str| vec![format!("{what} (f)")];
-        assert_eq!(told("facing"), (one("facing"), one("facing"), false));
-        assert_eq!(told("touch"), (one("touch"), vec![], true));
+        let facing = one("facing");
+        assert_eq!(told("facing"), (vec![], facing.clone(), facing, false));
+        assert_eq!(told("touch"), (one("touch"), vec![], vec![], true));
     }
 
     /// Each line is taken once, and its second reading as that. What the first reader made nothing of is

@@ -14622,18 +14622,19 @@ async fn what_waits_for_room_is_said_though_nothing_is_new() {
     assert_eq!(goes_on(&mut stream, 25, &among(false)).await.len(), 1);
 }
 
-/// Who comes, goes, is known or turns to the lamp is no fact of `world_differs`, as a face is lost for a look all the time: that begins a thought by
-/// its event alone. So these four may never leave [`crate::weigh::begins`] (Stage, 30 December).
+/// Who arrives, leaves or is known begins a thought by its event, and so does somebody who comes near or moves back once that has held: no fact of
+/// `world_differs` says it. A face that comes, goes or turns is told with the next one (30 December, #13196).
 #[test]
-fn who_comes_and_goes_begins_a_thought_by_its_event() {
+fn who_arrives_begins_a_thought_and_a_glance_none() {
     use pai_msgs::WorldEventKind as Kind;
     for kind in [
-        Kind::FaceCame,
-        Kind::FaceGone,
+        Kind::Arrived,
+        Kind::Left,
         Kind::Known,
-        Kind::Facing,
         Kind::Near,
         Kind::MovedBack,
+        Kind::Called,
+        Kind::Touch,
     ] {
         assert!(crate::weigh::begins(kind), "{kind:?}");
     }
@@ -14642,6 +14643,11 @@ fn who_comes_and_goes_begins_a_thought_by_its_event() {
         Kind::Paused,
         Kind::TalkingOver,
         Kind::Outcome,
+        Kind::FaceCame,
+        Kind::FaceGone,
+        Kind::Facing,
+        Kind::FacingAway,
+        Kind::FacedLine,
     ] {
         assert!(!crate::weigh::begins(kind), "{kind:?}");
     }
