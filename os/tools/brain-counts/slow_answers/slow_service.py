@@ -18,9 +18,9 @@ import argparse, collections, gzip, re, sys
 import slow
 
 STAMP = r"^(\d+\.\d+) .*pai-mind: "
-ASK = re.compile(STAMP + r"an ask: (?:([^,]+), )?told \d+ bytes, .*; headers at (\d+) ms, (?:begun at (\d+) ms|not begun)")
+ASK = re.compile(STAMP + r"an ask: (?:(.+?), )?told \d+ bytes, .*; headers at (\d+) ms, (?:begun at (\d+) ms|not begun)")
 NONE = re.compile(STAMP + r".* gave no answer \((.+?)\): ")
-GIVEN_UP = re.compile(STAMP + r"an ask was given up at (\d+) ms, without a word yet: (?:([^,]+), )?told ")
+GIVEN_UP = re.compile(STAMP + r"an ask was given up at (\d+) ms, without a word yet: (?:(.+?), )?told ")
 LINE = re.compile(STAMP + r"line (\S+): [a-z_ ]+; first words (?:\d+ ms|none), the end (\d+) ms after it came; \d+ acts; model 1: asked at (\d+) ms")
 LATE_MS, STOOD_MS = 2_000, 1_500
 
@@ -115,6 +115,9 @@ def test():
     assert verdict({"a": (100, 10), "b": (50, 5), "c": (50, 5), "whether they want the rest": (20, 1)}, few).startswith("whoever answers")
     assert verdict({"a": (100, 2), "b": (50, 1), "c": (50, 1), "whether they want the rest": (20, 8)}, few).startswith("the question")
     assert verdict(few, few).startswith("neither")
+    # A name with a comma in it (Rooms A on #13196, 30 Dec).
+    row = "1798000000.000 lamp pai-mind[1]: pai-mind: an ask: whether they have finished, afresh, told 900 bytes, functions 0; headers at 90 ms, begun at 120 ms, whole at 130 ms"
+    assert ASK.search(row)[2] == "whether they have finished, afresh" and ASK.search(row.replace("whether they have finished, afresh, ", ""))[2] is None
     print("ok")
 
 
