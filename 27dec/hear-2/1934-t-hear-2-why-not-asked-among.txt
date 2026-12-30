@@ -1,0 +1,15 @@
+4e1e1b103c, hear/after/why_not_even_asked.py
+
+
+t1230s-among-30: 5 calls held and never asked about in time
+| call | why | the name | its line was open before the call, s | first asked, s after the last word | the name lies before that line by, s | another line stood open as it was said |
+|---|---|---:|---:|---:|---:|---|
+| g-01 | asked later | 0.94 | -1.9 | 6.1 | -0.5 | it lies in it |
+| g-05 | too weak | 0.90 | 1.6 | never | -3.1 | it lies in it |
+| g-06 | too weak | 0.85 | 8.6 | never | -14.1 | it lies in it |
+| g-18 | too weak | 0.88 | -1.6 | never | -0.5 | it lies in it |
+| g-22 | none of these | 0.99 | -0.8 | never | -0.5 | it lies in it |
+
+asked later 1, too weak 3, a call before it 0, none of these 1 of 5
+too weak: not enough of them
+the name lies before the line with the words in 0 of 5: not enough for a piece
