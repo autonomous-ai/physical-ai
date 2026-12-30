@@ -17,7 +17,11 @@ what it saw is printed, only our own for the kind (new, gone, moved, changed; ca
 of one bin may also lie farther apart in time, so that stands beside it. **And it goes by an empty room:** with somebody there a find may be right.
 
 **Bars, set before any run (31 Dec 2026, 2:45):** the shift is the cause if of the looks with 0.02 and more at least 6 of 10 found something, and of those under 0.01 at most 2 of 10. Under eight looks on
-either side: no verdict. In between, "partly"."""
+either side: no verdict. In between, "partly".
+
+**Second question, bars set at 2:52 with the first print read (65 of 96 found something) and this one not:** laying the two on each other and cutting them takes the flat shift away and leaves what the arm's
+rise and the head's roll do. So of the looks whose flat shift, the larger of across and down, was under 0.01: did they find something where the arm and head had yet gone by 0.02 and more? 5 of 10 and more:
+**a second cause, and no cut mends it**; 2 of 10 and fewer: the cut is enough. Under eight such looks: no verdict."""
 import argparse, bisect, math, os, statistics, sys  # noqa: E401
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -55,7 +59,7 @@ def pairs(looks, times, poses):
         if was is None or now is None:
             lost += 1
             continue
-        out.append((*moved(was, now), one["newer"] - one["since"], one["said"][:2]))
+        out.append((*moved(was, now), one["newer"] - one["since"], one["said"][:2], math.degrees(abs(was["head_roll"] - now["head_roll"]))))
     return out, lost
 
 
@@ -77,7 +81,18 @@ def show(found, lost):
     far, near = ([one for one in found if one[0] >= 0.02], [one for one in found if one[0] < 0.01])
     a, b = sum(any(one[4]) for one in far), sum(any(one[4]) for one in near)
     held = "no verdict, too few" if min(len(far), len(near)) < FEW else "THE SHIFT IS THE CAUSE" if a * 10 >= len(far) * 6 and b * 10 <= len(near) * 2 else "NOT THE SHIFT ALONE" if b * 10 > len(near) * 4 else "partly"
-    print(f"\n\n**2 % and more: {a} of {len(far)} found something; under 1 %: {b} of {len(near)}. {held}**")
+    flat = lambda one: max(abs(one[1]), abs(one[2]))  # noqa: E731
+    print("\n\n| the flat shift, which a cut takes away | arm and head had gone under 2 %: looks, found | 2 to 3 % | 3 % and more | rolled by, degrees, found · not |\n|---|---:|---:|---:|---:|")
+    for low, high, name in ((0, 0.005, "under 0.5 %"), (0.005, 0.01, "0.5 to 1 %"), (0.01, 0.02, "1 to 2 %"), (0.02, math.inf, "2 % and more")):
+        those = [one for one in found if low <= flat(one) < high]
+        cell = lambda a, z: "{1} of {0}".format(len(x := [one for one in those if a <= one[0] < z]), sum(any(one[4]) for one in x))  # noqa: E731,B023
+        rolled = lambda yes: "–" if not (x := [one[5] for one in those if any(one[4]) == yes]) else f"{statistics.median(x):.1f}"  # noqa: E731,B023
+        print(f"| {name} | {cell(0, 0.02)} | {cell(0.02, 0.03)} | {cell(0.03, math.inf)} | {rolled(True)} · {rolled(False)} |")
+    left = [one for one in found if flat(one) < 0.01 and one[0] >= 0.02]
+    c = sum(any(one[4]) for one in left)
+    second = "no verdict, too few" if len(left) < FEW else "A SECOND CAUSE, no cut mends it" if c * 2 >= len(left) else "the cut is enough" if c * 10 <= len(left) * 2 else "partly"
+    print(f"\n**flat under 1 %, and yet gone by 2 % and more: {c} of {len(left)} found something. {second}**")
+    print(f"\n**2 % and more: {a} of {len(far)} found something; under 1 %: {b} of {len(near)}. {held}**")
     return held
 
 
@@ -97,7 +112,12 @@ def test():
     looks += [{**looks[0], "beside": False}, {**looks[0], "said": None}, {**looks[0], "newer": 5_000.0}]
     found, lost = pairs(looks, times, poses)
     assert (len(found), lost) == (80, 1) and show(found, lost) == "THE SHIFT IS THE CAUSE"
-    assert show([(*one[:4], ("moved", "")) for one in found], 0) == "NOT THE SHIFT ALONE" and show(found[:5], 0) == "no verdict, too few"
+    assert show([(*one[:4], ("moved", ""), 0.0) for one in found], 0) == "NOT THE SHIFT ALONE" and show(found[:5], 0) == "no verdict, too few"
+    # The arm rises without turning the head: no flat shift, and the finds are there all the same.
+    rises = [{**zero, "shoulder": 0.05 * math.sin(n / 10 * 0.7), "elbow": 0.05 * math.sin(n / 10 * 0.7)} for n in range(10_000)]
+    placed, _ = pairs([{**one, "said": ("moved", "", False)} for one in looks[:80]], times, rises)
+    assert all(max(abs(one[1]), abs(one[2])) < 1e-9 for one in placed) and sum(one[0] >= 0.02 for one in placed) >= FEW
+    show(placed, 0)
     print("ok")
 
 
