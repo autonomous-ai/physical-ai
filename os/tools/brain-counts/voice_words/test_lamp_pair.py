@@ -96,6 +96,22 @@ class Pair(unittest.TestCase):
         del p["05"]
         self.assertEqual(run(p), "incomplete")
 
+    def test_exact_swaps_close_to_the_one_in_twenty_bar(self):
+        # 12 unequal pairs. 198 of the 4,096 assignments give a difference of eight or more.
+        pairs = [(1, 0)] * 9 + [(0, 1), (2, 0), (0, 2)] + [(0, 0)] * 28
+        self.assertEqual(pair.by_chance(pairs), 198 / 4096)
+        self.assertEqual(pair.judged(pairs[::-1], 367, [], {}), ("missed", "held", "missed"))
+        self.assertEqual(pair.by_chance([(1, 1)] * 40), 1)
+
+    def test_an_ear_cannot_overwrite_a_missing_word(self):
+        base = ["lamp_pair.py", "--phonon", "p", "--usual", "u", "--model", "m",
+                "--phonon-bus", "a", "--usual-bus", "b", "--heard", "14=missing"]
+        for tail in (["14=said"], ["--heard", "14=said"]):
+            with patch.object(sys, "argv", base + tail), patch.object(pair, "load_run") as load:
+                with self.assertRaisesRegex(ValueError, "Duplicate"):
+                    pair.main()
+                load.assert_not_called()
+
     def test_missing_evidence(self):
         for opts in [dict(omit=t) for t in ("act/progress", "speaker/play", "speaker/played")] + [
                 dict(end="failed"), dict(end="dropped"), dict(conflict=True)]:

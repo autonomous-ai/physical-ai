@@ -9,7 +9,6 @@ import base64
 from collections import Counter, defaultdict
 import json
 from pathlib import Path
-import random
 import re
 import sys
 import unicodedata
@@ -147,12 +146,21 @@ def read(rows, bus, cli, model):
 ENOUGH, MORE, CHANCE = 36, 1, 0.05
 
 
-def by_chance(pairs, rounds=20_000):
-    """How often two voices that are alike would differ by as much or more, if of each prompt it were a toss which of the two readings was whose."""
-    seen = sum(phonon - usual for phonon, usual in pairs)
-    toss = random.Random(22)
-    differs = [phonon - usual for phonon, usual in pairs if phonon != usual]
-    return sum(sum(one if toss.random() < 0.5 else -one for one in differs) >= seen for _ in range(rounds)) / rounds
+def by_chance(pairs):
+    """Exact one-sided probability under independent swaps of the voices within each prompt."""
+    seen = 0
+    ways = Counter({0: 1})
+    for phonon, usual in pairs:
+        difference = phonon - usual
+        if not difference:
+            continue  # both assignments give the same total
+        seen += difference
+        following = Counter()
+        for total, count in ways.items():
+            following[total + difference] += count
+            following[total - difference] += count
+        ways = following
+    return sum(count for total, count in ways.items() if total >= seen) / sum(ways.values())
 
 
 def judged(pairs, words, only, heard):
@@ -218,9 +226,11 @@ def main():
         parser.add_argument("--" + arg, type=Path, required=True)
     parser.add_argument("--cli", default="whisper-cli")
     parser.add_argument("--verified-pair", action="store_true", help="Operator verified both providers for the full runs")
-    parser.add_argument("--heard", nargs="*", default=[], metavar="ID=said|missing", help="What an ear heard in a clip the reader had a word less in")
+    parser.add_argument("--heard", action="extend", nargs="+", default=[], metavar="ID=said|missing", help="What an ear heard in a clip the reader had a word less in")
     args = parser.parse_args()
     heard = dict(one.split("=", 1) for one in args.heard)
+    if len(heard) != len(args.heard):
+        raise ValueError("Duplicate listener decision")
     if not set(heard.values()) <= {"said", "missing"}:
         raise ValueError("An ear says said or missing")
     label, left = load_run(args.phonon)
@@ -243,4 +253,4 @@ if __name__ == "__main__":
     try:
         main()
     except (KeyError, ValueError, OSError, TypeError, IndexError, EOFError):
-        raise SystemExit("No result. Check both core runs, bus recordings and local reader.") from None
+        raise SystemExit("No result. Check both core runs, bus recordings, local reader and listener decisions.") from None
