@@ -2,7 +2,7 @@
 """Does a wish that waits for something set itself off by its own words? "The next time I talk about Bruno, tell me …": two seconds later the lamp was asked whether that has happened, and said
 "they just said 'The next time I talk about Bruno', that is talking about Bruno. Yes." (`once-heard10`, a real lamp, 31 December: 2 of 10 wishes). The question is `once.md`, our Qwen's on the lamp too.
 
-    URL=… KEY=… MODEL=… python3 -B -I once_itself.py       344 calls of a line or two, four at a time, some two minutes (LAMP_SENSOR_RELAY_KEY alone will do)
+    URL=… KEY=… MODEL=… python3 -B -I once_itself.py       344 calls of a line or two, four at a time, some two minutes
     python3 -B -I once_itself.py --test                    no model
 
 **What the program knows and doesn't say:** when memory took the wish on. `marked` is today's question with that at its place among what has just happened, as `once.rs` (`taken_on`) tells it: no line left out, no call more.
@@ -112,7 +112,7 @@ def happened(answer):
 
 def ask(words):
     row = next(line.split() for line in (LAMP / "models").read_text(encoding="utf-8").splitlines() if line.startswith("pai-thought "))
-    base, key = os.environ.get("URL", row[2]), os.environ.get("KEY") or os.environ["LAMP_SENSOR_RELAY_KEY"]
+    base, key = os.environ.get("URL", row[2]), os.environ["KEY"]
     body = {"model": os.environ.get("MODEL", row[1]), "stream": False, "reasoning_effort": "none", "temperature": 0.3, "max_tokens": 400, "messages": [{"role": "user", "content": words}]}
     request = urllib.request.Request(base.rstrip("/") + "/chat/completions", json.dumps(body).encode(), {"Authorization": "Bearer " + key, "Content-Type": "application/json", "User-Agent": "lamp-count/1"})
     for last in (False, True):
