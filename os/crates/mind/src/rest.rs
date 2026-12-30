@@ -18,7 +18,7 @@
 //!   ways, and the answer goes out once it is whole, without such a call, and the quick word is "no". Else the one that thinks
 //!   decides. Of 48 who wanted the rest it lost 6, as thinking alone did, brought it to none of 32 who didn't, and 28 of
 //!   those no longer waited for thinking (Mood 2, 29 Dec).
-//! - **What is asked at once goes where the talk is asked:** the stream's own model has its thoughts and their pictures before it
+//! - **They go where the talk is asked,** at once and thinking first: the stream's own model has its thoughts and their pictures before it
 //!   in the same queue. Beside people the answers waited 3.4 s for these questions, one of them 37 s, and nobody of 58 wanted a rest
 //!   (the lamp, 30 Dec).
 //! - **The rest has one teller.** Given its words and told that it follows, the talk told it too, in 14 of 39. So where it
@@ -410,13 +410,20 @@ impl Mind {
         let _ = self.at_once.set(model);
     }
 
+    /// The model that thinks first, for the two questions of what was cut just now: an answer waits for them. With none it is the
+    /// one for the questions nobody waits for ([`Self::thinks_first_with`]).
+    pub fn thinks_of_a_rest_with(&self, model: Arc<dyn Model>) {
+        let _ = self.thinks_of_a_rest.set(model);
+    }
+
     /// Asks whether `line` leaves them wanting one of `rests`; none where nothing is kept for them, for a program's note
     /// and for a care turn. It goes out at a pause in the line already, beside the talk that is begun there.
     pub(crate) fn ask_rest(&self, line: &Line, rests: Vec<Rest>) -> Option<Asking> {
         if rests.is_empty() || line.is_note() || line.care || !line.worded() {
             return None;
         }
-        let thinks = Arc::clone(self.thinks_first.get()?);
+        let thinks = (self.thinks_of_a_rest.get()).or_else(|| self.thinks_first.get())?;
+        let thinks = Arc::clone(thinks);
         let at_once = self.at_once.get().cloned();
         let words = line.said().theirs().words();
         let kept = rests.iter().rev();

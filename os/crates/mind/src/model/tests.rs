@@ -1025,3 +1025,25 @@ fn only_the_lamps_own_service_is_told_how_long_an_answer_can_be() {
     let unsaid = Ask::line("s", WORDS, Vec::new());
     assert_eq!(model.body(&unsaid).get("max_tokens"), None);
 }
+
+/// DeepSeek's thinking is off for the talk, and on for a question that is thought about first, on the same way. Another model may
+/// refuse the field, so there nobody thinks on that way.
+#[test]
+fn the_talks_model_thinks_first_only_where_it_is_known_how() {
+    let chat = |deepseek: bool| {
+        let mut extra = Map::new();
+        extra.insert("thinking".into(), json!({"type": "disabled"}));
+        let route = Route {
+            url: "http://127.0.0.1:9/v1/chat/completions".to_owned(),
+            model: "m".to_owned(),
+            extra,
+            deepseek,
+        };
+        ChatModel::new(route, "k").unwrap()
+    };
+    let (talks, ask) = (chat(true), Ask::line("s", "w", Vec::new()));
+    let thinks = talks.clone().thinking().unwrap();
+    assert_eq!(thinks.body(&ask)["thinking"]["type"], "enabled");
+    assert_eq!(talks.body(&ask)["thinking"]["type"], "disabled");
+    assert!(chat(false).thinking().is_none());
+}

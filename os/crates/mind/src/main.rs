@@ -175,6 +175,11 @@ fn run(args: Args) -> Result<(), String> {
         }
         _ => None,
     };
+    // Its thinking, for what an answer waits for and that wants to be thought about.
+    let thinks = (chat.as_ref())
+        .and_then(|chat| chat.as_ref().ok())
+        .filter(|_| args.talk_judges)
+        .and_then(|chat| chat.clone().alone().thinking());
     let mut warmed = None;
     let model: Arc<dyn Model> = match chat {
         Some(Ok(chat)) => {
@@ -278,6 +283,9 @@ fn run(args: Args) -> Result<(), String> {
         Ok(model) => {
             let model: Arc<dyn Model> = Arc::new(model.at_temperature(0.0));
             mind.at_once_with(at_once(talks.as_ref(), &model));
+            if let Some(thinks) = thinks {
+                mind.thinks_of_a_rest_with(Arc::new(thinks));
+            }
             Some(Asking {
                 model,
                 talks,
