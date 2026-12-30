@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
 """If a pause's words waited for how it sounded and for whether a person spoke, how long would they wait? By the journal of the laptop team's measuring build. No model, no word.
 
-    python3 -B pause_numbers.py [--from HH:MM] [--to HH:MM] FILE...      FILE: `journalctl -o short-unix` of pai-hear and pai-ears, also .gz, also in pieces that overlap
+    python3 -B pause_numbers.py [--from HH:MM] [--to HH:MM] [--bus BUS]... FILE...      BUS: the record of the same time, with hearing/turn, as changed.py; FILE: `journalctl -o short-unix` of pai-hear and pai-ears, also .gz, also in pieces that overlap
     python3 -B pause_numbers.py --test
 
 It reads the `pausenum` rows of `eighth/pause-numbers-log` (never to be joined): `told` as a pause's words go out, `sound` and `dropped` as the one number comes or is given up, `person` and `nobody` as
 the other comes or doesn't, `ears` with the time the model took. Of a pause told more than once the first row counts: by that one the mind asks.
 
 The wait would be the later of the two. 0 where the number stood there, where too little was said to ask, or where the ear knew by then that it can't say. A number given up ends the wait: they spoke on, or the line was over.
+The journal says so of the asking for the sound alone. With `--bus` it ends as the line is said to go on or to be over, also where only the person's number was out; without, those waits can only look too long (Pipeline, #13165 8205993250).
 *No end in the journal* counts as over the limit, so that a slow ear can't look quick. *Not asked yet* is a pause told before the ear had asked and never asked about: nothing would be waited for there.
 
 **Bars, the PM's (#13165 8200890457): over 0.1 s in the middle, or more than one in ten over 0.25 s, and the other way is taken.** Reckoned over every pause told, and over those alone that would wait at all. Held is what
 holds in both. Under 200 pauses there is no verdict."""
 import argparse, collections, datetime, re, sys
-import finished
+import changed, finished
 
 TOLD = re.compile(r"pausenum told (\S+) (\d+) at=(\d+) sound=([01]) person=([01]) judge=(\w+)")
 SOUND = re.compile(r"pausenum (sound|dropped) (\d+) at=(\d+)(?: ok=([01]))?")
@@ -23,12 +24,16 @@ MIDDLE_MS, MOST_MS, ENOUGH = 100, 250, 200
 NO_END = float("inf")
 
 
-def lay_out(told):
+def lay_out(told, turns=()):
     pauses, sounds, persons, ears = {}, collections.defaultdict(list), collections.defaultdict(list), []
-    for _, text in told:
+    over = collections.defaultdict(list)
+    for at, _, body in turns:
+        if body.get("state") in ("resumed", "ended"):
+            over[body.get("line")].append(at)
+    for wall, text in told:
         if found := TOLD.search(text):
             line, until, at, sound, person, judge = found.groups()
-            key, one = (line, int(until)), {"at": int(at), "sound": sound == "1", "person": person == "1", "judge": judge}
+            key, one = (line, int(until)), {"at": int(at), "wall": wall, "sound": sound == "1", "person": person == "1", "judge": judge}
             if key not in pauses or one["at"] < pauses[key]["at"]:
                 pauses[key] = one
         elif found := SOUND.search(text):
@@ -53,10 +58,13 @@ def lay_out(told):
             person = (0, "there")
         elif end := after(persons[line, until]):
             person = ((end[0] - one["at"]) / 1000, end[1])
+        elif known:
+            person = (0, "can't say")
         else:
-            person = (0, "can't say") if known else (NO_END, "no end")
+            person = (0, "they had gone on") if one["judge"] == "gone" else (NO_END, "no end")
         # Once they speak on, or the line is over, nobody waits for the other number either.
         waits = sound[0] if sound[1] == "given up" else max(sound[0], person[0])
+        waits = min([waits] + [end - one["wall"] for end in over[line] if end >= one["wall"]])
         out.append({"sound": sound, "person": person, "waits": waits})
     return out, ears
 
@@ -107,6 +115,13 @@ def test():
                            (0, 1, "notyet", []), (0, 1, "notyet", [("cannot", 30)]), (0, 0, "asked", [("dropped", 50), ("person", 400)]), (1, 0, "heard", [])]))
     assert [(one["sound"], one["person"], one["waits"]) for one in got] == [((0, "there"), (0, "there"), 0), ((40, "came"), (0, "there"), 40), ((40, "came"), (90, "came"), 90), ((700, "given up"), (0, "there"), 700), ((NO_END, "no end"), (0, "there"), NO_END),
         ((0, "too little said"), (60, "can't say"), 60), ((0, "can't say"), (0, "can't say"), 0), ((0, "not asked yet"), (0, "there"), 0), ((30, "can't say"), (0, "there"), 30), ((50, "given up"), (400, "came"), 50), ((0, "there"), (NO_END, "no end"), NO_END)], got
+    # Told, and the line goes on 200 ms later by the record: the person's number, still out, is waited for no longer.
+    went_on = lambda ms, state="resumed", line="l-0": (370_000 + ms, "hearing/turn", {"line": line, "state": state})
+    for turns, want in (([went_on(200)], 200), ([went_on(200, "ended")], 200), ([went_on(200, "speaking")], NO_END), ([went_on(200, line="l-9")], NO_END), ([went_on(-50)], NO_END)):
+        (one,), _ = lay_out(rows([(1, 0, "heard", [])]), turns)
+        assert one["waits"] == want, (one, turns)
+    (one,), _ = lay_out(rows([(0, 0, "gone", [])]))
+    assert one["waits"] == 0, one
     there, soon, late, lost, long = (1, 1, "heard", []), (0, 1, "asked", [("sound", 50)]), (0, 1, "asked", [("sound", 180)]), (0, 1, "asked", []), (0, 1, "asked", [("dropped", 600)])
     for kinds, want in (([there] * 100 + [soon] * 100, "held"), ([soon] * 199, "no verdict, 199 pauses and 200 are wanted"), ([soon] * 90 + [late] * 110, "missed"), ([soon] * 180 + [lost] * 21, "missed"), ([soon] * 180 + [long] * 21, "missed"),
                         # The number is mostly there: over every pause it holds, and whoever waits, waits long.
@@ -122,13 +137,15 @@ def main():
     asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     asks.add_argument("--from", dest="begins", default="00:00")
     asks.add_argument("--to", dest="ends", default="24:00")
+    asks.add_argument("--bus", action="append", default=[])
     asks.add_argument("files", nargs="+")
     args = asks.parse_args()
     clock = lambda ms: datetime.datetime.fromtimestamp(ms / 1000, finished.ZONE).strftime("%H:%M")
-    some, ears = lay_out([row for row in finished.rows(args.files) if args.begins <= clock(row[0]) < args.ends])
+    changed.WANTED = ("hearing/turn",)
+    some, ears = lay_out([row for row in finished.rows(args.files) if args.begins <= clock(row[0]) < args.ends], [row for run in args.bus for row in changed.rows(run)])
     if not some:
         sys.exit("no `pausenum told` in it: not the measuring build, or not pai-hear's journal")
-    print(tell(some, ears)[0])
+    print(tell(some, ears)[0] + ("" if args.bus else "\nWithout the record: where they spoke on and only the person's number was out, the wait looks longer than it was."))
 
 
 if __name__ == "__main__":
