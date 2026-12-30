@@ -96,7 +96,7 @@ pub struct Hurt {
     pub next: String,
     /// Who would be hurt by it, and how.
     pub who: String,
-    /// The older picture of the place had nothing of the kind: a candle that goes on standing at the curtain isn't called out every ten seconds. A look that failed in between says nothing of it.
+    /// The older picture of the place had nothing of the kind, or this look has found something new or somebody who came: a candle that goes on standing at the curtain isn't called out every ten seconds. A look that failed in between says nothing of it.
     pub anew: bool,
 }
 
@@ -111,10 +111,10 @@ impl Hurt {
                 format!("{says}: {what}.")
             }
         };
-        let next = line("What is about to happen there", &self.next);
+        let next = line("What may well happen there next", &self.next);
         let who = match self.who.is_empty() {
-            true => "It would hurt somebody badly.".to_owned(),
-            false => line("It would hurt somebody badly", &self.who),
+            true => "Somebody would be hurt by it badly.".to_owned(),
+            false => line("Somebody would be hurt by it badly", &self.who),
         };
         format!("{next} {who}").trim_start().to_owned()
     }
@@ -976,11 +976,13 @@ impl Describer {
                     .rposition(|place| same_place(place.frame.pose, frame.pose));
                 let was = was.map(|at| self.places.remove(at));
                 let hurts = said.hurt.is_some();
+                let another = said.names_new() || came(&said.who);
                 self.hurt = said.hurt.take().map(|who| Hurt {
                     at_us,
                     next: std::mem::take(&mut said.next),
                     who,
-                    anew: was.as_ref().is_none_or(|was| !was.hurts),
+                    // Where a candle stands at the curtain a child may climb on the sill.
+                    anew: was.as_ref().is_none_or(|was| !was.hurts) || another,
                 });
                 (self.places).retain(|place| !same_place(place.frame.pose, frame.pose));
                 // What is told as gone or changed may still stand in the older one, and its coming back would be nothing new.
@@ -1924,7 +1926,7 @@ mod tests {
             assert!(describer.sees_hurt().is_none(), "once");
             let told = fresh.looked.pop().map(|(_, told)| told).unwrap_or_default();
             assert!(fresh.looked.is_empty(), "one line for one look");
-            let behind = told.split_once("What is about to happen there: ");
+            let behind = told.split_once("What may well happen there next: ");
             all.push((fresh.danger, behind.map(|(_, what)| what.to_owned())));
         }
         let what = |what: &str| Some(what.to_owned());
@@ -1934,18 +1936,20 @@ mod tests {
                 (
                     true,
                     what(
-                        "they don't get up. It would hurt somebody badly: somebody who lies on the floor."
+                        "they don't get up. Somebody would be hurt by it badly: somebody who lies on the floor."
                     )
                 ),
                 (
                     false,
-                    what("they still lie there. It would hurt somebody badly: who lies there.")
+                    what(
+                        "they still lie there. Somebody would be hurt by it badly: who lies there."
+                    )
                 ),
                 (false, None),
                 (
                     true,
                     what(
-                        "The pan slides off the stove. It would hurt somebody badly: a child, by hot oil."
+                        "The pan slides off the stove. Somebody would be hurt by it badly: a child, by hot oil."
                     )
                 ),
             ]
@@ -1965,8 +1969,31 @@ mod tests {
             ended(&mut describer).await;
             all.push(describer.sees_hurt().map(|hurt| (hurt.anew, hurt.told())));
         }
-        let what = "What is about to happen there: the curtain burns. It would hurt somebody badly: who sits beside it.".to_owned();
+        let what = "What may well happen there next: the curtain burns. Somebody would be hurt by it badly: who sits beside it.".to_owned();
         assert_eq!(all, [None, Some((true, what.clone())), Some((false, what))]);
+    }
+
+    /// A place with a danger in it hides no other one: whoever comes and whatever is new counts anew. That somebody there does something doesn't, or the candle beside them would be called out at every look.
+    #[tokio::test]
+    async fn a_place_with_a_danger_hides_no_other() {
+        for (found, anew) in [
+            ("thing: no\nwho: came, a child", true),
+            ("thing: new, a pan\nwho: no", true),
+            ("thing: gone, a cup\nwho: no", false),
+            ("thing: no\nwho: no\ndoing: they type", false),
+        ] {
+            let second = format!(
+                "changed: yes\n{found}\nnext: a fall\nhurt: badly, somebody\nseen: A room."
+            );
+            let first = "next: the curtain burns\nhurt: badly, who sits there\nseen: A candle.";
+            let (_model, mut describer) = describer(&[first, second.leak()]);
+            for n in 0..2 {
+                assert!(describer.show(&frame(n * 60 * S, n as u8), n * 60 * S, n));
+                ended(&mut describer).await;
+                let hurt = describer.sees_hurt().unwrap();
+                assert_eq!(hurt.anew, n == 0 || anew, "{found}");
+            }
+        }
     }
 
     /// Somebody comes whom no sense has noticed, or a thing beside a hand that moves: each is asked of once more. Not where somebody is about to be hurt: it's told by the first answer.

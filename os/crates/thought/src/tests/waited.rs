@@ -2011,7 +2011,7 @@ async fn that_somebody_is_about_to_be_hurt_begins_a_thought_before_all_else() {
     let told = model.asked().pop().unwrap().words;
     assert!(
         told.contains(
-            "What is about to happen there: the plaster comes down. It would hurt somebody badly: who sits under it."
+            "What may well happen there next: the plaster comes down. Somebody would be hurt by it badly: who sits under it."
         ) && told.contains("Something has just happened. This once write your actions first"),
         "{told}"
     );
