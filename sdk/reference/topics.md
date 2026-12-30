@@ -1667,10 +1667,10 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/StopLooked` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-What the stop model makes of a hint over the lamp's own voice, looked at twice (0.551), by `pai-stop` alone (`WRITERS`), once for each score of 0.3 and more: `word_us`, when the hint came, on the sound's own clock; `heard`, how sure the model is of a word in the second before it, in `mic2/over_voice`; `alone`, the same without what the speaker was given; each 0 to 1. `sure()` is both together. `stop/heard` of the same word comes with it or up to a second later, or never. What the sound tells, no verdict: "stopped" sounds nearly the same. In the record alone for now, read by nobody
+What the stop model makes of a hint over the lamp's own voice, looked at twice (0.551), by `pai-stop` alone (`WRITERS`), once for each score of 0.3 and more: `word_us`, when the hint came, on the sound's own clock; `heard`, how sure the model is of a word in the second before it, in `mic2/over_voice`; `alone`, the same without what the speaker was given; each 0 to 1. `sure()` is both together. `stop/heard` of the same word comes with it or up to a second later, or never. What the sound tells, no verdict: "stopped" sounds nearly the same. Read by `pai-mind` alone (0.575): an unread stop word in no line, over the lamp's words, waits up to 1.5 s for it and is a stop at `sure()` 0.7 and more
 
 - **Published by:** `pai-stop`: each hint of a stop word over the lamp's own voice, looked at again without that voice (0.551, stop-word.md)
-- **Listened to by:** nobody yet: it is for the record
+- **Listened to by:** `pai-mind`: an unread stop word in no line, over the lamp's words, is a stop where both looks are sure (0.575)
 
 Fields of `StopLooked` (`crates/msgs/src/sound_pair.rs`):
 
