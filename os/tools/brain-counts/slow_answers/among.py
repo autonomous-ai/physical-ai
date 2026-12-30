@@ -289,6 +289,32 @@ def tell(name, some):
     return out + [""]
 
 
+TROUBLE = set("sorry i couldn't could you ask me again in a moment my thoughts are slow just now answer that asking the to i'm can't reach internet".split())
+OF_IT = {"sorry", "again", "slow", "answer", "thoughts", "ask"}
+
+
+def another_lamps(told):
+    """The lines that a second lamp in the same room said: three in four of a line's words come from the sentences it says in trouble (hear-m2's `their_lines.py`, #13165 8204799019). For counts alone, never for a lamp."""
+    words = {}
+    for _, topic, body in told:
+        if topic == "hearing/line" and (body.get("words") or "").strip():
+            words[body["line"]] = re.findall(r"[a-z']+", body["words"].lower())
+    return {line for line, all_ in words.items() if all_ and sum(one in TROUBLE for one in all_) >= 0.75 * len(all_) and OF_IT & set(all_)}
+
+
+def without_another_lamp(said, told):
+    """The heads of the tables once more, without its answers to such a line. What the other lamp says behind a person's question stays in: it's a voice in the room."""
+    its = another_lamps(told)
+    left = [one for one in said if one["line"] not in its]
+    if len(left) == len(said):
+        return ["", f"a second lamp in the room: {len(its)} lines by their words, none of them answered", ""]
+    out = ["", f"**without the {len(said) - len(left)} answers to a second lamp in the room** ({len(its)} lines of its by their words):", "", "| | answers | the middle, s | nine in ten | over 4 s |", "|---|---:|---:|---:|---:|"]
+    for name, some in groups(left):
+        times = [one["all"] for one in some]
+        out.append(f"| {name} | {len(some)} | " + (f"{slow.middle(times) / 1000:.1f} | {slow.middle(times, 0.9) / 1000:.1f} | {sum(one > 4_000 for one in times)} |" if times else "- | - | - |"))
+    return [*out, ""]
+
+
 def groups(said):
     """All, and by whether others talked; each once more without those whose yes was taken back, where it has any (Customize on #13122, 29 Dec)."""
     for name, some in (("all", said), ("somebody else talked meanwhile", [one for one in said if one["among"]]), ("nobody else talked", [one for one in said if not one["among"]])):
@@ -318,6 +344,7 @@ def main(argv):
     told = [row for run in args.runs for row in slow.rows(run) if args.begins <= slow.clock(row[0])[:5] < args.ends]
     said, silent = lay_out(told)
     print(f"{len(said)} answers said aloud, {sum(one['back'] for one in said)} of them to a line whose yes was taken back later; not answered aloud: {silent['for it']} for the lamp to the end, {silent['taken back']} taken back; by topic: {dict(collections.Counter(topic for _, topic, _ in told))}\n")
+    print("\n".join(without_another_lamp(said, told)))
     for name, some in groups(said):
         print("\n".join(tell(name, some)))
     print("\n".join(by_how(said)))
@@ -413,6 +440,12 @@ def test():
         one = lay_out([row(2_100, "hearing/line", line="r", final=True, start_us=us(1_000), words="w", again="coming", sound={"for_ms": 1_000}), *again,
                        row(2_700, "call/verdict", line="r", settled=True, called={"open": True, "why": "for_me"}, at_us=us(2_700)), row(3_000, "act/progress", id="v", status="started", kind="speech", what="say", cause="r", at_us=us(3_000), took_ms=100)])[0][0]
         assert (round(one["read again"]), round(one["for it?"]), one["how"]) == (200, 400, "by the words, a first line"), (repeats, one)
+    # The answer to line "c" was one to a second lamp's trouble; a person who says "sorry" among other words isn't taken for it.
+    trouble = [*told, row(100, "hearing/line", line="c", final=True, words="Sorry, I couldn't answer that just now. Could you ask me again?"), row(101, "hearing/line", line="p", final=True, words="Sorry, can you ask Anna where the scissors are?")]
+    assert another_lamps(trouble) == {"c"}, another_lamps(trouble)
+    text = "\n".join(without_another_lamp(said, trouble))
+    assert "without the 1 answers to a second lamp" in text and "| all | 1 |" in text, text
+    assert "none of them answered" in "\n".join(without_another_lamp(said, told))
     # Of ten the ninth is the shortest that nine in ten don't exceed.
     assert slow.middle([3_900] * 9 + [5_100], 0.9) == 3_900 and slow.middle([3_900] * 8 + [5_100] * 2, 0.9) == 5_100 and slow.middle(list(range(58)), 0.9) == 52
     assert "| by the words, a first line | 1 |" in "\n".join(by_how([one]))
