@@ -373,6 +373,33 @@ async fn a_thought_in_the_middle_of_a_hand_does_not_use_it_up() {
     assert_eq!(at(65, 20, &off, Fresh::default()).await, 0, "once");
 }
 
+/// Held until it sleeps, the hand was a switch, and there is nothing in it to understand (Welcome, 30 December). The thought it has as it wakes is told of
+/// it, and is the only one.
+#[tokio::test]
+async fn the_hand_that_sends_it_to_sleep_begins_none() {
+    let (model, mut stream) = waits("nothing").await;
+    let asleep = |view: View| View {
+        sent_to_sleep: true,
+        ..view
+    };
+    let mut at = async |at_s: u64, for_s: u64, view: &View, fresh: Fresh| {
+        thoughts_in(&mut stream, &model, (at_s, for_s), view, false, fresh).await
+    };
+    let on = pads(1, false, true, 20.0);
+    assert_eq!(at(20, 3, &on, touched(20.0)).await, 0);
+    assert_eq!(at(23, 2, &asleep(on), touched(23.0)).await, 0);
+    let off = pads(1, false, false, 25.0);
+    assert_eq!(at(25, 40, &asleep(off), Fresh::default()).await, 0);
+    let wakes = Fresh {
+        own: vec!["unmuted".into()],
+        begins: true,
+        ..Fresh::default()
+    };
+    assert_eq!(at(65, 40, &pads(1, false, false, 25.0), wakes).await, 1);
+    let told = model.asked().pop().unwrap();
+    assert!(format!("{told:?}").contains("touch"), "{told:?}");
+}
+
 /// While nobody can say what the pads feel, no hand is over.
 #[tokio::test]
 async fn a_hand_is_not_over_while_nobody_can_say() {
