@@ -1271,7 +1271,9 @@ def first_minute_test():
             r.add(end, "speaker/played", {"of": ask, "start_us": int(start * S), "end_us": int(end * S), "from": 0, "to": 24_000})
         over = 24.5 if cut else 30.0
         sounds("d-1-s1", 20.0, over)
-        r.add(over, "voice/line", {"text": "Careful, something is burning by the desk.", "by": "skill", "ask": "d-1-s1", "cut": cut})
+        r.add(over, "voice/line", {"text": "Careful, something is burning by the desk.", "by": "skill", "ask": "d-1-s1"})
+        end = {"status": "stopped", "why": "user_interrupted", "by": "person"} if cut else {"status": "done"}
+        r.add(over, "act/progress", {"id": "d-1-s1", "kind": "speech", "what": "say", "cause": "d-1", "at_us": int(over * S), "took_ms": 1, **end})
         if asked:
             r.add(24.4, "call/verdict", {"line": "line-1", "called": {"open": True}, "settled": True, "ended_us": int(23.4 * S)})
         for _ in range(answers):

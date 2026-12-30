@@ -4634,9 +4634,11 @@ def scene_warning_talked_into(messages, report, args, requests):
     if not need(report, into, "their-line", "a line of theirs to the lamp, over once the warning had begun"):
         return
     spoke = (into[0].payload["ended_us"] - begun) / 1e6
-    ended = [m.payload for m in on(messages, "act/progress") if m.payload.get("id") == warned[0].payload.get("ask") and m.payload.get("outcome")]
-    how = f"{(over - begun) / 1e6:.1f} s of it, their line over {spoke:.1f} s into it; it ended {[(e.get('outcome'), e.get('why')) for e in ended]}"
-    report.check(not warned[0].payload.get("cut"), "warned-whole", how)
+    # Its line is told whole either way: how it ended the voice says on `act/progress`.
+    ended = [m.payload for m in on(messages, "act/progress") if m.payload.get("id") == warned[0].payload.get("ask")][-1:]
+    how = " ".join(str(e.get(what)) for e in ended for what in ("status", "why", "by") if e.get(what)) or "nobody says how"
+    report.check(any(e.get("status") == "done" for e in ended), "warned-whole",
+                 f"{(over - begun) / 1e6:.1f} s of it, their line over {spoke:.1f} s into it; it ended: {how}")
     answers = [m for m in lines if m.payload.get("answers") == into[0].payload.get("line")]
     if not report.check(bool(answers), "answered", f"{len(answers)} answer(s) to their line"):
         return
