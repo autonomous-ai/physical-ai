@@ -8,18 +8,21 @@
 //! moment the camera closes. That topic asks nobody whether they want to be watched, so this does, by `consent/state`: **no yes heard is a no,** and an answer that
 //! comes once the yes is gone is thrown away. A picture is held in memory for its one question, and never kept or said.
 //!
-//! **The file**, new, for its owner alone (0600), has one JSON a line: `{"at_ms": when the picture was taken, "text": the whole answer}`. In brackets stands what is no
-//! answer: `(the same)`, no cell is another than in the picture asked of last, by the thinking's own measure; `(no answer)`, none in 8 s; `(no picture)`, once as it
-//! begins, for as long as there is none or no yes: **then nobody knows, and it is no quiet minute.** What was written goes with a forget, of one thing too, as nobody
-//! can tell here which line has it.
+//! **Each is asked of, also where nothing seems to have changed and nobody to be there.** That no cell is another is the lamp's own reason not to look, and a smile
+//! changes none; that everybody has left was wrong four times of six on 30 December. What leaned on either would miss just what the lamp misses.
+//!
+//! **The file**, new, for its owner alone (0600), has one JSON a line: `at_ms`, when the picture was taken; `text`, the whole answer; `pose`, how the arm stood then, as
+//! a lamp that turns away has less to see; and `took_ms`. In brackets stands what is no answer: `(no answer)`, none in 8 s; `(no picture)`, once as it begins, for as
+//! long as there is none or no yes: **then nobody knows, and it is no quiet minute.** What was written goes with a forget, of one thing too, as nobody can tell here
+//! which line has it.
 //!
 //! One question at a time. What it can't: see where the camera isn't turned to, or what this model never sees.
 use pai_bus::Bus;
 use pai_mind::model::{Ask, Model, Piece};
 use pai_mind::{door, route};
-use pai_msgs::ImageRef;
-use pai_thought::another::Grey;
-use serde_json::json;
+use pai_msgs::head_settle::Pose;
+use pai_msgs::{ImageRef, JointState};
+use serde_json::{Value, json};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
@@ -51,8 +54,16 @@ fn unix_ms() -> u64 {
         .map_or(0, |since| since.as_millis() as u64)
 }
 
-/// The newest picture, small, and when it was taken: none while the camera is shut.
-fn picture(bus: &Bus, file: &Path) -> Option<(u64, Vec<u8>)> {
+/// One of the camera's, small, when it was taken and how the arm stood.
+#[derive(Clone)]
+struct Seen {
+    at_ms: u64,
+    jpeg: Vec<u8>,
+    pose: Option<Pose>,
+}
+
+/// The newest picture: none while the camera is shut.
+fn picture(bus: &Bus, file: &Path) -> Option<Seen> {
     let message = bus.latest(ImageRef::TOPIC).ok()??;
     let said = message.parse::<ImageRef>().ok()?;
     if message.expired
@@ -74,7 +85,13 @@ fn picture(bus: &Bus, file: &Path) -> Option<(u64, Vec<u8>)> {
         .ok()?;
     let mut jpeg = Vec::new();
     open.take(MOST_BYTES).read_to_end(&mut jpeg).ok()?;
-    small(&jpeg).map(|small| (at_ms, small))
+    let joints = bus.latest(JointState::TOPIC).ok().flatten();
+    let joints = joints.filter(|said| !said.expired);
+    Some(Seen {
+        at_ms,
+        jpeg: small(&jpeg)?,
+        pose: joints.and_then(|said| Pose::of(&said.parse::<JointState>().ok()?)),
+    })
 }
 
 /// `O_NOFOLLOW`.
@@ -176,7 +193,6 @@ async fn answer(model: &dyn Model, ask: Ask) -> Option<String> {
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Told {
     answers: u32,
-    same: u32,
     unanswered: u32,
     /// Times it was due and there was no picture, or no yes.
     without: u32,
@@ -191,7 +207,7 @@ struct Witness<'a> {
     minutes: Duration,
     within: Duration,
     /// The newest picture and when it was taken.
-    picture: &'a dyn Fn() -> Option<(u64, Vec<u8>)>,
+    picture: &'a dyn Fn() -> Option<Seen>,
     /// Whether they let the lamp look at them now.
     may_look: &'a dyn Fn() -> bool,
     /// Whether something was forgotten since it was asked last.
@@ -209,13 +225,12 @@ impl Witness<'_> {
     ) -> std::io::Result<&'static str> {
         let began = Instant::now();
         let mut due = began;
-        let mut last: Option<Grey> = None;
         let mut blind = false;
         while began.elapsed() < self.minutes {
             if self.stop.load(Ordering::Relaxed) {
                 return Ok("it was told to stop");
             }
-            self.forgets(out, told, &mut last)?;
+            self.forgets(out, told)?;
             if Instant::now() < due {
                 tokio::time::sleep(TICK).await;
                 continue;
@@ -223,65 +238,49 @@ impl Witness<'_> {
             // Not made up for: after a long answer the next is due an interval on.
             due = (due + self.every).max(Instant::now());
             let seen = (self.may_look)().then(self.picture).flatten();
-            let Some((at_ms, jpeg)) = seen else {
+            let Some(seen) = seen else {
                 told.without += 1;
                 if !std::mem::replace(&mut blind, true) {
-                    write(out, unix_ms(), "(no picture)")?;
+                    write(out, &json!({"at_ms": unix_ms(), "text": "(no picture)"}))?;
                 }
-                last = None;
                 continue;
             };
             blind = false;
-            let grey = Grey::of(&jpeg);
-            if let (Some(now), Some(before)) = (&grey, &last)
-                && now.differs(before) == 0
-            {
-                told.same += 1;
-                write(out, at_ms, "(the same)")?;
-                continue;
-            }
             let asked = Instant::now();
-            let answer = tokio::time::timeout(self.within, answer(model, question(&jpeg))).await;
-            told.longest_ms = told.longest_ms.max(asked.elapsed().as_millis() as u64);
-            let forgot = self.forgets(out, told, &mut last)?;
+            let answer =
+                tokio::time::timeout(self.within, answer(model, question(&seen.jpeg))).await;
+            let took_ms = asked.elapsed().as_millis() as u64;
+            told.longest_ms = told.longest_ms.max(took_ms);
+            let forgot = self.forgets(out, told)?;
             if forgot || !(self.may_look)() {
                 told.dropped += 1;
                 continue;
             }
-            match answer.ok().flatten() {
-                Some(text) => {
-                    told.answers += 1;
-                    write(out, at_ms, &text)?;
-                    last = grey;
-                }
-                None => {
-                    told.unanswered += 1;
-                    write(out, at_ms, "(no answer)")?;
-                    last = None;
-                }
+            let text = answer.ok().flatten();
+            match text {
+                Some(_) => told.answers += 1,
+                None => told.unanswered += 1,
             }
+            let line = json!({"at_ms": seen.at_ms, "text": text.as_deref().unwrap_or("(no answer)"),
+                "pose": seen.pose, "took_ms": took_ms});
+            write(out, &line)?;
         }
         Ok("its minutes are over")
     }
 
-    fn forgets(
-        &mut self,
-        out: &mut std::fs::File,
-        told: &mut Told,
-        last: &mut Option<Grey>,
-    ) -> std::io::Result<bool> {
+    fn forgets(&mut self, out: &mut std::fs::File, told: &mut Told) -> std::io::Result<bool> {
         if !(self.forgot)() {
             return Ok(false);
         }
         out.set_len(0)?;
         out.seek(SeekFrom::Start(0))?;
-        (told.forgets, *last) = (told.forgets + 1, None);
+        told.forgets += 1;
         Ok(true)
     }
 }
 
-fn write(out: &mut std::fs::File, at_ms: u64, text: &str) -> std::io::Result<()> {
-    writeln!(out, "{}", json!({"at_ms": at_ms, "text": text}))
+fn write(out: &mut std::fs::File, line: &Value) -> std::io::Result<()> {
+    writeln!(out, "{line}")
 }
 
 fn run() -> Result<(), String> {
@@ -447,7 +446,11 @@ mod tests {
             } else {
                 &small_without
             };
-            (!room.shut.borrow().contains(&step)).then(|| (1_000 * step, shown.clone()))
+            (!room.shut.borrow().contains(&step)).then(|| Seen {
+                at_ms: 1_000 * step,
+                jpeg: shown.clone(),
+                pose: None,
+            })
         };
         // Asked before a picture and behind its answer: a look is new where no question is under way.
         let answered = Cell::new(0);
@@ -493,7 +496,10 @@ mod tests {
         let lines = std::fs::read_to_string(&path).unwrap();
         let lines = lines.lines().map(|line| {
             let line: serde_json::Value = serde_json::from_str(line).unwrap();
-            assert_eq!(line.as_object().unwrap().len(), 2);
+            assert!(
+                line["text"] == "(no picture)"
+                    || line["took_ms"].is_u64() && line.get("pose").is_some()
+            );
             (
                 line["at_ms"].as_u64().unwrap(),
                 line["text"].as_str().unwrap().to_owned(),
@@ -506,29 +512,19 @@ mod tests {
         lines.iter().map(|(_, text)| text.as_str()).collect()
     }
 
-    /// A cup comes, stays for two looks and goes: it stands there with its time, and what is the same isn't asked again.
+    /// A cup comes, stays for two looks and goes: it stands there with its time. And each look is asked of, though no cell is another than in the one before:
+    /// what changes none, as a smile does, is lost to the lamp and mustn't be to its witness.
     #[test]
-    fn a_cup_that_comes_and_goes_is_in_it_with_its_time() {
+    fn a_cup_that_comes_and_goes_is_in_it_and_what_seems_the_same_is_asked_of_too() {
         let room = Room::default();
         room.cup.borrow_mut().extend([3, 4]);
         let model = Sees::default();
-        let (lines, told) = watched(&room, &model, 7);
-        assert_eq!(
-            texts(&lines),
-            [
-                "seen: a desk",
-                "(the same)",
-                "seen: a cup",
-                "(the same)",
-                "seen: a desk",
-                "(the same)",
-                "(the same)"
-            ]
-        );
-        assert_eq!(lines[2].0, 3_000);
-        assert_eq!((told.answers, told.same), (3, 4));
+        let (lines, told) = watched(&room, &model, 6);
+        let (cup, desk) = ("seen: a cup", "seen: a desk");
+        assert_eq!(texts(&lines), [desk, desk, cup, cup, desk, desk]);
+        assert_eq!((lines[2].0, lines[4].0), (3_000, 5_000));
         let asked = model.asked.lock().unwrap();
-        assert_eq!(asked.len(), 3);
+        assert_eq!((told.answers, asked.len()), (6, 6));
         assert_eq!(
             asked[0].messages[0]["content"],
             pai_thought::describe::PROMPT.trim()
@@ -605,11 +601,27 @@ mod tests {
         say("eyes", &folder.path().join("other.jpg"), 0.0);
         assert!(picture(&bus, &file).is_none(), "another file");
         say("eyes", &file, 0.0);
-        let (at_ms, jpeg) = picture(&bus, &file).unwrap();
-        assert!(unix_ms() - at_ms < 1_000);
-        let mut decoder = zune_jpeg::JpegDecoder::new(&jpeg);
+        let seen = picture(&bus, &file).unwrap();
+        assert!(unix_ms() - seen.at_ms < 1_000 && seen.pose.is_none());
+        let mut decoder = zune_jpeg::JpegDecoder::new(&seen.jpeg);
         decoder.decode_headers().unwrap();
         assert_eq!(decoder.dimensions(), Some((320, 240)));
+        // Where the arm stood, by its own word.
+        let names = ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"];
+        let mut body = bus
+            .publisher_declared(JointState::TOPIC, &JointState::declaration(), "body")
+            .unwrap();
+        let joints = JointState {
+            name: names.map(String::from).into(),
+            position: vec![0.5, 0.0, 0.0, 0.0, -0.1],
+            velocity: Vec::new(),
+            effort: Vec::new(),
+            commanded: Vec::new(),
+        };
+        body.publish_json(pai_mind::clock::now_us(), &joints)
+            .unwrap();
+        let pose = picture(&bus, &file).unwrap().pose.unwrap();
+        assert_eq!((pose.base_yaw, pose.head_pitch), (0.5, -0.1));
         let link = folder.path().join("link.jpg");
         std::os::unix::fs::symlink(&file, &link).unwrap();
         say("eyes", &link, 0.0);
