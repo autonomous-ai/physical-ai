@@ -96,7 +96,6 @@ impl Script {
             voice_session: self.inventory.voice.as_ref().unwrap().session.clone(),
             observed_since_us: 0,
             last_heard_us: None,
-            people: None,
             last_said_us: None,
             complete: true,
         }
