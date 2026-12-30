@@ -98,16 +98,35 @@ not need, as updates.md's one-build-apart rule asks.
 
 **Units the product no longer carries** (`install::RETIRED`, Brain v3, 20 Dec
 2026: `pai-addons.service` with `/opt/pai/addons`, and `pai-policy.service`
-with `/opt/pai/policy` and its decision logs in `/var/lib/pai-policy`) are
-taken off a lamp only by `lamp-update install`: each is stopped and disabled,
-its drop-ins and folders go, and its unit file last, so an install cut short
-finishes at the next one. A round's `plan` skips an installed part whose
-binary the new build lacks, so **a lamp that only takes rounds keeps a
-retired unit running** until `install` runs once. Lamps moving from 21233 are
-not affected: the migration retires `lamp-addons.service` and
-`lamp-policy.service` itself (`catalog::RETIRED`). The development lamps on
-22896 need `lamp-update install` once after the build that removes them; a
-round doing it is a follow-up (Reviewer 4 on #11999).
+with `/opt/pai/policy` and its decision logs in `/var/lib/pai-policy`; since
+26 Dec `pai-voice.service` with `/opt/pai/voice`) are taken off a lamp by
+`lamp-update install`: each is stopped and disabled, its drop-ins and folders
+go, and its unit file last, so an install cut short finishes at the next one.
+A round retires them too (#13093), so a lamp that only takes rounds ends with
+the units a fresh install has. This holds on a lamp installed as the product
+(a managed updater, every part started through its `current` link), for a
+product build whose units do not name the retired unit. The round leaves that
+unit out of its plan, so it is never switched: a build that still ships its
+binary does not start it under the lamp's old unit. Build 30033 did that on
+Alex: its `pai-voice` ran under the 28786 unit and refused to start without
+`PAI_SECOND_AGENT_URL`.
+
+The switch records whether the unit runs, then sets its file aside with the
+factory's drop-ins (`records/aside/`): it stops the unit and takes the file
+away. A unit that will not stop is said and left as it is, as `install` leaves
+it, and a later round tries again. A build put back, or a switch cut short,
+writes the file back. The unit is started again only if it ran when it was set
+aside. An old voice that a split voice's `Conflicts=` had stopped stays
+stopped, or starting it would stop the units it conflicts with. Once the build
+is kept, the round takes away what `install` takes: the unit's enabling links
+and any alias naming it, its drop-ins, and its folders. A build that changes
+nothing else on the lamp still switches to retire one.
+
+A lamp moving from 21233 is retired by the migration (`catalog::RETIRED`). The
+first round from a build whose updater predates this runs that older updater,
+which retires nothing. The build's split voice units carry
+`Conflicts=pai-voice.service` for that mixed round, and the new updater's next
+round retires the old unit.
 
 The app's photo of a person comes to the eyes in parts on the bus's
 `eyes/photo` (#10152): the folder pai-cloud and the eyes shared,
@@ -2300,6 +2319,10 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | `gave HAT v2's buttons (button_chip: BT_2 the primary, BT_3 the reset) to /etc/lampOS/controls/controls-pins-hatv2.json, the kit's pins Controls starts from; as it was, it is kept in … (#9865)` | the same switch on a lamp with the kit's dev drop-in, before the stand-in moves: the kit's pins, which the drop-in copies over Controls' before each start, gain the section |
 | `… is put back where it was (#9865)`, `lamp-hatv2-reset.service is started again (#9865)` | a build put back, or a round cut short: the kit's pins and the stand-in's unit written back before the reload, then, once the units are back, the stand-in's start count reset and the stand-in started |
 | `/etc/systemd/system/lamp-hatv2-reset.service is put back where it was: the pins Controls reads, PATH, don't have it read BT_3 as written (#9865)`, `lamp-hatv2-reset.service is started again (#9865)` | the same switch, once the settings are written, when the pins Controls will read don't name BT_3 after all (a settings writer older than this lamp-update gives no `button_chip`): what it moved aside for HAT v2 is written back, systemd reloaded and the stand-in started, before Controls is restarted; the switch goes on |
+| `/etc/systemd/system/pai-voice.service is moved aside to …, stopped: the build no longer carries it, and install retires it (#13093)` | a switch to a product build whose units do not name a unit of `install::RETIRED` this lamp still has (a lamp installed as the product only): the unit is stopped, its file copied into the records' `aside/` folder and taken from its place; it was left out of the plan, so it is never switched |
+| `pai-voice.service is not stopped (WHY); it is left as it is, and retired by a later round` | the same switch, when systemd will not stop the unit: as in `install`, an old part never holds up the build; its file stays, and the next round tries again |
+| `/etc/systemd/system/pai-voice.service is put back where it was (#13093)`, `pai-voice.service is started again (#13093)` | a build put back, or a round cut short: the retired unit's file written back before the reload, then, once the old units are back, started again only if it ran when it was set aside |
+| `pai-voice.service retired: stopped, and removed with its links, its drop-ins and /opt/pai/voice (#13093)`, `pai-voice.service retired, but not all of it went: …` | the build kept: the retired unit's enabling links and any alias naming it, its drop-ins and its folders taken away, as `install` takes them |
 | `/etc/systemd/system/lamp-hatv2-reset.service is put back from …/aside/lamp-hatv2-reset.service: the build's Controls doesn't read button_chip, so BT_3, the reset, is the stand-in's again (#9865)`, `lamp-hatv2-reset.service is started: it reads BT_3, the reset (#9865)` | a later switch that restarts Controls on a build whose executable cannot read `button_chip` (any before #11342: a promote put back, stable 21233 again), on a lamp whose stand-in an earlier round moved aside (nothing at its path, the kit's own unit in `aside/`): after the journal (`Journal::stand_in_back`) the unit is written back before the reload, and once Controls is restarted, its start count reset, the stand-in is started, before the parts are watched |
 | `/etc/systemd/system/lamp-hatv2-reset.service is taken away again: the build put back reads BT_3 itself; kept in … (#9865)` | that switch put back, or cut short: the stand-in it wrote back is stopped and its unit taken from its place before the reload, so the Controls put back, which reads BT_3, has its line; the copy stays in `aside/` |
 | `wrote …: the exit note install writes, which its unit was without` | a switch on a managed updater, before the reload: one of Cloud's fixed services, on the lamp or written by the round, had no `UNIT.d/exit-note.conf`, so `install`'s note is written (0644); one there is kept (#7135, "A part added over the air") |
@@ -3190,8 +3213,9 @@ or newer") until it is installed again. The test:
 
 ### A unit a build no longer carries
 
-No round removes a unit: a unit the lamp has that the build no longer
-carries is left as it is, enabled or not. The first such units are the eyes'
+No round removes a unit, except those of `install::RETIRED` ("Units the
+product no longer carries", above): a unit the lamp has that the build no
+longer carries is left as it is, enabled or not. The first such units are the eyes'
 camera socket and its template (#10152): their helper now answers the bus's
 `camera/reauthorize` from its own resident unit,
 `pai-eyes-camera-helper.service`, which a round adds as any new part ("A part
@@ -3212,7 +3236,8 @@ binary no longer has, and which ends refused, answering nothing and never
 touching the camera. The new eyes never connect there, and nothing in the
 leftover names, starts or hands a socket to the new helper, whose name is its
 own for that reason. A build put back finds the old pair as it left it.
-Retiring such units is an updater step not yet built.
+Retiring such units is an updater step not yet built, except for those listed
+in `install::RETIRED`.
 
 ### A part added over the air (#3689)
 
