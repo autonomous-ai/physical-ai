@@ -2,7 +2,7 @@
 
 ## What it owns
 
-The stream: one conversation with a model that goes on all day. As soon as one step ends the next begins.
+The stream: one conversation with a model that goes on all day. A step begins when something is new since the last one, one at a time.
 
 - **What each step is told:** what happened since the last one, the world as it is now, the camera's newest pictures, and what was said. It also keeps the conversation short enough, by summing up its older part.
 - **What the step decided,** read from the model's answer: what it sees, feels and thinks, and up to 8 actions. All of it goes on `thought/step`; the actions go on `act/request`.
@@ -121,7 +121,7 @@ pai-sim people 0 LAMP     # wait 90 s: pai-world must say "left" first
 pai-sim people 1 LAMP     # the arrival begins a step, with actions
 ```
 
-Steps come a few a second and most have no action. To see only the others, add `| grep -v '"actions":\[\]'` to the tap.
+A step comes when something is new, and many have no action. To see only the others, add `| grep -v '"actions":\[\]'` to the tap.
 
 The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-scene.py thought-step`: a person arrives, and the step's actions reach the head, the light and the voice. It needs no key.
 

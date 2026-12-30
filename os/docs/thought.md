@@ -270,7 +270,7 @@ before the ask is out, so without this it asked the same question in three steps
 record, #12831 c8066171459). Told so, it asked again in 0 of 24 steps, not 8 (core-loop-m2,
 c8066931281). While `act/now` isn't heard nothing is told of it. Its own words to say are left out of what waits, above, so they are told once.
 
-**It thinks all the time, and is asked what it wants to do when something is new** (`src/weigh.rs`, #13038, 28 December). It was asked
+**It is asked what it wants to do when something is new** (`src/weigh.rs`, #13038, 28 December). When it thinks at all is told under "It asks its model only when something is new", below. It was asked
 with every thought, some 1,430 times an hour, and one time in ten it said yes: of 148 moves an hour in its own time, 146 came with a
 thought of the clock's. With the same before it, what it chose last still stands.
 - **While nobody waits for it** (`View::waits_for_it`): in a talk with it, with an answer that it owes, a hand on it or somebody in need it is asked every
@@ -483,9 +483,9 @@ At 16:57 on Thursday, 31 moments alike, the last at 16:58 on Thursday:
 - **An entry says the time, not how long ago,** so it reads the same at the next step. A verdict on a line
   or what a person did after an act is told in it as it stands now.
 
-**Nonstop** (the product owner's "streaming means nonstop", #12464 c7973776660): while awake,
-the next step starts as soon as the last one ends, about one a second, each carrying everything
-new since. There is one way of stepping and no flag for another. A failed step waits 5 s before
+**One step at a time**, each carrying everything new since the last. It begins when something is new
+(`Stream::what_is_new`, below), and not because the last one ended, but for somebody in need and a wake-up call with no answer: until 30 December one followed the other,
+about one a second. A failed step waits 5 s before
 the next, doubling while failures run, up to 60 s, so a relay that refuses or is down isn't asked
 once a second. A summary waiting is swapped in between two steps.
 
@@ -493,7 +493,7 @@ A step is a **change** when one of eleven `world/events` kinds came since the la
 (`WorldEventKind::starts_a_step`, contract 0.47: `arrived`, `left`, `face_came`, `facing`,
 `known`, the eyes know whose a face is (0.245), `touch`, `called`, its name heard, each time, `laughed`, `hand_raised`, a hand raised to it
 (0.101), `sudden_sound`, a knock or something dropped (0.106), and `faced_line`, a line said by someone turned to the lamp, once it is over), and its `cause_id` is the event's ref, a faced line's own
-id; otherwise it is the **clock**'s. Any other line heard, and every other event, is part of the
+id; otherwise it is called the **clock**'s, though no clock begins it: what was new stands beside it (`new`, below). Any other line heard, and every other event, is part of the
 moment, like a frame, and never makes a step a change.
 
 **For whom a line was** is `call/verdict`'s word (`Fresh::judged`). One that comes with `again: had` only says that the line's second
@@ -535,7 +535,7 @@ own line. `steps.md` goes by it: with somebody the curious kid, else the cat on 
 other event of the world's but its own doing, any line with words, whoever it is for, a sign-in, a stop. In a room with people
 that would leave no rhythm; in an empty one, whatever happens is news. It goes by who was there as the last step *began*: whoever
 speaks from behind is somebody there from their first word on. That somebody is there now is a change too, if the event that says so
-was lost. Its `cause_id` is the event's ref when that is an id (`WorldEventKind::ref_is_an_id`): `air` and `health` carry their new value there (`stuffy`), and a step they start keeps the id before. The next step begins as the last one ends, as ever, so today this changes what a step is called, that it is shown all of the newest pictures, and that it waits for no start of a skill's. After a failed step it waits that step's time,
+was lost. Its `cause_id` is the event's ref when that is an id (`WorldEventKind::ref_is_an_id`): `air` and `health` carry their new value there (`stuffy`), and a step they start keeps the id before. So this changes what a step is called, that it begins without being held against what the last thought had, that it is shown all of the newest pictures, and that it waits for no start of a skill's. After a failed step it waits that step's time,
 as a talk in the next room would else ask a model that is down at each word. With somebody there nothing is different.
 
 **What they left there** (contract [0.527](contract/0.527.md), `Stream::they_left`). An exchange that memory calls left there, in which
@@ -583,7 +583,7 @@ It runs while it can think (`stream::awake`): **online, and with a fresh `world/
 
 **A mute doesn't stop its thinking** (the PM's ruling, 08:50 on #12464, c7975499673, on the
 product owner's one rule and his word that privacy comes last in development). A muted lamp
-with someone at it goes on stepping about once a second, and **each step still sends the
+with someone at it goes on thinking whenever something is new, and **each step still sends the
 picture to the model through the relay**: what the eyes see of the person and what they are
 doing. A mute still does what it does: no hearing (a muted voice tells no `hearing/line`, so no
 words go) and no speech of its own; the stream can still nod and light. The privacy slide, quiet
@@ -914,8 +914,8 @@ step's own `listening` answer (`stream::listened`) serves the step alone:
 
 `pai-thought` names what the lamp feels and holds nothing: `pai-expression` does ([mood.md](mood.md)).
 
-**The lamp stays awake and thinking,** however long nobody is there (the product owner's,
-#12464 c7991606740). It takes no step only with no fresh `world/state`, or offline. A person
+**The lamp stays awake,** however long nobody is there (the product owner's,
+#12464 c7991606740), and thinks when something is new. It takes no step with no fresh `world/state`, or offline. A person
 can still put it to sleep, which is the gate's and the voice's.
 
 **A timer or a reminder that sounded to its end** stands in its list with the fact that they have been told (`Said::due`,
@@ -943,7 +943,7 @@ begins none by itself, and goes with the next one, as ever. *Not in it:* a thing
 Once a minute its journal says how many waited, behind an act of its own and behind a thing it named, what ended them (a picture; given up, as the arm never left; the head sent elsewhere; no body heard; anything else),
 the longest, and one that lasts still (`turning::Waits`). None ended by a picture means that it doesn't work: on 30 December a fault of the clocks would have looked just like that, with every test green.
 
-**Sent to sleep, it doesn't think on by the clock** (`Stream::rests`, the PM's on #13006, 27 Dec). With its eyes and ears shut
+**Sent to sleep, only what happens begins a step, and nothing that merely looks different** (`Stream::rests`, the PM's on #13006, 27 Dec). With its eyes and ears shut
 because somebody told it to sleep (`gate/senses`, `why: "put_to_sleep"`), nothing in the room is new to it, and each step
 asked the model the same thing: 33 times a minute on the virtual lamp. A step still begins with whatever happens, and what
 happened is told until a step has taken it. And beside a wake-up call that rang and that nobody has answered it thinks on as it does
