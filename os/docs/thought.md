@@ -1039,6 +1039,8 @@ Which skill runs by itself, and when, is one question (contract 0.326), a short 
   Somebody who goes while another stays is told as a face that is gone, and ends none.
   Nor does a sentence known to have been for somebody else, a phone or a radio (`Stream::is_for_others`): the one that is out is answered, and all that was said meanwhile goes along with one more. What they say to themselves,
   and a line of which nobody told whom it was for, end it as one for the lamp does. Of 7,575 questions on 29 December 5,131 were let go before an answer, each of them sent (#13196).
+  **And it asks once they've stopped** (`Stream::is_still_talked`), all of their talk together: when nobody has said a word for ten seconds, as others' talk is thought about, or only a television has gone on for as long. What asks before that is told what
+  they had said so far, and only what comes behind it asks once more. With each sentence asking by itself three in four of these questions were about one: 173 of 235 in half an hour (30 December, #13196).
   What is nothing new by that measure, as a head that turns to the lamp or away, ends none: the next one has it, once this one is answered. On 30 December a question was cut off by each turn of a head, 50 of 73 before a word, in air that had
   been stuffy for minutes (Sixth, #13165); one in five takes more than ten seconds.
 - **Each skill has one turn in a moment** (`Stream::had`): one that was picked is offered again once a fact is another or something new to weigh has happened, by the same measure. A head that turns, or a sentence for somebody else, begins no new moment:

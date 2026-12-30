@@ -5732,7 +5732,8 @@ async fn a_head_that_turns_offers_no_skill_a_second_time() {
         let mut stream = stream;
         let mut came = Some(came);
         let _ = stream.poll(60 * S, &awake(), Fresh::default());
-        for tenth in 610..680 {
+        // Until others who talked have stopped for ten seconds, and are asked about.
+        for tenth in 610..780 {
             let fresh = came.take_if(|_| tenth == at_s * 10).unwrap_or_default();
             let _ = stream.poll(tenth * 100_000, &awake(), fresh);
             // Read from 62 s on: what comes at 61 s finds the question still out.
@@ -5748,7 +5749,7 @@ async fn a_head_that_turns_offers_no_skill_a_second_time() {
     }
 }
 
-/// Sentences between two others end no question whether a skill fits: it is answered, and all of them go along with one more. What was said to
+/// Sentences between two others end no question whether a skill fits: it is answered, and all of them go along with one more, once they've stopped. What was said to
 /// the lamp, to themselves, or to nobody knows whom ends it: "my back hurts" is of them, and "not now" is for it.
 #[tokio::test]
 async fn a_sentence_for_somebody_else_ends_no_question() {
@@ -5775,6 +5776,12 @@ async fn a_sentence_for_somebody_else_ends_no_question() {
         let _ = stream.poll(61 * S, &awake(), said(61, "My back hurts."));
         let _ = stream.poll(62 * S, &awake(), said(62, "Lunch is at one."));
         picked(&mut stream, 63 * S, &awake(), Fresh::default()).await;
+        assert_eq!(
+            model.asked().len(),
+            1,
+            "{to:?}: they talk still, or it was let go"
+        );
+        picked(&mut stream, 73 * S, &awake(), Fresh::default()).await;
         let rows: Vec<_> = kept.try_iter().collect();
         let of = |what: &str| {
             rows.iter()
@@ -5790,6 +5797,48 @@ async fn a_sentence_for_somebody_else_ends_no_question() {
             asked.contains("My back hurts.") && asked.contains("Lunch is at one."),
             "{to:?}: {asked}"
         );
+    }
+}
+
+/// Others talk for half a minute, a sentence every four seconds: whether a skill fits is asked once, as they've stopped, and told all of it. What asks before
+/// that, a pat, is told what they had said, and only what came behind it asks once more. A television that goes on keeps nobody talking, and asks nothing itself.
+#[tokio::test]
+async fn others_who_talk_ask_for_a_skill_once_they_have_stopped() {
+    use pai_msgs::SaidTo;
+    const S: u64 = 1_000_000;
+    let said = |at_s: u64, to: SaidTo| Fresh {
+        said_to: vec![(format!("line-{}", at_s * S), to)],
+        ..judged(at_s * S, &format!("sentence of {at_s}"))
+    };
+    for (what, pat_s, film, asked_at) in [
+        ("they talk and stop", None, false, vec![60, 98]),
+        ("a pat in between", Some(74), false, vec![60, 74, 98]),
+        ("a film goes on", None, true, vec![60, 100]),
+    ] {
+        let water = skill("sip-of-water", "A hint to drink.", &[], false);
+        let (model, mut stream) = Picks::stream(&[], &[water]);
+        let mut at = Vec::new();
+        for now_s in 60..130 {
+            let mut fresh = match now_s {
+                64..=88 if now_s % 4 == 0 => said(now_s, SaidTo::Person),
+                92.. if film && now_s % 4 == 0 => said(now_s, SaidTo::Radio),
+                _ => Fresh::default(),
+            };
+            if pat_s == Some(now_s) {
+                fresh.events.push("petted (head)".into());
+            }
+            let before = model.asked().len();
+            picked(&mut stream, now_s * S, &awake(), fresh).await;
+            at.extend(vec![now_s; model.asked().len() - before]);
+        }
+        assert_eq!(at, asked_at, "{what}");
+        let last = model.asked().pop().unwrap();
+        for sentence in [76, 80, 84, 88] {
+            assert!(
+                last.contains(&format!("sentence of {sentence}")),
+                "{what}: {last}"
+            );
+        }
     }
 }
 

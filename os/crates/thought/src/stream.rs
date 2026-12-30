@@ -4761,21 +4761,15 @@ impl Stream {
             .collect()
     }
 
-    /// What has happened to the lamp since the page of the day, as one that changes with each of them.
-    /// Only what is new to weigh by itself, with `weighty`, and no sentence for somebody else: neither gives a skill a second turn.
-    fn each_news(&self, weighty: bool) -> std::collections::BTreeSet<String> {
+    /// What has happened to the lamp since the page of the day, as one that changes with each of them, but for what is `left_out`.
+    fn each_news(
+        &self,
+        left_out: impl Fn(&Happening) -> bool,
+    ) -> std::collections::BTreeSet<String> {
         // An act is the lamp's own, whichever part asked for it: a skill's light, a glow while it is spoken to. So is
         // a line, whoever gave it the words.
         let own = |past: &Happening| matches!(past.what, What::Act(_) | What::Said(_));
         let across = |past: &Happening| matches!(&past.what, What::World(what) if self.is_across(past.at_us, what));
-        let left_out = |past: &Happening| {
-            weighty
-                && match &past.what {
-                    What::World(what) => self.is_slight(past.at_us, what),
-                    What::Heard(heard) => self.is_for_others(heard),
-                    _ => false,
-                }
-        };
         let news = |past: &&Happening| {
             past.is_news()
                 && !own(past)
@@ -4792,11 +4786,60 @@ impl Stream {
             format!("{}{} {to_lamp:?}", who.unwrap_or_default(), past.at_us)
         });
         // What no step has taken yet is told by now ([`Self::just_now`]), and is the same news once one has.
-        let waiting = self
-            .waiting_news()
-            .filter(|(at_us, what)| !(weighty && self.is_slight(*at_us, what)))
-            .map(|(at_us, _)| format!("{at_us} {:?}", None::<bool>));
+        let waiting = self.waiting_news().filter(|(at_us, what)| {
+            let past = Happening {
+                came_us: *at_us,
+                at_us: *at_us,
+                what: What::World(what.clone()),
+            };
+            !left_out(&past)
+        });
+        let waiting = waiting.map(|(at_us, _)| format!("{at_us} {:?}", None::<bool>));
         each.chain(waiting).collect()
+    }
+
+    /// Nothing new to weigh by itself, or a sentence for somebody else: neither gives a skill a second turn.
+    fn weighs_nothing(&self, past: &Happening) -> bool {
+        match &past.what {
+            What::World(what) => self.is_slight(past.at_us, what),
+            What::Heard(heard) => self.is_for_others(heard),
+            _ => false,
+        }
+    }
+
+    /// Whether it is a sentence for somebody else whose talk isn't over, by the measure of [`Self::a_line_counts`]: nobody has said a word for a while, or
+    /// only a television has gone on. One of a television's own is nothing to ask about until it is quiet, and one that nobody said never is.
+    fn is_still_talked(&self, past: &Happening, view: &View, now_us: u64) -> bool {
+        use pai_msgs::SaidTo::{Nobody, Own, Radio};
+        let What::Heard(heard) = &past.what else {
+            return false;
+        };
+        if !self.is_for_others(heard) {
+            return false;
+        }
+        let to = |id: &str| {
+            let (_, to) = self.said_to.iter().find(|(line, _)| line == id)?;
+            Some(to)
+        };
+        let quiet = (self.quiet_us(view, now_us)).is_some_and(|us| us >= OTHERS_REST_US);
+        match to(&heard.line) {
+            Some(Nobody | Own) => true,
+            Some(Radio) => !quiet,
+            _ => {
+                let last = |theirs: bool| {
+                    let each = self.past.iter().filter_map(|past| match &past.what {
+                        What::Heard(heard) => Some((past.at_us, to(&heard.line))),
+                        _ => None,
+                    });
+                    each.filter(|(_, to)| matches!(to, Some(Nobody | Own | Radio)) != theirs)
+                        .map(|(at_us, _)| at_us)
+                        .max()
+                };
+                let talks_over = (last(true).zip(last(false)))
+                    .is_some_and(|(theirs, other)| other.saturating_sub(theirs) >= OTHERS_REST_US);
+                !quiet && !talks_over
+            }
+        }
     }
 
     /// What has happened and no step has taken yet, each with when it came. Not what is told to one step alone, as that they
@@ -4955,7 +4998,7 @@ impl Stream {
         let facts = format!(
             "{}{}{ids:?}{doing:?}{music:?}{:?}",
             self.changed(view, now_us),
-            Vec::from_iter(self.each_news(false)).join("\n"),
+            Vec::from_iter(self.each_news(|_| false)).join("\n"),
             // What its eyes show may be what they wait for, with nothing else changed.
             self.last_seeing.as_ref().map(|seen| &seen.what),
         );
@@ -5084,7 +5127,10 @@ impl Stream {
             return;
         }
         let moment = self.changed(view, now_us);
-        let news = self.each_news(false);
+        // A sentence for somebody else asks once they've stopped, all of their talk together: with each asking by itself, three in four of these questions
+        // were about one (the test lamp, 30 Dec, #13196). What else asks before that is told of it, and then it has been asked about.
+        let told = self.each_news(|_| false);
+        let news = self.each_news(|past| self.is_still_talked(past, view, now_us));
         // An entry that leaves the list, for its room or with the page of the day, is no news.
         let knew = |of: &Asked, news: &std::collections::BTreeSet<String>| {
             of.as_ref()
@@ -5095,7 +5141,7 @@ impl Stream {
         }
         // By the same: else a skill just picked had a second turn in its moment, as an entry left the list. Nor does a head that turned
         // begin a new one: whoever looks up as the lamp says "a sip of water" would hear it again.
-        let weighty = self.each_news(true);
+        let weighty = self.each_news(|past| self.weighs_nothing(past));
         if !knew(&self.had.0, &weighty) {
             self.had = (Some((moment.clone(), weighty)), Vec::new());
         }
@@ -5148,7 +5194,7 @@ impl Stream {
         text.push_str(&self.facts(view, now_us, &view.asked));
         text.push_str(&self.just_now(now_us, self.fits_asked_us));
         self.fits_asked_us = Some(now_us);
-        self.fitted = (Some((moment.clone(), news)), self.fitted.1 + 1);
+        self.fitted = (Some((moment.clone(), told)), self.fitted.1 + 1);
         let (skills, page) = &self.skills;
         let runs = |skill: &crate::fits::Skill| own.get(&skill.name).is_some_and(|(_, runs)| *runs);
         let last = |skill: &crate::fits::Skill| {
