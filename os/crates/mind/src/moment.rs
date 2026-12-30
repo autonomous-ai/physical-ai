@@ -1744,11 +1744,9 @@ impl Mind {
                         && self.may_hurt(&guest, &own_words, until).await;
                     // What nobody could tell is no reason to keep what its eyes saw, or to let the first word of anybody end it: with no
                     // clear no it is a warning to the voice (Sounds on #13270, 31 Dec). A small worry is a remark, as without that.
-                    // By a clear yes nothing keeps it but that it said just that before: two are talking, and "it can wait" was said of 3
-                    // dangers in 20 (Reviewer 1 on #13270, 31 Dec).
-                    if !danger && repeat != Some(quiet::ASKED_BEFORE) {
+                    if !danger && matches!(quiet, None | Some(quiet::NO_VERDICT)) {
                         danger = match seen {
-                            Some(Ok(None)) => matches!(quiet, None | Some(quiet::NO_VERDICT)),
+                            Some(Ok(None)) => true,
                             Some(Err(Warning)) => {
                                 let guest = std::future::ready(guest.clone());
                                 self.talks_over(guest, wish, &lately, &own_words, until)
