@@ -5946,6 +5946,33 @@ async fn a_call_past_the_most_of_one_answer_is_told_as_not_done() {
     assert_eq!(ids, (38..48).map(Some).collect::<Vec<_>>());
 }
 
+/// An app that wasn't asked has said nothing: what else wasn't done can still be called.
+#[tokio::test]
+async fn an_app_past_the_most_of_one_answer_takes_no_function_away() {
+    let stage = Stage {
+        settings: acts::settings(),
+        ..Stage::default()
+    }
+    .answering(ACT_CALL, Ok(json!({"ok":true})))
+    .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
+    let mut calls: Vec<_> = (38..46)
+        .map(|id| ("cancel_reminder", json!({"id": id})))
+        .collect();
+    calls.push((app_phrases::APP_HELP, json!({})));
+    calls.push(("cancel_reminder", json!({"id": 46})));
+    let (mind, model, _, stage) = acting(
+        vec![
+            streamed(&calls),
+            streamed(&calls[9..]),
+            Turn::says(&["All gone."]),
+        ],
+        stage,
+    );
+    hear(&mind, line("l-37", "cancel all my reminders")).await;
+    assert!(!model.asked()[1].tools.is_empty());
+    assert_eq!(stage.asked().len(), 9);
+}
+
 /// A stop is asked wherever it stands among them.
 #[tokio::test]
 async fn a_stop_past_the_most_of_one_answer_is_asked() {

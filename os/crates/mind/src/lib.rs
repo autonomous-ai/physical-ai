@@ -3194,8 +3194,8 @@ impl Mind {
                     "role": "tool", "tool_call_id": call.id, "content": content,
                 }));
             }
-            // What an app says is data: from its answer on, nothing is called ([`app_tools`]).
-            if calls.iter().any(|call| {
+            // What an app says is data: from its answer on, nothing is called ([`app_tools`]). One past the most wasn't asked.
+            if calls.iter().take(Calls::MOST).any(|call| {
                 call.name == app_phrases::APP_HELP
                     || apps.iter().any(|app| app.function == call.name)
             }) {
