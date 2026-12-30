@@ -3042,7 +3042,9 @@ passed. Tests: the notes' exact texts in `remember::tests`.
     `the_forget_function_says_a_named_thing_is_forgotten_by_its_name`;
     `days_protocol::tests::kept_with_observations_lists_the_persons_current_observations_too`;
     `days_protocol::tests::what_the_talk_forgets_goes_with_the_talk_about_it_and_the_rest_stays`,
-    the forget as `pai-mind` asks it; and
+    the forget as `pai-mind` asks it;
+    `days_protocol::tests::a_forget_keeps_a_line_of_theirs_only_the_lamps_reply_named_it_in`,
+    a line of theirs that only the lamp's reply named the thing in stays; and
     `crates/memory/tests/forget_shared_exchange.rs`, the store with
     forget-all's sources: the colour and the wedding share an exchange,
     and forgetting either leaves the other (the third reviewer's probe on
