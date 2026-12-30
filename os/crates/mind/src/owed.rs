@@ -2060,12 +2060,14 @@ impl Mind {
         }
     }
 
-    /// The same of what is due, which `rings` if a person set it to sound at its time. That waits only for an answer of which something
-    /// was heard: it may have told it, and is one. For those that hadn't begun it came 21 s late, as each was followed by another with
-    /// somebody talking all the while (the test lamp, 30 Dec, #13165).
-    fn goes_behind(&self, rings: bool, told_in: Option<&String>) -> bool {
-        let sounds = || told_in.is_some_and(|line| self.some_was_heard(line));
-        self.answer_first(told_in) && (!rings || sounds())
+    /// The same of `one`. What a person set to sound at its time waits only for an answer of which something was heard: it may have told
+    /// it, and is one. For those that hadn't begun it came 21 s late, as each was followed by another with somebody talking all the while
+    /// (the test lamp, 30 Dec, #13165). Once it waits for one it does until that is noted ([`Self::owed_answered`]), a moment after the
+    /// voice is through.
+    fn goes_behind(&self, one: &Owed) -> bool {
+        let told_in = one.told_in.as_ref();
+        let heard = |line: &String| one.behind.as_ref() == Some(line) || self.some_was_heard(line);
+        self.answer_first(told_in) && (!one.of.rings() || told_in.is_some_and(heard))
     }
 
     /// Whether a line is open, or isn't judged yet, or was just taken for the lamp's and its answer
@@ -2091,9 +2093,7 @@ impl Mind {
     pub(crate) fn owed_waits(&self, ids: &[String]) -> Option<String> {
         let owed = self.owed.lock().ok()?;
         let owed = owed.iter().find(|owed| ids.contains(&owed.request.id))?;
-        let told_in = owed.told_in.as_ref();
-        let waits = self.goes_behind(owed.of.rings(), told_in);
-        told_in.filter(|_| waits).cloned()
+        self.goes_behind(owed).then(|| owed.told_in.clone())?
     }
 
     /// Whether the talk `id` waits as [`Self::owed_waits`] or as what was found does, told to the journal: `at` is where.
@@ -3432,7 +3432,7 @@ impl Mind {
                 one.anew();
             }
             let free = !waits && !beside && !writing;
-            let behind = free && self.goes_behind(one.of.rings(), one.told_in.as_ref());
+            let behind = free && self.goes_behind(one);
             if behind && one.behind != one.told_in {
                 one.behind.clone_from(&one.told_in);
                 HeldBack::Unoffered.tells(&one.request.id, one.behind.as_deref());
@@ -5553,6 +5553,28 @@ mod tests {
         let ask = room.asked.lock().unwrap().last().unwrap().clone();
         assert!(!worded(&mind, &ask).await.said, "they have had it");
         assert_eq!(model.asked()[1].system, HAD);
+    }
+
+    /// It waits for an answer they are hearing until that one is noted, which is a moment after the voice is through: in between it would find
+    /// nothing heard, and tell them twice.
+    #[test]
+    fn what_waits_for_an_answer_does_until_that_is_noted() {
+        let (room, mind, _) = lamp(Vec::new());
+        let asked = || {
+            mind.due(&one(1));
+            std::mem::take(&mut *room.asked.lock().unwrap()).len()
+        };
+        assert_eq!(asked(), 1);
+        mind.owed_note("l-1", To::Room).unwrap();
+        *room.line.lock().unwrap() = Some(turn("l-1", "ended"));
+        *room.said_to.lock().unwrap() = Some(SaidTo::TheLamp);
+        assert_eq!(asked(), 1, "nobody has heard any of it");
+        *room.answering.lock().unwrap() = Some("l-1".into());
+        assert_eq!(asked(), 0, "they are hearing it");
+        *room.answering.lock().unwrap() = None;
+        assert_eq!(asked(), 0, "the voice is through");
+        mind.owed_answered("l-1", true, Some((1, "Yes, call Ana now!".into(), false)));
+        assert_eq!(asked(), 1, "it is noted");
     }
 
     /// An answer that was heard before its turn and knew of it: the model is asked whether they have had it by those words. "Yes, call Ana
