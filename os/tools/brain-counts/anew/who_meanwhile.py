@@ -23,12 +23,13 @@ PRINTED_MS = 3000
 
 class Meanwhile(Gaps):
     def __init__(self):
-        self.told, self.lengths = collections.Counter(), collections.Counter()
+        self.told, self.lengths, self.now = collections.Counter(), collections.Counter(), {}
         super().__init__()
 
     def reset(self):
         super().reset()
         self.link, self.under, self.cases = {}, collections.defaultdict(set), []
+        self.full = {}
         self.apart, self.tied = set(), set()
         self.beside, self.near_ms, self.last_at = set(), collections.Counter(), None
 
@@ -53,18 +54,26 @@ class Meanwhile(Gaps):
         near, before = self.pending[name][0], self.count[BRIDGE, True]
         super().classify(name, since)
         if near and self.count[BRIDGE, True] > before:
-            self.cases.append((name, self.link[name], since))
+            self.cases.append((name, self.link[name], self.now.get(name) or self.full.get(name)))
 
     def state(self, body):
+        # The whole visit, not when it began: two who come in one look begin theirs together (Learn, 30 December).
+        self.now = {}
+        for person in body.get("people") or []:
+            ids = (person.get("face") or {}).get("ids") or person.get("ids") or [person.get("track")]
+            visible = self.visible.intersection(ids)
+            if len(visible) == 1 and (visit := (person.get("visit") or {}).get("id")):
+                self.now[next(iter(visible))] = visit
         super().state(body)
-        for name in self.visible:
-            if (since := self.visit.get(name)) is not None:
-                self.under[since].add(name)
+        self.full.update(self.now)
+        for name, visit in self.now.items():
+            self.under[visit].add(name)
+        self.now = {}
 
     def finish(self):
         super().finish()
-        for new, old, since in self.cases:
-            between = {one for one in self.under[since] if one not in (new, old) and self.first[one] < self.first[new]}
+        for new, old, visit in self.cases:
+            between = {one for one in self.under[visit] if one not in (new, old) and self.first[one] < self.first[new]}
             pairs = {frozenset((one, other)) for one in between for other in (old, new)}
             two, same = bool(pairs & (self.apart | self.beside)), bool(pairs & self.tied)
             who = "no number of it seen" if not between else "two people" if two and not same else "the same" if same and not two else "not said"
@@ -117,6 +126,27 @@ def test():
         seen.finish()
         assert sum(seen.told.values()) == 1, seen.told
         return next(iter(seen.lengths))
+    def beside(x_from, tied):
+        """`m` takes the seat at 22 s, `x` sits elsewhere from `x_from` on and stays beside `n`, who is `a` and told in the visit of `m`."""
+        seen = Meanwhile()
+
+        def second(t, names, **eyes):
+            seen.look({"faces": [{"id": name, "ymin": 0, "ymax": 0.2} for name in names], **eyes}, t * 1000)
+            start = {"a": 1, "m": 22, "n": 22, "x": x_from}
+            seat = {"a": "a", "m": "m", "n": "m", "x": "x"}
+            seen.state({"at_ms": t * 1000 + 1, "people": [{"face": {"ids": [name]}, "visit": {"id": f"visit-{int(start[name] * 1e6)}-{seat[name]}"}} for name in names]})
+        for t in range(17, 20):
+            second(t, ["a"])
+        for t in range(22, 93):
+            second(t, ["m", "x"] if t >= x_from else ["m"], again={"m": "a"} if tied else None)
+        for t in range(94, 97):
+            second(t, ["n", "x"], again={"n": "a"})
+        seen.finish()
+        assert sum(seen.told.values()) == 1, seen.told
+        return next(iter(seen.lengths))[0]
+    # Whoever comes in the same look as `m` is no part of the visit of `m`.
+    assert beside(23, False) == beside(22, False) == "not said"
+    assert beside(23, True) == beside(22, True) == "the same"
     assert play() == ("not said", "under 2 min", True)
     assert play(tall=0.02) == ("not said", "under 2 min", False)
     assert play(unlike={"n": ["m"]}) == ("two people", "under 2 min", True)
