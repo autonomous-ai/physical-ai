@@ -236,7 +236,7 @@ SCENES = {
     "reminder-stalled": dict(file="reminder-stalled.scene", at="10:00", speed=1,
                              run=LOOP + ("--mind-script", STALLED)),
     "reminder-asked": dict(file="reminder-asked.scene", at="10:00", speed=1,
-                           run=LOOP + ("--mind-script", REMINDER_ASKED)),
+                           run=(*LOOP, "--lamp-speaks", "--mind-script", REMINDER_ASKED)),
     "light-at-its-lowest": dict(file="light-at-its-lowest.scene", at="10:00", speed=1,
                                 run=("--brain", "--mind-script", LIGHT_AT_ITS_LOWEST,
                                      "--asked-script", os.path.join(SCENE_FILES, "light-at-its-lowest.asked.json"))),
