@@ -9,13 +9,19 @@ A stretch is one joint said so without a break of more than 5 s. For each: when,
 end; and how far its goal and it itself went in the 10 s behind it. **What it can't see:** where the pose *wants* the joint isn't on the bus, only the goal, and that
 waits where the joint stopped for two seconds and more. So a small distance is "not asked elsewhere, or waiting to be", and only a large one is sure.
 
+**Replayed, by the goal:** for how long each would still have been said, had it ended the first time that the joint was
+- **near:** within 15 counts of its goal (`a7a5735c8b`, that goes by where the pose wants it), or
+- **at rest:** near, or the head's pitch under a goal it was lifted to, by no more than the 50 counts that `pai-body` gives its weight (`held_by_weight`, `WAKE_SETTLE`).
+For two seconds behind the stop the goal waits where the joint is, and says nothing of where it's wanted: looked at only from 2.5 s on, so neither can be
+shorter than that here. A hold that is made longer, or a stop kept as "how far it goes", keeps the goal there too: "near" can end one here that the program would go on saying.
+
 **Bar for the build with `wanted` in it, set before any run (30 Dec 2026):** no stretch over 5 s in which the joint stood within 15 counts of its goal all the time."""
 import argparse, collections, math, os, re, sys  # noqa: E401
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nobody  # noqa: E402
 
-SAID, JOINTS, COUNTS, BREAK_S, AFTER_S, NEAR, LONG_S = "diagnostics", "body/joint_states", 4096 / 360, 5.0, 10.0, 15, 5.0
+SAID, JOINTS, COUNTS, BREAK_S, AFTER_S, NEAR, LONG_S, WEIGHT, HOLD_S = "diagnostics", "body/joint_states", 4096 / 360, 5.0, 10.0, 15, 5.0, 50, 2.5
 nobody.WANTED += (SAID, JOINTS)
 STUCK = re.compile(r"^(\w+) met resistance and stopped pushing, and has not moved since")
 
@@ -48,7 +54,10 @@ def read(rows):
         after = [(t, *j[joint]) for t, j in been if last < t <= last + AFTER_S and joint in j]
         off = [abs(g - p) for _, g, p in here]
         went = lambda n: max((abs(one[n] - here[-1][n]) for one in after), default=0) if here else 0
-        out.append((first, joint, last - first, max(off, default=None), off[-1] if off else None, went(1), went(2)))
+        near = lambda g, p: abs(g - p) <= NEAR
+        rests = lambda g, p: near(g, p) or joint == "head_pitch" and 0 < p - g <= WEIGHT  # More counts is down.
+        until = lambda ends: next((t - first for t, g, p in here if t >= first + HOLD_S and ends(g, p)), last - first)
+        out.append((first, joint, last - first, max(off, default=None), off[-1] if off else None, went(1), went(2), min(until(near), last - first), min(until(rests), last - first)))
     return out, seen
 
 
@@ -57,10 +66,12 @@ def show(out, seen):
     if not seen[SAID]:
         print("nothing the body said of itself is in it: no verdict")
         return None
-    print("| from | joint | said for, s | off its goal, most | at the end | in the 10 s behind: its goal went | it went |\n|---|---|---:|---:|---:|---:|---:|")
+    print("| from | joint | said for, s | off its goal, most | at the end | in the 10 s behind: its goal went | it went | said for, had it ended near | or at rest |\n|---|---|---:|---:|---:|---:|---:|---:|---:|")
     n = lambda v: "?" if v is None else f"{v:.0f}"
-    for at, joint, long, most, end, goal, went in out:
-        print(f"| {nobody.datetime.datetime.fromtimestamp(at, nobody.ZONE):%H:%M:%S} | {joint} | {long:.0f} | {n(most)} | {n(end)} | {n(goal)} | {n(went)} |")
+    for at, joint, long, most, end, goal, went, near, rests in out:
+        print(f"| {nobody.datetime.datetime.fromtimestamp(at, nobody.ZONE):%H:%M:%S} | {joint} | {long:.0f} | {n(most)} | {n(end)} | {n(goal)} | {n(went)} | {n(near)} | {n(rests)} |")
+    of = lambda i: (sum(one[i] for one in out), sum(one[i] > LONG_S for one in out))  # noqa: E731
+    print("\n" + "; ".join(f"{name}: {of(i)[0]:.0f} s in all, {of(i)[1]} over {LONG_S:.0f} s" for name, i in (("as it was", 2), ("ended near", 7), ("ended at rest", 8))))
     idle = [one for one in out if one[2] > LONG_S and one[3] is not None and one[3] <= NEAR]
     print(f"\n{len(out)} times said, {sum(one[2] for one in out):.0f} s in all; {len(idle)} of them over {LONG_S:.0f} s and never more than {NEAR} counts off its goal; bar 0: {'held' if not idle else 'MISSED'}")
     return not idle
@@ -76,6 +87,9 @@ def test():
     assert show(out, seen) is False
     far = [says(0, False), *(row for t in range(1, 9) for row in (says(t, True), at(t, 1920, 2000)))]
     assert show(*read(far)) is True and show([], collections.Counter()) is None
+    lifts = [says(0, False), *(row for t in range(1, 30) for row in (says(t, True), at(t, 2000 if t < 3 else 1920, 2000 if t < 6 else 1957 if t < 20 else 1925)))]
+    one = read(lifts)[0][0]  # Told for 28 s: at rest under its goal from the fifth on, near it from the nineteenth.
+    assert [round(one[i]) for i in (2, 7, 8)] == [28, 19, 5], one
     print("ok")
 
 
