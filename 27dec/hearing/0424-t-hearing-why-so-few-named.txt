@@ -1,0 +1,55 @@
+7fdedac2d5, named_too_late.py, 30 Dec and 18 spoken lists
+
+30 Dec, the day
+1 records
+| the ear for the name | lines that open so | got `named` | told without it first |
+|---|---:|---:|---:|
+| sure, 0.9 and more | 109 | 0 | 0 |
+| 0.5 to 0.9 | 293 | 5 | 1 |
+
+from the hearing to the first message that has it: soonest 1017, middle 1098, nine in ten 2212 ms
+of those with it, no "lamp" in the words, so it's all that says it: 0, told without it first 0
+never had it, no "lamp" in the words: 241, over sooner than those nine in ten had theirs: 120, over sooner than the middle: 50
+
+**under 20 lines with it: no verdict: 1 of 5**
+
+| the name's first sign, behind the line's begin | lines with "lamp" | have `named` | lines without it | have `named` |
+|---|---:|---:|---:|---:|
+| before it, to 0.3 s | 13 | 0 | 130 | 0 |
+| 0.3 to 0.5 s | 75 | 4 | 36 | 0 |
+| 0.5 to 0.7 s | 56 | 1 | 46 | 0 |
+| 0.7 to 1 s | 17 | 0 | 29 | 0 |
+
+| told | read by | lines | without how it sounded | without whose voice | without both | by chance |
+|---|---|---:|---:|---:|---:|---:|
+| at a pause | nova | 1109 | 66 | 601 | 49 | 36 |
+| at a pause | parakeet | 3752 | 1340 | 1506 | 738 | 538 |
+| over | nova | 732 | 732 | 346 | 346 | 346 |
+| over | parakeet | 1559 | 1559 | 699 | 699 | 699 |
+
+18 spoken lists, night of 30/31 Dec
+18 records
+| the ear for the name | lines that open so | got `named` | told without it first |
+|---|---:|---:|---:|
+| sure, 0.9 and more | 66 | 0 | 0 |
+| 0.5 to 0.9 | 240 | 15 | 0 |
+
+from the hearing to the first message that has it: soonest 922, middle 3172, nine in ten 4351 ms
+of those with it, no "lamp" in the words, so it's all that says it: 2, told without it first 0
+never had it, no "lamp" in the words: 68, over sooner than those nine in ten had theirs: 56, over sooner than the middle: 47
+
+**under 20 lines with it: no verdict: 0 of 15**
+
+| the name's first sign, behind the line's begin | lines with "lamp" | have `named` | lines without it | have `named` |
+|---|---:|---:|---:|---:|
+| before it, to 0.3 s | 0 | 0 | 10 | 0 |
+| 0.3 to 0.5 s | 157 | 12 | 20 | 1 |
+| 0.5 to 0.7 s | 73 | 1 | 33 | 1 |
+| 0.7 to 1 s | 6 | 0 | 7 | 0 |
+
+| told | read by | lines | without how it sounded | without whose voice | without both | by chance |
+|---|---|---:|---:|---:|---:|---:|
+| at a pause | nova | 597 | 17 | 291 | 15 | 8 |
+| at a pause | parakeet | 352 | 54 | 218 | 43 | 33 |
+| over | nova | 545 | 545 | 189 | 189 | 189 |
+| over | parakeet | 310 | 310 | 112 | 112 | 112 |
