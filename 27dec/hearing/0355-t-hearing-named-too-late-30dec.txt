@@ -1,0 +1,41 @@
+0de56abe48, named_too_late.py, 30 Dec, the whole day's record
+
+1 records
+| the ear for the name | lines that open so | got `named` | told without it first |
+|---|---:|---:|---:|
+| sure, 0.9 and more | 109 | 0 | 0 |
+| 0.5 to 0.9 | 293 | 5 | 1 |
+
+from the hearing to the first message that has it: soonest 1017, middle 1098, nine in ten 2212 ms
+of those with it, no "lamp" in the words, so it's all that says it: 0, told without it first 0
+never had it, no "lamp" in the words: 241, over sooner than those nine in ten had theirs: 120, over sooner than the middle: 50
+
+**under 20 lines with it: no verdict: 1 of 5**
+
+| told | read by | lines | without how it sounded | without whose voice | without both | by chance |
+|---|---|---:|---:|---:|---:|---:|
+| at a pause | nova | 1109 | 66 | 601 | 49 | 36 |
+| at a pause | parakeet | 3752 | 1340 | 1506 | 738 | 538 |
+| over | nova | 732 | 732 | 346 | 346 | 346 |
+| over | parakeet | 1559 | 1559 | 699 | 699 | 699 |
+
+Beside it (mine): the same lines, by how sure the ear for the name was, whether the last words have the lamp's name, the reader, marked with named or not
+
+30 Dec, the day:
+71 ('sure', 'lamp', 'nova', '-')
+36 ('sure', 'no lamp', 'nova', '-')
+2 ('sure', 'no lamp', 'parakeet', '-')
+83 ('weak', 'lamp', 'nova', '-')
+5 ('weak', 'lamp', 'nova', 'MARKED')
+2 ('weak', 'lamp', None, '-')
+170 ('weak', 'no lamp', 'nova', '-')
+33 ('weak', 'no lamp', 'parakeet', '-')
+
+18 spoken lists, night of 30/31 Dec:
+61 ('sure', 'lamp', 'nova', '-')
+5 ('sure', 'no lamp', 'nova', '-')
+161 ('weak', 'lamp', 'nova', '-')
+13 ('weak', 'lamp', 'nova', 'MARKED')
+1 ('weak', 'lamp', 'parakeet', '-')
+64 ('weak', 'no lamp', 'nova', '-')
+2 ('weak', 'no lamp', 'nova', 'MARKED')
