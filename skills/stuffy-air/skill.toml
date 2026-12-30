@@ -2,7 +2,7 @@
 # short sentence. Of dust it only says that. When, and which of the two, is its `when` in
 # SKILL.md: the lamp picks it (docs/skills.md).
 needs = ["air", "body", "light", "voice"]
-kind = "installable"
+kind = "core"
 version = "1.2.0"
 
 # Two that were a skill of their own once, each with its switch still (docs/skills.md, "A skill that became a kind").

@@ -337,6 +337,9 @@ pub const PRODUCT_SKILLS: &[&str] = &[
     // person, never on their own, reached through `use_skill`.
     "light-scenes",
     "point-light",
+    // Stuffy air (#1021): back in the product's install, alone of the optional nudges
+    // (the PM, 30 Dec, #13165 c8205931251).
+    "stuffy-air",
 ];
 
 /// Prefix in older signed bundles. Keep recognizing it when preserving
@@ -365,7 +368,6 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
         "optional nudge, installed by choice (#10573)",
     ),
     ("stand-up", "optional nudge, installed by choice (#10573)"),
-    ("stuffy-air", "optional nudge, installed by choice (#10573)"),
     ("wind-down", "optional nudge, installed by choice (#10573)"),
     // An installable skill (#3504): its owner chooses it; not in the
     // product's install until it has been tried on a lamp.
@@ -513,6 +515,10 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("move", "moves/turn-right.json"),
     skill_file!("move", "moves/head-up.json"),
     skill_file!("move", "moves/head-down.json"),
+    skill_file!("stuffy-air", "skill.toml"),
+    skill_file!("stuffy-air", "SKILL.md"),
+    skill_file!("stuffy-air", "agent.toml"),
+    core_brief!("stuffy-air"),
 ];
 
 /// Setup's own page (docs/setup.md, "On a lamp"), written only with
