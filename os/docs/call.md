@@ -135,6 +135,9 @@ A line is called, in this order:
 word the lamp's name, written down wrong? Its yes counts only where the line is for the lamp, and calls nothing by itself. A line
 for anybody else doesn't wait for it. Asked behind the first instead, it held a clear call for 1.5 s more on the test lamp on
 28 December, 1.2 s after its words the lamp already knew that it was meant.
+The answer waits for its word, so with `--judge talk` the talk's model is asked, and the judge's own where that one can't be reached: that
+one stands in a queue with the thinking, and 34 of 414 lines of a night waited half a second and more for this alone (29 December). To
+answer at once and tell the talk that the word may be its name was counted and left: it spoke of the wrong name in 10 of 40 (30 December).
 
 **What it says settles the line at once.** Until 28 December a line for somebody else waited 3.4 s, and was asked about once more if
 nobody had answered it. In the lists played since the evening of the 27th that won 1 of 11 lines meant for the lamp and spoilt 86 of 265

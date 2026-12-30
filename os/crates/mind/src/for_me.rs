@@ -864,9 +864,9 @@ pub async fn ask_in(
 /// Whether the word behind the greeting is its name, written down wrong. A question by itself, and its yes counts only of a
 /// line that is for the lamp ([`whom_and`]): asked in one with whom the person spoke to, other people's names called it.
 /// A missing or unclear answer leaves the transcript and the call alone.
-pub async fn confirm_name(model: &dyn Model, heard: &Heard) -> bool {
+pub async fn confirm_name(model: &dyn Model, heard: &Heard) -> Result<bool, NoAnswer> {
     let Some(range) = crate::call::address(&heard.words) else {
-        return false;
+        return Ok(false);
     };
     let question = "They called you by your name, Lamp. Speech to text sometimes writes the name \
                     down as another word, and sometimes leaves it out, so that the first word after \
@@ -882,7 +882,7 @@ pub async fn confirm_name(model: &dyn Model, heard: &Heard) -> bool {
         Ask::line(question, &words, Vec::new()).of("whether a word is its name", A_WORD),
     )
     .await
-    .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
+    .map(|word| word.eq_ignore_ascii_case("yes"))
 }
 
 /// Whether what the microphone heard over the lamp's own voice was that voice: asked by itself, and only where it was
@@ -1098,6 +1098,31 @@ pub(crate) async fn whom_or_answers(
     }
     eprintln!("pai-call: that line answers what the lamp asked, so it is the lamp's");
     Ok(To::Lamp)
+}
+
+/// The same, asked of the talk's model where there is one, as the answer waits for it: `model` stands in one queue with the thinking (34 of
+/// 414 lines of a night stood half a second and more for this alone, 29 Dec). Where that one isn't in reach `model` is asked at once.
+pub async fn is_its_name(
+    line: &str,
+    talks: Option<&dyn Model>,
+    model: &dyn Model,
+    heard: &Heard,
+) -> bool {
+    if crate::call::address(&heard.words).is_none() {
+        return false;
+    }
+    let began = std::time::Instant::now();
+    let said = match confirm_name(talks.unwrap_or(model), heard).await {
+        Err(why) if talks.is_some() && !why.in_reach() => confirm_name(model, heard).await,
+        said => said,
+    };
+    // Never the word itself.
+    eprintln!(
+        "pai-call: line {line}, the word behind the greeting is its name: {} (asked, {} ms)",
+        (said.as_ref()).map_or_else(|why| format!("no answer ({})", why.0), bool::to_string),
+        began.elapsed().as_millis()
+    );
+    said.unwrap_or(false)
 }
 
 /// Both at once: to whom, and one thing `more` that only matters of a line for the lamp, as whether it is the lamp's own
@@ -2507,17 +2532,47 @@ mod tests {
             ..logo()
         };
         assert_eq!(ask(&*model, &heard).await.unwrap(), To::Lamp);
-        assert!(confirm_name(&*model, &heard).await);
+        assert!(confirm_name(&*model, &heard).await.unwrap());
         let asked = model.asked();
         assert_eq!(asked[0].words, told(&heard));
         assert_eq!(asked[0].system, QUESTION.trim_end());
         assert!(asked[1].words.ends_with("greeting: \"Lynn\""));
         assert!(!asked[1].system.contains("Lynn"));
-        assert!(!confirm_name(&*model, &logo()).await);
+        assert!(!confirm_name(&*model, &logo()).await.unwrap());
         assert_eq!(model.asked().len(), 2);
         for _ in 0..3 {
-            assert!(!confirm_name(&*model, &heard).await);
+            assert!(!confirm_name(&*model, &heard).await.unwrap_or(false));
         }
+    }
+
+    /// The one who answers waits for it, so the talk's model is asked, and the judge's own only where that one can't be reached.
+    #[tokio::test]
+    async fn whether_a_word_is_its_name_is_asked_of_the_talks_model() {
+        let heard = Heard {
+            words: "Hey Lynn, call Matt.".into(),
+            ..logo()
+        };
+        let failed = || Turn::says(&[]).ending(End::Failed);
+        for (talks, own, yes, asked) in [
+            (Turn::says(&["yes"]), Turn::says(&["no"]), true, [1, 0]),
+            (Turn::says(&["no"]), Turn::says(&["yes"]), false, [1, 0]),
+            (Turn::says(&["Lynn"]), Turn::says(&["yes"]), false, [1, 0]),
+            (failed(), Turn::says(&["yes"]), true, [1, 1]),
+            (failed(), failed(), false, [1, 1]),
+        ] {
+            let (talks, own) = (Scripted::new(vec![talks]), Scripted::new(vec![own]));
+            let said = is_its_name("l-1", Some(&*talks), &*own, &heard).await;
+            assert_eq!(said, yes);
+            assert_eq!([talks.asked().len(), own.asked().len()], asked);
+        }
+        let own = Scripted::new(vec![Turn::says(&["yes"])]);
+        assert!(is_its_name("l-1", None, &*own, &heard).await);
+        assert!(!is_its_name("l-1", None, &*own, &logo()).await);
+        assert_eq!(
+            own.asked().len(),
+            1,
+            "no word behind a greeting, no question"
+        );
     }
 
     #[tokio::test]
