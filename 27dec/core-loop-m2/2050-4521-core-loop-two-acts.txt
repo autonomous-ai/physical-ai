@@ -1,0 +1,28 @@
+{"way": "today", "wish": "nod, and then shake your head.", "calls": [["act", {"name": "headshake"}]], "said": ""}
+{"way": "today", "wish": "nod, shake your head and then yawn.", "calls": [["act", {"name": "headshake"}]], "said": ""}
+{"way": "today", "wish": "yawn, stretch, and then nod.", "calls": [["act", {"name": "stretching"}]], "said": ""}
+{"way": "today", "wish": "first a sigh, then a headshake, then a happy wiggle.", "calls": [["act", {"name": "headshake"}]], "said": "[feel calm] One at a time! Let me get this sigh done first."}
+{"way": "fact", "wish": "laugh, be shy, and then hide.", "calls": [], "said": "[feel amused] [laugh] Haha! [feel shy] [shy] Oh my... [feel calm] [hide] I'm hiding now."}
+{"way": "today", "wish": "bob, sway, and nod at the end.", "calls": [["act", {"name": "sway"}]], "said": ""}
+{"way": "today", "wish": "tilt your head, nod, and then laugh.", "calls": [["act", {"name": "nod"}]], "said": ""}
+{"way": "today", "wish": "hide, peek out and then do a happy wiggle.", "calls": [["act", {"name": "peek"}]], "said": ""}
+{"way": "today", "wish": "shake your head, sigh, and then nod after all.", "calls": [["act", {"name": "sigh"}]], "said": ""}
+{"way": "today", "wish": "stretch, yawn and then shake your head.", "calls": [["act", {"name": "yawn"}]], "said": ""}
+{"way": "fact", "wish": "stretch, yawn and then shake your head.", "calls": [], "said": "[feel calm] [stretching] Oooooh, that's good. [yawn] [shake] Hm? No, no."}
+{"way": "today", "wish": "show me yes and then no.", "calls": [["act", {"name": "headshake"}]], "said": ""}
+{"way": "today", "wish": "nod, shake your head and then yawn.", "calls": [["act", {"name": "headshake"}]], "said": ""}
+{"way": "fact", "wish": "laugh, be shy, and then hide.", "calls": [], "said": "[feel amused] [laugh] Haha! [feel shy] Oh, stop looking at me... [feel shy]"}
+{"way": "today", "wish": "bob, sway, and nod at the end.", "calls": [["act", {"name": "sway"}]], "said": ""}
+{"way": "today", "wish": "hide, peek out and then do a happy wiggle.", "calls": [["act", {"name": "peek"}]], "said": ""}
+{"way": "today", "wish": "shake your head, sigh, and then nod after all.", "calls": [["act", {"name": "sigh"}]], "said": ""}
+{"way": "today", "wish": "stretch, yawn and then shake your head.", "calls": [["act", {"name": "yawn"}]], "said": ""}
+{"way": "fact", "wish": "stretch, yawn and then shake your head.", "calls": [["act", {"name": "yawn"}]], "said": ""}
+
+| | asked | one of the first two called again | the third called |
+|---|---:|---:|---:|
+| two acts, today | 40 | **2** |  |
+| two acts, fact | 40 | **0** |  |
+| three acts, today | 20 | **13** | 7 |
+| three acts, fact | 20 | **1** | 16 |
+
+**says nothing: our Qwen doesn't make the lamp's mistake**, 120 of 120 answered {'calls': 120, 'prompt_tokens': 2256676, 'completion_tokens': 2755}
