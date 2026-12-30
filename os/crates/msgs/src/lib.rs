@@ -505,6 +505,9 @@ pub mod harness_hold;
 /// `camera/image` (#836, #10152).
 pub mod head_settle;
 
+/// Whether two pictures of the world differ in anything a thought is told: what `pai-thought` asks its model again for.
+pub mod world_differs;
+
 /// The safe shutdown's line (#3697, `docs/shutdown.md`): said by
 /// `pai-setup shutdown-now` and rendered ahead into the voice's speech
 /// cache, which is keyed by these exact words, so both take them from here.
