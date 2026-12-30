@@ -1,0 +1,15 @@
+48e1a81f83, stays_turned.py, 30 Dec from 1440
+
+joints for 55.0 min · home is -0 degrees from the servo's middle, 60 of 100 of the time it had nothing to follow
+
+a face it was turned to by more than 8 degrees was over, and nothing came for 15 s: 10 · left out, as somebody asked for a move or no joint is told: 0
+still turned after that: 2, for 2 s more in the middle, 3 at most, 0.1 min together
+
+| of those still turned after 15 s | how many | 10 s more and longer |
+|---|---:|---:|
+| the base stood still: held | 1 | 0 |
+| it was turning: on its way | 1 | 0 |
+ends at which the base had been away from home for 14 s and longer: 4 of 10
+each: 2 s more, away for 1 s before, turned 20.8 degrees meanwhile · 3 s more, away for 14 s before, turned 0.0 degrees meanwhile
+
+**It stays turned to an empty chair: 2 of 10: yes, a fault people see**
