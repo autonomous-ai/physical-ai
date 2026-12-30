@@ -283,6 +283,8 @@ pub(crate) struct Grown {
     hand: Option<(u64, bool, u64)>,
     /// The newest touch, when, and which contact's it is, of which run of the controls.
     touch: Option<(u64, (String, u64), WorldTouch)>,
+    /// The newest contact with the head that was a pat.
+    pat_of: Option<(String, u64)>,
     air: Option<(u64, AirState)>,
     /// Only an explicit report from the air sensor can say it is absent.
     air_not_fitted_at: Option<u64>,
@@ -481,8 +483,10 @@ impl Grown {
                 self.news.pop_front();
             }
         }
-        // An outcome is told there with what it came to ([`Self::outcome`]).
-        if !kind.is_speech_edge() && kind != WorldEventKind::Outcome {
+        // An outcome is told there with what it came to ([`Self::outcome`]), and a touch once it is over ([`World::touch_ended`]).
+        if !kind.is_speech_edge()
+            && !matches!(kind, WorldEventKind::Outcome | WorldEventKind::Touch)
+        {
             // Whose it was, as nobody can ask once they have gone: a number is one person's alone. Never by a guess.
             let theirs = |n: u64| {
                 let sure = (self.tracks.iter()).filter(|kept| kept.n == n && !kept.guessed);
@@ -1456,8 +1460,28 @@ impl World {
             patted: true,
         };
         let contact = (pet.session_id.clone(), pet.contact_id);
+        self.grown.pat_of = Some(contact.clone());
         self.grown.touch = Some((at_us, contact, pat));
         self.grown.shown(at_us);
+    }
+
+    /// A contact told on `controls/touch` is over: what it was, from when till when. That a hand is there, `touch` and
+    /// `signals` say as it comes, and `world/events` too.
+    pub fn touch_ended(&mut self, ended: &pai_msgs::TouchEnded, at_us: u64) {
+        if !ended.enabled {
+            return;
+        }
+        let its =
+            |(session, id): &(String, u64)| (session, *id) == (&ended.session_id, ended.contact_id);
+        let touched = pai_msgs::HappenedTouch {
+            source: ended.source,
+            gesture: ended.gesture,
+            patted: ended.source == pai_msgs::TouchSource::Head
+                && self.grown.pat_of.as_ref().is_some_and(its),
+            lost: ended.lost,
+        };
+        let till = ended.ended_us.min(at_us);
+        self.grown.happened.touched(touched, ended.began_us, till);
     }
 
     /// A window's laughter score (`ears/classes`). A window with the lamp's

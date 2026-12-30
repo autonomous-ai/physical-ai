@@ -43,6 +43,7 @@ Only `happened` and `signals` hold words: `signals` has the line somebody is say
 | `controls/pet` | – | `pai-controls` |
 | `controls/state` | – | `pai-controls` |
 | `controls/touch` | – | `pai-controls` |
+| `controls/touch_ended` | – | `pai-controls` |
 | `controls/touch_state` | – | `pai-controls` |
 | `ears/classes` | – | `pai-ears` |
 | `ears/sudden` | – | `pai-ears` |

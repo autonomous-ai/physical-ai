@@ -112,6 +112,24 @@ pub struct Happened {
     /// Given exactly with `turned`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned: Option<FactTurned>,
+    /// With `touch`: what the contact was that is over, from `since_us` till `at_us` (contract 0.572). An entry without it is an older
+    /// `pai-world`'s, which told of a contact as it began and again as it became a stroke or a hold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub touched: Option<HappenedTouch>,
+}
+
+/// A hand on the lamp that is off again, or a button that was let go.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HappenedTouch {
+    pub source: crate::TouchSource,
+    /// What it was: the last that `controls/touch` told of it.
+    pub gesture: crate::TouchGesture,
+    /// The hand patted the head (`controls/pet`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub patted: bool,
+    /// The pads stopped being read in the middle: it lasted till `at_us` at least, and nobody knows how much longer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lost: bool,
 }
 
 /// What is known by now of an entry that was told before (contract 0.571). That entry says it from now on as well, under its
@@ -501,6 +519,9 @@ impl Happened {
             if given != (self.kind == kind) {
                 return invalid(format!("{kind:?} and what it carries go together"));
             }
+        }
+        if self.touched.is_some() && self.kind != K::Touch {
+            return invalid("touched is what a touch was".into());
         }
         if let Some(rights) = &self.rights
             && (rights.n == 0 || rights.n >= self.n || self.r#ref.is_some())

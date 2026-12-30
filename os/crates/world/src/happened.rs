@@ -101,6 +101,7 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         unlike: Vec::new(),
         rights: None,
         turned: None,
+        touched: None,
     }
 }
 
@@ -239,6 +240,14 @@ impl List {
         self.new.push(Happened {
             turned: Some(turned),
             ..entry(WorldEventKind::Turned, at_us, since_us, None)
+        });
+    }
+
+    /// A contact is over: one entry for each, from when till when.
+    pub(crate) fn touched(&mut self, touched: pai_msgs::HappenedTouch, since_us: u64, at_us: u64) {
+        self.new.push(Happened {
+            touched: Some(touched),
+            ..entry(WorldEventKind::Touch, at_us, since_us, None)
         });
     }
 
