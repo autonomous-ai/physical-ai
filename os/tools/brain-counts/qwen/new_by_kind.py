@@ -19,8 +19,9 @@ Prints numbers alone, never a word. What a thought is, and when it is new agains
 | nobody there | *alone*, or *at night*, by which hours are given. Words the ear makes out of an empty room don't put anybody there |
 
 *There* is as the thinking has it (`View::nobody_here`): a face in view, or `here.someone`. When something happened is when a thought had it for the first time.
-**A kind with fewer than ten occasions counts 0** (the PM's ruling, 8202193815 on #13165; till 30 Dec, 05:38, it was ten thoughts). An occasion (Reviewer 5, 8202070901): thoughts of one moment hang together, and sixteen in one minute are no sixteen cases. A new one begins with a thought of a kind that has not been for a minute, for *a sound* with each
+**A kind with fewer than ten occasions counts 0** (the PM's ruling, 8202193815 on #13165; till 30 Dec, 05:38, it was ten thoughts). An occasion (Reviewer 5, 8202070901): thoughts of one moment hang together, and sixteen in one minute are no sixteen cases. A new one begins with a thought of a kind that has not been for a minute, thoughts that came to nothing counted as well (`goes_on`), for *a sound* with each
 time one was heard, however many thoughts had it (Arena, 8202127590), for *somebody comes or goes* with each who came or left (8209275605; the PM's "one person who comes"), and where a kind lasts, every ten minutes, as a thought is held against no more than that. It belongs to its first thought: where that lies outside what is counted, it isn't counted again."""
+import bisect
 import collections
 import json
 import pathlib
@@ -52,7 +53,29 @@ def events(folder):
     return out
 
 
-def kinds(found, named, whoever=COMES, credited=None):
+def nothing(folder):
+    """(when, whether anybody was in view) of each thought that was asked and came to nothing: let go, failed or refused. In order."""
+    worlds, asked = {}, {}
+    for row in with_me.rows(folder):
+        name = row.get("id")
+        if row.get("by") != "stream":
+            continue
+        if row["what"] == "facts":
+            worlds[name] = with_me.of(row, "words", "world") or {}
+        elif row["what"] == "asked" and row["facts"].get("round") == 1 and row["facts"].get("cause") in ("clock", "change"):
+            asked[name] = row["at_ms"]
+        elif row["what"] == "answered" and row["facts"].get("ended") == "whole":
+            asked.pop(name, None)
+    return sorted((at, (worlds.get(name, {}).get("people_in_view") or 0) > 0) for name, at in asked.items())
+
+
+def goes_on(last, at, seen, lost):
+    """Whether from `last` to `at` there was no gap over a minute, the thoughts counted that came to nothing with somebody in view as now, or nobody (`lost`). Else the same scene began anew only because some were cut (Arena, 8218092104)."""
+    times = [last, *(when for when, there in lost[bisect.bisect_right(lost, (last, True)):bisect.bisect_left(lost, (at, False))] if there == seen), at]
+    return all(b - a <= MINUTE for a, b in zip(times, times[1:]))
+
+
+def kinds(found, named, whoever=COMES, credited=None, lost=()):
     """(when, its words, its kind) of each whole thought. In `credited`, for each occasion of somebody who came or left, when it was first known: when its first thought came."""
     talk, sound, comes, known = -10**15, -10**15, -10**15, None
     began = {}
@@ -82,7 +105,7 @@ def kinds(found, named, whoever=COMES, credited=None):
         if len(words) >= 2:
             since, last, before = began.get(kind, (None, None, None))
             its = {"a sound": sound, "somebody comes or goes": comes}.get(kind)
-            first = last is None or at - last > MINUTE or at - since >= sees.TEN_MIN or before != its
+            first = last is None or not goes_on(last, at, seen, lost) or at - since >= sees.TEN_MIN or before != its
             began[kind] = (at if first else since, at, its)
             if first and credited is not None and kind == "somebody comes or goes":
                 credited[comes] = at
@@ -202,6 +225,11 @@ def test():
     alone = [(n * 20, f"q{n}", empty) for n in range(180)]
     assert day([(at, "a grey sky", world) for at, _, world in alone])[1][2]["nobody there"] == 6
     assert day([(at, "a grey sky", empty) for at in (0, 50, 100, 161, 200)])[1][2]["nobody there"] == 2
+    # Arena's desk: somebody works all the time, and seven thoughts in a row come to nothing, nine times. One scene. Who was really gone meanwhile, or came to nothing with nobody there, begins anew.
+    desk = [(n * 10_000, n % 40 < 7) for n in range(360)]
+    whole = [(at, 0, 0, 0, one, "thought: a grey sky", 0) for at, cut in desk if not cut]
+    works = lambda lost: count(kinds(whole, {}, lost=lost))[2]["somebody works"]  # noqa: E731
+    assert [works([(at, there) for at, cut in desk if cut]) for there in (True, False)] == [6, 9] and works(()) == 9, [works([(at, True) for at, cut in desk if cut]), works(())]
     # Over a boundary it counts once in both windows together.
     parts = [day([(at, "a grey sky", empty) for at in range(0, 300, 20)], without=[without])[1][2]["nobody there"] for without in ((0, 1_150_000), (1_150_000, 10**13))]
     assert sum(parts) == 1, parts
@@ -217,10 +245,14 @@ if __name__ == "__main__":
         found = list(sees.thoughts(sys.argv[1], sees.clock("--from", "2026-01-01 00:00"), sees.clock("--to", "2099-01-01 00:00")))
         named = events(sys.argv[1])
         credited = {}
-        tell(*count(kinds(found, named, credited=credited), out))
+        given = pages(sys.argv[1])
+        lost = nothing(sys.argv[1])
+        tell(*count(kinds(found, named, credited=credited, lost=lost), out))
+        without = count(kinds(found, named), out)[2]
+        print("\nOf the occasions, begun anew only because thoughts between had come to nothing, and left out above: " + (", ".join(f"{kind} {more}" for kind, more in ((kind, without[kind] - count(kinds(found, named, lost=lost), out)[2][kind]) for kind in KINDS) if more) or "none"))
         since = sees.clock("--from", "2026-01-01 00:00")
         inside = lambda at: at >= since and not any(a <= at < b for a, b in out)  # noqa: E731
-        came = who_came(found, named, pages(sys.argv[1]))
+        came = who_came(found, named, given)
         print("\nEach who came or left, whether a face was in view within a minute of it (of the last sign of them, for who left), and the first thought of its occasion; none where a talk or a sound went before:\n\n| | | a face | its occasion began, seconds after |\n|---|---|---|---|")
         # By number and not by the clock: the prints are public.
         for n, (at, kind, face) in enumerate((one for one in came if inside(one[0])), 1):
@@ -229,4 +261,4 @@ if __name__ == "__main__":
         its = [at for at, first in credited.items() if inside(first)]
         print(f"\n**{sum(at in seen for at in its)} of the {len(its)} occasions with a face in view.** One without is a case only if somebody in the room says so.")
         print("\nAs it was till 30 Dec, 11:00, with each face that came or went; no row stands on it:\n")
-        tell(*count(kinds(found, named, FACES_TOO), out))
+        tell(*count(kinds(found, named, FACES_TOO, lost=lost), out))
