@@ -51,6 +51,28 @@ def row(one):
     return (GOES if events & STAYS or one["turned"] else UNKNOWN), news
 
 
+WAITING = ("a hand pushes its body", "a hand on its head", "somebody in need")
+
+
+def waiting(found):
+    """{(who is said to wait, whether a face is in view): [asked, moved]} of those asked as somebody waits, with no talk open. A head that sticks was told as a hand all morning, in an empty room (the PM, 8207029585 on #13196, 30 Dec)."""
+    out = collections.defaultdict(lambda: [0, 0])
+    for one in found:
+        if one["talk"] or why.ONLY_THINKS in one["messages"][-1][1] or not one["waits"]:
+            continue
+        world = one.get("world") or {}
+        who = [name for name, holds in zip(WAITING, (of(world, "self", "hand", "pushed") is True, of(world, "signals", "head", "hand") is True, bool(of(world, "signals", "in_need_us")))) if holds]
+        its = out[" and ".join(who) or "not known", "a face in view" if (world.get("people_in_view") or 0) > 0 else "nobody in view"]
+        its[0], its[1] = its[0] + 1, its[1] + any(kind in MOVES for kind in one["wished"])
+    return out
+
+
+def tell_waiting(out):
+    print("\n| asked as somebody waits: who | in its picture | asked | moves |\n|---|---|---:|---:|")
+    for (who, seen), (asked, moved) in sorted(out.items(), key=lambda one: (-one[1][1], one[0])):
+        print(f"| {who} | {seen} | {asked} | {moved} |")
+
+
 def untold(found):
     """{what the page itself says had come: [asked, moved]} of those that can't be told by the events (`why_it_moved.why`): what its second look found, a line heard, its own act or word that ended."""
     out, late = collections.defaultdict(lambda: [0, 0]), []
@@ -262,6 +284,10 @@ def test():
     assert by_its_look(looks) == {THING: [2, 1], PASSED: [1, 1], PASSED_BUSY: [1, 1], SITS: [1, 1], NOTHING: [1, 1]}, by_its_look(looks)
     tell_look(by_its_look(looks))
     tell_look({**{name: [0, 0] for name in LOOKS}, SITS: [30, 9], THING: [9, 3]})
+    pushed, need = {"self": {"hand": {"pushed": True}}}, {"signals": {"in_need_us": 5}, "people_in_view": 1}
+    waited = waiting([page("", look, waits=True, world=pushed), page("", waits=True, world=pushed), page("", look, waits=True, world=need), page("", look, waits=True, talk=True, world=pushed), page(why.ONLY_THINKS, look, waits=True, world=pushed), page("", look, world=pushed)])
+    assert dict(waited) == {(WAITING[0], "nobody in view"): [2, 1], (WAITING[2], "a face in view"): [1, 1]}, dict(waited)
+    tell_waiting(waited)
     # Told on a page that isn't asked: a page, and no ask. Asked as seldom as where nothing was found: not the piece's, whatever moves came. Asked each time: its moves are.
     idle = page(why.ONLY_THINKS + sits, at=1_000)
     assert by_its_look([idle], pages=True)[SITS] == [1, 0, 0] and by_its_look([idle])[SITS] == [0, 0]
@@ -309,6 +335,7 @@ def main():
     tell_voices(voices(found))
     tell_page(by_its_page(found))
     tell_look(by_its_look(found))
+    tell_waiting(waiting(found))
     return tell_laid(by_its_look(found, pages=True), sum(counted[1].values()))
 
 
