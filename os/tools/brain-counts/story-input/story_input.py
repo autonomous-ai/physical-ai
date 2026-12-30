@@ -103,7 +103,7 @@ def current(messages, *, latest_line=False):
     return []
 
 
-def first_users(heard, day, *, latest_line=False):
+def first_users(heard, day, *, latest_line=False, decision_ids=None):
     asks = defaultdict(list)
     for row in day:
         if row.get("by") not in ("mind", "talker") or row.get("what") != "asked":
@@ -112,6 +112,8 @@ def first_users(heard, day, *, latest_line=False):
         key = f.get("cause_id")
         if f.get("cause") != "line" or key not in heard or f.get("round") != 1:
             continue
+        if decision_ids is not None:
+            decision_ids[key].append(row.get("id"))
         if hidden(row) or hidden(f) or not isinstance(w, dict) or hidden(w):
             asks[key].append(None)
         else:

@@ -61,7 +61,7 @@ def outcome(script, versions, asks):
     return "unresolved"
 
 
-def count(cases, heard, lag, asks):
+def count(cases, heard, lag, asks, *, trace=None):
     parts = {(i, j): part for i, case in enumerate(cases, 1) if not hidden(case)
              for j, part in enumerate(case.get("said") or [], 1)}
     overlaps = {pos: [] for pos in parts}
@@ -83,14 +83,25 @@ def count(cases, heard, lag, asks):
             yield pos, "ambiguous_overlap"
         else:
             key = links[0]
-            yield pos, outcome(tokens(part["words"]), heard[key]["versions"], asks.get(key, []))
+            script = tokens(part["words"])
+            versions = heard[key]["versions"]
+            status = outcome(script, versions, asks.get(key, []))
+            if trace and status in ("missing_or_ambiguous_ask", "unmatched_input", "unresolved"):
+                trace(key, script, versions, asks.get(key, []))
+            yield pos, status
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runs", nargs="+", type=Path)
     parser.add_argument("--day", nargs="+", type=Path, required=True)
+    parser.add_argument("--trace-open", action="store_true",
+                        help="group unresolved corrections by verdict, decision and first request, counts only")
     args = parser.parse_args()
+    trace = None
+    if args.trace_open:
+        from open_inputs import Trace
+        trace = Trace(corrections)
     files = sorted({p.resolve() for d in args.day for p in
                     (d.glob("day.*.jsonl*") if d.is_dir() else [d])
                     if p.name.endswith((".jsonl", ".jsonl.gz"))})
@@ -99,24 +110,33 @@ def main():
     runs = []
     keys = Counter()
     for run in dict.fromkeys(r.resolve() for r in args.runs):
-        heard, _, lag = select(rows(run / "bus.jsonl"))
+        bus = rows(run / "bus.jsonl")
+        heard, _, lag = select(trace.observe(bus) if trace else bus)
         keys.update(heard.keys())
         runs.append((list(rows(run / "cases.jsonl")), heard, lag))
-    asks = first_users(keys, (r for f in files for r in rows(f)), latest_line=True)
+    asks = first_users(keys, (r for f in files for r in rows(f)), latest_line=True,
+                       decision_ids=trace.ids if trace else None)
     for key in keys:
         if keys[key] > 1:
             asks.pop(key, None)
+            if trace:
+                trace.reused.add(key)
     print("day files", len(files), "reused line IDs", sum(n > 1 for n in keys.values()))
     total = Counter()
     for n, (cases, heard, lag) in enumerate(runs, 1):
         counts = Counter()
-        for (i, j), status in count(cases, heard, lag, asks):
+        for (i, j), status in count(cases, heard, lag, asks, trace=trace):
             counts[status] += 1
-            if status in ("corrected", "earlier", "unresolved", "unmatched_input"):
+            if not trace and status in ("corrected", "earlier", "unresolved", "unmatched_input"):
                 print(n, i, j, status)
-        print("run", n, dict(sorted(counts.items())))
+        if not trace:
+            print("run", n, dict(sorted(counts.items())))
         total.update(counts)
     print("all", sum(total.values()), dict(sorted(total.items())))
+    if trace:
+        print("runs", len(runs), "with topic", dict(sorted(trace.coverage.items())))
+        for group, size in sorted(trace.groups.items()):
+            print(size, *group)
 
 
 if __name__ == "__main__":
