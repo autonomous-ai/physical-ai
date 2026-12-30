@@ -16,6 +16,8 @@ pub(crate) struct Given<'a> {
     pub cause_id: Option<&'a str>,
     /// What was new, in one word ([`crate::stream::Stream::what_is_new`]).
     pub new: &'static str,
+    /// The events that had come by then which always begin one, whatever `new` says ([`crate::stream::Fresh::begun_by`]).
+    pub events: &'a [String],
     pub pictures: Vec<u64>,
     pub model: &'a str,
     /// The `world/state` its moment was worded from, whole; null when there was none.
@@ -42,6 +44,7 @@ pub(crate) fn given(about: &About, at_us: u64, given: &Given, ask: &Ask) {
         "cause": given.cause,
         "cause_id": given.cause_id,
         "new": given.new,
+        "events": given.events,
         "round": 1,
         "model": given.model,
         "pictures": given.pictures,

@@ -71,7 +71,7 @@ pub(crate) fn same_place(one: Option<Pose>, other: Option<Pose>) -> bool {
 }
 
 /// What is different in one place, in the model's own words, and how long ago it had last looked there and found nothing else. The whole description says
-/// it among everything that was there before, and the day alone has that. Of what kind it is the model says beside it, with a yes or a no each: in an office
+/// it among everything that was there before, and the day alone has that. Of what kind it is the model says in lines of their own: in an office
 /// four in five of these said only how a colleague sat now or who walked by, and each asked the thinking what it wants to do (28 Dec, #13080).
 #[derive(Clone, PartialEq, Eq)]
 pub struct New {
@@ -132,57 +132,79 @@ pub struct Cost {
     pub longest_ms: u64,
 }
 
-/// What a labelled answer says.
+/// What a labelled answer says. Whether it is sure, whether something is covered and whether it is news were asked for as well and are gone again: of 15
+/// things behind a hand it called one covered, and it wasn't sure of 6 of 12 people who came or left (30 Dec, `fields.md`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Said {
     /// Absent when it said neither yes nor no.
     pub changed: Option<bool>,
-    pub new: Option<String>,
-    pub thing: Option<bool>,
-    pub who: Option<bool>,
+    /// How a thing is different, which it is and where. Absent when it said no such line, empty when it said that none is.
+    pub thing: Option<String>,
+    /// Who came into the picture or went out of it; empty when nobody did.
+    pub who: String,
+    pub doing: String,
     pub seen: Option<String>,
 }
 
-/// Reads the `changed:`, `new:`, `thing:`, `who:` and `seen:` lines that end the answer, as the stream's own records are
+impl Said {
+    /// What is different, in its own words: the thing, who came or went, and what they do now.
+    fn different(&self) -> Option<String> {
+        let thing = self.thing.as_deref().unwrap_or_default();
+        let words = [thing, &self.who, &self.doing].map(str::trim);
+        let words: Vec<_> = words.into_iter().filter(|part| !part.is_empty()).collect();
+        (!words.is_empty()).then(|| words.join("; "))
+    }
+}
+
+/// Reads the labelled lines that end the answer (`deploy/robots/lamp/thought/describe-again.md`), as the stream's own records are
 /// read ([`labelled`]). What stands before them is the model's working, a `seen:` in it too; with
 /// anything after them the answer has no such end, and nothing of it is read.
 pub fn read(answer: &str) -> Said {
+    let mut had = Vec::new();
     let mut said = Said::default();
     let lines = answer.lines().rev().map(str::trim);
     for line in lines.filter(|line| !line.is_empty() && !line.starts_with("```")) {
-        match labelled(line) {
-            Some((label, rest)) if label == "seen" && said.seen.is_none() => {
-                said.seen = Some(rest.to_owned());
+        let Some((label, rest)) = labelled(line) else {
+            break;
+        };
+        if had.contains(&label) {
+            break;
+        }
+        match label.as_str() {
+            "seen" => said.seen = Some(rest.to_owned()).filter(|seen| !seen.is_empty()),
+            "doing" if yes_or_no(rest) == Some(false) => {}
+            "doing" => said.doing = rest.to_owned(),
+            "who" => said.who = in_its_form(rest, &["came", "left"]),
+            "thing" => {
+                let how = ["new", "gone", "moved", "changed"];
+                said.thing = Some(in_its_form(rest, &how));
             }
-            Some((label, rest)) if label == "new" && said.new.is_none() => {
-                said.new = Some(rest.to_owned());
-            }
-            Some((label, rest)) if label == "thing" && said.thing.is_none() => {
-                said.thing = yes_or_no(rest);
-            }
-            Some((label, rest)) if label == "who" && said.who.is_none() => {
-                said.who = yes_or_no(rest);
-            }
-            Some((label, rest)) if label == "changed" && said.changed.is_none() => {
+            "changed" => {
                 said.changed = yes_or_no(rest);
-                if said.changed.is_none() {
-                    break;
-                }
+                break;
             }
             _ => break,
         }
+        had.push(label);
     }
-    said.seen = said.seen.filter(|seen| !seen.is_empty());
-    said.new = said.new.filter(|new| !new.is_empty());
     said
+}
+
+/// A line that begins as the question gives it (`describe-again.md`), or nothing: "nobody" is nobody who came.
+fn in_its_form(text: &str, begins: &[&str]) -> String {
+    first_word(text)
+        .filter(|word| begins.iter().any(|one| word.eq_ignore_ascii_case(one)))
+        .map_or_else(String::new, |_| text.to_owned())
+}
+
+fn first_word(text: &str) -> Option<&str> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .find(|word| !word.is_empty())
 }
 
 /// The yes or the no an answer begins with, whatever stands behind it.
 fn yes_or_no(text: &str) -> Option<bool> {
-    let word = text
-        .split(|c: char| !c.is_alphanumeric())
-        .find(|word| !word.is_empty())?;
-    match word {
+    match first_word(text)? {
         word if word.eq_ignore_ascii_case("yes") => Some(true),
         word if word.eq_ignore_ascii_case("no") => Some(false),
         _ => None,
@@ -190,6 +212,8 @@ fn yes_or_no(text: &str) -> Option<bool> {
 }
 
 struct Running {
+    /// Its rows in the day's record, if one is kept.
+    about: Option<pai_ipc::day_record::About>,
     call: Call,
     /// The picture it is asked about.
     frame: Frame,
@@ -245,6 +269,8 @@ pub struct Describer {
     /// Who is in view now ([`Self::in_view`]), and whether anybody is.
     who: Who,
     somebody: bool,
+    /// The look just asked, and when its pictures were taken, until it is written into the day's record ([`Self::newly_asked`]).
+    asked: Option<(Ask, Vec<u64>)>,
     /// The places it has written down, the last one written last.
     places: Vec<Place>,
     /// [`WITHIN`], shorter in a test.
@@ -263,6 +289,7 @@ impl Describer {
             unasked: None,
             who: Who::default(),
             somebody: false,
+            asked: None,
             places: Vec::new(),
             within: WITHIN,
         }
@@ -343,7 +370,12 @@ impl Describer {
             what: "what it sees",
             ..Ask::default()
         };
+        let pictures = (beside.iter().map(|beside| beside.of_us))
+            .chain([frame.at_us])
+            .collect();
+        self.asked = Some((ask.clone(), pictures));
         self.running = Some(Running {
+            about: None,
             call: Call::start(&self.model, ask, self.within),
             frame: frame.clone(),
             at_ms,
@@ -395,12 +427,37 @@ impl Describer {
         true
     }
 
+    /// The look it has just asked its model for, once, for the day's record: with a thought only when it is needed, the looks are what else says what
+    /// really happened (the PM on #13196, 30 December).
+    pub fn newly_asked(&mut self) -> Option<(Ask, Vec<u64>)> {
+        self.asked.take()
+    }
+
+    /// Where the answer to that is written down too.
+    pub fn is_recorded(&mut self, about: Option<pai_ipc::day_record::About>) {
+        if let Some(running) = &mut self.running {
+            running.about = about;
+        }
+    }
+
     /// The description under way, once it has ended, or that a place showed nothing else and none was needed.
     pub fn taken(&mut self) -> Option<Ended> {
         if let Some(unasked) = self.unasked.take() {
             return Some(unasked);
         }
         let answer = self.running.as_mut()?.call.taken()?;
+        if let Some(about) = self.running.as_ref()?.about.as_ref() {
+            let running = self.running.as_ref()?;
+            let took = (
+                running.asked.elapsed().as_millis() as u64,
+                running.call.came(),
+            );
+            let (how, text, why) = match &answer {
+                Ok(text) => ("whole", Some(text.as_str()), None),
+                Err(why) => ("failed", None, Some(why.as_str())),
+            };
+            crate::day_rows::came_back(about, pai_mind::clock::now_us(), took, how, text, why);
+        }
         let Running {
             frame,
             at_ms,
@@ -428,16 +485,7 @@ impl Describer {
                 }
                 Ended::Same { of_ms, at_ms }
             }
-            (
-                Ok(Said {
-                    seen: Some(text),
-                    new,
-                    thing,
-                    who: came,
-                    ..
-                }),
-                _,
-            ) => {
+            (Ok(mut said), _) if said.seen.is_some() => {
                 let at_us = frame.at_us;
                 (self.places).retain(|place| !same_place(place.frame.pose, frame.pose));
                 self.places.push(Place {
@@ -457,11 +505,12 @@ impl Describer {
                 }
                 Ended::Written {
                     at_ms,
-                    text,
-                    new: new.zip(beside).map(|(what, beside)| New {
+                    text: said.seen.take().unwrap_or_default(),
+                    new: said.different().zip(beside).map(|(what, beside)| New {
                         what,
-                        thing: thing.unwrap_or(true),
-                        who: came.unwrap_or(false),
+                        // Where it doesn't say, there may be one.
+                        thing: said.thing.as_deref() != Some(""),
+                        who: !said.who.is_empty(),
                         at_us,
                         within_us: beside.within_us,
                     }),
@@ -486,6 +535,7 @@ impl Describer {
     /// The camera closed, or something was forgotten: every picture goes, those last written
     /// down and the one under way, which began before it.
     pub fn let_go(&mut self) {
+        self.asked = None;
         self.running = None;
         self.places.clear();
         self.views.forget();
@@ -628,7 +678,7 @@ mod tests {
     async fn it_asks_only_of_a_place_that_shows_something_else() {
         let (model, mut describer) = describer(&[
             "seen: A desk.",
-            "changed: yes\nnew: a cup\nthing: yes\nwho: no\nseen: A desk and a cup.",
+            "changed: yes\nthing: new, a cup\nwho: no\nseen: A desk and a cup.",
             "changed: no",
         ]);
         let still = looks(&mut describer, 0..60, false, false).await;
@@ -654,8 +704,8 @@ mod tests {
             "seen: A desk and a film.",
             "changed: no",
             "changed: no",
-            "changed: yes\nnew: a cup\nthing: yes\nwho: no\nseen: A desk, a film and a cup.",
-            "changed: yes\nnew: the film is over\nthing: yes\nwho: no\nseen: A desk and a cup.",
+            "changed: yes\nthing: new, a cup\nwho: no\nseen: A desk, a film and a cup.",
+            "changed: yes\nthing: changed, the film is over\nwho: no\nseen: A desk and a cup.",
         ]);
         let mut asked = Vec::new();
         for at_s in 0..180 {
@@ -693,9 +743,9 @@ mod tests {
     #[tokio::test]
     async fn what_is_new_is_told_apart_from_all_that_is_there() {
         let (_model, mut describer) = describer(&[
-            "new: a notebook\nseen: A notebook.",
-            "changed: yes\nnew: a \"red\" box, left of the notebook\nseen: A notebook, a mug and a red box.",
-            "changed: no\nnew: a box\nseen:",
+            "thing: new, a notebook\nseen: A notebook.",
+            "changed: yes\nthing: new, a \"red\" box, left of the notebook\nseen: A notebook, a mug and a red box.",
+            "changed: no\nthing: new, a box\nseen:",
             "changed: yes\nnew:\nseen: A notebook.",
         ]);
         assert!(describer.show(&frame(0, 1), 0, 1));
@@ -707,7 +757,7 @@ mod tests {
         assert_eq!(text, "A notebook, a mug and a red box.");
         assert_eq!(
             new.unwrap().told(),
-            "you looked where you had looked 23 min before, and this is different there now: \"a 'red' box, left of the notebook\""
+            "you looked where you had looked 23 min before, and this is different there now: \"new, a 'red' box, left of the notebook\""
         );
         assert!(describer.show(&frame(24 * 60 * S, 3), 24 * 60 * S, 3));
         assert_eq!(
@@ -723,11 +773,11 @@ mod tests {
     async fn what_is_different_is_told_and_of_what_kind_it_is() {
         let (_model, mut describer) = describer(&[
             "seen: Somebody at a desk.",
-            "changed: yes\nnew: they lean back\nthing: no\nwho: no\nseen: Somebody.",
-            "changed: yes\nnew: somebody at the door\nthing: No.\nwho: yes, at the door\nseen: Two.",
-            "changed: yes\nnew: a cup by the keyboard\n**thing:** yes\n**who:** no\nseen: A cup.",
-            "changed: yes\nnew: a cup is gone\nseen: A desk.",
-            "changed: yes\nnew: somebody left, the desk is empty\nthing: yes\nwho: yes\nseen: A desk.",
+            "changed: yes\nthing: no\nwho: no\ndoing: they lean back\nseen: Somebody.",
+            "changed: yes\nthing: No.\nwho: came, somebody at the door\nseen: Two.",
+            "changed: yes\n**thing:** new, a cup by the keyboard\n**who:** no\nseen: A cup.",
+            "changed: yes\ndoing: they hold a cup\nseen: A desk.",
+            "changed: yes\nthing: gone, a coat\nwho: left, somebody\nseen: A desk.",
         ]);
         let mut all = Vec::new();
         for n in 0..6 {
@@ -750,12 +800,44 @@ mod tests {
             [
                 (false, false, None),
                 (false, false, what("they lean back")),
-                (false, true, what("somebody at the door")),
-                (true, false, what("a cup by the keyboard")),
+                (false, true, what("came, somebody at the door")),
+                (true, false, what("new, a cup by the keyboard")),
                 // It doesn't say, so it may be one.
-                (true, false, what("a cup is gone")),
-                (false, true, what("somebody left, the desk is empty")),
+                (true, false, what("they hold a cup")),
+                (false, true, what("gone, a coat; left, somebody")),
             ]
+        );
+    }
+
+    /// Only what is said in the question's own form is a thing or somebody, however else it says that there is none.
+    #[test]
+    fn a_line_in_another_form_is_no_thing_and_nobody() {
+        for none in [
+            "no",
+            "No.",
+            "",
+            "none",
+            "nothing",
+            "nobody came or left",
+            "n/a",
+            "–",
+            "not that I can see",
+        ] {
+            let said = read(&format!(
+                "changed: yes\nthing: {none}\nwho: {none}\nseen: A desk."
+            ));
+            assert_eq!(
+                (said.thing.as_deref(), said.who.as_str()),
+                (Some(""), ""),
+                "{none}"
+            );
+            assert!(said.seen.is_some());
+        }
+        let said =
+            read("changed: yes\nthing: **Moved**, a cup\nwho: Left, somebody\nseen: A desk.");
+        assert_eq!(
+            (said.thing.as_deref(), said.who.as_str()),
+            (Some("Moved**, a cup"), "Left, somebody")
         );
     }
 
@@ -766,7 +848,7 @@ mod tests {
             "seen: A desk.",
             "changed: no",
             "changed: no",
-            "changed: yes\nnew: a parcel\nseen: A desk and a parcel.",
+            "changed: yes\nthing: new, a parcel\nseen: A desk and a parcel.",
         ]);
         for (n, at_s) in [0, 10, 23 * 60].into_iter().enumerate() {
             assert!(describer.show(&frame(at_s * S, n as u8), at_s * S, at_s));
@@ -822,7 +904,7 @@ mod tests {
         let (model, mut describer) = describer(&[
             "seen: A desk.",
             "seen: A door.",
-            "changed: yes\nnew: a box\nseen: A desk and a box.",
+            "changed: yes\nthing: new, a box\nseen: A desk and a box.",
             "changed: no",
         ]);
         let at = |at_us, mark, base_yaw| Frame {
@@ -1090,6 +1172,40 @@ mod tests {
         for old in [1, 2] {
             assert!(!asked[2].contains(&frame(0, old).data_url()));
         }
+    }
+
+    /// Each look stands in the day's record, what it was asked of and what it said, whole: once each, and nothing of a picture but when it was taken.
+    #[tokio::test]
+    async fn each_look_stands_in_the_days_record() {
+        const S: u64 = 1_000_000;
+        let (hand, kept) = pai_ipc::day_record::DayRecord::for_test();
+        let (model, mut describer) = describer(&["seen: A desk.", "changed: no"]);
+        let stream = crate::stream::Stream::new(model.clone(), "opening".into())
+            .marked("r1")
+            .recorded(hand, "qwen");
+        for (n, at_us) in [(1, S), (2, 40 * S)] {
+            describer.show(&frame(at_us, n as u8), at_us, at_us / 1_000);
+            let (ask, pictures) = describer.newly_asked().unwrap();
+            assert!(describer.newly_asked().is_none());
+            describer.is_recorded(stream.look_asked(n, &ask, pictures, &View::default(), at_us));
+            ended(&mut describer).await;
+        }
+        let rows: Vec<_> = kept.try_iter().collect();
+        let of = |what: &str| {
+            rows.iter()
+                .filter(|row| row.what == what)
+                .collect::<Vec<_>>()
+        };
+        let (asked, answered) = (of("asked"), of("answered"));
+        assert_eq!((asked.len(), answered.len()), (2, 2), "{rows:?}");
+        assert_eq!(asked[1].facts["pictures"], json!([S, 40 * S]));
+        assert_eq!(
+            (&asked[0].facts["cause"], &asked[0].facts["new"]),
+            (&json!("look"), &json!("never seen"))
+        );
+        assert_eq!(answered[0].id, "r1-1-look");
+        assert_eq!(answered[0].words["text"], "seen: A desk.");
+        assert!(!json!(asked[1].words).to_string().contains("base64"));
     }
 
     /// A model that never answers is let go after [`WITHIN`], and the next picture is described.

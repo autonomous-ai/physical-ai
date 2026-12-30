@@ -1,0 +1,7 @@
+# The door (#13196, 30 December, the page's version 3): a hand strokes its head for twenty seconds. It's one thing, and thought about once it's over: no thought
+# for each stroke, and none that the next stroke cuts. What answers the hand at once is a reflex, and none of this.
+# Run it with `pai-sim run DIR --brain --thought-script door.thought.json`.
+0:05 arrive
+0:08 sit
+0:30 pat 0:50
+1:10 end

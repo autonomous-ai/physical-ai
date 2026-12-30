@@ -155,7 +155,7 @@ The talk (`pai-mind`) and the thinking (`pai-thought`) can both speak, act and s
 ```mermaid
 flowchart LR
     SN["Senses<br/>camera, microphones, touch"] --> W["pai-world: the shared world<br/>world/state, world/events"]
-    W --> T["pai-thought: the stream<br/>nonstop while awake<br/>thought/step"]
+    W --> T["pai-thought: the stream<br/>a thought when something is new<br/>thought/step"]
     O["What the lamp did<br/>its own lines, act/progress"] --> T
     EY["pai-eyes<br/>camera/glimpse"] --> T
     T -- "act/request" --> A["pai-act: the shared action<br/>one turn per device, by rank<br/>act/turns"]
@@ -181,7 +181,7 @@ The 17:00 layout. A box with a dashed edge is a program still in a pull request;
 
 | Piece | What it does | Merged, or in a pull request |
 |---|---|---|
-| The stream steps nonstop | While awake, the next step starts as soon as the last ends, carrying all that is new since. A rest leaves only a count, a mute doesn't stop it, and each wake starts a fresh conversation ([thought.md](thought.md)) | merged #12525 (contract 0.49) |
+| The stream steps when something is new | A step begins for something new, or for something a thought said it waits for, carrying all that is new since (30 December, #13196; until then the next one started as soon as the last ended). A rest leaves only a count, a mute doesn't stop it, and each wake starts a fresh conversation ([thought.md](thought.md)) | merged #12525 (contract 0.49) |
 | Sleep and the feeling, in the stream | **Sleep is parked while the lamp is in development: it stays awake** (the PM's 18:56). The rule is kept for later, with no clock: asleep after 15 minutes with nobody seen or heard, at any hour; a face, its name, a touch or a reminder coming due wakes it, and a voice alone doesn't. The feeling a step names, one of twelve, is held 90 s; `calm` ends it once it has shown for 20 s. Held and shown by `pai-expression` since 0.175, and said as `world/state`'s `self.mood` ([mood.md](mood.md)) | merged #12537 (0.54, 0.55) and #12577 (0.61: `mood/state` from `pai-thought` in its same shape; `pai-mood`, the needs and `mood/impulses` are out). Sleep parked: merged #12733. In a PR: the twelve feelings, each with its height and light, #12770 (0.84, 0.87, 0.89) |
 | The moment: what the lamp said | Every moment tells the lamp's own lines of the last 10 minutes, oldest first, how long ago and whether each was cut short, so it doesn't repeat itself | merged #12595 |
 | The moment: what the lamp did, and what people did after | What the lamp did, each act once and how it went, for as long as there is room (`act/progress`). What people did after its acts stands in the same list, in order. Both are information, not rules: neither starts a step, holds or slows anything | merged #12602 (what it did) and, in order, #12831 |
