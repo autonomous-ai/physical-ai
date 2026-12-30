@@ -98,7 +98,9 @@ impl Picture {
         let mut decoder = JpegDecoder::new_with_options(jpeg, options);
         let rgb = decoder.decode().ok()?;
         let (wide, high) = decoder.dimensions()?;
-        (wide >= 160 && high >= 120 && rgb.len() == wide * high * 3).then_some(Self {
+        // [`CAMERA_TURN`] and the coarse search are of the camera's whole picture, 4 by 3: nothing says what one of another shape shows of it.
+        let whole = wide * 3 == high * 4;
+        (whole && wide >= 160 && high >= 120 && rgb.len() == wide * high * 3).then_some(Self {
             wide,
             high,
             rgb,

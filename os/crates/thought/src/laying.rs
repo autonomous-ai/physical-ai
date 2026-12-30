@@ -19,6 +19,8 @@ pub const MOST_MOVED: f32 = 0.2;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Numbers {
     pub moved: f32,
+    /// How long before the newest the older one was taken: the longer, the sooner it's the room that differs and not the fit.
+    pub apart_us: u64,
     /// How many of 100 cells differ in the two as they are. None where one can't be read.
     pub before: Option<usize>,
     /// The part of the newest picture that both show, and how many of its cells differ once they are laid. None where they don't fit.
@@ -34,7 +36,8 @@ impl std::fmt::Display for Numbers {
         let [older, newest] = self.somebody.map(|one| if one { "yes" } else { "no" });
         write!(
             f,
-            "an older picture beside the newest: moved {:.3}, ",
+            "an older picture beside the newest: taken {} s before, moved {:.3}, ",
+            self.apart_us / 1_000_000,
             self.moved
         )?;
         match self.laid {
@@ -58,6 +61,8 @@ impl std::fmt::Display for Numbers {
 struct Under {
     /// When the older one was taken.
     of_us: u64,
+    /// And the newest.
+    on_us: u64,
     let_go: Arc<AtomicBool>,
     came: Receiver<Numbers>,
 }
@@ -81,7 +86,7 @@ impl Laying {
         if self.0.is_some() || moved > MOST_MOVED {
             return;
         }
-        let of_us = older.at_us;
+        let (of_us, on_us) = (older.at_us, newest.at_us);
         let let_go = Arc::new(AtomicBool::new(false));
         let (tell, came) = mpsc::sync_channel(1);
         let (older, newest) = (older.jpeg.clone(), newest.jpeg.clone());
@@ -96,6 +101,7 @@ impl Laying {
             let laid = on.map(|on| (on.shown, differ(&on.older, &on.newer)));
             let _ = tell.send(Numbers {
                 moved,
+                apart_us: on_us.saturating_sub(of_us),
                 before,
                 laid,
                 somebody,
@@ -107,14 +113,16 @@ impl Laying {
             .spawn(work);
         self.0 = begun.is_ok().then_some(Under {
             of_us,
+            on_us,
             let_go,
             came,
         });
     }
 
-    /// Only a pair whose older picture is still `kept`, by when it was taken, goes on.
+    /// Only a pair of which both pictures are still `kept`, by when they were taken, goes on.
     pub fn only_of(&mut self, kept: impl Fn(u64) -> bool) {
-        self.0.take_if(|under| !kept(under.of_us));
+        self.0
+            .take_if(|under| !(kept(under.of_us) && kept(under.on_us)));
     }
 
     pub fn let_go(&mut self) {
@@ -151,6 +159,7 @@ mod tests {
     fn the_line_has_numbers_alone() {
         let numbers = Numbers {
             moved: 0.1234,
+            apart_us: 40_900_000,
             before: Some(31),
             laid: Some(([0.0, 0.1, 0.9, 1.0], Some(2))),
             somebody: [true, false],
@@ -158,7 +167,7 @@ mod tests {
         };
         assert_eq!(
             numbers.to_string(),
-            "an older picture beside the newest: moved 0.123, both show 0.00 0.10 0.90 1.00, cells 31 before and 2 laid, \
+            "an older picture beside the newest: taken 40 s before, moved 0.123, both show 0.00 0.10 0.90 1.00, cells 31 before and 2 laid, \
              somebody in the older yes, in the newest no, 91 ms"
         );
         let numbers = Numbers {
@@ -168,24 +177,31 @@ mod tests {
         };
         assert_eq!(
             numbers.to_string(),
-            "an older picture beside the newest: moved 0.123, not laid, cells - before, somebody in the older yes, in the newest no, 91 ms"
+            "an older picture beside the newest: taken 40 s before, moved 0.123, not laid, cells - before, somebody in the older yes, in the newest no, 91 ms"
         );
     }
 
     /// Whoever lets go of it ends the work on its thread, which holds the last of the picture.
     #[test]
     fn let_go_of_the_work_ends() {
-        let [older, newest] = crate::laid::tests::two_looks(0.1).map(|(jpeg, pose)| Frame {
-            at_us: 1,
+        let [mut older, newest] = crate::laid::tests::two_looks(0.1).map(|(jpeg, pose)| Frame {
+            at_us: 2,
             jpeg,
             changed_pct: None,
             large: None,
             pose: Some(pose),
         });
+        older.at_us = 1;
         let mut laying = Laying::default();
+        // Either of the two is enough.
+        for one in [1, 2] {
+            laying.begin(&older, &newest, [false; 2]);
+            laying.only_of(|at_us| at_us != one);
+            assert!(!laying.is_under_way(), "{one}");
+        }
         laying.begin(&older, &newest, [false; 2]);
         let gone = Arc::clone(&laying.0.as_ref().unwrap().let_go);
-        laying.only_of(|of_us| of_us == 1);
+        laying.only_of(|_| true);
         assert!(laying.is_under_way());
         laying.only_of(|_| false);
         assert!(!laying.is_under_way() && gone.load(Ordering::Relaxed));

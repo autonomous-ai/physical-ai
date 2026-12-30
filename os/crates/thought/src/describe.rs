@@ -784,8 +784,9 @@ impl Describer {
 
     /// A picture that is let go here is let go there.
     fn lays_only_what_is_kept(&mut self) {
-        let places = &self.places;
-        (self.laying).only_of(|of_us| places.iter().any(|place| place.frame.at_us == of_us));
+        let kept = (self.places.iter().map(|place| &place.frame))
+            .chain(self.running.as_ref().map(|running| &running.frame));
+        (self.laying).only_of(|at_us| kept.clone().any(|frame| frame.at_us == at_us));
     }
 
     /// Whether the look it has just asked for has no older picture to hold its own against, once: it won't be able to say what is new there, so all of it is, to the lamp. As it is asked and
@@ -2027,12 +2028,13 @@ mod tests {
                 let (before, after) = (lies.before.unwrap(), lies.laid.unwrap().1.unwrap());
                 assert!(after * 3 <= before, "{lies}");
                 assert!((lies.moved - share).abs() < 0.001, "{lies}");
+                assert_eq!(lies.apart_us, 20 * S);
                 assert!(describer.lies().is_none(), "told once");
             }
         }
     }
 
-    /// The older picture is kept no longer for it: whatever lets it go here ends that work too, and no number of it is told.
+    /// Neither picture is kept longer for it: whatever lets one go here ends that work too, and no number of it is told.
     #[tokio::test]
     async fn what_is_let_go_is_not_laid_either() {
         let there = |person: &str| {
@@ -2043,7 +2045,7 @@ mod tests {
             view.world = json!({"people": [{"face": {"n": person.len()}, "person": person}]});
             view
         };
-        for how in ["kept", "let go", "somebody else"] {
+        for how in ["kept", "let go", "somebody else", "no answer"] {
             let [older, newest] = crate::laid::tests::two_looks(0.1);
             let look = |at_us, (jpeg, pose): (Vec<u8>, Pose)| Frame {
                 jpeg,
@@ -2055,9 +2057,14 @@ mod tests {
             assert!(describer.show(&look(0, older), 0, 1));
             ended(&mut describer).await;
             describer.in_view(&there("ana"));
+            if how == "no answer" {
+                describer.within = Duration::from_millis(5);
+            }
             assert!(describer.show(&look(20 * S, newest), 20 * S, 2));
             assert!(describer.laying.is_under_way());
             match how {
+                // The newest one is written down nowhere then.
+                "no answer" => assert!(matches!(ended(&mut describer).await, Ended::Failed(_))),
                 "let go" => describer.let_go(),
                 "somebody else" => describer.in_view(&there("benjamin")),
                 _ => describer.in_view(&there("ana")),

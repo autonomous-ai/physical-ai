@@ -237,6 +237,25 @@ fn let_go_of_it_ends() {
     assert!(laid(&older, &was, &newer, &now).is_some());
 }
 
+/// Of a picture of another shape than the camera's whole one nothing says what it shows: none is laid, whichever of the two it is.
+#[test]
+fn a_picture_of_another_shape_is_not_laid() {
+    let [(older, was), (newer, now)] = two_looks(0.1);
+    // 320 by 180, as a camera at 640 by 360 gives them.
+    let low = |jpeg: &[u8]| {
+        let part = [0, (HIGH - 180) / 2, WIDE, (HIGH + 180) / 2];
+        let whole = Picture::of(jpeg).unwrap();
+        whole.jpeg(part, |x, y| Some((x as f64, y as f64))).unwrap()
+    };
+    for (older, newer) in [
+        (low(&older), low(&newer)),
+        (low(&older), newer.clone()),
+        (older.clone(), low(&newer)),
+    ] {
+        assert_eq!(laid(&older, &was, &newer, &now), None);
+    }
+}
+
 /// How far from where they belong the points of the newest are laid, the lamp having stood `truly` so, as shares of its width, sorted.
 fn beside(way: &Way, truly: &Stands, met: &[Vec3]) -> Vec<f64> {
     let newest = Picture {
