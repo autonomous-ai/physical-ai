@@ -3690,6 +3690,7 @@ dependencies = [
  "libc",
  "pai-bus",
  "pai-env",
+ "pai-ipc",
  "pai-msgs",
  "rustfft",
  "serde_json",
