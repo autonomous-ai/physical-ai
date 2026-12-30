@@ -8060,7 +8060,7 @@ def smoke_calls(report, case, zero, calls, ends):
 
 
 def scene_made_film(messages, report, args, requests):
-    """A film before the camera: the thinking saw pictures of it. What came of each moment is `film.py read`'s to say, and no verdict of this one."""
+    """A film before the camera: the thinking saw pictures of it. What came of each moment is `film_way.py`'s to say, and no verdict of this one."""
     asked = [r for r in args.thought_requests or [] if r.get("scene_us") is not None]
     looks = [r for r in asked if any("the one you see now" in text.lower() or "is what you see now" in text.lower() for text in texts(r))]
     report.check(bool(looks), "it-looked", f"{len(looks)} of the thinking's {len(asked)} questions are of a picture")
