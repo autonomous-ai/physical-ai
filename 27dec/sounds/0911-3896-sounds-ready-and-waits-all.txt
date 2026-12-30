@@ -1,0 +1,21 @@
+in it: act/progress 176, call/pause 748, call/verdict 1084, hearing/line 1610, hearing/turn 4695, mind/decision 14, speaker/played 1275, voice/saying 28
+3 answers heard, 3 of them with the moment their sound came
+heard over a second after the ask: 1 of 3; 0 of these while or right after (0.3 s) another line of the lamp's own sounded, so 1 of 3 where nothing of its own did
+from the ask until its sound is here: the middle 295 ms, nine in ten 312
+from there until it is heard: the middle 151 ms, nine in ten 744
+
+| waits for | in how many over 0.2 s | over 0.5 s | mean of all, ms | the longest |
+|---|---:|---:|---:|---:|
+| they talk | 0 | 0 | 53 | 160 |
+| the asker | 0 | 0 | 0 | 0 |
+| not judged | 1 | 1 | 170 | 510 |
+| its own | 0 | 0 | 0 | 0 |
+| nothing | 0 | 0 | 123 | 151 |
+
+the lines not judged, where that took over 0.2 s, were in the end: no words 1
+stood still over 0.2 s for a line without a word in the end: 1; a person in it by the ears, of a hundred: 50 and more 0, less 1, not said 0  [45]
+
+the longest:
+  08:55:02  312 + 744 ms: not judged 510, they talk 160, nothing 74  (no words)  c4d64.145743-1339-s1
+  08:54:39  292 + 151 ms: nothing 151  c4d64.145743-1328-s1
+  09:00:43  295 + 146 ms: nothing 146  c4d64.145743-1348-s1

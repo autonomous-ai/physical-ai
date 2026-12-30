@@ -1,0 +1,8 @@
+| | minutes | unasked moves of 5 cm or more | an hour | bar | who asked for them |
+|---|---:|---:|---:|---|---|
+| a talk with the second lamp in it | 41 | 45 | 66 | none: two lamps | thought 43 · nobody told 2 |
+| it lies folded, or gets up | 4 | 4 | 67 | none: it rests | nobody told 3 · thought 1 |
+| nobody talks with it, people there | 13 | 9 | 41 | too little | thought 6 · nobody told 2 · not known 1 |
+| somebody talks with it | 1 | 1 | 47 | none: 0.0 for each of 154 lines | thought 1 |
+
+lines heard 503, by their words the second lamp's 142, in 28 talks
