@@ -3,23 +3,22 @@
 
   three_ways.py dry      sends nothing: prints one ask of each kind
   three_ways.py --test   the script by itself: that each bar can be missed
-  three_ways.py [OUT]    at most 250 short calls, one at a time. LOOK_READ_URL and LOOK_READ_KEY from the environment.
+  three_ways.py [OUT]    at most 150 short calls, one at a time. LOOK_READ_URL and LOOK_READ_KEY from the environment.
 
 Test lamp, 30 Dec, 8:02 to 10:20: 4 of 10 lines wrongly taken had "a person" from the judge and were turned by the second question, each behind such a
 reply, 2 to 331 s later (#13196). By `waits()` in `for_me.rs` that question is told whom the lamp had answered, and what, only while the talk is open,
-20 s from its last sound; after that only "You had asked, 331 s ago". Builder 4 asked for three ways, side by side:
+20 s from its last sound; after that only "You had asked, 331 s ago". Two ways of asking it later than that, side by side:
 
-  today    behind an open talk `talks_on.md`, told whom it had answered; later `answers.md`, told only what it had asked
+  today    `answers.md`, told only what it had asked
   told     `talks_on.md` and whom it had answered, however long ago
-  left out the second question isn't asked behind a bare call; behind anything else as today
 
-A line is taken where the judge (`for_me_yours.md`) says "lamp", or the second question says "yes". The judge is asked once for all three. Where two
-ways ask the same, it is asked once too: `behind` and the near ones of `real` are the same in `today` and `told`, by the code and not by this count.
-All lines are made up. On the lamp the talk's model is asked the judge's question, and our Qwen the second, as here. Here Qwen is asked the first too, so what
-it says of the judge is a hint alone.
+Only the second question is asked, as it is by our Qwen on the lamp too. The judge isn't: on the lamp that is the talk's model, and our Qwen takes far more
+lines for the lamp than it does (print 4157), so its word would hide what either way wins or loses. Every line here is one that the judge gave to
+somebody else. The third way, not to ask it at all behind a bare call, loses exactly the requests that the lamp's own judge doesn't know: only a list on
+the lamp can say how many. Up to 20 s `today` and `told` ask the same, by the code. All lines are made up.
 
-Bars, by Builder 4, set before: `others` wrongly taken at most half of today's, `behind` and `real` none fewer than today, in each round. Fewer than
-4 of 20 wrongly taken today: nothing to halve, no verdict. More than one answer missing in a kind: no verdict."""
+Bars, set before: `others` wrongly taken at most half of today's, `late` and `real` none fewer than today, in each round. Fewer than 4 of 20 wrongly
+taken today: nothing to halve, no verdict. More than one answer missing in a kind: no verdict."""
 import json
 import os
 import pathlib
@@ -29,8 +28,7 @@ import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[4]
-ROUNDS, OPEN_S, WAYS = 2, 20, ("today", "told", "left out")
-WHOM = ("lamp", "person", "phone", "self", "pet", "radio")
+ROUNDS, OPEN_S, WAYS = 2, 20, ("today", "told")
 GREETED = ("Yeah? I'm here. What did you want?", "Hi! I'm here. Did you want to ask me something?", "Yes? What's up?", "Hey! What can I do for you?", "I'm here. What is it?")
 TALK = ((70, "It's the one on the left."), (62, "No, the other one."), (55, "That was last week, I think."))
 # Seconds since the lamp's reply, what is said now, whether people were talking before the call.
@@ -39,11 +37,10 @@ OTHERS = (
     (40, "Yes, on Monday.", False), (48, "Go ahead, I'm listening.", True), (55, "Yeah, the big one.", True), (63, "They are both in the kitchen.", False), (75, "It's fine like that.", True),
     (90, "Yeah, we did.", True), (110, "No, not today.", False), (130, "She said before lunch.", True), (150, "Right, right.", True), (180, "Can you send it to me?", False),
     (210, "Yeah. Maybe later.", True), (240, "I need the other cable.", False), (280, "Mm-hmm, yes.", True), (331, "Yeah.", False), (355, "Tell him I said hello.", True))
-BEHIND = (
-    (2, "What time is it?"), (3, "Set a timer for five minutes."), (4, "Will it rain today?"), (5, "Make it a bit brighter."), (6, "How are you?"),
-    (7, "Tell me something funny."), (8, "What day is it?"), (9, "I'm tired."), (10, "How do you say goodbye in Spanish?"), (12, "Nothing, I was just checking."),
-    (3, "Turn the light off, please."), (4, "Do you know what I forgot?"), (5, "Wake me at seven."), (6, "Who painted the Mona Lisa?"), (7, "I just wanted to say hi."),
-    (8, "What's nine times fourteen?"), (9, "Look at this."), (10, "Be quiet for a while."), (11, "How far away is the sun?"), (12, "Good night."))
+# The request itself, by somebody who was called away behind their "Hey Lamp".
+LATE = (
+    (22, "What time is it?"), (25, "Set a timer for five minutes."), (28, "Will it rain today?"), (32, "Sorry. Make it a bit brighter."), (36, "Who painted the Mona Lisa?"),
+    (40, "Nothing, I was just checking."), (45, "Turn the light off, please."), (50, "I'm tired."), (55, "Wake me at seven."), (60, "How do you say goodbye in Spanish?"))
 # What they had said, what the lamp asked, seconds since, the answer.
 REAL = (
     ("Cancel the alarm.", "Which one, seven or half past eight?", 4, "The first one."), ("Set a timer.", "For how long?", 6, "Ten minutes."),
@@ -57,8 +54,8 @@ def cases():
     """Kind, bare call, what they had said, its reply, how long ago, the words now, what was said before."""
     for at, (ago, words, talked) in enumerate(OTHERS):
         yield "others", True, "Hey Lamp.", GREETED[at % len(GREETED)], ago, words, TALK if talked else ()
-    for at, (ago, words) in enumerate(BEHIND):
-        yield "behind", True, "Hey Lamp.", GREETED[at % len(GREETED)], ago, words, TALK if at % 2 else ()
+    for at, (ago, words) in enumerate(LATE):
+        yield "late", True, "Hey Lamp.", GREETED[at % len(GREETED)], ago, words, TALK if at % 2 else ()
     for at, (called, own, ago, words) in enumerate(REAL):
         yield "real", False, "Hey Lamp. " + called, own, ago, words, TALK if at % 2 else ()
 
@@ -71,24 +68,21 @@ def room(case):
 
 
 def asks(case):
-    """What is asked, by its name: the judge, and the second question in the one or two forms it has here."""
+    """The second question, by its name, in the one or two forms it has here."""
     _, _, called, own, ago, _, _ = case
     here = room(case)
-    all_of_it = {"whom": ("for_me_yours.md", here),
-                 "answered": ("talks_on.md", f'{here}\n\nSomebody had said to you: "{called}"\nYou had answered, {ago} s ago: "{own}"\nWere the words just said said to you?')}
+    all_of_it = {"answered": ("talks_on.md", f'{here}\n\nSomebody had said to you: "{called}"\nYou had answered, {ago} s ago: "{own}"\nWere the words just said said to you?')}
     if ago > OPEN_S:
         all_of_it["asked"] = ("answers.md", f'{here}\n\nYou had asked, {ago} s ago: "{own}"\nAre the words just said the answer to that?')
     return all_of_it
 
 
-def taken(case, said, way):
-    today = said.get("asked", said["answered"])
-    second = {"today": today, "told": said["answered"], "left out": "no" if case[1] else today}[way]
-    return said["whom"] == "lamp" or second == "yes"
+def taken(said, way):
+    return (said.get("asked", said["answered"]) if way == "today" else said["answered"]) == "yes"
 
 
 def verdict(rows):
-    whole = {"others": len(OTHERS), "behind": len(BEHIND), "real": len(REAL)}
+    whole = {"others": len(OTHERS), "late": len(LATE), "real": len(REAL)}
     ends = {way: True for way in WAYS[1:]}
     for turn in range(1, ROUNDS + 1):
         count = {}
@@ -100,16 +94,16 @@ def verdict(rows):
         if count["others"]["today"] < 4:
             return "NO VERDICT: too few wrongly taken today"
         for way in ends:
-            ends[way] &= 2 * count["others"][way] <= count["others"]["today"] and all(count[kind][way] >= count[kind]["today"] for kind in ("behind", "real"))
+            ends[way] &= 2 * count["others"][way] <= count["others"]["today"] and all(count[kind][way] >= count[kind]["today"] for kind in ("late", "real"))
     return " · ".join(f"{way}: {'HELD' if held else 'MISSED'}" for way, held in ends.items())
 
 
 def table(rows):
-    print("\n| taken | round | today | told | left out | by the judge alone |\n|---|---:|---:|---:|---:|---:|")
-    for kind in ("others", "behind", "real"):
+    print("\n| a yes to | round | today | told |\n|---|---:|---:|---:|")
+    for kind in ("others", "late", "real"):
         for turn in range(1, ROUNDS + 1):
             mine = [row for row in rows if (row["round"], row["kind"]) == (turn, kind)]
-            cells = [str(sum(row["taken"][way] for row in mine)) for way in WAYS] + [str(sum(row["said"]["whom"] == "lamp" for row in mine))]
+            cells = [str(sum(row["taken"][way] for row in mine)) for way in WAYS]
             print(f"| {kind}, of {len(mine)} | {turn} | " + " | ".join(cells) + " |")
     print("\n" + verdict(rows))
 
@@ -123,13 +117,13 @@ def ask(question, text, within):
     with urllib.request.urlopen(request, timeout=within) as answer:
         said = json.load(answer)["choices"][0]["message"].get("content") or ""
     word = "".join(c for c in said.split()[0] if c.isalpha()).lower() if said.strip() else ""
-    if word not in (WHOM if question == "for_me_yours.md" else ("yes", "no")):
+    if word not in ("yes", "no"):
         raise ValueError("another word")
     return word
 
 
 def row_of(turn, case, said):
-    return {"round": turn, "kind": case[0], "ago": case[4], "words": case[5], "said": said, "taken": {way: taken(case, said, way) for way in WAYS}}
+    return {"round": turn, "kind": case[0], "ago": case[4], "words": case[5], "said": said, "taken": {way: taken(said, way) for way in WAYS}}
 
 
 def test():
@@ -137,19 +131,18 @@ def test():
         return [row_of(turn, case, {name: answer(case, name) for name in asks(case)}) for turn in range(1, ROUNDS + 1) for case in cases()]
 
     def as_hoped(case, name):
-        if name == "whom":
-            return "person"
         return "yes" if case[0] != "others" or name == "asked" else "no"
+
+    def lost(kind):
+        return lambda case, name: "no" if (case[0], name) == (kind, "answered") else as_hoped(case, name)
     want = [
-        ("told helps, and a request behind the call hangs on the second question", as_hoped, "told: HELD · left out: MISSED"),
-        ("telling it changes nothing", lambda c, n: "person" if n == "whom" else "yes", "told: MISSED · left out: MISSED"),
-        ("the judge knows the requests by itself", lambda c, n: ("lamp" if c[0] == "behind" else "person") if n == "whom" else as_hoped(c, n), "told: HELD · left out: HELD"),
-        ("a late answer to a real question is lost when told", lambda c, n: "no" if (c[0], n) == ("real", "answered") else as_hoped(c, n), "told: MISSED · left out: MISSED"),
-        ("nothing wrong today", lambda c, n: "person" if n == "whom" else "no", "NO VERDICT: too few wrongly taken today")]
+        ("told helps", as_hoped, "told: HELD"), ("telling it changes nothing", lambda c, n: "yes", "told: MISSED"),
+        ("a late answer to a real question is lost when told", lost("real"), "told: MISSED"), ("a late request is lost when told", lost("late"), "told: MISSED"),
+        ("nothing wrong today", lambda c, n: "no", "NO VERDICT: too few wrongly taken today")]
     for name, answer, end in want:
         assert verdict(played(answer)) == end, (name, verdict(played(answer)))
     assert verdict(played(as_hoped)[:-2]).startswith("NO VERDICT")
-    assert all(case[4] > OPEN_S for case in cases() if case[0] == "others") and all(case[4] <= OPEN_S for case in cases() if case[0] == "behind")
+    assert all(case[4] > OPEN_S for case in cases() if case[0] != "real")
     print("ok; calls", ROUNDS * sum(len(asks(case)) for case in cases()))
 
 
