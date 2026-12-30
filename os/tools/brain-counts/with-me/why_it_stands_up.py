@@ -14,6 +14,9 @@ So the summary says now what of the three the code names came first: *a line tak
 And of the times behind a line taken for the lamp's: *by its name* (`name_confirmed`, in any word on that line so far) or not, and *a face in view* (`people_in_view`) in the `BEFORE` s before or within `BEFORE` s after, or none (added 30 Dec, 3:25). One with neither is a lamp that gets up for words from nowhere:
 that it answers them is right, but does anybody there see it stand?
 
+*The other lamp's* (added 30 Dec, 7:40): a second lamp stands in that room and says its trouble sentences over and over, and ours takes them for calls, 109 of 142 in one hour. Told by their words, as hear-m2 does (`their_lines.py`, 8bbb8ad3d8): for sorting a count alone, never for the lamp, and no word is printed.
+With it in the room the times it got up for a person are those *without* these.
+
 And of those behind a wish of its own (added 30 Dec, 5:35): how many within `BEFORE` s of a `move.fold` that began before that wish, so *it had just begun to lie down*. By prints 3559 and 3560 six of eight. A thought that waits until it has seen what its last act did (`turning.rs`, contract 0.558) shouldn't do that:
 And for each of these (Brain Loop's question, 5:39): how it stood as the thought *began* that the wish came from (`act/request`'s `cause` is its id), by the last `world/state` before, and whether the clock or something that happened had begun it. *Folding* or *standing*: it couldn't know, and the wait mends it if the clock had begun it. *Folded*: it knew.
 *But the wait steps aside where something new is there* (Quiet 2, 30 Dec, 5:51), and outside a talk that is just when it is asked what it wants to do. So a row for each: whether a talk was open as that thought began, and, with `--record` (the folder with `day.*.jsonl`), whether its page said "Something is new since you last chose".
@@ -22,7 +25,7 @@ And for each of these (Brain Loop's question, 5:39): how it stood as the thought
 
 **Bar, set before the run: a kind stands before at least 4 of 5 of the times, and at least three times as often as by chance.** Held: that kind lifts it, and its owner gets it with the times. Missed: the list is said and no more.
 """
-import argparse, bisect, collections, datetime, json, pathlib, sys  # noqa: E401
+import argparse, bisect, collections, datetime, json, pathlib, re, sys  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[1] / "who-it-turns-to"))
@@ -50,6 +53,7 @@ def told(rows):
     """([(ms, kind)], [ms of standing up], [(from, to) it lay folded]) in order"""
     out, up, down, stand, since, was = [], [], [], None, None, {}
     by_name, faces, stands, steps, asks, ahead = {}, [], [], {}, [], None
+    lines, theirs = {}, {}
     for at, topic, body in rows:
         if topic == WORLD:
             now = ((body.get("self") or {}).get("posture") or {}).get("stand")
@@ -67,6 +71,8 @@ def told(rows):
                      "somebody is told as there": (body.get("here") or {}).get("someone") is True, "somebody comes into view": (body.get("people_in_view") or 0) > 0}
             out += [(at, kind) for kind, so in state.items() if so and was.get(kind) is False]
             was = state
+        elif topic == LINE and body.get("words"):
+            lines[body.get("line")] = other_lamps(body["words"])
         elif topic == STEP and body.get("id"):
             steps[body["id"]] = (body.get("at_us"), body.get("cause") or "not said")
         elif topic == ASK:
@@ -80,6 +86,7 @@ def told(rows):
         elif topic == VERDICT:
             called = body.get("called") or {}
             if called.get("open"):
+                theirs[at] = body.get("line")
                 by_name[at] = bool(body.get("name_confirmed"))      # `why: name` can be a sound alone
             out.append((at, "a line, " + ("taken for the lamp's" if called.get("open") else "not the lamp's") + (", settled" if body.get("settled") else ", not settled yet")))
         elif topic == ot.FOCUS and body.get("why") in ("called", "heard"):
@@ -88,8 +95,20 @@ def told(rows):
             out.append((at, "it sounds itself"))
     if stand == "folded" and rows:
         down.append((since, rows[-1][0]))
+    told.other = {at for at, line in theirs.items() if lines.get(line)}
     told.by_name, told.faces, told.stands, told.steps, told.asks = by_name, faces, stands, steps, asks
     return sorted(out), up, down
+
+
+LINE = "hearing/line"
+ITS = set("sorry i couldn't could you ask me again in a moment my thoughts are slow just now answer that asking the to i'm can't reach internet".split())
+SURE = {"sorry", "again", "slow", "answer", "thoughts", "ask"}
+
+
+def other_lamps(words):
+    """Whether three in four of these words are of the other lamp's trouble sentences (hear-m2's measure: 8 of 2,988 lines of a day without it)."""
+    said = re.findall(r"[a-z']+", (words or "").lower())
+    return bool(said) and sum(word in ITS for word in said) / len(said) >= 0.75 and bool(SURE & set(said))
 
 
 NEW = "Something is new since you last chose"
@@ -137,6 +156,8 @@ def show(rows, record=None):
             lifted["by its name" if any(named) else "without its name", "a face in view" if any(abs(at - when) <= BEFORE * 1000 for when in told.faces) else "nobody in view"] += 1
     print("- of those behind a line: " + (" · ".join(f"{name}, {face} {n}" for (name, face), n in lifted.most_common()) or "none"))
     show.lifted = lifted
+    show.other = sum(any(0 <= at - when <= BEFORE * 1000 for when in told.other) for at in up)
+    print(f"- of those behind a line, the other lamp's by its words: {show.other}")
     own, again, how, cases = 0, 0, collections.Counter(), []
     for at in up:
         near = {kind: last(kind, at) for kind in kinds if last(kind, at) is not None}
@@ -197,6 +218,10 @@ def test():
     lifted = [*rows, *((row[0], VERDICT, {"called": {"open": True}}) for row in rows if row[1] == ACT and row[0] < 300 * s), (497 * s, ASK, {"from": "thought", "action": {"kind": "act"}})]
     show(sorted(lifted, key=lambda row: row[0]))
     assert dict(show.first) == {"a line taken for the lamp's": 2, "a wish of its own, for an act, a move or a skill": 1, "neither": 2}, show.first
+    assert other_lamps("Sorry, my thoughts are slow just now. Ask me again in a moment.") and not other_lamps("Can you ask Tom about the answer?") and not other_lamps("in a moment") and not other_lamps(None)
+    assert show.other == 0
+    show([*((at, topic, {**body, "line": "v-1"} if topic == VERDICT and body.get("called") and at < 150 * s else body) for at, topic, body in sorted(lifted, key=lambda row: row[0])), (1000 * s, LINE, {"line": "v-1", "words": "Ask me again in a moment."})])
+    assert show.other == 1, show.other
     seen = [(row[0], WORLD, {**row[2], "people_in_view": 1}) if row[1] == WORLD and row[0] < 150 * s else (row[0], VERDICT, {**row[2], "name_confirmed": True}) if row[1] == VERDICT and row[2].get("called") and row[0] > 150 * s else row for row in sorted(lifted, key=lambda row: row[0])]
     show(seen)
     assert dict(show.lifted) == {("without its name", "a face in view"): 1, ("by its name", "nobody in view"): 1}, show.lifted
@@ -231,7 +256,7 @@ def main():
     args = ask.parse_args()
     since, until = (datetime.datetime.combine(datetime.date.fromisoformat(args.day), datetime.time.fromisoformat(at), ot.ZONE).timestamp() * 1000 for at in (args.since, args.to))
     until += 86_400_000 * (until < since)     # past midnight
-    show(ot.need(sorted((one for name in args.files for one in ot.messages(name, (WORLD, ASK, ACT, VERDICT, PLAYED, STEP)) if since <= one[0] <= until), key=lambda one: one[0]), WORLD, ASK, ACT, VERDICT), args.record)
+    show(ot.need(sorted((one for name in args.files for one in ot.messages(name, (WORLD, ASK, ACT, VERDICT, PLAYED, STEP, LINE)) if since <= one[0] <= until), key=lambda one: one[0]), WORLD, ASK, ACT, VERDICT), args.record)
 
 
 if __name__ == "__main__":
