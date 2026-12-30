@@ -33,7 +33,7 @@ for r in [a for a in sys.argv[1:] if a[0] != "-"]:
             # which lines were said within the hole, and when was each known to be somebody else's?
             L = []; [L.append(m["line"]) for t, m in T if x - .3 <= t <= y and m["line"] not in L and m.get("state") != "ended"]
             C[len(L)] += 1
-            known = [min([t for t, p in P if p["line"] == l and p.get("to_others")] + [t for t, v in V if v["line"] == l and v.get("settled") and not (v.get("called") or {}).get("open")] or [None], key=lambda z: (z is None, z)) for l in L]
+            known = [min([t for t, p in P if p.get("line") == l and p.get("to_others")] + [t for t, v in V if v.get("line") == l and v.get("settled") and not (v.get("called") or {}).get("open")] or [None], key=lambda z: (z is None, z)) for l in L]
             early = any(p["line"] in L and p.get("to_others") and t < y for t, p in P)
             got = [k for k in known if k is not None and k < y + .05]
             if got: Q.append((y - max(got), (max(got) - x) / (y - x)))
