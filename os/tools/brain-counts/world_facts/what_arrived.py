@@ -67,7 +67,7 @@ def count(rows, start, end):
         calls = [body for body in now("call/verdict") if (body.get("called") or {}).get("open")]
         by_name = sum(body["called"].get("why") == "name" for body in calls)
         turned = [aim[1:] for aim in aims if since - BEFORE <= aim[0] <= told]
-        behind = [bool(body.get("faces")) for body in within("humans/faces/tracked", told, told + AFTER)]
+        behind = [bool(body.get("faces")) for body in within("humans/faces/tracked", told + 1, told + AFTER)]
         out.append(f"| no. {number} | {sum(map(bool, looks))} · {len(looks)} | {word(tall and tall['ymax'] - tall['ymin'])} | {word(max((face.get('confidence', 0) for face in faces), default=None))} | {word(tall and (tall['xmin'] + tall['xmax']) / 2)} | "
                    f"{word(max((math.dist(turned[0], one) for one in turned), default=None), '.0f')} | {word(max(bodies, default=None))} | {len(calls)} · {by_name} | {len(now('controls/touch'))} | {sum(behind)} · {len(behind)} |")
     if missing:
@@ -85,7 +85,7 @@ def test():
     rows += [(t0 + 39_900, "call/verdict", {"called": {"open": True, "why": "name"}, "line": "x"}), (t0 + 39_950, "call/verdict", {"called": {"open": False}}), (t0 + 69_990, "controls/touch", {})]
     told = count(sorted(rows, key=lambda row: row[0]), t0, t0 + 90_000)
     one, two, three = told.splitlines()[2:5]
-    assert one.startswith("| no. 1 | 3 · 34 | 0.12 | 0.71 | 0.75 | 20 | – | 0 · 0 | 0 | 0 · 100 |") or one.startswith("| no. 1 | 3 · 34 | 0.12 | 0.71 | 0.75 | 20 | – | 0 · 0 | 0 | 0 · 101 |"), told
+    assert one.startswith("| no. 1 | 3 · 34 | 0.12 | 0.71 | 0.75 | 20 | – | 0 · 0 | 0 | 0 · 100 |") or one.startswith("| no. 1 | 3 · 34 | 0.12 | 0.71 | 0.75 | 20 | – | 0 · 0 | 0 | 0 · 99 |"), told
     assert "| 0 · 32 |" in two or "| 0 · 33 |" in two, told
     assert "| 1 · 1 | 0 |" in two and "| 0 · 0 | 1 |" in three, told
     assert "Not in that stretch: humans/bodies/tracked" in told and "Told 3 times" in told and not re.search(r"\d\d:\d\d", told), told
