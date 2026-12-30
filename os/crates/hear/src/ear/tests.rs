@@ -96,6 +96,10 @@ const NEVER_READ: u8 = 24;
 /// "words" as everything, but asked at a pause it takes as long as the real one.
 const TAKES_ITS_TIME: u8 = 23;
 
+/// "words" as everything, but asked at a pause it answers only once more sound has come: by then the ear has heard a block more, and with it
+/// what its judge had to say. The real one takes far longer than a block, and on a loaded machine this one overtook it.
+const A_BLOCK_LATER: u8 = 25;
+
 /// "words" as everything, and "Wait." where the sound is cut off in it, as the room's own reader makes one of half a "Hey Lamp".
 const CUT_OFF: u8 = 13;
 
@@ -220,6 +224,7 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
             let mut quiet = 0;
             let mut read_by = tokio::time::Instant::now();
             let mut settled = 0;
+            let mut held = None;
             while let Some(Ok(frame)) = socket.next().await {
                 match frame {
                     Frame::Binary(sound) => {
@@ -275,6 +280,9 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
                             });
                             let _ = socket.send(Frame::text(nothing.to_string())).await;
                         }
+                        if let Some(answer) = held.take() {
+                            let _ = socket.send(answer).await;
+                        }
                     }
                     Frame::Text(text) if text.contains("Finalize") => {
                         if speech.contains(&NEVER_READ) {
@@ -294,6 +302,7 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
                             true => "words",
                             false => "",
                         };
+                        let later = speech.contains(&A_BLOCK_LATER);
                         speech.clear();
                         let result = serde_json::json!({
                             "type": "Results", "is_final": true, "from_finalize": true,
@@ -301,7 +310,12 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
                             "channel": {"alternatives": [{"transcript": words}]},
                         });
                         from = to;
-                        let _ = socket.send(Frame::text(result.to_string())).await;
+                        let answer = Frame::text(result.to_string());
+                        if later {
+                            held = Some(answer);
+                        } else {
+                            let _ = socket.send(answer).await;
+                        }
                     }
                     _ => {}
                 }
@@ -1473,19 +1487,25 @@ fn how_they_sounded_goes_with_the_words_at_a_pause() {
         let mut room = Room::new(name);
         let bus = Bus::new(&room.root).unwrap();
         let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+        room.voice = A_BLOCK_LATER;
         room.senses(true);
         room.hears(1_000, true);
-        room.hears(1_000, false);
+        // The pause and a little more. Then a block at a time until its words are there: a loaded machine would else have the line over first.
+        room.hears(240, false);
         let line = loop {
-            let line = room.line().expect("the words at the pause");
+            let Some(line) = room.lines.recv(Duration::from_millis(200)).unwrap() else {
+                room.hears(20, false);
+                continue;
+            };
+            let line: HearingLine = line.parse().unwrap();
+            assert!(!line.r#final, "over before its words");
             if line.until_us.is_some() {
                 break line;
             }
         };
         assert_eq!(line.check(), Ok(()));
         assert_eq!(line.sound.unwrap().finished, sounded, "{name}");
-        room.hears(1_000, false);
-        assert_eq!(room.over().sound.unwrap().finished, None, "{name}");
+        assert_eq!(room.over_in_quiet().sound.unwrap().finished, None, "{name}");
     }
 }
 
