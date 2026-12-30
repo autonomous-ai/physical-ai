@@ -5595,12 +5595,14 @@ impl Stream {
         if view.world["here"]["someone"] == false {
             return false;
         }
-        let together = in_view(view);
-        let more = together > self.most_together.0;
+        let (together, before) = (in_view(view), self.most_together.0);
+        let more = together > before;
         if more {
             self.most_together = (together, now_us);
         }
-        more && together > 1
+        // Who joins has joined somebody. Where nobody was in view before, they came into an empty room, or the eyes only see again: behind an update all programs begin anew, and for its first
+        // seconds the world has nobody.
+        more && before > 0
     }
 
     /// As many as before are in view still, or it has been fewer for so long that the others have left.
