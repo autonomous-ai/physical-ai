@@ -496,6 +496,10 @@ pub struct LightShow {
     /// it is then drawn in the feeling's shape, as the feeling's own light is ([`LightRequest::FEELING`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen: Option<Light>,
+    /// The request under `request`, while that is a sign of the lamp's ([`crate::LightOwner::is_a_sign`]): the light it goes back
+    /// to, without what it is drawn with (contract 0.563). Absent under a sign: the person's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub under: Option<LightRequest>,
     /// When somebody last asked for the most light there is (wall clock). A limit on the light that began
     /// before it lets it go (contract 0.510).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -529,6 +533,12 @@ impl LightShow {
         if self.chosen.is_some() && self.request.is_none() {
             return Err(Invalid("a light chosen goes with the request shown".into()));
         }
+        let sign = (self.request.as_ref())
+            .is_some_and(|request| crate::LightOwner::is_a_sign(&request.claim.source));
+        if self.under.is_some() && !sign {
+            return Err(Invalid("a light is under a sign alone".into()));
+        }
+        self.under.as_ref().map_or(Ok(()), LightRequest::check)?;
         self.person.as_ref().map_or(Ok(()), Light::check)?;
         self.chosen.as_ref().map_or(Ok(()), Light::check)?;
         self.request.as_ref().map_or(Ok(()), LightRequest::check)

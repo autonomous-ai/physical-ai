@@ -88,6 +88,8 @@ const NOT_TOLD: &[(&str, &str)] = &[
     (WorldState::TOPIC, "self.light.asked_by"),
     // The light as the lamp chose it stays on the lamp.
     (LightShow::TOPIC, "chosen"),
+    // The light under a sign: outside, the ring shows what it shows.
+    (LightShow::TOPIC, "under"),
     (LightShow::TOPIC, "more_at_ms"),
     (Rules::TOPIC, "no_start"),
     // Why a light went back is told on `act/progress`.

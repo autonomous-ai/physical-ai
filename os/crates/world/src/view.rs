@@ -1863,7 +1863,7 @@ impl World {
     }
 
     /// `light/show`: the light at rest, and whose it is by the claim that
-    /// asked for it.
+    /// asked for it. Under a sign of the lamp's, the one that is under it.
     pub fn light_show(&mut self, show: &LightShow, at_us: u64, now_us: u64, now_unix_ms: u64) {
         let lit = self.grown.person_lit;
         if let Some(asked_ms) = show.person_at_ms
@@ -1872,18 +1872,11 @@ impl World {
             let age_us = now_unix_ms.saturating_sub(asked_ms) * 1_000;
             self.grown.person_lit = Some((asked_ms, now_us.saturating_sub(age_us)));
         }
+        // A sign is nobody's light: the one under it is, which the talk may set while the sign is up.
         let sign = (show.request.as_ref())
             .is_some_and(|request| LightOwner::is_a_sign(&request.claim.source));
-        if sign
-            && let Some((at, Some(under))) = &mut self.grown.light
-            && under.whose != LightOwner::Person
-            && lit == self.grown.person_lit
-        {
-            // Someone else's light is under it, and the person has set none since.
-            *at = at_us;
-            return;
-        }
-        let light = if let Some(request) = show.request.as_ref().filter(|_| !sign) {
+        let request = if sign { &show.under } else { &show.request };
+        let light = if let Some(request) = request {
             let source = request.claim.source.as_str();
             // What it feels breathes in a light it chose. That is no other light, nor one it asked to move.
             let chosen = show.chosen.as_ref();
