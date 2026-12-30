@@ -13,13 +13,14 @@ use std::sync::atomic::AtomicU64;
 use std::time::Instant;
 use tokio::sync::mpsc;
 
-const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] [--new-every N] [--whole-after-ms MS] [--wall MS]\n\
+const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] [--new-every N] [--whole-after-ms MS] [--wall MS] [--skills FILE]\n\
   FILE              one JSON a line, by time: {\"t\": topic, \"at\": ms, \"b\": body}\n\
   --waits           what each whole thought says it waits for, one line each, in turn and then from the first again\n\
   --looks           when a look was another picture, one `at` a line\n\
   --new-every       each Nth of those looks found something new (default 5)\n\
   --whole-after-ms  how long each thought takes (default 3000)\n\
-  --wall            the wall clock at the first line, in ms since 1970, for hours like \"at 17:50\"; not needed where `at` is one";
+  --wall            the wall clock at the first line, in ms since 1970, for hours like \"at 17:50\"; not needed where `at` is one\n\
+  --skills          the names of skills it may pick, one a line: how often it asks whether one fits is counted, and each answer is \"none\"";
 
 /// The record each thought comes back with, but for its line `waits for:`.
 const RECORD: &str = "seeing: nothing\nlistening: nothing\nthe people: nothing\nthe mood: still\nawareness: nothing\nthought: nothing\nattending: nothing\nhabits: nothing\naction selection: no action\nlearning: nothing\nmy notes: nothing\nwaits for: ";
@@ -31,12 +32,13 @@ struct Given {
     new_every: usize,
     whole_after_ms: u64,
     wall: Option<u64>,
+    skills: Vec<String>,
 }
 
 fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
     let read =
         |file: String| std::fs::read_to_string(&file).map_err(|why| format!("{file}: {why}"));
-    let (mut file, mut waits, mut looks) = (None, None, Vec::new());
+    let (mut file, mut waits, mut looks, mut skills) = (None, None, Vec::new(), Vec::new());
     let (mut new_every, mut whole_after_ms, mut wall) = (5, 3_000, None);
     while let Some(arg) = args.next() {
         if !arg.starts_with("--") {
@@ -68,6 +70,11 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
             "--new-every" => new_every = number()?.max(1) as usize,
             "--whole-after-ms" => whole_after_ms = number()?,
             "--wall" => wall = Some(number()?),
+            "--skills" => {
+                let lines = read(value)?;
+                let names = lines.lines().map(str::trim).filter(|line| !line.is_empty());
+                skills = names.map(str::to_owned).collect();
+            }
             _ => return Err(format!("unknown option {arg}")),
         }
     }
@@ -81,6 +88,7 @@ fn given(mut args: impl Iterator<Item = String>) -> Result<Given, String> {
         new_every,
         whole_after_ms,
         wall,
+        skills,
     })
 }
 
@@ -130,7 +138,9 @@ struct Answers {
 struct Asked {
     thoughts: usize,
     others: BTreeMap<String, u64>,
-    out: Vec<(u64, mpsc::Sender<Piece>, String)>,
+    /// Those let go before their answer.
+    let_go: BTreeMap<String, u64>,
+    out: Vec<(u64, mpsc::Sender<Piece>, String, String)>,
 }
 
 impl Model for Answers {
@@ -148,10 +158,12 @@ impl Model for Answers {
                 ask.what
             };
             *asked.others.entry(what.to_owned()).or_default() += 1;
-            "nothing".to_owned()
+            // Of a skill it names none.
+            "none".to_owned()
         };
         let due = self.now_us.load(Ordering::Relaxed) + self.whole_after_us;
-        asked.out.push((due, tx, answer));
+        let what = ask.what.to_owned();
+        asked.out.push((due, tx, answer, what));
         rx
     }
 }
@@ -160,11 +172,17 @@ impl Answers {
     /// Gives what is due at `now_us`.
     fn turn(&self, now_us: u64) {
         self.now_us.store(now_us, Ordering::Relaxed);
-        self.asked.lock().unwrap().out.retain(|(due, tx, answer)| {
+        let mut asked = self.asked.lock().unwrap();
+        let Asked { out, let_go, .. } = &mut *asked;
+        out.retain(|(due, tx, answer, what)| {
+            // Whoever asked may have let it go.
+            if tx.is_closed() {
+                *let_go.entry(what.clone()).or_default() += 1;
+                return false;
+            }
             if *due > now_us {
                 return true;
             }
-            // Whoever asked may have let it go.
             let _ = tx.try_send(Piece::Text(answer.clone()));
             let _ = tx.try_send(Piece::Done);
             false
@@ -199,6 +217,7 @@ struct Counted {
     cut: usize,
     failed: Vec<String>,
     others: BTreeMap<String, u64>,
+    others_let_go: BTreeMap<String, u64>,
     took: BTreeMap<String, (u64, u64)>,
     from_ms: u64,
     to_ms: u64,
@@ -260,6 +279,7 @@ fn print(counted: &Counted) {
         "let_go": counted.cut,
         "failed": counted.failed,
         "other_questions": counted.others,
+        "other_questions_let_go": counted.others_let_go,
         "topics": took,
         "seconds_without_a_world": counted.blind_ms / 1_000,
         "its_own_asks_begin_with": counted.run,
@@ -315,6 +335,20 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
     let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.to_owned())
         .marked(&run)
         .only_for_what_it_waits_for();
+    let skills: Vec<_> = (given.skills.iter())
+        .map(|name| pai_thought::fits::Skill {
+            name: name.clone(),
+            when: "One of its skills.".to_owned(),
+            does: "One of its skills.".to_owned(),
+            starts: Vec::new(),
+            steps: Vec::new(),
+            seen: Vec::new(),
+            page: false,
+            did_ms: None,
+            did_parts: Vec::new(),
+        })
+        .collect();
+    stream.may_pick(&skills, None);
     let mut counted = Counted {
         from_ms: first.at_ms,
         to_ms: last.at_ms,
@@ -561,7 +595,10 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
         settle().await;
         now_ms += tick_ms;
     }
-    counted.others = model.asked.lock().unwrap().others.clone();
+    let asked = model.asked.lock().unwrap();
+    counted.others = asked.others.clone();
+    counted.others_let_go = asked.let_go.clone();
+    drop(asked);
     Ok(counted)
 }
 
@@ -600,6 +637,7 @@ mod tests {
             new_every: 2,
             whole_after_ms: 3_000,
             wall: None,
+            skills: vec!["sip-of-water".to_owned()],
         };
         replay(&lines(&text.join("\n")).unwrap(), &given)
             .await
