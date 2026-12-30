@@ -1977,6 +1977,10 @@ pub struct CallVerdict {
     /// again and again, as an event may be lost.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub again: Option<AgainHad>,
+    /// With `settled` (contract 0.566): the line belongs to a care turn, as `care` on `hearing/line` has it, whoever it was said
+    /// to. The voice ends what rings and hasn't begun, and says the answer to it first. No reader keeps it past the moment.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub care: bool,
 }
 
 impl CallVerdict {
@@ -2047,6 +2051,11 @@ impl CallVerdict {
         }
         if self.again.is_some() && !self.settled {
             return invalid("only a settled verdict has a second reading".into());
+        }
+        if self.care && !self.settled {
+            return invalid(
+                "only a settled verdict says that a line belongs to a care turn".into(),
+            );
         }
         if self.over.len() > 2 || (self.over.len() == 2 && self.over[0] == self.over[1]) {
             return invalid("over names each thing once".into());

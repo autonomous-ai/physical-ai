@@ -6041,20 +6041,64 @@ def main():
     expect("reminder: pending again later fails", reminder_scene(comes_back=True).run("reminder"), 1, "FAIL done-in-the-schedule")
     expect("reminder-stalled: passes the same way", reminder_scene().run("reminder-stalled"), 0)
 
-    def asked_as_due(said=("l1",), due_s=3.0, done=True):
+    def asked_as_due(said=((None, "Your call is due."), ("l1", "Yes, go ahead.")), due_s=3.0, done=True):
         r = Recording().world(0.0)
         rows = [(2.0, "hearing/turn", {"line": "l1", "state": "speaking"}), (due_s, "schedule/due", {"ready": True, "pending": 1}),
                 (5.0, "hearing/line", {"line": "l1", "to_lamp": True})]
-        rows += [(7.0 + k, "voice/line", {"by": "lamp", "source": "reply", "text": "Yes.", "answers": of}) for k, of in enumerate(said)]
+        rows += [(7.0 + k, "voice/line", {"by": "lamp", "source": "reply", "text": text, **({"answers": of} if of else {"own": "reminder"})})
+                 for k, (of, text) in enumerate(said)]
         rows += [(9.5, "schedule/due", {"ready": True, "pending": 0 if done else 1})]
         for at_s, topic, payload in sorted(rows, key=lambda row: row[0]):
             r.add(at_s, topic, payload)
         return r.world(10.0).run("reminder-asked")
-    expect("reminder-asked: answered, and done, passes", asked_as_due(), 0)
-    expect("reminder-asked: told before the answer fails", asked_as_due((None, "l1")), 1, "FAIL answered-first")
-    expect("reminder-asked: told after the answer too fails", asked_as_due(("l1", None)), 1, "FAIL told-once")
+    rung, bare, again = (None, "Your call is due."), ("l1", "Yes, go ahead."), ("l1", "Yes, it's time for the call now!")
+    expect("reminder-asked: told, then answered, and done, passes", asked_as_due(), 0)
+    expect("reminder-asked: told after the answer fails", asked_as_due((bare, rung)), 1, "FAIL rings-first")
+    expect("reminder-asked: an answer that tells it again fails", asked_as_due((rung, again)), 1, "FAIL told-once")
+    expect("reminder-asked: no answer fails", asked_as_due((rung,)), 1, "FAIL answered")
     expect("reminder-asked: never said fails", asked_as_due(()), 1, "FAIL told-once")
     expect("reminder-asked: due before the line isn't the case", asked_as_due(due_s=1.0), 1, "FAIL due-in-the-line")
+
+    def asked_at_a_pause(pause_s=3.5, said=(rung, bare)):
+        r = Recording().world(0.0)
+        r.add(2.0, "hearing/turn", {"line": "l1", "state": "speaking"})
+        rows = [(3.0, "schedule/due", {"ready": True, "pending": 2})]
+        rows += [(pause_s, "hearing/line", {"line": "l1", "final": False, "until_us": int(pause_s * S), "words": "Is it time?"})] if pause_s else []
+        rows += [(5.0, "hearing/line", {"line": "l1", "final": True})]
+        rows += [(7.0 + k, "voice/line", {"by": "lamp", "text": text, **({"answers": of} if of else {"own": "reminder"})})
+                 for k, (of, text) in enumerate(said)]
+        rows += [(9.5, "schedule/due", {"ready": True, "pending": 0})]
+        for at_s, topic, payload in sorted(rows, key=lambda row: row[0]):
+            r.add(at_s, topic, payload)
+        return r.world(10.0).run("asked-at-a-pause")
+    expect("asked-at-a-pause: told once, then answered, passes", asked_at_a_pause(), 0)
+    expect("asked-at-a-pause: the answer tells it again fails", asked_at_a_pause(said=(rung, again)), 1, "FAIL told-once")
+    expect("asked-at-a-pause: no pause isn't the case", asked_at_a_pause(pause_s=None), 1, "FAIL pause")
+    expect("asked-at-a-pause: a pause before it is due isn't the case", asked_at_a_pause(pause_s=2.5), 1, "FAIL paused-as-due")
+
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "deploy", "character", "care-lines.json"), encoding="utf-8") as shipped:
+        place = next(iter(json.load(shipped)["default"]["lines"].values()))
+    pasta, here = (None, "The pasta can come off."), ("l1", f"I'm here with you. {place}")
+
+    def in_need(said=(here, pasta), due_s=3.0, call=False):
+        r = Recording().world(0.0)
+        rows = [(2.0, "hearing/turn", {"line": "l1", "state": "speaking"}), (due_s, "schedule/due", {"ready": True, "pending": 1}),
+                (5.0, "hearing/line", {"line": "l1", "final": True})]
+        rows += [(5.5, "hearing/line", {"line": "l2", "final": True})] if call else []
+        rows += [(7.0 + k, "voice/line", {"by": "lamp", "text": text, **({"answers": of} if of else {"own": "reminder"})}) for k, (of, text) in enumerate(said)]
+        for at_s, topic, payload in sorted(rows, key=lambda row: row[0]):
+            r.add(at_s, topic, payload)
+        return r.world(10.0).run("need-and-a-call" if call is not False else "need-as-it-rings")
+    expect("need-as-it-rings: answered first, the timer behind it, passes", in_need(), 0)
+    expect("need-as-it-rings: the timer first fails", in_need((pasta, here)), 1, "FAIL answered-first")
+    expect("need-as-it-rings: no place to turn fails", in_need((("l1", "I'm here."), pasta)), 1, "FAIL a-place-to-turn")
+    expect("need-as-it-rings: the timer lost fails", in_need((here,)), 1, "FAIL told-behind-it")
+    expect("need-as-it-rings: the timer twice fails", in_need((here, pasta, pasta)), 1, "FAIL told-behind-it")
+    expect("need-as-it-rings: due before the line isn't the case", in_need(due_s=1.0), 1, "FAIL due-in-the-line")
+    second = ("l2", here[1])
+    expect("need-and-a-call: one answer by the second line, the timer behind it, passes", in_need((second, pasta), call=True), 0)
+    expect("need-and-a-call: the timer between two answers fails", in_need((("l1", "I'm here."), pasta, second), call=True), 1, "FAIL told-behind-it")
+    expect("need-and-a-call: no second line isn't the case", in_need(call=None), 1, "FAIL call")
 
     def yours_later(off_s=6.2, ends=1, told=1, bell=1, done=True):
         """The lamp's own job, due at 6 s: the setting goes off at `off_s`, asked of its keeper `ends` times; `told` and `bell`, how often each is said."""

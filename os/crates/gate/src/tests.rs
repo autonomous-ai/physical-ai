@@ -342,6 +342,7 @@ fn judged(line: &str, kind: Option<CallKind>, at_us: u64) -> CallVerdict {
         seems_for_it: false,
         name_read: false,
         again: None,
+        care: false,
     }
 }
 

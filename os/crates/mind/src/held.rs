@@ -2484,6 +2484,7 @@ moving too, which makes a sound of its own. "
             seems_for_it: false,
             name_read: false,
             again: None,
+            care: false,
         };
         let calls = Calls::default();
         calls.keep(&verdict(true));

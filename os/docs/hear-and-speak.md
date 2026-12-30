@@ -96,8 +96,19 @@ or that its own time ran out.
 **What the lamp had to say of its own, and hadn't begun,** ends as somebody's line turns out to be for it, like an answer
 it hadn't begun. The mind's ask says that it answers nobody (`answers: false`). Before 26 Dec it was said between the
 line and its answer, which then waited for it: 15 of 180 answers on the test lamp, 1 to 11 s each. Its asker reads that
-it wasn't heard. A line somebody is owed, a timer's or a program's, stays as it was: it is said once nobody talks, or
-after the answer if that was asked by then.
+it wasn't heard. A line somebody is owed, a program's or what was looked up, is said once nobody talks, or after the answer.
+
+**What a person set to sound at its time** (`rings`: a timer, a reminder) waits for whoever speaks and for the end of the
+sentence that sounds, **and for no answer that hasn't begun:** neither is it refused while one is owed, nor thrown out as a
+line turns out to be for the lamp. It goes before an answer that waits already, too, as somebody speaks. The answer is said
+behind it, whole, and its time to begin counts from the end of what rings: two timers at once don't cost it. Until 30 December it waited for each answer that was on
+its way, and with somebody talking all the while a timer came 21 s late.
+
+**But whoever is in need is answered before anything rings** (contract 0.566): a settled verdict with `care`, whoever the line was
+said to, ends what rings, also as it sounds, and until that answer is over nothing that rings is taken. That goes with what is
+owed and with the answer itself, and has no memory of its own: a newer line said to the lamp takes its place, a stop ends it, and
+behind an answer that was over before the verdict came nothing is owed. The mind offers what rings again behind it. What ends says `user_interrupted`, as by any line, and nothing here tells more. Where
+that verdict is lost, `world/state` tells the line once a second, and `in_need_us` with it: what rings then ends as well.
 
 **A piece that comes late** leaves a pause, as the sentence before it has ended. If the talk's writer is gone, its end
 is told as failed.

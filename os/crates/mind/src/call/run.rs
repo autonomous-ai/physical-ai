@@ -272,6 +272,8 @@ impl Settled {
             self.early.push(read);
             return;
         };
+        // Its better words may say it for the first time.
+        verdict.care |= answering.is_some_and(|(mind, _)| aloud::says_care(mind, &read));
         // Handed on first: once it is said to be had, nobody says it again. The words of a line that is nobody's call go nowhere.
         if verdict.called.open
             && !std::mem::replace(handed, true)
@@ -1775,10 +1777,12 @@ pub fn serve(
             let _ = out.publish_json(now_us, &had);
         }
         let mut read_early = Vec::new();
-        for verdict in verdicts {
+        for mut verdict in verdicts {
             if verdict.check().is_err() {
                 continue;
             }
+            verdict.care = verdict.settled
+                && answering.is_some_and(|(mind, _)| aloud::is_care(mind, &verdict.line));
             // Before the verdict itself, so whoever speaks beside the line is silent as it hears of the call.
             if verdict.called.open
                 && let Some(said) = call.called_after_all(&verdict.line, now_us)
