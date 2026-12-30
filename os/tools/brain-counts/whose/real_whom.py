@@ -2,7 +2,7 @@
 """Lines people really said beside the test lamp on 30 Dec: does the judge know better whom each was for, once it's told whom the lines before were for?
 
   real_whom.py ASKS.json --test     no model: shapes, and that each end can come
-  real_whom.py ASKS.json OUT.json   160 short calls, one at a time. LOOK_READ_URL and LOOK_READ_KEY from the environment.
+  real_whom.py ASKS.json OUT.json   four short calls a line, one at a time. LOOK_READ_URL and LOOK_READ_KEY from the environment.
 
 ASKS.json holds people's words and stays on its Mac, as OUT does; what is printed is numbers and the lines' numbers. In it stands, for each line that the lamp
 took by its words alone, the judge's whole question as the lamp made it that day, put together out of the record and held against the size the journal gives for
@@ -82,7 +82,7 @@ def test(cases):
     # Lines it let go: two of forty taken anew are borne, three aren't; of ten nobody can say.
     more = [{**cases[0], "n": f"let go {n}", "mark": "let go"} for n in range(40)]
     for many, of, end in ((2, 40, "HELD"), (3, 40, "MISSED"), (10, 10, "HELD")):
-        some = [*cases, *more[:of]]
+        some = [*(c for c in cases if c["mark"] != "let go"), *more[:of]]
         got = {**played(quarter), **{(c["n"], way, t): "lamp" if way == "told" and n < many else "person" for n, c in enumerate(more[:of]) for way in WAYS for t in ROUNDS}}
         told = verdict(some, got)
         assert told[-1].endswith(end) and any(line.startswith(f"taken anew of the {of} let go: {many} · {many}") for line in told), told
@@ -90,7 +90,7 @@ def test(cases):
     one[quarter[0], "told", 2] = "lamp"
     assert verdict(cases, one)[-1].endswith("HELD, MISSED -> MISSED")
     assert verdict(cases, dict(list(played(quarter).items())[3:]))[-1].endswith("NO VERDICT")
-    print("ok; lines", len(cases), "· wrong", len(wrong), "· right", len(right), "· calls", 4 * len(cases))
+    print("ok; lines", len(cases), "· wrong", len(wrong), "· right", len(right), "· let go", len(cases) - len(wrong) - len(right), "· calls", 4 * len(cases))
 
 
 def main(argv):
