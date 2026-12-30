@@ -14625,3 +14625,84 @@ fn who_comes_and_goes_begins_a_thought_by_its_event() {
         assert!(!crate::weigh::begins(kind), "{kind:?}");
     }
 }
+
+/// A sentence begins a thought by whom it was for: at once if it was for the lamp or for themselves, or nobody could tell; what others say to each other once
+/// they have stopped, all of it together; what nobody said never, and it is told with the next all the same.
+#[tokio::test]
+async fn what_others_say_is_thought_about_once_they_have_stopped() {
+    use pai_msgs::SaidTo;
+    let still = View {
+        nobody_here: true,
+        ..awake()
+    };
+    let said = |n: u64, to: Option<SaidTo>, open: bool| {
+        let id = format!("line-{n}");
+        let called = pai_msgs::Called { open, why: None };
+        Fresh {
+            lines: vec![format!("\"sentence {n}\"")],
+            line_ids: vec![id.clone()],
+            worded: true,
+            said_to: Vec::from_iter(to.map(|to| (id.clone(), to))),
+            called: Vec::from_iter((to.is_some() || open).then_some((id, called))),
+            ..Fresh::default()
+        }
+    };
+    for (to, open, in_five, later) in [
+        (None, true, 1, 0),
+        (Some(SaidTo::Themselves), false, 1, 0),
+        (Some(SaidTo::NotKnown), false, 1, 0),
+        (Some(SaidTo::Person), false, 0, 1),
+        (Some(SaidTo::Phone), false, 0, 1),
+        (Some(SaidTo::Radio), false, 0, 1),
+        (None, false, 0, 1),
+        (Some(SaidTo::Nobody), false, 0, 0),
+        (Some(SaidTo::Own), false, 0, 0),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&[RECORD]); 20]);
+        let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+        thoughts_in(
+            &mut stream,
+            &model,
+            (10, 5),
+            &still,
+            false,
+            Fresh::default(),
+        )
+        .await;
+        let mut soon = 0;
+        for n in 0..4 {
+            soon += thoughts_in(
+                &mut stream,
+                &model,
+                (20 + 5 * n, 5),
+                &still,
+                false,
+                said(n, to, open),
+            )
+            .await;
+        }
+        assert_eq!(soon, 4 * in_five, "{to:?} {open}");
+        let more = thoughts_in(
+            &mut stream,
+            &model,
+            (40, 20),
+            &still,
+            false,
+            Fresh::default(),
+        )
+        .await;
+        assert_eq!(more, later, "{to:?} {open}");
+        let fresh = Fresh {
+            events: vec!["arrived".into()],
+            begins: true,
+            ..Fresh::default()
+        };
+        thoughts_in(&mut stream, &model, (70, 5), &still, false, fresh).await;
+        let asked = model.asked().into_iter();
+        let told: String = asked.map(|asked| asked.words).collect();
+        assert!(
+            (0..4).all(|n| told.contains(&format!("sentence {n}"))),
+            "{to:?}: {told}"
+        );
+    }
+}

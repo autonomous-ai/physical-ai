@@ -1270,6 +1270,10 @@ pub struct Frame {
     pub pose: Option<pai_msgs::head_settle::Pose>,
 }
 
+/// Others who talk with each other are thought about once, when nobody has said a word for so long: 137 thoughts an hour in place of 308, and with five
+/// seconds or twenty nearly the same (the PM on #13196, 30 December).
+const OTHERS_REST_US: u64 = 10_000_000;
+
 /// What the last thought had before it, to tell whether anything is new since ([`Stream::what_is_new`]).
 struct ThoughtOf {
     /// What of `world/state` counts ([`pai_msgs::world_differs`]), and what is due by their pages, asked for or linked, which isn't in it.
@@ -2326,6 +2330,9 @@ pub struct Stream {
     event_waits: bool,
     /// So has something its second look found ([`Fresh::finds`]).
     find_waits: bool,
+    /// So has something to weigh that comes with no event: what somebody was seen to do ([`crate::weigh::Deeds`]), the room as its eyes open, or the word
+    /// on a line that a thought was told before anybody knew whom it was for.
+    weigh_waits: bool,
     /// How many things came to it that it had asked for or done: an act that ended, words of its own, an answer looked up.
     own: u64,
     /// What the camera shows, held against what the last thought was shown.
@@ -2584,6 +2591,7 @@ impl Stream {
             thought_of: None,
             event_waits: false,
             find_waits: false,
+            weigh_waits: false,
             own: 0,
             views: Pictures::default(),
             news: std::collections::BTreeMap::new(),
@@ -5535,6 +5543,7 @@ impl Stream {
             own: self.own,
         });
         (self.event_waits, self.find_waits) = (false, false);
+        self.weigh_waits = false;
         self.pending = false;
         self.stirred = false;
         self.alone = view.nobody_here;
@@ -5712,6 +5721,7 @@ impl Stream {
         {
             self.weigh.comes();
         }
+        self.weigh_waits |= called || deed || first_look;
         self.due_before.clone_from(&view.due);
         let turned = fresh.turned;
         self.over = self.over.max(fresh.over);
@@ -5813,6 +5823,7 @@ impl Stream {
                 !called.open && !stops && matches!(to, None | Some(pai_msgs::SaidTo::NotKnown));
             false
         });
+        self.weigh_waits |= untold;
         if untold {
             self.weigh.comes();
         }
@@ -6554,7 +6565,7 @@ impl Stream {
         if self.unanswered(view, now_us).is_some() {
             return Some("unanswered");
         }
-        if !self.lines.is_empty() || !self.again.is_empty() {
+        if self.a_line_counts(view, now_us) {
             return Some("line");
         }
         if self.event_waits {
@@ -6563,8 +6574,8 @@ impl Stream {
         if self.find_waits {
             return Some("looked");
         }
-        // What somebody was seen to do comes with no event: a yawn, a cheer, music that begins ([`crate::weigh::Deeds`]; Radio, 30 Dec).
-        if self.weigh.is_due() {
+        // Not all that is new to weigh: with nobody there that is each sentence of others, and they are waited for ([`Self::a_line_counts`]).
+        if self.weigh_waits {
             return Some("to weigh");
         }
         if self.own != of.own {
@@ -6576,6 +6587,10 @@ impl Stream {
         if kept {
             return Some("kept");
         }
+        // Whether something they asked to be told of has happened got no answer, and is asked again once a thought has ended (core-loop-m2, 30 Dec).
+        if self.once_missed {
+            return Some("asked for");
+        }
         if let Some(fact) = of.world.differs(&ToldWorld::of(&view.world)).first() {
             return Some(fact);
         }
@@ -6585,6 +6600,33 @@ impl Stream {
         // While pictures rest none would be shown, and each would be the first again.
         let seen = self.wants_picture(now_us) && !self.recent.is_empty();
         (seen && self.views.is_another()).then_some("picture")
+    }
+
+    /// Whether one of the lines that wait, or a better reading of one, is worth a thought by itself. One said to the lamp or to themselves is, and one of which
+    /// nobody could tell whom it was for; one that nobody said is not. What others say to each other, on a phone or out of a radio is once they have
+    /// stopped, all of it together: a polite listener doesn't think at each sentence. So is one of which nobody has told whom it was for, however long that
+    /// takes. In an hour at noon 370 of 439 thoughts would have come by such lines, 133 an hour by one that nobody had said (30 Dec, #13196).
+    fn a_line_counts(&self, view: &View, now_us: u64) -> bool {
+        use pai_msgs::SaidTo;
+        let rested = || (self.quiet_us(view, now_us)).is_some_and(|us| us >= OTHERS_REST_US);
+        let counts = |id: Option<&String>| {
+            let to = id.and_then(|id| self.said_to.iter().find(|(line, _)| line == id));
+            match to.map(|(_, to)| to) {
+                _ if id.is_some_and(|id| {
+                    self.said_to_it(id) == Some(true) || self.asked_to_be_quiet(id)
+                }) =>
+                {
+                    true
+                }
+                Some(SaidTo::Themselves | SaidTo::NotKnown) => true,
+                Some(SaidTo::Nobody | SaidTo::Own) => false,
+                Some(SaidTo::Person | SaidTo::Phone | SaidTo::Pet | SaidTo::Radio) | None => {
+                    rested()
+                }
+            }
+        };
+        (0..self.lines.len()).any(|n| counts(self.line_ids.get(n)))
+            || (self.again.iter()).any(|(_, line, _)| counts(Some(line)))
     }
 
     /// Whether the thought that begins now is asked what it wants to do. While somebody waits for it always, and to wake somebody who hasn't

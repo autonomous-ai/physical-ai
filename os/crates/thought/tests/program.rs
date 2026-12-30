@@ -1041,6 +1041,10 @@ fn alone_a_hand_and_a_line_from_behind_begin_a_step() {
     let mut lines = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
         .unwrap();
+    let topic = pai_msgs::CallVerdict::TOPIC;
+    let mut verdicts = bus
+        .publisher_declared(topic, &pai_msgs::CallVerdict::declaration(), "mind")
+        .unwrap();
     let (stop, there) = (AtomicBool::new(false), AtomicBool::new(false));
     let picture = |someone: bool| {
         serde_json::json!({"people_in_view": u8::from(someone), "muted": false, "quiet_hours": false, "privacy": "open",
@@ -1081,7 +1085,7 @@ fn alone_a_hand_and_a_line_from_behind_begin_a_step() {
             }
             came
         };
-        for (someone, ids) in [(false, [Some("hand-1"), Some("line-1")]), (true, [None; 2])] {
+        for (someone, ids) in [(false, [Some("hand-1"), None]), (true, [None; 2])] {
             there.store(someone, Ordering::Relaxed);
             // Somebody who is there now is a change of its own. Then nothing is new, and nothing is asked.
             until_still();
@@ -1100,6 +1104,11 @@ fn alone_a_hand_and_a_line_from_behind_begin_a_step() {
                         "called": {"open": false}, "faced": false, "start_us": now - 1_000_000, "words": "is anybody in"});
                     let line: HearingLine = serde_json::from_value(line).unwrap();
                     lines.publish_json(now, &line).unwrap();
+                    // Nobody could tell whom it was for: that one is thought about at once.
+                    let verdict = serde_json::json!({"line": line.line, "called": {"open": false}, "said_to": "not_known",
+                        "score": 0.0, "settled": true, "at_us": now, "waited_ms": 0});
+                    let verdict: pai_msgs::CallVerdict = serde_json::from_value(verdict).unwrap();
+                    verdicts.publish_json(now, &verdict).unwrap();
                 }
                 // One thought, with somebody there as well.
                 let after = until_still();

@@ -147,8 +147,8 @@ impl Grey {
 /// How much of it makes another picture at once, in 100 cells. Beside a picture model's print, over ten minutes with people at the desk, it finds 12 of the
 /// 14 real changes of the scene, as 60 does, and 150 an hour in place of 285 (the PM on #13196, 30 December).
 const MUCH: usize = 70;
-/// Nothing moves: from one second to the next at most so many cells differ, for so long.
-const STILL: usize = 5;
+/// Nothing moves: from one second to the next no cell differs, for so long. With a few allowed, a hand on a mouse was still and another picture each
+/// time (Radio, 30 December).
 const STILL_FOR_US: u64 = 3_000_000;
 const SECOND_US: u64 = 1_000_000;
 
@@ -182,7 +182,7 @@ impl Pictures {
             && (self.before.as_ref())
                 .is_none_or(|(was_us, _)| at_us.saturating_sub(*was_us) >= SECOND_US)
         {
-            let still = (self.before.as_ref()).is_some_and(|(_, was)| now.differs(was) <= STILL);
+            let still = (self.before.as_ref()).is_some_and(|(_, was)| now.differs(was) == 0);
             if !still {
                 self.moved_us = at_us;
             }
@@ -259,7 +259,7 @@ mod tests {
             ((40..70).contains(&x) && (180..215).contains(&y)).then_some(230)
         });
         let dark = desk(0, |_, _| Some(5));
-        assert!((1..=STILL).contains(&cup.differs(&plain)) && plain.differs(&cup) > 0);
+        assert!((1..=5).contains(&cup.differs(&plain)) && plain.differs(&cup) > 0);
         assert!(dark.differs(&plain) >= MUCH);
         // At the rim as well (Mirror PM, 30 December), also where the picture lies a little lower.
         for (x, y) in [

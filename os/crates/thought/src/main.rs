@@ -1244,6 +1244,8 @@ fn run(args: Args) -> Result<(), String> {
             let now = pai_mind::clock::now_us();
             let mut fresh = Fresh::default();
             for message in take(&mut events) {
+                // One was lost on the way: what it was nobody knows, so a thought looks. The clock made up for it once (Bus, 30 Dec).
+                fresh.begins |= message.gap > 0 || message.publisher_restarted;
                 if let Ok(event) = message.parse::<WorldEvent>()
                     && event.check().is_ok()
                 {
@@ -1260,8 +1262,7 @@ fn run(args: Args) -> Result<(), String> {
                     happened(&event, no_start, &mut fresh);
                 }
             }
-            // A line heard is told in the next step and starts none itself (#12464
-            // c7972389981). One said by someone turned to the lamp has its own event above,
+            // A line heard starts no step itself (#12464 c7972389981): whether it is worth a thought hangs on whom it was for (`Stream::a_line_counts`). One said by someone turned to the lamp has its own event above,
             // said after the line, so the step it starts has the line.
             let heard = take(&mut lines);
             let world = (!heard.is_empty())
@@ -1292,8 +1293,6 @@ fn run(args: Args) -> Result<(), String> {
                 }
                 if heard.is_some() {
                     fresh.worded = true;
-                    fresh.stirred = true;
-                    fresh.stirred_id = Some(id.clone());
                 }
                 fresh.heard.extend(heard);
                 fresh.lines.push(told);
