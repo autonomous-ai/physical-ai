@@ -4,11 +4,11 @@
 
 Quick web lookups, for `pai-mind`, `pai-thought` and an agent at its work (through `pai-control`), on the private service `search/ask`.
 
-- **The answer's shape:** at most three results, each a title, a link, a short text and the page's date when it has one, or one short reason why not: `no_query`, `busy`, `late` or `failed`.
+- **The answer's shape:** at most five results, each a title, a link, a short text, the page's date when it has one and the engine's `score` when it gives one, or one short reason why not: `no_query`, `busy`, `late` or `failed`.
 - **How long:** until the proxy in `pai-cloud` answers, which ends a slow one by itself, or until its asker no longer waits (`late`). No limit of its own.
 - **Several at once:** a slow one holds up no other. The proxy says how many: two that somebody asked for, and one of the thinking's own or an agent's, in a place of its own. One too many gets `busy`; it never waits in a queue.
 
-It keeps nothing between questions. Its journal has one line for each: who asked, how many pages came or why none did, and after how long. Never the question or what a page says.
+It keeps nothing between questions. Its journal has one line for each: who asked, how many pages came or why none did, and after how long. When the proxy answered, one more line has the engine's scores of the pages as they came: `pai-search: scores: N pages, S scored, best B, R at or over 1.5`, so a day on a lamp shows what real questions score. 1.5 is what DeepSeek calls "high quality"; no page is left out for its score. Never the question or what a page says.
 
 ## What it never does
 

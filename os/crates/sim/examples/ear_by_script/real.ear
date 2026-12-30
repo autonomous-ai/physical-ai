@@ -1,0 +1,8 @@
+# A real call. The reader is behind the voice and has the name as something else at first.
+model lamp what time is it
+line a
+sounds 0.97
+grows 300 Thailand what time is
+over Hey Lamp, what time is it?
+wait 3000
+expect answered yes

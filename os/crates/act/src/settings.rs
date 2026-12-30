@@ -333,7 +333,7 @@ mod tests {
         let asks = [
             json!({"skills": ["sip-of-water"], "to": "off"}),
             json!({"skills": ["sip-of-water"]}),
-            json!({"skills": ["startle"], "to": "off"}),
+            json!({"skills": ["prepare-unplug"], "to": "off"}),
         ];
         let same = json!({"thing":"sip-of-water skill", "was":"off", "now":"off", "kept":true});
         let lost = json!({"thing":"sip-of-water skill", "was":"on", "now":"off", "kept":false});

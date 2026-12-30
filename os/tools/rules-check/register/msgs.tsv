@@ -3,6 +3,7 @@ msgs/act_holds.rs ActHolds::ENDS_KEPT	plumbing	how many told ends a part's list 
 msgs/agent_step.rs AGENT_STEP_MOST_AGENT_BYTES	plumbing	an agent's id is a UUID or Harness's cloud id: longer is no id, and is left out
 msgs/agent_step.rs AGENT_STEP_MOST_NAME_BYTES	plumbing	a tool's plain name: longer is more than a name, and is left out, never cut
 msgs/air.rs AirDust::DUSTY_ABOVE	signal	PM2.5 band from docs/air.md (ruled c8088639064), measured independently of CO2
+msgs/air.rs AirFeel::BAND_PPM	signal	CO2 falls 150 ppm under a feel's edge before it feels better: V1's comfort hysteresis (robots/lamp/docs/environment-sensing.md:379,451), not tuned here; noise at 1,200 ppm flipped fine and stuffy on Kai 29 Dec
 msgs/arbitration.rs Claim::SOURCE_MOST	plumbing	The longest name an asker may have in a claim: the check's own 64, now named so that pai-act checks a name the same way.
 msgs/arbitration.rs DrawnLight::LEAST_STEP_MS	plumbing	a drawn light's shortest step, as a drawn move's
 msgs/arbitration.rs DrawnLight::MOST_FRAMES	plumbing	the most frames that go in one message of the bus with all 32 pixels drawn
@@ -11,6 +12,8 @@ msgs/arbitration.rs LightPattern::CIRCLE_DEFAULT_MS	signal	the pace of the point
 msgs/arbitration.rs LightRequest::NAMES	plumbing	the lamp's own three names at the ring, which no program may take
 msgs/bodies.rs Body::SHOULDERS_APART	signal	moved from pai-eyes' bodies.rs, so that the eyes and the world have one bar for a sure body; measured on 2,086 recorded looks (#11135)
 msgs/bodies.rs Body::SHOULDER_SURE	signal	the same
+msgs/body_stop.rs PORT_STEPS	plumbing	the names of the steps that make the servo port ready, for the crash report; decides nothing
+msgs/body_stop.rs STOPS	plumbing	the fixed names of why the body stopped, so that no text of its own leaves the lamp; decides nothing
 msgs/brain_act.rs ActAskReply::PARTS	plumbing	the names of set-up's own units, which may ask to have something said and nothing else
 msgs/brain_act.rs ActAskReply::TURNS	plumbing	the contract's codes for what became of an ask
 msgs/brain_act.rs ActNow::EVERY	plumbing	how often the topic is said
@@ -23,6 +26,9 @@ msgs/brain_asks.rs TalkPiece::MOST_BYTES	plumbing	The size limit of one piece on
 msgs/brain_happened.rs OWN_KEEPS	plumbing	The minds' existing ten-minute retention for their own words and deeds, moved from mind/lib.rs so Schedule keeps the changeable delivery for the same interval instead of a separate two minutes.
 msgs/brain_happened.rs WorldHappened::ENTRIES_MOST	plumbing	a bound on the message's size: past it the oldest entry goes
 msgs/brain_happened.rs WorldHappened::WORDS_MOST	plumbing	a bound on the message's size, in bytes of words: past it the oldest entry goes
+msgs/brain_lamps.rs LAMPS_MOST	plumbing	the link's bound on lamps known, so that lamps/near has a size
+msgs/brain_lamps.rs LAMPS_NAME_MOST	safety	the link's bound on a name, checked again where it is read
+msgs/brain_lamps.rs LAMPS_TEXT_MOST	safety	the link's bound on a text, checked again where it is read
 msgs/brain_thought.rs ActRequest::FILE_MOST	plumbing	a bound on the message's size, in bytes of a recording's path
 msgs/brain_thought.rs ActRequest::POSES	plumbing	The names of the poses the body can hold for an asker; one it doesn't have is refused.
 msgs/brain_thought.rs MindState::EVERY	plumbing	how often the topic is said
@@ -38,20 +44,24 @@ msgs/brain_v3.rs BodyMotors::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyMotors::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/brain_v3.rs BodyNow::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs BodyNow::LASTS	plumbing	three periods: a body that is gone plays nothing
+msgs/brain_v3.rs BodyPosture::AIM_STEP	signal	pai-posture's own step (about 3 degrees), moved here: what a joint's reading wavers by is no change of where the head points. pai-world asks by it whether the head points where it did
 msgs/brain_v3.rs CallOpen::EVERY	plumbing	how often it is said again with nothing new, so that one lost message leaves the ring dark no longer than this
 msgs/brain_v3.rs CallOpen::LASTS	plumbing	three periods: with a mind that is gone nothing is known to be open
 msgs/brain_v3.rs CallPause::EVERY	plumbing	how often it is said again that the question is being asked
 msgs/brain_v3.rs CallPause::LASTS	plumbing	three periods: a mind that hangs says it no more
+msgs/brain_v3.rs HeardSound::SURE	safety	from here on a voice's number may stand for somebody's yes: with 99 of 100 1 to 7 of 100 were another's at people's meetings, below it 20 to 50 (29 Dec, docs/same-voice.md); below it, or with nobody knowing, they are asked again
 msgs/brain_v3.rs HearingHeard::EVERY	plumbing	how often the topic is said
 msgs/brain_v3.rs HearingHeard::LASTS	plumbing	how long a message is good for once its writer is gone; whether it is gone is the bus's own sign of life
 msgs/brain_v3.rs StopSettled::EVERY	plumbing	how often it is said again with nothing new, so that one lost message holds nobody
 msgs/brain_v3.rs StopSettled::LASTS	plumbing	three periods: a mind that is gone lets nothing go on
 msgs/brain_v3.rs WhoseVoice::ASKED_SAMPLES	signal	how much of a line's start a voice print is made of: 1.8 s told voices apart no worse than 3 s on lamp-4ace's recordings, and is there before the line is over
-msgs/brain_v3.rs WhoseVoice::LEAST_SAMPLES	signal	under 1.5 s the model takes one voice for two too often (7.7% on lamp-4ace), so no print is made: the line goes without a number
+msgs/brain_v3.rs WhoseVoice::LEAST_SAMPLES	signal	under 1.5 s the model takes one voice for two too often (7.7% on lamp-4ace), so a shorter line begins no voice and changes none
+msgs/brain_v3.rs WhoseVoice::LIKE_SAMPLES	signal	under half a second of speech a print is as like another's voice as its own in a loud room (28 Dec, people's meetings, docs/same-voice.md), so none is made
 msgs/brain_world.rs GateHold::EVERY	plumbing	How often a hold is said again, so that a reader that starts late has it; as before, now with its name.
 msgs/brain_world.rs GateHold::LASTS	safety	How long a hold counts after it was last said, so that a gate that dies holds nothing for ever; as before, now with its name.
 msgs/brain_world.rs GateSenses::EVERY	plumbing	How often the gate's word is said again: three times within the 1.5 s it is good for, the pace the voice's own permission had.
 msgs/brain_world.rs WorldSelf::SAYS_MOST	plumbing	a bound on the message's size: pai-health cuts a part's sentence to these bytes already
+msgs/camera_glimpse.rs KEPT	plumbing	thought's PICTURE_KEEPS under a name both sides read: the thinking shows no older picture, so the eyes keep its frame no longer (0.535)
 msgs/changed.rs EVERY	plumbing	how often the topics here are said, beside on a change
 msgs/changed.rs MemoryPages::EVERY	plumbing	how often the topic is said
 msgs/changed.rs SkillsChanged::EVERY	plumbing	how often the topic is said
@@ -62,9 +72,12 @@ msgs/faced.rs FACED_KEPT	plumbing	a bound on memory: the looks kept; moved from 
 msgs/head_settle.rs CAMERA_TURN	signal	how far a turn moves the camera's picture, as measured on four lamps; it was `pai-body`'s `PRODUCT_TURN`, and the eyes use it too
 msgs/known.rs MEMORY_FOLDERS	plumbing	the memory's own folders in its store, so the updater takes none for a person
 msgs/lib.rs FACE_WIDE_BY_TALL	signal	how wide a whole face is by its height in the camera's picture, measured on 420 people: where the picture's side cuts a face, it says how far out its middle is, and nothing is decided by it
+msgs/lib.rs Light::LOOKS	plumbing	the names a caller may ask the light for, as Light::COLOURS; it matches no words of a person's
 msgs/lib.rs NameHeard::AT_THE_START_US	signal	how far into a line the name may begin and still be its opening: pai-mind's own, moved here so that pai-act goes by the same while no mind is there
 msgs/lib.rs NameHeard::BEFORE_US	signal	how long before a line the name may begin and still be its opening: pai-mind's own, moved here so that pai-act goes by the same while no mind is there
 msgs/lib.rs NameHeard::ITS_NAME	plumbing	0.9 as before, in one place: it was pai-name's own bar for `name/heard`
+msgs/lib.rs NameHeard::NEARLY	signal	0.8 as before, pai-mind's bar for a name nearly heard, in one place
+msgs/lib.rs NameHeard::OPENS_EARS	signal	0.6, how much like its name a sound is at which pai-gate opens a sleeping lamp's ears, and what is written decides; which sounds leave a sleeping lamp hangs on it, so the PM chooses it
 msgs/lib.rs NameHeard::SAID_BEFORE_US	signal	how long before the name's start its "Hey" may begin: pai-mind's own, moved here so that pai-hear hands on the same words
 msgs/lib.rs OwnSound::BREATH_MS	plumbing	How long the old voice's breath sounds; the sound is made to it
 msgs/lib.rs OwnSound::DBFS	signal	how loud a sound with no words is made, the lamp's own and at most a skill's, by a trial heard on a lamp (#849)
@@ -105,6 +118,11 @@ msgs/setup_lines.rs LINES	plumbing	set-up's own words for when there may be no i
 msgs/skills_turn.rs SkillTurn::WORDS	plumbing	the three states a skill can be asked to stand in, as the talk's function lists them
 msgs/skills_turn.rs SkillsTurnRequest::MOST	plumbing	a bound on the message's size: as many names as one ask may carry
 msgs/sound_classes.rs SOUND_KINDS_MOST	plumbing	the message's size: the top few by name (PM, 25 Dec); every score is beside its name and no bar keeps one back
+msgs/sound_pair.rs BYTES	plumbing	the size of an answer's attachment: both sounds, 16 bits each
+msgs/sound_pair.rs HEARD	plumbing	the microphone's samples in four seconds at 16 kHz
+msgs/sound_pair.rs LASTS_US	signal	four seconds: a word takes one at the most, and before it the lamp alone is heard, which tells how its voice reaches the microphone; with three a decibel less of it was taken out, with eight nothing more
+msgs/sound_pair.rs PLAYED	plumbing	the speaker's samples in four seconds at 24 kHz
+msgs/sound_pair.rs StopLooked::HINT	signal	the stop model's score from which a hint over the lamp's own voice is looked at again: on nine recordings 228 of 280 stops reach it, 178 the bar; it was the journal's own "near" before; it only starts a look, which is told and decides nothing
 msgs/speaker_play.rs SpeakerPlay::SAMPLES_MOST	plumbing	a bound on the message's size: 100 ms, as a computer's sound to the speaker has
 msgs/speaker_play.rs SpeakerPlayed::COMING_MOST	plumbing	How much one message may carry; nothing is decided by it
 msgs/speaker_play.rs SpeakerPlayed::STRETCH	plumbing	The length of sound one level tells of, as the message is said

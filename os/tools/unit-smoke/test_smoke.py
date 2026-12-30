@@ -25,11 +25,50 @@ class Startup(unittest.TestCase):
             for outcome in ("success", "failure", "cancelled", "skipped"):
                 summary, log = io.StringIO(), io.StringIO()
                 with contextlib.redirect_stdout(log):
-                    code = report.report(outcome, stamp, first + timedelta(seconds=seconds), summary)
+                    code = report.report(outcome, stamp, first + timedelta(seconds=seconds), summary, (3, 5))
                 self.assertEqual(code, int(required and outcome != "success"))
                 self.assertIn(outcome, summary.getvalue())
                 if outcome != "success":
                     self.assertIn("::error::" if required else "::warning::", log.getvalue())
+
+    def test_no_unit_started_fails_before_and_after_the_trial(self):
+        now = datetime(2026, 12, 28, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as d:
+            left = Path(d) / "count"
+            self.assertIsNone(report.counted(left))
+            left.write_text("0 5\n")
+            for count in (None, report.counted(left)):
+                for outcome in ("success", "failure", "skipped"):
+                    log = io.StringIO()
+                    with contextlib.redirect_stdout(log):
+                        self.assertEqual(report.report(outcome, "", now, io.StringIO(), count), 1)
+                    self.assertIn("::error::", log.getvalue())
+            # It ran and a unit did not stay up: reported only, with both numbers.
+            left.write_text("3 5\n")
+            summary = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(report.report("failure", "", now, summary, report.counted(left)), 0)
+            self.assertIn("3 of the build's 5", summary.getvalue())
+
+    def test_count_left_for_the_report(self):
+        rows = {"a.socket": dict(ActiveState="active"),
+                "b.service": dict(ActiveState="failed", ExecMainStartTimestampMonotonic="7"),
+                "c.service": dict(ActiveState="inactive", ExecMainStartTimestampMonotonic="0")}
+        with tempfile.TemporaryDirectory() as d:
+            for name in (*rows, "d@.service", "e.timer"):
+                (Path(d) / name).touch()
+            with patch.object(smoke, "snapshot", return_value=rows), patch.object(smoke, "ROOT", Path(d)), \
+                    patch.object(smoke, "PRODUCT", Path(d)), contextlib.redirect_stdout(io.StringIO()):
+                smoke.count(list(rows))
+            self.assertEqual(report.counted(Path(d) / "count"), (2, 4))
+
+    def test_a_listed_unit_that_is_gone(self):
+        with tempfile.TemporaryDirectory() as d:
+            for path in PRODUCT.iterdir():
+                if path.name != f"{PREFIX}-body.service":
+                    (Path(d) / path.name).touch()
+            with self.assertRaisesRegex(ValueError, f"{PREFIX}-body"):
+                smoke.inventory(Path(d))
 
     def test_inventory(self):
         live, once, sockets, excluded = smoke.inventory(PRODUCT)
@@ -37,7 +76,6 @@ class Startup(unittest.TestCase):
         self.assertIn(f"{PREFIX}-play.service", once)
         self.assertIn(f"{PREFIX}-apps-manage.socket", sockets)
         self.assertIn("ttyACM0", excluded[f"{PREFIX}-body.service"])
-        self.assertIn("invocation ID", excluded[f"{PREFIX}-records.service"])
         self.assertTrue(all(excluded.values()))
 
     def test_renamed_inventory_and_protected_updater(self):

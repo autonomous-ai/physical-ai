@@ -39,7 +39,19 @@ run on a lamp.
   on, a clear status byte, a temperature and a load under their bounds, and
   the head's pitch is found between 1,760 and 2,020. A head pressed on the
   base (found at 2,095 on lamp-4ace on 2026-10-12) is refused, with nothing
-  written, unless it was given `--wake on` (see "Waking"). A joint found at
+  written, unless it was given `--wake on` (see "Waking"). A first read of
+  all five that the wire gives no reply to, or bytes that are not one (a
+  servo bus that comes up a little after the body starts at boot), is read
+  again with the patience a write taking hold has after a power cut, 10
+  reads in all, 300 ms apart (`TAKE_HOLD_TRIES`, `TAKE_HOLD_RETRY`), about 3 s,
+  nothing written in between and a late reply drained; asked to stop
+  meanwhile, it ends at once with nothing written. Servos still silent after
+  that are refused as before (`first read: a reply did not come in time`),
+  about 3 s later; a read
+  that failed on what a reply said, and any refusal for what was read, is
+  never read again. The end report says how many reads it took
+  (`first_read_tries`, 1 when the servos answered at once), and the journal
+  says it when more than one was. A joint found at
   69 or warmer, or over its start load, is refused with torque off on all
   five and nothing else written: such a joint is pushing at something, and
   left held it would push on and be refused at every start until a power cut
@@ -1493,6 +1505,8 @@ Always on in the product's body (#4899, after lamp-52e6's runs on #4501;
   kind above (#4390) is said in the journal once and on its health, `the
   elbow pushed as hard as it may and didn't move` (`Glimpse::unlifted`),
   without waiting for two long rests. Its folded arm is let go as above.
+  It is over once a later stand has that joint further from where the stand
+  began than `Standing::UNLIFTED_SLACK`, or the lamp is let stand again.
 - **Heat caught early.** A joint 8 °C warmer within 5 min
   (`StrainGuard::CLIMB`, `CLIMB_WINDOW`; looked at every 10 s), while
   still under 55, is a warning, `elbow is warming fast: from 42 to 50
@@ -2358,7 +2372,10 @@ judge confirms the name in the words of the line
 ([0.376](contract/0.376.md)). This can come after the light answered.
 A direct request to stand, a move that
 needs it up and an explicit wake still work. Test
-`a_name_alone_cannot_undo_a_requested_fold`.
+`a_name_alone_cannot_undo_a_requested_fold`. A fold asked at the lowest
+rank (`idle`, `pai-act`'s while the mind can't think, [act.md](act.md)) is
+nobody's choice: a call, sound alone too, answers through it and raises the
+lamp as from a rest of its own. Test `a_name_answers_through_a_fold_nobody_chose`.
 
 - A hearing whose name began more than 1.5 s before it arrived is not a call.
   One while the voice says it speaks is not either, and nor is one within
@@ -4239,6 +4256,33 @@ exit of 2026-10-14). A field renamed in `BodyReport` fails
 `a_joint_flapping_between_67_and_71_stops_on_heat`, which reads a real report
 back and requires every line by name.
 
+### Why it stopped: its stop note
+
+A run that does not end as asked says why in one name of a fixed list
+(`pai_msgs::body_stop::STOPS`; `src/stop_name.rs` names a run's end), and
+where: the line of source that decided it, for a refusal at start the
+`refuse!` line in `body.rs` that refused, for a port step the line its step
+began at, for a part it could not set up the line that asked for it. Its
+journal's last line says both, for example
+`pai-body: stopped: first_read_timeout at crates/body/src/body.rs:6248`, and
+it keeps them in its stop note, `/run/pai-body/stop-note.json`
+(`pai_ipc::stop_note`), which the unit's `exit-note` takes into the crash
+report as `stop` ([cloud.md](cloud.md), "Health and crash reports"). Never
+the refusal's text. It still exits 1: restarts and the start limit are as
+before. A body stop after it ran (load, heat, the bus …) says its kind and
+no line. A panic keeps its place instead (`pai_ipc::stop_note::on_panic`).
+The names:
+
+| Names | Why |
+| --- | --- |
+| `preflight`, `pre_open_lock`, `tty_open`, `tty_identity`, `tty_exclusive`, `prior_termios`, `configure_termios`, `discard_waiting_input` | the servo port could not be made ready, by the step it stopped at (`preparation_error.operation`) |
+| `port_cleanup` | the run ended as asked, but the port was not given back cleanly |
+| `first_read_timeout`, `first_read_not_sent`, `first_read_port_closed`, `first_read_read_error`, `first_read_write_error`, `first_read_unexpected_bytes`, `first_read_noise`, `first_read_trailing_bytes`, `first_read_malformed`, `first_read_unrequested_id`, `first_read_duplicate_reply`, `first_read_servo_fault`, `first_read_parameter_count`, `first_read_missing_replies`, `first_read_out_of_range`, `first_read_register_width`, `first_read_request`, `first_read_test_miss`, `first_read_other` | a read of the servos at start failed (`would not start: first read: …`), by what the wire did: no reply in time, the request not sent, the port closed, the system's read or write error, bytes before a request, noise, bytes after the last reply, a malformed status, a servo not asked, a reply twice, a servo's fault flags, a reply of the wrong length, replies missing, a position past the encoder, a register of the wrong width, a request that could not be built, a read missed on purpose by `--miss-from`, or none of these |
+| `refused_pitch_window`, `refused_stand_pitch`, `refused_own_limits`, `refused_arm_not_folded`, `refused_arm_outside_window`, `refused_fold_short`, `refused_fold_stopped`, `refused_wake_stopped`, `refused_across_seam`, `refused_beyond_wake`, `refused_off_home`, `refused_moved_at_torque`, `refused_moved_at_rest`, `refused_unplug`, `refused_other` | it would not start, or not go on, for another reason of its own (`Stop::Refused`), each read off its text; a test holds every fixed refusal text in `body.rs` to a name |
+| `stopped_load`, `stopped_tracking`, `stopped_status`, `stopped_drift`, `stopped_temperature`, `stopped_bus`, `stopped_window`, `stopped_bad_read`, `stopped_bad_temperature`, `stopped_overload` | it ran, then stopped itself, by the kind of its `Stop` ([When it stops](#when-it-stops)) |
+| `unplug`, `inspection_config`, `mood_socket`, `lease_socket`, `stop_signal`, `limits`, `gaze_socket`, `gaze`, `standing`, `output` | `pai-body failed: …`: a part of its own it sets up before the body runs could not be, or its result could not be said after |
+| `other` | none of these |
+
 ## On the bus
 
 With `PAI_BUS=on` in its unit the body publishes on the lamp's bus
@@ -4281,10 +4325,10 @@ The report is `ok` with no message, or a warning:
 | `warn` | `shoulder is warm: it reads 55, and the body stops at 69` | Any of the five joints reads 55 or more. The body ends its run, or sends the arm down, at its heat stop, 69; the number said is the body's own (`Limits::temperature`), not a fixed one |
 | `warn` | `its elbow pushed as hard as it may and did not move, in two long rests' tries: …` | Without the strain guard, after two long rests begun by a stand that never lifted (#4390) |
 | `warn` | `the elbow strained: it read a load of 500 too long while standing, and the lamp sat down to rest` | With the strain guard, while it rests from a long strain |
-| `warn` | `the elbow pushed as hard as it may and didn't move` | With the strain guard, from a stand that never lifted until it is let stand again |
+| `warn` | `the elbow pushed as hard as it may and didn't move` | With the strain guard, from a stand that never lifted until a later one has lifted that joint, or it is let stand again |
 | `warn` | `elbow is warming fast: from 42 to 50 within 5 min, and it is said warm at 55` | With the strain guard, a joint 8 °C warmer within 5 min while under 55 |
 | `warn` | `its arm sat down for a strain three times in half an hour: it rests folded and may rise again in N min` | Without the strain guard, during the long rest |
-| `warn` | `a joint met resistance and stopped pushing, 2 times in the last minute` | A commanded joint gave way within the last minute |
+| `warn` | `head_roll met resistance and stopped pushing, and has not moved since` | A joint of the head or the base gave way within the last minute and is still within 15 counts of where it did. Once it has moved it is well again; how often it gave way stays in the facts |
 | `warn` | `My arm isn't folded all the way down, so I won't stand up. …`, or another of the run's asks above | The run will not stand, and nothing above is said; the `asks` fact carries it on every report of the run, whatever the level (#6834) |
 | `warn` | `stopped, as it was asked to` | Its last word after SIGINT or SIGTERM |
 | `error` | `stopped: head_pitch was pushed against (load 260)`, and one such sentence for each other reason in "When it stops" | Its last word when it stopped itself or would not start |
@@ -4557,8 +4601,22 @@ the lamp stands in, never where it stalled. On lamp-06c1 (#3691) glad held
 the head 110 counts up for 1.6 s, it stalled 27 counts short under its own
 weight, and held on the mood pose alone it stayed up through the gesture's
 return; the rest then kept that pose for 2.5 minutes. A stall a hand
-carried in a gesture is held as with no gesture. Torque is never written
-off for that. A joint that stops again within
+carried in a gesture is held as with no gesture, until that gesture is over.
+
+A hold made at rest says how far the pose goes, not that the joint may not
+move: a gesture that plays later is laid over the held place, in place of the
+pose asked, within the same bounds and paces, and after it the joint is held
+there again without being pushed at its end once more
+(`a_head_held_at_rest_still_nods_and_is_held_there_again`). If the gesture
+itself presses at the end and is told to stop, that hold ends as above, with
+the gesture, and the goal eases back to the one made at rest. The reach map is
+asked of these goals as of any gesture's. On a standing lamp on 28 December
+2026 whose head stood 19 counts short of its goal at 1,652 and had been told
+to stop there, the head's goal did not change by one count in 25 minutes and
+some 15 acts, each told as `over`. It was friction and no stop: held, it was
+at 1,748 and 1,773 too, and in moves the same head went to 1,609.
+
+Torque is never written off for any of these holds. A joint that stops again within
 6 counts of where it last stopped is held again but not counted in `stalls` and not
 logged; a joint that has moved freely away, unloaded, for a second forgets
 that place, so a later stall there is counted. On lamp-4ace on 2026-10-15 a standing shoulder

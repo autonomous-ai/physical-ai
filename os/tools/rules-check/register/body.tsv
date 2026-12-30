@@ -13,6 +13,7 @@ body/breath_lead.rs PUSH	safety	the most a led goal is ahead of its joint: no fu
 body/breath_lead.rs RATE	signal	how fast the breath's lead comes and goes, as body/lead.rs's: no step in the goal
 body/breath_lead.rs STEPS	signal	the window a joint's reads are compared over to tell that it moves
 body/breath_lead.rs WHOLE_AT	signal	the speed of the breath its lead is scaled by, so that it is none at rest and has no step at a turn
+body/bus_out.rs HEAD_AND_BASE	plumbing	the three joints' names, in a glimpse's own order, for the report
 body/claims.rs Playing::CALLED	plumbing	a mark in place of a ticket number, for a move called at once; not a limit
 body/claims.rs Playing::OTHER	plumbing	a mark in place of a ticket number, for a move that came another way; not a limit
 body/claims.rs Playing::SEATS	plumbing	encodes the joint and recovery already chosen by the arm guard in one atomic value for the bus writer
@@ -28,4 +29,6 @@ body/placed.rs KEPT	signal	how far back joint readings are kept, to find the pos
 body/placed.rs PITCH	plumbing	the head pitch joint's place in a pose; not a limit
 body/placed.rs YAW	plumbing	the base yaw joint's place in a pose; not a limit
 body/placed.rs turned::STEP	signal	the step for measuring how far a joint turns the camera, in counts
+body/stop_name.rs FIRST_READ	plumbing	the names a failed first read gets in the stop note, by its own text; the body stops as before, whatever the name
+body/stop_name.rs REFUSED	plumbing	the names another refusal gets in the stop note, by its own text; the body stops as before, whatever the name
 body/voice_in.rs LASTS	plumbing	how long a message is good for once its writer is gone

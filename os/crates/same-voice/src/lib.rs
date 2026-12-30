@@ -1,7 +1,7 @@
 //! Whether two things said are the same voice (#829).
 //!
 //! A speaker embedding of each utterance, and the cosine between two. The
-//! model is CAM++ from 3D-Speaker (Apache-2.0), as sherpa-onnx exports it:
+//! model is CAM++ from 3D-Speaker (Apache-2.0), learnt on two languages, as sherpa-onnx exports it:
 //! 80 Kaldi filter banks a frame in, one vector out. The filter banks are
 //! computed here as Kaldi computes them (25 ms frames every 10 ms, the
 //! Povey window, pre-emphasis 0.97, the DC offset removed, a 512-point FFT,

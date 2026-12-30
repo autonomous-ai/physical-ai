@@ -1,4 +1,4 @@
-"""v2: the turns come in as events, the day goes out as one `log.send`, hourly, never beside the readers' grants."""
+"""Exercise the legacy v2 scorer with synthetic turn records. The live app schema no longer offers them."""
 
 import asyncio
 
@@ -40,8 +40,9 @@ def test_grants_are_turns_and_report_and_device_only():
     assert not readers & set(v2.GRANTS)
 
 
-def test_the_event_and_the_op_are_in_the_schema():
-    assert "turns.finished" in schema.app_events() and "log.send" in schema.app_ops()
+def test_app_schema_retires_turns_finished_but_keeps_log_send():
+    assert "turns.finished" not in schema.app_events()
+    assert "log.send" in schema.app_ops()
 
 
 def test_a_turn_event_is_kept_without_its_ev():

@@ -207,7 +207,8 @@ fn on_the_desks_clock_the_mind_reads_the_desks_moment_and_decides_on_it() {
 
     // The desk's moment reached the model: the mind took the scene's world view as this boot's.
     let asked = standin.asked();
-    let system = asked[0].body["messages"][0]["content"].as_str().unwrap();
+    // Behind what is the same from line to line, and with it the functions.
+    let system = asked[0].body["messages"][1]["content"].as_str().unwrap();
     assert!(system.contains(r#""conversation_open":true"#), "{system}");
     assert!(
         asked[0].scene_us.is_some(),
@@ -497,6 +498,9 @@ fn call_without_words(bus: &Bus, case: &serde_json::Value, for_ms: u64) {
             "sound": {"for_ms": for_ms, "over_room_db": case["over_room_db"]}});
     if touched {
         line["opened"] = "touch".into();
+    } else {
+        // With no word in it, a sound like its name gets a look alone.
+        line["words_unknown"] = true.into();
     }
     let mut voice = bus
         .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")

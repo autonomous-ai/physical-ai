@@ -162,7 +162,6 @@ pub const UNITS: &[&str] = &[
     "pai-phonon.service",
     "pai-play.service",
     "pai-posture.service",
-    "pai-records.service",
     "pai-region.service",
     "pai-same-voice.service",
     "pai-schedule.service",
@@ -221,8 +220,9 @@ pub const VOICE_WAIT: Duration = Duration::from_secs(60);
 /// The most crash reports in an hour and in a day, across every unit.
 pub const CRASHES_PER_HOUR: usize = 12;
 pub const CRASHES_PER_DAY: usize = 50;
-/// The most one report may be, in bytes.
-pub const MOST_BYTES: usize = 4_096;
+/// The most one report may be, in bytes: the one bound a unit's stop note
+/// is held to as well, so both sides read it from there.
+pub const MOST_BYTES: usize = pai_ipc::stop_note::MOST_BYTES;
 /// The most parts one health report names; the rest are counted.
 pub const MOST_PARTS: usize = 32;
 /// The queue's bounds: reports, bytes and age.
@@ -518,8 +518,96 @@ pub struct CrashBody {
     pub ran_s: Option<u32>,
     pub restarts_since_boot: Option<u32>,
     pub level_before: Option<Level>,
-    /// Step 2's panic hook (`{file, line}`), not built: always null.
-    pub panic: (),
+    /// Where it panicked, from the unit's stop note
+    /// (`pai_ipc::stop_note::on_panic`): null for a stop that was no panic (any
+    /// result but [`PANIC_EXIT_CODE`], so a panic the process lived through
+    /// is never said of a later stop), or a unit that keeps no note.
+    pub panic: Option<Panic>,
+    /// Why it stopped and where, from the unit's own stop note
+    /// (`pai_ipc::stop_note`): left out for a unit that keeps none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stop: Option<StopNote>,
+}
+
+/// This build's own source files (`build.rs`).
+mod sources {
+    include!(concat!(env!("OUT_DIR"), "/sources.rs"));
+}
+
+/// A line of this build's own source: its file one of [`sources::SOURCES`],
+/// never text as given.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct SourceLine {
+    pub file: &'static str,
+    pub line: u32,
+}
+
+impl SourceLine {
+    /// `line` when its file is one of this build's and its line is one.
+    pub fn of(line: &pai_ipc::stop_note::Line) -> Option<Self> {
+        let file = sources::SOURCES
+            .binary_search(&line.file.as_str())
+            .ok()
+            .map(|at| sources::SOURCES[at])?;
+        (line.line > 0).then_some(Self {
+            file,
+            line: line.line,
+        })
+    }
+}
+
+/// Why a unit stopped, as its stop note says it: a kind of a fixed list,
+/// and `at`, `<file>:<line>` of the line that decided it, if known.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct StopNote {
+    pub kind: &'static str,
+    pub at: Option<String>,
+}
+
+/// Where a unit panicked: `file` and `line`, and `main_thread`, whether
+/// it was the process's main thread.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Panic {
+    pub file: Option<&'static str>,
+    pub line: Option<u32>,
+    pub main_thread: Option<bool>,
+}
+
+fn said(line: SourceLine) -> String {
+    format!("{}:{}", line.file, line.line)
+}
+
+/// A note's kind as one of the fixed lists: pai-body's
+/// ([`pai_msgs::body_stop::STOPS`]) and a panic.
+fn stop_kind(kind: &str) -> Option<&'static str> {
+    pai_msgs::body_stop::kind(kind).or((kind == pai_ipc::stop_note::PANIC).then_some("panic"))
+}
+
+/// The note's `panic` and `stop`, each value held to a fixed list or this
+/// build's own files: nothing of a note that is not.
+fn from_note(note: Option<&pai_ipc::stop_note::Note>) -> (Option<Panic>, Option<StopNote>) {
+    let Some(note) = note else {
+        return (None, None);
+    };
+    let at = note.at.as_ref().and_then(SourceLine::of);
+    match stop_kind(&note.kind) {
+        Some("panic") => (
+            Some(Panic {
+                file: at.map(|at| at.file),
+                line: at.map(|at| at.line),
+                main_thread: note.main_thread,
+            }),
+            None,
+        ),
+        Some(kind) => (
+            None,
+            Some(StopNote {
+                kind,
+                at: at.map(said),
+            }),
+        ),
+        None => (None, None),
+    }
 }
 
 /// What `exit-note` keeps of one stop, as systemd handed it over.
@@ -535,6 +623,10 @@ pub struct ExitNote {
     pub boot: String,
     pub ran_s: Option<u32>,
     pub restarts: Option<u32>,
+    /// The unit's own stop note (`pai_ipc::stop_note`), when it kept one
+    /// for this run: checked again when a report is made of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop: Option<pai_ipc::stop_note::Note>,
 }
 
 /// The note for one stop: `None` for a `success`, or a unit not lampOS's.
@@ -585,6 +677,7 @@ pub fn exit_note(
         boot: boot.to_owned(),
         ran_s,
         restarts: number("NRestarts").and_then(|n| u32::try_from(n).ok()),
+        stop: None,
     })
 }
 
@@ -792,6 +885,10 @@ pub fn health_body(seen: &Seen) -> HealthBody {
     }
 }
 
+/// The exit code of a Rust process whose panic ended it: the standard
+/// library's, as lampOS builds unwind on a panic (no `panic = "abort"`).
+pub const PANIC_EXIT_CODE: i32 = 101;
+
 /// The crash part of a report, from a note: `None` for a note that is no
 /// crash or names no unit of [`UNITS`].
 pub fn crash_body(note: &ExitNote, level_before: Option<Level>) -> Option<CrashBody> {
@@ -802,6 +899,13 @@ pub fn crash_body(note: &ExitNote, level_before: Option<Level>) -> Option<CrashB
         "killed" | "dumped" => (None, signal_name(&note.status)),
         _ => (None, None),
     };
+    let (mut panic, stop) = from_note(note.stop.as_ref());
+    // A panic's note is said only of the stop a panic made: one the
+    // process lived through (caught, or on a thread that ended alone) may
+    // still be in the folder when it later stops for another reason.
+    if exit_code != Some(PANIC_EXIT_CODE) {
+        panic = None;
+    }
     Some(CrashBody {
         unit,
         result,
@@ -810,7 +914,8 @@ pub fn crash_body(note: &ExitNote, level_before: Option<Level>) -> Option<CrashB
         ran_s: note.ran_s,
         restarts_since_boot: note.restarts,
         level_before,
-        panic: (),
+        panic,
+        stop,
     })
 }
 
@@ -2089,8 +2194,9 @@ impl Shared {
 /// `exit-note UNIT`: what systemd handed `ExecStopPost=` about one stop,
 /// kept in `exits` as `<unit>@<at_us>.json` (0644), the newest
 /// [`NOTES_PER_UNIT`] per unit. A `success` writes nothing. No journal is
-/// read: only systemd's three variables, the unit's name and `systemctl
-/// show`'s numbers.
+/// read: only systemd's three variables, the unit's name, `systemctl
+/// show`'s numbers and the unit's own stop note, if its main process kept
+/// one (`pai_ipc::stop_note::read`).
 pub fn write_exit_note(exits: &Path, note: &ExitNote) -> io::Result<PathBuf> {
     fs::DirBuilder::new()
         .recursive(true)
@@ -3704,6 +3810,90 @@ pub(crate) mod tests {
         let mut theirs = planted_note("pai-air.service", 11);
         theirs.unit = "Alice.service".into();
         assert_eq!(crash_body(&theirs, None), None);
+        // No note: no `stop`, and `panic` null, as before.
+        assert_eq!((body.stop.as_ref(), body.panic.as_ref()), (None, None));
+        assert!(!serde_json::to_string(&body).unwrap().contains("stop"));
+        // A unit's own note: why, by the list, and the line, by this
+        // build's own files; a panic's place the same way.
+        let line = |file: &str, line| pai_ipc::stop_note::Line {
+            file: file.into(),
+            line,
+        };
+        let mut stopped = planted_note("pai-body.service", 12);
+        stopped.result = "exit-code".into();
+        stopped.code = "exited".into();
+        stopped.status = "1".into();
+        stopped.stop = Some(pai_ipc::stop_note::Note {
+            kind: "first_read_timeout".into(),
+            at: Some(line("crates/body/src/body.rs", 6168)),
+            main_thread: None,
+            pid: 9,
+        });
+        let crash = crash_body(&stopped, None).unwrap();
+        assert_eq!(
+            serde_json::to_value(&crash).unwrap()["stop"],
+            json!({"kind": "first_read_timeout", "at": "crates/body/src/body.rs:6168"})
+        );
+        assert_eq!(serde_json::to_value(&crash).unwrap()["panic"], Value::Null);
+        stopped.stop = Some(pai_ipc::stop_note::Note {
+            kind: "panic".into(),
+            at: Some(line("crates/mind/src/main.rs", 40)),
+            main_thread: Some(false),
+            pid: 9,
+        });
+        stopped.unit = "pai-mind.service".into();
+        stopped.status = PANIC_EXIT_CODE.to_string();
+        let crash = crash_body(&stopped, None).unwrap();
+        let sent = serde_json::to_value(&crash).unwrap();
+        assert_eq!(
+            sent["panic"],
+            json!({"file": "crates/mind/src/main.rs", "line": 40, "main_thread": false})
+        );
+        assert!(sent.get("stop").is_none());
+        // The same panic's note, still in the folder of a run that lived
+        // through it, when that run later stops another way (an exit of its
+        // own, the OOM killer, the watchdog): no panic is said of it.
+        for (result, code, status) in [
+            ("exit-code", "exited", "1"),
+            ("signal", "killed", "KILL"),
+            ("watchdog", "killed", "ABRT"),
+            ("signal", "dumped", "SEGV"),
+        ] {
+            let mut later = stopped.clone();
+            later.result = result.into();
+            later.code = code.into();
+            later.status = status.into();
+            let crash = crash_body(&later, None).unwrap();
+            assert_eq!((crash.panic, crash.stop), (None, None), "{result} {status}");
+        }
+        // pai-body's own `stop` is kept whatever it exited with: its note
+        // says why that run ended, never an earlier one's panic.
+        let mut body_stop = stopped.clone();
+        body_stop.unit = "pai-body.service".into();
+        body_stop.status = "1".into();
+        body_stop.stop = Some(pai_ipc::stop_note::Note {
+            kind: "first_read_timeout".into(),
+            at: Some(line("crates/body/src/body.rs", 6168)),
+            main_thread: None,
+            pid: 9,
+        });
+        let crash = crash_body(&body_stop, None).unwrap();
+        assert_eq!(crash.panic, None);
+        assert_eq!(crash.stop.map(|stop| stop.kind), Some("first_read_timeout"));
+        // A line 0, or a file not this build's: the kind alone.
+        stopped.stop = Some(pai_ipc::stop_note::Note {
+            kind: "tty_open".into(),
+            at: Some(line("crates/body/src/linux.rs", 0)),
+            main_thread: None,
+            pid: 9,
+        });
+        assert_eq!(
+            crash_body(&stopped, None).unwrap().stop,
+            Some(StopNote {
+                kind: "tty_open",
+                at: None
+            })
+        );
     }
 
     /// The canary: secrets planted in every input, the identity's included,
@@ -3742,11 +3932,54 @@ pub(crate) mod tests {
         forged.status = "s3cret at 192.168.1.42".into();
         forged.boot = "boot-1".into();
         reports.crash(NOW, None, &forged).unwrap();
+        // Stop notes with secrets in every field: no text of them goes;
+        // a kind of the list and a file of this build's are all that can.
+        let mut body = planted_note("pai-body.service", 2);
+        body.result = "exit-code".into();
+        body.code = "exited".into();
+        // A panic's exit, so the planted panic note is read at all.
+        body.status = PANIC_EXIT_CODE.to_string();
+        let line = |file: &str, line| pai_ipc::stop_note::Line {
+            file: file.into(),
+            line,
+        };
+        for (kind, at) in [
+            (
+                "Alice said HomeWiFi-5G",
+                Some(line("crates/body/src/body.rs", 1)),
+            ),
+            (
+                "first_read_timeout",
+                Some(line("crates/s3cret/src/a.rs", 1)),
+            ),
+            ("panic", Some(line("/home/Alice/s3cret.rs", 2))),
+        ] {
+            body.stop = Some(pai_ipc::stop_note::Note {
+                kind: kind.into(),
+                at,
+                main_thread: Some(true),
+                pid: 7,
+            });
+            reports.crash(NOW, None, &body).unwrap();
+        }
         let mut bytes: Vec<String> = reports.due(ID).into_iter().map(|(_, b)| b).collect();
         reports.stop(NOW + 1, false).unwrap();
         bytes.extend(reports.due(ID).into_iter().map(|(_, b)| b));
         bytes.push(reports.answer().to_string());
-        assert_eq!(bytes.len(), 4);
+        assert_eq!(bytes.len(), 7);
+        let crash = |n: usize| serde_json::from_str::<Value>(&bytes[n]).unwrap();
+        assert_eq!(
+            (crash(2)["panic"].clone(), crash(2).get("stop")),
+            (Value::Null, None)
+        );
+        assert_eq!(
+            crash(3)["stop"],
+            json!({"kind": "first_read_timeout", "at": null})
+        );
+        assert_eq!(
+            crash(4)["panic"],
+            json!({"file": null, "line": null, "main_thread": true})
+        );
         assert!(bytes[0].contains(r#""runs":{"core":4"#), "{}", bytes[0]);
         for report in &bytes {
             for secret in SECRETS {
@@ -4686,6 +4919,7 @@ pub(crate) mod tests {
             boot: "b".into(),
             ran_s: Some(0),
             restarts: Some(0),
+            stop: None,
         };
         assert_eq!(
             crash_body(&skipped, None),

@@ -13,6 +13,9 @@
 //! 0.5 s asks it to listen, or to wake; a hand kept 1 s is a stroke and 3 s
 //! sleep. Released gaps shorter than the configured gap join one hand. A
 //! contact the body felt as a push on the head asks nothing more from then on.
+//! Nor is a hand that has stopped the lamp counted on to its sleep
+//! ([`TouchEngine::head_stopped`]): it has had its answer, and whoever wants
+//! the lamp to sleep lets go and lays it on again.
 //! The qualification, the shortest tap and the gap are settings
 //! ([`HeadTiming`]), to be sized from a recording of the lamp's own pads.
 //!
@@ -560,6 +563,8 @@ struct Head {
     pushed: bool,
     /// This contact overlapped a push: it asks nothing more.
     spoiled: bool,
+    /// This contact has stopped the lamp ([`TouchEngine::head_stopped`]): kept, it asks no sleep.
+    stopped: bool,
     timing: HeadTiming,
     /// Pets: none when not told apart ([`TouchEngine::set_head_pet`]).
     pet: Option<HoldSleeps>,
@@ -610,9 +615,12 @@ impl Head {
             ..Self::default()
         };
     }
-    /// Whether a hand kept [`HEAD_SLEEP_US`] asks sleep: always with the pet
-    /// off, as before.
+    /// Whether a hand kept [`HEAD_SLEEP_US`] asks sleep: never one that has
+    /// stopped the lamp, and any other with the pet off.
     fn hold_sleeps(&self) -> bool {
+        if self.stopped {
+            return false;
+        }
         match self.pet {
             None => true,
             Some(HoldSleeps::PetOnly) => self.petting.petted.is_none(),
@@ -708,6 +716,7 @@ impl Head {
             (self.touch_sent, self.stroke_sent, self.hold_sent) = (false, false, false);
             self.petting = Pet::default();
             self.spoiled = self.pushed;
+            self.stopped = false;
             self.run_began = Some(at);
             self.last_active = at;
             return Ok(Vec::new());
@@ -764,10 +773,10 @@ impl Head {
     /// How long the hand has been there, through short gaps; none for a
     /// contact a push spoiled, which counts towards nothing, nor once it is
     /// a pet, which counts towards no sleep (#3997: no countdown, no sleep
-    /// breath).
+    /// breath), nor once it has stopped the lamp, for the same reason.
     fn held(&self, observed: u64) -> Option<u64> {
         let contact = self.contact?;
-        (!self.spoiled && self.touch_sent && self.petting.petted.is_none())
+        (!self.spoiled && !self.stopped && self.touch_sent && self.petting.petted.is_none())
             .then(|| observed - contact.began)
     }
 }
@@ -920,6 +929,11 @@ impl TouchEngine {
     /// contact that overlaps a push asks for nothing more (#711).
     pub fn set_head_pushed(&mut self, pushed: bool) {
         self.head.pushed = pushed;
+    }
+    /// The gate took a hand that came at `began_us` for a stop ([`pai_msgs::GateStop`]). If that hand is still on
+    /// the head, it asks no sleep any more, and isn't told as held: it would be one touch with two meanings.
+    pub fn head_stopped(&mut self, began_us: u64) {
+        self.head.stopped |= (self.head.contact).is_some_and(|contact| contact.began == began_us);
     }
     /// Pets (#3997): with `Some`, a hand petting the head is said
     /// on `controls/pet`, and a kept hand's sleep is as `hold` says. With

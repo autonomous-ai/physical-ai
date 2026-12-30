@@ -57,6 +57,20 @@ pub fn known_as(name: &str) -> &str {
         "selftest" => "self-test",
         "tasks" => "work for your computer",
         "keeper" => "parts keeper",
+        "sound" => "microphone and speaker",
+        "hear" => "hearing words",
+        "speak" => "speaking",
+        "stop" => "hearing \"stop\"",
+        "gate" => "mute and sleep",
+        "call" => "telling who is meant",
+        "world" => "knowing the room",
+        "thought" => "its own thoughts",
+        "act" => "carrying out acts",
+        "attention" => "whom it looks at",
+        "learn" => "learning about people",
+        "posture" => "how it stands",
+        "light" => "resting light",
+        "setup" => "setting up",
         other => other,
     }
 }
@@ -650,6 +664,18 @@ mod tests {
         assert_eq!(known_as("selftest"), "self-test");
         assert_eq!(known_as("keeper"), "parts keeper");
         assert_eq!(known_as("ring"), "ring");
+        // Every part that is waited for, by the unit itself.
+        let unit = include_str!("../../../deploy/product/pai-health.service");
+        let expected: Vec<&str> = (unit.split("--expect ").skip(1))
+            .filter_map(|rest| rest.split_whitespace().next())
+            .collect();
+        assert!(expected.len() >= 25, "{expected:?}");
+        for part in expected {
+            assert!(
+                known_as(part) != part,
+                "how does a person know {part}? say it in `known_as`"
+            );
+        }
         let look = seen(
             Some(health(
                 Level::Error,

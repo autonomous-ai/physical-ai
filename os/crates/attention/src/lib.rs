@@ -31,6 +31,9 @@
 //! head stays with the one it talks to, and its motor's sound does not cut
 //! the answer.
 //!
+//! **Among people who talk with each other** (`world/state`'s `room: busy`, with no conversation open) it leaves them
+//! alone: only who calls, who is turned to the lamp and who has come to it is attended to.
+//!
 //! It also aims the head (`body/gaze_command`, `pai-body` its reader): after
 //! each look of the eyes, the focused face as a sight when it is in that look
 //! and near enough ([`NEAR`]). A look with no face at all, while the eyes see
@@ -274,12 +277,21 @@ struct Seen {
     /// The box's height, as a share of the picture's.
     height: f32,
     speaking: bool,
+    /// Turned to the lamp, as two looks in a row had it ([`Self::turns_from`]).
     facing: bool,
+    /// As the newest look had it.
+    faced: bool,
     first_us: u64,
     last_us: u64,
 }
 
 impl Seen {
+    /// Whether they were in view at `at_us`.
+    fn near(&self, at_us: u64) -> bool {
+        self.last_us.abs_diff(at_us) <= CALL_LOOK_US
+            || (self.last_us <= at_us && at_us - self.last_us <= GONE_US)
+    }
+
     fn of(face: &Face, first_us: u64, at_us: u64) -> Self {
         let clamp = |v: f32| {
             if v.is_finite() {
@@ -304,9 +316,24 @@ impl Seen {
                 .speaking
                 .as_ref()
                 .is_some_and(|speaking| speaking.state == SpeakingState::Yes),
-            facing: face.looking.or(face.facing).unwrap_or(false),
+            facing: face.turned_to_lamp().unwrap_or(false),
+            faced: face.turned_to_lamp().unwrap_or(false),
             first_us,
             last_us: at_us,
+        }
+    }
+
+    /// Turned to it, or just turning: who calls it looks up as they do, and two looks are half a second.
+    fn looks_up(&self) -> bool {
+        self.facing || self.faced
+    }
+
+    /// One look alone is no turn: of somebody who looks at the lamp 7 in 100 said that they don't, with both beside it saying that they do
+    /// (28 Dec). So whoever `was` turned to it still is until a second look says otherwise, and the same the other way round. Looks
+    /// that can't tell are of one who doesn't: of somebody turned right away the marks can't be read.
+    fn turns_from(&mut self, was: &Self) {
+        if self.faced != was.faced {
+            self.facing = was.facing;
         }
     }
 }
@@ -336,6 +363,10 @@ pub struct Attention {
     called: Option<(String, u64)>,
     /// When the newest call was heard, if nobody was seen to have made it yet.
     called_unseen: Option<u64>,
+    /// Who was in view as the newest call was heard.
+    there: HashSet<String>,
+    /// Of those, who didn't make it: the eyes saw nobody in view say its line ([`Self::line_said`]).
+    not_them: HashSet<String>,
     /// Who the name's first sign picked, and when: for [`RISING_US`] they
     /// alone are `called`, and then the line's caller above counts again.
     rising: Option<(String, u64)>,
@@ -348,6 +379,8 @@ pub struct Attention {
     /// The line the last look for one heard was asked for ([`Self::ask`]).
     line_asked: Option<String>,
     conversation_open: bool,
+    /// The room is busy with talk that isn't for the lamp ([`Self::room_busy`]).
+    room_busy: bool,
     /// Whether the lamp speaks now ([`Self::lamp_speaks`]).
     lamp_speaks: bool,
     held: Option<Held>,
@@ -447,8 +480,17 @@ impl Attention {
                 person.ids.iter().map(move |id| (id.clone(), whose.clone()))
             })
             .collect();
+        // Whom one look missed is where they were, for as long as they count as in view.
+        let missed = |track: &String| {
+            let seen = self.seen.get(track);
+            seen.is_some_and(|seen| now_us.saturating_sub(seen.last_us) < GONE_US)
+                && !people.iter().any(|person| person.track == *track)
+        };
+        let still: Vec<String> =
+            (self.near.iter().filter(|track| missed(track)).cloned()).collect();
         self.near = (people.iter().filter(|person| person.near))
             .map(|person| person.track.clone())
+            .chain(still)
             .collect();
         // Somebody new at the desk beside somebody who sits there. A face far off is nobody who came:
         // an office has hundreds of them in half an hour, each with an id of its own.
@@ -488,7 +530,12 @@ impl Attention {
                 new.clone_into(track);
             }
         }
-        for kept in [&mut self.stay, &mut self.arrivals] {
+        for kept in [
+            &mut self.stay,
+            &mut self.arrivals,
+            &mut self.there,
+            &mut self.not_them,
+        ] {
             if kept.remove(old) {
                 kept.insert(new.to_owned());
             }
@@ -517,7 +564,12 @@ impl Attention {
                 self.renamed(old, &track);
                 first = self.seen.get(&track).map(|seen| seen.first_us).or(first);
             }
-            let seen = Seen::of(face, first.unwrap_or(at_us), at_us);
+            let mut seen = Seen::of(face, first.unwrap_or(at_us), at_us);
+            if let Some(was) =
+                (self.seen.get(&track)).filter(|was| at_us.saturating_sub(was.last_us) < GONE_US)
+            {
+                seen.turns_from(was);
+            }
             self.seen.insert(track, seen);
         }
     }
@@ -533,6 +585,11 @@ impl Attention {
     /// largest. Nobody in view, or somebody who may be passing by: the call waits for its caller too
     /// ([`Self::caller_seen`]).
     pub fn name_heard(&mut self, at_us: u64) {
+        self.not_them.clear();
+        self.there = (self.seen.iter())
+            .filter(|(_, seen)| seen.near(at_us))
+            .map(|(track, _)| track.clone())
+            .collect();
         let caller = self.caller(at_us);
         let sure = caller
             .as_ref()
@@ -542,6 +599,34 @@ impl Attention {
             self.called = Some((caller, at_us));
             // The line's call takes over from the glance.
             self.rising = None;
+        }
+    }
+
+    /// By its sound and the lips in view it is known who said `line` (`world/state`'s `happened`, also when that comes
+    /// later than its end): the face `by`, or nobody in view. Did it call, whoever was turned to at the name was a
+    /// guess. Said by nobody in view, they are let go of, and the call waits for its caller, who is none of those who
+    /// were there, unless their mouth is seen to speak. Said by somebody else, or by them after all, it is theirs.
+    pub fn line_said(&mut self, line: &str, by: Option<&str>) {
+        let mut lines = self.lines_called.iter();
+        let called = lines.find(|(called, _)| called == line);
+        let Some(at) = called.and_then(|(_, at)| *at) else {
+            return;
+        };
+        if let Some(face) = by {
+            let track = self.track_of(face);
+            let holds = self.called.as_ref().is_some_and(|(_, then)| *then == at);
+            if (holds || self.called_unseen == Some(at)) && self.seen.contains_key(&track) {
+                self.not_them.remove(&track);
+                self.called = Some((track, at));
+                self.called_unseen = None;
+            }
+            return;
+        }
+        let there = &self.there;
+        let guess = (self.called).take_if(|(who, then)| *then == at && there.contains(who));
+        if guess.is_some() {
+            self.called_unseen = Some(at);
+            self.not_them = std::mem::take(&mut self.there);
         }
     }
 
@@ -601,16 +686,13 @@ impl Attention {
     /// Who calls at `at_us`: the face seen then whose mouth is speaking, else
     /// the one looking at the lamp, else the largest.
     fn caller(&self, at_us: u64) -> Option<String> {
-        let near = |seen: &Seen| {
-            seen.last_us.abs_diff(at_us) <= CALL_LOOK_US
-                || (seen.last_us <= at_us && at_us - seen.last_us <= GONE_US)
-        };
+        let silent = |track: &String, seen: &Seen| self.not_them.contains(track) && !seen.speaking;
         self.seen
             .iter()
-            .filter(|(_, seen)| near(seen))
+            .filter(|(track, seen)| seen.near(at_us) && !silent(track, seen))
             .max_by(|(a_id, a), (b_id, b)| {
-                (a.speaking, a.facing)
-                    .cmp(&(b.speaking, b.facing))
+                (a.speaking, a.looks_up())
+                    .cmp(&(b.speaking, b.looks_up()))
                     .then(same_area(a.area).cmp(&same_area(b.area)))
                     .then(b_id.cmp(a_id))
             })
@@ -634,6 +716,12 @@ impl Attention {
             self.lines_called.pop_front();
         }
         self.name_heard(now_us);
+        // Whose mouth was seen to say it is known, and by now it's shut: the one who called isn't guessed anew.
+        let said_it = (self.speaker.as_ref()).filter(|who| who.line == line && who.by_mouth);
+        if let Some(track) = said_it.map(|who| who.track.clone()) {
+            self.called = Some((track, now_us));
+            self.called_unseen = None;
+        }
     }
 
     /// A line called before this part began: not answered now, nor when it is
@@ -689,6 +777,12 @@ impl Attention {
             .attends
             .as_ref()
             .filter(|was| was.step == said.step && was.to == said.to && was.held(now_us));
+        // A thing it hasn't found yet is no thing let go of: until its place is known the head stays where the last one was. Each thought may
+        // name one thing in other words, and between two names the head went home and out again (29 Dec, #13080).
+        let last = (self.attends.as_ref())
+            .filter(|last| last.to == AttendsTo::Thing && last.held(now_us))
+            .and_then(|last| last.at)
+            .filter(|_| said.to == AttendsTo::Thing);
         self.attends = Some(Attends {
             to: said.to,
             step: said.step.clone(),
@@ -707,7 +801,7 @@ impl Attention {
                         self.things = self.things.wrapping_add(1);
                         Some((at, now_us.saturating_sub(age), self.things))
                     }),
-                None => None,
+                None => last,
             },
             picture: said.seen_at_us,
         });
@@ -775,7 +869,19 @@ impl Attention {
             return;
         }
         let elsewhere = self.elsewhere(now_us);
-        let picked = self.caller(now_us).and_then(|track| {
+        // Nobody's mouth is seen to move, and whom it is with looks at it: a sound is no reason to turn from them to a larger face.
+        // A call by its name is: whoever is with it needn't call.
+        let with = self.held.as_ref().map(|held| &held.track).filter(|track| {
+            let seen = self.seen.get(*track);
+            seen.is_some_and(|seen| seen.facing && seen.near(now_us))
+        });
+        let caller = self.caller(now_us);
+        let by_mouth = |track: &String| self.seen.get(track).is_some_and(|seen| seen.speaking);
+        let picked = match with {
+            Some(with) if !caller.as_ref().is_some_and(by_mouth) => Some(with.clone()),
+            _ => caller,
+        };
+        let picked = picked.and_then(|track| {
             let seen = self.seen.get(&track)?;
             (seen.speaking || (seen.facing && !elsewhere)).then_some(Speaker {
                 by_mouth: seen.speaking,
@@ -799,6 +905,11 @@ impl Attention {
         self.line_settled = Some(line.to_owned());
     }
 
+    /// Whether the room is busy (`world/state`'s `room`): several lines lately, and none of them for the lamp.
+    pub fn room_busy(&mut self, busy: bool) {
+        self.room_busy = busy;
+    }
+
     /// Whether a conversation is open (`world/state`'s `conversation_open`).
     pub fn conversation(&mut self, open: bool) {
         self.conversation_open = open;
@@ -815,8 +926,22 @@ impl Attention {
             .filter(move |(_, seen)| now_us.saturating_sub(seen.last_us) < GONE_US)
     }
 
-    /// The best reason `track` has now, if any.
+    /// Whether people here are busy with each other, and none of them with the lamp.
+    fn among_themselves(&self) -> bool {
+        self.room_busy && !self.conversation_open
+    }
+
+    /// The best reason `track` has now, if any. While people are busy with each other, each sentence and each mouth that
+    /// moves is theirs, and a new face is somebody walking past: only who calls, who is turned to the lamp, and who has
+    /// come to it where nobody was, is a reason. Turned to every one of them, the head went to and fro 219 times in two
+    /// hours of an office (28 Dec).
     fn reason(&self, track: &str, seen: &Seen, now_us: u64) -> Option<Why> {
+        let why = self.any_reason(track, seen, now_us)?;
+        let with_it = why == Why::Called || seen.facing || self.came;
+        (with_it || !self.among_themselves()).then_some(why)
+    }
+
+    fn any_reason(&self, track: &str, seen: &Seen, now_us: u64) -> Option<Why> {
         // A rising name's caller, for its glance, else the line's.
         let rising = self
             .rising
@@ -851,8 +976,16 @@ impl Attention {
 
     /// The face with the best reason now: of equals, the largest.
     fn best(&self, now_us: u64) -> Option<(String, Why)> {
+        self.best_by(now_us, |id, seen| self.reason(id, seen, now_us))
+    }
+
+    fn best_by(
+        &self,
+        now_us: u64,
+        reason: impl Fn(&str, &Seen) -> Option<Why>,
+    ) -> Option<(String, Why)> {
         self.in_view(now_us)
-            .filter_map(|(id, seen)| self.reason(id, seen, now_us).map(|why| (id, seen, why)))
+            .filter_map(|(id, seen)| reason(id, seen).map(|why| (id, seen, why)))
             .min_by(|(a_id, a, a_why), (b_id, b, b_why)| {
                 a_why
                     .cmp(b_why)
@@ -865,6 +998,10 @@ impl Attention {
     /// Works the focus out at `now_us`, and forgets faces long gone.
     fn settle(&mut self, now_us: u64) {
         self.caller_seen(now_us);
+        // Whoever sat down beside them meanwhile is no news once it gets quiet.
+        if self.among_themselves() && !self.came {
+            self.arrivals.clear();
+        }
         // Over is over: a talk that opens later, by the lamp's own words, isn't that call's.
         let over = |at: u64| !self.conversation_open && now_us.saturating_sub(at) > CALLED_US;
         self.called = self.called.take().filter(|(_, at)| !over(*at));
@@ -979,10 +1116,23 @@ impl Attention {
     /// let go of whoever it is.
     pub fn aim(&mut self, now_us: u64) -> Gaze {
         self.settle(now_us);
-        let face = self
+        // People who are busy with each other aren't followed, and they are there all the same: for a look the lamp is asked for,
+        // as it speaks to one of them. Told as nobody, "Stand up" was said to a face it didn't look at (28 Dec, #13080).
+        let left_alone = self.among_themselves() && !self.came && self.called.is_none();
+        let held = self
             .held
             .as_ref()
-            .and_then(|held| Some((held.why, self.seen.get(&held.track)?)))
+            .map(|held| (held.track.clone(), held.why));
+        let in_look = |seen: &Seen| Some(seen.last_us) == self.looked_us;
+        let there = || {
+            self.best_by(now_us, |id, seen| {
+                self.any_reason(id, seen, now_us).filter(|_| in_look(seen))
+            })
+        };
+        let followed = held.is_some();
+        let face = held
+            .or_else(|| left_alone.then(there).flatten())
+            .and_then(|(track, why)| Some((why, self.seen.get(&track)?)))
             .filter(|(why, seen)| {
                 Some(seen.last_us) == self.looked_us && (*why == Why::Called || seen.height >= NEAR)
             })
@@ -1010,12 +1160,14 @@ impl Attention {
                 let since = u32::try_from(now_us.saturating_sub(at) / 1_000);
                 age.saturating_add(since.unwrap_or(u32::MAX))
             });
+        // A back that stands for a face that is held isn't followed either.
+        let of_the_held = followed && face.is_some();
         let face = face.or(person);
         self.aimed_at_someone = face.is_some();
         Gaze {
             face,
             age_ms,
-            let_go: face.is_some() && self.elsewhere(now_us),
+            let_go: face.is_some() && (self.elsewhere(now_us) || left_alone && !of_the_held),
             thing: self.thing(now_us),
         }
     }

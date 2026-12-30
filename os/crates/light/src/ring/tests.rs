@@ -654,6 +654,7 @@ fn what_the_ring_shows_is_told_with_its_reason() {
             drawn: None,
             id: Some("ask-1".into()),
             cause: Some("called".into()),
+            gone: None,
         });
         let said = LightShow {
             person: Some(theirs.clone()),

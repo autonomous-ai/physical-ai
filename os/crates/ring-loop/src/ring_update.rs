@@ -439,7 +439,7 @@ impl RingUpdate {
                     if let Some(asked) = asked {
                         if let Err(error) = write_kept(&path, asked) {
                             eprintln!(
-                                "pai-voice ring: update look: the round's end was not kept, drawn all the same: {error}"
+                                "pai-light ring: update look: the round's end was not kept, drawn all the same: {error}"
                             );
                         }
                         if let Ok(mut keep) = reading.keep.lock() {
@@ -485,7 +485,7 @@ impl RingUpdate {
             keep.0 = Some(asked);
         }
         if let Some(line) = step.line {
-            eprintln!("pai-voice ring: {line}");
+            eprintln!("pai-light ring: {line}");
         }
         step.look
     }

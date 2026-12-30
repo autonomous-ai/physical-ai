@@ -1,5 +1,7 @@
 # Brain v3: the 17:00 layout, topic by topic
 
+> **Version note.** The early Brain v3 builds below used the old voice service. See [current program names and bus topics](voice-path.md).
+
 This page lists every topic, service and program that comes, goes or changes writer in the layout being built for 17:00 on 23 Dec 2026. The plan is the PM's 09:40 post on #12464, and the shapes are rows 14 to 19 of the design page. Each piece's own PR changes its rows in [the contract](brain-v3-contract.md) and takes its number in the version line. This page is the checklist that keeps the numbers apart and gives every topic one writer, and it records which pieces have landed. It is piece K (first-hey), read by Reviewer 1 or 4.
 
 **The layers' names** (the product owner, PM 11:31): **the shared world** (`pai-world`, once "the shared picture"), **the shared action** (`pai-act`), and **actions** (once "acts": basic actions, skills and tasks). Programs and topics keep their names.
@@ -161,11 +163,16 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.504 | `humans/faces/tracked`: `unlike`, who is plainly somebody else than one who was here before; `happened.entries[].unlike` | a visitor who came between two visits of the same person was told as that person (#13006) | World | built, not yet tested on a lamp | no |
 | 0.508 | `waking` as `sound` on `speak/say` and in `robot.sound`; `hm` and `breath` made anew, as a throat makes them | the sound model called "hm?" a busy signal, and waking had no sound of its own (#13006) | Sounds | built, not yet heard on a lamp | no |
 | 0.522 | `section` on the skills list | one order for the lamp, the app and the skill pages | Customize | #13038 | no |
+| 0.537 | `last_heard_us` on `here` | when somebody unseen last spoke to it, with nobody here | Brain Loop | #13038 | no |
 | 0.511 | `rang` on `schedule/due`'s `oldest`: it sounded during a call and its words are held | with the mind gone `pai-act` would have read such a reminder aloud (#13006) | tests-9674; Rebrand and Reviewer 4 found it | built, not yet tested on a lamp | no |
 | 0.520 | `kinds` on a skill of `skills/brief`'s list: each kind of it with a switch of its own, and the fact that tells it is so | three skills took one moment from each other, and a no to one was answered by the other (#13006) | Quiet: `pai-skills` writes, `pai-mind` and `pai-thought` read | built, not yet on a lamp | no |
 | 0.512 | `voices` on `hearing/line` and `changed` from `voices/whose`: whose voice an earlier line was, as it is known now; the two fixed bars go | a line kept the number it got at its first 1.8 s, and at a voice's second line nobody can know yet (#13006) | hear-m2; read by `pai-world` and the judge | built, not yet tested on a lamp | no |
 | 0.531 | `goes_on` in `hearing/turn` also of a line that begins while an answer is owed, in another's voice than whoever is owed it | the answer waited until a radio or a partner was through (#13038) | Hearing; read by `pai-speak`, `pai-mind`, `pai-world` | built, not yet tested on a lamp | no |
 | 0.532 | `beside` from `voices/whose`: which other voices are in a piece, too, as two spoke at once | a caller who went on beside somebody as loud got the other's number (#13038) | Radio; read by `pai-hear` | built, not yet tested on a lamp | no |
+| 0.538 | `heard` on `self.last[]` and `self.passed[]`; `rung` keeps a timer pending too | what rang while they were on the phone was never told: a timer was done with its sound, and a second ring ticked a reminder off untold (#13038) | tests-9674; `pai-world` and `pai-schedule` write, `pai-mind` reads | built, not yet tested on a lamp | no |
+| 0.539 | none: `here.someone` and `arrived` are of somebody who came to the lamp, not of a face across the room | a glance from four metres away was a visit of 80 s, twelve times in four hours (#13038) | World | built, not yet tested on a lamp | no |
+| 0.541 | none: a new face on a body that never left is the one who was there | who had only turned aside was greeted as back, twelve times in an hour (#13038) | World | built, not yet tested on a lamp | no |
+| 0.543 | `hearing/its_name`: what a sleeping lamp heard before something like its name opened its ears; `like_its_name` in `gate/senses` | its name's sound alone woke it for nothing, and missed 20 of 75 calls (#13038) | Hearing; Touch the gate's half | built, not yet tested on a lamp | no |
 
 The next free number is 0.160 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154 and 0.156 to 0.158 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 

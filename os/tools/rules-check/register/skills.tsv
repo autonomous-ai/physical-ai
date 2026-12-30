@@ -38,6 +38,7 @@ skills/package/speech.rs HAND_TOPICS	safety	Distinguish a physical request from 
 skills/package/speech.rs Make its [[do]] a task step (task = { task, run }), never a run step;	safety	Package validation error explaining how to return results without speaking from an unattended script.
 skills/package/speech.rs and end the agent's answer with the short spoken summary, never a dash.	safety	Package validation error explaining how to return results without speaking from an unattended script.
 skills/package/speech.rs have its scripts print what they found and never call lamp.say, lamp.sound, the speaker or control.sock;	safety	Package validation error explaining how to return results without speaking from an unattended script.
+skills/watch.rs LINES_KEPT	plumbing	how many ids of lines said aloud are kept in memory: a call names the line it answers, one or two back, and 64 is minutes of talk
 skills/wav.rs MOST_BYTES	safety	Existing size ceiling for a requested recording before reading the asset.
 skills/wav.rs MOST_FRAMES	safety	Existing size ceiling for a requested recording before decoding the PCM samples.
 skills/wav.rs SOUND_LOUDEST_DBFS	safety	Existing maximum window loudness for skill audio.

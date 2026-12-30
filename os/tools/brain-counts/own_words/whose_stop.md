@@ -1,0 +1,2 @@
+A lamp was telling something aloud, and somebody in the room said something with a word like stop, wait or hold in it. You are given their words, as they were written down. By these words, who or what is it that stops, waits or holds?
+Answer with one word: lamp if it is the lamp that is told to, also where they name nobody, as in "Stop it, please.", and other if it is somebody or something else: a person or an animal they call by name or speak to about what that one is doing, they themselves, a bus, a machine, the rain.

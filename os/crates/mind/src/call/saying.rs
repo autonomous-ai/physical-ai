@@ -54,6 +54,18 @@ impl Saying {
         self.own.between(from_us, until_us)
     }
 
+    /// Its words that sounded in a line from its start to its end, `until_us`: the line is read from all of that. None where
+    /// somebody's words had been read (`read_us`) and had ended (`spoke_us`) before the lamp said anything in it.
+    pub(super) fn until_its_end(
+        &self,
+        from_us: u64,
+        spoke_us: u64,
+        read_us: Option<u64>,
+        until_us: u64,
+    ) -> Option<String> {
+        self.own.until_its_end(from_us, spoke_us, read_us, until_us)
+    }
+
     /// Whether the last of them stand in a question, also when the rest of it wasn't said yet.
     pub(super) fn asks_between(&self, from_us: u64, until_us: u64) -> bool {
         self.own.asks_between(from_us, until_us)
@@ -125,6 +137,20 @@ impl Own {
         {
             self.played.pop_front();
         }
+    }
+
+    fn until_its_end(
+        &self,
+        from_us: u64,
+        spoke_us: u64,
+        read_us: Option<u64>,
+        until_us: u64,
+    ) -> Option<String> {
+        let theirs_us = read_us.map(|read_us| read_us.max(spoke_us));
+        if theirs_us.is_some_and(|theirs_us| self.between(from_us, theirs_us).is_none()) {
+            return None;
+        }
+        self.between(from_us, until_us)
     }
 
     /// Behind the last of its words that the list has, and behind what somebody had it forget. What is older than all the
@@ -294,6 +320,26 @@ mod tests {
             Some("[reading from a private account]")
         );
         assert_eq!(own.between(102 * S, 103 * S), None);
+    }
+
+    /// "Good night." and the lamp says it back while the line is still open: the first was read before, so nobody asks whether it
+    /// is the lamp's. Where nothing had been read, or its voice was there already, it may be.
+    #[test]
+    fn what_was_read_before_its_voice_is_not_its_own() {
+        let mut own = Own::default();
+        own.says(piece(0, "Good night!", 0, Some(24_000)));
+        sounds(&mut own, 0, 1, 102 * S);
+        let own_in = |spoke_us, read_us| own.until_its_end(100 * S, spoke_us, read_us, 103 * S);
+        assert_eq!(own_in(101 * S, Some(101 * S + S / 2)), None);
+        // Nothing read, read with its voice in it, or somebody spoke on over its voice.
+        for (spoke_us, read_us) in [
+            (101 * S, None),
+            (101 * S, Some(102 * S + S / 2)),
+            (102 * S + S / 2, Some(101 * S + S / 2)),
+        ] {
+            assert_eq!(own_in(spoke_us, read_us).as_deref(), Some("Good night!"));
+        }
+        assert_eq!(own.until_its_end(100 * S, 101 * S, None, 102 * S), None);
     }
 
     /// "Your mail:", the mail, "Shall I answer it?": the lamp asks nothing before its question, and is told of the mail

@@ -25,6 +25,8 @@ const ASKED: &str = "migration-asked.json";
 /// later attempt needs a new one.
 pub const ASK_LASTS_MS: u64 = 3 * 60 * 60 * 1000;
 const BASE: &str = "0fc31b4f00d76bf4515e4f5b325a021fb2c1c261";
+/// The unit the job [`advance`] starts runs as.
+pub(crate) const JOB_UNIT: &str = "lamp-product-migration.service";
 
 fn intermediate(product: &Build) -> Result<bool, String> {
     match (product.sequence, product.commit.as_str()) {
@@ -329,7 +331,7 @@ fn advance_once(
         "systemd-run",
         "--no-block",
         "--collect",
-        "--unit=lamp-product-migration.service",
+        &format!("--unit={JOB_UNIT}"),
         "--",
         "/opt/lampOS/update/current/lamp-update",
         command,

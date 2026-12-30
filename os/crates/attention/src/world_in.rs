@@ -11,9 +11,11 @@
 //! it, is counted once, as it comes: counted at each repeat, an old choice
 //! would look newer than whoever came after it.
 use crate::Attention;
-use pai_msgs::{Actor, CallKind, MindState, ThoughtAttends, TurnState, WorldSignals, WorldView};
+use pai_msgs::{
+    Actor, CallKind, MindState, Room, SaidBy, ThoughtAttends, TurnState, WorldSignals, WorldView,
+};
 
-/// How sure `pai-name` is, in percent, when the head turns to a name still being said. The light
+/// How sure `pai-name` is, in percent, when the head turns to its name, once for each hearing. The light
 /// lifts sooner; a turn of the head at nobody is seen by the whole room.
 const TURNS_AT: u8 = 90;
 
@@ -25,6 +27,8 @@ pub struct WorldIn {
     /// When the newest look of the eyes, and the newest name, were said.
     look_at: Option<u64>,
     name_at: Option<u64>,
+    /// The hearing that was surely the name last.
+    called: Option<u64>,
     /// When the mind said the newest word taken (`MindState::at_us`).
     mind_at: Option<u64>,
     /// What it attends to, and on this part's own clock when it last chose that,
@@ -35,7 +39,7 @@ pub struct WorldIn {
     said_to_it: Option<String>,
 }
 
-/// Whether what was said at `at_us` is another than the last, which it becomes.
+/// Whether what was said at `at_us`, or the hearing, is another than the last, which it becomes.
 fn another(last: &mut Option<u64>, at_us: u64) -> bool {
     last.replace(at_us) != Some(at_us)
 }
@@ -45,6 +49,7 @@ impl WorldIn {
     /// own clock. True if the eyes have looked again, at nobody too.
     pub fn feed(&mut self, attention: &mut Attention, view: &WorldView, now_us: u64) -> bool {
         attention.conversation(view.state.conversation_open);
+        attention.room_busy(view.state.room == Room::Busy);
         attention.here(view.here.map(|here| here.someone));
         attention.lamp_speaks(view.lamp.as_ref().is_some_and(|lamp| {
             lamp.doing
@@ -67,6 +72,18 @@ impl WorldIn {
         // to look up at.
         attention.body(signals.body.as_ref().map(|body| (&body.it, body.at_us)));
         self.called(attention, signals, first, now_us);
+        // Who said a line that called, by its own entry: it is told as the line ends, or once its last lips are read.
+        for told in view.happened.iter().flat_map(|told| &told.entries) {
+            let (Some(line), Some(heard)) = (&told.r#ref, &told.heard) else {
+                continue;
+            };
+            match heard.said_by() {
+                SaidBy::Somebody { face, .. } => attention.line_said(line, Some(face)),
+                SaidBy::NobodyInView => attention.line_said(line, None),
+                // Nobody can tell: the guess stays.
+                SaidBy::CantTell => {}
+            }
+        }
         // A line as it begins, before any word of it is known: who says it is
         // looked at, which shows them the lamp heard.
         if let Some(turn) = &signals.turn {
@@ -87,10 +104,10 @@ impl WorldIn {
         looked
     }
 
-    /// The lamp's name rising, while it is still being said, and a line called
-    /// by it, as `pai-call` judged it. Who called is the face seen as it is
-    /// read. In the `first` picture both are from before this program began,
-    /// and nobody is turned to for them.
+    /// The lamp's name, at the first word that is sure of it, still being said or
+    /// over, and a line called by it, as `pai-call` judged it. Who called is the
+    /// face seen as it is read. In the `first` picture both are from before this
+    /// program began, and nobody is turned to for them.
     fn called(
         &mut self,
         attention: &mut Attention,
@@ -100,12 +117,16 @@ impl WorldIn {
     ) {
         if let Some(name) = &signals.name
             && another(&mut self.name_at, name.at_us)
-            && name.rising
             && name.sure_percent >= TURNS_AT
-            && !first
         {
-            let ago_ms = name.at_us.saturating_sub(name.began_us) / 1_000;
-            attention.name_rising(u32::try_from(ago_ms).unwrap_or(u32::MAX), now_us);
+            // Each sure word of a name still being said may move the pick: a mouth is seen a
+            // moment later. The last word turns the head only where none of its hearing has.
+            // 0 is a writer that doesn't say which hearing.
+            let unheard = name.hearing != 0 && another(&mut self.called, name.hearing);
+            if (name.rising || unheard) && !first {
+                let ago_ms = name.at_us.saturating_sub(name.began_us) / 1_000;
+                attention.name_rising(u32::try_from(ago_ms).unwrap_or(u32::MAX), now_us);
+            }
         }
         if let Some(verdict) = &signals.verdict {
             if verdict.kind == Some(CallKind::Start) {
@@ -333,25 +354,42 @@ mod tests {
         assert_ne!(why("l2", over), Some(crate::Why::Called));
     }
 
-    /// The name rising makes the caller the focus; one the picture held before
-    /// this program began, and the name once it is sure, which the line's call
-    /// answers, do not.
+    /// The first sure word of a hearing makes the caller the focus, whether the name is
+    /// still being said or over, and no later word of it does; one the picture held before
+    /// this program began does not.
     #[test]
-    fn a_name_rising_is_taken_once_and_not_from_before_it_began() {
-        let name = |at_us: u64, over: bool| json!({ "began_us": at_us - 100_000, "at_us": at_us, "sure_percent": 95, "rising": !over });
+    fn a_hearing_is_taken_once_at_its_first_sure_word_and_not_from_before_it_began() {
+        let name = |at_us: u64, hearing: u64, percent: u8, rising: bool| json!({ "hearing": hearing, "began_us": at_us - 100_000, "at_us": at_us, "sure_percent": percent, "rising": rising });
+        let called = Some(crate::Why::Called);
         let (mut attention, mut world) = (Attention::new(), WorldIn::default());
-        let mut why = |at_us, sure, now_us| {
-            let said = json!({ "faces": someone(now_us), "name": name(at_us, sure) });
+        let mut why = |at_us, hearing, percent, rising, now_us| {
+            let said =
+                json!({ "faces": someone(now_us), "name": name(at_us, hearing, percent, rising) });
             world.feed(&mut attention, &picture(said), now_us);
             attention.focus(now_us).why
         };
-        let called = Some(crate::Why::Called);
-        assert_ne!(why(T0, false, T0), called);
-        assert_ne!(why(T0, false, T0 + S), called);
-        assert_eq!(why(T0 + 2 * S, false, T0 + 2 * S), called);
-        let over = T0 + 3 * S + crate::RISING_US;
-        assert_ne!(why(T0 + 2 * S, false, over), called);
-        assert_ne!(why(over, true, over), called);
+        assert_ne!(why(T0, 1, 95, true, T0), called);
+        // Told again when it is over: the same hearing as before this began.
+        assert_ne!(why(T0 + S, 1, 95, false, T0 + S), called);
+        // Only like the name while it was said, sure once it is over.
+        assert_ne!(why(T0 + 2 * S, 2, 50, true, T0 + 2 * S), called);
+        assert_eq!(why(T0 + 3 * S, 2, 95, false, T0 + 3 * S), called);
+        // Its last word makes no second glance.
+        let over = T0 + 4 * S + crate::RISING_US;
+        assert_ne!(why(T0 + 3 * S + 1, 2, 99, false, over), called);
+        assert_eq!(why(over, 3, 95, true, over), called);
+        let past = over + crate::RISING_US + S;
+        assert_ne!(why(over + 1, 3, 95, false, past), called);
+        // Today's ear, as before: a first sign that is sure and a surer word of it still being
+        // said each turn the head; its last word doesn't.
+        let (a, b, c) = (
+            past + S,
+            past + S + crate::RISING_US + 1,
+            past + 2 * S + 2 * crate::RISING_US,
+        );
+        assert_eq!(why(a, 4, 92, true, a), called);
+        assert_eq!(why(a + 1, 4, 99, true, b), called);
+        assert_ne!(why(a + 2, 4, 99, false, c), called);
         // Something only like it, for which the light lifts, turns no head.
         let like =
             json!({ "began_us": over, "at_us": over + 1, "sure_percent": 89, "rising": true });
@@ -482,6 +520,7 @@ mod tests {
                 felt_us: None,
                 unseen_since_us: None,
                 last_sign_us: None,
+                last_heard_us: None,
                 seen_empty: false,
             });
             world.feed(&mut attention, &view, now_us);
@@ -529,6 +568,7 @@ mod tests {
                     felt_us: None,
                     unseen_since_us: None,
                     last_sign_us: None,
+                    last_heard_us: None,
                     seen_empty: false,
                 });
                 view.people = serde_json::from_value(json!([{
@@ -550,6 +590,85 @@ mod tests {
             }
             let again = T0 + 21 * S;
             assert_eq!(asks(Some(again), again), (true, called), "{rising}");
+        }
+    }
+
+    /// The world's word that the room is busy is what leaves people alone.
+    #[test]
+    fn a_busy_room_is_taken_from_the_world() {
+        for room in ["quiet", "busy"] {
+            let (mut world, mut attention) = (WorldIn::default(), Attention::new());
+            let mut view = picture(json!({}));
+            view.state.room = serde_json::from_value(json!(room)).unwrap();
+            let face = json!({ "faces": [{ "id": "a", "xmin": 0.2, "ymin": 0.3, "xmax": 0.4, "ymax": 0.6,
+                "confidence": 0.9, "speaking": { "state": "yes", "score": 0.05 } }] });
+            attention.faces(&serde_json::from_value(face).unwrap(), T0);
+            world.feed(&mut attention, &view, T0);
+            assert_eq!(attention.focus(T0).why.is_some(), room == "quiet");
+        }
+    }
+
+    /// Who said a line that called is told by its own entry, late or early: nobody in view, and who was turned to is let
+    /// go of; somebody else, and it is theirs; them after all, and they are turned to again. Another line of the same
+    /// talk takes nothing from who called, and where nobody can tell the guess stays.
+    #[test]
+    fn who_said_the_line_that_called_is_who_is_turned_to() {
+        let nobody = || json!({ "unseen": true, "seen_by": "nobody_in_view" });
+        let by = |face: &str| json!({ "face": face, "seen_by": "face" });
+        for (case, told, who) in [
+            ("nobody", vec![("l-1", nobody())], None),
+            ("another line", vec![("l-2", nobody())], Some("a")),
+            ("can't tell", vec![("l-1", json!({}))], Some("a")),
+            ("somebody else", vec![("l-1", by("b"))], Some("b")),
+            ("her", vec![("l-1", by("a"))], Some("a")),
+            (
+                "her after all",
+                vec![("l-1", nobody()), ("l-1", by("a"))],
+                Some("a"),
+            ),
+        ] {
+            let (mut world, mut attention) = (WorldIn::default(), Attention::new());
+            let mut calls = |verdict: Option<&str>, heard: Option<serde_json::Value>, at: u64| {
+                let face = |id: &str, x: f64, looking: bool| {
+                    json!({ "id": id, "xmin": x - 0.1, "ymin": 0.3, "xmax": x + 0.1, "ymax": 0.6,
+                            "confidence": 0.9, "looking": looking })
+                };
+                let faces = json!({ "faces": [face("a", 0.3, true), face("b", 0.8, false)] });
+                attention.faces(&serde_json::from_value(faces).unwrap(), at);
+                let verdict = verdict.map(|line| {
+                    json!({ "line": line, "called": { "open": true, "why": "name" }, "waited_ms": 0,
+                            "at_us": at, "settled": true, "kind": "start" })
+                });
+                let mut view = picture(json!({ "verdict": verdict }));
+                view.happened = heard.map(|entry| serde_json::from_value(entry).unwrap());
+                world.feed(&mut attention, &view, at);
+                let focus = attention.focus(at);
+                let who = focus
+                    .track
+                    .filter(|_| focus.why == Some(crate::Why::Called));
+                (who, attention.ask(at, "boot").is_some())
+            };
+            calls(None, None, T0);
+            assert_eq!(
+                calls(Some("l-1"), None, T0 + S),
+                (Some("a".into()), true),
+                "{case}"
+            );
+            let mut last = (None, false);
+            for (n, (line, mut heard)) in told.into_iter().enumerate() {
+                heard["words"] = json!("hey lamp");
+                heard["faced"] = json!(true);
+                let at = T0 + (3 + n as u64) * S;
+                let entry = json!({ "n": n + 1, "entries": [{ "n": n + 1, "kind": "heard", "at_us": at,
+                    "since_us": at, "ref": line, "heard": heard }] });
+                last = calls(None, Some(entry), at);
+            }
+            assert_eq!(last.0.as_deref(), who, "{case}");
+            assert_eq!(
+                last.1,
+                who == Some("b") || case == "her after all",
+                "{case}: a turn"
+            );
         }
     }
 
@@ -623,6 +742,7 @@ mod tests {
                 felt_us: None,
                 unseen_since_us: None,
                 last_sign_us: None,
+                last_heard_us: None,
                 seen_empty: false,
             });
             view.people = serde_json::from_value(
@@ -666,7 +786,9 @@ mod tests {
             at += S / 2;
             let ids = [far.as_str()];
             let (asked, track) = asks(true, &[stays, (ids[0], &ids, 0.9, at)], at);
-            assert_eq!((asked, track.as_deref()), (false, Some("f2")), "{far}");
+            // Whom it was with is gone once a second has passed without them (`GONE_US`).
+            let with = if far == "far0" { "f1" } else { "f2" };
+            assert_eq!((asked, track.as_deref()), (false, Some(with)), "{far}");
         }
         let third = ("f5", &["f5"][..], 0.5, at + S);
         let (asked, track) = asks(true, &[stays, third], at + S);
@@ -679,5 +801,34 @@ mod tests {
             at + 2 * S,
         );
         assert_eq!((asked, track.as_deref()), (false, Some("f5")));
+    }
+
+    /// Somebody near reads, and one look misses their face: they are there all the same, for the second in which nobody is gone. The
+    /// world tells of those in its newest look alone, and they were let go of and taken up again (#13080, 29 Dec).
+    #[test]
+    fn whom_one_look_missed_is_still_near() {
+        let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+        // Beside them, somebody across the room.
+        let mut told = |there: bool, now_us: u64| {
+            let who: &[(&str, f64, bool)] = &[("far", 0.8, false), ("f1", 0.3, true)];
+            let who = &who[..1 + usize::from(there)];
+            let faces: Vec<_> = (who.iter())
+                .map(|(id, x, _)| {
+                    json!({ "id": id, "xmin": x, "ymin": 0.3, "xmax": x + 0.1, "ymax": 0.5, "confidence": 0.9 })
+                })
+                .collect();
+            let people = who.iter().map(|(id, _, near)| {
+                json!({ "track": id, "ids": [id], "known": false, "near": near, "facing": false, "speaking": false, "here_s": 5 })
+            });
+            let mut view = picture(json!({ "faces": { "at_us": now_us, "faces": faces } }));
+            view.people = serde_json::from_value(people.collect()).unwrap();
+            world.feed(&mut attention, &view, now_us);
+            attention.focus(now_us).track
+        };
+        assert_eq!(told(true, T0).as_deref(), Some("f1"));
+        assert_eq!(told(false, T0 + S / 4).as_deref(), Some("f1"));
+        assert_eq!(told(true, T0 + S / 2).as_deref(), Some("f1"));
+        assert_eq!(told(false, T0 + S).as_deref(), Some("f1"));
+        assert_eq!(told(false, T0 + 2 * S), None, "gone");
     }
 }
