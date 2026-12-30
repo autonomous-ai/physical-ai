@@ -62,7 +62,7 @@ pub fn is_new(kind: WorldEventKind) -> bool {
 /// Whether an event is always something a thought is waited for by (the page on #13196, 30 December, B 7): somebody comes, leaves or is known, a hand raised to it, a
 /// bang, a talk that is over, work that has ended, and that it may see and hear again. A hand that its pads feel, once it is off, and a turn to it once in a visit,
 /// are told apart by the stream ([`Fresh::touched`](crate::stream::Fresh::touched)). Everything else that happens is told with the next thought, and begins one
-/// only while a thought waits for it ([`crate::waits`]): a face that comes or goes, a laugh, the air, how loud it is. That it was shut on purpose is no news.
+/// only while a thought waits for it ([`crate::waits`]): a face that comes or goes, the air, how loud it is. That it was shut on purpose is no news.
 /// That a talk with it is over is for the stream to weigh, by whether anything was said in it ([`crate::stream::Fresh::talk_over`]).
 pub fn always(kind: WorldEventKind) -> bool {
     use WorldEventKind as Kind;
@@ -72,6 +72,7 @@ pub fn always(kind: WorldEventKind) -> bool {
             | Kind::Left
             | Kind::Known
             | Kind::HandRaised
+            | Kind::Laughed
             | Kind::SuddenSound
             | Kind::TaskEnded
             | Kind::Unmuted
@@ -93,6 +94,19 @@ pub struct Deeds {
 }
 
 impl Deeds {
+    /// What anybody was seen to do since `before`, in one word, or none: told as a fact, with no event, so nothing else begins a thought by it (Reviewer 5 and Radio on #13196,
+    /// 30 December; the product owner: "less, but don't lose anything"). A hand that let go has a word of its own (`touch`).
+    pub fn done_since(&self, before: &Self) -> Option<&'static str> {
+        let more = |(now, was): (&u32, &u32)| now > was;
+        if self.at_us[..3] != before.at_us[..3] {
+            Some("a feeling")
+        } else if self.times.iter().zip(&before.times).any(more) {
+            Some("a meal")
+        } else {
+            (self.music != before.music).then_some("music")
+        }
+    }
+
     /// Takes in what is so now: whether anybody did something since, or music began or ended.
     pub fn came(&mut self, now: &Now, world: &Value) -> bool {
         let before = *self;

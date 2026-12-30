@@ -1730,6 +1730,7 @@ fn run(args: Args) -> Result<(), String> {
             // At every look and not with a picture alone: that nobody was here is known too while the camera gives none or the line is down.
             if !view.world.is_null() {
                 describer.in_view(&view);
+                describer.turns(&view, now);
             }
             match glimpses.taken() {
                 Some(pai_thought::glimpse::Given::Picture(frame)) if view.awake && eyes_open => {
@@ -1737,9 +1738,9 @@ fn run(args: Args) -> Result<(), String> {
                     let wall_ms = wall_ms.map(|wall_ms| wall_ms.saturating_sub(now.saturating_sub(frame.at_us) / 1_000));
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
                         describer.show(&frame, now, at_ms);
-                        if let Some((ask, pictures)) = describer.newly_asked() {
+                        if let Some((ask, pictures, turned)) = describer.newly_asked() {
                             looks += 1;
-                            describer.is_recorded(stream.look_asked(looks, &ask, pictures, &view, now));
+                            describer.is_recorded(stream.look_asked(looks, &ask, (pictures, turned), &view, now));
                         }
                     }
                     if let Some(at_ms) = wall_ms {
@@ -2010,12 +2011,13 @@ fn run(args: Args) -> Result<(), String> {
                 if cost.asked + cost.written + cost.same + cost.failed + cost.unasked > 0 {
                     eprintln!(
                         "pai-thought: descriptions in the last minute: {} asked, {} written, {} \
-                         the same, {} failed, {} of a place it kept no picture of, {} with no word of how it stood, the longest \
+                         the same, {} failed, {} as somebody turned to it, {} of a place it kept no picture of, {} with no word of how it stood, the longest \
                          {} ms, {} not asked as nothing else was there",
                         cost.asked,
                         cost.written,
                         cost.same,
                         cost.failed,
+                        cost.turned,
                         cost.new_place,
                         cost.unplaced,
                         cost.longest_ms,
@@ -2282,7 +2284,7 @@ mod tests {
             ("faced_line", false, false),
             ("near", false, false),
             ("moved_back", false, false),
-            ("laughed", false, true),
+            ("laughed", true, true),
             ("called", false, false),
             ("touch", false, true),
             ("arrived", true, true),

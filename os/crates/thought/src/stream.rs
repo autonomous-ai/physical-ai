@@ -2539,6 +2539,8 @@ pub struct Stream {
     turned_told: Vec<(String, Option<String>)>,
     /// An event that begins a thought ([`crate::weigh::always`]) has come since.
     event_waits: bool,
+    /// So is what somebody was seen to do ([`crate::weigh::Deeds::done_since`]).
+    deed_waits: Option<&'static str>,
     /// So is that a talk with it was over.
     talk_waits: bool,
     /// Lines said on the phone, or to each other in a room that isn't quiet, have been heard, and that isn't over yet ([`Self::they_stopped`]).
@@ -2836,6 +2838,7 @@ impl Stream {
             turned_told: Vec::new(),
             event_waits: false,
             talk_waits: false,
+            deed_waits: None,
             on_the_phone: false,
             seen_on_a_call_us: None,
             they_talk: false,
@@ -6188,7 +6191,7 @@ impl Stream {
             due: view.world["signals"]["due"]["id"].clone(),
         });
         (self.event_waits, self.find_waits) = (false, false);
-        self.talk_waits = false;
+        (self.talk_waits, self.deed_waits) = (false, None);
         self.weigh_waits = false;
         // A hand that is still there when something else begins one has its own once it is off.
         if let Some(hand) = self
@@ -6364,7 +6367,9 @@ impl Stream {
         // the room was busy in every one of 31 an hour (28 Dec, #13080). Whoever comes to the lamp has `arrived` in a busy one too.
         let busy = view.world["room"] == "busy";
         let nobody = (self.alone || view.nobody_here) && !busy;
+        let before = self.deeds;
         let deed = self.deeds.came(&view.now, &view.world);
+        self.deed_waits = (self.deed_waits).or_else(|| self.deeds.done_since(&before));
         // The room as it finds it once its eyes are open again. That they open is told while it still gets up, and what it sees then passes by.
         let stands = (view.now.posture.as_ref()).is_some_and(|posture| posture.stand == "standing");
         self.unseen |= view.now.eyes_shut.is_some();
@@ -6641,8 +6646,16 @@ impl Stream {
         self.waits_for.sees(&view.world);
         self.touch_waits = self.touch_waits.max(fresh.touched);
         self.still_together(view, now_us);
-        if fresh.came.contains(&On::Another) && !self.more_together(view, now_us) {
-            fresh.came.retain(|on| *on != On::Another);
+        // Whoever joins those who are there begins one, whether a thought had waited for them or not, as whoever comes to an empty desk does: 2 of 13 who came or joined were
+        // thought about within 5 s (the product owner on #13196, 30 December: "less, but don't lose anything").
+        if fresh.came.contains(&On::Another) {
+            match self.more_together(view, now_us) {
+                true => {
+                    self.event_waits = true;
+                    self.begun_by.push("joined".into());
+                }
+                false => fresh.came.retain(|on| *on != On::Another),
+            }
         }
         self.begun_by.append(&mut fresh.begun_by);
         keep_newest(&mut self.begun_by, MOST_KEPT);
@@ -7309,7 +7322,7 @@ impl Stream {
         &self,
         n: u64,
         ask: &Ask,
-        pictures: Vec<u64>,
+        (pictures, turned): (Vec<u64>, bool),
         view: &View,
         now_us: u64,
     ) -> Option<About> {
@@ -7320,10 +7333,10 @@ impl Stream {
             cause: "look",
             cause_id: None,
             events: &[],
-            new: if pictures.len() > 1 {
-                "another"
-            } else {
-                "never seen"
+            new: match (turned, pictures.len()) {
+                (true, _) => "turned",
+                (_, 0 | 1) => "never seen",
+                _ => "another",
             },
             pictures,
             model,
@@ -7401,6 +7414,9 @@ impl Stream {
         }
         if self.talk_waits {
             return Some("a talk");
+        }
+        if self.deed_waits.is_some() {
+            return self.deed_waits;
         }
         // A look has named a thing or somebody that is new here, or gone.
         if self.find_waits {

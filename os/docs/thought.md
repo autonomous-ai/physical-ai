@@ -521,17 +521,18 @@ thought begins by the first of these that holds:
 | `first` | none since the start, a forget, or one that failed or whose answer can't be used: what that one had is untold still |
 | `need`, `unanswered` | somebody is in need, or its wake-up call has no answer: it thinks on, as the silence is the news |
 | `an hour` | an hour a thought named has come ("at 17:50 whether they are back"). The only one that holds asleep or shut as well, with what follows here down to `asked for` |
-| `event` | `weigh::always`: somebody comes, leaves or is known, a hand raised to it, a bang, work has ended, and it may see and hear again; or one was lost on the way, or `pai-world` began anew. Which it was stands beside it (`events`) |
+| `event` | `weigh::always`: somebody comes, joins those who are there (more in view than before in this stay), leaves or is known, a laugh, a hand raised to it, a bang, work has ended, and it may see and hear again; or one was lost on the way, or `pai-world` began anew. Which it was stands beside it (`events`) |
 | `touch` | a hand was on it and is off again: stroked for half a minute is one touch |
 | `a talk` | a talk with it is over in which its voice answered or something was said to it (`Stream::has_talked`): its name misheard is none |
+| `a feeling`, `a meal`, `music` | somebody was seen to yawn, stretch or cheer, to drink or eat, or music began or ended (`weigh::Deeds::done_since`): facts of the world's that come with no event |
 | `looked` | its small look has named a thing or somebody that is new here, or gone (`describe.rs`) |
-| `turned` | somebody turned to it: since somebody arrived at most once for each who is there, and again one whom it knows as somebody else (`turns_anew`): whoever sits at the desk looks up some 360 times an hour, for a second, and a face lost and found is another visit, which counts for the same one (`are_told`). Once fewer have been in view for ten minutes, those who left count no more (`leave_no_place`), and no more stand on the list for longer than that than were seen together |
+| `turned` | somebody turned to it *(and each time they look at it for a second its small look is asked for, below)*: since somebody arrived at most once for each who is there, and again one whom it knows as somebody else (`turns_anew`): whoever sits at the desk looks up some 360 times an hour, for a second, and a face lost and found is another visit, which counts for the same one (`are_told`). Once fewer have been in view for ten minutes, those who left count no more (`leave_no_place`), and no more stand on the list for longer than that than were seen together |
 | `own` | what a step had asked for failed or was cut, but not where another act took its place or it lay down to sleep (`is_outdone`; a hand or a "stop" does begin one), its words broke off, or an answer it had looked up is there. What ended as it was meant to begins none |
 | `a timer`, `a page`, `asked for` | a timer rings; a routine is due, something was asked of it, an account linked; whether what they wait for has happened got no answer |
 | **a name of its list** | **what a thought said it waits for** (`waits.rs`), below |
 | `looks up` | its own time is up |
 
-**Everything else that happens is told with the next thought and begins none:** a face that comes or goes, a laugh, what others say to each other, the light, the air, another picture that no look has said anything of, its own acts and words that went as they were meant to. *Words for the lamp begin none either:* its voice answers
+**Everything else that happens is told with the next thought and begins none:** a face that comes or goes, what others say to each other, the light, the air, another picture that no look has said anything of, its own acts and words that went as they were meant to. *Words for the lamp begin none either:* its voice answers
 them, and the thought comes once that talk is over; one that runs is let go for them as before (`Stream::theirs_first`).
 
 **What it waits for** is a line of its record, `waits for: their call, the air; again in 10; at 17:50 whether they are back; no more music`. The names are ten and the record gives them (`waits::NAMES`); one that isn't among them is passed over. Each is held against what the last whole thought was told, so what creeps adds up. That nobody can tell just now is no change, and what stood before it stands
@@ -550,6 +551,8 @@ The lamp still tells the next thought about every face event, and `arrived` and 
 **What found no room goes out by itself** (`Stream::is_there_room`), with no thought for it: once nobody has said a word for ten seconds, and in the same silence only once it has lasted twice as long, as somebody who listens on the phone is silent for minutes.
 
 What its voice did for a line is told as that, `your act: nod (did, by your voice, for what they had said)`: told only of a nod, the thought behind "just nod" nodded once more.
+
+**Whoever looks at it is looked at** (`Describer::turns`; the product owner on 30 December: "less, but don't lose anything"). A face turned to it for a second asks for a small look, at once and once for each time they turn, though the picture is hardly another one by it. A picture of it that comes while another look is under way is kept and asked of behind that. The eyes tell a turn and no smile, and not a glance at the lamp from one at the screen behind it; the look can, for some 500 tokens, and what it finds begins the thought. In the day's record such a look has `new: turned`.
 
 That somebody is speaking or has paused is a state its moment tells and no event of its list any more: these were three in four, and with a thought a minute they pushed out of its text who had come and who had left. Of who came and is out of sight as it thinks it is told both.
 

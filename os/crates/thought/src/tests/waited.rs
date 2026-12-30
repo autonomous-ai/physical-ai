@@ -1097,3 +1097,58 @@ async fn what_its_voice_did_for_them_is_told_as_that() {
     );
     assert!(told.contains("your act: move.look_at_face (did)"), "{told}");
 }
+
+/// Somebody laughs, or sits down beside whoever is there: thought about at once, though no thought had waited for it. The same face found again is nobody who joins.
+#[tokio::test]
+async fn a_laugh_and_whoever_joins_begin_a_thought_by_themselves() {
+    let (model, mut stream) = waits("nothing").await;
+    let came = || Fresh {
+        own: vec!["face_came (t-2)".into()],
+        came: vec![crate::waits::On::Another],
+        ..Fresh::default()
+    };
+    let laughs = Fresh {
+        events: vec!["laughed (t-1)".into()],
+        begins: true,
+        ..Fresh::default()
+    };
+    let people = json!([{"track": "t-1"}, {"track": "t-2"}]);
+    let two = desk(json!({"people": people}));
+    let doing = |more: serde_json::Value, heard: serde_json::Value| {
+        let mut seen = json!({"drank_times": 1, "ate_times": 0});
+        seen.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        desk(json!({"people": people, "heard": heard,
+            "signals": {"desk": {"state": "at_desk", "since_us": 1, "sitting_since_us": 1, "seen_more": seen}}}))
+    };
+    let yawned = doing(json!({"yawned_us": 95_000_000}), json!({}));
+    let drinks = doing(
+        json!({"yawned_us": 95_000_000, "drank_times": 2}),
+        json!({}),
+    );
+    let music = doing(
+        json!({"yawned_us": 95_000_000, "drank_times": 2}),
+        json!({"music_playing_s": 1}),
+    );
+    for (what, at_s, view, fresh, thoughts) in [
+        ("a laugh", 20, &plain(), laughs, 1),
+        ("their own face again", 40, &plain(), came(), 0),
+        ("somebody joins", 60, &two, came(), 1),
+        ("one of them again", 80, &two, came(), 0),
+        (
+            "a yawn, that no thought had waited for",
+            100,
+            &yawned,
+            Fresh::default(),
+            1,
+        ),
+        ("the same yawn", 120, &yawned, Fresh::default(), 0),
+        ("a sip", 140, &drinks, Fresh::default(), 1),
+        ("music begins", 160, &music, Fresh::default(), 1),
+        ("and plays on", 180, &music, Fresh::default(), 0),
+    ] {
+        let began = thoughts_in(&mut stream, &model, (at_s, 20), view, false, fresh).await;
+        assert_eq!(began, thoughts, "{what}: {:?}", stream.take_news());
+    }
+}
