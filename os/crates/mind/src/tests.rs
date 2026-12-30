@@ -29546,6 +29546,65 @@ async fn a_danger_does_not_wait_for_the_end_of_their_call_or_of_its_own_answer()
     }
 }
 
+/// They had just said something to the lamp as the thinking wished to warn them, and the talk has that line. What its eyes saw is no
+/// answer to it: a danger goes on by itself, as a warning, also when nobody can tell. A wish that is none is the talk's, as before, and
+/// so is each one its eyes had no part in, of which nobody asks.
+#[tokio::test]
+async fn a_danger_its_eyes_saw_is_no_second_answer_to_their_line() {
+    use moment::LineEnd;
+    let (yes, no) = (Some("yes"), Some("no"));
+    let the_talks = Some(moment::quiet::THE_TALKS);
+    for end in [LineEnd::Answered, LineEnd::Silent] {
+        for (what, saw, wish, hurt, danger, quiet) in [
+            ("a danger", true, yes, yes, "yes", None),
+            ("nobody can tell", true, None, yes, "yes", None),
+            ("of no danger in its words", true, yes, no, "no", the_talks),
+            ("no danger", true, no, no, "no", the_talks),
+            ("not seen", false, yes, no, "no", the_talks),
+        ] {
+            let warns = quiet.is_none();
+            // Nothing was said to their line yet: what is no warning is the answer to it then, as before.
+            let answers = end == LineEnd::Silent && (wish == no || !saw);
+            let what = format!("{what}, {end:?}");
+            let model = Arc::new(AtTheDoor {
+                wish,
+                hurt,
+                danger,
+                told: Default::default(),
+            });
+            let hearing = Arc::new(Hearing::default());
+            *hearing.said_to.lock().unwrap() = Some(held::SaidTo::TheLamp);
+            let stage = Arc::new(Stage {
+                says_end: Some(Went::Did),
+                ..Stage::default()
+            });
+            let kept = Arc::new(Kept::default());
+            let mind = Mind::new(model.clone(), hearing, kept, stage.clone());
+            mind.line_is("world-line-2", end);
+            let mut args = json!({(pai_msgs::MindTalk::HEARD): "world-line-2"});
+            if saw {
+                args[pai_msgs::MindTalk::HURTS] = json!("Somebody would be hurt by it badly: Ana.");
+            }
+            let talk = json!({"id": "s-7-1", "what": A_WISH, "args": args});
+            let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+            let by = std::time::Instant::now() + Duration::from_secs(4);
+            let decision = mind.talk_by(talk, by, |_| {}).await;
+            assert_eq!(
+                decision.said,
+                warns || answers,
+                "{what}: {:?}",
+                decision.quiet
+            );
+            let quiet = quiet.filter(|_| !answers);
+            assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+            assert_eq!(model.told.lock().unwrap().len(), usize::from(saw), "{what}");
+            if decision.said {
+                assert_eq!(*stage.said_warns.lock().unwrap(), [warns], "{what}");
+            }
+        }
+    }
+}
+
 /// The warning belongs to the wish. It clears both a possible repeat
 /// and a conversation, even if neither question ever comes back.
 #[tokio::test]
@@ -30164,6 +30223,13 @@ async fn in_their_quiet_night_only_a_danger_is_said_unasked() {
             true,
         ),
         (
+            "a danger, written slowly",
+            true,
+            "The pan is on fire!",
+            [word("yes"), word("no")],
+            true,
+        ),
+        (
             "a danger, known late",
             true,
             "The pan is on fire!",
@@ -30193,6 +30259,10 @@ async fn in_their_quiet_night_only_a_danger_is_said_unasked() {
         ),
     ] {
         let mut turns = vec![Turn::says(&[says])];
+        if what.ends_with("written slowly") {
+            let slowly = Turn::says(&[says, " Quick,", " come", " here."]);
+            turns = vec![slowly.every(moment::WHOLE_WITHIN / 2)];
+        }
         turns.extend(asked);
         let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         *room.world.lock().unwrap() = Some(json!({"quiet_hours": night}));

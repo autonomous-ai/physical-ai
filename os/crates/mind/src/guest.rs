@@ -390,25 +390,21 @@ impl Mind {
         true
     }
 
-    /// Whether what the lamp `wishes` to say while they are on the phone, or while it is saying an answer, is of a danger, by the wish
-    /// and by what its eyes said of who will be `hurt`. Without an answer in time it is one only if `unclear`: else it waits for the
-    /// end of that, as all else does.
-    pub(crate) async fn is_surely_a_danger(
+    /// Whether what the lamp `wishes` to say is of a danger, by the wish and by what its eyes said of who will be `hurt`, before anything
+    /// else keeps it: their call, the answer it is saying, or that the talk has their line. None without an answer by `until`.
+    pub(crate) async fn tells_of_a_danger(
         &self,
         wishes: &str,
         hurts: Option<&str>,
-        unclear: bool,
         until: Instant,
-    ) -> bool {
+    ) -> Option<bool> {
         let danger = self.guest_ask(IN_DANGER, means_to_say(wishes, hurts));
         let danger = Self::guest_word(danger, until).await;
-        let warns = danger.map_or(unclear, |danger| danger == "yes");
-        if warns {
-            eprintln!(
-                "pai-mind: they are on the phone or it is saying an answer, and it is a danger: it doesn't wait"
-            );
-        }
-        warns
+        eprintln!(
+            "pai-mind: something keeps its own words, and they are of a danger: {}",
+            danger.as_deref().unwrap_or("not known")
+        );
+        danger.map(|danger| danger == "yes")
     }
 
     pub(crate) fn guest_ask(&self, question: &str, asked: String) -> Answer {

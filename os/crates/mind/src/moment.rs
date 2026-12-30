@@ -903,9 +903,25 @@ impl Mind {
         // the lamp, the talk answers it, and what the stream has to say to it is no second answer. One
         // the talk came to nothing with is still to be answered: by this one, once it is said.
         let mut makes_up = false;
-        if !due
+        // What its eyes saw is no answer to that line, and the talk knows nothing of it: as a warning it goes on by itself, also when
+        // nobody can tell (Reviewer 1 on #13270, 31 Dec). Asked once, the answer holds for what else would keep it.
+        let mut danger = None;
+        let until = by.checked_sub(TO_WORD_IT).unwrap_or(by);
+        let hurts = talk.hurts.clone();
+        let hurts = hurts.as_deref().filter(|_| !talk.asks_sign_in());
+        let mut past = None;
+        let the_talks = match &talk.heard {
+            Some(line) => !due && self.is_the_talks(line, by).await,
+            None => false,
+        };
+        if the_talks && hurts.is_some() {
+            let tells = self.tells_of_a_danger(&talk.what, hurts, until).await;
+            past = tells.unwrap_or(true).then_some(quiet::THE_TALKS);
+            danger = Some(tells);
+        }
+        if the_talks
+            && past.is_none()
             && let Some(line) = &talk.heard
-            && self.is_the_talks(line, by).await
         {
             if !self.still_without_answer(line).await {
                 let kept = Taken {
@@ -929,19 +945,16 @@ impl Mind {
         // A danger waits for no call: on the phone too they are told that the pan is on fire. Nor for the end of an answer the
         // lamp is saying: the voice breaks that off for a warning and goes on with it afterwards. From here on it goes the way
         // of each remark, whose words are weighed again.
-        let warns = busy.is_some()
-            && talk.answers.is_none()
-            && !talk.asks_sign_in()
-            && self
-                .is_surely_a_danger(
-                    &talk.what,
-                    talk.hurts.as_deref(),
-                    // Over its own answer only a clear yes: a wrong one breaks into the story they asked for.
-                    talk.hurts.is_some() && busy == Some(quiet::ON_A_CALL),
-                    by.checked_sub(TO_WORD_IT).unwrap_or(by),
-                )
-                .await;
-        let past = busy.filter(|_| warns);
+        let mut warns = false;
+        if busy.is_some() && talk.answers.is_none() && !talk.asks_sign_in() {
+            let tells = match danger {
+                Some(tells) => tells,
+                None => self.tells_of_a_danger(&talk.what, hurts, until).await,
+            };
+            // Over its own answer only a clear yes: a wrong one breaks into the story they asked for.
+            warns = tells.unwrap_or(hurts.is_some() && busy == Some(quiet::ON_A_CALL));
+        }
+        let past = busy.filter(|_| warns).or(past);
         if let Some(why) = busy.filter(|_| !warns) {
             return self
                 .quiet(&mut reply, nothing, decide(false, Some(why)))
@@ -1549,10 +1562,10 @@ impl Mind {
         // alone, and the rest follows them.
         let left = deadline.saturating_duration_since(Instant::now());
         // Words no record may have go in one ask, so that the decision that says so is out before
-        // they are heard. So do its own beside somebody in need: they are weighed whole.
+        // they are heard. So do its own beside somebody in need and in their quiet night: they are weighed whole.
         let soon = match decide(true, None).withheld {
             Some(_) => left,
-            None if in_need => left,
+            None if in_need || night => left,
             None => WHOLE_WITHIN.min(left),
         };
         // One sentence is only complete as the model finishes: nothing more comes to be read.
