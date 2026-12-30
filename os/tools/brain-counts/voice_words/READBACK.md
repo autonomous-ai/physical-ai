@@ -31,3 +31,16 @@ python3 -B -I readback.py check "$OUT" "$BUS" --listen --compare
 - Match the exact SDK speech start and complete played samples to the independent recording. The clip comes from the lamp’s digital output and cannot prove how the room sounded. The language and provider come from Pipeline’s settings check and journal. Unconfirmed identity, a missing clip or an uncertain word stays open.
 - Compare every spoken word in order, counting additions, omissions and substitutions. Ignore punctuation and case. Keep accents. For Chinese and Japanese the screen compares characters without spaces. A fluent listener judges words, including alternate written forms. A reader discrepancy alone does not establish a voice error.
 - Report each language separately out of ten, including unplayed and uncertain IDs. A clean line needs the intended language, all words right, first nonzero playback within 1,000 ms of the ask and no audible break. Review any unexplained gap of at least 5 ms. The printed timing count is a diagnostic. The board requires a real lamp and an independent checker. Report only aggregate counts, case IDs, build and uncertainty on the issue.
+
+## ElevenLabs names and numbers
+
+Use the same procedure with `BLOCK=names`, English and the usual ElevenLabs voice. Reserve two minutes. Every line contains a name and a number or time. Four words or fewer keep it in a single request. The ten distinct character lengths let us check the order without writing speech to the journal.
+
+Keep the unfiltered `pai-speak` journal for just this block in short-unix format, from after the voice is ready until the last reply ends. Use a separate bus capture as above. Run on the recording Mac.
+
+```sh
+python3 -B -I readback.py journal "$OUT" "$JOURNAL"
+python3 -B -I readback.py check "$OUT" "$BUS" --listen --compare
+```
+
+D3 uses the service clock. Add connect, answer and first audio as in Sounds’ `took.py`. Count requests within 200 ms, including exactly 200. A mixed, retried or incomplete block cannot establish ten cleanly attributable measurements. Keep failures and missing IDs in the report. Do not rerun them. Verify the capture covers the right slot before counting. Report playback and pronunciation separately. A number spoken with the same value or a name spelled differently but pronounced correctly is fine. A wrong person, time, amount or unit is a miss.

@@ -23,6 +23,36 @@ class Readback(unittest.TestCase):
         self.assertEqual(rb.tokens("我 们。", "zh"), ["我", "们"])
         self.assertNotEqual(rb.tokens("まだ", "ja"), rb.tokens("まで", "ja"))
 
+    def test_names(self):
+        items = rb.prompts("names")
+        self.assertEqual(len({len(p["text"]) for p in items}), 10)
+        self.assertTrue(all(len(p["text"].split()) <= 4 for p in items))
+        self.assertEqual(rb.tokens("8:05", "en"), rb.tokens("eight oh five", "en"))
+        self.assertNotEqual(rb.tokens("125", "en"), rb.tokens("one hundred twenty four", "en"))
+
+    def test_journal(self):
+        with TemporaryDirectory() as tmp, redirect_stdout(StringIO()) as out:
+            folder = Path(tmp)
+            items = rb.prompts("names")
+            (folder / "run.json").write_text(json.dumps(dict(block="names", lamp="fixture",
+                                            build="testing", prompts=rb.digest(items))))
+            lines = [json.dumps(dict(id=p["id"], line="spoken",
+                                events={"act/progress":[{"id":p["id"]}]})) for p in items]
+            (folder / "plays.jsonl").write_text("\n".join(lines))
+            records = [f"{10+i}.50 pai-speak: {len(p['text'])} letters from elevenlabs: "
+                       f"connected 50 ms, answered 100 ms, first sound {50+i} ms, "
+                       "whole 8 ms; 220 ms in all" for i,p in enumerate(items)]
+            args = SimpleNamespace(folder=folder, journal=folder/"journal")
+            args.journal.write_text("\n".join(records))
+            rb.journal(args)
+            self.assertIn("within 200 ms 1 /10", out.getvalue())
+            for bad in [records[:-1], records + records[:1], records[:1]*10,
+                        [s.replace("elevenlabs", "openai") for s in records],
+                        [s.replace("whole 8 ms", "whole never") for s in records]]:
+                args.journal.write_text("\n".join(bad))
+                with self.assertRaises(ValueError):
+                    rb.journal(args)
+
     def test_score(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp) / "test"

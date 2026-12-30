@@ -15,8 +15,12 @@ import lamp_listen
 import lamp_pair
 import lamp_run
 
+sys.path.insert(0, str(HERE.parent / "voice_took"))
+import took
+
 LANGS = ("en", "vi", "ja", "zh", "ko", "fr", "da", "es")
 BLOCKS = {lang: ("languages.tsv", lang, "usual", lang) for lang in LANGS}
+BLOCKS["names"] = ("names.tsv", "nn", "elevenlabs", "en")
 
 
 def prompts(block):
@@ -64,6 +68,8 @@ def load(folder):
 
 
 def tokens(text, lang):
+    if lang == "en":
+        return lamp_pair.words(text)
     normalized = unicodedata.normalize("NFC", text.casefold())
     words = re.findall(r"[^\W_]+", normalized)
     # No word boundaries in these scripts. Keep the character comparison separate.
@@ -116,6 +122,32 @@ def check(args):
           on_time, "/10  diagnostic only")
 
 
+def journal(args):
+    """D3 measures the service request, independently of playback timing."""
+    meta, items, rows = load(args.folder)
+    if meta["block"] != "names" or len(rows) != 10:
+        raise ValueError("Need the complete names block")
+    with args.journal.open(encoding="utf-8") as source:
+        requests = took.read(source)
+    if len(requests) != 10:
+        raise ValueError("Extra requests, fallback or missing journal")
+    starts = set()
+    first = []
+    for item, row, request in zip(items, rows, requests):
+        acts = row["events"]["act/progress"]
+        if (len(acts) != 1 or acts[0]["id"] in starts or row["line"] != "spoken"
+                or request["letters"] != len(item["text"]) or request["maker"] != "elevenlabs"
+                or request["again"] or request["ended"] or request["to_first"] is None
+                or request.get("whole") is None):
+            raise ValueError("The block and journal do not identify ten complete requests")
+        starts.add(acts[0]["id"])
+        first.append(request["to_first"])
+    print(meta["build"], "names and numbers, ElevenLabs request to first sound")
+    for item, ms in zip(items, first):
+        print(item["id"], ms, "ms")
+    print("within", took.SOON_MS, "ms", sum(ms <= took.SOON_MS for ms in first), "/10")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(required=True)
@@ -129,6 +161,10 @@ def main():
     play.add_argument("--lamp", required=True)
     play.add_argument("--build", required=True)
     play.set_defaults(fn=run)
+    timing = sub.add_parser("journal")
+    timing.add_argument("folder", type=Path)
+    timing.add_argument("journal", type=Path)
+    timing.set_defaults(fn=journal)
     score = sub.add_parser("check")
     score.add_argument("folder", type=Path)
     score.add_argument("bus", type=Path)
