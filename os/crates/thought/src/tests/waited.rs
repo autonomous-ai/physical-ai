@@ -2318,6 +2318,125 @@ async fn a_warning_that_waits_for_room_gives_way_to_no_remark() {
     }
 }
 
+/// A pan burns and a child climbs on the sill, both within one story of the lamp's: the newer is asked for first and the other behind it, not beside it. Whichever a look no longer finds isn't said, and of one
+/// danger, cut short in one of the two, only one is kept. Muted, none is.
+#[tokio::test]
+async fn a_warning_of_another_danger_waits_its_turn() {
+    let ask = |id: &str, at_s: u64, hurts: &str| pai_msgs::ActRequest {
+        id: id.into(),
+        at_us: at_s * 1_000_000,
+        action: crate::record::Action {
+            kind: Kind::Talk,
+            what: format!("say {id}"),
+            answers: None,
+            args: (!hurts.is_empty())
+                .then(|| (pai_msgs::MindTalk::HURTS.to_owned(), json!(hurts)))
+                .into_iter()
+                .collect(),
+        },
+        ..skill_act()
+    };
+    let (pan, sill) = ("a pan burns.", "a child falls.");
+    let safe = |of: &str| Fresh {
+        safe: vec![of.to_owned()],
+        ..Fresh::default()
+    };
+    let muted = || {
+        let mut fresh = Fresh::default();
+        fresh.is_hushed(75_000_000, crate::stream::MUTED);
+        fresh
+    };
+    for (what, kept, then, said) in [
+        (
+            "two dangers",
+            vec![("1-0", 63, pan), ("2-0", 64, sill)],
+            Fresh::default(),
+            vec!["2-0", "1-0"],
+        ),
+        (
+            "the older comes back last",
+            vec![("2-0", 64, sill), ("1-0", 63, pan)],
+            Fresh::default(),
+            vec!["2-0", "1-0"],
+        ),
+        (
+            "a remark behind both",
+            vec![("1-0", 63, pan), ("2-0", 64, sill), ("3-0", 65, "")],
+            Fresh::default(),
+            vec!["2-0", "1-0"],
+        ),
+        (
+            "one danger twice",
+            vec![("1-0", 63, pan), ("2-0", 64, "a pan bu")],
+            Fresh::default(),
+            vec!["2-0"],
+        ),
+        (
+            "and once more",
+            vec![("1-0", 63, pan), ("2-0", 64, sill), ("3-0", 65, pan)],
+            Fresh::default(),
+            vec!["3-0", "2-0"],
+        ),
+        (
+            "the older is over",
+            vec![("1-0", 63, pan), ("2-0", 64, sill)],
+            safe(pan),
+            vec!["2-0"],
+        ),
+        (
+            "the newer is over",
+            vec![("1-0", 63, pan), ("2-0", 64, sill)],
+            safe(sill),
+            vec!["1-0"],
+        ),
+        (
+            "muted",
+            vec![("1-0", 63, pan), ("2-0", 64, sill)],
+            muted(),
+            vec![],
+        ),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&[RECORD]); 20]);
+        let mut stream = Stream::new(model, "opening".into());
+        for (id, at_s, hurts) in kept {
+            stream.keeps_for_room(ask(id, at_s, hurts));
+        }
+        let _ = picked(
+            &mut stream,
+            70_000_000,
+            &stale(true, "stuffy"),
+            Fresh::default(),
+        )
+        .await;
+        let (mut asked, mut then) = (Vec::<String>::new(), Some(then));
+        for at_s in 0..40_u64 {
+            let mut fresh = then.take().unwrap_or_default();
+            // Each is said, some seconds behind its asking; until then nothing else is asked for.
+            if at_s % 8 == 7 {
+                let ended = asked.last().map(|id| Did {
+                    at_us: (90 + at_s) * 1_000_000,
+                    ask: id.clone(),
+                    what: "talk".into(),
+                    went: "did".into(),
+                });
+                fresh.did.extend(ended);
+            }
+            let before = asked.len();
+            for out in stream.poll((90 + at_s) * 1_000_000, &stale(false, "stuffy"), fresh) {
+                if let Out::Say(say) = out {
+                    asked.push(say.id.clone());
+                }
+            }
+            assert!(asked.len() - before <= 1, "{what}: {asked:?}");
+            tokio::time::sleep(Duration::from_millis(3)).await;
+        }
+        let of: Vec<_> = (asked.iter())
+            .filter_map(|id| Some(id.split_once("-again")?.0))
+            .collect();
+        assert_eq!(of, said, "{what}: {asked:?}");
+    }
+}
+
 /// A look sees that somebody is about to be hurt: a thought begins by that before anything else, writes its actions first and is told it word for word. Seen once more at the same place it begins none.
 #[tokio::test]
 async fn that_somebody_is_about_to_be_hurt_begins_a_thought_before_all_else() {
