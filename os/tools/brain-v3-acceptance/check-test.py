@@ -4840,6 +4840,8 @@ def danger_test():
         fact = "2 s ago, you looked there just now. What may well happen there next: it burns. Somebody would be hurt by it badly: them."
         # What an older moment had stands in the history of every later one.
         asks = [ask(at, fact) for at in told] + [{"scene_us": 100 * S, "body": {"messages": [{"role": "user", "content": fact}, {"role": "user", "content": "nothing new"}]}}]
+        # And a skill's question is told of it as well.
+        asks.append(ask_of_skills(98, fact))
         r.files = {"thought.jsonl": stream_asked(asks)}
         return r.run(scene, "--thought-asked", "{dir}/thought.jsonl")
     expect("danger-told: called out once passes", run("danger-told", (80,), (83,)), 0, "PASS called-out-soon")
