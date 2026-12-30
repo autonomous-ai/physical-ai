@@ -4,7 +4,6 @@ mind/acts.rs Never ask when that is.	plumbing	what the function takes: an occasi
 mind/acts.rs \"forget what I told you about Anna\", never \"never mind\" or \"forget it\".	plumbing	what the function is for: words that only end a topic name nothing to forget; it stood there before
 mind/aloud.rs LOOK_EVERY	plumbing	how often a wait for the words' own outcome looks whether a newer line came
 mind/aloud.rs MOST_SAY_BYTES	plumbing	the most bytes one `voice/say` takes, the voice's own limit; a longer answer goes in parts
-mind/aloud.rs ONLINE_EVERY	plumbing	how often the wait for the internet to be back looks, as robot/online itself is said once a second; what ends the wait is that word, not a time
 mind/aloud.rs READ_EVERY	plumbing	the reader thread's longest wait for one message
 mind/app_phrases.rs TAKEN_WITHIN	plumbing	how long a start is waited on; pai-control lets go of an offer after the same time
 mind/asked_first.rs Do not ask about turning off or claim readiness.	safety	a missing arm receipt cannot be presented as a safe fold

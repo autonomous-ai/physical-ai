@@ -20135,41 +20135,6 @@ async fn the_old_voice_still_words_a_failed_answer_itself() {
     }
 }
 
-/// Told that the internet is away and that it will be back, they are told once it is, if somebody is
-/// there. Not when they said something since: the answer shows it.
-#[tokio::test]
-async fn the_lamp_says_that_it_is_back_to_who_was_told_it_was_away() {
-    use pai_msgs::trouble::{BACK_ONLINE, OFFLINE};
-    for (there, asks_since, says) in [(1, false, true), (0, false, false), (1, true, false)] {
-        let room = Room::default();
-        *room.online.lock().unwrap() = Some(false);
-        *room.world.lock().unwrap() = Some(json!({"people_in_view": there}));
-        let online = room.online.clone();
-        let turns = vec![Turn::says(&[]).ending(End::Failed), Turn::says(&["Three."])];
-        let (mind, _, _, stage, _) = in_a_room(room, Some(Went::Did), turns);
-        let called = |id| Line {
-            why: Some(pai_msgs::CalledWhy::Name),
-            ..said_ago(id, "what time is it", 0)
-        };
-        mind.hear_aloud(called("h-1.2-3")).await.expect("tried");
-        let said = |stage: &Stage| -> Vec<String> {
-            let pieces = stage.pieces.lock().unwrap();
-            pieces.iter().map(|(piece, _)| piece.text.clone()).collect()
-        };
-        assert_eq!(said(&stage), [OFFLINE]);
-        if asks_since {
-            mind.hear_aloud(called("h-1.2-4")).await.expect("answered");
-        }
-        *online.lock().unwrap() = Some(true);
-        tokio::time::sleep(Duration::from_millis(1_500)).await;
-        let back = said(&stage)
-            .iter()
-            .filter(|said| *said == BACK_ONLINE)
-            .count();
-        assert_eq!(back, usize::from(says), "{there} {asks_since}");
-    }
-}
-
 /// A line that has its answer already is told again as one with no words: the lamp thinks no longer.
 #[tokio::test]
 async fn a_line_answered_already_is_told_as_one_with_no_words() {
@@ -20226,7 +20191,7 @@ struct Room {
     /// Muted, or its slide is closed.
     shut: std::sync::atomic::AtomicBool,
     /// `robot/online`.
-    online: Arc<Mutex<Option<bool>>>,
+    online: Mutex<Option<bool>>,
     /// The time and the day, by a clock that is set.
     time: Option<String>,
 }

@@ -24,8 +24,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
 
-/// How often `robot/online` is said again.
-const ONLINE_EVERY: Duration = Duration::from_secs(1);
 /// How often a wait for a part's end looks whether a newer line came.
 pub(crate) const LOOK_EVERY: Duration = Duration::from_millis(100);
 
@@ -768,7 +766,6 @@ enum Trouble {
 fn own_line(line: &str) -> OwnLine {
     match line {
         trouble::OFFLINE => OwnLine::Offline,
-        trouble::BACK_ONLINE => OwnLine::BackOnline,
         trouble::SLOW => OwnLine::ServiceDown,
         pai_msgs::TURN_LOST => OwnLine::TurnLost,
         _ => OwnLine::Other,
@@ -2037,11 +2034,7 @@ impl Mind {
             talk.id
         );
         let own = place.is_none().then(|| own_line(line));
-        let said = (self.say_line(talk.answers, talk.lines, (own, words))).await;
-        if said && place.is_none() && line == trouble::OFFLINE {
-            self.say_when_online_again();
-        }
-        said
+        self.say_line(talk.answers, talk.lines, (own, words)).await
     }
 
     /// Says `words`, the sentence of the lamp's own that `own` names, as all there is of a talk that answers
@@ -2086,29 +2079,6 @@ impl Mind {
             self.over(&first, Some(line), &by).await,
             Some((Went::Did, _))
         )
-    }
-
-    /// The lamp said that it can't reach the internet and will be back: once it can again, it says so,
-    /// if somebody is there to hear it. Not when a line was said to it since: that one's answer shows it.
-    fn say_when_online_again(&self) {
-        let Some(mind) = self.me.upgrade() else {
-            return;
-        };
-        let turn = self.newest.load(Ordering::SeqCst);
-        tokio::spawn(async move {
-            while mind.senses.online() != Some(true) {
-                tokio::time::sleep(ONLINE_EVERY).await;
-                if mind.newest.load(Ordering::SeqCst) != turn {
-                    return;
-                }
-            }
-            let there = mind.world().await;
-            if there.is_some_and(|world| world["people_in_view"].as_u64().unwrap_or(0) > 0) {
-                let words = trouble::in_language(trouble::BACK_ONLINE, &mind.senses.place().1);
-                mind.say_line("", &[], (Some(OwnLine::BackOnline), words.to_owned()))
-                    .await;
-            }
-        });
     }
 
     /// Tells the voice that `line` gets no words, by a talk of one empty piece: the lamp thinks of

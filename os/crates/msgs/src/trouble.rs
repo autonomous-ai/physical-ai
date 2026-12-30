@@ -12,14 +12,12 @@ pub const SLOW: &str = "Sorry, my thoughts are slow just now. Ask me again in a 
 pub const LIMIT: &str = "I've hit my usage limit.";
 /// The lamp's own account is signed out, and nothing that goes over it answers: somebody has to set it up.
 pub const SIGNED_OUT: &str = "I've been signed out. Please set me up again in the app.";
-/// The internet is there again, for who was told that it wasn't.
-pub const BACK_ONLINE: &str = "I'm back online.";
 
 /// The languages of [`LINES`], English first.
 const LANGUAGES: [&str; 8] = ["en", "vi", "ja", "zh", "ko", "fr", "da", "es"];
 
 /// Each line in every language the lamp speaks, in the order of [`LANGUAGES`].
-const LINES: [[&str; 8]; 6] = [
+const LINES: [[&str; 8]; 5] = [
     [
         OFFLINE,
         "Xin lỗi, giờ mình không kết nối được internet. Mình sẽ quay lại sớm thôi.",
@@ -59,16 +57,6 @@ const LINES: [[&str; 8]; 6] = [
         "J'ai été déconnectée. Configurez-moi à nouveau dans l'application, s'il vous plaît.",
         "Jeg er blevet logget ud. Sæt mig op igen i appen.",
         "Se cerró mi sesión. Configúrame de nuevo en la app, por favor.",
-    ],
-    [
-        BACK_ONLINE,
-        "Mình kết nối lại rồi nhé.",
-        "またつながったよ。",
-        "我又连上网了。",
-        "다시 연결됐어요.",
-        "Je suis de nouveau connectée.",
-        "Jeg er online igen.",
-        "Ya estoy en línea otra vez.",
     ],
     [
         TURN_LOST,

@@ -227,16 +227,7 @@ offline turn to the provider or authorize any action.
 one is said in plain words from its clip
 ([offline.md](offline.md#timers-and-reminders-with-no-link)).
 
-**Back online.** When the link is ready again after an outage in which the
-line was said, "I'm back online." (`back_online`) is owed for 60 s
-(`BACK_ONLINE_OWED_US`). It is said once by a turn the lamp takes for itself
-with no input (`commit_own_line`, local-only like the offline turn), only
-when nothing holds the lamp (no turn, nothing queued or pending, not paused,
-the microphone allowed) and the room is quiet as for a reminder. Someone
-answered first, a new outage, or the minute passing let it go unsaid. Both
-recordings are reported in `failure_notice_capability` (`offline`,
-`back_online`). The other-language rule needs speech-to-text and does not apply
-with no internet; only the local sound rule does.
+**Back online.** Nothing is said when the link is ready again: nobody asked, and the next answer shows it.
 
 ## The model service refusing (#4265)
 
