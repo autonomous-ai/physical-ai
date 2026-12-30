@@ -8291,30 +8291,34 @@ mod tests {
     #[tokio::test]
     async fn an_answer_begun_before_it_rings_is_asked_anew() {
         for rings in [true, false] {
-            let (room, mind, model) = lamp(vec![
-                Turn::says(&["Yes, it's time for the call now!"]),
-                Turn::says(&["Yes, go ahead."]),
-            ]);
+            let mut turns = vec![Turn::says(&["Yes, it's time for the call now!"])];
+            turns.extend(rings.then(|| Turn::says(&["Time to call Ana."])));
+            turns.push(Turn::says(&["Yes, go ahead."]));
+            let (room, mind, model) = lamp(turns);
             mind.due(&one(1));
             let ask = room.asked.lock().unwrap()[0].clone();
-            let line = crate::tests::line("l-1", "Is it time?");
+            let line = Line {
+                why: Some(pai_msgs::CalledWhy::ForMe),
+                start_us: clock::now_us(),
+                ..crate::tests::line("l-1", "Is it time?")
+            };
             mind.begin(line.clone(), &tokio::runtime::Handle::current());
             let by = Instant::now() + Duration::from_secs(3);
-            while model.asked().is_empty() && Instant::now() < by {
+            while model.asked().is_empty() {
+                assert!(Instant::now() < by, "begun at the pause");
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
             if rings {
-                let mut owed = mind.owed.lock().unwrap();
-                (owed[0].begun_us, owed[0].sent) = (1, "Time to call Ana.".into());
+                assert!(worded(&mind, &ask).await.said);
                 room.voice_asks.lock().unwrap().push(ask.id.clone());
             }
             assert_eq!(mind.ringing().len(), usize::from(rings));
             mind.hear_aloud(line).await.expect("answered");
             let asked = model.asked();
-            assert_eq!(asked.len(), if rings { 2 } else { 1 });
+            assert_eq!(asked.len(), if rings { 3 } else { 1 });
             let told = |nth: usize| format!("{:?}", asked[nth]);
             assert!(told(0).contains("once this answer is over"));
-            assert!(!rings || told(1).contains("before this answer: "));
+            assert!(!rings || told(2).contains("before this answer: "));
         }
     }
 
