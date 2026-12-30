@@ -2129,7 +2129,27 @@ what goes (#13092), never one with another live source (#3113):
 `{ok:true,removed}`, the count of exchanges. All of them go in one
 transaction, each in turn as its own forget would: one commit, so a forget
 after a long talk answers in time (lamp-06c1, 21 Nov: ~101 matching turns
-took ~15 s at one commit each), and a failure part way removes none. A
+took ~15 s at one commit each), and a failure part way removes none. An
+exchange whose heard line has no word of any subject (each word found as
+the match finds it), found by the lamp's reply alone, loses the reply and
+keeps the line (`line_not_about`; Jade, 30 Dec: the reply to "my husband
+drives a red Fiat" named the blue Volvo, and a forget of "my car" took
+both). A heard line with any word of the subject goes whole, as before ("I
+drive a Volvo." answered "A blue Volvo, nice!", forgotten by [blue, volvo]).
+The line is written again in the same transaction as an entry of its own: a
+new row under the exchange's id, with its time and speaker and no reply. So
+`forget_last` and `exchanges_after`, which go by id, find it where it was,
+while `said_after`, which goes by row, reads it as the newest of that
+speaker's lines. The account's history was told the exchange gone and is
+not sent the line again. What the night made of the exchange goes with it
+(`nightly::with_doomed`), so no page keeps the reply's words; an item made
+of the room's lines in other words goes by its own words
+(`Days::pages_forget`). Such an exchange is not counted in `removed`: the
+answer adds `kept_lines: N` beside it (and the journal `kept_lines=N`), so
+the lamp never says it forgot two things when it took one, and a forget
+that only took replies is still one that forgot something (the mind's
+`nothing_found`, the server's `forgot_something`). The room's
+`forget_about` does the same. A
 turn's talk notes and nightly items kept past their exchanges' expiry (by
 `origins`) are found from what goes, through the `origins` index, not by
 joining every talk note and nightly item the person has: that join ran once
@@ -2261,6 +2281,11 @@ one; a `plan` fact 14 days after its newest source; a fact with
 `valid_until` after that day; an item citing one that closes goes with it,
 except a weekly chapter, which keeps its own day (a source's expiry is no
 correction; a forget still takes it).
+The night reads days already over, so an end can be past when the item
+is written (a fact true "that day", a day read late): an end is never
+before the day the item is written, so it is there that day for the
+summary, a search and a later pass that day, then closes as any other (Jerry
+M10, 30 Dec).
 Facts and profile lines otherwise live until forgotten or superseded.
 Episodes, feelings and patterns fade (`nightly::FADING`, the
 Reviewer-lead's P2 on #5097: without it a person reached 512 within months

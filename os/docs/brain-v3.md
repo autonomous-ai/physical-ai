@@ -1,5 +1,7 @@
 # Brain v3
 
+> **Version note.** The early Brain v3 builds below used the old voice service. See [current program names and bus topics](voice-path.md).
+
 The lamp's brain, modelled on a person's: what each part of a human brain does, which program does that job in the lamp, how the programs work together, and the order we build it in.
 
 **Status, 23 Dec 2026, 05:3x.** The Dec 22 build, started on the product owner's go on 22 Dec: one stream that thinks all day, below in §0. It changes who decides: §1 to §6 are the 20 Dec design, and §0 says where the Dec 22 build replaces it. It is built on this branch, in pull requests that merge once marked ready, green and read at their head, and it goes on the main test lamp by 06:30 for the product owner to try: its first build went on at 04:30, the second goes on at about 06:30 from the 05:50 build, and the last by 09:00. The talk about it is on #12464, continued from #11876. Nothing here is in the product yet.

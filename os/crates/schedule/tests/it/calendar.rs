@@ -350,7 +350,9 @@ fn exact_date_syntax_rejects_bad_dates_and_unrecognized_relative_words() {
         "2024/01/01",
         "Today",
         "tonight",
-        "monday",
+        "Monday",
+        "mon",
+        "next monday",
         "",
         " 2024-01-01",
     ] {
@@ -359,6 +361,56 @@ fn exact_date_syntax_rejects_bad_dates_and_unrecognized_relative_words() {
             Err(TimeError::InvalidDay),
             "{bad}"
         );
+    }
+}
+
+/// "Remind me on Friday at noon" was refused eight times over, and nothing was set (30 Dec).
+#[test]
+fn a_weekday_is_its_next_one_whose_time_is_still_to_come() {
+    // A Wednesday, 15:00 in Vietnam.
+    let now = clock("2026-12-30T08:00:00Z");
+    for (day, time, zone, expected) in [
+        (
+            "friday",
+            "12:00",
+            "Asia/Ho_Chi_Minh",
+            "2027-01-01T05:00:00Z",
+        ),
+        (
+            "tuesday",
+            "12:00",
+            "Asia/Ho_Chi_Minh",
+            "2027-01-05T05:00:00Z",
+        ),
+        // That very day: today while the time is ahead, else a week on, also at that minute.
+        (
+            "wednesday",
+            "15:01",
+            "Asia/Ho_Chi_Minh",
+            "2026-12-30T08:01:00Z",
+        ),
+        (
+            "wednesday",
+            "15:00",
+            "Asia/Ho_Chi_Minh",
+            "2027-01-06T08:00:00Z",
+        ),
+        (
+            "wednesday",
+            "09:00",
+            "Asia/Ho_Chi_Minh",
+            "2027-01-06T02:00:00Z",
+        ),
+        // The day it is in that zone: on Hawaii it is still Tuesday, 22:00.
+        (
+            "tuesday",
+            "23:00",
+            "Pacific/Honolulu",
+            "2026-12-30T09:00:00Z",
+        ),
+    ] {
+        let due = resolve(&at(time, Some(day), Some(zone), None), &now, "UTC").unwrap();
+        assert_at(&due, expected);
     }
 }
 

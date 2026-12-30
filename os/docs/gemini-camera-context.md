@@ -1,5 +1,7 @@
 # Optional camera context in directed chat
 
+> **Historical experiment.** For a camera question in Software V3, start with [`pai-mind`](programs/pai-mind.md). The Gemini Live launch commands below belong to the comparison build.
+
 This candidate adds `--camera-config /absolute/private-camera.json` to `pai-voice directed`.
 Camera context is **off by default**. There is no camera worker or device open
 without that option. `directed-fixture` rejects it. This is direct, fixed-view

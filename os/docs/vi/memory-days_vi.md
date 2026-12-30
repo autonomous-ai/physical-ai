@@ -1810,7 +1810,11 @@ quan sát; trường riêng nằm trong `nightly_items`, công việc trong
 `nightly_read` (cả hai giữ lâu bằng lượt trao đổi của ngày), tạo `IF NOT EXISTS`,
 `user_version` vẫn là 1. Mục không hết hạn theo 30 ngày của lượt trao đổi;
 fact và dòng hồ sơ chỉ hết hạn theo ngày kết thúc của nó (ahead, plan,
-`valid_until`). Episode, feeling và pattern thì phai (`nightly::FADING`, P2
+`valid_until`). Đêm đọc những ngày đã qua, nên ngày kết thúc có thể đã qua
+lúc mục được ghi (fact chỉ đúng "hôm đó", ngày đọc muộn): ngày kết thúc
+không bao giờ trước ngày ghi mục, nên mục còn đó trong ngày ấy cho bản tóm
+tắt, tìm kiếm và lượt đêm sau cùng ngày, rồi đóng như mọi mục khác (Jerry
+M10, 30 Dec). Episode, feeling và pattern thì phai (`nightly::FADING`, P2
 của Reviewer-lead trên #5097): không được dùng trong 90 ngày (`FADE_DAYS`,
 90 ngày không được nhắc lại của Tiers, memory-tiers.md) thì `maintain` xoá.
 Được dùng là: lúc ghi, khi `search` hay `recall` trả về nó, hoặc với pattern,
@@ -1841,7 +1845,26 @@ số ít) bị quên như `forget {id}` của một lượt nói, cùng những 
 `{ok:true,removed}`, số lượt nói. Tất cả bị xóa trong một giao dịch, lần
 lượt từng lượt như lệnh quên riêng của nó: một lần commit, nên quên sau một
 cuộc nói dài vẫn trả lời kịp (lamp-06c1, 21/11: ~101 lượt khớp mất ~15 s khi
-mỗi lượt một commit), và lỗi giữa chừng thì không xóa gì. Ghi chú trò
+mỗi lượt một commit), và lỗi giữa chừng thì không xóa gì. Một lượt nói mà
+lời nghe không có từ nào của bất kỳ chủ đề nào (mỗi từ được tìm như phép
+khớp tìm nó), chỉ khớp nhờ lời đáp của đèn, thì mất lời đáp và giữ lời nghe
+(`line_not_about`; Jade, 30/12: lời đáp cho "my husband drives a red Fiat"
+nhắc chiếc Volvo xanh, và quên "my car" đã xóa cả hai). Lời nghe có bất kỳ
+từ nào của chủ đề thì vẫn bị xóa cả lượt như trước ("I drive a Volvo." được
+đáp "A blue Volvo, nice!", quên theo [blue, volvo]). Lời nghe được ghi lại
+trong cùng giao dịch thành một mục riêng: một dòng mới dưới id của lượt nói,
+cùng thời điểm và người nói, không có lời đáp. Vì vậy `forget_last` và
+`exchanges_after`, vốn đi theo id, thấy nó ở đúng chỗ cũ, còn `said_after`,
+vốn đi theo dòng, đọc nó là câu mới nhất của người nói đó. Lịch sử của tài
+khoản đã được báo lượt nói bị xóa và không được gửi lại câu đó. Những gì đêm
+làm ra từ lượt nói bị xóa theo nó (`nightly::with_doomed`), nên không trang
+nào giữ lời của lời đáp; một mục làm từ các câu của phòng bằng lời khác bị
+xóa theo lời riêng của nó (`Days::pages_forget`). Lượt nói như vậy không được
+tính vào `removed`: câu trả lời thêm `kept_lines: N` bên cạnh (và nhật ký ghi
+`kept_lines=N`), để đèn không bao giờ nói đã quên hai điều khi chỉ quên một,
+và một lần quên chỉ xóa lời đáp vẫn là đã quên điều gì đó (`nothing_found`
+của mind, `forgot_something` của server). `forget_about` của phòng cũng
+vậy. Ghi chú trò
 chuyện và mục ban đêm của một lượt còn giữ quá hạn các lượt nói của chúng
 (qua `origins`) được tìm từ những gì bị xóa, qua chỉ mục của `origins`, không
 bằng cách nối mọi ghi chú và mục ban đêm của người đó: phép nối ấy chạy mỗi

@@ -34,6 +34,9 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 - The simulator speaks with the lamp's new default voice.
 - A line asked in another `voice` of a lamp whose old voice is gone is said in the usual one, and the answer says so: `{"outcome":"spoken","voice":"usual","asked":"Rachel"}`.
 - `peek/monitor` is gone with the page it was about, `pai-peek`. `tasks/step`, which was said only while that page was open, is gone too: `agent/step` says what an agent does, and `think_slow`'s `on_step` gets each tool it takes up.
+- `voice/line`: when the lamp reads somebody's mail or calendar aloud, the line comes without its words.
+- `world/state`'s `news` follows what the lamp saw or knew: a change of the air to or from "can't tell", and a turn
+  that nobody saw, are no longer in it.
 - `mood/state` is gone: the lamp's `energy`, `warmth` and `breath` are in `world/state`'s `self.mood`, and
   `pai mcp`'s mood state reads them there. The lamp no longer sleeps by itself, so nothing says `awake` or `asleep`.
 - Retired: no lamp sends these, so `pai.api`, the JS api, both catalogs, `pai mcp`, the topics page and `pai.testing` no longer name them.
@@ -50,6 +53,8 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
   - `voice/arrival`: no lamp program publishes it, and its last readers went with #12013.
 - The address `pai robot new` prints shows the lamp. It was an empty page until you opened a room.
 - Without Chrome, `pai env open` says which browser to install, and no longer to fix the environment's source. `pai env test` says when your robot is in another environment, and how to open yours again.
+- `pai env submit` says when a room is on the site but not registered on your computer, and how to bring it back. It called such a room practice only (#13182). For `home-gym` and `shadow-story` it names the rooms the site scores, `my-home-gym` and `shadow-theatre`. `pai env ls` shows rooms you opened from the site as scored.
+- When the site's answer can't be read, `pai` says so and asks you to try again. It no longer takes that for "no such room".
 
 ## 0.1.113rc16 · not released
 

@@ -469,8 +469,10 @@ fn a_blank_lamp_gets_every_part_its_units_and_nothing_started() {
     }
     assert!(lamp.on("/etc/tmpfiles.d/pai.conf").is_file());
     assert!(lamp.on("/etc/pai/controls/controls-pins.json").is_file());
-    // Records' bound, or its timer runs nothing on a product lamp.
-    assert!(lamp.on("/etc/pai/records.json").is_file());
+    // The settings file is retained for migration and rollback.
+    let old: serde_json::Value =
+        serde_json::from_slice(&fs::read(lamp.on("/etc/pai/records.json")).unwrap()).unwrap();
+    assert_eq!(old["enabled"], false);
     assert!(lamp.on("/etc/pai/expression/expression.json").is_file());
     assert_eq!(
         fs::read_to_string(lamp.on("/etc/pai/zone.env"))
@@ -523,20 +525,15 @@ fn a_blank_lamp_gets_every_part_its_units_and_nothing_started() {
         .iter()
         .find(|call| call.starts_with("enable "))
         .unwrap();
-    for name in [
-        "pai.target",
-        "pai-speak.service",
-        "lamp-update.service",
-        "pai-records.timer",
-    ] {
+    for name in ["pai.target", "pai-speak.service", "lamp-update.service"] {
         assert!(
             enabled.split(' ').any(|word| word == name),
             "{name} in {enabled}"
         );
     }
     assert!(
-        !enabled.contains("pai-records.service"),
-        "the timer starts records"
+        !enabled.contains("pai-records."),
+        "retired records units should not be enabled"
     );
     assert!(!lamp.on("/var/lib/pai-setup/done").exists());
     // What is one lamp's own is not written, and the person is told.
@@ -953,7 +950,7 @@ fn install_places_every_exit_note_hook_and_keeps_other_drop_ins() {
     );
     assert!(
         !lamp
-            .on("/etc/systemd/system/pai-records.timer.d/exit-note.conf")
+            .on("/etc/systemd/system/pai-selftest.timer.d/exit-note.conf")
             .exists()
     );
     // Installing the hooks neither runs them nor enables reporting consent.
@@ -1164,7 +1161,7 @@ fn an_edited_setting_or_environment_file_that_turns_a_switch_off_is_named() {
 #[test]
 fn a_failed_exit_note_write_keeps_reload_debt_for_the_next_install() {
     let mut lamp = Lamp::new(188, &[]);
-    let blocked = "/etc/systemd/system/pai-records.service.d/exit-note.conf";
+    let blocked = "/etc/systemd/system/pai-region.service.d/exit-note.conf";
     fs::create_dir_all(lamp.on(blocked)).unwrap();
     let why = lamp.install().unwrap_err();
     assert!(why.contains(blocked), "{why}");
@@ -1541,7 +1538,7 @@ fn a_legacy_lamp_without_robot_or_markers_can_start_every_hardware_unit_after_an
     // by which voices are told apart, which a round fetches.
     for path in [
         "var/lib/pai-setup/done",
-        "opt/pai/same-voice/current/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx",
+        "opt/pai/same-voice/current/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
         "etc/pai/voice/credential",
         "etc/pai/voice/own/phonon.voice",
     ] {
@@ -1671,7 +1668,7 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
     // program (pai-setup-settings); 47 with pai-sound, pai-hear, pai-speak and pai-stop in
     // pai-voice's place; 46 since pai-actions went; 47 with pai-same-voice, which the old voice ran as a child.
     assert_eq!(gated.len(), 47, "{gated:?}");
-    for outside in ["lamp-update.service", "pai-records.timer"] {
+    for outside in ["lamp-update.service", "pai-setup.service"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
     let page = include_str!("../../../docs/install.md");
@@ -2983,13 +2980,60 @@ fn the_product_makes_the_folder_the_eyes_keep_a_sitting_in() {
         .1;
     assert!(eyes.contains("\nRuntimeDirectory=pai-eyes\n"));
     let service = section(eyes, "Service");
-    let empties = "-/usr/bin/find /run/pai-eyes -mindepth 1 -delete";
-    for step in ["ExecStartPre=", "ExecStopPost="] {
+    // After a stop, all but the run's stop note, which exit-note takes
+    // after this line; the next start empties it with the rest.
+    for line in [
+        "ExecStartPre=-/usr/bin/find /run/pai-eyes -mindepth 1 -delete",
+        "ExecStopPost=-/usr/bin/find /run/pai-eyes -mindepth 1 ! -name stop-note.json -delete",
+    ] {
         assert!(
-            service.contains(&format!("{step}{empties}").as_str()),
-            "pai-eyes.service does not empty its folder at {step}"
+            service.contains(&line),
+            "pai-eyes.service does not empty its folder as `{line}`"
         );
     }
+}
+
+/// #13050: a unit's stop note is read by exit-note, the drop-in's
+/// `ExecStopPost=`, which systemd runs after the unit's own. So no unit's
+/// own `ExecStopPost=` may delete its runtime folder's contents wholesale
+/// unless it spares `stop-note.json`, or the note is gone before it is read.
+#[test]
+fn no_unit_deletes_its_stop_note_before_exit_note_reads_it() {
+    let mut checked = 0;
+    for (name, text) in install::PRODUCT {
+        let service = section(text, "Service");
+        let folders: Vec<String> = service
+            .iter()
+            .filter_map(|line| line.strip_prefix("RuntimeDirectory="))
+            .flat_map(str::split_whitespace)
+            .map(|folder| format!("/run/{folder}"))
+            .collect();
+        for line in service
+            .iter()
+            .filter(|line| line.starts_with("ExecStopPost="))
+        {
+            for folder in &folders {
+                let words: Vec<&str> = line.split_whitespace().collect();
+                let wholesale = words.iter().any(|word| {
+                    let word = word.trim_end_matches('/');
+                    word == folder || *word == format!("{folder}/*")
+                }) && (words.contains(&"-delete")
+                    || words.iter().any(|word| word.ends_with("/rm")));
+                if wholesale {
+                    checked += 1;
+                    assert!(
+                        line.contains("! -name stop-note.json"),
+                        "{name} deletes its stop note before exit-note reads it: {line}"
+                    );
+                }
+            }
+        }
+    }
+    // pai-eyes empties its kept folder after each stop (#10243).
+    assert!(
+        checked >= 1,
+        "the check found no folder emptied after a stop"
+    );
 }
 
 /// #10243: the eyes' runtime folder is made at boot, so the parts that hide
@@ -3610,6 +3654,22 @@ fn the_bundle_contains_only_enabled_skills_and_no_parked_files() {
     }
 }
 
+/// Stuffy air is in the product's install again, alone of the optional nudges (the PM, 30 Dec, #13165
+/// c8205931251): a lamp gets it as a core skill, and the bundle carries it.
+#[test]
+fn stuffy_air_is_in_the_product_install() {
+    assert!(install::PRODUCT_SKILLS.contains(&"stuffy-air"));
+    assert!(
+        !(install::NOT_PRODUCT_SKILLS.iter()).any(|(name, _)| *name == "stuffy-air"),
+        "stuffy-air is not left out"
+    );
+    for nudge in ["rest-your-eyes", "sip-of-water", "stand-up", "wind-down"] {
+        assert!(!install::PRODUCT_SKILLS.contains(&nudge), "{nudge}");
+    }
+    let bundle = pai_update::product_skills::make(&skills_root(), install::PRODUCT_SKILLS).unwrap();
+    assert!(bundle.skills.iter().any(|skill| skill == "stuffy-air"));
+}
+
 /// #811, from lamp-06c1, and every skill since (the owner, 19 Oct): a home
 /// lamp gets `pai-skills` and every product skill whole but its tests,
 /// byte for byte, and no other skill. Installed
@@ -3745,7 +3805,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .iter()
         .map(|name| pai_skills::load(&root.join(name)).unwrap())
         .collect();
-    assert_eq!(installed.len(), 10);
+    assert_eq!(installed.len(), 11);
     assert!(!root.join("prepare-unplug").exists());
     assert!(!root.join("bedtime-morning").exists());
     assert!(
@@ -3755,7 +3815,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     assert!(!root.join("sit-back").exists());
     let inventory = pai_skills::load_each(&root);
-    assert_eq!(inventory.len(), 10);
+    assert_eq!(inventory.len(), 11);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = pai_skills::package::list(&root).unwrap();
     assert!(
@@ -3770,7 +3830,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     let (live, errors) = pai_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 10);
+    assert_eq!(live.len(), 11);
     assert!(installed.iter().all(|skill| skill.enabled));
     assert_eq!(
         pai_skills::tools_file(&installed),
@@ -4356,7 +4416,7 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     assert_eq!((models.len(), notices.len()), (15, 6));
     let release = "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-10-16/";
     let same_voice_release =
-        "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-11-04/";
+        "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-29/";
     for model in &all {
         assert!(model.path.starts_with("/opt/pai/"), "{}", model.path);
         assert_eq!(model.sha256.len(), 64);
@@ -4364,7 +4424,7 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
     }
     let yamnet_release =
         "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-11-11/";
-    let campplus = "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx";
+    let campplus = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx";
     let name_release =
         "https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-01/";
     let name_path = "/opt/pai/name/models/name.onnx";
@@ -4405,11 +4465,11 @@ fn the_pinned_models_are_the_ones_their_parts_check() {
         format!("/opt/pai/same-voice/current/{campplus}")
     );
     assert_eq!(same_voice.url, format!("{same_voice_release}{campplus}"));
-    assert_eq!(same_voice.bytes, 29_596_978);
+    assert_eq!(same_voice.bytes, 28_281_165);
     assert!(same_voice.archive.is_none());
     assert_eq!(
         same_voice.sha256,
-        "357a834f702b80161e5b981182c038e18553c1f2ca752ed6cec2052365d4129b"
+        "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b"
     );
     let update_unit = include_str!("../../../deploy/product/lamp-update.service");
     assert!(!update_unit.contains("Environment=PAI_SAME_VOICE_MODEL"));
@@ -9169,6 +9229,37 @@ fn a_retired_unit_is_stopped_disabled_and_removed_with_its_folder() {
             .iter()
             .any(|call| call.starts_with("retire "))
     );
+}
+
+#[test]
+fn the_records_timer_retires_before_the_cleaner_and_sessions_survive() {
+    let mut lamp = Lamp::new(188, &[]);
+    let session = "/var/lib/pai/voice/sessions/old/metadata/health.json";
+    let timer = "/etc/systemd/system/pai-records.timer";
+    let worker = "/etc/systemd/system/pai-records.service";
+    for path in [
+        session,
+        timer,
+        worker,
+        "/opt/pai/records/current/pai-records",
+    ] {
+        fs::create_dir_all(lamp.on(path).parent().unwrap()).unwrap();
+        fs::write(lamp.on(path), "kept").unwrap();
+    }
+    lamp.install().unwrap();
+    assert_eq!(
+        lamp.host
+            .calls
+            .iter()
+            .filter(|l| l.starts_with("retire pai-records."))
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["retire pai-records.timer", "retire pai-records.service"]
+    );
+    lamp.install().unwrap();
+    assert!(!lamp.on(timer).exists() && !lamp.on(worker).exists());
+    assert!(!lamp.on("/opt/pai/records").exists());
+    assert_eq!(fs::read(lamp.on(session)).unwrap(), b"kept");
 }
 
 /// A retired unit whose disable fails is said, and its files still go: the

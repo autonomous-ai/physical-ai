@@ -119,7 +119,7 @@ Done by `pai-eyes`.
 
 For talk:
 
-Take a picture and look: the room, the desk, somebody, what they wear, do or show you.
+Take a picture and look: the room, the desk, somebody, what they wear, do or show you. The few words that go with this call are its `say`, which they hear while you look, so you write none beside it.
 
 - `say`: string. two to four words they hear meanwhile, no answer yet.
 
@@ -252,7 +252,7 @@ Hand over a skill, or longer work: research, writing, code.
 
 ## `status`
 
-Done by `pai-services`, `pai-tasks`, `pai-control`, `pai-voice`.
+Done by `pai-services`, `pai-tasks`, `pai-control`.
 
 For talk and thinking:
 
@@ -296,7 +296,7 @@ Ask the person who gave you this work something only they can tell you: a choice
 
 ## `set_setting`
 
-Done by `pai-voice`, `pai-control`, `pai-tasks`, `pai-eyes`.
+Done by `pai-control`, `pai-tasks`, `pai-eyes`.
 
 Change one of your settings. Only when asked.
 

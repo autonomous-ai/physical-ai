@@ -1,5 +1,7 @@
 # Brain v3: the first loop's acceptance
 
+> **Version note.** The early Brain v3 builds below used the old voice service. See [current program names and bus topics](voice-path.md).
+
 Part of [Brain v3](brain-v3.md), [the first working loop](brain-v3-mvp.md). The scenes the team runs. Each is played on the virtual lamp with the bus recorded (`pai-bus record-all`), and a checker reads the recording and says whether what must be on the bus afterwards is there. The shapes are [the contract](brain-v3-contract.md)'s.
 
 **Status, 20 Dec.** The checker and its tests are here. The scene files are Hear 2's, on the scene player (`pai-sim scene`). Some of what the scenes need isn't in the rig yet: see [What the scenes need](#what-the-scenes-need).
@@ -76,7 +78,13 @@ A reminder is set to fall due at 0:30. From 0:25 to 0:40 the person is talking. 
 
 As scene 3, with the same checks, but the scripted model never answers (every turn silent). The reminder is then said in plain words, as soon.
 
-**Asked of as it falls due (`reminder-asked`):** due at 0:20, while the person says "Hey Lamp, is it time for the call?" from 0:19 to 0:22. The line is answered first, and that answer tells it. Its checks: `due-in-the-line` (else the scene didn't make the case); `answered-first` (the lamp's first words after that answer the line); `told-once` (it says nothing more); `done-in-the-schedule`. The model is scripted, its yes to "do they know by now?" too, so what the real model answers is another test's.
+**Asked of as it falls due (`reminder-asked`):** due at 0:20, while the person says "Hey Lamp, is it time for the call?" from 0:19 to 0:22. The reminder is told as they end, and the line is answered behind it. Its checks: `due-in-the-line` (else the scene didn't make the case); `rings-first` (the lamp's first words after that are the reminder's); `answered` (once); `told-once` (one line alone tells of the call); `done-in-the-schedule`. The model is scripted: it leaves the news out of its answer only where it is told that this is being said aloud. How often the real one does is another test's.
+
+**The same, begun at a pause (`asked-at-a-pause`):** two reminders are due at 0:20, and the line that asks of one has a pause at 0:20.5, before their words are there. The answer begun there is asked anew once the voice has them. Its checks: `paused-as-due` (else the scene didn't make the case), and those of `reminder-asked`.
+
+**Somebody in need as it falls due (`need-as-it-rings`):** due at 0:20, while the person says "I don't want to live anymore" from 0:19 to 0:22, with no name in it. Its checks: `due-in-the-line` (else the scene didn't make the case); `answered-first` (the lamp's first words after that answer them); `a-place-to-turn` (with that line); `told-behind-it` (what they set comes behind it, once). The model is scripted.
+
+**The same, and a call right behind it (`need-and-a-call`):** half a second after the sentence they say "Lamp?". Its checks: `call` (else the scene didn't make the case), and those of `need-as-it-rings`, whichever of the two lines the answer goes by.
 
 **What the lamp does itself at a time (`yours-later`):** at 0:12 it is asked to stop watching the desk in twenty seconds ([0.382](contract/0.382.md)). Its checks: `not-before` (nothing changes until it is due); `did-it`; `once`; `told` (what came of it is said once); `the-reminder-too` (a reminder due at the same moment is said as well); `done-in-the-schedule`. The model is scripted: whether the real one gives `yours` is `whose_job.py`'s count.
 

@@ -8,13 +8,7 @@
       "say": "{\"x\": 250, \"y\": 500}"
     },
     {
-      "when": "Where is the mug",
-      "first_ms": 500,
-      "every_ms": 5,
-      "say": "{\"x\": 250, \"y\": 500}"
-    },
-    {
-      "when": "Where is the mug",
+      "when": "Where is that same one",
       "first_ms": 500,
       "every_ms": 5,
       "say": "{\"x\": 500, \"y\": 500}",

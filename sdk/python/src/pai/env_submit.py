@@ -233,6 +233,17 @@ def pack(root):
 KEPT = 4
 
 
+# The SDK's own practice rooms and the rooms of nearly the same name that the site scores.
+NEARLY = {"home-gym": "my-home-gym", "shadow-story": "shadow-theatre"}
+
+
+def _perhaps(environment):
+    """What to say of a room that takes no submissions, when another one of nearly its name does."""
+    other = NEARLY.get(environment)
+    return (f" You may mean {other}, the room on {site()}. In a new, empty folder, run pai env open {other} --trust "
+            "if you trust its code: it runs on your computer." if other else "")
+
+
 def raise_error(error):
     raise error
 
@@ -267,14 +278,22 @@ def run(args):
     from . import environments
     source = environments.created(environment)
     entry = environments.catalog()["entries"].get(environment)
+    from . import env_publish
     if not entry:
-        raise LampError(f"{environment} is practice only and does not accept submissions.")
+        # Not registered on this computer. The site may still have it, and take programs for it.
+        if env_publish.published(environment) is None:
+            raise LampError(f"pai does not know {environment}. It is not registered on this computer and not on {site()}."
+                            + (_perhaps(environment) or " Check its ID on the site. If you made it and moved its folder, "
+                               "run pai env open SOURCE_FOLDER --trust."))
+        raise LampError(f"{environment} is on {site()} but not registered on this computer. In a new, empty folder, run "
+                        f"pai env open {environment} --trust if you trust its code: it runs on your computer. "
+                        "Then run pai env submit here again.")
     if not environments.listing(entry).get("scored"):
         # Scored by its goals once it is on the site: an environment somebody made.
-        from . import env_publish
         if env_publish.published(environment) is None:
             raise LampError(f"{environment} is not on {site()} yet. Submit the environment first: pai env submit {source}"
-                            if source is not None else f"{environment} is practice only and does not accept submissions.")
+                            if source is not None else f"{environment} is practice only and does not accept submissions."
+                            + _perhaps(environment))
     if kind not in ("lamp", "reachy-mini") or kind not in environments.listing(entry)["robots"]:
         raise LampError(f"Choose a supported robot with pai env open {environment} --robot NAME.")
     suffix = "&kind=reachy-mini" if kind == "reachy-mini" else ""

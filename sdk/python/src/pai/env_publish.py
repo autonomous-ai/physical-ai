@@ -138,13 +138,18 @@ def _get(path, most):
 
 
 def published(name):
-    """What the site says of an environment somebody sent it, or None."""
+    """What the site says of an environment somebody sent it, or None when the site has none. Any other answer, such as
+    a sign-in page of the network, does not say that."""
     data = _get(f"/api/environments/{name}", 2_000_000)
-    try:
-        found = json.loads(data) if data is not None else None
-    except ValueError:
+    if data is None:
         return None
-    return found if isinstance(found, dict) and found.get("id") == name else None
+    try:
+        found = json.loads(data)
+    except ValueError:
+        found = None
+    if not isinstance(found, dict) or found.get("id") != name:
+        raise Unreachable(f"Could not read what {env_submit.site()} says about {name}. Try again in a few minutes.")
+    return found
 
 
 def _downloads():

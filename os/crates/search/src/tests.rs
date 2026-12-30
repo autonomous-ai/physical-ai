@@ -139,8 +139,8 @@ async fn private_mind_call_uses_cloud_bearer_and_searxng_shape() {
 }
 
 #[tokio::test]
-async fn private_voice_call_uses_the_same_proxy() {
-    private_lookup("pai-voice.service", "voice").await;
+async fn the_retired_voice_cannot_trigger_a_lookup_even_as_root() {
+    denied_lookup("pai-voice.service", 0).await;
 }
 
 #[tokio::test]

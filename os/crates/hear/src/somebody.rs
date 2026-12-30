@@ -22,7 +22,7 @@ pub enum Of {
     Now,
 }
 
-/// A line, up to its pause since `since_us` where it is about that, and its sound from the cleaned microphone.
+/// A line, up to its pause since `since_us` where it is about that (0 where it isn't), and its sound from the cleaned microphone.
 pub struct Asked {
     pub line: String,
     pub of: Of,

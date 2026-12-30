@@ -12,15 +12,19 @@
 //!   #13038). One that is only just ready stays. It gives way too where the name, or that it ran out, is known only with the
 //!   verdict.
 //! - Where one person is there and no second voice has been heard since they came, a line nobody can tell is theirs.
+//! - Where nobody can tell and no word of the answer was heard, the words are asked: "to walk on the moon" is the rest of "who was
+//!   the first person", ended at a pause, and takes its answer along. That one was said once the whole had been heard, and the
+//!   real one 7.6 s after the question (the lamp, 29 Dec, #13080). How soon it came says nothing: a neighbour begins as soon.
 //! - Words that take something back ("No, don't!") do so if they may be theirs: nobody could undo what is done meanwhile.
 //! - Words in need wait for nobody, whoever says them. A stop, a mute and a forget end every answer, as ever, in their own way.
 //! - The voice is told as soon as the words are here (`call/pause`), before anybody has judged whom they were for, and once
 //!   more before that is settled: another answer may be under way by then.
+use crate::model::Model;
 use crate::whose::Same;
 use crate::{EarlierLine, Line, Mind};
 use serde_json::Value;
 use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
 pub(crate) struct Behind {
@@ -29,6 +33,16 @@ pub(crate) struct Behind {
     /// Newer lines, each with the line whose answer it leaves alone, the newest last.
     leaves: Mutex<VecDeque<(String, String)>>,
     voices: Mutex<Voices>,
+    /// Newer lines of which nobody can tell whose they are, each asked whether it is the rest of the older one. The newest last.
+    rests: Mutex<VecDeque<Rest>>,
+}
+
+/// Whether `newer` is the rest of the line `of`: none while that is being asked.
+struct Rest {
+    newer: String,
+    words: String,
+    of: String,
+    is: Option<bool>,
 }
 
 /// The voices heard since whoever is there alone came.
@@ -64,7 +78,7 @@ impl Mind {
 
     /// Whether anybody has heard some of the answer to `line`, by the voice's word: all of one it has, but for one that
     /// stands still before its first word.
-    fn some_was_heard(&self, line: &str) -> bool {
+    pub(crate) fn some_was_heard(&self, line: &str) -> bool {
         let unheard = matches!(self.senses.silent(), Some((of, None | Some(0))) if of == line);
         self.senses.voice_has(line) && !unheard
     }
@@ -91,6 +105,21 @@ impl Mind {
             if let Ok(mut leaves) = self.behind.leaves.lock() {
                 leaves.retain(|(newer, _)| *newer != line.line);
             }
+            return None;
+        }
+        // Its rest, by its words, where still nobody can tell whose it is. This too may be known only after the voice was told.
+        let theirs = answered.last().map(|one| Same::of(one, line, world));
+        if theirs == Some(Same::Unknown)
+            && self.is_the_rest(line, &stays)
+            && !self.some_was_heard(&stays)
+        {
+            if let Ok(mut leaves) = self.behind.leaves.lock() {
+                leaves.retain(|(newer, _)| *newer != line.line);
+            }
+            eprintln!(
+                "pai-mind: line {}: the rest of {stays} by its words, both get one answer",
+                line.line
+            );
             return None;
         }
         // What the voice was told stands for as long as that answer does.
@@ -132,6 +161,74 @@ impl Mind {
         Some(stays)
     }
 
+    /// Begins to ask whether `line`, as it stands at a pause or at its end, is the rest of the one whose answer it would leave alone only as
+    /// nobody can tell whose it is.
+    pub(crate) fn ask_if_it_is_the_rest(
+        self: &Arc<Self>,
+        line: &Line,
+        world: Option<&Value>,
+        (model, runtime): (Arc<dyn Model>, &tokio::runtime::Handle),
+    ) {
+        let first = (self.behind.answered.lock().ok()).and_then(|all| all.last().cloned());
+        let Some(first) = first.filter(|first| {
+            !matches!(Same::of(first, line, world), Same::Seen(_) | Same::Heard(_))
+                && first.line != line.line
+                && !line.is_note()
+                && !line.care
+                && !crate::call::opening(&line.words).names
+                && !crate::repair::takes_back(&line.words)
+                && !self.has_left(&line.line, &first.line)
+                && !self.some_was_heard(&first.line)
+                && !self.only_one_is_there(world)
+        }) else {
+            return;
+        };
+        if let Ok(mut rests) = self.behind.rests.lock() {
+            // With the same words as at its pause it is known by its end.
+            if (rests.iter()).any(|rest| {
+                (&rest.newer, &rest.of) == (&line.line, &first.line)
+                    && same_words(&rest.words, &line.words)
+            }) {
+                return;
+            }
+            rests.retain(|rest| rest.newer != line.line);
+            rests.push_back(Rest {
+                newer: line.line.clone(),
+                words: line.words.clone(),
+                of: first.line.clone(),
+                is: None,
+            });
+            while rests.len() > crate::LINES_KEPT {
+                rests.pop_front();
+            }
+        }
+        let (mind, newer, words) = (Arc::clone(self), line.line.clone(), line.words.clone());
+        runtime.spawn(async move {
+            let is = crate::for_me::goes_on(&*model, &first.words, &words).await;
+            if let Ok(mut rests) = mind.behind.rests.lock()
+                && let Some(rest) =
+                    (rests.iter_mut()).rfind(|rest| rest.newer == newer && rest.words == words)
+            {
+                rest.is = Some(is);
+            }
+        });
+    }
+
+    /// Whether `line` is known to be the rest of `of`, by the words it has now.
+    fn is_the_rest(&self, line: &Line, of: &str) -> bool {
+        (self.behind.rests.lock()).is_ok_and(|rests| {
+            (rests.iter())
+                .filter(|rest| rest.newer == line.line && rest.of == of)
+                .any(|rest| rest.is == Some(true) && same_words(&rest.words, &line.words))
+        })
+    }
+
+    /// Whether it is still being asked if the line `newer` is the rest of another.
+    pub(crate) fn may_be_a_rest(&self, newer: &str) -> bool {
+        (self.behind.rests.lock())
+            .is_ok_and(|rests| (rests.iter()).any(|one| one.newer == newer && one.is.is_none()))
+    }
+
     /// Whether the line `newer` leaves the answer to `line` alone, as far as that is known.
     pub(crate) fn has_left(&self, newer: &str, line: &str) -> bool {
         self.behind
@@ -169,6 +266,18 @@ impl Mind {
             && (self.behind.voices.lock())
                 .is_ok_and(|voices| voices.visit != visit || !voices.another)
     }
+}
+
+/// Whether both are the same words: a line's end puts other marks and capitals than its pause.
+fn same_words(one: &str, other: &str) -> bool {
+    let bare = |words: &str| -> Vec<String> {
+        let words = words.split_whitespace().map(|word| {
+            let letters = word.chars().filter(|c| c.is_alphanumeric());
+            letters.flat_map(char::to_lowercase).collect()
+        });
+        words.filter(|word: &String| !word.is_empty()).collect()
+    };
+    bare(one) == bare(other)
 }
 
 /// The visit of whoever is there alone (contract 0.481).

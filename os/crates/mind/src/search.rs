@@ -52,6 +52,8 @@ pub mod why {
 
 /// How the model is told the function. Of 100 questions (26 Dec), five about "now" were asked with no
 /// date and got pages 30 to 53 days old or with none; four about who holds an office weren't looked up.
+/// That the call's `say` is spoken for the model, so that it writes no words beside it, stood here for a day: it wrote them all the same, beside
+/// 28 of 46 look-ups where it had been 40, and what was found came no sooner for it, 6.5 s with such words and 6.2 without (the lamp, 29 Dec, #13165).
 pub const DESCRIPTION: &str = "Look up on the web what you cannot know yourself: weather, news, a score, opening hours, a price, who holds an office. At once, with no offer; ask only which place, if you can't tell.";
 
 /// How the model is to tell what was found.

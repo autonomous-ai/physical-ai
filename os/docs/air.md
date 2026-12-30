@@ -223,7 +223,8 @@ and on the second route
 `the_air_now_is_told_beside_every_request_after_the_note`. The quiet droop and the light a shade dimmer,
 and since 25 Oct one short line with them, are the Stuffy air skill
 (`skills/stuffy-air`, #1021, `docs/skills.md`), available separately
-since #10603.
+since #10603 and a core skill in the product's install again since 30 Dec
+(the PM, #13165 c8205931251).
 With `PAI_SKILL_SAY_WAITS=on` beside this switch (#8773, off unless set;
 [switches.md](switches.md)), that skill's own line ("maybe open a window")
 said whole counts as the note told, for the same three hours: the voice's

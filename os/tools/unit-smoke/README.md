@@ -18,9 +18,7 @@ Persistent services must remain running with the same PID and invocation
 and zero restarts for 30 seconds together. Sockets must listen. One-shot
 tasks must execute successfully. Addons exit when disabled, and
 play is a compatibility stub. They must exit cleanly too. The log lists
-every exclusion and reason. Records needs a real voice invocation ID even
-while the voice is inactive (crates/records/src/guard.rs). Exercise it with
-a provisioned voice session on the hardware lane. A new unclassified service fails the check.
+every exclusion and reason. A new unclassified service fails the check.
 This exercises startup only. Registration, inference, audio and physical
 device behavior still require their own checks.
 
@@ -32,10 +30,14 @@ enabling a blocking step in the ARM64 release job.
 
 ## Rollout
 
+A smoke that started no unit (its own test failed, no guest came up) fails the job, whatever the
+date. A smoke that ran and found a unit not staying up follows the dates below. The report says
+how many of the build's service and socket units were started.
+
 The release job runs this after export and before recording TREE or uploading
 the artifact. A reused push inherits its train's test. While the first train
-is unverified, even guest setup failures produce a warning and a job summary
-only. Once a real train passes, record its UTC pass time in FIRST_GREEN_TRAIN_UTC
+is unverified, a failure of a smoke that started units produces a warning and a
+job summary only. Once a real train passes, record its UTC pass time in FIRST_GREEN_TRAIN_UTC
 in the workflow in a reviewed change. Until that time is recorded, the check
 stays advisory. Seven days after that pass, report.py fails the release job
 on any result other than success. Existing release checks remain required.

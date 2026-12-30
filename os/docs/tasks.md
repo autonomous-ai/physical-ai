@@ -21,12 +21,12 @@ the computer still waits there. See [the handover](contract/0.485.md).
 
 ## The agent knows which computer it is on (#13129)
 
-An agent the lamp starts on your computer is told in its brief that it runs on that
-computer, by the name you know it by: the name the lamp says for it, from
+An agent the lamp starts on your computer is told one sentence in its brief:
+`You are running on the computer "<name>", the one this job is for.` The name
+is the one you know it by: the name the lamp says for it, from
 `targets.names.json`, else `office` for that alias or `computer N`, with ` 2`
-added when two would be the same (`Name 2`). It works there directly, on its
-files and apps, and does not look for that computer elsewhere or through
-Harness; other machines you name are still its to use. Your words stay the
+added when two would be the same (`Name 2`). Nothing more is said about which
+machines or tools to use. Your words stay the
 job's goal, unchanged. The line goes only in a job with a brief (a spoken
 `tasks/request` Start); the socket's prepare and confirm add none, and neither
 does an answer typed to the same agent. An agent in the cloud, the lamp's own
@@ -3068,8 +3068,16 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     restarted while it was under way. Please ask again."), so whoever asked
     is told once, with why. Not resumed: no lamp engine keeps a run whose
     process died, and a job re-sent unasked could run twice. A computer's
-    job outlives the lamp's boot and keeps the bound. Test:
-    `engine::tests::a_lamp_job_cut_by_a_reboot_ends_on_the_first_read_and_is_told_once`.
+    job outlives the lamp's boot and keeps the bound. Once told it stays on
+    `tasks/progress` (`failed`, that note, no `untold`) for the rest of this
+    boot, so the lamp still knows what it was doing when asked how it goes
+    (Alex task 375, 30 Dec: told, then gone, "known n"): work handed over
+    before this start stays there while it is under way, while its end is
+    owed, and, once told, while that end came in this boot (read now, or its
+    hand-over ended by this start); an end told from before this start is
+    not shown again (`Engine::work`, `ended_now`). Tests:
+    `engine::tests::a_lamp_job_cut_by_a_reboot_ends_on_the_first_read_and_is_told_once`,
+    `what_came_of_work_is_owed_over_a_restart`.
   - **The voice** (`agent_tasks`, `task_news`): reads the lamp's target's
     engine from `{"op":"targets"}` and names it, so a hand-over naming no
     machine is said as "OpenClaw on the lamp" and the tool descriptions

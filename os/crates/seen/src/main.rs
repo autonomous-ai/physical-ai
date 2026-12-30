@@ -178,6 +178,15 @@ fn newest_said<T: serde::de::DeserializeOwned>(subscriber: &mut Subscriber) -> O
     newest
 }
 
+/// Whose each face is by the world's kept word, and when it said so: a world that fell silent is as old as its last word.
+fn kept_numbers(bus: &Bus) -> Option<(Numbers, u64)> {
+    let message = bus.latest(WorldState::TOPIC).ok()??;
+    if message.expired {
+        return None;
+    }
+    Some((message.parse().ok()?, message.header.at_us))
+}
+
 /// Whether any `memory/forgot` came, reading at most [`DRAIN`].
 fn forgot(subscriber: &mut Subscriber) -> bool {
     let mut any = false;
@@ -220,7 +229,8 @@ struct Inputs {
     privacy: Subscriber,
     presence: Subscriber,
     faces: Subscriber,
-    world: Subscriber,
+    /// `world/state` is read as it is kept: only its newest is needed, and it is large, so a queue of it fills in a moment.
+    world: Bus,
     expression: Subscriber,
     forgot: Subscriber,
     activity: Subscriber,
@@ -252,7 +262,7 @@ impl Inputs {
             privacy: subscribe_senses(bus)?,
             presence: typed(RoomPresence::TOPIC, RoomPresence::TYPE)?,
             faces: typed(Faces::TOPIC, Faces::TYPE)?,
-            world: typed(WorldState::TOPIC, WorldState::TYPE)?,
+            world: bus.clone(),
             expression: typed(ExpressionState::TOPIC, ExpressionState::TYPE)?,
             forgot: typed(MemoryForgot::TOPIC, MemoryForgot::TYPE)?,
             activity: typed(RoomActivity::TOPIC, RoomActivity::TYPE)?,
@@ -282,11 +292,11 @@ impl Inputs {
         if let Some((presence, said_us)) = newest_said::<RoomPresence>(&mut self.presence) {
             readings.presence(&presence, said_us, now);
         }
-        if let Some(faces) = newest::<Faces>(&mut self.faces) {
-            readings.faces(&faces, now);
+        if let Some(faces) = newest::<pai_msgs::FacesAged>(&mut self.faces) {
+            readings.tracked(&faces, now);
         }
-        if let Some(numbers) = newest::<Numbers>(&mut self.world) {
-            readings.numbers(numbers, now);
+        if let Some((numbers, said_us)) = kept_numbers(&self.world) {
+            readings.numbers(numbers, said_us);
         }
         if let Some(state) = newest::<ExpressionState>(&mut self.expression) {
             readings.expression(&state, now);
@@ -700,7 +710,7 @@ fn serve_following(
         if let Some(line) = plan.sitting_line(word(desk)) {
             eprintln!("pai-seen: {line}");
         }
-        if plan.sitting.wipes() {
+        if plan.timers_changed() {
             doing_said = None;
         }
         if plan.posture.wipes()
@@ -875,6 +885,64 @@ mod tests {
         inputs.read(&mut readings);
         let seen = readings.on_track(monotonic_us());
         assert_eq!((seen.number("f2"), seen.number("f3")), (Some("a"), None));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Whose `f1` is by a world that says so `age_us` ago, read now and asked `later_us` after.
+    fn whose_f1(name: &str, age_us: u64, later_us: u64) -> Option<String> {
+        let root = std::env::temp_dir().join(format!("seen-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let mut inputs = Inputs::subscribe(&bus).unwrap();
+        let mut world = bus
+            .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+            .unwrap();
+        world.stamp_monotonic_clock();
+        let state = serde_json::json!({"people": [{"track": "a", "ids": ["f1"]}]});
+        let now = monotonic_us();
+        world.publish_json(now - age_us, &state).unwrap();
+        let mut readings = Readings::default();
+        inputs.read(&mut readings);
+        let whose = readings
+            .on_track(monotonic_us() + later_us)
+            .number("f1")
+            .map(str::to_owned);
+        let _ = std::fs::remove_dir_all(&root);
+        whose
+    }
+
+    /// Its last word stays kept, and is no news however often it is read: it goes by when it was said.
+    #[test]
+    fn a_world_gone_silent_says_nothing_of_a_face() {
+        let lasts = WorldState::LASTS.as_micros() as u64;
+        let ago = lasts * 2 / 3;
+        assert_eq!(whose_f1("fresh", ago, 0).as_deref(), Some("a"));
+        assert_eq!(whose_f1("runs-out", ago, ago), None, "said too long ago");
+        assert_eq!(whose_f1("run-out", lasts * 3, 0), None, "run out as read");
+    }
+
+    /// Two hundred large ones while this program is at something else: the newest is read, and the world has none to drop.
+    #[test]
+    fn many_large_words_of_the_world_at_once_leave_the_newest() {
+        let root = std::env::temp_dir().join(format!("seen-many-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap();
+        let mut inputs = Inputs::subscribe(&bus).unwrap();
+        let mut world = bus
+            .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+            .unwrap();
+        for n in 0..200 {
+            let state = serde_json::json!({
+                "people": [{"track": format!("p-{n}"), "ids": ["f1"]}], "happened": "x".repeat(20_000),
+            });
+            world.publish_json(monotonic_us(), &state).unwrap();
+        }
+        let mut readings = Readings::default();
+        inputs.read(&mut readings);
+        let seen = readings.on_track(monotonic_us());
+        assert_eq!(seen.number("f1"), Some("p-199"));
+        let dropped: u64 = world.subscribers().iter().map(|one| one.dropped).sum();
+        assert_eq!(dropped, 0);
         let _ = std::fs::remove_dir_all(&root);
     }
 

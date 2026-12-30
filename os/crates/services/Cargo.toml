@@ -31,8 +31,7 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 webpki-roots = "1"
 # `net`: an asker's peer, by SO_PEERCRED; `fs`: whether standard input is one;
 # `process`: the PDF reader child's memory limit (`setrlimit`, `mail::pdf`);
-# `time`: the boot clock the owner's spoken asks are kept on (`task_no_yes`).
-rustix = { version = "=1.1.5", features = ["fs", "net", "process", "time"] }
+rustix = { version = "=1.1.5", features = ["fs", "net", "process"] }
 # SMTP's AUTH and a message's body; IMAP's base64 parts.
 base64 = "=0.22.1"
 # A pending write's random id, from the ring the TLS already builds.
