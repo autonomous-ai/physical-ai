@@ -479,3 +479,32 @@ fn a_scene_asked_for_by_its_name_stays_for_as_long_as_they_do() {
         "My light will be a sunset, at level 3 of 5, until nobody is there, and then as it was."
     );
 }
+
+/// What a step comes to is known to whoever wishes for it too (`Light::after`): the same as here, from every light that is on.
+#[test]
+fn a_step_leads_where_its_light_says_it_does() {
+    for colour in Light::COLOURS {
+        for level in 1..=Light::BRIGHTEST {
+            for step in ["brighter", "dimmer", "warmer", "cooler"] {
+                let shows = light(true, colour, level);
+                let to = shows.after(step).unwrap();
+                let (mut by_step, mut by_name) =
+                    (Fake::showing(shows.clone()), Fake::showing(shows));
+                by_step.call(step);
+                by_name.call(&to);
+                assert_eq!(
+                    by_step.shown, by_name.shown,
+                    "{step} from {colour}, {level}"
+                );
+                // Asked for once more it stands where it stood.
+                by_name.call(&to);
+                assert_eq!(by_step.shown, by_name.shown, "{to}");
+            }
+        }
+    }
+    let off = light(false, "warm", 3);
+    assert_eq!(
+        (off.after("dimmer"), light(true, "warm", 3).after("off")),
+        (None, None)
+    );
+}

@@ -13661,7 +13661,8 @@ async fn what_it_does_about_their_words_goes_out_before_the_record_is_whole() {
         people: 1,
         faced: true,
         world: json!({"people_in_view": 1, "facing_lamp": 1, "conversation_open": true,
-            "people": [{"face": {"n": 1}, "person": null}]}),
+            "people": [{"face": {"n": 1}, "person": null}],
+            "self": {"light": {"on": true, "colour": "warm", "level": 3, "whose": "person", "drawn": true}}}),
         ..awake()
     };
     // Said facing it, with no name and no verdict yet.
@@ -13676,6 +13677,8 @@ async fn what_it_does_about_their_words_goes_out_before_the_record_is_whole() {
             2,
             0,
         ),
+        // A step of light goes from the one it was told of.
+        ("- light: dimmer {\"seconds\": 60}", true, 1, 0),
         // What the voice does is taken out in the part as in the whole.
         ("- act: lean\n- talk: ask what kept them", true, 1, 0),
         // A move they asked for is the voice's, and work waits for the whole.
@@ -13738,6 +13741,9 @@ async fn what_it_does_about_their_words_goes_out_before_the_record_is_whole() {
             .flatten()
             .collect();
         assert_eq!(went.len(), early, "{acts}: {outs:?}");
+        if acts.contains("dimmer") {
+            assert_eq!(went[0].action.args["to"], "2");
+        }
         let (step, gone) = (outs.iter())
             .find_map(|out| match out {
                 Out::Step(step, finished) if step.answers.awareness == "tired" => {
@@ -15006,4 +15012,49 @@ async fn the_journal_says_how_its_waits_ended() {
     let (began, told) = turns_and_waits("look: desk", &[], 9, |_, _, _| {}).await;
     let still = "one waits still, behind an act of its own, for 3500 ms";
     assert_eq!((began, told.as_deref()), (vec![1], Some(still)));
+}
+
+/// Its light at `level`, on its page and in the world.
+fn lit(level: u8, view: View) -> View {
+    let light = json!({"on": true, "colour": "warm", "level": level, "whose": "person", "since_us": 1_000_000, "drawn": true});
+    let world = json!({"self": {"light": light}});
+    let now = pai_mind::now::Now::of(&world);
+    View { now, world, ..view }
+}
+
+/// "A bit dimmer, please": the talk makes 3 a 2 while a thought is under way that was told 3, and that thought wishes it dimmer too. It means 2,
+/// and 2 it is. One that was told 2 means 1. Done to what showed by then it went one further than anybody had asked for, behind 11 of 34 such
+/// wishes in one evening (core-loop-m2 on #13165).
+#[tokio::test]
+async fn a_step_of_light_goes_from_the_light_it_was_told_of() {
+    for (does, told, shows, means) in [
+        ("dimmer", 3, 2, "2"),
+        ("dimmer", 2, 2, "1"),
+        ("dimmer", 1, 1, "1"),
+        ("brighter", 3, 4, "4"),
+        ("warmer", 3, 3, "orange"),
+        ("blue", 3, 2, "blue"),
+        ("4", 3, 2, "4"),
+    ] {
+        let wishes = format!("seeing: a desk\nactions:\n- light: {does} {{\"seconds\": 60}}");
+        let model = Scripted::new(vec![Turn::says(&[&wishes])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        stream.poll(1_000_000, &lit(told, awake()), Fresh::default());
+        let_pass(20).await;
+        let outs = stream.poll(2_000_000, &lit(shows, awake()), Fresh::default());
+        assert!(
+            model.asked()[0]
+                .words
+                .contains(&format!("warm at level {told} of 5")),
+            "{}",
+            model.asked()[0].words
+        );
+        let step = outs.iter().find_map(|out| match out {
+            Out::Step(step, _) => Some(step),
+            _ => None,
+        });
+        let acts = crate::stream::act_requests(step.unwrap(), 2_000_000);
+        let to: Vec<_> = acts.iter().map(|act| &act.action.args["to"]).collect();
+        assert_eq!(to, [means], "{does}, told {told}, shows {shows}");
+    }
 }

@@ -1935,6 +1935,8 @@ struct Running {
     who: Who,
     /// Whether anybody was, also by their body alone.
     somebody: bool,
+    /// The light it was told that it shows.
+    light: Option<pai_msgs::Light>,
     /// Whose words it was told that the day's record may not have ([`Stream::withheld`]).
     withheld: Option<Withheld>,
     /// The visits in which the lamp had said nothing as it began: its first words may be a hello.
@@ -4248,7 +4250,8 @@ impl Stream {
         let better = better.map(|(_, line, _)| line);
         let (told, cause) = (&running.line_ids, running.cause);
         let record = record::parse(&text)
-            .and_then(|record| answered(record, told, better, cause, &running.cause_id));
+            .and_then(|record| answered(record, told, better, cause, &running.cause_id))
+            .map(|record| from_what_it_saw(record, running.light.as_ref()));
         let Ok(record) = record else {
             return Some(Vec::new());
         };
@@ -5490,6 +5493,7 @@ impl Stream {
                 .map(|(at_us, frame)| (at_us, frame.data_url(), frame.pose)),
             who: Who::of(&view.world),
             somebody: view.sees_somebody(),
+            light: pai_mind::light_of(&view.world).map(|shows| shows.light),
             withheld: self.withheld,
             visits: pai_msgs::WorldVisit::without_a_word(&view.world),
             forgot_us,
@@ -6012,6 +6016,7 @@ impl Stream {
                         let better = better.map(|(_, line, _)| line);
                         let (told, cause) = (&running.line_ids, running.cause);
                         answered(record, told, better, cause, &running.cause_id)
+                            .map(|record| from_what_it_saw(record, running.light.as_ref()))
                     });
                     let said = listened(&format!("{text}\n"));
                     // What answers a line said to the lamp is left out before the rest is packaged:
@@ -6804,6 +6809,22 @@ pub fn refused(why: &str) -> bool {
         .take_while(char::is_ascii_digit)
         .collect();
     code.len() == 3 && code.starts_with('4') && code != "408" && code != "429"
+}
+
+/// Its steps of light, worked out from the light its moment told it of. "A bit dimmer, please" at level 3: the talk makes it 2, and a thought that
+/// was told 3 wishes it dimmer too. That means 2; done to what shows by then it was 1. So it was in the evening of 29 December behind 11 of the 34
+/// steps that somebody had asked for (core-loop-m2 on #13165), and 20 of 32 such wishes came of a page that didn't have their light yet.
+fn from_what_it_saw(mut record: record::Record, saw: Option<&pai_msgs::Light>) -> record::Record {
+    for action in &mut record.actions {
+        // Without its time it is no step of the tool's: `pai-act` has its own end for it.
+        if action.kind == ActionKind::Light
+            && action.args.contains_key(record::SECONDS)
+            && let Some(to) = saw.and_then(|light| light.after(&action.what))
+        {
+            action.what = to;
+        }
+    }
+    record
 }
 
 /// The line each action of a step would answer, in its `answers`: a talk's, a task's, and an act's

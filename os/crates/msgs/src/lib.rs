@@ -2155,6 +2155,26 @@ impl Light {
         Self::COLOURS.contains(&name)
     }
 
+    /// The light's warmth, coolest first: white, the amber warm, and orange, each with less green and blue than the one
+    /// before.
+    pub const WARMTH: [&str; 3] = ["white", "warm", "orange"];
+
+    /// Where a step from this light leads, as the `light` tool's `to` says it: a level for `brighter` and `dimmer`, a colour
+    /// for `warmer` and `cooler`. At its end it is where it stands. None of another word, nor of a light that is off.
+    pub fn after(&self, step: &str) -> Option<String> {
+        let shade = Self::WARMTH.iter().position(|shade| *shade == self.colour);
+        let to = match step {
+            _ if !self.on => return None,
+            "brighter" => (self.level + 1).min(Self::BRIGHTEST).to_string(),
+            "dimmer" => self.level.saturating_sub(1).max(1).to_string(),
+            // A light in another colour becomes warm, or white: that is no step from it.
+            "warmer" => Self::WARMTH[shade.map_or(1, |at| (at + 1).min(2))].to_owned(),
+            "cooler" => Self::WARMTH[shade.map_or(0, |at| at.saturating_sub(1))].to_owned(),
+            _ => return None,
+        };
+        Some(to)
+    }
+
     /// It as a model is told it, before and after a change ([`Change`]): one that is off with the light it comes
     /// on as.
     pub fn in_words(&self) -> String {

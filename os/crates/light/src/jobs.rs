@@ -36,9 +36,8 @@ const WAYS: [&str; 6] = ["on", "off", "brighter", "dimmer", "warmer", "cooler"];
 /// What a light asked for and never shown is answered.
 pub const UNCONFIRMED: &str = "I asked for it but could not confirm my light changed.";
 
-/// The light's warmth, coolest first: white, the amber warm, and orange, each
-/// with less green and blue than the one before.
-pub const WARMTH: [&str; 3] = ["white", "warm", "orange"];
+/// The light's warmth, coolest first.
+pub const WARMTH: [&str; 3] = Light::WARMTH;
 
 /// A colour as every answer says it: `warm` is a warm white. Said bare, "a step
 /// cooler, warm now" came back as "Okay, warmed it up a step" (#1367): the
