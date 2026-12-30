@@ -2,7 +2,7 @@
  "tools": [
   {
    "name": "sing",
-   "description": "Sing a song by name, or a random one. Call it first: the lamp's singing voice sings the words itself. part: whole, chorus, verse, first or last lines.",
+   "description": "Sing a song by its name, or a random one, in the lamp's singing voice, which sings its words itself. part: whole, chorus, verse, first or last lines.",
    "parameters": {
     "type": "object",
     "properties": {
@@ -31,7 +31,7 @@
   },
   {
    "name": "sing_own",
-   "description": "Make up and sing a short song, 2 to 4 lines, on what they ask. Call it first: the lamp's singing voice sings the words you put in l1 to l4.",
+   "description": "Make up a short song, 2 to 4 lines, on what they ask (the lamp, them, any theme), sung in the lamp's singing voice, which sings its words itself.",
    "parameters": {
     "type": "object",
     "properties": {

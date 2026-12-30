@@ -31,9 +31,9 @@ from pathlib import Path
 RATE = 24_000
 WRITE_BYTES = 4_800  # 100 ms of the stream read at a time
 STEPS = int(os.environ.get("SING_STEPS", "32"))  # the server's steps: fewer is faster and rougher; 32 is its own
-# The notes as written (C4 to A4): the server's own fit put this voice an octave down, which the lamp's small
-# speaker plays faint.
-TRANSPOSE = int(os.environ.get("SING_TRANSPOSE", "0"))
+# The key: the server fits the song to the voice unless `SING_TRANSPOSE` names semitones. The notes as written
+# (C4 to A4) were too high for this voice, heard at the test lamp, 30 Dec.
+TRANSPOSE = os.environ.get("SING_TRANSPOSE", "")
 # Where it sings. `relay` (the default): the Autonomous AI relay's singing, with the lamp's own key
 # (`SING_RELAY_API`, `SING_RELAY_KEY`). `direct`, kept as it was first tried: the singing server itself, with a key
 # of its own (`SING_API`, `SING_KEY`). The paths after the base are the same on both.
@@ -266,7 +266,7 @@ def request(method: str, path: str, body: dict | None = None, timeout: float = 1
 def queue(score: dict) -> dict:
     """Queue `score` at the server, in a few seconds or an error: before the call is answered, so a refusal (the
     month's seconds used up, the server down) is the call's answer."""
-    body = {"voice": VOICE, "score": score, "steps": STEPS, "transpose": TRANSPOSE}
+    body = {"voice": VOICE, "score": score, "steps": STEPS, **({"transpose": int(TRANSPOSE)} if TRANSPOSE else {})}
     return json.load(request("POST", "/v1/songs", body, timeout=3.5))
 
 
