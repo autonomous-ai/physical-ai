@@ -1,0 +1,46 @@
+ea2b155e54, whose_lips.py, the lines of print 4247 or 4248, from 1035
+
+140 lines of 192 plays, 130 with a face in view, 41 surely wrong
+
+| over the room | with a face in view | surely wrong |
+|---|---:|---:|
+| under 12 dB | 7 | 0, 0 of 100 |
+| 12 dB and more | 122 | 41, 34 of 100 |
+| not known | 1 | 0, 0 of 100 |
+
+1. too few on one side
+
+| seconds of lips | surely wrong | of |
+|---|---:|---:|
+| 1 | 17 | 39 |
+| 2 | 18 | 52 |
+| 3 and more | 5 | 19 |
+| none in the record | 1 | 20 |
+
+2. not by one second alone
+
+| how well they fit | surely wrong | of |
+|---|---:|---:|
+| -0.75 to 0 | 26 | 28 |
+| over 0 | 14 | 15 |
+| under -0.75 | 0 | 67 |
+| not known | 1 | 20 |
+
+3. half or more just over the bar
+
+| fits from | and over | still wrong, of 130 lines |
+|---:|---:|---:|
+| -0.75 | 1 s | 40, 31 of 100 |
+| -0.75 | 2 s | 23, 18 of 100 |
+| -0.75 | 3 s | 5, 4 of 100 |
+| -0.25 | 1 s | 18, 14 of 100 |
+| -0.25 | 2 s | 8, 6 of 100 |
+| -0.25 | 3 s | 1, 1 of 100 |
+| 0.0 | 1 s | 14, 11 of 100 |
+| 0.0 | 2 s | 5, 4 of 100 |
+| 0.0 | 3 s | 0, 0 of 100 |
+| 0.5 | 1 s | 4, 3 of 100 |
+| 0.5 | 2 s | 2, 2 of 100 |
+| 0.5 | 3 s | 0, 0 of 100 |
+
+of 41 wrong ones 40 have a read in the record; the others can't be reckoned and aren't in it
