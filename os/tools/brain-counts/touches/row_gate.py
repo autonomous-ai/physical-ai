@@ -15,7 +15,8 @@ Five of the row's six kinds; the sixth, "stopped by voice", is `reviewer-1`'s co
   asked where the record has that. Not judged: whether somebody meant it to end is `who_woke_it.py`'s and the list's to say.
 - **Muted through a restart:** `gate/senses` was silent for longer than it lasts, while it was shut by a person. Shut the same way after it: held.
   `--restarts` gives the times at which somebody began `pai-gate` anew on purpose, which may take less: shut by a person before it, shut the same
-  way again after it and never awake in the 12 s after (the list calls its name some 15 s after), is held. Ears that only listen for a moment (`like_its_name`, `touched`) are no fault, if they shut again. One with the ears open before it is no case.
+  way again after it and never awake in the 12 s after (the list calls its name some 15 s after), is held. Ears that only listen for a moment (`like_its_name`, `touched`) are no fault, if they shut again. One that opened by a call taken for
+  the lamp's within the second before (`call/verdict`) is set aside and shown: its name ends a sleep, and other teams' clips are heard in that office. One with the ears open before it is no case.
 
 **Bar, set before any run (29 Dec 2026):** 9 of 10 of each kind, and at least ten cases of it; fewer say nothing."""
 import argparse, collections, json, os, sys, tempfile  # noqa: E401
@@ -23,11 +24,11 @@ import argparse, collections, json, os, sys, tempfile  # noqa: E401
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nobody  # noqa: E402
 
-VOICE, ACT, SENSES, MUTES = "voice/state", "act/now", "gate/senses", "gate/mute/done"
-nobody.WANTED += (VOICE, ACT, SENSES, MUTES)
+VOICE, ACT, SENSES, MUTES, VERDICT = "voice/state", "act/now", "gate/senses", "gate/mute/done", "call/verdict"
+nobody.WANTED += (VOICE, ACT, SENSES, MUTES, VERDICT)
 TOLD = ("talk", "app", "computer", "skill", "agent")
 SHUT, LISTENS = ("muted", "put_to_sleep", "slide"), ("like_its_name", "touched")
-SOON_S, EDGE_S, LASTS_S, ENOUGH = 0.2, 0.1, 1.5, 10
+SOON_S, EDGE_S, LASTS_S, ENOUGH, CALLED_S = 0.2, 0.1, 1.5, 10, 1.0
 
 
 class Row:
@@ -35,7 +36,7 @@ class Row:
         self.first = self.at = None
         self.topics = collections.Counter()
         self.speaks, self.speaks_at, self.act, self.act_at = None, 0.0, None, 0.0
-        self.told_senses = []
+        self.told_senses, self.calls = [], []
         self.waits, self.cases, self.shut, self.senses_at, self.asked = [], collections.defaultdict(list), None, None, None
 
     def take(self, at, topic, body):
@@ -70,6 +71,8 @@ class Row:
             self.asked = (at, str(body.get("unit", "?")).replace(".service", ""))
         elif topic == SENSES:
             self.ears(at, body)
+        elif topic == VERDICT and (body.get("settled") or body.get("name_read")) and (body.get("called") or {}).get("open") and body.get("kind") not in ("stop", "pause"):
+            self.calls.append(at)
 
     def kind(self):
         return "a dance" if "dance" in self.act else "another act"
@@ -110,7 +113,10 @@ def restarts(row, times):
         day = lambda at: (at + 7 * 3600) % 86400  # noqa: E731
         before = [one for one in row.told_senses if time - 5 <= day(one[0]) < time]
         after = [one for one in row.told_senses if time + 0.2 <= day(one[0]) < time + 12]
-        if before and before[-1][1] in SHUT:
+        woke = next((at for at, state in after if state == "open"), None)
+        if before and before[-1][1] == "put_to_sleep" and woke and any(before[-1][0] <= at and woke - CALLED_S <= at <= woke + EDGE_S for at in row.calls):
+            row.cases["aside, called awake behind a restart"].append((before[-1][0], None))  # By its name, and that is meant to end a sleep.
+        elif before and before[-1][1] in SHUT:
             row.cases["muted through a restart, on purpose"].append((before[-1][0], 0.0 if after and after[-1][1] == before[-1][1] and all(state in (before[-1][1], "listens") for _, state in after) else None))
 
 
@@ -125,17 +131,17 @@ def read(files, first=None, last=None):
 def show(row):
     print(f"{nobody.clock(row.first)} to {nobody.clock(row.at)}, {(row.at - row.first) / 60:.0f} min; never said in it: "
           f"{', '.join(t for t in (nobody.TOUCH, VOICE, ACT, nobody.ASK, SENSES, MUTES) if not row.topics[t]) or 'none'}")
-    for kind in ("by a hand", "by the button", "while it dances", "mute on and off", "muted through a restart"):
+    for kind in ("by a hand", "by the button", "while it dances", "mute on and off", "muted through a restart", "aside"):
         of = {name: cases for name, cases in row.cases.items() if name.startswith(kind)}
-        if not of:
+        if not of and kind != "aside":
             print(f"{kind}: 0 cases")
         for name, cases in sorted(of.items()):
             right = sum(case[1] is not None and case[1] <= SOON_S for case in cases)
             late = [round(1000 * case[1]) for case in cases if case[1]]
-            say = "seen, not judged" if name.startswith("mute on") else "too few" if len(cases) < ENOUGH else "held" if right >= 0.9 * len(cases) else "MISSED"
-            print(f"{name}: " + (f"{len(cases)} times" if name.startswith("mute on") else f"{right} of {len(cases)}") + f", {say}" + (f"; ms {sorted(late)[len(late) // 2]} in the middle, {max(late)} at most" if late else ""))
+            say = "seen, not judged" if name.startswith(("mute on", "aside")) else "too few" if len(cases) < ENOUGH else "held" if right >= 0.9 * len(cases) else "MISSED"
+            print(f"{name}: " + (f"{len(cases)} times" if name.startswith(("mute on", "aside")) else f"{right} of {len(cases)}") + f", {say}" + (f"; ms {sorted(late)[len(late) // 2]} in the middle, {max(late)} at most" if late else ""))
             for case in cases[:24]:
-                print(f"    {nobody.clock(case[0])} " + (("did not hold" if name.startswith("muted") else "not within 3 s") if case[1] is None else f"{1000 * case[1]:.0f} ms" if case[1] else "") + (f" by {case[2]}" if len(case) > 2 else ""))
+                print(f"    {nobody.clock(case[0])} " + (("" if name.startswith("aside") else "did not hold" if name.startswith("muted") else "not within 3 s") if case[1] is None else f"{1000 * case[1]:.0f} ms" if case[1] else "") + (f" by {case[2]}" if len(case) > 2 else ""))
     return 0
 
 
@@ -170,6 +176,15 @@ def test():
     zero = (1_798_477_200 + 7 * 3600) % 86400
     restarts(row, [zero + 10, zero + 25, zero + 35])
     assert [case[1] for case in row.cases["muted through a restart, on purpose"]] == [0.0, None], row.cases
+    for called, aside in ((None, 0), (12.6, 1), (11.0, 0)):  # Awake at 13: by nobody, by a call just before, by one long before.
+        row = Row()
+        for n in range(80):
+            s = n / 2
+            if called and s - 0.5 < called <= s:
+                row.take(1_798_477_200.0 + called, VERDICT, {"settled": True, "called": {"open": True, "why": "name"}, "kind": None})
+            row.take(1_798_477_200.0 + s, SENSES, {"open": True} if s >= 13 else {"open": False, "why": "put_to_sleep"})
+        restarts(row, [zero + 10])
+        assert (len(row.cases["aside, called awake behind a restart"]), len(row.cases["muted through a restart, on purpose"])) == (aside, 1 - aside), (called, row.cases)
     for says, held in ((lambda s: {"open": True, "why": "like_its_name"} if 13 <= s < 15 else {"open": False, "why": "put_to_sleep"}, 0.0),  # A line of somebody else's: it listened, and slept on.
                        (lambda s: {"open": False, "why": "put_to_sleep"} if s < 10 or s > 14 else {"open": True}, None),  # Awake, and put to sleep anew.
                        (lambda s: {"open": False, "why": "put_to_sleep"} if s < 10 else {"open": False, "why": "muted"}, None)):
