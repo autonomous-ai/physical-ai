@@ -1531,6 +1531,14 @@ impl Who {
     pub fn gave_way_to(&self, there: &Self) -> bool {
         self.0.iter().any(|who| !there.has(who)) && there.0.iter().any(|who| !self.has(who))
     }
+
+    /// The same by their names alone. A face has a new number each time it was lost, also by who only looked down and up again, and by that half of the looks at a desk had no
+    /// older picture beside them (30 December).
+    pub(crate) fn gave_way_by_name_to(&self, there: &Self) -> bool {
+        let named = |who: &&[Value; 2]| !who[1].is_null();
+        (self.0.iter().filter(named)).any(|who| !there.has(who))
+            && (there.0.iter().filter(named)).any(|who| !self.has(who))
+    }
 }
 
 /// The bytes' size only: a picture is never printed.
