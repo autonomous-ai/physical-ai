@@ -9,7 +9,8 @@ In `six_changes.py` something changes at every step, so a look that always says 
 as the picture of a moment ago and the one of now. Between the two lies what the lamp's breath and its camera make: up to `BREATH` pixels to the side and up or down, and a shade of light. A person in a photo holds still, so what
 "they did a moment ago" is what they do now.
 
-**Each pair is asked two ways, in turns** (Mirror PM on #13196): `small, large` as the lamp's thought and `six_changes.py` have it, the older picture 320 across and the newer 800, and `alike`, both 800. What is sharper in the second may pass for new.
+**Each pair is asked two ways, in turns** (Mirror PM on #13196): `alike`, both 320 across, as the lamp's own look has them (`Describer::show`), and `small, large`, the newer one 800, as `six_changes.py` had them until print 4296. What is sharper in the second may pass for new.
+`alike` decides whether the look is fit; `small, large` beside it says whether the size was the cause.
 
 **Bar, before any run, for each way by itself: at most 2 of the 40 say that something changed,** by `changed: yes`, or by a thing under `new:`. A look without a `changed:` line can't be read by a program either: those are counted by themselves, and count against it as well.
 *It can't show* a real head, whose picture also turns a little, nor a light that goes on. The photos are free and nobody's words are in it, so what it calls new is printed."""
@@ -27,7 +28,7 @@ import looks_beside as beside
 TIMES = 2
 BREATH = 6
 MOST = 2
-WAYS = ("small, large", "alike")
+WAYS = ("alike", "small, large")
 
 
 def line(text, name):
@@ -75,8 +76,9 @@ def pairs(folder):
             continue
         for n in range(TIMES):
             aside = dice.choice([-1, 1]) * dice.randint(1, BREATH), dice.randint(-BREATH, BREATH), dice.randint(0, 3)
-            before = {way: beside.jpeg(rows, wide, folder, f"{one['id']}-{n}-before-{wide}") for way, wide in zip(WAYS, (320, beside.WIDE))}
-            out.append((one, before, beside.jpeg(moved(rows, *aside), beside.WIDE, folder, f"{one['id']}-{n}-now")))
+            then = moved(rows, *aside)
+            before = beside.jpeg(rows, 320, folder, f"{one['id']}-{n}-before")
+            out.append((one, before, {way: beside.jpeg(then, wide, folder, f"{one['id']}-{n}-now-{wide}") for way, wide in zip(WAYS, (320, beside.WIDE))}))
     return out
 
 
@@ -87,7 +89,7 @@ def run(made, ask=beside.call):
         kind = "people" if one["kind"] == "doing" else "desks"
         for way in WAYS[n % 2:] + WAYS[:n % 2]:
             try:
-                text = ask(beside.look(before[way], now), 0.3, 300)[2]
+                text = ask(beside.look(before, now[way]), 0.3, 300)[2]
             except beside.BREAKS as why:
                 print(f"{one['id']}, {way}: {type(why).__name__} {getattr(why, 'code', '')}, left out", flush=True)
                 continue
@@ -117,11 +119,11 @@ def test():
     assert moved(rows, 1, 0, 0)[0] == bytes([0, 1, 2]) + rows[0][:-3] and moved(rows, -1, 0, 0)[0] == rows[0][3:] + rows[0][-3:] and moved(rows, 0, 1, 0)[1] == rows[0]
     some = twenty()
     assert len(some) == 20 and sum(one["kind"] == "doing" for one in some) == 10
-    made = [(one, dict(zip(WAYS, ("s", "l"))), "n") for one in some for _ in range(TIMES)]
+    made = [(one, "s", dict(zip(WAYS, ("s", "large")))) for one in some for _ in range(TIMES)]
     calm, stirred = "changed: no\nnew: nothing", "changed: yes\nnew: a cup"
     assert run(made, lambda *_: (0.1, 0.5, calm)) == {"small, large": 0, "alike": 0}
-    # A look that takes what is sharper for new: only where the older one is small.
-    sharper = lambda messages, *_: (0.1, 0.5, stirred if "base64,s" in json.dumps(messages) else calm)
+    # A look that takes what is sharper for new: only where the newer one is large.
+    sharper = lambda messages, *_: (0.1, 0.5, stirred if "base64,large" in json.dumps(messages) else calm)
     assert run(made, sharper) == {"small, large": 40, "alike": 0}
     assert run(made[:30], lambda *_: (0.1, 0.5, calm)) == {"small, large": None, "alike": None}
     print("ok")
