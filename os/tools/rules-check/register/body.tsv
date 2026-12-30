@@ -5,6 +5,14 @@ body/body.rs TURNING_COST	signal	What turning costs a joint's own motor for each
 body/breath.rs LOWEST	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): how low the arm stands, wholly sunk
 body/breath.rs QUICKEST	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): a breath with all the energy
 body/breath.rs SLOWEST	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): a breath with none
+body/breath_lead.rs CLOSES	signal	the gain that closes a moving joint on the breath as drawn
+body/breath_lead.rs FOLLOWS	signal	how far behind its goal each arm joint follows a slow rise, measured on a breathing lamp: friction taken off, it decides nothing
+body/breath_lead.rs JITTER	signal	the reads of a held servo go this far to and fro: less is no motion
+body/breath_lead.rs LOOSE_RATE	signal	how fast the lead that broke a joint loose goes again: no step in the goal
+body/breath_lead.rs PUSH	safety	the most a led goal is ahead of its joint: no further than the breath alone was measured to push the shoulder
+body/breath_lead.rs RATE	signal	how fast the breath's lead comes and goes, as body/lead.rs's: no step in the goal
+body/breath_lead.rs STEPS	signal	the window a joint's reads are compared over to tell that it moves
+body/breath_lead.rs WHOLE_AT	signal	the speed of the breath its lead is scaled by, so that it is none at rest and has no step at a turn
 body/bus_out.rs HEAD_AND_BASE	plumbing	the three joints' names, in a glimpse's own order, for the report
 body/claims.rs Playing::CALLED	plumbing	a mark in place of a ticket number, for a move called at once; not a limit
 body/claims.rs Playing::OTHER	plumbing	a mark in place of a ticket number, for a move that came another way; not a limit

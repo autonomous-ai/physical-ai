@@ -91,6 +91,9 @@ struct Lamp {
     load_cap: Option<f32>,
     /// The shoulder and the elbow come this many seconds behind their goals, as a loaded arm does. 0, at once.
     arm_lags: f32,
+    /// The shoulder and the elbow stick as they were measured to on a breathing lamp (`crate::breath_lead::sticky`), and the
+    /// time their model has not run yet. A higher count is up.
+    arm_sticks: Option<([crate::breath_lead::sticky::Sticky; 2], f32)>,
     /// With `costs`, a joint that sticks: at a start or a turn-round it doesn't move until its goal is this many counts
     /// ahead, reading this much for each count meanwhile; then it breaks loose (the laptop team's model, #12964).
     sticks: Option<(f32, f32)>,
@@ -265,6 +268,7 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             gained: (Duration::ZERO, 0.0, 0.0),
             load_cap: None,
             arm_lags: 0.0,
+            arm_sticks: None,
             sticks: None,
             loose: (false, 0.0),
             held_below: None,
@@ -376,6 +380,19 @@ impl Lamp {
                 }
             }
         }
+        if let Some((arm, left)) = self.arm_sticks.as_mut() {
+            *left += step;
+            while *left >= 0.001 {
+                *left -= 0.001;
+                for (joint, servo) in arm.iter_mut().zip(&mut self.servos[1..3]) {
+                    let goal = f32::from(servo.goal);
+                    joint.step(goal);
+                    servo.position = joint.at;
+                    // As the recording reads: 308 at 73 counts.
+                    servo.load = (4.2 * (goal - joint.at).abs()) as u16;
+                }
+            }
+        }
         for (index, servo) in self.servos.iter_mut().enumerate() {
             // An overload that goes once the servo is no longer pushing.
             if self.overload_clears == 3
@@ -426,7 +443,9 @@ impl Lamp {
                 servo.position -= (servo.position - rest).clamp(0.0, 1_000.0 * step);
                 continue;
             }
-            if servo.torque != 1 || ((index == 1 || index == 2) && !self.arm_moves) {
+            if servo.torque != 1
+                || ((index == 1 || index == 2) && (!self.arm_moves || self.arm_sticks.is_some()))
+            {
                 continue;
             }
             // The register's unit is not known; here it is counts a second.
@@ -5916,6 +5935,103 @@ fn a_standing_lamp_at_rest_breathes_with_its_arm_at_the_height_it_feels() {
     );
     let (low, high) = run(None, false, None);
     assert_eq!(low, high, "folded");
+}
+
+/// On motors that stick as the lamp's own did (a model of them, not a lamp), the whole body breathes the whole breath: before
+/// `crate::breath_lead` the shoulder came 36 of these counts up and stood still over half the time. Kept still, it is asked for
+/// no more than the breath alone has it at. A lamp in its tallest seat has little room for a lead at the top of a breath, since no
+/// goal goes over its stand: a shoulder that sticks again there stops short, as far up as 53 of 78.
+#[test]
+fn an_arm_that_sticks_breathes_the_whole_breath_and_rests_unled() {
+    use crate::breath_lead::{
+        PUSH,
+        sticky::{Loose, Sticky},
+    };
+    for loose in [Loose::Way, Loose::Speed] {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(50));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        for (servo, at) in lamp
+            .servos
+            .iter_mut()
+            .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+        {
+            servo.position = f32::from(at);
+            servo.goal = at;
+        }
+        lamp.arm_sticks = Some((
+            [
+                Sticky::new(74.0, 39.0, loose, 2_650.0),
+                Sticky::new(30.0, 28.0, loose, 2_600.0),
+            ],
+            0.0,
+        ));
+        let limits = Limits {
+            rest_glance: true,
+            ..Limits::folded_with(Tuning {
+                reach: [150, 15, 1, 250],
+                speed: 120,
+                servo_speed: 1_000,
+                servo_acceleration: 60,
+            })
+            .unwrap()
+        };
+        let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
+        let mut seen = Vec::new();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Resting, 60)),
+            move || Asked {
+                still: false,
+                paused: false,
+                breath: breathes(None).map(|asked| crate::breath::Asked {
+                    still: asked_at.get() >= Duration::from_secs(40),
+                    ..asked
+                }),
+                ..Asked::PAUSED
+            },
+            |glimpse| {
+                seen.push((
+                    seen_at.get().as_secs(),
+                    glimpse.arm_goals.map(f32::from),
+                    glimpse.arm_positions.map(f32::from),
+                    glimpse.arm_led,
+                ));
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        assert_eq!(report.stalls, [0; 5], "{report:?}");
+        for joint in 0..2 {
+            let breathing = seen.iter().filter(|(at, ..)| (12..39).contains(at));
+            let (mut high, mut low, mut drawn_high, mut drawn_low) =
+                (f32::MIN, f32::MAX, f32::MIN, f32::MAX);
+            for (_, goal, at, led) in breathing {
+                let drawn = goal[joint] - led[joint];
+                (high, low) = (high.max(at[joint]), low.min(at[joint]));
+                (drawn_high, drawn_low) = (drawn_high.max(drawn), drawn_low.min(drawn));
+                assert!((goal[joint] - at[joint]).abs() <= PUSH + 4.0, "{loose:?}");
+                assert!(goal[joint] <= [2_650.0, 2_600.0][joint], "above its stand");
+            }
+            let share = (high - low) / (drawn_high - drawn_low);
+            println!(
+                "{loose:?} joint {joint}: drawn {drawn_low}..{drawn_high}, came {low}..{high}"
+            );
+            assert!(
+                (0.65..1.25).contains(&share),
+                "{loose:?} joint {joint}: {share}"
+            );
+        }
+        let kept = seen.iter().filter(|(at, ..)| *at >= 42);
+        assert!(
+            kept.into_iter().all(|(.., led)| *led == [0.0; 2]),
+            "a resting arm is led"
+        );
+    }
 }
 
 /// A lamp that breathes at rest still turns its head to someone who comes to

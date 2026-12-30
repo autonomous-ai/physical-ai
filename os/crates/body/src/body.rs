@@ -6741,6 +6741,15 @@ struct Plan {
     ready: Option<(crate::blend::Settling, crate::blend::Table)>,
 }
 
+/// The arm's goals as written without the breath's lead, `led` counts upward (`crate::breath_lead`).
+fn unled(written: [u16; 2], led: [f32; 2], up: [f32; 2]) -> [u16; 2] {
+    std::array::from_fn(|joint| {
+        (f32::from(written[joint]) - led[joint] * up[joint])
+            .round()
+            .clamp(0.0, 4_095.0) as u16
+    })
+}
+
 /// The most the arm's lead may add in the look-ahead: only a move is led, and
 /// only the way "up" goes on this lamp (`lead::direction`).
 fn lead_most_for(clip: &Clip, standing: Option<&Standing>) -> [f32; 2] {
@@ -8728,6 +8737,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut playing: Option<(&'static Clip, Duration)> = None;
     // The arm's lead while a move plays (`crate::lead`).
     let mut arm_lead = crate::lead::Lead::default();
+    // The breath's (`crate::breath_lead`), and which way up is for it: +1 toward the larger count.
+    let mut breath_lead = crate::breath_lead::BreathLead::default();
+    let mut breath_up = [1.0f32; 2];
     // The shoulder's and the elbow's load on the last good read: a hand on the arm is seen by the lead on the next step.
     let mut arm_load = [0u16; 2];
     // What the lead added to the arm goals written last (signed as written): a stall's hold is made of the pose without it.
@@ -11316,7 +11328,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         {
             let arm = match carry {
                 Some((_, began, looked)) if began == now => [looked.base[3], looked.base[4]],
-                _ => arm_written,
+                _ => unled(arm_written, breath_lead.after(0.0), breath_up),
             };
             if clip.frames.iter().any(|frame| {
                 (0..2).any(|index| {
@@ -11359,13 +11371,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // the goals as written and is fading.
             let pose = match carry {
                 Some((_, began, looked)) if began == now => looked.base,
-                _ => [
-                    written[0],
-                    written[1],
-                    written[2],
-                    arm_written[0],
-                    arm_written[1],
-                ],
+                _ => {
+                    // The breath's lead goes as the move begins: it is laid over each frame, below, as much as is left.
+                    let arm = unled(arm_written, breath_lead.after(0.0), breath_up);
+                    [written[0], written[1], written[2], arm[0], arm[1]]
+                }
             };
             // A move of the arm takes the lamp out of its posture and its
             // breath as it begins, over two seconds: each frame is judged
@@ -11411,8 +11421,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 let mut then = pose.map(f32::from);
                 let back = back_up_after(after);
                 let taken = taken_over(after, [offsets[3], offsets[4]]);
+                // An app's own move keeps it as it is, like the breath (below).
+                let kept = playing_app && from_outside(clip);
+                let led = breath_lead.after(if kept { 0.0 } else { after });
                 for (joint, count) in then[3..].iter_mut().enumerate() {
                     *count += back[joint] + arm_shared[joint] - taken[joint];
+                    *count += led[joint] * breath_up[joint];
                 }
                 then
             };
@@ -12084,7 +12098,27 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 sat_at = lift;
             }
             let (under, down) = (breath.under(), rest.down());
-            for (index, goal) in arm_goals.iter_mut().enumerate() {
+            // Only the breath and the posture are led here, at the lamp's full height with nothing else on the arm; a hand or a
+            // stop on it ends the lead at once, as it does a move's (`crate::lead`).
+            let leads = look.is_some()
+                && !kept
+                && stand >= 1.0
+                && stand_velocity == 0.0
+                && lean == 0.0
+                && arm_led == [0.0; 2]
+                && gesture_now[3..] == [0.0; 2];
+            // As of this step: an app's move that begins now has it kept from its first step.
+            let app_has_it = playing_app && playing.is_some_and(|(clip, _)| from_outside(clip));
+            let read = report.last.filter(|_| !blind && !app_has_it);
+            let mut drawn = [0.0f32; 2];
+            let mut arm = [crate::breath_lead::Joint {
+                breath: 0.0,
+                drawn: 0.0,
+                at: None,
+                room: 0.0,
+                limit: 0.0,
+            }; 2];
+            for (index, goal) in arm_goals.iter().enumerate() {
                 let (folded, stood) = (f32::from(up.folded[index]), f32::from(up.pose[3 + index]));
                 let sunk = (folded - stood) * (under + down[index]);
                 // Followed exactly while a move plays; as one of the other kind begins over it, no quicker than a gesture goes.
@@ -12097,11 +12131,37 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 arm_shared[index] += (taken - arm_shared[index]).clamp(-most, most);
                 let now_at = f32::from(*goal);
                 let (least, most) = (folded.min(stood).min(now_at), folded.max(stood).max(now_at));
-                *goal = (now_at + sunk - arm_shared[index])
-                    .round()
-                    .clamp(least, most) as u16;
+                drawn[index] = (now_at + sunk - arm_shared[index]).clamp(least, most);
+                let up = crate::lead::direction(up.pose[3 + index], up.folded[index]);
+                breath_up[index] = up;
+                // Led, it is still asked no higher than a count under its stand, nor near the joint's own stored limit.
+                let (bottom, top) = bus.ranges[ARM[index].index()];
+                let limit = match up > 0.0 {
+                    true => f32::from(top) - crate::lead::EDGE - drawn[index],
+                    false => drawn[index] - f32::from(bottom) - crate::lead::EDGE,
+                };
+                arm[index] = crate::breath_lead::Joint {
+                    breath: sunk * up,
+                    drawn: drawn[index] * up,
+                    at: read.map(|read| f32::from(read[ARM[index].index()].position) * up),
+                    room: (stood - drawn[index]) * up - 1.0,
+                    limit,
+                };
+            }
+            if in_hand_now
+                || arm_load.iter().any(|load| *load >= LEAD_HAND_LOAD)
+                || stalls[3..].iter().any(|stall| stall.hold.is_some())
+            {
+                breath_lead = crate::breath_lead::BreathLead::default();
+            }
+            let led = breath_lead.step(arm, leads, step);
+            for (index, goal) in arm_goals.iter_mut().enumerate() {
+                let led = led[index] * breath_up[index];
+                *goal = (drawn[index] + led).round().clamp(0.0, 4_095.0) as u16;
+                arm_led[index] += led;
             }
         } else {
+            breath_lead = crate::breath_lead::BreathLead::default();
             breath = crate::breath::Breath::default();
             rest.forget();
             arm_shared = [0.0; 2];
