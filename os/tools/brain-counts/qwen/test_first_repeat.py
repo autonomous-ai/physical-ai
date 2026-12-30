@@ -63,10 +63,37 @@ class FirstRepeat(unittest.TestCase):
         opened.return_value = stream(piece("Y"), piece("es."), {"choices": [], "usage": usage})
         self.assertEqual(probe.call("test", "test", yes_or_no=True)[1:], (11000, 10000))
         self.assertEqual(json.loads(opened.call_args.args[0].data)["max_tokens"], 5)
-        for chunk in (piece("I cannot"), {"choices": [{"delta": {"refusal": "no"}}]},
+        for chunks in (("Y", "es, there is."), (" **NO**", " — none."), ("  ", "Yes!")):
+            opened.return_value = stream(*map(piece, chunks), {"choices": [], "usage": usage})
+            self.assertEqual(probe.call("test", "test", yes_or_no=True)[1:], (11000, 10000))
+        # Even a refusal after the first word must end the run.
+        opened.return_value = stream(piece("Yes"), {"choices": [{"delta": {"refusal": "stop"}}]})
+        with self.assertRaises(ValueError):
+            probe.call("test", "test", yes_or_no=True)
+        for chunk in (piece("I cannot"), piece("Yesterday"), piece("Nobody"), piece("..."), {"choices": [{"delta": {"refusal": "no"}}]},
                       {"choices": [{"finish_reason": "content_filter"}]}):
             opened.reset_mock()
             opened.return_value = stream(chunk)
             with self.assertRaises(ValueError):
                 probe.run(lambda *args: probe.call(*args, yes_or_no=True))
             self.assertEqual(opened.call_count, 1)
+
+    @patch.dict("os.environ", KEY="fixture", URL="https://example.invalid")
+    @patch("urllib.request.urlopen")
+    def test_full_streamed_run_with_longer_repeats(self, opened):
+        def service(request, timeout):
+            words = json.loads(request.data)["messages"][-1]["content"]
+            parts = ["Y", "es", ", there", " is."] if words.startswith("Once more") else ["Yes."]
+            chunks = [{"choices": [{"delta": {"content": part}}]} for part in parts]
+            return io.BytesIO(b"".join(b"data: " + json.dumps(c).encode() + b"\n" for c in chunks))
+
+        opened.side_effect = service
+        clock = 0
+
+        def wait(seconds):
+            nonlocal clock
+            clock += seconds
+
+        pairs = probe.run(lambda *args: probe.call(*args, yes_or_no=True), wait, lambda: clock)
+        self.assertEqual(opened.call_count, 37)
+        self.assertEqual([len(pairs[g]) for g in probe.GAPS], [6, 6, 6])

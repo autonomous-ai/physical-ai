@@ -10,7 +10,7 @@ Twenty rounds of three, one after the other, no picture, all of it made up here:
 - *it keeps what it has read*: the same one again 0.4 s and more before the first time, or half of its tokens told as known. Then a page whose beginning stays is read quickly, and the lamp's thoughts lose that somewhere
 - *it doesn't*: under 0.1 s, and none told as known
 - else *between*. Fewer than fifteen whole rounds: no verdict"""
-import http.client, json, os, pathlib, random, sys, time, urllib.error, urllib.request  # noqa: E401
+import http.client, json, os, pathlib, random, re, sys, time, urllib.error, urllib.request  # noqa: E401
 
 OS = pathlib.Path(__file__).resolve().parents[3]
 ROUNDS, ENOUGH = 20, 15
@@ -52,8 +52,11 @@ def call(system, words, *, yes_or_no=False):
             usage = chunk.get("usage") or usage
     if first is None:
         raise ValueError("no word of it came")
-    if yes_or_no and answer.strip().casefold().rstrip(".!") not in ("yes", "no"):
-        raise ValueError("not a yes or no")
+    if yes_or_no:
+        # A word can span chunks. Read to the end for refusals and usage.
+        word = re.search(r"\w+", answer)
+        if not word or word[0].casefold() not in ("yes", "no"):
+            raise ValueError("expected yes or no as the first word")
     return first, usage.get("prompt_tokens"), (usage.get("prompt_tokens_details") or {}).get("cached_tokens", usage.get("prompt_cache_hit_tokens"))
 
 
