@@ -485,6 +485,13 @@ fn secret_told(decision: MindDecision, secrets: &mut std::collections::VecDeque<
     }
 }
 
+/// Whether its voice did something for a moment that is done whoever was there: "when I'm gone, turn the light off". A nod beside its words isn't: whoever wanted to be told
+/// something hasn't been told by it. Without a word a move was what they wanted.
+fn did_what_was_asked(decision: &MindDecision) -> bool {
+    decision.cause == MindCause::Moment
+        && (decision.acts.iter()).any(|act| !decision.said || act.actor != Actor::Body)
+}
+
 /// What is new in `now` beside `was`, the sign-in told before: each step of each one once.
 fn sign_in_told(was: &TaskSignIn, now: &TaskSignIn) -> Option<String> {
     let same = (was.id, was.stands) == (now.id, now.stands);
@@ -1390,7 +1397,7 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     // Told again as its words are over, the model gave it long before.
                     fresh.model_answered |= decision.model_answered() && decision.over.is_none();
-                    if decision.cause == MindCause::Moment && !decision.acts.is_empty() {
+                    if did_what_was_asked(&decision) {
                         fresh.did_something.push(decision.cause_id.clone());
                     }
                     if decision.cause == MindCause::Line {
@@ -2197,6 +2204,36 @@ mod tests {
         }
         assert_eq!(reads, 2);
         assert!(ready);
+    }
+
+    /// "Tell me when the music stops", told to an empty room with a nod: they haven't been told. A light that is off is off.
+    #[test]
+    fn a_nod_beside_its_words_is_not_what_they_asked_for() {
+        use serde_json::json;
+        let decided = |cause: &str, said: bool, acts: Value| -> bool {
+            did_what_was_asked(
+                &serde_json::from_value(json!({
+                    "id": "d-4", "cause": cause, "cause_id": "run-once-1-0", "said": said, "acts": acts,
+                }))
+                .unwrap(),
+            )
+        };
+        let nod = json!({"actor": "body", "verb": "act", "setting": "nod"});
+        let light = json!({"actor": "light", "verb": "off"});
+        for (cause, said, acts, done) in [
+            ("moment", true, json!([]), false),
+            ("moment", true, json!([nod]), false),
+            ("moment", false, json!([nod]), true),
+            ("moment", true, json!([nod, light]), true),
+            ("moment", false, json!([light]), true),
+            ("line", true, json!([light]), false),
+        ] {
+            assert_eq!(
+                decided(cause, said, acts.clone()),
+                done,
+                "{cause} {said} {acts}"
+            );
+        }
     }
 
     /// A sign-in that waits for the person's yes is told once, with how to ask them, and so is its
