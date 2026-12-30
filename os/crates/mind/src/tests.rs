@@ -1874,8 +1874,8 @@ async fn the_time_stands_nearer_to_the_line_than_its_own_last_words() {
         }
     }
     let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
-    let told = crate::time::told(&zone, 1_797_769_920_000);
-    let model = Scripted::new(vec![Turn::says(&["Seven thirty-two."])]);
+    let told = crate::time::told(&zone, 1_797_768_600_000);
+    let model = Scripted::new(vec![Turn::says(&["Ten past seven."])]);
     let mind = Mind::new(
         model.clone(),
         Arc::new(SaidBefore(told)),
@@ -1890,7 +1890,8 @@ async fn the_time_stands_nearer_to_the_line_than_its_own_last_words() {
     assert_eq!(own["role"], "assistant");
     assert_eq!(now["role"], "user");
     assert!(
-        now.to_string().contains("it is 7:32 in the evening"),
+        now.to_string()
+            .contains("Said aloud: ten past seven in the evening."),
         "{now}"
     );
     assert!(theirs.to_string().contains("What time is it?"), "{theirs}");
