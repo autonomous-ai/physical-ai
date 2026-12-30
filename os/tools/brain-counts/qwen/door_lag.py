@@ -20,15 +20,42 @@ A word here is the first Piece::Text, not speech or the time a fact is mentioned
 The estimate anchors first_ms to the recorded ask tick. It includes the wait
 before asking. An interrupted answer does not settle the event. Keep the records
 and marks on the same machine. Output is aggregate only. No network or model.
+
+A miss is later than any answer, so it stands last and p50 / p90 are of all
+events, not of those that were answered (Quiet 2 on #13196). "never" says that
+a tenth, or half, were missed. Only an event whose thought can't be timed leaves
+the row without a verdict. LATER means that the door's p50 or p90 is later and
+events dealt out to both sides by lot are as much later in at most 5 of 100
+deals. Else it is NOT SHOWN TO BE LATER, which isn't as fast.
 """
 import argparse
 import csv
+import random
 import zlib
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Optional
 
 from lamp_d4 import timestamp, with_me
+
+
+NEVER = 10**9
+DEALS = 2000
+
+
+def rank(times, p):
+    times = sorted(times)
+    return times[(len(times) * p - 1) // 100]
+
+
+def by_lot(before, door, p, deals=DEALS):
+    """How many ms later the door's percentile is, and in what share of deals it is as much or more."""
+    later, all_, draw = rank(door, p) - rank(before, p), before + door, random.Random(1)
+    as_much = 0
+    for _ in range(deals):
+        draw.shuffle(all_)
+        as_much += rank(all_[len(before):], p) - rank(all_[:len(before)], p) >= later
+    return later, as_much / deals
 
 
 def number(value):
@@ -148,6 +175,10 @@ class Count:
                     self.samples.append((wait, first, wait + first))
             self.status[status] += 1
 
+    def every(self):
+        """ms from event to first text of all settled events, a miss as NEVER."""
+        return [sample[2] for sample in self.samples] + [NEVER] * self.status["miss"]
+
     def percentiles(self, column):
         times = sorted(sample[column] for sample in self.samples)
         if not times:
@@ -169,11 +200,18 @@ def report(before, door):
         print("| " + " | ".join(map(str, cells)) + " |")
     for side, result in (("before", before), ("door", door)):
         print(side, dict(sorted(result.status.items())))
-    a, b = before.percentiles(2), door.percentiles(2)
-    if a and b:
-        print("Door minus before, timed p50 / p90 (ms):", b[0] - a[0], "/", b[1] - a[1])
-    if not a or not b or any(sum(r.status.values()) != len(r.samples) for r in (before, door)):
-        print("Incomplete event coverage. No all-event timing verdict.")
+    old, new = before.every(), door.every()
+    if not old or not new or any(sum(r.status.values()) != len(r.every()) for r in (before, door)):
+        print("Some events have a thought that can't be timed. No all-event timing verdict.")
+        return None
+    shown = lambda ms: "never" if ms >= NEVER else str(ms)
+    said = "NOT SHOWN TO BE LATER"
+    for p in (50, 90):
+        later, chance = by_lot(old, new, p)
+        said = "LATER" if later > 0 and chance <= 0.05 else said
+        print(f"All events, a miss last, p{p}: before {shown(rank(old, p))}, door {shown(rank(new, p))}. As much later by lot in {100 * chance:.0f} of 100")
+    print(said)
+    return said
 
 
 def check(index, start, end):

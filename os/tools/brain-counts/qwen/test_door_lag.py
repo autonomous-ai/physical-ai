@@ -81,7 +81,25 @@ class LagTest(unittest.TestCase):
         self.assertEqual(result.percentiles(2), (1195, 1199))
         with redirect_stdout(io.StringIO()) as out:
             report(result, count([], [Mark(20, "", None)]))
-        self.assertIn("Incomplete event coverage", out.getvalue())
+        self.assertIn("door never", out.getvalue())
+
+    def test_misses_count_as_latest_and_equal_sides_are_not_later(self):
+        def side(lags, misses=0, status="miss"):
+            each = Count(samples=[(ms, 0, ms) for ms in lags])
+            each.status.update({"whole": len(lags), status: misses} if misses else {"whole": len(lags)})
+            return each
+
+        def said(*sides):
+            with redirect_stdout(io.StringIO()) as out:
+                return report(*sides), out.getvalue()
+        lags = [2000 + 100 * n for n in range(40)]
+        self.assertEqual(said(side(lags), side(lags))[0], "NOT SHOWN TO BE LATER")
+        self.assertEqual(said(side(lags), side([ms * 2 for ms in lags]))[0], "LATER")
+        # The slow ones are dropped: those left are faster, and it's later all the same.
+        verdict, text = said(side(lags), side(lags[:28], 12))
+        self.assertEqual(verdict, "LATER")
+        self.assertIn("p90: before 5500, door never", text)
+        self.assertEqual(said(side(lags), side(lags[:28], 12, "incomplete"))[0], None)
 
     def test_window_start_and_end(self):
         data = Index.read([ask("x", 10), reply("x", 310, 0), ask("y", 20),
