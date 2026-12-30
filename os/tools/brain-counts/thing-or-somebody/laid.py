@@ -3,7 +3,7 @@
 
 Where the pictures lie has been measured (Quiet 2, Reviewer 5, Look-up and Light on #13270, 31 December); what the model makes of them only in an empty office and with six pairs of somebody (the PM, 8232410084). This asks it, with the page the lamp has (`describe-again.md`) and at its warmth.
 
-    URL=... KEY=... python3 -B laid.py            299 calls, four at a time, some two minutes and a half, behind a minute and a half in which it makes the pictures, on a Mac (`sips`). A refusal ends it, and so do three failures in a row
+    URL=... KEY=... python3 -B laid.py [--cases room,came]      499 calls, four at a time, or 304 of the two; behind a minute or two in which it makes the pictures, on a Mac (`sips`). A refusal ends it, and so do three failures in a row
     python3 -B laid.py --dry FOLDER             fetches and makes the pictures, and says how far off the laid ones lie; asks nobody
     python3 -B laid.py --test
 
@@ -18,13 +18,19 @@ of each side, 100 at least, the most lie on each other at no more than one point
 | | 2 % · 5 % of the width | as they are, and laid: 39 each | the same |
 | came: a box was put there meanwhile | 2 % · 5 % | as they are, and laid: 26 each | the box, by name |
 
+| room: things all over it and nobody there | 0 % | as they are, 40 | no thing, nobody came or left |
+| | 2 % · 5 % | as they are, and laid: 40 each | the same |
+
+**`room` since the first run (print 4601, 31 December, 4:43).** With somebody close by the shift made nothing up, 0 and 1 of 39 as they were, so there was nothing to mend in it; in the PM's office full of things it was 14 of 20. So here are 20 free photographs of rooms and desks full of things (`questions.json` of `see-count`, `ROOMS`), chosen by eye for that and for nobody in them, before any call. It's one photograph
+cut twice, with a camera's grain of its own in each: nothing in it can be another. *All laid ones at 2 % of that run are void: 314 wide they were written crooked, a fault of `pictures._write_bmp`.*
+
 **Laid** is `both.rs` of `c6fe85c948` written again here, with the joints' word a fifth short of the truth, as tests-9674's table of the lens has it (8232881110). Held against the program on 70 of these pairs: the same in 69, a point beside in one.
 **A find** is what begins a thought on the lamp: `thing:` or `who:` says something. An answer that can't be read is none, and is counted apart.
 
 **Bars, set before any call:**
-1. *Does it show the fault at all?* As they are at 5 % at least six finds more of 39 than at 0 %. Else these pictures don't show it, and there is no verdict on 2
-2. laid, at 2 % and at 5 % each: at most three finds more than at 0 %
-3. nothing is lost: the box is named in at least 23 of 26 laid, at each shift, and in at most two fewer than as they are
+1. *Does it show the fault at all?* For `moved` and for `room` each: as they are at 5 % at least six finds more than at 0 %. Else these pictures don't show it, and there is no verdict on 2
+2. laid, at 2 % and at 5 % each: at most three finds more than at 0 %. *Is it more than 8 of 39 at 0 % already, something else than the shift dreams, and "held" says only that the shift is mended (Look-up)*
+3. nothing is lost: the box is named, and as new, in at least 23 of 26 laid, at each shift, and in at most two fewer than as they are
 4. readable: 49 of 50, each way
 *It can't show* the lamp's own lens, light and grain, a head that rolls, nor somebody who comes or goes. At 0 % the lamp cuts nothing, so there is no laid one."""
 import argparse
@@ -35,6 +41,7 @@ import json
 import math
 import os
 import pathlib
+import random
 import sys
 import tempfile
 import threading
@@ -48,7 +55,10 @@ from apart import BOX_DRAWN, SMALL, drawn, pictures  # noqa: E402
 
 PROMPT = apart.OS / "deploy/robots/lamp/thought/describe-again.md"
 STILL = (3, 9, 12, 13, 16, 18, 25, 26, 31, 35, 40, 41, 42)
-TURNS = {"moved": 3, "came": 2}
+TURNS = {"moved": 3, "came": 2, "room": 2}
+# Of `questions.json`: things all over it, and nobody.
+ROOMS = ("colour-apple", "colour-walls", "colour-chair", "colour-sofa", "colour-room", "colour-seat", "dark-bunk", "dark-kitchen", "dark-bed", "dark-washer", "dark-window", "dark-desk", "dark-wine", "dark-keyboard", "where-keys-laptop", "where-glasses-laptop", "where-camera", "where-scissors-sewing", "where-scissors-cards", "none-keys-desk")
+GRAIN = 4
 SHIFTS, PART, FROM = (0, 2, 5), (700, 525), (50, 38)
 # Of `both.rs`: the smaller picture, how near a point's light must come, and how far the joints and the picture may be apart.
 WIDE, HIGH, FITS, OFF, CELL = 160, 120, 5, 2, 10
@@ -114,14 +124,28 @@ def gone(number, share):
     return across * (-1) ** number, round(across * 0.4) * (-1) ** (number // 2)
 
 
-def pair(rows, turn, share, folder, name):
+def grained(rows, seed):
+    """A camera's grain, the same for the three colours of a point."""
+    draw = random.Random(seed)
+    out = []
+    for row in rows:
+        line = bytearray(row)
+        for x in range(0, len(line), 3):
+            by = round(draw.gauss(0, GRAIN))
+            line[x:x + 3] = bytes(min(255, max(0, value + by)) for value in line[x:x + 3])
+        out.append(bytes(line))
+    return out
+
+
+def pair(rows, turn, share, folder, name, grain=False):
     """(the older one, the newer one, each as a JPEG; the same laid; how far off they lie then, in points of 320)."""
     move, out = gone(turn, share), []
     # Has the head not gone, both are of where it would have gone to: so there are as many pairs of that, too.
     for which, (x, y) in zip(("older", "newer"), ((0, 0), move) if share else (gone(turn, SHIFTS[-1]),) * 2):
         left, top = FROM[0] + x, FROM[1] + y
         part = [row[3 * left:3 * (left + PART[0])] for row in rows[which][top:top + PART[1]]]
-        out.append(written(pictures._shrunk(*PART, part, WHOLE, SMALL), folder, f"{name}-{which}", 75))
+        small = pictures._shrunk(*PART, part, WHOLE, SMALL)
+        out.append(written(grained(small, f"{name}-{which}") if grain else small, folder, f"{name}-{which}", 75))
     if not share:
         return out, None, None
     older, newer = map(seen, out)
@@ -132,15 +156,25 @@ def pair(rows, turn, share, folder, name):
     return out, laid, max(abs(a - b) for a, b in zip(shift, truth))
 
 
-def all_pairs(folder):
+def all_pairs(folder, chosen=tuple(TURNS)):
     """[(case, share, how, its number, the two JPEGs)], and how far off each laid pair lies."""
     every, asks, off = json.loads((HERE / "all.json").read_text(encoding="utf-8"))["stills"], [], collections.defaultdict(list)
     box = in_fields.beside(BOX_DRAWN, 100)
-    for number in STILL:
-        first, second = (in_fields.still(every[number - 1], which, folder) for which in (0, 1))
-        with_box = drawn(second, box)
-        for case, share, turn in ((case, share, turn) for case, turns in TURNS.items() for share in SHIFTS[case == "came":] for turn in range(turns)):
-            as_it_is, laid, by = pair({"older": first, "newer": with_box if case == "came" else second}, number + turn, share, folder, f"{number}-{case}-{share}-{turn}")
+    asked_of = json.loads((apart.OS / "tools/see-count/questions.json").read_text(encoding="utf-8"))
+    asked_of = {one["id"]: one["picture"] for one in (asked_of if isinstance(asked_of, list) else asked_of["questions"]) if "picture" in one}
+    of = [(number, ("moved", "came")) for number in STILL] + [(100 + at, ("room",)) for at in range(len(ROOMS))]
+    for number, cases in of:
+        cases = [case for case in cases if case in chosen]
+        if not cases:
+            continue
+        if cases == ["room"]:
+            plain = folder / "room.bmp"
+            pictures._sips("-s", "format", "bmp", pictures.fetched(asked_of[ROOMS[number - 100]], folder), "--out", plain)
+            first = second = [bytes(row) for row in pictures._shrunk(*pictures._read_bmp(plain), WHOLE, in_fields.WIDE)]
+        else:
+            first, second = (in_fields.still(every[number - 1], which, folder) for which in (0, 1))
+        for case, share, turn in ((case, share, turn) for case in cases for share in SHIFTS[case == "came":] for turn in range(TURNS[case])):
+            as_it_is, laid, by = pair({"older": first, "newer": drawn(second, box) if case == "came" else second}, number + turn, share, folder, f"{number}-{case}-{share}-{turn}", case == "room")
             asks.append((case, share, "as it is", number, as_it_is))
             if laid:
                 asks.append((case, share, "laid", number, laid))
@@ -152,7 +186,7 @@ def judged(case, answer):
     """(readable, a find, the box by its name) of one answer."""
     has = in_fields.fields(answer, "short")
     find = bool(has["thing"] or has["who"]) and has["ok"]
-    return has["ok"], find, find and bool(apart.DRAWN.search(has["thing"]))
+    return has["ok"], find, find and has["how"] == "new" and bool(apart.DRAWN.search(has["thing"]))
 
 
 def run(asks, ask):
@@ -192,13 +226,17 @@ def verdict(sums, wanted):
     lacks = [key for key, many in wanted.items() if n(key, "of") < many * 0.95]
     if lacks:
         return [("no verdict", "answers are missing: " + ", ".join(f"{case} {share} % {how}" for case, share, how in lacks))]
-    at_rest = n(("moved", 0, "as it is"), "find")
-    shows = n(("moved", 5, "as it is"), "find") >= at_rest + 6
-    out = [("1. these pictures show the fault", "yes" if shows else "no, and so 2 says nothing")]
-    for share in SHIFTS[1:]:
-        laid = n(("moved", share, "laid"), "find")
-        out.append((f"2. laid at {share} %: {laid} finds, at rest {at_rest}", ("held" if laid <= at_rest + 3 else "MISSED") if shows else "no verdict"))
-    for share in SHIFTS[1:]:
+    out = []
+    for case in ("moved", "room"):
+        if (case, 0, "as it is") not in wanted:
+            continue
+        at_rest = n((case, 0, "as it is"), "find")
+        shows = n((case, 5, "as it is"), "find") >= at_rest + 6
+        out.append((f"1. {case}: these pictures show the fault", "yes" if shows else "no, and so 2 says nothing"))
+        for share in SHIFTS[1:]:
+            laid = n((case, share, "laid"), "find")
+            out.append((f"2. {case}, laid at {share} %: {laid} finds, at rest {at_rest}", ("held" if laid <= at_rest + 3 else "MISSED") if shows else "no verdict"))
+    for share in SHIFTS[1:] if ("came", 2, "laid") in wanted else ():
         laid, plain = (n(("came", share, how), "named") for how in ("laid", "as it is"))
         out.append((f"3. the box at {share} %: laid {laid}, as it is {plain}", "held" if laid >= 23 and laid >= plain - 2 else "MISSED"))
     for how in ("as it is", "laid"):
@@ -219,7 +257,7 @@ def show(sums, wanted):
 
 def how_many(asks):
     out = collections.Counter((case, share, how) for case, share, how, *_ in asks)
-    return dict(sorted(out.items(), key=lambda one: (one[0][0] != "moved", one[0][1:])))
+    return dict(sorted(out.items(), key=lambda one: (tuple(TURNS).index(one[0][0]), one[0][1:])))
 
 
 def test():
@@ -247,11 +285,12 @@ def test():
     assert len({gone(n, 5) for n in range(3, 6)}) == 3 and all(0 <= at + by <= most - part for n in range(4) for at, by, most, part in zip(FROM, gone(n, 5), (800, 600), PART))
     assert [gone(n, 5) for n in range(4)] == [(35, 14), (-35, 14), (35, -14), (-35, -14)]
     wanted = {("moved", 0, "as it is"): 39, **{("moved", share, how): 39 for share in (2, 5) for how in ("as it is", "laid")}, **{("came", share, how): 26 for share in (2, 5) for how in ("as it is", "laid")}}
+    room_too = {**wanted, **{("room", share, how): 40 for share, how in ((0, "as it is"), (2, "as it is"), (2, "laid"), (5, "as it is"), (5, "laid"))}}
     quiet = "changed: yes\nthing: no\nwho: no\ndoing: they talk\nseen: Somebody at a desk."
     dream, box = quiet.replace("thing: no", "thing: moved, the grey mouse, to the left"), quiet.replace("thing: no", "thing: new, a red box, in front")
     assert [judged("moved", text) for text in ("changed: no", quiet, dream, box, "I see somebody.", quiet.replace("who: no", "who: came, a man"))] == [(True, False, False), (True, False, False), (True, True, False), (True, True, True), (False, False, False), (True, True, False)]
 
-    def sums(rest=2, five=20, laid=3, named=26, lost=0, fails=0, missing=0):
+    def sums(rest=2, five=20, laid=3, named=26, lost=0, fails=0, missing=0, wanted=wanted):
         out = collections.Counter()
         for key, many in wanted.items():
             case, share, how = key
@@ -260,6 +299,14 @@ def test():
             out[key, "named"] = named - (lost if how == "laid" else 0) if case == "came" else 0
         return [word for _, word in verdict(out, wanted)]
     assert sums() == ["yes", *["held"] * 6]
+    assert sums(wanted=room_too) == ["yes", "held", "held"] * 2 + ["held"] * 4 and sums(wanted={key: many for key, many in room_too.items() if key[0] != "moved"}) == ["yes", *["held"] * 6]
+    # As wide as the lamp's own cut ones are: written and read again it is the same picture, and its colours are in their places.
+    with tempfile.TemporaryDirectory() as folder:
+        for wide in (313, 314, 315, 316):
+            rows = [bytes(value for x in range(wide) for value in ((30, 30, 200) if x > 200 else (60, 160, 60))) for _ in range(20)]
+            pictures._write_bmp(pathlib.Path(folder, "one.bmp"), rows)
+            assert pictures._read_bmp(pathlib.Path(folder, "one.bmp"))[2] == rows, wide
+    assert judged("moved", quiet.replace("thing: no", "thing: gone, a red box"))[2] is False
     assert sums(five=7) == ["no, and so 2 says nothing", *["no verdict"] * 2, *["held"] * 4]
     assert sums(laid=6)[1:3] == ["MISSED"] * 2 and sums(lost=3)[3:5] == ["MISSED"] * 2 and sums(named=22)[3:5] == ["MISSED"] * 2 and sums(fails=2)[5:] == ["MISSED"] * 2
     assert sums(missing=3)[0].startswith("answers are missing")
@@ -281,15 +328,19 @@ def test():
 def main():
     given = argparse.ArgumentParser()
     given.add_argument("--dry", type=pathlib.Path)
+    given.add_argument("--cases", default=",".join(TURNS))
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
     if given.test:
         return test()
+    chosen = given.cases.split(",")
+    if set(chosen) - set(TURNS):
+        sys.exit(f"no such case: {set(chosen) - set(TURNS)}")
     if not given.dry and not os.environ.get("KEY"):
         sys.exit("ended before the first call: KEY is not set")
     folder = given.dry or pathlib.Path(tempfile.mkdtemp(prefix="laid-"))
     folder.mkdir(parents=True, exist_ok=True)
-    asks, off = all_pairs(folder)
+    asks, off = all_pairs(folder, chosen)
     wanted = how_many(asks)
     for (case, share), by in sorted(off.items(), reverse=True):
         print(f"laid, {case} at {share} %: more than 3 points of 320 off in {sum(one > 3 for one in by)} of {len(by)}, {max(by):.0f} at the most")

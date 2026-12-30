@@ -54,11 +54,14 @@ def _read_bmp(path):
 
 
 def _write_bmp(path, rows):
-    wide, high = len(rows[0]) // 3, len(rows)
-    size = wide * 3 * high
+    given = len(rows[0])
+    # Each row is filled up to four bytes: without that a picture 314 wide leaned over and lost its colours, and a red box in it wasn't found (the PM, 8235562567 on #13270).
+    rows = [bytes(row) + bytes(-len(row) % 4) for row in rows]
+    wide, high = given // 3, len(rows)
+    size = len(rows[0]) * high
     head = b"BM" + struct.pack("<IHHI", 54 + size, 0, 0, 54)
     head += struct.pack("<IiiHHIIiiII", 40, wide, high, 1, 24, 0, size, 2835, 2835, 0, 0)
-    path.write_bytes(head + b"".join(bytes(row) for row in reversed(rows)))
+    path.write_bytes(head + b"".join(reversed(rows)))
 
 
 def _cut(width, height, cut):
