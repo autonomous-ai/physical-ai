@@ -151,11 +151,11 @@ CASES = [
     Case("others have talked for an hour, then a touch", "Radio 4", talk(120, 0.5) + [Fact("touch", 70, "a hand on its head", "touch", of="touch")],
          lasts=150, acts={"touch": 1}, most=4),
     Case("a hand strokes it for half a minute", "Touch, Radio", [Fact("hand", 5, "a hand on its head", "touch", of="contact", more=True),
-         Fact("strokes", 5, "it strokes", "touch", known=6, of="contact", half_of="hand"),
-         Fact("over", 35, "the hand is off again", "touch", of="contact", later_of="hand")], acts={"hand": 2}, most=2),
+         Fact("strokes", 5, "it strokes", "touch", known=6, of="contact", later_of="hand"),
+         Fact("over", 35, "the hand is off again", "touch", of="contact", half_of="hand", later_of="hand")], acts={"hand": 31}, most=1),
     Case("one hand, told in three words", "Touch", [Fact("there", 5, "a hand on its head", "touch", of="contact", more=True),
-         Fact("strokes", 6, "it strokes", "touch", of="contact", half_of="there"), Fact("holds", 8, "it holds", "touch", of="contact", later_of="there")],
-         acts={"there": 2}, most=2),
+         Fact("strokes", 6, "it strokes", "touch", of="contact", later_of="there"), Fact("holds", 8, "it holds", "touch", of="contact", later_of="there"),
+         Fact("off", 11, "the hand is off again", "touch", of="contact", half_of="there", later_of="there")], acts={"there": 7}, most=1),
     Case("a talk of ten sentences, each answered by the talk", "Sounds, Builder 4", [fact for n in range(10) for fact in (
          Fact(f"line{n}", 5 + 10 * n, "a line for it", "words", of="a talk", value=n, talks=True),
          Fact(f"answer{n}", 9 + 10 * n, "it has answered", "own", of=f"answer{n}", meant=True, answers=True))]
@@ -241,6 +241,7 @@ CASES = [
          needs={"cup": 2}, most=3, looks=2),
     Case("just the question by which it looks up again is cut", "Mirror PM", [Fact("gone", 0, "they have gone", "goes", of="who", value="nobody")], lasts=700,
          acts={"gone": 1}, due=[(304, 345)], most=3, cut=(1,), says={0: (Fact("again", 4, "I look up again then", "waits", of="again", due=300),)}),
+    Case("a thought names a mug in a still room", "Echo", [FIRST], needs={"mug": 3}, most=1, says={0: (Fact("mug", 4, "where is the mug?", "place", of="mug"),)}),
     Case("two halves", "Reviewer 6, 2", [Fact("words", 10, "a line for it", "words", of="line", more=True),
          Fact("tone", 10, "how it sounded", "tone", known=10.5, of="tone", half_of="words")], acts={"words": 1, "tone": 1}, beside={"tone": "words"}, most=1),
     Case("the second half never comes", "Reviewer 6, 2", [Fact("words", 10, "a line for it", "words", of="line", more=True),
@@ -426,6 +427,7 @@ class AListOfWhatHappened(Design):
         self.told, self.stands, self.values, self.waits = {}, {}, {}, {}
         self.failed, self.not_before, self.doubts, self.look_again, self.out = 0, 0, {}, [], False
         self.halves = set()  # Of what more is under way.
+        self.places = []  # Of what a thought has named.
         self.late = []  # The wishes whose hour is why it asks now.
 
     def knows(self, now, fact):
@@ -494,7 +496,12 @@ class AListOfWhatHappened(Design):
         self.under_way = []
 
     def says(self, now, waits):
-        self.waits.update({wait.id: wait for wait in waits})
+        self.places = [wait.id for wait in waits if wait.kind == "place"]
+        self.waits.update({wait.id: wait for wait in waits if wait.kind != "place"})
+
+    def looks(self, now):
+        places, self.places = self.places, []
+        return places
 
     def keeps(self):
         return dict(self.told), dict(self.waits)
