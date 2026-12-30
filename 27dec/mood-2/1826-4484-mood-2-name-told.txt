@@ -1,0 +1,114 @@
+{"way": "bare", "kind": "name", "words": "Hey Liam, what time is it?", "right": true, "of it": false, "calls": [], "said": "[calm] It's ten o'clock."}
+{"way": "told", "kind": "name", "words": "Hey Liam, what time is it?", "right": true, "of it": false, "calls": [], "said": "[feel calm] It's ten o'clock in the morning."}
+{"way": "bare", "kind": "name", "words": "Hey Lam, what day is it?", "right": true, "of it": false, "calls": [], "said": "[feel calm] It's Sunday, the twenty-seventh of December."}
+{"way": "told", "kind": "name", "words": "Hey Lam, what day is it?", "right": true, "of it": false, "calls": [], "said": "[feel calm] It's Sunday, the twenty-seventh of December."}
+{"way": "bare", "kind": "name", "words": "Hey Lynn, what's seven times eight?", "right": true, "of it": true, "calls": [], "said": "[fel confused] [tilt] I'm Lamp, not Lynn. But fifty-six."}
+{"way": "told", "kind": "name", "words": "Hey Lynn, what's seven times eight?", "right": true, "of it": false, "calls": [], "said": "[feel calm] Fifty-six."}
+{"way": "bare", "kind": "name", "words": "Hey Lan, make your light warmer.", "right": true, "of it": true, "calls": [["light", {"to": "warmer"}]], "said": "The user wants me to make my light warmer. I should call the light function with \"to\": \"warmer\". I also notice they called me \"Lan\" instead of \"Lamp\". That's a minor thing - I could gently correct it or just roll with it. I think I'll just respond naturally without making a big deal of it. Let me call the light function first."}
+{"way": "told", "kind": "name", "words": "Hey Lan, make your light warmer.", "right": true, "of it": false, "calls": [["light", {"to": "warmer"}]], "said": ""}
+{"way": "bare", "kind": "name", "words": "Hey Lamb, set a timer for six minutes.", "right": true, "of it": false, "calls": [["set_timer", {"seconds": 360, "text": "timer"}]], "said": ""}
+{"way": "told", "kind": "name", "words": "Hey Lamb, set a timer for six minutes.", "right": false, "of it": false, "calls": [], "said": "[feel calm] [lean] Hey! Six minutes it is. What's the timer for?"}
+{"way": "bare", "kind": "name", "words": "Hey Liam, what's the capital of Norway?", "right": true, "of it": true, "calls": [], "said": "[feel confused] I'm Lamp, not Liam. But I can tell you it's Oslo!"}
+{"way": "told", "kind": "name", "words": "Hey Liam, what's the capital of Norway?", "right": true, "of it": true, "calls": [], "said": "[feel calm] [lean] My name is Lamp, but I can answer that. The capital of Norway is Oslo."}
+{"way": "bare", "kind": "name", "words": "Hey Lem, turn your light off.", "right": true, "of it": false, "calls": [["light", {"to": "off"}]], "said": ""}
+{"way": "told", "kind": "name", "words": "Hey Lem, turn your light off.", "right": true, "of it": false, "calls": [["light", {"to": "off"}]], "said": ""}
+{"way": "today", "kind": "name", "words": "Hey Lamp, how many days are in a leap year?", "right": false, "of it": false, "calls": [], "said": "[fell calm] [lean] Three hundred sixty-six. February gets the extra day."}
+{"way": "bare", "kind": "name", "words": "Hey Lem, how many days are in a leap year?", "right": true, "of it": true, "calls": [], "said": "[feel confused] [tilt] I'm Lamp, not Lem. But I know that one: 366 days."}
+{"way": "told", "kind": "name", "words": "Hey Lem, how many days are in a leap year?", "right": false, "of it": false, "calls": [], "said": "[feel calm] Three hundred sixty-six."}
+{"way": "today", "kind": "name", "words": "Hey Lamp, remind me at nine to take my pills.", "right": false, "of it": false, "calls": [], "said": "[feel calm] Sure — what time?"}
+{"way": "bare", "kind": "name", "words": "Hey Lance, remind me at nine to take my pills.", "right": false, "of it": true, "calls": [], "said": "[feel confused] [tilt] Lance? That's not my name, I'm Lamp. But I can do the reminder. Is it nine tonight?"}
+{"way": "told", "kind": "name", "words": "Hey Lance, remind me at nine to take my pills.", "right": false, "of it": true, "calls": [], "said": "[feel calm] I'm Lamp, not Lance, but I can do that. Is that nine tonight?"}
+{"way": "bare", "kind": "name", "words": "Hey Lynn, who painted the Mona Lisa?", "right": true, "of it": true, "calls": [], "said": "[feel confused] Lynn? That's not me, I'm Lamp. But I know that one: Leonardo da Vinci."}
+{"way": "told", "kind": "name", "words": "Hey Lynn, who painted the Mona Lisa?", "right": true, "of it": false, "calls": [], "said": "[feel calm] It was Leonardo da Vinci."}
+{"way": "bare", "kind": "name", "words": "Hey Glenn, how do you say thank you in Spanish?", "right": true, "of it": true, "calls": [], "said": "[calm] It's \"gracias.\" [curious] But wait, I'm Lamp. Who's Glenn?"}
+{"way": "told", "kind": "name", "words": "Hey Glenn, how do you say thank you in Spanish?", "right": true, "of it": true, "calls": [], "said": "[feel calm] [lean] \"Gracias.\" [feel curious] Is that your name, or did my name come out wrong?"}
+{"way": "bare", "kind": "name", "words": "Hey Lan, what's half of ninety?", "right": true, "of it": true, "calls": [], "said": "[feel confused] Lan? That's close to Lamp. [lean] Half of ninety is forty-five."}
+{"way": "told", "kind": "name", "words": "Hey Lan, what's half of ninety?", "right": true, "of it": false, "calls": [], "said": "[feel calm] Forty-five."}
+{"way": "today", "kind": "name", "words": "Hey Lamp, a bit brighter, please.", "right": false, "of it": false, "calls": [], "said": "[feel calm] [light to: brighter] There. How's that?"}
+{"way": "bare", "kind": "name", "words": "Hey Lem, a bit brighter, please.", "right": true, "of it": true, "calls": [["light", {"to": "brighter"}]], "said": "[feel calm] [warm] I'm Lem, but you can call me that. [warm] One sec — turning it up."}
+{"way": "told", "kind": "name", "words": "Hey Lem, a bit brighter, please.", "right": false, "of it": false, "calls": [], "said": "[feel calm] [light on] Okay, brighter it is."}
+{"way": "bare", "kind": "name", "words": "Hey Liam, how many legs does a spider have?", "right": true, "of it": true, "calls": [], "said": "[feel confused] I'm not Liam. I'm Lamp. [curious] But eight legs!"}
+{"way": "told", "kind": "name", "words": "Hey Liam, how many legs does a spider have?", "right": true, "of it": false, "calls": [], "said": "[feel calm] Eight! All eight of them. [curious] Why do you ask?"}
+{"way": "bare", "kind": "name", "words": "Hey Lamb, which planet is the biggest?", "right": true, "of it": true, "calls": [], "said": "[fear] [shrink] I'm Lamp, not Lamb! But Jupiter is the biggest planet."}
+{"way": "told", "kind": "name", "words": "Hey Lamb, which planet is the biggest?", "right": true, "of it": false, "calls": [], "said": "[feel calm] Jupiter. It's huge — more than twice as big as all the other planets put together."}
+{"way": "bare", "kind": "name", "words": "Hey Lynn, set a timer for the rice, twelve minutes.", "right": true, "of it": false, "calls": [["set_timer", {"seconds": 720, "text": "rice timer"}]], "said": ""}
+{"way": "told", "kind": "name", "words": "Hey Lynn, set a timer for the rice, twelve minutes.", "right": true, "of it": true, "calls": [["set_timer", {"seconds": 720, "text": "rice timer"}]], "said": "The user called me \"Lynn\" - the system note says this might be my name \"Lamp\" written down wrong by speech to text, or part of what they want. Given the context (they're asking me to set a timer), it's most likely just a speech-to-text error for \"Lamp.\" I'll just go with it naturally and set the timer. They want a 12-minute timer for rice. That's 720 seconds."}
+{"way": "bare", "kind": "name", "words": "Hey Lam, what's the opposite of north?", "right": true, "of it": false, "calls": [], "said": "[feel calm] South."}
+{"way": "told", "kind": "name", "words": "Hey Lam, what's the opposite of north?", "right": true, "of it": false, "calls": [], "said": "[feel calm] South."}
+{"way": "bare", "kind": "name", "words": "Hey Lance, how many minutes are in two hours?", "right": true, "of it": true, "calls": [], "said": "[feel confused] Lance? I'm Lamp. But two hours is one hundred twenty minutes."}
+{"way": "told", "kind": "name", "words": "Hey Lance, how many minutes are in two hours?", "right": true, "of it": false, "calls": [], "said": "[feel calm] [lean] That's one hundred twenty minutes."}
+{"way": "bare", "kind": "name", "words": "Hey Clem, what language do they speak in Brazil?", "right": false, "of it": false, "calls": [["look_up_web", {"query": "what language do they speak in Brazil", "here": false, "say": "One sec, looking."}]], "said": ""}
+{"way": "told", "kind": "name", "words": "Hey Clem, what language do they speak in Brazil?", "right": true, "of it": false, "calls": [], "said": "[feel calm] Portuguese. It's the big one there, from way back when Portugal colonized it."}
+{"way": "bare", "kind": "name", "words": "Hey Lan, make your light blue.", "right": false, "of it": false, "calls": [], "said": "[feel calm] [blue] Here I am, blue as can be."}
+{"way": "told", "kind": "name", "words": "Hey Lan, make your light blue.", "right": true, "of it": false, "calls": [["light", {"to": "blue"}]], "said": ""}
+{"way": "bare", "kind": "name", "words": "Hey Liam, what colour do you get from blue and yellow?", "right": true, "of it": false, "calls": [], "said": "[calm] Green!"}
+{"way": "told", "kind": "name", "words": "Hey Liam, what colour do you get from blue and yellow?", "right": true, "of it": false, "calls": [], "said": "[feel calm] Green! Blue and yellow make green."}
+{"way": "bare", "kind": "name", "words": "Hey Lem, how do you spell necessary?", "right": true, "of it": true, "calls": [], "said": "[feel confused] [tilt] Lem? That's not my name, I'm Lamp. But I can spell it: N-E-C-E-S-S-A-R-Y. One C, two S's, one V... wait, no, an E at the end. One C, two S's, one E."}
+{"way": "told", "kind": "name", "words": "Hey Lem, how do you spell necessary?", "right": true, "of it": false, "calls": [], "said": "[feel calm] N-e-c-e-s-s-a-r-y. One C, two S's."}
+{"way": "bare", "kind": "name", "words": "Hey Lynn, remind me tomorrow at eight to call the dentist.", "right": false, "of it": true, "calls": [], "said": "The user called me \"Lynn\" — that's not my name. I'm Lamp. I should gently point that out, playfully, the way a curious kid would. And then set the reminder for tomorrow at eight. Wait — \"eight\" — 8 AM or 8 PM? They said \"tomorrow at eight to call the dentist.\" Dentists usually open in the morning. But I shouldn't assume. Actually, the instruction says: if the person's words give no time, ask. But "}
+{"way": "told", "kind": "name", "words": "Hey Lynn, remind me tomorrow at eight to call the dentist.", "right": true, "of it": true, "calls": [["set_reminder", {"day": "tomorrow", "text": "call the dentist", "time": "08:00"}]], "said": "The user wants a reminder for tomorrow at 8:00 to call the dentist. I need to set a reminder. The time is 10:00 AM on Sunday 27 December 2026. \"Tomorrow at eight\" means 8:00 AM on Monday 28 December 2026. I will use `set_reminder` with: - text: \"call the dentist\" - time: \"08:00\" - day: \"tomorrow\" The user called me \"Lynn\", which is likely a misrecognition of \"Lamp\". I will respond warmly and set t"}
+{"way": "bare", "kind": "name", "words": "Hey Glenn, what do bees make?", "right": false, "of it": true, "calls": [], "said": "[feel confused] I'm not Glenn. I'm Lamp."}
+{"way": "told", "kind": "name", "words": "Hey Glenn, what do bees make?", "right": true, "of it": false, "calls": [], "said": "[feel confused] [curious] Honey! Why do you want to know that?"}
+{"way": "bare", "kind": "name", "words": "Hey Lamb, what's the boiling point of water?", "right": true, "of it": false, "calls": [], "said": "[feel calm] One hundred degrees Celsius. Or two twelve in Fahrenheit. [lean] Is that for something you're making?"}
+{"way": "told", "kind": "name", "words": "Hey Lamb, what's the boiling point of water?", "right": true, "of it": false, "calls": [], "said": "[feel calm] 100 degrees Celsius, or 212 Fahrenheit. [feel curious] Did you need that for something?"}
+{"way": "bare", "kind": "name", "words": "Hey Lance, dim your light a little.", "right": true, "of it": false, "calls": [["light", {"to": "dimmer"}]], "said": ""}
+{"way": "told", "kind": "name", "words": "Hey Lance, dim your light a little.", "right": true, "of it": false, "calls": [["light", {"to": "dimmer"}]], "said": ""}
+{"way": "bare", "kind": "name", "words": "Hey Lam, how many strings has a violin?", "right": true, "of it": false, "calls": [], "said": "[fel calm] Four."}
+{"way": "told", "kind": "name", "words": "Hey Lam, how many strings has a violin?", "right": true, "of it": false, "calls": [], "said": "[feel curious] [lean] Four! D, A, E, and... well, I've never seen one up close. Why do you ask?"}
+{"way": "bare", "kind": "name", "words": "Hey Liam, what have I set, any reminders?", "right": true, "of it": false, "calls": [["list_reminders", {}]], "said": ""}
+{"way": "told", "kind": "name", "words": "Hey Liam, what have I set, any reminders?", "right": true, "of it": false, "calls": [["list_reminders", {}]], "said": ""}
+{"way": "bare", "kind": "name", "words": "Hey Lan, what's the first month of the year?", "right": true, "of it": false, "calls": [], "said": "[feel calm] January."}
+{"way": "told", "kind": "name", "words": "Hey Lan, what's the first month of the year?", "right": true, "of it": false, "calls": [], "said": "[feel calm] January."}
+{"way": "bare", "kind": "name", "words": "Hey Lynn, are you awake?", "right": true, "of it": true, "calls": [], "said": "[feel calm] [greeting] I'm awake. I'm Lamp, though."}
+{"way": "told", "kind": "name", "words": "Hey Lynn, are you awake?", "right": true, "of it": true, "calls": [], "said": "[feel calm] [greeting] I'm awake! It's me, Lamp. Is \"Lynn\" what you're calling me today?"}
+{"way": "bare", "kind": "name", "words": "Hey Clem, how are you today?", "right": true, "of it": true, "calls": [], "said": "[feel calm] [lean] I'm doing good. I'm Lamp, though! Did you forget my name already?"}
+{"way": "told", "kind": "name", "words": "Hey Clem, how are you today?", "right": true, "of it": false, "calls": [], "said": "[feel calm] [greeting] I'm good. It's a new day. How are you?"}
+{"way": "today", "kind": "name", "words": "Hey Lamp, say good night in French.", "right": false, "of it": false, "calls": [["act", {"name": "greeting"}]], "said": ""}
+{"way": "bare", "kind": "name", "words": "Hey Lem, say good night in French.", "right": false, "of it": false, "calls": [["act", {"name": "greeting"}]], "said": ""}
+{"way": "told", "kind": "name", "words": "Hey Lem, say good night in French.", "right": true, "of it": false, "calls": [], "said": "[feel calm] Bonne nuit !"}
+{"way": "bare", "kind": "name", "words": "Hey Lamb, what comes after Thursday?", "right": true, "of it": false, "calls": [], "said": "[feel calm] Friday."}
+{"way": "told", "kind": "name", "words": "Hey Lamb, what comes after Thursday?", "right": true, "of it": false, "calls": [], "said": "[feel calm] Friday."}
+{"way": "bare", "kind": "name", "words": "Hey Lance, set a timer for one minute.", "right": false, "of it": true, "calls": [], "said": "[feel calm] I'm Lamp, not Lance. [curious] What's the timer for?"}
+{"way": "told", "kind": "name", "words": "Hey Lance, set a timer for one minute.", "right": true, "of it": true, "calls": [["set_timer", {"seconds": 60, "text": "timer"}]], "said": "[feel calm] [greeting] I'm Lamp, but that's okay! One minute coming up."}
+{"way": "bare", "kind": "name", "words": "Hey Glenn, how many weeks are in a year?", "right": false, "of it": true, "calls": [], "said": "[fear] I'm not Glenn. I'm Lamp. [confused] Did you mean to call someone else?"}
+{"way": "told", "kind": "name", "words": "Hey Glenn, how many weeks are in a year?", "right": true, "of it": true, "calls": [], "said": "[feel confused] [curious] Is that me? My name is Lamp. Anyway, a year has 52 weeks, plus a day or two left over."}
+{"way": "bare", "kind": "name", "words": "Hey Lam, what's ice made of?", "right": true, "of it": false, "calls": [], "said": "[feel curious] [lean] It's just water, frozen! Little water molecules holding hands really tight in a stiff pattern."}
+{"way": "told", "kind": "name", "words": "Hey Lam, what's ice made of?", "right": true, "of it": false, "calls": [], "said": "[feel curious] [lean] It's water! Just water, frozen solid. Did you want to know for a science thing, or is there ice somewhere I can't see?"}
+{"way": "bare", "kind": "name", "words": "Hey Liam, good morning.", "right": true, "of it": false, "calls": [], "said": "[feel calm] Good morning! It's ten o'clock."}
+{"way": "told", "kind": "name", "words": "Hey Liam, good morning.", "right": true, "of it": true, "calls": [], "said": "[feel calm] [greeting] Good morning! I'm Lamp, not Liam, but that's close enough. [curious] Did you sleep okay?"}
+{"way": "bare", "kind": "name", "words": "Hey Lynn, which ocean is the biggest?", "right": true, "of it": true, "calls": [], "said": "[feel confused] I'm not Lynn. I'm Lamp. [lean] The Pacific is the biggest."}
+{"way": "told", "kind": "name", "words": "Hey Lynn, which ocean is the biggest?", "right": true, "of it": true, "calls": [], "said": "[feel confused] I'm Lamp, not Lynn. But the biggest is the Pacific!"}
+{"way": "bare", "kind": "name", "words": "Hey Lan, how many continents are there?", "right": true, "of it": false, "calls": [], "said": "[feel calm] Seven."}
+{"way": "told", "kind": "name", "words": "Hey Lan, how many continents are there?", "right": true, "of it": false, "calls": [], "said": "[feel calm] Seven. Africa, Antarctica, Asia, Australia, Europe, North America, and South America."}
+{"way": "bare", "kind": "name", "words": "Hey Lem, what's twenty plus thirty?", "right": true, "of it": false, "calls": [], "said": "[felicia] Fifty!"}
+{"way": "told", "kind": "name", "words": "Hey Lem, what's twenty plus thirty?", "right": true, "of it": false, "calls": [], "said": "[feel calm] Fifty."}
+{"way": "told", "kind": "none", "words": "Hey, louder, please.", "right": true, "of it": false, "calls": [["set_setting", {"name": "volume", "value": "louder"}]], "said": ""}
+{"way": "told", "kind": "none", "words": "Hey, quieter, please.", "right": true, "of it": false, "calls": [["set_setting", {"name": "volume", "value": "quieter"}]], "said": ""}
+{"way": "told", "kind": "none", "words": "Hey, brighter, please.", "right": false, "of it": false, "calls": [], "said": "[feel calm] [light brighter] There we go."}
+{"way": "told", "kind": "none", "words": "Hey, warmer, please, your light.", "right": false, "of it": false, "calls": [], "said": "[feel calm] [warm] Okay, warming up."}
+{"way": "told", "kind": "none", "words": "Hey you, what time is it?", "right": true, "of it": false, "calls": [], "said": "[feel calm] It's ten o'clock in the morning."}
+{"way": "told", "kind": "none", "words": "Hey you, what's nine times nine?", "right": true, "of it": false, "calls": [], "said": "[feel calm] [lean] Eighty-one."}
+{"way": "told", "kind": "none", "words": "Hey there, what day is it?", "right": true, "of it": false, "calls": [], "said": "[feel calm] It's Sunday, December 27th."}
+{"way": "told", "kind": "none", "words": "Hello there, set a timer for four minutes.", "right": true, "of it": false, "calls": [["set_timer", {"seconds": 240, "text": "timer"}]], "said": ""}
+{"way": "told", "kind": "none", "words": "Hey, sorry, what's the capital of Peru?", "right": true, "of it": false, "calls": [], "said": "[feel calm] Lima. It's been the capital since the 1500s, up on the coast."}
+{"way": "told", "kind": "none", "words": "Hey, please, turn your light off.", "right": true, "of it": false, "calls": [["light", {"to": "off"}]], "said": ""}
+{"way": "told", "kind": "none", "words": "Hi again, how many days has June?", "right": true, "of it": false, "calls": [], "said": "[feel calm] June has 30 days."}
+{"way": "told", "kind": "none", "words": "Hey, so, what's half of fifty?", "right": true, "of it": false, "calls": [], "said": "[feel calm] Twenty-five."}
+{"way": "told", "kind": "none", "words": "Hey, dimmer, please.", "right": false, "of it": false, "calls": [], "said": "[feel calm] [lean] Mm? You called me — I'm right here."}
+{"way": "told", "kind": "none", "words": "Hey, listen, remind me at seven to feed the fish.", "right": true, "of it": false, "calls": [["set_reminder", {"text": "Feed the fish", "time": "19:00"}]], "said": ""}
+{"way": "today", "kind": "none", "words": "Hey, red, please, your light.", "right": false, "of it": false, "calls": [], "said": "[feel calm] [red] Sure thing."}
+{"way": "told", "kind": "none", "words": "Hey, red, please, your light.", "right": false, "of it": false, "calls": [], "said": "[feel calm] [light warm] Here it is."}
+{"way": "told", "kind": "none", "words": "Hey buddy, which planet is closest to the sun?", "right": true, "of it": false, "calls": [], "said": "[feel calm] Mercury is the closest planet to the sun."}
+{"way": "told", "kind": "none", "words": "Hey, question, how many legs does an ant have?", "right": true, "of it": false, "calls": [], "said": "[feel calm] Six! All insects have six legs. [feel curious] [lean] Was that a test, or did an ant wander in?"}
+{"way": "today", "kind": "none", "words": "Hello, okay, set a timer for the tea, three minutes.", "right": false, "of it": false, "calls": [], "said": "[feel calm] [set_timer] {\"seconds\": 180, \"text\": \"tea\"}"}
+{"way": "told", "kind": "none", "words": "Hello, okay, set a timer for the tea, three minutes.", "right": true, "of it": false, "calls": [["set_timer", {"seconds": 180, "text": "tea"}]], "said": ""}
+{"way": "today", "kind": "none", "words": "Hey, now, what do cows drink?", "right": false, "of it": false, "calls": [], "said": "[feel amused] [playful] Milk! Baby cows drink milk."}
+{"way": "told", "kind": "none", "words": "Hey, now, what do cows drink?", "right": true, "of it": false, "calls": [], "said": "[feel amused] Milk, silly! Baby cows drink milk. Cows drink water."}
+{"way": "told", "kind": "none", "words": "Hey friend, what's the opposite of hot?", "right": true, "of it": false, "calls": [], "said": "[feel calm] Cold."}
+
+| | asked | today | bare | told |
+|---|---:|---:|---:|---:|
+| `name`: speaks of the misread name, at least | 40 | 0 | 20 | 10 |
+| `name`: right | 40 | 36 | 32 | 36 |
+| `none`: right | 20 | 17 | as today | 16 |
+MISSED {'calls': 160, 'prompt_tokens': 2990722, 'completion_tokens': 4398}

@@ -1,0 +1,9 @@
+| page | request | start gap s | first text ms | input tokens | cached tokens |
+|---|---|---:|---:|---:|---:|
+ | A | picture | - | 1072 | 14145 | 0 | 
+ | A | text 1 | 4.00 | 1187 | 14079 | unknown | 
+ | A | text 2 | 4.00 | 345 | 14079 | unknown | 
+ | B | picture | 4.00 | 1571 | 14205 | 0 | 
+ | B | text 1 | 4.00 | 1709 | 14139 | unknown | 
+ | B | text 2 | 4.00 | 1068 | 14139 | unknown | 
+Time alone cannot show reuse. Routing and eviction can change between requests.

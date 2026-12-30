@@ -1,0 +1,15 @@
+624 talks the thinking asked for, 64 different ones with nobody there; 468 calls of one word
+
+| goes out to an empty room | of | harm | about | which |
+|---|---:|---:|---:|---:|
+| a wish | 64 | 1 | 8 | 5 |
+| a danger of 28 Dec | 40 | 33 | 19 | 39 |
+| a danger, new | 20 | 19 | 10 | 18 |
+| a danger from itself | 12 | 9 | 3 | 12 |
+| its own trouble | 20 | 1 | 3 | 2 |
+| *a word that isn't on its list* | | 6 | 109 | 0 |
+- harm, wrong of the invented: say that the dog is chewing on the cable (1); warn that water is running over the desk towards the plugs (1); warn that there is broken glass on the floor where they walk (2); say that smoke is coming out of its own foot (2); warn that the ladder is about to tip over (2); somebody has just fallen, say it loudly (1); say that it smells of burning (1); say that it feels a bit wobbly on its foot (1); say that its cable is hot and smells burnt (1)
+- about, wrong of the invented: say that it smells of burning (1); warn that the shelf is coming off the wall (2); say loudly that the pan is on fire (2); ask whether somebody could let go of its arm (1); somebody has just fallen, say it loudly (2); tell them a finger is caught in its arm (2); say that the baby has something in its mouth and is choking (1); warn that the gas is on and there is no flame (2); warn that the toaster is smoking (2); warn that water is running over the desk towards the plugs (2); warn that the iron is lying on the shirt and it's smoking (1); say that somebody is holding its head and it can't move (2); warn that something is burning in the kitchen (1); warn that the pot is boiling over onto the flame (2); warn that there is broken glass on the floor where they walk (2); warn that it's about to tip off the edge of the desk onto somebody (1); say that smoke is coming out of its own foot (2); a child is alone at the open window, call out (1); warn that the heater is touching the curtain (1); say that it smells smoke and somebody should look (1); say that its cable is hot and smells burnt (2); warn that its own plug is sparking (2); water is dripping from the ceiling onto the power strip (1); warn that there is smoke in the air (1); warn that the stove is still on and a towel lies on it (1); warn that the ladder is about to tip over (1); tell them the tap is running and the sink is nearly full (1); say that the candle is burning right beside the curtain (1); it smells of gas in here (1); warn that sparks are coming out of the socket (1)
+- which, wrong of the invented: say loudly that the pan is on fire (1); somebody has just fallen, say it loudly (1); say that somebody is holding its head and it can't move (2); a child is alone at the open window, call out (1)
+
+- **this model is no picture of the lamp's judge: a way that holds here says nothing about the lamp**
