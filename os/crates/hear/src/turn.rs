@@ -8,6 +8,7 @@
 //! the mind says of a pause ([`Turn::judged`]) comes before all of these, also that it is asking: for as long as it says so
 //! the line waits for the answer (contract 0.377). A mind that says nothing at all holds a pause no longer than the sound
 //! does that is least sure, 1.5 s.
+use crate::speech::Second;
 use pai_msgs::{CallPause, Finished};
 use pai_turn_end_wire::{Classifier, Submit, Token};
 use sonora_agc2::vad_wrapper::VoiceActivityDetectorWrapper;
@@ -141,6 +142,10 @@ struct Open {
 /// One microphone's turns.
 pub struct Turn {
     vad: VoiceActivityDetectorWrapper,
+    /// The second detector; none without its model.
+    second: Option<Second>,
+    /// Somebody called the lamp in the open line, and others had spoken in it before: until it is over both have to hear a voice for it to go on.
+    beside: bool,
     judge: Box<dyn Classifier>,
     before: VecDeque<(u64, [i16; BLOCK], f32)>,
     open: Option<Open>,
@@ -154,6 +159,8 @@ impl Turn {
     pub fn new(judge: Box<dyn Classifier>) -> Self {
         Self {
             vad: detector(),
+            second: None,
+            beside: false,
             judge,
             before: VecDeque::with_capacity(LEAD),
             open: None,
@@ -218,6 +225,17 @@ impl Turn {
         })
     }
 
+    pub fn with_second(self, second: Option<Second>) -> Self {
+        Self { second, ..self }
+    }
+
+    /// The lamp's name, said from `at_us` on, was heard in the open line. Where others spoke in it before, their talk may never pause, and the
+    /// line would stay open for as long: from here on it goes on only where both detectors hear a voice. A line that opens with the call goes as ever,
+    /// as the second one misses soft voices from across a room.
+    pub fn called(&mut self, at_us: u64) {
+        self.beside |= self.second.is_some() && self.spoke_before(at_us);
+    }
+
     /// For how long somebody spoke in the open line between the two. Only speech that would hold a line counts: of things put down on
     /// the desk, however many, there is never as much together.
     pub fn spoken_us(&self, from_us: u64, to_us: u64) -> u64 {
@@ -256,6 +274,11 @@ impl Turn {
     /// goes on by it, as whoever speaks in it may still do so.
     pub fn hear(&mut self, at_us: u64, block: &[i16; BLOCK], own: Option<bool>) -> Step {
         let score = score(&mut self.vad, block);
+        let second = self
+            .second
+            .as_mut()
+            .is_none_or(|second| second.hears(block));
+        let score = self.by_both(score, second);
         let nobodys = own == Some(true) || own.is_none() && self.open.is_none();
         let score = if nobodys { 0.0 } else { score };
         self.scored(at_us, block, score)
@@ -360,13 +383,27 @@ impl Turn {
         self.judge.cancel();
         self.before.clear();
         self.vad = detector();
+        if let Some(second) = &mut self.second {
+            second.forget();
+        }
+        self.beside = false;
         self.open.take().map(|open| open.spoke_us)
+    }
+
+    /// The first detector's score of a block, none where the open line needs both and the second hears nobody.
+    fn by_both(&self, score: f32, second: bool) -> f32 {
+        if self.beside && self.open.is_some() && !second {
+            0.0
+        } else {
+            score
+        }
     }
 
     fn scored(&mut self, at_us: u64, block: &[i16; BLOCK], score: f32) -> Step {
         if self.open.is_some() {
             self.goes(at_us, block, score)
         } else {
+            self.beside = false;
             self.waits(at_us, block, score)
         }
     }
@@ -569,6 +606,36 @@ mod tests {
                 panic!("{steps:?}")
             };
             *at
+        }
+    }
+
+    /// Others talk without a pause: the first detector hears them on and on, the second no single voice. Whoever called into that is over in
+    /// their own quiet. A line that opened with the call, with nobody before it, goes by the first alone, however soft it is; and so does the next line.
+    #[test]
+    fn called_among_others_a_line_goes_on_only_where_both_hear_a_voice() {
+        for others in [true, false] {
+            let mut heard = Heard::new(Some(1.0));
+            let hears = |heard: &mut Heard, blocks: usize, second: bool| {
+                let mut ended = false;
+                for _ in 0..blocks {
+                    let score = heard.turn.by_both(0.9, second);
+                    ended |= heard
+                        .hears(1, score)
+                        .iter()
+                        .any(|(_, step)| matches!(step, Step::Ended { .. }));
+                }
+                ended
+            };
+            assert!(!hears(&mut heard, 300, true));
+            let since_us = if others { heard.at * BLOCK_US } else { 0 };
+            // As `called` does it, without the model's file.
+            heard.turn.beside |= heard.turn.spoke_before(since_us);
+            assert!(!hears(&mut heard, 100, true));
+            assert_eq!(hears(&mut heard, 200, false), others, "{others}");
+            if others {
+                assert!(!hears(&mut heard, 100, true));
+                assert!(!hears(&mut heard, 200, false), "the next line");
+            }
         }
     }
 
