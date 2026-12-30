@@ -996,3 +996,44 @@ async fn a_call_goes_on_while_the_eyes_see_it() {
         assert_eq!(over.await, ends, "{a_line}");
     }
 }
+
+/// "Just nod", and its voice nods. The thought behind that talk is told whose nod it was; one that nobody had asked for is told as before.
+#[tokio::test]
+async fn what_its_voice_did_for_them_is_told_as_that() {
+    let (model, mut stream) = waits("nothing").await;
+    let line = Fresh {
+        heard: vec![Heard {
+            at_us: 20_000_000,
+            line: "line-1".into(),
+            text: "Hey Lamp, just nod.".into(),
+            read: "Hey Lamp, just nod.".into(),
+            to_lamp: Some(true),
+        }],
+        ..Fresh::default()
+    };
+    assert_eq!(
+        thoughts_in(&mut stream, &model, (20, 2), &plain(), false, line).await,
+        0
+    );
+    let mut done = an_end("d-1-a1", "did");
+    done.of_line = vec![
+        ("d-1-a1".into(), "line-1".into()),
+        ("attention-2".into(), "track-1".into()),
+    ];
+    done.did
+        .extend(an_end("attention-2", "did").did.into_iter().map(|did| Did {
+            what: "move.look_at_face".into(),
+            ..did
+        }));
+    done.talk_over = true;
+    assert_eq!(
+        thoughts_in(&mut stream, &model, (22, 5), &plain(), false, done).await,
+        1
+    );
+    let told = model.asked().pop().unwrap().words;
+    assert!(
+        told.contains("your act: move.nod (did, by your voice, for what they had said)"),
+        "{told}"
+    );
+    assert!(told.contains("your act: move.look_at_face (did)"), "{told}");
+}

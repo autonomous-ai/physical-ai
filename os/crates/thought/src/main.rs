@@ -594,6 +594,8 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     let own = outcome.ask.starts_with(&format!("{run}-"));
     if own {
         went.push_str(", your ask");
+    } else if let Some(cause) = &outcome.cause {
+        (fresh.of_line).push((outcome.ask.clone(), cause.clone()));
     }
     // Of a talk of its own its voice says why it isn't said: as a code it read as a voice that had failed,
     // and what they had just heard was said again (the test lamp, 26 Dec).

@@ -549,6 +549,8 @@ The lamp still tells the next thought about every face event, and `arrived` and 
 
 **What found no room goes out by itself** (`Stream::is_there_room`), with no thought for it: once nobody has said a word for ten seconds, and in the same silence only once it has lasted twice as long, as somebody who listens on the phone is silent for minutes.
 
+What its voice did for a line is told as that, `your act: nod (did, by your voice, for what they had said)`: told only of a nod, the thought behind "just nod" nodded once more.
+
 That somebody is speaking or has paused is a state its moment tells and no event of its list any more: these were three in four, and with a thought a minute they pushed out of its text who had come and who had left. Of who came and is out of sight as it thinks it is told both.
 
 **Whose time it is** (`Stream::whose_time`, `View::with_it`, `OwnTime`). A moment says "Somebody is turned to you or talking with you now.", or
