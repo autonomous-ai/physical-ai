@@ -12,6 +12,8 @@
 
 `how_long_maybe.py` says how long `pai-gate` holds the arm for a sound that may be a stop, and why the long ones last.
 
+`stop_word_asked.py` reads from `pai-mind`'s journal how long the model takes to say what such a sound was, and which of its two answers came last.
+
 `arm_hands.py` lays beside each push the arm says it felt what the arm was doing by itself: getting up, lying down, which joint was behind.
 
 `whose_stop.py` says of an answer that broke off with nobody speaking whether `pai-gate` had stopped it, and by whose word.
