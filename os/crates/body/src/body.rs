@@ -839,6 +839,44 @@ fn note_turn(
     goal.abs_diff(position) + net <= goal.abs_diff(then)
 }
 
+/// Whether a joint in its own move is in a hand (#13165), from `from` (its goal, and where it was, when it last made way
+/// toward that goal) to `now` (the same, as it is now): it moved more than `STALL_SLACK` against its motion, or moved while
+/// its goal stood still. Its motion is toward its goal; at its goal, the way the goal goes. Anything else, however far it
+/// lags behind its goal or stops short of it and at whatever load, is in nobody's hand: on its way up the head's pitch lags
+/// 47 to 51 counts, its motor pushing only as far as it is behind, and taken for a hand it stopped there for some fifteen
+/// seconds with nobody near (Touch, 30 Dec, on #13165). Nor is a joint coming on toward a goal that stands still: that is a
+/// lag closing. The stall rule (`Stall::step`) and the tracking rule (in the step loop: whether a joint told to stop pushing
+/// is said as a hand and where its hold begins, whether its weight holds it short, and whether it counts toward the
+/// tracking stop) ask this, and nothing else, whether a joint in a move is in a hand. A load over a joint's own bound is a
+/// rule of its own.
+fn hand_on(from: (u16, u16), now: (u16, u16)) -> bool {
+    let ((goal_was, was), (goal, is)) = (from, now);
+    if is.abs_diff(was) <= STALL_SLACK {
+        return false;
+    }
+    let way = match toward(goal, was) {
+        0 => toward(goal, goal_was),
+        way => way,
+    };
+    way == 0 || toward(is, was) != way
+}
+
+/// One step of [`hand_on`] for a joint in the step loop: whether it is in a hand now (its goal and position) since it last
+/// made way toward its goal (`made_way`, moved on to now whenever it does). Not since it was last on its track: a hand
+/// that takes a joint at rest 33 counts off was inside its tracking for most of the way.
+fn judge_hand(made_way: &mut (u16, u16), now: (u16, u16)) -> bool {
+    let hand = hand_on(*made_way, now);
+    if toward(now.1, made_way.1) == toward(now.0, made_way.1) {
+        *made_way = now;
+    }
+    hand
+}
+
+/// The way from `from` to `to`: -1, 0 or 1.
+fn toward(to: u16, from: u16) -> i32 {
+    (i32::from(to) - i32::from(from)).signum()
+}
+
 /// A joint read: when, and where it was.
 type Read = (Duration, u16);
 /// The reads a joint's own motion is worked out from: the newest first, each a step after the next.
@@ -4874,9 +4912,10 @@ fn may_rest_short(limits: &Limits, goal: u16, position: u16, over: u8) -> bool {
 /// Whether the head's pitch is held short of its goal by the head's weight, and not by a hand. Its motor pushes only as far
 /// as it is behind, so it ends a move up some 32 counts below its goal, reading about 130, with nobody there: 14 of the 19
 /// hands lamp-dbda's pitch said in two hours alone (25 Dec, #12964) were that. More counts is down, so a head that stops
-/// above its goal, where its weight helps it on, has something under it; and one `taken` away from its goal is in a hand.
-fn held_by_weight(limits: &Limits, (goal, position, over): (u16, u16, u8), taken: u16) -> bool {
-    position > goal && taken <= STALL_SLACK && may_rest_short(limits, goal, position, over)
+/// above its goal, where its weight helps it on, has something under it; and one in a `hand` ([`hand_on`]) is not held by
+/// its weight.
+fn held_by_weight(limits: &Limits, (goal, position, over): (u16, u16, u8), hand: bool) -> bool {
+    position > goal && !hand && may_rest_short(limits, goal, position, over)
 }
 
 /// With `--wake on`, one step of a commanded joint that may be held short
@@ -6474,7 +6513,8 @@ struct Stall {
     /// last held: a hand carries it from there, away from the goal, however
     /// slowly and whatever its load does on the way; a joint short of a new
     /// goal under its own weight, or against a shelf, came toward it.
-    stood_at: Option<u16>,
+    /// With its goal then: [`hand_on`] judges from there.
+    stood_at: Option<(u16, u16)>,
     /// The goal on the last step.
     goal_was: Option<u16>,
     /// The stop just made was of a joint carried away from its goal while
@@ -6612,7 +6652,7 @@ impl Stall {
         let moved_on = self.goal_was.is_some_and(|was| was != goal);
         self.goal_was = Some(goal);
         if !self.pressed && (moved_on || goal.abs_diff(is.position) <= STOOD_JITTER) {
-            self.stood_at = Some(is.position);
+            self.stood_at = Some((goal, is.position));
         }
         let away = self
             .last_at
@@ -6635,12 +6675,11 @@ impl Stall {
             return false;
         }
         self.steps = 0;
-        self.carried = self.stood_at.is_some_and(|from| {
-            is.position.abs_diff(from) > STALL_SLACK
-                && goal.abs_diff(is.position) > goal.abs_diff(from)
-        });
+        self.carried = self
+            .stood_at
+            .is_some_and(|from| hand_on(from, (goal, is.position)));
         // Held here from now on: a hand carrying it on goes from here.
-        self.stood_at = Some(is.position);
+        self.stood_at = Some((goal, is.position));
         let at_rest = if self.with_move {
             self.beneath
         } else {
@@ -8930,10 +8969,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // in a row over it.
     let mut gave_at = [0u16; 3];
     let mut on_track_at = [0u16; 3];
-    // Where it last stood within `HAND_MOVED` of its goal. From there a hand
-    // takes it away from its goal; one that lags or stops short does not go
-    // that way.
-    let mut near_goal_at = [0u16; 3];
+    // Each joint's goal and where it was when it last made way toward that goal ([`hand_on`]): a hand takes it from
+    // there against its motion; one that lags or stops short does not.
+    let mut made_way = [(0u16, 0u16); 3];
     // Each joint's last positions off its track ([`note_turn`]).
     let mut recent = [[0u16; FOLLOW_STEPS]; 3];
     let mut seen = [0usize; 3];
@@ -14145,9 +14183,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     || (limping && is.load > contact_floor[index])
                     // Once a hand, still one while `pressing`.
                     || (felt[index] && pressing));
-            if written[index].abs_diff(is.position) <= HAND_MOVED {
-                near_goal_at[index] = is.position;
-            }
             off_track[index] = if written[index].abs_diff(is.position) > astray {
                 off_track[index].saturating_add(1)
             } else {
@@ -14374,15 +14409,25 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 is.position,
                 off_track[index],
             );
+            // In a hand by the one test of a joint in a move ([`hand_on`]): pushed back against its motion, or moved
+            // while its goal stood still. One that only lags or stops short is not, however far: told to stop pushing
+            // below, it is said as no hand.
+            let hand = judge_hand(&mut made_way[index], (written[index], is.position));
             // The tracking stop is for a servo stuck, not turning toward its
             // goal: steps a joint follows a goal that outruns it (judged on a
             // full window) do not count. On lamp-52e6 (28 Oct, 09:39) a base
             // following a goal faster than it turns, no longer given way as a
             // hand, stayed over 30 off for 10 steps, ended on tracking, let go
-            // and the standing lamp fell with nobody near.
+            // and the standing lamp fell with nobody near. With `--wake on`,
+            // nor do steps a joint in no hand lags less than a joint lags at
+            // most (`WAKE_TRACKING`): its goal waits for it. The pitch 51
+            // short on its way up ended the run here once it was no longer
+            // said as a hand (#13165).
             stuck[index] = if off_track[index] <= 1 {
                 off_track[index]
-            } else if following && seen[index] > FOLLOW_STEPS {
+            } else if (following && seen[index] > FOLLOW_STEPS)
+                || (limits.wake && !hand && written[index].abs_diff(is.position) < WAKE_TRACKING)
+            {
                 0
             } else {
                 stuck[index].saturating_add(1)
@@ -14392,19 +14437,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else {
                 STALL_LOAD
             };
-            // How far something took it away from its goal since it last stood near it: a joint that lags or stops short
-            // came toward its goal instead.
-            let taken = if written[index] < is.position {
-                is.position.saturating_sub(near_goal_at[index])
-            } else {
-                near_goal_at[index].saturating_sub(is.position)
-            };
             // The base and the roll carry no weight.
             let by_weight = index == 0
                 && held_by_weight(
                     &limits,
                     (written[index], is.position, over_load[index]),
-                    taken,
+                    hand,
                 );
             let pushed = in_a_hand
                 && off_track[index] >= limits.load_steps.max(1)
@@ -14440,23 +14478,20 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // not moved by a hand, which moved it from its goal.
                     let left_by_goal = is.position.abs_diff(on_track_at[index]) <= STALL_SLACK;
                     // A joint that gave way because a hand had already moved
-                    // it off its goal was moved from there, not from where it
-                    // gave: a light head lifted 40 counts gives at 30.
-                    let away = if written[index] < is.position {
-                        is.position.saturating_sub(near_goal_at[index])
-                    } else {
-                        near_goal_at[index].saturating_sub(is.position)
-                    };
-                    // Judged by its own bound, not the higher one a gesture
-                    // allows: a hand at 400 on a gesture is one.
-                    let alone = left_by_goal
-                        && !touched
-                        && away <= STALL_SLACK
-                        && is.load <= limits.load[index];
+                    // it off its goal ([`hand_on`]) was moved from there, not
+                    // from where it gave: a light head lifted 40 counts gives
+                    // at 30. One that only lags or stopped short is alone
+                    // (#13165). Judged by its own bound, not the higher one a
+                    // gesture allows: a hand at 400 on a gesture is one.
+                    let alone = !touched && !hand && is.load <= limits.load[index];
                     // Where it is held now, which is where it is but for one a hand has outside its window: brought
-                    // back into that by the body itself, it was still said to be in a hand, for good (#12964).
+                    // back into that by the body itself, it was still said to be in a hand, for good (#12964). One alone
+                    // gave where it is, though its goal stays ahead of it in a rise: judged from that goal, a pitch 49
+                    // counts short "moved" 49 and was said as a hand (#13165).
                     gave_at[index] = if pushed && !alone {
                         written[index]
+                    } else if alone {
+                        is.position
                     } else {
                         commanded[index].round() as u16
                     };
@@ -14498,7 +14533,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             tried,
                         });
                     }
-                    held_from[index] = if pushed && !left_by_goal {
+                    held_from[index] = if pushed && hand {
                         written[index]
                     } else {
                         commanded[index].round() as u16
