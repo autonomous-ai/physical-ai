@@ -1,0 +1,650 @@
+//! The pair beside the ear of today: it hears the same sound, and the journal alone tells what it
+//! heard. Nothing is published, and nothing it does or fails to do reaches the ear.
+//!
+//! It is a program of its own, this same file started again (`pai-name beside`), so that nothing
+//! that ends it ends the ear: the larger model is run by a native library. The ear hands it each
+//! block it heard, through a pipe, and never waits: what finds no room is lost to the pair alone.
+//! It never subscribes to the ear's sounds itself: a sleeping lamp's is said for the ear alone, and
+//! with a second listener not at all ([`Audio::SLEEP_TOPIC`]). Once it is gone it is started
+//! again, each time after a longer wait.
+//!
+//! While the lamp speaks it hears the sound that keeps a person's voice (`mic2/over_voice`) as
+//! well. While the board is hot it rests, and the ear hears alone. "Stop", "wait" and "hold on" are asked about only while the lamp
+//! speaks or moves; `pai-stop` goes on as it is.
+use crate::{
+    engine::{self, First},
+    follows::{Follows, Source},
+    own::{self, take},
+    pair::{Judge, Judged, Limits, Pair, Verdict},
+};
+use pai_bus::{Bus, Message, Subscriber, monotonic_us};
+use pai_msgs::{
+    Acting, Audio, BoardState, BodyNow, BodyPosture, CallVerdict, HearingLine, MicrophoneSound,
+    Voice as VoiceIs, VoiceState,
+};
+use std::{
+    io::{self, Read, Write},
+    path::PathBuf,
+    process::{Command, Stdio},
+    sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel},
+    time::{Duration, Instant},
+};
+
+/// Whose reader it is on the bus: its own queue on each topic.
+const NAME: &str = "name_pair";
+/// It hears over the lamp's voice this long after it, for a word begun in it.
+const TAIL_US: u64 = 1_000_000;
+/// From this warm on, by the board's warmest sensor, the pair rests until it is this cool again.
+const HOT_C: f32 = 80.0;
+const COOL_C: f32 = 75.0;
+
+/// Blocks of 20 ms that may wait for it: two seconds.
+const WAITING: usize = 100;
+
+/// How long after its end it is started again: the first time, and at most. The wait doubles, and
+/// is short again after one that ran for [`RAN`].
+const AGAIN: Duration = Duration::from_secs(5);
+const AT_MOST: Duration = Duration::from_secs(300);
+const RAN: Duration = Duration::from_secs(600);
+/// How much lower it runs than the ear, and how much sooner the kernel ends it for want of memory.
+const NICER: i32 = 5;
+const LET_GO: &str = "500";
+/// How it ends when its files can't be used: missing, or other bytes than this program's.
+pub const REFUSED: u8 = 3;
+/// The longest frame's header and payload: 20 ms of sound are 640 bytes.
+const LONGEST: usize = 64 * 1024;
+
+/// With no sound, how often the ear's side looks whether the program still runs, and how often the
+/// program reads what the lamp is at.
+const LOOKS_AT_LEAST: Duration = Duration::from_secs(1);
+const READS_AT_LEAST: Duration = Duration::from_millis(100);
+/// How often the journal has its counts.
+const MINUTE: Duration = Duration::from_secs(60);
+
+/// What it is started with.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Options {
+    /// The folder with the pair's files ([`crate::pinned::FILES`]).
+    pub models: PathBuf,
+    /// ONNX Runtime's file.
+    pub runtime: PathBuf,
+    /// The bus's directory.
+    pub bus: PathBuf,
+    /// Threads the larger model reckons on ([`engine::THREADS`]).
+    pub threads: usize,
+}
+
+/// A block of sound as the bus gave it.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Block {
+    topic: String,
+    source: String,
+    boot: String,
+    at_us: u64,
+    #[serde(skip)]
+    payload: Vec<u8>,
+}
+
+impl From<&Message> for Block {
+    fn from(message: &Message) -> Self {
+        Self {
+            topic: message.header.topic.clone(),
+            source: message.header.source.clone(),
+            boot: message.header.boot.clone(),
+            at_us: message.header.at_us,
+            payload: message.payload.clone(),
+        }
+    }
+}
+
+impl Block {
+    /// Both lengths, the header and the sound.
+    fn write(&self, to: &mut impl Write) -> io::Result<()> {
+        let header = serde_json::to_vec(self)?;
+        let mut frame = Vec::with_capacity(8 + header.len() + self.payload.len());
+        for part in [&header, &self.payload] {
+            let length = u32::try_from(part.len()).map_err(io::Error::other)?;
+            frame.extend(length.to_le_bytes());
+        }
+        frame.extend(header);
+        frame.extend(&self.payload);
+        to.write_all(&frame)
+    }
+
+    /// The next block, or an error once there is none.
+    fn read(from: &mut impl Read) -> io::Result<Self> {
+        let mut length = || -> io::Result<usize> {
+            let mut bytes = [0; 4];
+            from.read_exact(&mut bytes)?;
+            let length = u32::from_le_bytes(bytes) as usize;
+            match length <= LONGEST {
+                true => Ok(length),
+                false => Err(io::Error::other("a block too long")),
+            }
+        };
+        let (header, payload) = (length()?, length()?);
+        let mut bytes = vec![0; header];
+        from.read_exact(&mut bytes)?;
+        let mut block: Self = serde_json::from_slice(&bytes)?;
+        block.payload = vec![0; payload];
+        from.read_exact(&mut block.payload)?;
+        Ok(block)
+    }
+}
+
+/// Keep the pair running beside the ear, whose program calls this. What the ear hears is given to
+/// it with `try_send`: that never waits, and fails alone.
+pub fn start(options: Options, log: fn(&str)) -> SyncSender<Block> {
+    let (give, sound) = sync_channel(WAITING);
+    if let Some(file) = engine::missing(&options.models, &options.runtime) {
+        log(&format!(
+            "the pair isn't on this lamp, the ear hears alone: no {file}"
+        ));
+        return give;
+    }
+    let keep = move || {
+        let mut wait = AGAIN;
+        loop {
+            let began = Instant::now();
+            let why = match feed(&options, &sound) {
+                Ok(()) => return,
+                // Its files are other ones, which another try doesn't mend: it has said so.
+                Err(End::Refused) => return,
+                Err(End::Gone(why)) => why,
+            };
+            if began.elapsed() >= RAN {
+                wait = AGAIN;
+            }
+            log(&format!(
+                "the pair is gone, the ear goes on alone: {why}; again in {} s",
+                wait.as_secs()
+            ));
+            std::thread::sleep(wait);
+            wait = (wait * 2).min(AT_MOST);
+            // What waited meanwhile is old.
+            while sound.try_recv().is_ok() {}
+        }
+    };
+    let begun = std::thread::Builder::new()
+        .name("name-pair".into())
+        .spawn(keep);
+    if let Err(why) = begun {
+        log(&format!(
+            "the pair has no thread, the ear goes on alone: {why}"
+        ));
+    }
+    give
+}
+
+/// How the program ended.
+enum End {
+    /// With [`REFUSED`].
+    Refused,
+    Gone(String),
+}
+
+impl From<io::Error> for End {
+    fn from(why: io::Error) -> Self {
+        Self::Gone(why.to_string())
+    }
+}
+
+/// Start the program and give it the sound until it is gone: why. `Ok` once the ear is.
+fn feed(options: &Options, sound: &Receiver<Block>) -> Result<(), End> {
+    // This very file, though an update has put another in its place by now.
+    let this = match cfg!(target_os = "linux") {
+        true => "/proc/self/exe".into(),
+        false => std::env::current_exe()?,
+    };
+    let mut child = Command::new(this)
+        .arg("beside")
+        .args([&options.models, &options.runtime, &options.bus])
+        .arg(options.threads.to_string())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()?;
+    let Some(mut to) = child.stdin.take() else {
+        return Err(End::Gone("it has no pipe".into()));
+    };
+    let gone = loop {
+        match sound.recv_timeout(LOOKS_AT_LEAST) {
+            Ok(block) => {
+                if block.write(&mut to).is_err() {
+                    break true;
+                }
+            }
+            Err(RecvTimeoutError::Timeout) if child.try_wait()?.is_some() => break true,
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break false,
+        }
+    };
+    drop(to);
+    let _ = child.kill();
+    let ended = child.wait()?;
+    match gone {
+        true if ended.code() == Some(REFUSED.into()) => Err(End::Refused),
+        true => Err(End::Gone(ended.to_string())),
+        false => Ok(()),
+    }
+}
+
+/// The program the ear started: hear what comes on standard input, until that is closed.
+/// An error with whether another try is of use: not where its files can't be used.
+pub fn run(options: &Options, log: fn(&str)) -> Result<(), (String, bool)> {
+    // They share two cores and the memory: the ear comes first. Neither is needed to hear.
+    let nice = rustix::process::nice(NICER).map(drop);
+    let last = std::fs::write("/proc/self/oom_score_adj", LET_GO);
+    // By its own name in what counts heat and memory, and not "exe".
+    let _ = std::fs::write("/proc/self/comm", "pai-name-pair");
+    if nice.is_err() || last.is_err() {
+        log("the pair runs as high as the ear");
+    }
+    let again = |why: io::Error| (why.to_string(), true);
+    let began = Instant::now();
+    let models = engine::load(&options.models, &options.runtime, options.threads)
+        .map_err(|why| (why, false))?;
+    log(&format!(
+        "the pair is loaded: ms={}",
+        began.elapsed().as_millis()
+    ));
+    let bus = Bus::new(&options.bus).map_err(again)?;
+    let (give, sound) = sync_channel(WAITING);
+    std::thread::Builder::new()
+        .name("pair-sound".into())
+        .spawn(move || {
+            let mut from = io::stdin().lock();
+            while let Ok(block) = Block::read(&mut from) {
+                if give.send(block).is_err() {
+                    break;
+                }
+            }
+            // The ear is gone, or wants another: at once, whatever is still being worked on.
+            std::process::exit(0);
+        })
+        .map_err(again)?;
+    listen(&bus, models, &sound, log).map_err(|why| (why, true))
+}
+
+/// Where the lamp says its own name: any "lamp", as the pair may take "I'm Lamp" for a call.
+fn any_lamp(text: &str) -> Vec<(usize, usize)> {
+    let words = own::words_in(text).into_iter();
+    let lamps = words.filter(|(_, _, word)| word == "lamp");
+    lamps.map(|(from, to, _)| (from, to)).collect()
+}
+
+/// What the lamp is at.
+struct Lamp {
+    says: own::Voice,
+    state: Subscriber,
+    posture: Subscriber,
+    body: Subscriber,
+    board: Subscriber,
+    acting: Acting,
+    speaking: bool,
+    spoke_us: Option<u64>,
+    hot: bool,
+    /// Lines that are over, and what was judged of them, for their times alone.
+    lines: Subscriber,
+    verdicts: Subscriber,
+}
+
+impl Lamp {
+    fn on(bus: &Bus) -> std::io::Result<Self> {
+        Ok(Self {
+            says: own::Voice::on(bus, NAME, any_lamp)?,
+            state: bus.subscribe_typed(VoiceState::TOPIC, NAME, VoiceState::TYPE)?,
+            posture: bus.subscribe_typed(BodyPosture::TOPIC, NAME, BodyPosture::TYPE)?,
+            body: bus.subscribe_typed(BodyNow::TOPIC, NAME, BodyNow::TYPE)?,
+            board: bus.subscribe_typed(BoardState::TOPIC, NAME, BoardState::TYPE)?,
+            acting: Acting::new(),
+            speaking: false,
+            spoke_us: None,
+            hot: false,
+            lines: bus.subscribe_typed(HearingLine::TOPIC, NAME, HearingLine::TYPE)?,
+            verdicts: bus.subscribe_typed(CallVerdict::TOPIC, NAME, CallVerdict::TYPE)?,
+        })
+    }
+
+    fn read(&mut self) {
+        let (speaking, acting, hot) = (&mut self.speaking, &mut self.acting, &mut self.hot);
+        take(&mut self.state, |message| {
+            if let Ok(state) = message.parse::<VoiceState>() {
+                *speaking = state.with_what_it_holds() == VoiceIs::Speaking;
+            }
+        });
+        take(&mut self.posture, |message| {
+            if let Ok(posture) = message.parse::<BodyPosture>() {
+                acting.posture(&posture, monotonic_us());
+            }
+        });
+        take(&mut self.body, |message| {
+            if let Ok(now) = message.parse::<BodyNow>() {
+                acting.body(&now, monotonic_us());
+            }
+        });
+        take(&mut self.board, |message| {
+            if let Ok(board) = message.parse::<BoardState>() {
+                *hot = is_hot(*hot, board.temperature_c.values().copied());
+            }
+        });
+        self.says.read();
+        let now_us = monotonic_us();
+        let sounds_until_us = self.says.own.sounds_until_us();
+        if self.speaking || sounds_until_us.is_some_and(|until_us| now_us <= until_us) {
+            self.spoke_us = Some(now_us);
+        }
+    }
+
+    /// When a line's speech ended and when it was judged for good, on the clock the pair's yes is
+    /// dated by: whether the larger model's answer came in time for the judge. No word of it.
+    fn times(&mut self, log: fn(&str)) {
+        take(&mut self.lines, |message| {
+            if let Ok(line) = message.parse::<HearingLine>()
+                && line.r#final
+            {
+                let spoke_us = line.sound.map(|sound| u64::from(sound.for_ms) * 1_000);
+                log(&format!(
+                    "a line is over: line={} start_us={} ended_us={} told_us={}",
+                    line.line,
+                    line.start_us,
+                    spoke_us.map_or("-".into(), |us| (line.start_us + us).to_string()),
+                    message.header.at_us,
+                ));
+            }
+        });
+        take(&mut self.verdicts, |message| {
+            if let Ok(verdict) = message.parse::<CallVerdict>()
+                && (verdict.settled || verdict.called.open)
+            {
+                log(&format!(
+                    "a line is judged: line={} called={} settled={} judged_us={}",
+                    verdict.line, verdict.called.open, verdict.settled, message.header.at_us,
+                ));
+            }
+        });
+    }
+
+    /// Whether it speaks, or did a moment ago.
+    fn speaks(&self, now_us: u64) -> bool {
+        self.spoke_us
+            .is_some_and(|spoke_us| now_us <= spoke_us + TAIL_US)
+    }
+
+    fn moves(&self, now_us: u64) -> bool {
+        self.acting.moves(now_us) == Some(true)
+    }
+
+    fn doing(&self, now_us: u64) -> &'static str {
+        match (self.speaks(now_us), self.moves(now_us)) {
+            (true, _) => "speaking",
+            (false, true) => "moving",
+            (false, false) => "quiet",
+        }
+    }
+}
+
+/// Whether the board is too warm for more work, by its warmest sensor, and was so before.
+fn is_hot(was: bool, sensors: impl Iterator<Item = f32>) -> bool {
+    let warmest = sensors.fold(f32::MIN, f32::max);
+    warmest >= if was { COOL_C } else { HOT_C }
+}
+
+/// One sound and the pair on it.
+struct Ear {
+    pair: Pair<First>,
+    source: Source,
+}
+
+impl Ear {
+    fn new(first: &First, limits: &Limits, judge: &Judge) -> Result<Self, String> {
+        Ok(Self {
+            pair: Pair::new(first, limits, judge.clone(), false)?,
+            source: Source::default(),
+        })
+    }
+
+    fn hear(
+        &mut self,
+        first: &mut First,
+        message: &Block,
+        busy: bool,
+    ) -> Result<Vec<Judged>, String> {
+        let Ok((MicrophoneSound { audio, .. }, samples)) = MicrophoneSound::split(&message.payload)
+        else {
+            return Ok(Vec::new());
+        };
+        let known = audio.sample_rate == 16_000
+            && audio.channels == 1
+            && audio.sample_format == Audio::S16LE
+            && samples.len().is_multiple_of(2);
+        if !known {
+            return Ok(Vec::new());
+        }
+
+        let follows = self.source.block(
+            &message.source,
+            &message.boot,
+            audio.sequence,
+            message.at_us,
+        );
+        if follows != Follows::On {
+            self.pair.forget(first)?;
+        }
+        self.pair.busy = busy;
+        let samples: Vec<i16> = samples
+            .chunks_exact(2)
+            .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
+            .collect();
+        self.pair.hear(first, &samples)
+    }
+}
+
+/// What a minute's line counts.
+#[derive(Default)]
+struct Minute {
+    blocks: u64,
+    small: Duration,
+    small_longest: Duration,
+    behind: Duration,
+}
+
+fn listen(
+    bus: &Bus,
+    (mut first, second, limits): (First, engine::Second, Limits),
+    sound: &Receiver<Block>,
+    log: fn(&str),
+) -> Result<(), String> {
+    let said = |why: std::io::Error| why.to_string();
+    let judge = Judge::start(second)?;
+    let mut ear = Ear::new(&first, &limits, &judge)?;
+    let mut over = Ear::new(&first, &limits, &judge)?;
+    let mut lamp = Lamp::on(bus).map_err(said)?;
+    let topic = Audio::OVER_VOICE_TOPIC;
+    let mut over_voice = bus
+        .subscribe_typed(topic, NAME, Audio::TYPE)
+        .map_err(said)?;
+    log(&format!(
+        "the pair listens beside, silently: over_its_voice={topic}"
+    ));
+    let (mut told, mut minute) = (Instant::now(), Minute::default());
+    let (mut hears_over, mut rested) = (false, false);
+    loop {
+        let message = match sound.recv_timeout(READS_AT_LEAST) {
+            Ok(message) => Some(message),
+            Err(RecvTimeoutError::Timeout) => None,
+            // The ear is gone, and the program with it.
+            Err(RecvTimeoutError::Disconnected) => return Ok(()),
+        };
+        lamp.read();
+        lamp.times(log);
+        let now_us = monotonic_us();
+        let busy = lamp.speaks(now_us) || lamp.moves(now_us);
+        let was = hears_over;
+        // An answer still to come is waited for: a stop said at the very end of its voice.
+        hears_over = lamp.speaks(now_us) || was && over.pair.waits_for_an_answer();
+        let mut waiting = Vec::new();
+        take(&mut over_voice, |message| {
+            waiting.push(Block::from(message))
+        });
+        // Hot, it rests altogether and leaves the hearing to the ear, until the board is cool.
+        if std::mem::replace(&mut rested, lamp.hot) != lamp.hot {
+            log(match lamp.hot {
+                true => "the board is hot: the pair rests, the ear hears alone",
+                false => "the board has cooled: the pair hears again",
+            });
+            ear.pair.forget(&first)?;
+            hears_over = false;
+        }
+        if lamp.hot {
+            hears_over = false;
+            continue;
+        }
+        if hears_over && !was {
+            over.pair.forget(&first)?;
+        }
+        for message in waiting.iter().filter(|_| hears_over) {
+            hear(
+                &mut over,
+                &mut first,
+                message,
+                busy,
+                &lamp,
+                &mut minute,
+                log,
+            )?;
+        }
+        // After the lamp's voice, where a stop is heard best: one question at a time is asked.
+        if let Some(message) = message {
+            hear(
+                &mut ear,
+                &mut first,
+                &message,
+                busy,
+                &lamp,
+                &mut minute,
+                log,
+            )?;
+        }
+        if told.elapsed() >= MINUTE {
+            told = Instant::now();
+            let Minute {
+                blocks,
+                small,
+                small_longest,
+                behind,
+            } = std::mem::take(&mut minute);
+            let of_ear = std::mem::take(&mut ear.pair.spent);
+            let of_over = std::mem::take(&mut over.pair.spent);
+            log(&format!(
+                "pair, last minute: blocks={blocks} small_ms={} small_longest_ms={} answers={} larger_ms={} longest_ms={} behind_ms={} asked_in_all={} not_free_in_all={} passed_over_in_all={} hot={}",
+                small.as_millis(),
+                small_longest.as_millis(),
+                of_ear.answers + of_over.answers,
+                (of_ear.took + of_over.took).as_millis(),
+                of_ear.longest.max(of_over.longest).as_millis(),
+                behind.as_millis(),
+                ear.pair.asked + over.pair.asked,
+                ear.pair.not_free + over.pair.not_free,
+                ear.pair.passed_over + over.pair.passed_over,
+                lamp.hot,
+            ));
+        }
+    }
+}
+
+fn hear(
+    ear: &mut Ear,
+    first: &mut First,
+    message: &Block,
+    busy: bool,
+    lamp: &Lamp,
+    minute: &mut Minute,
+    log: fn(&str),
+) -> Result<(), String> {
+    let began = Instant::now();
+    let judged = ear.hear(first, message, busy)?;
+    minute.blocks += 1;
+    let took = began.elapsed();
+    minute.small += took;
+    minute.small_longest = minute.small_longest.max(took);
+    let now_us = monotonic_us();
+    // Sound that waited in its queue is that much older.
+    let behind_us = now_us.saturating_sub(message.at_us);
+    minute.behind = minute.behind.max(Duration::from_micros(behind_us));
+    for heard in &judged {
+        let word_us = now_us.saturating_sub(began_us_ago(heard, behind_us));
+        log(&line(
+            now_us,
+            heard,
+            &message.topic,
+            behind_us,
+            lamp.doing(now_us),
+            lamp.says.own.is_saying(word_us),
+        ));
+    }
+    Ok(())
+}
+
+/// How long ago the word opened, which is when the small model first heard it.
+fn began_us_ago(heard: &Judged, behind_us: u64) -> u64 {
+    (heard.back + heard.open) * 80_000 + behind_us
+}
+
+fn line(now_us: u64, heard: &Judged, topic: &str, behind_us: u64, lamp: &str, own: bool) -> String {
+    let verdict = match heard.verdict {
+        Verdict::Yes => "yes",
+        Verdict::No => "no",
+    };
+    format!(
+        "pair heard: word={:?} verdict={verdict} score={:.3} first={:.3} second={:.3} word_us={} answered_us={now_us} took_ms={} sound={topic} lamp={lamp} own={own} to={}",
+        heard.word,
+        heard.score,
+        heard.first,
+        heard.second,
+        now_us.saturating_sub(began_us_ago(heard, behind_us)),
+        heard.took.as_millis(),
+        heard.to.as_deref().unwrap_or("-"),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_warm_board_stays_warm_until_it_has_cooled() {
+        assert!(!is_hot(false, [60.0, 79.9].into_iter()));
+        assert!(is_hot(false, [60.0, 80.0].into_iter()));
+        assert!(is_hot(true, [75.0].into_iter()));
+        assert!(!is_hot(true, [74.9].into_iter()));
+        assert!(!is_hot(true, std::iter::empty()));
+    }
+
+    #[test]
+    fn a_block_comes_through_the_pipe_as_it_was() {
+        let block = |at_us, payload: &[u8]| Block {
+            topic: "mic2/audio".into(),
+            source: "sound".into(),
+            boot: "0".into(),
+            at_us,
+            payload: payload.into(),
+        };
+        let sent = [block(1, b"{}\n\x01\x02"), block(2, b"")];
+        let mut pipe = Vec::new();
+        for block in &sent {
+            block.write(&mut pipe).unwrap();
+        }
+        let mut from = &pipe[..];
+        assert_eq!([(); 2].map(|()| Block::read(&mut from).unwrap()), sent);
+        assert!(Block::read(&mut from).is_err());
+        assert!(Block::read(&mut &[0xff; 16][..]).is_err());
+    }
+
+    #[test]
+    fn every_lamp_it_says_is_its_own_name() {
+        assert_eq!(
+            any_lamp("I'm Lamp. As a lamp, no lamplight."),
+            [(4, 8), (15, 19)]
+        );
+    }
+}

@@ -3550,9 +3550,13 @@ dependencies = [
 name = "pai-name"
 version = "0.1.0"
 dependencies = [
+ "ort",
  "pai-bus",
  "pai-ipc",
  "pai-msgs",
+ "pai-turn-end",
+ "rustix",
+ "serde",
  "serde_json",
  "sha2",
  "tempfile",
