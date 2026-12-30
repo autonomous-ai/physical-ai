@@ -7,7 +7,8 @@
 Replay the same checks. For each candidate answer, distinguish an opening
 since withdrawn on that very line from a still positive verdict. Compare the
 first final line with the page's coarse speech time, not just verdict arrival.
-Print only counts. No score changes.
+Print only counts. Show coverage of both movement checks on the same pages
+before comparing totals across recordings. No score changes.
 """
 import argparse
 import bisect
@@ -20,6 +21,7 @@ from typing import NamedTuple
 import page_lines as p
 
 WAIT = "that nobody has answered it"
+MOVEMENT = ("how long ago it last moved", "that it hasn't moved")
 SPOKE = re.compile(r"^You spoke (?:last, )?" + p.LONG + r" ago, and nobody has answered yet", re.M)
 
 
@@ -82,6 +84,11 @@ def trace(bus, pages):
         checks = p.check(text, at, bus)
         totals["pages"] += 1
         totals["any wrong"] += any(bool(bad) for _, bad in checks)
+        totals["any wrong outside movement"] += any(bad for kind, bad in checks if kind not in MOVEMENT)
+        for kind, bad in checks:
+            if kind in MOVEMENT:
+                totals[kind + (" unchecked" if bad is None else " checked")] += 1
+                totals[kind + " wrong"] += bool(bad)
         seen = [bad for kind, bad in checks if kind == WAIT and bad is not None]
         if not seen:
             continue
@@ -119,6 +126,10 @@ def trace(bus, pages):
 
 
 def show(totals, reasons, groups):
+    for kind in MOVEMENT:
+        print(kind, "checked", totals[kind + " checked"], "wrong", totals[kind + " wrong"],
+              "unchecked", totals[kind + " unchecked"])
+    print("any wrong outside movement", totals["any wrong outside movement"])
     for key in ("pages", "any wrong", "checked", "flagged", "only fault",
                 "only withdrawn", "only withdrawn and no other fault",
                 "distinct lines", "distinct withdrawn", "flagged excluding withdrawn",
@@ -162,6 +173,10 @@ def main():
     if not pages or not bus.answers:
         raise SystemExit("Missing pages or positive verdicts in the recording.")
     print("Aligned steps", len(shifts))
+    joints = bus.at["body/joint_states"]
+    print("Joint rows in window", bisect.bisect_left(joints, until + shift) - bisect.bisect_left(joints, since + shift))
+    print("Out-of-order joint turns in input", sum(a > b for times in bus.by_joint.values()
+                                                   for a, b in zip(times, times[1:])))
     show(*trace(bus, pages))
 
 
@@ -209,6 +224,27 @@ def test():
     assert measure(("d", None, 12000, None, None))[1] == {"no final line by page": 1}
     assert measure(("", None, 12000, None, "pause"))[1] == {"stop or pause": 1}
     assert not measure(("b", 2000, 7000, None, None), ("c", 9000, 19000, None, None))[2]
+    # Same pages with and without joint rows. A withdrawn answer on a page
+    # with a movement fault must leave that page in the total.
+    for joints in (False, True):
+        bus = Bus()
+        for n in range(21):
+            bus.take(json.dumps(dict(at=n*1000, t="gate/senses", b=dict(open=True))).encode())
+            if joints:
+                bus.take(json.dumps(dict(at=n*1000, t="body/joint_states", b=dict(position=[float(n >= 12)]))).encode())
+        for when, yes in ((9000, True), (12000, False)):
+            bus.take(json.dumps(dict(at=when, t="call/verdict", b=dict(
+                line="a", called=dict(open=yes), settled=True, again=None if yes else "had"))).encode())
+        bus.settle()
+        alone = "You have the time to yourself: you are on your own, for 15 s now. In that time you "
+        pages = [(19000, alone + "have moved once, last 15 s ago."),
+                 (20000, alone + "haven't moved.\nYou spoke last, 15 s ago, and nobody has answered yet.")]
+        totals, _, _ = trace(bus, pages)
+        assert totals["any wrong outside movement"] == totals["only withdrawn"] == 1, totals
+        assert totals["any wrong excluding withdrawn"] == (2 if joints else 0), totals
+        for kind in MOVEMENT:
+            assert totals[kind + " checked"] == totals[kind + " wrong"] == int(joints), totals
+            assert totals[kind + " unchecked"] == int(not joints), totals
     # Before and after, one correction between two pages. A second
     # independent fault on the second page must still be counted.
     import gzip
