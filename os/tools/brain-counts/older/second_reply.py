@@ -1,4 +1,6 @@
-"""Evidence for the 23:32 older-15 play. python3 -IB second_reply.py PLAY
+"""Evidence for the 23:32 older-15 play. python3 -IB second_reply.py PLAY [--heard]
+With --heard, add heard/total nonspace characters and whether the first
+ASCII word finished, using the terminal speech progress for the same ask.
 
 Report public script positions, event counts, offsets and anonymous labels
 only. A missing token in the final reading does not establish the cause.
@@ -54,7 +56,26 @@ def alignment(script, final):
     return ("-" if not got else ",".join(missing) or "ok") + f"/{len(want)}+{len(got)-len(hits)}"
 
 
-def report(cases, bus):
+def prefix(b, counts):
+    """A cut line may have a written answer nobody heard. Count only what played."""
+    if len(counts) != 1:
+        return "unknown"
+    n = next(iter(counts))
+    if not isinstance(n, int) or n < 0:
+        return "unknown"
+    if not b.get("text"):
+        return f"{n}/?:first=?"
+    text = b["text"].strip()
+    size = len("".join(text.split()))
+    if n > size:
+        return f"{n}/{size}:conflict"
+    audible, _ = older.split(text, n)
+    first = re.match(r"[a-zA-Z]+", text)
+    point = "?" if not first else ("yes" if audible.startswith(first[0]) else "no")
+    return f"{n}/{size}:first={point}"
+
+
+def report(cases, bus, with_counts=False):
     rows = defaultdict(list)
     for at, topic, body in bus:
         rows[topic].append((at, body))
@@ -62,6 +83,7 @@ def report(cases, bus):
     hidden, first, final, verdict = set(), {}, {}, defaultdict(list)
     decisions, voices = defaultdict(set), {}
     heard, sounding = defaultdict(int), defaultdict(list)
+    counts = defaultdict(set)
     states, offsets = [], []
     for t in TOPICS:
         for at, b in sorted(rows[t], key=lambda r: r[0]):
@@ -84,6 +106,8 @@ def report(cases, bus):
             elif t == "speaker/played" and b.get("of") and (b.get("level") or 0) > 0 and b["to"] > b["from"]:
                 sounding[b["of"]].append((at, b))
             elif t == "act/progress" and b.get("kind") == "speech":
+                if b.get("heard") is not None and b.get("status") in ("done", "stopped", "failed"):
+                    counts[b["id"]].add(b["heard"])
                 heard[b["id"]] = max(heard[b["id"]], b.get("heard") or 0)
             elif t == "voice/state":
                 states.append((at, b.get("state") == "speaking"))
@@ -137,6 +161,8 @@ def report(cases, bus):
                 cut = "cut" if b.get("cut") else "whole"
                 before = min((ts for ts, _ in sounding[ask]), default=at)
                 answers.append(f"{proof}.{cut}.{'shared' if count>1 else 'own'}@{delta(before)}")
+                if with_counts:
+                    answers[-1] += ":heard=" + prefix(b, counts[ask])
             evidence.append(f"{label}@{delta(lo)} miss={missing} v={verdicts or '?'} "
                             f"reply={','.join(answers) or '-'}")
         yield (f"{name[-2:]}.{j} ms={end-start} state={state} sound={delta(prev)}/{delta(nxt)} "
@@ -153,7 +179,7 @@ if __name__ == "__main__":
         for case in cases:
             if any(not isinstance(s["words"], str) for s in case["said"]):
                 raise ValueError
-        for line in report(cases, files(folder)):
+        for line in report(cases, files(folder), "--heard" in sys.argv[2:]):
             print(line)
     except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
         sys.exit("Check the older-15 case layout and recording topics.")

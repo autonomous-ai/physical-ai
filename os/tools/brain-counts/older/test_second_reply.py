@@ -4,10 +4,10 @@ from pathlib import Path
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from second_reply import report
+from second_reply import prefix, report
 
 
-def run(*extra):
+def run(*extra, counts=False):
     heard = (1100, "hearing/line", dict(line="private-one", start_us=1050000,
              final=True, words="what time is it", sound=dict(for_ms=700)))
     cases = [dict(id="older-01", said=[{"from":1000, "to":1950,
@@ -15,7 +15,7 @@ def run(*extra):
              "words":"Hey Lamp go on"}])]
     verdict = (2000, "call/verdict", dict(line="private-one", at_us=2000000,
                settled=True, called=dict(open=True)))
-    out = list(report(cases, [heard, verdict, *extra]))
+    out = list(report(cases, [heard, verdict, *extra], counts))
     for phrase in ("private", "what time", "Lamp"):
         assert phrase not in str(out)
     return out[1:]
@@ -61,6 +61,23 @@ class Checks(unittest.TestCase):
                      (1020, played[1], dict(played[2], start_us=990000, end_us=1010000)))
         self.assertIn("state=+ sound=10/?", one)
         self.assertIn("reply=-", one)
+
+    def test_prefix(self):
+        b = {"text": "  Morning! Still here."}
+        self.assertEqual(prefix(b, {6}), "6/18:first=no")
+        self.assertEqual(prefix(b, {7}), "7/18:first=yes")
+        self.assertEqual(prefix(b, set()), "unknown")
+        self.assertEqual(prefix(b, {7, 12}), "unknown")
+        self.assertEqual(prefix(b, {19}), "19/18:conflict")
+
+    def test_terminal_count(self):
+        def progress(ask, status, heard):
+            return 4200, "act/progress", dict(kind="speech", id=ask, status=status, heard=heard)
+        one, _ = run(reply, played, progress("other", "done", 7),
+                     progress("private-d-s2", "started", 0), counts=True)
+        self.assertIn("heard=unknown", one)
+        one, _ = run(reply, played, progress("private-d-s2", "stopped", 4), counts=True)
+        self.assertIn("heard=4/7:first=no", one)
 
     def test_withheld(self):
         one, _ = run(played, reply, (5000, "mind/decision", dict(cause="line",
