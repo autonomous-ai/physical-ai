@@ -747,15 +747,15 @@ mod tests {
         let at_once = saying_first(WANTED).unwrap();
         for question in [WANTED, at_once.as_str()] {
             for told in [
-                "agreed or showed they are listening (\"Okay, sounds good.\", \"Uh huh.\")",
-                "asked it to go on (\"Keep going.\")",
+                "agreed or showed they are listening (\"Sure.\", \"Mm-hm.\")",
+                "asked it to go on (\"And then?\")",
                 "No, if they ask it to stop or be quiet,",
                 "should it go on with what they haven't heard yet",
             ] {
                 assert!(question.contains(told), "{told:?} in {question}");
             }
         }
-        let said = "They agree and want it to keep going.\nyes";
+        let said = "They agree and want more.\nyes";
         let word = word_behind(said, true);
         assert_eq!(wants(word, Some("nothing")), Some(Wants::Rest));
     }
