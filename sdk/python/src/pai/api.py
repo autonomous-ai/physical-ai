@@ -395,7 +395,7 @@ class topics:
     """No longer sent: a program cannot set quiet hours on this robot, the owner sets them in the app."""
     goals_state = Topic("goals/state", "No longer sent: read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone.")
     """No longer sent: read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone."""
-    humans_seems = Topic("humans/seems", "Stays on the robot: no program gets it.")
+    humans_seems = Topic("humans/seems", "Stays on the robot: no program gets it.", "latest", "pai_msgs/HumanSeems")
     """Stays on the robot: no program gets it."""
     light_mark = Topic("light/mark", "No longer sent: the ring's dot for a computer's camera or microphone is not asked for over this any more, and nothing replaces it.")
     """No longer sent: the ring's dot for a computer's camera or microphone is not asked for over this any more, and nothing replaces it."""
@@ -405,7 +405,7 @@ class topics:
     """No longer sent: it is the robot's own, for hearing its name while it sleeps; read name/heard, which tells when it was called."""
     mood_nudge = Topic("mood/nudge", "No longer sent: a program cannot push the robot's mood any more.")
     """No longer sent: a program cannot push the robot's mood any more."""
-    mood_state = Topic("mood/state", "The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it.")
+    mood_state = Topic("mood/state", "The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it.", "latest", "pai_msgs/MoodState")
     """The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it."""
     name_near = Topic("name/near", "No longer sent: read name/heard, which tells each hearing of the name with how sure it is.")
     """No longer sent: read name/heard, which tells each hearing of the name with how sure it is."""

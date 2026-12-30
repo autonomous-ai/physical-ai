@@ -5,11 +5,16 @@ import { CATALOG } from "./catalog.js";
 
 export class Topic {
   #kept;
+  #kind;
+  #type;
 
-  // `kept`: what is said of a released name that the catalog no longer lists.
-  constructor(name, kept) {
+  // `kept`: what is said of a released name that the catalog no longer lists; `kind` and `type`
+  // are of one that is still made.
+  constructor(name, kept, kind = "unknown", type = "unknown") {
     this.name = name;
     this.#kept = kept;
+    this.#kind = kind;
+    this.#type = type;
     Object.freeze(this);
   }
 
@@ -17,7 +22,7 @@ export class Topic {
   get info() {
     const listed = CATALOG.topics[this.name];
     if (listed !== undefined || this.#kept === undefined) return listed;
-    return { group: "", kind: "unknown", summary: this.#kept, type: "unknown", fields: [], example: null };
+    return { group: "", kind: this.#kind, summary: this.#kept, type: this.#type, fields: [], example: null };
   }
 
   latest(options) {

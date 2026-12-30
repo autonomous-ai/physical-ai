@@ -31,6 +31,10 @@ test("every released name of the packed package has its info, and none is back i
     }
     assert.match(api.topics.voice_activity.info.summary, /^No longer sent: read voice\/state/);
     assert.ok(!("voice/activity" in catalog.topics));
+    assert.equal(api.topics.voice_activity.info.kind, "unknown");
+    for (const [name, type] of [["mood_state", "pai_msgs/MoodState"], ["humans_seems", "pai_msgs/HumanSeems"]]) {
+      assert.deepEqual([api.topics[name].info.kind, api.topics[name].info.type], ["latest", type]);
+    }
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

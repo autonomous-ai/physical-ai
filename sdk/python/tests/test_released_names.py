@@ -52,6 +52,13 @@ def test_a_name_no_longer_sent_says_what_replaced_it_and_stays_out_of_the_catalo
     assert "voice/activity" not in catalog()["topics"]
 
 
+def test_a_released_name_that_is_still_made_says_how_it_comes():
+    for topic, type_ in ((pai.api.topics.mood_state, "pai_msgs/MoodState"), (pai.api.topics.humans_seems, "pai_msgs/HumanSeems")):
+        assert (topic.info["kind"], topic.info["type"]) == ("latest", type_)
+        assert topic.name not in catalog()["topics"]
+    assert pai.api.topics.voice_activity.info["kind"] == "unknown"
+
+
 def test_every_released_name_of_pai_is_still_there():
     assert RELEASED["pai"]
     assert [n for n in RELEASED["pai"] if not hasattr(pai, n)] == []

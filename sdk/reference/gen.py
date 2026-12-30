@@ -2346,6 +2346,17 @@ def api_name(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
 
 
+# What the names below that aren't gone still are: how they come, and their type.
+STILL_MADE = {
+    "mood/state": ("latest", "pai_msgs/MoodState"),
+    "humans/seems": ("latest", "pai_msgs/HumanSeems"),
+}
+
+
+def kept_args(name: str, said: str) -> str:
+    return ", ".join(json.dumps(one, ensure_ascii=False) for one in (name, said, *STILL_MADE.get(name, ())))
+
+
 def gone_names(catalog: dict) -> list[tuple[str, str]]:
     """Each topic of the bridge's `GONE` that the libraries don't name already, with what they say of
     it. A program written for it keeps running; the pages and catalogs don't show it."""
@@ -2389,7 +2400,7 @@ def render_api(catalog: dict) -> str:
             if name in OLD_NAMES:
                 lines.append(f"    {api_name(OLD_NAMES[name])} = {api_name(name)}")
         for name, said in gone_names(catalog) if kind == "topics" else []:
-            lines += [f"    {api_name(name)} = Topic({json.dumps(name)}, {json.dumps(said, ensure_ascii=False)})", f'    """{said}"""']
+            lines += [f"    {api_name(name)} = Topic({kept_args(name, said)})", f'    """{said}"""']
     return "\n".join(lines) + "\n"
 
 
@@ -2421,7 +2432,7 @@ def render_api_js(catalog: dict) -> str:
             if name in OLD_NAMES:
                 lines.append(f"  get {api_name(OLD_NAMES[name])}() {{ return this.{api_name(name)}; }},")
         for name, said in gone_names(catalog) if kind == "topics" else []:
-            lines += [js_doc(said), f"  {api_name(name)}: new Topic({json.dumps(name)}, {json.dumps(said, ensure_ascii=False)}),"]
+            lines += [js_doc(said), f"  {api_name(name)}: new Topic({kept_args(name, said)}),"]
         lines.append("});")
     return "\n".join(lines) + "\n"
 

@@ -394,7 +394,7 @@ export const topics = Object.freeze({
   /** No longer sent: read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone. */
   goals_state: new Topic("goals/state", "No longer sent: read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone."),
   /** Stays on the robot: no program gets it. */
-  humans_seems: new Topic("humans/seems", "Stays on the robot: no program gets it."),
+  humans_seems: new Topic("humans/seems", "Stays on the robot: no program gets it.", "latest", "pai_msgs/HumanSeems"),
   /** No longer sent: the ring's dot for a computer's camera or microphone is not asked for over this any more, and nothing replaces it. */
   light_mark: new Topic("light/mark", "No longer sent: the ring's dot for a computer's camera or microphone is not asked for over this any more, and nothing replaces it."),
   /** No longer sent: the ring no longer says that it drew such a dot, and nothing replaces it. */
@@ -404,7 +404,7 @@ export const topics = Object.freeze({
   /** No longer sent: a program cannot push the robot's mood any more. */
   mood_nudge: new Topic("mood/nudge", "No longer sent: a program cannot push the robot's mood any more."),
   /** The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it. */
-  mood_state: new Topic("mood/state", "The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it."),
+  mood_state: new Topic("mood/state", "The mood, made by the bridge for programs released before: familiarity is always unknown, and awake and attention are no longer in it.", "latest", "pai_msgs/MoodState"),
   /** No longer sent: read name/heard, which tells each hearing of the name with how sure it is. */
   name_near: new Topic("name/near", "No longer sent: read name/heard, which tells each hearing of the name with how sure it is."),
   /** No longer sent: read name/heard, which tells each hearing of the name with how sure it is. */

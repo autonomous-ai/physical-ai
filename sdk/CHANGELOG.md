@@ -37,6 +37,9 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 - `voice/line`: when the lamp reads somebody's mail or calendar aloud, the line comes without its words.
 - `world/state`'s `news` follows what the lamp saw or knew: a change of the air to or from "can't tell", and a turn
   that nobody saw, are no longer in it.
+- `.info` of a released topic that no lamp sends any more says what replaced it, in Python and JavaScript. It ended a program in `KeyError`, or was undefined.
+- A program sent to a lamp with an older library can read `.info` there again: `catalog.json` goes along, and so do the licence texts.
+  The JavaScript client says why the library stayed behind when program and library together are over 5 MiB.
 - `mood/state` is gone: the lamp's `energy`, `warmth` and `breath` are in `world/state`'s `self.mood`, and
   `pai mcp`'s mood state reads them there. The lamp no longer sleeps by itself, so nothing says `awake` or `asleep`.
 - Retired: no lamp sends these, so `pai.api`, the JS api, both catalogs, `pai mcp`, the topics page and `pai.testing` no longer name them.
