@@ -2412,6 +2412,8 @@ pub struct Stream {
     /// Most people seen together at a thought or a face arrival during this stay. Tracks and visits can change when a head turns.
     /// And when as many were last in view ([`TOGETHER_US`]).
     most_together: (usize, u64),
+    /// Since when more are on the list of who had turned to it than were seen together ([`Self::still_together`]).
+    told_too_many_us: Option<u64>,
     /// What a face did that hasn't, when it came in and as it was told: it is told, and is no news to the skill question.
     across: Vec<(u64, String)>,
     /// What happened and is nothing new to weigh by itself ([`Fresh::slight`]), for as long as it is told of.
@@ -2752,6 +2754,7 @@ impl Stream {
             came: Vec::new(),
             stay: std::collections::BTreeMap::new(),
             most_together: (0, 0),
+            told_too_many_us: None,
             across: Vec::new(),
             slight: Vec::new(),
             fitted: (None, 0),
@@ -5403,6 +5406,15 @@ impl Stream {
             self.most_together = (together, now_us);
             // Nor is whoever comes next one of those who were told of and have left.
             leave_no_place(&mut self.turned_told, together, &view.world);
+        }
+        // Two whom it knows, one behind the other and never both in view: the first has left as well.
+        let at_most = self.most_together.0.max(together).max(1);
+        if self.turned_told.len() <= at_most {
+            self.told_too_many_us = None;
+        } else if now_us.saturating_sub(*self.told_too_many_us.get_or_insert(now_us)) > TOGETHER_US
+        {
+            self.told_too_many_us = None;
+            leave_no_place(&mut self.turned_told, at_most, &view.world);
         }
     }
 
