@@ -282,6 +282,8 @@ struct Stage {
     begins: bool,
     /// What an act of [`Self::ending`] that was done changed.
     effect: Option<Effect>,
+    /// What its outcome names the act as, as the lamp's part does: "act" where nothing is said.
+    ends_as: Option<&'static str>,
     /// The outcomes told so far, as the mind's reader keeps them.
     outcomes: Arc<outcomes::Kept>,
     /// Each line journalled in memory, as its body.
@@ -376,14 +378,14 @@ impl acts::Actors for Stage {
         }
         if let Some(&(after, went, why)) = self.ends.lock().unwrap().get(service.name) {
             let (outcomes, ask) = (Arc::clone(&self.outcomes), call_id.to_owned());
-            let effect = self.effect;
+            let (effect, what) = (self.effect, self.ends_as.unwrap_or("act"));
             std::thread::spawn(move || {
                 std::thread::sleep(after);
                 outcomes.keep(RobotOutcome {
                     ask,
                     cause: None,
                     who: Actor::Body,
-                    what: "act".into(),
+                    what: what.into(),
                     outcome: went,
                     effect,
                     changes: Vec::new(),
@@ -3674,36 +3676,65 @@ fn quieter_asked() -> Value {
     json!({"name": "volume", "value": "quieter"})
 }
 
-/// A setting's words come in its call, as DeepSeek writes none beside one: "a bit quieter" had its first word at 3.1 s,
-/// after a second round (Nova, 30 Dec, #13107). They are said as it is set, the setting is not given them, and no round
-/// follows where it did what was asked; one that failed is still worded.
+/// A setting's words come in its call, as DeepSeek writes none beside one: a light and a volume had their first word at
+/// 3.0 to 3.1 s, after a second round (Nova and Jade, 30 Dec, #13107). A light's are said as it is set, its part is not
+/// given them, and no round follows where it did what was asked; one that failed is still worded.
 #[tokio::test]
 async fn a_settings_own_words_are_said_once_and_not_given_to_it() {
+    let light = json!({"name": "light", "description": "Change your own light.",
+                       "parameters": {"type": "object", "properties": {"act": {"type": "string"}}}});
     for (went, heard, rounds) in [
-        (Went::Did, vec!["Turning it down.", " "], 1),
-        (Went::Failed, vec!["Turning it down.", " ", "Hm.", " "], 2),
+        (Went::Did, vec!["Warmer now.", " "], 1),
+        (Went::Failed, vec!["Warmer now.", " ", "Hm.", " "], 2),
     ] {
         let stage = Stage {
-            settings: vec![volume_down()],
+            settings: vec![light.clone()],
             ..Stage::default()
         }
-        .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 40}})))
+        .answering(ACT_CALL, Ok(json!({"ok": true})))
         .ending(ACT_CALL, Duration::from_millis(5), went, None);
-        let mut args = quieter_asked();
-        args["say"] = json!("Turning it down.");
         let turns = vec![
-            Turn::says(&[]).calling("set_setting", args),
+            Turn::says(&[]).calling("light", json!({"act": "warm", "say": "Warmer now."})),
             Turn::says(&["Hm."]),
         ];
         let (mind, model, _, stage) = acting(turns, stage);
-        let (decision, out) = hear(&mind, line("l-20", "a bit quieter")).await;
+        let (decision, out) = hear(&mind, line("l-20", "make it warm")).await;
         assert_eq!(out, heard, "{went:?}");
         assert_eq!(model.asked().len(), rounds, "{went:?}");
         let asked = stage.asked();
-        assert_eq!(asked[0].2["action"]["args"], quieter_asked(), "{went:?}");
-        let set = Some("volume.quieter".into());
-        assert_eq!(decision.acts, [Act::new("voice", "set_setting", set)]);
+        let given = &asked[0].2["action"]["args"];
+        assert_eq!(*given, json!({"act": "warm"}), "{went:?}");
+        let set = Some("warm".into());
+        assert_eq!(decision.acts, [Act::new("light", "light", set)]);
     }
+}
+
+/// A volume that was set is done with whether it changed unknown, as the lamp's part tells it (`77 E O … voice
+/// set_setting.volume did`, no effect): a write alone doesn't end the answer, so a second round always words it. Its
+/// words in the call would have been said twice, so it is offered none.
+#[tokio::test]
+async fn a_volume_whose_change_is_unknown_has_no_words_of_its_own() {
+    let tools = acts::tools(&library::todays(), &[volume_down()], &[]);
+    let set = (tools.iter()).find(|tool| tool["function"]["name"] == acts::SET_SETTING);
+    assert!(set.unwrap()["function"]["parameters"]["properties"]["say"].is_null());
+    let stage = Stage {
+        settings: vec![volume_down()],
+        ends_as: Some("set_setting.volume"),
+        ..Stage::default()
+    }
+    .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 40}})))
+    .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
+    let turns = vec![
+        Turn::says(&[]).calling("set_setting", quieter_asked()),
+        Turn::says(&["It is quieter now."]),
+    ];
+    let (mind, model, _, _) = acting(turns, stage);
+    let (_, out) = hear(&mind, line("l-20", "a bit quieter")).await;
+    assert_eq!(out, ["It is quieter now.", " "]);
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2);
+    let told = asked[1].messages.last().unwrap()["content"].to_string();
+    assert!(told.contains(crate::outcomes::UNMEASURED), "{told}");
 }
 
 #[tokio::test]

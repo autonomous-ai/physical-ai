@@ -1445,7 +1445,7 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
     }
     // A move's, a setting's and a skill's words come in the call, as a search's do ([`crate::search::say_of`]): DeepSeek
     // writes none beside a call, so the act was one cloud round and its words a second, 0.6 to 1.5 s on (Jade, tool asks
-    // t1-t12, 29 Dec). A setting's first word came at 3.0 to 3.1 s so: a light, a volume (Nova and Jade, 30 Dec, #13107).
+    // t1-t12, 29 Dec). A setting's first word came at 3.0 to 3.1 s so: a light (Nova and Jade, 30 Dec, #13107).
     for tool in &mut tools {
         let name = tool["function"]["name"].as_str().unwrap_or_default();
         let a_skill = (skills.iter()).any(|skill| skill.declared["function"]["name"] == name);
@@ -1470,12 +1470,15 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
 /// Whether `name` is one of the `settings` on offer that sets, changes or ends something: it takes a `say` as a move does
 /// ([`tools`]), which the lamp says and its program is never given. Not one that only reads, whose words are still to
 /// come; nor one that asks their yes first (their face); nor the schedule's, whose answer has the time it found to be
-/// said only once it is kept; nor one with a `say` of its own.
+/// said only once it is kept; nor a voice setting, whose change is not known when done ([`crate::outcomes::UNMEASURED`])
+/// and so is always worded after: its words would be said twice; nor one with a `say` of its own.
 pub fn sets(name: &str, settings: &[Value]) -> bool {
     !fixed(name)
         && crate::undone::lasts(name)
         && !pai_msgs::is_their_face(name)
         && !pai_schedule::tools::is_tool(name)
+        && name != SET_SETTING
+        && !crate::outcomes::volume(name)
         && (settings.iter().take(MOST_SETTINGS)).any(|setting| {
             setting["name"] == name && setting["parameters"]["properties"][SAY].is_null()
         })

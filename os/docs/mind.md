@@ -317,9 +317,10 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    what was asked no round after it words it again (`acts::said_already`, step 6; a look back may still go, and says nothing): a bare call waited for the act and a second
    cloud round before any word, 6 of 8 asks to act on Nova (29 December). DeepSeek writes no words beside a call at all
    (Jade, tool asks t1 to t12, 29 December: round 1 the call with 0 words, round 2 the words), so a move
-   (`act`, `look`, `set_pose`), a setting on offer that sets, changes or ends something (`acts::sets`: a light, a volume;
+   (`act`, `look`, `set_pose`), a setting on offer that sets, changes or ends something (`acts::sets`: a light;
    not one that only reads, as `list_reminders`, nor one that asks their yes first, nor the schedule's timers and
-   reminders, whose answer has the time to be said once it is kept) and every skill's function (`run_skill`, a skill's own) takes a `say` of
+   reminders, whose answer has the time to be said once it is kept, nor a voice setting, whose change is not known
+   when it is done and so is always worded after, which would say its words twice) and every skill's function (`run_skill`, a skill's own) takes a `say` of
    its own, as a search's does (`acts::tools`): for a move and a setting, what the lamp says as it does it, never given
    to the setting's own program (a light and a volume had their first word at 3.0 to 3.1 s, after a second
    round, on Nova and Jade, 30 December, #13107); for a skill, which may
