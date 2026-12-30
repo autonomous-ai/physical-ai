@@ -1,0 +1,27 @@
+"""emptyroom.py FILE FROM TO : the small looks of an empty room: how many of those with an older picture beside them "find" something, and how many pictures get a person who isn't there. Numbers, and kinds of finds; every find is wrong where nobody has been."""
+import json,sys,time,zlib,re,collections
+d=open(sys.argv[1],'rb').read(); o=b''; a,b=sys.argv[2:4]
+while d:
+    if d[:2]==b'\x1f\x8b':
+        z=zlib.decompressobj(31)
+        try: o+=z.decompress(d)
+        except zlib.error: break
+        d=z.unused_data
+    else: k=d.find(b'\x1f\x8b\x08'); o+=d if k<0 else d[:k]; d=b'' if k<0 else d[k:]
+C=collections.Counter(); K=collections.Counter()
+for l in o.decode(errors='replace').split('\n'):
+    try: r=json.loads(l)
+    except Exception: continue
+    if not isinstance(r,dict): continue
+    t=time.strftime('%H:%M:%S',time.localtime((r.get('at_ms') or 0)/1000)); i=str(r.get('id',''))
+    if not a<=t<b: continue
+    if r.get('what')=='asked' and r.get('by')=='stream' and i.count('-')==2: C['thoughts']+=1; K['thought by '+str((r.get('facts') or {}).get('new'))]+=1
+    if r.get('what')!='answered' or not i.endswith('-look'): continue
+    x=(r.get('words') or {}).get('text') or ''; g=lambda k:(re.search(r'(?im)^\W*'+k+r'\W*?:[ \t]*(.*)$',x) or ['',''])[1].strip().lower().rstrip('.')
+    if g('changed'):
+        C['with an older picture']+=1; f=[k for k in ('thing','who') if g(k) and g(k) not in ('no','none','nobody','nothing')]
+        if f: C['finds something']+=1; K.update(f"{k}: {g(k).split(',')[0].split()[0]}" for k in f)
+    else: C['alone']+=1
+    s=g('seen')
+    if s: C['written down']+=1; C['with a person in it']+=bool(re.search(r"\b(somebody|someone|a person|the person|a man|a woman|person's|somebody's|people)\b",s)) and not re.search(r'\b(nobody|no one|no people|no person)\b',s)
+print(dict(C)); print(dict(K))
