@@ -202,7 +202,7 @@ def tellings(found):
                else "heard before it could be" if heard < waited - KNOWN_US else None)
         if key not in due:
             why = UNKNOWN
-        out.append({"due": at, "heard": heard, "from": waited, "why": why, "shared": any(len(whose[line]) > 1 for line in mine),
+        out.append({"key": key, "due": at, "heard": heard, "from": waited, "why": why, "shared": any(len(whose[line]) > 1 for line in mine),
                     "ring": before_words(played[first], words[first]) if first in played and words.get(first) is not None else None,
                     "no_ring": why_no_ring(played[first], words.get(first)) if first in played else "its sound isn't in the record",
                     "unsure": why == NO_END and not behind, "kind": UNKNOWN if key not in due else BEHIND if behind or why == NO_END else ITS_OWN if spoke else THEIRS if state in ("speaking", "pausing", "resumed") else ALONE,
