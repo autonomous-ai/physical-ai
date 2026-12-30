@@ -5,7 +5,8 @@
     python3 -B -I there_and_back.py --test
 
 `pai-attention` says on `body/gaze_command` what the head is to follow: a thing the thinking attends to, a face, or nothing. Each of the thing's looks has a number: another one is the thing placed anew, or another
-thing. The first table takes `how_big.py`'s moves of 5 cm or more that nobody told or that `pai-attention` asked for, and says of each from what to what the head was turning. The second counts the changes
+thing. From the third head on (31 December) the same thing is told anew each second with the newest picture's time, and has a new number each time though nobody placed it otherwise: it is placed anew only where
+it lies elsewhere in the picture, by more than 4 of its 160 points, before that head as well. The first table takes `how_big.py`'s moves of 5 cm or more that nobody told or that `pai-attention` asked for, and says of each from what to what the head was turning. The second counts the changes
 themselves, moved or not, and how long a face was followed between two looks at a thing.
 
 **Bar, written before any run:** there and back between a thing and a face, or a thing placed anew, for half of these moves or more: then the cause is that the thinking's thing and the glances take turns, and not
@@ -20,16 +21,21 @@ GOOD_S = 1.0
 # A move belongs to a change of what is followed that came at most so long before it began.
 NEAR_S = 2.0
 SHORT_S = 3.0
+# A thing is said from -1 to 1 across the picture: 4 of its 160 points.
+ELSEWHERE = 0.05
 OWN = (how_big.UNTOLD, "attention")
 
 
 def followed(found):
     """[(since s, until s, what, the thing's look)], one after another."""
-    out = []
+    out, lies = [], None
     for at, topic, body in found:
         if topic != how_big.GAZE:
             continue
         at, thing = at / 1000, body.get("thing")
+        if thing and lies and out and out[-1][2] == THING and all(abs(thing.get(way, 0) - lies[way]) <= ELSEWHERE for way in ("x", "y")):
+            thing = {**thing, "look": out[-1][3]}
+        lies = {way: thing.get(way, 0) for way in ("x", "y")} if thing else None
         now = (THING, thing.get("look")) if thing else (FACE, None) if body.get("face") and not body.get("let_go") else (NONE, None)
         if out and at - out[-1][1] > GOOD_S:
             out.append((out.pop()[0] if out[-1][2] == NONE else out[-1][1], at, NONE, None))
@@ -90,12 +96,16 @@ def show(parts, moves, seconds):
 
 
 def test():
-    say = lambda at, thing=None, face=False, let_go=False: (int(at * 1000), how_big.GAZE, {"thing": thing and {"x": 0, "y": 0, "look": thing}, "face": {"x": 0} if face else None, "let_go": let_go})
+    say = lambda at, thing=None, face=False, let_go=False: (int(at * 1000), how_big.GAZE, {"thing": thing and {"x": thing / 10, "y": 0, "look": thing}, "face": {"x": 0} if face else None, "let_go": let_go})
     span = lambda since, until, **what: [say(since + n / 5, **what) for n in range(round((until - since) * 5))]
     found = span(0, 10, thing=1, face=True, let_go=True) + span(10, 11, face=True) + span(11, 20, thing=1) + span(20, 25, thing=2) + span(25, 30, let_go=True, face=True) + span(33, 40, face=True)
     parts = followed(found)
     assert [(round(a), round(b), what) for a, b, what, _ in parts] == [(0, 10, THING), (10, 11, FACE), (11, 20, THING), (20, 25, THING), (25, 33, NONE), (33, 40, FACE)], parts
     assert [round(s) for s in glances(parts)] == [1]
+    # Told anew each second where it was, or a hair beside it: one look. Moved across the picture bit by bit it is that, too, and no new place at each step.
+    kept = followed([(n * 200, how_big.GAZE, {"thing": {"x": -0.2 + n % 2 * 0.03, "y": 0.3, "look": 1 + n // 5}}) for n in range(300)])
+    assert len(kept) == 1, kept
+    assert len(followed([(n * 200, how_big.GAZE, {"thing": {"x": n // 100 * 0.2, "y": 0.3, "look": 1 + n // 5}}) for n in range(300)])) == 3
     move = lambda at, by=how_big.UNTOLD, size=8: (at, by, "x", size, size, 9, 1.0)
     turned = moved(parts, [move(10.2), move(11.3, "attention"), move(20.5), move(15), move(33.4), move(10.2, "thought"), move(11.3, size=2)])
     assert turned == {(THING, FACE): 1, (FACE, THING): 1, (THING, ANEW): 1, ("the same", THING): 1, (NONE, FACE): 1}, turned
