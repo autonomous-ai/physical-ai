@@ -1,0 +1,14 @@
+457 whole thoughts, 113 asked by the ids given
+411 thoughts with nobody there in 0.52 h
+
+| asked | thoughts | names somebody | of 100 | an hour |
+|---|---:|---:|---:|---:|
+| asked by the gate as well | 95 | 21 | 22.1 | 40.8 |
+| 1st to 4th time more | 168 | 40 | 23.8 | 77.6 |
+| 5th to 14th | 138 | 36 | 26.1 | 69.9 |
+| 15th and later | 10 | 1 | 10.0 | 1.9 |
+| **all** | 411 | 98 | 23.8 | 190.2 |
+
+from the 5th time on 25.0 of 100, in those the gate asks 22.1; a shuffle gives as much in 709 of 2000
+
+**asking again makes it invent: not shown**
