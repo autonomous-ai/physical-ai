@@ -410,6 +410,46 @@ fn event_told(event: &WorldEvent, no_start: bool) -> String {
         None => kind,
     }
 }
+
+/// What an event of the world is to the stream: whether it starts a step or is told in the next one, and whether it is something new.
+fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
+    fresh.turned |= event.kind == WorldEventKind::Facing;
+    fresh.new |= pai_thought::weigh::is_new(event.kind);
+    if event.kind == WorldEventKind::FacedLine {
+        fresh.faced_lines.extend(event.r#ref.clone());
+    }
+    if event.kind == WorldEventKind::Muted {
+        fresh.is_hushed(event.at_us, "they muted you");
+    }
+    if event.kind.is_of_a_line() {
+        fresh.once.push(event_told(event, no_start));
+    }
+    if event.kind.starts_a_step_alone() {
+        fresh.stirred = true;
+        fresh.stirred_id = event.r#ref.clone().or(fresh.stirred_id.take());
+    }
+    if event.kind.is_of_a_face()
+        && let Some(track) = &event.r#ref
+    {
+        (fresh.of_faces).push((event_told(event, no_start), track.clone()));
+    }
+    if !pai_thought::weigh::is_new(event.kind) {
+        fresh.slight.push(event_told(event, no_start));
+    }
+    if !event.kind.starts_a_step() {
+        fresh.own.push(event_told(event, no_start));
+    } else {
+        if let Some(reference) = &event.r#ref {
+            fresh.cause_id = Some(reference.clone());
+        }
+        fresh.to_look_at |= !matches!(
+            event.kind,
+            WorldEventKind::Called | WorldEventKind::FacedLine | WorldEventKind::Facing
+        );
+        fresh.events.push(event_told(event, no_start));
+    }
+}
+
 /// Only a sign-in needs the code placeholder in the thinking. For other private replies
 /// the thinking hears the words and the talk's withholding mark protects its record.
 fn secret_told(decision: MindDecision, secrets: &mut std::collections::VecDeque<String>) {
@@ -1224,40 +1264,7 @@ fn run(args: Args) -> Result<(), String> {
                         // Told below from `act/progress` itself, which says what and why.
                         continue;
                     }
-                    fresh.turned |= event.kind == WorldEventKind::Facing;
-                    fresh.new |= pai_thought::weigh::is_new(event.kind);
-                    if event.kind == WorldEventKind::FacedLine {
-                        fresh.faced_lines.extend(event.r#ref.clone());
-                    }
-                    if event.kind == WorldEventKind::Muted {
-                        fresh.is_hushed(event.at_us, "they muted you");
-                    }
-                    if event.kind.is_of_a_line() {
-                        fresh.once.push(event_told(&event, no_start));
-                    }
-                    if event.kind.starts_a_step_alone() {
-                        fresh.stirred = true;
-                        fresh.stirred_id = event.r#ref.clone().or(fresh.stirred_id);
-                    }
-                    if event.kind.is_of_a_face()
-                        && let Some(track) = &event.r#ref
-                    {
-                        (fresh.of_faces).push((event_told(&event, no_start), track.clone()));
-                    }
-                    if !event.kind.starts_a_step() {
-                        fresh.own.push(event_told(&event, no_start));
-                    } else {
-                        if let Some(reference) = &event.r#ref {
-                            fresh.cause_id = Some(reference.clone());
-                        }
-                        fresh.to_look_at |= !matches!(
-                            event.kind,
-                            WorldEventKind::Called
-                                | WorldEventKind::FacedLine
-                                | WorldEventKind::Facing
-                        );
-                        fresh.events.push(event_told(&event, no_start));
-                    }
+                    happened(&event, no_start, &mut fresh);
                 }
             }
             // A line heard is told in the next step and starts none itself (#12464
@@ -2167,6 +2174,20 @@ mod tests {
         fresh.judged(verdict(Some("had")));
         assert_eq!(fresh.called.len(), 1);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A head that turned is told, and as nothing new, so it ends no question whether a skill fits; a pat is new.
+    #[test]
+    fn a_head_that_turned_is_told_as_nothing_new() {
+        let told = |kind: &str| {
+            let event = serde_json::json!({"kind": kind, "ref": "f", "at_us": 5});
+            let mut fresh = Fresh::default();
+            happened(&serde_json::from_value(event).unwrap(), false, &mut fresh);
+            (fresh.events, fresh.slight, fresh.new)
+        };
+        let one = |what: &str| vec![format!("{what} (f)")];
+        assert_eq!(told("facing"), (one("facing"), one("facing"), false));
+        assert_eq!(told("touch"), (one("touch"), vec![], true));
     }
 
     /// Each line is taken once, and its second reading as that. What the first reader made nothing of is
