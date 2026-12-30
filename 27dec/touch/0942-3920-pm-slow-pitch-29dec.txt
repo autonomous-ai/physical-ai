@@ -1,0 +1,5 @@
+"""How often the head's pitch is asked slowly towards minus (up, as it stands up), how far it falls behind, and how often that ends as "a hand" of 15 s and more. 29 Dec, all of the day's joints."""
+
+slow moves of the pitch towards minus, between -1 and -14 degrees, 0.3 s and longer: 2783
+furthest behind in it, whole degrees: {0: 1213, 1: 974, 2: 337, 3: 201, 4: 56, 5: 2} (5 = 5 and more)
+middle 1.1, nine in ten 3.0, most 5.0; 4 degrees and more behind: 58
