@@ -1983,6 +1983,39 @@ fn a_long_line_is_asked_about_too() {
     assert_eq!(yes.called.why, Some(CalledWhy::ForMe));
 }
 
+/// Said to be open all along, a line of a minute and a half beside others who talk isn't given up before its words come: with the
+/// name in them it is called, and without it asked about.
+#[test]
+fn a_line_still_open_after_a_minute_waits_for_its_words() {
+    let end = 100 * S + LINE_LONGEST_US + 37 * S;
+    let open_until_the_end = || {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        for now_us in (100 * S..end).step_by(100 * MS as usize) {
+            call.still_open("l-1", now_us);
+            assert!(take(&mut call, now_us).is_empty(), "{now_us}");
+        }
+        call.turn("l-1", TurnState::Ended, end);
+        call
+    };
+    let mut call = open_until_the_end();
+    words(&mut call, "l-1", "Hello, Lamp. How many legs has a spider?", end);
+    assert_eq!(why(&mut call, end), Some(CalledWhy::Name));
+    let mut call = open_until_the_end();
+    words(&mut call, "l-1", "Pass me the salt.", end);
+    assert_eq!(said(&mut call, end), waits("l-1"));
+    // Its end said, and never a word: given up a minute after that.
+    let mut call = open_until_the_end();
+    assert!(take(&mut call, end + LINE_LONGEST_US - 1).is_empty());
+    assert_eq!(why(&mut call, end + LINE_LONGEST_US), None);
+    // The ears have stopped in the middle of it: given up a minute after they last said it was open.
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    call.still_open("l-1", 130 * S);
+    assert!(take(&mut call, 130 * S + LINE_LONGEST_US - 1).is_empty());
+    assert_eq!(why(&mut call, 130 * S + LINE_LONGEST_US), None);
+}
+
 /// Contract 0.122: the model that answers a line is told what the lamp was at
 /// and that the sound may have been a stop. An early verdict says neither.
 #[test]

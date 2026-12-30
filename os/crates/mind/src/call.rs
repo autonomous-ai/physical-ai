@@ -99,7 +99,7 @@ pub const TAP_FRESH_US: u64 = 2_000_000;
 /// the test lamp, 24 Dec.
 const HEARD_BEFORE_WORDS_US: u64 = 3_000_000;
 /// A line whose words, or their absence, are never said is given up this long after its end, or, with
-/// no end said either, after it began.
+/// no end said either, after it was last said to be open.
 const LINE_LONGEST_US: u64 = 60_000_000;
 /// Lines remembered, judged or not, so a line said again every 100 ms on
 /// `hearing/turn` is judged once.
@@ -373,6 +373,9 @@ struct Line {
     /// Its body moved or a skill ran as it began, or before it ended: the
     /// lamp turns to who speaks, and they say stop.
     over_a_move: bool,
+    /// When it was last said to be open. Given up by its beginning, a line of 97 s that read "Hello, Lamp" and a question was
+    /// not called: it had been judged without a word (#13196, 30 Dec).
+    open_us: u64,
     /// When it ended, once said.
     ended_us: Option<u64>,
     /// When its first words came, while it was still open.
@@ -585,6 +588,7 @@ impl Call {
         self.lines.push_back(Line {
             id: line.to_owned(),
             start_us: since_us,
+            open_us: since_us,
             // Its sound is gone: nothing waits on its verdict.
             judged: state == TurnState::Ended,
             over_words: self.spoke_at(since_us) || asked.is_some_and(|heard| heard.of_words),
@@ -640,6 +644,13 @@ impl Call {
             self.lines.pop_front();
         }
         self.take_back_pauses();
+    }
+
+    /// `line` was said to be open still at `at_us`: its words may yet come.
+    pub fn still_open(&mut self, line: &str, at_us: u64) {
+        if let Some(known) = self.lines.iter_mut().find(|known| known.id == line) {
+            known.open_us = known.open_us.max(at_us);
+        }
     }
 
     /// Whether `line` is one of those remembered.
@@ -2741,7 +2752,7 @@ impl Call {
             return Some((called, None));
         }
         let start_us = line.start_us;
-        let last_us = line.ended_us.unwrap_or(start_us);
+        let last_us = line.ended_us.unwrap_or(line.open_us);
         let score = self.best_hearing(line).map(|(_, score)| score);
         let tapped = self.taps.iter().any(|&at_us| {
             at_us <= start_us.saturating_add(TAPPED_INTO_US)
