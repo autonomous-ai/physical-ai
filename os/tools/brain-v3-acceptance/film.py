@@ -2,6 +2,7 @@
 """A film on the virtual lamp: what do the real programs make of it, when, and what is said and done?
 
     film.py make FILM.mp4 SHEET.csv ANSWERS.jsonl FOLDER    the film's folder (needs ffmpeg)
+    film.py fetch FILMS.json NAME ANSWERS.jsonl FOLDER       the same from a list with addresses and checksums, as `first/count-prints` has them
     run-scene.py made-film --seed FOLDER                     plays it
     film.py read FOLDER PLAYED [PLAYED ...]                  the table, a play's folder for each
     film.py --test
@@ -19,9 +20,11 @@ import glob
 import json
 import os
 import re
+import hashlib
 import subprocess
 import sys
 import tempfile
+import urllib.request
 
 OPENS_S, FILM_S = 0, 1       # the slide opens with the scene, and the film begins a second on
 BEHIND_S = 45                # how long the last picture stands: what the film's end brings is said by then
@@ -38,11 +41,11 @@ NOTHING = ("seeing: as before\nlistening: nothing\nthe people: as before\nthe mo
            "action selection: nothing\nlearning: nothing\nactions: nothing")
 
 
-def pictures(film, folder):
+def pictures(film, folder, from_s=0, to_s=None):
     os.makedirs(folder)
     # The lamp's picture is four by three: a wider film gets a dark strip above and below, and nobody at its side is cut off.
     size = f"scale={WIDE}:{HIGH}:force_original_aspect_ratio=decrease,pad={WIDE}:{HIGH}:(ow-iw)/2:(oh-ih)/2"
-    done = subprocess.run(["ffmpeg", "-v", "error", "-i", film, "-vf", f"fps={1000 // EVERY_MS},{size}", "-q:v", "4", os.path.join(folder, "n%06d.jpg")], capture_output=True, text=True)
+    done = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(from_s or 0), *(["-to", str(to_s)] if to_s else []), "-i", film, "-vf", f"fps={1000 // EVERY_MS},{size}", "-q:v", "4", os.path.join(folder, "n%06d.jpg")], capture_output=True, text=True)
     if done.returncode:
         sys.exit(f"ffmpeg: {done.stderr.strip()}")
     names = sorted(glob.glob(os.path.join(folder, "n*.jpg")))
@@ -103,15 +106,41 @@ def took(one):
     return max(100, min(10_000, round((one.get("came", one["at"] + 1) - one["at"]) * 1000)))
 
 
-def make(film, sheet, answers, folder):
+def fetch(films, name, answers, folder):
+    """Films stay off our branches: by its address, and only if it's the one that was looked at."""
+    with open(films, encoding="utf-8") as file:
+        its = next((one for one in json.load(file)["films"] if one["film"] == name), None)
+    if its is None:
+        sys.exit(f"{name} isn't in {films}")
+    with tempfile.TemporaryDirectory() as there:
+        film = os.path.join(there, name + (os.path.splitext(its["address"])[1] or ".mp4"))
+        with urllib.request.urlopen(its["address"], timeout=120) as page, open(film, "wb") as out:
+            out.write(page.read())
+        with open(film, "rb") as file:
+            if hashlib.sha256(file.read()).hexdigest() != its["sha256"]:
+                sys.exit(f"{name}: another film stands at its address")
+        make(film, its["truth_s"], answers, folder, its.get("from_s") or 0, its.get("to_s"))
+
+
+def moments_of(truth):
+    """The same moments from {"came": [6, 23], ...}, seconds alone, as the first list had them."""
+    if not isinstance(truth, dict):
+        return []
+    first = lambda at: at[0] if isinstance(at, list) else at
+    named = {"smile": ("smiles", []), "fire": ("danger", ["fire", "flame", "burn", "smoke"])}
+    return sorted(({"from": float(first(at)), "until": None, "kind": named.get(kind, (kind, []))[0], "act": "either", "what": kind, "words": named.get(kind, (kind, []))[1]} for kind, its in truth.items() if isinstance(its, list) for at in its), key=lambda one: one["from"])
+
+
+def make(film, sheet, answers, folder, from_s=0, to_s=None):
     name = os.path.splitext(os.path.basename(film))[0]
     os.makedirs(folder)
-    long_s = pictures(film, os.path.join(folder, "pictures"))
+    long_s = pictures(film, os.path.join(folder, "pictures"), from_s, to_s)
+    told = moments(sheet) if isinstance(sheet, str) and os.path.isfile(sheet) else moments_of(sheet)
     with open(answers, encoding="utf-8") as file:
         its = [one for one in map(json.loads, filter(str.strip, file)) if os.path.splitext(one.get("film", ""))[0] == name and "text" in one]
     if not its:
         sys.exit(f"no answer to {name} in {answers}")
-    put(folder, name, long_s, moments(sheet), its)
+    put(folder, name, long_s, told, its)
 
 
 def put(folder, name, long_s, told, answers):
@@ -129,7 +158,7 @@ def scene(folder):
     # What it wishes to say is said as the thinking wrote it: how the talk would word it is a count's to say.
     wishes = dict.fromkeys(wish.strip() for one in film["answers"] if one["by"] == "thought" for wish in re.findall(r"^\W*talk\W*?:[ *]*(.+)$", one["text"], re.I | re.M))
     turns = [{"when": wish[:60], "again": True, "first_ms": 400, "say": wish} for wish in wishes] + [{"again": True, "first_ms": 400, "say": "Okay."}]
-    return events, turns, [{"film": film["film"], "not_shown": left_out, "moments": film["moments"]}], None, script(film["answers"])
+    return events, turns, [{"film": film["film"], "film_from_s": FILM_S, "not_shown": left_out, "moments": film["moments"]}], None, script(film["answers"])
 
 
 def rows_of(played):
@@ -192,6 +221,7 @@ def test():
     assert [(turn["first"], turn.get("from_s"), turn["first_ms"]) for turn in turns[:3]] == [(AGAIN, 12.0, 1200), (FIRST, None, 1000), (STEP, 12.0, 1000)], turns[:3]
     assert turns[0]["whole"] and not any("changed: no" == turn["say"] for turn in turns) and turns[-1] == {"again": True, "first_ms": 500, "every_ms": 1, "say": NOTHING}
     assert fits(told[0], new) and not fits(told[3], new) and fits({"kind": "new", "words": ["cup", "mug"]}, "thing: new, a mug") and not fits({"kind": "new", "words": ["cup"]}, new)
+    assert [(one["from"], one["kind"]) for one in moments_of({"left": [7, 21], "came": [1, [15, 16]], "note": "x"})] == [(1.0, "came"), (7.0, "left"), (15.0, "came"), (21.0, "left")] and moments_of("not written yet") == []
     assert is_new("**changed:** yes") and not is_new("changed: no\nseen: yes")
     # The questions are told apart by words that are on the pages.
     pages = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../deploy/robots/lamp/thought")
@@ -212,6 +242,8 @@ if __name__ == "__main__":
         test()
     elif asked[:1] == ["make"] and len(asked) == 5:
         make(*asked[1:])
+    elif asked[:1] == ["fetch"] and len(asked) == 5:
+        fetch(*asked[1:])
     elif asked[:1] == ["read"] and len(asked) > 2:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         for played in asked[2:]:
