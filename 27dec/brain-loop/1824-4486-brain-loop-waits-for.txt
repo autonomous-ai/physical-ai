@@ -1,0 +1,36 @@
+1540 whole thoughts whose text we know, 563 with somebody in view. Taken: 10 and 10.
+
+| | names, asked in the record | again | names, asked by itself | again |
+|---|---|---:|---|---:|
+| somebody there | their talk + 1 not read | 5 | their talk, laughter, music, the air + 1 not read | 10 |
+| somebody there | their talk, the air | 5 | their call, their talk, laughter + 4 not read | 5 |
+| somebody there | their talk | 5 | - + 5 not read | 5 |
+| somebody there | their call, the air | 10 | their talk, laughter, the room + 1 not read | 5 |
+| somebody there | their talk, the air | 5 | their talk, the air + 1 not read | 5 |
+| somebody there | their talk, another person + 1 not read | 3 | their talk, the air, music, laughter | 10 |
+| somebody there | their call + 2 not read | 10 | their talk, laughter, food or drink, music + 1 not read | 10 |
+| somebody there | their call, the air | 8 | their call, their talk, a stretch | 5 |
+| somebody there | their talk, a stretch, the light | 5 | their talk, the air, laughter, a stretch, the light | 3 |
+| somebody there | their call, their talk | 3 | their talk, their call + 2 not read | 3 |
+| nobody | another person, the room | 20 | another person, their talk, the light + 1 not read | 10 |
+| nobody | the room | 15 | their call, their talk, the light + 1 not read | 15 |
+| nobody | their talk, another person | 15 | another person, their talk + 1 not read | 10 |
+| nobody | another person, their call, the air | 15 | another person, their call, their talk + 4 not read | 10 |
+| nobody | their call, the air | 10 | another person, their talk, the light | 10 |
+| nobody | another person, the air | 15 | their call, their talk, another person + 4 not read | 15 |
+| nobody | another person | 15 | their call, their talk, the light + 1 not read | 20 |
+| nobody | their call, the air | 10 | another person, their talk + 1 not read | 10 |
+| nobody | their call, the air | 15 | another person, their talk, laughter | 20 |
+| nobody | their talk, the air | 10 | the air + 3 not read | 5 |
+
+| set before the run | |
+|---|---|
+| the line is there and read: 17 of 20 | **missed** |
+| it names one to six: 20 of 20 | held |
+| it says when it looks up again: 20 of 20 | held |
+| minutes in the middle, somebody there 5, nobody 15 (by itself 5 and 10) | held |
+| in common with what it says by itself, at the same moment 0.30, at others 0.23 | held |
+| whole records 19, today 20 of 20 | held |
+| wishes to do something 0, today 0 of 20 | held |
+
+Seconds, in the middle: today 2.0, record 2.2, beside 0.9. Letters of a record: today 500, record 528
