@@ -1535,9 +1535,16 @@ pub(crate) fn unreadable() -> Value {
 
 /// What the model is told of each call past the most that are done of one answer ([`crate::model::Calls::MOST`]). Dropped
 /// without a word, "cancel all" left two of ten reminders, and it said that all were gone (the test lamp, 30 Dec, #13165).
-pub(crate) fn too_many() -> Value {
+/// The next round may take away first what a save was to replace: so a save is told to go before that.
+pub(crate) fn too_many(name: &str) -> Value {
     let mut told = not_taken("too_many_at_once");
-    told["next"] = "Not done: you called too many at once, and those before it went first. If they still want it, call it now.".into();
+    told["next"] = if saves(name) {
+        "Not done, and nothing of it is kept yet: you called too many at once, and those before it went first. If they \
+         still want it, call it now, before anything that takes an old one away."
+    } else {
+        "Not done: you called too many at once, and those before it went first. If they still want it, call it now."
+    }
+    .into();
     told
 }
 

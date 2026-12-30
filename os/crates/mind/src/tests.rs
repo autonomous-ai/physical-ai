@@ -5873,13 +5873,17 @@ async fn every_act_of_a_round_is_asked() {
     assert_eq!(model.asked().len(), 1);
 }
 
-/// These calls as a stream brings them.
+/// These calls as a stream brings them, each in many pieces.
 fn streamed(calls: &[(&str, Value)]) -> Turn {
     let mut read = model::Calls::default();
     for (at, (name, args)) in calls.iter().enumerate() {
-        let function = json!({"name": name, "arguments": args.to_string()});
-        let fragment = json!({"index": at, "id": format!("c{at}"), "function": function});
-        read.read(&json!({"choices": [{"delta": {"tool_calls": [fragment]}}]}).to_string());
+        let named = json!({"index": at, "id": format!("c{at}"), "function": {"name": name}});
+        let args = args.to_string();
+        let pieces = args.chars();
+        let pieces = pieces.map(|piece| json!({"index": at, "function": {"arguments": piece}}));
+        for fragment in std::iter::once(named).chain(pieces) {
+            read.read(&json!({"choices": [{"delta": {"tool_calls": [fragment]}}]}).to_string());
+        }
     }
     let Some(model::Piece::Calls(calls)) = read.take() else {
         panic!("no calls");
@@ -5940,6 +5944,35 @@ async fn a_call_past_the_most_of_one_answer_is_told_as_not_done() {
         .collect();
     ids.sort_unstable();
     assert_eq!(ids, (38..48).map(Some).collect::<Vec<_>>());
+}
+
+/// A stop is asked wherever it stands among them.
+#[tokio::test]
+async fn a_stop_past_the_most_of_one_answer_is_asked() {
+    let stage = Stage {
+        settings: acts::settings(),
+        ..Stage::default()
+    }
+    .answering(ACT_CALL, Ok(json!({"ok":true})))
+    .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None)
+    .answering(acts::GATE_ASK_STOP, Ok(json!({"said": true})));
+    let mut calls: Vec<_> = (38..46)
+        .map(|id| ("cancel_reminder", json!({"id": id})))
+        .collect();
+    calls.push((acts::STOP, json!({})));
+    let (mind, _, _, stage) = acting(vec![streamed(&calls), Turn::says(&["[quiet]"])], stage);
+    let said = Line {
+        was: Some(LineWas {
+            over: vec![pai_msgs::OverWhat::Words],
+            stop_sound: true,
+            ended_us: Some(77),
+        }),
+        ..line("l-36", "Cancel all of them, and be quiet.")
+    };
+    hear(&mind, said).await;
+    let asked = stage.asked();
+    let of = |name: &str| asked.iter().filter(|request| request.0 == name).count();
+    assert_eq!((of("gate/ask_stop"), of(ACT_CALL.name)), (1, 8));
 }
 
 /// One that never stops calling is ended, and whoever asked is told that there is no answer.
@@ -31696,6 +31729,11 @@ async fn a_save_past_the_most_of_one_answer_holds_the_removal_too() {
     let told = told_of_calls(&model.asked()[1]);
     assert_eq!(told.len(), 10);
     assert_eq!(told[8]["why"], "too_many_at_once");
+    let next = told[8]["next"].as_str().unwrap();
+    assert!(
+        next.contains("before anything that takes an old one away"),
+        "{next}"
+    );
     assert_eq!(told[9]["why"], "earlier_save_failed");
     let asked = stage.asked();
     let taken_back: Vec<_> = (asked.iter())
