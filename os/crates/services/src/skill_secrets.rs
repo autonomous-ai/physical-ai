@@ -34,7 +34,7 @@ use std::{
     sync::Mutex,
 };
 
-/// The switch, in pai-services, pai-cloud, pai-voice, pai-skills and
+/// The switch, in pai-services, pai-cloud, pai-skills and
 /// pai-tasks: `on` only.
 pub const ENVIRONMENT: &str = "PAI_SKILL_SECRETS";
 /// The secrets' folder in the store.

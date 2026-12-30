@@ -91,6 +91,25 @@ def timers_prompt(number):
         {"again": True, "first_ms": 300, "say": "[quiet]"}], cases, None, None, None if first_ms else asked
 
 
+def timers_pairs(number):
+    """Six pairs of timers, each pair set in one line, 30 and 31 or 32 s: the second falls due while the first is being told, or waits for that. How long after
+    the first one's end does it begin? No restart and nobody else speaks (tests-9674's `pairs12.json`, for the lamp, on the virtual one)."""
+    first_ms = (300, 900, 2500)[(number - 1) % 3]
+    things = random.Random(f"pairs-{number}").sample(THINGS, 12)
+    events, turns, cases = [(4, "arrive"), (7, "sit")], [], []
+    for n in range(6):
+        one, two, seconds = things[2 * n], things[2 * n + 1], 31 + (n + number) % 2
+        began = 14.0 + 48 * n
+        events.append((began, f"say Hey Lamp, set a timer of thirty seconds for the {one}, and one {('one second', 'two seconds')[seconds - 31]} longer for the {two}."))
+        turns.append({"when": f"longer for the {two}", "first_ms": 400, "say": "Okay, both.", "calls": [
+            {"name": "set_timer", "arguments": {"text": thing, "seconds": lasts}} for thing, lasts in ((one, 30), (two, seconds))]})
+        cases += [{"timer": thing, "seconds": lasts, "set_s": began, "off": False} for thing, lasts in ((one, 30), (two, seconds))]
+    events.append((14.0 + 48 * 6 + 10, "end"))
+    had = [{"when": f'What is due: a timer: "{thing}"', "holds": [f"Your {thing} timer is done"], "again": True, "first_ms": 200, "say": "yes"} for thing in things]
+    alone = {"when": DUE_ALONE, "again": True, "first_ms": first_ms, "each": [{"when": f'"text":"{thing}"', "say": f"Your {thing} timer is done."} for thing in things]}
+    return events, had + [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [alone, {"again": True, "first_ms": 300, "say": "[quiet]"}], cases
+
+
 # Half a minute of the lamp's own words: its first and its last tell which part of it was said.
 STORY = ("Once there was a small whale. She lived where the water is green and warm. Every morning she counted the boats above her. "
          "One day there was a boat with a little lamp on it. The lamp looked down, and the whale looked up. They told each other what they saw. "
@@ -702,18 +721,21 @@ SETTER, OTHER = "p-24d4b96f58da6d4a", "p-0123456789abcdef"  # two people in memo
 
 
 def company(draw):
-    """Four timers one person sets, each while nobody else is there. As it is due they are still alone, or somebody is beside them, or they
-    have gone and another person is there, or nobody is."""
-    hows, things = ["alone", "in company", "somebody else", "nobody"], draw.sample(THINGS, 4)
+    """Five timers one person sets, each while nobody else is there. As it is due they are still alone, or somebody is beside them, or they
+    have gone and another person is there, or nobody is, or they have just left."""
+    hows, things = ["alone", "in company", "somebody else", "nobody", "just left"], draw.sample(THINGS, 5)
     draw.shuffle(hows)
     events, turns, cases, now = [(3, f"known {SETTER}"), (4, "arrive"), (7, "sit")], [], [], 12.0
     for how, thing in zip(hows, things):
         spoken = now + 3
-        events.append((now, f"speak {at(spoken)} Hey Lamp, set a timer of thirty seconds for the {thing}."))
+        # Nobody can tell for 20 s after a face went, and a timer's words are written 10 s ahead of it. So an empty desk is known as one
+        # only where the timer runs a minute; with half of one they have just left.
+        length, seconds = ("sixty", 60) if how == "nobody" else ("thirty", 30)
+        events.append((now, f"speak {at(spoken)} Hey Lamp, set a timer of {length} seconds for the {thing}."))
         turns.append({"when": f"seconds for the {thing}", "first_ms": 400, "say": f"Okay, the {thing}.",
-                      "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": 30}}]})
-        # The eyes hold a face for 20 s after it went, and until then nobody can tell: an empty desk is one for longer.
-        change, after = spoken + draw.choice((4, 6, 8) if how == "nobody" else (12, 15, 18)), spoken + 30 + draw.choice((14, 16))
+                      "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": seconds}}]})
+        change = spoken + draw.choice((4, 6, 8) if how in ("nobody", "just left") else (12, 15, 18))
+        after = spoken + seconds + draw.choice((14, 16))
         if how == "in company":
             events += [(change, "another arrives"), (change + 0.2, f"another known {OTHER}"), (after, "another leaves")]
         elif how != "alone":
@@ -721,7 +743,7 @@ def company(draw):
             if how == "somebody else":
                 events += [(change + 4, f"known {OTHER}"), (change + 4.2, "arrive"), (after, "leave")]
             events += [(after + 4, f"known {SETTER}"), (after + 4.2, "arrive"), (after + 7, "sit")]
-        cases.append({"timer": thing, "how": how, "seconds": 30})
+        cases.append({"timer": thing, "how": how, "seconds": seconds})
         now = after + 12
     events.append((now, "end"))
     had = [{"when": f'What is due: a timer: "{thing}"', "holds": [f"Your {thing} timer is done"], "again": True, "first_ms": 200, "say": "yes"} for thing in things]
@@ -1432,7 +1454,7 @@ def one_gone(number):
                                         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm + " nothing"}]
 
 
-KINDS = {"airs": airs, "world-gap": world_gap, "one-gone": one_gone, "room": room, "skill-lines": skill_lines, "promises": promises, "timers-whole": timers_whole, "timers-prompt": timers_prompt, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+KINDS = {"airs": airs, "world-gap": world_gap, "one-gone": one_gone, "room": room, "skill-lines": skill_lines, "promises": promises, "timers-whole": timers_whole, "timers-prompt": timers_prompt, "timers-pairs": timers_pairs, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "unnamed": unnamed, "touches": touches, "slides": slides, "returns": returns, "skills": skills, "moments": moments}
 
 
@@ -1440,7 +1462,7 @@ def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script, or one for the model that says whom a line was for.
     # Asleep there are five things to see, one after another by the number: none is left to luck.
     # Of the timers, whole, twenty.
-    draw = int(seed) if kind in ("timers-whole", "timers-prompt", "promises", "one-gone", "world-gap") else ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
+    draw = int(seed) if kind in ("timers-whole", "timers-prompt", "timers-pairs", "promises", "one-gone", "world-gap") else ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
     if kind == "skills":
         draw.number = int(seed)
     events, turns, cases, yesterday, thoughts, asked = (*KINDS[kind](draw), None, None, None)[:6]

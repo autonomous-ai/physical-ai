@@ -38,6 +38,9 @@ class Home(unittest.TestCase):
         change = patch.object(lamp, "PARTS", self.parts)
         change.start()
         self.addCleanup(change.stop)
+        change = patch.object(host, "CACHE", self.root / "cache")
+        change.start()
+        self.addCleanup(change.stop)
         # Only the tests of the backup itself copy anything.
         self.backup = lamp.backup
         change = patch.object(lamp, "backup")
@@ -112,7 +115,7 @@ class Home(unittest.TestCase):
     def test_trial_requests_the_motor_and_refuses_a_build_without_it(self):
         def command(argv, **kwargs):
             if argv[0] == "gh":
-                (self.root / "build" / "TREE").write_text("tree")
+                (argv[-1] / "TREE").write_text("tree")
 
         with patch.object(subprocess, "run", side_effect=command), patch.object(host, "git", return_value="tree"), \
                 patch.object(host.arm, "plan", return_value=("script", ["pai-act"], [])) as plan, \
@@ -122,12 +125,117 @@ class Home(unittest.TestCase):
         remote.assert_not_called()
 
     def test_bad_source_tree_never_connects(self):
-        def download(*args, **kwargs):
-            (self.root / "build" / "TREE").write_text("other tree")
+        def download(argv, **kwargs):
+            if argv[0] == "gh":
+                (argv[-1] / "TREE").write_text("other tree")
         with patch.object(subprocess, "run", side_effect=download), patch.object(host, "git", return_value="tree"), \
                 patch.object(host, "remote") as remote, self.assertRaises(host.arm.Refused):
             host.prepare(self.root, host.TESTED, "tip", 1, "lamp-7071")
         remote.assert_not_called()
+
+    def test_second_arm_of_a_build_downloads_nothing_and_a_corrupt_cache_is_fetched_again(self):
+        binary = b"body"
+        model_bytes = b"weights"
+        spec = dict(url="https://example.invalid/m.bin", bytes=len(model_bytes),
+                    sha256=hashlib.sha256(model_bytes).hexdigest(), path="/opt/pai/models/m.bin")
+        calls = []
+
+        def command(argv, **kwargs):
+            calls.append(argv[0] if argv[0] != "git" else argv[3])
+            if argv[0] == "gh":
+                (argv[-1] / "TREE").write_text("tree")
+                (argv[-1] / "pai-body").write_bytes(binary)
+                (argv[-1] / "pai-act").write_bytes(b"act")
+                (argv[-1] / "SHA256SUMS").write_text(hashlib.sha256(binary).hexdigest() + "  pai-body\n")
+            elif argv[0] == "git":
+                kwargs["stdout"].write(b"source")
+            elif argv[0] == "tar":
+                (argv[-1] / host.arm.PRODUCT).mkdir(parents=True)
+                (argv[-1] / host.arm.PRODUCT / "models.json").write_text(json.dumps({"models": [spec]}))
+
+        def fetched(*args, **kwargs):
+            calls.append("urlopen")
+            return io.BytesIO(model_bytes)
+
+        tip, later = "a" * 40, "b" * 40
+
+        def arm_once(n, sha=tip):
+            tmp = self.root / f"run{n}"
+            tmp.mkdir()
+            with patch.object(subprocess, "run", side_effect=command), patch.object(host, "git", return_value="tree"), \
+                    patch.object(host.arm, "plan", return_value=("script", ["pai-act", "pai-body"],
+                                                                 [spec["sha256"] + " models/m.bin"])), \
+                    patch.object(host.urllib.request, "urlopen", side_effect=fetched), \
+                    patch.object(host, "remote", return_value=b"[]"), contextlib.redirect_stdout(io.StringIO()):
+                return host.prepare(tmp, host.TESTED, sha, 1, "lamp-7071")
+
+        arm_once(1)
+        self.assertEqual(calls, ["gh", "archive", "tar", "urlopen"])
+        calls.clear()
+        bundle = arm_once(2)
+        self.assertEqual(calls, ["tar"])
+        with tarfile.open(bundle) as sent:
+            self.assertEqual(sent.extractfile("files/m.bin").read(), model_bytes)
+        # A cached file that fails its check is fetched again, never sent.
+        root = self.root / "cache"
+        cache, models = root / tip, root / "models"
+        (cache / "build" / "pai-body").write_bytes(b"bad!")
+        (models / spec["sha256"]).write_bytes(b"bad!bad")
+        calls.clear()
+        bundle = arm_once(3)
+        self.assertEqual(calls, ["gh", "tar", "urlopen"])
+        self.assertEqual((cache / "build" / "pai-body").read_bytes(), binary)
+        with tarfile.open(bundle) as sent:
+            self.assertEqual(sent.extractfile("pai-body").read(), binary)
+            self.assertEqual(sent.extractfile("files/m.bin").read(), model_bytes)
+        self.assertEqual(sorted(p.name for p in cache.iterdir()), ["build", "source.tar"])
+        # A second build reuses the one model copy; the older build and unlisted models go,
+        # and nothing the tool did not make is touched.
+        (models / ("0" * 64)).write_bytes(b"old")
+        (models / ("0" * 64 + ".77.part")).write_bytes(b"ol")
+        (models / "notes.txt").write_text("mine")
+        (root / "photos").mkdir()
+        (root / "photos" / "a.jpg").write_bytes(b"jpg")
+        (root / "list.txt").write_text("mine")
+        calls.clear()
+        bundle = arm_once(4, sha=later)
+        self.assertEqual(calls, ["gh", "archive", "tar"])
+        with tarfile.open(bundle) as sent:
+            self.assertEqual(sent.extractfile("files/m.bin").read(), model_bytes)
+        self.assertEqual(sorted(p.name for p in root.iterdir()),
+                         [host.MARKER, ".lock", later, "list.txt", "models", "photos"])
+        self.assertEqual((root / "photos" / "a.jpg").read_bytes(), b"jpg")
+        self.assertEqual(sorted(p.name for p in models.iterdir()), sorted([spec["sha256"], "notes.txt"]))
+
+    def test_a_folder_the_tool_did_not_make_is_refused_and_left_untouched(self):
+        root = self.root / "cache"
+        (root / ("c" * 40)).mkdir(parents=True)
+        (root / "file").write_text("mine")
+        with patch.object(host, "gather") as gather, self.assertRaisesRegex(host.arm.Refused, host.MARKER):
+            host.prepare(self.root, host.TESTED, "a" * 40, 1, "lamp-7071")
+        gather.assert_not_called()
+        self.assertEqual(sorted(p.name for p in root.iterdir()), ["c" * 40, "file"])
+
+    def test_a_second_arm_at_once_waits_for_the_first_and_names_it(self):
+        waits = []
+
+        def flock(fd, op):
+            waits.append(op)
+            if op & host.fcntl.LOCK_NB:
+                raise BlockingIOError
+
+        root = self.root / "cache"
+        root.mkdir()
+        (root / host.MARKER).touch()
+        (root / ".lock").write_text("4242")
+        out = io.StringIO()
+        with patch.object(host.fcntl, "flock", side_effect=flock), \
+                patch.object(host, "gather", return_value="bundle") as gather, contextlib.redirect_stdout(out):
+            self.assertEqual(host.prepare(self.root, host.TESTED, "a" * 40, 1, "lamp-7071"), "bundle")
+        self.assertEqual(waits, [host.fcntl.LOCK_EX | host.fcntl.LOCK_NB, host.fcntl.LOCK_EX])
+        self.assertIn("Another arm (pid 4242) is fetching this build. Waiting for it to finish.", out.getvalue())
+        self.assertEqual((root / ".lock").read_text(), str(host.os.getpid()))
+        gather.assert_called_once()
 
     def test_archive_and_its_member_are_both_verified(self):
         buf = io.BytesIO()

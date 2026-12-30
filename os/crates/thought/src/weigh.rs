@@ -8,22 +8,22 @@ use serde_json::Value;
 
 /// Whether an event is something new to weigh. What somebody or something did is, never what the lamp did itself: a move that ended would
 /// bring the next. Nor is a face that came or went, as its number changes with every turn of a head; who has come is `arrived`. Of what
-/// people say to each other only that it gets busy or quiet: in an office a sentence comes every ten seconds.
+/// people say to each other only that it gets busy or quiet: in an office a sentence comes every ten seconds. Nor is a line one that was said
+/// turned to the lamp: of 61 in two hours at a desk 56 were for somebody else, and all twelve moves came of those (29 Dec). What it was says
+/// its verdict: for the lamp, and that is new, or nobody could tell, and then it is as well ([`crate::stream::Fresh::faced_lines`]). How somebody who is there is
+/// turned and how near they sit is a fact that stays, and no news: with people at the desk before it these had asked 276 times in 39 minutes, 264
+/// times just after the same one had, and it moved 115 times an hour (29 Dec, #13122). Nor the first time: the world has nothing by which that
+/// could be told, it began 108 visits of three or four people in 19 minutes.
 pub fn is_new(kind: WorldEventKind) -> bool {
     use WorldEventKind as Kind;
     match kind {
         Kind::Arrived
         | Kind::Left
         | Kind::Known
-        | Kind::Facing
-        | Kind::FacingAway
-        | Kind::Near
-        | Kind::MovedBack
         | Kind::Touch
         | Kind::HandOn
         | Kind::HandOff
         | Kind::Called
-        | Kind::FacedLine
         | Kind::Conversation
         | Kind::ConversationOver
         | Kind::Laughed
@@ -46,12 +46,43 @@ pub fn is_new(kind: WorldEventKind) -> bool {
         | Kind::TaskBegan
         | Kind::FaceCame
         | Kind::FaceGone
+        | Kind::Facing
+        | Kind::FacingAway
+        | Kind::Near
+        | Kind::MovedBack
+        | Kind::FacedLine
         | Kind::Talking
         | Kind::TalkingOver
         | Kind::Paused
         | Kind::Heard
         | Kind::Judged => false,
     }
+}
+
+/// Whether an event begins a thought that nothing else has begun (the product owner, 30 December: only when something has changed). Not that
+/// somebody talks or has paused: the line says it, with its words, and in an empty hour the ear told 558 of these. Nor what is said of a
+/// line afterwards, or what the lamp does itself. That somebody comes near or moves back does, once it has held: no fact tells it (Learn).
+/// Nor does a face that comes, goes, turns to the lamp or away, or a line said facing it: with people at the desk these were 722 of 908 an hour, and a look at the
+/// lamp lasts 0.9 s in the middle, over before any thought is (the PM on #13196). Who arrives or leaves is an event of its own, the head turns to a look by itself,
+/// and a line begins one by whom it was for. They are all told with the next thought.
+pub fn begins(kind: WorldEventKind) -> bool {
+    use WorldEventKind as Kind;
+    !matches!(
+        kind,
+        Kind::Talking
+            | Kind::TalkingOver
+            | Kind::Paused
+            | Kind::Said
+            | Kind::Heard
+            | Kind::Judged
+            | Kind::Outcome
+            | Kind::TaskBegan
+            | Kind::FaceCame
+            | Kind::FaceGone
+            | Kind::Facing
+            | Kind::FacingAway
+            | Kind::FacedLine
+    )
 }
 
 /// What somebody did that comes as a fact and with no event: that they were seen to yawn, stretch, cheer, drink or eat, that a hand let go

@@ -2,7 +2,11 @@
 
 ## What it owns
 
-It reads the head microphone from [sound](pai-sound.md). The turn opens on `hearing/turn`, partial words go to `hearing/word` and a completed utterance goes to `hearing/line`. It can update evidence about the speaker on `hearing/heard`.
+It reads the head microphone from [sound](pai-sound.md). The turn opens on `hearing/turn`. A completed utterance goes to `hearing/line`.
+`hearing/heard` reports how far hearing has listened and whether a line is open.
+
+When a possible stop interrupts the lamp, hearing checks that piece of audio separately.
+`hearing/word` carries the result for that word ([contract 0.356](../contract/0.356.md)).
 
 The [turn-end child](pai-turn-end.md) reads audio over a pipe. The room microphone and voice comparison services supply evidence about the speaker. `hearing/open` lets a caller open a listening turn. The product uses `mic2/audio`. The optional comparison mode has its own output names.
 
@@ -36,7 +40,7 @@ The [turn-end child](pai-turn-end.md) reads audio over a pipe. The room micropho
 |---|---|---|
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `hearing/heard` | kept | `pai-gate`, `pai-mind`, `pai-world` |
-| `hearing/line` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `hearing/line` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-memory`, `pai-mind`, `pai-name`, `pai-skills`, `pai-thought`, `pai-world` |
 | `hearing/turn` | kept | `pai-bridge`, `pai-gate`, `pai-light`, `pai-mind`, `pai-speak`, `pai-world` |
 | `hearing/word` | event | `pai-mind` |
 
@@ -58,7 +62,7 @@ The [turn-end child](pai-turn-end.md) reads audio over a pipe. The room micropho
 - **On a lamp:** `os/deploy/product/pai-hear.service`
 - **Tests:** beside the code
 - From `os/` run `cargo test --locked -p pai-hear`.
-- **Scenes that check a topic it writes:** `answer-noise`, `asked-while-writing`, `asleep-called-off`, `cut-then-go-on`, `first-unnamed`, `living-heard`, `reminder-asked`, `seam-tap-stop`, `task-long-talk`, `thought-busy`, `thought-hey`, `thought-lets-go`, `thought-reply`, `thought-welcome`, `words-of-harm`
+- **Scenes that check a topic it writes:** `answer-noise`, `asked-at-a-pause`, `asked-while-writing`, `asleep-called-off`, `cut-then-go-on`, `first-unnamed`, `known-next-morning`, `living-heard`, `need-and-a-call`, `need-as-it-rings`, `reminder-asked`, `seam-tap-stop`, `task-long-talk`, `thought-busy`, `thought-hey`, `thought-lets-go`, `thought-reply`, `thought-theirs-first`, `thought-welcome`, `words-of-harm`
 
 <!-- /facts -->
 

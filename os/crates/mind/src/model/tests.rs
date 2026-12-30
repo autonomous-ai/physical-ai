@@ -19,6 +19,7 @@ const WORDS: &str = "words";
 const HALF: &str = "half";
 const NOTHING: &str = "nothing";
 const SLOW: &str = "slow";
+const FINISH_AT_LIMIT: &str = "finish-at-limit";
 
 /// A door that speaks HTTP/2 without TLS: its port, and how many connections came.
 async fn door() -> (u16, Arc<AtomicUsize>) {
@@ -67,6 +68,10 @@ async fn door_that_goes() -> (u16, Arc<AtomicUsize>, Arc<tokio::sync::Notify>) {
                         let mut out = answer.send_response(head, false).unwrap();
                         let words = "data: {\"choices\":[{\"delta\":{\"content\":\"Yes.\"}}]}\n\n";
                         out.send_data(words.into(), false).unwrap();
+                        if said.contains(FINISH_AT_LIMIT) {
+                            let finish = "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n";
+                            out.send_data(finish.into(), false).unwrap();
+                        }
                         if said.contains(HALF) {
                             tokio::time::sleep(Duration::from_millis(600)).await;
                         }
@@ -307,7 +312,9 @@ async fn a_nearer_server_that_refuses_or_says_nothing_gives_way_at_once() {
         assert!(model.nearer().is_some());
         model.nearest().chat.as_mut().unwrap().1.head_within = within;
         assert_eq!(all(ask(&model, WORDS)).await, whole(), "{fault:?}");
-        assert!(model.nearer().is_none(), "{fault:?}");
+        assert!(model.there().is_none(), "{fault:?}");
+        let silent = matches!(fault, NoHead);
+        assert_eq!(model.nearer().is_some(), silent, "{fault:?}");
     }
     for status in [400, 429] {
         let (model, near) = follows(own);
@@ -318,7 +325,98 @@ async fn a_nearer_server_that_refuses_or_says_nothing_gives_way_at_once() {
     }
 }
 
-/// One that begins an answer and doesn't end it loses that answer, and no other.
+/// One question it was silent to doesn't send all that follow the longer way until the relay has been asked again: it is asked
+/// beside the next one, which waits for nothing, and has the one after that (29 Dec: eleven of twelve times the model behind
+/// both addresses was silent, and for up to ten minutes every question went the longer way).
+#[tokio::test]
+async fn a_nearer_server_that_was_silent_once_is_asked_again_as_soon_as_it_answers() {
+    let ((own, _), (there, asks, silent)) = (door().await, door_that_is_shut(None).await);
+    let (model, near) = follows(own);
+    says(&near, Some(there), 1);
+    let within = Duration::from_millis(1_500);
+    let nearer = model.nearer().unwrap();
+    model.nearest().chat.as_mut().unwrap().1.head_within = within;
+    let idle = || !nearer.out.asked.load(Ordering::SeqCst);
+    let came = || asks.load(Ordering::SeqCst);
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    let asked = std::time::Instant::now();
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    assert!(asked.elapsed() < within, "nobody waits for it twice");
+    until(|| came() == 2).await;
+    until(idle).await;
+    assert!(model.there().is_none(), "silent still");
+    silent.store(false, Ordering::SeqCst);
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    until(|| came() == 3).await;
+    until(|| model.there().is_some()).await;
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    assert_eq!(came(), 4, "on the same reading of the relay");
+}
+
+/// Silent to one question, and it has answered another since that was asked: it is there, and nothing goes past it.
+#[tokio::test]
+async fn a_nearer_server_that_answers_others_keeps_its_place() {
+    let ((own, own_came), (there, asks, silent)) = (door().await, door_that_is_shut(None).await);
+    let (model, near) = follows(own);
+    says(&near, Some(there), 1);
+    assert!(model.nearer().is_some());
+    model.nearest().chat.as_mut().unwrap().1.head_within = Duration::from_millis(600);
+    let lost = ask(&model, WORDS);
+    until(|| asks.load(Ordering::SeqCst) == 1).await;
+    silent.store(false, Ordering::SeqCst);
+    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    assert_eq!(own_came.load(Ordering::SeqCst), 0);
+    assert_eq!(all(lost).await, whole(), "at the relay's own address");
+    assert_eq!(own_came.load(Ordering::SeqCst), 1);
+    assert!(model.there().is_some());
+}
+
+/// A nearer server that lets nobody in, without a word, and the relay's own address silent too, as in an outage of the model
+/// behind both: one question finds out, and those after it are the next model's at once.
+#[tokio::test]
+async fn with_both_addresses_silent_one_question_waits_and_no_other() {
+    let nobody_in = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ((own, own_came, _), (port, _)) = (door_that_is_shut(None).await, door().await);
+    let within = Duration::from_millis(700);
+    let (first, near) = (named("first", own).head_within(within), Near::default());
+    first.follow(near.clone());
+    let first = first.then(named("next", port));
+    says(&near, Some(nobody_in.local_addr().unwrap().port()), 1);
+    assert!(first.nearer().is_some());
+    first.nearest().chat.as_mut().unwrap().1.head_within = within;
+    let by_next = vec!["next".to_owned()];
+    let asked = std::time::Instant::now();
+    assert_eq!(answered_by(&first).await, (whole(), by_next.clone()));
+    assert!(asked.elapsed() >= within * 2, "one at each");
+    assert!(first.is_out() && first.there().is_none());
+    for _ in 0..3 {
+        let asked = std::time::Instant::now();
+        assert_eq!(answered_by(&first).await, (whole(), by_next.clone()));
+        assert!(asked.elapsed() < within);
+    }
+    assert!(
+        own_came.load(Ordering::SeqCst) <= 2,
+        "one at a time beside them"
+    );
+}
+
+/// Silent for good, with the relay's own address there: three questions one after the other, and one of them waits.
+#[tokio::test]
+async fn a_nearer_server_that_never_answers_keeps_one_question_waiting() {
+    let (own, _) = door().await;
+    let (model, near) = follows(own);
+    says(&near, Some(faulty(Fault::NoHead).await), 1);
+    let within = Duration::from_millis(700);
+    assert!(model.nearer().is_some());
+    model.nearest().chat.as_mut().unwrap().1.head_within = within;
+    for waits in [true, false, false] {
+        let asked = std::time::Instant::now();
+        assert_eq!(all(ask(&model, WORDS)).await, whole());
+        assert_eq!(asked.elapsed() >= within, waits);
+    }
+}
+
+/// One that begins an answer and doesn't end it loses that answer, and keeps its place.
 #[tokio::test]
 async fn a_nearer_server_that_breaks_off_loses_one_answer() {
     let (own, _) = door().await;
@@ -327,8 +425,15 @@ async fn a_nearer_server_that_breaks_off_loses_one_answer() {
         says(&near, Some(faulty(fault).await), 1);
         let said = vec![Piece::Text("Ye".into()), Piece::Failed(why.into())];
         assert_eq!(all(ask(&model, WORDS)).await, said, "{fault:?}");
-        assert!(model.nearer().is_none(), "{fault:?}");
-        assert_eq!(all(ask(&model, WORDS)).await, whole(), "{fault:?}");
+        assert!(
+            model.there().is_some(),
+            "{fault:?}: it had begun, so it's there"
+        );
+        assert_eq!(
+            all(ask(&model, WORDS)).await,
+            said,
+            "{fault:?}: the next goes there"
+        );
     }
 }
 
@@ -341,8 +446,7 @@ async fn a_nearer_server_that_stands_still_loses_one_answer() {
     let mut said = ask(&model, WORDS);
     assert_eq!(said.recv().await, Some(Piece::Text("Ye".into())));
     assert!(matches!(said.recv().await, Some(Piece::Failed(_))));
-    assert!(model.nearer().is_none());
-    assert_eq!(all(ask(&model, WORDS)).await, whole());
+    assert!(model.there().is_some(), "it had begun, so it's there");
 }
 
 #[test]
@@ -404,8 +508,7 @@ async fn a_nearer_server_is_the_first_models_alone() {
     assert_eq!(first.reach().await, Ok(400), "asked where an ask goes");
 }
 
-/// Whatever the first refuses, or says nothing to, the next one is asked the same, and the next question goes to the
-/// first again.
+/// Whatever the first refuses, or says nothing to, the next one is asked the same, and so is the question after it.
 #[tokio::test]
 async fn a_model_that_gives_no_answer_gives_way_to_the_next_for_one_question() {
     use Fault::{NoHead, Status};
@@ -432,6 +535,11 @@ async fn a_model_that_gives_no_answer_gives_way_to_the_next_for_one_question() {
 
 /// A door that refuses for as long as it is told to: how often it was asked, and whether it refuses.
 async fn door_that_refuses() -> (u16, Arc<AtomicUsize>, Arc<AtomicBool>) {
+    door_that_is_shut(Some(402)).await
+}
+
+/// The same, which while it is shut answers with the status `with`, or not at all.
+async fn door_that_is_shut(with: Option<u16>) -> (u16, Arc<AtomicUsize>, Arc<AtomicBool>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let (asks, refuses) = (
@@ -444,12 +552,18 @@ async fn door_that_refuses() -> (u16, Arc<AtomicUsize>, Arc<AtomicBool>) {
             let (count, shut) = (count.clone(), shut.clone());
             tokio::spawn(async move {
                 let mut asked = h2::server::handshake(stream).await.unwrap();
+                // Kept: one let go is reset.
+                let mut held = Vec::new();
                 while let Some(Ok((_, mut answer))) = asked.accept().await {
                     count.fetch_add(1, Ordering::SeqCst);
                     let shut = shut.load(Ordering::SeqCst);
+                    let status = if shut { with } else { Some(200) };
+                    let Some(status) = status else {
+                        held.push(answer);
+                        continue;
+                    };
                     let mut head = http::Response::new(());
-                    *head.status_mut() =
-                        http::StatusCode::from_u16(if shut { 402 } else { 200 }).unwrap();
+                    *head.status_mut() = http::StatusCode::from_u16(status).unwrap();
                     let mut out = answer.send_response(head, shut).unwrap();
                     if !shut {
                         let words = "data: {\"choices\":[{\"delta\":{\"content\":\"Yes.\"}}]}\n\ndata: [DONE]\n\n";
@@ -460,6 +574,34 @@ async fn door_that_refuses() -> (u16, Arc<AtomicUsize>, Arc<AtomicBool>) {
         }
     });
     (port, asks, refuses)
+}
+
+/// Refused at first: the next answer is waited for past each refusal, and is there with the first one that is none.
+#[tokio::test]
+async fn the_next_answer_is_the_first_that_is_no_refusal() {
+    let (port, asks, refuses) = door_that_refuses().await;
+    let model = over_http2(port);
+    let mut answer = std::pin::pin!(model.next_answer());
+    assert!(matches!(
+        all(ask(&model, WORDS)).await[..],
+        [Piece::Failed(_)]
+    ));
+    let soon = Duration::from_millis(50);
+    assert!(tokio::time::timeout(soon, &mut answer).await.is_err());
+    refuses.store(false, Ordering::SeqCst);
+    // One of its clones, as each question has its own. Out, it asks by itself whether it is back.
+    let clone = model.clone();
+    let mut said = all(ask(&clone, WORDS)).await;
+    let by = std::time::Instant::now() + Duration::from_secs(10);
+    while said != whole() {
+        assert!(std::time::Instant::now() < by, "{said:?}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        said = all(ask(&clone, WORDS)).await;
+    }
+    tokio::time::timeout(Duration::from_secs(5), answer)
+        .await
+        .expect("it answers by now");
+    assert!(asks.load(Ordering::SeqCst) >= 2);
 }
 
 /// Until `there`, for as long as a test may take.
@@ -499,11 +641,57 @@ async fn a_model_that_refuses_is_passed_by_until_it_takes_a_question_again() {
     assert_eq!(answered_by(&first).await, (whole(), by_first));
 }
 
-/// Its word on one question, and silence, say nothing of the next. With nobody else to ask it is asked each time.
+/// Silence is kept as a refusal is: whoever asks next doesn't wait for it once more, and it is asked beside their answer whether
+/// it is there again (29 Dec: 83 asks in four minutes each waited 8 s for the same silence).
+#[tokio::test]
+async fn a_model_that_was_silent_keeps_nobody_waiting_until_it_answers_again() {
+    let ((shut, asks, silent), (port, _)) = (door_that_is_shut(None).await, door().await);
+    let within = Duration::from_millis(1_500);
+    let first = named("first", shut).then(named("next", port));
+    let first = first.head_within(within);
+    let judge = first.clone().alone().at_temperature(0.0);
+    let (by_next, by_first) = (vec!["next".to_owned()], vec!["first".to_owned()]);
+    let idle = || !first.out.asked.load(Ordering::SeqCst);
+    let asked = std::time::Instant::now();
+    assert_eq!(answered_by(&first).await, (whole(), by_next.clone()));
+    assert!(asked.elapsed() >= within, "somebody finds out");
+    let asked = std::time::Instant::now();
+    assert_eq!(answered_by(&first).await, (whole(), by_next.clone()));
+    let before = vec![Piece::Failed("silent before".into())];
+    assert_eq!(answered_by(&judge).await, (before, Vec::new()));
+    assert!(asked.elapsed() < within, "nobody waits after them");
+    until(idle).await;
+    assert_eq!(asks.load(Ordering::SeqCst), 2, "one asks beside them");
+    assert!(first.is_out(), "silent still");
+    silent.store(false, Ordering::SeqCst);
+    assert_eq!(answered_by(&first).await, (whole(), by_next));
+    until(idle).await;
+    assert_eq!(answered_by(&judge).await, (whole(), by_first.clone()));
+    assert_eq!(answered_by(&first).await, (whole(), by_first));
+}
+
+/// One question lost while others were answered says nothing of the next: whoever answered since it was asked is there.
+#[tokio::test]
+async fn a_question_lost_beside_others_that_were_answered_is_no_silence() {
+    let ((lost, asks, silent), (port, _)) = (door_that_is_shut(None).await, door().await);
+    let first = named("first", lost).then(named("next", port));
+    let first = first.head_within(Duration::from_millis(600));
+    let one = first.clone();
+    let one = tokio::spawn(async move { answered_by(&one).await });
+    until(|| asks.load(Ordering::SeqCst) == 1).await;
+    silent.store(false, Ordering::SeqCst);
+    let by_first = vec!["first".to_owned()];
+    assert_eq!(answered_by(&first).await, (whole(), by_first.clone()));
+    assert_eq!(one.await.unwrap(), (whole(), vec!["next".to_owned()]));
+    assert!(!first.is_out());
+    assert_eq!(answered_by(&first).await, (whole(), by_first));
+}
+
+/// Its word on one question says nothing of the next. With nobody else to ask it is asked each time.
 #[tokio::test]
 async fn only_a_refusal_to_be_asked_is_kept_and_only_beside_another() {
     let (port, _) = door().await;
-    for fault in [Fault::Status(400), Fault::Status(429), Fault::NoHead] {
+    for fault in [Fault::Status(400), Fault::Status(429)] {
         let first = named("first", faulty(fault).await).then(named("next", port));
         let first = first.head_within(Duration::from_millis(300));
         assert_eq!(answered_by(&first).await.0, whole(), "{fault:?}");
@@ -841,4 +1029,37 @@ fn only_the_lamps_own_service_is_told_how_long_an_answer_can_be() {
     assert_eq!(model.body(&talk).get("max_tokens"), None);
     let unsaid = Ask::line("s", WORDS, Vec::new());
     assert_eq!(model.body(&unsaid).get("max_tokens"), None);
+}
+
+/// The stop reason uses the last allowed piece. `[DONE]` crosses the limit, so the
+/// client's failure must also be a failure in the journal, despite the stop reason.
+#[tokio::test]
+async fn a_rejected_answer_is_not_whole_in_the_journal() {
+    const CHILD: &str = "PAI_MIND_JOURNAL_TEST_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        let (port, _) = door().await;
+        let mut question = Ask::line("s", FINISH_AT_LIMIT, Vec::new());
+        question.most = Some(2);
+        let answer = all(over_http2(port).ask(question)).await;
+        assert_eq!(answer.last(), Some(&Piece::Failed(TOO_LONG.into())));
+        return;
+    }
+
+    // Capture this request's stderr alone, even when the suite runs in parallel.
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "model::tests::a_rejected_answer_is_not_whole_in_the_journal",
+            "--exact",
+            "--nocapture",
+        ])
+        .env(CHILD, "1")
+        .output()
+        .unwrap();
+    let log = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{log}");
+    let line = log
+        .lines()
+        .find(|line| line.contains("pai-mind: an ask: "))
+        .expect("missing request timing");
+    assert!(line.contains(", not whole"), "{line}");
 }

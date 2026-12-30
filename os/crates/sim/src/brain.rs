@@ -476,7 +476,12 @@ fn always(first: &str, say: &str) -> pai_model_standin::Turn {
 }
 
 /// The small questions of the mind: each whole, the words that only it says, and its plain answer.
-const SMALL_QUESTIONS: [(&str, &str, &str); 24] = [
+const SMALL_QUESTIONS: [(&str, &str, &str); 28] = [
+    (
+        include_str!("../../mind/src/goes_on.md"),
+        "Read in one go, is it one sentence that one person would say",
+        "no",
+    ),
     (
         include_str!("../../mind/src/waits_new.md"),
         "Is something open between you now that can't go on until they do their part",
@@ -513,6 +518,11 @@ const SMALL_QUESTIONS: [(&str, &str, &str); 24] = [
         "no",
     ),
     (
+        include_str!("../../mind/src/says_it_looks.md"),
+        "Do these words end with the lamp saying that it goes and looks once more now",
+        "no",
+    ),
+    (
         include_str!("../../mind/src/unheard.md"),
         "Do they tell or ask the lamp itself not to hear them",
         "no",
@@ -531,6 +541,11 @@ const SMALL_QUESTIONS: [(&str, &str, &str); 24] = [
         include_str!("../../mind/src/rest_later.md"),
         "Do they also want to hear how one of those answers went on",
         "none",
+    ),
+    (
+        include_str!("../../mind/src/rest_turns_away.md"),
+        "Does this line turn away from it",
+        "yes",
     ),
     (
         include_str!("../../mind/src/same_job.md"),
@@ -591,6 +606,11 @@ const SMALL_QUESTIONS: [(&str, &str, &str); 24] = [
     (
         include_str!("../../mind/src/answers.md"),
         "Decide whether that is their answer to you",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/talks_on.md"),
+        "Somebody said something to you, you answered, and nobody has said a word since.",
         "no",
     ),
     (
@@ -937,6 +957,33 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             turns.publish_json(since_us, &turn)?;
             begun = Some(turn);
         }
+        // Quiet in the middle of the line, with this of it said (a scene's `pause`).
+        if !line.finished
+            && !line.text.trim().is_empty()
+            && let Some(turn) = &begun
+        {
+            let nobody = Called {
+                open: false,
+                why: None,
+            };
+            let from_us = turn.since_us;
+            let (who, face) = mouths.one_during(from_us, now_us).unzip();
+            // Whether they faced it is told of a line that is over alone.
+            let so_far = HearingLine {
+                r#final: false,
+                until_us: Some(now_us),
+                who,
+                face,
+                sound: Some(sounded(from_us, now_us)),
+                ..heard_line(turn.line.clone(), &line.text, nobody, false, from_us)
+            };
+            if let Err(why) = so_far.check() {
+                eprintln!("pai-sim: a pause in a line is passed over ({why})");
+                continue;
+            }
+            hearing.publish_json(now_us, &so_far)?;
+            continue;
+        }
         // The sound is over and no word came of it (a scene's `sound`).
         if line.finished
             && line.text.trim().is_empty()
@@ -1029,6 +1076,8 @@ fn sounded(start_us: u64, end_us: u64) -> HeardSound {
         early: false,
         voice: None,
         finished: None,
+        named: false,
+        sure: None,
     }
 }
 
@@ -2350,7 +2399,9 @@ mod tests {
                         said_to: None,
                         name_confirmed: false,
                         seems_for_it: false,
+                        name_read: false,
                         again: None,
+                        care: false,
                     };
                     verdict.check().unwrap();
                     if call.publish_json(at_us, &verdict).is_err() {

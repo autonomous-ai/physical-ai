@@ -309,6 +309,7 @@ mod attention;
 pub use attention::*;
 mod speaker_check;
 mod tasks;
+pub use sound_pair::{StopLooked, stop_looked_topics};
 pub use speaker_check::*;
 pub use tasks::*;
 mod agent_step;
@@ -420,6 +421,7 @@ mod microphone_sound;
 pub use microphone_sound::*;
 mod speaker_play;
 pub use speaker_play::*;
+pub mod sound_pair;
 mod speaker_state;
 pub use speaker_state::*;
 mod world;
@@ -504,6 +506,9 @@ pub mod harness_hold;
 /// full look waits on, in the eyes and in the voice's look from
 /// `camera/image` (#836, #10152).
 pub mod head_settle;
+
+/// Whether two pictures of the world differ in anything a thought is told: what `pai-thought` asks its model again for.
+pub mod world_differs;
 
 /// The safe shutdown's line (#3697, `docs/shutdown.md`): said by
 /// `pai-setup shutdown-now` and rendered ahead into the voice's speech
@@ -1690,9 +1695,8 @@ pub struct SaidLine {
     /// have said in full. Absent when the line played to its end.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cut: bool,
-    /// `owner` on a reply said while the owner was alone in view, every
-    /// moment of it (`voice/src/said_scope.rs`): the only reply a computer
-    /// may be told (pai-control's `lamp.said`). Absent otherwise.
+    /// Nobody says it now: absent means "not known", not that somebody else
+    /// was there. `owner` was a reply said while the owner was alone in view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<LineScope>,
     /// The Brain v3 ask this line says, when the voice took it as one
@@ -2501,6 +2505,12 @@ impl NameHeard {
     /// may still show a mention rather than a call. Both `pai-mind` and
     /// `pai-act` when alone use this bar.
     pub const ITS_NAME: f32 = 0.9;
+    /// From here on it is nearly heard: no call by itself, and one with words that say so. 4 of 16 "Hey Lamp"s on a lamp were between the two
+    /// (hear-m2 on #12464, 24 Dec), and 11 of 75 of a sleeping one (#13038, 28 Dec).
+    pub const NEARLY: f32 = 0.8;
+    /// From here on a sleeping lamp opens its ears. It calls nobody: only what is written then wakes the lamp. 17 of 19 calls by people were
+    /// this sure and 13 nearly heard (the PM on #13080, 29 Dec).
+    pub const OPENS_EARS: f32 = 0.6;
     /// The name counts for a line if it began to be heard no more than this
     /// before the line began: the name is the first thing said, and the voice
     /// takes a moment to be sure someone is speaking.
@@ -3840,13 +3850,12 @@ pub fn mute_topics() -> Vec<(&'static str, Declaration)> {
 /// words.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Decision {
-    /// Which decision this is, by name: `attention` is "is this said to
-    /// the lamp?", `progress` "say this progress now?", `hello` "say hello
-    /// now?".
+    /// Which decision this is, by name: `impulse` alone comes now, one for
+    /// each request's turn. `attention`, `progress` and `hello` don't come
+    /// any more, nor what only they had: `request`, `task`, `arrival`,
+    /// `ask`, `proposal` and the model's `answers`.
     pub about: String,
-    /// What was chosen, by the decision's own names: for `attention`,
-    /// `answer`, `look_up` or `stay_quiet`; for `progress` and `hello`,
-    /// `say_now` or `wait`.
+    /// What was chosen: for `impulse`, `go`, `wait` or `dropped`.
     pub choice: String,
     /// How likely the policy holds it that the lamp should act, from 0 to
     /// 1: what the choice was made from.
@@ -4031,6 +4040,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(body_topics())
         .chain(arbitration_topics())
         .chain(stop_topics())
+        .chain(stop_looked_topics())
         .chain(sleep_audio_topics())
         .chain(over_voice_topics())
         .chain(speaker_audio_topics())

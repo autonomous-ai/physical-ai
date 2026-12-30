@@ -1,5 +1,16 @@
 # Updating pai on a lamp
 
+**Software V3 (our build).** [The voice path](voice-path.md) uses
+`pai-sound`, `pai-hear`, `pai-mind` and `pai-speak`. Check those units on the
+new build. The installer retires `pai-voice.service` and `/opt/pai/voice`
+but keeps `/etc/pai/voice` and `/var/lib/pai/voice`. See
+[`install::RETIRED`](../crates/update/src/install.rs).
+
+**Software V2 (customer builds).** The old service still appears in upgrade
+and rollback examples. Match the example to the installed build. Keep
+`lamp-voice` as the signed channel name. The [activation map](../crates/update/src/unit/activation.rs)
+maps the old `lamp-voice.service` to `pai-speak.service`.
+
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
 Task 45 ([#737](https://github.com/autonomous-ai/physical-ai/issues/737), the
@@ -169,7 +180,7 @@ a group it doesn't know is listed as `unknown`, not removable from the app,
 so one skill never makes the whole page unreadable. Returning to 21233
 restores the comment's old words.
 
-pai-voice asks pai-skills on the bus's private `skills/call` for its skill
+In Software V2, `pai-voice` asked `pai-skills` on the bus's private `skills/call` for its skill
 calls, made runs and stops (#10709 F4 F5), where it dialled
 `/run/pai-skills/call.sock` before; no unit line changes. The two ship in
 one build, but a put-back that fails half way, or `deploy.sh` with the voice
@@ -1233,7 +1244,7 @@ each under the quiet rule. A round
    updater from before the field refuses any manifest that carries it as
    an unknown field, also before anything changes, only less clearly.
    The manifest must be schema 1
-   of the channel followed, every name plain (for example `pai-voice` or `lamp-update`, never a path),
+   of the channel followed, every name plain (for example `pai-sound` or `lamp-update`, never a path),
    every hash 64 hex, every size within 256 MiB, and no field unknown. Its
    sequence must be greater than the one the lamp runs (equal: up to date;
    less: refused). A refusal blocks the sequence unless a retry is due.
@@ -2131,8 +2142,8 @@ then says why.
 
 ### Manual rollback within the renamed layout
 
-Use the commands below only when **both builds use the same renamed
-layout**. Check the saved units and link destinations in
+The commands below are for **Software V2 only**. Both builds must use
+the same renamed layout and the same voice service. Check the saved units and link destinations in
 `/var/lib/lampos-update/previous/` first. The example assumes that
 `pai-voice.service` and `pai-body.service` were running before the switch.
 Restart only the previously running units, using their saved names.
@@ -3053,7 +3064,7 @@ again.
 What the release lists today (`models-2026-10-16`, unpacked): the voice's
 57.5 MB (turn-end model 32.4, ONNX Runtime 25.1, from a 10.3 MB `.tgz`),
 the eyes' 38.9 MB (0.2 and 38.7) and the name's 3.0 MB (1.1, 1.3 and 0.6):
-99.5 MB in all. `models-2026-11-04` adds the same-voice check's CAM++
+99.5 MB in all. `models-2026-11-04` (since 29 December `models-2026-12-29`, another file) adds the same-voice check's CAM++
 beside the voice, 29.6 MB, for 129.1 MB. With two builds kept, only a model that changed costs a
 second copy. If every model changed at once, that would be 129.1 MB beside
 the old ones, plus the archive while it is unpacked, plus
@@ -3778,6 +3789,28 @@ a unit not the kit's own sits at the stand-in's path. Install gives it
 too, only with no unit there. A v1 lamp's slide is active-low and it has
 no kit drop-in, so its pins never gain it. A build before #11342 reads
 past the section (controls.md).
+
+**A HAT v2 lamp that reads its slide with v1's map is wired for its board**
+(`apply::follow_board`, after the merge). The round asks the board, once, and
+tells `lamp-update-apply` in its request (`hat_v2`), so what is written is
+what the round restarts Controls for. A new HAT v2 lamp set up from the app has no file of
+the kit, so before the board was asked it renamed itself with the build's v1
+pins (#12192), and nothing on it said v2: privacy ON read open. So when the
+pins' `privacy` is the build's own, exactly, and isn't v2's, the board is
+asked (`hat_board.rs`). A clear v2 gets v2's slide (`active_low: false`),
+and `button_chip` in place of the build's v1 `buttons` and `reset`. The
+buttons stay as they are when one of them is the lamp's own, or when a unit
+not the kit's own holds BT_3; the slide is put right all the same. The
+head pads go when one is on a line that is no pad on a v2 board (line 37 mutes
+the amplifier, 96 is the fan's speed, 97 the 12 V enable): v2's one pad, Touch 2
+on line 98, LOW when touched, takes the first one's name, so `controls.json`
+still names it, and a baseline measured on v1's lines goes. Every other key is
+kept. A v1 board, one that cannot be told and one that isn't there change nothing; the
+one that cannot be told is asked again at the next build. It is said as
+`wired PATH for HAT v2, which its board says it is: …`, isn't recorded, so it
+is the lamp's own from then on, and a put-back restores the old file, so the
+slide reads backwards again until a build is kept. Unmuting the amplifier is
+not part of it, but line 37 is free for what does.
 
 Tests (`crates/update/tests/round/install_settings.rs`):
 `a_round_over_an_older_installed_expression_gives_the_builds`,

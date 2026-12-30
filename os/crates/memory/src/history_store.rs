@@ -358,7 +358,8 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// What was looked up for a line stands with it, is found by its own words, and goes with it.
+    /// What was looked up for a line stands with it, is found by its own words, and goes with it, or by
+    /// itself when only it names what is forgotten.
     #[test]
     fn what_was_found_stands_with_the_line_it_was_asked_in() {
         let dir = dir("found");
@@ -401,11 +402,27 @@ mod tests {
             format!("On Fridays until nine. It costs ten. {extra}")
         );
         let gone = ask(&mut store, json!({"op":"forget_about","about":[["nine"]]}));
+        assert_eq!(
+            (&gone["removed"], &gone["kept_lines"]),
+            (&json!(0), &json!(1)),
+            "{gone}"
+        );
+        let told = ask(&mut store, json!({"op":"recall","query":"nine"}));
+        assert_eq!(told["entries"], json!([]), "{told}");
+        // What was found and said back goes; the line it was asked in names none of it, and stays.
+        let told = ask(&mut store, json!({"op":"recall","query":"museum"}));
+        let entries = told["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 1, "{told}");
+        assert_eq!(entries[0]["heard"], "is the museum open?", "{told}");
+        assert_eq!(entries[0]["said"], "", "{told}");
+        assert!(entries[0]["found"].is_null(), "{told}");
+        let gone = ask(
+            &mut store,
+            json!({"op":"forget_about","about":[["museum"]]}),
+        );
         assert_eq!(gone["removed"], 1, "{gone}");
-        for words in ["museum", "nine"] {
-            let told = ask(&mut store, json!({"op":"recall","query":words}));
-            assert_eq!(told["entries"], json!([]), "{words}: {told}");
-        }
+        let told = ask(&mut store, json!({"op":"recall","query":"museum"}));
+        assert_eq!(told["entries"], json!([]), "{told}");
         drop(store);
         std::fs::remove_dir_all(&dir).unwrap();
     }

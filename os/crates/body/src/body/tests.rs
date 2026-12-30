@@ -118,6 +118,8 @@ struct Lamp {
     /// Oct (#4390): it never moves, and reads this load while its goal is
     /// past where it is, 20 otherwise. Servo, load.
     pinned: Option<(usize, u16)>,
+    /// From when until when `pinned` turns after all.
+    turns_again: Option<(Duration, Duration)>,
     /// A temperature to put back once it has been read once.
     blip: Option<(usize, u8)>,
     /// Temperatures one servo reads from a given time: when, servo, degrees.
@@ -276,6 +278,7 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             strains: Vec::new(),
             unstrained: None,
             pinned: None,
+            turns_again: None,
             blip: None,
             heats: Vec::new(),
             flicker: None,
@@ -412,6 +415,7 @@ impl Lamp {
             }
             if let Some((stuck, load)) = self.pinned
                 && stuck == index
+                && !(self.turns_again).is_some_and(|(from, until)| (from..until).contains(&now))
             {
                 let pushing = servo.torque == 1 && f32::from(servo.goal) > servo.position + 4.0;
                 servo.load = if pushing { load } else { 20 };
@@ -3542,6 +3546,105 @@ fn under_the_strain_guard_an_elbow_that_cannot_lift_is_said_at_once_and_seats_on
     // Each sit-down let the folded arm go, and it rests pushing at nothing.
     assert_eq!(report.arm_releases, 2);
     assert_eq!(lamp.servos[2].load, 20);
+}
+
+/// What a lamp whose servo `index` cannot lift, but for the time `turns_again`, says of it at each step: when,
+/// how far it stood, the joint it says, where that joint read. Spoken to until 80 s and from 250 s on, so it
+/// folds by itself between.
+fn cannot_lift_but(
+    index: usize,
+    turns_again: Option<(Duration, Duration)>,
+    sinks: Option<(Duration, usize, Event)>,
+) -> Vec<(Duration, f32, Option<&'static str>, u16)> {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(300));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 3;
+    lamp.pinned = Some((index, 990));
+    lamp.turns_again = turns_again;
+    lamp.event = sinks;
+    let time = clock.time.clone();
+    let now = time.clone();
+    let news = move || {
+        let spoken_to = !(80..250).contains(&now.get().as_secs());
+        spoken_to.then_some((Mood::Listening, 100))
+    };
+    let mut seen = Vec::new();
+    let report = run_standing(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            strain_guard: Some(StrainGuard {
+                load: StrainGuard::LOAD,
+                seconds: StrainGuard::SECONDS,
+                cools: false,
+                rest_cools: false,
+            }),
+            ..Limits::FOLDED
+        },
+        Some(HOME),
+        Some(standing(100, 60)),
+        news,
+        |glimpse| {
+            seen.push((
+                time.get(),
+                glimpse.stand,
+                glimpse.unlifted,
+                glimpse.arm_positions[index - 1],
+            ));
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.cannot_lift, None);
+    seen
+}
+
+/// The test lamp, 29 Dec (#13158): one stand did not lift, the next did, and for six hours more it said its elbow
+/// had not moved. It is said until a later stand has lifted that joint, and again if one after that does not.
+#[test]
+fn a_joint_that_did_not_lift_is_said_until_a_later_stand_has_lifted_it() {
+    let secs = Duration::from_secs;
+    for (index, name) in [(1, "base_pitch"), (2, "elbow_pitch")] {
+        let seen = cannot_lift_but(index, Some((secs(30), secs(230))), None);
+        let first = seen.iter().find(|one| one.2.is_some()).expect("said");
+        assert!(first.0 < secs(10) && first.2 == Some(name), "{first:?}");
+        let well = (seen.iter())
+            .find(|one| one.0 > first.0 && one.2.is_none())
+            .expect("well again");
+        // Through its rest too, and no sooner than the joint has moved; long before the stand is done.
+        assert!(well.0 > secs(60) && well.0 < secs(80), "{name}: {well:?}");
+        let begun = (seen.iter()).rfind(|one| one.0 < well.0 && one.1 == 0.0);
+        let from = begun.expect("folded before it").3;
+        assert!(
+            well.3.abs_diff(from) > Standing::UNLIFTED_SLACK && well.1 < 0.9,
+            "{name}: {from} {well:?}"
+        );
+        let stood = |one: &&(Duration, f32, Option<&str>, u16)| one.0 < secs(250) && one.1 > 0.99;
+        assert!(seen.iter().any(|one| stood(&one)), "{name}: it stood");
+        assert!(
+            (seen.iter())
+                .filter(|one| one.0 >= well.0 && one.0 < secs(250))
+                .all(|one| one.2.is_none()),
+            "{name}: said while it was well"
+        );
+        assert_eq!(seen.last().map(|one| one.2), Some(Some(name)), "again");
+    }
+}
+
+/// The arm of a stand that failed is let go, and may sink: that is no lifting, and neither is a second try that
+/// fails too.
+#[test]
+fn an_arm_that_sinks_as_it_is_let_go_has_not_lifted() {
+    // While it still sits down from the first, before its next try.
+    let plain = cannot_lift_but(2, None, None);
+    let said = plain.iter().find(|one| one.2.is_some()).expect("said").0;
+    let sinks = said + Duration::from_millis(100);
+    let seen = cannot_lift_but(2, None, Some((sinks, 2, Event::Fall(12.0))));
+    let sunk = (seen.iter()).find(|one| one.0 > sinks + Duration::from_millis(60));
+    assert!(sunk.is_some_and(|one| one.1 > 0.0), "{sunk:?}");
+    let first = seen.iter().position(|one| one.2.is_some()).expect("said");
+    let (was, is) = (seen[first].3, seen.last().expect("steps").3);
+    assert!(was.abs_diff(is) > Standing::UNLIFTED_SLACK, "{was} {is}");
+    assert!(seen[first..].iter().all(|one| one.2 == Some("elbow_pitch")));
 }
 
 /// What each step of [`hot_elbow`] said: when, how far it stood, the seat
@@ -11654,7 +11757,7 @@ fn a_run_that_will_not_stand_asks_the_owner_once_why() {
             Some(standing(100, 60)),
             news,
             |glimpse| {
-                let health = crate::bus_out::health(glimpse, 0, Standing::TEMPERATURE);
+                let health = crate::bus_out::health(glimpse, 0, None, Standing::TEMPERATURE);
                 let ask = crate::ask::asks(&health).map(str::to_owned);
                 if asks.last() != Some(&ask) {
                     asks.push(ask);
@@ -11723,8 +11826,13 @@ fn a_run_that_will_not_stand_asks_the_owner_once_why() {
         || None,
         |glimpse| {
             asks.push(
-                crate::ask::asks(&crate::bus_out::health(glimpse, 0, Standing::TEMPERATURE))
-                    .is_some(),
+                crate::ask::asks(&crate::bus_out::health(
+                    glimpse,
+                    0,
+                    None,
+                    Standing::TEMPERATURE,
+                ))
+                .is_some(),
             )
         },
     );

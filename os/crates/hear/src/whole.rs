@@ -260,6 +260,10 @@ impl Whole {
         if let Some((there, nearer)) = service.nearer() {
             let why = match tokio::time::timeout(CONNECT, self.read_at(&there, sound)).await {
                 Ok(Ok(words)) => return Ok(words),
+                // The lamp kept it here, so nobody was asked, and no server has failed.
+                Ok(Err(error)) if error.kind() == io::ErrorKind::PermissionDenied => {
+                    return Err(error);
+                }
                 Ok(Err(error)) => error.to_string(),
                 Err(_) => "no whole line in time".to_owned(),
             };
@@ -290,7 +294,8 @@ impl Whole {
     ) -> io::Result<Option<One>> {
         let failed = |why: &str| io::Error::other(format!("speech to text, a whole line: {why}"));
         if self.stays_here.load(Ordering::Relaxed) {
-            return Err(failed("asleep, only the room's own reader hears"));
+            let why = failed("asleep, only the room's own reader hears");
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, why));
         }
         let sound = wav(sound)?;
         let client = self
@@ -712,5 +717,31 @@ mod tests {
             let asked = String::from_utf8_lossy(&asked.await.unwrap()).into_owned();
             assert!(asked.starts_with("POST /listen?model="), "{asked}");
         }
+    }
+
+    /// What a sleeping lamp keeps from the better reader is no failure of the nearer server's: it was, and from its second waking on the test
+    /// lamp's own reader was asked at the far address too, too late for a short "Hey Lamp." (#13080, 29 Dec).
+    #[tokio::test]
+    async fn a_line_kept_in_the_lamp_leaves_the_nearer_server_named() {
+        let body = r#"{"results":{"channels":[{"alternatives":[{"transcript":"there"}]}]}}"#;
+        let (own, _own) = service(answer("200 OK", body)).await;
+        let (there, asked) = service(answer("200 OK", body)).await;
+        let now = pai_msgs::RelayNear {
+            read_us: 1,
+            listening: there.address.strip_suffix("/listen").map(str::to_owned),
+            ..Default::default()
+        };
+        own.near.told(pai_ipc::near::Service::Listening, &now);
+        let whole = Whole::new(&own).unwrap();
+        whole.stays_here(true);
+        let error = whole.read(&[5; 10]).await.unwrap_err().to_string();
+        assert_eq!(
+            error,
+            "speech to text, a whole line: asleep, only the room's own reader hears"
+        );
+        assert!(!asked.is_finished(), "nobody was asked");
+        assert!(own.nearer().is_some());
+        whole.stays_here(false);
+        assert_eq!(whole.read(&[5; 10]).await.unwrap().unwrap().0, "there");
     }
 }

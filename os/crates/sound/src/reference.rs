@@ -2,7 +2,7 @@
 //! that the canceller can take it out. The two devices have clocks of their own; `pai_audio::drift` follows the
 //! difference, as it did in the old voice, whose numbers these are (`tests/as_it_was.rs`).
 use pai_audio::{
-    CAPTURE_RATE, CAPTURE_SAMPLES, EchoProcessor, RENDER_RATE, RENDER_SAMPLES, Result,
+    CAPTURE_RATE, CAPTURE_SAMPLES, EchoProcessor, RENDER_RATE, RENDER_SAMPLES, RenderBlock, Result,
     drift::{CAPACITY_FRAMES, Controller, Resampler, TARGET_FRAMES},
     duplex::Hearing,
 };
@@ -25,7 +25,6 @@ pub enum FromCard {
     },
 }
 
-#[derive(Default)]
 pub struct Reference {
     /// The last samples the card took, to begin from.
     taken: VecDeque<i16>,
@@ -37,6 +36,23 @@ pub struct Reference {
     queued: usize,
     /// How often the canceller began anew.
     pub begun: u64,
+    /// What the speaker played beside the microphone's newest block, where [`Self::step`] knew it.
+    pub played: RenderBlock,
+}
+
+impl Default for Reference {
+    fn default() -> Self {
+        Self {
+            taken: VecDeque::new(),
+            ring: Resampler::default(),
+            rate: Controller::default(),
+            in_step: false,
+            at_us: 0,
+            queued: 0,
+            begun: 0,
+            played: [0; RENDER_SAMPLES],
+        }
+    }
 }
 
 impl Reference {
@@ -123,6 +139,7 @@ impl Reference {
             return Ok(None);
         }
         echo.render(&block)?;
+        self.played = block;
         let owed = since.min(SINCE_US) as f64 * f64::from(RENDER_RATE) / 1e6;
         let ppm = self.rate.observe(self.ring.unread() as f64 + owed);
         self.ring.set_ppm(ppm);

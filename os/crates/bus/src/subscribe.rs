@@ -1430,6 +1430,13 @@ impl Drop for Subscriber {
     }
 }
 
+/// What [`crate::attach::recv`] gives: the length, the sender and what was attached.
+type Received = (
+    usize,
+    Option<crate::caller::Caller>,
+    Option<std::os::fd::OwnedFd>,
+);
+
 type Datagram<'a> = (
     wire::Header,
     &'a [u8],
@@ -1440,13 +1447,23 @@ type Datagram<'a> = (
 impl Subscriber {
     // A service judges duplicates by call_id itself and uses a strict deadline.
     pub(crate) fn request(&mut self, wait: Duration) -> io::Result<Option<Datagram<'_>>> {
+        self.request_from(wait, crate::attach::recv)
+    }
+
+    fn request_from(
+        &mut self,
+        wait: Duration,
+        receive: impl FnOnce(&UnixDatagram, &mut [u8]) -> io::Result<Received>,
+    ) -> io::Result<Option<Datagram<'_>>> {
         self.wait(wait)?;
-        let (n, caller, attached) = match crate::attach::recv(&self.socket, &mut self.buffer) {
+        let (n, caller, attached) = match receive(&self.socket, &mut self.buffer) {
+            // A wait that a signal ended, as after the program was stopped and goes on: nothing came yet, and the socket is whole.
             Err(e)
                 if matches!(
                     e.kind(),
                     io::ErrorKind::WouldBlock
                         | io::ErrorKind::TimedOut
+                        | io::ErrorKind::Interrupted
                         | io::ErrorKind::InvalidData
                 ) =>
             {
@@ -1849,6 +1866,19 @@ mod tests {
         assert_eq!((reads, subscriber.malformed()), (4, 3));
         assert_eq!(subscriber.statistics().received, 0);
         assert!(!subscriber.holds());
+    }
+
+    /// A service whose wait a signal ended has no request yet and goes on serving: to its program an error is the end of it
+    /// (`pai-mind` ended, and `pai-thought` gave no pages any more).
+    #[test]
+    fn a_service_whose_wait_was_interrupted_goes_on() {
+        let root = DeadlineRoot::new();
+        let mut subscriber = root.bus().subscribe("test", "service").unwrap();
+        let interrupted = |_: &UnixDatagram, _: &mut [u8]| Err(io::ErrorKind::Interrupted.into());
+        let request = subscriber.request_from(Duration::ZERO, interrupted);
+        assert!(request.unwrap().is_none());
+        let gone = |_: &UnixDatagram, _: &mut [u8]| Err(io::ErrorKind::NotConnected.into());
+        assert!(subscriber.request_from(Duration::ZERO, gone).is_err());
     }
 
     #[test]

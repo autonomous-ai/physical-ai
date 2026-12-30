@@ -1,4 +1,5 @@
 //! Something like its name has opened the ears of a sleeping lamp (`like_its_name`, contract 0.543).
+use super::called_beside::{CALLER, RADIO, WithRadio, count};
 use super::*;
 
 impl Room {
@@ -147,6 +148,63 @@ fn nothing_of_a_sleeping_lamp_is_read_outside_before_it_was_spoken_to() {
     }
 }
 
+/// A call that wakes the lamp has its better words too. The mind says "called" by the name's sound while they still speak, and for good only
+/// once the line is over. The lamp asked for the better words at the first, while it still kept the line to itself, and its own "no" was the
+/// last word on it: "coming", and in the same moment "not read".
+#[test]
+fn what_woke_a_sleeping_lamp_is_read_again_by_the_better_reader() {
+    let mut room = Room::new("woke-better");
+    room.clock = Some(monotonic_us());
+    let until_us = room.pricks_up(0.95);
+    room.slept_through(
+        until_us,
+        &[(None, 900), (Some(ITS_NAME), 1_050), (Some(1), 50)],
+    )
+    .unwrap();
+    room.hears(900, true);
+    let line = room.line().unwrap().line;
+    let called = serde_json::json!({"line": line, "called": {"open": true, "why": "name"}, "waited_ms": 1,
+        "at_us": monotonic_us(), "settled": false});
+    room.verdicts.publish_json(monotonic_us(), &called).unwrap();
+    thread::sleep(Duration::from_millis(100));
+    let first = room.over_in_quiet();
+    assert_eq!(first.again, None, "nobody knows yet whom it was for");
+    assert!(room.asked.try_recv().is_err(), "it stays here until then");
+    room.called(&first.line);
+    assert_eq!(room.over().again, Some(ReadAgain::Coming));
+    let better = room.over();
+    assert_eq!(
+        (better.line == first.line, better.again),
+        (true, Some(ReadAgain::Better))
+    );
+    assert!(better.words.unwrap().starts_with("better words"));
+}
+
+/// The quick reader never says what was said behind a sure name, and nobody else has the line, as the lamp sleeps. It is told that nobody
+/// knows, by that reader. Once it was for the lamp the better one has it, and its words are the line's.
+#[test]
+fn what_woke_a_sleeping_lamp_unread_is_read_by_the_better_reader() {
+    let mut room = Room::new("woke-unread");
+    room.clock = Some(monotonic_us());
+    let until_us = room.pricks_up(0.95);
+    room.slept_through(until_us, &[(None, 900), (Some(1), 1_100)])
+        .unwrap();
+    room.voice = NEVER_READ;
+    room.hears(900, true);
+    let first = room.over_in_quiet();
+    let by = |line: &HearingLine| line.sound.unwrap().heard_by;
+    assert!(first.words_unknown && first.again.is_none(), "{first:?}");
+    assert_eq!(by(&first), Some(HeardBy::Parakeet));
+    assert!(room.asked.try_recv().is_err(), "it stays here until then");
+    room.called(&first.line);
+    let coming = room.over();
+    assert_eq!(coming.again, Some(ReadAgain::Coming));
+    let better = room.over();
+    assert_eq!(better.again, Some(ReadAgain::Better), "{better:?}");
+    assert_eq!(by(&better), Some(HeardBy::Nova));
+    assert!(!better.words_unknown && better.words.unwrap().starts_with("better words"));
+}
+
 /// Something like "stop" is heard over the lamp's last words as it falls asleep: nobody reads that piece, neither quickly nor well, and
 /// that it's unknown is all that is told.
 #[test]
@@ -214,6 +272,18 @@ fn an_ear_that_is_given_nothing_hears_what_there_is() {
     thread::sleep(HearingHeard::LASTS);
     let line = room.over_in_quiet();
     assert!(line.start_us > until_us - 400_000);
+    // Its "Hey Lamp" never came, so whether the name was in it nobody knows: that is told, and no word.
+    assert!(line.words_unknown && line.words.is_none(), "{line:?}");
+    let journal = room.journal(&line.line);
+    let [one] = &journal[..] else {
+        panic!("{journal:?}");
+    };
+    assert!(one.ends_with("; piece never came"), "{one}");
+    // The line was read: what isn't known is whether the name was in it, and nothing is wrong with the reader.
+    assert!(
+        one.starts_with("read live, its name not known, kept by the sleeping lamp"),
+        "{one}"
+    );
     // Awake by a hand, nobody is to give it anything.
     room.senses.lock().unwrap().by_its_name = false;
     room.senses(true);
@@ -260,10 +330,29 @@ fn asleep_no_word_is_told_unless_its_name_was_in_it() {
             assert!(told || !line.words_unknown || !line.r#final, "{line:?}");
             if line.r#final {
                 assert_eq!(line.words.is_some(), told, "{name}: {line:?}");
+                // A call in the piece goes with the line: nearly heard, that is what makes it one.
+                assert_eq!(line.sound.unwrap().named, first == ITS_NAME, "{name}");
                 break;
             }
         }
         assert_eq!(words > 0, told, "{name}");
+        let journal = room.journal("run-line-1");
+        let [one] = &journal[..] else {
+            panic!("{name}: {journal:?}");
+        };
+        // Of what a sleeping lamp keeps to itself, not even how many words.
+        assert_eq!(
+            !told,
+            one.contains("kept by the sleeping lamp"),
+            "{name}: {one}"
+        );
+        if !told {
+            // The name's sound opened the ears for this line: lengths, counts and the greeting, of it and of the piece.
+            let (_, at_its_name) = one.split_once("; at its name: line ").expect(one);
+            assert!(at_its_name.contains(" the name, "), "{one}");
+            assert!(at_its_name.contains("; piece "), "{one}");
+            assert!(at_its_name.contains(", read in time"), "{one}");
+        }
         let mut last = None;
         while let Some(message) = room.turns.recv(Duration::from_millis(200)).unwrap() {
             let turn: HearingTurn = message.parse().unwrap();
@@ -316,13 +405,19 @@ fn each_line_of_a_sleeping_lamp_needs_the_name_itself() {
             assert!(!line.r#final && line.words.is_none(), "{name}: {line:?}");
         }
         room.for_somebody_else(&first.line);
-        loop {
+        let second = loop {
             let line = room.line().expect("it is over");
             assert_eq!(line.words, None, "{name}");
             if line.r#final {
-                break;
+                break line;
             }
-        }
+        };
+        // Other talk: the name's sound did not open the ears for it, and the journal has no number of it.
+        assert_eq!(
+            room.journal(&second.line),
+            ["read live, kept by the sleeping lamp"],
+            "{name}"
+        );
     }
 }
 
@@ -501,4 +596,208 @@ fn asleep_a_name_that_nobody_can_write_is_told_as_no_word_at_all() {
     let line = room.over_in_quiet();
     assert!(line.words.is_none() && !line.words_unknown, "{line:?}");
     room.turn_is(TurnState::Ended, Some(false));
+}
+
+/// Awake, something sounds like the lamp's name, a little or surely, and in the whole line nobody writes it. The piece up to it, read by itself, has a
+/// call, and the line says so. It says nothing where the piece has other words, however sure the sound was.
+#[test]
+fn awake_a_name_that_only_the_piece_has_goes_with_the_line() {
+    for (name, first, score, named) in [
+        ("piece-name", ITS_NAME, 0.6, true),
+        ("piece-none", called_beside::CALLER, 0.6, false),
+        ("piece-sure", ITS_NAME, 0.95, true),
+        ("piece-sure-none", called_beside::CALLER, 0.95, false),
+    ] {
+        let (mut room, _says) = asleep(name);
+        room.senses(true);
+        let begins_us = room.clock.unwrap();
+        room.voice = first;
+        room.hears(900, true);
+        room.voice = called_beside::RADIO;
+        room.hears(600, true);
+        let bus = Bus::new(&room.root).unwrap();
+        let mut names = bus
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        let now_us = room.clock.unwrap();
+        let heard = NameHeard {
+            hearing: begins_us + 500_000,
+            score,
+            ago_ms: u32::try_from((now_us - begins_us - 700_000) / 1_000).unwrap(),
+            rising: false,
+        };
+        // The ear has heard so far, as it has by then in a room.
+        thread::sleep(Duration::from_millis(300));
+        names.publish_json(now_us, &heard).unwrap();
+        thread::sleep(Duration::from_millis(300));
+        room.hears(600, true);
+        let line = room.over_in_quiet();
+        assert_eq!(line.check(), Ok(()));
+        let words = line.words.expect("they spoke");
+        assert!(!pai_msgs::address::has_name(&words), "{name}: {words}");
+        assert_eq!(line.sound.unwrap().named, named, "{name}");
+    }
+}
+
+/// Somebody has spoken for three seconds, and then something sounds a little like the lamp's name.
+#[test]
+fn awake_a_weak_name_behind_other_words_is_told_as_such() {
+    let mut told = Vec::new();
+    for (name, score) in [("behind-weak", 0.6), ("behind-sure", 0.95)] {
+        let (mut room, _says) = asleep(name);
+        room.senses(true);
+        let begins_us = room.clock.unwrap();
+        room.voice = called_beside::RADIO;
+        room.hears(3_000, true);
+        room.voice = ITS_NAME;
+        room.hears(2_000, true);
+        room.voice = called_beside::RADIO;
+        room.hears(300, true);
+        let bus = Bus::new(&room.root).unwrap();
+        let mut names = bus
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        let now_us = room.clock.unwrap();
+        let heard = NameHeard {
+            hearing: begins_us + 4_600_000,
+            score,
+            ago_ms: u32::try_from((now_us - begins_us - 4_800_000) / 1_000).unwrap(),
+            rising: false,
+        };
+        thread::sleep(Duration::from_millis(300));
+        names.publish_json(now_us, &heard).unwrap();
+        thread::sleep(Duration::from_millis(300));
+        room.hears(600, true);
+        let line = room.over_in_quiet();
+        let named = line.sound.unwrap().named;
+        told.push((name, named, line.words_before_name));
+    }
+    assert!(
+        told.iter().all(|(_, named, before)| !named || *before),
+        "{told:?}"
+    );
+}
+
+/// A television talks before the call, beside it and on behind it. Once the lamp's name was read in the open line the lamp is awake, and
+/// whoever called has finished as beside any radio: their line is over with their words alone, and the television goes on by itself. Without
+/// that word the line stays open for as long as the television talks (up to 17 s on the test lamp, 30 Dec).
+#[test]
+fn who_called_a_sleeping_lamp_beside_a_television_has_finished_though_it_talks_on() {
+    for read in [true, false] {
+        let mut with = WithRadio::new(&format!("name-tv-{read}"));
+        let until_us = with.room.pricks_up(0.95);
+        with.room
+            .slept_through(until_us, &[(Some(RADIO), 1_000), (Some(CALLER), 1_000)])
+            .unwrap();
+        with.speaks(CALLER, 2_000);
+        with.speaks(RADIO, 500);
+        let line = with.turn().line;
+        let called = serde_json::json!({"line": line, "called": {"open": true, "why": "name"}, "waited_ms": 1,
+            "at_us": monotonic_us(), "settled": false, "name_read": read});
+        (with.room.verdicts.publish_json(monotonic_us(), &called)).unwrap();
+        thread::sleep(Duration::from_millis(100));
+        if !read {
+            with.speaks(RADIO, 6_000);
+            let told = with.room.lines.recv(Duration::from_millis(300)).unwrap();
+            assert!(told.is_none_or(|told| {
+                let told: HearingLine = told.parse().unwrap();
+                !told.r#final && !told.since_name
+            }));
+            continue;
+        }
+        // The gate wakes it by the same word.
+        with.room.senses.lock().unwrap().by_its_name = false;
+        with.room.senses(true);
+        let asked = loop {
+            let asked = with.asked();
+            if with.reads(&asked) == Finished::Yes {
+                break asked;
+            }
+        };
+        assert!(count(&asked).contains("call"), "{}", count(&asked));
+        let theirs = with.told(|one| one.r#final && one.line != asked.line);
+        assert!(count(&theirs).starts_with("call "), "{}", count(&theirs));
+        assert!(!count(&theirs).contains("news"), "{}", count(&theirs));
+    }
+}
+
+/// "Hey Lamp. Hey Lamp, what time is it?", with a television that talks on: the second call comes right behind the one that woke it, in the same
+/// line. Neither is lost: their line goes from the first to the last of their words, and the television before and behind them isn't in it.
+#[test]
+fn who_calls_a_sleeping_lamp_twice_beside_a_television_is_heard() {
+    let mut with = WithRadio::new("name-tv-twice");
+    let until_us = with.room.pricks_up(0.95);
+    with.room
+        .slept_through(until_us, &[(Some(RADIO), 1_000), (Some(CALLER), 1_000)])
+        .unwrap();
+    with.speaks(CALLER, 500);
+    let line = with.turn().line;
+    let called = serde_json::json!({"line": line, "called": {"open": true, "why": "name"}, "waited_ms": 1,
+        "at_us": monotonic_us(), "settled": false, "name_read": true});
+    (with.room.verdicts.publish_json(monotonic_us(), &called)).unwrap();
+    thread::sleep(Duration::from_millis(100));
+    with.room.senses.lock().unwrap().by_its_name = false;
+    with.room.senses(true);
+    // The television between the two, and then the second one.
+    with.speaks(RADIO, 1_000);
+    with.speaks(CALLER, 1_000);
+    let again_us = with.room.clock.unwrap() - 500_000;
+    with.name(again_us, true);
+    with.speaks(CALLER, 2_000);
+    let theirs = (0..12).find_map(|_| {
+        let told = with.told(|one| one.since_name || one.r#final);
+        let said = count(&told);
+        if told.since_name && said.contains("call") {
+            with.reads(&told);
+        }
+        (told.r#final && said.contains("call")).then_some(said)
+    });
+    let theirs = theirs.expect("their line is over");
+    assert_eq!(
+        theirs, "call 3 news 2 call 6",
+        "both calls, and nothing of the television before and behind them"
+    );
+}
+
+/// Also in a quiet room: once its name was read in the open line, the better reader has the call while they still speak, and its words are there at
+/// their pause. By the sound alone they are asked for only when the line is over and was for the lamp.
+#[test]
+fn a_sleeping_lamp_whose_name_was_read_has_the_better_words_at_the_pause() {
+    for read in [true, false] {
+        let mut room = Room::new(if read { "name-soon" } else { "name-late" });
+        room.clock = Some(monotonic_us());
+        let until_us = room.pricks_up(0.95);
+        room.slept_through(
+            until_us,
+            &[(None, 900), (Some(ITS_NAME), 1_050), (Some(1), 50)],
+        )
+        .unwrap();
+        room.hears(900, true);
+        let line = room.line().unwrap().line;
+        let called = serde_json::json!({"line": line, "called": {"open": true, "why": "name"}, "waited_ms": 1,
+            "at_us": monotonic_us(), "settled": false, "name_read": read});
+        room.verdicts.publish_json(monotonic_us(), &called).unwrap();
+        thread::sleep(Duration::from_millis(50));
+        if read {
+            // The gate wakes it by the same word.
+            room.senses.lock().unwrap().by_its_name = false;
+            room.senses(true);
+        }
+        room.hears(1_000, true);
+        let by = Instant::now() + Duration::from_secs(10);
+        let mut at_the_pause = false;
+        // Said slowly enough for a reading to come before the line is over.
+        'line: loop {
+            assert!(Instant::now() < by, "a line that is over");
+            room.hears(20, false);
+            while let Some(message) = room.lines.recv(Duration::from_millis(20)).unwrap() {
+                let told: HearingLine = message.parse().unwrap();
+                if told.r#final {
+                    break 'line;
+                }
+                at_the_pause |= told.again == Some(ReadAgain::Better);
+            }
+        }
+        assert_eq!(at_the_pause, read);
+    }
 }

@@ -213,7 +213,12 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
                     // Its file takes no aim and no level.
                     args.retain(|name, _| ["size", "speed"].contains(&name.as_str()));
                 }
-                (Kind::Act, act_name(&what))
+                let named = act_name(&what);
+                // `act: look desk` is `look: desk`.
+                match after("look", &named.replace('_', " ")).and_then(look) {
+                    Some(step) => (Kind::Body, step.to_owned()),
+                    None => (Kind::Act, named),
+                }
             }
         },
         _ => (kind, what),
@@ -258,11 +263,19 @@ pub fn taught(opening: &str, acts: &pai_msgs::ActLibrary) -> String {
     lines.join("\n")
 }
 
-/// An act's name as its file has it: `Happy wiggle.` is `happy_wiggle`.
+/// An act's name as its file has it: `Happy wiggle.` is `happy_wiggle`, and so is `act: happy wiggle`,
+/// the label written twice.
 fn act_name(what: &str) -> String {
-    what.trim_matches(|c: char| c.is_ascii_punctuation() || c.is_whitespace())
-        .to_ascii_lowercase()
-        .replace([' ', '-'], "_")
+    let bare = |text: &str| {
+        text.trim_matches(|c: char| c.is_ascii_punctuation() || c.is_whitespace())
+            .to_owned()
+    };
+    let named = bare(&what.to_ascii_lowercase());
+    let once = named
+        .strip_prefix("act")
+        .filter(|rest| rest.starts_with([' ', '_', '-', '.', ':']))
+        .map(bare);
+    once.unwrap_or(named).replace([' ', '-'], "_")
 }
 
 /// The looks that name their own side, as the model writes them and as the body plays them.
@@ -602,11 +615,33 @@ pub fn without(text: &str, left_out: &[usize]) -> String {
         labelled(line).is_some_and(|(label, rest)| label == "actions" && rest.trim().is_empty())
     });
     if let Some(at) = label
-        && kept[at + 1..].iter().all(|line| line.trim().is_empty())
+        && (kept[at + 1..].iter())
+            .find(|line| !line.trim().is_empty())
+            .is_none_or(|next| is_a_line(next))
     {
         kept[at] = "actions: none";
     }
     kept.join("\n")
+}
+
+/// A light that goes from the one there is: a step, by the names it has with its time and without.
+const STEPS_OF_LIGHT: [&str; 6] = ["brighter", "dimmer", "warmer", "cooler", "lift", "dim"];
+
+/// Takes out the steps of light, as another light shows by now than the moment told of: the wish was for that one. The lines of those taken out,
+/// for [`without`].
+pub fn without_steps_of_light(record: &mut Record) -> Vec<usize> {
+    let mut lines = std::mem::take(&mut record.lines).into_iter();
+    let mut out = Vec::new();
+    record.actions.retain(|act| {
+        let written = lines.next();
+        let step = act.kind == Kind::Light && STEPS_OF_LIGHT.contains(&act.what.as_str());
+        match step {
+            true => out.extend(written),
+            false => record.lines.extend(written),
+        }
+        !step
+    });
+    out
 }
 
 /// Of a step that wasn't asked what it wants to do: what only thinks stays, a note, a look-up and what it means to do later, and what it
@@ -633,7 +668,46 @@ pub fn only_thinks(record: &mut Record, looks: bool) -> Vec<usize> {
     out
 }
 
-/// Reads a step's record from the model's whole answer.
+/// Where a line of the record goes by its label: ten of the eleven. What it attends to is a state the stream holds.
+fn answer<'a>(answers: &'a mut Answers, label: &str) -> Option<&'a mut String> {
+    Some(match label {
+        "seeing" => &mut answers.seeing,
+        "listening" => &mut answers.listening,
+        "people" | "the people" => &mut answers.people,
+        "mood" | "the mood" => &mut answers.mood,
+        "awareness" => &mut answers.awareness,
+        "thought" => &mut answers.thought,
+        "habits" => &mut answers.habits,
+        "action selection" | "selection" => &mut answers.selection,
+        "learning" => &mut answers.learning,
+        "my notes" | "notes" => &mut answers.notes,
+        _ => return None,
+    })
+}
+
+/// Whether `line` is one of the eleven, and no action: those stand behind a dash.
+fn is_a_line(line: &str) -> bool {
+    !line.trim_start().starts_with('-')
+        && labelled(line).is_some_and(|(label, _)| {
+            label == "attending" || answer(&mut Answers::default(), &label).is_some()
+        })
+}
+
+/// Of an answer still being written, its actions once they are whole: it was asked for them first, and the eleven lines have begun
+/// behind them ([`crate::stream`]'s `ACTS_FIRST`). None in the usual order, where they are the end.
+pub fn acts_written(text: &str) -> Option<&str> {
+    let (mut acts, mut at) = (false, 0);
+    for line in text.split_inclusive('\n') {
+        if acts && is_a_line(line) {
+            return Some(&text[..at]);
+        }
+        acts |= labelled(line).is_some_and(|(label, _)| label == "actions");
+        at += line.len();
+    }
+    None
+}
+
+/// Reads a step's record from the model's whole answer, its actions last or first.
 pub fn parse(text: &str) -> Result<Record, Refused> {
     let mut record = Record::default();
     let mut any = false;
@@ -642,6 +716,7 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
         if line.trim().is_empty() || line.trim_start().starts_with("```") {
             continue;
         }
+        in_actions &= !is_a_line(line);
         if in_actions {
             let (act, asked) = marked(line);
             match action(act) {
@@ -657,17 +732,7 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
         let Some((label, rest)) = labelled(line) else {
             continue;
         };
-        let answer = match label.as_str() {
-            "seeing" => &mut record.answers.seeing,
-            "listening" => &mut record.answers.listening,
-            "people" | "the people" => &mut record.answers.people,
-            "mood" | "the mood" => &mut record.answers.mood,
-            "awareness" => &mut record.answers.awareness,
-            "thought" => &mut record.answers.thought,
-            "habits" => &mut record.answers.habits,
-            "action selection" | "selection" => &mut record.answers.selection,
-            "learning" => &mut record.answers.learning,
-            "my notes" | "notes" => &mut record.answers.notes,
+        match label.as_str() {
             // No answer of the ten: a state the stream holds.
             "attending" => {
                 record.attending = attending(rest);
@@ -691,7 +756,10 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
                 }
                 continue;
             }
-            _ => continue,
+            _ => {}
+        }
+        let Some(answer) = answer(&mut record.answers, &label) else {
+            continue;
         };
         *answer = cut(rest);
         any = true;
