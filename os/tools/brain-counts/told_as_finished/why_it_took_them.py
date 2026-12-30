@@ -14,8 +14,10 @@ Every decision about a line that wasn't typed, and that said something or did so
   no talk open   the judge took it as said to the lamp all the same
 "A talk open" is `conversation_open` of the last world/state before the line began: what the judge goes by too. Beside each: how many faces the eyes had, how long nobody had been seen, how sure the ear
 was of a person, whether the lamp's answer ended with a question, and what it did. A line over which the lamp was still speaking is marked: its last words are then those before.
-Set by Builder 4 before the run: one way in for 21 or more of 41 is where a design begins. With another number of lines: more than half."""
-import argparse, collections, datetime, os, sys
+**Whose they were,** first of all: `its` is hear-m2's rule of `their_lines.py` (`8bbb8ad3d8`, 8204799019), word for word: a line is the other lamp's if three in four of its words come from our own trouble
+sentences. The table of the ways stands three times: all, the other lamp's, and the rest. The rest may hold scraps of it too. For counts alone, never for the lamp.
+Set by Builder 4 before the run: one way in for 21 or more of 41 is where a design begins. With another number of lines: more than half. If nearly all are the other lamp's, that says something about two lamps and nothing about a home with a television (8204882842)."""
+import argparse, collections, datetime, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import changed
@@ -23,6 +25,14 @@ import changed
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 TOPICS = ("mind/decision", "call/verdict", "hearing/line", "voice/line", "world/state")
 WAYS = ("its timer", "by name", "after a timer", "its question", "open talk", "no talk open", "not in the record")
+
+OTHERS = set("sorry i couldn't could you ask me again in a moment my thoughts are slow just now answer that asking the to i'm can't reach internet".split())
+KEYS = {"sorry", "again", "slow", "answer", "thoughts", "ask"}
+
+
+def its(words):
+    words = re.findall(r"[a-z']+", (words or "").lower())
+    return bool(words) and sum(word in OTHERS for word in words) / len(words) >= .75 and bool(KEYS & set(words))
 
 
 def asks(text):
@@ -34,7 +44,8 @@ def lay_out(bus):
     for at, topic, body in sorted(bus, key=lambda row: row[0]):
         name = body.get("line")
         if topic == "hearing/line" and name and body.get("start_us"):
-            one = lines.setdefault(name, {"start_us": body["start_us"], "typed": False, "sure": None})
+            one = lines.setdefault(name, {"start_us": body["start_us"], "typed": False, "sure": None, "words": ""})
+            one["words"] = (body.get("words") or "").strip() or one["words"]
             one["typed"] |= (body.get("called") or {}).get("why") == "typed"
             if body.get("person_sure") is not None:
                 one["sure"] = body["person_sure"]
@@ -78,10 +89,30 @@ def lay_out(bus):
             way = "after a timer" if after_timer else "its question" if last and asks(last.get("text")) else "open talk"
         answers = [said for at, said in spoken if said.get("answers") == one["line"]]
         now = near[-1] if near else {}
-        out.append({"way": way, "at": one["at"], "faces": now.get("faces"), "unseen": one["at"] - now["lag"] - now["unseen_us"] / 1000 if now.get("unseen_us") else None, "sure": (line or {}).get("sure"),
+        out.append({"way": way, "at": one["at"], "whose": "nobody's" if way == "its timer" else "the other lamp's" if line and its(line["words"]) else "the rest", "faces": now.get("faces"), "unseen": one["at"] - now["lag"] - now["unseen_us"] / 1000 if now.get("unseen_us") else None, "sure": (line or {}).get("sure"),
                     "asks": bool(answers) and asks(answers[-1].get("text")), "said": one["said"], "acts": one["acts"], "last_asked": bool(last) and asks(last.get("text")),
                     "over": any(began is not None and began < at < one["at"] and said.get("answers") != one["line"] for at, said in spoken)})
     return out
+
+
+def ways(name, some, out):
+    out("")
+    out(f"**{name}: {len(some)}**")
+    if not some:
+        return
+    out("")
+    out("| way in | decisions | answered with a question | set a timer or reminder | nobody in view |")
+    out("|---|---:|---:|---:|---:|")
+    for way in WAYS:
+        group = [one for one in some if one["way"] == way]
+        if group:
+            out(f"| {way} | {len(group)} | {sum(one['asks'] for one in group)} | {sum(any(act.startswith(('set_', 'repeat_')) for act in one['acts']) for one in group)} | {sum(one['faces'] == 0 for one in group)} |")
+    way, most = collections.Counter(one["way"] for one in some).most_common(1)[0]
+    talk = [one for one in some if one["way"] in ("its question", "open talk", "after a timer")]
+    out("")
+    out(f"in an open talk {len(talk)}: the lamp's last words had been a question in {sum(one['last_asked'] for one in talk)}, whoever had begun them")
+    out(f"answered at all {sum(one['said'] for one in some)}, with a question {sum(one['asks'] for one in some)}")
+    out(f"the most: {way}, {most} of {len(some)}: " + ("ONE WAY IN, more than half" if most * 2 > len(some) else "no one way in"))
 
 
 def report(bus, out=print):
@@ -95,28 +126,16 @@ def report(bus, out=print):
     if not some:
         out("NOT COUNTED: no decision about a line that wasn't typed")
         return []
-    out("| at | way in | faces | nobody seen for | sure of a person | over its voice | its answer | did |")
-    out("|---|---|---:|---:|---:|---|---|---|")
+    out("| at | whose | way in | faces | nobody seen for | sure of a person | over its voice | its answer | did |")
+    out("|---|---|---|---:|---:|---:|---|---|---|")
     for one in some:
         unseen = "" if one["unseen"] is None else f"{one['unseen'] / 1000:.0f} s"
-        out(f"| {datetime.datetime.fromtimestamp(one['at'] / 1000, ZONE):%H:%M:%S} | {one['way']} | {'?' if one['faces'] is None else one['faces']} | {unseen} | "
+        out(f"| {datetime.datetime.fromtimestamp(one['at'] / 1000, ZONE):%H:%M:%S} | {one['whose']} | {one['way']} | {'?' if one['faces'] is None else one['faces']} | {unseen} | "
             f"{'' if one['sure'] is None else one['sure']} | {'yes' if one['over'] else ''} | {'a question' if one['asks'] else 'said' if one['said'] else 'silent'} | {', '.join(one['acts'])} |")
     out("")
     out(f"{len(some)} decisions on what nobody typed, beside {len(every) - len(some)} typed ones")
-    out("")
-    out("| way in | decisions | answered with a question | set a timer or reminder | nobody in view |")
-    out("|---|---:|---:|---:|---:|")
-    for way in WAYS:
-        group = [one for one in some if one["way"] == way]
-        if group:
-            out(f"| {way} | {len(group)} | {sum(one['asks'] for one in group)} | {sum(any(act.startswith(('set_', 'repeat_')) for act in one['acts']) for one in group)} | {sum(one['faces'] == 0 for one in group)} |")
-    ways = collections.Counter(one["way"] for one in some)
-    way, most = ways.most_common(1)[0]
-    talk = [one for one in some if one["way"] in ("its question", "open talk", "after a timer")]
-    out("")
-    out(f"in an open talk {len(talk)}: the lamp's last words had been a question in {sum(one['last_asked'] for one in talk)}, whoever had begun them")
-    out(f"answered at all {sum(one['said'] for one in some)}, with a question {sum(one['asks'] for one in some)}")
-    out(f"the most: {way}, {most} of {len(some)}: " + ("ONE WAY IN, more than half" if most * 2 > len(some) else "no one way in"))
+    for whose in (None, "the other lamp's", "the rest"):
+        ways(whose or "all, its own timers too", [one for one in some if whose in (None, one["whose"])], out)
     return some
 
 
@@ -140,7 +159,7 @@ def test():
     heard("l-1", 3_000, "for_me")                                       # no talk open
     decided("l-1", 4_100, "What was it you wanted me to ask?")
     state(5_000, True)
-    heard("l-2", 6_000, "for_me")                                       # behind its question
+    heard("l-2", 6_000, "for_me", words="Sorry, my thoughts are slow just now. Ask me again in a moment.")                                    # behind its question
     decided("l-2", 7_100, "I'll ask you again. When?", ["set_timer"])
     state(8_000, True)
     heard("l-3", 8_500, "window")                                       # behind its question
@@ -163,7 +182,10 @@ def test():
     assert [one["way"] for one in some] == ["no talk open", "its question", "its question", "open talk", "its timer", "after a timer", "by name"], [one["way"] for one in some]
     assert [one["asks"] for one in some] == [True, True, False, False, False, True, True]
     assert abs(some[0]["unseen"] - 3_100) < 1 and some[0]["sure"] == 97 and some[0]["faces"] == 0
+    assert [one["whose"] for one in some] == ["the rest", "the other lamp's", "the rest", "the rest", "nobody's", "the rest", "the rest"]
+    assert its("ask me again in a moment") and its("Sorry, I couldn't answer that.") and not its("Can you ask Anna to call me?") and not its("What time is it?") and not its("")
     text = "\n".join(lines)
+    assert "**the other lamp's: 1**" in text and "**the rest: 5**" in text and "thoughts" not in text, text
     assert "beside 1 typed" in text and "no one way in" in text and "SECRET" not in text and "wanted" not in text, text
     assert "last words had been a question in 2" in text, text
     short = [row for row in bus if row[1] != "world/state"]
