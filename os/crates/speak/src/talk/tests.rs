@@ -303,6 +303,44 @@ fn a_talk_that_fails_says_what_came_before() {
     );
 }
 
+/// The service breaks off within a sentence (Rebrand, 30 Dec, #13196): the words of it that were heard were heard, as they are
+/// where the speaker fails there. Nothing of it is asked again, and nothing of it is begun once more.
+#[test]
+fn what_was_heard_of_a_part_that_broke_off_counts() {
+    for (text, first) in [("Hi there. Bye.", 0), ("One. Hi there. Bye.", 4)] {
+        let nth = usize::from(first > 0);
+        let mut scene = Scene::new();
+        scene.talk.take(piece(1, text, WHOLE)).unwrap();
+        scene.ask();
+        if nth > 0 {
+            scene.talk.sound(0, &[1; 4 * LONG]);
+            scene.talk.sounded(0);
+        }
+        // "Hi", and some of what follows it.
+        scene.talk.sound(nth, &[2; 4 * LONG]);
+        scene.talk.lost(nth);
+        scene.ask();
+        assert_eq!(scene.all.len(), 2, "asked again");
+        let how = How::Failed;
+        let heard = first + 2;
+        assert_eq!(scene.end(), End { how, heard }, "{text}");
+        let sounds: &[i16] = if nth > 0 { &[1, 2] } else { &[2] };
+        assert_eq!(scene.heard(), sounds);
+    }
+
+    // Ahead of its turn nobody has heard any of it.
+    let mut ahead = Scene::new();
+    ahead.talk.take(piece(1, "One. Two.", WHOLE)).unwrap();
+    ahead.ask();
+    ahead.talk.sound(1, &[2; LONG]);
+    ahead.talk.lost(1);
+    ahead.talk.sound(0, &[1; 4 * LONG]);
+    ahead.talk.sounded(0);
+    let how = How::Failed;
+    assert_eq!(ahead.end(), End { how, heard: 4 });
+    assert_eq!(ahead.heard(), [1]);
+}
+
 /// A phrase is told as it begins to sound, at most a quarter of a second before, and how it is said
 /// stands in brackets in its own sentence alone.
 #[test]

@@ -58,6 +58,8 @@ struct Part {
     tried: u64,
     /// All of it did.
     over: bool,
+    /// No more of it comes: the service broke off, and what had come is said.
+    broke: bool,
     /// Where it lies was told: not, as it began, or with its end.
     told: Told,
 }
@@ -281,10 +283,17 @@ impl Talk {
     }
 
     /// Part `nth` can't be made into sound. What comes before it is still said, and then the talk has
-    /// failed: a sentence left out would change what it says.
+    /// failed: a sentence left out would change what it says. What has come of the part that sounds is on its way to the speaker,
+    /// so its words stay: how far they are heard is told as of any other.
     pub fn lost(&mut self, nth: usize) {
-        self.parts.truncate(nth);
-        self.asked = self.asked.min(nth);
+        let sounds = nth == self.sounds;
+        let sounds = self
+            .parts
+            .get_mut(nth)
+            .filter(|part| sounds && part.samples > 0);
+        let kept = sounds.map(|part| part.broke = true).is_some();
+        self.parts.truncate(nth + usize::from(kept));
+        self.asked = self.asked.min(self.parts.len());
         self.written = Some(false);
         self.sound_on();
     }
@@ -318,6 +327,10 @@ impl Talk {
         for (n, part) in self.parts.iter().enumerate() {
             from += part.tried;
             if from >= self.way.sent {
+                break;
+            }
+            // What came of it would break off at the same place again.
+            if part.broke {
                 break;
             }
             // A ring before the words is no part of their sentence.
@@ -381,6 +394,9 @@ impl Talk {
     fn sound_on(&mut self) {
         while let Some(part) = self.parts.get_mut(self.sounds) {
             self.way.sound(&std::mem::take(&mut part.waits));
+            if part.broke {
+                break;
+            }
             if !part.over {
                 return;
             }
