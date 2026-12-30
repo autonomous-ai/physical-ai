@@ -2,6 +2,7 @@
 """One talk of an hour with the lamp, as somebody's evening goes: `an-hour.json`, in night-run.py's form. Every word is made up.
 
     make_hour.py > an-hour.json
+    make_hour.py --typed > an-hour-typed.json     the same hour in writing, 56 cases
 
 Sixty cases, one behind the other, by one person who is home all evening (Samantha); now and then a second one is in the room (Daniel) and they say something to each other. All ten kinds of `pai-mind`'s row are mixed.
 Ten go back to something from twenty minutes and more before ("back"): six to what they had said, four to what the lamp itself had said.
@@ -10,8 +11,10 @@ Ten go back to something from twenty minutes and more before ("back"): six to wh
 `stands`: how a setting stands behind it. `means`: what a person holds the answer against.
 It leaves nothing set: the light goes back to the middle, the volume to where it was, the one timer rings in the hour itself. It asks for no dance, no message and no sleep."""
 import json
+import sys
 
 HER, HIM = "Samantha", "Daniel"
+BETWEEN_S = 14  # what two of them say to each other, and the ten seconds the player waits for an answer that has not to come
 CASES = []
 
 
@@ -83,5 +86,22 @@ case("small talk", [(50, "Hey Lamp, I think I'm tired. It was a long day.")], "t
 case("a second line", [(2, "What should I not forget tomorrow?")], "something of this evening: the tax form, the umbrella, the neighbour")
 case("small talk", [(40, "Hey Lamp, thank you for the nice evening.")], "says something nice, short")
 
+
+
+def in_writing(cases):
+    """The same hour typed. What is typed is always for the lamp, so where two talk to each other nobody types; their time stays as a silence in front of the next line, or a
+    return would come less than twenty minutes behind what it goes back to."""
+    out, silence = [], 0
+    for one in cases:
+        if one["want"] == "let go":
+            silence += sum(gap for gap, _ in one["say"]) + BETWEEN_S
+            continue
+        (gap, words), *more = one["say"]
+        out.append({**one, "say": [[gap + silence, words], *map(list, more)]})
+        silence = 0
+    return out
+
+
 if __name__ == "__main__":
-    print("[\n" + ",\n".join(json.dumps(one, ensure_ascii=False) for one in CASES) + "\n]")
+    its = in_writing(CASES) if sys.argv[1:] == ["--typed"] else CASES
+    print("[\n" + ",\n".join(json.dumps(one, ensure_ascii=False) for one in its) + "\n]")

@@ -6,6 +6,8 @@
     hour.py FOLDER --read marks.json   the same with a person's word on each line that a person has to read: {"hour-01": true, ...}
     hour.py FOLDER --plan LIST.json    another list that has played, to try this reader on something real: does it find each line, its answer, its time and what was changed? No bar and no verdict
 
+**Typed** (`an-hour-typed.json`, the same hour in writing): a typed line has no sound and is no part of what the ear had. It's found by its own words, behind the moment it was sent. The four cases in which two talk to each other aren't in it, as what is typed is always for the lamp: they stand as "not played", and their time is kept as a silence.
+
 Topics it needs: hearing/line call/verdict voice/line voice/state light/state speaker/volume act/progress mind/decision. It prints the played lines, all made up, and the lamp's own words. Of what was heard beside them not a word.
 
 By itself it can say: let go or taken; that one word of each group of `holds` is in the answer, in what was said to its end: one that stands only in an answer that was cut short is to be read, with that beside it; how a setting stands (`stands`). All else stands as "to read", with the line's `means` beside it, and what the lamp did: first what its answer to this very line asked for, by a call or by a mark in its words, then everything, its own small moves among it. Which of them a person wanted, a person reads. If the first is empty for the whole hour, the record lacks `mind/decision`, and that's no word against the lamp.
@@ -29,6 +31,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 BACK_MS, SLOWER_S, ENOUGH, RUNG_MS, TOLD_MS = 20 * 60_000, 0.3, 50, 6_000, 2_000
 ENOUGH_BACK = 8
 CUT = " [CUT SHORT: written, and not surely heard]"
+IN_WRITING = "in writing"  # how night-run.py names a line it typed
 ENDS, ALIKE = 20, ("small talk", "question", "a second line")
 
 
@@ -48,6 +51,10 @@ def rows(folder, name):
 def holds(groups, text):
     """One word of each group stands in it, by itself: the 45 of 145 is none, the 384 of 384,400 is one."""
     return all(any(re.search(rf"(?<![\w.]){re.escape(word)}(?![0-9a-z]|\.\d)", text.lower()) for word in group) for group in groups)
+
+
+def plain(words):
+    return " ".join(re.findall(r"[a-z0-9]+", words.lower()))
 
 
 def twice_the_middle(waits):
@@ -78,14 +85,17 @@ def read(folder, path=HERE / "an-hour.json"):
     """One for each case in its order."""
     played = {one["id"]: one for one in rows(folder, "cases.jsonl")}
     plan = cases_of(path)
-    lines, settled, replies, speaks, light, volume, acts, rings, clock = {}, {}, collections.defaultdict(list), [], [], [], [], [], None
+    typed, lines, settled, replies, speaks, light, volume, acts, rings, clock = {}, {}, {}, collections.defaultdict(list), [], [], [], [], [], None
     # Whose idea an act was. One that the talk calls has its decision's number and its place ("d-7-a1"), and so has one it marks in its words
     # ("d-7-m1"). `act/turns` and `act/request` say it too, where the record has them. Its end alone doesn't say it, and "move.called" has the line for its cause too, though it's the lamp's own.
     asked, decided, seen = {}, collections.defaultdict(set), collections.Counter()
     begun, rested, over_at = None, None, 0
     for one in rows(folder, "bus.jsonl"):
         topic, at, body = one["t"], one["at"], one.get("b") or {}
-        if topic == "hearing/line" and body.get("start_us") and body.get("line"):
+        if topic == "hearing/line" and body.get("opened") == "typed":
+            if body.get("line") and body.get("words"):
+                typed.setdefault(body["line"], (at, plain(body["words"])))
+        elif topic == "hearing/line" and body.get("start_us") and body.get("line"):
             gap = at - body["start_us"] / 1000
             clock = gap if clock is None else min(clock, gap)
             line = lines.setdefault(body["line"], {"start": body["start_us"] / 1000, "words": False, "ms": None})
@@ -138,6 +148,8 @@ def read(folder, path=HERE / "an-hour.json"):
         aimed = [name for name, span in spans.items() if any(over(span, one) for one in (said if case["want"] == "let go" else [last]))]
         # The line that has most of the words: a "Hey." cut off before its question is none.
         whole = [name for name in aimed if lines[name]["words"]]
+        if last.get("voice") == IN_WRITING:
+            whole = aimed = [name for name, (at, words) in typed.items() if last["from"] - 1_000 <= at < until and words == plain(last["words"])][:1]
         opened, words = [name for name in aimed if settled.get(name)], [text for name in aimed for _, text, _ in replies.get(name, [])]
         # What the ear had of it and whether it was the lamp's, by themselves: what the row `says` may be another thing that stood in its way, a timer that rang (Customize, #13196).
         row["heard"], row["taken"] = bool(whole), bool(whole and opened)
@@ -246,13 +258,16 @@ def test():
     assert len({one["id"] for one in plan}) == len(plan) == 60 and sum(one["kind"] == "back" for one in plan) == 10
     assert holds([["45"]], "That's 45 dollars.") and not holds([["45"]], "It was 145.") and holds([["384"]], "About 384,400 km") and not holds([["4"]], "At 14 or 4.5") and holds([["9:10"]], "At 9:10.")
 
-    def play(folder, spoil=None, slow=0, close=False, rung=None, at_end=None, slow_kinds=None, few=False, lost=(), cut=(), whole_too=False):
+    def play(folder, spoil=None, slow=0, close=False, rung=None, at_end=None, slow_kinds=None, few=False, lost=(), cut=(), whole_too=False, written=False, beside=False):
         """The whole hour, right everywhere but at `spoil`, slower by `slow` in the last twenty cases, of `slow_kinds` alone where they are given."""
         cases, bus, at, level, volume = [], [], 1_000_000, 3, 60
         put = lambda ms, topic, body: bus.append({"t": topic, "at": ms, "b": body})
         put(at - 5_000, "light/state", {"on": True, "level": level})
         put(at - 5_000, "speaker/volume", {"volume": volume})
         for n, case in enumerate(plan):
+            if written and case["want"] == "let go":
+                at += int(sum(gap for gap, _ in case["say"]) * 1000) + 14_000
+                continue
             said = []
             for gap, words in case["say"]:
                 at += int(gap * (100 if close else 1000)) + (0 if said else 12_000 if close else 14_000)
@@ -260,9 +275,15 @@ def test():
                     # It tells away, and the stop comes into it.
                     put(at - 700, "voice/state", {"state": "speaking"})
                     put(at + (5_000 if spoil == f"{case['id']} goes on" else 2_300), "voice/state", {"state": "resting"})
-                said.append({"from": at, "to": at + 2_000, "text": words})
+                said.append({"from": at, "to": at + 2_000, "text": words, **({"words": words, "voice": IN_WRITING} if written else {})})
                 name, bad = f"l-{n}-{len(said)}", spoil == case["id"]
-                if spoil != f"{case['id']} unheard" and case["id"] not in lost:
+                if beside:
+                    # A person in the room, as it is written: the ear has them, and they are no part of it.
+                    put(at + 100, "hearing/line", {"line": f"p-{name}", "start_us": at * 1000, "final": True, "words": "somebody else", "sound": {"for_ms": 1_500}})
+                    put(at + 200, "call/verdict", {"line": f"p-{name}", "settled": True, "called": {"open": False}})
+                if written and case["id"] not in lost:
+                    put(at + 40, "hearing/line", {"line": name, "opened": "typed", "final": True, "words": words, "called": {"open": True, "why": "typed"}})
+                elif spoil != f"{case['id']} unheard" and case["id"] not in lost:
                     # As the ear does: a line is told of as it begins, and again with its words once it's over.
                     put(at + 150, "hearing/line", {"line": name, "start_us": at * 1000, "final": False})
                     put(at + 2_600, "hearing/line", {"line": name, "start_us": at * 1000, "final": True, "words": words, "sound": {"for_ms": 2_000}})
@@ -318,6 +339,14 @@ def test():
         assert told(play(folder), {}) is None, "nobody has read it yet"
         assert told(play(folder), read_all) is True
         assert told(play(folder, slow=900), read_all) is False
+        # In writing, with people in the room beside it or none: the 56 count, the four that aren't typed say so, and what can go wrong still does.
+        for beside in (False, True):
+            rows = {row["case"]["id"]: row["says"] for row in read(play(folder, written=True, beside=beside))}
+            assert sorted(name for name, says in rows.items() if says == "not played") == sorted(one["id"] for one in plan if one["want"] == "let go"), rows
+            assert not {"not heard", "no pair", "too early"} & set(rows.values()), rows
+            assert told(folder, read_all) is True and told(play(folder, written=True, beside=beside, slow=900), read_all) is False
+            assert told(play(folder, written=True, beside=beside), read_all | {name: False for name in ("hour-41", "hour-45")}) is False
+            assert {row["case"]["id"]: row["says"] for row in read(play(folder, written=True, beside=beside, lost=("hour-02",)))}["hour-31"] == "no pair"
         says = lambda name, **how: next(row["says"] for row in read(play(folder, **how)) if row["case"]["id"] == name)
         assert says("hour-08", spoil="hour-08") == "wrong: taken" and says("hour-06", spoil="hour-06") == "wrong: let go" and says("hour-31", spoil="hour-31 unheard") == "not heard"
         assert says("hour-31") == "right" and says("hour-31", close=True) == "too early" and says("hour-28") == "right" and says("hour-28", spoil="hour-28 goes on") == "wrong: spoke on" and says("hour-09") == "right" and says("hour-41") == "to read"
