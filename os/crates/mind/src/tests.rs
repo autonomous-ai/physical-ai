@@ -26475,12 +26475,14 @@ async fn a_small_worry_they_left_open_is_not_asked_again() {
 }
 
 /// "Are you okay? Do you need a break?", "No, I'm fine.", "Okay. Good.", and nine seconds later: "You look really tired." (the test
-/// lamp, 30 Dec). It is a worry, and it can wait: they have answered it, so it stays unsaid, and its nod with it. What follows from
-/// their answer is said, so is what nobody could tell, and a danger isn't even asked about.
+/// lamp, 30 Dec). They have answered it, so it stays unsaid, and its nod with it, whether "somebody may be hurt" is said of it (a
+/// worry that can wait) or not, as it was that day. What follows from their answer is said, so is what nobody could tell, and a
+/// danger isn't even asked about.
 #[tokio::test]
-async fn a_small_worry_they_have_answered_is_not_told_again() {
+async fn what_they_have_answered_is_not_told_again() {
     const WORDS: &str = "You look really tired. Maybe close your eyes for a bit?";
     struct ByQuestion {
+        hurt: &'static str,
         danger: &'static str,
         settled: &'static str,
         shown: Arc<std::sync::Mutex<Vec<String>>>,
@@ -26496,10 +26498,9 @@ async fn a_small_worry_they_have_answered_is_not_told_again() {
                 self.settled.into()
             } else if is(include_str!("need-danger.md")) {
                 self.danger.into()
-            } else if is(include_str!("may_be_hurt.md"))
-                || is(include_str!("same_thing.md"))
-                || is(include_str!("taken_up.md"))
-            {
+            } else if is(include_str!("may_be_hurt.md")) {
+                self.hurt.into()
+            } else if is(include_str!("same_thing.md")) || is(include_str!("taken_up.md")) {
                 "yes".into()
             } else if is(include_str!("same_again.md")) {
                 "a break: 1".into()
@@ -26523,13 +26524,17 @@ async fn a_small_worry_they_have_answered_is_not_told_again() {
         of: vec![format!("t-{ago}")],
         unheard: String::new(),
     };
-    for (danger, settled, asked, quiet) in [
-        ("no", "yes", 1, Some(moment::quiet::THEY_ANSWERED)),
-        ("no", "no", 1, None),
-        ("no", "", 1, None),
-        ("yes", "yes", 0, None),
+    let answered = Some(moment::quiet::THEY_ANSWERED);
+    for (hurt, danger, settled, asked, quiet) in [
+        ("no", "no", "yes", 1, answered),
+        ("yes", "no", "yes", 1, answered),
+        ("no", "no", "no", 1, None),
+        ("yes", "no", "no", 1, None),
+        ("no", "no", "", 1, None),
+        ("yes", "no", "", 1, None),
+        ("yes", "yes", "yes", 0, None),
     ] {
-        let case = format!("a danger: {danger:?}, answered: {settled:?}");
+        let case = format!("hurt: {hurt:?}, a danger: {danger:?}, answered: {settled:?}");
         let senses = Arc::new(Remembers::default());
         *senses.own.lock().unwrap() = vec![
             line(19, false, "Are you okay? Do you need a break?"),
@@ -26542,6 +26547,7 @@ async fn a_small_worry_they_have_answered_is_not_told_again() {
         });
         let mind = Mind::new(
             Arc::new(ByQuestion {
+                hurt,
                 danger,
                 settled,
                 shown: Arc::clone(&shown),
@@ -27153,8 +27159,8 @@ async fn it_knows_for_a_whole_visit_what_they_answered() {
         (
             "answered",
             [vec![asked(), answered()], later().into()].concat(),
-            // A speculative comparison cannot veto a follow-up to an answered question.
-            &["the bag: 1", "no", "yes", "yes", "the bag: 1", "no"][..],
+            // A speculative comparison cannot veto a follow-up to an answered question; whether they answered just that comes last.
+            &["the bag: 1", "no", "yes", "yes", "the bag: 1", "no", "no"][..],
             true,
         ),
         (
