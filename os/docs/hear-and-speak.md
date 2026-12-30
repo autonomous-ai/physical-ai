@@ -279,7 +279,7 @@ The original comparison used these Software V2 settings.
 | | Reference build |
 |---|---|
 | The service, the model, the voice and the speed | as in the voice's own settings on the lamp; the second model and the voice on the lamp (`pai-phonon`) when the first can't be reached |
-| What is asked | one request a sentence, cut at the same places, with the act's own words in brackets (`[whispers]`), and the feeling that lasts (0.337) |
+| What is asked | one request a sentence, cut at the same places, with the act's own words in brackets (`[whispers]`), and the feeling that lasts (0.337). **Only English and Korean at ElevenLabs hear those brackets:** the other six languages are spoken by its faster model, which would read them out, so they are left away, as they are for `pai-phonon` |
 | The sound | 24 kHz, one channel, 16 bits, twice as loud as it comes, clipped at full scale (`GAIN` in `net/tts.rs`) |
 | Where a reply begins | the same amount of sound in hand first (`--playout-start-ms 350`) |
 
