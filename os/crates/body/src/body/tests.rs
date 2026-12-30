@@ -6108,9 +6108,88 @@ fn a_breathing_lamp_turns_to_someone_arriving_and_breathes_on() {
     assert!(!still, "the breath did not go on after the look");
 }
 
-/// The lamp turned to somebody as it listened, and rests: Expression's glance leaves the base where it
-/// is while the look goes home. They call again from farther round, and the head ends on them, not as far beside
-/// them as the base stood from home.
+/// The lamp has turned to somebody and stays with them, and a glance of Expression's has begun there, as it asks its small sway all the while a lamp rests. Then the
+/// thinking attends to something else, and the look goes home (`Asked::let_go`). The base is turned for no glance, but that is none: the head goes home with its look.
+#[test]
+fn the_head_goes_home_with_its_look_from_under_a_glance() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(50));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    for (servo, at) in lamp
+        .servos
+        .iter_mut()
+        .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+    {
+        servo.position = f32::from(at);
+        servo.goal = at;
+    }
+    let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
+    let yaws: Rc<std::cell::RefCell<Vec<(Duration, u16, f32)>>> = Rc::default();
+    let (taken_from, went) = (yaws.clone(), yaws.clone());
+    let (mut last, mut asked) = (Duration::ZERO, false);
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            rest_glance: true,
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(standing(100, 60)),
+        Some(Looking::new([342, 200], [250, 120]).unwrap()),
+        || Some((Mood::Resting, 60)),
+        move || {
+            let now = asked_at.get();
+            let there = now >= Duration::from_secs(5);
+            let ask = !asked && now >= Duration::from_millis(5_300);
+            asked |= ask;
+            let age = Duration::from_millis(180);
+            let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
+                last = now;
+                let yaw = taken_from
+                    .borrow()
+                    .iter()
+                    .rev()
+                    .find(|(at, ..)| *at + age <= now)
+                    .map_or(2_015.0, |(_, yaw, _)| f32::from(*yaw));
+                Seen {
+                    face: there.then_some(crate::gaze::Sight {
+                        x: (2_015.0 + 220.0 - yaw) / 342.0,
+                        y: 0.0,
+                        size: 0.2,
+                        turned: 0.0,
+                    }),
+                }
+            });
+            Asked {
+                seen,
+                seen_age: seen.map(|_| age),
+                expression: Some([(now.as_secs_f32() * 1.2).sin() * 4.0, 0.0, 0.0]),
+                someone: Some(there),
+                gesture: ask.then_some(&crate::clips::FACE_LOOK),
+                let_go: now >= Duration::from_secs(30),
+                ..Asked::default()
+            }
+        },
+        |glimpse| {
+            let of = (seen_at.get(), glimpse.positions[2], glimpse.look[0]);
+            yaws.borrow_mut().push(of);
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let went = went.borrow();
+    let farthest = went.iter().map(|(_, yaw, _)| *yaw).max().unwrap();
+    assert!(farthest > 2_120, "it never turned to them: {farthest}");
+    // Before the run ends, as that takes every head home.
+    let (_, yaw, look) = (went.iter().rev())
+        .find(|(at, ..)| at.as_secs() == 45)
+        .unwrap();
+    assert_eq!(*look, 0.0, "the look itself went home");
+    assert!(yaw.abs_diff(2_015) <= 30, "the base stands at {yaw}");
+}
+
+/// The lamp turned to somebody as it listened, and rests under a glance of Expression's: the head goes home with its look. They call again from farther round, and
+/// the head ends on them.
 #[test]
 fn a_second_call_during_a_rest_glance_ends_on_the_caller() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(30));
@@ -6201,9 +6280,9 @@ fn a_second_call_during_a_rest_glance_ends_on_the_caller() {
             .map(|(_, yaw)| i32::from(*yaw) - 2_015);
         (yaws.clone().min().unwrap(), yaws.max().unwrap())
     };
-    // What the fault needs: the base still turned once the look is home.
+    // The base is home with the look by now. It had been left turned, and the second turn ended as far beside them.
     let before = between(18, 20);
-    assert!(before.0 >= 60 && before.1 <= 120, "{before:?}");
+    assert!(before.0 >= -10 && before.1 <= 10, "{before:?}");
     let farthest = between(20, 25).1;
     assert!((210..=240).contains(&farthest), "{farthest}");
 }

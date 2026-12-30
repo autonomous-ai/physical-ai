@@ -8708,6 +8708,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // Since when it has been awake, for looks at a thing.
     let mut awake_from: Option<Duration> = None;
     let mut look = [0.0f32; 2];
+    // The step before's.
+    let mut look_was = look;
     // The gaze's look on the last step: a change wakes the head.
     let mut gaze_look_was = [0.0f32; 2];
     // Where the gaze looked before its last turn, and whether the gate's
@@ -9607,9 +9609,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // (`far_fold_since`): a glance begun as the sleep dropped the holder kept the head down there until the wait ran
         // out (lamp-75c9, 8 Dec). So does a look at someone: the base is not turned under a glance, and the turn to them kept
         // the head from the second of rest that ends one, so a breathing lamp worked its turn out and never made it.
+        // And so does the way home of the gaze's own look: let go of somebody a minute after it had turned to them, the look went home and the head
+        // stood beside them until they called, 75 s, since the glance had begun there (`thought-lets-go`, 30 December).
+        let look_moves = look[0] != look_was[0];
+        look_was = look;
         if mood != Mood::Resting
             || leaving.is_some()
             || looks_at_them
+            || look_moves
             || (asked_now.held && asked_now.aim.is_some())
             || far_fold_since.is_some()
         {
