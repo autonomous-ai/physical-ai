@@ -13,7 +13,9 @@ A new start is *right* when all of this is so:
 - `revision`, the count of what was changed, hasn't fallen
 - what was due and not told yet is still due, by its number and delivery, or stands among the told
 - nothing told is due again: no number and delivery that stood in `told`
-- where `schedule/next` is in the record too: what stood in the list and wasn't due yet is in it again, for the same time. A list that shows only a part (`more`) isn't held against anything
+- where `schedule/next` is in the record too: what stood in the list and wasn't due yet is in it again, for the same time. A list that showed only a part before (`more`) isn't held against anything
+- that list, sent each second, is back within those 3 s, and whole: without it nobody knows what was lost
+- what fell due while the program was down is due behind it, or stands among the told. `schedule/due` names only the oldest and counts the rest (`pending`): as many as it counts and doesn't name aren't called lost
 **Shown beside it:** how many had something standing in the list or due. One with nothing set shows only that the program came back.
 **Bar, set before it was run on any list:** ten new starts with something set, 9 of 10 right, none that lost something. It prints numbers and times, never a word."""
 import base64
@@ -91,9 +93,17 @@ def faults(events, before, after):
     lists = [one for one in events if one["t"] == "schedule/next" and isinstance(one["b"].get("items"), list)]
     old = next((one for one in reversed(lists) if one["at"] <= before["at"] + 500), None)
     new = next((one for one in lists if after["at"] <= one["at"] <= until), None)
-    held = old and new and not old["b"].get("more") and not new["b"].get("more")
+    whole = old and not old["b"].get("more")
+    held = whole and new and not new["b"].get("more")
+    if whole and old["b"]["items"] and not held:
+        out.append("no whole list behind it")
     if held:
         # By the new list's own hour: what fell due while the program was down is `schedule/due`'s to tell.
+        known = {number for number, _ in later | told} | {one["id"] for one in new["b"]["items"]}
+        silent = [one["id"] for one in old["b"]["items"] if one["due_unix_ms"] <= new["at"] and one["id"] not in known]
+        unnamed = max(one["pending"] - bool(one.get("oldest")) for one in behind)
+        if len(silent) > unnamed:
+            out.append(f"LOST: {len(silent) - unnamed} that fell due while it was down")
         there = {one["id"]: one["due_unix_ms"] for one in new["b"]["items"]}
         gone = [one["id"] for one in old["b"]["items"] if one["due_unix_ms"] > new["at"] and there.get(one["id"]) != one["due_unix_ms"]]
         if gone:
@@ -145,7 +155,17 @@ def test():
                     body["oldest"] = {"id": 3, "delivery": n + 2 if s > 50 else n + 1}
                 if fresh and change.get("again"):
                     body["oldest"] = {"id": 3, "delivery": n}
-                rows += [{"at": at, "t": "schedule/due", "b": body}, {"at": at + 1, "t": "schedule/next", "b": {"more": 0, "items": [] if change.get("empties") and n else [stays]}}]
+                # One that falls due while the program is down.
+                falls = [{"id": 100 + n, "due_unix_ms": zero + (n + 1) * 60_000 - 200}] if change.get("falls") and s > 50 else []
+                if fresh and s <= 5 and change.get("falls") == "told":
+                    body["skill"] = {"id": 99 + n, "delivery": 1}
+                if change.get("falls") in ("two", "one of two") and s > 50:
+                    falls.append({"id": 200 + n, "due_unix_ms": zero + (n + 1) * 60_000 - 100})
+                body["pending"] = int("oldest" in body) + (fresh and s <= 5 and {"two": 2, "one of two": 1}.get(change.get("falls")) or 0)
+                behind = fresh and change.get("list")
+                rows.append({"at": at, "t": "schedule/due", "b": body})
+                if behind != "none":
+                    rows.append({"at": at + 1, "t": "schedule/next", "b": {"more": int(behind == "part"), "items": [] if change.get("empties") and n or behind == "part" else [stays, *falls]}})
                 number += 1
         pathlib.Path(folder, "bus.jsonl").write_text("\n".join(map(json.dumps, rows)))
         return folder
@@ -160,7 +180,10 @@ def test():
 
     for change, want in (({}, (10, 10, 0, "held", 0, 0, 0)), ({"starts": 9}, (9, 9, 0, "too few", 0, 0, 0)), ({"silent": 4_000}, (0, 10, 0, "missed", 0, 0, 0)),
                          ({"unready": True}, (0, 10, 0, "missed", 0, 0, 0)), ({"older": True}, (0, 10, 10, "missed", 0, 0, 0)), ({"forgets": True, "silent": 1_500}, None),
-                         ({"again": True}, None), ({"moved": 60_000}, (9, 10, 1, "missed", 0, 0, 0)), ({"empties": True}, None), ({"first": 40}, (0, 0, 0, "too few", 0, 0, 10))):
+                         ({"again": True}, None), ({"moved": 60_000}, (9, 10, 1, "missed", 0, 0, 0)), ({"empties": True}, None), ({"first": 40}, (0, 0, 0, "too few", 0, 0, 10)),
+                         ({"list": "none"}, (0, 10, 0, "missed", 0, 0, 0)), ({"list": "part"}, (0, 10, 0, "missed", 0, 0, 0)),
+                         ({"falls": "told"}, (10, 10, 0, "held", 0, 0, 0)), ({"falls": "gone"}, (0, 10, 10, "missed", 0, 0, 0)),
+                         ({"falls": "two"}, (10, 10, 0, "held", 0, 0, 0)), ({"falls": "one of two"}, (0, 10, 10, "missed", 0, 0, 0))):
         with tempfile.TemporaryDirectory() as folder:
             got = tell([made(folder, **change)])
             print(change, got)
