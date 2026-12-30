@@ -9,10 +9,12 @@
 //!   didn't know is somebody it didn't recognise, which may be the one speaking, badly seen: never "somebody else".
 //! - **A name** only as memory has it, and only to somebody whom the lamp knows: to a stranger who asks it is somebody.
 //! - **What it didn't see** is told as that: the slide shut in the middle of a stay ends what is known of it.
+//! - **Behind a new start of `pai-world`** the stays begin anew. The faces before it are on the list without whose they were, so whoever
+//!   sat there all the while would be told of a stranger who was themselves (Mirror PM, 30 Dec, #13196).
 use crate::lately::Told;
 use crate::now::for_how_long;
 use crate::{Mind, Sayer, number_of, person_with};
-use pai_msgs::{WorldEventKind, WorldHappened};
+use pai_msgs::{Happened, WorldEventKind, WorldHappened};
 use std::collections::HashMap;
 
 /// The names memory has, by its ids.
@@ -72,11 +74,18 @@ enum Whose {
     Unseen,
 }
 
+/// The entries since `pai-world` last began.
+fn since_its_start(list: &WorldHappened) -> &[Happened] {
+    let anew = |entry: &Happened| entry.kind == WorldEventKind::Anew;
+    let begins = list.entries.iter().rposition(anew).map_or(0, |at| at + 1);
+    &list.entries[begins..]
+}
+
 fn stays(list: &WorldHappened, told: &Told<'_>) -> Vec<Stay> {
     use WorldEventKind as K;
     let mut all: Vec<Stay> = Vec::new();
     let mut open = false;
-    for entry in (list.entries.iter()).filter(|entry| entry.at_us > told.forgot_us) {
+    for entry in (since_its_start(list).iter()).filter(|entry| entry.at_us > told.forgot_us) {
         let of_a_face = is_of_a_stay(entry.kind) && !matches!(entry.kind, K::Arrived | K::Left);
         // Its number; from an older world by its passing id, while it is in view.
         let n = (entry.face.map(|face| face.n))
@@ -286,7 +295,7 @@ pub(crate) fn told(list: &WorldHappened, told: &Told<'_>) -> Vec<(u64, String)> 
     let shut = |from: u64, to: u64| {
         use WorldEventKind::{Muted, SlideOpen, SlideShut, Unmuted};
         let (mut since, mut whole) = (None, 0);
-        for entry in list.entries.iter().filter(|entry| entry.at_us < to) {
+        for entry in (since_its_start(list).iter()).filter(|entry| entry.at_us < to) {
             match entry.kind {
                 SlideShut | Muted => since = since.or(Some(entry.at_us)),
                 SlideOpen | Unmuted => {
@@ -630,6 +639,35 @@ mod tests {
         assert_eq!(
             told,
             ["since 29 min ago, the one speaking to you now is here"]
+        );
+    }
+
+    /// Ana sits there all the while, and `pai-world` begins anew in the middle: the list it takes up again has her face without her
+    /// name, and she is told of no stranger.
+    #[test]
+    fn who_sat_there_over_a_new_start_is_no_stranger() {
+        let in_view = |s: u64| match s {
+            5.. => vec![("f1", Some(ANA))],
+            _ => vec![],
+        };
+        let anew = |s: u64, lamp: &mut pai_world::World| {
+            if s == 900 {
+                let at = BEGUN + s * S;
+                let left = lamp.view(at, false);
+                let faces = left.happened.as_ref().map(|list| {
+                    let of_a_stay = |entry: &&Happened| is_of_a_stay(entry.kind);
+                    list.entries.iter().filter(of_a_stay).count()
+                });
+                assert!(faces > Some(0), "nothing to take up: {faces:?}");
+                *lamp = pai_world::World::new();
+                lamp.happened_after(at);
+                lamp.takes_up(left, at);
+            }
+        };
+        let told = day(1_800, "f1", in_view, anew);
+        assert_eq!(
+            told,
+            ["since 14 min ago, the one speaking to you now is here"]
         );
     }
 
