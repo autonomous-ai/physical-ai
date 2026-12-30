@@ -52,7 +52,7 @@ ACTS = set("""acknowledge bob confused cower curious dance_529 dance_body_wave d
 DANCES = {name for name in ACTS if name.startswith(("dance_", "music_"))} | {"happy_wiggle"}
 DOES = {"nod": {"nod"}, "shake": {"headshake"}, "taller": {"stand", "pose", "stand-up", "normal"}, "left": {"look_left", "aim_left"}, "up": {"look_up", "aim_up"}, "down": {"look_down", "aim_down", "aim_desk"}, "straight": {"look_at_face", "aim_user"},
         "dance": DANCES, "a dance begun": DANCES}
-# A light's act has the word that was asked of it, `pai-light`'s own; a brightness in numbers has none and is only "light".
+# A light's act has the word that was asked of it, `pai-light`'s own; a brightness has its number. One marked in the lamp's own words is only "light".
 WAYS = set("on off brighter dimmer warmer cooler".split())
 COLOURS = set("yellow red green blue cyan purple orange pink white warm candlelight sunset sea party festive".split())
 LIT = {"warmer": {"warmer", "warm", "yellow", "orange", "candlelight", "sunset"}, "dimmer": {"dimmer"}, "blue": {"blue"}, "off": {"off"}, "on": {"on"}}
@@ -63,6 +63,9 @@ def fits(want, what):
     verb, _, name = what.partition(".")
     if want not in DOES:
         # On and warm belong together. Any other light beside the one that was wanted is an act of its own, and to come on in some colour is a light on that nobody can judge by its name.
+        # A brightness is named by its level (`light.1`, print 4276 of 30 Dec): whether that's dimmer, the light itself says.
+        if verb == "light" and name.isdigit():
+            return True if want == "dimmer" else None if want == "on" else False
         if verb == "light" and (name in LIT[want] or name == "on" and want != "off"):
             return True
         return None if verb == "light" and want == "on" and name in COLOURS else False if verb == "light" and name in WAYS | COLOURS or name in MOVES | ACTS else None
@@ -258,6 +261,10 @@ def test():
     assert day(warm("light.blue"))[2]["why"] == "besides: light.blue"
     off = lambda rows: rows + [(at[7] + 3_400, "act/progress", {"id": "d-l7-9", "status": "done", "kind": "light", "what": "light.off", "asked_by": "l7"})]
     assert day(off)[7]["why"] == "besides: light.off"
+    level = day(named(of=["light.dimmer"], to=["light.2"]))
+    assert level[5]["right"] == "yes" and day(warm("light.3"))[2]["why"] == "besides: light.3"
+    louder = day(lambda rows: [row if row[1:] != ("world/state", shows(True, "warm", 2)) else (*row[:2], shows(True, "warm", 5)) for row in named(of=["light.dimmer"], to=["light.5"])(rows)])
+    assert "not done" in louder[5]["why"], louder[5]
     assert day(warm("light"))[2]["right"] == "?" and day(named(of=["light.on"], to=["light.blue"]))[10]["right"] == "?"
     assert day(warm("light.on"))[2]["right"] == "yes" and day(warm("light.warm"))[2]["why"] == "2 times"
     assert day(lambda rows: nod(rows, cause="run-1"))[3]["right"] == day(lambda rows: nod(rows, what="move.bob", cause="run-1"))[3]["right"] == "yes"
