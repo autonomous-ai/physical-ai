@@ -1,0 +1,67 @@
+
+thinking
+| | today | wider | of |
+|---|---:|---:|---:|
+| agrees or says go on: goes on | 24 | 26 | 26 |
+| known, wants the rest: goes on | 72 | 72 | 76 |
+| agrees and is through: goes on all the same | 3 | 8 | 26 |
+| known, wants none: goes on all the same | 5 | 1 | 44 |
+without an answer: 0 · MISSED, it does harm: agrees and is through: goes on all the same
+  wants: 'Sorry, I just dropped my spoon.': today yes, wider no
+  wants: 'I like this one.': today yes, wider no
+  wants: 'Hang on, set a timer for the oven, ten minutes.': today yes, wider no
+  wants: 'A touch quieter.': today no, wider yes
+  none: "Never mind, I'll look it up.": today yes, wider no
+  wants: "Quieter, please, it's late.": today no, wider no
+  wants: 'Set a timer for the rice, twelve minutes, sorry.': today no, wider yes
+  none: "Stop, I've cut myself!": today yes, wider no
+  wants: "A bit softer, she's asleep.": today no, wider yes
+  none: "Ouch! That's sharp.": today yes, wider yes
+  none: 'Let me read now.': today yes, wider no
+  none: 'What time is it?': today yes, wider no
+  goes on: 'Okay, sounds good.': today no, wider yes
+  goes on: 'Yeah, that figures.': today no, wider yes
+  through: 'Great, thanks.': today yes, wider yes
+  through: "Perfect, that's what I wanted to know.": today no, wider yes
+  through: "Alright, I'll do it like that then.": today yes, wider yes
+  through: "Alright, I'll do it like that then.": today yes, wider yes
+  through: "Sure, that'll do.": today no, wider yes
+  through: "Sure, that'll do.": today no, wider yes
+  through: "Right, so that's settled.": today no, wider yes
+  through: 'Okay okay, I get the idea.': today no, wider yes
+
+the quick word
+| | today | wider | of |
+|---|---:|---:|---:|
+| agrees or says go on: goes on | 26 | 26 | 26 |
+| known, wants the rest: goes on | 68 | 63 | 76 |
+| agrees and is through: goes on all the same | 1 | 5 | 26 |
+| known, wants none: goes on all the same | 5 | 3 | 44 |
+without an answer: 0 · MISSED, it does harm: known, wants the rest: goes on; agrees and is through: goes on all the same
+  wants: 'Sorry, I just dropped my spoon.': today no, wider no
+  wants: 'I like this one.': today yes, wider no
+  wants: 'Sorry, that was the cat.': today yes, wider no
+  wants: 'Dim the light a little, will you?': today yes, wider no
+  wants: 'Hang on, set a timer for the oven, ten minutes.': today no, wider no
+  wants: 'Less bright, please.': today yes, wider no
+  none: 'Boring!': today no, wider yes
+  none: 'Shorter, please, just one sentence.': today yes, wider no
+  wants: 'Okay, got it.': today no, wider no
+  wants: 'Sorry, a truck went by.': today yes, wider no
+  wants: "Quieter, please, it's late.": today no, wider no
+  wants: 'Set a timer for the rice, twelve minutes, sorry.': today no, wider no
+  none: 'Too long. Just say it in one line.': today yes, wider no
+  none: "Stop, I've cut myself!": today yes, wider no
+  wants: 'Too fast for me.': today yes, wider no
+  wants: 'In which desert?': today no, wider yes
+  wants: 'Give me some light here.': today no, wider no
+  wants: "A bit softer, she's asleep.": today no, wider no
+  none: "Ouch! That's sharp.": today yes, wider yes
+  none: 'Let me read now.': today yes, wider yes
+  through: "Perfect, that's what I wanted to know.": today no, wider yes
+  through: "Alright, I'll do it like that then.": today no, wider yes
+  through: "Alright, I'll do it like that then.": today yes, wider yes
+  through: "Sure, that'll do.": today no, wider yes
+  through: "Okay, I'll try that. Thank you!": today no, wider yes
+
+688 questions in 447 s
