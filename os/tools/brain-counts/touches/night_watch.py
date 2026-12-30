@@ -11,6 +11,7 @@ word that anybody said or the lamp wrote.** `--empty`: the room is known to have
 
 - **A thought** is a row `asked` of the stream with `new` in it, `round` 1; what began it is that word, with the events that always begin one beside `event`. *"Nobody there"* is the world it was
   told (`here.someone` false). A small look's question stands there too, with `cause` `look`, and is none.
+  **Nor is a question of one line, whether a skill fits or whether what a reminder waits for has come:** its `cause` is what it's for. Until 31 Dec, 3:25, this script counted both as thoughts, 81 of 147.
 - **What the small look finds** (the PM, 31 Dec, 1:20: "in the empty room the small look sees people who aren't there"): of the looks that had an older picture beside them (`new` `another`) how many
   name a thing as new, gone, moved or changed, or somebody as come or left, read as the lamp reads it (`describe::read`); and how many write a person into the picture. **With `--empty` each of these
   is wrong.** Our own words for it alone are printed, never what it was.
@@ -77,6 +78,9 @@ def deeds(text):
     return out
 
 
+small = []  # The questions of one line that the last `thoughts` came by, which are none: (when, what for).
+
+
 def look_said(text):
     """What a small look's answer names, by its own form: (its word for a thing, its word for somebody, whether a person is in what it wrote down)."""
     said = {label.lower(): rest.strip() for label, rest in (found.groups() for found in map(SAID.match, (text or "").splitlines()) if found)}
@@ -109,6 +113,7 @@ def held(told, first, last):
 
 def thoughts(folder, inside):
     worlds, asked, found, looks = {}, {}, [], []
+    small.clear()
     for row in day_rows(folder):
         what, name, at = row.get("what"), row.get("id"), row["at_ms"] / 1000
         if what == "facts":
@@ -119,7 +124,8 @@ def thoughts(folder, inside):
                 asked[name] = one = {"at": at, "beside": row["facts"].get("new") == "another", "said": None, "since": since(row), "newer": since(row, max)}
                 looks.append(one)
                 continue
-            if of(row, "facts", "new") is None:
+            if of(row, "facts", "cause") not in ("clock", "change"):
+                small.append((at, of(row, "facts", "cause") or "?"))
                 continue
             asked[name] = one = {"at": at, "new": row["facts"]["new"], "events": row["facts"].get("events") or [], "someone": worlds.pop(name, None), "does": None, "took": None}
             found.append(one)
@@ -186,6 +192,7 @@ def show(found, looks, body, first, last, empty):
     out = {"most": most <= MOST and (hours >= 1 or len(alone) / hours <= MOST)}
     print(f"**thoughts with nobody there: {len(alone) / hours:.0f} an hour, the most in {'one hour' if hours >= 1 else 'these minutes'} {most}{f' from {clock(when)}' if when else ''}; bar {MOST}: {say(out['most'])}**")
     tens = collections.Counter(int((one["at"] - first) // 600) for one in alone)
+    print("questions of one line beside them, no thoughts: " + (", ".join(f"{name} {n}" for name, n in collections.Counter(what for _, what in small).most_common()) or "none"))
     print("in each ten minutes: " + " ".join(str(tens[n]) for n in range(math.ceil((last - first) / 600))) + "\n")
     print("| what began it | thoughts | that asked for something | acts, looks | lights | remarks | skills |\n|---|---:|---:|---:|---:|---:|---:|")
     kinds = collections.defaultdict(list)
@@ -246,7 +253,7 @@ def test():
         n[0] += 1
         head = {"by": "stream", "id": f"s-{n[0]}"}
         rows.extend([{**head, "what": "facts", "at_ms": int(at * 1000), "facts": {}, "words": {"world": {"here": {"someone": someone}}}},
-                     {**head, "what": "asked", "at_ms": int(at * 1000), "facts": {"round": 1, "new": new, "events": list(events)}, "words": {}},
+                     {**head, "what": "asked", "at_ms": int(at * 1000), "facts": {"round": 1, "cause": "change", "new": new, "events": list(events)}, "words": {}},
                      {**head, "what": "answered", "at_ms": int(at * 1000) + 2000, "facts": {"round": 1, "ended": "whole"}, "words": {"text": text}}])
 
     assert deeds("seeing: x\nactions:\n- act: scanning\n- talk: Oh, a secret\n- look: left\n- light: warm {}") == [("act", "scanning"), ("talk", ""), ("look", "left"), ("light", "warm")]
@@ -263,6 +270,7 @@ def test():
         head = {"by": "stream", "id": f"l-{n}-look", "at_ms": int((began + 5 + n) * 1000)}
         rows += [{**head, "what": "asked", "facts": {"round": 1, "cause": "look", "new": "never seen" if n == 3 else "another", "events": []}, "words": {}},
                  {**head, "what": "answered", "facts": {"round": 1, "ended": "whole"}, "words": {"text": text}}]
+    rows += [{"by": "stream", "id": f"f-{n}", "what": "asked", "at_ms": int((began + 9 + n) * 1000), "facts": {"round": 1, "cause": "a skill", "new": "a skill", "events": []}, "words": {}} for n in range(50)]
     turned = lambda t: 10.0 * (t // 1200)  # noqa: E731
     for t in range(0, 7200):
         body.take(began + t, JOINTS, {"name": [*HEAD, "shoulder"], "position": [0.0, 0.0, math.radians(turned(t)), 0.0]})
@@ -271,7 +279,7 @@ def test():
         with gzip.open(os.path.join(folder, "day.2026-12-31.jsonl"), "wt") as file:  # Packed, as the lamp's own.
             file.write("".join(json.dumps(row) + "\n" for row in rows) + '{"by": "stream" broken\n')
         found, looks = thoughts(folder, lambda at: began <= at < began + 7200)
-    assert (len(found), len(looks)) == (31, 4) and sum(one["someone"] is False for one in found) == 30
+    assert (len(found), len(looks), len(small)) == (31, 4, 50) and sum(one["someone"] is False for one in found) == 30
     assert [one["said"] for one in looks] == [("", "", None), ("moved", "", False), ("", "came", True), ("", "", False)], looks
     assert all(show(found, looks, body, began, began + 7200, False).values())
     assert [since is None for _, since in places(found, body)].count(True) == 6
