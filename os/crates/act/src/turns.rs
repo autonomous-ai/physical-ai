@@ -1225,7 +1225,11 @@ impl Turns {
                 // before it is finished first as well. The answer's next mark takes its place in the wait.
                 let looks = turn.rank == rank(ActFrom::Attention);
                 // So does a skill's gesture: its run answers what they just said, and its words begin within that look.
-                if looks && device == Device::Head && a_skills_step(request) {
+                // And an answer that is a gesture and no word: "just nod" (Radio on #13196, 30 December).
+                if looks
+                    && device == Device::Head
+                    && (a_skills_step(request) || a_gesture_alone(request))
+                {
                     self.following.push_back(request.clone());
                     return Taken::Follows;
                 }
@@ -2790,6 +2794,11 @@ fn turns_to_a_line(request: &ActRequest) -> bool {
 /// The speech a request is marked in: the line it answers, or the lamp's own say.
 fn speech_of(request: &ActRequest) -> Option<&str> {
     request.phrase().map(|phrase| phrase.of.as_str())
+}
+
+/// The talk's own gesture that stands in no words: they said "just nod", and its whole answer is a nod. With the tool it names who asked, and waits by that.
+fn a_gesture_alone(request: &ActRequest) -> bool {
+    request.from == ActFrom::Talk && request.when.is_none() && !by_a_person(request)
 }
 
 /// Whether a request waits for nobody: turning to a call, or a person's own
@@ -7223,6 +7232,28 @@ mod tests {
         let mut turns = turned("heard");
         let idea = req("i1", "habit-1", "part", "act", "sleepy");
         assert_eq!(turns.request(&idea, &open(), no, 10), Taken::Passed("busy"));
+    }
+
+    /// "Just nod": the answer is a nod and no word. The lamp still turns to who asked, and the nod waits that out and is made, where it was lost as `busy`.
+    #[test]
+    fn an_answer_that_is_a_gesture_alone_waits_out_the_turn_to_who_spoke() {
+        let no = &unjudged;
+        let mut turns = Turns::new();
+        for (id, why) in [("t1-0", "heard"), ("t2-0", "called")] {
+            let look = ActRequest {
+                cause: Some("l-7".into()),
+                ..turn_to(id, Some(why))
+            };
+            turns.request(&look, &open(), no, 0);
+        }
+        let nod = req("d-m1", "l-7", "talk", "body", "look_up");
+        assert_eq!(turns.request(&nod, &open(), no, 10), Taken::Follows);
+        turns.outcome("t1-0", &Went::Did, &open(), 700_000);
+        let next = turns.outcome("t2-0", &Went::Did, &open(), 730_000);
+        assert!(
+            matches!(&next, Some(Ask::Move { name, .. }) if name == "look_up"),
+            "{next:?}"
+        );
     }
 
     /// A move marked on the lamp's first words waits out its turn to who spoke, 2 s at most, and then plays: a laugh at

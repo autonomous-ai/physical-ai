@@ -256,7 +256,7 @@ before that.
   thinking's behind it. So does the gesture of a skill nobody asked for, behind a look alone: a move that came another
   way may be long, and the gesture would come after its words.
   The first move of an act a person asked for waits too when the look begins after the act had
-  its turn (`waits` on `act/turns`), and goes as the look ends. An act of the lamp's own ends there, `busy`.
+  its turn (`waits` on `act/turns`), and goes as the look ends. So does an answer that is a gesture and no word: "just nod". An act of the lamp's own ends there, `busy`.
 - **An answer the voice gives a person has the voice** for as long as
   `voice/now` names its line (contract 0.120): from when it is settled that the
   line was said to the lamp, before its answer is asked, so nothing comes between
