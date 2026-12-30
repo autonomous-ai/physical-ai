@@ -5,15 +5,15 @@
     python3 -B -I what_mattered.py --test
 
 Topics: hearing/line, mind/decision, act/progress. It prints ids, the words that *we played*, and seconds. What the lamp made of them isn't printed, nor anything somebody else said.
-A line that calls the lamp out of the room is read by the quick reader first and then whole by the better one, and its answer waits for that. A talk's line goes to the better reader from its first sound, piece by piece, and often has no other reading.
+A line that calls the lamp out of the room is read by the quick reader first and then whole by the better one, and its answer waits for that. A talk's line goes to the better reader from its first sound, in pieces and in one piece side by side, and the one piece has the word (Hear 2, 8223694575): so there, too, it was heard whole by the better reader, though no second reading is told.
 
   a word that matters   each of the request but its name, the greeting and small words (SMALL). A number and its word are one, and so are "cosy" and "cozy"
   went by               the newest reading there was as the answer to it began: its first word, its first act, or the mind's decision, whichever was told first. No answer: the last reading of all
                         An answer is begun in silence some tenths before that, so a reading that came just before may not have been in it
   where it was          for each word missing there: "later" in a reading that came only behind that, and how much; "before", in one it had already and that a newer one took the place of; "the other language's";
-                        "nowhere", and then whether the line had a second reading at all
-Set on 30 December before any run. Of the words missing in what the answer went by: half and more had come later, within 2 s: then an act waits for them. Half and more nowhere though read twice: then it's the reader and the room, and no wait helps.
-Half and more nowhere and read only once: then the sound has to be read again whole, off the lamp, before anybody builds. Fewer than 10 words missing over all lists: no verdict."""
+                        "nowhere", and then whether the better reader had heard the line whole at all
+Set on 30 December before any run. Of the words missing in what the answer went by: half and more had come later, within 2 s: then an act waits for them. Half and more nowhere though the better reader heard it whole: then it's the reader and the room, and no wait helps.
+Half and more nowhere, and the quick reader alone had them: then the better one has to hear that sound, off the lamp, before anybody builds. Half and more before: then a newer reading takes right words away, and the readings want comparing. Fewer than 10 words missing over all lists: no verdict."""
 import argparse, collections, json, os, statistics, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -26,6 +26,7 @@ SMALL = set("""a an the and or but so then than that this these those there here
     shall should may might must have has had just please hey hi hello oh um uh well okay ok yes no lamp what whats which who whos how when where why some any one again about into over out bit little more very really like know tell say me""".split()) - {"on", "out", "no", "yes", "more", "again", "one"}
 SAME = {"cozy": "cosy", "color": "colour", "gray": "grey", "favorite": "favourite", "center": "centre", **{word: str(n) for n, word in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split())}}
 WAIT_MS = 2_000
+WHOLE, QUICK = "though the better reader heard it whole", "and the quick reader alone heard it"
 
 
 def words_of(text):
@@ -71,7 +72,7 @@ def judge(cases, bus):
             if answered is None or at <= answered:
                 went[name] = words
         by = {word for words in went.values() for word in words}
-        twice = any(again in SECOND for _, _, _, again, _ in read)
+        twice = any(again in ("better", "none") for _, _, _, again, _ in read) or any(line["by"] == "nova" for _, line in over)
         missing = []
         for word in wanted:
             if word in by:
@@ -92,7 +93,7 @@ def report(name, found, out=print):
     out(f"\n## {name}\n{len(found)} requests, {sum(one['of'] for one in found)} words that matter; {sum(bool(one['missing']) for one in found)} requests with one missing in what the answer went by")
     rows = [one for one in found if one["missing"]]
     if rows:
-        out("\n| request | missing: the word we played, and where it was | read a second time | first reader | an answer began |\n|---|---|---|---|---|")
+        out("\n| request | missing: the word we played, and where it was | the better reader heard it whole | who read it | an answer began |\n|---|---|---|---|---|")
         for one in rows:
             its = "; ".join(f"{word}: {where}{'' if later is None else f', {later / 1000:.1f} s'}" for word, where, later in one["missing"])
             out(f"| {one['id']} | {its} | {'yes' if one['twice'] else 'no'} | {one['by']} | {'yes' if one['answered'] else 'no'} |")
@@ -102,7 +103,7 @@ def report(name, found, out=print):
 
 def verdict(found, out=print):
     words = [(where, later, one["twice"]) for one in found for _, where, later in one["missing"]]
-    count = collections.Counter("later, within 2 s" if where == "later" and later <= WAIT_MS else "later than 2 s" if where == "later" else f"nowhere, {'read twice' if twice else 'read once'}" if where == "nowhere" else where for where, later, twice in words)
+    count = collections.Counter("later, within 2 s" if where == "later" and later <= WAIT_MS else "later than 2 s" if where == "later" else f"nowhere, {WHOLE if twice else QUICK}" if where == "nowhere" else where for where, later, twice in words)
     out(f"\n## all together\n{len(words)} words missing in {sum(bool(one['missing']) for one in found)} of {len(found)} requests\n\n| where the right word was | words |\n|---|---:|")
     for name, many in count.most_common():
         out(f"| {name} | {many} |")
@@ -110,7 +111,7 @@ def verdict(found, out=print):
     if later:
         out(f"\nthe later ones came {statistics.median(later) / 1000:.1f} s behind the beginning of the answer in the middle, the longest {max(later) / 1000:.1f}")
     half = lambda name: 2 * count[name] >= len(words)
-    out("\n**" + ("no verdict: fewer than 10 words missing" if len(words) < 10 else "an act waits for the second reading" if half("later, within 2 s") else "the reader and the room: no wait helps" if half("nowhere, read twice") else "read the sound again whole, off the lamp, before anybody builds" if half("nowhere, read once") else "no one cause has half of them") + "**")
+    out("\n**" + ("no verdict: fewer than 10 words missing" if len(words) < 10 else "an act waits for the second reading" if half("later, within 2 s") else "the reader and the room: no wait helps" if half(f"nowhere, {WHOLE}") else "let the better reader hear that sound, off the lamp, before anybody builds" if half(f"nowhere, {QUICK}") else "a newer reading takes right words away: compare them" if half("before") else "no one cause has half of them") + "**")
 
 
 def test():
@@ -127,15 +128,15 @@ def test():
     assert list(found) == ["late", "both", "once", "before", "others", "silent"], list(found)
     assert found["late"]["missing"] == [("dimmer", "later", 600)] and (found["late"]["gained"], found["late"]["lost"]) == (1, 0), found["late"]
     assert found["both"]["missing"] == [("up", "nowhere", None)] and found["both"]["twice"], found["both"]
-    assert found["once"]["missing"] == [("times", "nowhere", None)] and not found["once"]["twice"] and found["once"]["by"] == "nova", found["once"]
+    assert found["once"]["missing"] == [("times", "nowhere", None)] and found["once"]["twice"] and found["once"]["by"] == "nova", found["once"]
     assert found["before"]["missing"] == [("bread", "before", None)], found["before"]
-    assert found["others"]["missing"] == [("blue", "nowhere", None)] and found["silent"]["missing"] == [("nod", "nowhere", None)] and not found["silent"]["answered"]
+    assert found["others"]["missing"] == [("blue", "nowhere", None)] and found["silent"]["missing"] == [("nod", "nowhere", None)] and not found["silent"]["answered"] and not found["silent"]["twice"]
     said = []
     report("made", list(found.values()), said.append), verdict(list(found.values()), said.append)
     text = "\n".join(said)
     assert not any(word in text.lower() for word in ("secret", "anna", "deliver", "rhymes", "blew")) and "| later, within 2 s | 1 |" in text and "no verdict" in text, text
     end = lambda where, later, twice: (lambda lines: (verdict([{"missing": [("w", where, later)], "twice": twice}] * 12, lines.append), lines[-1])[1])([])
-    assert "an act waits" in end("later", 900, True) and "no wait helps" in end("nowhere", None, True) and "off the lamp" in end("nowhere", None, False) and "no one cause" in end("later", 9_000, True)
+    assert "an act waits" in end("later", 900, True) and "no wait helps" in end("nowhere", None, True) and "off the lamp" in end("nowhere", None, False) and "compare them" in end("before", None, True) and "no one cause" in end("later", 9_000, True)
     print("all as it should be")
 
 
