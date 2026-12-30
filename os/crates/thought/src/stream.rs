@@ -4753,14 +4753,19 @@ impl Stream {
     }
 
     /// What has happened to the lamp since the page of the day, as one that changes with each of them.
-    /// Only what is new to weigh by itself, with `weighty`.
+    /// Only what is new to weigh by itself, with `weighty`, and no sentence for somebody else: neither gives a skill a second turn.
     fn each_news(&self, weighty: bool) -> std::collections::BTreeSet<String> {
         // An act is the lamp's own, whichever part asked for it: a skill's light, a glow while it is spoken to. So is
         // a line, whoever gave it the words.
         let own = |past: &Happening| matches!(past.what, What::Act(_) | What::Said(_));
         let across = |past: &Happening| matches!(&past.what, What::World(what) if self.is_across(past.at_us, what));
         let left_out = |past: &Happening| {
-            weighty && matches!(&past.what, What::World(what) if self.is_slight(past.at_us, what))
+            weighty
+                && match &past.what {
+                    What::World(what) => self.is_slight(past.at_us, what),
+                    What::Heard(heard) => self.is_for_others(heard),
+                    _ => false,
+                }
         };
         let news = |past: &&Happening| {
             past.is_news()

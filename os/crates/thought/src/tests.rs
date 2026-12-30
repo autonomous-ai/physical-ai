@@ -5691,7 +5691,7 @@ async fn a_head_that_turns_ends_no_question_and_a_pat_does() {
     }
 }
 
-/// A skill has one turn in a moment, and a head that turns begins no new one: whoever looks up as it is picked, or after, isn't offered it
+/// A skill has one turn in a moment, and a head that turns, or a sentence for somebody else, begins no new one: whoever looks up as it is picked, or after, isn't offered it
 /// again at once (Quiet 2 on #13196, 30 Dec). A pat does, also one that comes in the same instant as a turn.
 #[tokio::test]
 async fn a_head_that_turns_offers_no_skill_a_second_time() {
@@ -5705,8 +5705,28 @@ async fn a_head_that_turns_offers_no_skill_a_second_time() {
         events: vec!["facing (f)".into(), "petted (head)".into()],
         ..turn()
     };
+    let said = |at_s: u64, to: Option<pai_msgs::SaidTo>| {
+        let line = format!("line-{}", at_s * S);
+        let called = pai_msgs::Called {
+            open: to.is_none(),
+            why: None,
+        };
+        Fresh {
+            called: vec![(line.clone(), called)],
+            said_to: Vec::from_iter(to.map(|to| (line, to))),
+            ..worded(at_s * S, "Lunch is at one.")
+        }
+    };
+    let other = || Some(pai_msgs::SaidTo::Person);
     // What comes at 61 s, while the question is out, or at 65 s, when it is answered.
-    for (at_s, came, again) in [(61, turn(), 0), (65, turn(), 0), (65, pat(), 1)] {
+    for (at_s, came, again) in [
+        (61, turn(), 0),
+        (65, turn(), 0),
+        (65, pat(), 1),
+        (61, said(61, other()), 0),
+        (65, said(65, other()), 0),
+        (65, said(65, None), 1),
+    ] {
         let skills = ["sip-of-water", "stand-up"].map(|name| skill(name, "A hint.", &[], false));
         let (model, stream) = Picks::stream(&["sip-of-water", "none", "none"], &skills);
         let mut stream = stream;
