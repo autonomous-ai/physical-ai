@@ -101,9 +101,11 @@ def told(folder):
 
 
 def bus(path):
-    """The ms at which `world/events` told each sudden sound."""
+    """The ms at which `world/events` told each sudden sound. The lamp packs its files and calls them `.jsonl` all the same, so what is in it says whether it's packed, not its name (Look-up, #13270)."""
     out = []
-    with (gzip.open if str(path).endswith(".gz") else open)(path, "rt", errors="replace") as rows:
+    with open(path, "rb") as file:
+        packed = file.read(2) == b"\x1f\x8b"
+    with (gzip.open if packed else open)(path, "rt", errors="replace") as rows:
         for row in rows:
             if "world/events" not in row[:600]:
                 continue
@@ -218,6 +220,11 @@ def test():
         path.write_text("\n".join([json.dumps({"t": "world/events", "at": 5, "b": {"kind": "sudden_sound"}}), json.dumps({"t": "world/events", "at": 6, "b": {"kind": "said"}}), "half a r",
                                    json.dumps({"header": {"topic": "world/events", "at_unix_ms": 7}, "payload_b64": event("sudden_sound")})]))
         assert bus(path) == [5, 7]
+        plain = path.read_bytes()
+        for name in ("one.jsonl", "one.jsonl.gz"):
+            packed = pathlib.Path(folder, name)
+            packed.write_bytes(gzip.compress(plain))
+            assert bus(packed) == [5, 7], name
     print("test: green")
 
 
