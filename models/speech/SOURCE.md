@@ -6,6 +6,9 @@ on PyPI (`silero_vad/data/silero_vad_16k_op15.onnx`). Not ours, not
 retrained. `pai-eyes` reads it with `PAI_EYES_SPEECH_OWN=on`
 (`crates/eyes/src/own_speech.rs`, docs/eyes.md): whether someone near the
 lamp is making speech sound, for the speaking read's line gate (#9157).
+`pai-hear` reads the same file: an open line goes on only while it hears
+speech (`crates/silero`, which holds a copy of `own_speech/silero.rs`'s
+network; docs/pai-hear.md).
 
 | | |
 |---|---|
