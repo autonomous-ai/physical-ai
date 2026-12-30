@@ -956,6 +956,27 @@ async fn one_it_knows_is_no_news_beside_another() {
     assert_eq!(began, [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
 }
 
+/// One it knows sat there in the morning and another it knows does now, never both in view. A stranger who sits down beside the second and turns to it is news.
+#[tokio::test]
+async fn two_it_knows_one_behind_the_other_take_no_strangers_place() {
+    let (model, mut stream) = waits("nothing").await;
+    let known = |visit: &str, person: &str, facing: bool| json!({"track": visit, "visit": {"id": visit}, "facing": facing, "person": person});
+    let stranger = json!({"track": "v-3", "visit": {"id": "v-3"}, "facing": true});
+    let mut began = Vec::new();
+    for (at_s, people) in [
+        (20, vec![known("v-1", "p-ana", true)]),
+        (60, vec![known("v-2", "p-bo", true)]),
+        (100, vec![known("v-2", "p-bo", false)]),
+        (800, vec![known("v-2", "p-bo", false)]),
+        (820, vec![known("v-2", "p-bo", false), stranger]),
+    ] {
+        let view = desk(json!({"people": people}));
+        let at = (at_s, 5);
+        began.push(thoughts_in(&mut stream, &model, at, &view, false, Fresh::default()).await);
+    }
+    assert_eq!(began, [1, 1, 0, 0, 1]);
+}
+
 /// They mostly listen: a minute without a word is no end of a call while the eyes see that it goes on. That there was one a line of theirs says, and never the eyes
 /// alone, as what they see stays on the lamp (Radio, 30 December).
 #[tokio::test]
