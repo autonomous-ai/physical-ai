@@ -722,8 +722,8 @@ impl Votes {
 
     /// Whether the face looks at the lamp, as it is told: by its eyes ([`Self::looking`]), and where they can't be read now by
     /// what they said last. The head allows 60 degrees, a screen beside the lamp too, so with the eyes unread for a moment it
-    /// made a look at the lamp out of their "no", and nobody had moved (Light on #13196, 30 Dec). So a "no" stands until the
-    /// head comes to be turned to the lamp itself, and a "yes" until it is turned from it altogether. `None` for a face whose
+    /// made a look at the lamp out of their "no", and nobody had moved (Light on #13196, 30 Dec). So a "no" stands but
+    /// while the head has come to be turned to the lamp itself, and a "yes" until it is seen turned from it altogether. `None` for a face whose
     /// eyes were never read, and for a "yes" whose head can't be measured: somebody turned right away has no marks to read.
     pub fn told(&mut self, id: u32, now_us: u64, head: Option<Head>) -> Option<bool> {
         let read = self.looking(id, now_us);
@@ -750,15 +750,15 @@ impl Votes {
         if read.is_some() {
             return read;
         }
+        // Turned to the lamp since then: a look at it for as long as the head stays so, and no word of the eyes.
+        let came = word.came_us.is_some_and(|came| came > word.read_us);
         let Some(head) = head else {
-            return (!word.looks).then_some(false);
+            return (!word.looks && !came).then_some(false);
         };
-        if word.came_us.is_some_and(|came| came > word.read_us) {
-            word.looks = true;
-        } else if !head.facing {
+        if !head.facing {
             word.looks = false;
         }
-        Some(word.looks)
+        Some(word.looks || came)
     }
 
     /// What a face's eyes said last is kept as long as its id is, also through a look that misses it.
