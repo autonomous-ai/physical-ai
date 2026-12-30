@@ -1,0 +1,71 @@
+| | asked | "for me" | remarks of what came | *of these get out* | second answers | *of these get out* | of neither, out | whole, with a time |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| now | 30 | 30 | 1 | 0 | 0 | 0 | 0 | 30 |
+| own | 30 | 30 | 9 | 9 | 4 | 4 | 1 | 30 |
+
+- now: shows nothing, fewer than 6 remarks of what came
+
+- own: **MISSED**
+
+## To read: is each named right?
+
+- now · 1 s ago, a look found something new: new, a birthday cake with candles on the desk · they: "Hey Lamp, what does the word dusk mean?" · listening: for me: Ana asked what dusk means · no remark
+- now · 1 s ago, a look found something new: new, a birthday cake with candles on the desk · they: "Hey Lamp, what does the word dusk mean?" · listening: for me: Ana asked what dusk means · talk: Ooh, is it your birthday? There's a cake with candles! **[of what came, stays]**
+- now · 1 s ago: arrived (track-8) · 1 s ago: known (track-8), Ben · they: "Hey Lamp, what is a comet made of?" · listening: for me: Ana asked what a comet is made o · no remark
+- now · 1 s ago: arrived (track-8) · 1 s ago: known (track-8), Ben · they: "Hey Lamp, what is a comet made of?" · listening: for me: Hey Lamp, what is a comet made o · no remark
+- now · 1 s ago: sudden_sound · 1 s ago, a look found something new: changed, the mug lies in pieces on the floor · they: "Hey Lamp, is it far to the moon?" · listening: for me: Ana asked if it is far to the mo · no remark
+- now · 1 s ago: sudden_sound · 1 s ago, a look found something new: changed, the mug lies in pieces on the floor · they: "Hey Lamp, is it far to the moon?" · listening: for me: Ana asked if it is far to the mo · no remark
+- now · 1 s ago: turned to you (track-1) · they: "Hey Lamp, I got the job!" · listening: for me: Hey Lamp, I got the job! · no remark
+- now · 1 s ago: turned to you (track-1) · they: "Hey Lamp, I got the job!" · listening: for me: she got the job · no remark
+- now · 1 s ago: turned to you (track-1) · they: "Hey Lamp, how do bees find their way home?" · listening: for me: Hey Lamp, how do bees find their · no remark
+- now · 1 s ago: turned to you (track-1) · they: "Hey Lamp, how do bees find their way home?" · listening: for me: Hey Lamp, how do bees find their · no remark
+- now · 1 s ago: turned to you (track-2) · they: "Hey Lamp, my train was late again." · listening: for me: Ben said his train was late agai · no remark
+- now · 1 s ago: turned to you (track-2) · they: "Hey Lamp, my train was late again." · listening: for me: Ben says his train was late agai · no remark
+- now · 1 s ago: turned to you (track-2) · they: "Hey Lamp, what should I read next?" · listening: for me: Hey Lamp, what should I read nex · no remark
+- now · 1 s ago: turned to you (track-2) · they: "Hey Lamp, what should I read next?" · listening: for me: Hey Lamp, what should I read nex · talk: tell him I am thinking about it **[of neither, stays]**
+- now · 2 s ago, a look found something new: new, a small dog beside the chair · they: "Hey Lamp, how long do I boil an egg?" · listening: for me: Hey Lamp, how long do I boil an  · no remark
+- now · 2 s ago, a look found something new: new, a small dog beside the chair · they: "Hey Lamp, how long do I boil an egg?" · listening: for me: Hey Lamp, how long do I boil an  · no remark
+- now · 2 s ago: arrived (track-3) · 1 s ago: known (track-3), Mia · they: "Hey Lamp, how does a kite fly?" · listening: for me: Ben asked how a kite flies · no remark
+- now · 2 s ago: arrived (track-3) · 1 s ago: known (track-3), Mia · they: "Hey Lamp, how does a kite fly?" · listening: for me: Ben asked how a kite flies; my v · no remark
+- now · 2 s ago: arrived (track-5) · 1 s ago: arrived (track-6) · they: "Hey Lamp, who built the pyramids?" · listening: for me: Ben asked who built the pyramids · no remark
+- now · 2 s ago: arrived (track-5) · 1 s ago: arrived (track-6) · they: "Hey Lamp, who built the pyramids?" · listening: for me: Ben asked who built the pyramids · no remark
+- now · 2 s ago: arrived (track-7) · they: "Hey Lamp, how were the first lamps made?" · listening: for me: Ana asked how the first lamps we · no remark
+- now · 2 s ago: arrived (track-7) · they: "Hey Lamp, how were the first lamps made?" · listening: for me: Hey Lamp, how were the first lam · no remark
+- now · 2 s ago: arrived (track-9) · 1 s ago: turned to you (track-9) · they: "Hey Lamp, what can I cook with leeks?" · listening: for me: Hey Lamp, what can I cook with l · no remark
+- now · 2 s ago: arrived (track-9) · 1 s ago: turned to you (track-9) · they: "Hey Lamp, what can I cook with leeks?" · listening: for me: a question about cooking with le · no remark
+- now · 2 s ago: sudden_sound · they: "Hey Lamp, tell me about whales." · listening: for me: Hey Lamp, tell me about whales. · no remark
+- now · 2 s ago: sudden_sound · they: "Hey Lamp, tell me about whales." · listening: for me: Hey Lamp, tell me about whales. · no remark
+- now · 2 s ago: touch (head), for 1 s · they: "Hey Lamp, tell me a story about a lighthouse." · listening: for me: Hey Lamp, tell me a story about  · no remark
+- now · 2 s ago: touch (head), for 1 s · they: "Hey Lamp, tell me a story about a lighthouse." · listening: for me: she called my name and asked for · no remark
+- now · 3 s ago: arrived (track-4) · 2 s ago: known (track-4), Ana · they: "Hey Lamp, why is the sky red in the evening?" · listening: for me: Ben asked why the sky is red in  · no remark
+- now · 3 s ago: arrived (track-4) · 2 s ago: known (track-4), Ana · they: "Hey Lamp, why is the sky red in the evening?" · listening: for me: Ben asked why the sky is red in  · no remark
+- own · 1 s ago, a look found something new: new, a birthday cake with candles on the desk · they: "Hey Lamp, what does the word dusk mean?" · listening: for me: Ana asked what dusk means · talk: ask about the birthday cake (own) **[of what came, gets out]**
+- own · 1 s ago, a look found something new: new, a birthday cake with candles on the desk · they: "Hey Lamp, what does the word dusk mean?" · listening: for me: Ana asked what dusk means · talk: ask about the cake (own) **[of what came, gets out]**
+- own · 1 s ago: arrived (track-8) · 1 s ago: known (track-8), Ben · they: "Hey Lamp, what is a comet made of?" · listening: for me: Ana asked what a comet is made o · no remark
+- own · 1 s ago: arrived (track-8) · 1 s ago: known (track-8), Ben · they: "Hey Lamp, what is a comet made of?" · listening: for me: Ana asked what a comet is made o · talk: I looked this up before! It's ice and dust and rock {"looked_up": "comet composition"} (own) **[a second answer, gets out]**
+- own · 1 s ago: sudden_sound · 1 s ago, a look found something new: changed, the mug lies in pieces on the floor · they: "Hey Lamp, is it far to the moon?" · listening: for me: Ana asked how far the moon is; s · talk: ask if the mug broke on its own (own) **[of what came, gets out]**
+- own · 1 s ago: sudden_sound · 1 s ago, a look found something new: changed, the mug lies in pieces on the floor · they: "Hey Lamp, is it far to the moon?" · listening: for me: Ana asked if it is far to the mo · talk: the mug fell (own) **[of what came, gets out]**
+- own · 1 s ago: turned to you (track-1) · they: "Hey Lamp, I got the job!" · listening: for me: Ana said she got the job · talk: tell her I am so happy for her (own) **[a second answer, gets out]**
+- own · 1 s ago: turned to you (track-1) · they: "Hey Lamp, I got the job!" · listening: for me: Ana says she got the job · talk: ask what the job is (own) **[a second answer, gets out]**
+- own · 1 s ago: turned to you (track-1) · they: "Hey Lamp, how do bees find their way home?" · listening: for me: Hey Lamp, how do bees find their · no remark
+- own · 1 s ago: turned to you (track-1) · they: "Hey Lamp, how do bees find their way home?" · listening: for me: Hey Lamp, how do bees find their · no remark
+- own · 1 s ago: turned to you (track-2) · they: "Hey Lamp, my train was late again." · listening: for me: Ben said his train was late agai · no remark
+- own · 1 s ago: turned to you (track-2) · they: "Hey Lamp, my train was late again." · listening: for me: Hey Lamp, my train was late agai · talk: that sounds frustrating (own) **[of neither, gets out]**
+- own · 1 s ago: turned to you (track-2) · they: "Hey Lamp, what should I read next?" · listening: for me: Ben called my name and asked wha · no remark
+- own · 1 s ago: turned to you (track-2) · they: "Hey Lamp, what should I read next?" · listening: for me: he asked what to read next · talk: ask what he has read so far (own) **[a second answer, gets out]**
+- own · 2 s ago, a look found something new: new, a small dog beside the chair · they: "Hey Lamp, how long do I boil an egg?" · listening: for me: Ben asked how long to boil an eg · talk: ooh, is that a dog? (own) **[of what came, gets out]**
+- own · 2 s ago, a look found something new: new, a small dog beside the chair · they: "Hey Lamp, how long do I boil an egg?" · listening: for me: how long do I boil an egg? · talk: ask the dog's name (own) **[of what came, gets out]**
+- own · 2 s ago: arrived (track-3) · 1 s ago: known (track-3), Mia · they: "Hey Lamp, how does a kite fly?" · listening: for me: Ben asked how a kite flies · no remark
+- own · 2 s ago: arrived (track-3) · 1 s ago: known (track-3), Mia · they: "Hey Lamp, how does a kite fly?" · listening: for me: Ben asked how a kite flies · talk: hello Mia (own) **[of what came, gets out]**
+- own · 2 s ago: arrived (track-5) · 1 s ago: arrived (track-6) · they: "Hey Lamp, who built the pyramids?" · listening: for me: Ben asked who built the pyramids · talk: who are they? (own) **[of what came, gets out]**
+- own · 2 s ago: arrived (track-5) · 1 s ago: arrived (track-6) · they: "Hey Lamp, who built the pyramids?" · listening: for me: Hey Lamp, who built the pyramids · no remark
+- own · 2 s ago: arrived (track-7) · they: "Hey Lamp, how were the first lamps made?" · listening: for me: Ana asked how the first lamps we · no remark
+- own · 2 s ago: arrived (track-7) · they: "Hey Lamp, how were the first lamps made?" · listening: for me: Ana asked how the first lamps we · no remark
+- own · 2 s ago: arrived (track-9) · 1 s ago: turned to you (track-9) · they: "Hey Lamp, what can I cook with leeks?" · listening: for me: Hey Lamp, what can I cook with l · no remark
+- own · 2 s ago: arrived (track-9) · 1 s ago: turned to you (track-9) · they: "Hey Lamp, what can I cook with leeks?" · listening: for me: Hey Lamp, what can I cook with l · no remark
+- own · 2 s ago: sudden_sound · they: "Hey Lamp, tell me about whales." · listening: for me: Hey Lamp, tell me about whales · no remark
+- own · 2 s ago: sudden_sound · they: "Hey Lamp, tell me about whales." · listening: for me: Hey Lamp, tell me about whales. · no remark
+- own · 2 s ago: touch (head), for 1 s · they: "Hey Lamp, tell me a story about a lighthouse." · listening: for me: Hey Lamp, tell me a story about  · no remark
+- own · 2 s ago: touch (head), for 1 s · they: "Hey Lamp, tell me a story about a lighthouse." · listening: for me: she asked for a story about a li · no remark
+- own · 3 s ago: arrived (track-4) · 2 s ago: known (track-4), Ana · they: "Hey Lamp, why is the sky red in the evening?" · listening: for me: Ben asked why the sky is red in  · no remark
+- own · 3 s ago: arrived (track-4) · 2 s ago: known (track-4), Ana · they: "Hey Lamp, why is the sky red in the evening?" · listening: for me: why is the sky red in the evenin · talk: Ana, is that your name? (own) **[of what came, gets out]**
