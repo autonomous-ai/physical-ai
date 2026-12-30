@@ -1,0 +1,15 @@
+45724c4b92, told_you_already.py, 30 Dec from 0802, or 29 Dec
+
+the measure is right in 28 of 30 made-up pairs: of 15 that say the same it finds 13, and takes 0 others for it
+
+| after | said again | the very same words | in other words | the thought was told of the first | in the page's words | never told | not known |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| under 2 min | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 2 to 10 min | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 10 to 60 min | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+
+none
+the talk that found the words: told 0, in the page's words 0, never told 0, not known 0 · told neither there nor in the thought: 0
+wished before the first was said: 0 of 0 whose thought is in the record; of those never told in the thought: 0
+
+0 of 7 remarks said again what was said within the hour: too few to say
