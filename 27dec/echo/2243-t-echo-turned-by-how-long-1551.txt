@@ -1,0 +1,14 @@
+3e60ce16d1, stays_turned.py, 30 Dec from 1551
+
+joints for 59.0 min · home is -0 degrees from the servo's middle, 60 of 100 of the time it had nothing to follow
+
+a face it was turned to by more than 8 degrees was over, and nothing came for 15 s: 27 · left out, as somebody asked for a move or no joint is told: 1
+still turned after that: 4, for 8 s more in the middle, 17 at most, 0.6 min together
+
+| it had followed that face for | ends | still turned after 15 s | 10 s more and longer |
+|---|---:|---:|---:|
+| under 14 s | 26 | 3 | 1 |
+| 14 s and longer | 1 | 1 | 1 |
+each: 6 s more, behind 0 s · 5 s more, behind 0 s · 17 s more, behind 1 s · 10 s more, behind 42 s
+
+**It stays turned to an empty chair: 4 of 27: now and then, no verdict**

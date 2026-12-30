@@ -1,0 +1,12 @@
+27dd59df10, saw_them_go.py, 30 Dec from 1440
+
+| everybody left | they were seen to go | s from the last sign | by the |
+|---|---|---:|---|
+| no. 1 | no | – | – |
+| no. 2 | no | – | – |
+| no. 3 | no | – | – |
+| no. 4 | no | – | – |
+| no. 5 | no | – | – |
+
+`room/stood_up` said 2 times; a near face again within 20 s: 2; told as `left`: 0
+They had sat 1212 s in the middle

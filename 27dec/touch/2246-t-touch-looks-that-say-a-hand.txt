@@ -1,0 +1,75 @@
+looks_and_hands.py (its text below), 30 Dec 06:06 to 17:34; counts alone
+
+of all looks 1038 were told of a hand at that moment or in the minute before, 1260 had it only in their own last words, 10867 not at all
+13165 looks; 132 say a hand is on it; rows with something: arm 3710, pads 11397
+
+by the look
+| the look | pads | arm | |
+|---|---|---|---:|
+| told by the arm or the pads | yes | yes | 4 |
+| told by the arm or the pads | yes | no | 46 |
+| told by the arm or the pads | no | yes | 65 |
+| told by the arm or the pads | no | no | 9 |
+| only in its own last words | yes | no | 2 |
+| only in its own last words | no | no | 2 |
+| not told of any | yes | yes | 1 |
+| not told of any | no | no | 3 |
+
+by the occasion, its first look
+| the look | pads | arm | |
+|---|---|---|---:|
+| told by the arm or the pads | no | yes | 18 |
+| told by the arm or the pads | no | no | 3 |
+| not told of any | yes | yes | 1 |
+| not told of any | no | no | 3 |
+
+    """Each look of 30 Dec that says a hand is on the lamp: had it been TOLD of a hand, or can it only have seen it? And what did the pads and the arm say within 5 s? Counts alone.
+    A look: the thinking's answer ("seeing: ..."), its moment that of the facts it was given. Told: those facts, or the last message it was asked with, say that a hand is on it now, or was within the minute. Own last words: only its thought before speaks of one.
+    Looks less than 60 s apart are one occasion. A contact of the pads: `controls/touch_state` with something touched."""
+    import bisect,collections,glob,gzip,json,re,sys
+    REC,BUS,LO,HI=sys.argv[1],sys.argv[2],int(sys.argv[3]),int(sys.argv[4])
+    ON=re.compile(r"\b(?:a|the|their|his|her|someone's|somebody's) hand(?:s)?\b(?: \w+){0,3}? (?:on|touch\w*|push\w*|press\w*|hold\w*|strok\w*|pat\w*|pett\w*|rest\w*|grip\w*|against)(?: \w+){0,2}? (?:me|my|the lamp)\b|\bhand on (?:me|my|the lamp)\b",re.I)
+    NO=re.compile(r"\bno hand\b",re.I)
+    NOW=re.compile(r'\\*"hand\\*"\s*:\s*true|\\*"pushed\\*"\s*:\s*true|A hand is (?:pushing|on|holding) your|hand (?:took hold of you|let go) (?:just now|(?:\d|[1-5]\d) s ago)')
+    BEFORE=re.compile(r'\b(?:a|the|their|his|her) hand\b|hand on (?:me|my)',re.I)
+    def told(s): return 2 if NOW.search(s) else 1 if BEFORE.search(s) else 0
+    given={}; looks=[]; nolook=0; allt=collections.Counter()
+    for f in sorted(glob.glob(REC+'/day.*.jsonl')):
+        for l in open(f,errors='replace'):
+            if '"stream"' not in l: continue
+            try: r=json.loads(l)
+            except ValueError: continue
+            if r.get('by')!='stream' or 'at_ms' not in r or not isinstance(r.get('words'),dict): continue
+            w=r['words']
+            if r['what']=='facts': given[r['id']]=[r['at_ms'],told(w['world'] if isinstance(w['world'],str) else json.dumps(w['world'])),0]
+            elif r['what']=='asked' and r['id'] in given:
+                m2=NOW.search(json.dumps(w['messages'][-1])); given[r['id']][1]=2 if m2 else given[r['id']][1]; given[r['id']][2]=int(bool((r.get('facts') or {}).get('pictures')))
+            elif r['what']=='answered' and r['id'] in given:
+                m=re.search(r'seeing\W+([^\n]*)',w.get('text') or ''); g=given.pop(r['id'])
+                if LO<=g[0]<HI:
+                    nolook+=1; allt[g[1]]+=1
+                    if m and ON.search(m[1]) and not NO.search(m[1]): looks.append((*g,m[1]))
+    arm,pads=[],[]
+    with gzip.open(BUS,'rt') as f:
+        for l in f:
+            h='"body/hand"' in l[:60]
+            if not h and '"controls/touch_state"' not in l[:80]: continue
+            r=json.loads(l); b=r['b']
+            if h:
+                if b.get('pushed'): arm.append(r['at'])
+            elif any(x.get('active') for x in b.get('sources',())): pads.append(r['at'])
+    arm.sort();pads.sort()
+    near=lambda L,t:(lambda i:i<len(L) and L[i]<=t+5000)(bisect.bisect_left(L,t-5000))
+    print(f'of all looks {allt[2]} were told of a hand at that moment or in the minute before, {allt[1]} had it only in their own last words, {allt[0]} not at all');print(f'{nolook} looks; {len(looks)} say a hand is on it; rows with something: arm {len(arm)}, pads {len(pads)}')
+    WHAT=('not told of any','only in its own last words','told by the arm or the pads')
+    def table(rows,title):
+        c=collections.Counter()
+        for t,told,pic,_ in rows: c[(told,near(pads,t),near(arm,t))]+=1
+        print(f'\n{title}\n| the look | pads | arm | |\n|---|---|---|---:|')
+        for k,n in sorted(c.items(),reverse=True): print('| '+' | '.join((WHAT[k[0]],*('yes' if x else 'no' for x in k[1:])))+f' | {n} |')
+    table(looks,'by the look'); occ=[]
+    for x in sorted(looks):
+        if not occ or x[0]-occ[-1][-1][0]>60000: occ.append([x])
+        else: occ[-1].append(x)
+    table([(o[0][0],o[0][1],o[0][2],o[0][3]) for o in occ],'by the occasion, its first look')
+    json.dump([(x[0],x[2],x[3],near(pads,x[0]),near(arm,x[0])) for o in occ for x in o[:1] if not x[1]],open('priv/untold.json','w'))
