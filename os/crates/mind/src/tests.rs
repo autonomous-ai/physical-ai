@@ -2708,7 +2708,16 @@ fn the_lines_memory_found_closest_say_so_wherever_they_stand_by_time() {
     );
     // The model is told what the mark means.
     let acts = pai_msgs::ActLibrary::default();
-    assert!(crate::prompt(&acts, None, None, &lines).contains("\"closest\""));
+    let prompt = crate::prompt(&acts, None, None, &lines);
+    assert!(prompt.contains("\"closest\""));
+    // And that asked which people, it names each of them, closest or not.
+    assert!(
+        prompt.contains(&format!(
+            "answer from those that answer it, and one that doesn't is no answer. {} What memory holds:\n- ",
+            crate::remembered::EVERY_NAME
+        )),
+        "{prompt}"
+    );
 }
 
 /// What memory says of the days asked for is told less what it gave of them.

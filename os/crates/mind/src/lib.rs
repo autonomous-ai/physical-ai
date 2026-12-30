@@ -1752,8 +1752,10 @@ pub(crate) fn prompt_now(
              it waits for you now. A line says whose it is when that is known; a name \
              in one that isn't from the person here now may be somebody else's. The few marked \
              \"closest\" are what memory found nearest to this line: read them first, answer from \
-             one that answers it, and one that doesn't is no answer:",
+             those that answer it, and one that doesn't is no answer. ",
         );
+        text.push_str(remembered::EVERY_NAME);
+        text.push_str(" What memory holds:");
         for line in recalled {
             text.push_str("\n- ");
             text.push_str(line);
