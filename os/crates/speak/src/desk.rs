@@ -639,12 +639,8 @@ impl Desk {
             owed.line != verdict.line && (after || newest)
         };
         if !self.owed.as_ref().is_some_and(newer) {
-            // An answer that the mind began stays named beside this one: it says that once, and again only as it is over or
-            // another is begun. With none owed until now, what is left of that is of an answer long done, but where it is this line's:
-            // words of need are answered before their verdict.
-            if self.owed.is_none() {
-                self.given.take_if(|line| *line != verdict.line);
-            }
+            // An answer that the mind began stays named beside this one, whichever of the two is judged first: words of need are
+            // answered before their verdict. The mind says once that it begins one, and again as it is over or another is begun.
             self.owed = Some(Owed {
                 line: verdict.line.clone(),
                 settled: verdict.settled,

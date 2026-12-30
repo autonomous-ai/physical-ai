@@ -2682,3 +2682,30 @@ fn the_callers_open_line_is_waited_for_behind_anothers_lines() {
         assert!(!room.steps(40).is_empty(), "{others} lines of another");
     }
 }
+
+/// The same, and the other line is judged before the one that was answered at once; or that one is somebody else's by its
+/// verdict, as words of need are answered whoever they were said to.
+#[test]
+fn an_answer_begun_before_its_verdict_stays_named_whichever_line_is_judged_first() {
+    let decision = |over: bool| -> MindDecision {
+        let mut told: MindDecision = serde_json::from_value(
+            json!({"id": "l-1", "cause": "line", "cause_id": "l-1", "said": true}),
+        )
+        .unwrap();
+        told.over = over.then_some(pai_msgs::AnswerOver::Whole);
+        told
+    };
+    for to_the_lamp in [true, false] {
+        let mut room = Room::new();
+        room.desk.decided(&decision(false));
+        for (line, ended_us, open) in [("l-2", 2 * S, true), ("l-1", S, to_the_lamp)] {
+            room.desk.judged(&CallVerdict {
+                ended_us: Some(ended_us),
+                ..verdict(line, open)
+            });
+            assert_eq!(room.desk.answers(), Some(("l-1", true)), "{line}");
+        }
+        room.desk.decided(&decision(true));
+        assert_eq!(room.desk.answers(), Some(("l-2", true)));
+    }
+}
