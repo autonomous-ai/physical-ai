@@ -15,7 +15,7 @@ It reads `whose-40`, `about-30`, `greets20` and `yes-and-behind`, by the cases' 
   not taken   its last settled `call/verdict` is not open
   not known   no line was read of the clip, its verdict isn't settled, or it was taken and no decision on it is there. *What nobody recorded is no silence.*
 
-A spoken line is a clip's by when it sounded; a typed one by when it came. An answer is a line's by the id it names, or by the decision that asked for it, never by the clock.
+A spoken line is a clip's by when it sounded; a typed one by when it came. An answer is a line's by the id it names, or by the decision that asked for it, never by the clock; one given to several lines at once is each one's.
 
 Bars, set before any play. (1) Of the lines that want a word, none is taken and only looked at: no greeting, no answer to the lamp's question, none of the others. "Not taken" is told beside it: that's the
 judge's or the ear's. (2) Of the lines that want none, at most half as many get a word as without it. Fewer than four there without it: the list doesn't show the fault, and says nothing of (2).
@@ -53,20 +53,26 @@ def record(folder):
             if body.get("settled"):
                 taken[body["line"]] = bool((body.get("called") or {}).get("open"))
         elif row["t"] == "mind/decision":
-            line = body.get("cause_id")
-            of_ask[body.get("id")] = line
-            decided[line] = body.get("quiet")
+            # One answer may be to several lines (`also`): what came of it came of each.
+            its = [body.get("cause_id"), *(body.get("also") or [])]
+            of_ask[body.get("id")] = its
+            for line in its:
+                decided[line] = body.get("quiet")
             if any(act.get("actor") != "body" for act in body.get("acts") or []):
-                done.add(line)
+                done.update(its)
         elif body.get("text") or body.get("private_read"):
             said.append((body.get("answers"), body.get("ask") or ""))
     for answers, ask in said:
-        done.add(answers or of_ask.get(re.sub(r"(-p\d+)?-s\d+$", "", ask)))
+        its = of_ask.get(re.sub(r"(-p\d+)?-s\d+$", "", ask), [])
+        done.update(its)
+        done.add(answers)
+    others = {line: its for its in of_ask.values() for line in its if len(its) > 1}
     for name in sorted(pathlib.Path(folder).glob("journal.txt*")):
         with (gzip.open if name.suffix == ".gz" else open)(name, "rt", errors="replace") as lines:
             for found in filter(None, map(ENDED.search, lines)):
-                if decided.get(found[1]) == "model_empty" and found[2] == "no word came":
-                    decided[found[1]] = "no word came"
+                for line in others.get(found[1], [found[1]]) if found[2] == "no word came" else []:
+                    if decided.get(line) == "model_empty":
+                        decided[line] = "no word came"
     return sounded(folder), typed, taken, decided, done - {None}
 
 
@@ -156,15 +162,17 @@ def test():
     with tempfile.TemporaryDirectory() as folder:
         def row(topic, at, **body):
             return json.dumps({"t": topic, "at": at, "b": body})
-        rows = [row("call/verdict", 100, line=line, settled=True, at_us=1, called={"open": True}) for line in "xyzwvu"]
+        rows = [row("call/verdict", 100, line=line, settled=True, at_us=1, called={"open": True}) for line in "xyzwvutsrq"]
         rows += [row("mind/decision", 200, id=f"d-1-{n}", cause="line", cause_id=line, acts=[], quiet=why) for n, (line, why) in enumerate(zip("xyzw", ("model_empty", "model_empty", None, "unsaid")))]
         rows += [row("mind/decision", 200, id="d-1-8", cause="line", cause_id="v", acts=[{"actor": "body", "verb": "move"}], quiet="acted"),
                  row("mind/decision", 200, id="d-1-9", cause="line", cause_id="u", acts=[{"actor": "body", "verb": "move"}, {"actor": "light", "verb": "light"}], quiet="acted")]
+        rows += [row("mind/decision", 200, id="d-1-10", cause="line", cause_id="t", also=["s"], acts=[], quiet="model_empty"), row("mind/decision", 200, id="d-1-11", cause="line", cause_id="r", also=["q"], acts=[])]
+        rows += [row("voice/line", 310, text="so", answers="r", ask="d-1-11-s1")]
         rows += [row("voice/line", 300, text="so", ask="d-1-2-p1-s2")]
         (pathlib.Path(folder) / "bus.jsonl").write_text("\n".join(rows))
         (pathlib.Path(folder) / "journal.txt").write_text("pai-mind: line x: whole; first words none, the end 9 ms after it came; 0 acts; quiet was chosen\npai-mind: line y: whole; first words none, the end 9 ms after it came; 0 acts; no word came\n")
         _, _, _, decided, done = record(folder)
-        assert decided == {"x": "model_empty", "y": "no word came", "z": None, "w": "unsaid", "v": "acted", "u": "acted"} and done == {"z", "u"}, (decided, done)
+        assert decided == {"x": "model_empty", "y": "no word came", "z": None, "w": "unsaid", "v": "acted", "u": "acted", "t": "model_empty", "s": "model_empty", "r": None, "q": None} and done == {"z", "u", "r", "q"}, (decided, done)
 
     def play(kind, word, looked=0, unknown=0):
         return [(kind, f"{kind}-{n:02}", WORD if n < word else LOOKED if n < word + looked else UNKNOWN if n >= 10 - unknown else NOT) for n in range(10)]
