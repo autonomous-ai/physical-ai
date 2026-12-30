@@ -5,7 +5,7 @@
     word_or_look.py ASKS.json OUT.jsonl [--say FILE] [--only-look [--second [--moments]]]     LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY, TALK; one call at a time; begun again it goes on where it stopped
 
 ASKS.json is what real_asks.py makes; it and OUT hold people's words and stay on this Mac. What is printed is numbers, kinds and the lines' numbers in ASKS.
-FILE: another wording than the PM's. --only-look: Builder 4's sentence, at its own place, as the program tells it; the half "as it was" is taken from OUT if it's there. With --second or --say FILE behind it, that wording at the same place; with --moments three moments of silence in the persona as well. --second [--moments] without --only-look: behind the line, in brackets. A line counts as answered with nothing if [quiet] comes before any word; a mark before it is told beside it, and so are words behind it. An answer with no word, no mark and no function is `empty`, and is no look.
+FILE: another wording than the PM's. --only-look: Builder 4's sentence, at its own place, as the program tells it; the half "as it was" is taken from OUT if it's there. With --second or --say FILE behind it, that wording at the same place; with --moments three moments of silence in the persona as well. --second [--moments] without --only-look: behind the line, in brackets. --persona PAIRS.json: Reviewer 6's file, [[words of the persona, the words in their place], ...], as well. A line counts as answered with nothing if [quiet] comes before any word; a mark before it is told beside it, and so are words behind it. An answer with no word, no mark and no function is `empty`, and is no look.
 Kinds: S a scrap, O others' talk: nothing was asked. The rest was said to it: G a greeting or its name, T goes on with what it said, C small talk, A an act, P pictures and projects, H thanks, V what it sees or does, Q a question, N "not you", R a story.
 Bars, the PM's, before any call: nothing asked: 90 of 128 end without a word, so 70 in 100 of those asked here · said to it: at most 2 lose their answer (nothing said and no function called). Fewer than 110 and 75 asked: no verdict.
 On our Qwen, which judges otherwise than the talk's own model ("without" beside what the lamp said shows by how much): a sign for building, no score. The requests are of the builds of 28 to 30 December."""
@@ -31,6 +31,11 @@ def with_it(messages, say):
 def in_moments(messages):
     first = messages[0]; assert first["content"].count(MOMENT) == 1, "the persona has no such moment"
     return [{**first, "content": first["content"].replace(MOMENT, MOMENTS)}, *messages[1:]]
+
+def in_persona(messages, pairs):
+    first = messages[0]; text = first["content"]
+    for old, new in pairs: assert text.count(old) == 1, "the persona has these words %d times: %s" % (text.count(old), old[:60]); text = text.replace(old, new)
+    return [{**first, "content": text}, *messages[1:]]
 
 def in_system(messages, say):
     first = messages[0]; head, deeds, tail = first["content"].rpartition(DEEDS)
@@ -83,6 +88,7 @@ def test(X):
     assert with_it([{"role": "user", "content": "Yeah."}], SAY)[-1]["content"].startswith("Yeah.\n\n(If") and with_it([1], None) == [1]
     m = in_system([{"role": "system", "content": "a" + DEEDS + " b"}, 1], "say"); assert m == [{"role": "system", "content": "a\n\nsay" + DEEDS + " b"}, 1] and in_system([{"content": "a"}], "say")[0]["content"] == "a\n\nsay"
     for x in X: assert in_moments(x["messages"])[0]["content"].count("[quiet]") == x["messages"][0]["content"].count("[quiet]") + 3
+    assert in_persona([{"content": "a b"}, 1], [["b", "c"]]) == [{"content": "a c"}, 1]
     good = {(i, w): ("[quiet]" if w == "say" and x["kind"] in NOTHING else "Hm?", []) for i, x in enumerate(X) for w in ("as", "say")}; assert "HELD" in verdict(X, good)[-1]
     lose = [i for i, x in enumerate(X) if x["kind"] not in NOTHING][:3]; assert verdict(X, {**good, **{(i, "say"): ("[quiet]", []) for i in lose}})[-1].endswith("MISSED") and verdict(X, {**good, **{(i, "say"): ("Hm?", []) for i, x in enumerate(X) if x["kind"] in NOTHING}})[-1].endswith("MISSED")
     assert verdict(X, {k: v for k, v in good.items() if k[0] < 50})[-1].startswith("NO VERDICT")
@@ -92,7 +98,7 @@ def test(X):
 def main():
     X = json.load(open(sys.argv[1]))
     if "--test" in sys.argv: return test(X)
-    say = open(sys.argv[sys.argv.index("--say") + 1]).read().strip() if "--say" in sys.argv else SAY; look = "--only-look" in sys.argv; say = SECOND if "--second" in sys.argv else ONLY_LOOK if look and "--say" not in sys.argv else say; out = sys.argv[2]; moments = "--moments" in sys.argv; say = say if look or say.startswith("(") else f"({say})"; key = say + " + three moments" * moments; R, lane = {}, Lane()
+    say = open(sys.argv[sys.argv.index("--say") + 1]).read().strip() if "--say" in sys.argv else SAY; look = "--only-look" in sys.argv; say = SECOND if "--second" in sys.argv else ONLY_LOOK if look and "--say" not in sys.argv else say; out = sys.argv[2]; moments = "--moments" in sys.argv; say = say if look or say.startswith("(") else f"({say})"; pairs = json.load(open(sys.argv[sys.argv.index("--persona") + 1])) if "--persona" in sys.argv else None; key = say + " + three moments" * moments + (" + persona " + json.dumps(pairs) if pairs else ""); R, lane = {}, Lane()
     if os.path.exists(out):
         for l in open(out): r = json.loads(l); R[r["n"], r["way"]] = (r["text"], r["calls"]) if r["way"] == "as" or r.get("say") == key else R.get((r["n"], r["way"]))
         R = {k: v for k, v in R.items() if v}
@@ -101,7 +107,7 @@ def main():
         for way, s in (("as", None), ("say", say)):
             if (i, way) in R: continue
             if look and s and not x["words"].strip() and (i, "as") in R: R[i, way] = R[i, "as"]; continue   # not told
-            m = in_moments(x["messages"]) if moments and s else x["messages"]
+            m = in_moments(x["messages"]) if moments and s else in_persona(x["messages"], pairs) if pairs and s else x["messages"]
             got = lane.ask(in_system(m, s) if look and s else with_it(m, s), x["tools"])
             if got is None: continue
             R[i, way] = got; open(out, "a").write(json.dumps({"n": i, "way": way, "say": s and key, "text": got[0], "calls": got[1]}, ensure_ascii=False) + "\n")
