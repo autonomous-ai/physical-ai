@@ -198,7 +198,7 @@ trạng thái lượt nói qua `hearing/turn` và gửi câu nghe được qua `
 Nếu người dùng gõ câu hỏi, `pai-mind` cũng có thể gửi câu đó qua `hearing/line`.
 `pai-world` đọc cả hai chủ đề. Xem [cách đèn trả lời và phát âm thanh](../voice-path.md).
 
-pai-world đọc `hearing/turn` của `pai-hear`, và `turn` của world view cho thấy điều đó. Với `hearing/line`, nó chỉ đọc id, câu đã xong chưa, có lời không và có `faced` không, cho `faced_line`. Lời đã nói chỉ đi vào `happened`.
+pai-world đọc trọn cả hai. Lượt nói là `turn` của world view. Một câu nằm ở `signals.line` khi đang được nói và vào `happened` khi đã xong, kèm lời, âm thanh và giọng nói của nó. Ai nói câu đó và người ấy có quay về phía đèn không (`who`, `face`, `faced`) thì `pai-world` tự thêm vào, vì phần nghe không thể biết. Với sự kiện `faced_line`, nó chỉ xét id của câu, câu đã xong chưa và `faced`.
 
 ## Chạy
 

@@ -231,7 +231,7 @@ An entry with `heard.called` or a later `judged` may carry `said_to` beside it (
 and the recognized line on `hearing/line`. A typed line can also come from `pai-mind`.
 `pai-world` reads both topics. For the reply, follow [`pai-speak` and playback](voice-path.md).
 
-Of these it reads the whole of `hearing/turn`, which the world view's `turn` shows, and of `hearing/line` only its id, whether it is over, whether it had words and whether it was `faced`, for `faced_line`. What was said goes to `happened` alone.
+It reads both whole. The turn is the world view's `turn`. A line goes to `signals.line` while it is said and to `happened` once it is over, with its words, its sound and its voice; who said it and whether they were turned to the lamp (`who`, `face`, `faced`) `pai-world` adds itself, as the hearing can't know ("Who said a line", above). For the event `faced_line` it goes by the line's id, that it is over and `faced` alone.
 
 ## Running it
 
