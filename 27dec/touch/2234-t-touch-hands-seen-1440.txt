@@ -1,0 +1,15 @@
+a8ec2de571, hands_seen.py, 30 Dec from 1440, the marks' times left out
+
+14:40:00 to 15:34:59, 55 min; the pads were read for 55 of them
+82 marks, 4 of them a hand at the lamp. The others by kind: other 78
+
+| mark | by the word | names the head or the button | the pads | the arm |
+|---|---|---|---|---|
+| (time left out) | hand | no | nothing | a hand |
+| (time left out) | hand | no | nothing | a hand |
+| (time left out) | hand | no | nothing | a hand |
+| (time left out) | hand | no | nothing | a hand |
+
+told with no such mark near: 0 (none); seen by the pads, never told: 0
+
+head or button named: 0 of 0 told, too few; elsewhere or not said: 0 of 4 with a word of the pads
