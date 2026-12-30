@@ -270,7 +270,10 @@ before the ask is out, so without this it asked the same question in three steps
 record, #12831 c8066171459). Told so, it asked again in 0 of 24 steps, not 8 (core-loop-m2,
 c8066931281). While `act/now` isn't heard nothing is told of it. Its own words to say are left out of what waits, above, so they are told once.
 
-**It thinks all the time, and is asked what it wants to do when something is new** (`src/weigh.rs`, #13038, 28 December). It was asked
+**Each thought is asked what it wants to do** (`Stream::is_asked`), as one begins only for something new or something it waited for (below, "It asks its model only to understand something new"; 30 December, #13196).
+*What follows is how it was while one thought began as the last one ended, and holds for a stream without `only_for_what_it_waits_for`; what counts as new there still says when somebody's own time has something to weigh.*
+
+**It was asked what it wants to do when something was new** (`src/weigh.rs`, #13038, 28 December). It was asked
 with every thought, some 1,430 times an hour, and one time in ten it said yes: of 148 moves an hour in its own time, 146 came with a
 thought of the clock's. With the same before it, what it chose last still stands.
 - **While nobody waits for it** (`View::waits_for_it`): in a talk with it, with an answer that it owes, a hand on it or somebody in need it is asked every
@@ -483,13 +486,12 @@ At 16:57 on Thursday, 31 moments alike, the last at 16:58 on Thursday:
 - **An entry says the time, not how long ago,** so it reads the same at the next step. A verdict on a line
   or what a person did after an act is told in it as it stands now.
 
-**Nonstop** (the product owner's "streaming means nonstop", #12464 c7973776660): while awake,
-the next step starts as soon as the last one ends, about one a second, each carrying everything
-new since. There is one way of stepping and no flag for another. A failed step waits 5 s before
+**One step at a time, and none without a reason** (below, "It asks its model only to understand something new"): between two, minutes may go by, and each carries everything
+new since the last. *From 23 to 30 December the next one started as soon as the last one ended, about one a second (#12464 c7973776660).* A failed step waits 5 s before
 the next, doubling while failures run, up to 60 s, so a relay that refuses or is down isn't asked
 once a second. A summary waiting is swapped in between two steps.
 
-A step is a **change** when one of eleven `world/events` kinds came since the last
+What a step is called, and with that what it looks at, isn't what begins it. It is a **change** when one of eleven `world/events` kinds came since the last
 (`WorldEventKind::starts_a_step`, contract 0.47: `arrived`, `left`, `face_came`, `facing`,
 `known`, the eyes know whose a face is (0.245), `touch`, `called`, its name heard, each time, `laughed`, `hand_raised`, a hand raised to it
 (0.101), `sudden_sound`, a knock or something dropped (0.106), and `faced_line`, a line said by someone turned to the lamp, once it is over), and its `cause_id` is the event's ref, a faced line's own
@@ -542,7 +544,7 @@ own line. `steps.md` goes by it: with somebody the curious kid, else the cat on 
 other event of the world's but its own doing, any line with words, whoever it is for, a sign-in, a stop. In a room with people
 that would leave no rhythm; in an empty one, whatever happens is news. It goes by who was there as the last step *began*: whoever
 speaks from behind is somebody there from their first word on. That somebody is there now is a change too, if the event that says so
-was lost. The next step begins as the last one ends, as ever, so today this changes what a step is called, that it is shown all of the newest pictures, and that it waits for no start of a skill's. After a failed step it waits that step's time,
+was lost. Whether a step begins is decided elsewhere ("It asks its model only to understand something new"), so this changes what a step is called, that it is shown all of the newest pictures, and that it waits for no start of a skill's. After a failed step it waits that step's time,
 as a talk in the next room would else ask a model that is down at each word. With somebody there nothing is different.
 
 **What they left there** (contract [0.527](contract/0.527.md), `Stream::they_left`). An exchange that memory calls left there, in which
@@ -590,7 +592,7 @@ It runs while it can think (`stream::awake`): **online, and with a fresh `world/
 
 **A mute doesn't stop its thinking** (the PM's ruling, 08:50 on #12464, c7975499673, on the
 product owner's one rule and his word that privacy comes last in development). A muted lamp
-with someone at it goes on stepping about once a second, and **each step still sends the
+with someone at it goes on thinking, whenever something is new or has come that it waited for, and **a step still sends the
 picture to the model through the relay**: what the eyes see of the person and what they are
 doing. A mute still does what it does: no hearing (a muted voice tells no `hearing/line`, so no
 words go) and no speech of its own; the stream can still nod and light. The privacy slide, quiet
@@ -605,7 +607,7 @@ this is. Of somebody it doesn't know by name nobody can tell, as another number 
 "Hey Lamp" and a tap stay `pai-mind`'s, so the lamp answers them meanwhile where it can. **A step in flight is never cut by a new
 moment** (the PM's design change, 23 Dec 06:50, #12464: on the main test lamp a line came every
 1 to 3 s, and every step was cut before it ended). Words said to the lamp alone let a step go that has none (`Stream::theirs_first`, above). What comes meanwhile waits for the next step,
-which carries all of it; an event that came meanwhile starts that step as soon as this one ends.
+which carries all of it. That one starts as soon as this one ends if something came that begins a step (the table above), and else with the next such thing.
 Only a forget, a person's stop or the camera closing lets a running step go. **A stuck step is let go: one that has no
 first word after 10 s** (`STEP_WITHIN`), journaled as failed, and the next one starts. One that writes may finish, however slow the evening: a connection that stands still in the middle is ended by the model's own `NEXT_WITHIN`, and an answer without an end by its length (`WRITES_MOST`, 1,000 tokens; a record has some 500 letters, the longest of a day 1,400). The same holds for what it sees, a moment kept and the page of the day (`Call::start`); where a thing is is two numbers, and has 100.
 While the ten seconds held for the last word, 39 of 434 thoughts in an hour were let go as they wrote, and with the wait of a failed one behind each the lamp had no thought for a third of that hour (30 December, #13196). The day's record says of each how many letters had come (`letters`); the day-so-far summary has 30 s. At most 48 of each (events, lines, frames) wait between
@@ -930,10 +932,10 @@ call again (`Stream::nobody_had`).
 
 **Sent to sleep, it doesn't think on by the clock** (`Stream::rests`, the PM's on #13006, 27 Dec). With its eyes and ears shut
 because somebody told it to sleep (`gate/senses`, `why: "put_to_sleep"`), nothing in the room is new to it, and each step
-asked the model the same thing: 33 times a minute on the virtual lamp. A step still begins with whatever happens, and what
-happened is told until a step has taken it. And beside a wake-up call that rang and that nobody has answered it thinks on as it does
-awake, since there the silence is the news and the second call is its to decide. The slide and a mute are no sleep: they change
-nothing here.
+asked the model the same thing: 33 times a minute on the virtual lamp. A step still begins with an hour it had named and with what stands in the table above down to `asked for`, and what
+happened is told until a step has taken it. What it waits for by name, and its own time to look up, rest. And beside a wake-up call that rang and that nobody has answered it thinks on as it does
+awake, since there the silence is the news and the second call is its to decide. The slide and a mute are no sleep, but with them
+these two rest as well: what can't be seen or heard can't come.
 
 **The feeling** is the one a step's `mood` answer names, the whole answer, with how strong it is after a
 comma (`small`, `medium` or `big`; none is `small`): `curious`, `excited`,
