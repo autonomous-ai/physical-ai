@@ -15,9 +15,13 @@ remarks of its own it has made from the earlier one on that subject to this one,
 **Who had asked** (`act/request`) stands beside each. One that nobody asked for on the bus, as a skill's in the lamp's own words, stands apart and is in no verdict (Quiet 2's HOLD, 29 December, 18:26): whether the judge is asked of those at all
 is what their row shows.
 
+**The journal of that moment isn't here**: not one line of `pai-mind`'s, whatever it says, in those 20 s. The lamp keeps its own for an hour or three alone (Reviewer 6, 8204673602 on #13165), and "not asked" there would put the blame on what is kept. Such a repeat is in no
+verdict. The same line in two files that overlap is one.
+
 **Set before the run,** for those that somebody asked for. Let go or nothing left, in more than half of those that weren't found: the fact is missing, and the mend is in what is kept and for whom. Perhaps shown in more than half: the small question is wrong, and it is counted by
 itself on these very lines. Under ten repeats: too few for either, read one by one and added to the next day."""
 import argparse
+import bisect
 import collections
 import datetime
 import gzip
@@ -33,7 +37,7 @@ KNOWN = re.compile(r"it wishes to bring up what it said .*about the same thing: 
 DENIED = re.compile(r"it wishes to bring up what it said .*about the same thing: ")
 UNKNOWN = "whether it brought this up before isn't known"
 BEFORE_MS = 20_000
-WAYS = FOUND, GONE, LEFT, NO_ANSWER, PERHAPS, OTHER, NO = ("found", "let go", "not asked, nothing said of it", "not asked in time", "perhaps shown", "a yes that isn't in the decision", "picked one and took it back")
+WAYS = FOUND, GONE, LEFT, NO_ANSWER, PERHAPS, OTHER, NO, UNWRITTEN = ("found", "let go", "not asked, nothing said of it", "not asked in time", "perhaps shown", "a yes that isn't in the decision", "picked one and took it back", "the journal of that moment isn't here")
 
 
 def when(line):
@@ -54,12 +58,13 @@ def judged(lines):
         way = (OTHER, None) if KNOWN.search(line) else (NO, None) if DENIED.search(line) else (NO_ANSWER, None) if UNKNOWN in line else (PERHAPS, int(found[1])) if (found := NONE_OF.search(line)) else None
         if way and (at := when(line)):
             out.append((at, *way))
-    return sorted(out, key=lambda one: one[0])
+    return sorted(set(out), key=lambda one: one[0])
 
 
-def count(said, journal, subjects, by):
-    """[(subject, ms, minutes since, way, shown, since, who asked for it or none)] of each repeat."""
+def count(said, journal, subjects, by, written=None):
+    """[(subject, ms, minutes since, way, shown, since, who asked for it or none)] of each repeat. `written`: the ms of every line of the journal, or none to take it as whole."""
     out = []
+    there = lambda at: written is None or bisect.bisect_right(written, at) > bisect.bisect_left(written, at - BEFORE_MS)
     for name, words in subjects.items():
         match, last = re.compile(words, re.I | re.S), None
         for n, (at, text, wish, judge) in enumerate(said):
@@ -67,7 +72,7 @@ def count(said, journal, subjects, by):
                 continue
             if last is not None:
                 near = [one for one in journal if at - BEFORE_MS <= one[0] <= at]
-                _, way, shown = near[-1] if near else (at, LEFT, None)
+                _, way, shown = near[-1] if near else (at, LEFT if there(at) else UNWRITTEN, None)
                 since = n - last
                 way = judge.replace("about an earlier one", FOUND) if judge != same_subject.NOT else GONE if shown is not None and shown < since else way
                 out.append((name, at, (at - said[last][0]) / 60_000, way, shown, since, by.get(wish)))
@@ -79,9 +84,11 @@ def tell(repeats, journal):
     print(f"{len(journal)} times the judge said something of an earlier remark in these files\n\n| when | subject | asked for by | minutes since | the earlier one | shown | since |\n|---|---|---|---:|---|---:|---:|")
     for name, at, minutes, way, shown, since, who in repeats:
         print(f"| {datetime.datetime.fromtimestamp(at / 1000, ZONE):%H:%M:%S} | {name} | {who or 'no ask on the bus'} | {minutes:.0f} | {way} | {'-' if shown is None else shown} | {since} |")
-    asked = [one for one in repeats if one[6]]
-    ways, others = collections.Counter(one[3] for one in asked), collections.Counter(one[3] for one in repeats if not one[6])
+    asked = [one for one in repeats if one[6] and one[3] != UNWRITTEN]
+    ways, others = collections.Counter(one[3] for one in asked), collections.Counter(one[3] for one in repeats if not one[6] and one[3] != UNWRITTEN)
     print("\nasked for: " + " · ".join(f"{way} {n}" for way, n in ways.most_common()) + "\nno ask on the bus, in no verdict: " + " · ".join(f"{way} {n}" for way, n in others.most_common()))
+    if unwritten := sum(one[3] == UNWRITTEN for one in repeats):
+        print(f"{UNWRITTEN}, so in no verdict: {unwritten}")
     if not journal:
         return print("no line of the judge's in the journal: nothing is told by this")
     if len(asked) < 10:
@@ -114,6 +121,13 @@ def test():
     assert tell(one(LEFT, None, 8) + one(PERHAPS, "thought", 6), judged(lines)) is None
     assert tell(one(LEFT, None, 20) + one(PERHAPS, "thought", 10), judged(lines)) == "it was shown, and the small question is wrong"
     assert tell(one(GONE, "thought", 10), judged(lines)) == "a fact is missing: the earlier one was let go"
+    # The journal of the last hour alone: what lies before it isn't "not asked", and a line that is in two files is one.
+    late = [none_of(60 * minute - 40_000, 9), note(60 * minute - 5_000, "anything"), *lines[4:]]
+    written = sorted(filter(None, map(when, late)))
+    ways = [one[3] for one in count(said, judged(late * 2), SUBJECTS, by, written)]
+    assert ways == [UNWRITTEN, UNWRITTEN, UNWRITTEN, LEFT, "found, left open"] and len(judged(late * 2)) == len(judged(late)), ways
+    assert tell(one(UNWRITTEN, "thought", 30) + one(PERHAPS, "thought", 9), judged(lines)) is None
+    assert tell(one(UNWRITTEN, "thought", 30) + one(PERHAPS, "thought", 10), judged(lines)) == "it was shown, and the small question is wrong"
     print("ok")
 
 
@@ -136,9 +150,10 @@ def main():
     real_talk.WANTED = ("voice/line", "mind/decision", "act/request")
     told = [row for name in given.bus for row in real_talk.rows(name) if begin <= row[0] < end]
     said = same_subject.remarks(told)
-    lines = (line for name in given.journal for line in (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")))
+    lines = [line for name in given.journal for line in (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace"))]
+    written = sorted(filter(None, map(when, lines)))
     journal = [one for one in judged(lines) if begin - BEFORE_MS <= one[0] < end]
-    return tell(count(said, journal, {**SUBJECTS, **dict(one.split("=", 1) for one in given.subject)}, same_subject.wishers(told)), journal)
+    return tell(count(said, journal, {**SUBJECTS, **dict(one.split("=", 1) for one in given.subject)}, same_subject.wishers(told), written), journal)
 
 
 if __name__ == "__main__":
