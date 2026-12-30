@@ -66,7 +66,7 @@
 //!   (`ears/classes`, clear of the lamp's own voice), what `pai-world` takes
 //!   for a laugh in the room (`world/events` `laughed`, `world/state`
 //!   `heard`; the Dec 22 build, piece 16).
-//! - `music UNTIL`: music plays in the room from now until then, as the ears say it (`ears/classes`).
+//! - `music UNTIL`: music plays until then. The ears keep reporting through the quiet after it (`ears/classes`).
 //! - `knock`: a short sound out of the room's quiet, as the ears say it (`ears/sudden`): a knock, a clap, something
 //!   dropped.
 //! - `air KEY=VALUE…`: what the air sensor reads from now on, said every 5 s as `pai-air` says it (`air/state`): `pm2_5`,
@@ -2211,7 +2211,9 @@ fn play_paced(
         // they laugh, laughter.
         let laughing = person.laughing_until_us.is_some_and(|until| now_us < until);
         let music = now_us < music_until_us;
-        if talking || laughing || music {
+        // Once the music starts, keep scoring the room through its rests and after the end.
+        // Without fresh scores the lamp can only say that it has lost the sound.
+        if talking || laughing || music_until_us != 0 {
             let window = SoundWindow {
                 start_us: now_us.saturating_sub(960_000),
                 end_us: now_us,
@@ -3471,6 +3473,37 @@ mod tests {
                 (12, Some((true, 0.0)))
             ]
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn music_leaves_fresh_scores_through_the_quiet() {
+        let dir = folder("music-quiet");
+        let events = parse("0:01 music 0:04\n0:07 music 0:10\n0:18 end\n").unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut samples = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            if at.subsec_millis() == 0 && matches!(at.as_secs(), 3 | 6 | 9 | 16) {
+                let heard = bus.latest(SoundClasses::TOPIC).unwrap().unwrap();
+                if let SoundClasses::Scored {
+                    scores,
+                    styles,
+                    window,
+                    ..
+                } = heard.parse::<SoundClasses>().unwrap()
+                {
+                    samples.push((scores.music, styles.is_empty(), window.end_us));
+                }
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(
+            samples.iter().map(|s| (s.0, s.1)).collect::<Vec<_>>(),
+            [(0.9, false), (0.0, true), (0.9, false), (0.0, true)]
+        );
+        assert!(samples[3].2 - samples[2].2 >= 6_000_000);
         let _ = fs::remove_dir_all(&dir);
     }
 
