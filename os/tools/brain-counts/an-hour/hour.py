@@ -50,6 +50,12 @@ def holds(groups, text):
     return all(any(re.search(rf"(?<![\w.]){re.escape(word)}(?![0-9a-z]|\.\d)", text.lower()) for word in group) for group in groups)
 
 
+def twice_the_middle(waits):
+    """The two middle ones of these seconds together, in whole ms; of an odd number the middle one twice."""
+    ms = sorted(round(wait * 1000) for wait in waits)
+    return ms[(len(ms) - 1) // 2] + ms[len(ms) // 2]
+
+
 def stands(wish, was, now):
     """Whether a setting stands as it was wished, or None where the record doesn't say. At its end already is no fault: whether the lamp said so a person reads."""
     if was is None or now is None:
@@ -213,8 +219,8 @@ def told(folder, marks, path=HERE / "an-hour.json"):
         return None
     # What rang into a line may be the reminder's own first sound.
     waits = [[row["after_s"] for row in part if row["after_s"] is not None and row["case"]["kind"] in ALIKE and row["says"] != "rung into"] for part in (all_of[:ENDS], all_of[-ENDS:])]
-    # In whole ms: 1.8 - 1.5 is a hair more than 0.3.
-    slower = None if min(map(len, waits)) < 5 else round(1000 * (statistics.median(waits[1]) - statistics.median(waits[0]))) / 1000
+    # Twice the middle, in whole ms: so half a millisecond is neither rounded away nor made by the machine (Rooms A, #13196).
+    slower = None if min(map(len, waits)) < 5 else (twice_the_middle(waits[1]) - twice_the_middle(waits[0])) / 2000
     print(f"\nfirst sound behind their words, the middle, {', '.join(ALIKE)}: " + " · ".join(f"{name} {ENDS} cases {statistics.median(part):.1f} s of {len(part)}" if part else f"{name} {ENDS} cases none" for name, part in zip(("first", "last"), waits)))
     counts, back = total["right"] + total["wrong"], kinds["back"]
     if total["to read"]:
@@ -351,6 +357,11 @@ def test():
         # The bar for its quickness, to the millisecond.
         for slow, held in ((299, True), (300, True), (301, False)):
             assert told(play(folder, slow=slow), read_all) is held, slow
+        for first in range(1_000, 3_000, 100):
+            for more, held in ((299, True), (300, True), (300.5, False), (301, False)):
+                late = [first + int(more)] * 3 + [first + round(more + 0.1)] * 3
+                slower = (twice_the_middle([ms / 1000 for ms in late]) - twice_the_middle([first / 1000] * 13)) / 2000
+                assert (slower <= SLOWER_S) is held, (first, more, slower)
         # Another list by the same reader: a setting by its own words, one let go, and no verdict.
         other = pathlib.Path(folder) / "other.json"
         wants = {"hour-09": next(one["stands"] for one in plan if one["id"] == "hour-09"), "hour-08": "let go"}
