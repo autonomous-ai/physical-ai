@@ -1326,7 +1326,7 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
             "Put right what you said or keep, or what they asked of you, when it is wrong or has changed. If it replaced something else (you are told), remember that again.",
             json!({"type": "object", "properties": {
                 "text": {"type": "string", "description": "what is right, whole"},
-                "number": {"type": "integer", "description": "of the kept thing, if told"},
+                "number": {"type": "integer", "description": "of what was kept or said that it puts right, if told"},
                 CHANGES_WISH: {"type": "integer", "description": "the one under \"What they asked of you\"; text is then all they ask now"},
                 UNTIL: {"type": "string", "description": "its end"}},
                 "required": ["text"]}),
