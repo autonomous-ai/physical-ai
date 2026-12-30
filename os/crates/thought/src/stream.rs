@@ -6575,6 +6575,9 @@ impl Stream {
                     (self.cut.iter()).find(|(of, _)| said.ask.as_ref() == Some(of))
             {
                 said.heard = Some(*heard);
+                // Its own remarks are written as they begin, and say nothing of an end: six a day were told as said, with "Oh, and my disk" for all of it (Reviewer 4 on #13270, 31 December).
+                let (_, unheard) = pai_mind::held::parts(&said.text, *heard, std::iter::empty());
+                said.cut |= !unheard.is_empty();
             }
         }
         // The talk's words are told too, and may come here before the line itself does.

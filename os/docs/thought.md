@@ -214,7 +214,7 @@ after all. They come from
 the lamp's own words and never a person's, so the stream knows what it already said and doesn't
 say it again (the product owner at the desk, the PM's 11:53 on #12464). They start no step. A
 forget lets them go, since a reply can hold what was forgotten; a wake keeps them, so its fresh
-conversation still knows what it said a minute ago.
+conversation still knows what it said a minute ago. A remark of its own has its line as it *begins*, which says nothing of an end: there it was cut where `act/progress` tells of less heard than was written.
 
 **The lamp's acts** (`stream::Did`, from the ends on `act/progress`) are in that list with how each went: `did`, `failed`,
 `cut` or `dropped`, why, and by whom. `your ask` says that a step of this run asked for it, and the act is

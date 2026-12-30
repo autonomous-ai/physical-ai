@@ -340,3 +340,46 @@ async fn a_sleeper_about_to_be_called_again_has_not_been_told() {
         assert!(asked.contains("nobody has answered yet"), "{asked}");
     }
 }
+
+/// Its own remark is written as it begins, so its line never says that it was cut: how much of it was heard comes later. Heard to its end it was said whole, whatever ended it.
+#[tokio::test]
+async fn a_remark_of_its_own_that_was_cut_is_told_as_cut() {
+    let words = "Oh, and my disk is nearly full.";
+    let all = words.chars().filter(|c| !c.is_whitespace()).count() as u32;
+    for (heard, told) in [
+        (
+            Some(8),
+            "you said: \"Oh, and my\" (cut short, and they did not hear: \"disk is nearly full.\")",
+        ),
+        (
+            Some(0),
+            "you had just begun to say: \"Oh, and my disk is nearly full.\" (cut short, and they heard almost none of it)",
+        ),
+        (Some(all), "you said: \"Oh, and my disk is nearly full.\"\n"),
+        (None, "you said: \"Oh, and my disk is nearly full.\"\n"),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["thought: listen\nactions: none"]); 3]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let fresh = Fresh {
+            said: vec![Said {
+                answers: None,
+                at_us: S,
+                text: words.into(),
+                cut: false,
+                heard: None,
+                ask: Some("7-0".into()),
+                own: true,
+                due: false,
+            }],
+            cut: heard
+                .into_iter()
+                .map(|heard| ("7-0".into(), heard))
+                .collect(),
+            ..Fresh::default()
+        };
+        stream.poll(2 * S, &awake(), fresh);
+        until_said(&mut stream, 3 * S, &awake()).await;
+        let asked = &model.asked()[0].words;
+        assert!(asked.contains(told), "{heard:?}: {asked}");
+    }
+}
