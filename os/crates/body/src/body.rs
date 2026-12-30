@@ -379,7 +379,7 @@ const WAKE_MOVED: u16 = 3;
 /// short of home, the yaw 11 and the roll 17: from below, these servos
 /// (pitch gain P 32, roll and yaw 16) do not close the last 30 to 40
 /// counts. Farther than this from home it has not woken, and the run ends.
-const WAKE_SETTLE: u16 = 50;
+pub(crate) const WAKE_SETTLE: u16 = 50;
 /// How far the shoulder or the elbow may sway while the lamp wakes before
 /// that is taken for a move: on lamp-4ace on 2026-10-14 the shoulder moved
 /// from 2,050 to 2,057 as the base turned 189 counts of its wake, one over
@@ -2202,6 +2202,8 @@ pub struct Glimpse {
     /// map keeps it, while the map holds): what a holder's look is judged
     /// against (lamp-75c9, 7 Nov: a resting head stopped 17 short).
     pub wanted: [u16; 3],
+    /// The same with the move laid over it, while one plays.
+    pub moving: [Option<u16>; 3],
     pub positions: [u16; 3],
     pub loads: [u16; 3],
     /// What each of the three joints' temperature register reads.
@@ -13613,6 +13615,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 wanted.map(|wanted| wanted.round().clamp(0.0, 4_095.0) as u16)
             },
+            moving: std::array::from_fn(|index| moving_of(&wanted_of, index)),
             positions: COMMANDED.map(|joint| samples[joint.index()].position),
             loads: COMMANDED.map(|joint| samples[joint.index()].load),
             temperatures: COMMANDED.map(|joint| samples[joint.index()].temperature),
