@@ -1,0 +1,80 @@
+01	short	Your tea is ready.
+02	short	Can you hear me now?
+03	short	I turned the light down.
+04	short	The front door is open.
+05	short	Which one should I keep?
+06	short	There is no rush.
+07	short	You have a new message.
+08	short	Would you like some quiet?
+09	short	I lost my place.
+10	short	Your notes are ready.
+11	short	Shall I start again?
+12	short	The blue one is yours.
+13	long	When the rain finally stopped, the fox folded his umbrella and carried it home under his arm.
+14	long	If you leave the package on the kitchen table, I can remind you to take it when you go.
+15	long	I found the first draft of your letter in the folder you shared with me last week.
+16	long	Would you like me to keep the reading light on until you finish the last chapter of your book?
+17	long	The train is running late because a tree came down across the tracks just outside the station.
+18	long	The little boat drifted past the last house on the river, and even the dog fell asleep.
+19	long	You asked me to let you know when the bread had cooled enough to put away.
+20	long	The red button pauses the recording, and the smaller one next to it plays the last part again.
+21	long	I can see the corner of the paper if you move your hand a little to the left.
+22	long	Should I read the rest of the directions aloud while you look for a place to park?
+23	long	Your camera is off, so I can hear what you say but I cannot see the drawing.
+24	long	Every morning the keeper took a cup of coffee up the narrow stairs to the top of the lighthouse.
+25	names	Alex asked for the meeting notes.
+26	names	Shall I tell Sofia you called?
+27	names	Maya left a message for Daniel.
+28	names	Please give the blue folder to James.
+29	names	I found a letter from Priya.
+30	names	Noah is waiting by the door.
+31	names	Can I send this to Hannah?
+32	names	Marcus moved the call to Friday.
+33	names	Your next appointment is with Fatima.
+34	names	Grace and Oliver are both here.
+35	times	Your alarm is set for 7:15 tomorrow morning.
+36	times	It is 8:05 in the evening.
+37	times	The next train leaves at 12:30.
+38	times	You have 3 minutes and 20 seconds left.
+39	times	The call starts at 9:45 on Monday.
+40	times	Should I wake you at 6:00?
+41	times	Your last reminder went off at 11:59.
+42	times	The office closes at 5:30 this afternoon.
+43	times	I moved the appointment from 2:10 to 2:40.
+44	times	The rice has another 15 minutes to go.
+45	numbers	You have 14 unread messages.
+46	numbers	The temperature is 21 degrees.
+47	numbers	Your battery is at 58 percent.
+48	numbers	I counted 105 pages in the file.
+49	numbers	Would you like the volume at 35 percent?
+50	numbers	Your total comes to 42 dollars and 50 cents.
+51	numbers	The bus stops at platform 13.
+52	numbers	You walked 2,500 steps this morning.
+53	numbers	There are 19 people on the list.
+54	numbers	The recipe calls for 250 grams of flour.
+55	numbers	Please turn to page 67.
+56	numbers	The code on the card is 482.
+57	German	The German word for breakfast is Frühstück.
+58	German	Your train to München leaves tomorrow.
+59	German	You can say guten Morgen before lunch.
+60	German	The sign above the door says Ausgang.
+61	German	Would you like to practice saying Entschuldigung?
+62	German	We can start with a simple Danke.
+63	German	The German word for key is Schlüssel.
+64	German	Your next stop is Düsseldorf.
+65	German	The note ends with gute Nacht.
+66	German	Would you like directions to the Bahnhof?
+67	German	The invitation says herzlich willkommen.
+68	German	Anna asked for a glass of Wasser.
+69	Vietnamese	The Vietnamese greeting is xin chào.
+70	Vietnamese	Your flight to Hà Nội leaves tomorrow.
+71	Vietnamese	You can thank them by saying cảm ơn.
+72	Vietnamese	The lunch menu includes bánh mì.
+73	Vietnamese	Would you like directions to Đà Nẵng?
+74	Vietnamese	Your shopping list starts with cà phê.
+75	Vietnamese	The Vietnamese word for water is nước.
+76	Vietnamese	You can say chúc ngủ ngon before bed.
+77	Vietnamese	The next train stops in Huế.
+78	Vietnamese	Your friend ordered a bowl of phở.
+79	Vietnamese	The note on the box says trà xanh.
+80	Vietnamese	Would you like me to call Minh?
