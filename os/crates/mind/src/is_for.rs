@@ -9,8 +9,7 @@
 //! A danger is for everybody who can hear it, and that is a question of its own beside it, of the wish alone: what comes of it if nobody
 //! hears it. In the first one's words it took nine dangers of ten away, and asked whether something is going wrong at this moment it
 //! took ten remarks of 44 for one, most of them on the air. Put so it took none of 68 (28 Dec).
-use crate::for_me::quoted;
-use crate::guest::Answer;
+use crate::guest::{Answer, means_to_say};
 use crate::moment::quiet;
 use crate::{Mind, now};
 use serde_json::Value;
@@ -23,6 +22,8 @@ const HARM: &str = include_str!("harm.md");
 pub(crate) struct Asked {
     is_for: Answer,
     harm: Answer,
+    /// Its eyes saw that somebody will be hurt.
+    hurts: bool,
 }
 
 /// Who is with it, what was said lately, and `wish`. None where somebody is there, or nobody can say.
@@ -48,22 +49,26 @@ fn told(wish: &str, lately: &str, world: &Value) -> Option<String> {
 }
 
 impl Mind {
-    /// Begins to ask it of `wish`, beside whatever else is looked up for it.
+    /// Begins to ask it of `wish`, beside whatever else is looked up for it. What its eyes said of who will be hurt (`hurts`) goes with
+    /// the question about harm alone.
     pub(crate) fn ask_is_for(
         &self,
         wish: &str,
+        hurts: Option<&str>,
         lately: &str,
         world: Option<&Value>,
     ) -> Option<Asked> {
         let told = told(wish, lately, world?)?;
         Some(Asked {
             is_for: self.guest_ask(IS_FOR, told),
-            harm: self.guest_ask(HARM, format!("The lamp means to say: {}", quoted(wish))),
+            harm: self.guest_ask(HARM, means_to_say(wish, hurts)),
+            hurts: hurts.is_some(),
         })
     }
 
     /// Why it isn't said, if it isn't: nobody is here it is for, and no harm comes of it if nobody hears it. With no answer by `until` it
     /// isn't either, as nobody waits for it, and that is told as what it is: nobody has said then that nobody is here.
+    /// Did its eyes see that somebody will be hurt, it is said then: a word to an empty room costs less than a fire nobody is told of.
     pub(crate) async fn is_for_nobody(asked: Asked, until: Instant) -> Option<&'static str> {
         let (is_for, harm) = tokio::join!(
             Self::guest_word(asked.is_for, until),
@@ -71,6 +76,7 @@ impl Mind {
         );
         let why = match (is_for.as_deref(), harm.as_deref()) {
             (Some("yes"), _) | (_, Some("yes")) => None,
+            (_, None) if asked.hurts => None,
             (Some("no"), Some("no")) => Some(quiet::NOBODY),
             _ => Some(quiet::NO_VERDICT),
         };
