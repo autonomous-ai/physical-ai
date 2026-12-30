@@ -5653,6 +5653,126 @@ async fn the_record_says_what_ended_a_question() {
     }
 }
 
+/// Somebody at the desk looks up and down again every few seconds. A question that is out goes on through that and is answered, and the next
+/// one has it. By each turn of a head it began anew, and 50 of 73 were cut off before a word (Sixth on #13165, 30 Dec). A pat still ends it at once.
+#[tokio::test]
+async fn a_head_that_turns_ends_no_question_and_a_pat_does() {
+    const S: u64 = 1_000_000;
+    for (told, slight, ended) in [
+        ("facing (f)", true, "whole"),
+        ("facing_away (f)", true, "whole"),
+        ("petted (head)", false, "over_it_happened"),
+    ] {
+        let water = skill("sip-of-water", "A hint to drink.", &[], false);
+        let (hand, kept) = pai_ipc::day_record::DayRecord::for_test();
+        let (model, stream) = Picks::stream(&["none", "none"], &[water]);
+        let mut stream = stream.marked("r1").recorded(hand, "qwen");
+        let _ = stream.poll(60 * S, &awake(), Fresh::default());
+        // Before its answer is read.
+        let turn = Fresh {
+            events: vec![told.into()],
+            slight: Vec::from_iter(slight.then(|| told.into())),
+            ..Fresh::default()
+        };
+        let _ = stream.poll(61 * S, &awake(), turn);
+        for later in 1..40 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            let _ = stream.poll(61 * S + later * 100_000, &awake(), Fresh::default());
+        }
+        let ends: Vec<_> = (kept.try_iter())
+            .filter(|row| row.what == "answered" && row.id == "r1-1-fits")
+            .map(|row| row.facts["ended"].clone())
+            .collect();
+        assert_eq!(ends, [json!(ended)], "{told}");
+        // Once more, with what happened, and not a third time. The one let go had not reached the model.
+        let asked = model.asked();
+        assert_eq!(asked.len(), if slight { 2 } else { 1 }, "{told}: {asked:?}");
+        assert!(asked.last().unwrap().contains(told), "{asked:?}");
+    }
+}
+
+/// A skill has one turn in a moment, and a head that turns begins no new one: whoever looks up as it is picked, or after, isn't offered it
+/// again at once (Quiet 2 on #13196, 30 Dec). A pat does, also one that comes in the same instant as a turn.
+#[tokio::test]
+async fn a_head_that_turns_offers_no_skill_a_second_time() {
+    const S: u64 = 1_000_000;
+    let turn = || Fresh {
+        events: vec!["facing (f)".into()],
+        slight: vec!["facing (f)".into()],
+        ..Fresh::default()
+    };
+    let pat = || Fresh {
+        events: vec!["facing (f)".into(), "petted (head)".into()],
+        ..turn()
+    };
+    // What comes at 61 s, while the question is out, or at 65 s, when it is answered.
+    for (at_s, came, again) in [(61, turn(), 0), (65, turn(), 0), (65, pat(), 1)] {
+        let skills = ["sip-of-water", "stand-up"].map(|name| skill(name, "A hint.", &[], false));
+        let (model, stream) = Picks::stream(&["sip-of-water", "none", "none"], &skills);
+        let mut stream = stream;
+        let mut came = Some(came);
+        let _ = stream.poll(60 * S, &awake(), Fresh::default());
+        for tenth in 610..680 {
+            let fresh = came.take_if(|_| tenth == at_s * 10).unwrap_or_default();
+            let _ = stream.poll(tenth * 100_000, &awake(), fresh);
+            // Read from 62 s on: what comes at 61 s finds the question still out.
+            if tenth >= 620 {
+                tokio::time::sleep(Duration::from_millis(3)).await;
+            }
+        }
+        let asked = model.asked();
+        let offers = |ask: &&String| ask.contains("sip-of-water: ");
+        let offered = asked.iter().skip(1).filter(offers).count();
+        assert_eq!(offered, again, "{at_s}: {asked:#?}");
+        assert!(asked.len() > 1, "it is asked of the other: {asked:#?}");
+    }
+}
+
+/// Sentences between two others end no question whether a skill fits: it is answered, and all of them go along with one more. What was said to
+/// the lamp, to themselves, or to nobody knows whom ends it: "my back hurts" is of them, and "not now" is for it.
+#[tokio::test]
+async fn a_sentence_for_somebody_else_ends_no_question() {
+    use pai_msgs::SaidTo;
+    const S: u64 = 1_000_000;
+    for (to, ends) in [
+        (Some(SaidTo::Person), false),
+        (Some(SaidTo::Phone), false),
+        (Some(SaidTo::Radio), false),
+        (Some(SaidTo::Themselves), true),
+        (Some(SaidTo::NotKnown), true),
+        (None, true),
+    ] {
+        let water = skill("sip-of-water", "A hint to drink.", &[], false);
+        let (hand, kept) = pai_ipc::day_record::DayRecord::for_test();
+        let (model, stream) = Picks::stream(&[], &[water]);
+        let mut stream = stream.marked("r1").recorded(hand, "qwen");
+        let said = |at_s: u64, words: &str| Fresh {
+            said_to: Vec::from_iter(to.map(|to| (format!("line-{}", at_s * S), to))),
+            ..judged(at_s * S, words)
+        };
+        // Its answer isn't read before both have been said.
+        let _ = stream.poll(60 * S, &awake(), Fresh::default());
+        let _ = stream.poll(61 * S, &awake(), said(61, "My back hurts."));
+        let _ = stream.poll(62 * S, &awake(), said(62, "Lunch is at one."));
+        picked(&mut stream, 63 * S, &awake(), Fresh::default()).await;
+        let rows: Vec<_> = kept.try_iter().collect();
+        let of = |what: &str| {
+            rows.iter()
+                .filter(|row| row.what == what && row.id.ends_with("-fits"))
+                .collect::<Vec<_>>()
+        };
+        let first = of("answered")[0].facts["ended"].clone();
+        let ended = if ends { "over_somebody_spoke" } else { "whole" };
+        assert_eq!(first, json!(ended), "{to:?}");
+        assert_eq!(of("asked").len(), if ends { 3 } else { 2 }, "{to:?}");
+        let asked = model.asked().pop().unwrap();
+        assert!(
+            asked.contains("My back hurts.") && asked.contains("Lunch is at one."),
+            "{to:?}: {asked}"
+        );
+    }
+}
+
 /// An answer that takes long counts for as long as the moment it was asked for lasts, and no longer:
 /// minutes that pass change nothing, somebody who comes does.
 #[tokio::test]
