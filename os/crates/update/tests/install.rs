@@ -3607,6 +3607,22 @@ fn the_bundle_contains_only_enabled_skills_and_no_parked_files() {
     }
 }
 
+/// Stuffy air is in the product's install again, alone of the optional nudges (the PM, 30 Dec, #13165
+/// c8205931251): a lamp gets it as a core skill, and the bundle carries it.
+#[test]
+fn stuffy_air_is_in_the_product_install() {
+    assert!(install::PRODUCT_SKILLS.contains(&"stuffy-air"));
+    assert!(
+        !(install::NOT_PRODUCT_SKILLS.iter()).any(|(name, _)| *name == "stuffy-air"),
+        "stuffy-air is not left out"
+    );
+    for nudge in ["rest-your-eyes", "sip-of-water", "stand-up", "wind-down"] {
+        assert!(!install::PRODUCT_SKILLS.contains(&nudge), "{nudge}");
+    }
+    let bundle = pai_update::product_skills::make(&skills_root(), install::PRODUCT_SKILLS).unwrap();
+    assert!(bundle.skills.iter().any(|skill| skill == "stuffy-air"));
+}
+
 /// #811, from lamp-06c1, and every skill since (the owner, 19 Oct): a home
 /// lamp gets `pai-skills` and every product skill whole but its tests,
 /// byte for byte, and no other skill. Installed
@@ -3742,7 +3758,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .iter()
         .map(|name| pai_skills::load(&root.join(name)).unwrap())
         .collect();
-    assert_eq!(installed.len(), 10);
+    assert_eq!(installed.len(), 11);
     assert!(!root.join("prepare-unplug").exists());
     assert!(!root.join("bedtime-morning").exists());
     assert!(
@@ -3752,7 +3768,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     assert!(!root.join("sit-back").exists());
     let inventory = pai_skills::load_each(&root);
-    assert_eq!(inventory.len(), 10);
+    assert_eq!(inventory.len(), 11);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = pai_skills::package::list(&root).unwrap();
     assert!(
@@ -3767,7 +3783,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     let (live, errors) = pai_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 10);
+    assert_eq!(live.len(), 11);
     assert!(installed.iter().all(|skill| skill.enabled));
     assert_eq!(
         pai_skills::tools_file(&installed),

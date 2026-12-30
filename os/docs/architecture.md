@@ -616,7 +616,7 @@ flowchart LR
 | `ears/sudden` (pai-ears) | pai-expression | a startle at a sudden sound |
 | `ears/classes` (pai-ears, 2 a second) | pai-world (`heard`) | the thinking knows of a laugh and of music |
 | `room/activity` (pai-eyes), `humans/doing` (pai-seen) | pai-skills (posture), pai-expression, pai-world (`signals.desk`) | a nudge to sit back, and the mind knows how long the person has been at the desk |
-| `air/state` (pai-air) | pai-world | the voice can say what the air is like when asked; the air-nudge skills are optional, installed by choice (#10573) |
+| `air/state` (pai-air) | pai-world | the voice can say what the air is like when asked; Stuffy air is a core skill in the product's install again (the PM, 30 Dec, #13165 c8205931251); Smoky air waits for its measurement |
 
 pai-skills reads only the topics its installed skills' triggers name, so its rows change with the skills; the rows above name the skills the product installs by default.
 

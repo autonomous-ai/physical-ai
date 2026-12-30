@@ -6919,7 +6919,6 @@ fn retired(folder: &Path) -> bool {
         "stand-up",
         "startle",
         "stretch-break",
-        "stuffy-air",
         "task-news",
         "watch-you-leave",
         "welcome-back",
