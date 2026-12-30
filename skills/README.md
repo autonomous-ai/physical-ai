@@ -338,3 +338,28 @@ both are still to play.
 | [meal-check](meal-check/) | 3/3 | yes | — | yes | yes | — |
 | [wind-down](wind-down/) | 2/3 | yes | — | no | yes | — |
 | sit-back ([posture](posture/)) | 2/3 | no | — | yes | yes | — |
+
+## On a real lamp, 30 December, morning
+
+**30 December 2026, 10:20–11:16 · [Report](https://github.com/autonomous-ai/physical-ai/issues/13080#issuecomment-8209645017).**
+Same lamp, same way: the asks came from a speaker beside the lamp, the
+switches were read from the skills journal, and the answers were read from
+what the talk said. Each cell is right/played, and the first result of each
+trial is kept. People were talking near the lamp. Each first-try pause miss
+worked when asked again. Stop is still to play.
+
+| Skill | It's yours | Pause today | Stop | Off | On | Explain |
+| --- | ---: | --- | --- | --- | --- | --- |
+| [faq](faq/) | 4/4 | yes | — | yes | yes | yes |
+| [guard-mode](guard-mode/) | 4/4 | yes | — | yes | yes | yes |
+| [look-for-things](look-for-things/) | 4/4 | yes | — | yes | yes | yes |
+| [rest-your-eyes](rest-your-eyes/) | 4/4 | yes | — | yes | yes | yes |
+| [stand-up](stand-up/) | 4/4 | yes | — | yes | yes | yes |
+| [who-was-here](who-was-here/) | 4/4 | yes | — | yes | yes | yes |
+| [desk-tutor](desk-tutor/) | 3/4 | no | — | yes | yes | yes |
+| [pose](pose/) | 3/4 | yes | — | no | yes | yes |
+| [act-it-out](act-it-out/) | 3/4 | no | — | yes | yes | yes |
+| [light-scenes](light-scenes/) | 2/3 | no | — | — | yes | yes |
+
+Explain was also right for quiet-focus, meal-check, posture and move.
+Pose ran with its 1.1.0 page (#13194).
