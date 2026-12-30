@@ -116,7 +116,7 @@ ACT_TURNS = os.path.join(SCENE_FILES, "act-turns.thought.json")
 THOUGHT_FEELINGS = os.path.join(SCENE_FILES, "thought-feelings.thought.json")
 THOUGHT_FEELING_ACTS = os.path.join(SCENE_FILES, "thought-feeling-acts.thought.json")
 THOUGHT_REPLY = os.path.join(SCENE_FILES, "thought-reply.model.json")
-WARNING_TALKED_INTO = ("--brain", "--thought-script", os.path.join(SCENE_FILES, "thought-gave-way.thought.json"),
+WARNING_TALKED_INTO = ("--brain", "--lamp-speaks", "--thought-script", os.path.join(SCENE_FILES, "thought-gave-way.thought.json"),
                        "--mind-script", os.path.join(SCENE_FILES, "warning-talked-into.model.json"))
 THOUGHT_GAVE_WAY = ("--brain", "--thought-script", os.path.join(SCENE_FILES, "thought-gave-way.thought.json"),
                     "--mind-script", os.path.join(SCENE_FILES, "thought-gave-way.model.json"))

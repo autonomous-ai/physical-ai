@@ -1,7 +1,7 @@
 # The thinking has a danger to tell, and nobody is saying anything: the lamp calls it out. While it does, somebody asks it "what is it?".
 # That's a line to the lamp, and one of those ends what the lamp says of its own; the warning is said to its end, and the answer comes
 # behind it. What makes the thought begin is a laugh, as in `thought-gave-way`: both models are scripted here. Run it with
-# `run-scene.py warning-talked-into`, at real time.
+# `run-scene.py warning-talked-into`: the lamp's own `pai-speak` says it (`--lamp-speaks`), at real time.
 0:05 arrive
 0:08 sit
 0:15 laugh 0:16
