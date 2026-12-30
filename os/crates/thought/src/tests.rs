@@ -12902,6 +12902,7 @@ async fn eyes_shut_by_the_gate_never_offers_the_talk_a_picture() {
         assert!(!asks[0].words.contains("takes that one picture"));
     }
 }
+mod found_before;
 mod gap;
 mod night;
 mod still;
@@ -14906,4 +14907,64 @@ async fn what_it_saw_is_as_old_as_the_picture_that_still_shows_it() {
     assert_eq!((asked, saw(&stream)), (1, 191));
     stream.no_picture();
     assert_eq!(saw(&stream), 191);
+}
+
+/// Whether something they wait for has happened got no answer: it is asked again though nothing in the room is new, behind one thought and with the growing
+/// wait of a thought that failed. A service in trouble had a thought behind each question (core-loop-m2 and Reviewer 5, 30 December).
+#[tokio::test]
+async fn what_they_wait_for_is_asked_again_when_nobody_answered() {
+    struct Fails(Mutex<(usize, usize)>, usize);
+    impl Model for Fails {
+        fn ask(&self, ask: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
+            let told = ask.messages[0]["content"].as_str().unwrap_or_default();
+            let mut asked = self.0.lock().unwrap();
+            let waits = told.contains("This is what you wait for");
+            let fails = waits && asked.0 < self.1;
+            (asked.0, asked.1) = (asked.0 + usize::from(waits), asked.1 + usize::from(!waits));
+            let (tx, rx) = tokio::sync::mpsc::channel(4);
+            let answer = if waits {
+                "1: nobody came: not yet"
+            } else {
+                RECORD
+            };
+            tokio::spawn(async move {
+                let end = if fails {
+                    Piece::Failed("status 503".to_owned())
+                } else {
+                    let _ = tx.send(Piece::Text(answer.to_owned())).await;
+                    Piece::Done
+                };
+                let _ = tx.send(end).await;
+            });
+            rx
+        }
+    }
+    let view = View {
+        nobody_here: true,
+        once: vec![crate::once::Once {
+            back: pai_msgs::memory_asked::TakeBack::of(Some("p-ana"), 7),
+            what: "what they asked you to do once".into(),
+            waits: "\"When I'm back\". Asked by them, 45 min ago.".into(),
+        }],
+        ..awake()
+    };
+    for (failing, asked, thoughts) in [(1, 2..=2, 1..=2), (99, 3..=9, 3..=9)] {
+        let model = std::sync::Arc::new(Fails(Mutex::default(), failing));
+        let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+        for at_s in 60..180 {
+            let frames = vec![a_desk(at_s * 1_000_000, 0, false)];
+            let fresh = Fresh {
+                frames,
+                ..Fresh::default()
+            };
+            stream.poll(at_s * 1_000_000, &view, fresh);
+            for later in 1..4 {
+                tokio::time::sleep(Duration::from_millis(3)).await;
+                stream.poll(at_s * 1_000_000 + later, &view, Fresh::default());
+            }
+        }
+        let (questions, all) = *model.0.lock().unwrap();
+        assert!(asked.contains(&questions), "{failing}: {questions}");
+        assert!(thoughts.contains(&all), "{failing}: {all}");
+    }
 }
