@@ -19,7 +19,7 @@ const USAGE: &str = "usage: pai-thought replay FILE --waits FILE [--looks FILE] 
   --looks           when a look was another picture, one a line: `at`, how many ms its answer took (0), and `alone` where it had no older picture of that place beside it\n\
   --new-every       each Nth of those looks found something new (default 5)\n\
   --found           instead of each Nth: what a look would truly find, one line each: `at thing|who|them words`; `them`, of somebody there already, counts as a thing does, and so does one that doesn't say. The first of --looks\n\
-                    from then on tells it, once it's answered; one `alone` tells `them` only, and a thing or somebody is lost with it, as the next look is held against that\n\
+                    from then on tells it, once it's answered; one `alone` tells `them` only, and begins a thought as it's asked, which sees the thing or somebody for itself, as the next look is held against that\n\
                     picture, where they are already. Without --looks it's told at that moment; how long each took to its thought stands in the last line\n\
   --whole-after-ms  how long each thought takes (default 3000)\n\
   --wall            the wall clock at the first line, in ms since 1970, for hours like \"at 17:50\"; not needed where `at` is one\n\
@@ -283,6 +283,8 @@ struct Counted {
     /// When a face that had turned to it asked for a look.
     turned_looks: Vec<u64>,
     looks_alone: Alone,
+    /// The thoughts that began by such a look.
+    by_a_place: Alone,
     /// How long a question takes.
     a_question_ms: u64,
     /// Looks at which there was no `world/state` to go by.
@@ -324,7 +326,7 @@ struct Found {
     at_ms: u64,
     looked_ms: Option<u64>,
     thought_ms: Option<u64>,
-    /// The first look from then on had no older picture beside it, and no later one can say it.
+    /// The first look from then on had no older picture beside it, and no later one can say it: the thought which that one begins sees it, or none does.
     lost: bool,
 }
 
@@ -345,7 +347,7 @@ fn found_told(found: &[Found]) -> Value {
     json!({
         "n": found.len(),
         "no_look_told_it": found.iter().filter(|one| one.looked_ms.is_none()).count(),
-        "of_them_lost_to_a_look_alone": found.iter().filter(|one| one.lost).count(),
+        "of_them_in_a_place_it_did_not_know": found.iter().filter(|one| one.lost).count(),
         "no_thought_behind_it": found.iter().filter(|one| one.thought_ms.is_none()).count(),
         "a_thought_within_5_s": waited.iter().filter(|s| **s <= 5.0).count(),
         "to_the_thought_s": {"half": of(5), "nine_in_ten": of(9)},
@@ -449,9 +451,11 @@ fn print(counted: &Counted) {
     });
     let looks = counted.turned_looks.len();
     sum["looks_for_a_face_that_turned"] = json!({"n": looks, "an_hour": an_hour(looks as f64)});
-    let alone = counted.looks_alone;
-    if alone.n > 0 {
-        sum["looks_with_no_older_picture"] = json!({"n": alone.n, "an_hour": an_hour(alone.n as f64),
+    for (name, alone) in [
+        ("looks_with_no_older_picture", counted.looks_alone),
+        ("thoughts_by_a_place", counted.by_a_place),
+    ] {
+        sum[name] = json!({"n": alone.n, "an_hour": an_hour(alone.n as f64),
             "within_10_s_of_a_move": alone.behind_a_move, "of_these_the_thinkings_own": alone.behind_its_own,
             "with_nobody_there": alone.nobody_there, "most_in_one_absence": alone.most_with_nobody});
     }
@@ -557,6 +561,7 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
     let (mut told, mut looked) = (0, 0);
     // When the body last began or ended a move, and one the recorded thinking had asked for.
     let (mut moved_ms, mut own_ms) = (None, None);
+    let mut answers = Vec::<u64>::new();
     let tick_ms = TICK.as_millis() as u64;
     let mut now_ms = first.at_ms;
     while now_ms <= last.at_ms {
@@ -764,19 +769,28 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
             }
         }
         while let Some(tell) = tells.get(told).filter(|tell| tell.at_ms <= now_ms) {
-            fresh.saw(&finds(&tell.what, now, tell.since_ms * 1_000));
+            if tell.what != A_PLACE {
+                fresh.saw(&finds(&tell.what, now, tell.since_ms * 1_000));
+            }
             told += 1;
         }
         let facts = world.as_ref().map(|(_, world)| world);
         let somebody = facts.is_some_and(|world| world["here"]["someone"] == true);
         if somebody {
             counted.looks_alone.with_nobody_now = 0;
+            counted.by_a_place.with_nobody_now = 0;
         }
         while let Some(look) = (given.looks.get(looked)).filter(|look| look.at_ms <= now_ms) {
             if look.alone {
                 (counted.looks_alone).saw(now_ms, moved_ms, own_ms, somebody);
+                fresh.meets(now, None);
+                answers.push(now_ms + look.took_ms);
             }
             looked += 1;
+        }
+        // The thoughts of a replay are shown no picture, so each of these is told what the look saw as well.
+        for at_ms in answers.extract_if(.., |at_ms| *at_ms <= now_ms) {
+            fresh.met(at_ms * 1_000, None, "what is there");
         }
         counted.blind_ms += if facts.is_none() { tick_ms } else { 0 };
         let mut view = view_of(facts, online, (act.as_ref(), works.as_ref()), now);
@@ -816,6 +830,9 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
             if word == "turned" && !std::mem::take(&mut arrived) {
                 counted.turned_again.push(now_ms);
             }
+            if word == "a place" {
+                counted.by_a_place.saw(now_ms, moved_ms, own_ms, somebody);
+            }
             counted
                 .began
                 .push((now_ms, word, std::mem::take(&mut kinds)));
@@ -833,6 +850,9 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
     drop(asked);
     Ok(counted)
 }
+
+/// Of [`Tell::what`]: a look that says nothing of what is new, as the place was new to it, and begins a thought by [`Fresh::meets`].
+const A_PLACE: &str = "a place";
 
 /// What a look tells, once it's answered.
 struct Tell {
@@ -858,7 +878,9 @@ fn tells(given: &Given, from_ms: u64) -> (Vec<Tell>, Vec<Found>) {
         let (tell, since_ms, lost) = match looks.get(n) {
             None if looks.is_empty() => (Some(*at_ms), 0, false),
             None => (None, 0, false),
-            Some(look) if look.alone && !what.starts_with("them") => (None, 0, true),
+            Some(look) if look.alone && !what.starts_with("them") => {
+                (Some(look.at_ms), since_ms(n), true)
+            }
             Some(look) => (Some(look.at_ms + look.took_ms), since_ms(n), false),
         };
         found.push(Found {
@@ -870,7 +892,11 @@ fn tells(given: &Given, from_ms: u64) -> (Vec<Tell>, Vec<Found>) {
         tells.extend(tell.map(|at_ms| Tell {
             at_ms,
             looked_ms: looks.get(n).map_or(at_ms, |look| look.at_ms),
-            what: what.clone(),
+            what: if lost {
+                A_PLACE.to_owned()
+            } else {
+                what.clone()
+            },
             since_ms,
             of: Some(of),
         }));
@@ -891,7 +917,10 @@ fn tells(given: &Given, from_ms: u64) -> (Vec<Tell>, Vec<Found>) {
 
 /// A look for a face at `now_ms` tells what the next one by itself would have told, if that has been by now; its answer takes as long.
 fn told_sooner(tells: &mut [Tell], given: &Given, found: &mut [Found], now_ms: u64) {
-    for tell in tells.iter_mut().filter(|tell| tell.looked_ms > now_ms) {
+    for tell in tells
+        .iter_mut()
+        .filter(|tell| tell.looked_ms > now_ms && tell.what != A_PLACE)
+    {
         let Some(of) = tell.of.filter(|of| given.found_ms(*of) <= now_ms) else {
             continue;
         };
@@ -1180,6 +1209,7 @@ mod tests {
             told,
             [
                 (24_000, Some(0), 20_000),
+                (40_000, Some(1), 20_000),
                 (41_000, Some(2), 20_000),
                 (60_000, Some(3), 20_000)
             ]
@@ -1188,6 +1218,34 @@ mod tests {
         assert_eq!(lost, [false, true, false, false, false]);
         assert_eq!(found[4].looked_ms, None);
         assert!(Look::read("20000 soon").is_none());
+    }
+
+    /// A look at a place it doesn't know begins a thought as it's asked, and that one sees the cup put there before.
+    #[tokio::test]
+    async fn a_place_it_does_not_know_begins_a_thought_that_sees_what_is_there() {
+        let of: Vec<_> = (0..200)
+            .map(|at_s| world(at_s, "fresh", false).to_string())
+            .collect();
+        let at = |at_s: u64| 1_798_000_000_000 + at_s * 1_000;
+        let given = Given {
+            file: PathBuf::new(),
+            waits: vec!["nothing".to_owned()],
+            looks: vec![Look::read(&format!("{} 4000 alone", at(100))).unwrap()],
+            new_every: 5,
+            found: Some(vec![(at(90), "thing a cup".to_owned())]),
+            whole_after_ms: 3_000,
+            wall: None,
+            skills: Vec::new(),
+        };
+        let counted = replay(&lines(&of.join("\n")).unwrap(), &given)
+            .await
+            .unwrap();
+        let by: Vec<_> = (began(&counted).into_iter())
+            .filter(|(at_s, _)| *at_s > 0)
+            .collect();
+        assert_eq!(by, [(100, "a place")]);
+        assert!(counted.found[0].thought_ms.is_some_and(|ms| ms < at(102)));
+        assert_eq!((counted.looks_alone.n, counted.by_a_place.n), (1, 1));
     }
 
     /// Whoever came into the picture is told as somebody, and all else as a thing, as the program does where a look doesn't say.
