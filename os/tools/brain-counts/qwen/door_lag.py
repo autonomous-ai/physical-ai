@@ -2,6 +2,7 @@
 """Row 4 of #13196 (8218945541). Reader-marked event to first text at the lamp.
 
     python3 -B door_lag.py --old RECORD BEFORE.csv --new RECORD DOOR.csv
+    # Add --friend act to select only events marked act in the friend column.
     # Repeat --old and --new for pair two, in corresponding order.
     python3 -B door_lag.py --check RECORD 2026-12-30 15:50:04 16:50:04
     python3 -B door_lag.py --test
@@ -22,11 +23,10 @@ before asking. An interrupted answer does not settle the event. Keep the records
 and marks on the same machine. Output is aggregate only. No network or model.
 
 A miss is later than any answer, so it stands last and p50 / p90 are of all
-events, not of those that were answered (Quiet 2 on #13196). "never" says that
-a tenth, or half, were missed. Only an event whose thought can't be timed leaves
-the row without a verdict. LATER means that the door's p50 or p90 is later and
-events dealt out to both sides by lot are as much later in at most 5 of 100
-deals. Else it is NOT SHOWN TO BE LATER, which isn't as fast.
+events. For uncertain links or clocks, show bounds from instant to never on
+each side. Report the observed comparison separately from Quiet 2's exploratory
+shuffle. Events sharing a thought can be dependent. A shuffle assumes the two
+groups exchangeable and cannot establish equal speed.
 """
 import argparse
 import csv
@@ -39,7 +39,7 @@ from typing import Optional
 from lamp_d4 import timestamp, with_me
 
 
-NEVER = 10**9
+NEVER = 10**15
 DEALS = 2000
 
 
@@ -55,7 +55,7 @@ def by_lot(before, door, p, deals=DEALS):
     for _ in range(deals):
         draw.shuffle(all_)
         as_much += rank(all_[len(before):], p) - rank(all_[:len(before)], p) >= later
-    return later, as_much / deals
+    return later, (as_much + 1) / (deals + 1)
 
 
 def number(value):
@@ -121,6 +121,7 @@ class Mark:
     thought: str
     asked: Optional[int]
     event: str = ""
+    friend: str = ""
 
 
 def marks(lines):
@@ -144,7 +145,10 @@ def marks(lines):
             raise ValueError("Expected integer timestamps in milliseconds.")
         if any(len(x) != 13 for x in (at, asked) if x):
             raise ValueError("Expected Unix milliseconds, not seconds or microseconds.")
-        yield Mark(int(at), row.get("thought_id", "").strip(), int(asked) if asked else None, event)
+        friend = row.get("friend", "").strip().lower()
+        if "friend" in columns and friend not in ("act", "might", "no"):
+            raise ValueError("Unknown friend category.")
+        yield Mark(int(at), row.get("thought_id", "").strip(), int(asked) if asked else None, event, friend)
     if not seen:
         raise ValueError("Empty event sheet.")
 
@@ -186,6 +190,26 @@ class Count:
         return tuple(times[(len(times) * p - 1) // 100] for p in (50, 90))
 
 
+def bounds(count, p):
+    settled = count.every()
+    unknown = sum(count.status.values()) - len(settled)
+    return tuple(rank(settled + [limit] * unknown, p) for limit in (0, NEVER))
+
+
+def comparison(old, new):
+    """Compare the most favorable and least favorable assignments of unknown lags."""
+    if new[0] > old[1]:
+        return "LATER"
+    if new[1] < NEVER and new[1] <= old[0]:
+        return "NO LATER"
+    return "UNKNOWN"
+
+
+def display(pair):
+    low, high = ("never" if ms == NEVER else str(ms) for ms in pair)
+    return low if low == high else f"[{low}, {high}]"
+
+
 def report(before, door):
     print("Nearest-rank p50 / p90 in ms, timed events only. Percentiles do not add.")
     print("| side | events | timed | explicit misses | other unresolved | to ask | ask to first | event to first |")
@@ -200,18 +224,28 @@ def report(before, door):
         print("| " + " | ".join(map(str, cells)) + " |")
     for side, result in (("before", before), ("door", door)):
         print(side, dict(sorted(result.status.items())))
-    old, new = before.every(), door.every()
-    if not old or not new or any(sum(r.status.values()) != len(r.every()) for r in (before, door)):
-        print("Some events have a thought that can't be timed. No all-event timing verdict.")
+    if not sum(before.status.values()) or not sum(door.status.values()):
+        print("No events on at least one side. UNKNOWN")
         return None
-    shown = lambda ms: "never" if ms >= NEVER else str(ms)
-    said = "NOT SHOWN TO BE LATER"
+    old, new = before.every(), door.every()
+    settled = all(len(r.every()) == sum(r.status.values()) for r in (before, door))
+    decisions = []
+    diagnostic = "NOT SHOWN TO BE LATER"
     for p in (50, 90):
-        later, chance = by_lot(old, new, p)
-        said = "LATER" if later > 0 and chance <= 0.05 else said
-        print(f"All events, a miss last, p{p}: before {shown(rank(old, p))}, door {shown(rank(new, p))}. As much later by lot in {100 * chance:.0f} of 100")
-    print(said)
-    return said
+        a, b = bounds(before, p), bounds(door, p)
+        decisions.append(comparison(a, b))
+        print(f"All events, a miss last, p{p}: before {display(a)}, door {display(b)}. {decisions[-1]}")
+        if settled and not a[0] == b[0] == NEVER:
+            later, chance = by_lot(old, new, p)
+            if later > 0 and chance <= 0.05:
+                diagnostic = "LATER"
+            print(f"Exploratory shuffle p{p}: {100 * chance:.2f}% as much later or more")
+    observed = "LATER" if "LATER" in decisions else "UNKNOWN" if "UNKNOWN" in decisions else "NO LATER"
+    print("Observed p50 and p90 together:", observed)
+    if not settled or "UNKNOWN" in decisions:
+        return None
+    print("Shuffle at 5% per percentile (assumes exchangeable events):", diagnostic)
+    return diagnostic
 
 
 def check(index, start, end):
@@ -232,7 +266,7 @@ def check(index, start, end):
     return states, fast, unknown
 
 
-def compare(old, new):
+def compare(old, new, friend=None):
     if len(old) != len(new):
         raise ValueError("Match each before window with one door window.")
     seen = set()
@@ -252,6 +286,10 @@ def compare(old, new):
             if not index.asks:
                 raise ValueError("No Qwen thought starts in record.")
             side = Count()
+            if friend:
+                if any(not mark.friend for mark in events):
+                    raise ValueError("Need a complete friend column for this comparison.")
+                events = [mark for mark in events if mark.friend == friend]
             side.add(index, events)
             results.append(side)
             total.samples.extend(side.samples)
@@ -272,7 +310,10 @@ def main():
     group.add_argument("--check", nargs=4, metavar=("RECORD", "DAY", "FROM", "TO"))
     group.add_argument("--old", nargs=2, action="append", metavar=("RECORD", "SHEET"))
     parser.add_argument("--new", nargs=2, action="append", metavar=("RECORD", "SHEET"))
+    parser.add_argument("--friend", choices=("act", "might", "no"))
     args = parser.parse_args()
+    if args.friend and not args.old:
+        parser.error("--friend needs two marked sheets.")
     if bool(args.old) != bool(args.new):
         parser.error("Give --old and --new together.")
     if args.test:
@@ -283,7 +324,7 @@ def main():
         record, day, start, end = args.check
         check(Index.read(with_me.rows(record)), timestamp(day, start), timestamp(day, end))
     else:
-        compare(args.old, args.new)
+        compare(args.old, args.new, args.friend)
 
 
 if __name__ == "__main__":

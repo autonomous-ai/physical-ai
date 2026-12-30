@@ -101,6 +101,28 @@ class LagTest(unittest.TestCase):
         self.assertIn("p90: before 5500, door never", text)
         self.assertEqual(said(side(lags), side(lags[:28], 12, "incomplete"))[0], None)
 
+    def test_misses_and_bounds(self):
+        from door_lag import bounds, comparison, NEVER
+
+        def ranks(n, ms, miss=0):
+            r = Count(samples=[(0, ms, ms)] * n)
+            r.status.update({"whole": n, "miss": miss, "ask predates event": 100 - n - miss})
+            return bounds(r, 90)
+
+        self.assertEqual(comparison(ranks(97, 10000, 3), ranks(97, 8000, 3)), "NO LATER")
+        self.assertEqual(comparison(ranks(100, 10000), ranks(60, 8000, 40)), "LATER")
+        self.assertEqual(ranks(90, 8000, 10), (8000, 8000))
+        self.assertEqual(ranks(89, 8000, 10), (8000, NEVER))
+        self.assertEqual(comparison(ranks(100, 10000), ranks(89, 8000, 10)), "UNKNOWN")
+        self.assertEqual(comparison(ranks(99, 10000), ranks(99, 8000)), "NO LATER")
+        self.assertEqual(comparison(ranks(0, 0, 100), ranks(0, 0, 100)), "UNKNOWN")
+
+    def test_friend(self):
+        csv_text = "event_id,at_ms,thought_id,friend\na,1700000000000,,act\n"
+        self.assertEqual(next(marks(io.StringIO(csv_text))).friend, "act")
+        with self.assertRaises(ValueError):
+            list(marks(io.StringIO(csv_text.replace("act", "invalid"))))
+
     def test_window_start_and_end(self):
         data = Index.read([ask("x", 10), reply("x", 310, 0), ask("y", 20),
                            reply("y", 320, 100, "cut"), ask("z", 30)])
