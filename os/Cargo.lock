@@ -4047,6 +4047,7 @@ dependencies = [
  "pai-world",
  "serde",
  "serde_json",
+ "sha2",
  "signal-hook",
  "tempfile",
  "tokio",
