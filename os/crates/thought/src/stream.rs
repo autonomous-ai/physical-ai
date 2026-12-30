@@ -1521,10 +1521,14 @@ struct Larger {
     answered: bool,
 }
 
+pub(crate) fn jpeg_url(jpeg: &[u8]) -> String {
+    format!("data:image/jpeg;base64,{}", base64(jpeg))
+}
+
 impl Frame {
     /// The picture as a `data:` URL, for an `image_url` part.
     pub fn data_url(&self) -> String {
-        format!("data:image/jpeg;base64,{}", base64(&self.jpeg))
+        jpeg_url(&self.jpeg)
     }
 
     /// The same for the newest of a moment: the larger one, when there is one.

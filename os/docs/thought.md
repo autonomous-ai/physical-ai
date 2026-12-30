@@ -863,6 +863,8 @@ the day.
 - **What is asked** ([contract 0.123](contract/0.123.md)): what the picture of now shows
   (`deploy/robots/lamp/thought/describe.md`), beside the picture the last description *of the same place* is of, each with
   its age (`describe-again.md`). It never gets its old words: a mistake in them would be read as seen.
+- **The two pictures lie on each other** (`both.rs`, 31 December): both are cut to what both show, to the point, before they are asked of. The lamp breathes with its arm, and by 2 % of the width the model found something in 9 of 20
+  pairs of an empty office, by 5 % in 17, unshifted in 1. What is lost is the rim that one alone shows; what the thinking is shown is whole. Two that lie on each other already, or can't be read, go as they are.
 - **What is read of the answer:** its `changed:`, `thing:`, `who:`, `doing:` and `seen:` lines alone. On `changed: no` nothing is
   written but until when the scene was seen the same.
 - **The same place** is one that the lamp's own move between the two (`Glimpse::pose`) shifted by at most 5 % of the
