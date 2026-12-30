@@ -5728,6 +5728,51 @@ async fn a_head_that_turns_offers_no_skill_a_second_time() {
     }
 }
 
+/// Sentences between two others end no question whether a skill fits: it is answered, and all of them go along with one more. What was said to
+/// the lamp, to themselves, or to nobody knows whom ends it: "my back hurts" is of them, and "not now" is for it.
+#[tokio::test]
+async fn a_sentence_for_somebody_else_ends_no_question() {
+    use pai_msgs::SaidTo;
+    const S: u64 = 1_000_000;
+    for (to, ends) in [
+        (Some(SaidTo::Person), false),
+        (Some(SaidTo::Phone), false),
+        (Some(SaidTo::Radio), false),
+        (Some(SaidTo::Themselves), true),
+        (Some(SaidTo::NotKnown), true),
+        (None, true),
+    ] {
+        let water = skill("sip-of-water", "A hint to drink.", &[], false);
+        let (hand, kept) = pai_ipc::day_record::DayRecord::for_test();
+        let (model, stream) = Picks::stream(&[], &[water]);
+        let mut stream = stream.marked("r1").recorded(hand, "qwen");
+        let said = |at_s: u64, words: &str| Fresh {
+            said_to: Vec::from_iter(to.map(|to| (format!("line-{}", at_s * S), to))),
+            ..judged(at_s * S, words)
+        };
+        // Its answer isn't read before both have been said.
+        let _ = stream.poll(60 * S, &awake(), Fresh::default());
+        let _ = stream.poll(61 * S, &awake(), said(61, "My back hurts."));
+        let _ = stream.poll(62 * S, &awake(), said(62, "Lunch is at one."));
+        picked(&mut stream, 63 * S, &awake(), Fresh::default()).await;
+        let rows: Vec<_> = kept.try_iter().collect();
+        let of = |what: &str| {
+            rows.iter()
+                .filter(|row| row.what == what && row.id.ends_with("-fits"))
+                .collect::<Vec<_>>()
+        };
+        let first = of("answered")[0].facts["ended"].clone();
+        let ended = if ends { "over_somebody_spoke" } else { "whole" };
+        assert_eq!(first, json!(ended), "{to:?}");
+        assert_eq!(of("asked").len(), if ends { 3 } else { 2 }, "{to:?}");
+        let asked = model.asked().pop().unwrap();
+        assert!(
+            asked.contains("My back hurts.") && asked.contains("Lunch is at one."),
+            "{to:?}: {asked}"
+        );
+    }
+}
+
 /// An answer that takes long counts for as long as the moment it was asked for lasts, and no longer:
 /// minutes that pass change nothing, somebody who comes does.
 #[tokio::test]
