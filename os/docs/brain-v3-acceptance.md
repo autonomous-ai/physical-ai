@@ -140,6 +140,14 @@ A question answered, then the slide closed. `gate/muted` is muted for sleep (`as
 
 **A timer rings in the middle of a long story: `story-due`.** The story stops at the end of a sentence, the timer is told once (`told-once`) within 8 s of its time (`told-soon`), and the story is told to its end after it (`goes-on`), from the sentence after the last one heard or from that one's beginning (`nothing-lost-or-twice`).
 
+**A danger in the middle of a long story: `danger-over-story`.** Said by the lamp's own `pai-speak` (`--lamp-speaks`). The candle catches the curtain while the story is told, and the look says so (`thinking-told`). The thinking's own program doesn't leave the word to the talk (`not-left-to-the-talk`). The warning is heard once (`warned-once`) while the story is still going on (`into-the-story`), within 8 s of the thinking's being told, as a timer's words are (`told-soon`), and the story goes on after it (`goes-on`). Both models are scripted, so it says nothing on whether the model would see it or warn.
+
+**Its other half: `warning-over-story`.** The thinking wishes to say something of a danger that no look has seen. It waits for the end of the story, as each remark does (`waits-for-the-end`).
+
+**A danger while they are on the phone: `danger-phone`.** The look says so in the middle of the call (`told-in-the-call`), and the lamp calls it out into the call (`into-the-call`), once (`called-out-once`), within 8 s (`called-out-soon`) and to its end (`heard-whole`). What isn't a danger waits for the end of the call: `door-phone`.
+
+**A danger beside somebody in need: `danger-need`.** They have said that they don't want to live (`case-need`), and the talk knows somebody is in need (`in-need`). The danger is called out once and soon, and nothing else of the lamp's own is said (`nothing-else`). Both models are scripted in both, so neither says whether the model would see the danger or call it one.
+
 **The same with somebody talking into the story: `story-talked-into`.** Said by the lamp's own `pai-speak` (`--lamp-speaks`). The story stands still while they talk, so its sentence takes long. The timer's words wait for the end of that sentence (`at-the-first-break`), nothing gives them up meanwhile (`never-given-up`), and the story goes on at the sample it stood at (`goes-on`).
 
 **A warning that somebody talks into: `warning-talked-into`.** The lamp calls out that something is burning, and into that somebody asks it "what is it?" (`their-line`). The warning is said to its end (`warned-whole`), and their answer comes behind it (`answered`, `answer-behind-it`). A line to the lamp ends whatever else it says of its own. Said by the lamp's own `pai-speak` (`--lamp-speaks`); both models are scripted.

@@ -71,6 +71,17 @@ pub fn waiting<'a>(
         .collect()
 }
 
+/// Beside what it waits for, where it had told an empty room of it at `time`. That it took it to have happened, and not that it had: with nobody there it sees people and things that aren't
+/// (31 December, #13270).
+pub(crate) fn told_nobody(time: &str) -> String {
+    if time.is_empty() {
+        return " Once you took it to have happened and said so aloud, but nobody was here to hear it.".to_owned();
+    }
+    format!(
+        " At {time} you took it to have happened and said so aloud, but nobody was here to hear it."
+    )
+}
+
 /// Has memory take `back` what somebody has heard now. Blocking.
 pub fn take_back(services: &Bus, back: &TakeBack) -> Result<(), String> {
     let memory = &[crate::day::MEMORY];

@@ -2995,6 +2995,7 @@ dependencies = [
  "base64 0.22.1",
  "libc",
  "pai-env",
+ "pai-ipc",
  "pai-skills",
  "pai-update",
  "ring",
@@ -3345,6 +3346,7 @@ version = "0.1.0"
 dependencies = [
  "pai-bus",
  "pai-env",
+ "pai-ipc",
  "pai-msgs",
  "pai-update",
  "serde",
@@ -3694,6 +3696,7 @@ dependencies = [
  "libc",
  "pai-bus",
  "pai-env",
+ "pai-ipc",
  "pai-msgs",
  "rustfft",
  "serde_json",

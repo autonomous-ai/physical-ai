@@ -16,6 +16,8 @@ path = "src/main.rs"
 
 [dependencies]
 pai-env = { path = "../pai-env" }
+# Its log lines never hold it up (`log_relay`).
+pai-ipc = { path = "../ipc" }
 libc = "0.2"
 # Nine's FORMAT 2 reader (piece 1): the signature and every file checked there.
 pai-skills = { path = "../skills" }
@@ -25,6 +27,8 @@ serde_json.workspace = true
 sha2.workspace = true
 
 [dev-dependencies]
+# A log that takes no more (`log_relay`).
+pai-ipc = { path = "../ipc", features = ["test-seam"] }
 tempfile = "3"
 pai-update = { path = "../update" }
 ring = "0.17"

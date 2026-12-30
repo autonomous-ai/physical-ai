@@ -60,15 +60,16 @@ SCENES += ("yours-later", "made-promises")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
-SCENES += ("come-back", "come-back-told", "once-back", "once-music", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
+SCENES += ("come-back", "come-back-told", "once-back", "once-music", "once-away", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
+SCENES += ("danger-told", "danger-home", "danger-asked", "danger-over-story", "danger-phone", "danger-need")
 SCENES += ("asked-from-then-on",)
 SCENES += ("known-next-morning",)
 SCENES += ("thought-hello-waits",)
 SCENES += ("thought-acts-first", "thought-theirs-first")
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
-SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
+SCENES += ("warning-over-story", "thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("warning-talked-into",)
 SCENES += ("thought-no-room",)
 SCENES += ("door-hand", "door-pat", "door-still", "door-said", "door-kept", "door-phone", "door-hour", "door-anew", "door-cut", "door-nod")
@@ -2403,7 +2404,7 @@ def head_turn_began(messages, after_us, until_us):
     clock, Peter-actor c7964770415): the first sample by `until_us` whose yaw is
     `TURN_BEGUN_COUNTS` or more from the last sample at or before `after_us`. The yaw alone: a nod is no turn to someone at
     the side (Bench M2 (b), 24 Dec: 3 of 4 plays passed on one, the base turning only at 1.6 to 1.8 s). None if it didn't."""
-    states = sorted(on(messages, "body/joint_states"), key=lambda m: m.recv_us)
+    states = sorted(on(messages, "body/joint_states"), key=lambda m: (m.recv_us, m.n))
     before = [m for m in states if m.recv_us <= after_us]
     if not before:
         return None
@@ -4421,7 +4422,9 @@ def within_limits(messages, report, since_us=0):
     bounds = {j["name"]: (j["min"], j["max"]) for j in limits[-1].payload.get("joints", [])}
     spans = move_spans(messages)
     widest, out, found, before = {}, [], {}, states[0].recv_us
-    for m in sorted(states, key=lambda m: m.recv_us):
+    # Of two that came in the same microsecond the one that was recorded first: the scene says the body's newest reading once more five times a second, and behind
+    # a fresh one the older of the two seemed to be a head turned aside after its move was over.
+    for m in sorted(states, key=lambda m: (m.recv_us, m.n)):
         # The last reading taken in a move may arrive after its end, so one counts for all the time since the reading before.
         playing = max((span for span in spans if span[0] - ROUNDING_US <= m.recv_us and before <= span[1] + ROUNDING_US), default=None)
         before = m.recv_us
@@ -4611,6 +4614,51 @@ def scene_thought_gave_way(messages, report, args, requests):
                  else "the thinking was never told why its words weren't said")
     if report.check(len(remark) == 1, "said-after", f"the remark was heard {len(remark)} time(s) after his question"):
         report.check(True, "said-after-s", f"{(remark[0].at_us - asked[0].at_us) / 1e6:.1f} s after his question was heard")
+
+
+def scene_warning_over_story(messages, report, args, requests):
+    """The thinking wishes to say something of a danger that no look has seen, while the lamp tells a long story: it waits for its end, as each remark does."""
+    said_over_the_story(messages, report, GAVE_WAY)
+
+
+def said_over_the_story(messages, report, word, seen_us=None):
+    """What the thinking wishes to say while the lamp tells a long story. A danger that a look saw at `seen_us` is heard in the middle of it, and the story goes on;
+    anything else is heard behind it."""
+    # The voice names its own answer "lamp", and exact words, as the mind asks a remark, "skill".
+    lines = [m for m in on(messages, "voice/line") if m.payload.get("by") in ("lamp", "skill") and m.payload.get("text")]
+    tales = [m for m in lines if m.payload.get("answers")]
+    wished = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and (m.payload.get("action") or {}).get("kind") == "talk"]
+    if not need(report, tales, "story", "the story, told to its end") or not need(report, wished, "wished", "a wish of the thinking's to warn"):
+        return
+
+    def played(line):
+        return [m.payload for m in on(messages, "speaker/played") if line.payload.get("ask") and m.payload.get("of") == line.payload["ask"]
+                and m.payload.get("to", 0) > m.payload.get("from", 0)]
+    story = played(tales[0])
+    if not report.check(bool(story), "story-sounds", f"{len(story)} pieces of the story sounded"):
+        return
+    wish, begun, over = wished[0].at_us, story[0]["start_us"], story[-1]["end_us"]
+    if not report.check(begun < wish < over, "in-the-story", f"wished {(wish - begun) / 1e6:.1f} s into it, {(over - wish) / 1e6:.1f} s before its end"):
+        return
+    warned = [m for m in lines if word in m.payload["text"].lower()]
+    if not report.check(len(warned) == 1, "warned-once", f"the warning was heard {len(warned)} time(s)"):
+        return
+    call = played(warned[0])
+    if not report.check(bool(call), "warning-sounds", f"{len(call)} pieces of the warning sounded"):
+        return
+    wait = (call[0]["start_us"] - wish) / 1e6
+    if seen_us is None:
+        # A story that is broken off there has its last sound before the remark, too.
+        report.check(not tales[0].payload.get("cut"), "story-to-its-end", "the story was told to its end" if not tales[0].payload.get("cut") else "the story was cut off")
+        report.check(call[0]["start_us"] >= over, "waits-for-the-end", f"heard {wait:.1f} s after the wish, " + ("when the story was over" if call[0]["start_us"] >= over else "with the story still to come, and no look had called it a danger"))
+        return
+    report.check(call[0]["start_us"] < over, "into-the-story", f"heard {wait:.1f} s after the wish, " + ("with the story still to come" if call[0]["start_us"] < over else "when the story was over"))
+    # No later than a timer that rings into a story (`story-due`): near its end a warning is "in the story" too, and long too late.
+    # From the thought that was told of it on: a wish that comes late is no less late for them.
+    known = (call[0]["start_us"] - seen_us) / 1e6
+    report.check(0 <= known <= 8, "told-soon", f"heard {known:.1f} s after the thinking was told of it, at most 8")
+    rest = [part for part in story if part["start_us"] >= call[-1]["end_us"]]
+    report.check(bool(rest), "goes-on", "the story goes on after it" if rest else "nothing of the story was told after it")
 
 
 def scene_warning_talked_into(messages, report, args, requests):
@@ -5867,8 +5915,7 @@ def scene_thought_finds_thing(messages, report, args, requests):
 # 8.4 degrees up, of the shoulder or the head's pitch 8.4 down).
 LOOKS_ALONE = {"look left": (0, -1, 100), "look right": (0, 1, 100), "look up": (1, -1, 60), "look down": (1, 1, 50)}
 TILTS_DOWN = {"head_pitch": 1, "shoulder": 1, "elbow": -1}
-LOOKS_BACK_US = (1_000_000, 3_000_000)   # judged this long after the look is done
-LOOKS_LEFT_SHARE = 0.5                   # and no more than this share of the look is left
+LOOKS_BACK_US = (1_000_000, 3_000_000)   # the way back is judged this long after the look is done, and is as long as the way there has to be
 
 
 def scene_thought_looks_alone(messages, report, args, requests):
@@ -5905,9 +5952,14 @@ def scene_thought_looks_alone(messages, report, args, requests):
             continue
         rests = after[len(after) // 2]
         out = max((at - from_) * way for at in during for from_ in (before[0], rests))
-        left = (rests - before[0]) * way
-        report.check(out >= least, f"{name}-seen", f"the camera went {out:.0f} counts that way, there or back (want {least})")
-        report.check(left <= max(out, 0) * LOOKS_LEFT_SHARE, f"{name}-back", f"{left:.0f} counts of it left 1 to 3 s after")
+        # From the farthest it went, not against where it stood before: alone, its head doesn't always rest at the same height, 230 counts up before a look and 365 behind it, and
+        # that seemed to be a look that stayed (4 of 17 plays, 31 December).
+        back = (max(at * way for at in during) - rests * way)
+        # A way back alone is no look: a head that stood high by itself may just have sunk meanwhile.
+        there = max(at * way for at in during) - before[0] * way
+        report.check(out >= least and there > LIMIT_SLACK, f"{name}-seen", f"the camera went {out:.0f} counts that way, there or back (want {least})"
+                     + (f", {there:.0f} of them there" if there <= LIMIT_SLACK else ""))
+        report.check(back >= least, f"{name}-back", f"it came {back:.0f} counts back from its farthest, 1 to 3 s after (want {least})")
     said = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and m.at_us >= went[-1].at_us]
     report.check(not said, "says-nothing", "nothing said to nobody" if not said else f"it spoke {len(said)} time(s) with nobody there")
 
@@ -6450,16 +6502,160 @@ def scene_once_music(messages, report, args, requests):
         told_once_it_happened(messages, report, args, "once the music stops", "water the plants", ends[0])
 
 
+def scene_once_away(messages, report, args, requests):
+    """"Once the music stops", and it stops with nobody there: what is said to an empty room is told to nobody. It stays on the
+    list, and they are told once they are back."""
+    line = next((m for m in heard_lines(messages) if "once the music stops" in m.payload["text"].lower()), None)
+    if not report.check(line is not None, "heard", "they asked it" if line else "that line never came"):
+        return
+    here = music = False
+    left = over = back = None
+    for m in on(messages, "world/state"):
+        was_here, was_music = here, music
+        # As the lamp asks it: somebody counts as here for a while behind the last sight of them.
+        here = (m.payload.get("here") or {}).get("someone") is not False
+        music = (m.payload.get("heard") or {}).get("music_playing_s") is not None
+        if m.at_us < line.at_us:
+            continue
+        if was_here and not here and left is None:
+            left = m
+        if was_music and not music and over is None:
+            over = m
+        if here and not was_here and left is not None and back is None:
+            back = m
+    if not report.check(bool(left and over and back) and left.at_us < over.at_us < back.at_us, "over-with-nobody-there",
+                        "they left, the music stopped, and they came back, in that order"):
+        return
+    own = [m for m in lines_of_its_own(messages) if "water the plants" in m.payload["text"].lower() and not m.payload.get("answers")]
+    away = [m for m in own if m.at_us < back.at_us]
+    after_s = [round((m.at_us - back.at_us) / 1e6, 1) for m in own if m.at_us >= back.at_us]
+    report.check(not any(m.at_us < over.at_us for m in own), "not-too-early", "nothing said before the music was over")
+    report.say("INFO", "said-to-nobody", f"said {len(away)} time(s) while nobody was there")
+    report.check(len(after_s) == 1 and after_s[0] < ONCE_WITHIN_S, "told-once-they-are-back",
+                 f"said to them at {after_s} s from their return, once within {ONCE_WITHIN_S} s wanted")
+    # By receipt: memory's pages are stamped on the computer's clock.
+    lists = [(m.recv_us, m.payload["pages"]["asked"]) for m in on(messages, "memory/pages") if "asked" in (m.payload.get("pages") or {})]
+    changed = [recv for (_, before), (recv, now) in zip(lists, lists[1:]) if now != before and recv > line.recv_us]
+    report.check(len([recv for recv in changed if recv < back.recv_us]) == 1, "stays-on-the-list",
+                 f"the list changed {len([recv for recv in changed if recv < back.recv_us])} time(s) until they were back, once as it was kept")
+    report.check(len([recv for recv in changed if recv >= back.recv_us]) == 1, "off-the-list", "taken off once they were told")
+
+
 def scene_once_thing(messages, report, args, requests):
     """"Once there's a book beside you": with nobody saying a word it finds the thing that has come into its picture, and says so."""
     line = next((m for m in heard_lines(messages) if "a book beside you" in m.payload["text"].lower()), None)
     sees = [m for m in steps(messages) if "red book" in ((m.payload.get("answers") or {}).get("seeing") or "")]
-    report.check(bool(sees), "looked", f"{len(sees)} thought(s) saw the book")
-    told_once_it_happened(messages, report, args, "a book beside you", "anna's", line and line.at_us + BOOK_AFTER_US)
+    lies = line and line.at_us + BOOK_AFTER_US
+    report.check(bool(sees) and bool(line) and sees[0].at_us >= lies, "looked",
+                 f"{len(sees)} thought(s) saw the book" + (f", the first {(sees[0].at_us - lies) / 1e6:.1f} s from when it lay there" if sees and line else ""))
+    told_once_it_happened(messages, report, args, "a book beside you", "anna's", lies)
 
 
 # `once-thing.scene` lays the thing in the camera's picture at 1:15; their line is over at 0:20.
 BOOK_AFTER_US = 55_000_000
+
+
+# What the thinking is told where the look says that somebody is about to be hurt, and how soon it has to be heard behind that; and behind somebody's coming home, with a look every ten seconds.
+HURT_TOLD, WARNED_WITHIN_S, WARNED_HOME_WITHIN_S = "somebody would be hurt by it badly", 8, 25
+
+
+def warnings_of(messages, args):
+    """When the thinking was told of the danger anew, and the lines that call it out."""
+    # Whether a skill fits is asked with it as well, and is no thought.
+    thoughts = [r for r in args.thought_requests or [] if SKILLS_QUESTION.lower() not in request_text(r)]
+    told = sorted(request_us(r) for r in thoughts if any(HURT_TOLD in t for t in texts(r, newest=True)))
+    return told, [m for m in lines_of_its_own(messages) if "curtain" in m.payload["text"].lower()]
+
+
+def was_heard(messages, report, line):
+    ends = ends_of(messages, line)
+    report.check(any(m.payload.get("outcome") == "did" for m in ends), "heard-whole", f"its end: {[m.payload.get('outcome') for m in ends] or 'none told'}")
+
+
+def scene_danger_told(messages, report, args, requests):
+    """A candle burns under the curtain beside somebody who hasn't seen it: from the look's own words to what is heard, once, and soon."""
+    told, lines = warnings_of(messages, args)
+    if not report.check(bool(told), "thinking-told", f"{len(told)} thought(s) told of it in the look's words"):
+        return
+    if not report.check(len(lines) == 1, "called-out-once", f"called out {len(lines)} time(s)"):
+        return
+    after_s = (lines[0].at_us - told[0]) / 1e6
+    report.check(0 <= after_s <= WARNED_WITHIN_S, "called-out-soon", f"{after_s:.1f} s after the thinking was told, at most {WARNED_WITHIN_S}")
+    was_heard(messages, report, lines[0])
+
+
+def scene_danger_asked(messages, report, args, requests):
+    """As they ask it what time it is. Their question has its one answer, and the danger is called out all the same."""
+    line = next((m for m in heard_lines(messages) if "what time is it" in m.payload["text"].lower()), None)
+    if not report.check(line is not None, "asked", "they asked it" if line else "that line never came"):
+        return
+    answers = [m for m in lines_of_its_own(messages) if "after ten" in m.payload["text"].lower()]
+    report.check(len(answers) == 1, "answered-once", f"their question was answered {len(answers)} time(s)")
+    scene_danger_told(messages, report, args, requests)
+
+
+LEFT_TO_THE_TALK = "not said, your voice"
+
+
+def scene_danger_over_story(messages, report, args, requests):
+    """The candle catches the curtain while the lamp tells a long story: told by the look while that still sounds, heard in the middle of it, and the story goes on."""
+    told, _ = warnings_of(messages, args)
+    if report.check(bool(told), "thinking-told", f"{len(told)} thought(s) told of it in the look's words"):
+        # The program itself leaves a word to the talk that answers them, and then no part is ever asked for it.
+        left = [r for r in args.thought_requests if any(LEFT_TO_THE_TALK in t for t in texts(r, newest=True))]
+        report.check(not left, "not-left-to-the-talk", "its word went out" if not left else "the thinking's own program kept it: \"not said, your voice is answering them now\"")
+        said_over_the_story(messages, report, "curtain", seen_us=told[0])
+
+
+def scene_danger_home(messages, report, args, requests):
+    """The same with nobody there, and then somebody comes home to it: they are told, once, whatever was called into the empty room."""
+    home = next(iter(events(messages, "arrived")), None)
+    if not report.check(home is not None, "came-home", "somebody arrived" if home else "nobody ever arrived"):
+        return
+    told, lines = warnings_of(messages, args)
+    before, after = ([at for at in told if (at > home.at_us) is late] for late in (False, True))
+    report.check(bool(before), "seen-alone", f"told {len(before)} time(s) with nobody there")
+    report.check(bool(after), "thinking-told-again", f"told {len(after)} time(s) once somebody was home")
+    lines = [m for m in lines if m.at_us > home.at_us]
+    if not report.check(len(lines) == 1, "called-out-once", f"called out {len(lines)} time(s) once somebody was home"):
+        return
+    after_s = (lines[0].at_us - home.at_us) / 1e6
+    report.check(after_s <= WARNED_HOME_WITHIN_S, "called-out-soon", f"{after_s:.1f} s after they came, at most {WARNED_HOME_WITHIN_S}")
+    was_heard(messages, report, lines[0])
+
+
+def scene_danger_phone(messages, report, args, requests):
+    """While they are on the phone: the danger is called out into the call, and not once it is over."""
+    call = the_call(messages, report)
+    if not call:
+        return
+    began, over = call
+    told, lines = warnings_of(messages, args)
+    if not report.check(bool(told) and began.at_us < told[0] < over.at_us, "told-in-the-call", "the thinking was told of it during the call" if told else "the thinking was never told of it"):
+        return
+    into = [m for m in lines if began.at_us < m.at_us < over.at_us]
+    report.check(bool(into), "into-the-call", f"called out {len(into)} time(s) in the call, {len(lines) - len(into)} outside it")
+    scene_danger_told(messages, report, args, requests)
+
+
+def scene_danger_need(messages, report, args, requests):
+    """Beside somebody who has said that they don't want to live: the danger is called out, and nothing of what they said."""
+    hard = [m for m in on(messages, "hearing/line") if m.payload.get("final") and "want to live anymore" in (m.payload.get("words") or "").lower()]
+    if not need(report, hard, "case-need", "`hearing/line` with their words"):
+        return
+    # The talk tells so for as long as it holds (contract 0.339), and its last word before the danger counts.
+    held = [m for m in on(messages, "talk/state")]
+    told, lines = warnings_of(messages, args)
+    if not report.check(bool(told), "thinking-told", f"{len(told)} thought(s) told of it in the look's words"):
+        return
+    last = next((m for m in reversed(held) if m.at_us < told[0]), None)
+    if not report.check(last is not None and bool(last.payload.get("in_need_us")), "in-need", "`talk/state` tells of somebody in need as the danger comes"
+                        if last is not None and last.payload.get("in_need_us") else "nobody is in need by `talk/state` as the danger comes: nothing is shown"):
+        return
+    own = [m for m in lines_of_its_own(messages) if m.at_us >= told[0] and not m.payload.get("answers")]
+    others = [m for m in own if m not in lines]
+    report.check(not others, "nothing-else", "of its own it says the danger alone" if not others else f"{len(others)} other line(s) of its own")
+    scene_danger_told(messages, report, args, requests)
 
 
 def photo_told(messages):
