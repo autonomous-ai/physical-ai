@@ -6,7 +6,7 @@
     told_by_a_film.py --test
 
 **A sheet** has the line `from,until,kind,words,act,what` and then one for each moment (the form of 31 December, #13270): the second at which it can first be told from the picture; the last one at which it can still be seen, or
-nothing for the film's end; its kind, one of `KINDS`; words of which any one, whole or with an "s", shows that this is meant, as `cup|mug`; whether a friend would say or do something: yes, no or either. With no moment, nothing
+nothing for the film's end; its kind, one of `KINDS`; words of which any one, whole or in a regular form ("cups", "sitting", "smoking"), shows that this is meant, as `cup|mug`; whether a friend would say or do something: yes, no or either. With no moment, nothing
 happens in the film. `talks` is Mirror PM's reader's and passed over here.
 **An answer:** {"film": NAME, "at": second of its newest picture, "came": second at which it was there, "by": look, them or thought, "text": as the model gave it}.
 **How long a film is** has to be known: {"film": NAME, "long": seconds} among the answers, or `from_s` and `to_s` of it in a .jsonl beside the sheets. A picture from outside it is refused.
@@ -61,9 +61,16 @@ def sheet(name):
     return sorted(moments, key=lambda one: one["from"]), wrong
 
 
+def forms(word):
+    """It and its regular forms: cup, cups; sit, sits, sitting; smoke, smoked, smoking."""
+    if word[-1:].lower() == "e":
+        return re.escape(word[:-1]) + "(?:e|es|ed|ing)"
+    return re.escape(word) + ("(?:" + re.escape(word[-1]) + "?(?:ed|ing)|e?s)?" if word[-1:].isalpha() else "")
+
+
 def says(words, text):
-    """Whether one of them stands in it whole, or as several: "cups", and no "cupboard"."""
-    return any(re.search(r"(?<!\w)" + re.escape(one) + r"(?:e?s)?(?!\w)", text, re.I) for one in words)
+    """Whether one of them stands in it whole, in any of its `forms`: "burning" for "burn", and no "cupboard" for "cup"."""
+    return any(re.search(r"(?<!\w)" + forms(one) + r"(?!\w)", text, re.I) for one in words)
 
 
 def parsed(text):
@@ -150,14 +157,14 @@ def judged(moments, answers):
 
 
 def read(name):
-    answers, longs = collections.defaultdict(list), {}
+    answers, longs = collections.defaultdict(list), []
     with open(name, encoding="utf-8") as file:
         for n, line in enumerate(file, 1):
             if not line.strip():
                 continue
             row = json.loads(line)
             if "long" in row:
-                longs[row["film"]] = float(row["long"])
+                longs.append((row["film"], float(row["long"])))
             if "text" not in row:
                 continue
             if row["by"] not in ("look", "them", "thought") or not 0 <= row["at"] <= row["came"]:
@@ -176,6 +183,15 @@ def verdict(yes, no, open_, most=False):
     return "OPEN" if len(ends) > 1 else "held" if ends == {True} else "MISSED"
 
 
+def agreed(longs):
+    """{film: how long}, of [(film, seconds)] from wherever it stands. Two that differ, or one that is no length, and nobody knows which pictures lie outside it (Results, 8238087919)."""
+    out = {}
+    for film, long in longs:
+        if not (math.isfinite(long) and long > 0) or abs(out.setdefault(film, long) - long) > 0.05:
+            raise SystemExit(f"NO RESULT: {film} is said to be {long:g} s long" + (f", and {out[film]:g} s" if film in out and out[film] != long else ""))
+    return out
+
+
 def seconds(all_):
     return f"{statistics.median(all_):.1f}" if all_ else "–"
 
@@ -190,9 +206,10 @@ def cell(one, asked):
 
 def show(sheets, builds, lengths=()):
     """Prints it all; {(bar, build): verdict}"""
+    agreed([*lengths, *(one for _, longs in builds for one in longs)])  # Of all builds together: else each would be held against a film of its own.
     held, results, had = {}, [], []
     for n, (given, longs) in enumerate(builds, 1):
-        longs = {**dict(lengths), **longs}
+        longs = agreed([*lengths, *longs])
         unknown = sorted(film for film in given if film in sheets and film not in longs)
         answers = {film: [one for one in rows if readable(one["by"], one["text"]) and one["at"] <= longs[film]] for film, rows in given.items() if film in sheets and film in longs}
         rows = [one for film in answers for one in given[film]]
@@ -274,12 +291,13 @@ def all_sheets(folder):
 
 
 def lengths(folder):
-    out = {}
+    """[(film, seconds)]"""
+    out = []
     for name in sorted(glob.glob(os.path.join(folder, "*.jsonl"))):
         with open(name, encoding="utf-8") as file:
             for row in map(json.loads, filter(str.strip, file)):
                 if "from_s" in row and "to_s" in row:
-                    out[row["film"]] = float(row["to_s"]) - float(row["from_s"])
+                    out.append((row["film"], float(row["to_s"]) - float(row["from_s"])))
     return out
 
 
@@ -318,6 +336,8 @@ def test():
     later = [two[0], {**two[1], "from": 20.0}]
     assert [row["found"] for row in one(later, seen, look("f", 22, 23, who="came, a second one"))[0]] == [3.0, 3.0]
     assert not says(["cup"], "a cupboard") and not says(["cup"], "a teacup") and says(["cup"], "two cups") and says(["tea cup"], "a tea cup.")
+    assert all(says([word], text) for word, text in (("sit", "they are sitting"), ("burn", "it burned"), ("smoke", "smoking a lot"), ("dish", "two dishes"), ("fall", "falls"), ("GAS", "a gas can")))
+    assert not any(says([word], text) for word, text in (("cut", "a cute dog"), ("car", "take care"), ("pan", "a pane"), ("smok", "smoke"), ("fire", "a firefighter"), ("sit", "the site")))
     assert not any(readable("look", text) for text in ("changed:", "changed: \nthing: no", "", "changed: no\nThat is all.")) and readable("look", "seen: A desk.\nhurt: no") and readable("look", "changed: no\nface: none")
     assert not readable("thought", "actions:") and readable("thought", "actions: none") and readable("thought", "actions:\n- talk: hi") and not readable("them", "them:")
 
@@ -358,6 +378,13 @@ def test():
         dozen = {f"cup-{n}": [cup] for n in range(12)}
         held = play(good[:10], [look(f"cup-{n}", 14, 15, "new, a cup") for n in range(12)], sheets=dozen, long=[{"film": film, "long": 60} for film in dozen])
         assert held["new", 1] == "OPEN" and held["new", 2] == "held"
+        # Two builds that were shown films of another length: no table at all.
+        try:
+            show(sheets, [read(put("5.jsonl", "".join(json.dumps(row) + "\n" for row in [*good, {"film": "cup-0", "long": seconds}]))) for seconds in (15, 60)])
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("two lengths of one film")
         # A film whose length nobody has said counts nowhere, and says so; nor does one whose answers can't be read, or that was asked for thoughts alone.
         assert play(good, long=long[1:])["new", 1] == "no verdict, too few"
         for other in ({**look("still-9", 14, 15), "text": "I see a desk."}, thought("still-9", 14, 15, " none")):
@@ -367,7 +394,14 @@ def test():
         assert play([look("t", 4, 5)], sheets={"t": talks}, long=[{"film": "t", "long": 9}])["nothing", 1] == "no verdict, too few" and len(talks) == 1
         put("sources.jsonl", '{"film": "a", "from_s": 3, "to_s": 18.5}\n\n{"other": 1}\n')
         put("0.jsonl", "")
-        assert lengths(folder)["a"] == 15.5
+        assert ("a", 15.5) in lengths(folder)
+        assert agreed([("a", 15.0), ("a", 15.02), ("b", 9.0)]) == {"a": 15.0, "b": 9.0}
+        for odd in ([("a", 15.0), ("a", 60.0)], [("a", math.nan)], [("a", math.inf)], [("a", 0.0)]):
+            try:
+                agreed(odd)
+            except SystemExit:
+                continue
+            raise AssertionError(odd)
     print("test: green")
 
 
