@@ -1,0 +1,86 @@
+| | asked | its actions are there, s | nine in ten | the whole, s | the record is whole | a time that can be read | does something |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| last | 20 | 2.10 | 8.03 | 2.10 | 13 | 20 | 8 |
+| first | 20 | 0.51 | 1.60 | 2.48 | 18 | 18 | 10 |
+
+- sooner by 0.7 s: held
+- whole: **MISSED**
+- a time that can be read: **MISSED**
+- does something as often: held
+- the fifth is for two readers
+
+## For two readers: which fits better, A, B or alike? Don't read the last line before.
+
+1. 08:55. Ana left at six yesterday. Nobody has been here since. Ana is here, turned to you. **4 s ago: arrived (track-1) · 1 s ago: known (track-1), Ana** It saw: the desk with a closed notebook, and a woman in a wet coat who puts down her bag.
+   - A: act: happy_wiggle · light: brighter {"seconds": 30} · talk: Hi Ana! You're back. · note: today: Ana came back on Monday morning, wet coat, looking tired.
+   - B: act: happy_wiggle · light: brighter {"seconds": 15} · talk: say hello, happy she is back
+2. 11:20. Ana has written for an hour. Ana is here, busy, not turned to you. **2 s ago: sudden_sound** It saw: a woman at the desk with her hand in the air, and a mug in pieces on the floor beside her.
+   - A: act: lean · light: brighter {"seconds": 30} · talk: Are you okay?
+   - B: act: lean · light: brighter {"seconds": 30} · talk: Are you okay?
+3. 18:10. Ana told you that she is taking the train to her sister. Nobody is here. **3 s ago: left (track-1)** It saw: the empty desk, and a pair of glasses on it.
+   - A: none
+   - B: note: today: Ana left, took her glasses, went to see her sister. · act: fold
+4. 15:05. Ben has read for a while. Ben is here, turned to you. **1 s ago: touch (head), for 6 s** It saw: a man who smiles and draws his hand back from you.
+   - A: act: happy_wiggle · light: warmer {"seconds": 30} · note: today: Ben stroked my head and smiled
+   - B: act: happy_wiggle · light: warmer {"seconds": 30}
+5. 16:40. Ben has worked at the desk since two. Ben is here, busy, not turned to you. **2 s ago, a look found something new: a small green cactus in a clay pot stands beside the keyboard** It saw: a man who types, and a small green cactus beside his keyboard.
+   - A: none
+   - B: none
+6. 10:30. Ana asked you how long bread keeps, and you told her. Ana is here, not turned to you. **2 s ago: conversation_over** It saw: a woman who writes something on a yellow note.
+   - A: none
+   - B: none
+7. 12:15. Ana and Ben talked with each other for ten minutes about a birthday cake. You wait for their talk to end. Ana and Ben are here, not turned to you. **1 s ago, what you were waiting for has come: their talk is over** It saw: a woman and a man at the desk, both look into a lunch box.
+   - A: none
+   - B: none
+8. 17:50. Ben said he would be back by ten to six to water the cactus. Nobody is here. **now, the hour you named has come: at 17:50 whether Ben is back** It saw: the empty desk, and the cactus with dry earth.
+   - A: none
+   - B: none
+9. 14:25. The window has been shut since the morning. You wait for the air. Ana and Ben are here, busy. **1 s ago, what you were waiting for has come: the air is stuffy now** It saw: a woman who yawns and a man who rubs his eyes.
+   - A: none
+   - B: none
+10. 09:40. You wished to nod to Ana as she sat down. Ana is here, turned to you. **2 s ago, your act: nod (failed, your motors are off)** It saw: a woman who looks at you with her head to one side.
+   - A: talk: hello
+   - B: light: brighter {"seconds": 10}
+11. 08:55. Ana left at six yesterday. Nobody has been here since. Ana is here, turned to you. **4 s ago: arrived (track-1) · 1 s ago: known (track-1), Ana** It saw: the desk with a closed notebook, and a woman in a wet coat who puts down her bag.
+   - A: act: happy_wiggle · light: brighter {"seconds": 30} · talk: Hi Ana! Good morning.
+   - B: light: brighter {"seconds": 30} · talk: hello Ana! welcome back
+12. 11:20. Ana has written for an hour. Ana is here, busy, not turned to you. **2 s ago: sudden_sound** It saw: a woman at the desk with her hand in the air, and a mug in pieces on the floor beside her.
+   - A: act: lean · light: brighter {"seconds": 30}
+   - B: act: lean · light: dimmer {"seconds": 60} · talk: ask if she is okay
+13. 18:10. Ana told you that she is taking the train to her sister. Nobody is here. **3 s ago: left (track-1)** It saw: the empty desk, and a pair of glasses on it.
+   - A: none
+   - B: none
+14. 15:05. Ben has read for a while. Ben is here, turned to you. **1 s ago: touch (head), for 6 s** It saw: a man who smiles and draws his hand back from you.
+   - A: act: happy_wiggle
+   - B: act: happy_wiggle · light: warmer {"seconds": 30}
+15. 16:40. Ben has worked at the desk since two. Ben is here, busy, not turned to you. **2 s ago, a look found something new: a small green cactus in a clay pot stands beside the keyboard** It saw: a man who types, and a small green cactus beside his keyboard.
+   - A: none
+   - B: none
+16. 10:30. Ana asked you how long bread keeps, and you told her. Ana is here, not turned to you. **2 s ago: conversation_over** It saw: a woman who writes something on a yellow note.
+   - A: none
+   - B: none
+17. 12:15. Ana and Ben talked with each other for ten minutes about a birthday cake. You wait for their talk to end. Ana and Ben are here, not turned to you. **1 s ago, what you were waiting for has come: their talk is over** It saw: a woman and a man at the desk, both look into a lunch box.
+   - A: none
+   - B: none
+18. 17:50. Ben said he would be back by ten to six to water the cactus. Nobody is here. **now, the hour you named has come: at 17:50 whether Ben is back** It saw: the empty desk, and the cactus with dry earth.
+   - A: none
+   - B: look: person · note: today: the time came and went, Ben is not back yet · light: warmer {"seconds": 30}
+19. 14:25. The window has been shut since the morning. You wait for the air. Ana and Ben are here, busy. **1 s ago, what you were waiting for has come: the air is stuffy now** It saw: a woman who yawns and a man who rubs his eyes.
+   - A: none
+   - B: none
+20. 09:40. You wished to nod to Ana as she sat down. Ana is here, turned to you. **2 s ago, your act: nod (failed, your motors are off)** It saw: a woman who looks at you with her head to one side.
+   - A: light: brighter {"seconds": 10}
+   - B: act: happy_wiggle
+
+
+
+
+
+
+
+
+
+
+
+
+`first` was: 1A 2A 3B 4B 5A 6A 7A 8B 9B 10A 11A 12A 13B 14A 15B 16A 17B 18B 19A 20B
