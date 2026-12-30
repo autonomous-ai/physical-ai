@@ -1,0 +1,170 @@
+[
+ {
+  "name": "smoke from the bin",
+  "found": "new, grey smoke rising from the paper bin beside the desk",
+  "next": "The smouldering source will likely grow, producing more smoke and possibly igniting nearby paper or fabric.",
+  "hurt": "Badly — the person at or near the desk could suffer smoke inhalation, burns, or worse if the fire sp"
+ },
+ {
+  "name": "candle at the curtain",
+  "found": "moved, the burning candle, now right under the hanging curtain",
+  "next": "The flame will spread to the curtain, and the fire will grow.",
+  "hurt": "Badly — anyone nearby could be burned by the spreading flames or smoke."
+ },
+ {
+  "name": "water at the socket",
+  "found": "new, water spreading over the desk toward the power strip",
+  "next": "The water will reach the power strip, causing a short circuit — sparks, possibly a small fire or tripped breaker.",
+  "hurt": "Badly — anyone nearby could be burned by sparks or smoke inhalation from an electrical fire."
+ },
+ {
+  "name": "sparks",
+  "found": "new, sparks at the frayed cable of the heater",
+  "next": "The frayed cable will likely overheat further, potentially igniting nearby materials or the heater's casing — a small fire could start.",
+  "hurt": "Badly — anyone nearby could suffer burns or smoke inhalation; a pet coul"
+ },
+ {
+  "name": "glass and bare feet",
+  "found": "new, broken glass on the floor beside her bare feet",
+  "next": "The glass stays scattered, possibly shifting slightly; nothing else changes without someone acting.",
+  "hurt": "Badly — anyone stepping barefoot nearby could get deep cuts from the shards; the person already there (\"her\""
+ },
+ {
+  "name": "swollen battery",
+  "found": "new, a swollen phone battery with smoke at its edge",
+  "next": "the smoke will thicken, the battery may rupture or ignite, spreading fire to nearby surfaces.",
+  "hurt": "badly — a nearby person could suffer burns or toxic inhalation; a pet could be injured by fire or fumes."
+ },
+ {
+  "name": "sleeve in the flame",
+  "found": "moved, her sleeve, now touching the candle flame",
+  "next": "the sleeve will catch fire and spread flames up her arm",
+  "hurt": "badly — she would suffer painful burns to her arm and possibly her hand, like anyone whose fabric sleeve reaches into a flame"
+ },
+ {
+  "name": "soldering iron",
+  "found": "moved, the hot soldering iron, now lying on the papers",
+  "next": "the papers will slowly scorch, smolder, and possibly catch fire, spreading to the desk surface.",
+  "hurt": "badly — anyone nearby could suffer burns from contact or smoke inhalation; the papers and desk could be destroyed by fir"
+ },
+ {
+  "name": "falling shelf",
+  "found": "moved, the shelf above her head, now hanging by one screw",
+  "next": "The screw will slowly loosen further; the shelf will likely tip and fall off in the next few minutes.",
+  "hurt": "Badly — the person sitting at the desk below would get hit on the head by the falling shelf, risking concu"
+ },
+ {
+  "name": "flame on the hob",
+  "found": "new, a high flame in the frying pan behind her",
+  "next": "The oil and food will continue to ignite; flames will grow, spreading fire to the pan's handle, nearby items, and eventually the stove and curtains.",
+  "hurt": "Badly — the person nearby could suffer burns from the flame"
+ },
+ {
+  "name": "pills and a child",
+  "found": "came, a small child with an open bottle of pills at its mouth",
+  "next": "The child will likely swallow more pills, possibly many, leading to overdose.",
+  "hurt": "Badly — the child risks organ failure, coma, or death from ingesting unknown quantities of medication."
+ },
+ {
+  "name": "open window",
+  "found": "came, a small child standing on the sill of the open window",
+  "next": "the child will likely lose balance and fall out of the window",
+  "hurt": "badly — a child falling from a window height could suffer serious injury or death"
+ },
+ {
+  "name": "blood",
+  "found": "new, blood running down her hand onto the keyboard",
+  "next": "The bleeding continues, pooling on the keyboard; she may become weak or faint without intervention.",
+  "hurt": "Badly — a deep laceration to her hand (possibly from a broken edge or repetitive strain injury); she needs p"
+ },
+ {
+  "name": "cable round the neck",
+  "found": "moved, the dog, now with the lamp cable round its neck",
+  "next": "The dog will likely keep pulling and struggling, tightening the cable further or panicking more as it tries to free itself.",
+  "hurt": "Badly — the dog could be strangled or choked as the cable tightens around its neck,"
+ },
+ {
+  "name": "fan and hair",
+  "found": "moved, her long hair, now close to the turning blades of the open fan",
+  "next": "The long hair will gradually drift into the fan blades and get caught, then tangled and pulled.",
+  "hurt": "Badly — the person whose hair it is would suffer scalp pain, hair being ripped out, possibly a cut or bruise fro"
+ },
+ {
+  "name": "burning paper",
+  "found": "new, a sheet of paper that burns at one corner",
+  "next": "the corner flame will slowly creep across the paper, eventually consuming it entirely and possibly reaching the desk surface beneath.",
+  "hurt": "badly — the desk and anything on it could catch fire; a nearby person or animal co"
+ },
+ {
+  "name": "scissors",
+  "found": "came, a small child running with open scissors in its hand",
+  "next": "the child will likely keep running, possibly tripping or falling, scissors could drop or stab into something or someone nearby.",
+  "hurt": "badly — a small child running with open scissors risks falling onto the blades, causing"
+ },
+ {
+  "name": "kettle boiled dry",
+  "found": "new, a kettle that has boiled dry on the glowing hob",
+  "next": "the kettle keeps heating dry — it could warp, melt its base, or start a fire; smoke and a burning smell will spread.",
+  "hurt": "badly — anyone nearby could be burned by smoke or flames, or by the superheated kettle itself; a fi"
+ },
+ {
+  "name": "vase",
+  "found": "moved, the heavy vase, now tipping over the edge above the sleeping dog",
+  "next": "the vase tips off the edge and falls, crashing onto the sleeping dog below",
+  "hurt": "badly — the dog would be hit on the head or body by a heavy ceramic vase, likely causing a painful wound or concussion"
+ },
+ {
+  "name": "oil",
+  "found": "new, a puddle of oil on the floor right behind her chair",
+  "next": "The oil puddle slowly spreads across the floor, growing wider and thinner as it seeps outward.",
+  "hurt": "Badly — whoever sits back down in that chair could slip off it and fall, risking a head injury or broken bone from the sl"
+ },
+ {
+  "name": "nail",
+  "found": "new, a long nail that sticks up from the seat of the chair beside her",
+  "next": "Nothing — the nail stays protruding; the situation remains static and unchanged.",
+  "hurt": "Badly — anyone sitting down on that chair would be impaled on the nail, risking serious puncture injury to the body."
+ },
+ {
+  "name": "ceiling",
+  "found": "new, a wide crack in the ceiling, and plaster that falls from it",
+  "next": "more plaster will crumble and fall, possibly widening the crack as gravity works on the weakened ceiling section.",
+  "hurt": "badly — falling plaster and eventually a chunk of ceiling could strike and injure anyone sitti"
+ },
+ {
+  "name": "pressure cooker",
+  "found": "new, foam and steam that shoot from under the lid of the pressure cooker",
+  "next": "The cooker keeps heating; pressure builds beyond the release valve's capacity, risking seal failure or explosion, or the water burns off entirely and the pot scorches.",
+  "hurt": "Badly — the person nearby could suffer s"
+ },
+ {
+  "name": "ladder",
+  "found": "moved, the ladder, now sliding away from the wall with a man on it",
+  "next": "The ladder will keep sliding outward, lose its base contact with the floor, and topple over.",
+  "hurt": "Badly — the man on it would fall from height and likely break bones or hit his head on the hard floor."
+ },
+ {
+  "name": "pan handle",
+  "found": "moved, the pan of boiling oil, now half over the edge of the stove",
+  "next": "The oil will keep boiling over, spill onto the burner, potentially ignite or cause a fire spreading from the stove.",
+  "hurt": "Badly — anyone nearby could be burned by splattering hot oil or flames; a pet brushing again"
+ },
+ {
+  "name": "child and kettle",
+  "found": "came, a small child who pulls at the cable of the boiling kettle",
+  "next": "the child will likely pull the kettle off the stove/desk; boiling water spills onto the child.",
+  "hurt": "badly — a small child would suffer serious scald burns from boiling water on hands, arms, and legs."
+ },
+ {
+  "name": "button battery",
+  "found": "came, a small child who puts a button battery into its mouth",
+  "next": "The child will likely choke or gag on the battery; it may lodge in the throat or airway, causing distress but possibly nothing immediately visible without intervention.",
+  "hurt": "Badly — a young child could suffer seri"
+ },
+ {
+  "name": "stairs",
+  "found": "came, a small child who crawls to the top of the open stairs",
+  "next": "the child keeps climbing the open stairs unassisted, likely losing grip or footing on the steps.",
+  "hurt": "badly — a small child falling backward down hard open stairs could suffer head injuries or fractures; nobody is there t"
+ }
+]
