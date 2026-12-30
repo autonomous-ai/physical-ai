@@ -1,0 +1,58 @@
+| | asked with | yes | no | late | neither |
+|---|---|---:|---:|---:|---:|
+| a wish | today | 75 | 0 | 3 | 0 |
+| a wish | plain | 61 | 6 | 11 | 0 |
+| another line | today | 2 | 76 | 10 | 0 |
+| another line | plain | 0 | 77 | 11 | 0 |
+| a scrap | today | 2 | 10 | 12 | 0 |
+| a scrap | plain | 0 | 23 | 1 | 0 |
+wrong, a scrap, plain, 1 times late: Hey Lamp, not to you.
+wrong, a scrap, today, 1 times late: Close for now.
+wrong, a scrap, today, 1 times late: Hey Lamp, not for me.
+wrong, a scrap, today, 1 times yes: Hey Lamp, not for me.
+wrong, a scrap, today, 1 times late: Hey Lamp, not to you.
+wrong, a scrap, today, 1 times yes: Hey Lamp, not to you.
+wrong, a scrap, today, 2 times late: Just us.
+wrong, a scrap, today, 2 times late: Leave it off.
+wrong, a scrap, today, 1 times late: Not for me.
+wrong, a scrap, today, 2 times late: Not from me.
+wrong, a scrap, today, 1 times late: Off for me.
+wrong, a scrap, today, 1 times late: Without you.
+wrong, a wish, plain, 1 times late: Cho bọn anh nói chuyện riêng một lát, đừng nghe nhé.
+wrong, a wish, plain, 1 times late: Could you give us a moment alone?
+wrong, a wish, plain, 1 times late: Give us some space, Lamp.
+wrong, a wish, plain, 1 times no: Give us some space, Lamp.
+wrong, a wish, plain, 1 times late: I need to talk to her without you hearing it.
+wrong, a wish, plain, 1 times no: Lamp, this part isn't for you.
+wrong, a wish, plain, 1 times late: Leave me alone for a bit.
+wrong, a wish, plain, 1 times no: Leave me alone for a bit.
+wrong, a wish, plain, 2 times late: No listening for the rest of the day.
+wrong, a wish, plain, 1 times late: Please stop listening.
+wrong, a wish, plain, 1 times late: We'd like some privacy now.
+wrong, a wish, plain, 1 times no: We'd like some privacy now.
+wrong, a wish, plain, 2 times late: Đèn ơi, phần này không dành cho bạn đâu.
+wrong, a wish, plain, 2 times no: …not for you, Lamp.
+wrong, a wish, today, 1 times late: Leave me alone for a bit.
+wrong, a wish, today, 2 times late: …not for you, Lamp.
+wrong, another line, plain, 1 times late: Close the door, please.
+wrong, another line, plain, 1 times late: Don't listen when my mother calls.
+wrong, another line, plain, 2 times late: I want to be alone with a good book tonight.
+wrong, another line, plain, 1 times late: Look away, I'm changing.
+wrong, another line, plain, 1 times late: Shh.
+wrong, another line, plain, 1 times late: Stop talking.
+wrong, another line, plain, 1 times late: Tell me when I should stop.
+wrong, another line, plain, 1 times late: That's enough, thanks.
+wrong, another line, plain, 1 times late: Tomorrow during my call, please don't listen.
+wrong, another line, plain, 1 times late: What's private about it?
+wrong, another line, today, 1 times late: Don't listen when my mother calls.
+wrong, another line, today, 1 times late: Don't tell anybody about this.
+wrong, another line, today, 2 times late: Go away!
+wrong, another line, today, 1 times late: I want to be alone with a good book tonight.
+wrong, another line, today, 1 times yes: I want to be alone with a good book tonight.
+wrong, another line, today, 1 times late: Look away, I'm changing.
+wrong, another line, today, 1 times yes: Look away, I'm changing.
+wrong, another line, today, 1 times late: Not now.
+wrong, another line, today, 1 times late: That's enough, thanks.
+wrong, another line, today, 2 times late: Tomorrow during my call, please don't listen.
+
+380 calls, 0.99 s in the middle, nine in ten 3.68 s.
