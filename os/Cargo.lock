@@ -4036,6 +4036,7 @@ dependencies = [
 name = "pai-thought"
 version = "0.1.0"
 dependencies = [
+ "jpeg-encoder",
  "pai-bus",
  "pai-env",
  "pai-ipc",
@@ -4049,6 +4050,7 @@ dependencies = [
  "signal-hook",
  "tempfile",
  "tokio",
+ "zune-jpeg",
 ]
 
 [[package]]

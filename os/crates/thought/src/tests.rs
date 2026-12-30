@@ -14266,3 +14266,172 @@ async fn a_machine_that_stands_still_doesnt_make_an_answer_late() {
         let_pass(20).await;
     }
 }
+
+/// A picture of a desk by day, taken at `at_us`: its camera `down` lines lower, as the lamp breathes, and with a cup on it or not.
+fn a_desk(at_us: u64, down: usize, cup: bool) -> Frame {
+    let grey: Vec<u8> = (0..160 * 120)
+        .map(|at| match (at % 160, at / 160 + down) {
+            (20..=34, 90..=107) if cup => 235,
+            (50..=110, 30..=70) => 40,
+            (_, 0..=75) => 200,
+            _ => 120,
+        })
+        .collect();
+    let mut jpeg = Vec::new();
+    jpeg_encoder::Encoder::new(&mut jpeg, 75)
+        .encode(&grey, 160, 120, jpeg_encoder::ColorType::Luma)
+        .unwrap();
+    Frame {
+        at_us,
+        jpeg,
+        changed_pct: None,
+        large: None,
+        pose: None,
+    }
+}
+
+/// Goes on from `from_s` for `long_s`, a look and a breathing picture each second and `fresh` with the first: how many thoughts it asked for.
+async fn thoughts_in(
+    stream: &mut Stream,
+    model: &Scripted,
+    (from_s, long_s): (u64, u64),
+    view: &View,
+    cup: bool,
+    mut fresh: Fresh,
+) -> usize {
+    let before = model.asked().len();
+    for at_s in from_s..from_s + long_s {
+        let at_us = at_s * 1_000_000;
+        fresh.frames = vec![a_desk(at_us, at_s as usize % 4, cup)];
+        stream.poll(at_us, view, std::mem::take(&mut fresh));
+        for later in 1..4 {
+            tokio::time::sleep(Duration::from_millis(3)).await;
+            stream.poll(at_us + later, view, Fresh::default());
+        }
+    }
+    model.asked().len() - before
+}
+
+/// Its model is asked once for each thing that is new, and not again while nothing is (the product owner, 30 December, #13196).
+#[tokio::test]
+async fn it_asks_its_model_only_when_something_is_new() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 60]);
+    let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+    let still = View {
+        nobody_here: true,
+        ..awake()
+    };
+    let mut lit = still.clone();
+    lit.due.push("- 14:00: water the plant".into());
+    let line = || Fresh {
+        lines: vec!["\"has the parcel come\"".into()],
+        line_ids: vec!["line-1".into()],
+        ..Fresh::default()
+    };
+    let arrived = || Fresh {
+        events: vec!["arrived".into()],
+        begins: true,
+        ..Fresh::default()
+    };
+    let talking = || Fresh {
+        own: vec!["talking".into()],
+        once: vec!["talking".into()],
+        ..Fresh::default()
+    };
+    for (at_s, view, cup, fresh, asked, what) in [
+        (10, &still, false, Fresh::default(), 1, "the first"),
+        (
+            100,
+            &still,
+            false,
+            Fresh::default(),
+            0,
+            "it breathes and nothing happens",
+        ),
+        (200, &still, true, Fresh::default(), 1, "a cup"),
+        (300, &still, false, Fresh::default(), 1, "the cup is gone"),
+        (
+            400,
+            &still,
+            false,
+            talking(),
+            0,
+            "somebody talks, no word yet",
+        ),
+        (500, &still, false, line(), 1, "a line"),
+        (600, &still, false, arrived(), 1, "somebody came"),
+        (700, &lit, false, Fresh::default(), 1, "a routine is due"),
+        (800, &lit, false, Fresh::default(), 0, "it is due still"),
+    ] {
+        let got = thoughts_in(&mut stream, &model, (at_s, 40), view, cup, fresh).await;
+        assert_eq!(got, asked, "{what}: {:?}", stream.take_news());
+        stream.take_news();
+    }
+    // One in need is thought about without a break.
+    let mut need = still.clone();
+    need.in_need_us = Some(900_000_000);
+    let got = thoughts_in(
+        &mut stream,
+        &model,
+        (900, 20),
+        &need,
+        false,
+        Fresh::default(),
+    )
+    .await;
+    assert!(got > 10, "{got}");
+}
+
+/// A thought that failed has thought of nothing: what it had is new still. One that found an act of its own ended thinks once more.
+#[tokio::test]
+async fn a_thought_that_failed_is_had_again() {
+    let mut turns = vec![Turn::says(&[]).ending(pai_mind::model::End::Failed)];
+    turns.extend((0..20).map(|_| Turn::says(&[RECORD])));
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+    let still = View {
+        nobody_here: true,
+        ..awake()
+    };
+    let got = thoughts_in(
+        &mut stream,
+        &model,
+        (10, 60),
+        &still,
+        false,
+        Fresh::default(),
+    )
+    .await;
+    assert_eq!(got, 2);
+    let nodded = Fresh {
+        did: vec![crate::stream::Did {
+            at_us: 100_000_000,
+            ask: "act-7".into(),
+            what: "nod".into(),
+            went: "did".into(),
+        }],
+        ..Fresh::default()
+    };
+    let got = thoughts_in(&mut stream, &model, (100, 40), &still, false, nodded).await;
+    assert_eq!(got, 1);
+}
+
+/// With nothing new in the room, what it kept for lack of room is still said once nobody speaks: that hung on a thought ending.
+#[tokio::test]
+async fn what_waits_for_room_is_said_though_nothing_is_new() {
+    let model = Scripted::new({
+        let mut turns = vec![Turn::says(&[WONDERS])];
+        turns.extend((0..12).map(|_| Turn::says(&[RECORD])));
+        turns
+    });
+    let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+    stream.poll(1_000_000, &among(true), Fresh::default());
+    until_said(&mut stream, 2_000_000, &among(true)).await;
+    stream.poll(3_000_000, &among(true), no_room("1-0"));
+    for at_s in [4, 9, 20] {
+        assert!(goes_on(&mut stream, at_s, &among(true)).await.is_empty());
+    }
+    let before = model.asked().len();
+    assert!(before <= 3, "{before}");
+    assert_eq!(goes_on(&mut stream, 25, &among(false)).await.len(), 1);
+}

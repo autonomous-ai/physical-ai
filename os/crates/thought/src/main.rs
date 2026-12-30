@@ -1151,7 +1151,8 @@ fn run(args: Args) -> Result<(), String> {
         let mut stream = Stream::new(Arc::clone(&model), opening)
             .marked(&run)
             .showing(args.pictures)
-            .fetching_larger();
+            .fetching_larger()
+            .only_when_something_is_new();
         if let Some(chat) = &chat {
             let warmer = chat.clone().at_temperature(stream::THOUGHT_TEMPERATURE);
             stream = stream.thinking_with(Arc::new(warmer));
@@ -1225,7 +1226,9 @@ fn run(args: Args) -> Result<(), String> {
                     if event.kind.is_of_a_line() {
                         fresh.once.push(event_told(&event, no_start));
                     }
-                    if event.kind.starts_a_step_alone() {
+                    let begins = pai_thought::weigh::begins(event.kind);
+                    fresh.begins |= begins;
+                    if event.kind.starts_a_step_alone() && begins {
                         fresh.stirred = true;
                         fresh.stirred_id = event.r#ref.clone().or(fresh.stirred_id);
                     }
@@ -1905,6 +1908,17 @@ fn run(args: Args) -> Result<(), String> {
                         ""
                     } else {
                         " (the camera is shut)"
+                    }
+                );
+                let news: Vec<String> = (stream.take_news().iter())
+                    .map(|(what, n)| format!("{what} {n}"))
+                    .collect();
+                eprintln!(
+                    "pai-thought: new in the last minute: {}",
+                    if news.is_empty() {
+                        "nothing, so nothing was asked".to_owned()
+                    } else {
+                        news.join(", ")
                     }
                 );
                 let cost = describer.take_cost();

@@ -33,6 +33,7 @@
 //!
 //! When the history grows past [`LONG_CHARS`], a second call writes the day so far from the older
 //! exchanges, and it is swapped in for them at a quiet moment: no step running, no change waiting.
+use crate::another::Cells;
 use crate::record::{self, Refused};
 use pai_ipc::day_record::{About, DayRecord};
 use pai_mind::model::{Ask, Model, Piece};
@@ -737,6 +738,8 @@ pub struct Fresh {
     /// Something happened, or somebody said something, that starts no step while somebody is with it, and does while it is
     /// alone ([`pai_msgs::WorldEventKind::starts_a_step_alone`]); and the event's ref, or the line's id.
     pub stirred: bool,
+    /// An event came that begins a thought by itself ([`crate::weigh::begins`]), with somebody there too.
+    pub begins: bool,
     pub stirred_id: Option<String>,
     /// Those of `events` and `own` that are of a face alone, that it came, went or turned: as told, and the face's track.
     pub of_faces: Vec<(String, String)>,
@@ -1258,6 +1261,16 @@ pub struct Frame {
     pub large: Option<Vec<u8>>,
     /// How the lamp stood then (`Glimpse::pose`); none when the body didn't say.
     pub pose: Option<pai_msgs::head_settle::Pose>,
+}
+
+/// What the last thought had before it, to tell whether anything is new since ([`Stream::what_is_new`]).
+struct ThoughtOf {
+    /// [`Stream::changed_at`], with no time in it.
+    facts: String,
+    /// The newest picture that a thought was shown: when it was taken, and its cells. One without pictures leaves it.
+    picture: Option<(u64, Option<Cells>)>,
+    /// [`Stream::own`].
+    own: u64,
 }
 
 /// The larger one of a moment's newest picture, asked for as the moment is due.
@@ -2291,6 +2304,18 @@ pub struct Stream {
     pictures_off_until_us: Option<u64>,
     /// How many steps the route refused for their picture, since the start.
     images_refused: u64,
+    /// A thought begins only when something is new since the last one, and never by the clock ([`Self::what_is_new`]).
+    only_new: bool,
+    /// None before the first, and once one has failed: what it had is new still.
+    thought_of: Option<ThoughtOf>,
+    /// An event that begins a thought ([`crate::weigh::begins`]) has come since.
+    event_waits: bool,
+    /// How many things came to it that it had asked for or done: an act that ended, words of its own, an answer looked up.
+    own: u64,
+    /// The newest picture that was held against the last thought's: when it was taken, and its cells.
+    newest_cells: Option<(u64, Option<Cells>)>,
+    /// What was new, for each thought begun since the counts were last taken.
+    news: std::collections::BTreeMap<&'static str, u64>,
     /// Steps begun, and how many of them carried a picture, since the counts were last taken.
     seen_counts: (u64, u64),
     /// How many were let go past [`MOST_KEPT`] since the last whole step.
@@ -2538,6 +2563,12 @@ impl Stream {
             pictures: PICTURES_SHOWN,
             pictures_off_until_us: None,
             images_refused: 0,
+            only_new: false,
+            thought_of: None,
+            event_waits: false,
+            own: 0,
+            newest_cells: None,
+            news: std::collections::BTreeMap::new(),
             seen_counts: (0, 0),
             let_go: 0,
             cause_id: None,
@@ -3090,6 +3121,11 @@ impl Stream {
     /// Steps begun, and how many carried a picture, since the last time these were taken: the
     /// journal's once-a-minute count, so a lamp's read can tell pictures go (Pipeline on #12464,
     /// c7989143620). Counts only, never a picture.
+    pub fn take_news(&mut self) -> std::collections::BTreeMap<&'static str, u64> {
+        std::mem::take(&mut self.news)
+    }
+
+    /// Steps begun, and how many of them carried a picture, since this was last asked.
     pub fn take_seen_counts(&mut self) -> (u64, u64) {
         std::mem::take(&mut self.seen_counts)
     }
@@ -3111,6 +3147,8 @@ impl Stream {
 
     /// Puts `what`, that was so at `at_us`, in the list in the place it came at.
     fn happens(&mut self, came_us: u64, at_us: u64, what: What) {
+        // What the world told, and whom a line was for, have begun their thought by themselves.
+        self.own += u64::from(!matches!(what, What::World(_) | What::Heard(_)));
         let place =
             (self.past.iter().rposition(|past| past.came_us <= came_us)).map_or(0, |n| n + 1);
         self.past.insert(
@@ -4428,6 +4466,12 @@ impl Stream {
         }
     }
 
+    /// Asks its model only when something is new ([`Self::what_is_new`]). Without it one thought begins as the last one ends.
+    pub fn only_when_something_is_new(mut self) -> Self {
+        self.only_new = true;
+        self
+    }
+
     /// With `model` asked each step that only thinks: not one that is asked what it wants to do, nor the questions beside it.
     pub fn thinking_with(mut self, model: Arc<dyn Model>) -> Self {
         self.thinks = model;
@@ -4549,7 +4593,11 @@ impl Stream {
     /// every few seconds. With nobody there each minute counts while a light burns for nobody, and once
     /// it is out time alone changes nothing.
     fn changed(&self, view: &View, now_us: u64) -> String {
-        let minute = whole_minute(now_us);
+        self.changed_at(view, whole_minute(now_us))
+    }
+
+    /// The same at a `minute`; at none of them (0) no time is in it at all, and it changes only as what is so does.
+    fn changed_at(&self, view: &View, minute: u64) -> String {
         let burns = (view.now.light.as_ref())
             .is_some_and(|light| light.light.on && light.whose != pai_msgs::LightOwner::Skill);
         // Nobody at the lamp, which is not the same as no face in the picture just now: with the desk empty, each face that passed
@@ -4569,7 +4617,7 @@ impl Stream {
             desk
         });
         let eyes = view.now.eyes.map(|eyes| match eyes.since_us {
-            Some(at) if at >= minute => pai_msgs::SeenLight {
+            Some(at) if minute > 0 && at >= minute => pai_msgs::SeenLight {
                 dark: !eyes.dark,
                 since_us: eyes.before_us,
                 before_us: None,
@@ -4811,6 +4859,7 @@ impl Stream {
             let given = crate::day_rows::Given {
                 cause,
                 cause_id: None,
+                new: cause,
                 pictures: Vec::new(),
                 model,
                 world: &view.world,
@@ -5312,7 +5361,7 @@ impl Stream {
         }
     }
 
-    fn begin(&mut self, cause: Cause, view: &View, now_us: u64) {
+    fn begin(&mut self, cause: Cause, new: &'static str, view: &View, now_us: u64) {
         // Only pictures of now: one past `PICTURE_KEEPS` is let go, and while pictures rest none
         // is shown.
         // A frame from just before a desk opt-out can still be recent.
@@ -5404,6 +5453,7 @@ impl Stream {
             let given = crate::day_rows::Given {
                 cause: cause_name(cause),
                 cause_id: cause_id.as_deref(),
+                new,
                 pictures: (before_us.into_iter())
                     .chain(
                         (self.recent.iter().skip(self.recent.len() - shown))
@@ -5416,6 +5466,17 @@ impl Stream {
             crate::day_rows::given(&about, now_us, &given, &ask);
             about
         });
+        *self.news.entry(new).or_default() += 1;
+        let picture = match self.recent.back().filter(|_| seeing) {
+            Some(newest) if self.only_new => Some(self.cells_of(newest)),
+            _ => self.thought_of.take().and_then(|of| of.picture),
+        };
+        self.thought_of = Some(ThoughtOf {
+            facts: self.changed_at(view, 0),
+            picture,
+            own: self.own,
+        });
+        self.event_waits = false;
         self.pending = false;
         self.stirred = false;
         self.alone = view.nobody_here;
@@ -5800,6 +5861,7 @@ impl Stream {
         }
         let changed = fresh.changed();
         self.to_look_at |= fresh.to_look_at;
+        self.event_waits |= fresh.begins;
         if changed && fresh.cause_id.is_some() {
             self.faced.clone_from(&fresh.cause_id);
             self.cause_id = fresh.cause_id;
@@ -6340,6 +6402,9 @@ impl Stream {
             }
             let failed = matches!(out.last(), Some(Out::Failed(..)));
             self.failures = if failed { self.failures + 1 } else { 0 };
+            if failed {
+                self.thought_of = None;
+            }
             // Not when the talk's model answered since this step began: the way is open again.
             let open = self.model_answered_us.is_some_and(|at| at > running.at_us);
             let wait = if failed && !open {
@@ -6379,21 +6444,81 @@ impl Stream {
         if self.running.is_none() {
             let due = self.due_us.is_none_or(|due| now_us >= due);
             let cause = if changed || self.pending || self.stirred && due {
-                Some(Cause::Change)
+                Some((Cause::Change, "event"))
             } else {
                 (due && !self.awaits_a_start(view) && !self.rests(view, now_us))
-                    .then_some(Cause::Clock)
+                    .then(|| self.what_is_new(view, now_us))
+                    .flatten()
+                    .map(|new| (Cause::Clock, new))
             };
             match cause {
                 Some(_) if self.waits_for_larger(view, now_us) => self.pending |= changed,
-                Some(cause) => {
+                Some((cause, new)) => {
                     self.larger = None;
-                    self.begin(cause, view, now_us);
+                    self.begin(cause, new, view, now_us);
                 }
                 None => self.larger = None,
             }
         }
         out
+    }
+
+    /// What is new since the last thought began, in one word, or nothing: then its model isn't asked. "The key thing here is to detect if there's a
+    /// change in the world state, then we process this. Otherwise we don't have to do anything" (the product owner, 30 December). Of the
+    /// 650 to 980 thoughts an hour 6 to 8 in 10 had begun only because the last one was over. No time that passes is in it, and no share of a
+    /// picture. While somebody is in need, or a wake-up call is unanswered, it thinks on: there the silence is the news.
+    fn what_is_new(&mut self, view: &View, now_us: u64) -> Option<&'static str> {
+        if !self.only_new {
+            return Some("clock");
+        }
+        let Some(of) = &self.thought_of else {
+            return Some("first");
+        };
+        if view.in_need_us.is_some() {
+            return Some("need");
+        }
+        if self.unanswered(view, now_us).is_some() {
+            return Some("unanswered");
+        }
+        if !self.lines.is_empty() || !self.again.is_empty() {
+            return Some("line");
+        }
+        if self.event_waits {
+            return Some("event");
+        }
+        if self.own != of.own {
+            return Some("own");
+        }
+        // What it keeps until there is room goes out behind a thought that has ended since.
+        let kept = self.for_room.as_ref().is_some_and(|kept| !kept.stepped)
+            || self.skill_waits.as_ref().is_some_and(|kept| !kept.stepped);
+        if kept {
+            return Some("kept");
+        }
+        if of.facts != self.changed_at(view, 0) {
+            return Some("fact");
+        }
+        let newest = self.recent.back()?;
+        let had = of.picture.as_ref();
+        if had.is_some_and(|(at_us, _)| *at_us == newest.at_us) {
+            return None;
+        }
+        let now = self.cells_of(newest);
+        let another = match (had, &now) {
+            (Some((_, Some(had))), (_, Some(now))) => now.is_another(had),
+            // The first since it could see, or one that can't be told from another.
+            _ => true,
+        };
+        self.newest_cells = Some(now);
+        another.then_some("picture")
+    }
+
+    /// The cells of `frame`, read once.
+    fn cells_of(&self, frame: &Frame) -> (u64, Option<Cells>) {
+        match &self.newest_cells {
+            Some(cells) if cells.0 == frame.at_us => cells.clone(),
+            _ => (frame.at_us, Cells::of(&frame.jpeg)),
+        }
     }
 
     /// Whether the thought that begins now is asked what it wants to do. While somebody waits for it always, and to wake somebody who hasn't
