@@ -195,9 +195,10 @@ fn language_of(asked: &str) -> String {
 
 /// Speech to text that hears each piece as "words", and as "words over its voice" when all of it is from `mic2/over_voice`.
 async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, slow: bool) {
-    let once = Arc::new(Mutex::new(false));
+    // The one that breaks off at `BREAKS_OFF`, and the one more it is read by at once: what comes of a reader that stays broken.
+    let times = Arc::new(Mutex::new(0));
     while let Ok((socket, _)) = listener.accept().await {
-        let (opened, broke) = (opened.clone(), once.clone());
+        let (opened, broke) = (opened.clone(), times.clone());
         tokio::spawn(async move {
             let (mut language, mut timed) = (String::new(), false);
             // The refusal it never gives is the library's own type.
@@ -227,10 +228,11 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>, s
                         }
                         // As Parakeet does: 0.12 s of each message, and the rest is dropped.
                         let kept = &sound[..sound.len().min(3_840)];
-                        if timed
-                            && kept.contains(&called_beside::BREAKS_OFF)
-                            && !std::mem::replace(&mut broke.lock().unwrap(), true)
-                        {
+                        if timed && kept.contains(&called_beside::BREAKS_OFF) && {
+                            let mut times = broke.lock().unwrap();
+                            *times += 1;
+                            *times <= 2
+                        } {
                             return;
                         }
                         samples += kept.len() as u32 / 2;
