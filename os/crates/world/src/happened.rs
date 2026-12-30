@@ -768,6 +768,11 @@ impl List {
     /// oldest of all goes. Faces stay with the comings and goings they belong to, and the lamp's own acts as long as those, as it
     /// is asked why it did them (Bus on #13196).
     fn one_gives_way(&mut self) {
+        // For the count alone: the order as it was.
+        if std::env::var_os("OLDEST_FIRST").is_some() {
+            self.entries.pop_front();
+            return;
+        }
         let of_the_moment = |told: &Happened| {
             matches!(
                 told.kind,

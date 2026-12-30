@@ -268,9 +268,7 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
             quiet = live["quiet_hours"].as_bool().unwrap_or(quiet);
             let view = world.view(header.at_us, quiet);
             // By way of its bytes, as the live one came: a number reads back as it was written.
-            if let Some(list) = &view.happened {
-                done.list.take(list, view.state.at_ms * 1_000);
-            }
+            done.list.take(&view, view.state.at_ms * 1_000);
             let replayed = serde_json::to_vec(&view)
                 .and_then(|bytes| serde_json::from_slice(&bytes))
                 .map_err(io::Error::other)?;

@@ -7,7 +7,7 @@
 
 The recording lies in a folder that only this user can open, and is deleted at the end: people's words are in it. Counts and kinds alone are printed.
 """
-import argparse, datetime, importlib.util, json, pathlib, subprocess, sys, tempfile  # noqa: E401
+import argparse, datetime, importlib.util, json, os, pathlib, subprocess, sys, tempfile  # noqa: E401
 
 HERE = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("by_this_world", HERE.parent / "whose-sitting" / "by_this_world.py")
@@ -21,10 +21,12 @@ def count(program, names, ends):
         recording = pathlib.Path(folder) / "rec.jsonl"
         _, _, topics = btw.record(names, ends, recording)
         missing = [topic for topic in btw.WANTED if topic not in topics]
-        run = subprocess.run([program, "replay", str(recording), "--list"], capture_output=True, text=True)
-    if run.returncode:
-        sys.exit("pai-world: " + run.stderr[-300:])
-    return missing, run.stdout
+        # Both ways a full list may let go, side by side: the oldest first, as today, and what is of the moment first.
+        runs = [subprocess.Popen([program, "replay", str(recording), "--list"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env={**os.environ, **way}) for way in ({"OLDEST_FIRST": "1"}, {})]
+        (old, wrong), (new, _) = [run.communicate() for run in runs]
+    if any(run.returncode for run in runs):
+        sys.exit("pai-world: " + wrong[-300:])
+    return missing, "**the oldest goes first:** " + old.split("\n")[1] + "\n**what is of the moment goes first:** " + new.split("\n")[1] + "\n\n" + new
 
 
 def test(program):
