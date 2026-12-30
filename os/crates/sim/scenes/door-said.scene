@@ -1,0 +1,6 @@
+# The door (#13196, 30 December, the page's version 3): it says something by itself, and that ends as it was meant to. It knew that when it chose to: no thought
+# begins by it. Run it with `pai-sim run DIR --brain --thought-script door-said.thought.json`.
+0:05 arrive
+0:08 sit
+0:20 laugh 0:21
+0:50 end

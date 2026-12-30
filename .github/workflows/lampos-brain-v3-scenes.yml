@@ -834,6 +834,14 @@ jobs:
         if: matrix.part == 6 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py come-back-told --root "$HOME/.p" --no-build
         continue-on-error: true
+      - name: "a reminder for once the music stops is said as it is over, once, and not in a quiet bar"
+        if: matrix.part == 6 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py once-music --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "what they asked to be told once a book is there is said with nobody speaking: it looks while they wait for a thing"
+        if: matrix.part == 6 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py once-thing --root "$HOME/.p" --no-build
+        continue-on-error: true
       - name: "a name told one day is known the next morning, and another's is kept apart"
         if: matrix.part == 6 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py known-next-morning --root "$HOME/.p" --no-build
