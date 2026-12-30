@@ -526,9 +526,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #13038: posture comes with sit-back as one of its kinds, and the FAQ names both so.
         // #13038: the night is the lamp's own, by its owner's quiet hours. The skill that had it leaves the bundle.
         // #13038: point-light's look finds the thing and turns to it once (`look.md`), and its page says that it looks itself.
+        // #13194: the pose and posture pages each say they are not the other.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "35c42df0a0ed635fe3ab0d68de73dc8590b52031360cfee95c15739bc90d07cf",
+            "80a8e2002e45cca7e406f306049a79671d7d809e66eb9e08574cda860b890039",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
