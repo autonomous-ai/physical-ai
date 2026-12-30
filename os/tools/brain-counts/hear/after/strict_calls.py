@@ -1,12 +1,24 @@
-"""strict_calls.py RUN… : calls by name taken, strictly: a taken line (last settled verdict) counts only if it was called by its name while the call was said, or carries at least half of the question's own words. Beside it: taken only by another line. Prints every case that isn't plain."""
+"""strict_calls.py [-v] RUN… : calls by name taken, strictly: a taken line (last settled verdict) counts only if it was called by its name while the call was said, or carries at least half of the question's own words. Beside it: taken only by another line. Names every case that isn't plain; what was said and answered only with -v. Needs `lines.py` beside it, nothing else."""
 import sys, os, re, gzip, json, collections, datetime, base64
 from lines import messages
 N = re.compile(r"^\W*((hey|hi|hello|ok|okay)\W+)?lamp\b\W*", re.I); f = lambda a: datetime.datetime.fromtimestamp(a / 1000).strftime('%H:%M:%S')
 STOPW = set('the a an is are to of in on it what how who which do does did with me you i and for'.split()); num = {'17': 'seventeen', '4': 'four', '25': 'twenty'}
 W = lambda s: {num.get(w, w) for w in re.findall(r"[a-z0-9]+", s.lower())} - STOPW
-src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'unread_near.py')).read(); exec(src[src.index('def read'):src.index('band = ')].replace('T)', 'TT)').replace('in T:', 'in TT:'))
+def read(p):  # the lamp's own files of a play, or its bus file, in the order they were sent
+    p = os.path.expanduser(p)
+    if os.path.isfile(p): yield from messages(p, TT); return
+    if os.path.exists(p + '/bus.jsonl.gz'): yield from messages(p + '/bus.jsonl.gz', TT); return
+    A = []
+    for t in TT:
+        q = p + '/lamp/' + t.replace('/', '_') + '.jsonl'; q = q if os.path.exists(q) else q + '.gz'
+        if not os.path.exists(q): continue
+        for l in (gzip.open(q, 'rt') if q.endswith('gz') else open(q)):
+            j = json.loads(l)
+            if 'payload_b64' in j: A.append((j['header']['at_unix_ms'], t, json.loads(base64.b64decode(j['payload_b64']))))
+    yield from sorted(A, key=lambda x: x[0])
 TT = ('hearing/line', 'call/verdict', 'voice/line')
-for r in sys.argv[1:]:
+V = '-v' in sys.argv
+for r in [x for x in sys.argv[1:] if x != '-v']:
     d = os.path.expanduser(r); p = d + '/cases.jsonl'; p = p if os.path.exists(p) else p + '.gz'
     C = [json.loads(l) for l in (gzip.open(p, 'rt') if p.endswith('gz') else open(p))]; L = {}; A = collections.defaultdict(list)
     for at, t, b in read(r):
@@ -31,5 +43,5 @@ for r in sys.argv[1:]:
         k = 'by its name' if name else 'by the words' if words else 'only another line' if op else 'not taken'
         n[k] += 1; full = [x for x in name + words if good(x) >= .5]
         if k != 'by its name' or not full: out.append((c['id'], f(q['from']), q['words'][:48], k, [((x['w'] or [''])[-1][-90:], x['v']['called'].get('why') or x['v'].get('said_to')) for x in near][-3:], [a[1][:60] for x in op for a in A.get(x['id'], [])][:1]))
-    if CUT: print(os.path.basename(d.rstrip('/')), 'counted as not taken, but cut out of a long line and taken behind it (s after the call):', CUT, file=sys.stderr)
-    print(os.path.basename(d.rstrip('/')), dict(n)); [print('    ', *o) for o in out]
+    if CUT: print(os.path.basename(d.rstrip('/')), 'counted as not taken, but cut out of a long line and taken behind it (s after the call):', CUT if V else {k: v[0] for k, v in CUT.items()}, file=sys.stderr)
+    print(os.path.basename(d.rstrip('/')), dict(n)); [print('    ', *(o if V else (o[0], o[1], o[3], [w for _, w in o[4]]))) for o in out]
