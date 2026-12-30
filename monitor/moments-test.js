@@ -303,12 +303,32 @@ test("an answer that looked something up is one moment, and told in plain words"
   for (const [m, ids] of [[of({}), ["h-3", "found-1"]], [of({ answers: "h-3" }), ["h-3", "found-1", "d-9-p2-s1"]]]) for (const id of ids) assert.deepEqual(plainly(m.open(m.kind(id), id, [])), [["They said", "“Will it rain?”"], ["It said", "“Let me look.” Then: “Yes. Take a coat.”"]], id);
   const lost = recorded({ parts: {}, rows: [row("h-4", "verdict", 50, "act", { line: "h-4", called: { open: true } }), row("d-8", "facts", 60, "talker", { cause: "line", cause_id: "h-4" }, world),
     row("d-8", "ended", 900, "talker", { cause: "line", cause_id: "h-4", quiet: "unsaid" }, { sent: "", acts: [] }), row("d-8-s1", "did", 700, "act", { ask: "d-8-s1", cause: "d-8", who: "voice", what: "say", outcome: "dropped", why: "user_interrupted" })] });
-  assert.deepEqual(plainly(lost.open("line", "h-4", [])), [["They said", "something it caught no words of"], ["It", "wanted to say something and didn't: somebody spoke"]]);
+  assert.deepEqual(plainly(lost.open("line", "h-4", [])), [["They said", "something, and its words aren't here"], ["It", "wanted to say something and didn't: somebody spoke"]]);
+});
+
+test("the plain words claim nothing that isn't known", () => {
+  const { plainly } = require("./moments.js"), line = (id, verdict, ...more) => { const m = recorded({ parts: {}, rows: [row(id, "verdict", 50, "act", Object.assign({ line: id }, verdict)), ...more] }); return plainly(m.open("line", id, [])).map(x => x.join(" ")); };
+  // Somebody in need: their words and the lamp's are left out on purpose. It did answer.
+  const care = { withheld: "care" }, ask = { cause: "line", cause_id: "h-1" };
+  assert.deepEqual(line("h-1", { called: { open: true, why: "name" } }, row("d-1", "ended", 2000, "talker", Object.assign({ said: true }, ask), {}, care), row("d-1-s1", "said", 600, "act", { ask: "d-1-s1", answers: "h-1" })),
+    ["They said something whose words are left out here on purpose", "What it said is left out here on purpose"]);
+  const step = recorded({ rows: [row("e8-6", "asked", 0, "stream", { cause: "clock" }), row("e8-6", "answered", 900, "stream", { ended: "whole" }, {}, care)] });
+  assert.deepEqual(plainly(step.open("step", "e8-6", [])).map(x => x.join(" ")), ["Whether it said something, and what, is left out here on purpose"]);
+  // Whom it was for: only where that is settled.
+  const heard = "They said something, and its words aren't here";
+  assert.deepEqual(line("h-2", {}), [heard, "It did nothing, and nobody could tell whether this was said to it"]);
+  assert.deepEqual(line("h-2", { called: { open: false } }), [heard, "It did nothing"]);
+  assert.deepEqual(line("h-2", { called: { open: false }, settled: true }), [heard, "It did nothing, as this wasn't said to it"]);
+  // As it comes in: before its answer has begun, and a line of its voice that has no text.
+  const m = made([["m", "hearing/line", T, { line: "h-9", words: "How are you?", final: true }], ["m", "call/verdict", T + 300, { line: "h-9", called: { open: true } }]]), now = () => plainly(m.open("line", "h-9", [])).map(x => x.join(" "));
+  assert.deepEqual(now(), ["They said “How are you?”", "It hasn't answered, as far as is known here"]);
+  m.add(["m", "mind/decision", T + 900, { id: "d-9", cause: "line", cause_id: "h-9", said: true, acts: [], says: ["d-9-s1"] }]); m.add(["m", "voice/line", T + 900, { ask: "d-9-s1", answers: "h-9", text: null }]);
+  assert.deepEqual(now(), ["They said “How are you?”", "It said something, and its words aren't here"]);
 });
 
 test("why nothing was done with a line: only a judged no is told as one", () => {
   const { plainly } = require("./moments.js"), end = verdicts => plainly(made([msg("hearing/line", T, { line: "h-9", words: "Hm.", called: { open: false }, start_us: us(T - 900) }), ...verdicts]).open("line", "h-9", []))[1][1];
-  assert.equal(end([msg("call/verdict", T + 300, { line: "h-9", called: { open: false } })]), "did nothing, as this wasn't said to it");
+  assert.equal(end([msg("call/verdict", T + 300, { line: "h-9", called: { open: false }, settled: true })]), "did nothing, as this wasn't said to it");
   assert.equal(end([msg("call/verdict", T + 300, { line: "h-9" })]), "did nothing, and nobody could tell whether this was said to it");
   assert.equal(end([]), "did nothing");
 });
