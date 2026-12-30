@@ -4,7 +4,7 @@
 //!
 //! **Each line stands for itself.** One that is over waits here for its words while the next is already open, and the
 //! next is never kept waiting for them.
-use crate::whole::OfTwo;
+use crate::{asleep::sounded, ear::log, whole::OfTwo};
 use pai_msgs::{
     Called, HeardBy, HeardSound, HearingLine, HearingTurn, OpenLine, OpenedBy, ReadAgain, TurnState,
 };
@@ -25,6 +25,27 @@ pub enum Read {
     Nothing,
     /// It couldn't be read, so what was said isn't known.
     Failed,
+}
+
+/// How a line's reader ended it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ending {
+    Read,
+    BrokeOff,
+    NotRead,
+}
+
+impl Ending {
+    /// The same of `read`, with how many words it had.
+    fn of(read: &Read) -> (Self, usize) {
+        let many = |words: &str| kept(words).map_or(0, |words| words.split_whitespace().count());
+        match read {
+            Read::Words(words) => (Self::Read, many(words)),
+            Read::Early(words) => (Self::BrokeOff, many(words)),
+            Read::Nothing => (Self::Read, 0),
+            Read::Failed => (Self::NotRead, 0),
+        }
+    }
 }
 
 /// One line, told so far.
@@ -57,6 +78,18 @@ struct Told {
     /// The loudest 100 ms of it over the room's own quiet.
     over_room_db: Option<u8>,
     opened: OpenedBy,
+    /// For the journal ([`Told::journal`]): how sure its reader was of its words, the mean over them and the least.
+    surely: Option<(f64, f64)>,
+    /// It was read whole, in one request.
+    whole: bool,
+    /// It was cut short: somebody else went on in it.
+    cut: bool,
+    /// Its words were kept from everybody by a sleeping lamp.
+    kept_asleep: bool,
+    /// Of such a line at its name: when the name's first sign was, and what may be said of it ([`crate::asleep::Asleep`]).
+    at_its_name: Option<(u64, String)>,
+    /// How its reader ended it and with how many words, as the reading told it: a sleeping lamp changes what is told on.
+    reader: Option<(Ending, usize)>,
 }
 
 impl Told {
@@ -159,6 +192,46 @@ impl Told {
         }
     }
 
+    /// The journal's one line for a line that is over for good: how it was read, and numbers. Never a word of it. `how`: none for
+    /// one that the senses shut before it was read.
+    fn journal(&self, how: Option<&str>, (ending, many): (Ending, usize), over: &HearingLine) {
+        let by = match self.by {
+            HeardBy::Nova => "nova",
+            HeardBy::Parakeet => "parakeet",
+        };
+        let what = match how {
+            None => "shut before it was read".to_owned(),
+            // A count, too, says something of talk that was never for the lamp.
+            Some(how) if self.kept_asleep => {
+                // Read, and withheld because nobody can say whether the name was in it: nothing is wrong with the reader.
+                let name = if ending != Ending::NotRead && over.words_unknown {
+                    ", its name not known"
+                } else {
+                    ""
+                };
+                let kept = format!("{how}{name}, kept by the sleeping lamp");
+                match &self.at_its_name {
+                    Some((name_us, of)) => {
+                        let lasts_us = self.spoke_us.saturating_sub(self.start_us);
+                        let sound = sounded(*name_us, self.start_us, lasts_us);
+                        format!("{kept}; at its name: line {sound}, {of}")
+                    }
+                    None => kept,
+                }
+            }
+            // Of the reader's own: the words told may be the piece's up to the name.
+            Some(how) if ending == Ending::NotRead => format!("{how} by {by}, words not known"),
+            Some(how) => {
+                let sure = self.surely.map_or_else(
+                    || "not said".to_owned(),
+                    |(mean, least)| format!("{mean:.2}, least {least:.2}"),
+                );
+                format!("{how} by {by}, {many} words, how sure {sure}")
+            }
+        };
+        written(&format!("line {}: {what}", self.line));
+    }
+
     fn over(&self, read: Read) -> (HearingLine, HearingTurn) {
         let words = match &read {
             Read::Words(words) | Read::Early(words) => kept(words),
@@ -250,6 +323,12 @@ impl Lines {
             sure: None,
             over_room_db: None,
             opened,
+            surely: None,
+            whole: false,
+            cut: false,
+            kept_asleep: false,
+            at_its_name: None,
+            reader: None,
         };
         for (end_us, over_db) in &self.levels {
             told.level(*end_us, *over_db);
@@ -483,11 +562,58 @@ impl Lines {
         Some(turn)
     }
 
+    /// How the reader ended `line`: said before anything is withheld from what it read, for the journal. `whole`: it was read
+    /// whole, in one request.
+    pub fn reader_ended(&mut self, line: &str, read: &Read, whole: bool) {
+        if let Some(told) = self.told_mut(line) {
+            told.reader = Some(Ending::of(read));
+            told.whole |= whole;
+        }
+    }
+
     /// How the reading of `line` went: its last message, and its turn with whether it had words. None for a line that
     /// has been told already.
     pub fn read(&mut self, line: &str, read: Read) -> Option<(HearingLine, HearingTurn)> {
         let at = self.ended.iter().position(|told| told.line == line)?;
-        Some(self.ended.remove(at).over(read))
+        let told = self.ended.remove(at);
+        let reader = told.reader.unwrap_or_else(|| Ending::of(&read));
+        let how = match reader.0 {
+            _ if told.cut => Some("cut short"),
+            Ending::BrokeOff => Some("broke off"),
+            Ending::NotRead => Some("not read"),
+            Ending::Read if told.whole => Some("read whole"),
+            Ending::Read => Some("read live"),
+        };
+        let over = told.over(read);
+        told.journal(how, reader, &over.0);
+        Some(over)
+    }
+
+    /// How sure its reader was of `line`, for the journal.
+    pub fn how_sure(&mut self, line: &str, sure: Option<(f64, f64)>) {
+        if let Some(told) = self.told_mut(line) {
+            told.surely = sure;
+        }
+    }
+
+    /// The open line ends here, because somebody else goes on.
+    pub fn cut_short(&mut self) {
+        if let Some(open) = &mut self.open {
+            open.cut = true;
+        }
+    }
+
+    /// A sleeping lamp keeps the words of `line` to itself.
+    pub fn kept_asleep(&mut self, line: &str, at_its_name: Option<(u64, &str)>) {
+        if let Some(told) = self.told_mut(line) {
+            told.kept_asleep = true;
+            told.at_its_name = at_its_name.map(|(name_us, of)| (name_us, of.to_owned()));
+        }
+    }
+
+    fn told_mut(&mut self, line: &str) -> Option<&mut Told> {
+        let mut told = self.open.iter_mut().chain(&mut self.ended);
+        told.find(|told| told.line == line)
     }
 
     /// `line` is open, or over and waiting for its words.
@@ -531,6 +657,7 @@ impl Lines {
     pub fn read_by(&mut self, line: &str, by: HeardBy) {
         if let Some(told) = self.ended.iter_mut().find(|told| told.line == line) {
             told.by = by;
+            told.whole = true;
         }
     }
 
@@ -542,14 +669,130 @@ impl Lines {
         }
         let ended = std::mem::take(&mut self.ended);
         (ended.iter())
-            .map(|told| told.over(Read::Nothing))
+            .map(|told| {
+                let over = told.over(Read::Nothing);
+                told.journal(None, (Ending::NotRead, 0), &over.0);
+                over
+            })
             .collect()
     }
 }
 
+fn written(line: &str) {
+    log(line);
+    #[cfg(test)]
+    {
+        let of = std::thread::current().name().unwrap_or_default().to_owned();
+        let mut written = WRITTEN
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        written.push((of, line.to_owned()));
+    }
+}
+
+/// What the tests read of the journal, each with the name of the thread that wrote it.
+#[cfg(test)]
+pub static WRITTEN: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every way out of [`Lines`] writes one line in the journal, with numbers and never a word.
+    #[test]
+    fn each_line_that_is_over_is_in_the_journal_once() {
+        let journal = |lines: &mut Lines, way: &dyn Fn(&mut Lines, &str)| {
+            lines.began(1_000, HeardBy::Parakeet, OpenedBy::Person);
+            let line = lines.open().unwrap().to_owned();
+            way(lines, &line);
+            let written = WRITTEN.lock().unwrap();
+            let of = format!("line {line}: ");
+            let me = std::thread::current().name().unwrap().to_owned();
+            (written.iter())
+                .filter(|(by, one)| *by == me && one.starts_with(&of))
+                .map(|(_, one)| one[of.len()..].to_owned())
+                .collect::<Vec<_>>()
+        };
+        let read = |lines: &mut Lines, line: &str, read: Read| {
+            lines.ended(2_000, 3_000);
+            assert!(lines.read(line, read).is_some());
+            // Told once, it is written once.
+            assert!(lines.read(line, Read::Nothing).is_none());
+        };
+        let words = || Read::Words("Turn it up.".into());
+        let lines = &mut Lines::new("journal".into());
+        let live = journal(lines, &|lines, line| {
+            lines.how_sure(line, Some((0.91, 0.4)));
+            read(lines, line, words());
+        });
+        assert_eq!(
+            live,
+            ["read live by parakeet, 3 words, how sure 0.91, least 0.40"]
+        );
+        let whole = journal(lines, &|lines, line| {
+            lines.ended(2_000, 3_000);
+            lines.read_by(line, HeardBy::Nova);
+            lines.read(line, words()).unwrap();
+        });
+        assert_eq!(whole, ["read whole by nova, 3 words, how sure not said"]);
+        let early = journal(lines, &|lines, line| {
+            read(lines, line, Read::Early("Hey Lamp,".into()));
+        });
+        assert_eq!(early, ["broke off by parakeet, 2 words, how sure not said"]);
+        let failed = journal(lines, &|lines, line| read(lines, line, Read::Failed));
+        assert_eq!(failed, ["not read by parakeet, words not known"]);
+        let empty = journal(lines, &|lines, line| read(lines, line, Read::Nothing));
+        assert_eq!(empty, ["read live by parakeet, 0 words, how sure not said"]);
+        let cut = journal(lines, &|lines, line| {
+            lines.cut_short();
+            read(lines, line, words());
+        });
+        assert_eq!(cut, ["cut short by parakeet, 3 words, how sure not said"]);
+        let asleep = journal(lines, &|lines, line| {
+            lines.how_sure(line, Some((0.91, 0.4)));
+            lines.kept_asleep(line, None);
+            read(lines, line, Read::Nothing);
+        });
+        assert_eq!(asleep, ["read live, kept by the sleeping lamp"]);
+        let at_its_name = journal(lines, &|lines, line| {
+            lines.kept_asleep(line, Some((1_350, "3 words")));
+            read(lines, line, Read::Nothing);
+        });
+        assert_eq!(
+            at_its_name,
+            [
+                "read live, kept by the sleeping lamp; at its name: line 0.00 s from 0 ms before the name, 3 words"
+            ]
+        );
+        // Read, and then withheld by a sleeping lamp: how the reader ended stands, and the piece's words aren't the line's.
+        let withheld = journal(lines, &|lines, line| {
+            lines.reader_ended(line, &words(), false);
+            lines.kept_asleep(line, None);
+            read(lines, line, Read::Failed);
+        });
+        assert_eq!(
+            withheld,
+            ["read live, its name not known, kept by the sleeping lamp"]
+        );
+        let cut_off = journal(lines, &|lines, line| {
+            lines.reader_ended(line, &Read::Early("Hey".into()), false);
+            lines.kept_asleep(line, None);
+            read(lines, line, Read::Failed);
+        });
+        assert_eq!(
+            cut_off,
+            ["broke off, its name not known, kept by the sleeping lamp"]
+        );
+        let the_piece = journal(lines, &|lines, line| {
+            lines.reader_ended(line, &Read::Failed, true);
+            read(lines, line, Read::Words("Hey Lamp.".into()));
+        });
+        assert_eq!(the_piece, ["not read by parakeet, words not known"]);
+        let shut = journal(lines, &|lines, _| {
+            lines.shut(3_000);
+        });
+        assert_eq!(shut, ["shut before it was read"]);
+    }
 
     /// How loud a line was, by when the room was so loud: also what was told before the line was known, and after its only
     /// word was over ("8."). What sounded before it, in its pause or after it is not its own.
