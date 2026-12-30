@@ -67,12 +67,12 @@ pub const SUBSCRIBERS: [&str; 1] = [SUBSCRIBER];
 /// The least a hearing scores to call the lamp: the voice's bar.
 pub const LEAST_SCORE: f32 = NameHeard::ITS_NAME;
 /// A hearing under the bar, but this high, calls a line whose words are a
-/// greeting alone, or a greeting and a word begun as the name is ("Hey,
-/// Lap"): the sound and the words each nearly have the call. On lamp-dbda on
+/// greeting and a word begun as the name is ("Hey, Lap"): the sound and the words each nearly have the call. On lamp-dbda on
 /// 24 Dec, 4 of 16 "Hey Lamp"s scored 0.850 to 0.869, and only one was
 /// written as such. With any word after the greeting, "Hey man" and "Hello
-/// Max" called too, 4 of 112 such lines (hear-m2, #12464). It goes with the
-/// words' bridge.
+/// Max" called too, 4 of 112 such lines (hear-m2, #12464). A greeting alone
+/// did until 30 December: it won none of 542 played calls, and took "Hello?"
+/// from people (hear-m2, #13196). It goes with the words' bridge.
 pub const NEAR_SCORE: f32 = NameHeard::NEARLY;
 /// A stop word heard no more than this before the name's start is the name
 /// itself: "Hey Lamp" sets the stop model off. On the test lamp on 24 Dec it
