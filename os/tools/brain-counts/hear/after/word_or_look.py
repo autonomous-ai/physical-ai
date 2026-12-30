@@ -2,10 +2,10 @@
 """May the talk answer a line with nothing, a look and no word? (PM, #13196, 8220432747.) Each line that people said and the lamp took for its own is asked again with the talk's whole request as the lamp made it that day, once as it was and once with the sentence at its end.
 
     word_or_look.py ASKS.json --test            no model; counts and shapes
-    word_or_look.py ASKS.json OUT.jsonl [--say FILE] [--only-look [--second]]     LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY, TALK; one call at a time; begun again it goes on where it stopped
+    word_or_look.py ASKS.json OUT.jsonl [--say FILE] [--only-look [--second [--moments]]]     LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY, TALK; one call at a time; begun again it goes on where it stopped
 
 ASKS.json is what real_asks.py makes; it and OUT hold people's words and stay on this Mac. What is printed is numbers, kinds and the lines' numbers in ASKS.
-FILE: another wording than the PM's. --only-look: Builder 4's sentence, at its own place, as the program tells it; the half "as it was" is taken from OUT if it's there. With --second or --say FILE behind it, that wording at the same place. A line counts as answered with nothing if [quiet] comes before any word; a mark before it is told beside it, and so are words behind it. An answer with no word, no mark and no function is `empty`, and is no look.
+FILE: another wording than the PM's. --only-look: Builder 4's sentence, at its own place, as the program tells it; the half "as it was" is taken from OUT if it's there. With --second or --say FILE behind it, that wording at the same place; with --moments three moments of silence in the persona as well. A line counts as answered with nothing if [quiet] comes before any word; a mark before it is told beside it, and so are words behind it. An answer with no word, no mark and no function is `empty`, and is no look.
 Kinds: S a scrap, O others' talk: nothing was asked. The rest was said to it: G a greeting or its name, T goes on with what it said, C small talk, A an act, P pictures and projects, H thanks, V what it sees or does, Q a question, N "not you", R a story.
 Bars, the PM's, before any call: nothing asked: 90 of 128 end without a word, so 70 in 100 of those asked here · said to it: at most 2 lose their answer (nothing said and no function called). Fewer than 110 and 75 asked: no verdict.
 On our Qwen, which judges otherwise than the talk's own model ("without" beside what the lamp said shows by how much): a sign for building, no score. The requests are of the builds of 28 to 30 December."""
@@ -15,12 +15,22 @@ SAY = "(If they ask you nothing and tell you nothing that wants a word back, or 
 ONLY_LOOK = "Not every line wants a word back. A hello does, and a thank you, an answer to what you asked, or something on their mind. If the last line asks you nothing and tells you nothing, or was for somebody else after all, write only [quiet]: you have looked up, as a friend does, and that is enough."
 # Builder 4's second wording, 247cdacaa01599e46a56f3028b66e0bb1ef61ee6, same place: what such a line is, first.
 SECOND = "Much of what you hear isn't for an answer: a \"yeah\" or \"okay\" they say to themselves or to each other, half a sentence, talk that goes on without you. If the last line is that, a friend looks up and says nothing: write only [quiet]. A hello, a thank you, an answer to what you asked or offered, news, a wish, something on their mind: those do get a word."
+# hear-m2's third: the offer isn't alone in the request. The persona says "You answer what was just said to you, out loud" and shows seventeen moments, each with a word or a function; here three stand among them where it only looks up. Behind --second, whose sentence stays.
+MOMENT = '- They say "Hey Lamp" and nothing else. You turn to them: "Yeah?"\n'
+MOMENTS = MOMENT + """- They say "yeah" or "okay" to each other, or to themselves. You look up and say nothing: "[quiet]"
+- You've told them something, and they say "Okay." and go on with their work. You: "[quiet]"
+- Half a sentence reaches you, and it was for somebody else. You: "[quiet]"
+"""
 DEEDS = "\n\nWhat you have done lately"
 NOTHING = "SO"
 
 def with_it(messages, say):
     last = messages[-1]
     return messages if say is None else [*messages[:-1], {**last, "content": last["content"].rstrip() + "\n\n" + say}]
+
+def in_moments(messages):
+    first = messages[0]; assert first["content"].count(MOMENT) == 1, "the persona has no such moment"
+    return [{**first, "content": first["content"].replace(MOMENT, MOMENTS)}, *messages[1:]]
 
 def in_system(messages, say):
     first = messages[0]; head, deeds, tail = first["content"].rpartition(DEEDS)
@@ -72,6 +82,7 @@ def test(X):
     assert found("[quiet]", [])[0] == "quiet" and found("[feel calm] [quiet]", []) == ("quiet", "another mark first ") and found("[quiet] Okay.", []) == ("quiet", "words behind") and found("[feel calm] Yeah?", [])[0] == "word" and found("Quiet now.", [])[0] == "word" and found("[nod]", ["light"])[0] == "deed" and found("", [])[0] == "empty" and found("Okay. [quiet]", [])[0] == "word"
     assert with_it([{"role": "user", "content": "Yeah."}], SAY)[-1]["content"].startswith("Yeah.\n\n(If") and with_it([1], None) == [1]
     m = in_system([{"role": "system", "content": "a" + DEEDS + " b"}, 1], "say"); assert m == [{"role": "system", "content": "a\n\nsay" + DEEDS + " b"}, 1] and in_system([{"content": "a"}], "say")[0]["content"] == "a\n\nsay"
+    for x in X: assert in_moments(x["messages"])[0]["content"].count("[quiet]") == x["messages"][0]["content"].count("[quiet]") + 3
     good = {(i, w): ("[quiet]" if w == "say" and x["kind"] in NOTHING else "Hm?", []) for i, x in enumerate(X) for w in ("as", "say")}; assert "HELD" in verdict(X, good)[-1]
     lose = [i for i, x in enumerate(X) if x["kind"] not in NOTHING][:3]; assert verdict(X, {**good, **{(i, "say"): ("[quiet]", []) for i in lose}})[-1].endswith("MISSED") and verdict(X, {**good, **{(i, "say"): ("Hm?", []) for i, x in enumerate(X) if x["kind"] in NOTHING}})[-1].endswith("MISSED")
     assert verdict(X, {k: v for k, v in good.items() if k[0] < 50})[-1].startswith("NO VERDICT")
@@ -81,18 +92,19 @@ def test(X):
 def main():
     X = json.load(open(sys.argv[1]))
     if "--test" in sys.argv: return test(X)
-    say = open(sys.argv[sys.argv.index("--say") + 1]).read().strip() if "--say" in sys.argv else SAY; look = "--only-look" in sys.argv; say = SECOND if "--second" in sys.argv else ONLY_LOOK if look and "--say" not in sys.argv else say; out = sys.argv[2]; R, lane = {}, Lane()
+    say = open(sys.argv[sys.argv.index("--say") + 1]).read().strip() if "--say" in sys.argv else SAY; look = "--only-look" in sys.argv; say = SECOND if "--second" in sys.argv else ONLY_LOOK if look and "--say" not in sys.argv else say; out = sys.argv[2]; moments = "--moments" in sys.argv; key = say + " + three moments" * moments; R, lane = {}, Lane()
     if os.path.exists(out):
-        for l in open(out): r = json.loads(l); R[r["n"], r["way"]] = (r["text"], r["calls"]) if r["way"] == "as" or r.get("say") == say else R.get((r["n"], r["way"]))
+        for l in open(out): r = json.loads(l); R[r["n"], r["way"]] = (r["text"], r["calls"]) if r["way"] == "as" or r.get("say") == key else R.get((r["n"], r["way"]))
         R = {k: v for k, v in R.items() if v}
     os.close(os.open(out, os.O_CREAT | os.O_WRONLY, 0o600))
     for i, x in enumerate(X):
         for way, s in (("as", None), ("say", say)):
             if (i, way) in R: continue
             if look and s and not x["words"].strip() and (i, "as") in R: R[i, way] = R[i, "as"]; continue   # not told
-            got = lane.ask(in_system(x["messages"], s) if look and s else with_it(x["messages"], s), x["tools"])
+            m = in_moments(x["messages"]) if moments and s else x["messages"]
+            got = lane.ask(in_system(m, s) if look and s else with_it(m, s), x["tools"])
             if got is None: continue
-            R[i, way] = got; open(out, "a").write(json.dumps({"n": i, "way": way, "say": s, "text": got[0], "calls": got[1]}, ensure_ascii=False) + "\n")
+            R[i, way] = got; open(out, "a").write(json.dumps({"n": i, "way": way, "say": s and key, "text": got[0], "calls": got[1]}, ensure_ascii=False) + "\n")
         if i % 40 == 39: print(f"{i + 1} of {len(X)}", time.strftime("%H:%M:%S"), flush=True)
     print("\n".join(verdict(X, R)), dict(lane.used))
 if __name__ == "__main__": main()
