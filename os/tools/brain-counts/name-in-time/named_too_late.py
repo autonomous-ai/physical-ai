@@ -4,13 +4,15 @@
     python3 -B -I named_too_late.py [--from HH:MM --to HH:MM] BUS ...      no model, no word printed
     python3 -B -I named_too_late.py --test
 
-Topics: hearing/line name/heard. A line counts where its opening sounded like the name (0.5 and more, first sign from 1.5 s before its begin to 1 s behind it).
+Topics: hearing/line name/heard world/state. A line counts where its opening sounded like the name (0.5 and more, first sign from 1.5 s before its begin to 1 s behind it).
 Too late, for certain: the line was told with words, at a pause or as over, after the name was heard and without `named`, and with it later. The mind had asked by then.
 Too late, perhaps: over without `named`, no "lamp" in its words, and sooner behind the hearing than nine in ten of those that have it had theirs. In most of these nobody called: it is the most it can be, and no count of lost calls.
 Bar, set before any run: of the lines that got `named` at all, one in ten and more told without it first, and it's a piece for the laptop team. Fewer, and only the test that shows it is mended. Under 20 such lines: no verdict.
 Beside it, for Bench M2 (b) (8234247182, 2): of the pauses and of the lines that are over, with 0.5 s of speech and more, how many have how it sounded (`finished`) and whose voice it was (`voice`), and whether both are missing in the same ones. About as often together as by chance: two causes.
 And why so few have `named` at all (after the first run, 0355: 20 of 709 lines that open with the name, 0 of 175 where the ear for it was sure): `reads_a_name` in `ear.rs` leaves the piece unread where somebody spoke more than 0.5 s before the name's first sign. That sign comes as the name is nearly said, so a slow "Hey Lamp" is itself what was spoken before.
-Bar, set before the second run: of the lines with "lamp" in the words and their first sign later than 0.5 s behind the begin, under 5 of 100 have `named`, and of those within 0.5 s at least 40 of 100: that's the cause. Both low: there's another one beside it."""
+Bar, set before the second run: of the lines with "lamp" in the words and their first sign later than 0.5 s behind the begin, under 5 of 100 have `named`, and of those within 0.5 s at least 40 of 100: that's the cause. Both low: there's another one beside it.
+The second run (0424): 2 of 152 later than 0.5 s, 16 of 245 within it, so another one. By reading `ear.rs`: `reads_by_itself` takes whoever hears a line that begins now. While a talk is open that is Nova over a new connection, and one second is all it gets; the contract says the room's own reader alone. A sure name opens the talk by itself, it seems.
+Bar, set before the third run, of the lines whose first sign is within 0.5 s: no talk open as the name was told, 40 of 100 and more have `named`, and with one open under 5 of 100: those two are the causes. No talk open and still under 40: the room's own reader fails too, and only a line in the journal says why."""
 import argparse, datetime, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -18,14 +20,16 @@ sys.path.insert(0, os.path.join(HERE, "..", "told_as_finished"))
 import changed, why_it_took_them
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
-TOPICS = ("hearing/line", "name/heard")
+TOPICS = ("hearing/line", "name/heard", "world/state")
 
 
 def lines(bus):
-    heard, told = [], {}
+    heard, told, talk = [], {}, None
     for at, topic, body in bus:
         if topic == "name/heard" and not body.get("rising") and body.get("score", 0) >= 0.5 and body.get("hearing"):
-            heard.append((at, body["hearing"], body["score"]))
+            heard.append((at, body["hearing"], body["score"], talk))
+        elif topic == "world/state" and "conversation_open" in body:
+            talk = body["conversation_open"]
         elif topic == "hearing/line":
             told.setdefault(body["line"], []).append((at, body))
     out = []
@@ -34,11 +38,11 @@ def lines(bus):
         names = [name for name in heard if begin and -1_500_000 <= name[1] - begin <= 1_000_000 and name[0] <= over[0]]
         if not names or not over[1].get("final"):
             continue
-        name_at, first_us, score = min(names)
+        name_at, first_us, score, talks = min(names, key=lambda name: name[:3])
         # What the mind can ask with: words at a pause, or the end.
         asks = [(at, bool((body.get("sound") or {}).get("named"))) for at, body in its if at >= name_at and (body.get("final") or body.get("until_us") and body.get("words"))]
         first = next((at - name_at for at, named in asks if named), None)
-        out.append({"named": first, "without": sum(1 for at, named in asks if not named and (first is None or at < name_at + first)), "over": over[0] - name_at, "lamp": bool(re.search(r"\blamp", over[1].get("words") or "", re.I)), "sure": score >= 0.9, "behind": (first_us - begin) / 1_000_000})
+        out.append({"named": first, "without": sum(1 for at, named in asks if not named and (first is None or at < name_at + first)), "over": over[0] - name_at, "lamp": bool(re.search(r"\blamp", over[1].get("words") or "", re.I)), "sure": score >= 0.9, "talk": talks, "behind": (first_us - begin) / 1_000_000})
     return out
 
 
@@ -50,6 +54,18 @@ def report_behind(rows, out=print):
             its = [row["named"] is not None for row in rows if row["lamp"] == lamp and low < row["behind"] <= high]
             cells += [len(its), sum(its)]
         out(f"| {name} | " + " | ".join(map(str, cells)) + " |")
+
+
+def report_talk(rows, out=print):
+    out("\n| the first sign within 0.5 s, as the name was told | the ear for it | lines with \"lamp\" | have `named` | lines without it | have `named` |\n|---|---|---:|---:|---:|---:|")
+    for name, talk in (("no talk open", False), ("a talk open", True), ("not told", None)):
+        for sure in (True, False):
+            cells = []
+            for lamp in (True, False):
+                its = [row["named"] is not None for row in rows if (row["talk"], row["sure"], row["lamp"]) == (talk, sure, lamp) and row["behind"] <= 0.5]
+                cells += [len(its), sum(its)]
+            if cells[0] or cells[2]:
+                out(f"| {name} | {'sure' if sure else 'not sure'} | " + " | ".join(map(str, cells)) + " |")
 
 
 def both(bus):
@@ -112,7 +128,11 @@ def test():
     said.clear()
     report_behind([{"lamp": True, "named": 5, "behind": 0.5}, {"lamp": True, "named": None, "behind": 0.6}, {"lamp": False, "named": None, "behind": -0.2}], said.append)
     assert said[1:] == ["| before it, to 0.3 s | 0 | 0 | 1 | 0 |", "| 0.3 to 0.5 s | 1 | 1 | 0 | 0 |", "| 0.5 to 0.7 s | 1 | 0 | 0 | 0 |", "| 0.7 to 1 s | 0 | 0 | 0 | 0 |"], said
-    assert one(late)[0]["behind"] == -0.1
+    assert one(late)[0]["behind"] == -0.1 and one(late)[0]["talk"] is None
+    talks = one([(900, "world/state", {"conversation_open": False}), (990, "world/state", {"conversation_open": True}), (1_010, "world/state", {"conversation_open": False}), *late])
+    said.clear()
+    report_talk(talks, said.append)
+    assert said[1:] == ["| a talk open | sure | 0 | 0 | 1 | 1 |"], said
     sound = lambda **more: {"for_ms": 900, "heard_by": "nova", **more}
     rows = both([line(1, "a", 5, until_us=7, sound=sound(finished=3)), line(2, "a", 5, until_us=7, sound=sound()), line(3, "a", 5, final=True, sound=sound(voice=4)), line(4, "b", 5, until_us=9, sound=sound()), line(5, "c", 5, until_us=9, sound={"for_ms": 100})])
     said.clear()
@@ -139,6 +159,7 @@ def main():
     print(f"{len(given.bus)} records")
     report(every)
     report_behind(every)
+    report_talk(every)
     report_both(sounds)
 
 
