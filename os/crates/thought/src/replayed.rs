@@ -282,12 +282,41 @@ struct Counted {
     not_for_it: BTreeMap<String, (u64, String)>,
     /// When a face that had turned to it asked for a look.
     turned_looks: Vec<u64>,
+    looks_alone: Alone,
     /// How long a question takes.
     a_question_ms: u64,
     /// Looks at which there was no `world/state` to go by.
     blind_ms: u64,
     run: String,
     clock: bool,
+}
+
+/// The looks with no older picture of the place beside them, of `--looks`: what went before each.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Alone {
+    n: u64,
+    /// Within [`BEHIND_MS`] of a move of the body, and of one the recorded thinking had asked for.
+    behind_a_move: u64,
+    behind_its_own: u64,
+    nobody_there: u64,
+    /// The most of them while nobody was there without a break: so many places at most does a lamp alone go through.
+    most_with_nobody: u64,
+    with_nobody_now: u64,
+}
+
+/// A look follows a move that began or ended so shortly before it: the smallest time between two looks.
+const BEHIND_MS: u64 = 10_000;
+
+impl Alone {
+    fn saw(&mut self, now_ms: u64, moved_ms: Option<u64>, own_ms: Option<u64>, somebody: bool) {
+        let behind = |at: Option<u64>| at.is_some_and(|at| now_ms.saturating_sub(at) <= BEHIND_MS);
+        self.n += 1;
+        self.behind_a_move += u64::from(behind(moved_ms));
+        self.behind_its_own += u64::from(behind(own_ms));
+        self.nobody_there += u64::from(!somebody);
+        self.with_nobody_now += u64::from(!somebody);
+        self.most_with_nobody = self.most_with_nobody.max(self.with_nobody_now);
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -420,6 +449,12 @@ fn print(counted: &Counted) {
     });
     let looks = counted.turned_looks.len();
     sum["looks_for_a_face_that_turned"] = json!({"n": looks, "an_hour": an_hour(looks as f64)});
+    let alone = counted.looks_alone;
+    if alone.n > 0 {
+        sum["looks_with_no_older_picture"] = json!({"n": alone.n, "an_hour": an_hour(alone.n as f64),
+            "within_10_s_of_a_move": alone.behind_a_move, "of_these_the_thinkings_own": alone.behind_its_own,
+            "with_nobody_there": alone.nobody_there, "most_in_one_absence": alone.most_with_nobody});
+    }
     sum["lines_not_for_it"] = lines_not_for_it(counted, an_hour);
     if !counted.found.is_empty() {
         sum["found"] = found_told(&counted.found);
@@ -519,7 +554,9 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
     counted.found = found;
     // It says when a face that has turned to it asks for a look; it is shown no picture here.
     let mut describer = pai_thought::describe::Describer::new(model.clone());
-    let mut told = 0;
+    let (mut told, mut looked) = (0, 0);
+    // When the body last began or ended a move, and one the recorded thinking had asked for.
+    let (mut moved_ms, mut own_ms) = (None, None);
     let tick_ms = TICK.as_millis() as u64;
     let mut now_ms = first.at_ms;
     while now_ms <= last.at_ms {
@@ -667,6 +704,12 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                     .filter(|act| act.check().is_ok())
                 {
                     Some(act) => {
+                        if act.kind == ActSort::Move && act.status != ActStatus::Waits {
+                            moved_ms = Some(now_ms);
+                            if act.id.starts_with(&run) {
+                                own_ms = Some(now_ms);
+                            }
+                        }
                         if let Some(outcome) = act.end() {
                             let heard = outcome.heard_when_cut();
                             fresh
@@ -725,6 +768,16 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
             told += 1;
         }
         let facts = world.as_ref().map(|(_, world)| world);
+        let somebody = facts.is_some_and(|world| world["here"]["someone"] == true);
+        if somebody {
+            counted.looks_alone.with_nobody_now = 0;
+        }
+        while let Some(look) = (given.looks.get(looked)).filter(|look| look.at_ms <= now_ms) {
+            if look.alone {
+                (counted.looks_alone).saw(now_ms, moved_ms, own_ms, somebody);
+            }
+            looked += 1;
+        }
         counted.blind_ms += if facts.is_none() { tick_ms } else { 0 };
         let mut view = view_of(facts, online, (act.as_ref(), works.as_ref()), now);
         if has_gate {
@@ -1054,6 +1107,22 @@ mod tests {
         assert_eq!(looks, [101]);
         assert_eq!(counted.found[0].looked_ms, Some(counted.turned_looks[0]));
         assert!(began(&counted).iter().all(|(at_s, _)| *at_s < 110));
+    }
+
+    /// What a look with nothing to hold it against follows on: a move just before, its own among them, and how many there are till somebody comes.
+    #[test]
+    fn a_look_alone_is_counted_by_what_went_before_it() {
+        let mut alone = Alone::default();
+        alone.saw(20_000, Some(12_000), Some(12_000), false);
+        alone.saw(40_000, Some(35_000), Some(12_000), false);
+        alone.with_nobody_now = 0;
+        alone.saw(60_000, Some(35_000), None, true);
+        alone.saw(80_000, None, None, false);
+        assert_eq!(
+            (alone.n, alone.behind_a_move, alone.behind_its_own),
+            (4, 2, 1)
+        );
+        assert_eq!((alone.nobody_there, alone.most_with_nobody), (3, 2));
     }
 
     /// Three lines in a row said to each other are two questions, as the third shares the second's; what a radio said is counted and asks none.
