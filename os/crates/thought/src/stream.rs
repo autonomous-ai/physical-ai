@@ -5797,8 +5797,8 @@ impl Stream {
             let ago = ago(ms.saturating_mul(1_000));
             moment.push_str(&format!("Music was playing here, and stopped {ago}.\n"));
         }
-        let taken_on = crate::once::taken_on(&of, now_us);
-        moment.push_str(&self.just_now(now_us, self.once_asked_us, taken_on));
+        let _ = crate::once::taken_on(&of, now_us);
+        moment.push_str(&self.just_now(now_us, self.once_asked_us, Vec::new()));
         self.once_asked_us = Some(now_us);
         let ask = crate::once::ask(&of, moment.trim_end());
         self.waiting = Some(OnceAsking {
