@@ -1,0 +1,200 @@
+//! How well an older picture of a place lies on the newest one, in numbers alone, for the journal ([`crate::laid`]). Of a place the lamp has no picture of it
+//! looks at the newest alone, though it often has one from a little beside it. Before the two are shown to its model, this says how well they lie on each other in a
+//! real room; nothing is asked or shown otherwise by it.
+//!
+//! It takes about a tenth of a second on the lamp, more at times, and so runs beside the loop, one pair at a time. The older picture is one that is kept anyway
+//! ([`crate::describe`]), and none is kept longer for it: as one is let go there, the work on it ends and says nothing. No picture is written anywhere.
+use crate::another::Grey;
+use crate::laid::laid_while;
+use crate::stream::Frame;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver};
+use std::time::Instant;
+
+/// The most the lamp's own move may have shifted the older one ([`pai_msgs::head_settle::Pose::moved`]): beyond it they show too little of the same.
+pub const MOST_MOVED: f32 = 0.2;
+
+/// What came of one pair.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Numbers {
+    pub moved: f32,
+    /// How many of 100 cells differ in the two as they are. None where one can't be read.
+    pub before: Option<usize>,
+    /// The part of the newest picture that both show, and how many of its cells differ once they are laid. None where they don't fit.
+    pub laid: Option<([f32; 4], Option<usize>)>,
+    /// Whether the eyes had anybody in the older one, and in the newest.
+    pub somebody: [bool; 2],
+    pub ms: u64,
+}
+
+impl std::fmt::Display for Numbers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let cells = |cells: Option<usize>| cells.map_or("-".to_owned(), |cells| cells.to_string());
+        let [older, newest] = self.somebody.map(|one| if one { "yes" } else { "no" });
+        write!(
+            f,
+            "an older picture beside the newest: moved {:.3}, ",
+            self.moved
+        )?;
+        match self.laid {
+            Some(([left, top, right, bottom], after)) => write!(
+                f,
+                "both show {left:.2} {top:.2} {right:.2} {bottom:.2}, cells {} before and {} laid",
+                cells(self.before),
+                cells(after)
+            )?,
+            None => write!(f, "not laid, cells {} before", cells(self.before))?,
+        }
+        write!(
+            f,
+            ", somebody in the older {older}, in the newest {newest}, {} ms",
+            self.ms
+        )
+    }
+}
+
+/// The pair under way.
+struct Under {
+    /// When the older one was taken.
+    of_us: u64,
+    let_go: Arc<AtomicBool>,
+    came: Receiver<Numbers>,
+}
+
+impl Drop for Under {
+    fn drop(&mut self) {
+        self.let_go.store(true, Ordering::Relaxed);
+    }
+}
+
+#[derive(Default)]
+pub struct Laying(Option<Under>);
+
+impl Laying {
+    /// Lays `older` on `newest`, unless a pair is under way or the lamp stood too far off, or didn't say how.
+    pub fn begin(&mut self, older: &Frame, newest: &Frame, somebody: [bool; 2]) {
+        let (Some(was), Some(now)) = (older.pose, newest.pose) else {
+            return;
+        };
+        let moved = was.moved(&now);
+        if self.0.is_some() || moved > MOST_MOVED {
+            return;
+        }
+        let of_us = older.at_us;
+        let let_go = Arc::new(AtomicBool::new(false));
+        let (tell, came) = mpsc::sync_channel(1);
+        let (older, newest) = (older.jpeg.clone(), newest.jpeg.clone());
+        let gone = Arc::clone(&let_go);
+        let work = move || {
+            let began = Instant::now();
+            let differ =
+                |older: &[u8], newest: &[u8]| Some(Grey::of(newest)?.differs(&Grey::of(older)?));
+            let before = differ(&older, &newest);
+            let goes_on = || !gone.load(Ordering::Relaxed);
+            let on = laid_while(&older, &was, &newest, &now, &goes_on);
+            let laid = on.map(|on| (on.shown, differ(&on.older, &on.newer)));
+            let _ = tell.send(Numbers {
+                moved,
+                before,
+                laid,
+                somebody,
+                ms: began.elapsed().as_millis() as u64,
+            });
+        };
+        let begun = std::thread::Builder::new()
+            .name("laying".into())
+            .spawn(work);
+        self.0 = begun.is_ok().then_some(Under {
+            of_us,
+            let_go,
+            came,
+        });
+    }
+
+    /// Only a pair whose older picture is still `kept`, by when it was taken, goes on.
+    pub fn only_of(&mut self, kept: impl Fn(u64) -> bool) {
+        self.0.take_if(|under| !kept(under.of_us));
+    }
+
+    pub fn let_go(&mut self) {
+        self.0 = None;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_under_way(&self) -> bool {
+        self.0.is_some()
+    }
+
+    /// What came of the pair under way, once.
+    pub fn taken(&mut self) -> Option<Numbers> {
+        match self.0.as_ref()?.came.try_recv() {
+            Ok(numbers) => {
+                self.0 = None;
+                Some(numbers)
+            }
+            Err(mpsc::TryRecvError::Empty) => None,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.0 = None;
+                None
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Numbers and a yes or no, whatever came of it.
+    #[test]
+    fn the_line_has_numbers_alone() {
+        let numbers = Numbers {
+            moved: 0.1234,
+            before: Some(31),
+            laid: Some(([0.0, 0.1, 0.9, 1.0], Some(2))),
+            somebody: [true, false],
+            ms: 91,
+        };
+        assert_eq!(
+            numbers.to_string(),
+            "an older picture beside the newest: moved 0.123, both show 0.00 0.10 0.90 1.00, cells 31 before and 2 laid, \
+             somebody in the older yes, in the newest no, 91 ms"
+        );
+        let numbers = Numbers {
+            before: None,
+            laid: None,
+            ..numbers
+        };
+        assert_eq!(
+            numbers.to_string(),
+            "an older picture beside the newest: moved 0.123, not laid, cells - before, somebody in the older yes, in the newest no, 91 ms"
+        );
+    }
+
+    /// Whoever lets go of it ends the work on its thread, which holds the last of the picture.
+    #[test]
+    fn let_go_of_the_work_ends() {
+        let [older, newest] = crate::laid::tests::two_looks(0.1).map(|(jpeg, pose)| Frame {
+            at_us: 1,
+            jpeg,
+            changed_pct: None,
+            large: None,
+            pose: Some(pose),
+        });
+        let mut laying = Laying::default();
+        laying.begin(&older, &newest, [false; 2]);
+        let gone = Arc::clone(&laying.0.as_ref().unwrap().let_go);
+        laying.only_of(|of_us| of_us == 1);
+        assert!(laying.is_under_way());
+        laying.only_of(|_| false);
+        assert!(!laying.is_under_way() && gone.load(Ordering::Relaxed));
+        assert_eq!(laying.taken(), None);
+        // The thread has its own hold on that, and lets go of it with the pictures.
+        let until = Instant::now() + std::time::Duration::from_secs(20);
+        while Arc::strong_count(&gone) > 1 {
+            assert!(Instant::now() < until, "it goes on");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+}

@@ -1783,6 +1783,9 @@ fn run(args: Args) -> Result<(), String> {
             if let Some(new) = faces.taken() {
                 fresh.noticed(&new);
             }
+            if let Some(lies) = describer.lies() {
+                eprintln!("pai-thought: {lies}");
+            }
             if let (Some(seen), Some(wall_ms)) = (&mut seen, wall_ms) {
                 let kept = match describer.taken() {
                     Some(Ended::Written { at_ms, text, new }) => {

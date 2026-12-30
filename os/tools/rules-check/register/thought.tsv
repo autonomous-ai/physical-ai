@@ -20,6 +20,7 @@ thought/laid.rs MOST_APART	signal	one point counts for no more than this in the 
 thought/laid.rs QUALITY	plumbing	the JPEG quality of the cut pictures, as pai-eyes writes a glimpse
 thought/laid.rs REACH_DEG	signal	how far the fit looks around what the joints say
 thought/laid.rs STEP_DEG	signal	the first steps of that search; finer ones follow
+thought/laying.rs MOST_MOVED	signal	how far the lamp may have moved between two pictures for their fit to be measured; numbers for the journal alone
 thought/linked.rs EVERY	plumbing	between two asks of which accounts are linked: linking one is said on no topic, and the question itself comes about once a minute; it decides nothing
 thought/linked.rs WITHIN	plumbing	the longest one ask of pai-services takes; nothing waits for it
 thought/lookup.rs PAGES	plumbing	how much of a look-up stands in the thinking's history for the day; as before

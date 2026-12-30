@@ -53,8 +53,19 @@ impl std::fmt::Debug for Laid {
 
 /// `older`, taken as the lamp stood at `was`, laid on `newer`, taken at `now`. None where one can't be read, they don't show enough of the same, or they don't fit.
 pub fn laid(older: &[u8], was: &Pose, newer: &[u8], now: &Pose) -> Option<Laid> {
+    laid_while(older, was, newer, now, &|| true)
+}
+
+/// The same for as long as it `goes_on`, asked at each step of the search: none once it doesn't.
+pub fn laid_while(
+    older: &[u8],
+    was: &Pose,
+    newer: &[u8],
+    now: &Pose,
+    goes_on: &dyn Fn() -> bool,
+) -> Option<Laid> {
     let (older, newer) = (Picture::of(older)?, Picture::of(newer)?);
-    let way = Way::between(&older, was, &newer, now)?;
+    let way = Way::between(&older, was, &newer, now, goes_on)?;
     let on = way.whole(&newer);
     let part = both_show(&on, newer.wide, newer.high);
     let [left, top, right, bottom] = part;
@@ -303,7 +314,13 @@ struct Way {
 }
 
 impl Way {
-    fn between(older: &Picture, was: &Pose, newer: &Picture, now: &Pose) -> Option<Self> {
+    fn between(
+        older: &Picture,
+        was: &Pose,
+        newer: &Picture,
+        now: &Pose,
+        goes_on: &dyn Fn() -> bool,
+    ) -> Option<Self> {
         let mut way = Self {
             was: Stands::of(was),
             now: Stands::of(now),
@@ -322,6 +339,9 @@ impl Way {
                 .clone()
                 .flat_map(|x| reach.clone().map(move |y| (x, y)))
             {
+                if !goes_on() {
+                    return None;
+                }
                 let more = [f64::from(left) * step, f64::from(up) * step, 0.0];
                 if let Some(apart) = way.apart(&seen, &coarse[0], more) {
                     tried.push((apart, far, more));
@@ -340,7 +360,7 @@ impl Way {
             };
             (way.far, way.more) = (far, *more);
             let seen = way.seen(newer, &half[1], 1);
-            if let Some(apart) = way.fit(&seen, &half[0], [1.0, 0.3])
+            if let Some(apart) = way.fit(&seen, &half[0], [1.0, 0.3], goes_on)
                 && nearest.is_none_or(|(least, ..)| apart < least)
             {
                 nearest = Some((apart, far, way.more));
@@ -348,17 +368,26 @@ impl Way {
         }
         (_, way.far, way.more) = nearest?;
         let seen = way.seen(newer, &most[1], 2);
-        let apart = way.fit(&seen, &most[0], [0.2, 0.08])?;
+        let apart = way.fit(&seen, &most[0], [0.2, 0.08], goes_on)?;
         (apart <= FITS * wrong).then_some(way)
     }
 
     /// Turns it by smaller and smaller steps, in degrees, for as long as that fits better. How far apart they are then.
-    fn fit(&mut self, seen: &[(Vec3, f32)], older: &Plain, steps: [f64; 2]) -> Option<f32> {
+    fn fit(
+        &mut self,
+        seen: &[(Vec3, f32)],
+        older: &Plain,
+        steps: [f64; 2],
+        goes_on: &dyn Fn() -> bool,
+    ) -> Option<f32> {
         let mut best = self.apart(seen, older, self.more)?;
         for by in steps.map(f64::to_radians) {
             while let Some((apart, more)) = self.nearer(seen, older, by)
                 && apart < best
             {
+                if !goes_on() {
+                    return None;
+                }
                 (best, self.more) = (apart, more);
             }
         }
@@ -537,4 +566,4 @@ fn both_show<T>(on: &[Option<T>], wide: usize, high: usize) -> [usize; 4] {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -217,6 +217,26 @@ fn moved(from: Pose, share: f32, by: &mut Chance) -> Pose {
     at(low)
 }
 
+/// A room as the lamp stands at its desk, and once more having moved by `share`.
+pub(crate) fn two_looks(share: f32) -> [(Vec<u8>, Pose); 2] {
+    let was = stands(STAND);
+    let now = moved(was, share, &mut Chance(107));
+    [(was, 1), (now, 2)]
+        .map(|(pose, noise)| (seen_by(&room(7), &pose, false, false, noise).0, pose))
+}
+
+/// Let go of on the way, there is nothing: at the first step of the search as at a later one.
+#[test]
+fn let_go_of_it_ends() {
+    let [(older, was), (newer, now)] = two_looks(0.1);
+    for steps in [0usize, 1, 200, 246] {
+        let left = std::cell::Cell::new(steps);
+        let goes_on = || left.replace(left.get().saturating_sub(1)) > 0;
+        assert_eq!(laid_while(&older, &was, &newer, &now, &goes_on), None);
+    }
+    assert!(laid(&older, &was, &newer, &now).is_some());
+}
+
 /// How far from where they belong the points of the newest are laid, the lamp having stood `truly` so, as shares of its width, sorted.
 fn beside(way: &Way, truly: &Stands, met: &[Vec3]) -> Vec<f64> {
     let newest = Picture {
@@ -300,7 +320,7 @@ fn table(name: &str, hard: Hard, share: f32) {
         };
         nothing.push(differ(&laid_so.older, &laid_so.newer));
         let pictures = [&older, &newer].map(|jpeg| Picture::of(jpeg).unwrap());
-        let way = Way::between(&pictures[0], &says_was, &pictures[1], &says_now).unwrap();
+        let way = Way::between(&pictures[0], &says_was, &pictures[1], &says_now, &|| true).unwrap();
         if !hard.narrow && !hard.elsewhere {
             let truly = Stands::of(&was);
             let by = beside(&way, &truly, &met);
@@ -367,7 +387,7 @@ fn what_stands_still_lies_where_it_belongs() {
         }
         let (newer, met) = seen_by(&room, &now, false, false, 2);
         let pictures = [&older, &newer].map(|jpeg| Picture::of(jpeg).unwrap());
-        let way = Way::between(&pictures[0], &was, &pictures[1], &says).unwrap();
+        let way = Way::between(&pictures[0], &was, &pictures[1], &says, &|| true).unwrap();
         let off_by = beside(&way, &Stands::of(&was), &met);
         println!(
             "{seed} {counts:?}: half {:.4} far {} more {:?}",
