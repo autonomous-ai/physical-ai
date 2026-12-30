@@ -1,0 +1,29 @@
+095b79ebe6, where_words_go.py, 29 Dec. The rows on the lamp's voice can only be 0: the script reads sample numbers as times
+
+813 lines, 165 without a word
+
+| where | lines |
+|---|---:|
+| couldn't be read | 36 |
+| emptied by the better reader | 46 |
+| had a word while it was open, none at the end | 25 |
+| never a word | 58 |
+
+| | lines | without a word | never a word | lost at the end |
+|---|---:|---:|---:|---:|
+| under 6 dB over the room | 24 | 5 | 2 | 1 |
+| 6 to 13 dB | 289 | 64 | 26 | 7 |
+| 14 dB and more | 500 | 96 | 30 | 17 |
+| no loudness told | 0 | 0 | 0 | 0 |
+| a person: under 50 of 100 sure | 40 | 19 | 5 | 2 |
+| 50 to 79 | 17 | 6 | 0 | 0 |
+| 80 and more | 746 | 137 | 50 | 23 |
+| not told | 10 | 3 | 3 | 0 |
+| read by nova | 415 | 161 | 56 | 23 |
+| read by parakeet | 398 | 4 | 2 | 2 |
+| speech under 4 s | 407 | 81 | 34 | 12 |
+| 4 s and more | 406 | 84 | 24 | 13 |
+| the lamp's voice sounded meanwhile | 0 | 0 | 0 | 0 |
+| it didn't | 813 | 165 | 58 | 25 |
+
+**no place has half of them** · never a word: 6 of 58 soft or no person, **not by loudness or by who it was** · loud and surely a person: 92 of 488 without a word, bar 1 in 20: **missed: words that were there to be read**
