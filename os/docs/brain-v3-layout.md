@@ -174,7 +174,22 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.541 | none: a new face on a body that never left is the one who was there | who had only turned aside was greeted as back, twelve times in an hour (#13038) | World | built, not yet tested on a lamp | no |
 | 0.543 | `hearing/its_name`: what a sleeping lamp heard before something like its name opened its ears; `like_its_name` in `gate/senses` | its name's sound alone woke it for nothing, and missed 20 of 75 calls (#13038) | Hearing; Touch the gate's half | built, not yet tested on a lamp | no |
 
-The next free number is 0.160 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154 and 0.156 to 0.158 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
+From 0.544 on a number has no row here: its page in [`contract/`](contract/README.md) says what it covers. The next free number on 30 December 2026 is 0.575. The parts are whole numbers, so 0.100 comes after 0.99. **First-hey gives the numbers out on [#13196](https://github.com/autonomous-ai/physical-ai/issues/13196); one read off this page may already be taken.** 0.138 was withdrawn, and it and 0.145 stay unused; 0.557 and 0.559 are free again, the second became 0.565.
+
+Given by then, and not in the branch yet:
+
+| Number | What it covers | Owner |
+|---|---|---|
+| 0.553 | a correction to `faces` | Rooms 16 |
+| 0.563 | `under` in `light/show`: the light that lies under a sign | Stage |
+| 0.564 | `as_it_spoke` in `world/state` | Stage |
+| 0.568 | that a picture shows the same as before still | Brain Loop |
+| 0.569 | `here.people` in `world/state` | Stage |
+| 0.570 | `greeted` | Welcome |
+| 0.571 | an entry that puts an older one right, and a fact that turned | Stage |
+| 0.572 | that a hand on the lamp is over, and what it was | Touch |
+| 0.573 | what a thought waits for, and what a look finds, in fixed fields | Brain Loop |
+| 0.574 | whether a face's head is turned to the lamp itself | Light |
 
 ## The action list
 

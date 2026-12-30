@@ -45,7 +45,7 @@ class MindJournal(unittest.TestCase):
             self.skipTest("no mind crate beside this tool")
         with open(src) as f:
             text = f.read()
-        self.assertIn('"pai-mind: line {}: {ended}; first words {}, the end {} ms after it came; {} acts{}"', text)
+        self.assertIn('"pai-mind: line {}: {ended}; first words {}, the end {} ms after it came; {} acts{}{no_word}"', text)
         self.assertIn('"; model {}: {}, {}, {}"', text)
         with open(os.path.join(HERE, "..", "os", "crates", "mind", "src", "bus_door.rs")) as f:
             self.assertIn('"pai-mind: decision {} for {}: said {}, quiet {}"', f.read())
@@ -567,6 +567,30 @@ class TheDaysRecord(unittest.TestCase):
         self.assertEqual(self.ids(at_ms=H + 940), [("d-4", "asked")])
         self.assertEqual(self.ask(id="d-9", at_ms=H), {"why": "not_there"})
 
+    def test_an_id_alone_finds_its_time_the_newest_file_first(self):
+        self.write([self.row("9-1", "asked", -3 * 3600000, "stream", words={"text": "x 9-2 x"})], 479997)
+        self.packed([self.row("9-2", "asked", 5, "stream"), self.row("9-2-0", "turn", 9, "act")], end='{"id":"9-3"')
+        self.write([self.row("9-4", "asked", 2 * 3600000, "stream", cause_id="9-2")], 480002)      # names it, and is another
+        self.assertEqual(self.ids(id="9-2"), [("9-2", "asked"), ("9-2-0", "turn")])
+        self.assertEqual(self.ids(id="9-1"), [("9-1", "asked")])
+        self.assertEqual(self.ask(id="9-3"), {"why": "not_there"})                                 # half written
+
+    def test_a_thought_comes_with_what_the_one_before_it_was_told_and_answered(self):
+        self.write([
+            self.row("9-1", "facts", 0, "stream", words={"world": {"part": "aa"}}),
+            {"what": "part", "by": "stream", "is": "aa", "text": "{}"},
+            self.row("9-1", "asked", 1, "stream"), self.row("9-1", "answered", 20, "stream"),
+            self.row("9-1-fits", "answered", 30, "stream"),                                        # no thought: another question
+            self.row("line-1", "verdict", 40, "act"), self.row("9-2", "facts", 50, "stream"),
+            self.row("9-2", "asked", 51, "stream", cause_id="line-1"), self.row("9-2-0", "turn", 60, "act"),
+        ])
+        for one in ("9-2", "9-2-0"):
+            got = self.ask(id=one, at_ms=H)
+            self.assertEqual([(r["id"], r["what"]) for r in got["prior"]], [("9-1", "facts"), ("9-1", "answered")], one)
+            self.assertEqual((got["id"], got["parts"]), ("line-1", {"aa": "{}"}))
+        self.assertEqual(self.ask(id="9-1", at_ms=H)["prior"], [])
+        self.assertEqual(self.ask(id="line-1", at_ms=H)["prior"], [])
+
     def test_nothing_is_shown_while_a_forget_is_not_finished_or_there_is_no_record(self):
         self.write([self.row("d-4", "asked", 0)])
         open(os.path.join(self.dir.name, "forgets"), "w").close()
@@ -586,6 +610,11 @@ class TheDaysRecord(unittest.TestCase):
                 self.assertEqual(it.record(ask), {"why": "not_live"})
                 serve.HUB.conn["state"] = "live"
                 self.assertEqual(it.record(ask), {"rows": [], "id": "d-5"})
+                sent = []
+                it.send_body = lambda code, ctype, body, headers=None: sent.append((code, json.loads(body)))
+                for one in ({"id": "d-5"}, {"at_ms": H}, {}, {"id": "d 5"}, {"id": "d-5", "at_ms": "1"}):    # a link may have no time
+                    it.post_record(one)
+                self.assertEqual([code for code, _ in sent], [200, 200, 400, 400, 400])
                 self.assertEqual(serve.KEPT.since(0)[0], [])
                 run = subprocess.run
 

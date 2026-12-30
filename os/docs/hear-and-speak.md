@@ -246,6 +246,16 @@ line end, the samples), always 24 kHz, one channel, 16 bits, 20 ms a block. The 
 | `coming` | How loud it goes on right after `end_us`, one level for each 20 ms, up to ten, as far as `pai-sound` has the sound in hand: a head needs a moment to get to a word. A `dropped` takes them back |
 | `ended` | Once an ask is over: `whole` when every sample sounded, `dropped`, or `failed`, a gap included |
 
+- **Silence inside an ask is told in the journal too** (#13224), once it ends, in one line:
+  `pai-sound: <ask> ended with silence in it: N ms never came, in K stretch(es), the first M ms in; N ms paused with
+  nothing in hand, ...`. *Never came* is a stretch in the middle whose sound never arrived, a later one being there (the
+  ask ends `failed`). *Paused* is silence while nothing more was in hand and the ask wasn't over: its sound came too late,
+  or the voice stood still on purpose (somebody talked); `pai-speak`'s journal beside it says which. That one ends
+  `whole`. Silence before an ask's first sample isn't counted, an ask without either leaves no line, and an ask that is
+  dropped (somebody talked over it) leaves none either. The line is printed on the microphone's thread, never on the
+  card's, where a slow journal would make a gap of its own. Until
+  30 December only the running total of the first kind was kept (`speaker_lost_samples`), and the second nowhere.
+
 - **A lost message can't keep the lamp talking.** Each piece goes once, as the bus says whether it arrived. What
   `speaker/played` told last holds for 200 ms, and it tells more all the while something sounds. Only once it holds no
   longer and the ask has no end, `pai-speak` says its newest (a piece, `last` or `drop`) again, and `pai-sound` answers each of them with `ended` again. An ask it
@@ -279,7 +289,7 @@ The original comparison used these Software V2 settings.
 | | Reference build |
 |---|---|
 | The service, the model, the voice and the speed | as in the voice's own settings on the lamp; the second model and the voice on the lamp (`pai-phonon`) when the first can't be reached |
-| What is asked | one request a sentence, cut at the same places, with the act's own words in brackets (`[whispers]`), and the feeling that lasts (0.337) |
+| What is asked | one request a sentence, cut at the same places, with the act's own words in brackets (`[whispers]`), and the feeling that lasts (0.337). **Only English and Korean at ElevenLabs hear those brackets:** the other six languages are spoken by its faster model, which would read them out, so they are left away, as they are for `pai-phonon` |
 | The sound | 24 kHz, one channel, 16 bits, twice as loud as it comes, clipped at full scale (`GAIN` in `net/tts.rs`) |
 | Where a reply begins | the same amount of sound in hand first (`--playout-start-ms 350`) |
 

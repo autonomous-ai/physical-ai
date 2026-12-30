@@ -2281,6 +2281,11 @@ one; a `plan` fact 14 days after its newest source; a fact with
 `valid_until` after that day; an item citing one that closes goes with it,
 except a weekly chapter, which keeps its own day (a source's expiry is no
 correction; a forget still takes it).
+The night reads days already over, so an end can be past when the item
+is written (a fact true "that day", a day read late): an end is never
+before the day the item is written, so it is there that day for the
+summary, a search and a later pass that day, then closes as any other (Jerry
+M10, 30 Dec).
 Facts and profile lines otherwise live until forgotten or superseded.
 Episodes, feelings and patterns fade (`nightly::FADING`, the
 Reviewer-lead's P2 on #5097: without it a person reached 512 within months

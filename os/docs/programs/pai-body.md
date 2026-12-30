@@ -55,7 +55,7 @@ From the hardware: the servos' own readings.
 | `body/lease` | kept | `pai-act`, `pai-mind`, `pai-stop` |
 | `body/limits` | – | `pai-posture`, `pai-skills` |
 | `body/motors` | – | `pai-world` |
-| `body/now` | – | `pai-act`, `pai-posture`, `pai-skills`, `pai-stop`, `pai-world` |
+| `body/now` | – | `pai-act`, `pai-name`, `pai-posture`, `pai-skills`, `pai-stop`, `pai-world` |
 | `body/unplug_state` | – | `pai-body`, `pai-expression`, `pai-light`, `pai-skills` |
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 
