@@ -341,7 +341,7 @@ impl Talk {
             if !part.over {
                 break;
             }
-            if from <= self.way.sent && Cut::ends_sentence(&part.words) {
+            if from <= self.way.sent && part.words.trim_end().ends_with(Cut::sentence_end) {
                 begins = None;
             }
         }
@@ -382,7 +382,7 @@ impl Talk {
             if to > 0
                 && to >= self.way.sent
                 && (self.written.is_none() || n + 1 < self.parts.len())
-                && Cut::ends_sentence(&part.words)
+                && part.words.trim_end().ends_with(Cut::sentence_end)
             {
                 return Some(to);
             }

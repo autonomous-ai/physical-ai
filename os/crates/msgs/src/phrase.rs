@@ -163,42 +163,15 @@ pub struct VoiceSaying {
     pub to: Option<u64>,
 }
 
-/// Short forms whose dot ends no sentence, as the first voice has them (`hal` realtime_turn.py).
-const SHORT_FORMS: [&str; 12] = [
-    "mr", "mrs", "ms", "dr", "prof", "sr", "jr", "st", "vs", "etc", "e.g", "i.e",
-];
-
 impl VoiceSaying {
     pub const TYPE: &str = "pai_msgs/VoiceSaying";
     pub const VERSION: u32 = 1;
     /// Stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
     pub const TOPIC: &str = "voice/saying";
 
-    /// Whether `mark` can end a sentence, with a space after it: "3.5" is one word.
+    /// Whether a sentence is over behind `mark`, with a space after it: "3.5" is one word.
     pub fn ends_a_sentence(mark: char) -> bool {
         matches!(mark, '.' | '!' | '?' | '。' | '！' | '？')
-    }
-
-    /// Whether a sentence is over at the end of `words`, as the first voice judged it (`hal` realtime_turn.py
-    /// split_completed_prefix): a dot behind a number, a lone letter or a short form such as "Dr." or "e.g." ends none, so
-    /// "Dr. Lan is here." is one sentence and isn't voiced in two halves (#13224).
-    pub fn ends_a_sentence_in(words: &str) -> bool {
-        let words = words.trim_end();
-        let Some(mark) = words.chars().next_back() else {
-            return false;
-        };
-        if mark != '.' {
-            return Self::ends_a_sentence(mark);
-        }
-        let before = &words[..words.len() - 1];
-        if before.ends_with(|c: char| c.is_ascii_digit()) {
-            return false;
-        }
-        let token = before.rsplit(char::is_whitespace).next().unwrap_or("");
-        let token = token
-            .trim_start_matches(|c: char| !c.is_alphanumeric())
-            .to_lowercase();
-        !token.is_empty() && token.chars().count() > 1 && !SHORT_FORMS.contains(&token.as_str())
     }
 
     /// Where in `words` the sentence begins that is broken off before the byte `at`, at a word's beginning; `at` itself
@@ -209,9 +182,7 @@ impl VoiceSaying {
             (words[..at].char_indices().rev()).map(|(place, c)| (place + c.len_utf8(), c));
         let from = after
             .find(|(after, c)| {
-                Self::ends_a_sentence(*c)
-                    && words[*after..].starts_with(char::is_whitespace)
-                    && Self::ends_a_sentence_in(&words[..*after])
+                Self::ends_a_sentence(*c) && words[*after..].starts_with(char::is_whitespace)
             })
             .map_or(0, |(after, _)| after);
         words.len() - words[from..].trim_start().len()
