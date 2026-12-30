@@ -1,0 +1,243 @@
+08:02:22 to 18:01:59, 599.6 min; rows: body/hand 437570, body/joint_states 437565, body/posture 78713
+| push | lasted | the stand | in the 6 s before | asked to turn by itself, degrees in the last second | most behind | how hard | in its own move |
+|---|---:|---|---|---|---|---:|---|
+| 08:16:07 | 22.0 s | rising, 42% | getting up | shoulder +13.3, elbow +11.9, head_pitch -4.6 | shoulder -5.4 | 0.23 | yes |
+| 08:16:52 | 21.8 s | standing, 94% | as it was | base_yaw -2.0, head_pitch -1.2 | head_pitch +4.1 | 0.22 | yes |
+| 08:17:14 | 21.0 s | standing, 93%, by a hand | as it was | head_pitch -2.2 | head_pitch +4.8 | 0.21 | yes |
+| 08:19:48 | 0.5 s | standing, 86% | getting up | shoulder +4.3, elbow -6.2, head_roll +1.4 | elbow -4.4 | 0.21 | yes |
+| 08:56:46 | 0.5 s | standing, 96% | getting up | base_yaw -0.9, shoulder +20.3, elbow +23.9, head_roll +6.0, head_pitch -1.4 | elbow -14.4 | 0.39 | yes |
+| 09:01:32 | 0.6 s | standing, 93% | getting up | base_yaw -6.9, shoulder +4.6, elbow +10.5, head_roll +2.5, head_pitch -5.4 | elbow -7.6 | 0.27 | yes |
+| 09:01:47 | 0.1 s | standing, 94% | getting up | base_yaw -13.2, shoulder -21.8, elbow +14.3, head_roll +9.3, head_pitch +21.2 | head_roll -18.5 | 0.18 | yes |
+| 09:10:01 | 0.5 s | standing, 100% | getting up | shoulder -13.8, elbow -9.0, head_roll +1.4, head_pitch -2.1 | shoulder +5.1 | 0.22 | yes |
+| 09:15:54 | 2.0 s | rising, 77% | getting up | shoulder +12.0, elbow +9.9, head_roll +0.2, head_pitch -2.6 | elbow -4.7 | 0.21 | yes |
+| 09:15:56 | 3.0 s | standing, 92% | getting up | base_yaw +10.1, shoulder +14.0, elbow -3.0, head_roll -0.3, head_pitch -6.8 | head_roll +20.0 | 0.28 | yes |
+| 09:16:34 | 0.5 s | standing, 98% | getting up | base_yaw -3.6, shoulder +6.4, elbow +2.6, head_roll +5.4, head_pitch -7.6 | elbow -7.5 | 0.28 | yes |
+| 09:22:47 | 0.5 s | standing, 91% | getting up | base_yaw -7.6, shoulder -12.7, elbow +2.7, head_roll +3.0, head_pitch +4.7 | head_roll -9.0 | 0.28 | yes |
+| 09:26:41 | 22.1 s | rising, 35% | getting up | shoulder +14.4, elbow +12.0, head_pitch -4.1 | shoulder -5.4 | 0.23 | yes |
+| 09:29:11 | 0.5 s | standing, 87% | getting up | base_yaw -20.1, shoulder +13.4, elbow +2.6, head_roll +11.0, head_pitch -2.5 | shoulder -10.4 | 0.33 | yes |
+| 09:32:21 | 2.0 s | standing, 80% | getting up | head_roll -1.2 | elbow -4.5 | 0.22 | no |
+| 09:32:49 | 1.9 s | rising, 76% | getting up | shoulder +11.4, elbow +9.5, head_roll +0.0, head_pitch -8.3 | elbow -4.8 | 0.22 | yes |
+| 09:33:54 | 2.0 s | rising, 75% | getting up | shoulder +11.4, elbow +9.5, head_roll +3.3, head_pitch -7.0 | elbow -5.0 | 0.23 | yes |
+| 09:33:56 | 0.5 s | standing, 92% | getting up | base_yaw -11.9, shoulder +3.9, elbow -4.4, head_roll +1.2, head_pitch -2.1 | head_roll -5.4 | 0.23 | yes |
+| 09:34:16 | 0.5 s | standing, 97% | getting up | elbow -3.4, head_roll +0.9 | head_roll -4.2 | 0.23 | yes |
+| 09:39:21 | 0.5 s | standing, 36% | lying down | shoulder +10.5, elbow +12.6, head_roll +0.2, head_pitch +3.0 | elbow -10.8 | 0.32 | yes |
+| 09:53:16 | 2.0 s | rising, 77% | getting up | shoulder +12.0, elbow +9.9, head_roll +0.2, head_pitch -7.5 | elbow -4.8 | 0.22 | yes |
+| 09:53:19 | 1.7 s | standing, 90% | getting up | head_roll +0.2, head_pitch +2.4 | head_roll -4.4 | 0.23 | yes |
+| 09:54:50 | 0.5 s | standing, 100% | as it was | base_yaw +7.9, shoulder +10.2, elbow +5.8, head_roll +5.3, head_pitch +1.7 | elbow -5.6 | 0.25 | yes |
+| 10:42:04 | 21.9 s | rising, 40% | getting up | shoulder +13.3, elbow +11.1, head_pitch -4.1 | shoulder -5.6 | 0.25 | yes |
+| 10:44:47 | 0.5 s | standing, 61% | as it was | base_yaw +7.3, shoulder +5.4, elbow +3.4, head_roll +4.0, head_pitch +3.1 | shoulder -5.0 | 0.22 | yes |
+| 10:52:30 | 13.6 s | folding, 34% | lying down | shoulder -12.0, elbow -10.0, head_roll +1.4, head_pitch +8.6 | head_roll -2.9 | 0.14 | yes |
+| 10:53:54 | 0.6 s | standing, 97% | as it was | base_yaw -6.1, shoulder +10.5, elbow +0.2, head_roll +2.5, head_pitch -6.4 | shoulder -8.2 | 0.29 | yes |
+| 10:54:04 | 2.0 s | folding, 82% | getting up | base_yaw +0.1, shoulder -1.1, elbow -1.1, head_roll +0.1, head_pitch -1.8 | head_roll -4.0 | 0.19 | yes |
+| 11:19:23 | 0.5 s | folded, 0% | lying down | shoulder -23.0, elbow -44.7, head_pitch +13.2 | elbow +16.1 | 0.60 | yes |
+| 11:24:16 | 0.5 s | folded, 0% | lying down | shoulder -25.3, elbow -46.4, head_pitch +23.0 | elbow +15.6 | 0.60 | yes |
+| 11:47:26 | 0.5 s | folded, 1% | lying down | shoulder -23.1, elbow -45.0, head_pitch +13.6 | elbow +15.8 | 0.60 | yes |
+| 12:08:58 | 0.3 s | rising, 3% | was folded | shoulder +7.7, elbow +6.4, head_pitch -0.7 | head_pitch +5.7 | 0.24 | yes |
+| 12:17:42 | 0.5 s | folded, 1% | lying down | shoulder -23.0, elbow -45.0, head_pitch +15.3 | elbow +15.0 | 0.60 | yes |
+| 12:26:54 | 0.5 s | folded, 0% | lying down | shoulder -23.3, elbow -45.3, head_pitch +22.1 | elbow +16.2 | 0.60 | yes |
+| 12:53:04 | 4.1 s | standing, 24% | getting up | base_yaw -5.9, shoulder -10.5, elbow +1.8, head_roll +3.3, head_pitch -0.8 | head_roll -9.1 | 0.29 | yes |
+| 13:23:06 | 0.6 s | standing, 10% | lying down | base_yaw -8.1, shoulder -7.4, elbow -10.6, head_roll +4.8, head_pitch +2.5 | head_roll -8.8 | 0.30 | yes |
+| 14:07:34 | 0.6 s | standing, 47% | getting up | base_yaw +7.7, shoulder -11.1, elbow -5.2, head_roll +5.4, head_pitch -2.1 | elbow -4.1 | 0.20 | yes |
+| 14:12:46 | 2.0 s | folded, 0% | as it was | head_pitch -4.6 | head_pitch +4.7 | 0.21 | yes |
+| 15:22:43 | 0.6 s | folded, 3% | lying down | shoulder -23.1, elbow -45.2, head_pitch +13.6 | elbow +16.2 | 0.60 | yes |
+| 15:23:57 | 2.0 s | rising, 80% | getting up | base_yaw +6.0, shoulder +10.9, elbow +9.0, head_roll +0.9, head_pitch -2.5 | elbow -4.7 | 0.21 | yes |
+| 15:24:15 | 1.9 s | standing, 88% | as it was | head_roll +10.9, head_pitch -0.3 | head_roll -5.4 | 0.22 | yes |
+| 15:24:18 | 2.0 s | standing, 90%, by a hand | as it was | shoulder -1.9, elbow -2.3, head_roll +3.5 | elbow -3.8 | 0.18 | yes |
+| 15:25:00 | 2.0 s | rising, 70% | getting up | shoulder +12.4, elbow +10.3, head_roll -0.4, head_pitch -5.6 | elbow -4.7 | 0.22 | yes |
+| 15:27:10 | 1.9 s | standing, 86% | as it was | base_yaw +2.3, head_roll -1.4, head_pitch +2.0 | head_roll -4.3 | 0.18 | yes |
+| 15:32:38 | 21.0 s | rising, 50% | lying down | shoulder +10.5, elbow +9.5, head_roll -1.0, head_pitch -3.3 | elbow -5.6 | 0.25 | yes |
+| 15:38:32 | 1.6 s | standing, 95% | getting up | base_yaw -8.4, shoulder -13.6, elbow +3.5, head_roll +3.1, head_pitch +4.6 | head_roll -8.1 | 0.28 | yes |
+| 15:45:15 | 22.0 s | rising, 39% | getting up | shoulder +13.1, elbow +11.7, head_pitch -4.1 | elbow -4.7 | 0.21 | yes |
+| 15:45:38 | 0.1 s | standing, 95%, by a hand | as it was | head_pitch -1.8 | head_pitch +4.5 | 0.21 | yes |
+| 15:46:00 | 21.5 s | standing, 95% | as it was | head_pitch -2.0 | head_pitch +4.4 | 0.22 | yes |
+| 15:52:05 | 0.2 s | standing, 100% | getting up | base_yaw -8.2, shoulder +13.7, elbow +15.6, head_roll +4.7, head_pitch -13.6 | elbow -13.8 | 0.38 | yes |
+| 15:53:13 | 2.0 s | standing, 72% | as it was | head_roll +0.6 | elbow -3.3 | 0.16 | no |
+| 16:23:26 | 2.0 s | rising, 4% | lying down | shoulder +7.0, elbow +6.3, head_pitch +0.0 | head_pitch +5.2 | 0.24 | yes |
+| 16:24:03 | 3.0 s | folding, 52% | lying down | shoulder -7.2, elbow -5.4, head_pitch +0.2 | head_pitch -3.6 | 0.17 | yes |
+| 17:04:29 | 0.1 s | folded, 0% | lying down | head_pitch +2.2 | head_pitch +3.8 | 0.23 | yes |
+| 17:21:47 | 1.9 s | folding, 43% | lying down | base_yaw +3.8, shoulder -7.7, elbow -6.7, head_roll +0.5, head_pitch +1.8 | head_roll -3.1 | 0.16 | yes |
+| 17:27:34 | 0.5 s | standing, 95% | getting up | base_yaw -3.7, shoulder +11.4, elbow +6.2, head_roll +0.2, head_pitch -7.0 | elbow -7.6 | 0.28 | yes |
+| 17:33:01 | 0.5 s | standing, 88% | getting up | shoulder +19.1, elbow +14.2, head_roll +0.4, head_pitch -8.0 | elbow -8.9 | 0.30 | yes |
+| 17:56:31 | 0.5 s | standing, 90% | getting up | shoulder +4.1, elbow -5.7, head_roll -0.1 | elbow -4.7 | 0.22 | yes |
+
+| push | joint | most behind before, degrees | how hard | gap at the push, and 0.4 s later | asked to turn, degrees a second: before, behind |
+|---|---|---:|---:|---|---|
+| 08:16:07 | head_pitch | +4.3 | 0.21 | +3.3, +3.0 | -4.9, +0.0 |
+| 08:16:07 | head_roll | +1.1 | 0.06 | +1.0, +0.1 | +0.3, +3.3 |
+| 08:16:07 | base_yaw | -0.5 | 0.04 | -0.4, -0.1 | +0.0, -1.5 |
+| 08:16:52 | head_pitch | +4.1 | 0.22 | +2.7, +2.6 | -2.2, +0.0 |
+| 08:16:52 | head_roll | +1.0 | 0.06 | +1.0, +0.8 | -1.4, -2.2 |
+| 08:16:52 | base_yaw | +1.0 | 0.05 | +1.0, +0.0 | -2.8, +1.6 |
+| 08:17:14 | head_pitch | +4.8 | 0.21 | +2.4, +1.9 | +0.0, +0.0 |
+| 08:17:14 | head_roll | +1.0 | 0.06 | +0.6, +0.0 | +0.3, +2.5 |
+| 08:17:14 | base_yaw | -0.5 | 0.04 | -0.3, -0.1 | +0.2, -0.8 |
+| 08:19:48 | head_pitch | -0.5 | 0.04 | -0.5, -2.4 | +0.3, +29.4 |
+| 08:19:48 | head_roll | -3.5 | 0.16 | +0.9, +6.2 | +0.8, -38.2 |
+| 08:19:48 | base_yaw | -0.4 | 0.03 | -0.4, -2.5 | +0.0, +11.3 |
+| 08:56:46 | head_pitch | +4.8 | 0.23 | +4.8, -3.1 | -6.7, +16.8 |
+| 08:56:46 | head_roll | -5.6 | 0.24 | +1.3, -1.8 | +2.5, +9.1 |
+| 08:56:46 | base_yaw | +2.7 | 0.08 | +0.4, -2.5 | -5.3, +9.1 |
+| 09:01:32 | head_pitch | +2.8 | 0.13 | +2.8, -0.6 | -9.9, +8.5 |
+| 09:01:32 | head_roll | -4.2 | 0.26 | +0.1, +1.0 | -3.4, +2.5 |
+| 09:01:32 | base_yaw | +1.4 | 0.07 | +1.4, -0.8 | -6.6, +4.1 |
+| 09:01:47 | head_pitch | -13.9 | 0.12 | -12.0, +4.0 | +23.0, -15.9 |
+| 09:01:47 | head_roll | -18.5 | 0.18 | +0.0, +0.0 | +1.6, +0.0 |
+| 09:01:47 | base_yaw | +9.5 | 0.12 | +7.6, -0.6 | -13.8, +12.1 |
+| 09:10:01 | head_pitch | +1.4 | 0.08 | +1.4, -3.0 | -2.4, +21.4 |
+| 09:10:01 | head_roll | -4.4 | 0.20 | +1.0, -6.6 | +0.8, +33.2 |
+| 09:10:01 | base_yaw | -0.4 | 0.03 | -0.4, +0.6 | +0.0, -3.3 |
+| 09:15:54 | head_pitch | +2.7 | 0.14 | +2.4, +2.1 | -1.7, +0.7 |
+| 09:15:54 | head_roll | -3.3 | 0.16 | +0.0, +0.0 | -2.0, +0.0 |
+| 09:15:54 | base_yaw | -0.1 | 0.00 | +0.0, +0.0 | +0.0, +0.0 |
+| 09:15:56 | head_pitch | +4.7 | 0.22 | +2.7, +2.5 | -6.9, +0.4 |
+| 09:15:56 | head_roll | +20.0 | 0.28 | -5.0, -4.5 | -0.5, +0.0 |
+| 09:15:56 | base_yaw | -3.8 | 0.12 | -0.5, -0.5 | +20.2, +0.0 |
+| 09:16:34 | head_pitch | +4.3 | 0.17 | +1.8, -2.1 | -13.2, +13.1 |
+| 09:16:34 | head_roll | -5.3 | 0.24 | +1.7, +1.4 | +1.1, -0.7 |
+| 09:16:34 | base_yaw | +1.1 | 0.06 | +0.9, -1.1 | -7.4, +5.8 |
+| 09:22:47 | head_pitch | +2.5 | 0.12 | -1.4, -0.4 | +8.3, +5.5 |
+| 09:22:47 | head_roll | -9.0 | 0.28 | +3.1, +1.3 | +5.3, +0.0 |
+| 09:22:47 | base_yaw | +2.6 | 0.09 | +1.5, +0.9 | -13.5, -4.1 |
+| 09:26:41 | head_pitch | +4.4 | 0.21 | +4.1, +2.5 | -4.7, +0.0 |
+| 09:26:41 | head_roll | +0.9 | 0.05 | +0.4, +0.0 | +0.9, +1.5 |
+| 09:26:41 | base_yaw | -0.5 | 0.04 | -0.1, -0.4 | +0.2, +1.1 |
+| 09:29:11 | head_pitch | +4.1 | 0.20 | +4.1, -1.2 | -6.5, +13.9 |
+| 09:29:11 | head_roll | -9.1 | 0.27 | +3.4, +2.5 | +3.5, +0.0 |
+| 09:29:11 | base_yaw | +9.1 | 0.22 | +4.7, -1.3 | -37.3, +11.4 |
+| 09:32:21 | head_pitch | -0.2 | 0.00 | -0.2, -1.1 | +0.5, +4.7 |
+| 09:32:21 | head_roll | -3.0 | 0.14 | +0.0, +0.0 | -3.6, +0.0 |
+| 09:32:21 | base_yaw | -0.1 | 0.00 | -0.1, +0.0 | +0.2, -0.3 |
+| 09:32:49 | head_pitch | +3.0 | 0.14 | +2.7, +3.1 | -7.8, -5.5 |
+| 09:32:49 | head_roll | -3.1 | 0.17 | +0.0, +0.0 | -2.4, +0.0 |
+| 09:32:49 | base_yaw | +0.8 | 0.05 | +0.6, +0.3 | +0.2, +1.6 |
+| 09:33:54 | head_pitch | +2.9 | 0.14 | +2.8, +2.7 | -7.5, -5.5 |
+| 09:33:54 | head_roll | -3.1 | 0.15 | +0.0, +0.0 | -1.7, +0.0 |
+| 09:33:54 | base_yaw | -0.5 | 0.04 | -0.4, -0.2 | +0.2, -0.8 |
+| 09:33:56 | head_pitch | +3.4 | 0.17 | +2.5, +1.0 | -3.8, +5.1 |
+| 09:33:56 | head_roll | -5.4 | 0.23 | +0.5, -0.9 | +2.2, +9.2 |
+| 09:33:56 | base_yaw | +4.0 | 0.14 | +0.2, -2.8 | -12.4, +22.1 |
+| 09:34:16 | head_pitch | -0.2 | 0.02 | -0.2, -0.6 | +0.6, +1.4 |
+| 09:34:16 | head_roll | -4.2 | 0.23 | +0.1, -3.4 | +1.3, +14.1 |
+| 09:34:16 | base_yaw | +0.5 | 0.04 | +0.4, +0.4 | +0.2, +0.0 |
+| 09:39:21 | head_pitch | -2.3 | 0.10 | -1.4, -1.9 | +7.4, +11.3 |
+| 09:39:21 | head_roll | -6.9 | 0.30 | +2.9, -5.4 | +1.7, +26.2 |
+| 09:39:21 | base_yaw | -0.1 | 0.00 | -0.1, -0.1 | +0.0, +0.0 |
+| 09:53:16 | head_pitch | +3.0 | 0.14 | +2.7, +2.6 | -7.4, -5.1 |
+| 09:53:16 | head_roll | -3.3 | 0.16 | +0.0, +0.0 | -2.0, +0.0 |
+| 09:53:16 | base_yaw | +0.8 | 0.04 | +0.6, +0.0 | +0.0, +2.6 |
+| 09:53:19 | head_pitch | +2.4 | 0.12 | +0.0, +0.0 | +4.2, +0.0 |
+| 09:53:19 | head_roll | -4.4 | 0.23 | +1.1, +1.1 | -1.3, +0.0 |
+| 09:53:19 | base_yaw | +0.6 | 0.04 | +0.5, +0.4 | +0.0, +0.8 |
+| 09:54:50 | head_pitch | +0.5 | 0.04 | -0.5, -2.0 | +2.0, +18.4 |
+| 09:54:50 | head_roll | -3.8 | 0.18 | +1.1, +4.4 | +1.1, -26.8 |
+| 09:54:50 | base_yaw | -1.3 | 0.06 | -0.7, +3.3 | +8.3, -25.7 |
+| 10:42:04 | head_pitch | +4.2 | 0.22 | +3.1, +2.7 | -4.2, +0.0 |
+| 10:42:04 | head_roll | +0.8 | 0.05 | +0.4, +0.7 | +0.8, -1.1 |
+| 10:42:04 | base_yaw | -0.5 | 0.04 | +0.0, -0.4 | +0.0, +1.1 |
+| 10:44:47 | head_pitch | -1.9 | 0.10 | -1.4, +1.5 | +6.8, -5.1 |
+| 10:44:47 | head_roll | -4.0 | 0.19 | +0.9, +1.4 | -1.1, +1.1 |
+| 10:44:47 | base_yaw | -3.3 | 0.11 | -3.0, +1.8 | +16.7, -12.8 |
+| 10:52:30 | head_pitch | -1.1 | 0.05 | -1.1, -0.4 | +7.8, +6.9 |
+| 10:52:30 | head_roll | -2.9 | 0.14 | -2.7, -1.9 | +1.9, +0.0 |
+| 10:52:30 | base_yaw | -0.5 | 0.04 | -0.4, -0.2 | +0.2, -0.8 |
+| 10:53:54 | head_pitch | +3.4 | 0.16 | +2.7, +0.1 | -11.7, +8.1 |
+| 10:53:54 | head_roll | -8.1 | 0.31 | +0.5, +1.5 | +4.5, +4.4 |
+| 10:53:54 | base_yaw | +3.6 | 0.13 | +3.6, -1.2 | -11.0, +8.1 |
+| 10:54:04 | head_pitch | +2.4 | 0.12 | -0.1, -0.6 | +3.8, +1.8 |
+| 10:54:04 | head_roll | -4.0 | 0.19 | +0.1, +0.4 | +1.1, +0.0 |
+| 10:54:04 | base_yaw | -0.6 | 0.04 | -0.2, -0.5 | +0.3, +0.7 |
+| 11:19:23 | head_pitch | -8.8 | 0.40 | +0.0, -0.8 | +10.2, +0.0 |
+| 11:19:23 | head_roll | +0.9 | 0.06 | +0.9, +1.1 | +0.2, -0.3 |
+| 11:19:23 | base_yaw | -0.7 | 0.04 | -0.7, -0.4 | +0.2, -0.3 |
+| 11:24:16 | head_pitch | -6.7 | 0.31 | +0.2, +2.0 | +12.9, -11.3 |
+| 11:24:16 | head_roll | -1.5 | 0.08 | -0.9, -0.9 | +0.2, -0.3 |
+| 11:24:16 | base_yaw | +0.4 | 0.03 | +0.3, -0.7 | +0.2, +3.0 |
+| 11:47:26 | head_pitch | -8.3 | 0.39 | +0.0, -0.8 | +12.1, +0.0 |
+| 11:47:26 | head_roll | -1.8 | 0.09 | -1.0, -0.8 | +0.2, -0.4 |
+| 11:47:26 | base_yaw | -0.6 | 0.04 | -0.6, -0.5 | +0.3, -0.4 |
+| 12:08:58 | head_pitch | +5.7 | 0.24 | -1.3, +0.3 | -1.3, +0.0 |
+| 12:08:58 | head_roll | -1.5 | 0.08 | -1.5, -1.5 | +0.0, +0.0 |
+| 12:08:58 | base_yaw | +0.7 | 0.05 | +0.6, +0.4 | +0.2, +0.8 |
+| 12:17:42 | head_pitch | -8.2 | 0.44 | -0.2, -0.8 | +16.7, -7.1 |
+| 12:17:42 | head_roll | -1.8 | 0.10 | -1.2, -0.7 | +0.2, -0.3 |
+| 12:17:42 | base_yaw | +0.4 | 0.03 | +0.1, -0.5 | +0.2, +1.9 |
+| 12:26:54 | head_pitch | -8.5 | 0.38 | +0.1, -0.7 | +10.7, +0.0 |
+| 12:26:54 | head_roll | +0.3 | 0.02 | +0.3, +0.4 | +0.2, -0.3 |
+| 12:26:54 | base_yaw | +0.5 | 0.04 | +0.3, +0.4 | +0.0, -0.3 |
+| 12:53:04 | head_pitch | +7.6 | 0.26 | +0.1, -1.1 | -1.6, +4.1 |
+| 12:53:04 | head_roll | -9.1 | 0.29 | +3.3, -3.3 | +6.1, +0.0 |
+| 12:53:04 | base_yaw | +2.6 | 0.10 | -0.4, -3.8 | -10.7, +37.5 |
+| 13:23:06 | head_pitch | -2.5 | 0.12 | -2.5, +1.1 | +4.4, -3.3 |
+| 13:23:06 | head_roll | -8.8 | 0.30 | +1.0, +6.6 | +8.6, -15.4 |
+| 13:23:06 | base_yaw | +2.8 | 0.10 | +2.4, -1.5 | -14.4, +9.9 |
+| 14:07:34 | head_pitch | +2.2 | 0.11 | +2.2, -3.5 | -2.5, +19.5 |
+| 14:07:34 | head_roll | -3.7 | 0.22 | +0.1, -6.4 | +1.6, +29.9 |
+| 14:07:34 | base_yaw | -1.6 | 0.06 | -1.3, -2.1 | +11.9, +14.8 |
+| 14:12:46 | head_pitch | +4.7 | 0.21 | -0.9, +0.2 | +0.2, +0.0 |
+| 14:12:46 | head_roll | -1.6 | 0.08 | -1.6, -1.6 | +0.0, +0.0 |
+| 14:12:46 | base_yaw | +0.2 | 0.02 | +0.0, +0.0 | +0.0, +0.0 |
+| 15:22:43 | head_pitch | -7.3 | 0.40 | +0.0, -0.7 | +14.8, -11.5 |
+| 15:22:43 | head_roll | -2.0 | 0.10 | -1.4, -1.3 | +0.2, -0.3 |
+| 15:22:43 | base_yaw | +0.8 | 0.05 | +0.5, +0.0 | +0.2, +2.2 |
+| 15:23:57 | head_pitch | +3.3 | 0.15 | +2.8, +2.9 | -2.4, -4.4 |
+| 15:23:57 | head_roll | -3.3 | 0.16 | +0.0, -0.1 | -0.8, +0.0 |
+| 15:23:57 | base_yaw | -1.1 | 0.06 | -0.4, -0.4 | +2.2, +1.1 |
+| 15:24:15 | head_pitch | +2.6 | 0.13 | +2.6, +2.6 | -1.9, +0.0 |
+| 15:24:15 | head_roll | -5.4 | 0.21 | +0.7, +0.7 | +4.7, +0.0 |
+| 15:24:15 | base_yaw | +0.4 | 0.03 | +0.0, +0.0 | -0.2, +0.0 |
+| 15:24:18 | head_pitch | +0.0 | 0.00 | +0.0, +0.0 | +0.0, +0.0 |
+| 15:24:18 | head_roll | -2.8 | 0.14 | +0.0, +0.0 | -2.0, +0.0 |
+| 15:24:18 | base_yaw | +0.0 | 0.00 | +0.0, +0.0 | +0.0, +0.0 |
+| 15:25:00 | head_pitch | +3.3 | 0.16 | +3.0, +3.0 | -7.0, -7.1 |
+| 15:25:00 | head_roll | -3.1 | 0.15 | +0.0, -0.1 | -2.1, +0.0 |
+| 15:25:00 | base_yaw | -0.8 | 0.05 | -0.6, -0.2 | -0.4, -1.7 |
+| 15:27:10 | head_pitch | +1.6 | 0.09 | +0.3, -0.3 | +2.4, +1.4 |
+| 15:27:10 | head_roll | -2.8 | 0.15 | +0.0, +0.0 | -3.8, +0.0 |
+| 15:27:10 | base_yaw | -0.9 | 0.05 | -0.8, -0.5 | +2.7, +1.4 |
+| 15:32:38 | head_pitch | +4.1 | 0.21 | +3.4, +3.4 | -2.7, +0.0 |
+| 15:32:38 | head_roll | +0.5 | 0.03 | +0.5, +0.8 | -1.4, -0.7 |
+| 15:32:38 | base_yaw | +0.2 | 0.02 | +0.1, +0.1 | +0.2, +0.4 |
+| 15:38:32 | head_pitch | +2.6 | 0.13 | -1.7, -0.7 | +8.8, +2.2 |
+| 15:38:32 | head_roll | -8.1 | 0.28 | +2.0, -1.6 | +7.2, +34.8 |
+| 15:38:32 | base_yaw | +2.6 | 0.10 | +1.8, +0.9 | -14.9, -2.2 |
+| 15:45:15 | head_pitch | +4.3 | 0.21 | +4.1, +2.7 | -4.7, +0.0 |
+| 15:45:15 | head_roll | -1.6 | 0.08 | -1.1, -0.5 | -0.8, -1.7 |
+| 15:45:15 | base_yaw | -0.4 | 0.04 | -0.3, -0.3 | +0.2, -0.3 |
+| 15:45:38 | head_pitch | +4.5 | 0.21 | +3.1, +2.6 | -3.1, +0.0 |
+| 15:45:38 | head_roll | +0.2 | 0.02 | +0.2, +0.2 | +0.0, -0.7 |
+| 15:45:38 | base_yaw | -0.5 | 0.04 | -0.5, -0.4 | +0.0, +1.5 |
+| 15:46:00 | head_pitch | +4.4 | 0.22 | +2.4, +2.4 | -0.2, +0.0 |
+| 15:46:00 | head_roll | +0.1 | 0.00 | +0.1, +0.0 | +0.0, +0.0 |
+| 15:46:00 | base_yaw | -0.5 | 0.04 | -0.5, -0.4 | +0.2, -0.3 |
+| 15:52:05 | head_pitch | +6.7 | 0.22 | +0.8, -0.4 | -16.5, +9.9 |
+| 15:52:05 | head_roll | -4.7 | 0.21 | +1.2, +1.1 | -0.8, +0.0 |
+| 15:52:05 | base_yaw | +6.3 | 0.17 | -3.6, -1.1 | -5.2, +17.0 |
+| 15:53:13 | head_pitch | +0.0 | 0.00 | +0.0, +0.0 | +0.0, +0.0 |
+| 15:53:13 | head_roll | -3.2 | 0.16 | +0.0, +0.0 | -2.4, +0.0 |
+| 15:53:13 | base_yaw | +0.0 | 0.00 | +0.0, +0.0 | +0.0, +0.0 |
+| 16:23:26 | head_pitch | +5.2 | 0.24 | -1.8, -0.2 | +0.0, +0.0 |
+| 16:23:26 | head_roll | -1.2 | 0.07 | -1.2, -1.2 | +0.0, +0.0 |
+| 16:23:26 | base_yaw | -0.4 | 0.03 | +0.0, -0.2 | +0.3, +0.0 |
+| 16:24:03 | head_pitch | -3.6 | 0.17 | +2.5, +1.8 | -1.1, +0.0 |
+| 16:24:03 | head_roll | +0.1 | 0.00 | +0.0, +0.1 | +0.0, +0.0 |
+| 16:24:03 | base_yaw | +0.4 | 0.04 | +0.0, +0.4 | +0.8, -1.1 |
+| 17:04:29 | head_pitch | +3.8 | 0.23 | -1.2, -0.1 | +4.6, +0.0 |
+| 17:04:29 | head_roll | -1.1 | 0.06 | -1.1, -1.1 | +0.0, +0.0 |
+| 17:04:29 | base_yaw | -0.5 | 0.04 | +0.0, +0.0 | -0.5, +0.0 |
+| 17:21:47 | head_pitch | -0.4 | 0.03 | +0.3, +4.8 | +0.3, -16.3 |
+| 17:21:47 | head_roll | -3.1 | 0.16 | +0.4, +0.4 | -0.3, +0.0 |
+| 17:21:47 | base_yaw | -1.0 | 0.06 | -0.6, +3.7 | +3.0, -17.4 |
+| 17:27:34 | head_pitch | +4.0 | 0.17 | +1.1, -1.5 | -11.3, +8.8 |
+| 17:27:34 | head_roll | -4.9 | 0.22 | +1.8, +1.1 | +0.3, -0.4 |
+| 17:27:34 | base_yaw | +1.1 | 0.06 | +1.1, -0.7 | -7.2, +4.8 |
+| 17:33:01 | head_pitch | +2.9 | 0.13 | +2.1, -1.8 | -10.1, +12.4 |
+| 17:33:01 | head_roll | -5.4 | 0.24 | +2.5, +0.9 | +0.8, -0.5 |
+| 17:33:01 | base_yaw | +1.1 | 0.06 | +0.5, +0.5 | -0.2, +0.0 |
+| 17:56:31 | head_pitch | +2.6 | 0.13 | +2.5, -3.3 | +0.3, +29.7 |
+| 17:56:31 | head_roll | -3.9 | 0.18 | +0.2, +5.6 | +0.2, -36.8 |
+| 17:56:31 | base_yaw | +0.3 | 0.02 | +0.1, -2.1 | +0.2, +16.8 |
+
+58 pushes, 56 in a joint that its own move was turning; getting up 31, lying down 14, as it was 12, was folded 1
+what it cost: 243 s of "a hand", the longest 22.1 s; acts that ended for a hand 116, at most 10 in one minute
+which joint gave way (its gap closed as the push came): not shown 42, head_pitch 11, base_yaw 3, head_roll 2
+by chance: some joint was asked to turn in 50 of 100 of the time
