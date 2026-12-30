@@ -1792,8 +1792,8 @@ pub fn set_note(set: &[(&str, bool)]) -> String {
 
 /// Behind the settings, while it looks by itself: what it sees goes to a model out on the internet, and which picture stays. Asked "do you
 /// keep pictures?" it knew only that looking is on (blue, 30 Dec, #13196). A picture stays only as `pai-thought`'s `moment.rs` has it.
-const LOOKS: &str = " While watching_desk is on you look at them and their desk by yourself, again and again while you're awake, and a \
-model out on the internet tells you what is in the picture; what it keeps there you don't know. You keep the words. The picture you \
+const LOOKS: &str = " While watching_desk is on you look by yourself at whatever is in front of you, them, their desk or the empty \
+room, again and again while you're awake, and a model out on the internet tells you what is in the picture; what it keeps there you don't know. You keep the words. The picture you \
 let go, but for one of a moment that meant a lot to you: that one stays on you until they tell you to forget everything.";
 
 /// Behind the settings, while it doesn't look at the people here by itself.

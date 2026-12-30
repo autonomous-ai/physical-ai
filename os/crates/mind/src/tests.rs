@@ -4079,6 +4079,8 @@ fn on_the_bus_the_mind_reads_which_settings_are_on() {
     for looks in [true, false] {
         let mut yes = ConsentState::default();
         yes.seen_activity.allowed = looks;
+        // The app's switch leaves this yes as it was: no picture goes by it.
+        yes.face_expressions.allowed = true;
         voice.publish_json(pai_bus::monotonic_us(), &yes).unwrap();
         let both = [(WATCHING_DESK, looks), (REPORTS, false)];
         let until = std::time::Instant::now() + Duration::from_secs(5);
