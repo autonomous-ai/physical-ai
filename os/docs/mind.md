@@ -423,9 +423,10 @@ put it. The reminder still rings on time, even in an empty room.
 
 **A due reminder or timer** (`owed.rs`; contract 0.177, 0.209) is a talk the mind itself asks
 `pai-act` for, at a person's rank. Its words go to the voice as a talk, in as many pieces as an answer of that length has, so its end says
-how much of it was heard (`heard`). A newer line doesn't drop it. While a line is answered knowing what is due, it isn't asked: "is my tea
-ready?", said just then, is answered first. No other line keeps it, open or not judged yet: the voice begins nothing over one, says it at
-once when that was nobody's, and ends it unheard, to be told again, when it was for the lamp. The journal says where it was held back and
+how much of it was heard (`heard`). A newer line doesn't drop it. **It waits for whoever speaks and for the end of the sentence that sounds,
+and for no answer that hasn't begun,** also none made knowing that it is due: "is my tea ready?", said just then, gets "Your tea is ready."
+first and its answer behind it. Until 30 December it waited for each such answer, and with somebody talking all the while it came 21 s late.
+What came of work still waits for an answer made knowing it. The journal says where that was held back and
 behind which line (`HeldBack`): `what is due isn't offered yet`, or `gives its turn back`, before its words or with them written, as `the
 answer to LINE, which was told of it, goes first`, or `the voice has an answer to say first`; the decision is `superseded` in each. Cut, it is asked again, and the model is first asked, by the words that were heard, whether they have had it: a yes ends it, anything else tells it. So it is after an answer made knowing it ("Yes, it's ready!"), once that answer is over. Words nobody heard any
 of are said at the next ask as they were written, however often that is, but not past a forget or a mute. They are written anew only

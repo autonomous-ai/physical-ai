@@ -304,9 +304,9 @@ của ai đó, không bao giờ nói là của họ.
 
 **Lời nhắc hay hẹn giờ đã đến hạn** (`owed.rs`; hợp đồng 0.177, 0.209) là một `talk` do chính bộ óc
 nhờ `pai-act`, ở mức ưu tiên của một người. Lời của nó đến giọng nói dưới dạng `talk`, với số mảnh như một câu trả lời dài bằng thế, nên khi
-kết thúc biết được người ta đã nghe bao nhiêu (`heard`). Một câu mới hơn không bỏ nó đi. Khi một câu còn đang nói, chưa
-được xét, hay đang được trả lời với hiểu biết là việc ấy đã đến hạn, nó chưa được nhờ: "trà của tôi xong chưa?" hỏi đúng lúc ấy
-được trả lời trước. Nhật ký ghi nó bị giữ lại ở đâu và sau câu nào (`HeldBack`): `what is due isn't offered yet`, hoặc `gives its turn back`, trước khi có lời hay khi lời đã viết xong, vì `the answer to LINE, which was told of it, goes first` hoặc `the voice has an answer to say first`; quyết định của cả hai vẫn là `superseded`. Trong căn phòng không bao giờ yên, nó chờ nhiều nhất 15 giây, rồi giọng nói nói nó ở quãng ngừng đầu tiên. Bị cắt ngang thì nó được nhờ lại, và trước hết mô hình được
+kết thúc biết được người ta đã nghe bao nhiêu (`heard`). Một câu mới hơn không bỏ nó đi. **Nó chờ người
+đang nói và chờ hết câu đang phát, nhưng không chờ câu trả lời nào chưa bắt đầu,** kể cả câu trả lời đã biết việc ấy đến hạn: "trà của tôi
+xong chưa?" hỏi đúng lúc ấy thì "Trà xong rồi." được nói trước, câu trả lời theo sau. Kết quả của việc đã làm thì vẫn chờ câu trả lời biết về nó. Nhật ký ghi kết quả ấy bị giữ lại ở đâu và sau câu nào (`HeldBack`): `what is due isn't offered yet`, hoặc `gives its turn back`, trước khi có lời hay khi lời đã viết xong, vì `the answer to LINE, which was told of it, goes first` hoặc `the voice has an answer to say first`; quyết định của cả hai vẫn là `superseded`. Trong căn phòng không bao giờ yên, nó chờ nhiều nhất 15 giây, rồi giọng nói nói nó ở quãng ngừng đầu tiên. Bị cắt ngang thì nó được nhờ lại, và trước hết mô hình được
 hỏi, theo những từ đã nghe được, liệu người ta đã nhận được tin chưa: "có" thì thôi, còn lại thì vẫn nói. Cũng hỏi như vậy sau một câu trả lời đã biết việc ấy đến hạn ("Xong rồi!"), khi câu ấy đã nói xong. Lời chưa ai nghe từ nào thì lần nhờ sau được nói đúng như đã viết,
 dù phải nhờ bao nhiêu lần, trừ khi sau đó có lần quên hoặc đèn bị tắt tiếng. Chỉ viết lại khi điều cần nói đã khác: thêm hoặc bớt một việc,
 lời hay người có mặt đã đổi, đã nghe được một phần, hoặc lời chào trong đó đã được nói rồi. Lời đến sau khi hết lượt được giữ cho lượt sau,

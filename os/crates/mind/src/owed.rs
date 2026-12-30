@@ -248,7 +248,7 @@ pub(crate) struct Owed {
     /// The last line whose answer was made knowing it, until that answer is over.
     told_in: Option<String>,
     /// The last line whose answer it wasn't offered for, so that the journal says it once ([`HeldBack::Unoffered`]).
-    behind: Option<String>,
+    held_behind: Option<String>,
     /// Its listener addressed the lamp after this reminder rang. A program
     /// can have a line too, and hearing its words says nothing about them.
     spoke_since_ring: bool,
@@ -1147,7 +1147,7 @@ impl Owed {
             asked_at_end: 0,
             had: false,
             told_in: None,
-            behind: None,
+            held_behind: None,
             spoke_since_ring: false,
             rang_us: clock::now_us(),
             told_with: Vec::new(),
@@ -1194,6 +1194,12 @@ impl Owed {
         // What was heard of it is told to the model as well.
         what.push(json!([self.heard.len(), self.cut]));
         (self.begins.clone(), what)
+    }
+
+    /// The line whose answer goes before it. None for what a person set to sound at its time: with somebody talking all the
+    /// while each answer was followed by another, and it came 21 s late (the test lamp, 30 Dec, #13165).
+    fn behind(&self) -> Option<&String> {
+        self.told_in.as_ref().filter(|_| !self.of.rings())
     }
 
     /// All that is due now, itself first.
@@ -2029,9 +2035,9 @@ impl Mind {
         had
     }
 
-    /// Whether what is to be told waits for an answer made knowing it (`told_in`, the line): "Is my tea
-    /// ready?", said as it is due, is answered first, and tells it. So it waits from when that line is
-    /// known to be for the lamp until its answer is over.
+    /// Whether what came of work waits for an answer made knowing it (`told_in`, the line): "Is it done?", said as it
+    /// ends, is answered first, and tells it. So it waits from when that line is known to be for the lamp until its
+    /// answer is over. What a person set to sound at its time doesn't ([`Owed::behind`]).
     ///
     /// For no other line, open or not judged yet: the voice begins nothing over one, says this at once
     /// when it was nobody's, and ends it unheard when it was for the lamp. Given up here for each, what
@@ -2074,7 +2080,7 @@ impl Mind {
     pub(crate) fn owed_waits(&self, ids: &[String]) -> Option<String> {
         let owed = self.owed.lock().ok()?;
         let owed = owed.iter().find(|owed| ids.contains(&owed.request.id))?;
-        let told_in = owed.told_in.as_ref();
+        let told_in = owed.behind();
         told_in.filter(|_| self.answer_first(told_in)).cloned()
     }
 
@@ -3412,10 +3418,10 @@ impl Mind {
                 one.anew();
             }
             let free = !waits && !beside && !writing;
-            let behind = free && self.answer_first(one.told_in.as_ref());
-            if behind && one.behind != one.told_in {
-                one.behind.clone_from(&one.told_in);
-                HeldBack::Unoffered.tells(&one.request.id, one.behind.as_deref());
+            let behind = free && self.answer_first(one.behind());
+            if behind && one.held_behind != one.told_in {
+                one.held_behind.clone_from(&one.told_in);
+                HeldBack::Unoffered.tells(&one.request.id, one.held_behind.as_deref());
             }
             if free && !behind {
                 one.offered = true;
@@ -5465,60 +5471,91 @@ mod tests {
         .unwrap()
     }
 
-    /// "Is it time?", said as it falls due: it is asked for while that line is open, as nobody knows yet for
-    /// whom it is, and the voice ends it unheard once it is for the lamp. Then it waits for the answer. "Yes, call Ana now!" has told it, by the same question; an
-    /// answer about something else leaves it to be told.
+    /// "Is it time?", said as it falls due: what they set is asked for all the while, and told while the answer to that line, which was
+    /// told of it, is on its way. That answer is said as well.
     #[tokio::test]
-    async fn a_line_said_as_it_falls_due_is_answered_first() {
+    async fn what_they_set_waits_for_no_answer_that_knows_of_it() {
+        let (room, mind, _) = lamp(vec![
+            Turn::says(&["It's Oslo."]),
+            Turn::says(&["Time to call Ana."]),
+        ]);
+        let asked = || {
+            mind.due(&one(1));
+            room.asked.lock().unwrap().len()
+        };
+        *room.line.lock().unwrap() = Some(turn("l-1", "speaking"));
+        assert_eq!(asked(), 1, "the line is open");
+        *room.line.lock().unwrap() = Some(turn("l-1", "ended"));
+        assert_eq!(asked(), 2, "not judged yet: the same ask, said again");
+        *room.said_to.lock().unwrap() = Some(SaidTo::TheLamp);
+        HeldBack::told();
+        let line = crate::tests::line("l-1", "Is it time?");
+        tokio::join!(mind.hear_aloud(line), async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            assert_eq!(mind.told_in("l-1").len(), 1, "its answer knows of it");
+            assert_eq!(mind.owed_waits(&[owed_id(&mind)]), None);
+            assert_eq!(asked(), 3, "its answer is being said");
+            let ask = room.asked.lock().unwrap().last().unwrap().clone();
+            let told = worded(&mind, &ask).await;
+            assert!(told.said, "{told:?}");
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+        });
+        assert_eq!(HeldBack::told(), Vec::<String>::new());
+        let said = room.said.lock().unwrap().join(" ");
+        assert!(
+            said.contains("Oslo") && said.contains("Time to call Ana."),
+            "{said}"
+        );
+    }
+
+    /// An answer that was heard before its turn and knew of it: the model is asked whether they have had it by those words. "Yes, call Ana
+    /// now!" has told it, and an answer about something else leaves it to be told.
+    #[tokio::test]
+    async fn an_answer_heard_before_its_turn_may_have_told_what_is_due() {
         for (says, judged, had) in [
             ("Yes, call Ana now!", "yes", true),
             ("It's Oslo.", "no", false),
         ] {
             let (room, mind, model) = lamp(vec![
-                Turn::says(&[says]),
                 Turn::says(&[judged]),
                 Turn::says(&["Time to call Ana."]),
             ]);
-            let asked = || {
-                mind.due(&one(1));
-                room.asked.lock().unwrap().len()
-            };
-            *room.line.lock().unwrap() = Some(turn("l-1", "speaking"));
-            assert_eq!(asked(), 1, "the line is open");
-            *room.line.lock().unwrap() = Some(turn("l-1", "ended"));
-            assert_eq!(asked(), 2, "not judged yet: the same ask, said again");
-            *room.said_to.lock().unwrap() = Some(SaidTo::TheLamp);
-            *room.end.lock().unwrap() = Some((Went::Dropped, Some("user_interrupted")));
-            asked();
-            *room.end.lock().unwrap() = None;
-            room.asked.lock().unwrap().clear();
-            let line = crate::tests::line("l-1", "Is it time?");
-            tokio::join!(mind.hear_aloud(line), async {
-                tokio::time::sleep(Duration::from_millis(300)).await;
-                assert!(
-                    mind.owed_waits(&[owed_id(&mind)]).as_deref() == Some("l-1"),
-                    "its answer is being said"
-                );
-                // Looked at a few times a second, it is told once for this line, and which one it is.
-                HeldBack::told();
-                assert_eq!((asked(), asked()), (0, 0));
-                let id = owed_id(&mind);
-                let line = format!(
-                    "{id}: what is due isn't offered yet: the answer to l-1, which was told of it, goes first"
-                );
-                assert_eq!(HeldBack::told(), [line]);
-                *room.end.lock().unwrap() = Some((Went::Did, None));
-            });
-            assert_eq!(asked(), 1);
+            mind.due(&one(1));
+            mind.owed_note("l-1", To::Room).unwrap();
+            mind.owed_answered("l-1", true, Some((1, says.to_owned(), false)));
             let ask = room.asked.lock().unwrap()[0].clone();
             let told = worded(&mind, &ask).await;
             let asked = model.asked();
-            assert_eq!(asked[1].system, HAD);
-            let of = asked[1].messages.last().unwrap()["content"].to_string();
+            assert_eq!(asked[0].system, HAD);
+            let of = asked[0].messages.last().unwrap()["content"].to_string();
             assert!(of.contains(says) && !of.contains("cut short"), "{of}");
             assert_eq!(told.said, !had, "{told:?}");
-            assert_eq!(asked.len(), if had { 2 } else { 3 });
         }
+    }
+
+    /// "Is it done?", asked as their work ends: what came of it isn't offered while that is answered. Looked at a few times a second, the
+    /// journal says so once for this line, and which one it is.
+    #[test]
+    fn what_came_of_their_work_waits_for_an_answer_that_knows_of_it() {
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        let asked = || {
+            mind.work(&works(Some(3)));
+            std::mem::take(&mut *room.asked.lock().unwrap()).len()
+        };
+        assert_eq!(asked(), 1);
+        mind.owed_note("l-1", To::One(Some(ANA))).unwrap();
+        *room.line.lock().unwrap() = Some(turn("l-1", "ended"));
+        *room.said_to.lock().unwrap() = Some(SaidTo::TheLamp);
+        HeldBack::told();
+        assert_eq!((asked(), asked()), (0, 0));
+        let id = owed_id(&mind);
+        let line = format!(
+            "{id}: what is due isn't offered yet: the answer to l-1, which was told of it, goes first"
+        );
+        assert_eq!(HeldBack::told(), [line]);
+        mind.owed_answered("l-1", true, None);
+        assert_eq!(asked(), 1, "that answer is over");
     }
 
     /// Held back by the voice or by the mind itself, its turn ends in the same word. The journal parts the two, with no word of anybody's.
@@ -5542,8 +5579,11 @@ mod tests {
                 "{id}: what is due gives its turn back, its words written: the voice has an answer to say first"
             )]
         );
-        // The next line is told of it, and its answer is on its way as the turn comes.
-        room.an_answer.store(false, Ordering::SeqCst);
+        // What came of work: the next line is told of it, and its answer is on its way as the turn comes.
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        mind.work(&works(Some(3)));
+        let ask = room.asked.lock().unwrap().last().unwrap().clone();
         *room.line.lock().unwrap() = Some(turn("l-1", "ended"));
         *room.said_to.lock().unwrap() = Some(SaidTo::TheLamp);
         mind.owed.lock().unwrap()[0].told_in = Some("l-1".into());
