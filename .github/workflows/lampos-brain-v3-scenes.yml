@@ -890,6 +890,10 @@ jobs:
         if: matrix.part == 6 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py danger-told --root "$HOME/.p" --no-build
         continue-on-error: true
+      - name: "a danger is called out though somebody has just asked the lamp something, and that is answered too"
+        if: matrix.part == 6 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py danger-asked --root "$HOME/.p" --no-build
+        continue-on-error: true
       - name: "a danger that nobody heard of is told to whoever comes home to it"
         if: matrix.part == 6 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py danger-home --root "$HOME/.p" --no-build
