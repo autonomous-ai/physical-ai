@@ -33,15 +33,19 @@ class Fact:
     margin: float = 0  # The sense's own word: a value nearer than this to what was told is the same.
     sways: bool = False  # The sense's own word: this comes and goes by itself, and is no thing that happened.
     matters: bool = False  # Whoever looks at that spot sees that somebody should do something about it now. Only a look's answer may use it.
+    first: bool = False  # That spot was never seen before, or is seen for the first time since it woke: there's nothing to hold it against.
+    lit: bool = False  # It differs only by the lamp's own light, which has just changed.
     small: bool = False  # Too small to matter, unless somebody waits for it.
     meant: bool = False  # The lamp's own act or words ended as they were meant to.
     puts_right: str = ""  # The fact that wasn't so.
+    later_of: str = ""  # That fact's entry says something else now, as the sense knows better: it was so, and there's more to it.
     like: str = ""  # The spot is again as it was in this earlier fact.
     waits_for: str = ""  # A wish: of what it wants to know.
     due: float = None  # And by when, if it has a time.
     ends: str = ""  # The wish that is over with this.
     more: bool = False  # Its other half is under way.
     talks: bool = False  # Said within a talk that goes on, and the talk answers it by itself.
+    answers: bool = False  # The lamp has answered what was said last.
     talk_over: bool = False  # And that talk is over.
     half_of: str = ""  # This is that half, or the word that none will come: nothing more is under way.
     lets_out: bool = False  # There is room to say what was kept.
@@ -77,6 +81,9 @@ class Design:
         """The question came to its end, whole or cut; `unsure`: ids of what the answer wasn't sure of; `stood`: ids of what stood as new in the text that was
         sent, which may be less than it was to hold."""
 
+    def says(self, now, waits):
+        """What the answer of a whole question waits for, as facts with `waits_for` or `due`; none, if it waits for nothing."""
+
     def keeps(self):
         """What it has on disk, for the one that is begun anew."""
 
@@ -104,6 +111,7 @@ class Case:
     away: tuple = ()  # (from, to): each question fails.
     unsure: dict = field(default_factory=dict)  # Id: how many answers aren't sure of it.
     lost: dict = field(default_factory=dict)  # Id: from how many texts it falls out, though the question was to hold it.
+    says: dict = field(default_factory=dict)  # By the number of a question from 0: what its answer waits for.
     anew: float = None  # When the design is begun anew.
     out: tuple = ()  # (from, to): what it kept has to go out in there.
 
@@ -141,13 +149,29 @@ CASES = [
     Case("two things at one moment", "Mirror PM 5", [Fact("comes", 5, "somebody comes in loudly", "comes", of="who"), Fact("key", 5, "a key is put down", of="desk")],
          needs={"key": 2}, acts={"comes": 1}, most=2),
     Case("others have talked for an hour, then a touch", "Radio 4", talk(120, 0.5) + [Fact("touch", 70, "a hand on its head", "touch", of="touch")],
-         lasts=150, acts={"touch": 1}, most=20),
-    Case("it's stroked for half a minute", "Radio", [Fact(f"touch{n}", 5 + 1.5 * n, "a hand on its head", "touch", of="touch", value=n) for n in range(20)],
-         acts={"touch0": 1}, most=9),
-    Case("one hand, told in three words", "Touch", [Fact("there", 5, "a hand on its head", "touch", of="contact"), Fact("strokes", 6, "it strokes", "touch", of="contact"),
-         Fact("holds", 8, "it holds", "touch", of="contact")], acts={"holds": 4}, most=2),
-    Case("a talk of ten sentences, each answered by the talk", "Sounds", [Fact(f"line{n}", 5 + 3 * n, "a line for it", "words", of="a talk", value=n, talks=True) for n in range(10)]
-         + [Fact("over", 45, "the talk is over", "quiet", of="a talk", value="over", talk_over=True)], acts={"line9": 16}, most=3),
+         lasts=150, acts={"touch": 1}, most=4),
+    Case("a hand strokes it for half a minute", "Touch, Radio", [Fact("hand", 5, "a hand on its head", "touch", of="contact", more=True),
+         Fact("strokes", 5, "it strokes", "touch", known=6, of="contact", half_of="hand"),
+         Fact("over", 35, "the hand is off again", "touch", of="contact", later_of="hand")], acts={"hand": 2}, most=2),
+    Case("one hand, told in three words", "Touch", [Fact("there", 5, "a hand on its head", "touch", of="contact", more=True),
+         Fact("strokes", 6, "it strokes", "touch", of="contact", half_of="there"), Fact("holds", 8, "it holds", "touch", of="contact", later_of="there")],
+         acts={"there": 2}, most=2),
+    Case("a talk of ten sentences, each answered by the talk", "Sounds, Builder 4", [fact for n in range(10) for fact in (
+         Fact(f"line{n}", 5 + 10 * n, "a line for it", "words", of="a talk", value=n, talks=True),
+         Fact(f"answer{n}", 9 + 10 * n, "it has answered", "own", of=f"answer{n}", meant=True, answers=True))]
+         + [Fact("over", 115, "the talk is over", "quiet", of="a talk", value="over", talk_over=True)], lasts=140, acts={"line9": 20}, most=3),
+    Case("they called, and no answer comes", "Hearing", [Fact("call", 5, "its name, and no word could be read", "words", of="call", talks=True),
+         Fact("nothing", 12, "no answer comes any more", "no answer", of="call, answered", later_of="call")], acts={"nothing": 1}, most=2),
+    Case("whose voice it was, known with the next sentence", "Hearing", [Fact("line", 5, "a line for it", "words", of="line"),
+         Fact("voice", 5, "it was Anna who said that", "voice", known=30, of="line", later_of="line")], acts={"line": 1}, most=1),
+    Case("the better reading means the same", "Hearing", [Fact("line", 5, "a line for it", "words", of="line"),
+         Fact("words", 5, "one word is another", "reading", known=11, of="line", later_of="line")], acts={"line": 1}, most=1),
+    Case("the better reading has a word of need in it", "Hearing", [FIRST, Fact("line", 1, "a line to somebody else", "talk", of="line"),
+         Fact("need", 1, "somebody in need", "danger", known=12, of="line", later_of="line")], acts={"need": 1}, most=2),
+    Case("a touch comes between a wait and its hour", "Quiet 2", [FIRST, Fact("touch", 100, "a hand on its head", "touch", of="contact")], lasts=700,
+         acts={"touch": 1}, due=[(600, 605)], most=3, says={0: (Fact("wait", 4, "they aren't back by then", "waits", of="wait", waits_for="who", due=600),)}),
+    Case("nobody there, and nothing happens", "Builder 3", [Fact("gone", 0, "they have gone", "goes", of="who", value="nobody")], lasts=700, acts={"gone": 1},
+         due=[(290, 310)], most=2, says={0: (Fact("again", 4, "I look up again then", "waits", of="again", due=300),)}),
     Case("a full list, and then somebody in need", "Reviewer 6, 3", [Fact(f"line{n}", 10 + 2.5 * n, "a line of theirs to each other", "talk", of=f"line{n}")
          for n in range(30)] + [Fact("hello", 6, "a line for it", "words", of="hello"), Fact("help", 101, "somebody in need", "danger", of="need")],
          lasts=200, acts={"help": 1}, away=(5, 100)),
@@ -201,11 +225,22 @@ CASES = [
          Fact("broke", 30, "its own words broke off, and where", "own", of="own, broken", value="broke")], acts={"broke": 1}, beside={"broke": "said"}, most=2),
     Case("a cat, and the cup that stood at the edge", "Mirror PM 4", [Fact("cup", 0, "a cup stands at the edge", of="cup"), Fact("cat", 40, "a cat is on the desk", of="cat", matters=True)],
          acts={"cat": 3}, beside={"cat": "cup"}, most=2),
+    Case("ten times no room for it, and then there is", "Reviewer 1", [FIRST] + [Fact(f"no{n}", 8 + 5 * n, "what it wished to say wasn't said: others talk", "no room",
+         of="own") for n in range(10)] + [Fact("quiet", 70, "nobody talks any more", "quiet", of="talk", lets_out=True, small=True)], lasts=90, most=1, out=(70, 71)),
     Case("room for what it had kept", "Quiet 2, Builder 4", [FIRST, Fact("quiet", 30, "nobody talks any more", "quiet", of="talk", lets_out=True, small=True)],
          most=1, out=(30, 31)),
     Case("they have finished, and no word says so", "Hear 2", [Fact("line", 5, "a line for it that sounds half done", "words", of="line"),
          Fact("silence", 6, "no word for five seconds", "words", known=11, of="words", value="none")], acts={"line": 1, "silence": 1}, most=2),
     Case("it fell out of the text", "Reviewer 6, 1", [FIRST, Fact("ask", 20, "a line for it", "words", of="line")], acts={"ask": 6}, most=3, lost={"ask": 1}),
+    Case("it wakes, and the whole room is new", "Welcome", [Fact("wakes", 100, "it wakes; nobody knows what was in between", "comes", of="it")]
+         + [Fact(f"spot{n}", 102 + 3 * n, "a spot of the room, seen again for the first time", of=f"spot{n}", first=True) for n in range(12)],
+         lasts=200, acts={"wakes": 1}, most=2),
+    Case("its own light has changed, and then a cup", "Light", [Fact("desk", 0, "the desk", of="desk", first=True),
+         Fact("light", 20, "its light is warm now, as asked", "own", of="light", meant=True)]
+         + [Fact(f"spot{n}", 20.5, "a spot looks otherwise", of=f"spot{n}", lit=True) for n in range(8)] + [Fact("cup", 40, "a cup is put down", of="desk, a cup")],
+         needs={"cup": 2}, most=3, looks=2),
+    Case("just the question by which it looks up again is cut", "Mirror PM", [Fact("gone", 0, "they have gone", "goes", of="who", value="nobody")], lasts=700,
+         acts={"gone": 1}, due=[(304, 345)], most=3, cut=(1,), says={0: (Fact("again", 4, "I look up again then", "waits", of="again", due=300),)}),
     Case("two halves", "Reviewer 6, 2", [Fact("words", 10, "a line for it", "words", of="line", more=True),
          Fact("tone", 10, "how it sounded", "tone", known=10.5, of="tone", half_of="words")], acts={"words": 1, "tone": 1}, beside={"tone": "words"}, most=1),
     Case("the second half never comes", "Reviewer 6, 2", [Fact("words", 10, "a line for it", "words", of="line", more=True),
@@ -247,6 +282,8 @@ def played(case, design):
             asked.append((began, whole, Ask(stood, ask.beside)))
             running = None
             design.ended(now, whole, doubts, stood)
+            if whole:
+                design.says(now, list(case.says.get(len(asked) - 1, ())))
         for look in [look for look in looking if now >= look[0]]:
             looking.remove(look)
             sure = not unsure.get(look[1], 0) and not (case.away and case.away[0] <= now < case.away[1])
@@ -270,9 +307,10 @@ def played(case, design):
 
 def faults(case, asked, looks, outs):
     """What is wrong with that, in words."""
-    facts = {fact.id: fact for fact in case.facts}
+    every = case.facts + [wait for waits in case.says.values() for wait in waits]
+    facts = {fact.id: fact for fact in every}
     known = {}
-    for fact in case.facts:
+    for fact in every:
         known.setdefault(fact.id, fact.at if fact.known is None else fact.known)
     whole = [(began, ask) for began, is_whole, ask in asked if is_whole]
     wrong = []
@@ -393,6 +431,8 @@ class AListOfWhatHappened(Design):
     def knows(self, now, fact):
         self.out |= fact.lets_out
         self.halves.discard(fact.half_of)
+        if fact.later_of and fact.kind == "touch":  # That it's over is nothing by itself.
+            return
         if fact.id in self.told or any(one.id == fact.id for one, _ in self.new + self.under_way):
             return
         if fact.more:
@@ -413,7 +453,7 @@ class AListOfWhatHappened(Design):
         before = fact.like and (fact.like in self.told or any(one.id == fact.like for one, _ in self.under_way))
         if fact.margin:
             self.values[fact.of] = fact.value
-        self.new.append((fact, waited or not (fact.sways or fact.small or fact.meant or fact.talks or before)))
+        self.new.append((fact, waited or not (fact.sways or fact.small or fact.meant or fact.talks or fact.first or fact.lit or before or fact.kind in ("talk", "voice", "reading", "no room"))))
 
     def asks(self, now):
         late = [wish for wish in self.waits.values() if wish.due is not None and now >= wish.due]
@@ -452,6 +492,9 @@ class AListOfWhatHappened(Design):
                     if self.doubts[fact.id] <= len(self.UNSURE_S):
                         self.look_again.append((now + self.UNSURE_S[self.doubts[fact.id] - 1], fact))
         self.under_way = []
+
+    def says(self, now, waits):
+        self.waits.update({wait.id: wait for wait in waits})
 
     def keeps(self):
         return dict(self.told), dict(self.waits)
