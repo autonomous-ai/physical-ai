@@ -241,6 +241,24 @@ impl MusicSeen {
     }
 }
 
+/// Where somebody near the lamp was in the picture, and how the base was turned as they were.
+#[derive(Clone, Copy, Debug)]
+struct Place {
+    /// The middle of their face across the picture, from 0 to 1.
+    across: f32,
+    /// In radians to the right.
+    turned: f64,
+}
+
+impl Place {
+    /// Whether that place is in the picture with the base turned to `now`.
+    fn in_picture(&self, now: f64) -> bool {
+        let [moved, _] = pai_msgs::head_settle::picture_moved([self.turned, 0.0], [now, 0.0]);
+        // Still, it is where they were seen, wherever that was.
+        moved == 0.0 || (0.0..=1.0).contains(&(self.across + moved))
+    }
+}
+
 /// The parts of the moment Brain v3 adds, as times and states.
 #[derive(Debug, Default)]
 pub(crate) struct Grown {
@@ -301,6 +319,11 @@ pub(crate) struct Grown {
     unseen_since: Option<u64>,
     /// The eyes had stopped looking for longer than a stay is held, and have shown nobody since.
     unlooked: bool,
+    /// Where those near the lamp stood in the picture at the last look that had one, and how the base was turned then.
+    places: Vec<Place>,
+    /// Of the time since `unseen_since`: for how long one of these places was out of the picture, and until when that is counted.
+    looked_elsewhere_us: u64,
+    counted_us: u64,
     /// Since when the eyes have told whom they see, without a stop.
     looks_since: Option<u64>,
     /// While `here` says nobody, after somebody left: the last sign of anyone.
@@ -531,6 +554,7 @@ impl Grown {
     /// A hand on the lamp: someone is there, seen or not.
     pub(crate) fn shown(&mut self, at_us: u64) {
         self.unseen_since = self.unseen_since.map(|_| at_us);
+        self.looked_elsewhere_us = 0;
         self.left_us = self.left_us.map(|_| at_us);
         self.shown_at = Some(at_us);
     }
@@ -542,6 +566,7 @@ impl Grown {
         }
         self.calls.push_back((line.to_owned(), at_us));
         self.called_at = Some(at_us);
+        self.looked_elsewhere_us = 0;
         self.event(WorldEventKind::Called, at_us, None);
     }
 
@@ -658,6 +683,18 @@ impl Grown {
         (holds && said_us >= since_us).then_some(posture)
     }
 
+    /// How the base is turned at `at_us`, in radians to the right, as the joint counts.
+    fn turned(&self, at_us: u64) -> Option<f64> {
+        (self.posture_since(0, at_us)).map(|posture| posture.aim.yaw_rad)
+    }
+
+    /// Whether somebody may still sit where the lamp doesn't look: a place it has turned away from shows nobody, and says nothing of
+    /// who is there. Up and down aren't asked, as `body/posture` doesn't tell how the arm carries the camera; it counts as looked at.
+    fn looks_elsewhere(&self, at_us: u64) -> bool {
+        self.turned(at_us)
+            .is_some_and(|now| self.places.iter().any(|place| !place.in_picture(now)))
+    }
+
     /// They look at `at_us`.
     pub(crate) fn looks(&mut self, at_us: u64) {
         self.looks_since.get_or_insert(at_us);
@@ -670,13 +707,22 @@ impl Grown {
     /// `last_sign_us`, presence's own, or a touch or its name since.
     pub(crate) fn presence(&mut self, someone: bool, last_sign_us: Option<u64>, at_us: u64) {
         let was = self.here.map(|here| here.someone);
+        let counted_us = std::mem::replace(&mut self.counted_us, at_us);
         if someone {
             self.unseen_since = None;
+            self.looked_elsewhere_us = 0;
             self.unlooked = false;
         } else if was == Some(true) {
+            if self.unseen_since.is_none() {
+                self.looked_elsewhere_us = 0;
+            } else if self.looks_elsewhere(at_us) {
+                self.looked_elsewhere_us += at_us.saturating_sub(counted_us);
+            }
             self.unseen_since.get_or_insert(at_us);
+            // For as long as a stay is held it has to have looked at their place, and to have seen nobody.
+            let held_us = STAY_US + self.looked_elsewhere_us;
             let since = self.or_called(self.unseen_since);
-            if since.is_some_and(|since| at_us.saturating_sub(since) < STAY_US) {
+            if since.is_some_and(|since| at_us.saturating_sub(since) < held_us) {
                 return;
             }
             // The next face is someone who comes.
@@ -790,6 +836,19 @@ impl Grown {
     /// follows another kept as that one, with when it came into view.
     pub(crate) fn faces(&mut self, faces: &Faces, at_us: u64, body: &crate::same_body::SameBody) {
         let mut seen = Vec::with_capacity(faces.faces.len());
+        let near = |face: &&pai_msgs::Face| face.ymax - face.ymin >= pai_msgs::SOMEONE_TALL;
+        if faces.faces.iter().any(|face| near(&face)) {
+            // Not known how it is turned: then every place counts as looked at.
+            let place = |turned| {
+                let near = faces.faces.iter().filter(near);
+                near.map(|face| Place {
+                    across: face.middle_across(),
+                    turned,
+                })
+                .collect()
+            };
+            self.places = self.turned(at_us).map(place).unwrap_or_default();
+        }
         let before = self.faces.as_ref().map(|(at, _)| *at);
         let lost = self.lost(faces, at_us);
         for face in &faces.faces {
