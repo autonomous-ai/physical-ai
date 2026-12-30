@@ -180,7 +180,7 @@ impl Own {
         self.sounded_of(from_us, until_us, |_| true)
     }
 
-    /// The sentence goes on in the pieces that follow: of an answer's first the voice sends its first four words alone. It
+    /// The sentence goes on in the pieces that follow: a piece the writer said was whole for now may end inside one. It
     /// ends as it does there, at a mark with a space or nothing behind it, so that "3.5" ends none. A private read ends it
     /// too: its words aren't kept, and what comes after it isn't being asked yet.
     fn asks_between(&self, from_us: u64, until_us: u64) -> bool {

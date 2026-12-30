@@ -222,7 +222,7 @@ function thoughtColumn(m) {
   if (t.lastSaw) col.append(h("div", { class: "answer" }, h("span", {}, "what it last saw" + (t.lastSaw.at ? ", " + span(Math.max(0, m.at - t.lastSaw.at)) + " before" : "")), h("div", { class: "dim" }, t.lastSaw.text)));
   if (t.withheld) col.append(h("p", { class: "warn" }, "Some of it was withheld: " + plain(t.withheld)));
   if (t.decision) col.append(h("div", { class: "answer" }, h("span", {}, "pai-mind's decision"), h("div", {}, (t.decision.acts || []).length ? t.decision.acts.map(a => [a.actor, plain(a.verb), a.setting && plain(a.setting)].filter(Boolean).join(" ")).join(", ") : t.decision.said ? "to answer in words" : "to stay quiet" + (t.decision.quiet ? ": " + plain(t.decision.quiet) : ""))));
-  if (m.kind === "line" && !t.decision) col.append(h("p", { class: "q" }, m.had.heard[0] && !m.had.heard[0].called ? "It was not for the robot, so pai-mind was not asked." : "No decision from pai-mind on this line."));
+  if (m.kind === "line" && !t.decision) col.append(h("p", { class: "q" }, m.had.heard[0] && m.had.heard[0].not ? "It was not for the robot, so pai-mind was not asked." : "No decision from pai-mind on this line."));
   if (t.model) col.append(h("p", { class: "q" }, `First words after ${t.model.first_ms == null ? "none" : span(t.model.first_ms)}, done after ${span(t.model.end_ms)}; the model was asked ${t.model.rounds.length === 1 ? "once" : t.model.rounds.length + " times"}.`));
   if (t.raw) { const raw = h("details", { class: "raw" }, h("summary", {}, "The whole answer, as it was sent"), h("pre", {}, JSON.stringify(t.raw, null, 2))); raw.open = rawOpen; raw.ontoggle = () => { rawOpen = raw.open; }; col.append(raw); }
   return col;
@@ -256,10 +256,11 @@ function render() {
       const shown = opened, n = run ? run.steps.length : 1, [name, col] = LOOK[opened.result];
       box2.replaceChildren(h("div", { class: "title" }, h("h2", { title: opened.id }, opened.title[0].toUpperCase() + opened.title.slice(1)), h("span", { class: "mono" }, clock(opened.at)),
         h("span", { class: "chip", style: opened.result === "nothing" || opened.result === "cut" ? "" : `color:var(${col})` }, name),
-        opened.took != null ? h("span", { class: "q" }, "the model took " + span(opened.took)) : "",
+        opened.took != null ? h("span", { class: "q" }, (opened.kind === "line" ? "its answer was ready after " : "the model took ") + span(opened.took)) : "",
         n > 1 ? h("span", { class: "q" }, `the same, ${n} times, ${span(run.last.end - run.first.at)}`) : "",
         past ? h("span", { class: "q" }, "from the day's record, " + new Date(opened.at).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })) : "",
         h("button", { id: "link", title: "Copy a link that opens this moment, on a computer that may watch this robot", onclick: e => navigator.clipboard.writeText(linkOf(shown)).then(() => { e.target.textContent = "copied"; }, () => { location.hash = linkOf(shown).split("#")[1]; }) }, "copy its link")),
+        h("div", { class: "plainly" }, MomentsLib.plainly(opened).map(([who, what]) => h("div", {}, h("b", {}, who + " "), what))),
         h("div", { class: "cols" }, inColumn(opened), thoughtColumn(opened), outColumn(opened)));
       if (same) box2.querySelectorAll(".col").forEach((c, i) => { c.scrollTop = tops[i] || 0; });
     }
@@ -308,7 +309,7 @@ function connect() {
     letGoOfRecord();                              // a forget isn't heard while the robot isn't
     if (["live", "record"].includes(c.state)) openLink(); else soon();
     $("robot").textContent = c.lamp; document.title = "Robot Monitor: " + c.lamp;
-    $("conn").className = c.state === "live" ? "live" : ""; $("conn").lastChild.textContent = (CONN[c.state] || c.state) + connWhy(c);
+    $("conn").className = c.state === "live" ? "live" : ""; $("top").hidden = c.state === "record"; $("conn").lastChild.textContent = (CONN[c.state] || c.state) + connWhy(c);
   });
   es.onerror = () => {                            // the server is gone, or was begun again: it sends all it has anew
     M.clear(); words.forget(0); letGo(); units.length = 0; lastN = 0; soon();
