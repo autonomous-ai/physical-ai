@@ -40,6 +40,12 @@ struct Given {
     skills: Vec<String>,
 }
 
+impl Given {
+    fn found_ms(&self, of: usize) -> u64 {
+        (self.found.as_ref()).map_or(0, |found| found[of].0)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 struct Look {
     at_ms: u64,
@@ -271,6 +277,8 @@ struct Counted {
     found: Vec<Found>,
     from_ms: u64,
     to_ms: u64,
+    /// When a face that had turned to it asked for a look.
+    turned_looks: Vec<u64>,
     /// Looks at which there was no `world/state` to go by.
     blind_ms: u64,
     run: String,
@@ -341,7 +349,13 @@ fn print(counted: &Counted) {
         *by.entry(word).or_default() += 1;
         let mut line = json!({"at": at_ms, "by": word});
         if *word == "event" {
-            line["events"] = json!(kinds);
+            // Whoever joins has no event of that name: the stream makes it out.
+            let joined = ["joined".to_owned()];
+            line["events"] = json!(if kinds.is_empty() {
+                &joined[..]
+            } else {
+                &kinds[..]
+            });
         }
         if *word == "turned" {
             line["arrived_since_the_last"] = json!(!counted.turned_again.contains(at_ms));
@@ -373,6 +387,8 @@ fn print(counted: &Counted) {
         "its_own_asks_begin_with": counted.run,
         "knows_the_time_of_day": counted.clock,
     });
+    let looks = counted.turned_looks.len();
+    sum["looks_for_a_face_that_turned"] = json!({"n": looks, "an_hour": an_hour(looks as f64)});
     if !counted.found.is_empty() {
         sum["found"] = found_told(&counted.found);
     }
@@ -466,8 +482,10 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
     // At the first turn nobody has been told of yet.
     let mut arrived = true;
     let mut at = 0;
-    let (tells, found) = tells(given, first.at_ms);
+    let (mut tells, found) = tells(given, first.at_ms);
     counted.found = found;
+    // It says when a face that has turned to it asks for a look; it is shown no picture here.
+    let mut describer = pai_thought::describe::Describer::new(model.clone());
     let mut told = 0;
     let tick_ms = TICK.as_millis() as u64;
     let mut now_ms = first.at_ms;
@@ -673,6 +691,10 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
             view.timers = stream::timers_told_since(&view.world, false, wall, now, 0);
             view.clock = stream::clock(wall, zone).map(|(minute, weekday, _)| (minute, weekday));
         }
+        if view.awake && !view.world.is_null() && describer.turns(&view, now) {
+            counted.turned_looks.push(now_ms);
+            told_sooner(&mut tells[told..], given, &mut counted.found, now_ms);
+        }
         model.turn(now);
         settle().await;
         for out in stream.poll(now, &view, fresh) {
@@ -709,6 +731,7 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
 /// What a look tells, once it's answered.
 struct Tell {
     at_ms: u64,
+    looked_ms: u64,
     what: String,
     /// How long it hadn't looked.
     since_ms: u64,
@@ -740,6 +763,7 @@ fn tells(given: &Given, from_ms: u64) -> (Vec<Tell>, Vec<Found>) {
         });
         tells.extend(tell.map(|at_ms| Tell {
             at_ms,
+            looked_ms: looks.get(n).map_or(at_ms, |look| look.at_ms),
             what: what.clone(),
             since_ms,
             of: Some(of),
@@ -749,6 +773,7 @@ fn tells(given: &Given, from_ms: u64) -> (Vec<Tell>, Vec<Found>) {
         let every = (0..looks.len()).filter(|n| (n + 1) % given.new_every == 0);
         tells.extend(every.map(|n| Tell {
             at_ms: looks[n].at_ms + looks[n].took_ms,
+            looked_ms: looks[n].at_ms,
             what: String::new(),
             since_ms: since_ms(n),
             of: None,
@@ -756,6 +781,19 @@ fn tells(given: &Given, from_ms: u64) -> (Vec<Tell>, Vec<Found>) {
     }
     tells.sort_by_key(|tell| tell.at_ms);
     (tells, found)
+}
+
+/// A look for a face at `now_ms` tells what the next one by itself would have told, if that has been by now; its answer takes as long.
+fn told_sooner(tells: &mut [Tell], given: &Given, found: &mut [Found], now_ms: u64) {
+    for tell in tells.iter_mut().filter(|tell| tell.looked_ms > now_ms) {
+        let Some(of) = tell.of.filter(|of| given.found_ms(*of) <= now_ms) else {
+            continue;
+        };
+        tell.at_ms = now_ms + (tell.at_ms - tell.looked_ms);
+        tell.looked_ms = now_ms;
+        found[of].looked_ms = Some(tell.at_ms);
+    }
+    tells.sort_by_key(|tell| tell.at_ms);
 }
 
 /// What a look found, `thing …`, `who …` or `them …`, for the program's own [`Fresh::saw`]. `since_us`: how long it hadn't looked.
@@ -947,6 +985,22 @@ mod tests {
         );
         let counted = count_found(of, &["nothing"], &looks, Some(&[])).await;
         assert_eq!(began(&counted), [(0, "first")]);
+    }
+
+    /// Somebody turns to it and smiles: the look that asks for tells it, and not the next by itself, a minute later. A glance asks for none.
+    #[tokio::test]
+    async fn a_face_that_turns_to_it_has_its_smile_told_sooner() {
+        let of: Vec<_> = (0..200)
+            .map(|at_s| world(at_s, "fresh", (100..110).contains(&at_s)))
+            .collect();
+        let counted = count_found(of, &["nothing"], &[20, 160], Some(&[100])).await;
+        let first = counted.from_ms;
+        let looks: Vec<_> = (counted.turned_looks.iter())
+            .map(|at| (at - first) / 1_000)
+            .collect();
+        assert_eq!(looks, [101]);
+        assert_eq!(counted.found[0].looked_ms, Some(counted.turned_looks[0]));
+        assert!(began(&counted).iter().all(|(at_s, _)| *at_s < 110));
     }
 
     /// A look tells once it's answered. One with no older picture beside it says how somebody is, and never what is different; and the next one is held
