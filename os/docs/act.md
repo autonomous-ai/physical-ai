@@ -332,6 +332,10 @@ before that.
 - **While somebody is in need** (`signals.in_need_us`, contract 0.339), or no `world/state` of the last 3 s says whether anybody is, nothing goes that nobody asked for (`turns::unasked`): a move of
   its own, a greeting, a skill's words or light, the words and moves of a computer's program. It is refused `held`, and why stays on the lamp. What the thinking has to say goes to `pai-mind`, which lets a danger alone be said. Answers, what a
   person asked for or set for a time, the light that is owed, a program's light and warnings go on.
+- **A danger the look saw** (`turns::tells_of_a_danger`): a talk of the thinking's that carries `hurts` (contract 0.578) has a warning's turn. It is given at once,
+  into an answer, into a remark and before whatever waits, and a stop doesn't keep it back, as that was about what was being said. `pai-mind` words it, and asks
+  first whether it is one. A mute and the closed slide hold it as they do all else. Without `hurts` a remark of the thinking's waits for its turn. A small remark
+  that waited as the danger comes is passed over, as by any newer one.
 - **While a paired computer holds the head** (`body/lease` says `held`, or
   `suspended` while someone talks to the lamp: the computer ranks above
   speaking), every
