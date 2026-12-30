@@ -234,6 +234,12 @@ pub struct Pair<S: Small> {
     pub not_free: u64,
     /// Questions about one word passed over in its rest after a yes.
     pub passed_over: u64,
+    /// Times the small model began to hear something like the name, and those that shut again
+    /// without a yes.
+    pub openings: u64,
+    pub refused: u64,
+    /// The name is open now, and whether a yes has come of it.
+    name_open: Option<bool>,
 }
 
 impl<S: Small> Pair<S> {
@@ -280,6 +286,9 @@ impl<S: Small> Pair<S> {
             asked: 0,
             not_free: 0,
             passed_over: 0,
+            openings: 0,
+            refused: 0,
+            name_open: None,
         })
     }
 
@@ -300,6 +309,7 @@ impl<S: Small> Pair<S> {
         self.free = vec![0; n];
         self.named = None;
         self.job = None;
+        self.shut();
         Ok(())
     }
 
@@ -347,6 +357,17 @@ impl<S: Small> Pair<S> {
                 self.open[k] = Some(self.at + START);
             }
         }
+        let name = self.words.iter().position(|word| !word.order);
+        match name.and_then(|k| Some((k, self.open[k]?))) {
+            // Behind a yes the same call is still heard for a while.
+            Some((k, _)) if self.name_open.is_none() && self.at >= self.free[k] => {
+                self.name_open = Some(false);
+                self.openings += 1;
+            }
+            // Its last answer may still come.
+            None if self.job.is_none() => self.shut(),
+            _ => {}
+        }
         let now = self.at;
         let due = |open: &Option<u64>| open.is_some_and(|next| now >= next);
         if self.job.is_some() || !self.open.iter().any(due) {
@@ -385,6 +406,11 @@ impl<S: Small> Pair<S> {
             self.take_answer(true, judged)?;
         }
         Ok(())
+    }
+
+    /// The name is open no more: refused, unless a yes came of it.
+    fn shut(&mut self) {
+        self.refused += u64::from(self.name_open.take() == Some(false));
     }
 
     /// How many steps ago the small model began to hear word `k`, as it heard it best: a word can
@@ -441,6 +467,7 @@ impl<S: Small> Pair<S> {
                     to = near.map(|(_, name)| name.clone());
                 } else {
                     self.named = Some((at, word.name.clone()));
+                    self.name_open = self.name_open.map(|_| true);
                 }
             }
             // What was asked while the lamp was busy, and it no longer is: nothing to stop.
@@ -535,6 +562,7 @@ mod tests {
             .collect();
         assert_eq!(told, [(8, 2, Verdict::Yes), (40, 11, Verdict::Yes)]);
         assert_eq!((pair.asked, pair.passed_over), (2, 3));
+        assert_eq!((pair.openings, pair.refused), (1, 0));
     }
 
     #[test]
@@ -560,6 +588,13 @@ mod tests {
             (heard[0].verdict, heard[0].word.as_str()),
             (Verdict::No, "lamp")
         );
+        // Refused once it is heard no more, and the next one is another.
+        assert_eq!((pair.openings, pair.refused), (1, 0));
+        pair.hear(&mut small, &steps(0.0, 0.0, 13)).unwrap();
+        assert_eq!((pair.openings, pair.refused), (1, 1));
+        pair.hear(&mut small, &steps(0.3, 0.0, 1)).unwrap();
+        pair.forget(&small).unwrap();
+        assert_eq!((pair.openings, pair.refused), (2, 2));
     }
 
     #[test]

@@ -503,7 +503,7 @@ fn listen(
             let of_ear = std::mem::take(&mut ear.pair.spent);
             let of_over = std::mem::take(&mut over.pair.spent);
             log(&format!(
-                "pair, last minute: blocks={blocks} small_ms={} small_longest_ms={} answers={} larger_ms={} longest_ms={} behind_ms={} asked_in_all={} not_free_in_all={} passed_over_in_all={} hot={}",
+                "pair, last minute: blocks={blocks} small_ms={} small_longest_ms={} answers={} larger_ms={} longest_ms={} behind_ms={} asked_in_all={} not_free_in_all={} passed_over_in_all={} name_opened_in_all={} name_refused_in_all={} hot={}",
                 small.as_millis(),
                 small_longest.as_millis(),
                 of_ear.answers + of_over.answers,
@@ -513,6 +513,8 @@ fn listen(
                 ear.pair.asked + over.pair.asked,
                 ear.pair.not_free + over.pair.not_free,
                 ear.pair.passed_over + over.pair.passed_over,
+                ear.pair.openings + over.pair.openings,
+                ear.pair.refused + over.pair.refused,
                 lamp.hot,
             ));
         }
