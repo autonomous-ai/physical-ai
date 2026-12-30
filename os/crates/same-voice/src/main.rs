@@ -22,6 +22,10 @@ const USAGE: &str = "usage: pai-same-voice pairs MODEL.onnx LIST.tsv\n       pai
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // A line of its log never holds it up (`pai_ipc::log_relay`). Not as a child: that leaves its parent's real-time priority
+    // before any other thread begins (`ordinary_priority`), and this begins one.
+    let child = args.first().is_some_and(|command| command == "serve");
+    let _log = (!child).then(pai_ipc::log_relay::guard);
     let done = match args.as_slice() {
         [command, model, list] if command == "pairs" => pairs(Path::new(model), Path::new(list)),
         [command, model] if command == "serve" => serve(Path::new(model)),

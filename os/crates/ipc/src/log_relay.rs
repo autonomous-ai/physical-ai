@@ -33,6 +33,8 @@ use rustix::{
 };
 use std::{
     io,
+    os::unix::process::CommandExt as _,
+    process::Command,
     sync::{
         Arc, OnceLock,
         atomic::{AtomicU64, AtomicUsize, Ordering},
@@ -40,10 +42,21 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// What [`finish`] needs: the pipe's reading end, to see what is still in
-/// it, and how much the relay holds.
-static RELAY: OnceLock<(OwnedFd, Arc<AtomicUsize>)> = OnceLock::new();
+/// What [`finish`] and [`replace_with`] need.
+struct Relay {
+    /// The pipe's reading end, to see what is still in it.
+    read: OwnedFd,
+    /// How much the relay holds.
+    held: Arc<AtomicUsize>,
+    /// The stderr the process was given.
+    real: OwnedFd,
+    /// The pipe's writing end, which stands in for it.
+    write: OwnedFd,
+}
+static RELAY: OnceLock<Relay> = OnceLock::new();
 
+/// How long the last lines are given to reach the journal, before a process ends or becomes another.
+const LAST_LINES: Duration = Duration::from_millis(500);
 /// Kept for the journal while it does not take lines: at most this much.
 pub const MOST_HELD: usize = 64 * 1024;
 /// A line longer than this goes out in pieces rather than waiting for its
@@ -68,6 +81,8 @@ pub fn install() -> io::Result<Arc<AtomicU64>> {
     let held = Arc::new(AtomicUsize::new(0));
     let holding = held.clone();
     let watched = rustix::io::fcntl_dupfd_cloexec(&read, 3)?;
+    let given = rustix::io::fcntl_dupfd_cloexec(&real, 3)?;
+    let write = rustix::io::fcntl_dupfd_cloexec(&write, 3)?;
     // A signal is never the relay thread's: it is made first, before any
     // part blocks SIGTERM in `main` (on lamp-52e6 on 2026-10-15 a standing
     // body stopped 45 ms after "Stopping", without folding).
@@ -75,7 +90,12 @@ pub fn install() -> io::Result<Arc<AtomicU64>> {
         relay_holding(read, real, &counted, &holding)
     })?;
     rustix::stdio::dup2_stderr(&write)?;
-    let _ = RELAY.set((watched, held));
+    let _ = RELAY.set(Relay {
+        read: watched,
+        held,
+        real: given,
+        write,
+    });
     // A panic's message is a process's last words: give the relay the
     // moment it needs to pass them on.
     let before = std::panic::take_hook();
@@ -109,7 +129,7 @@ pub struct Guard {
 impl Drop for Guard {
     fn drop(&mut self) {
         if self.installed {
-            finish(Duration::from_millis(500));
+            finish(LAST_LINES);
         }
     }
 }
@@ -139,10 +159,43 @@ pub use full_log_test::ends_with_a_full_log;
 /// Wait, at most `longest`, until every line written so far has gone to
 /// the journal: before a process ends, so that its last lines are not lost.
 pub fn finish(longest: Duration) {
-    let Some((read, held)) = RELAY.get() else {
+    let Some(relay) = RELAY.get() else {
         return;
     };
-    finish_on(read, held, longest);
+    finish_on(&relay.read, &relay.held, longest);
+}
+
+/// Become `program`, as its `exec` does, with the stderr this process was given back in its place: the relay ends with this
+/// process, and the next one's first line would go into a pipe nobody reads. The last lines are given half a second first.
+/// Returns only if `program` cannot be started, with why; the relay is in place again then, and a broken pipe ends this
+/// process no more than before. A line of another thread's in between goes straight to the journal, and waits if that is full.
+pub fn replace_with(program: &mut Command) -> io::Error {
+    let Some(relay) = RELAY.get() else {
+        return exec(program);
+    };
+    finish(LAST_LINES);
+    if let Err(error) = rustix::stdio::dup2_stderr(&relay.real) {
+        return error.into();
+    }
+    let error = exec(program);
+    let _ = rustix::stdio::dup2_stderr(&relay.write);
+    error
+}
+
+/// `program`'s `exec`, which sets SIGPIPE to its default for the next program and leaves it so when that cannot be started:
+/// a write into a journal's stream that broke would then end this process. What stood before is put back.
+#[allow(unsafe_code)]
+fn exec(program: &mut Command) -> io::Error {
+    use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, sigaction};
+    let ignore = SigAction::new(SigHandler::SigIgn, SaFlags::empty(), SigSet::empty());
+    // SAFETY: no handler of ours is set, the signal is only ignored, as the runtime of a Rust program has it from its start.
+    let before = unsafe { sigaction(Signal::SIGPIPE, &ignore) };
+    let error = program.exec();
+    if let Ok(before) = before {
+        // SAFETY: what is set stood there before, as the kernel gave it.
+        let _ = unsafe { sigaction(Signal::SIGPIPE, &before) };
+    }
+    error
 }
 
 /// [`finish`] for the relay reading `read` and saying what it holds in
