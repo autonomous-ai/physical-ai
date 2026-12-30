@@ -2,7 +2,7 @@
 group: Your wellbeing
 position: 10
 name: posture
-description: When someone sits badly at the desk or has leaned in close to it for a while, the lamp says in one short, kind line how to sit easier, such as sitting back or lifting the head.
+description: When someone sits badly at the desk or has leaned in close to it for a while, the lamp says in one short, kind line how to sit easier, such as sitting back or lifting the head. It is about how the person sits, not the lamp's own height (that is pose).
 when: Says in one short, kind line how to sit easier, for somebody who sits in a way that is bad for them, or has been leaned in close to the desk for a while.
 ---
 
