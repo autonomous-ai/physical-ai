@@ -2,6 +2,7 @@
 """The thinking asks only when something has changed (the product owner, 30 Dec: "less work, but deliver the exact same result"). Is the result the same? A replay over a day's record: of what came of its thoughts, how much lies in thoughts that would no longer be asked? No model is asked.
 
     same_result.py RECORD --day 2026-12-30 --from 08:02 --to 10:20 [--kept FILE] [--bus FILE...]        RECORD: the folder with `day.*.jsonl`; FILE: the ids of the thoughts that would be asked, one a line
+    same_result.py RECORD … --at FILE        the times at which a design would have called instead, one a line: `14:03:07`, or in ms
     same_result.py --test
 
 Prints counts and seconds, never a word. **Without `--kept` a stand-in for the gate is taken, the PM's three (8211086906 on #13196):** an event that says something, a line with words, a fact of the world that differs from the last asked thought's. It knows no picture, so it loses what only the eyes had.
@@ -15,6 +16,10 @@ Prints counts and seconds, never a word. **Without `--kept` a stand-in for the g
 **Bars, set on 30 Dec, 12:31, before this read anything:** at most 1 in 20 of the new lost, of what was carried out and of what was noted, each by itself; *and* as many thoughts taken out at random lose at least twice as much. Fewer than 40 new ones: too few to say.
 **The dice throw among the clock's thoughts alone,** as many as the gate leaves out of them (Reviewer 5): over all of them a gate that is blind to every fact would win by its events, as most comes of a thought that a line or somebody's coming began.
 **Feelings stand in a row of their own, without a bar** (Reviewer 5, 8211510908): one shows with nearly every new thing, in one word, and with them in it a gate that lost all twelve moves was "held". And a gate has to lose less than 95 of 100 draws as well as less than half their middle: one that throws dice and leaves out little passed now and then.
+**`--at`** (the PM, 8218123857 on #13196): each call is stood in for by the first whole thought begun at or behind it, within 15 s; one begun before it couldn't know what the call was for. A call with none is counted and not guessed at.
+**Held first by a thought left out** (Reviewer 5): the tables above say what a thought did itself. This one takes what the lamp *later* did in a thought that is asked, or answered somebody, and each word of it that it had been told on that page, didn't see just then and nobody
+had spoken: if thoughts of the hour before held the word and none of them is asked, it rests on what is left out. Common words fall away by themselves, as some asked thought held them too. By words alone, so a chance word counts as well: **as many thoughts drawn by lot stand beside it.**
+Its bar, set on 30 Dec, 17:50, before it read anything: at most 1 in 20 rest on it, and by lot at least twice as many; fewer than 40: too few to say.
 *It can't say* what a lamp that thinks less often would write the next time: it'd have other notes and another page. Only two hours on the lamp say that."""
 import argparse
 import bisect
@@ -87,8 +92,109 @@ def steps(folder, since, until):
             text = with_me.of(row, "words", "text") or ""
             if (row.get("facts") or {}).get("ended") == "whole" and since <= at < until:
                 page = pages[-1] if pages else ""
-                out.append({"id": name, "at": at, "cause": cause, "page": page, "facts": facts(world), "where": with_me.where(world), "deeds": deeds(text, why.ONLY_THINKS not in page), "thought": sees.bag(sees.field(text, "thought"))})
+                out.append({"id": name, "at": at, "cause": cause, "page": page, "facts": facts(world), "where": with_me.where(world), "deeds": deeds(text, why.ONLY_THINKS not in page), "told": sees.bag(" ".join(pages[1:])), "holds": sees.bag(text), "sees": sees.bag(sees.field(text, "seeing")), "heard": spoken(page), "thought": sees.bag(sees.field(text, "thought"))})
     return sorted(out, key=lambda one: one["at"])
+
+
+def spoken(page):
+    """The words people said, as a thought is told them."""
+    return sees.bag(" ".join(re.findall(r'"words": ?"((?:[^"\\]|\\.)*)"', page) + re.findall(r'they said(?: to you)?[^"\n]*"([^"\n]*)"', page)))
+
+
+def answers(folder, since, until):
+    """[(ms, the words it answered with, what it was told, what a tool brought it)] of each line somebody said to it. Its own remarks are a thought's deeds."""
+    parts, told, out = {}, {}, []
+    for row in with_me.rows(folder):
+        what, name, facts_ = row.get("what"), row.get("id"), row.get("facts") or {}
+        if what == "part":
+            parts[row["is"]] = row["text"]
+        elif row.get("by") != "mind" or facts_.get("cause") != "line":
+            continue
+        elif what == "asked":
+            page = told.setdefault(name, [row["at_ms"], [], []])
+            page[1] += [with_me.told(one.get("content"), parts) or "" for one in with_me.of(row, "words", "messages") or [] if one.get("role") != "assistant"]
+        elif what == "result" and name in told:
+            told[name][2].append(json.dumps(with_me.of(row, "words", "result"), ensure_ascii=False))
+        elif what == "ended" and name in told:
+            at, pages, brought = told.pop(name)
+            sent = with_me.of(row, "words", "sent")
+            if sent and since <= at < until:
+                out.append((at, sees.bag(str(sent)), sees.bag(" ".join(pages)), sees.bag(" ".join(brought))))
+    return sorted(out, key=lambda one: one[0])
+
+
+def called_at(found, times, most=15_000):
+    """({the ids that stand in for a call}, how long after it each began, the calls with none)"""
+    begun, kept, waits, none = [one["at"] for one in found], set(), [], 0
+    for at in sorted(times):
+        n = bisect.bisect_left(begun, at)
+        if n < len(found) and begun[n] - at <= most:
+            kept.add(found[n]["id"])
+            waits.append(begun[n] - at)
+        else:
+            none += 1
+    return kept, sorted(waits), none
+
+
+def rests(found, said, since):
+    """[(what it is, whose thought it was or None, for each word that rests on a thought: the thoughts that held it)]"""
+    begun, out = [one["at"] for one in found], []
+    held, heard = collections.defaultdict(list), collections.defaultdict(list)
+    for n, one in enumerate(found):
+        for word in one["holds"]:
+            held[word].append(n)
+        for word in one["heard"]:
+            heard[word].append(one["at"])
+
+    def holders(words, at, behind):
+        end, start = bisect.bisect_left(begun, at), bisect.bisect_left(begun, at - HOUR)
+        its = []
+        for word in words:
+            those, times = held.get(word, ()), heard.get(word, ())
+            # A line stands on the page of the thought behind it, so for an answer a minute more is looked at.
+            if bisect.bisect_left(times, at - HOUR) < bisect.bisect_right(times, at + behind):
+                continue
+            those = those[bisect.bisect_left(those, start):bisect.bisect_left(those, end)]
+            if those:
+                its.append(those)
+        return its
+    for one in found:
+        for kind, words in one["deeds"] if one["at"] >= since else ():
+            if kind != "a feeling that shows":
+                out.append((kind, one["id"], holders((sees.bag(words) & one["told"]) - one["sees"], one["at"], 0)))
+    return out + [("an answer", None, holders((words & page) - brought, at, MINUTE)) for at, words, page, brought in said if at >= since]
+
+
+def tell_rests(found, said, kept, since):
+    all_, names = rests(found, said, since), [one["id"] for one in found]
+    late = [one["id"] for one in found if one["at"] >= since]
+    # What was thought before the time asked for is there for every gate alike.
+    before = set(names) - set(late)
+
+    def count(some):
+        holds, out = [name in some or name in before for name in names], collections.defaultdict(lambda: [0, 0])
+        for kind, whose, words in all_:
+            if whose is None or whose in some:
+                gone = any(not any(holds[n] for n in those) for those in words)
+                for row in (kind, "all"):
+                    out[row][0] += 1
+                    out[row][1] += gone
+        return out
+    its, draw, many = count(kept), random.Random(2), len(kept & set(late))
+    lots = []
+    for _ in range(DRAWS):
+        # By lot over all of them, whatever began them. A deed of a thought left out isn't in it, so it is held by its share.
+        one = count(set(draw.sample(late, many)))["all"]
+        lots.append(one[1] / one[0] if one[0] else 0)
+    middle, lucky = sorted(lots)[DRAWS // 2], sorted(lots)[DRAWS // 20]
+    print("\n| what the lamp later did or said, in what is asked | in all | rests on what only a thought left out had held | of 100 |\n|---|---:|---:|---:|")
+    for kind, (of, gone) in sorted(its.items(), key=lambda row: (row[0] == "all", -row[1][0])):
+        print(f"| {kind} | {of} | {gone} | {100 * gone / of:.0f} |")
+    of, gone = its["all"]
+    share = gone / of if of else 0
+    verdict = "too few" if of < 40 else "MISSED: it rests on them" if share > 0.05 else "MISSED: no better than luck" if not middle or middle < 2 * share or share >= lucky else "held"
+    print(f"\nas many thoughts drawn by lot, {many}: {100 * middle:.0f} of 100 in the middle · **{verdict}**")
+    return verdict, dict(its)
 
 
 def stand_in(found):
@@ -295,6 +401,36 @@ def test():
     with contextlib.redirect_stdout(out):
         tell(again, {"s-0"}, None, again[3]["at"])
     assert "5 whole thoughts" in out.getvalue() and "| a note | 2 | 1 | 1 | 0 | 0 | 0 | 1 | 100 |" in out.getvalue(), out.getvalue()
+    # A call is stood in for by the first thought behind it, never by the one before; one with none within 15 s is said.
+    assert called_at(many, [0, 1, 4_000, 5_000, 10_001, 10**9]) == ({"s-0", "s-1", "s-3"}, [0, 0, 1_000, 4_999, 4_999], 1)
+    # What an answer rests on: a key that one thought alone held. Not what somebody said, nor what isn't on the page, nor what a tool brought.
+    blank = {"sees": frozenset(), "heard": frozenset(), "holds": frozenset(), "deeds": [], "told": frozenset()}
+    those = [{**blank, "id": f"s-{n}", "at": n * 5_000} for n in range(100)]
+    those[10] = {**those[10], "holds": sees.bag("a key and a cup")}
+    those[20] = {**those[20], "holds": sees.bag("a cup"), "heard": spoken('Heard since the last moment:\n  - {"words": "my wallet"}\n')}
+    assert spoken('- {"words": "a \\"red\\" key", "called": 1}') == sees.bag("a red key")
+    those[5] = {**those[5], "holds": sees.bag("wallet")}
+    those[60] = {**those[60], "told": sees.bag("a key"), "deeds": [("a remark", "the key")]}
+    those[61] = {**those[61], "told": sees.bag("a key"), "sees": sees.bag("key"), "deeds": [("a remark", "the key")]}
+    ask = lambda words, page="key cup wallet", brought="": (400_000, sees.bag(words), sees.bag(page), sees.bag(brought))  # noqa: E731
+    said = [ask("your key"), ask("your cup"), ask("your wallet"), ask("your key", "cup"), ask("your key", brought="key")]
+    everybody = {one["id"] for one in those}
+    assert tell_rests(those, said, everybody, 0)[1] == {"a remark": [2, 0], "an answer": [5, 0], "all": [7, 0]}
+    assert tell_rests(those, said, everybody - {"s-10"}, 0)[1] == {"a remark": [2, 1], "an answer": [5, 1], "all": [7, 2]}
+    assert tell_rests(those, said, everybody - {"s-10", "s-60"}, 0)[1]["a remark"] == [1, 0], "what a thought left out did itself stands in the tables above"
+    assert tell_rests(those, said, everybody - {"s-10"}, 100_000)[1]["all"] == [7, 0], "what was held before the time asked for is there for every gate"
+    # Each of 100 things is held by one thought, and answered by later. A gate that keeps those holds; one that keeps the others, and dice, don't.
+    things = [{**blank, "id": f"s-{n}", "at": n * 5_000, "holds": frozenset([f"thing{word(n)}"]) if n % 5 == 0 else frozenset()} for n in range(500)]
+    asks = [(n * 5_000 + 60_000, frozenset([f"thing{word(n)}"]), frozenset([f"thing{word(n)}"]), frozenset()) for n in range(0, 480, 5)]
+    good = {one["id"] for n, one in enumerate(things) if n % 5 == 0}
+    assert tell_rests(things, asks, good, 0)[0] == "held" and tell_rests(things, asks, {one["id"] for one in things} - good, 0)[0].startswith("MISSED")
+    assert tell_rests(things, asks, set(random.Random(4).sample([one["id"] for one in things], 250)), 0)[0].startswith("MISSED") and tell_rests(things, asks[:20], good, 0)[0] == "too few"
+    lines = [{"what": "asked", "by": "mind", "id": "d-1", "at_ms": 5, "facts": {"cause": "line"}, "words": {"messages": [{"role": "system", "content": "a key"}, {"role": "assistant", "content": "a cup"}]}},
+             {"what": "result", "by": "mind", "id": "d-1", "at_ms": 6, "facts": {"cause": "line"}, "words": {"result": {"text": "a dog"}}}, {"what": "ended", "by": "mind", "id": "d-1", "at_ms": 7, "facts": {"cause": "line"}, "words": {"sent": "Your key."}}]
+    lines += [{**row, "id": "d-2", "facts": {"cause": "moment"}} for row in lines]
+    with tempfile.TemporaryDirectory() as folder:
+        pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, lines)))
+        assert answers(folder, 0, 10) == [(5, sees.bag("key"), sees.bag("key"), sees.bag("text dog"))]
     print("ok")
 
 
@@ -305,6 +441,7 @@ def main():
     given.add_argument("--from", dest="begin", default="00:00")
     given.add_argument("--to", default="23:59")
     given.add_argument("--kept")
+    given.add_argument("--at")
     given.add_argument("--bus", nargs="+")
     given.add_argument("--test", action="store_true")
     given = given.parse_args()
@@ -317,15 +454,31 @@ def main():
         sys.exit(f"NOTHING READ from {given.begin} to {given.to}: is it the record of the memory the lamp was on?")
     lost_remarks.real_talk.WANTED = ("act/request", "act/progress", "mind/decision", "voice/line")
     began = carried([row for file in given.bus for row in lost_remarks.real_talk.rows(file) if begin - HOUR <= row[0] < ms(given.to) + MINUTE]) if given.bus else None
+    said = answers(given.record, begin, ms(given.to))
+    if given.at:
+        times = [int(one) if one.isdigit() else ms(one) for one in open(given.at).read().split()]
+        inside = [at for at in times if begin <= at < ms(given.to)]
+        kept, waits, none = called_at([step for step in found if step["at"] >= begin], inside)
+        if not kept:
+            sys.exit(f"none of the {len(times)} times has a whole thought within 15 s behind it")
+        print(f"{len(inside)} calls from {given.begin} to {given.to} ({len(times) - len(inside)} outside), {len(kept)} thoughts stand in for them, begun {waits[len(waits) // 2] / 1000:.1f} s behind in the middle; {none} calls had none within 15 s, and what they'd have found isn't known\n")
+        # The hour before is read for what it held, and is nobody's saving.
+        tell(found, kept, None, begin, began)
+        tell_rests(found, said, kept, begin)
+        return None
     if not given.kept:
         kept, _ = stand_in(found)
         by = stand_in([step for step in found if step["at"] >= begin])[1]
-        return tell(found, kept, by, begin, began)
+        tell(found, kept, by, begin, began)
+        tell_rests(found, said, kept, begin)
+        return None
     kept = set(open(given.kept).read().split())
     known = sum(step["id"] in kept for step in found if step["at"] >= begin)
     if not known:
         sys.exit(f"none of the {len(kept)} ids in {os.path.basename(given.kept)} is a whole thought of that time")
-    return tell(found, kept, None, begin, began)
+    tell(found, kept, None, begin, began)
+    tell_rests(found, said, kept, begin)
+    return None
 
 
 if __name__ == "__main__":
