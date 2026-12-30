@@ -78,6 +78,17 @@ def by_name(names):
     return dict(lines)
 
 
+def waited_for_itself(laid, said, least=3_000):
+    """Answers that didn't begin for `least` ms though the line was settled, to a line that began before another one which was settled first: such an older line waits
+    until nobody is being answered, and without `84646b2d7d` for its own answer too (30 Dec, 17:43:58, 70 s). Each with its wait; by the times, so a sign and no proof."""
+    out = []
+    for one, parts in laid:
+        newer = [other for other in said if other["line"] != one["line"] and other["from"] > one["from"] and other["thinks_from"] <= one["thinks_from"]]
+        if parts[0] >= least and newer and one["thinks_from"] - max(other["thinks_from"] for other in newer) <= 60_000:
+            out.append((one, parts[0]))
+    return out
+
+
 def tell_names(laid, named):
     """Which of them took the time, over all answers, and by itself where the mind read for 1.5 s and more."""
     have = [(one, parts, named[one["line"]]) for one, parts in laid if one["line"] in named]
@@ -386,6 +397,9 @@ def main(argv):
                 print(f"  {slow.clock(one['at'])}  words {one['words']:.0f}: " + ", ".join(f"{name} {ms:.0f}" for name, ms in zip(IN_THE_MIND, parts) if ms >= 100) + f"   {one['line'][-14:]}")
         print()
         print("\n".join(tell_names(laid, by_name(args.journal))))
+        itself, long = waited_for_itself(laid, said), sum(parts[0] >= 3_000 for _, parts in laid)
+        print(f"settled, and not begun for 3 s and more: {long} of {len(laid)}; of these {len(itself)} to a line older than one that was settled before it"
+              + "".join(f"\n  {slow.clock(one['at'])}  {ms / 1000:.1f} s   {one['line'][-14:]}" for one, ms in itself) + "\n")
     held = [one for one in said if one["words"] >= 2_500]
     if held:
         print("what was under way while the mind held one back, 2.5 s and more:")
@@ -471,6 +485,10 @@ def test():
     text = "\n".join(without_another_lamp(said, trouble))
     assert "without the 1 answers to a second lamp" in text and "| all | 1 |" in text, text
     assert "none of them answered" in "\n".join(without_another_lamp(said, told))
+    old = {"line": "old", "from": 1_000, "thinks_from": 9_000}
+    new = {"line": "new", "from": 5_000, "thinks_from": 8_000}
+    assert [ms for _, ms in waited_for_itself([(old, [70_000]), (new, [4_000])], [old, new])] == [70_000]
+    assert waited_for_itself([(old, [200])], [old, new]) == [] == waited_for_itself([(old, [70_000])], [old, {**new, "thinks_from": 9_500}])
     # Asked for by their lines: "c" was answered, "z" isn't in the record.
     with tempfile.NamedTemporaryFile("w", suffix=".json") as file:
         file.write(json.dumps([{"line": "c", "t": "28 10:00:00", "asked": True}, "z", {"line": "a", "asked": False}]))
