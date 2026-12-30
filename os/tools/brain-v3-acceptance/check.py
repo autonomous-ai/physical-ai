@@ -8426,13 +8426,13 @@ def scene_seam_same_ask(messages, report, args, requests):
             wrong.append(r)
         speaks = any(re.search(r"^What you are doing now: .*speaking \(voice", t, re.M | re.I) for t in texts(r, newest=True))
         spoke += speaks
-        if not speaks and not any("nobody has answered yet" in t for t in texts(r, newest=True)):
+        if not speaks and not any(told in t for t in texts(r, newest=True) for told in ("nobody has answered yet", "asked them nothing")):
             silent.append(r)
     report.check(not wrong, "told-its-own-line", f"{len(wrong)} of {len(steps_after)} steps aren't told the line just said with its age"
                  if wrong else f"all {len(steps_after)} steps after it are told its words and how long ago")
     quiet = len(steps_after) - spoke
-    report.check(not silent and quiet > 0, "told-unanswered", f"{len(silent)} of {quiet} steps sent while it was silent aren't told that nobody has answered"
-                 if silent or not quiet else f"each of {quiet} is told that nobody has answered yet, the {spoke} sent while it spoke aside")
+    report.check(not silent and quiet > 0, "told-unanswered", f"{len(silent)} of {quiet} steps sent while it was silent aren't told that nobody has answered, or that it asked nothing"
+                 if silent or not quiet else f"each of {quiet} is told that nobody has answered yet or that it asked nothing, the {spoke} sent while it spoke aside")
     sent, blind, half = asked_not_said(messages, stepped(args.thought_requests))
     if sent:
         report.check(not blind and not half, "told-not-said-yet", f"of {sent} steps sent between its ask and the words, {blind} are told nothing of it"
