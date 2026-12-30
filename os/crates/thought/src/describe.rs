@@ -76,7 +76,7 @@ pub struct New {
     /// Whether anybody has been here since the older picture was taken, by the world's word: with nobody there nothing is moved. An empty office at night had
     /// a find in 7 of 16 looks, a mouse that moved by itself among them, and each began a thought (the PM on #13270, 31 December).
     pub anybody: bool,
-    /// Whether the eyes see somebody else since then, or more or fewer. By a picture alone nobody comes.
+    /// Whether the eyes bear that out: more since then for one who came, fewer now for one who left, or another by name ([`Sight`]). By a picture alone nobody comes.
     pub others: bool,
     /// When the newer picture was taken.
     pub at_us: u64,
@@ -303,6 +303,8 @@ struct Running {
     grey: Option<Grey>,
     who: Who,
     somebody: bool,
+    /// As [`Place::sight`].
+    sight: Option<Sight>,
     /// The one last written down of the same place, if it was shown that beside it.
     beside: Option<Beside>,
     /// Whether anything moved as it was taken, and when it was asked of.
@@ -340,6 +342,8 @@ struct Place {
     left: bool,
     /// When the last picture of it was taken that showed this or nothing else.
     looked_us: u64,
+    /// Who was there as its picture was taken, and since. None where the world wasn't known all the while.
+    sight: Option<Sight>,
     /// Whether anything moved as its picture was taken: then a hand may have been before what lies there.
     moving: bool,
     /// The one written down before in which nothing moved, and who was in it, if something did in this one. Not just any such picture: what the model hasn't
@@ -370,11 +374,57 @@ const NOBODY_THERE: &str =
 struct Senses {
     /// Since when it is known.
     from_us: u64,
-    /// When somebody was here last, and when the eyes last saw somebody else, or more or fewer.
+    /// When somebody was here last.
     anybody_us: Option<u64>,
-    others_us: Option<u64>,
-    /// How many are in view, whether anybody is, also by a body alone, and who of them it knows by name. A new number of a face is nobody else.
-    seen: (u8, bool, Vec<Value>),
+    now: Seen,
+}
+
+/// How many are there at one moment. A new number of a face is nobody else.
+#[derive(Clone)]
+struct Seen {
+    /// In view, a body alone as one.
+    view: u8,
+    /// The same, and one at least while somebody is here by the world's word: they may only look down.
+    here: u8,
+    /// Whom of them it knows by name.
+    names: Vec<Value>,
+}
+
+/// Who was there as an older picture was taken, and what the eyes have seen since. Not whether their number has changed at all: whoever sits at a desk looks down and up again some
+/// 360 times an hour, and by each of these "somebody came" was borne out (Reviewer 6 on #13270, 31 December).
+#[derive(Clone)]
+struct Sight {
+    then: Seen,
+    /// The most in view at once since then.
+    most: u8,
+    /// Somebody by a name that nobody had then, where each of them had one.
+    another: bool,
+}
+
+impl Sight {
+    fn of(now: &Seen) -> Self {
+        Self {
+            then: now.clone(),
+            most: now.view,
+            another: false,
+        }
+    }
+
+    fn sees(&mut self, now: &Seen) {
+        self.most = self.most.max(now.view);
+        let named = self.then.names.len() >= usize::from(self.then.here);
+        self.another |= named && (now.names.iter()).any(|name| !self.then.names.contains(name));
+    }
+
+    /// Whether `who`, "came, ..." or "left, ...", is so by the eyes, with `now` in view.
+    fn bears_out(&self, who: &str, now: &Seen) -> bool {
+        let left = first_word(who).is_some_and(|word| word.eq_ignore_ascii_case("left"));
+        self.another
+            || match left {
+                true => now.view < self.then.view,
+                false => self.most > self.then.here,
+            }
+    }
 }
 
 impl Senses {
@@ -385,20 +435,18 @@ impl Senses {
             .filter(|name| !name.is_null())
             .collect();
         names.sort_by_key(Value::to_string);
-        let seen = (view.people, view.sees_somebody(), names);
-        let mut now = was.unwrap_or_else(|| Self {
-            from_us: now_us,
-            anybody_us: None,
-            others_us: None,
-            seen: seen.clone(),
-        });
-        if !view.nobody_here {
-            now.anybody_us = Some(now_us);
+        let in_view = view.people.max(u8::from(view.sees_somebody()));
+        let seen = Seen {
+            view: in_view,
+            here: in_view.max(u8::from(!view.nobody_here)),
+            names,
+        };
+        let anybody_us = (!view.nobody_here).then_some(now_us);
+        Self {
+            from_us: was.as_ref().map_or(now_us, |was| was.from_us),
+            anybody_us: anybody_us.or(was.and_then(|was| was.anybody_us)),
+            now: seen,
         }
-        if now.seen != seen {
-            (now.seen, now.others_us) = (seen, Some(now_us));
-        }
-        now
     }
 }
 
@@ -502,7 +550,15 @@ impl Describer {
     ///
     /// Whether a look is wished for by that just now.
     pub fn turns(&mut self, view: &View, now_us: u64) -> bool {
-        self.senses = Some(Senses::look(self.senses.take(), view, now_us));
+        let senses = Senses::look(self.senses.take(), view, now_us);
+        let kept = self.places.iter_mut().map(|place| &mut place.sight);
+        for sight in kept
+            .chain(self.running.iter_mut().map(|look| &mut look.sight))
+            .flatten()
+        {
+            sight.sees(&senses.now);
+        }
+        self.senses = Some(senses);
         let people = view.world["people"].as_array().into_iter().flatten();
         let seen: Vec<_> = people
             .filter_map(|one| Some((one["visit"]["id"].as_str()?, one["turned"].as_str())))
@@ -600,6 +656,7 @@ impl Describer {
             grey: Grey::of(&frame.jpeg),
             who,
             somebody,
+            sight: self.senses.as_ref().map(|senses| Sight::of(&senses.now)),
             beside,
             // One that was kept for later isn't the newest: nobody knows it to be still.
             moving: held.is_some() || !self.views.is_still(),
@@ -741,6 +798,7 @@ impl Describer {
             grey,
             who,
             somebody,
+            sight,
             beside,
             moving,
             ..
@@ -764,6 +822,9 @@ impl Describer {
             }
             (Ok(mut said), _) if said.seen.is_some() => {
                 let at_us = frame.at_us;
+                // Before the older one is let go.
+                let anybody = beside.is_none_or(|beside| self.anybody_since(beside.of_us));
+                let others = beside.is_none_or(|beside| self.bears_out(&said.who, beside.of_us));
                 self.met = beside.is_none().then_some((at_us, frame.pose));
                 self.unwritten
                     .retain(|(pose, ..)| !same_place(*pose, frame.pose));
@@ -789,7 +850,6 @@ impl Describer {
                     still.told |= said.names_new();
                     Some(still)
                 });
-                let since = beside.map_or((true, true), |beside| self.since(beside.of_us));
                 self.places.push(Place {
                     frame: Frame {
                         large: None,
@@ -803,6 +863,7 @@ impl Describer {
                     somebody,
                     left: false,
                     looked_us: at_us,
+                    sight,
                 });
                 if self.places.len() > MOST_PLACES {
                     self.places.remove(0);
@@ -815,8 +876,8 @@ impl Describer {
                         // Where it doesn't say, there may be one.
                         thing: said.thing.as_deref() != Some(""),
                         who: !said.who.is_empty(),
-                        anybody: since.0,
-                        others: since.1,
+                        anybody,
+                        others,
                         at_us,
                         within_us: beside.within_us,
                     }),
@@ -847,24 +908,35 @@ impl Describer {
     /// The world isn't known just now: whoever comes and goes meanwhile, nobody will have told. So what it knew of before holds for no older picture any more.
     pub fn knows_nobody(&mut self) {
         self.senses = None;
+        for place in &mut self.places {
+            place.sight = None;
+        }
+        if let Some(running) = &mut self.running {
+            running.sight = None;
+        }
     }
 
     /// What a look at `at_us` saw where it had no older picture, as the stream is told it: with nobody there by its senses a person in it may be none. Of 25 pictures of an empty office at
     /// night 18 had one, in white, in orange and in dark within a minute (the PM on #13270, 31 December).
     pub fn saw_there(&self, at_us: u64, text: &str) -> String {
-        match self.since(at_us).0 {
+        match self.anybody_since(at_us) {
             true => text.to_owned(),
             false => format!("{NOBODY_THERE}{text}"),
         }
     }
 
-    /// Whether anybody has been here since `at_us`, and whether the eyes have seen somebody else since, or more or fewer. Of what it hasn't known all the while: yes.
-    fn since(&self, at_us: u64) -> (bool, bool) {
+    /// Whether anybody has been here since `at_us`. Where it hasn't known all the while: yes.
+    fn anybody_since(&self, at_us: u64) -> bool {
         let known = self.senses.as_ref().filter(|now| now.from_us <= at_us);
-        known.map_or((true, true), |now| {
-            let since = |last: Option<u64>| last.is_some_and(|last| last >= at_us);
-            (since(now.anybody_us), since(now.others_us))
-        })
+        known.is_none_or(|now| now.anybody_us.is_some_and(|last| last >= at_us))
+    }
+
+    /// Whether the eyes bear out that somebody came or left since the picture of `of_us`. The same.
+    fn bears_out(&self, who: &str, of_us: u64) -> bool {
+        let place = self.places.iter().find(|place| place.frame.at_us == of_us);
+        let sight = place.and_then(|place| place.sight.as_ref());
+        let known = sight.zip(self.senses.as_ref());
+        known.is_none_or(|(sight, senses)| sight.bears_out(who, &senses.now))
     }
 
     /// What they cost since this was last asked.
@@ -1367,6 +1439,41 @@ mod tests {
         assert!(describer.saw_there(20 * S, "x").starts_with("(nobody"));
     }
 
+    /// Who came and who left, by what the eyes have seen since the older picture. That somebody has gone is so at once, not only when the world says so a minute later.
+    #[test]
+    fn who_came_or_left_goes_by_the_number_of_them() {
+        let seen = |view: u8, here: u8, names: &[&str]| Seen {
+            view,
+            here,
+            names: names.iter().map(|name| json!(name)).collect(),
+        };
+        for (then, since, came, left) in [
+            (seen(1, 1, &[]), vec![seen(0, 1, &[])], false, true),
+            (
+                seen(1, 1, &[]),
+                vec![seen(0, 1, &[]), seen(1, 1, &[])],
+                false,
+                false,
+            ),
+            (seen(2, 2, &[]), vec![seen(1, 1, &[])], false, true),
+            (
+                seen(1, 1, &[]),
+                vec![seen(2, 2, &[]), seen(1, 1, &[])],
+                true,
+                false,
+            ),
+            // One in the place of the other, each with a name; and one it only knew again.
+            (seen(1, 1, &["ana"]), vec![seen(1, 1, &["ben"])], true, true),
+            (seen(1, 1, &[]), vec![seen(1, 1, &["ana"])], false, false),
+        ] {
+            let mut sight = Sight::of(&then);
+            since.iter().for_each(|now| sight.sees(now));
+            let now = since.last().unwrap();
+            assert_eq!(sight.bears_out("came, somebody", now), came);
+            assert_eq!(sight.bears_out("Left, somebody", now), left);
+        }
+    }
+
     /// The look says that a mouse moved and somebody came. In an empty room that begins no thought and is told as something that may be wrong; so it does as soon as somebody has been there
     /// in between, also where they have gone again. With one person at the desk all the while the mouse counts, and that somebody came doesn't until the eyes see another.
     #[tokio::test]
@@ -1406,6 +1513,17 @@ mod tests {
                 ],
                 (true, true),
                 "\"",
+            ),
+            // They looked down in between, or as the older picture was taken: no face, and somebody is here by the world's word.
+            (
+                [view(&[1], false), view(&[], false), view(&[1], false)],
+                (true, false),
+                "nobody come or go",
+            ),
+            (
+                [view(&[], false), view(&[1], false), view(&[1], false)],
+                (true, false),
+                "nobody come or go",
             ),
         ];
         for (n, (there, borne_out, ends)) in cases.iter().enumerate() {
