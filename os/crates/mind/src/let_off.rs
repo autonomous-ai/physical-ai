@@ -358,13 +358,14 @@ impl Mind {
         let mut prior = at.map(|at| open.remove(at));
         let mut before =
             (prior.as_mut()).map_or_else(Vec::new, |one| std::mem::take(&mut one.before));
-        if let Some(one) = &mut prior
-            && one.asking.came_to_nothing()
-        {
-            let words = std::mem::take(&mut one.said).into_iter();
-            let words = words.map(|(_, words)| words).collect::<Vec<_>>();
-            before.push((words.join("\n"), one.said_us));
-            // They say nothing of what was asked of the lamp since: "be quiet until lunch" isn't over by the "you can talk again" before it.
+        if let Some(one) = &mut prior {
+            if one.asking.came_to_nothing() {
+                let words = std::mem::take(&mut one.said).into_iter();
+                let words = words.map(|(_, words)| words).collect::<Vec<_>>();
+                before.push((words.join("\n"), one.said_us));
+            }
+            // They say nothing of what was asked of the lamp since: "be quiet until lunch" isn't over by the "you can talk again" before it. Nor
+            // where the line that asked for it is still asked about itself.
             if !wishes.iter().all(|wish| one.of.contains(&wish.back)) {
                 before.clear();
             }

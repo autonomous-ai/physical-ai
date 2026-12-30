@@ -32999,6 +32999,39 @@ async fn what_nobody_could_tell_is_asked_with_their_next_line() {
     }
 }
 
+/// "You may talk now." came to nothing, "And be quiet until lunch." is still being asked about, and that wish is kept meanwhile: with the line after
+/// that, the words from before the wish are asked along no more, as they aren't where nothing was open.
+#[tokio::test]
+async fn words_from_before_a_wish_go_along_with_no_third_line_either() {
+    let first = "The meeting is over, you may talk now.";
+    let (mind, _, senses, _) = remembering(vec![Turn::says(&["Okay."]); 3], Stage::default());
+    // Ana's own wish is asked between the second line and the third.
+    *senses.gone_after.lock().unwrap() = Some(0);
+    let none = || Turn::says(&[]).ending(End::Failed);
+    let hangs = || Turn::says(&[]).ending(End::Hang);
+    // Each is asked once more, as its answer is out.
+    let thinks = Scripted::new(vec![none(), none(), hangs(), hangs(), hangs(), hangs()]);
+    mind.thinks_first_with(thinks.clone());
+    let said = |id: &str, words: &str| Line {
+        line: id.into(),
+        ..from("7", words)
+    };
+    hear(&mind, said("l-1", first)).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(!mind.asks_let_off(), "it came to nothing");
+    hear(&mind, said("l-2", "And be quiet until lunch.")).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(mind.asks_let_off(), "the second is still asked about");
+    let words = |of: &Arc<Scripted>| of.asked().last().unwrap().words.clone();
+    assert!(words(&thinks).contains(first), "{}", words(&thinks));
+    *senses.gone_after.lock().unwrap() = None;
+    hear(&mind, said("l-3", "What time is it?")).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let last = words(&thinks);
+    assert!(last.contains("What time is it?"), "{last}");
+    assert!(!last.contains(first), "{last}");
+}
+
 /// It is asked of the list the line was told, and its numbers are that list's: told a newer one within the answer,
 /// where another wish has the number, the first one is meant still.
 #[tokio::test]
