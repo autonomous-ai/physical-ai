@@ -80,15 +80,19 @@ def at(values, of):
     return values[min(int(len(values) * of), len(values) - 1)] if values else 0
 
 
-def occasions(ends):
-    ends = sorted(ends)
-    return sum(n == 0 or end - ends[n - 1] >= OCCASION_MS for n, end in enumerate(ends))
+def occasions(ends, of=None):
+    """On how many occasions `ends` lie. Those are parted by all lines, `of`, where `ends` is only some of them: every fourth line of one long talk is no occasion of its own."""
+    every, their, n = sorted(ends if of is None else of), {}, 0
+    for at_, before in zip(every, [None] + every):
+        n += before is None or at_ - before >= OCCASION_MS
+        their[at_] = n
+    return len({their[end] for end in ends})
 
 
 def tell(name, some):
     if not some:
         return [f"## {name}: none", ""]
-    out = [f"## {name}: {len(some)} lines on {occasions(one['at'] for one in some)} occasions, told as finished after {at([one['all'] for one in some], .5)} ms in the middle, {at([one['all'] for one in some], .9)} at nine in ten",
+    out = [f"## {name}: {len(some)} lines on {occasions([one['at'] for one in some])} occasions, told as finished after {at([one['all'] for one in some], .5)} ms in the middle, {at([one['all'] for one in some], .9)} at nine in ten",
            f"asked once: {sum(one['pauses'] == 1 for one in some)}, more than once: {sum(one['pauses'] > 1 for one in some)}; within 700 ms {sum(one['all'] <= 700 for one in some)}, over 1,200 ms {sum(one['all'] > 1200 for one in some)}", ""]
     for noes, which in (("yes at once in its last silence", [one for one in some if not one["noes"]]), ("another answer first, in the same silence", [one for one in some if one["noes"]])):
         if which:
@@ -134,6 +138,7 @@ def test():
     twice, _, _ = lay_out([said(5000, "b", 400, "No", 400), said(5450, "b", 850, "Yes", 400)])
     assert [(one["noes"], one["first"], one["all"]) for one in twice] == [(1, 800, 1250)], twice
     text = "\n".join(tell("every line", some))
+    assert occasions([0, 120_000], range(0, 180_000, 30_000)) == 1 and occasions([0, 120_000], [0, 30_000, 120_000]) == 2
     assert occasions([]) == 0 and occasions([0, 59_000, 118_000]) == 1 and occasions([200_000, 0, 60_000]) == 3
     assert "3 lines on 1 occasions" in text and "| the tail | 180 |" in text, text
     with tempfile.TemporaryDirectory() as folder:

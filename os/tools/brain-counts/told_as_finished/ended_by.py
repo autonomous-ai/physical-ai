@@ -4,8 +4,8 @@
     python3 -B ended_by.py --journal FILE [--journal …] BUS...      FILE: pai-mind's journal as finished.py; BUS as changed.py, of the same hours
     python3 -B ended_by.py --test
 
-The journal has both asks with the time to their first word, and the mind's answer with its own time; the question whose word came at that time is the one that ended the line. Both within
-12 ms of it, or neither: not told apart. `behind a sound`: the ear had told an earlier pause of the line with the same words. `went on`: the same voice, or one nobody knows, begins its next line
+The journal has both asks with the time to their first word, and the mind's answer with its own time; the question whose word came at that time is the one that ended the line: the nearer one,
+as the mind has a word within a millisecond of its coming in nine of ten (print 3797). Both within 2 ms of each other, or neither within 12 of it: not told apart. `behind a sound`: the ear had told an earlier pause of the line with the same words. `went on`: the same voice, or one nobody knows, begins its next line
 with words within 2 s of the pause at which this one was ended. A line cut there and taken up later than that isn't seen.
 Lines settled as for the lamp alone: in an office nearly all others are of a talk that goes on. `went on`, with a voice nobody knows on either side, stands apart.
 Bars for the day on it (Quiet, #13122, 29 Dec): of the lines ended afresh at most one in ten goes on. `held back`: a later look whose own question had its word, "wait", over 1 s before the mind
@@ -14,7 +14,7 @@ import argparse, collections, re
 import changed, finished, ours_or_theirs
 
 ASK = re.compile(r"pai-mind: an ask: whether they have finished(, afresh)?, .*?begun at (\d+) ms")
-NEAR_MS, SAME_START_MS, SAME_WORD_MS, GOES_ON_US = 2_500, 300, 12, 2_000_000
+NEAR_MS, SAME_START_MS, SAME_WORD_MS, ALIKE_MS, GOES_ON_US = 2_500, 300, 12, 2, 2_000_000
 
 
 def by_the_journal(told):
@@ -40,8 +40,13 @@ def by_the_journal(told):
                 if word == "No" and own and any(kind == "afresh" for kind, _ in its_asks) and took - max(own) > 1_000:
                     slow["held"].append(took - max(own))
             if word == "Yes" and noes:
-                near = {kind for when, kind, begun in asks if abs(when - at) <= NEAR_MS and abs(begun - took) <= SAME_WORD_MS}
-                out[line] = {"by": near.pop() if len(near) == 1 else "not told apart", "noes": noes, "took": took, "at": at}
+                near = {}
+                for when, kind, begun in asks:
+                    if abs(when - at) <= NEAR_MS and abs(begun - took) <= SAME_WORD_MS:
+                        near[kind] = min(near.get(kind, SAME_WORD_MS), abs(begun - took))
+                order = sorted(near, key=near.get)
+                apart = len(order) == 1 or len(order) == 2 and near[order[1]] - near[order[0]] > ALIKE_MS
+                out[line] = {"by": order[0] if apart else "not told apart", "noes": noes, "took": took, "at": at}
             elif word == "Yes":
                 out[line] = {"by": "the first look", "noes": 0, "took": took, "at": at}
             noes += word == "No"
@@ -81,7 +86,7 @@ def tell(some, slow):
                         ("a later look, not told apart", lambda one: one["by"] == "not told apart")):
         its = [one for one in some if which(one)]
         on = sum(one["went_on"] for one in its)
-        out.append(f"| {name} | {len(its)} | {finished.occasions(one['at'] for one in its)} | {on} | {sum(one['somebody'] and not one['went_on'] for one in its)} |")
+        out.append(f"| {name} | {len(its)} | {finished.occasions([one['at'] for one in its], [one['at'] for one in some])} | {on} | {sum(one['somebody'] and not one['went_on'] for one in its)} |")
     return "\n".join(out + ["", f"later looks: {slow['looks']}, over 2 s {len(slow['slow'])}" + (f", {max(slow['slow'])} ms the longest" if slow["slow"] else "")
                              + f"; held back by the question asked afresh for over 1 s: {len(slow['held'])}" + (f", {max(slow['held'])} ms the longest" if slow["held"] else "")])
 
@@ -95,6 +100,10 @@ def test():
     journal += [(base + 20_000, f"x pai-call: line {name} settled: called by Name after 3 ms (best hearing none)") for name in "abc"]
     ended, slow = by_the_journal(journal)
     assert {line: one["by"] for line, one in ended.items()} == {"a": "afresh", "b": "the first look", "c": "not told apart"} and slow == {"looks": 4, "slow": [2500, 2310], "held": [1960]}, (ended, slow)
+    # Both words within 12 ms of the mind's: the nearer one ended it, where the other isn't as near.
+    for told_, afresh, took, want in ((296, 305, 305, "afresh"), (305, 296, 305, "as told"), (300, 311, 301, "as told"), (304, 305, 305, "not told apart"), (280, 330, 305, "not told apart")):
+        one, _ = by_the_journal([said(1000, "z", 400, "No", 300), ask(1500, False, told_), ask(1501, True, afresh), said(1502, "z", 900, "Yes", took), (base + 9_000, "x pai-call: line z settled: called by Name after 3 ms (best hearing none)")])
+        assert one["z"]["by"] == want, (told_, afresh, took, one)
     line = lambda ms, name, words, until=None, start=0, **more: (base + ms, "hearing/line", {"line": name, "words": words, "start_us": start, **({"until_us": until} if until else {"final": True}), **more})
     bus = [line(900, "a", "Is it far?", 900_000), line(1200, "a", "Is it far?", 1_200_000), line(1500, "a", "Is it far?", sound={"voice": 4}), line(4600, "b", "From here", 4_600_000), line(5100, "b", "From here", sound={"voice": 4}),
            line(7000, "n", "to the sea.", start=6_000_000, sound={"voice": 4}), line(9100, "c", "Yes.", 8_600_000), line(9500, "c", "Yes.", sound={"voice": 4})]
