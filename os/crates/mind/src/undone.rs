@@ -295,6 +295,10 @@ mod tests {
             assert!(!is_done(&call(name, json!({})), &brought));
         }
         assert!(is_done(&call("light", json!({})), &json!({"ok": true})));
+        // One that waits its turn is taken: what it's told of itself is nothing to word.
+        let waits =
+            json!({"ok": true, "state": "not_begun", "next": crate::outcomes::COMES_BY_ITSELF});
+        assert!(is_done(&call("light", json!({})), &waits));
         // The same function asks and changes: only what it changed is done.
         for (args, changes) in [
             (json!({"skills": ["tea"]}), false),
