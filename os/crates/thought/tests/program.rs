@@ -1085,23 +1085,23 @@ fn alone_a_hand_and_a_line_from_behind_begin_a_step() {
             }
             came
         };
-        for (someone, ids) in [(false, [Some("hand-1"), None]), (true, [None; 2])] {
+        for (someone, hand, line) in [(false, "hand-1", "line-1"), (true, "hand-2", "line-2")] {
             there.store(someone, Ordering::Relaxed);
             // Somebody who is there now is a change of its own. Then nothing is new, and nothing is asked.
             until_still();
-            for (n, id) in ids.into_iter().enumerate() {
+            for id in [hand, line] {
                 let now = monotonic_us();
-                if n == 0 {
+                if id == hand {
                     let event = WorldEvent {
                         kind: WorldEventKind::HandOn,
                         at_us: now,
-                        r#ref: Some("hand-1".into()),
+                        r#ref: Some(id.into()),
                         since_us: None,
                     };
                     events.publish_json(now, &event).unwrap();
                 } else {
-                    let line = serde_json::json!({"line": if someone { "line-2" } else { "line-1" }, "final": true,
-                        "called": {"open": false}, "faced": false, "start_us": now - 1_000_000, "words": "is anybody in"});
+                    let line = serde_json::json!({"line": id, "final": true,
+                        "called": {"open": false}, "faced": false, "start_us": now - 1_000_000, "words": format!("is anybody in, says {id}")});
                     let line: HearingLine = serde_json::from_value(line).unwrap();
                     lines.publish_json(now, &line).unwrap();
                     // Nobody could tell whom it was for: that one is thought about at once.
@@ -1110,14 +1110,25 @@ fn alone_a_hand_and_a_line_from_behind_begin_a_step() {
                     let verdict: pai_msgs::CallVerdict = serde_json::from_value(verdict).unwrap();
                     verdicts.publish_json(now, &verdict).unwrap();
                 }
-                // One thought, with somebody there as well.
+                // One thought, with somebody there as well, begun since and told of it.
                 let after = until_still();
-                assert_eq!(after.len(), 1, "{someone} {n}: {after:?}");
+                assert_eq!(after.len(), 1, "{someone} {id}: {after:?}");
+                assert!(after[0].at_us >= now, "{someone} {id}: {after:?}");
+                let asked = standin.asked().pop().unwrap().body;
+                let moment = asked["messages"]
+                    .as_array()
+                    .unwrap()
+                    .last()
+                    .unwrap()
+                    .to_string();
+                assert!(moment.contains(id), "{someone} {id}: {moment}");
                 let causes: Vec<_> = (after.iter())
                     .filter(|step| step.cause == Cause::Change)
                     .map(|step| step.cause_id.as_deref())
                     .collect();
-                assert_eq!(causes, Vec::from_iter(id.map(Some)), "{someone} {n}");
+                // A line begins one by whom it was for, as what waits, and is no cause by its id.
+                let alone = (!someone && id == hand).then_some(Some(id));
+                assert_eq!(causes, Vec::from_iter(alone), "{someone} {id}");
             }
         }
     });
