@@ -2,7 +2,18 @@
 
 **Decided on 28 December, B and the cat** (the PM, to whom the product owner had left it): alone it says itself when it looks again, anything that happens wakes it at once, and with somebody there everything stays as it is. It must never cost anybody a greeting. *Built so far: step 1. What follows is the page as it was decided on.*
 
-**Since 30 December it thinks only when something is new** (the product owner, #13196), with people there too: [thought.md](thought.md), "It asks its model only when something is new". No pause is chosen, and no clock begins a thought.
+**Since 30 December, by the product owner's word (#13196):** *"decide when to call qwen […] so that we call qwen exactly when we need qwen to understand without wasteful llm call and lamp still fully aware understand the environment around it via all its sensors with no lagging."* The page they were shown, in short:
+
+> The lamp notices everything by itself, all the time. It asks our Qwen only to understand something new, or to decide about something it was waiting for.
+
+| | |
+|---|---|
+| **notice** | its senses, always, without our Qwen |
+| **look** | "what is new here?", one spot, small: only where it is unlike what it has understood of it |
+| **think** | the whole thought: only for what it always waits for, what a thought said it waits for, and when that said it looks up again |
+
+How it is built stands in [thought.md](thought.md), "It asks its model only to understand something new". Not built yet: a list of what happened that holds what a look found and what changed (`happened`), the look's fixed fields, a spot known again wherever it lies in the picture, and skills' own waits. **What it can't do:** what it was sure of
+and got wrong stays wrong until something makes it look. *What follows is the page of 28 December, for how it came about.*
 
 As of 28 December 2026, on `first/brain-v3`.
 

@@ -1296,6 +1296,25 @@ struct ThoughtOf {
     due: Value,
 }
 
+/// Who came, as told, and that no eye sees them any more where that is so: they may have gone as it thought about something else, and nobody greets an empty chair (Learn
+/// on #13196, 30 December). That they left the room it doesn't say.
+fn who_is_out_of_view(what: &str, view: &View) -> String {
+    let came = ["arrived (", "face_came (", "known ("];
+    let track = (came.iter().find_map(|kind| what.strip_prefix(kind)))
+        .and_then(|rest| rest.strip_suffix(')'));
+    let people = view.world["people"].as_array();
+    let gone = track.zip(people).is_some_and(|(track, people)| {
+        !people.iter().any(|one| {
+            let ids = one["ids"].as_array().into_iter().flatten();
+            one["track"] == track || ids.into_iter().any(|id| id == track)
+        })
+    });
+    match gone {
+        true => format!("{what}, out of your sight now"),
+        false => what.to_owned(),
+    }
+}
+
 /// The visits of those who are turned to the lamp now. Each is told of once ([`Stream::turned_told`]): whoever sits at the desk looks up some 360 times an hour, for a second.
 fn turned_to_it(world: &Value) -> Vec<String> {
     let people = world["people"].as_array().into_iter().flatten();
@@ -4219,7 +4238,9 @@ impl Stream {
         text.push_str(&self.waits_for.words(&self.come(view, now_us), now_us));
         if !self.events.is_empty() {
             text.push_str("Events since the last moment:\n");
-            text.push_str(&told(&self.events, now_us));
+            let events = self.events.iter();
+            let events = events.map(|(at_us, what)| (*at_us, who_is_out_of_view(what, view)));
+            text.push_str(&told(&events.collect::<Vec<_>>(), now_us));
         }
         if !self.lines.is_empty() {
             text.push_str("Heard since the last moment:\n");
@@ -6214,7 +6235,12 @@ impl Stream {
             self.happens(now_us, at_us, What::Looked(looked));
         }
         self.keep_to_room();
-        let notes_from = now_us.saturating_sub(NOTES_KEEPS.as_micros() as u64);
+        // With a thought when something comes they are for the next one, however long that takes (Reviewer 1, 30 December).
+        let notes_from = match self.only_waited {
+            true => self.last_whole_us.map_or(0, |last| now_us.min(last)),
+            false => now_us,
+        }
+        .saturating_sub(NOTES_KEEPS.as_micros() as u64);
         while self.notes.front().is_some_and(|(at, _)| *at < notes_from) {
             self.notes.pop_front();
         }
@@ -6881,6 +6907,34 @@ impl Stream {
             }
         }
         out
+    }
+
+    /// Writes down in the day's record that a look was asked, of the pictures taken at `pictures`: the older one of its place and the newest, or that alone.
+    pub fn look_asked(
+        &self,
+        n: u64,
+        ask: &Ask,
+        pictures: Vec<u64>,
+        view: &View,
+        now_us: u64,
+    ) -> Option<About> {
+        let (record, model) = self.record.as_ref()?;
+        let mut about = record.about(&format!("{}-look", step_id(&self.run, n)));
+        about.knows(view.forgot_us());
+        let given = crate::day_rows::Given {
+            cause: "look",
+            cause_id: None,
+            new: if pictures.len() > 1 {
+                "another"
+            } else {
+                "never seen"
+            },
+            pictures,
+            model,
+            world: &Value::Null,
+        };
+        crate::day_rows::given(&about, now_us, &given, ask);
+        Some(about)
     }
 
     /// What its thoughts wait for, to be kept over a new start ([`crate::waits::Waits::kept`]); none while it was told something no record may have.

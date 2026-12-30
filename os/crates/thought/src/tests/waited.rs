@@ -463,3 +463,92 @@ async fn what_a_cut_thought_was_told_is_told_again() {
         0
     );
 }
+
+/// Somebody came by while nothing it waits for happened, and is out of sight again as the next thought begins: it is told both. Who is there still is told as before.
+#[tokio::test]
+async fn who_came_and_is_out_of_sight_is_told_so() {
+    let (model, mut stream) = waits("nothing").await;
+    let came = Fresh {
+        own: vec!["face_came (t-9)".into(), "face_came (t-1)".into()],
+        ..Fresh::default()
+    };
+    assert_eq!(
+        thoughts_in(&mut stream, &model, (20, 5), &plain(), false, came).await,
+        0
+    );
+    let bang = Fresh {
+        events: vec!["sudden_sound".into()],
+        begins: true,
+        ..Fresh::default()
+    };
+    assert_eq!(
+        thoughts_in(&mut stream, &model, (60, 5), &plain(), false, bang).await,
+        1
+    );
+    let told = model.asked().pop().unwrap().words;
+    assert!(
+        told.contains("face_came (t-9), out of your sight now\n")
+            && told.contains("face_came (t-1)\n"),
+        "{told}"
+    );
+}
+
+/// A remark found no room and is kept: it goes out by itself once nobody has spoken for longer, with no thought between, and is not tried again and again in one long silence.
+#[tokio::test]
+async fn what_found_no_room_goes_out_by_itself() {
+    let (model, mut stream) = air_waits_for_room().await;
+    let before = model.steps.lock().unwrap().len();
+    let mut tried: Vec<(u64, String)> = Vec::new();
+    for at_s in 63..400 {
+        // Somebody on the phone, who says nothing from 70 s on.
+        let view = stale(at_s < 70, "stuffy");
+        let mut fresh = Fresh::default();
+        if let Some((at, ask)) = tried.last()
+            && at_s == at + 1
+        {
+            fresh = no_room(ask);
+            fresh.did[0].what = "stuffy-air".into();
+        }
+        let out = picked(&mut stream, at_s * 1_000_000, &view, fresh).await;
+        tried.extend(out.iter().map(|fit| (at_s, fit.act_request().unwrap().id)));
+    }
+    let at: Vec<u64> = tried.iter().map(|(at, _)| *at).collect();
+    assert!((3..=9).contains(&at.len()), "{at:?}");
+    assert!(
+        at.windows(3).all(|at| at[2] - at[1] >= at[1] - at[0]),
+        "each longer than the last: {at:?}"
+    );
+    assert_eq!(
+        model.steps.lock().unwrap().len(),
+        before,
+        "no thought for it"
+    );
+}
+
+async fn air_waits_for_room() -> (std::sync::Arc<Picks>, Stream) {
+    let mut air = skill(
+        "stuffy-air",
+        "Says that the air is stale.",
+        &["stuffy"],
+        false,
+    );
+    air.seen = vec![("stuffy".into(), "air.feel".into())];
+    let (model, stream) = Picks::stream(&["stuffy-air: they yawn"], &[air]);
+    let mut stream = stream.only_for_what_it_waits_for();
+    let picks = picked(
+        &mut stream,
+        60_000_000,
+        &stale(false, "stuffy"),
+        Fresh::default(),
+    )
+    .await;
+    assert_eq!(picks.len(), 1);
+    let mut fresh = no_room(&picks[0].act_request().unwrap().id);
+    fresh.did[0].what = "stuffy-air".into();
+    assert!(
+        picked(&mut stream, 62_000_000, &stale(true, "stuffy"), fresh)
+            .await
+            .is_empty()
+    );
+    (model, stream)
+}

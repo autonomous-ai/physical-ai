@@ -104,8 +104,7 @@ pub fn read(line: &str) -> Said {
         let small = part.to_lowercase();
         if let Some(rest) = (small.strip_prefix("again in ")).or(small.strip_prefix("again after "))
         {
-            let minutes = rest.split_whitespace().next();
-            said.again = minutes.and_then(|n| n.parse().ok()).filter(|n| *n > 0);
+            said.again = minutes(rest);
         } else if let Some(name) = small.strip_prefix("no more ") {
             said.over.extend(On::named(name));
         } else if let Some(hour) = hour(part) {
@@ -115,6 +114,39 @@ pub fn read(line: &str) -> Said {
         }
     }
     said
+}
+
+/// "10", "ten minutes", "half an hour", "2 hours": it writes them all (Quiet 2, 30 December).
+fn minutes(text: &str) -> Option<u32> {
+    const WORDS: [&str; 13] = [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve",
+    ];
+    if text.starts_with("half an hour") {
+        return Some(30);
+    }
+    let mut words = text.split_whitespace();
+    let first = words.next()?;
+    let number = match first {
+        "a" | "an" => 1,
+        "fifteen" => 15,
+        "twenty" => 20,
+        "thirty" => 30,
+        word => {
+            (word.parse().ok()).or(WORDS.iter().position(|one| *one == word).map(|n| n as u32))?
+        }
+    };
+    let unit = words.next();
+    let minutes = match unit {
+        Some(unit) if unit.starts_with("hour") => number.checked_mul(60)?,
+        Some("quarter") => 15,
+        Some(unit) if unit.starts_with("sec") => 1,
+        Some(unit) if unit.starts_with("min") => number,
+        None if first.parse::<u32>().is_ok() => number,
+        _ => return None,
+    };
+    // Not past a day, which it can't mean.
+    (1..=24 * 60).contains(&minutes).then_some(minutes)
 }
 
 /// "at 17:50 whether they are back".
@@ -365,6 +397,26 @@ mod tests {
             "the cat; at 25:00 the bus; again in soon; again in 0",
         ] {
             assert_eq!(read(none), Said::default(), "{none}");
+        }
+    }
+
+    #[test]
+    fn a_time_in_words_is_read_too() {
+        for (text, is) in [
+            ("again in ten minutes", Some(10)),
+            ("again in half an hour", Some(30)),
+            ("again in a quarter of an hour", Some(15)),
+            ("again in 2 hours", Some(120)),
+            ("again in an hour", Some(60)),
+            ("again in a minute", Some(1)),
+            ("again in 30 seconds", Some(1)),
+            ("again in 5", Some(5)),
+            ("again in a while", None),
+            ("again in 0", None),
+            ("again in soon", None),
+            ("again in 99999 hours", None),
+        ] {
+            assert_eq!(read(text).again, is, "{text}");
         }
     }
 

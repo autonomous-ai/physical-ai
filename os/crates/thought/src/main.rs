@@ -447,6 +447,14 @@ fn happened(event: &WorldEvent, no_start: bool, fresh: &mut Fresh) {
             event.kind,
             WorldEventKind::Called | WorldEventKind::FacedLine | WorldEventKind::Facing
         );
+    // That somebody is speaking and for how long is a state the moment tells, and the lines are told with their words. Three in four events were these: with a thought a minute
+    // they pushed out of its text who had come and who had left meanwhile (Reviewer 1 on #13196, 30 December).
+    if matches!(
+        event.kind,
+        WorldEventKind::Talking | WorldEventKind::TalkingOver | WorldEventKind::Paused
+    ) {
+        return;
+    }
     // One that begins no thought is told with the next, though a step once began by it.
     if !event.kind.starts_a_step() || !begins {
         fresh.own.push(event_told(event, no_start));
@@ -1237,6 +1245,8 @@ fn run(args: Args) -> Result<(), String> {
             Err(error) => eprintln!("pai-thought: the day's record: {error}"),
         }
         let mut describer = Describer::new(Arc::clone(&model));
+        // How many looks it has asked for, for their names in the day's record.
+        let mut looks = 0;
         // What the last step said it felt, for the day's descriptions.
         let mut mood = None;
         // A moment its model keeps for good, with its picture, handed to memory off this loop.
@@ -1681,6 +1691,10 @@ fn run(args: Args) -> Result<(), String> {
                     let wall_ms = wall_ms.map(|wall_ms| wall_ms.saturating_sub(now.saturating_sub(frame.at_us) / 1_000));
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
                         describer.show(&frame, now, at_ms);
+                        if let Some((ask, pictures)) = describer.newly_asked() {
+                            looks += 1;
+                            describer.is_recorded(stream.look_asked(looks, &ask, pictures, &view, now));
+                        }
                     }
                     if let Some(at_ms) = wall_ms {
                         moments.saw(frame.clone(), at_ms);

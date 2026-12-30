@@ -500,27 +500,35 @@ moment, like a frame, and never makes a step a change.
 reading was had, and is passed over; but where the better words showed that it was for somebody else after all, it is so from then on,
 in the moment and in the time so far.
 
-**It asks its model only when something is new** (`Stream::what_is_new`, the product owner on 30 December: "detect if there's a change in the world
-state, then we process this. Otherwise we don't have to do anything", #13196). Until then one thought began as the last one ended, 650 to 980 an hour,
-and 6 to 8 in 10 had nothing new before them. The lamp looks, listens and breathes as before; all of that is on the lamp. A thought begins by the first of these that
-holds, each held against what the *last* thought had, so that what changes slowly adds up:
+**It asks its model only to understand something new, or to decide about something it was waiting for** (`Stream::what_it_waited_for`; the product owner on 30 December, #13196; the page and why it is so:
+[when it thinks](when-it-thinks.md)). It sees, hears and feels all the time by itself. Until that day one thought began as the last one ended, 650 to 980 an hour, and then, for an evening, with everything that had changed, some 435. One place decides, and a
+thought begins by the first of these that holds:
 
-| in the record and the journal | |
+| in the record (`new`) and the journal, once a minute | |
 |---|---|
-| `first` | none since the start, a forget, or one that failed or whose answer can't be used: what that one had is new still |
-| `need`, `unanswered` | somebody is in need, or its wake-up call has no answer: it thinks on without a break, as the silence is the news |
-| `line` | a line heard that no thought has been told, or a better reading of one: at once if it was for the lamp or for themselves, or nobody could tell; **what others say to each other, on a phone or out of a radio once nobody has said a word for ten seconds**, all of it together, and so one of which nobody told whom it was for (a television that talks on keeps nobody talking); one that nobody said never, but it is told with the next (`Stream::a_line_counts`) |
-| `event` | whatever happens, but that somebody talks or has paused, what is said of a line afterwards, a face that comes, goes or turns, somebody who comes nearer or moves back, a line said facing it, and its own work begun (`weigh::begins`) |
-| `looked` | its second look found a thing or somebody that is new or gone; how somebody sits now is told with the next thought and begins none |
-| `own` | an act that a step of its own had asked for and that ended (`Stream::has_asked`; one of another part, as the head that turned to a face, is told with the next thought), words its voice said, an answer it looked up |
-| `kept` | a remark or a skill waits for room: it goes out behind a thought that ended since |
-| `asked for` | whether something they asked to be told of has happened got no answer: it is asked again behind this thought |
-| a fact's name | what of `world/state` counts (`pai_msgs::world_differs`): no age, no drifting number, nothing the lamp does itself |
-| `a page` | a routine is due, something they asked for, an account linked |
-| `to weigh` | what somebody is seen to do and that comes with no event (`weigh::Deeds`): a yawn, a cheer, music that begins |
-| `picture` | the camera shows another one (`another.rs`): both small and grey, laid on each other as its breath shifts them, and held cell against cell above the camera's noise. **Much of it, 50 of 100 cells, at once; three once nothing has moved for three seconds,** which finds a thing after the hand has gone. What is smaller, a cup of one cell, its second look finds, which goes by any cell and is cheap (`describe.rs`): the dear question goes by the coarse measure or by what the cheap one has found. It is held against the picture the last *whole* thought was shown: one that was let go, as somebody spoke, or that failed has seen nothing |
+| `first` | none since the start, a forget, or one that failed or whose answer can't be used: what that one had is untold still |
+| `need`, `unanswered` | somebody is in need, or its wake-up call has no answer: it thinks on, as the silence is the news |
+| `an hour` | an hour a thought named has come ("at 17:50 whether they are back"). The only one that holds asleep or shut as well, with what follows here down to `asked for` |
+| `event` | `weigh::always`: somebody comes, leaves or is known, a hand raised to it, a bang, a talk with it is over, work has ended, and it may see and hear again |
+| `touch` | a hand was on it and is off again: stroked for half a minute is one touch |
+| `looked` | its small look has named a thing or somebody that is new here, or gone (`describe.rs`) |
+| `turned` | somebody turned to it for the first time in their visit (`Stream::turned_told`): whoever sits at the desk looks up some 360 times an hour, for a second |
+| `own` | what a step had asked for failed or was cut, its words broke off, or an answer it had looked up is there. What ended as it was meant to begins none |
+| `a timer`, `a page`, `asked for` | a timer rings; a routine is due, something was asked of it, an account linked; whether what they wait for has happened got no answer |
+| **a name of its list** | **what a thought said it waits for** (`waits.rs`), below |
+| `looks up` | its own time is up |
 
-*What is new* stands with each thought in the lamp's record (`new`), and the journal counts it once a minute.
+**Everything else that happens is told with the next thought and begins none:** a face that comes or goes, a laugh, what others say to each other, the light, the air, another picture that no look has said anything of, its own acts and words that went as they were meant to. *Words for the lamp begin none either:* its voice answers
+them, and the thought comes once that talk is over; one that runs is let go for them as before (`Stream::theirs_first`).
+
+**What it waits for** is a line of its record, `waits for: their call, the air; again in 10; at 17:50 whether they are back; no more music`. The names are ten and the record gives them (`waits::NAMES`); one that isn't among them is passed over. Each is held against what the last whole thought was told, so what creeps adds up, and
+stands by itself until it has come and a whole thought was told, or until a thought says "no more" of it: a thought about a hand on its head forgets no hour. "Again in" is when it looks up by itself, if nothing comes. The words of an hour are told back to it and begin nothing. Our Qwen
+wrote the line in 20 of 20 recorded moments, one to six names, 5 minutes in the middle with somebody there and 15 with nobody, and wished for no more and no less than without it (30 December, `os/tools/brain-counts/qwen/waits_for.py`).
+**Told is what stood in a thought that came whole:** a cut or failed one leaves everything as it was. The waits lie on disk beside what it saw today (`seen.rs`), are taken up again after a new start, and go with every forget.
+
+**What found no room goes out by itself** (`Stream::is_there_room`), with no thought for it: in another silence once that is longer than the one it was refused in, and in the same one only once that is twice as long, as somebody who listens on the phone is silent for minutes.
+
+That somebody is speaking or has paused is a state its moment tells and no event of its list any more: these were three in four, and with a thought a minute they pushed out of its text who had come and who had left. Of who came and is out of sight as it thinks it is told both.
 
 **Whose time it is** (`Stream::whose_time`, `View::with_it`, `OwnTime`). A moment says "Somebody is turned to you or talking with you now.", or
 "You have the time to yourself:" and then either "you are on your own" or "the people here are busy without you, none of them turned to
@@ -660,7 +668,7 @@ It never logs the moment or the answer's words.
 
 ## The record
 
-The model answers each moment with eleven short lines and the actions:
+The model answers each moment with twelve short lines and the actions:
 
 ```
 seeing: …
@@ -674,6 +682,7 @@ habits: …
 action selection: …
 learning: …
 my notes: …
+waits for: …
 actions:
 - act: glance
 - light: warm {"seconds": 60}
