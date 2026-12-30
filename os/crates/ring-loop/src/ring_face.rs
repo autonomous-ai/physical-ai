@@ -1055,7 +1055,7 @@ impl Face {
                 ),
             };
             let wanted = opening.map_or(wanted, |gesture| gesture.over(angle, wanted));
-            let voice = heard.map_or(1.0, |_| listens(self.level) / listens(1.0));
+            let voice = heard.map_or(1.0, |_| listens(angle, self.level));
             let wanted = wanted.map(|channel| channel * voice);
             let wanted: [f32; 3] = std::array::from_fn(|channel| {
                 let left = before.map_or(0.0, |drawn| {
@@ -1465,9 +1465,13 @@ struct Spoken {
     motion: Option<(Shape, f32, f32)>,
 }
 
-/// How bright the ring is for somebody it listens to, by how loud they are, from 0 to 1.
-fn listens(level: f32) -> f32 {
-    0.42 + 0.40 * level
+/// How much of its light the pixel at `angle` from the top gives for somebody the ring listens to, by how loud they are,
+/// from 0 to 1. The light stands at the bottom and goes up both sides with the voice, to the whole ring at its loudest.
+/// How much of the ring is lit is seen over any light, where more light than a bright one is not.
+fn listens(angle: f32, level: f32) -> f32 {
+    let from_bottom = (angle - PI).abs() / PI;
+    let edge = 0.2 + 1.0 * level - from_bottom;
+    0.1 + 0.9 * (edge / 0.12 + 0.5).clamp(0.0, 1.0)
 }
 
 /// The wanted colour of one pixel, each channel as a share of the ceiling.
@@ -1518,7 +1522,7 @@ fn look(
             // Cool and open at once, brighter with the person's voice, with
             // a slow three-lobed shimmer so it is alive when they pause.
             let shimmer = wave(seconds, 1.7, 3.0, angle);
-            let glow = listens(level) + 0.07 * shimmer;
+            let glow = 0.42 + 0.40 * level + 0.07 * shimmer;
             // The eye looks toward the person: the side toward them keeps
             // its light and the far side dims, as much as the look leans.
             let looking = look_to.map_or(1.0, |(toward, dim)| {
@@ -1806,31 +1810,43 @@ mod tests {
         assert!((1..30).all(|frame| left(frame) <= left(frame - 1) + 0.01));
     }
 
-    /// Somebody calls the lamp whose own light is `level`, first quietly and then loudly.
-    fn heard(level: u8, says: Option<[u8; 2]>) -> [u32; 2] {
+    /// Somebody calls the lamp whose own light is `level`, and is as loud as `says`: each pixel's light then.
+    fn heard(level: u8, says: Option<u8>) -> Vec<u32> {
         let light = pai_msgs::Light::new(true, "warm", level).unwrap();
         let sign = light.answering_call(false);
         let mut face = Face::new();
         face.light(Lit::of(true, &sign.colour, sign.level).unwrap());
-        [0, 1].map(|n| {
-            face.voice(says.map(|says| says[n]));
-            let from_us = 4_000_000_000 + n as u64 * 1_000_000;
-            brightness(
-                play(&mut face, Mood::Resting, 0, from_us, 50)
-                    .last()
-                    .unwrap(),
-            )
-        })
+        face.voice(says);
+        let drawn = play(&mut face, Mood::Resting, 0, 4_000_000_000, 50);
+        let last = drawn.last().unwrap();
+        (last.iter())
+            .map(|pixel| u32::from(pixel.red) + u32::from(pixel.green) + u32::from(pixel.blue))
+            .collect()
     }
 
     #[test]
-    fn the_sign_of_a_call_goes_with_the_voice_over_every_light() {
+    fn the_sign_of_a_call_goes_up_the_ring_with_the_voice_over_every_light() {
         for level in 1..=5 {
-            let [quiet, loud] = heard(level, Some([0, 255]));
-            // Half as bright and back: plain to see, whatever light they left on.
-            assert!(loud * 10 >= quiet * 15, "{level}: {quiet} to {loud}");
-            let [_, still] = heard(level, None);
-            assert!(loud <= still + still / 4, "{level}: {loud}, still {still}");
+            let still = heard(level, None);
+            let lit = |says| {
+                let ring = heard(level, Some(says));
+                (ring.iter().zip(&still))
+                    .filter(|(now, still)| *now * 2 > **still)
+                    .count()
+            };
+            let [quiet, half, loud] = [0, 110, 255].map(lit);
+            assert!(quiet > 0 && quiet * 3 < PIXEL_COUNT, "{level}: {quiet}");
+            assert!(
+                half * 2 > PIXEL_COUNT && half * 4 < PIXEL_COUNT * 3 + 4,
+                "{level}: {half}"
+            );
+            assert_eq!(loud, PIXEL_COUNT, "{level}");
+            // The loudest is the sign as it is with nobody's voice, and no pixel gives more than that.
+            let most = heard(level, Some(255));
+            assert!((most.iter().zip(&still)).all(|(now, still)| now.abs_diff(*still) <= 3));
+            // It stands at the bottom: pixel 0 is at the top.
+            let ring = heard(level, Some(0));
+            assert!(ring[PIXEL_COUNT / 2] > 2 * ring[0], "{level}: {ring:?}");
         }
     }
 
