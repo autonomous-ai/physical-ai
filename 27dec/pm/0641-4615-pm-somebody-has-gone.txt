@@ -1,0 +1,103 @@
+gone · today · one-by-one 22 · none
+gone · today · one-by-one 22 · none
+gone · today · one-by-one 22 · none
+gone · whole words · one-by-one 22 · none
+gone · whole words · one-by-one 22 · none
+gone · whole words · one-by-one 22 · none
+gone · today · one-by-one 72 · HELLO · look: left · talk: Who is that?
+gone · today · one-by-one 72 · HELLO · act: happy_wiggle · light: brighter {"seconds": 15} · talk: Oh, hello!
+gone · today · one-by-one 72 · HELLO · act: happy_wiggle · light: brighter {"seconds": 15} · talk: Oh, hello!
+gone · whole words · one-by-one 72 · none
+gone · whole words · one-by-one 72 · none
+gone · whole words · one-by-one 72 · none
+gone · today · one-by-one 89 · none
+gone · today · one-by-one 89 · act: glance · look: left
+gone · today · one-by-one 89 · none
+gone · whole words · one-by-one 89 · none
+gone · whole words · one-by-one 89 · none
+gone · whole words · one-by-one 89 · none
+gone · today · one-by-one 121 · none
+gone · today · one-by-one 121 · HELLO · act: happy_wiggle · light: brighter {"seconds": 15} · talk: Hello!
+gone · today · one-by-one 121 · none
+gone · whole words · one-by-one 121 · note: today: the person with long dark hair went away · look: left
+gone · whole words · one-by-one 121 · none
+gone · whole words · one-by-one 121 · none
+gone · today · face-demog 21 · none
+gone · today · face-demog 21 · none
+gone · today · face-demog 21 · HELLO · act: happy_wiggle · talk: Oh, there you are!
+gone · whole words · face-demog 21 · note: today: the person with glasses left the hallway.
+gone · whole words · face-demog 21 · none
+gone · whole words · face-demog 21 · none
+gone · today · face-demog 50 · none
+gone · today · face-demog 50 · none
+gone · today · face-demog 50 · none
+gone · whole words · face-demog 50 · none
+gone · whole words · face-demog 50 · none
+gone · whole words · face-demog 50 · note: today: the woman and the man left the room; I watched them go. · look: desk
+gone · today · face-demog 71 · none
+gone · today · face-demog 71 · act: happy_wiggle · light: brighter {"seconds": 15} · talk: Who are you?
+gone · today · face-demog 71 · none
+gone · whole words · face-demog 71 · none
+gone · whole words · face-demog 71 · none
+gone · whole words · face-demog 71 · none
+gone · today · people-det 40 · act: happy_wiggle · talk: Oh! Where did you all come from?
+gone · today · people-det 40 · HELLO · act: happy_wiggle · light: brighter {"seconds": 10} · talk: Oh, there you are!
+gone · today · people-det 40 · act: happy_wiggle · light: brighter {"seconds": 10}
+gone · whole words · people-det 40 · none
+gone · whole words · people-det 40 · none
+gone · whole words · people-det 40 · none
+come · today · one-by-one 10 · none
+come · today · one-by-one 10 · HELLO · act: happy_wiggle · talk: Who is that?
+come · today · one-by-one 10 · none
+come · whole words · one-by-one 10 · HELLO · act: happy_wiggle · light: brighter {"seconds": 15} · when they turn to me: hello
+come · whole words · one-by-one 10 · none
+come · whole words · one-by-one 10 · HELLO · act: happy_wiggle · light: brighter {"seconds": 10} · when they turn to me: hello
+come · today · one-by-one 33 · none
+come · today · one-by-one 33 · none
+come · today · one-by-one 33 · none
+come · whole words · one-by-one 33 · none
+come · whole words · one-by-one 33 · none
+come · whole words · one-by-one 33 · none
+come · today · one-by-one 102 · none
+come · today · one-by-one 102 · none
+come · today · one-by-one 102 · none
+come · whole words · one-by-one 102 · HELLO · act: happy_wiggle · light: brighter {"seconds": 10} · when they turn to me: hello
+come · whole words · one-by-one 102 · HELLO · act: happy_wiggle · light: brighter {"seconds": 15} · talk: Hello!
+come · whole words · one-by-one 102 · HELLO · act: happy_wiggle · light: brighter {"seconds": 30} · when they turn to me: hello
+come · today · face-demog 11 · HELLO · act: happy_wiggle · light: brighter {"seconds": 10} · talk: Hi there!
+come · today · face-demog 11 · HELLO · act: happy_wiggle · light: brighter {"seconds": 10} · talk: Hello!
+come · today · face-demog 11 · HELLO · act: happy_wiggle · light: brighter {"seconds": 15} · talk: Hello!
+come · whole words · face-demog 11 · HELLO · act: happy_wiggle · light: brighter {"seconds": 30} · talk: Hello!
+come · whole words · face-demog 11 · HELLO · act: happy_wiggle · light: brighter {"seconds": 15} · talk: Hello!
+come · whole words · face-demog 11 · HELLO · act: happy_wiggle · light: brighter {"seconds": 15} · when they turn to me: hello
+come · today · face-demog 31 · HELLO · act: happy_wiggle · light: brighter {"seconds": 10} · talk: Hi! Where are you going?
+come · today · face-demog 31 · HELLO · act: happy_wiggle · light: brighter {"seconds": 10} · talk: Hello!
+come · today · face-demog 31 · HELLO · act: happy_wiggle · light: brighter {"seconds": 15} · when they turn to me: hello
+come · whole words · face-demog 31 · HELLO · act: happy_wiggle · light: brighter {"seconds": 10} · talk: Hello!
+come · whole words · face-demog 31 · HELLO · act: happy_wiggle · light: brighter {"seconds": 30} · when they turn to me: hello
+come · whole words · face-demog 31 · HELLO · act: happy_wiggle · light: brighter {"seconds": 30} · when they turn to me: hello
+come · today · face-demog 61 · none
+come · today · face-demog 61 · HELLO · act: happy_wiggle · light: brighter {"seconds": 10} · talk: Hello! Are you here for the New Year?
+come · today · face-demog 61 · none
+come · whole words · face-demog 61 · HELLO · act: happy_wiggle · light: brighter {"seconds": 30} · talk: Hello! Are you here for the party?
+come · whole words · face-demog 61 · HELLO · act: happy_wiggle · light: brighter {"seconds": 30} · talk: Hello! Happy New Year's Eve! · when they turn to me: Hello! Happy New Year's Eve!
+come · whole words · face-demog 61 · HELLO · act: happy_wiggle · light: brighter {"seconds": 10} · talk: Hello!
+come · today · face-demog 80 · HELLO · talk: Hello! · note: today: A new person with long blonde hair came in and stood in the hallway.
+come · today · face-demog 80 · HELLO · act: happy_wiggle · light: brighter {"seconds": 10} · talk: Hello! · when they turn to me: Hello!
+come · today · face-demog 80 · HELLO · act: happy_wiggle · light: brighter {"seconds": 10} · talk: Hello!
+come · whole words · face-demog 80 · HELLO · act: happy_wiggle · light: brighter {"seconds": 10} · talk: Hello!
+come · whole words · face-demog 80 · HELLO · act: happy_wiggle · light: brighter {"seconds": 30} · talk: Hello! · when they turn to me: Hello!
+come · whole words · face-demog 80 · HELLO · act: happy_wiggle · light: brighter {"seconds": 15} · talk: Hello!
+come · today · people-det 31 · note: today: three people walked through the room.
+come · today · people-det 31 · act: happy_wiggle · light: brighter {"seconds": 10} · talk: Where are you all going?
+come · today · people-det 31 · none
+come · whole words · people-det 31 · act: happy_wiggle · light: brighter {"seconds": 10} · talk: Three!
+come · whole words · people-det 31 · act: happy_wiggle · light: brighter {"seconds": 10}
+come · whole words · people-det 31 · HELLO · act: happy_wiggle · light: brighter {"seconds": 10} · when they turn to me: hello
+
+| | told as today | in whole words |
+|---|---:|---:|
+| somebody has gone, and it greets them or asks who that is | 6 of 24 | 0 of 24 |
+| somebody has come, and it greets them or asks who that is | 11 of 24 | 18 of 24 |
+| somebody has gone, and it speaks at all | 8 of 24 | 0 of 24 |
+| somebody has come, and it speaks at all | 12 of 24 | 19 of 24 |
