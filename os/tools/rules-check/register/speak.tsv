@@ -30,3 +30,4 @@ speak/way.rs AHEAD	plumbing	How much sound pai-sound holds in advance, so that a
 speak/way.rs A_MS	plumbing	Samples in a millisecond: a unit
 speak/way.rs BLOCK	plumbing	The length of one message of sound, 20 ms, as the microphones' are
 speak/way.rs LEAD	plumbing	The old voice's own start (--playout-start-ms 350), kept so that it sounds as it does now: a slow service doesn't break the first word
+speak/way.rs NEXT_LEAD	signal	How much of a later sentence is in hand before it begins, unless all of it is: a service's bursts then break no word (Jade 30 Dec, 6 of 7 gaps inside a piece, #13224)

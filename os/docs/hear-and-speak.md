@@ -145,7 +145,7 @@ silences in the middle of a sentence, in 460 answers of one night on a real lamp
 heard of it is told (`heard`, `voice/line`), so `pai-mind` says that the rest is lost, and not that it has no answer. A sentence that
 broke off before its turn isn't said at all.
 
-**A piece that comes late** leaves a pause, as the sentence before it has ended. If the talk's writer is gone, its end
+**A piece that comes late** leaves a pause, as the sentence before it has ended. A later sentence begins only once all its sound is here, or 2 s of it (`NEXT_LEAD`): its service sends it in bursts, and one begun on its first burst broke off inside a word while the rest came (#13224). If the talk's writer is gone, its end
 is told as failed.
 
 **The relay's nearer server:** while `pai-cloud` names one, the lamp's own voice is asked there, in the same voice and
