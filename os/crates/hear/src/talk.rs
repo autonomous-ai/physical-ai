@@ -9,9 +9,12 @@ use crate::{
     reading::{Live, Second},
     stream::{Service, Stream},
 };
-use std::sync::{
-    Arc,
-    atomic::{AtomicU64, Ordering},
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
+    time::Instant,
 };
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
@@ -67,15 +70,48 @@ impl Talk {
     }
 }
 
-/// The connection, and how many openings of it have failed.
+/// The connection, how many openings of it have failed, and whether one is being opened ahead of a line now.
 #[derive(Clone, Default)]
-pub(crate) struct Reader(Arc<Mutex<Option<Arc<Stream>>>>, Arc<AtomicU64>);
+pub(crate) struct Reader(
+    Arc<Mutex<Option<Arc<Stream>>>>,
+    Arc<AtomicU64>,
+    Arc<AtomicBool>,
+);
+
+/// Held while a connection is opened ahead of any line.
+struct Ahead<'a>(&'a AtomicBool);
+
+impl Drop for Ahead<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+/// A line that found its reader taken. The journal says how long it stood there, also where nobody waits for the line
+/// any more by then: a time alone, never a word.
+struct Waiting {
+    since: Instant,
+    on: &'static str,
+    had_it: bool,
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        let (ms, on) = (self.since.elapsed().as_millis(), self.on);
+        log(&match self.had_it {
+            true => format!("a reader of the talk: waited {ms} ms for {on}"),
+            false => format!("a reader of the talk: dropped after {ms} ms waiting for {on}"),
+        });
+    }
+}
 
 impl Reader {
     async fn ready(&self, service: &Service) {
         let failed = self.failed();
         let mut kept = self.0.lock().await;
         if self.failed() == failed {
+            self.2.store(true, Ordering::SeqCst);
+            let _ahead = Ahead(&self.2);
             self.opened(&mut kept, service).await;
         }
     }
@@ -86,7 +122,22 @@ impl Reader {
     /// (sl1 on #13165, 30 Dec). Whoever comes after such a failure opens anew.
     pub(crate) async fn line(&self, service: &Service) -> Option<Stream> {
         let failed = self.failed();
-        let mut turn = self.0.clone().lock_owned().await;
+        let mut turn = match self.0.clone().try_lock_owned() {
+            Ok(turn) => turn,
+            Err(_) => {
+                let mut waiting = Waiting {
+                    since: Instant::now(),
+                    on: match self.2.load(Ordering::SeqCst) {
+                        true => "the connection being opened ahead",
+                        false => "the line before it",
+                    },
+                    had_it: false,
+                };
+                let turn = self.0.clone().lock_owned().await;
+                waiting.had_it = true;
+                turn
+            }
+        };
         if self.failed() != failed {
             return None;
         }

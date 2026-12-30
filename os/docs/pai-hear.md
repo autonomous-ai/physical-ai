@@ -75,6 +75,10 @@ not decide who should answer or whether to stop the speaker.
    answer: a model that takes a moment cuts nobody off. While it has said nothing at all, the line stays open for as long
    as it does at most by its sound (1.5 s). With no words, no mind, or a mind that can't say, how it sounded decides: Smart Turn, or the quiet alone.
    Whether there is a mind to ask, `pai-hear` sees by who reads its lines.
+   In a talk a line's readers take it only when the line before has gone into them, and not while their connection is
+   being opened. Where one is found taken the journal says how long that was and for what, a time alone and never a word:
+   `a reader of the talk: waited N ms for the line before it` (or `for the connection being opened ahead`, by what held
+   it as the wait began), and `dropped after N ms waiting for …` where the line was let go before it had its turn.
 5. **Its words** are said on the final line as soon as they are there. **Each line stands for itself:** a
    later line never waits for an earlier one's words.
 6. **The live reading failed:** the line's own sound, which `pai-hear` still has, is read whole in one request.
