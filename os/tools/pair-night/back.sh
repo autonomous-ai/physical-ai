@@ -1,0 +1,21 @@
+#!/bin/bash
+# The pair off this lamp again, and pai-name as the build brought it. Nothing of it stays.   sudo ./back.sh
+# The unit file goes FIRST: a pai-name that doesn't know the pair wouldn't start with it, and the lamp would be deaf to its name.
+set -uo pipefail
+here=$(cd "$(dirname "$0")" && pwd); unit=pai-name; N=/opt/pai/name; U=/etc/systemd/system/$unit.service.d
+[ "$(id -u)" = 0 ] || { echo "as root, please: sudo ./back.sh"; exit 2; }
+# Without our unit file and not running: somebody has put it off, and it stays off.
+off=; [ -e "$U/pair.conf" ] || systemctl is-active --quiet "$unit" || off=yes
+rm -f "$U/pair.conf"; rmdir "$U" 2>/dev/null
+systemctl daemon-reload
+if [ "$off" ]; then echo "1. $unit was off and stays off"; else systemctl restart "$unit"; echo "1. $unit started anew, as the build has it"; fi
+# What was laid, by its own sheet, and nothing else.
+sed 's/^[0-9a-f]*  //' "$N/models/pair/SHA256SUMS" 2>/dev/null | while read -r f; do case "$f" in */*|.*) ;; *) rm -f "$N/models/pair/$f";; esac; done
+rm -f "$N/models/pair/SHA256SUMS" "$N/trial/pai-name"
+rmdir "$N/models/pair" "$N/trial" 2>/dev/null
+for x in "$N/models/pair" "$N/trial" "$U/pair.conf"; do [ ! -e "$x" ] || echo "STILL THERE, look at it: $x"; done
+echo "2. folder, program and unit file are gone. The fetched folder is still there: please delete it after the night, and wherever else it lay"
+[ -z "$off" ] || exit 0
+. "$here/hears.sh"
+if hears "$N/current/pai-name"; then echo "BACK. The lamp hears its name as before."; exit 0; fi
+echo "BACK, BUT NO SIGN YET THAT IT HEARS. Its last lines:"; says_all; exit 1

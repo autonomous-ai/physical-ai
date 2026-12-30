@@ -6,7 +6,7 @@
 //! sleep between two questions; the name's two cores are shared (#1608).
 use crate::{
     pair::{Large, Limits, SEEN, STEP, Small},
-    pinned::{FILES, Pinned},
+    pinned::{Known, SHEET, files},
 };
 use ort::{
     environment::Environment,
@@ -43,12 +43,16 @@ impl From<String> for Unusable {
     }
 }
 
+fn sheet() -> Option<String> {
+    std::env::var(SHEET).ok()
+}
+
 /// What of the pair isn't on this lamp, if anything: it hears without it then.
 pub fn missing(folder: &Path, runtime: &Path) -> Option<String> {
-    let Some(files) = FILES else {
-        return Some("files of this build's".into());
+    let files = match files(folder, sheet().as_deref()) {
+        Ok(files) => files.map(|(name, ..)| folder.join(name)),
+        Err(why) => return Some(why),
     };
-    let files = files.map(|(name, ..)| folder.join(name));
     let mut all = files.into_iter().chain([runtime.to_owned()]);
     let gone = all.find(|file| !file.is_file())?;
     Some(gone.display().to_string())
@@ -72,11 +76,11 @@ pub fn load(
             .map_err(|why| Unusable::Files(said(runtime)(&why)))?;
     }
     // Each is run from the bytes that were checked, never opened again by its path.
-    let read = |(name, bytes, sha256): Pinned| {
-        pai_turn_end::model::read_pinned(&folder.join(name), bytes, sha256)
+    let read = |(name, bytes, sha256): Known| {
+        pai_turn_end::model::read_pinned(&folder.join(name), bytes, &sha256)
             .map_err(|why| Unusable::Files(why.to_string()))
     };
-    let [first, second, limits] = FILES.ok_or(Unusable::Files("this build has no pair".into()))?;
+    let [first, second, limits] = files(folder, sheet().as_deref()).map_err(Unusable::Files)?;
     let limits = Limits::read(&read(limits)?).map_err(Unusable::Files)?;
     let (first, second) = (read(first)?, read(second)?);
     let environment = ort::init_from(runtime)
