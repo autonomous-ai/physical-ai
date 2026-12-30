@@ -258,7 +258,7 @@ pub const GO_TO_SLEEP: &str = "go_to_sleep";
 pub const ACT: &str = "act";
 
 /// The function that sets its light (`pai-light`'s).
-const LIGHT: &str = "light";
+pub(crate) const LIGHT: &str = "light";
 
 /// The function that turns its head to a place, by the one list's name and places
 /// (`pai_msgs::RobotTool`).

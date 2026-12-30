@@ -2188,8 +2188,8 @@ impl Mind {
         taken
     }
 
-    /// The talk whose first piece was asked as `first` ends here: no more of it is written.
-    async fn take_back(&self, first: &str) {
+    /// The talk whose first piece was asked as `first` ends here: no more of it is written. Or a mark that waits for its phrase.
+    pub(crate) async fn take_back(&self, first: &str) {
         let (actors, first) = (self.actors.clone(), first.to_owned());
         let _ = tokio::task::spawn_blocking(move || actors.take_back(&first)).await;
     }
