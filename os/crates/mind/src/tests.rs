@@ -15605,12 +15605,9 @@ async fn only_an_older_rest_that_they_told_to_wait_is_asked_of() {
         assert_eq!(came.concat().trim(), said);
         assert_eq!(at_once.asked().len(), 2 + usize::from(waited));
         let told = format!("{:?}", model.asked().last().unwrap());
+        // Where nobody is asked, the talk has its words.
         assert_eq!(told.contains("is still kept"), waited, "{told}");
-        assert_eq!(
-            told.contains("the words that were left are gone"),
-            !waited,
-            "{told}"
-        );
+        assert_eq!(told.contains("Then a ship came."), !waited, "{told}");
         assert_eq!(mind.held.rests().len(), 1, "kept: {waited}");
     }
 }

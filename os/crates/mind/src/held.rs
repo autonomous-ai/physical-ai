@@ -195,6 +195,8 @@ pub struct Speaks<'a> {
     pub world: Option<&'a Value>,
     /// Everybody here may hear every word (`PAI_PRIVATE_ROOM`).
     pub private_room: bool,
+    /// Among what is kept are words that only their own tool may give again, a sign-in's code: then none are told.
+    pub secret: bool,
 }
 
 impl<'a> Speaks<'a> {
@@ -204,6 +206,7 @@ impl<'a> Speaks<'a> {
             by,
             world,
             private_room,
+            secret: false,
         }
     }
 
@@ -485,6 +488,41 @@ const PICTURED_KEPT: usize = 128;
 /// Before a skill's name, as `pai-skills` writes whose a line is, and as it stands among what a line was said for.
 pub(crate) const A_SKILLS: &str = "skill:";
 
+/// A timer or a reminder that an answer set, by its number on the world's list of what is still to come.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Rings {
+    timer: bool,
+    id: u64,
+}
+
+impl Rings {
+    fn of(call: &Call, result: &Value) -> Option<Self> {
+        use pai_schedule::tools;
+        let sets = tools::is_tool(&call.name)
+            && tools::changes(&call.name)
+            && !crate::acts::takes_away(&call.name);
+        let id = result["result"]["id"].as_u64()?;
+        (sets && result["ok"] == true).then_some(Self {
+            timer: ["set_timer", tools::CHANGE_TIMER].contains(&call.name.as_str()),
+            id,
+        })
+    }
+
+    /// That it isn't set any more, where `world` says so. What has come due and waits to be said is on no list either, and is still to
+    /// ring: while something is due nothing is told, nor where the list isn't whole.
+    fn gone(self, world: &Value) -> Option<&'static str> {
+        if crate::timers::due(world, crate::timers::To::Room).is_some() {
+            return None;
+        }
+        let ahead = crate::timers::of(world)?;
+        let gone = ahead.more == 0 && ahead.items.iter().all(|item| item.id != self.id);
+        gone.then_some(match self.timer {
+            true => " The timer it had set there isn't set any more.",
+            false => " The reminder it had set there isn't set any more.",
+        })
+    }
+}
+
 /// One thing an answer set, changed or ended.
 #[derive(Clone, Debug)]
 pub(crate) struct Deed {
@@ -581,6 +619,8 @@ pub struct Held {
     skills: Mutex<VecDeque<ASkills>>,
     /// What the last answers set, changed or ended, the newest last: as many as lines are told ([`crate::OWN_MOST`]).
     did: Mutex<VecDeque<Deed>>,
+    /// What each answer of the last [`KEPT_FOR`] set that rings, by its line and its number: as long as a rest of it may be kept.
+    rings: Mutex<Vec<(Instant, String, Rings)>>,
     /// What the answer to the newest line that asked its memory thought back to.
     thought: Mutex<Vec<ThoughtBack>>,
     /// How many calls the answers made that are kept so ([`Self::did`]), of all lines.
@@ -949,6 +989,13 @@ impl Held {
         let (by, words) = asked.unwrap_or_default();
         let at_us = crate::clock::now_us();
         (self.calls).fetch_add(calls.len() as u64, std::sync::atomic::Ordering::SeqCst);
+        if let Ok(mut rings) = self.rings.lock() {
+            rings.retain(|(at, ..)| at.elapsed() <= KEPT_FOR);
+            let new = calls
+                .iter()
+                .filter_map(|(_, call, result)| Rings::of(call, result));
+            rings.extend(new.map(|new| (Instant::now(), line.to_owned(), new)));
+        }
         if let Ok(mut did) = self.did.lock() {
             // One too many before, and called again now: this is what came of it. Kept both, of eleven cancelled two had no
             // place left. One that was refused stays, whatever comes after it.
@@ -1421,6 +1468,14 @@ impl Held {
         (self.paused.lock().unwrap().iter_mut()).for_each(|paused| paused.waited = true);
     }
 
+    /// The decision of each answer whose rest is kept, whoever it is for.
+    pub(crate) fn kept(&self) -> Vec<String> {
+        self.paused.lock().map_or_else(
+            |_| Vec::new(),
+            |kept| kept.iter().map(|one| one.told.decision.clone()).collect(),
+        )
+    }
+
     /// The rest of `decision` waits for what they say to what the lamp `asked` them. That holds for their next line alone.
     pub fn asked_them(&self, decision: &str, asked: AskedThem) {
         if let Ok(mut paused) = self.paused.lock()
@@ -1661,6 +1716,27 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
         Some(paused)
     }
 
+    /// What each line after that is told of an older answer they only spoke over: what they heard and what they haven't, and that what it had
+    /// set is over. Nobody is asked whether they want it ([`crate::rest`]), so the talk gives them what they come back for.
+    fn with_its_words(&self, told: &Telling, world: Option<&Value>) -> Option<String> {
+        let (heard, unheard) = split(&told.words, told.heard?);
+        let about = match told.about.as_str() {
+            "" => "an answer of yours".to_owned(),
+            about => format!("your answer to {}", crate::let_off::quoted(about)),
+        };
+        let rings = self.rings.lock().ok()?;
+        let gone = (rings.iter().filter(|(_, of, _)| *of == told.line))
+            .find_map(|(.., one)| one.gone(world?))
+            .unwrap_or_default();
+        Some(format!(
+            "(For you to know: {about} was cut off, {}. They heard: {} They have not heard yet: {}{gone} Tell of that only if what they say \
+now asks for it.)",
+            crate::ago(told.began.elapsed()),
+            crate::let_off::quoted(heard),
+            crate::let_off::quoted(unheard),
+        ))
+    }
+
     /// What [`Held::for_the_next`] would say once [`Held::cut`] was told the same: only looked at.
     pub fn to_tell_next(
         &self,
@@ -1680,21 +1756,24 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
                 .filter(|paused| !self.was_heard(paused, telling.as_ref(), false));
             let kept: Vec<_> = kept.collect();
             let waits = kept.iter().any(|paused| speaks.somebody_came(&paused.told));
-            // Of one they only spoke over nobody is asked any more, and the talk hasn't its words. What an agent wrote is read on by itself.
+            // Of one they only spoke over nobody is asked any more: the talk gives them what they come back for. Whoever told it to wait is
+            // asked, and the program says the rest: with its words the talk would too. What an agent wrote is read on by itself.
             let is_kept = |paused: &&Paused| waits || paused.waited || paused.told.job.is_some();
-            let (kept, gone): (Vec<&Paused>, Vec<&Paused>) = kept.into_iter().partition(is_kept);
+            let (kept, over): (Vec<&Paused>, Vec<&Paused>) = kept.into_iter().partition(is_kept);
             // A program's note was said to nobody's words.
             let about = |paused: &&Paused| match paused.told.about.as_str() {
                 "" => "an answer of yours".to_owned(),
                 about => format!("your answer to \"{about}\""),
             };
             let kept: Vec<String> = kept.iter().map(about).collect();
-            let gone: Vec<String> = gone.iter().map(about).collect();
-            let notes = [
-                (!kept.is_empty()).then(|| still_kept(&kept.join(", and of "), waits)),
-                (!gone.is_empty()).then(|| not_kept(&gone.join(", and "))),
-            ];
-            let notes: Vec<String> = notes.into_iter().flatten().collect();
+            let kept = (!kept.is_empty()).then(|| still_kept(&kept.join(", and of "), waits));
+            // A sign-in's code is given again by its own tool alone.
+            let words = |paused: &&Paused| {
+                let told =
+                    (!speaks.secret).then(|| self.with_its_words(&paused.told, speaks.world));
+                told.flatten().unwrap_or_else(|| not_kept(&about(paused)))
+            };
+            let notes: Vec<String> = over.iter().map(words).chain(kept).collect();
             (!notes.is_empty()).then(|| Cut::Paused(notes.join("\n")))
         };
         let Some(told) = telling.as_ref() else {
@@ -2096,6 +2175,7 @@ fn was(words: &str, heard: Option<u32>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     /// Of a line cut short both parts are told, until the rest is said after all; cut before a word
     /// was over, it is told as hardly begun, and never as said.
@@ -2656,11 +2736,114 @@ moving too, which makes a sound of its own. "
             by,
             world: None,
             private_room: false,
+            secret: false,
         }
     }
 
     fn somebody() -> Speaks<'static> {
         says(None)
+    }
+
+    /// The words of an older answer they only spoke over stand in the talk's note. Not where the program may say them itself, as they had told
+    /// it to wait, nor a sign-in's code, nor an agent's page, which is read on by itself, nor before somebody who came in since.
+    #[test]
+    fn an_older_answer_is_told_with_its_words_only_where_nothing_else_says_them() {
+        let came =
+            json!({"people": [{"track": "f2", "here_s": 0}, {"track": "f1", "here_s": 900}]});
+        for (case, words) in [
+            ("plain", true),
+            ("waited", false),
+            ("secret", false),
+            ("job", false),
+            ("came", false),
+        ] {
+            let held = Held::default();
+            held.telling("l-1", "d-1", "One two. Three four.");
+            held.whole("d-1");
+            let heard = CutHeard {
+                line: "l-1".into(),
+                heard: 7,
+                unheard: false,
+            };
+            held.cut(None, Some(&heard));
+            held.for_the_next(None, 0, &somebody());
+            held.telling("l-2", "d-2", "It's ten.");
+            held.whole("d-2");
+            if case == "waited" {
+                held.they_said_wait();
+            }
+            if case == "job" {
+                held.paused.lock().unwrap()[0].told.job = Some("a-1".to_owned());
+            }
+            let speaks = Speaks {
+                secret: case == "secret",
+                world: (case == "came").then_some(&came),
+                ..somebody()
+            };
+            let Some(Cut::Paused(note)) = held.to_tell_next(None, None, None, 0, &speaks) else {
+                panic!("{case}: it is told that a rest is kept");
+            };
+            assert_eq!(note.contains("Three four"), words, "{case}: {note}");
+            let kept = ["waited", "job", "came"].contains(&case);
+            assert_eq!(note.contains("is still kept"), kept, "{case}: {note}");
+            assert_eq!(
+                note.contains("the words that were left are gone"),
+                case == "secret",
+                "{case}: {note}"
+            );
+        }
+    }
+
+    /// That a timer it had set is over is told beside it, by its number on the world's list, and only where that is sure.
+    #[test]
+    fn a_timer_that_is_over_is_told_beside_the_answer_that_set_it() {
+        let item = |id: u64| {
+            json!({"id": id, "kind": "timer", "text": "tea", "set_unix_ms": 0, "due_unix_ms": 28_800_000,
+                "due_local": "2026-12-27T07:00"})
+        };
+        let list = |id: u64, more: u64| json!({"items": [item(id)], "more": more});
+        for (timers, due, over) in [
+            (list(9, 0), Value::Null, true),
+            (list(5, 0), Value::Null, false),
+            (list(9, 1), Value::Null, false),
+            (Value::Null, Value::Null, false),
+            // Its time has come, and it waits to be said.
+            (list(9, 0), json!({"id": 5}), false),
+        ] {
+            let world = json!({"self": {"timers": timers}, "signals": {"due": due}});
+            let held = Held::default();
+            held.telling("l-1", "d-1", "Seven minutes. Put them in cold water.");
+            held.whole("d-1");
+            let call = Call {
+                id: "1".into(),
+                name: "set_timer".into(),
+                args: json!({"seconds": 420}),
+            };
+            let result = json!({"ok": true, "result": {"id": 5}});
+            held.did("l-1", 0, vec![("a-1".to_owned(), call, result)]);
+            let heard = CutHeard {
+                line: "l-1".into(),
+                heard: 12,
+                unheard: false,
+            };
+            held.cut(None, Some(&heard));
+            held.for_the_next(None, 0, &somebody());
+            held.telling("l-2", "d-2", "It's ten.");
+            held.whole("d-2");
+            let speaks = Speaks {
+                world: Some(&world),
+                ..somebody()
+            };
+            let Some(Cut::Paused(note)) = held.to_tell_next(None, None, None, 0, &speaks) else {
+                panic!("it is told of it");
+            };
+            assert!(note.contains("cold water"), "{note}");
+            assert_eq!(
+                note.contains("The timer it had set there isn't set any more."),
+                over,
+                "{world}: {note}"
+            );
+        }
     }
 
     /// An answer to Ana, cut once "One two." was heard.
@@ -2802,6 +2985,7 @@ moving too, which makes a sound of its own. "
                 by: ana(),
                 world: Some(world),
                 private_room,
+                secret: false,
             };
             let next = held.rests_next(None, Some(&cut), None, 0, &speaks(world));
             assert_eq!(next.is_empty(), waits);
@@ -2929,12 +3113,12 @@ moving too, which makes a sound of its own. "
         held.whole("d-2");
         let later = next(&held);
         assert!(
-            later.contains("the words that were left are gone") && !later.contains("Five"),
+            later.contains("They have not heard yet: \"Three four. Five six.\""),
             "{later}"
         );
         assert_eq!(goes_on(&held), "Three four. Five six.");
         // Refused before its first word, it is offered again.
-        assert!(next(&held).contains("the words that were left are gone"));
+        assert!(next(&held).contains("They have not heard yet"));
         // Cut in the middle, it goes on from there.
         assert_eq!(goes_on(&held), "Three four. Five six.");
         held.telling("l-4", "d-4", "Three four. Five six.");

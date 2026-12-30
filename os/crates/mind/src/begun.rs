@@ -804,7 +804,8 @@ impl Mind {
         self.settle_told(world);
         let cut = self.take_cut(line);
         let judged = self.senses.judged();
-        let speaks = held::Speaks::of(line, world, self.senses.private_room());
+        let mut speaks = held::Speaks::of(line, world, self.senses.private_room());
+        speaks.secret = self.keeps_a_secret();
         let open = (line.cut.as_ref())
             .map(|cut| (self.held).unheard(cut, judged.as_ref(), &speaks, &line.earlier))
             .unwrap_or_default();
@@ -876,12 +877,18 @@ impl Mind {
         )
     }
 
+    /// Whether an answer whose rest is kept has words that only their own tool may give again ([`Mind::untold`]).
+    fn keeps_a_secret(&self) -> bool {
+        self.untold(self.held.kept().iter()).is_some()
+    }
+
     /// The same, only looked at, as it would be with the answer before cut where it `stands`.
     fn look_at_left(&self, line: &Line, world: Option<&Value>, stands: Option<&Stands>) -> Left {
         self.as_known_now();
         let cut = self.cut_by_now(stands);
         let judged = self.senses.judged();
-        let speaks = held::Speaks::of(line, world, self.senses.private_room());
+        let mut speaks = held::Speaks::of(line, world, self.senses.private_room());
+        speaks.secret = self.keeps_a_secret();
         let open = (line.cut.as_ref())
             .map(|cut| (self.held).unheard(cut, judged.as_ref(), &speaks, &line.earlier))
             .unwrap_or_default();
