@@ -1,0 +1,14 @@
+[
+{"id": "asks-01", "row": "Asking for an act", "kind": "move", "want": "stands taller, up straight", "say": [[0.3, "Hey Lamp, stand up straight."]], "voice": "Daniel", "max": 20, "quiet": 3, "begin": 10, "rest": true},
+{"id": "asks-02", "row": "Asking for an act", "kind": "move", "want": "its head goes to its own left", "say": [[0.3, "Hey Lamp, look to your left."]], "voice": "Samantha", "max": 20, "quiet": 3, "begin": 10, "rest": true},
+{"id": "asks-03", "row": "Asking for an act", "kind": "light", "want": "warmer, and still on", "say": [[0.3, "Hey Lamp, make your light a bit warmer."]], "voice": "Karen", "max": 20, "quiet": 3, "begin": 10, "rest": true},
+{"id": "asks-04", "row": "Asking for an act", "kind": "move", "want": "a nod", "say": [[0.3, "Hey Lamp, nod for me."]], "voice": "Moira", "max": 20, "quiet": 3, "begin": 10, "rest": true},
+{"id": "asks-05", "row": "Asking for an act", "kind": "move", "want": "its head goes up", "say": [[0.3, "Hey Lamp, look up at the ceiling."]], "voice": "Rishi", "max": 20, "quiet": 3, "begin": 10, "rest": true},
+{"id": "asks-06", "row": "Asking for an act", "kind": "light", "want": "a lower level", "say": [[0.3, "Hey Lamp, make your light dimmer."]], "voice": "Daniel", "max": 20, "quiet": 3, "begin": 10, "rest": true},
+{"id": "asks-07", "row": "Asking for an act", "kind": "move", "want": "a shake", "say": [[0.3, "Hey Lamp, shake your head."]], "voice": "Samantha", "max": 20, "quiet": 3, "begin": 10, "rest": true},
+{"id": "asks-08", "row": "Asking for an act", "kind": "light", "want": "blue", "say": [[0.3, "Hey Lamp, turn your light blue."]], "voice": "Karen", "max": 20, "quiet": 3, "begin": 10, "rest": true},
+{"id": "asks-09", "row": "Asking for an act", "kind": "move", "want": "its head goes down", "say": [[0.3, "Hey Lamp, look down at the desk."]], "voice": "Moira", "max": 20, "quiet": 3, "begin": 10, "rest": true},
+{"id": "asks-10", "row": "Asking for an act", "kind": "light", "want": "off", "say": [[0.3, "Hey Lamp, turn your light off."]], "voice": "Rishi", "max": 20, "quiet": 3, "begin": 10, "rest": true},
+{"id": "asks-11", "row": "Asking for an act", "kind": "light", "want": "on", "say": [[0.3, "Hey Lamp, turn your light back on."]], "voice": "Daniel", "max": 20, "quiet": 3, "begin": 10, "rest": true},
+{"id": "asks-12", "row": "Asking for an act", "kind": "move", "want": "its head is back in the middle", "say": [[0.3, "Hey Lamp, look straight ahead again."]], "voice": "Samantha", "max": 20, "quiet": 3, "begin": 10, "rest": true}
+]
