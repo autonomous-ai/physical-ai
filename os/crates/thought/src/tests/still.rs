@@ -47,7 +47,8 @@ async fn somebody_who_sleeps_on_is_called_again() {
     let again = "thought: they still need waking\nactions:\n- talk: wake_again";
     let mut turns = vec![Turn::says(&[waits])];
     turns.extend((0..700).map(|_| Turn::says(&[again])));
-    let mut stream = Stream::new(Scripted::new(turns), DEFAULT_OPENING.into());
+    let mut stream =
+        Stream::new(Scripted::new(turns), DEFAULT_OPENING.into()).only_when_something_is_new();
     let (view, mut fresh) = wake::sleeps_on();
     fresh.events.push("outcome (wake-1)".into());
     stream.poll(wake::RANG, &view, fresh);
@@ -67,7 +68,8 @@ async fn somebody_who_sleeps_on_is_called_again() {
 async fn a_remark_that_found_no_room_is_said_into_the_quiet() {
     let mut turns = vec![Turn::says(&[WONDERS])];
     turns.extend((0..700).map(|_| Turn::says(&[RECORD])));
-    let mut stream = Stream::new(Scripted::new(turns), "opening".into());
+    let mut stream =
+        Stream::new(Scripted::new(turns), "opening".into()).only_when_something_is_new();
     stream.poll(1_000_000, &among(true), comes());
     until_said(&mut stream, 2_000_000, &among(true)).await;
     stream.poll(3_000_000, &among(true), no_room("1-0"));
@@ -82,7 +84,8 @@ async fn a_remark_that_found_no_room_is_said_into_the_quiet() {
 /// The same of a skill.
 #[tokio::test]
 async fn a_skill_that_found_no_room_begins_in_the_quiet() {
-    let (_, mut stream) = air_found_no_room().await;
+    let (_, stream) = air_found_no_room().await;
+    let mut stream = stream.only_when_something_is_new();
     let out = stays_still(&mut stream, 63, &stale(false, "stuffy")).await;
     let begun = out.iter().filter_map(|(_, one)| match one {
         Out::Fits(fit) => fit.act_request(),
@@ -99,22 +102,25 @@ async fn a_skill_that_found_no_room_begins_in_the_quiet() {
     );
 }
 
-/// The model gave no answer to a line: it is thought about all the same, though nothing comes after it.
+/// The model gave no answer to a call, or as somebody came, which is told in no line: it is thought about all the same, though nothing
+/// comes after it.
 #[tokio::test]
 async fn what_a_failed_step_was_told_is_thought_about_though_nothing_comes_after() {
-    let mut turns = vec![Turn::says(&["x"]).ending(End::Failed)];
-    turns.extend((0..700).map(|_| Turn::says(&[RECORD])));
-    let model = Scripted::new(turns);
-    let mut stream = Stream::new(model.clone(), "opening".into());
-    stream.poll(1_000_000, &awake(), called("what time is it?"));
-    let out = stays_still(&mut stream, 2, &awake()).await;
-    assert!(matches!(out[0].1, Out::Failed(..)), "{:?}", out[0]);
-    let asked = model.asked();
-    let told = asked
-        .iter()
-        .skip(1)
-        .any(|ask| ask.words.contains("what time is it?"));
-    assert!(told, "asked {} times", asked.len());
+    for (fresh, words) in [
+        (called("what time is it?"), "what time is it?"),
+        (comes(), "arrived (track-1)"),
+    ] {
+        let mut turns = vec![Turn::says(&["x"]).ending(End::Failed)];
+        turns.extend((0..700).map(|_| Turn::says(&[RECORD])));
+        let model = Scripted::new(turns);
+        let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+        stream.poll(1_000_000, &awake(), fresh);
+        let out = stays_still(&mut stream, 2, &awake()).await;
+        assert!(matches!(out[0].1, Out::Failed(..)), "{:?}", out[0]);
+        let asked = model.asked();
+        let told = asked.iter().skip(1).any(|ask| ask.words.contains(words));
+        assert!(told, "{words}: asked {} times", asked.len());
+    }
 }
 
 /// And one that is down isn't asked without end: five seconds, ten, twenty, forty, then once a minute ([`failed_wait`]).
@@ -125,7 +131,7 @@ async fn a_model_that_is_down_is_asked_seldom() {
             .map(|_| Turn::says(&["x"]).ending(End::Failed))
             .collect(),
     );
-    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
     stream.poll(1_000_000, &awake(), called("what time is it?"));
     stays_still(&mut stream, 2, &awake()).await;
     let many = model.asked().len();
@@ -140,7 +146,7 @@ async fn a_model_that_is_down_is_asked_seldom() {
 #[tokio::test]
 async fn a_line_that_is_no_event_is_thought_about_though_nothing_comes_after() {
     let model = Scripted::new((0..700).map(|_| Turn::says(&[RECORD])).collect());
-    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
     stream.poll(1_000_000, &awake(), comes());
     until_said(&mut stream, 2_000_000, &awake()).await;
     stream.poll(3_000_000, &awake(), heard("the kettle is on"));
