@@ -1410,7 +1410,7 @@ impl Mind {
             held::called_no_words(line.why, &held::sound(heard.as_ref(), line.was.as_ref()))
         };
         let moved_for = |line: &str| self.held.moved_for(line);
-        let words = all_said(line, &left.open, words, world, clock::now_us(), moved_for);
+        let mut words = all_said(line, &left.open, words, world, clock::now_us(), moved_for);
         // Typed, it is for the lamp; what the lamp does at its time nobody says now. And whoever is asked, waited for or still owed an answer isn't left with a look.
         if spoke
             && !ask_them
@@ -1422,7 +1422,7 @@ impl Mind {
             && left.held.is_none()
             && left.open.is_empty()
         {
-            system.push_str(crate::ONLY_LOOK);
+            words.push_str(crate::ONLY_LOOK);
         }
         // The last of it, next to the line itself, and read anew before a look back ([`crate::lately::renew`]).
         system.push_str(&deeds);

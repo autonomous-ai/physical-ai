@@ -1654,8 +1654,10 @@ impl Turn {
 pub struct Asked {
     /// The system message's text.
     pub system: String,
-    /// The last user message's text: its words alone when it also holds pictures.
+    /// The last user message's text: its words alone when it also holds pictures, and without what stands behind them of a look.
     pub words: String,
+    /// It was offered to look up and say nothing ([`crate::ONLY_LOOK`]).
+    pub may_only_look: bool,
     pub messages: Vec<Value>,
     /// The functions as they were sent, byte for byte.
     pub functions: Vec<Value>,
@@ -1747,9 +1749,15 @@ impl Model for Scripted {
                     .to_owned(),
             }
         };
+        let mut words = text("user", true);
+        let may_only_look = words.ends_with(crate::ONLY_LOOK);
+        if may_only_look {
+            words.truncate(words.len() - crate::ONLY_LOOK.len());
+        }
         let asked = Asked {
             system: text("system", false),
-            words: text("user", true),
+            words,
+            may_only_look,
             messages: ask.messages.clone(),
             functions: ask.tools.clone(),
             tools: ask
