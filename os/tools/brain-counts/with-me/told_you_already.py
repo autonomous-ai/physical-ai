@@ -9,7 +9,8 @@ it been told that? Told and said again is one fault, never told is another. No m
 A remark is one of the thinking's that was said and began to sound (`lost_remarks.said`), with all its lines. **The same thing** goes by the words that carry it (`alike`): at least two of them in common, and half of
 the shorter one's. It's a measure for this count and nothing for a lamp. On thirty pairs made up by hand before any record was read it is right in as many as the first line of the print says: it takes two remarks about one thing for
 the same, whatever each says of it, and misses one that shares no word with the first. So `--pairs FILE` writes the words of each pair found, for a reader **on the Mac the record lies on**; only its user can read that file.
-**Told:** the first remark's words stood in what the thought behind the second was given (at least the first forty letters of one of its lines). And in what the *talk* was given that found the words for it, as a line of its own: a thought says what
+**Told:** the first remark's words stood in what the thought behind the second was given (at least the first forty letters of one of its lines). **In the page's words:** none of them does, but a sentence there says that the lamp had said something with the same words that carry it: what is
+older stands in the summary of the day so far, reworded. And in what the *talk* was given that found the words for it, as a line of its own: a thought says what
 about, the talk says how, and one that knows of the first says "still" or leaves it (Echo).
 
 **Wished before:** the first print (30 December, 21:37) had three of four second times "never told". A remark that finds no room is kept until there is some, so the thought that wished it may be older than the first remark's last word: then it couldn't have been
@@ -115,12 +116,19 @@ def given(folder, names):
     return out, talk, asked_at
 
 
+TELLS = re.compile(r"\b(?:you|it|the lamp|i)\b(?:\W+\w+){0,3}?\W+(?:said|told|mentioned|asked|reminded|warned|complained|remarked|pointed out|let (?:them|him|her) know)\b", re.I)
+
+
 def was_told(first, whole):
     if whole is None:
         return "not known"
     flat = lambda text: " ".join(text.replace('"', "'").split())
-    whole = flat(whole)
-    return "told" if any(flat(line)[:40] in whole for line in first) else "never told"
+    kept, whole = whole, flat(whole)
+    if any(flat(line)[:40] in whole for line in first):
+        return "told"
+    # What lies further back stands on the page of the day so far, in that page's own words. That the disk is full is no word of having said so: the sentence has to say that it did.
+    said = " ".join(first)
+    return "in the page's words" if any(TELLS.search(one) and alike(said, one) for one in re.split(r"(?<=[.!?])\s+|\n+", kept)) else "never told"
 
 
 def when(at, over, asked):
@@ -145,15 +153,15 @@ def count(all_, begin, whole, talk, asked_at=None):
 
 
 def tell(found, of_all):
-    print("| after | said again | the very same words | in other words | the thought was told of the first | never told | not known |\n|---|---:|---:|---:|---:|---:|---:|")
+    print("| after | said again | the very same words | in other words | the thought was told of the first | in the page's words | never told | not known |\n|---|---:|---:|---:|---:|---:|---:|---:|")
     low = 0
     for name, most in BANDS:
         its = [one for one in found if low <= one[1] < most or most == HOUR and one[1] == HOUR]
         low = most
-        print(f"| {name} | {len(its)} | " + " | ".join(str(sum(one[at] == what for one in its)) for at, what in ((2, "the very same words"), (2, "in other words"), (3, "told"), (3, "never told"), (3, "not known"))) + " |")
+        print(f"| {name} | {len(its)} | " + " | ".join(str(sum(one[at] == what for one in its)) for at, what in ((2, "the very same words"), (2, "in other words"), (3, "told"), (3, "in the page's words"), (3, "never told"), (3, "not known"))) + " |")
     clock = lambda ms: datetime.datetime.fromtimestamp(ms / 1000, ZONE).strftime("%H:%M:%S")
     print("\n" + (" · ".join(f"{clock(at)} after {ago / 60_000:.0f} min, {'same words' if 'very' in how else 'other words'}, {told}, the talk {talk}" + ("" if wish is None else f", wished {wish[0] / 1000:.0f} s before, {'BEFORE the first was said' if wish[1] else 'after the first'}") for at, ago, how, told, _, _, talk, wish in found) or "none"))
-    print("the talk that found the words: " + ", ".join(f"{what} {sum(one[6] == what for one in found)}" for what in ("told", "never told", "not known")) + f" · told neither there nor in the thought: {sum(one[3] == one[6] == 'never told' for one in found)}")
+    print("the talk that found the words: " + ", ".join(f"{what} {sum(one[6] == what for one in found)}" for what in ("told", "in the page's words", "never told", "not known")) + f" · told neither there nor in the thought: {sum(one[3] == one[6] == 'never told' for one in found)}")
     late = [one for one in found if one[7]]
     print(f"wished before the first was said: {sum(one[7][1] for one in late)} of {len(late)} whose thought is in the record; of those never told in the thought: {sum(one[7][1] and one[3] == 'never told' for one in late)}")
     verdict = f"{len(found)} of {of_all} remarks said again what was said within the hour: "
@@ -196,6 +204,10 @@ def test():
     assert [(ago // 60_000, how, told) for _, ago, how, told, *_ in found] == [(1, "the very same words", "told"), (8, "in other words", "never told")], found
     _record()
     assert tell(found, len(all_)).endswith("too few to say") and tell(found, 20).endswith("HELD") and tell(found, 19).endswith("MISSED")
+    disk = ["My disk is almost full, by the way."]
+    for whole_, is_ in (("The day so far: they came at nine. You mentioned that your disk was almost full, and Ben laughed.", "in the page's words"), ("Your disk is almost full. You said good morning.", "never told"),
+                        ("They said the disk in their laptop is almost full.", "never told"), ("You had already told them about the full disk.", "in the page's words"), ("You said: 'My disk is almost full, by the way.'", "told")):
+        assert was_told(disk, whole_) == is_, (whole_, was_told(disk, whole_))
     assert was_told(["x"], None) == "not known" and count(all_, at + 5 * 60_000, whole, talk) == found[1:]
 
 
