@@ -6194,7 +6194,8 @@ def scene_once_away(messages, report, args, requests):
     left = over = back = None
     for m in on(messages, "world/state"):
         was_here, was_music = here, music
-        here = bool(m.payload.get("people"))
+        # As the lamp asks it: somebody counts as here for a while behind the last sight of them.
+        here = (m.payload.get("here") or {}).get("someone") is not False
         music = (m.payload.get("heard") or {}).get("music_playing_s") is not None
         if m.at_us < line.at_us:
             continue

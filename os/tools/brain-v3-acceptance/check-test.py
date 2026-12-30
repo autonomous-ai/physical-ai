@@ -4802,7 +4802,7 @@ def once_away_test():
         rows = [(20, "voice/heard", {"text": "Hey Lamp, once the music stops, remind me to water the plants.", "line": "l0", "finished": True}, None)]
         rows += [(at, "voice/line", {"text": "The music's over. Water the plants!", "by": "lamp", "source": "say"}, "voice") for at in said]
         rows += [(at, "memory/pages", {"run": "a", "pages": {"asked": n}, "forgot": "a"}, "memory") for at, n in ((5, 0), (22, 1), (gone, 0))]
-        rows += [(at, "world/state", {"people": [{"track": 1}] if at < 60 or at >= back else [],
+        rows += [(at, "world/state", {"people": [{"track": 1}] if at < 60 or at >= back else [], "here": {"someone": at < 60 or at >= back},
                                       "heard": {"music_playing_s": at} if at < over else {}}, "world") for at in sorted({5, 60, over, back, 220})]
         r = Recording()
         for at, topic, payload, source in sorted(rows, key=lambda row: row[0]):
