@@ -1,0 +1,12 @@
+== t1230d-bare10
+10:23:58 bare-goes-on-01        open -      -    -   -40 dB | name
+10:25:06 bare-only-01           open -      -    -   -35 dB | name
+10:26:16 bare-goes-on-02        open -      loud own -12 dB | for_me
+10:27:23 bare-only-02           open speech -    -   -43 dB | NOT TAKEN
+10:28:31 bare-goes-on-03        -    speech -    -   -37 dB | name
+10:29:41 bare-only-03           -    speech loud own -12 dB | NOT TAKEN
+10:30:40 bare-goes-on-04        open speech -    -   -39 dB | NOT TAKEN
+10:31:51 bare-only-04           -    speech loud own -10 dB | NOT TAKEN
+10:32:53 bare-goes-on-05        open speech -    -   -37 dB | name
+10:34:16 bare-only-05           -    -      -    -   -38 dB | name
+by themselves 1 of 1 | beside others or under a loud sound 5 of 9
