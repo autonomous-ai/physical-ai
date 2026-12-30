@@ -245,12 +245,19 @@ impl Player {
             };
             if ask.blocks.is_empty() && next <= ask.next {
                 let ask = self.asks.pop_front().expect("the first ask");
-                let parts: Vec<String> = [ask.lost.told("never came"), ask.paused.told("paused with nothing in hand")]
-                    .into_iter()
-                    .flatten()
-                    .collect();
+                let parts: Vec<String> = [
+                    ask.lost.told("never came"),
+                    ask.paused.told("paused with nothing in hand"),
+                ]
+                .into_iter()
+                .flatten()
+                .collect();
                 if !parts.is_empty() {
-                    self.told_silences.push(format!("{} ended with silence in it: {}", ask.of, parts.join("; ")));
+                    self.told_silences.push(format!(
+                        "{} ended with silence in it: {}",
+                        ask.of,
+                        parts.join("; ")
+                    ));
                 }
                 let how = if ask.gap {
                     PlayedEnd::Failed

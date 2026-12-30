@@ -197,7 +197,11 @@ fn a_block_lost_at_the_end_is_silence_of_its_length_too() {
     assert_eq!(card.player.lost, 480);
     // Only the ask with silence in it is told, not the whole one.
     assert_eq!(card.player.told_silences.len(), 1);
-    assert!(card.player.told_silences[0].starts_with("a ended with "), "{:?}", card.player.told_silences);
+    assert!(
+        card.player.told_silences[0].starts_with("a ended with "),
+        "{:?}",
+        card.player.told_silences
+    );
 
     let mut player = Player::default();
     let most = MOST_IN_HAND as u64;
