@@ -781,6 +781,8 @@ struct Wait {
     asked: String,
     /// When they last said something to the lamp and it was still open after that.
     last_us: u64,
+    /// How often it has answered them since it began to wait for this, with it still open behind that.
+    answered: u32,
     /// What was said to each other as it began, theirs and the lamp's. By the last words alone "Is it a
     /// bird?", "Yes!" was the game won: "think of an animal and I'll guess it" says what isn't found yet.
     began: (String, String),
@@ -900,6 +902,25 @@ impl Waits {
     }
 }
 
+/// How long it has waited by now, since `since_us`, and how much was said meanwhile: a fact for whoever judges whether it is
+/// over. Without it "something else came in between" was true behind every line, and one wait stood for 104 min and through
+/// 39 answers (the main test lamp, 30 Dec, #13196). Nothing behind the first line after it.
+fn so_far(since_us: u64, answered: u32) -> String {
+    if answered == 0 {
+        return String::new();
+    }
+    let long = ago(Duration::from_micros(
+        clock::now_us().saturating_sub(since_us),
+    ));
+    let count = match answered {
+        1 => "once".to_owned(),
+        n => format!("{n} times"),
+    };
+    format!(
+        " That began {long}, and Lamp has answered them {count} since, on whatever they said, without getting it."
+    )
+}
+
 /// What it waits for after `from` said `they` and it `lamp`, with what it waited for `before`: that still, when nobody
 /// can say.
 async fn waits_after(
@@ -918,7 +939,11 @@ async fn waits_after(
     let on = match &before {
         None => false,
         Some(Wait {
-            told, asked, began, ..
+            told,
+            asked,
+            answered,
+            began,
+            ..
         }) => {
             let opened = format!(
                 "It began so:\nThey said: \"{}\"\nLamp said: \"{}\"\n\nNow:\n",
@@ -929,8 +954,9 @@ async fn waits_after(
                 false => format!("Lamp said: \"{asked}\"\n"),
             };
             let told = format!(
-                "{opened}{last}So it was waiting for {}.\nThey said: \"{they}\"\nLamp said: \"{lamp}\"",
-                told.what
+                "{opened}{last}So it was waiting for {}.{}\nThey said: \"{they}\"\nLamp said: \"{lamp}\"",
+                told.what,
+                so_far(told.since_us, *answered)
             );
             let over =
                 Ask::line(OVER, &told, Vec::new()).of("whether what it waits for is over", A_WORD);
@@ -973,6 +999,7 @@ async fn waits_after(
         Some(same) if on && same.told.what == what => Some(Wait {
             left,
             last_us: clock::now_us().max(1),
+            answered: same.answered.saturating_add(1),
             ..same
         }),
         before => {
@@ -992,6 +1019,7 @@ async fn waits_after(
                 said,
                 asked: lamp,
                 last_us: since_us,
+                answered: 0,
                 began,
                 from,
                 left,
@@ -1062,6 +1090,13 @@ mod tests {
         );
         said("A penguin?", "Yes! You got it!").await;
         assert_eq!((now(), open(0)), (None, None));
+        // Whoever judges it is told how much was said since, from the second line on.
+        let since = "and Lamp has answered them once since";
+        let asked = model.asked();
+        assert_eq!(
+            [1, 3].map(|n| asked[n].words.contains(since)),
+            [false, true]
+        );
         // Both answers were given before the forget, and neither question was asked yet.
         let (one, two) = (said("Another!", "Okay!"), said("Come on!", "Got one!"));
         waits.let_go();
