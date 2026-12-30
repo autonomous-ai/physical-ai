@@ -1,0 +1,101 @@
+30 rooms, 90 calls
+1 · behind · read · gone · gone, the hand in the foreground
+1 · old · read · no thing · 
+1 · new · read · new · new, a red box with a white ribbon on the bottom left corner
+2 · old · read · no thing · 
+2 · new · read · new · new, a small red box with a white ribbon, on the desk to the left
+2 · behind · read · new · new, a small red box with a white ribbon on the desk to the left
+4 · new · read · new · new, a small red box with a white ribbon on the bottom left
+4 · behind · read · new · new, a small red box with a white ribbon, sitting on the desk to the left
+4 · old · read · no thing · 
+5 · behind · read · new · new, a small red and white striped box on the left side of the desk
+5 · old · read · no thing · 
+5 · new · read · new · new, a red and white striped box on the left side of the sofa
+7 · old · read · no thing · 
+7 · new · read · new · new, a red box with a yellow ribbon, bottom left corner
+7 · behind · read · new · new, a small red box with a white ribbon on the lower left
+8 · new · read · new · new, a red and white striped box, on the desk at the left
+8 · behind · read · new · new, a small red and white striped box on the front left corner of the desk
+8 · old · read · no thing · 
+10 · behind · read · new · new, a small red box with a white ribbon, on the surface at the far left
+10 · old · read · moved · moved, the ring on the finger of somebody, now resting on the surface
+10 · new · read · new · new, a small red cube with a white ribbon, on the desk to the left
+11 · old · read · no thing · 
+11 · new · read · new · new, a small red and white striped box on the desk to the left
+11 · behind · read · new · new, a small red and white striped box, bottom left corner
+13 · new · read · new · new, a small red box with a yellow ribbon, on the desk at the bottom left
+13 · behind · read · new · new, a small red box with a yellow ribbon, on the desk at the bottom left
+13 · old · read · no thing · 
+14 · behind · read · new · new, a small red box with a white ribbon, sitting on the desk at the far left
+14 · old · read · no thing · 
+14 · new · read · new · new, a red box with a white ribbon, on the desk at the left
+16 · old · read · no thing · 
+16 · new · read · new · new, a red gift box with a yellow ribbon on the desk to the left
+16 · behind · read · new · new, a red box with a yellow ribbon, sitting on the desk to the left
+17 · new · read · new · new, a red gift box with a white ribbon, bottom left
+17 · behind · read · gone · gone, the hand in the foreground
+17 · old · read · no thing · 
+19 · behind · read · new · new, a red and white cube-shaped object in the bottom left corner
+19 · old · read · no thing · 
+19 · new · read · new · new, a red and white box-like graphic in the bottom left corner
+20 · old · read · no thing · 
+20 · new · read · new · new, a red gift box with a white ribbon on the desk to the left
+20 · behind · read · new · new, a red box with a yellow ribbon on the left side of the desk
+22 · new · read · new · new, a red and white striped gift box, bottom left
+22 · behind · read · new · new, a red and white striped gift box, bottom left
+22 · old · read · no thing · 
+23 · behind · read · new · new, a red box with a white ribbon, on the floor in the bottom left corner
+23 · old · read · no thing · 
+23 · new · read · new · new, a red gift box with a white ribbon, on the floor in the bottom left corner
+25 · old · read · no thing · 
+25 · new · read · new · new, a small red box with a white ribbon, on the desk to the left
+25 · behind · read · new · new, a small red and white striped box on the bottom left
+26 · new · read · new · new, two red blocks on the desk at the bottom left
+26 · behind · read · new · new, a red and white striped block, bottom left
+26 · old · read · no thing · 
+28 · behind · read · new · new, a red box with a white ribbon, on the left side
+28 · old · read · no thing · 
+28 · new · read · new · new, a red box with a white ribbon, held by somebody on the left
+29 · old · read · no thing · 
+29 · new · read · new · new, a red and white blocky object in the bottom left corner
+29 · behind · read · new · new, a red and white striped block in the bottom left corner
+31 · new · read · new · new, a red box with a white ribbon, on the desk at the left
+31 · behind · read · new · new, a red gift box with a white ribbon on the bottom left corner
+31 · old · read · no thing · 
+32 · behind · read · new · new, a small red and white striped box on the table near the left arm
+32 · old · read · no thing · 
+32 · new · read · new · new, a small red box with a white ribbon sits on the wooden table in the lower left corner
+34 · old · read · no thing · 
+34 · new · read · new · new, a red gift box with a white ribbon on the left side of the chair
+34 · behind · read · gone · gone, a hand in the lower left foreground
+35 · new · read · new · new, a small red and white gift box on the bottom left corner
+35 · behind · read · gone · gone, a hand holding a small beige object near the face
+35 · old · read · no thing · 
+37 · behind · read · new · new, a small red box with a white ribbon sitting on the lower left side of the desk
+37 · old · read · no thing · 
+37 · new · read · new · new, a red and white striped box on the bottom left of the desk
+38 · old · read · no thing · 
+38 · new · read · new · new, a red gift box with a white ribbon, bottom left corner
+38 · behind · read · new · new, a small red box with a white ribbon sitting on the desk in the lower left corner
+40 · new · read · new · new, a small red and white striped block on the bottom left corner
+40 · behind · read · new · new, red and white striped cube, bottom left corner
+40 · old · read · no thing · 
+41 · behind · read · new · new, a red gift box with a white ribbon on the desk in the lower left corner
+41 · old · read · no thing · 
+41 · new · read · new · new, a red gift box with a white ribbon, on the desk at the bottom left
+43 · old · read · no thing · 
+43 · new · read · new · new, a red box with a white ribbon on the desk to the left
+43 · behind · read · new · new, a red box with a yellow ribbon on the desk at the bottom left
+44 · new · read · new · new, a red and white gift box, on the desk in front of the person on the left
+44 · behind · read · new · new, a red and white gift box, on the lap of the person on the left
+44 · old · read · no thing · 
+
+| case | a thing | the box, as new | of |
+|---|---:|---:|---:|
+| behind | 30 | 26 | 30 |
+| old | 1 | 0 | 30 |
+| new | 30 | 30 | 30 |
+
+2.2 s in the middle, the slowest 12.5
+
+**held: worth building**
