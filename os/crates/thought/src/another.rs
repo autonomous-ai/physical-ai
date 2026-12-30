@@ -280,14 +280,9 @@ impl Pictures {
         }
     }
 
-    /// A thought is shown the newest.
-    pub fn is_shown(&mut self) {
-        self.had = self.newest.as_ref().and_then(|(_, grey)| grey.clone());
-    }
-
-    /// The one the last thought was shown.
-    pub fn shown(&self) -> Option<&Grey> {
-        self.had.as_ref()
+    /// A thought was shown `grey`, and is whole. Not once it is asked: one that is let go or fails has seen nothing, and what was new to it is new still.
+    pub fn is_shown(&mut self, grey: Option<Grey>) {
+        self.had = grey;
     }
 
     /// Whether the newest is another one than the last thought was shown.
