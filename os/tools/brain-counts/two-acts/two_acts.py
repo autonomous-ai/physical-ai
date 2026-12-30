@@ -4,12 +4,12 @@
     LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… python3 -B two_acts.py      120 calls of the talk's whole request on our Qwen, one at a time
     python3 -B two_acts.py --dry | --test                                                no model
 
-`asks-21`, the test lamp, 30 Dec, 20:08 (#13196, 8222608308): it called the nod, 1.1 s later the headshake, which waited, and 1.2 s after that the headshake again: two of them were seen.
+`asks-21`, the test lamp, 30 Dec, 20:08 (#13196, 8222425282, 8222608308): it called the nod, 1.1 s later the headshake, which waited, and 1.2 s after that the headshake again: two of them were seen.
 Of such an act the talk is told `"state": "not_begun"` and what it waits for (`acts::told_act`, `outcomes::told`), not that it comes by itself. One case: likely, not proven.
 
 Each line is asked with the two calls behind it as they went on the lamp: the first act has started, the second waits. Then it is the talk's turn.
   today   the answer as it is
-  fact    the same, and `next`: that it comes by itself, and that called again it is done twice
+  fact    the same, and Builder 4's `next`: that it comes by itself, and asked for again would come twice
 Twice each, of
   two     20 wishes for two acts: nothing is left to call. Counted: the second (or the first) is called again
   three   10 wishes for three acts, the third not called yet: it is to be called still. That is what the fact could cost
@@ -26,7 +26,8 @@ import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent.parent / "every-skill")]
 
-NEXT = "It comes by itself as soon as that is over. Called again it would be done twice."
+# `outcomes::COMES_BY_ITSELF` at 52702c5cf5ae4426266ac32cffdbd25f043a82b4 (Builder 4), to the letter.
+NEXT = "It is taken and comes by itself, right behind that. Asked for again it would come twice."
 SPOKEN = {"nod": "nod", "headshake": "headshake", "yawn": "yawn", "tilt": "head tilt", "happy_wiggle": "happy wiggle", "sigh": "sigh", "bob": "bob", "laugh": "laugh", "stretching": "stretch",
           "sway": "sway", "peek": "peek", "shy": "shy look", "greeting": "greeting", "goodbye": "goodbye", "hide": "hiding"}
 TWO = [("nod, and then shake your head.", "nod", "headshake"), ("shake your head and then nod.", "headshake", "nod"), ("can you yawn and then stretch?", "yawn", "stretching"),
