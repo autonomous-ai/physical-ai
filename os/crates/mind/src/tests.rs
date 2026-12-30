@@ -15860,8 +15860,14 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
     }
 }
 
-/// The lamp after a story was cut and a timer was asked for: the last lines, as the voice tells them, the story's own too.
-struct Since;
+/// The lamp after a story was cut and another answer was asked for: the last lines, as the voice tells them, the story's own too.
+struct Since([(&'static str, bool, &'static str, &'static str); 3]);
+
+const A_TIMER_SINCE: Since = Since([
+    ("l-1", false, "Once upon a time.", "Then a ship came."),
+    ("l-2", true, "three minutes for the tea", ""),
+    ("l-2", false, "It'll ring.", ""),
+]);
 
 impl Senses for Since {
     fn world(&self) -> Option<Value> {
@@ -15871,7 +15877,7 @@ impl Senses for Since {
         Vec::new()
     }
     fn own_lines(&self) -> Vec<Own> {
-        let own = |of: &str, theirs: bool, text: &str, unheard: &str| Own {
+        let own = |&(of, theirs, text, unheard): &(&str, bool, &str, &str)| Own {
             ago: Duration::ZERO,
             theirs,
             by: Sayer::default(),
@@ -15881,11 +15887,7 @@ impl Senses for Since {
             of: vec![of.to_owned()],
             unheard: unheard.to_owned(),
         };
-        vec![
-            own("l-1", false, "Once upon a time.", "Then a ship came."),
-            own("l-2", true, "three minutes for the tea", ""),
-            own("l-2", false, "It'll ring.", ""),
-        ]
+        self.0.iter().map(own).collect()
     }
 }
 
@@ -15900,7 +15902,7 @@ async fn a_later_line_is_asked_of_a_rest_with_what_was_said_since() {
     ]);
     let mind = Mind::new(
         model.clone(),
-        Arc::new(Since),
+        Arc::new(A_TIMER_SINCE),
         Arc::new(Kept::default()),
         Arc::new(Stage::default()),
     );
@@ -15925,6 +15927,47 @@ async fn a_later_line_is_asked_of_a_rest_with_what_was_said_since() {
     }
     assert!(!since.contains("Once upon a time"), "{since}");
     assert_eq!(since.matches("can you hear me?").count(), 1, "{since}");
+}
+
+/// Two stories were cut, the first with a "wait" and the second only spoken over. The question about the first tells of the second too, or
+/// "the end of the gardener" is taken for the dragon's: they heard the one, and then the other behind it (`older-15`, 30 Dec).
+#[tokio::test]
+async fn what_was_only_spoken_over_since_is_told_beside_what_waits() {
+    let model = Scripted::new(vec![
+        Turn::says(&["A dragon slept. ", "Then it woke."]),
+        Turn::says(&["A gardener dug. ", "Then she found a key."]),
+        Turn::says(&["It's ten."]),
+        Turn::says(&["She opened the gate."]),
+    ]);
+    let senses = Since([
+        ("l-1", false, "A dragon slept.", "Then it woke."),
+        ("l-2", true, "now one of a gardener", ""),
+        ("l-2", false, "A gardener dug.", "Then she found a key."),
+    ]);
+    let (kept, stage) = (Arc::new(Kept::default()), Arc::new(Stage::default()));
+    let mind = Mind::new(model.clone(), Arc::new(senses), kept, stage);
+    mind.thinks_first_with(Scripted::new(vec![Turn::says(&["no"]); 4]));
+    let at_once = Scripted::new(vec![Turn::says(&["Something else.\nnone"]); 6]);
+    mind.at_once_with(at_once.clone());
+    hear(&mind, line("l-1", "tell me of a dragon")).await;
+    hear(&mind, over("l-2", "now one of a gardener", "l-1", 14)).await;
+    mind.held.they_said_wait();
+    hear(&mind, over("l-3", "what time is it", "l-2", 14)).await;
+    let (_, came) = hear(&mind, line("l-4", "I want the end of the gardener")).await;
+    assert_eq!(came.concat().trim(), "She opened the gate.");
+    let asked = at_once.asked();
+    let last = &asked.last().unwrap().words;
+    let (list, since) = (last)
+        .split_once("What was said and what happened")
+        .expect("told what was said since");
+    assert!(
+        list.contains("A dragon slept.") && !list.contains("A gardener dug."),
+        "{list}"
+    );
+    assert!(
+        since.contains("A gardener dug.") && !since.contains("A dragon slept."),
+        "{since}"
+    );
 }
 
 /// `words` said over the answer to `of`, of which so much was heard.
