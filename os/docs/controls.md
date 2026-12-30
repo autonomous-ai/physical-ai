@@ -483,9 +483,12 @@ one gap after the hand leaves; Stop comes at qualification, not at
 the release. After a Stroke the letting go asks nothing: it was affection.
 
 `TouchEngine::set_head_pushed` takes the body's "the head is being pushed by
-hand now". A contact that overlaps a push asks nothing more from then on and
-reports no `held_us`; a push felt before the touch qualifies stops even the
-Stop. A Stop already sent stands: waiting to feel a push would break the
+hand now". While the head is pushed a contact asks nothing and reports no
+`held_us`. One that stays on the head once the push is over counts anew from
+there: Stroke 1 s and Hold 3 s behind it, `held_us` from nought, and let go it
+is no tap. The arm takes a move of its own for a push now and then, and a hand
+of 3.9 s was lost to 0.1 s of one (30 Dec 2026, #13196). A push felt before the
+touch qualifies stops even the Stop, and that contact asks nothing to its end. A Stop already sent stands: waiting to feel a push would break the
 150 ms stop. In `--touch` serve, the runtime reads the body's `body/hand`
 (#848) every 20 ms, before each step's head samples, so a touch that begins
 during a push asks nothing from its first sample. Only a fresh message from

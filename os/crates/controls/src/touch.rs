@@ -561,8 +561,13 @@ struct Head {
     hold_sent: bool,
     /// The body is feeling the head pushed by hand now ([`TouchEngine::set_head_pushed`]).
     pushed: bool,
-    /// This contact overlapped a push: it asks nothing more.
+    /// This contact overlaps a push, or did before its touch was told: it asks nothing. One whose touch was told and that stays on
+    /// the head once the push is over is a hand like any other from then on ([`Self::counts_from`]).
     spoiled: bool,
+    /// Since when this contact has lain there with nobody pushing the head: its beginning, or the end of the last push.
+    counts_from: u64,
+    /// A push fell into this contact: let go, it was no tap.
+    was_pushed: bool,
     /// This contact has stopped the lamp ([`TouchEngine::head_stopped`]): kept, it asks no sleep.
     stopped: bool,
     timing: HeadTiming,
@@ -715,13 +720,22 @@ impl Head {
             });
             (self.touch_sent, self.stroke_sent, self.hold_sent) = (false, false, false);
             self.petting = Pet::default();
-            self.spoiled = self.pushed;
+            (self.spoiled, self.was_pushed) = (self.pushed, self.pushed);
+            self.counts_from = at;
             self.stopped = false;
             self.run_began = Some(at);
             self.last_active = at;
             return Ok(Vec::new());
         };
-        self.spoiled |= self.pushed;
+        if self.pushed {
+            (self.spoiled, self.was_pushed) = (true, true);
+        } else if self.spoiled && self.touch_sent && mask != 0 {
+            // The push is over and the hand still there: whatever it did meanwhile moved the head, and what it does from here on is meant
+            // as a touch. The arm takes its own move for a push now and then, and a hand of 3.9 s was lost to 0.1 s of one (30 Dec, #13196).
+            self.spoiled = false;
+            self.counts_from = at;
+            self.petting = Pet::default();
+        }
         if mask == 0 {
             self.run_began = None;
             let released = *self.released.get_or_insert(at);
@@ -733,7 +747,7 @@ impl Head {
             // and never a pet, however quick.
             let tap = self.touch_sent
                 && !self.stroke_sent
-                && !self.spoiled
+                && !self.was_pushed
                 && self.petting.petted.is_none()
                 && (self.timing.tap_min_us..HEAD_TAP_US).contains(&(released - contact.began));
             self.say_pet(contact, at, true);
@@ -759,7 +773,7 @@ impl Head {
             self.count_turns(mask, at);
             self.say_pet(contact, at, false);
         }
-        let held = at - contact.began;
+        let held = at - self.counts_from;
         if self.touch_sent && !self.stroke_sent && held >= HEAD_STROKE_US {
             self.stroke_sent = true;
             effects.push((contact, TouchGesture::Stroke, None));
@@ -770,14 +784,14 @@ impl Head {
         }
         Ok(effects)
     }
-    /// How long the hand has been there, through short gaps; none for a
-    /// contact a push spoiled, which counts towards nothing, nor once it is
+    /// How long the hand has been there, through short gaps, since it came or since the
+    /// last push was over; none while a push spoils it, nor once it is
     /// a pet, which counts towards no sleep (#3997: no countdown, no sleep
     /// breath), nor once it has stopped the lamp, for the same reason.
     fn held(&self, observed: u64) -> Option<u64> {
-        let contact = self.contact?;
+        self.contact?;
         (!self.spoiled && !self.stopped && self.touch_sent && self.petting.petted.is_none())
-            .then(|| observed - contact.began)
+            .then(|| observed - self.counts_from)
     }
 }
 
@@ -925,8 +939,9 @@ impl TouchEngine {
     pub fn set_setup_press(&mut self, on: bool) {
         self.setup_press = on;
     }
-    /// Whether the body feels the head being pushed by hand now. A head
-    /// contact that overlaps a push asks for nothing more (#711).
+    /// Whether the body feels the head being pushed by hand now. What a head
+    /// contact does while it is pushed asks for nothing (#711); one that stays
+    /// once the push is over counts from there.
     pub fn set_head_pushed(&mut self, pushed: bool) {
         self.head.pushed = pushed;
     }

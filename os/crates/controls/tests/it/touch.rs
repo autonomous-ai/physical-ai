@@ -1207,18 +1207,82 @@ fn a_head_pushed_by_hand_asks_for_nothing() {
     assert!(rig.run(550_000, 4_000_000, 1).is_empty());
     assert_eq!(rig.engine.tick(3_990_000).state.sources[0].held_us, None);
     assert!(rig.run(4_000_000, 4_400_000, 0).is_empty());
-    // Pushed after the touch: the stop stands, and nothing comes after it.
+    // Pushed after the touch: the stop stands, and what the hand does while it pushes means nothing. Staying on behind it, it counts
+    // from there.
     rig.engine.set_head_pushed(false);
     assert_eq!(rig.run(4_400_000, 4_430_000, 1).len(), 1);
     rig.engine.set_head_pushed(true);
     rig.run(4_430_000, 4_440_000, 1);
     rig.engine.set_head_pushed(false);
-    assert!(rig.run(4_440_000, 8_500_000, 1).is_empty());
+    let stays = rig.run(4_440_000, 8_500_000, 1);
+    assert_eq!(
+        stays
+            .iter()
+            .map(|event| (event.gesture, event.observed_us))
+            .collect::<Vec<_>>(),
+        [
+            (TouchGesture::Stroke, 5_440_000),
+            (TouchGesture::Hold, 7_440_000)
+        ]
+    );
     assert!(rig.run(8_500_000, 8_900_000, 0).is_empty());
     // A short tap once the push is over is a tap again.
     assert_eq!(rig.run(8_900_000, 9_050_000, 1).len(), 1);
     let tap = rig.run(9_050_000, 9_200_000, 0).pop().unwrap();
     assert_eq!(tap.gesture, TouchGesture::Tap);
+}
+
+/// The arm takes its own move for a push now and then: 0.1 s of it, and a hand that lay on the head for 3.9 s was told as a touch and
+/// nothing more (the test lamp, 30 Dec, 13:11:23; #13196). What the hand did while the head was pushed means nothing, as ever. Once the
+/// push is over it is a hand on the head like any other, counted from there.
+#[test]
+fn a_hand_that_stays_once_the_push_is_over_counts_from_there() {
+    let gestures = |events: &[TouchEvent]| {
+        events
+            .iter()
+            .map(|event| (event.gesture, event.observed_us))
+            .collect::<Vec<_>>()
+    };
+    let mut rig = Rig::new(head());
+    rig.head_ready();
+    let touched = rig.run(550_000, 1_400_000, 1);
+    assert_eq!(gestures(&touched), [(TouchGesture::Touch, 570_000)]);
+    rig.engine.set_head_pushed(true);
+    assert!(rig.run(1_400_000, 1_500_000, 1).is_empty());
+    assert_eq!(rig.engine.tick(1_490_000).state.sources[0].held_us, None);
+    rig.engine.set_head_pushed(false);
+    let stays = rig.run(1_500_000, 4_600_000, 1);
+    assert_eq!(
+        gestures(&stays),
+        [
+            (TouchGesture::Stroke, 2_500_000),
+            (TouchGesture::Hold, 4_500_000)
+        ]
+    );
+    assert!(
+        stays
+            .iter()
+            .all(|event| event.contact_id == touched[0].contact_id)
+    );
+    assert!(rig.run(4_600_000, 5_000_000, 0).is_empty());
+
+    // Pushed again and again, it is never counted across a push; and let go soon after one, it asks nothing: no tap.
+    rig.run(5_000_000, 5_100_000, 1);
+    for push in 0..4 {
+        let at = 5_100_000 + push * 900_000;
+        rig.engine.set_head_pushed(true);
+        assert!(rig.run(at, at + 100_000, 1).is_empty());
+        rig.engine.set_head_pushed(false);
+        assert!(rig.run(at + 100_000, at + 900_000, 1).is_empty());
+    }
+    assert!(rig.run(8_700_000, 9_100_000, 0).is_empty());
+
+    // One whose touch was never told, as the head was pushed from its first moment, asks nothing at all: it moved the head.
+    rig.engine.set_head_pushed(true);
+    assert!(rig.run(9_100_000, 9_500_000, 1).is_empty());
+    rig.engine.set_head_pushed(false);
+    assert!(rig.run(9_500_000, 14_000_000, 1).is_empty());
+    assert!(rig.run(14_000_000, 14_400_000, 0).is_empty());
 }
 
 #[test]
