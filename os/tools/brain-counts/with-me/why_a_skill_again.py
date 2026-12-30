@@ -36,6 +36,7 @@ TIME = re.compile(r"\d+ (s|min|h)\b( \d+ min)?|\d+(\.\d+)?")
 AGO = re.compile(r"^  - (?:(\d+) (s|min|h)(?: (\d+) min)? ago|just now), (.*)$")
 NOTHING, OFFER, MINUTE = "nothing told", "other skills on offer", "only a time that went on"
 SOFT = {"a slight event", "a line not for it"}
+REST_MS = 10_000        # `OTHERS_REST_US` in `stream.rs`: how long others are silent before what they said is thought about, once
 FEW, LET_GO, NONE, PICK = 30, "let go", "none", "a skill"
 WAYS = {"as today": lambda why: True,
         "a turned head and the like ask nothing": lambda why: why - {"a slight event"},
@@ -104,6 +105,28 @@ def questions(folder, since, until):
             yield at, reasons, LET_GO if not whole else NONE if not text or text.startswith("none") else PICK, row["at_ms"] - at
 
 
+def once_they_stopped(found):
+    """The same questions, where a line for somebody else asks once: as they've been silent for [`REST_MS`], or with whatever else asks before that."""
+    out, waits = [], []
+    def rest(until):
+        nonlocal waits
+        if waits and until - waits[-1][0] >= REST_MS:
+            how = PICK if any(one[2] == PICK for one in waits) else next((one[2] for one in reversed(waits) if one[2] != LET_GO), NONE)
+            first = next((one[0] for one in waits if one[2] == PICK), None)
+            out.append((waits[-1][0] + REST_MS, {"a line not for it"}, how, waits[-1][3], first))
+            waits = []
+    for at, reasons, how, took in sorted(found, key=lambda one: one[0]):
+        rest(at)
+        if "a line not for it" in reasons and reasons <= SOFT:
+            waits.append((at, reasons, how, took))
+            continue
+        first = next((one[0] for one in waits if one[2] == PICK), None)
+        out.append((at, reasons, PICK if first else how, took, first))
+        waits = []
+    rest(float("inf"))
+    return out
+
+
 def one_at_a_time(found, soft, waited=lambda one: one[2] == PICK):
     """(questions, let go, how much later each pick's news is asked, ms) with the reasons in `soft` ending none; or of whichever are `waited` for."""
     takes = [took for *_, how, took in found if how != LET_GO] or [1_500]
@@ -149,6 +172,12 @@ def show(found, hours):
         touched = one_at_a_time(replay, soft, lambda one: any(why.startswith("event ") or why == "a line for it" for why in one[1]))[2]
         waits = touched[9 * len(touched) // 10] / 1000 if touched else 0
         replayed.append(f"| {name} | {asks / hours:.0f} | {100 - 100 * asks / len(found):.0f} of 100 | {gone / hours:.0f} | {middle / 1000:.1f} · {ninth / 1000:.1f} | {waits:.1f} |")
+    stopped = once_they_stopped(replay)
+    asks, gone, _ = one_at_a_time([one[:4] for one in stopped], SOFT)
+    later = sorted(at - first if first else 0 for at, _, how, _, first in stopped if how == PICK)
+    middle, ninth = (later[len(later) // 2], later[min(len(later) - 1, 9 * len(later) // 10)]) if later else (0, 0)
+    replayed.append(f"| … and that line asks once, as they have stopped | {asks / hours:.0f} | {100 - 100 * asks / len(found):.0f} of 100 | {gone / hours:.0f} | {middle / 1000:.1f} · {ninth / 1000:.1f} | as in the second row |")
+    into = len(later), sum(how == PICK for _, _, how, _ in replay)
     dice, found = by_chance(found), [one[:3] for one in found]
     print(f"{len(found)} questions in {60 * hours:.0f} min, {len(found) / hours:.0f} an hour: " + " · ".join(f"{how} {n}" for how, n in collections.Counter(how for *_, how in found).most_common()))
     single, among = collections.defaultdict(collections.Counter), collections.defaultdict(collections.Counter)
@@ -167,6 +196,7 @@ def show(found, hours):
         gone = [at in dice for at, reasons, how in found if how == PICK and not way(reasons)]
         print(f"| {name} | {len(left) / hours:.0f} | {100 - 100 * len(left) / len(found):.0f} of 100 | {left.count(PICK)} | {gone.count(False)} of {picks - len(dice)} | {gone.count(True)} of {len(dice)} |")
     print("\n| one at a time, every news asked | an hour | fewer | let go, an hour | a pick later by, s, middle · nine in ten | what they said to it or did, later by, nine in ten |\n|---|---:|---:|---:|---:|---:|\n" + "\n".join(replayed))
+    print(f"\nin the last way {into[1]} picks fall into {into[0]} questions, each with the news behind it. Whether one question then picks what one of many did, no replay can say")
     print(f"\nthe same moment again: {len(dice)} of {picks} picks came within a minute of a \"none\", with nothing since but a turned head or a line for somebody else")
     if picks - len(dice) < FEW:
         print(f"\nfewer than {FEW} picks with something new behind them: what is lost can't be told by it")
@@ -205,6 +235,9 @@ def test():
     # A head alone ends none, the line still does.
     assert one_at_a_time(said, head)[:2] == (5, 3)
     assert by_chance([(0, pat, NONE, 1_000), (5_000, line, PICK, 1_000)]) == {5_000}
+    # Three sentences and a rest are one question ten seconds behind the last, a pat takes along what waits, and each pick keeps its place.
+    talk = [(0, line, NONE, 900), (4_000, line, PICK, 900), (9_000, line, LET_GO, 300), (40_000, line, PICK, 900), (45_000, pat, NONE, 900), (60_000, line, NONE, 900)]
+    assert [(at, how, first) for at, _, how, _, first in once_they_stopped(talk)] == [(19_000, PICK, 4_000), (45_000, PICK, 40_000), (70_000, NONE, None)]
     assert by_chance([(0, pat, NONE, 1_000), (5_000, pat, PICK, 1_000)]) == by_chance([(0, pat, NONE, 1_000), (90_000, line, PICK, 1_000)]) == set()
 
 
