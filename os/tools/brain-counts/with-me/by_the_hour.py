@@ -8,6 +8,7 @@
 Each span is cut into hours from its beginning. An hour counts for a place, *with me*, *in the room* or *nobody* (`with_me.where`), if people were so for half of it at least, by `world/state` second by second and not by the thoughts: the new build has fewer of those. What came of it and was new is `same_result.py`'s: carried out (a remark said, a move, a light, a skill; no feeling, which shows with nearly every thought), and noted.
 
 **Bar, set on 30 Dec, 12:31 and 12:35, before any hour of the new build:** at a place, what was carried out an hour isn't under the lowest of the old hours there, and the same for what was noted. The middle of the old ones stands beside it: one dead hour makes the lowest say little (Reviewer 5). **Fewer than three old hours at a place, or none new: too few.**
+**And under three new hours it says "not shown to be the same", held or not** (Reviewer 6, 8211824760, before the first new hour): by this morning's numbers a build that brings half as much would pass one time in four, and one that's as good would fail one time in five. The plain numbers stand beside it.
 It muses less when nothing happens, and that's wanted: the thoughts are shown and have no bar.
 *It can't say* that the hours were alike. Another hour has other people in it; whether a change was noticed says Mirror PM's list with a known truth."""
 import argparse
@@ -81,8 +82,11 @@ def tell(old, new):
                 print(f"- {half}: too few, {len(was)} hours of today's and {len(is_)} of the new one")
                 continue
             middle = is_[len(is_) // 2]
-            said[place, half] = "held" if middle >= was[0] else "MISSED"
-            print(f"- {half}: **{said[place, half]}**, {middle:.1f} an hour; today's lowest {was[0]:.1f}, the middle {was[len(was) // 2]:.1f}")
+            over = middle >= was[0]
+            said[place, half] = ("held" if over else "MISSED") if len(is_) >= 3 else ("not under today's lowest" if over else "under today's lowest") + ", not shown to be the same or not"
+            plain = {build: ", ".join(f"{its[n]} in {its[0] / 60:.0f} min" for name, _, its in rows if name == build) for build in ("today's", "new")}
+            plain_old = plain["today's"]
+            print(f"- {half}: **{said[place, half]}**, {middle:.1f} an hour; today's lowest {was[0]:.1f}, the middle {was[len(was) // 2]:.1f} · new: {plain['new']} · today's: {plain_old}")
     return said
 
 
@@ -105,11 +109,17 @@ def test():
     spans = [(n * HOUR, (n + 1) * HOUR) for n in range(3)]
     cut = [(0, 3 * HOUR)]
     # A quarter of the thoughts, as much comes of them: held. As many thoughts, half as much comes: missed.
-    good, dull = build(3 * HOUR, 20, 5, 10), build(3 * HOUR, 5, 40, 80)
-    for one, says in ((good, "held"), (dull, "MISSED")):
-        found, told = day(*old, one)
-        said = tell(hours(found, told, cut), hours(found, told, [(3 * HOUR, 4 * HOUR)]))
+    good, dull = [[build(n * HOUR, *how) for n in (3, 4, 5)] for how in ((20, 5, 10), (5, 40, 80))]
+    after = [(3 * HOUR, 6 * HOUR)]
+    for some, says in ((good, "held"), (dull, "MISSED")):
+        found, told = day(*old, *some)
+        said = tell(hours(found, told, cut), hours(found, told, after))
         assert {said["in the room", half] for half in HALVES} == {says} and said["nobody", "noted"] == "too few", said
+        # One new hour shows nothing, whichever way it falls.
+        found, told = day(*old, some[0])
+        one = tell(hours(found, told, cut), hours(found, told, [(3 * HOUR, 4 * HOUR)]))["in the room", "noted"]
+        assert one.endswith("not shown to be the same or not") and one.startswith("not under") == (says == "held"), one
+    good = good[0]
     found, told = day(*old, good)
     assert len(hours(found, told, cut)) == 3 and [round(places["in the room"][0] / 60) for _, places in hours(found, told, spans)] == [50, 50, 50]
     assert set(tell(hours(found, told, spans[:2]), hours(found, told, [(3 * HOUR, 4 * HOUR)])).values()) == {"too few"}
