@@ -161,6 +161,9 @@ pub struct Heard {
     pub so_far: Option<String>,
     /// What the lamp said, while somebody may still go on with it ([`waits`]). Only for the question whom a line was said to.
     pub waits: Option<Waits>,
+    /// The words at a pause before, where the model had said that they were done: more were said since. Only for the question whether
+    /// they have finished.
+    pub said_done: Option<String>,
     /// In which language `words` were read, and what the reader told another language had of the same sound (contract 0.540).
     pub other_reading: Option<(String, pai_msgs::OtherReading)>,
 }
@@ -382,6 +385,7 @@ impl Heard {
             asking: false,
             so_far: None,
             waits: None,
+            said_done: None,
             other_reading: line.language.clone().zip(line.other_reading.clone()),
         })
     }
@@ -744,6 +748,7 @@ pub struct Quiet {
 /// look cut (hear-m2, #12964, 25 Dec).
 pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Quiet) -> String {
     let mut text = told(heard);
+    done_before(&mut text, heard);
     if waited.is_empty() {
         by_the_sound(&mut text, heard);
         return text;
@@ -779,6 +784,18 @@ fn since_both(word: Duration, sound: Duration) -> String {
         word.as_secs_f32(),
         sound.as_secs_f32()
     )
+}
+
+/// That it had said so before, and of which words. Not told, it judged the words of somebody else as the rest of the caller's: in
+/// three lines among many voices it had said "done", then "middle", and they were judged on for 44 to 103 s (the test lamp, 30 Dec).
+fn done_before(text: &mut String, heard: &Heard) {
+    if let Some(words) = &heard.said_done {
+        let _ = write!(
+            text,
+            "\nAt a pause before this one the words were: {} You said done. The words behind those were said since.",
+            quoted(words)
+        );
+    }
 }
 
 /// Words broken off can read like a whole sentence, and hardly ever sound like one: told both, the model let 9 of 80 go
@@ -1160,6 +1177,7 @@ pub async fn finished_by_now(
         return as_told.await;
     }
     let mut text = told(heard);
+    done_before(&mut text, heard);
     by_the_sound(&mut text, heard);
     let _ = match quiet.sound {
         None => write!(
@@ -1444,6 +1462,7 @@ mod tests {
             asking: false,
             so_far: None,
             waits: None,
+            said_done: None,
             other_reading: None,
         }
     }
@@ -2142,6 +2161,7 @@ mod tests {
             asking: false,
             so_far: None,
             waits: None,
+            said_done: None,
             other_reading: None,
         };
         assert_eq!(
@@ -2634,6 +2654,20 @@ mod tests {
         assert_eq!(
             told_at_a_pause(&logo(), first, quiet(Some(ms(500)))),
             told(&logo())
+        );
+        // What it had said of the words before those of somebody else.
+        let since = Heard {
+            said_done: Some("Is it \"on\"?".into()),
+            ..logo()
+        };
+        let done = "\nAt a pause before this one the words were: \"Is it 'on'?\" You said done. The words behind those were said since.";
+        assert_eq!(
+            told_at_a_pause(&since, first, quiet(None)),
+            told(&logo()) + done
+        );
+        assert_eq!(
+            told_at_a_pause(&since, then, quiet(None)),
+            told(&logo()) + done + silence
         );
         for (waited, pieces, answer) in [
             (first, &["done"][..], Ok(AtPause::Finished)),

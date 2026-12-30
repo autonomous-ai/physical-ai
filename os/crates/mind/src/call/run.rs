@@ -825,6 +825,10 @@ impl Asking {
         let Some(heard) = heard_in_the_room(bus, &pause.line, now_us) else {
             return false;
         };
+        let heard = Heard {
+            said_done: pause.said_done.clone(),
+            ..heard
+        };
         // With the room's earlier lines before it, `model` took whole questions for the middle of a sentence, and then went
         // on saying so, up to 20 times in a row (the PM on #12992, 27 Dec).
         let talks = self.talks.clone();
@@ -888,8 +892,10 @@ impl Asking {
                 format!(", by the sound {sure} of 100")
             });
             eprintln!(
-                "pai-call: line {line}, quiet for {} ms, finished: {finished:?} (asked, {took} ms){sounded}",
-                silence.word.as_millis()
+                "pai-call: line {line}, quiet for {} ms, finished: {finished:?} (asked, {took} ms){sounded}{}{}",
+                silence.word.as_millis(),
+                if others_follow { ", the last words are another's" } else { "" },
+                if heard.said_done.is_some() { ", done at a pause before" } else { "" }
             );
             let _ = told.send(Told::Finished {
                 line,
