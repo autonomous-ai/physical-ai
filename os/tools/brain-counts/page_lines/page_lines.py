@@ -16,7 +16,8 @@ that, so the two would agree in every mistake. The two clocks are laid on each o
 | who is in view, "no face now", how long ago the last one | `humans/faces/tracked`: a face 0.70 sure or a tenth of the picture tall; one that is neither counts for both |
 | somebody is here, and for how long | such a face, a line settled as said to it, a hand on it (`controls/touch`), or a body the eyes still see with no face (`room/presence`; how often by that alone is a line of its own), within 100 s; and no hole of three minutes in all that time |
 | somebody sits at the desk, for how long | such a face, no hole of three minutes (the eyes forgive two) |
-| somebody last spoke, nothing said for so long, somebody speaks now | `hearing/line`, `hearing/turn`, `speaker/played` |
+| when somebody last spoke, in the picture and the sentence | `hearing/line` with words, excluding lines settled as nobody's or the lamp's by `call/verdict` |
+| nothing said for so long, somebody speaks now | `hearing/line`, `hearing/turn`, `speaker/played` |
 | the body, the light (and whose, in what and for how long another one), that it speaks now | `body/posture`, `light/drawn`, or the light chosen while a feeling breathes in it (`light/show`), `speaker/played` |
 | it can't make out sounds, by its reason | shut, or nothing from the microphone: `gate/senses` and `ears/level`; only just beginning: `ears/classes`, no window read since the gate opened |
 | a part doesn't work | that part's own topic, come since it was told as down |
@@ -549,9 +550,8 @@ def in_the_picture(page, at, bus, began):
         sure, every = ago(bus.faces, at, seen, seen, began), ago(bus.any_face, at, seen, seen, began)
         yield "in the picture: how long ago a face was seen", None if None in (sure, every) else "" if "" in (sure, every) or (every, sure) == ("it was later", "it was longer ago") else every
     spoke = inside("heard", "spoke_ms_ago")
-    if spoke is not None:        # by the words of a line that is over, or by one that is still being said
-        said, says = spoke_ago(bus, at, spoke, spoke, began), ago(bus.speaking, at, spoke, spoke, began)
-        yield "in the picture: how long ago somebody spoke", None if None in (said, says) else "" if "" in (said, says) or {said, says} == {"it was later", "it was longer ago"} else said
+    if spoke is not None:
+        yield "in the picture: how long ago somebody spoke", spoke_ago(bus, at, spoke, spoke, began)
     if inside("conversation_open") is True:
         yield "in the picture: that a talk with it is open", None if not bus.at["call/verdict"] or at - began < 30_000 else "" if a_talk(bus, at) else "no word to it or of its own for 30 s, no hand"
     if inside("here", "someone") is False:
@@ -1162,6 +1162,17 @@ def test():
     on_tv = lambda page, s_: dict(check(page, t + s_ * 1000, tv))
     assert on_tv("You see no face now. Someone last spoke here 3 min ago.", 380)["how long ago somebody spoke"] == "" and on_tv("You see no face now. Someone last spoke here 30 s ago.", 380)["how long ago somebody spoke"] == "it was longer ago"
     assert on_tv("You see no face now. Someone last spoke here 1 s ago.", 351)["how long ago somebody spoke"] == ""        # not settled yet
+    # The picture and the sentence have the same last words, even without any recorded turns.
+    def picture_age(seconds):
+        picture = json.dumps({"heard": {"spoke_ms_ago": seconds * 1000}})
+        return on_tv("The picture: " + picture, 380)["in the picture: how long ago somebody spoke"]
+
+    assert picture_age(180) == "" and picture_age(30) == "it was longer ago"
+    # A newer turn ended without words. Neither its age nor an age between the two is right.
+    for n, state in ((370, "speaking"), (372, "ended")):
+        tv.take(json.dumps({"t": "hearing/turn", "at": t + n * 1000, "b": {"line": "empty", "state": state}}).encode())
+    tv.settle()
+    assert picture_age(180) == "" and picture_age(10) == picture_age(50) == "it was longer ago"
     # Learn's three, 30 December: words that came later; one taken back; and one heard before and judged since.
     late = Bus()
     for n in range(0, 200):
