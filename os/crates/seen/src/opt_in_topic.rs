@@ -104,7 +104,7 @@ mod tests {
     /// stopping says no.
     #[test]
     fn the_opt_in_is_said_and_a_no_goes_at_once() {
-        let root = std::env::temp_dir().join(format!("seen-opt-in-topic-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("seen-opt-in-said-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let bus = Bus::new(&root).unwrap();
         let mut hears = bus
