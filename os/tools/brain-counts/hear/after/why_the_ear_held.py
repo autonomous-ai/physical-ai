@@ -9,7 +9,7 @@ Where others talk without a pause no silence ends the caller's words. For that `
   no name        nothing like its name was heard (0.6), and nobody was asked whose the words are: the way never began
   not asked      the name was heard, and nobody was asked
   not their words  asked, but never with half of the question's words in what was told: the reader hadn't got there, or another's words covered them
-  no answer      asked with them, and no answer came
+  no answer      asked with them, and no answer came, or only that nobody could be asked (`not_known`)
   not finished   answered, and never that they had finished or that somebody else had spoken on
   answered       it was said that they had finished, or that others follow, and the line stood open all the same: the cut itself
 Set before any run: one of these behind more than half of the calls held, at four and more, is the next piece. *One play is few; two plays of one build may be laid together.* Times and counts, no word of anybody's."""
@@ -28,7 +28,7 @@ def held(run):
     for at, topic, body in messages(find(run), ASKS):
         if topic == "hearing/line" and body.get("since_name") and body.get("words"):
             asked[body["line"]].append((at, body.get("until_us"), W.own(body["words"])))
-        elif topic == "call/pause" and body.get("line") and body.get("finished") != "asking":
+        elif topic == "call/pause" and body.get("line") and body["finished"] in ("yes", "no"):
             said[body["line"]].append((at, body.get("until_us"), body))
     questions = {(case, since): words for case, since, _, words in W.played(run)}
     for call in W.stations(run):
@@ -77,14 +77,14 @@ def test():
             for at, its, answer in asks:
                 until = round((t + at) * 1e6)
                 tell_(at, "hearing/line", {"since_name": True, "until_us": until, "words": "hey lamp how far away is the moon" if its else "we went on Tuesday"})
-                tell_(at + 0.1, "call/pause", {"until_us": until, "finished": "asking"})
+                tell_(at + 0.1, "call/pause", {"until_us": until, "finished": "asked"})
                 if answer is not None:
                     tell_(at + 0.8, "call/pause", {"until_us": until, **answer})
             tell_(3 + over, "hearing/line", {"words": "how far away is the moon we went on Tuesday", "final": True})
         call(1, name=0.3)
         call(2)
         call(3, asks=[(2, False, {"finished": "no"})])
-        call(4, asks=[(3.5, True, None)])
+        call(4, asks=[(3.5, True, None), (4.5, True, {"finished": "not_known"})])
         call(5, asks=[(3.5, True, {"finished": "no"}), (5, True, {"finished": "no"})])
         call(6, asks=[(3.5, True, {"finished": "yes", "theirs": [0, 7]})])
         call(7, asks=[(4, True, {"finished": "no", "others_follow": True})])
