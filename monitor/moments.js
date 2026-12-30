@@ -107,7 +107,7 @@
         else if (topic === "act/request") push(this.requests, body.id, [at, body]);
         else if (topic === "act/progress") {
           const end = ending(body);
-          if (end) { push(this.outcomes, end.ask, [at, end]); insert(this.over, [at, end]); }
+          if (end) this.ended(at, end);
           else if (body.status === "started") this.started.set(body.id, at);
         }
         else if (topic === "hearing/line") this.line(body.line).line = [at, body];
@@ -120,6 +120,14 @@
         else if (body.k === "mline") this.line(body.line).model = body;
       } else return;
       if (at > this.newest) this.newest = at;
+    }
+    ended(at, end) { this.version++; push(this.outcomes, end.ask, [at, end]); insert(this.over, [at, end]); this.newest = Math.max(this.newest, at); }
+    // What an id is of here: "step", "line" or "act", or null
+    kind(id) {
+      if (this.steps().some(s => s.id === id)) return "step";
+      const l = this.lines.get(id);
+      if (l && (l.line || l.verdicts.length)) return "line";
+      return this.requests.has(id) || this.outcomes.has(id) ? "act" : null;
     }
     line(id) {
       if (!this.lines.has(id)) this.lines.set(id, { line: null, verdicts: [], listening: null, model: null });
@@ -444,15 +452,133 @@
       if (r.values.length || r.ages.length) rows.push(r);
     };
     for (const [k, v] of Object.entries(view)) {
-      if (v == null) continue;
+      if (v == null || k === "seq" || k === "at_ms") continue;
       if (k === "people" && Array.isArray(v)) for (const p of v) { const { track, id, ...rest } = p; row("person " + (track || id || "?"), rest); }
       else if (k === "watching_s") rows.push({ name: "watching", values: [], ages: [{ name: "for", ms: v * 1000 }] });
+      else if (typeof v === "number" && age(k, v)) { const [name, ms] = age(k, v); if (ms != null) rows.push({ name, values: [], ages: [{ name: "", ms }] }); }
       else if (Array.isArray(v)) { if (v.length) row(label(k), { [k]: v }); }
       else row(k === "state" ? "the room" : label(k), v);
     }
     return rows;
   }
 
-  const api = { Moments, Words, tell, table, number, parent, insert, lastBefore, KEEP_MS, RESULTS };
+  // -- a moment out of the day's record (contract 0.124) --------------------------------------------------------------
+  // The labels a thought's answer is written under, as pai-thought reads them (`answer` in os/crates/thought/src/record.rs)
+  const LABELS = { seeing: "seeing", listening: "listening", people: "people", "the people": "people", mood: "mood", "the mood": "mood", awareness: "awareness", thought: "thought",
+    habits: "habits", "action selection": "selection", selection: "selection", learning: "learning", "my notes": "notes", notes: "notes" };
+  const KINDS = { move: "act", look: "body", "web search": "search", "when they turn to me": "talk", "when they turn": "talk" };
+  // A thought's whole answer as its answers and the acts it wrote: {answers, acts: [{kind, what, args}]}
+  function written(text) {
+    const answers = {}, acts = [];
+    let inActs = false;
+    const act = (label, rest) => {
+      const open = rest.indexOf("{"), what = (open < 0 ? rest : rest.slice(0, open)).replace(/\s*\(asked\)\s*$/i, "").trim();
+      let args = {};
+      if (open >= 0) try { args = JSON.parse(rest.slice(open).replace(/\s*\(asked\)\s*$/i, "")); } catch { /* shown in the whole answer */ }
+      if (what && !/^(none|nothing)\.?$/i.test(what)) acts.push({ kind: KINDS[label] || label.replace(/ /g, "_"), what, args });
+    };
+    const split = line => {
+      const m = /^([^:]*):(.*)$/.exec(line.trim().replace(/^[-*#\d]+/, "").replace(/^[.)]+/, "").trim());
+      return m && [m[1].trim().replace(/^\*+|\*+$/g, "").toLowerCase().replace(/[_-]/g, " "), m[2].trim().replace(/^\*+|\*+$/g, "").trim()];
+    };
+    for (const line of String(text || "").split("\n")) {
+      const got = split(line);
+      if (!got) continue;
+      const [label, rest] = got, dash = line.trim().startsWith("-");
+      if (inActs && (dash || !(LABELS[label] || label === "attending"))) { act(label, rest); continue; }
+      inActs = label === "actions";
+      if (inActs) { const one = split(rest); if (one) act(one[0], one[1]); }
+      else if (LABELS[label]) answers[LABELS[label]] = rest;
+    }
+    return { answers, acts };
+  }
+  // The acts as they were asked: an act's place among those sent is in its id, and one that was left out has none, so
+  // each that pai-act was asked for is the next written one of its name, else of its kind. Of what was asked it has the name alone.
+  function placed(acts, asked) {
+    const out = [], left = acts.slice(), alike = (a, b) => a === b || (/^(act|body)$/.test(a) && /^(act|body)$/.test(b));
+    const last = Math.max(-1, ...asked.keys());
+    for (let n = 0; n <= last || left.length; n++) {
+      const got = asked.get(n), f = got && got.kind === "call" && got.name ? Object.assign({}, got, { kind: got.name }) : got;     // a light goes as a call of its name
+      if (!f) { out.push(n > last ? left.shift() : left.length && ![...asked].some(([k, x]) => k > n && alike(x.kind === "call" ? x.name : x.kind, left[0].kind)) ? left.shift() : { kind: null, what: "an act the record doesn't name", args: {} }); continue; }
+      const named = left.findIndex(a => alike(a.kind, f.kind) && a.what.toLowerCase().replace(/[ -]/g, "_") === f.name), at = named < 0 ? left.findIndex(a => alike(a.kind, f.kind)) : named, a = at < 0 ? null : left.splice(0, at + 1).pop();
+      out.push({ kind: f.kind, what: a ? a.what : f.name || "", args: a ? a.args : {}, answers: f.answers || null });
+    }
+    return out;
+  }
+  const whole = (v, parts) => {                // each part where it stood; one that is a thing's JSON is that thing again
+    if (Array.isArray(v)) return v.map(x => whole(x, parts));
+    if (!v || typeof v !== "object") return v;
+    const keys = Object.keys(v);
+    if (keys.length === 1 && keys[0] === "part" && typeof v.part === "string") {
+      const text = parts[v.part];
+      if (text == null) return null;
+      try { return text.startsWith("{") ? JSON.parse(text) : text; } catch { return text; }
+    }
+    return Object.fromEntries(keys.map(k => [k, whole(v[k], parts)]));
+  };
+
+  // What serve.py read of the day's record, as Moments: the rows become the messages they were written from, so an older
+  // moment opens as one of the last 10 minutes does. What a row doesn't hold (the picture, the feeling) is not made up.
+  function recorded(got) {
+    const m = new Moments(), parts = got.parts || {}, asks = new Map(), rows = [...(got.prior || []), ...got.rows].sort((a, b) => a.at_ms - b.at_ms);
+    const less = rows.filter(r => r.at_us).map(r => r.at_ms - r.at_us / 1000);
+    if (less.length) m.offset = Math.min(...less);
+    const add = (topic, at, body) => m.add(["m", topic, at, body]), at = r => m.unix(r.at_us, r.at_ms);
+    const thought = r => r.by === "stream" && /\d$/.test(r.id), known = new Set();
+    for (const r of rows) if (r.what === "turn" && parent(r.id) !== r.id) {
+      const n = /-(\d+)$/.exec(r.id), up = parent(r.id);
+      if (n) { if (!asks.has(up)) asks.set(up, new Map()); if (!asks.get(up).has(+n[1])) asks.get(up).set(+n[1], r.facts); }
+    }
+    const of = (id, what) => rows.filter(r => r.id === id && r.what === what);
+    for (const r of rows) {
+      const f = r.facts || {}, w = r.words || {}, t = at(r);
+      if (r.what === "facts") {
+        const world = whole(w.world, parts);
+        if (!world || typeof world !== "object") continue;
+        if (world.happened) world.happened.entries = (world.happened.entries || []).filter(e => e && typeof e === "object");
+        for (const e of (world.happened || {}).entries || []) if (e.heard && e.ref && !known.has(e.ref)) {      // the lines it knew of
+          known.add(e.ref);
+          add("hearing/line", m.unix(e.at_us, t), { line: e.ref, start_us: e.since_us || e.at_us, words: e.heard.words, who: e.heard.who, called: e.heard.called });
+        }
+        // An answer is told its line apart from the world, which is read only then: both stand at the line's own time
+        const line = f.cause === "line" && f.cause_id, judged = line && of(line, "verdict")[0], asked = line && ((of(r.id, "asked")[0] || {}).words || {}).messages || [];
+        if (line && !known.has(line)) {
+          const its = asked.filter(x => x.role === "user").pop();
+          known.add(line);
+          add("hearing/line", judged ? at(judged) : t, { line, words: its && typeof its.content === "string" ? its.content : null });
+        }
+        const first = !m.happened.length;
+        add("world/state", line ? Math.min(t, m.lines.get(line).line[0]) : t, world);
+        if (first) for (const e of m.happened) e.came = Math.min(e.came, e.at);       // no telling when each was first told: by when it was
+      } else if (r.what === "answered" && thought(r)) {
+        const asked = of(r.id, "asked")[0], g = (asked || {}).facts || {}, all = of(r.id, "answered");
+        if (r !== all[all.length - 1]) continue;
+        const said = written(w.text);
+        if (f.ended === "whole" || r.withheld || Object.keys(said.answers).length)
+          add("thought/step", t, { id: r.id, at_us: asked ? asked.at_us : r.at_us, seen_at_us: Math.max(0, ...(g.pictures || [])) || null, cause: g.cause, cause_id: g.cause_id,
+            answers: said.answers, actions: placed(said.acts, asks.get(r.id) || new Map()), withheld: r.withheld, text: w.text });
+        if (f.ended !== "whole") m.add(["j", null, t, { k: "tend", at: t, id: r.id, how: f.ended === "failed" ? "failed" : plain(f.ended), why: w.why }]);
+        if (f.took_ms != null) m.add(["j", null, t, { k: "tstep", at: t, id: r.id, ms: f.took_ms }]);
+      } else if (r.what === "turn") {
+        if (!m.requests.has(r.id)) add("act/request", t, { id: r.id, from: f.from, cause: f.cause, asked_by: f.asked_by, action: { kind: f.kind, what: f.name || "", args: {}, answers: f.answers } });
+        add("act/turns", t, { id: r.id, turn: f.turn, why: f.why });
+      } else if (r.what === "did") m.ended(t, Object.assign({}, f, { ask: f.ask || r.id }));
+      else if (r.what === "verdict") add("call/verdict", t, f);
+      else if (r.what === "said") {
+        const by = /^(d-.*)-s\d+$/.exec(r.id), sent = by && of(by[1], "ended")[0], first = by && rows.find(x => x.what === "said" && x.id.startsWith(by[1] + "-s"));
+        const text = w.text || (sent && first === r ? (sent.words || {}).sent : null);
+        if (text) add("voice/line", t, Object.assign({}, f, { ask: f.ask || r.id, text }));
+      } else if (r.what === "ended") {
+        add("mind/decision", t, { id: r.id, cause: f.cause, cause_id: f.cause_id, also: f.also, said: f.said, quiet: f.quiet, acts: w.acts || [],
+          says: rows.filter(x => x.what === "said" && x.id.startsWith(r.id + "-s")).map(x => x.id) });
+        const asked = of(r.id, "asked"), rounds = of(r.id, "answered");
+        if (f.cause === "line" && asked.length && rounds.length) m.line(f.cause_id).model = { at: t, ended: f.ended, rounds: rounds.map(() => []),
+          first_ms: rounds[0].facts.first_ms, end_ms: Math.max(Math.round(at(rounds[rounds.length - 1]) - at(asked[0])), rounds[0].facts.took_ms || 0) };
+      }
+    }
+    return m;
+  }
+
+  const api = { Moments, Words, recorded, written, tell, table, number, parent, insert, lastBefore, KEEP_MS, RESULTS };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.MomentsLib = api;
 })(typeof self !== "undefined" ? self : this);
