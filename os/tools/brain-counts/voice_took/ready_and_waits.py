@@ -150,19 +150,25 @@ def read(told, finds=False):
         return called + [line for line in now if line in waits and line not in called and not there_already(line, moment, its)]
 
     # When its name was surely heard, by its sound, and since when it can have been said ("Hey" comes before the first sign): `NameHeard`, `called_beside.rs`.
-    called_at = sorted((min(body["hearing"] or at, at) if body.get("hearing") else at) - SAID_BEFORE for sent, body in of["name/heard"] if body["score"] >= ITS_NAME for at in [lamp(sent) - body["ago_ms"] * 1000])
-
+    # One hearing is told again and again as the ear gets surer: its first sign says where it was said, and the first sure word of it since when that is known (Rebrand, 14:01).
+    sure_since = {}
+    for sent, body in of["name/heard"]:
+        if body["score"] >= ITS_NAME:
+            at = lamp(sent) - body["ago_ms"] * 1000
+            first = min(body["hearing"], at) if body.get("hearing") else at
+            sure_since.setdefault(body.get("hearing") or at, (first - SAID_BEFORE, lamp(sent)))
+    called_at = sorted(sure_since.values())
     # Each name is of the line that was open as it was heard; with none open, of the next one, if that begins within a second and a half (`NameHeard::opens`).
     names_of = collections.defaultdict(list)
-    for at in called_at:
+    for at, sure_us in called_at:
         heard_us = at + SAID_BEFORE
         its = next((one for one in reversed(order) if began[one] <= heard_us < over.get(one, float("inf"))), None) or next((one for one in order if heard_us < began[one] <= heard_us + BEFORE), None)
         if its:
-            names_of[its].append(at)
+            names_of[its].append((at, sure_us))
 
     def name_in(line, until=float("inf")):
-        """Since when the first name surely heard in that line can have been said, up to `until`."""
-        return next((at for at in names_of[line] if at + SAID_BEFORE < until), None)
+        """Since when the first name in that line can have been said, that the ear was sure of by `until`."""
+        return next((at for at, sure_us in names_of[line] if sure_us < until), None)
 
     def like(line):
         """What that line of the asker's was like, for the ear's rule of the first 1.8 s: it knows them by a longer one only if nobody had spoken in it before its name."""
@@ -180,19 +186,20 @@ def read(told, finds=False):
 
     # Whose line the voice says it owes an answer to, or gives one: the ear holds the open line against that one alone.
     named = [(body["at_us"], body.get("answers")) for _, body in of["voice/now"]]
-    named_at = [at for at, _ in named]
+    # Each holds until the next one, and no longer than it is good for.
+    holds = [(at, min([at + GOOD_FOR] + [then for then, _ in named[n + 1:n + 2]]), line) for n, (at, line) in enumerate(named)]
 
     def names(its, since, until):
         """Whether it named one of the asker's lines at any moment of that; None where that isn't known. It says it once a second, and each is good for three (`VoiceNow::GOOD_FOR`):
         one that is older says nothing, and a "no" wants the whole time covered (Rebrand on #13196, 30 December, 13:00)."""
-        told = named[max(0, bisect.bisect_right(named_at, since) - 1):bisect.bisect_left(named_at, until)]
-        if any(line in its and min(at + GOOD_FOR, until) > since for at, line in told):
+        told = [(at, to, line) for at, to, line in holds if to > since and at < until]
+        if any(line in its for _, _, line in told):
             return True
         covered = since
-        for at, _ in told:
+        for at, to, _ in told:
             if at > covered:
                 return None
-            covered = max(covered, at + GOOD_FOR)
+            covered = to
         return False if covered >= until else None
 
     def speech(line):
@@ -293,7 +300,7 @@ def read(told, finds=False):
             asked = asks_from(line)
             # The one of the asker's lines that the ear holds it against is the one the voice names; where that isn't told, the only one there is.
             until = min(over.get(line, heard), heard)
-            told = {one for at, one in named if one in its and at + GOOD_FOR > (asked or until) and at < until}
+            told = {one for at, to, one in holds if one in its and to > (asked or until) and at < until}
             asker = like(next(iter(told)) if len(told) == 1 else next(iter(its)) if not told and len(its) == 1 else None)
             beside = facts.get("the voice goes on beside")
             # A name in the open line makes that one a call, whoever said it: the caller's own over their words as well (Hear 2 on #13196, 30 December, 13:48).

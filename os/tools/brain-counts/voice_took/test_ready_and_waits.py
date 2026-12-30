@@ -193,9 +193,13 @@ class Ready(unittest.TestCase):
             self.assertEqual(why(13.9, [its, *other(13.2), *told]), [(says, 1800)], told)
         # A name in the open line comes before all that; one behind its end, or not a sure one, doesn't count.
         self.assertEqual([kinds(name(7.4), name(*at))["why"] for at in ((11,), (9.9,), (11, 0.85), (13.5,), (9.0,))], [*["its name was heard in that line"] * 2, *["not known whom the voice named"] * 3])
+        # Known as sure only later: from then on (Rebrand, 30 December, 14:01).
+        rising = lambda sent: [(12.4, "name/heard", {"hearing": 12 * S, "score": 0.65, "ago_ms": 100, "rising": True}), (sent, "name/heard", {"hearing": 12 * S, "score": 0.96, "ago_ms": 100})]
+        self.assertEqual([kinds(name(7.4), *rising(sent))["why"] for sent in (12.8, 13.8)], ["its name was heard in that line", "not known whom the voice named"])
         # Of two lines of theirs it's the one that the voice names (Rebrand, 30 December, 13:30).
         also = [(9.95, "mind/decision", {"id": "d-1", "cause": "line", "cause_id": "l-1", "also": ["l-0"]}), turn("l-0", "speaking", 4), turn("l-0", "ended", 5.6), line("l-0", 5.8, 1), name(4.4), name(8.6)]
-        self.assertEqual([kinds(*also, *told)["asker"] for told in ([now(11.9, "l-1")], [now(11.9, "l-0")], [])], [R.SAYS_NOTHING[1], "short", "not known which"])
+        self.assertEqual([kinds(*also, *told)["asker"] for told in ([now(11.9, "l-1")], [now(11.9, "l-0")], [now(11, "l-0"), now(11.9, "l-1")], [now(11, "l-0"), now(12.5, "l-1")], [])],
+                         [R.SAYS_NOTHING[1], "short", R.SAYS_NOTHING[1], "not known which", "not known which"])
         self.assertEqual(day(10.3, 13.9, [its, *other(13.2)])["stood_for"][0]["asker"], "short")
         (said,) = day(10.3, 12.6, [its, *other(13.2, turn("l-2", "goes_on", 12.5))])["stood_for"]
         self.assertEqual((said["why"], round(said["said_after"], -1), round(said["from_asked"], -1)), ("said", 500, 600))
