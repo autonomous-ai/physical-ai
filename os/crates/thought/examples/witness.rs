@@ -12,7 +12,7 @@
 //! changes none; that everybody has left was wrong four times of six on 30 December. What leaned on either would miss just what the lamp misses.
 //!
 //! **The file**, new, for its owner alone (0600), has one JSON a line: `at_ms`, when the picture was taken; `text`, the whole answer; `pose`, how the arm stood then, as
-//! a lamp that turns away has less to see; and `took_ms`. In brackets stands what is no answer: `(no answer)`, none in 8 s; `(no picture)`, once as it begins, for as
+//! a lamp that turns away has less to see; and `took_ms`. In brackets stands what is no answer: `(no answer)`, none in 8 s; `(forgotten)`, what stood before it is gone; `(no picture)`, once as it begins, for as
 //! long as there is none or no yes: **then nobody knows, and it is no quiet minute.** What was written goes with a forget, of one thing too, as nobody can tell here
 //! which line has it.
 //!
@@ -252,7 +252,8 @@ impl Witness<'_> {
             let took_ms = asked.elapsed().as_millis() as u64;
             told.longest_ms = told.longest_ms.max(took_ms);
             let forgot = self.forgets(out, told)?;
-            if forgot || !(self.may_look)() {
+            // The slide may have been shut meanwhile, too.
+            if forgot || !(self.may_look)() || (self.picture)().is_none() {
                 told.dropped += 1;
                 continue;
             }
@@ -275,6 +276,8 @@ impl Witness<'_> {
         out.set_len(0)?;
         out.seek(SeekFrom::Start(0))?;
         told.forgets += 1;
+        // Or the readers would think that it began late.
+        write(out, &json!({"at_ms": unix_ms(), "text": "(forgotten)"}))?;
         Ok(true)
     }
 }
@@ -331,8 +334,16 @@ fn run() -> Result<(), String> {
     let mut forgot = move || {
         let mut any = false;
         for topic in [&mut all, &mut one] {
-            while let Ok(Some(message)) = topic.recv(Duration::ZERO) {
-                any |= !message.expired;
+            // One that can't be read is one: rather an hour lost than a line kept that somebody wanted gone.
+            loop {
+                match topic.recv(Duration::ZERO) {
+                    Ok(Some(message)) => any |= !message.expired,
+                    Ok(None) => break,
+                    Err(_) => {
+                        any = true;
+                        break;
+                    }
+                }
             }
         }
         any
@@ -498,6 +509,7 @@ mod tests {
             let line: serde_json::Value = serde_json::from_str(line).unwrap();
             assert!(
                 line["text"] == "(no picture)"
+                    || line["text"] == "(forgotten)"
                     || line["took_ms"].is_u64() && line.get("pose").is_some()
             );
             (
@@ -559,7 +571,10 @@ mod tests {
         room.forgot.borrow_mut().push(3);
         let model = Sees::default();
         let (lines, told) = watched(&room, &model, 5);
-        assert_eq!(texts(&lines), ["seen: a cup", "seen: a desk"]);
+        assert_eq!(
+            texts(&lines),
+            ["(forgotten)", "seen: a cup", "seen: a desk"]
+        );
         assert_eq!((told.forgets, told.dropped), (1, 1));
     }
 
