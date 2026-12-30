@@ -1,0 +1,16 @@
+c65ee5705a, what_turned.py over the same two hours, 15:51 then 14:40, only rows whose air isn't the frozen reading (697 of 139415, 649 of 130931); only the air may be read
+
+59 min of world/state
+| part | every turn | known turns | steady turns | which known ones |
+|---|---:|---:|---:|---|
+| how it feels | 0 | 0 | 0 |  |
+| dust | 0 | 0 | 0 |  |
+| dark in the picture | 0 | 0 | 0 |  |
+| the person's own light | 0 | 0 | 0 |  |
+55 min of world/state
+| part | every turn | known turns | steady turns | which known ones |
+|---|---:|---:|---:|---|
+| how it feels | 7 | 7 | 7 | stuffy > very_stuffy 4, very_stuffy > stuffy 3 |
+| dust | 0 | 0 | 0 |  |
+| dark in the picture | 0 | 0 | 0 |  |
+| the person's own light | 0 | 0 | 0 |  |
