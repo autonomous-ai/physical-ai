@@ -284,7 +284,6 @@ fn the_window_resets_whenever_the_gate_closes_or_on_standing_up() {
         Closed::SleepUnknown,
         Closed::Nobody,
         Closed::NoOptIn,
-        Closed::NotSaidYet,
     ] {
         fill(&mut pose, at);
         let resets = pose.counts().resets;
@@ -395,43 +394,6 @@ fn nothing_is_said_while_the_privacy_is_on() {
             .map(|p| (p.window_s, p.bad_share))
             .collect::<Vec<_>>(),
         [(60, 1.0)]
-    );
-}
-
-#[test]
-fn posture_takes_no_frame_until_its_line_was_said() {
-    let mock = Mock::start(vec![Reply::Ergo(Some(good()))]);
-    let mut pose = pose(&mock);
-    // Activity's gate open, but only the plain on line said.
-    let plain = gate(Ok(()), false);
-    assert_eq!(plain, Err(Closed::NotSaidYet));
-    assert!(pose.step(0, plain, false).is_none());
-    assert!(!pose.ready(0), "no mark asked for posture");
-    pose.frame(0, &meta(), &jpeg());
-    assert!(!pose.in_flight());
-    assert_eq!(pose.counts().sent, 0);
-    assert_eq!(pose.counts().dropped, 1);
-    // A closed frames' gate stays its own reason.
-    assert_eq!(
-        gate(Err(Closed::PrivacyClosed), true),
-        Err(Closed::PrivacyClosed)
-    );
-    // The posture line said: frames flow.
-    let said = gate(Ok(()), true);
-    assert_eq!(said, Ok(()));
-    assert!(pose.step(S, said, false).is_none(), "no sample yet");
-    send(&mut pose, S);
-    assert!(
-        settle(&mut pose, S, said).is_empty(),
-        "one sample: not said"
-    );
-    assert_eq!(pose.counts().answered, 1);
-    let seen = mock.wait_for(|seen| closed_count(seen) == 1);
-    assert_eq!(
-        seen.iter()
-            .filter(|seen| matches!(seen, Seen::Frame(_)))
-            .count(),
-        1
     );
 }
 
@@ -550,12 +512,11 @@ fn as_serve(
     stood_up: bool,
 ) -> Served {
     scene.renew(now);
-    let inputs = scene.readings.inputs(scene.opted_in, true, now);
+    let inputs = scene.readings.inputs(scene.opted_in, now);
     let on_track = scene.readings.on_track(now);
     let gate = crate::gate::may_request(&inputs);
     let desk = crate::gate::may_request(&crate::gate::Inputs {
         opted_in: true,
-        said_on: true,
         privacy_open: Some(true),
         asleep: Some(false),
         ..inputs
