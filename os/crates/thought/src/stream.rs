@@ -4838,6 +4838,17 @@ impl Stream {
         (self.slight.iter()).any(|(at, told)| *at == at_us && told == what)
     }
 
+    /// Whether what was said is known to have been for somebody else, a phone or a pet, or to have come out of a radio or from nobody: it ends no question
+    /// whether a skill fits. What they say to themselves may be of them ("my back hurts"), and so may a line of which nobody has
+    /// told, or could tell, whom it was for.
+    fn is_for_others(&self, heard: &Heard) -> bool {
+        use pai_msgs::SaidTo::{NotKnown, Themselves};
+        let to = self.said_to.iter().find(|(line, _)| *line == heard.line);
+        heard.to_lamp != Some(true)
+            && !self.asked_to_be_quiet(&heard.line)
+            && to.is_some_and(|(_, to)| !matches!(to, Themselves | NotKnown))
+    }
+
     /// Whether it is a line of which nobody has said yet whom it was for. The skill question is asked of it once that is
     /// known: asked before, it was asked again a second later, for each sentence in a room full of people.
     fn not_judged_yet(&self, past: &Happening) -> bool {
@@ -5224,13 +5235,18 @@ impl Stream {
     /// changes nothing, so an answer that takes long still counts while all is as it was. Nor does what is nothing new to weigh
     /// ([`crate::weigh::is_new`]): that a head turned to the lamp or away. The next question has it, and comes once this one is answered. With
     /// each ending it, somebody at a desk who looked up every few seconds had 50 of 73 questions cut off before a word, in air that had long
-    /// been stuffy (Sixth on #13165, 30 Dec); one in five takes over ten seconds.
+    /// been stuffy (Sixth on #13165, 30 Dec); one in five takes over ten seconds. Nor does a sentence for somebody else ([`Self::is_for_others`]): two thirds
+    /// of these questions were let go before an answer, 5,131 of 7,575 on a day among people, all of them sent (29 Dec, #13196).
     fn fit_passed(&mut self, view: &View) {
         let Some(asking) = &self.fitting else {
             return;
         };
         let over = self.past.iter().find_map(|past| match past.what {
-            What::Heard(_) if past.came_us > asking.asked_us && !self.not_judged_yet(past) => {
+            What::Heard(ref heard)
+                if past.came_us > asking.asked_us
+                    && !self.not_judged_yet(past)
+                    && !self.is_for_others(heard) =>
+            {
                 Some("over_somebody_spoke")
             }
             // Told while it waited for a step, it is on the list with the same time.
