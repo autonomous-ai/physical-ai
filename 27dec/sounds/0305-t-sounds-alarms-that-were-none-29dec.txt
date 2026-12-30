@@ -1,0 +1,11 @@
+368056fd6d, alarms_that_were_none.py, 29 Dec 08:02 to 18:02
+
+record 1: 70061 windows, 9.7 hours heard
+  Smoke detector, smoke alarm: at 0.1: 2 windows, first in 0, 0 times; at 0.3: 0 windows, first in 0, 0 times; at 0.5: 0 windows, first in 0, 0 times; at 0.7: 0 windows, first in 0, 0 times; own voice there at 0.5 as it began: 0
+  Fire alarm: never among the five at 0.1 and more
+  Siren: at 0.1: 190 windows, first in 88, 67 times; at 0.3: 73 windows, first in 45, 33 times; at 0.5: 45 windows, first in 27, 20 times; at 0.7: 20 windows, first in 16, 14 times; own voice there at 0.5 as it began: 1: can't be told as it is
+  Alarm: at 0.1: 320 windows, first in 127, 111 times; at 0.3: 73 windows, first in 34, 27 times; at 0.5: 40 windows, first in 19, 14 times; at 0.7: 20 windows, first in 7, 6 times; own voice there at 0.5 as it began: 0: can't be told as it is
+  Civil defense siren: at 0.1: 96 windows, first in 0, 0 times; at 0.3: 26 windows, first in 0, 0 times; at 0.5: 8 windows, first in 0, 0 times; at 0.7: 1 windows, first in 0, 0 times; own voice there at 0.5 as it began: 0
+  Screaming: at 0.1: 6 windows, first in 2, 2 times; at 0.3: 0 windows, first in 0, 0 times; at 0.5: 0 windows, first in 0, 0 times; at 0.7: 0 windows, first in 0, 0 times; own voice there at 0.5 as it began: 0
+  Shatter: at 0.1: 1 windows, first in 0, 0 times; at 0.3: 0 windows, first in 0, 0 times; at 0.5: 0 windows, first in 0, 0 times; at 0.7: 0 windows, first in 0, 0 times; own voice there at 0.5 as it began: 0
+  Glass: at 0.1: 92 windows, first in 41, 38 times; at 0.3: 16 windows, first in 9, 8 times; at 0.5: 7 windows, first in 4, 3 times; at 0.7: 2 windows, first in 2, 1 times; own voice there at 0.5 as it began: 0: can't be told as it is
