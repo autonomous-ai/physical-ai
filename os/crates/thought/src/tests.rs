@@ -5480,6 +5480,59 @@ async fn the_record_says_what_ended_a_question() {
     }
 }
 
+/// Somebody who has come turns to the lamp and away every few seconds: that ends no question being asked, and it is answered.
+/// Somebody who comes still ends it. Kai with stuffy air, 30 Dec: 50 of 73 questions were let go unanswered as they turned.
+#[tokio::test]
+async fn a_face_that_came_turning_ends_no_question() {
+    const S: u64 = 1_000_000;
+    let one = json!({"track": "t1", "ids": ["t1"], "near": true, "visit": {"id": "v1"}});
+    let two = json!({"track": "t2", "ids": ["t2"], "near": true, "visit": {"id": "v2"}});
+    let at = |people: serde_json::Value| View {
+        world: json!({"here": {"someone": true, "since_us": 1}, "people": people}),
+        ..awake()
+    };
+    let did = |kinds: &[&str], track: &str| {
+        let told: Vec<String> = kinds
+            .iter()
+            .map(|kind| format!("{kind} ({track})"))
+            .collect();
+        Fresh {
+            events: told.clone(),
+            of_faces: told.into_iter().map(|told| (told, track.into())).collect(),
+            ..Fresh::default()
+        }
+    };
+    for (kinds, track, people, ended) in [
+        (&["facing", "facing_away"][..], "t1", json!([one]), "whole"),
+        (
+            &["face_came"][..],
+            "t2",
+            json!([one, two]),
+            "over_facts_changed",
+        ),
+    ] {
+        let water = skill("sip-of-water", "A hint to drink.", &[], false);
+        let (hand, kept) = pai_ipc::day_record::DayRecord::for_test();
+        let (_model, stream) = Picks::stream(&[], &[water]);
+        let mut stream = stream.marked("r1").recorded(hand, "qwen");
+        let _ = stream.poll(60 * S, &at(json!([one])), Fresh::default());
+        let _ = stream.poll(61 * S, &at(people.clone()), did(kinds, track));
+        for later in 1..40 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            let _ = stream.poll(
+                61 * S + later * 100_000,
+                &at(people.clone()),
+                Fresh::default(),
+            );
+        }
+        let ends: Vec<_> = (kept.try_iter())
+            .filter(|row| row.what == "answered" && row.id == "r1-1-fits")
+            .map(|row| row.facts["ended"].clone())
+            .collect();
+        assert_eq!(ends, [json!(ended)], "{kinds:?}");
+    }
+}
+
 /// An answer that takes long counts for as long as the moment it was asked for lasts, and no longer:
 /// minutes that pass change nothing, somebody who comes does.
 #[tokio::test]

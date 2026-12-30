@@ -2003,6 +2003,10 @@ pub struct Stream {
     stay: std::collections::BTreeMap<String, Option<String>>,
     /// What a face did that hasn't, when it came in and as it was told: it is told, and is no news to the skill question.
     across: Vec<(u64, String)>,
+    /// What a face did that had come, as it was told: news to the next skill question, and no end to one being asked, as how they
+    /// sit is none to [`Self::changed`]. Kai with stuffy air, a person in view who looked up and away every few seconds: 50 of
+    /// 73 questions were let go unanswered, and none picked (30 Dec).
+    of_came: Vec<(u64, String)>,
     /// The facts it was last asked with, and how many times it was asked.
     fitted: (Asked, u64),
     /// Those facts, and the skills picked while nothing else was so: each has one turn in a moment.
@@ -2252,6 +2256,7 @@ impl Stream {
             came: Vec::new(),
             stay: std::collections::BTreeMap::new(),
             across: Vec::new(),
+            of_came: Vec::new(),
             fitted: (None, 0),
             had: (None, Vec::new()),
             fits_asked_us: None,
@@ -4177,6 +4182,12 @@ impl Stream {
         (self.across.iter()).any(|(at, told)| *at == at_us && told == what)
     }
 
+    /// Whether what happened at `at_us`, told as `what`, is of a face alone that had come to the lamp ([`Self::of_came`]).
+    /// Whoever comes is in [`Self::changed`]'s stay, and ends a question by that.
+    fn is_of_came(&self, at_us: u64, what: &str) -> bool {
+        (self.of_came.iter()).any(|(at, told)| *at == at_us && told == what)
+    }
+
     /// Whether it is a line of which nobody has said yet whom it was for. The skill question is asked of it once that is
     /// known: asked before, it was asked again a second later, for each sentence in a room full of people.
     fn not_judged_yet(&self, past: &Happening) -> bool {
@@ -4552,7 +4563,8 @@ impl Stream {
     /// Lets the question go once the moment it was asked for is over: something [changed](Self::changed),
     /// somebody spoke ("stop", "no more of that"), or something happened in the room: a skill for a pat or
     /// a laugh waited out whatever was still thought about. It is asked anew at once, with that. Time that passed
-    /// changes nothing, so an answer that takes long still counts while all is as it was.
+    /// changes nothing, so an answer that takes long still counts while all is as it was. Nor does a face that had come
+    /// turning to it or away ([`Self::of_came`]): the next question is told of it.
     fn fit_passed(&mut self, view: &View) {
         let Some(asking) = &self.fitting else {
             return;
@@ -4563,13 +4575,17 @@ impl Stream {
             }
             // Told while it waited for a step, it is on the list with the same time.
             What::World(ref what)
-                if !asking.events.contains(&past.at_us) && !self.is_across(past.at_us, what) =>
+                if !asking.events.contains(&past.at_us)
+                    && !self.is_across(past.at_us, what)
+                    && !self.is_of_came(past.at_us, what) =>
             {
                 Some("over_it_happened")
             }
             _ => None,
         });
-        let waits = |(at_us, _): &(u64, String)| !asking.events.contains(at_us);
+        let waits = |(at_us, what): &(u64, String)| {
+            !asking.events.contains(at_us) && !self.is_of_came(*at_us, what)
+        };
         let over = over.or_else(|| self.waiting_news().any(waits).then_some("over_it_happened"));
         let changed = || self.changed(view, asking.asked_us) != asking.moment;
         if let Some(why) = over.or_else(|| changed().then_some("over_facts_changed")) {
@@ -5165,10 +5181,15 @@ impl Stream {
             waits || self.past.iter().any(listed)
         };
         let mut across = std::mem::take(&mut self.across);
+        let mut of_came = std::mem::take(&mut self.of_came);
         across.retain(told);
-        let far = (fresh.of_faces.into_iter()).filter(|(_, track)| !self.has_come(track));
-        across.extend(far.map(|(told, _)| (now_us, told)));
+        of_came.retain(told);
+        let (came, far): (Vec<_>, Vec<_>) =
+            (fresh.of_faces.into_iter()).partition(|(_, track)| self.has_come(track));
+        across.extend(far.into_iter().map(|(told, _)| (now_us, told)));
+        of_came.extend(came.into_iter().map(|(told, _)| (now_us, told)));
         self.across = across;
+        self.of_came = of_came;
         self.events
             .extend(fresh.events.into_iter().map(|event| (now_us, event)));
         self.events
