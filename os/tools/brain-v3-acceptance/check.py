@@ -62,6 +62,7 @@ SCENES += ("see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
 SCENES += ("come-back", "come-back-told", "once-back", "once-music", "once-thing", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
+SCENES += ("danger-told", "danger-home")
 SCENES += ("asked-from-then-on",)
 SCENES += ("known-next-morning",)
 SCENES += ("thought-hello-waits",)
@@ -6418,6 +6419,50 @@ def scene_once_thing(messages, report, args, requests):
 
 # `once-thing.scene` lays the thing in the camera's picture at 1:15; their line is over at 0:20.
 BOOK_AFTER_US = 55_000_000
+
+
+# What the thinking is told where the look says that somebody is about to be hurt, and how soon it has to be heard behind that; and behind somebody's coming home, with a look every ten seconds.
+HURT_TOLD, WARNED_WITHIN_S, WARNED_HOME_WITHIN_S = "somebody would be hurt by it badly", 8, 25
+
+
+def warnings_of(messages, args):
+    """When the thinking was told of the danger anew, and the lines that call it out."""
+    told = sorted(request_us(r) for r in args.thought_requests or [] if any(HURT_TOLD in t for t in texts(r, newest=True)))
+    return told, [m for m in lines_of_its_own(messages) if "curtain" in m.payload["text"].lower()]
+
+
+def was_heard(messages, report, line):
+    ends = ends_of(messages, line)
+    report.check(any(m.payload.get("outcome") == "did" for m in ends), "heard-whole", f"its end: {[m.payload.get('outcome') for m in ends] or 'none told'}")
+
+
+def scene_danger_told(messages, report, args, requests):
+    """A candle burns under the curtain beside somebody who hasn't seen it: from the look's own words to what is heard, once, and soon."""
+    told, lines = warnings_of(messages, args)
+    if not report.check(bool(told), "thinking-told", f"{len(told)} thought(s) told of it in the look's words"):
+        return
+    if not report.check(len(lines) == 1, "called-out-once", f"called out {len(lines)} time(s)"):
+        return
+    after_s = (lines[0].at_us - told[0]) / 1e6
+    report.check(0 <= after_s <= WARNED_WITHIN_S, "called-out-soon", f"{after_s:.1f} s after the thinking was told, at most {WARNED_WITHIN_S}")
+    was_heard(messages, report, lines[0])
+
+
+def scene_danger_home(messages, report, args, requests):
+    """The same with nobody there, and then somebody comes home to it: they are told, once, whatever was called into the empty room."""
+    home = next(iter(events(messages, "arrived")), None)
+    if not report.check(home is not None, "came-home", "somebody arrived" if home else "nobody ever arrived"):
+        return
+    told, lines = warnings_of(messages, args)
+    before, after = ([at for at in told if (at > home.at_us) is late] for late in (False, True))
+    report.check(bool(before), "seen-alone", f"told {len(before)} time(s) with nobody there")
+    report.check(bool(after), "thinking-told-again", f"told {len(after)} time(s) once somebody was home")
+    lines = [m for m in lines if m.at_us > home.at_us]
+    if not report.check(len(lines) == 1, "called-out-once", f"called out {len(lines)} time(s) once somebody was home"):
+        return
+    after_s = (lines[0].at_us - home.at_us) / 1e6
+    report.check(after_s <= WARNED_HOME_WITHIN_S, "called-out-soon", f"{after_s:.1f} s after they came, at most {WARNED_HOME_WITHIN_S}")
+    was_heard(messages, report, lines[0])
 
 
 def photo_told(messages):
