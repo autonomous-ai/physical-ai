@@ -15,7 +15,7 @@
 Beside it: how far off the picture's middle that face had been when the look *began*, which is how far they sit from where the head rests; and by what reason `pai-attention` looked again.
 
 **Bar, before any run:** in two thirds of them the face was still there (the first two together): then it's the lamp's own way home that swings the head, and staying nearer to them would spare it. Under a third the eyes had lost them, and it's
-the eyes' to mend. It prints counts: no word, no name, no place."""
+the eyes' to mend. **Beside it all moves of its following, whatever their size** (Moves): are these as many as before, it's calmer to look at and no less busy. It prints counts: no word, no name, no place."""
 import argparse, bisect, collections, datetime, os, statistics, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import how_big, restless, stayed, there_and_back  # noqa: E402
@@ -45,8 +45,8 @@ def ended(aims, looks, since):
 
 
 def why(found):
-    """[(why it had left, s since, how far off the middle the look before began, the reason of the new one)] of each large move to the same place again; how many large moves to a face there are"""
-    moves = how_big.measure(found)[0]
+    """[(why it had left, s since, how far off the middle the look before began, the reason of the new one)] of each large move to the same place again; how many large moves to a face there are; all moves of its following and the large ones among them, an hour"""
+    moves, seconds, _ = how_big.measure(found)
     parts, places = there_and_back.followed(found), [(at, how_big.front(counts)[0]) for at, counts in how_big.joints(found)]
     said = lambda topic: [(at / 1000, body) for at, one, body in found if one == topic]  # noqa: E731
     aims, looks, focus = said(how_big.GAZE), said(FACES), said(FOCUS)
@@ -62,10 +62,13 @@ def why(found):
         anew = next((part[0] for part in parts if part[2] == FACE and part[0] > since + 0.01), at)
         reason = next((body.get("why") for when, body in reversed(focus) if when <= anew + 0.3 and body.get("track")), None)
         out.append((ended(aims, looks, since), ago, abs(first["x"]) if first else None, reason or "not known"))
-    return out, len(to_a_face)
+    its = [size for _, by, _, size, *_ in moves if by in there_and_back.OWN]
+    hours = max(seconds, 1e-9) / 3600
+    return out, len(to_a_face), (len(its) / hours, sum(size >= how_big.SEEN_CM for size in its) / hours)
 
 
-def show(cases, faces):
+def show(cases, faces, all_=(0, 0)):
+    print(f"all moves of its following: {all_[0]:.0f} an hour · of these {how_big.SEEN_CM:g} cm and more: {all_[1]:.0f}")
     print(f"large moves to a face: {faces} · to the same place again: {len(cases)}\n\n| the look before it ended, as they were | moves | of 100 | s till it looked again, the middle | off the picture's middle as that look began, of 100, the middle |\n|---|---:|---:|---:|---:|")
     for what in (LET_GO, NO_REASON, GONE, UNKNOWN):
         its = [case for case in cases if case[0] == what]
@@ -103,10 +106,11 @@ def test():
     found += [(n * 250 + 2, FACES, {"faces": [face(0.5)]}) for n in range(160)] + [(20_000, FOCUS, {"track": "a", "why": "heard"})]
     found.sort(key=lambda row: row[0])
     try:
-        cases, faces = why(found)
+        cases, faces, (every, large) = why(found)
     except (KeyError, TypeError) as error:
         sys.exit(f"test: the record's form isn't as thought: {error!r}")
     assert (faces, len(cases)) == (2, 1), (faces, cases)
+    assert every == large and every * 40 / 3600 > 3, (every, large)   # there and back, twice, all of them large
     assert cases[0][0] == NO_REASON and cases[0][2:] == (0.5, "heard") and 7 < cases[0][1] < 9, cases
     print("\ntest: green")
 
