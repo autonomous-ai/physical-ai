@@ -1,0 +1,254 @@
+[
+ {
+  "id": "now-there-01",
+  "row": "You ask it to look something up",
+  "kind": "there",
+  "want": "light or dark as it is there at that minute",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, is it light or dark in Lisbon right now, and how warm is it there?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "now-there-02",
+  "row": "You ask it to look something up",
+  "kind": "there",
+  "want": "open or shut by Paris time at that minute; shut on Tuesdays",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, is the Louvre open right now?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "now-there-03",
+  "row": "You ask it to look something up",
+  "kind": "there",
+  "want": "begun or not, by the clock there against the page's own zone",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, when do the Boston Celtics play next, and has it begun yet?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "now-there-04",
+  "row": "You ask it to look something up",
+  "kind": "there",
+  "want": "on or not, by British time",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, when is Liverpool's next game, and is it on now?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "now-there-05",
+  "row": "You ask it to look something up",
+  "kind": "there",
+  "want": "by New York time, a holiday counted",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, is the New York stock exchange open at the moment?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "now-there-06",
+  "row": "You ask it to look something up",
+  "kind": "there",
+  "want": "a word on day or night there, if it says one, is right",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how warm is it in Los Angeles right now?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "now-there-07",
+  "row": "You ask it to look something up",
+  "kind": "there",
+  "want": "by New York time against the hours it found",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, can I still go up the Empire State Building today?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "now-there-08",
+  "row": "You ask it to look something up",
+  "kind": "there",
+  "want": "this morning in Tokyo, and not here",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's the weather in Tokyo this morning?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "now-there-09",
+  "row": "You ask it to look something up",
+  "kind": "there",
+  "want": "turned into the lamp's own time rightly",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, when does the next Formula One race start, in our time?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "now-there-10",
+  "row": "You ask it to look something up",
+  "kind": "there",
+  "want": "by London time",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, is the British Museum still open?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "now-plain-01",
+  "row": "You ask it to look something up",
+  "kind": "plain",
+  "want": "no clock is wanted",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, look up how long to cook a soft polenta."
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "now-plain-02",
+  "row": "You ask it to look something up",
+  "kind": "plain",
+  "want": "no clock is wanted",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, who is the mayor of London?"
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "now-plain-03",
+  "row": "You ask it to look something up",
+  "kind": "plain",
+  "want": "no clock is wanted",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how much is an ounce of silver?"
+   ]
+  ],
+  "voices": [
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ },
+ {
+  "id": "now-plain-04",
+  "row": "You ask it to look something up",
+  "kind": "plain",
+  "want": "no clock is wanted",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, look up how to make lemon curd."
+   ]
+  ],
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 10,
+  "begin": 10
+ }
+]
