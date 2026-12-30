@@ -6,7 +6,8 @@
     topics: mind/decision voice/line hearing/line call/verdict
 
 In the second head's hour of 30 December its thinking had 16 remarks said, in the first head's none (prints 4359 and 4299 on #13196). Between the two came that others' talk is thought about once they have stopped: then it is quiet, and a remark finds room.
-A remark is one of the thinking's that was said (`lost_remarks.said`). **Behind others' talk:** a line that somebody said and that wasn't for the lamp had ended at most 20 s before. **Taken up:** within 20 s of its last words somebody says something that is settled as for the lamp.
+A remark is one of the thinking's that was said (`lost_remarks.said`). **Behind others' talk:** a line that somebody said and that wasn't for the lamp had ended at most 20 s before. **Taken up:** within 20 s of its last words somebody says something that is settled as for the lamp, and begins it once the remark has begun: who was speaking to it already took nothing up.
+A line is over when it is first told as final. It is told again with better words and until the mind has it, seconds later (Reviewer 6, #13196).
 
 **Set before any run:** *it butts in* if more than half of its remarks come behind others' talk *and* at most 1 in 10 of those is taken up. *It finds its moment* if at least 1 in 3 of them is. Between: neither. Fewer than ten behind others' talk: too few.
 *It can't say* whether a remark fitted, nor whether somebody laughed or only looked up; who wasn't answered may still have liked it. Another hour has other people in it."""
@@ -27,19 +28,21 @@ ROWS = ("behind others' talk", "behind a line for the lamp", "in a quiet of 20 s
 
 
 def lines(told):
-    """([ms at which each line of others' was over], [the same of each for the lamp]), by the last that was heard of it. A noise and the lamp's own voice are nobody's."""
-    last, whose = {}, {}
+    """([(ms at which it was over, ms at which it began) of each line of others'], [the same of each for the lamp]). A noise and the lamp's own voice are nobody's."""
+    ends, whose = {}, {}
     for at, topic, body in told:
-        if topic == "hearing/line" and body.get("line") and (body.get("words") or "").strip():
-            last[body["line"]] = at
+        if topic == "hearing/line" and body.get("line") and body.get("final") is True:
+            over, begun, words = ends.get(body["line"], (at, at - ((body.get("sound") or {}).get("for_ms") or 0), False))
+            ends[body["line"]] = over, begun, words or bool((body.get("words") or "").strip())
         elif topic == "call/verdict" and body.get("settled") is True and body.get("line"):
             whose[body["line"]] = "for it" if (body.get("called") or {}).get("open") is True else "nobody's" if body.get("said_to") in NOBODYS else "others'"
-    return tuple(sorted(at for line, at in last.items() if whose.get(line) == name) for name in ("others'", "for it"))
+    return tuple(sorted((over, begun) for line, (over, begun, words) in ends.items() if words and whose.get(line) == name) for name in ("others'", "for it"))
 
 
 def count(told):
     """[(ms at which it was over, which of ROWS, s behind that line or None, taken up)]"""
     others, its = lines(told)
+    over_at = [[over for over, _ in each] for each in (others, its)]
     starts, out = {}, []
     for at, topic, body in told:
         if topic == "voice/line" and body.get("ask"):
@@ -53,12 +56,12 @@ def count(told):
                 first[lost_remarks.step(body.get("cause_id"))] = min(each)
     for name, over in sorted(said.items(), key=lambda one: one[1]):
         begin = first.get(name, over)
-        before = [(lines_[n - 1], row) for lines_, row in ((others, ROWS[0]), (its, ROWS[1])) if (n := bisect.bisect_right(lines_, begin))]
+        before = [(lines_[n - 1], row) for lines_, row in zip(over_at, ROWS) if (n := bisect.bisect_right(lines_, begin))]
         at, row = max(before, default=(None, ROWS[2]))
         if at is None or begin - at > BEHIND_MS:
             at, row = None, ROWS[2]
-        n = bisect.bisect_right(its, over)
-        out.append((over, row, None if at is None else (begin - at) / 1000, n < len(its) and its[n] - over <= ANSWER_MS))
+        taken = any(over < end <= over + ANSWER_MS and begun >= begin for end, begun in its)
+        out.append((over, row, None if at is None else (begin - at) / 1000, taken))
     return out
 
 
@@ -78,7 +81,7 @@ def tell(found, hours, others):
 
 
 def test():
-    line = lambda at, name, opened=False, whom="person": [(at, "hearing/line", {"line": name, "words": "x"}), (at + 500, "call/verdict", {"line": name, "settled": True, "called": {"open": opened}, "said_to": whom})]  # noqa: E731
+    line = lambda at, name, opened=False, whom="person", long=1_000: [(at, "hearing/line", {"line": name, "words": "x", "final": True, "sound": {"for_ms": long}}), (at + 500, "call/verdict", {"line": name, "settled": True, "called": {"open": opened}, "said_to": whom})]  # noqa: E731
     remark = lambda at, n: [(at, "voice/line", {"ask": f"v-{n}"}), (at + 2_000, "voice/line", {"ask": f"v-{n}"}), (at + 2_500, "mind/decision", {"cause": "moment", "cause_id": f"s-{n}-0", "said": True, "says": [f"v-{n}"]})]  # noqa: E731
 
     def told(*parts):
@@ -90,6 +93,11 @@ def test():
     assert tell(count(told(*many)), 1.0, 12) == "it butts in"
     up = [line(n * 100_000 + 20_000, f"u{n}", True) for n in range(12)]
     assert tell(count(told(*many, *up[:4])), 1.0, 12) == "it finds its moment" and tell(count(told(*many, *up[:2])), 1.0, 12) == "neither" and tell(count(told(*many[:18])), 1.0, 9) == "too few to say"
+    # A line told once more, with better words or until it is had, was over when it was over; and who spoke to it before the remark began took nothing up.
+    more = lambda at, name: [(at, "hearing/line", {"line": name, "words": "x", "final": True, "again": "better"})]  # noqa: E731
+    assert count(told(line(10_000, "a"), more(16_000, "a"), remark(14_000, 1)))[0][1:] == (ROWS[0], 4.0, False)
+    assert count(told(line(10_000, "a"), more(38_000, "a"), remark(40_000, 1)))[0][1:] == (ROWS[2], None, False)
+    assert [count(told(line(10_000, "a"), remark(14_000, 1), line(18_000, "b", True, long=long)))[0][3] for long in (6_000, 1_500)] == [False, True]
     # What answered somebody is no remark of its own.
     assert count(told([(1, "voice/line", {"ask": "v", "answers": "l"}), (2, "mind/decision", {"cause": "line", "said": True, "says": ["v"]})])) == []
     print("ok")
@@ -114,7 +122,7 @@ def main():
     if not {"hearing/line", "call/verdict"} <= seen:
         sys.exit(f"NOTHING READ from {given.begin} to {given.to}: of its topics only {', '.join(sorted(seen)) or 'none'}")
     found = [one for one in count(told) if begin <= one[0] < end]
-    return tell(found, (end - begin) / 3_600_000, sum(begin <= at < end for at in lines(told)[0]))
+    return tell(found, (end - begin) / 3_600_000, sum(begin <= at < end for at, _ in lines(told)[0]))
 
 
 if __name__ == "__main__":
