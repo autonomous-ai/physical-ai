@@ -14639,6 +14639,11 @@ fn who_arrives_begins_a_thought_and_a_glance_none() {
         assert!(crate::weigh::begins(kind), "{kind:?}");
     }
     for kind in [
+        Kind::FaceCame,
+        Kind::FaceGone,
+        Kind::Facing,
+        Kind::FacingAway,
+        Kind::FacedLine,
         Kind::Talking,
         Kind::Paused,
         Kind::TalkingOver,
@@ -14949,5 +14954,37 @@ async fn what_they_wait_for_is_asked_again_when_nobody_answered() {
         let (questions, all) = *model.0.lock().unwrap();
         assert!(asked.contains(&questions), "{failing}: {questions}");
         assert!(thoughts.contains(&all), "{failing}: {all}");
+    }
+}
+
+/// With no event of a face, whoever comes to an empty desk begins a thought by the fact that somebody is here, and the last to go another (Mirror PM, 30 December).
+#[tokio::test]
+async fn whoever_comes_to_an_empty_desk_begins_a_thought_and_the_last_to_go() {
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 10]);
+    let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+    let here = |someone: bool| {
+        let world = json!({"at_ms": 1_000, "people_in_view": u8::from(someone), "here": {"someone": someone, "since_us": 1}});
+        crate::stream::view(Some(&world), Some(true))
+    };
+    for (at_s, someone, asked, what) in [
+        (10, false, 1, "the first"),
+        (50, false, 0, "nobody is there"),
+        (90, true, 1, "somebody comes"),
+        (130, true, 0, "they are there still"),
+        (170, false, 1, "they have gone"),
+        (210, false, 0, "nobody is there"),
+    ] {
+        let view = here(someone);
+        let got = thoughts_in(
+            &mut stream,
+            &model,
+            (at_s, 30),
+            &view,
+            false,
+            Fresh::default(),
+        )
+        .await;
+        assert_eq!(got, asked, "{what}: {:?}", stream.take_news());
+        stream.take_news();
     }
 }
