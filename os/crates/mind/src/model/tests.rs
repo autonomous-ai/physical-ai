@@ -1063,3 +1063,27 @@ async fn a_rejected_answer_is_not_whole_in_the_journal() {
         .expect("missing request timing");
     assert!(line.contains(", not whole"), "{line}");
 }
+
+/// DeepSeek's thinking is off for the talk, and on for a question that is thought about first, on the same way. Another model may
+/// refuse the field, so there nobody thinks on that way.
+#[test]
+fn the_talks_model_thinks_first_only_where_it_is_known_how() {
+    let chat = |deepseek: bool| {
+        let mut extra = Map::new();
+        extra.insert("thinking".into(), json!({"type": "disabled"}));
+        let route = Route {
+            url: "http://127.0.0.1:9/v1/chat/completions".to_owned(),
+            model: "m".to_owned(),
+            extra,
+            deepseek,
+        };
+        ChatModel::new(route, "k").unwrap()
+    };
+    let (talks, ask) = (chat(true), Ask::line("s", "w", Vec::new()));
+    let thinks = talks.clone().thinking().unwrap();
+    assert_eq!(thinks.body(&ask)["thinking"]["type"], "enabled");
+    assert_eq!(thinks.body(&ask)["reasoning_effort"], "low");
+    assert_eq!(talks.body(&ask)["thinking"]["type"], "disabled");
+    assert!(talks.body(&ask)["reasoning_effort"].is_null());
+    assert!(chat(false).thinking().is_none());
+}
