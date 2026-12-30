@@ -157,6 +157,9 @@ def read(folder, path=HERE / "an-hour.json"):
         whole_ones = " / ".join(text for name in aimed for _, text, cut in replies.get(name, []) if not cut)
         row["answer"] = " / ".join(dict.fromkeys(text + CUT * cut for name in aimed for _, text, cut in replies.get(name, [])))
         own[case["id"]] = row["answer"]
+        if not row["answer"]:
+            # Somebody else's line may have taken the turn: what the lamp said next, whomever it answered, may hold this one's answer too (Builder 4 on #13270, 31 December).
+            row["next"] = next((f"{(at - last['to']) / 1000:.0f} s on: {text}" for at, text, _ in sorted(one for its_own in replies.values() for one in its_own) if at >= last["to"]), None)
         row["did"] = [what for at, _, what in acts if last["from"] <= at < until]
         its_own = tuple(f"{one}-" for name in aimed for one in decided.get(name, ()) if one)
         by_talk = lambda name: asked.get(name) in aimed or bool(its_own) and str(name).startswith(its_own)
@@ -214,7 +217,7 @@ def told(folder, marks, path=HERE / "an-hour.json"):
         if row["says"] == "to read" and case["id"] in marks:
             row["says"] = "right" if marks[case["id"]] else "wrong: by the reader"
         after = "" if row["after_s"] is None else f", {row['after_s']:.1f} s"
-        print(f"{case['id']}  {row['says']:10} {case['kind']}{after}\n    they: {' / '.join(words for _, words in case['say'])}\n    lamp: {row['answer'] or '-'}" + (f"\n    by its answer to this line: {'; '.join(row['asked'])}" if row.get("asked") else "") + (f"\n    did, whoever's idea it was: {'; '.join(row['did'])}" if row["did"] else ""))
+        print(f"{case['id']}  {row['says']:10} {case['kind']}{after}\n    they: {' / '.join(words for _, words in case['say'])}\n    lamp: {row['answer'] or '-'}" + (f"\n    the next it said: {row['next']}" if row.get("next") and case["want"] == "taken" else "") + (f"\n    by its answer to this line: {'; '.join(row['asked'])}" if row.get("asked") else "") + (f"\n    did, whoever's idea it was: {'; '.join(row['did'])}" if row["did"] else ""))
         if row["says"] == "to read":
             print(f"    MEANS {case['means']}" + (f"\n    it had said: {row['own'] or '-'}" if "own" in row else "") + (f"\n    stood: {row['stood']}" if "stood" in row else ""))
     kinds = collections.defaultdict(collections.Counter)
@@ -349,7 +352,8 @@ def test():
             assert [name for name, says in rows.items() if says == "a stop in writing"] == ["hour-28", "hour-56"], rows
             assert told(folder, read_all) is True and told(play(folder, written=True, beside=beside, slow=900), read_all) is False
             assert told(play(folder, written=True, beside=beside), read_all | {name: False for name in ("hour-41", "hour-45")}) is False
-            assert {row["case"]["id"]: row["says"] for row in read(play(folder, written=True, beside=beside, lost=("hour-02",)))}["hour-31"] == "no pair"
+            rows = {row["case"]["id"]: row for row in read(play(folder, written=True, beside=beside, lost=("hour-02",)))}
+            assert rows["hour-31"]["says"] == "no pair" and rows["hour-02"]["next"].endswith(" s on: Yes.") and "next" not in rows["hour-03"], rows["hour-02"]
         says = lambda name, **how: next(row["says"] for row in read(play(folder, **how)) if row["case"]["id"] == name)
         assert says("hour-08", spoil="hour-08") == "wrong: taken" and says("hour-06", spoil="hour-06") == "wrong: let go" and says("hour-31", spoil="hour-31 unheard") == "not heard"
         assert says("hour-31") == "right" and says("hour-31", close=True) == "too early" and says("hour-28") == "right" and says("hour-28", spoil="hour-28 goes on") == "wrong: spoke on" and says("hour-09") == "right" and says("hour-41") == "to read"
