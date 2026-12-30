@@ -3,9 +3,11 @@
   goes_round.py NAME=HH:MM-HH:MM[@YYYY-MM-DD] ... -- DAY_RECORD ...     each window one column; the files may be gzip or not
   goes_round.py --test
 
-A thought is *of its own making* where it began by what the lamp sees (SEES) while a move that a thought had asked for was under way, or within 15 s behind its end.
-A round is four and more such in a row, with no thought for any other reason between. Bars, set before any run on a lamp with "a place" (31 December, 0:03):
-- begun by "a place": at most 60 an hour in the second half of the window. That is Reviewer 5's number
+A thought is *of its own making* where it began by what the lamp sees (SEES) while a move that a thought had asked for was under way, or soon behind its end: 20 s, as long
+as the program itself holds back for a look whose end it was never told, and 30 s for "looked", as a small look is asked up to 10 s behind the move and may take 20 s to answer. A move that was cut has turned the head too.
+A round is four and more such in a row, with no thought for any other reason between. Bars, set before any run on a lamp with "a place" (31 December, 0:15):
+- begun by "a place" *of its own making*: at most 60 an hour in the second half of the window. Not by all of them: by the replay "a place" begins 85 an hour where nothing can go round, 25 of them behind a
+  move of its own; a circle of 14 s would be 250 (Reviewer 5, 8228500119)
 - at most 1 thought in 10 stands in a round
 Either missed: it goes round, and the longest rounds say when to look. HELD wants 20 minutes, 20 thoughts, and a reason told for each: a build from before 30 December tells none.
 It can't say whether somebody was there: name the windows so. Prints no words, and no id."""
@@ -14,10 +16,11 @@ import datetime
 import gzip
 import json
 import sys
+import tempfile
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 SEES = ("a place", "a look", "looked", "turned")
-NEAR_MS, ROUND = 15_000, 4
+NEAR_MS, ROUND = {"looked": 30_000}, 4
 
 
 def rows(files):
@@ -40,7 +43,7 @@ def rows(files):
                     if what == ("stream", "asked") and one.count("-") == 2 and facts.get("round", 1) == 1:
                         seen.add((what, one))
                         yield "thought", row["at_ms"], one, facts.get("new")
-                    elif what == ("act", "did") and facts.get("who") == "body" and str(facts.get("outcome")).startswith("did"):
+                    elif what == ("act", "did") and facts.get("who") == "body" and (str(facts.get("outcome")).startswith("did") or str(facts.get("outcome")).startswith("cut") and (facts.get("took_ms") or 0) > 0):
                         seen.add((what, one))
                         yield "moved", row["at_ms"], str(facts.get("ask") or ""), row["at_ms"] - (facts.get("took_ms") or 0)
         except EOFError:
@@ -52,11 +55,11 @@ def window(day, start, end):
     # Whichever thought had asked for it: where one follows on the other, the next has often begun before the head is there.
     names = {one for kind, _, one, _ in day if kind == "thought"}
     moved = [(began, ms) for kind, ms, ask, began in day if kind == "moved" and ask.rsplit("-", 1)[0] in names]
-    rounds, now, linked = [], [], 0
+    rounds, now, linked = [], [], []
     for one in thoughts:
-        own = one[2] in SEES and any(began <= one[0] <= ended + NEAR_MS for began, ended in moved)
+        own = one[2] in SEES and any(began <= one[0] <= ended + NEAR_MS.get(one[2], 20_000) for began, ended in moved)
         if own:
-            linked += 1
+            linked.append(one)
             now.append(one)
         else:
             rounds.append(now)
@@ -64,7 +67,7 @@ def window(day, start, end):
     rounds = [one for one in rounds + [now] if len(one) >= ROUND]
     minutes, n = (end - start) / 6e4, len(thoughts)
     half = start + (end - start) / 2
-    places = sum(new == "a place" and ms >= half for ms, _, new in thoughts) * 120 / minutes
+    places, own_places = (sum(new == "a place" and ms >= half for ms, _, new in some) * 120 / minutes for some in (thoughts, linked))
     inside = sum(map(len, rounds))
     if n < 20 or minutes < 20:
         word = "NO VERDICT: under 20 thoughts or minutes"
@@ -72,11 +75,13 @@ def window(day, start, end):
         word = "NO VERDICT: a thought without its reason"
     elif thoughts[-1][0] < half or thoughts[0][0] > half:
         word = "NO VERDICT: no thought in one half"
+    elif not any(kind == "moved" and start <= ms < end for kind, ms, *_ in day):
+        word = "NO VERDICT: no move of the body in it"
     else:
-        word = "MISSED" if places > 60 or inside > n / 10 else "HELD"
+        word = "MISSED" if own_places > 60 or inside > n / 10 else "HELD"
     why = collections.Counter(new or "none told" for _, _, new in thoughts)
     longest = sorted(rounds, key=len, reverse=True)[:3]
-    return {"thoughts": n, "an hour": round(60 * n / minutes), '"a place", second half, an hour': round(places), "moves that a thought had asked for": sum(start <= ended < end for _, ended in moved), "of its own making": linked, "in a round": inside, "rounds": len(rounds), "it doesn't go round": word}, why, longest
+    return {"thoughts": n, "an hour": round(60 * n / minutes), '"a place", second half, an hour': round(places), "of these of its own making": round(own_places), "moves that a thought had asked for": sum(start <= ended < end for _, ended in moved), "thoughts of its own making": len(linked), "in a round": inside, "rounds": len(rounds), "it doesn't go round": word}, why, longest
 
 
 def test():
@@ -87,14 +92,16 @@ def test():
             if moves:
                 out.append(("moved", n * gap + 3_000, f"a-1-{n}-0", n * gap + 2_000))
         return out
+    # A move of somebody else's: the record has moves, and none is a thought's.
+    other = [("moved", ms, "d-1", ms) for ms in (1_000, 1_900_000)]
     hour = 3_600_000
     calm = ["a talk", "a place", "event"] * 20
-    got = window(day(calm, False, 60_000), 0, hour)[0]
+    got = window(day(calm, False, 60_000) + other, 0, hour)[0]
     assert (got["thoughts"], got["in a round"], got["it doesn't go round"]) == (60, 0, "HELD"), got
     # Round in a circle: each by the move of the one before it.
     got, _, longest = window(day(["a talk"] + ["a place"] * 359), 0, hour)
     assert (got["rounds"], got["in a round"], got["it doesn't go round"]) == (1, 359, "MISSED") and len(longest[0]) == 359, got
-    assert got["of its own making"] == 359
+    assert got["thoughts of its own making"] == 359
     # Rare places, and yet a tenth of all in one round. A talk in between ends it.
     news = ["a talk"] * 50 + ["a place"] * 11 + ["a talk"] * 44
     assert window(day(news, gap=60_000), 0, hour)[0]["in a round"] == 0, "a minute behind the move is no round"
@@ -102,12 +109,28 @@ def test():
     assert window(day(["a place", "a place", "a place", "a talk"] * 10, gap=12_000), 0, hour)[0]["rounds"] == 0
     # Somebody else's move, a skill's or the voice's, is none of a thought's.
     theirs = [(kind, ms, "d-1" if kind == "moved" else one, new) for kind, ms, one, new in day(["a place"] * 180)]
-    assert window(theirs, 0, hour)[0]["of its own making"] == 0
+    assert window(theirs, 0, hour)[0]["thoughts of its own making"] == 0
     # The next began while the head was on its way there.
     late = [("thought", n * 10_000, f"a-1-{n}", "a place") for n in range(180)] + [("moved", n * 10_000 + 14_000, f"a-1-{n}-0", n * 10_000 + 2_000) for n in range(180)]
     assert window(late, 0, hour)[0]["in a round"] == 179
-    # Many places, none by its own move.
-    assert window(day(["a place"] * 180, False, 20_000), 0, hour)[0]["it doesn't go round"] == "MISSED"
+    # Many places, none by its own move, is no circle; and a window without any move says nothing.
+    many = day(["a place"] * 180, False, 20_000)
+    got = window(many + other, 0, hour)[0]
+    assert (got['"a place", second half, an hour'], got["of these of its own making"], got["it doesn't go round"]) == (180, 0, "HELD"), got
+    assert "no move" in window(many + [("moved", 2 * hour, "d-1", 2 * hour)], 0, hour)[0]["it doesn't go round"]
+    # By "looked", 17 s behind each move.
+    looks = [("thought", n * 20_000, f"a-1-{n}", "looked") for n in range(180)] + [("moved", n * 20_000 + 3_000, f"a-1-{n}-0", n * 20_000 + 2_000) for n in range(180)]
+    assert window(looks, 0, hour)[0]["it doesn't go round"] == "MISSED"
+    # As the record has it: a circle in which each move is cut by the next one's. One that was cut before it began has turned nothing.
+    for took_ms, says in ((9_000, "MISSED"), (0, "HELD")):
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as made:
+            for n in range(250):
+                at_ms = n * 14_000
+                print(json.dumps({"by": "stream", "what": "asked", "id": f"a-1-{n}", "at_ms": at_ms, "facts": {"round": 1, "new": "a place"}}), file=made)
+                print(json.dumps({"by": "act", "what": "did", "id": f"a-1-{n}-0", "at_ms": at_ms + 13_000, "facts": {"who": "body", "ask": f"a-1-{n}-0", "outcome": "cut", "took_ms": took_ms}}), file=made)
+            print(json.dumps({"by": "act", "what": "did", "id": "d-1", "at_ms": 5_000, "facts": {"who": "body", "ask": "d-1", "outcome": "did", "took_ms": 900}}), file=made)
+            made.flush()
+            assert window(list(rows([made.name])), 0, hour)[0]["it doesn't go round"] == says, says
     for news, says in ((calm[:9], "under"), (calm[:59] + [None], "reason"), (calm[:21], "half")):
         assert says in window(day(news, False, 60_000), 0, hour)[0]["it doesn't go round"]
     print("ok")
