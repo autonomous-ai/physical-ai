@@ -52,7 +52,7 @@ def glances(rows):
                     out.append({**one, "to": last[name][0], "ends": "it was gone"})
             if looks and name not in open_ones:
                 begins = BEGINS[3] if was is None else BEGINS[1] if was[1] == "eyes" and way == "head" else BEGINS[0] if way == "eyes" else BEGINS[2]
-                open_ones[name] = {"id": name, "from": at, "begins": begins}
+                open_ones[name] = {"id": name, "from": at, "begins": begins, "way": way, "yaw": abs(face["yaw"]) * 57.2958 if isinstance(face.get("yaw"), (int, float)) else None}
             elif not looks and name in open_ones:
                 one = open_ones.pop(name)
                 out.append({**one, "to": at, "ends": "the reading came back" if was and was[1] == "head" and way == "eyes" else "the eyes went" if way == "eyes" else "the head went" if way == "head" else "nothing could be read"})
@@ -84,6 +84,27 @@ def turned(rows, found):
                 others.append((f"the same one, {last[1]}" if last[0] == now[0] else "somebody else" if last[0] else "nobody", (at - max(one["to"] for one in theirs)) / 1000 if theirs else None))
         last = now
     return out, others
+
+
+def what_drew(rows, found):
+    """[(by which ruler that glance said yes, how far the head was turned in degrees or None, whether a new face was somebody the world had known in the minute before)] of each turn to a glance"""
+    out, last, whose, there = [], (None, None), {}, collections.defaultdict(list)
+    for at, topic, body in rows:
+        if topic == WORLD:
+            for one in body.get("people") or []:
+                if one.get("track"):
+                    there[one["track"]].append(at)
+                    whose.update((name, one["track"]) for name in [*(one.get("ids") or []), one["track"]])
+        if topic != FOCUS:
+            continue
+        now = (body.get("track"), body.get("why"))
+        if now != last and body.get("why") == "facing":
+            theirs = [one for one in found if now[0] in (one["id"], whose.get(one["id"])) and one["from"] - 200 <= at <= one["to"] + 1_500]
+            if theirs:
+                one = theirs[-1]
+                out.append((one["way"], one["yaw"], one["begins"] == BEGINS[3] and any(one["from"] - 60_000 <= was <= one["from"] - 1_000 for was in there[now[0]])))
+        last = now
+    return out
 
 
 def moves(rows):
@@ -120,6 +141,14 @@ def tell(rows, hours):
     if others:
         lag = [since for _, since in others if since is not None]
         print("\nthose with no glance near, by whom it was with just before: " + " · ".join(f"{who} {n}" for who, n in collections.Counter(who for who, _ in others).most_common()) + f"; their last glance had ended {statistics.median(lag):.1f} s before, in the middle of {len(lag)}, {len(others) - len(lag)} had had none" * bool(lag))
+    drew = what_drew(rows, found)
+    if drew:
+        print("\n| the lamp turned to a glance, the yes came by | turns | head turned under 16 degrees | 16 to 30 | 30 to 60 | more, at the edge | not told |\n|---|---:|---:|---:|---:|---:|---:|")
+        for way in ("eyes", "head"):
+            its = [yaw for one, yaw, _ in drew if one == way]
+            told = [yaw for yaw in its if yaw is not None]
+            print(f"| the {way} | {len(its)} | " + " | ".join(str(sum(low <= yaw < high for yaw in told)) for low, high in ((0, 16), (16, 30), (30, 60), (60, 361))) + f" | {len(its) - len(told)} |")
+        print(f"\n- a new face that was nobody new, the world had them in the minute before: {sum(known for *_, known in drew)}")
     yes = collections.Counter(by(face)[0] for _, topic, body in rows if topic == FACES for face in body.get("faces") or [] if by(face)[1])
     print(f"\n- of {sum(yes.values())} looks that say yes: {yes['eyes']} by the eyes, {yes['head']} by the head")
     ended, gaps = {}, []
@@ -162,6 +191,9 @@ def test():
     # The same face under the world's own track.
     named = [(0, WORLD, {"people": [{"track": "t-1", "ids": ["a"]}]})] + [(at, topic, {"track": "t-1", "why": "facing"}) if topic == FOCUS else (at, topic, body) for at, topic, body in rows]
     assert turned(named, found) == turned(rows, found) and turned(named[1:], found) != turned(rows, found)
+    assert [(way, known) for way, _, known in what_drew(named, found)] == [("head", False)]
+    back = [(0, WORLD, {"people": [{"track": "t", "ids": ["old"]}]}), (20_000, WORLD, {"people": [{"track": "t", "ids": ["old", "z"]}]}), faces(20_000, name="z"), (20_100, FOCUS, {"track": "t", "why": "facing"})]
+    assert [one[2] for one in what_drew(back, glances(back))] == [True] and [one[2] for one in what_drew(back[1:], glances(back))] == [False]
     # Blue's three, and a turn to somebody whose glance was long over, out of a line they had said.
     more = real + [(40_000, FOCUS, {"track": "b", "why": "heard"}), (41_000, FOCUS, {"track": "b", "why": "facing"})] + [faces(30_000, looking=True, name="b"), faces(30_300, looking=False, name="b")]
     more += [(1_200 + 20 * n, ot.JOINTS, {"name": ["base_yaw"], "position": [0.002 * n]}) for n in range(60)]
