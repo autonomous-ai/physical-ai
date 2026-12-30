@@ -189,3 +189,24 @@ fn what_is_told_of_another_ask_changes_nothing() {
     way.played(&Sound::told("say-0", 0, 480, Some(PlayedEnd::Whole)));
     assert_eq!((way.heard(), way.ended()), (0, None));
 }
+
+/// The end says no place of its own where its last stretch was told before it (`pai-sound`'s `tell_over`). That may be lost, and all of
+/// it was heard all the same. A drop or a failure says only what is known.
+#[test]
+fn a_whole_end_is_all_of_it_whatever_was_lost_before() {
+    for (end, heard) in [
+        (PlayedEnd::Whole, 1_440),
+        (PlayedEnd::Dropped, 960),
+        (PlayedEnd::Failed, 960),
+    ] {
+        let mut way = Way::new("say-1");
+        way.sound(&sound(3 * BLOCK));
+        way.whole();
+        while let Some(block) = way.due() {
+            way.taken(block);
+        }
+        way.played(&Sound::told("say-1", 0, 960, None));
+        way.played(&Sound::told("say-1", 0, 0, Some(end)));
+        assert_eq!((way.ended(), way.heard()), (Some(end), heard));
+    }
+}
