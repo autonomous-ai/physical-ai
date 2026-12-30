@@ -506,7 +506,7 @@ impl Room {
                 HARDLY => Box::<Hardly>::default(),
                 _ => Box::new(NoJudge),
             };
-            let turn = Turn::new(judge);
+            let turn = Turn::new(judge, crate::speech::Speech::older());
             thread::Builder::new()
                 // What it writes in the journal is found by it ([`Room::journal`]).
                 .name(name.to_owned())
