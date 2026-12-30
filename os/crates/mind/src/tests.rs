@@ -5946,6 +5946,44 @@ async fn a_call_past_the_most_of_one_answer_is_told_as_not_done() {
     assert_eq!(ids, (38..48).map(Some).collect::<Vec<_>>());
 }
 
+/// The next line is told what came of each: a call that was one too many, and was made after, stands there once. One that
+/// was refused stays beside a later try of it.
+#[tokio::test]
+async fn what_was_too_many_and_then_called_again_is_told_once() {
+    let stage = Stage {
+        settings: acts::settings(),
+        ..Stage::default()
+    }
+    .answering(ACT_CALL, Ok(json!({"ok":true})))
+    .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
+    let calls: Vec<_> = (38..49)
+        .map(|id| ("cancel_reminder", json!({"id": id})))
+        .collect();
+    let (mind, _, _, _) = acting(
+        vec![
+            streamed(&calls),
+            streamed(&calls[8..]),
+            Turn::says(&["All gone."]),
+        ],
+        stage,
+    );
+    hear(&mind, line("l-39", "cancel all my reminders")).await;
+    let told = |mind: &Mind| -> Vec<_> {
+        let deeds = mind.held.deeds();
+        let of = |deed: &held::Deed| (deed.call.args["id"].as_u64(), deed.result["ok"] == true);
+        deeds.iter().map(of).collect()
+    };
+    let all: Vec<_> = (38..49).map(|id| (Some(id), true)).collect();
+    assert_eq!(told(&mind), all);
+    // Another line's, and a refusal, are left as they are.
+    let again = || mind.held.deeds()[10].call.clone();
+    let made = |result| vec![("d-9-a1".to_owned(), again(), result)];
+    (mind.held).did("l-40", 2, made(acts::not_taken("refused")));
+    (mind.held).did("l-40", 2, made(json!({"ok": true})));
+    let last = (Some(48), true);
+    assert_eq!(told(&mind)[9..], [last, (Some(48), false), last]);
+}
+
 /// An app that wasn't asked has said nothing: what else wasn't done can still be called.
 #[tokio::test]
 async fn an_app_past_the_most_of_one_answer_takes_no_function_away() {
