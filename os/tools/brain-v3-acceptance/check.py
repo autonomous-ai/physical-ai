@@ -4631,15 +4631,16 @@ def scene_warning_talked_into(messages, report, args, requests):
     begun, over = call[0]["start_us"], call[-1]["end_us"]
     judged = [m for m in on(messages, "call/verdict") if m.payload.get("settled") and (m.payload.get("called") or {}).get("open")
               and m.payload.get("ended_us")]
-    # The line may be over in the very moment that ended the warning: what counts is that it was said into it.
-    into = [m for m in judged if begun < m.payload["ended_us"]]
+    # Its line is told whole either way: how it ended the voice says on `act/progress`.
+    ended = [m.payload for m in on(messages, "act/progress") if m.payload.get("id") == warned[0].payload.get("ask")][-1:]
+    whole = any(e.get("status") == "done" for e in ended)
+    # What counts is that it was said into it. One that broke the warning off may itself be over a moment later; behind a whole one it was said into nothing.
+    into = [m for m in judged if begun < m.payload["ended_us"] and (m.payload["ended_us"] < over or not whole)]
     if not need(report, into, "their-line", "a line of theirs to the lamp, over once the warning had begun"):
         return
     spoke = (into[0].payload["ended_us"] - begun) / 1e6
-    # Its line is told whole either way: how it ended the voice says on `act/progress`.
-    ended = [m.payload for m in on(messages, "act/progress") if m.payload.get("id") == warned[0].payload.get("ask")][-1:]
     how = " ".join(str(e.get(what)) for e in ended for what in ("status", "why", "by") if e.get(what)) or "nobody says how"
-    report.check(any(e.get("status") == "done" for e in ended), "warned-whole",
+    report.check(whole, "warned-whole",
                  f"{(over - begun) / 1e6:.1f} s of it, their line over {spoke:.1f} s into it; it ended: {how}")
     answers = [m for m in lines if m.payload.get("answers") == into[0].payload.get("line")]
     if not report.check(bool(answers), "answered", f"{len(answers)} answer(s) to their line"):
