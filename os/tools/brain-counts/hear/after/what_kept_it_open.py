@@ -10,13 +10,26 @@ For the lines that end late and yet within 5 s, which `why_the_ear_held.py` does
   not known  they paused, and nobody could be asked: how it sounded decided
   no word    they paused, and nothing had come of it yet
 Of the lines over the bar (3 s unless said otherwise) the part with half of the time and more is what kept it open. Set before any run: one part behind more than half of the late ones, at four and more, is where to look. Times and counts, no word of anybody's."""
-import collections, json, os, sys, tempfile
+import collections, gzip, json, os, sys, tempfile
 
 import where_it_stood as W
 from bare_greeting import find
 from lines import messages
 
 PARTS = ("sound", "asked", "said no", "not known", "no word")
+
+
+def said(run):
+    """Every line we played, with its name or without: whoever goes on in a talk leaves it out, and just those can end late. `where_it_stood.py` takes the calls by name alone."""
+    path = next(run + name for name in ("/cases.jsonl", "/cases.jsonl.gz") if os.path.exists(run + name))
+    with (gzip.open if path.endswith(".gz") else open)(path, "rt") as rows:
+        for case in map(json.loads, filter(str.strip, rows)):
+            for one in case.get("said") or []:
+                if one.get("from") and W.own(one["words"]):
+                    yield case["id"], one["from"], one["to"], W.own(one["words"])
+
+
+W.played = said
 SAYS = {"asked": "asked", "no": "said no", "not_known": "not known"}
 
 
@@ -59,7 +72,7 @@ def late(run, over):
 
 def tell(run, over):
     every, slow = late(run, over)
-    print(f"\n{os.path.basename(run.rstrip('/'))}: {len(every)} questions whose line's end is known, {len(slow)} over {over:g} s after the last word")
+    print(f"\n{os.path.basename(run.rstrip('/'))}: of {len(list(said(run)))} lines played {len(every)} whose line's end is known, {len(slow)} over {over:g} s after the last word")
     if slow:
         print("| call | line over, s | " + " | ".join(PARTS) + " | went on again | kept open by |\n|---|---:|" + "---:|" * (len(PARTS) + 1) + "---|")
     for one in slow:
@@ -86,7 +99,7 @@ def test():
             """Each a minute behind the one before; its last word at 3 s. Turns as (s after it, state, since), answers as (s, finished, of which pause)."""
             t, line = n * 60, f"l-{n}"
             tell_ = lambda at, topic, body: bus.append({"at": clock + round((t + 3 + at) * 1000), "t": topic, "b": {"line": line, **body}})
-            said.append({"id": f"asks-{n}", "said": [{"from": clock + t * 1000, "to": clock + (t + 3) * 1000, "words": "Hey Lamp, how far away is the moon?"}]})
+            said.append({"id": f"asks-{n}", "said": [{"from": clock + t * 1000, "to": clock + (t + 3) * 1000, "words": "Hey Lamp, how far away is the moon?" if n != 3 else "how far away is the moon?"}]})
             tell_(-2.5, "hearing/turn", {"state": "speaking", "since_us": 1})
             for at, state, since in turns:
                 tell_(at, "hearing/turn", {"state": state, "since_us": since})
