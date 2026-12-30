@@ -6,8 +6,8 @@
 //! fit best. Then the mean brightness of each coarse cell is held against the other's, as `pai-eyes` says how much changed
 //! (`eyes/src/glimpse.rs`).
 //!
-//! Somebody at the desk moves a hundred cells, and a cup is one. So there are two ways in: much of it is another picture at once, and any cell of
-//! it once nothing moves any more, which finds the cup after the hand has gone and doesn't wait for somebody who waves.
+//! Somebody at the desk moves a hundred cells, and a thing that is put down a few. So there are two ways in: much of it is another picture at once, and a
+//! little of it once nothing moves any more, which finds the thing after the hand has gone and doesn't wait for somebody who waves.
 //!
 //! What is kept is small and grey, never leaves the lamp, and goes with the camera's yes like every other picture.
 use std::ops::Range;
@@ -145,17 +145,22 @@ impl Grey {
     }
 }
 
-/// How much of it makes another picture at once, in 100 cells. Beside a picture model's print, over ten minutes with people at the desk, it finds 12 of the
-/// 14 real changes of the scene, as 60 does, and 150 an hour in place of 285 (the PM on #13196, 30 December).
-const MUCH: usize = 70;
+/// How much of it makes another picture at once, in 100 cells, and how much once nothing moves any more. Over half an hour with people at the desk that is 136
+/// an hour, and it finds 19 of 20 real changes of the scene in five seconds, by a picture model that knows nothing of the cells; with 70 and any cell 178
+/// and 7 (the PM on #13196, 30 December). What is smaller, a cup of one cell, the second look finds ([`crate::describe`]).
+const MUCH: usize = 50;
+const SOME: usize = 3;
 /// Nothing moves: from one second to the next no cell differs, for so long. With a few allowed, a hand on a mouse was still and another picture each
 /// time (Radio, 30 December).
+const STILL: usize = 0;
 const STILL_FOR_US: u64 = 3_000_000;
 const SECOND_US: u64 = 1_000_000;
 
 /// What the camera shows, held against what it showed the last thought.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Pictures {
+    /// How little differs from one second to the next where nothing moves.
+    still: usize,
     /// The one the last thought was shown.
     had: Option<Grey>,
     /// The newest, and when it was taken: nothing in it where it can't be read.
@@ -166,7 +171,24 @@ pub struct Pictures {
     moved_us: u64,
 }
 
+impl Default for Pictures {
+    fn default() -> Self {
+        Self::still_at_most(STILL)
+    }
+}
+
 impl Pictures {
+    /// For whom nothing moves while at most so many cells differ in a second.
+    pub fn still_at_most(still: usize) -> Self {
+        Self {
+            still,
+            had: None,
+            newest: None,
+            before: None,
+            moved_us: 0,
+        }
+    }
+
     /// Takes the one taken at `at_us`.
     pub fn sees(&mut self, at_us: u64, jpeg: &[u8]) {
         self.takes(at_us, Grey::of(jpeg));
@@ -183,7 +205,8 @@ impl Pictures {
             && (self.before.as_ref())
                 .is_none_or(|(was_us, _)| at_us.saturating_sub(*was_us) >= SECOND_US)
         {
-            let still = (self.before.as_ref()).is_some_and(|(_, was)| now.differs(was) == 0);
+            let still =
+                (self.before.as_ref()).is_some_and(|(_, was)| now.differs(was) <= self.still);
             if !still {
                 self.moved_us = at_us;
             }
@@ -199,19 +222,34 @@ impl Pictures {
 
     /// Whether the newest is another one than the last thought was shown.
     pub fn is_another(&self) -> bool {
-        let Some((at_us, newest)) = &self.newest else {
+        let Some((_, newest)) = &self.newest else {
             return false;
         };
         let (Some(newest), Some(had)) = (newest, &self.had) else {
             return true;
         };
         let differs = newest.differs(had);
-        let still = at_us.saturating_sub(self.moved_us) >= STILL_FOR_US;
-        differs >= MUCH || differs > 0 && still
+        differs >= MUCH || differs >= SOME && self.is_still()
+    }
+
+    /// Whether nothing has moved for a while.
+    pub fn is_still(&self) -> bool {
+        (self.newest.as_ref())
+            .is_some_and(|(at_us, _)| at_us.saturating_sub(self.moved_us) >= STILL_FOR_US)
+    }
+
+    /// Whether it is time to see one taken at `at_us`: a second after the last one, which is all that telling whether anything moves needs.
+    pub fn is_due(&self, at_us: u64) -> bool {
+        (self.newest.as_ref()).is_none_or(|(was_us, _)| at_us.saturating_sub(*was_us) >= SECOND_US)
+    }
+
+    /// The newest one, if it could be read.
+    pub fn newest(&self) -> Option<&Grey> {
+        self.newest.as_ref()?.1.as_ref()
     }
 
     pub fn forget(&mut self) {
-        *self = Self::default();
+        *self = Self::still_at_most(self.still);
     }
 }
 

@@ -14778,3 +14778,47 @@ async fn what_no_thought_has_weighed_begins_one() {
         assert!(asked[2], "{what}: {asked:?}");
     }
 }
+
+/// Two people say one thing to each other, and a television talks on without a pause: they are thought about ten seconds after their last word, once.
+#[tokio::test]
+async fn a_television_keeps_nobody_talking() {
+    use pai_msgs::SaidTo;
+    let still = View {
+        nobody_here: true,
+        ..awake()
+    };
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 20]);
+    let mut stream = Stream::new(model.clone(), "opening".into()).only_when_something_is_new();
+    thoughts_in(
+        &mut stream,
+        &model,
+        (10, 5),
+        &still,
+        false,
+        Fresh::default(),
+    )
+    .await;
+    let mut came = Vec::new();
+    for n in 0..8 {
+        let to = if n == 0 {
+            SaidTo::Person
+        } else {
+            SaidTo::Radio
+        };
+        let id = format!("line-{n}");
+        let called = pai_msgs::Called {
+            open: false,
+            why: None,
+        };
+        let fresh = Fresh {
+            lines: vec![format!("\"sentence {n}\"")],
+            line_ids: vec![id.clone()],
+            worded: true,
+            said_to: vec![(id.clone(), to)],
+            called: vec![(id, called)],
+            ..Fresh::default()
+        };
+        came.push(thoughts_in(&mut stream, &model, (20 + 6 * n, 6), &still, false, fresh).await);
+    }
+    assert_eq!(came, [0, 0, 1, 0, 0, 0, 0, 0]);
+}
