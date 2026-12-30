@@ -293,15 +293,30 @@ test("a line out of the record has its words from what pai-mind was asked, and t
 test("an answer that looked something up is one moment, and told in plain words", () => {
   const { plainly } = require("./moments.js"), ask = { cause: "line", cause_id: "h-3" }, later = { cause: "moment", cause_id: "found-1", answers: "h-3" };
   const world = { world: { room: "lit" } }, q = { messages: [{ role: "user", content: "Will it rain?" }] };
-  const m = recorded({ parts: {}, rows: [
+  // the voice's own word on the later part may name the line too: heard once all the same
+  const of = on => recorded({ parts: {}, rows: [
     row("h-3", "verdict", 50, "act", { line: "h-3", called: { open: true, why: "name" } }), row("d-7", "facts", 60, "talker", ask, world), row("d-7", "asked", 70, "talker", ask, q),
     row("d-7", "answered", 170, "talker", Object.assign({ took_ms: 100 }, ask), {}), row("d-7", "ended", 900, "talker", Object.assign({ said: true }, ask), { sent: "Let me look.", acts: [] }),
     row("d-7-s1", "said", 800, "act", { ask: "d-7-s1", answers: "h-3" }), row("found-1", "turn", 950, "act", { kind: "talk", from: "talk", cause: "found-1", turn: "given" }),
-    row("d-9", "ended", 1000, "talker", Object.assign({ said: true }, later), { sent: "Yes. Take a coat.", acts: [] }), row("d-9-p2-s1", "said", 5000, "act", { ask: "d-9-p2-s1" }) ] });
-  for (const id of ["h-3", "found-1"]) assert.deepEqual(plainly(m.open(m.kind(id), id, [])), [["They said", "“Will it rain?”"], ["It said", "“Let me look.” Then: “Yes. Take a coat.”"]], id);
+    row("d-9", "ended", 1000, "talker", Object.assign({ said: true }, later), { sent: "Yes. Take a coat.", acts: [] }), row("d-9-p2-s1", "said", 5000, "act", Object.assign({ ask: "d-9-p2-s1" }, on)),
+    ...(on.answers ? [row("d-9-p2-s1", "did", 6000, "act", { ask: "d-9-p2-s1", who: "voice", what: "say", outcome: "did" })] : []) ] });
+  for (const [m, ids] of [[of({}), ["h-3", "found-1"]], [of({ answers: "h-3" }), ["h-3", "found-1", "d-9-p2-s1"]]]) for (const id of ids) assert.deepEqual(plainly(m.open(m.kind(id), id, [])), [["They said", "“Will it rain?”"], ["It said", "“Let me look.” Then: “Yes. Take a coat.”"]], id);
   const lost = recorded({ parts: {}, rows: [row("h-4", "verdict", 50, "act", { line: "h-4", called: { open: true } }), row("d-8", "facts", 60, "talker", { cause: "line", cause_id: "h-4" }, world),
     row("d-8", "ended", 900, "talker", { cause: "line", cause_id: "h-4", quiet: "unsaid" }, { sent: "", acts: [] }), row("d-8-s1", "did", 700, "act", { ask: "d-8-s1", cause: "d-8", who: "voice", what: "say", outcome: "dropped", why: "user_interrupted" })] });
   assert.deepEqual(plainly(lost.open("line", "h-4", [])), [["They said", "something it caught no words of"], ["It", "wanted to say something and didn't: somebody spoke"]]);
+});
+
+test("why nothing was done with a line: only a judged no is told as one", () => {
+  const { plainly } = require("./moments.js"), end = verdicts => plainly(made([msg("hearing/line", T, { line: "h-9", words: "Hm.", called: { open: false }, start_us: us(T - 900) }), ...verdicts]).open("line", "h-9", []))[1][1];
+  assert.equal(end([msg("call/verdict", T + 300, { line: "h-9", called: { open: false } })]), "did nothing, as this wasn't said to it");
+  assert.equal(end([msg("call/verdict", T + 300, { line: "h-9" })]), "did nothing, and nobody could tell whether this was said to it");
+  assert.equal(end([]), "did nothing");
+});
+
+test("a line said twice is told twice", () => {
+  const { plainly } = require("./moments.js"), m = made([msg("hearing/line", T, { line: "h-9", words: "Again?", start_us: us(T - 900) }), msg("mind/decision", T + 100, { id: "d-2", cause: "line", cause_id: "h-9", said: true, acts: [] }),
+    ...[1, 2].map(n => msg("voice/line", T + 100 * n, { ask: "d-2-s" + n, answers: "h-9", text: "Yes." }))]);
+  assert.equal(plainly(m.open("line", "h-9", []))[1][1], "“Yes.” Then: “Yes.”");
 });
 
 test("a thought that was cut or kept out of the record says so, and nothing is made up for it", () => {

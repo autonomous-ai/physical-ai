@@ -202,7 +202,7 @@
       // that carry its words, never the words
       const worded = this.all("mind/decision").filter(([, b]) => b.cause_id === id);
       const asks = new Set([id, ...worded.flatMap(([, b]) => b.says || [])]);
-      const said = this.all("voice/line").filter(([, b]) => asks.has(b.ask)).map(([at, b]) => ({ at, text: b.text, cut: !!b.cut }));
+      const said = this.all("voice/line").filter(([, b]) => asks.has(b.ask)).map(([at, b]) => ({ at, text: b.text, cut: !!b.cut, ask: b.ask }));
       return { id, turns, started: this.started.get(id) || null, outcome: last ? Object.assign({ at: last[0] }, last[1]) : null, choice, said, by: worded.map(([, b]) => b.id) };
     }
     result(acts) {
@@ -292,7 +292,7 @@
       return { id, at, start, text: (l.line && l.line[1].words && l.line[1].words + (l.line[1].final === false ? " …" : "")) || (near && near.text) || null,   // " …": still being said (contract 0.158)
                called: !!(called && called.open), why: called ? called.why || null : null,
                kind: verdict ? verdict.kind || null : null, score: verdict && verdict.score != null ? verdict.score : null, waited: verdict ? verdict.waited_ms : null,
-               unknown: verdict && !verdict.called ? UNTOLD : null, by: l.listening ? { step: l.listening[1].step || null, for_me: l.listening[1].for_me } : null,
+               unknown: verdict && !verdict.called ? UNTOLD : null, not: !!(verdict && verdict.called && verdict.called.open === false), by: l.listening ? { step: l.listening[1].step || null, for_me: l.listening[1].for_me } : null,
                who: l.line ? l.line[1].who : null, model: l.model };
     }
 
@@ -357,9 +357,11 @@
       const ev = this.all("world/events").filter(([, b]) => b.ref === id || b.id === id).slice(-1)[0];
       return { text: ev ? "in the room: " + ev[1].kind : "something changed", id };
     }
-    // The words said in answer to these lines, on the voice's own act among `came`, or as one more
-    answered(lines, came, id) {
-      const said = this.all("voice/line").filter(([, b]) => lines.includes(b.answers)).map(([t, b]) => ({ at: t, text: b.text, cut: !!b.cut }));
+    // The words said in answer to these lines, on the voice's own act among `came`, or as one more. What an act of `came` or of
+    // `more` has said by itself isn't said again here
+    answered(lines, came, id, more) {
+      const told = new Set([...came, ...(more || [])].flatMap(a => a.said.map(s => s.ask)));
+      const said = this.all("voice/line").filter(([, b]) => lines.includes(b.answers) && !(b.ask && told.has(b.ask))).map(([t, b]) => ({ at: t, text: b.text, cut: !!b.cut, ask: b.ask }));
       const voiced = came.find(a => a.kind === "voice" && !a.said.length);          // the voice's own word on that answer
       if (said.length && voiced) voiced.said = said;
       else if (said.length && !came.some(a => a.said.length)) return [{ id, kind: "talk", what: "the answer", answers: lines[0], args: {}, turns: [], outcome: null, choice: null, said }, ...came];
@@ -377,7 +379,9 @@
       const more = new Set(), of = new Set(later.map(([, b]) => b.id));
       for (const [, b] of later) if (this.requests.has(b.cause_id)) more.add(b.cause_id);
       for (const map of [this.requests, this.turns, this.outcomes]) for (const k of map.keys()) if (of.has(parent(k)) && !ids.has(k)) more.add(k);
-      const first = this.answered([id], [...ids].sort().map(k => this.whole(k)), d ? d[1].id : id), came = [...first, ...[...more].sort().map(k => this.whole(k))];
+      const then = [...more].sort().map(k => this.whole(k)), heard = new Set();
+      const came = [...this.answered([id], [...ids].sort().map(k => this.whole(k)), d ? d[1].id : id, then), ...then];
+      for (const a of came) a.said = a.said.filter(s => !s.ask || !heard.has(s.ask) && heard.add(s.ask));       // a talk and the voice's own act on it: heard once
       if (d && !came.some(a => a.said.length)) for (const [k, v] of this.outcomes) if (!ids.has(k) && !more.has(k) && v.some(([, b]) => b.cause === d[1].id)) came.push(this.whole(k));       // why its words weren't heard
       const at = d ? decisions.find(([, b]) => b.id === d[1].id)[0] : h.at;
       return { kind: "line", id, number: number(id), title: "line " + number(id), at: h.start, end: Math.max(at, ...came.map(a => a.outcome ? a.outcome.at : 0)), result: this.result(came),
@@ -387,9 +391,10 @@
     openAct(id) {
       const a = this.whole(id), up = parent(id);
       if (this.steps().some(s => s.id === up)) return Object.assign(this.openStep(up), { act: id });
-      const d = this.all("mind/decision").filter(([, b]) => b.id === up).slice(-1)[0];
+      const its = b => b.id === up || (b.says || []).includes(id);       // a piece of what was said, by its own id
+      const d = this.all("mind/decision").filter(([, b]) => its(b)).slice(-1)[0];
       if (d && this.lines.has(d[1].cause_id)) return Object.assign(this.openLine(d[1].cause_id), { act: id });
-      const told = this.all("mind/decision").find(([, b]) => (b.cause_id === id || b.id === up) && this.lines.has(b.answers));
+      const told = this.all("mind/decision").find(([, b]) => (b.cause_id === id || its(b)) && this.lines.has(b.answers));
       if (told) return Object.assign(this.openLine(told[1].answers), { act: id });
       const r = this.requests.get(id), at = r ? r[0][0] : a.outcome ? a.outcome.at - (a.outcome.took_ms || 0) : 0;
       if (!at) return null;
@@ -540,8 +545,8 @@
     if (did.length) out.push([did.every(a => a.outcome.who === "light") ? "Its light" : "It did", [...new Set(did.map(a => plain(a.what.replace(/^(act|move|light)\./, "")) + (a.outcome.outcome === "cut" ? " (cut short)" : "")))].join(", ")]);
     if (!said.length && !did.length) {
       const lost = m.came.filter(a => a.outcome && a.outcome.outcome === "dropped" && a.outcome.why).pop(), talk = lost && ["talk", "voice"].includes(lost.kind);
-      const why = m.made.decision && m.made.decision.quiet, no = m.kind === "line" && m.had.heard[0] && !m.had.heard[0].called;
-      out.push(["It", m.result === "nothing" ? "did nothing" + (no ? ", as this wasn't said to it" : why ? ": " + because(why) : "") : { held: "wanted to " + (talk ? "say" : "do") + " something and didn't" + (lost ? ": " + because(lost.outcome.why) : ""), failed: "tried, and it failed", cut: "was cut short", asked: "asked for something, and nothing says how it went" }[m.result] || "did something else"]);
+      const why = m.made.decision && m.made.decision.quiet, l = m.kind === "line" && m.had.heard[0] || {};
+      out.push(["It", m.result === "nothing" ? "did nothing" + (l.not ? ", as this wasn't said to it" : l.unknown ? ", and nobody could tell whether this was said to it" : why ? ": " + because(why) : "") : { held: "wanted to " + (talk ? "say" : "do") + " something and didn't" + (lost ? ": " + because(lost.outcome.why) : ""), failed: "tried, and it failed", cut: "was cut short", asked: "asked for something, and nothing says how it went" }[m.result] || "did something else"]);
     }
     return out;
   }
