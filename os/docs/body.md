@@ -2270,11 +2270,13 @@ between them:
 - It lets go 2.5 s after the lamp last listened, thought or spoke, even with
   the face still in view: the offset goes back at 60 counts a second, so a
   person who sits there quietly is not stared at. While they are there it goes back only
-  until they are out of the middle (0.15 of the half picture across), and stays: it looks past them,
+  until they are out of the middle (0.15 of the half picture across) on the side away from home, and stays: it looks past them,
   and the next look at them is a small move. Until 30 December it went all the way home and out again:
   42 of 85 large moves in two hours were back to the face it had just left, and in 37 of these the
   face had still been in view (#13270). Once they have been out of view for 6 s it goes home. Test:
-  `it_looks_past_somebody_who_is_still_there_and_home_once_they_have_gone`. Not yet run on a lamp.
+  `it_looks_past_somebody_who_is_still_there_and_home_once_they_have_gone`. Whoever is nearer to home than the
+  head is not looked past, so it doesn't stay turned to where a visitor was; and a single look that missed
+  them moves nothing: `it_stays_turned_to_no_empty_place_and_a_missed_look_moves_nothing`. Not yet run on a lamp.
 - **While the gate holds the head still** (a person's stop) it turns nothing, but still sees who is there. A call
   that ends the hold asks for a look, and the head stays with them. Test:
   `a_call_as_a_stops_hold_ends_keeps_the_head_on_them`. Not yet run on a lamp.

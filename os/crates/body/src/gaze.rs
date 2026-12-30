@@ -215,6 +215,8 @@ pub struct Gaze {
     folded_at: Option<u64>,
     /// The newest look was placed ([`Gaze::step_placed`]).
     placed: bool,
+    /// Whether the head had turned past them, by the last sights that counted ([`Gaze::looks_past`]).
+    past: bool,
 }
 
 impl Gaze {
@@ -236,6 +238,7 @@ impl Gaze {
             folded_next: 0,
             folded_at: None,
             placed: false,
+            past: false,
         }
     }
 
@@ -388,13 +391,20 @@ impl Gaze {
         self.offset
     }
 
-    /// Whether whoever is in view is no longer in the middle, by the sights that count: far enough aside to be no stare. The head stays there, as somebody who sits beside you looks past
-    /// you and not at the far wall. All the way home and out again to the same face were 42 of 85 large moves in two hours, and 37 of the 42 were still in view (#13270, 30 December).
-    fn looks_past(&self) -> bool {
-        // Across alone: of a face that is only lower or higher the head turns aside all the same.
-        let mut across = self.recent.map(|sight| sight[0]);
-        across.sort_by(f32::total_cmp);
-        self.sights >= SIGHTS && across[across.len() / 2].abs() > NEAR[0]
+    /// Whether whoever is in view is no longer in the middle, and farther from home than the head: far enough aside to be no stare. The head stays there, as somebody who sits beside you
+    /// looks past you and not at the far wall. All the way home and out again to the same face were 42 of 85 large moves in two hours, and 37 of the 42 were still in view (#13270, 30 December).
+    ///
+    /// Whoever is on the side of home isn't looked past: the head would stay turned to where a visitor had been, away from the one who sits before it. One look that missed them says nothing,
+    /// so between sights that count it stays as it was; by each such miss the head went some degrees farther home.
+    fn looks_past(&mut self) -> bool {
+        if self.sights >= SIGHTS {
+            // Across alone: of a face that is only lower or higher the head turns aside all the same.
+            let mut across = self.recent.map(|sight| sight[0]);
+            across.sort_by(f32::total_cmp);
+            let off = across[across.len() / 2];
+            self.past = off.abs() > NEAR[0] && self.looking.turn[0] * off * self.offset[0] > 0.0;
+        }
+        self.past
     }
 
     /// One step while the gate holds the head still: nothing turns, and nothing is measured for a
@@ -428,6 +438,7 @@ impl Gaze {
             *offset = (*offset + turn[axis]).clamp(-reach, reach);
         }
         self.forget();
+        self.past = false;
         // With the face let go of, this is a glance at them, and goes back as
         // after talk.
         self.attended_at = self.last_us;
@@ -783,6 +794,51 @@ mod tests {
             "{aside:?}"
         );
         assert_eq!(run(&mut gaze, None, 20.0), [0.0; 2]);
+    }
+
+    /// The head was turned to a visitor. They have left, and whoever sits nearer to home is still in view: it doesn't stay turned to the empty place, but goes home until it looks past
+    /// this one too. And a look in four that misses somebody who is there brings it no farther home.
+    #[test]
+    fn it_stays_turned_to_no_empty_place_and_a_missed_look_moves_nothing() {
+        let looked = || {
+            let mut gaze = Gaze::new(LOOKING);
+            let mut now = 0;
+            gaze.look_asked();
+            rests(&mut gaze, [250.0, 0.0], &mut now, 5.0, false);
+            gaze.let_go(true);
+            (gaze, now)
+        };
+        let (mut gaze, mut now) = looked();
+        let past = rests(&mut gaze, [100.0, 0.0], &mut now, 20.0, false);
+        let off = (100.0 - past[0]) / LOOKING.turn[0];
+        assert!(off > NEAR[0] && off < 2.0 * NEAR[0], "{past:?}");
+        let (mut gaze, mut now) = looked();
+        let past = rests(&mut gaze, [250.0, 0.0], &mut now, 20.0, true);
+        let off = (250.0 - past[0]) / LOOKING.turn[0];
+        assert!(off > NEAR[0] && off < 2.0 * NEAR[0], "{past:?}");
+        let later = rests(&mut gaze, [250.0, 0.0], &mut now, 60.0, true);
+        assert_eq!(later, past, "it goes on");
+    }
+
+    /// At rest for `seconds`, somebody at `bearing` and a look every 240 ms, of which every fourth misses them where it `misses`.
+    fn rests(
+        gaze: &mut Gaze,
+        bearing: [f32; 2],
+        now: &mut u64,
+        seconds: f32,
+        misses: bool,
+    ) -> [f32; 2] {
+        let mut offset = gaze.offset;
+        for step in 0..(seconds * 50.0) as u64 {
+            *now += 20_000;
+            let missed = misses && step % 48 == 0;
+            let seen = (step % 12 == 0).then(|| match missed {
+                true => Seen { face: None },
+                false => shown(bearing, offset).unwrap(),
+            });
+            offset = gaze.step_placed(seen, Mood::Resting, true, 0, *now, true);
+        }
+        offset
     }
 
     /// Someone comes to a folded lamp, and `pai-attention` asks a look at them
