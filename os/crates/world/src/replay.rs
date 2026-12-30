@@ -194,6 +194,46 @@ fn input_of(topic: &str) -> Option<Input> {
 
 /// Takes the recording read from `lines` through a new [`World`].
 pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
+    replay_into(lines, None)
+}
+
+/// What `pai-world` would have said, written as it says it: `world/state` on a change and once a second, by the program's own cadence, and each of
+/// `world/events` behind the state that has it. One JSON a line, `{"t", "at", "b"}`, `at` the wall clock in milliseconds.
+struct Says<'a> {
+    to: &'a mut dyn io::Write,
+    cadence: crate::ViewCadence,
+}
+
+impl Says<'_> {
+    fn say(
+        &mut self,
+        view: pai_msgs::WorldView,
+        events: &[pai_msgs::WorldEvent],
+        now: Clock,
+    ) -> io::Result<()> {
+        let at = now.now_unix_ms;
+        if let Some(view) = self.cadence.take(view, now.now_us, !events.is_empty())
+            && view.check().is_ok()
+        {
+            write!(self.to, "{{\"t\":\"world/state\",\"at\":{at},\"b\":")?;
+            self.to
+                .write_all(&crate::wire(view).map_err(io::Error::other)?)?;
+            self.to.write_all(b"}\n")?;
+        }
+        for event in events {
+            let row = serde_json::json!({"t": "world/events", "at": at, "b": event});
+            writeln!(self.to, "{row}")?;
+        }
+        Ok(())
+    }
+}
+
+/// [`replay`], and with `to` what it says is written there, and no moment kept.
+pub fn replay_into(lines: impl BufRead, to: Option<&mut dyn io::Write>) -> io::Result<Replay> {
+    let mut says = to.map(|to| Says {
+        to,
+        cadence: crate::ViewCadence::default(),
+    });
     let mut world = World::new();
     let mut done = Replay::default();
     let mut made_on: Option<MadeOn> = None;
@@ -266,6 +306,10 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
                 serde_json::from_slice(&payload).map_err(|error| invalid(number, error))?;
             quiet = live["quiet_hours"].as_bool().unwrap_or(quiet);
             let view = world.view(header.at_us, quiet);
+            if let Some(says) = &mut says {
+                says.say(view, &world.take_events(), clock)?;
+                continue;
+            }
             // By way of its bytes, as the live one came: a number reads back as it was written.
             let replayed = serde_json::to_vec(&view)
                 .and_then(|bytes| serde_json::from_slice(&bytes))
@@ -292,8 +336,11 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
         read::feed(&mut world, input, &message, clock, &mut done.counts);
         // pai-world takes a moment after every look, which moves what runs
         // out by age; so does the replay, after every message it takes.
-        let _ = world.view(recv_us, quiet);
-        let _ = world.take_events();
+        let view = world.view(recv_us, quiet);
+        let events = world.take_events();
+        if let Some(says) = &mut says {
+            says.say(view, &events, clock)?;
+        }
     }
     notices.apply(&mut world);
     Ok(done)
