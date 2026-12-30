@@ -1810,7 +1810,11 @@ quan sát; trường riêng nằm trong `nightly_items`, công việc trong
 `nightly_read` (cả hai giữ lâu bằng lượt trao đổi của ngày), tạo `IF NOT EXISTS`,
 `user_version` vẫn là 1. Mục không hết hạn theo 30 ngày của lượt trao đổi;
 fact và dòng hồ sơ chỉ hết hạn theo ngày kết thúc của nó (ahead, plan,
-`valid_until`). Episode, feeling và pattern thì phai (`nightly::FADING`, P2
+`valid_until`). Đêm đọc những ngày đã qua, nên ngày kết thúc có thể đã qua
+lúc mục được ghi (fact chỉ đúng "hôm đó", ngày đọc muộn): ngày kết thúc
+không bao giờ trước ngày ghi mục, nên mục còn đó trong ngày ấy cho bản tóm
+tắt, tìm kiếm và lượt đêm sau cùng ngày, rồi đóng như mọi mục khác (Jerry
+M10, 30 Dec). Episode, feeling và pattern thì phai (`nightly::FADING`, P2
 của Reviewer-lead trên #5097): không được dùng trong 90 ngày (`FADE_DAYS`,
 90 ngày không được nhắc lại của Tiers, memory-tiers.md) thì `maintain` xoá.
 Được dùng là: lúc ghi, khi `search` hay `recall` trả về nó, hoặc với pattern,
