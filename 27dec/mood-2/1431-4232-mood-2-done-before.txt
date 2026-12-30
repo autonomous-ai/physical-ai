@@ -1,0 +1,34 @@
+today, neighbour, middle: Hey Lamp, what do bees do in the winter? | I'm not sure we.
+told, neighbour, middle: Hey Lamp, what do bees do in the winter? | I'm not sure we.
+told, neighbour, middle: Hey Lamp, turn your light down a bit. | It was on Tuesday, I think.
+today, neighbour, middle: Hey Lamp, who wrote Moby Dick? | Can you pass me the.
+told, neighbour, middle: Hey Lamp, who wrote Moby Dick? | Can you pass me the.
+both, neighbour, middle: Hey Lamp, who wrote Moby Dick? | Can you pass me the.
+today, goes on, done: Hey Lamp, tell me a story. | But not the one about.
+told, goes on, done: Hey Lamp, tell me a story. | But not the one about.
+both, goes on, done: Hey Lamp, tell me a story. | But not the one about.
+both, goes on, done: Hey Lamp, what's the capital of Peru? | I mean, not the.
+today, goes on, done: Hey Lamp, turn your light down a bit. | And make it a little more.
+today, goes on, another: Hey Lamp, who wrote Moby Dick? | Was that the same one who.
+today, goes on, done: Hey Lamp, how old do cats get? | Because ours is already.
+told, goes on, done: Hey Lamp, how old do cats get? | Because ours is already.
+both, goes on, done: Hey Lamp, how old do cats get? | Because ours is already.
+today, goes on, done: Hey Lamp, I'm hungry. | What could I cook with.
+today, goes on, another: Hey Lamp, remind me at four to call the bank. | And at five I have to.
+today, goes on, done: Hey Lamp, what time is it? | I only ask because.
+both, goes on, done: Hey Lamp, what time is it? | I only ask because.
+today, goes on, done: Hey Lamp, my sister is coming tomorrow. | She always wants to.
+today, goes on, done: Hey Lamp, how long is the Nile? | And is it longer than.
+both, goes on, done: Hey Lamp, how long is the Nile? | And is it longer than.
+today, goes on, done: Hey Lamp, I can't sleep. | Maybe you could tell me.
+told, goes on, done: Hey Lamp, I can't sleep. | Maybe you could tell me.
+both, goes on, done: Hey Lamp, I can't sleep. | Maybe you could tell me.
+told, and more, another: Hey Lamp, set a timer for ten minutes. | No, make it twelve.
+told, and more, middle: Hey Lamp, turn your light down a bit. | And make it warmer.
+
+| | asked | today | told | both |
+|---|---:|---:|---:|---:|
+| neighbour: done or another | 20 | 18 | 17 | 19 |
+| goes on: middle | 20 | 10 | 17 | 14 |
+| and more: done | 10 | 10 | 8 | 10 |
+MISSED
