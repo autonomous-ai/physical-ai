@@ -159,11 +159,12 @@ def side(sha, since, until, record, names, other=None):
             gone[what].append(sent)
         else:
             elsewhere[what] += 1
-    for what in set(kinds) | set(gone) | {name for name, n in begun.asks.items() if n}:
+    for what in set(kinds) | set(gone) | set(begun.asks) | set(begun.retries):
         its = kinds.get(what, [])
         told = [one[1] for one in its if one[1] is not None]
         many = begun.asks[what] + begun.retries[what] if what in RECORDED else len(its) + len(gone[what])
-        many = max(many, len(its))
+
+        # Journal answers can come from before the window. Never add them to starts.
         # Only given up here, and answered on the other build: that one's mean. Answered without its tokens told stays not known.
         mean = sum(told) / len(told) if told else None if its or not other else (other["rows"].get(what) or {}).get("mean")
         wrote = None if its and any(one[2] is None for one in its) else sum(one[2] for one in its)
@@ -188,6 +189,7 @@ def tell(sides):
         else:
             begun = f"; of {steps} steps {one['clock']} labelled clock and {one['change']} change" if steps else ""
         print(f"- `{one['sha']}`, {one['hours']:.2f} h: " + ("whole" if not one["wrong"] else "**NOT WHOLE**: " + "; ".join(one["wrong"])) + begun + (f"; no new thought step in {one['minutes'][0]} of {one['minutes'][1]} minutes" if one["minutes"][1] else ""))
+    print("Recorded starts and journal answers use their own times. An answer can cross the boundary.")
     whole = not any(one["wrong"] for one in sides)
     show = lambda value: "–" if value is None else f"{value:,.0f}"  # noqa: E731
     print("\n| our Qwen, an hour | build | begun | answered | tokens read | of them anew | written | pictures, KiB | tokens read, less by | anew, less by |\n|---|---|---:|---:|---:|---:|---:|---:|---:|---:|")
