@@ -181,6 +181,9 @@ no stop: the person may want the rest.
   no functions, as nothing readable was asked, unless an older line that waits had words. One only the stream took as the lamp's is answered by nobody.
   One that speech to text failed on (`words_unknown`) is answered at once, as nothing reads it again. With the internet away the model fails too, and
   the lamp says so in its kept voice. Until 28 December it waited for a second reading that nobody made: five calls of five got nothing.
+  Its model has 3 s for its first words (`UNHEARD_WITHIN`), then it counts as failed and the lamp says what is wrong: on a link
+  where nothing connects in time the model is asked over that link too, and it waited 10.1 s for the client's own end (sl1 on #13165,
+  30 Dec, 1.5 s each way). A model on a good link has begun by then; a line whose words were heard waits as long as ever.
 - A sound with no words is no line: nothing is said to it.
 - The words stay in the mind's memory: on no topic, in no log.
 

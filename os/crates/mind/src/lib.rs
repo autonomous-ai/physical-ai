@@ -3131,8 +3131,16 @@ impl Mind {
         });
         let mut calls = Vec::new();
         let mut promised_by = None;
+        // Speech to text failed on this very line, as on a link where nothing connects in time: the model is asked over
+        // the same link, and whoever called would sit before a silent lamp for as long as its client waits. So its first
+        // words have [`UNHEARD_WITHIN`], and then it failed (sl1 on #13165, 30 Dec: 10.1 s on a 1.5 s link).
+        let unheard_by = (self.senses.heard_sound(&answer.cause_id))
+            .is_some_and(|heard| heard.words_unknown)
+            .then(|| tokio::time::Instant::now() + UNHEARD_WITHIN);
         loop {
             let turned = self.turned.notified();
+            let first_by =
+                unheard_by.filter(|_| answer.rounds.iter().all(|round| round.came.is_none()));
             // Woken by a newer line alone: with a model that gives nothing at all, that line waited until this one
             // gave up.
             let mut woken = self.newest.load(Ordering::SeqCst) != turn;
@@ -3153,6 +3161,11 @@ impl Mind {
                         None
                     }
                     piece = pieces.recv() => piece,
+                    () = tokio::time::sleep_until(first_by.unwrap_or_else(tokio::time::Instant::now)),
+                        if first_by.is_some() =>
+                    {
+                        Some(Piece::Failed("no answer in time".into()))
+                    }
                 }
             };
             let now = answer.asked_at();
@@ -6208,6 +6221,11 @@ pub(crate) type Marked = (pai_msgs::WordMark, Option<pai_msgs::ActRequest>);
 /// The most a stopped answer waits for the rest of its model's round: what its words promised
 /// is asked within this, or not at all.
 pub const PROMISED_WITHIN: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// The most the first words of an answer to a line that speech to text failed on are waited for: then the lamp says its
+/// own line of what is wrong. A model on a good link has begun by then (its target is a first word at about two seconds,
+/// [`model::FIRST_WITHIN`]); one on the link that failed the hearing would be waited for as long as its client waits.
+pub const UNHEARD_WITHIN: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// The model's stop, asked of `pai-gate` off the answer's task: what the model is told of it.
 async fn stop(actors: Arc<dyn acts::Actors>, asked: (String, u64), ask: String) -> Value {
