@@ -2824,6 +2824,8 @@ struct OnceSaid {
     end: Option<Told>,
     /// From when on the question had looked: should nobody have been there to hear it, the next one looks from there again.
     from_us: Option<u64>,
+    /// The local time at which nobody was there to hear it.
+    to_nobody: Option<String>,
 }
 
 /// How words that somebody had asked for came to their end.
@@ -5852,10 +5854,17 @@ impl Stream {
             (self.once_said.iter())
                 .any(|said| said.back == one.back && said.end != Some(Told::Unheard))
         };
-        let of: Vec<_> = (view.once.iter())
+        let mut of: Vec<_> = (view.once.iter())
             .filter(|one| !said(one))
             .cloned()
             .collect();
+        // What came of it may stand nowhere else by now: a bang is over in a moment, and the page of the day takes it out of what is told.
+        for one in &mut of {
+            let nobodys = self.once_said.iter().find(|said| said.back == one.back);
+            if let Some(time) = nobodys.and_then(|said| said.to_nobody.as_ref()) {
+                one.waits.push_str(&crate::once::told_nobody(time));
+            }
+        }
         if of.is_empty() {
             self.once_asked_us = None;
             return;
@@ -5973,6 +5982,7 @@ impl Stream {
                 ask: id.clone(),
                 end: None,
                 from_us: waiting.from_us,
+                to_nobody: None,
             });
             out.push(Out::Once(Box::new(pai_msgs::ActRequest {
                 id,
@@ -6621,6 +6631,7 @@ impl Stream {
                     (true, false) => Told::Heard,
                     (true, true) => Told::ToNobody,
                 });
+                said.to_nobody = (said.end == Some(Told::ToNobody)).then(|| view.time.clone());
             }
         }
         self.did_something

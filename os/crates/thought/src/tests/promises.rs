@@ -126,6 +126,12 @@ async fn what_was_told_to_an_empty_room_is_told_to_them() {
         };
         assert!(says(&mut stream, 200, &wish(true), bang).await.is_empty());
         let back = says(&mut stream, 400, &wish(false), Fresh::default()).await;
+        let last = model.asked.lock().unwrap().last().unwrap().clone();
+        assert_eq!(
+            last.contains("you took it to have happened and said so aloud, but nobody was here"),
+            !deed,
+            "{last}"
+        );
         assert_eq!(
             back.len(),
             usize::from(!deed && yes > 1),
