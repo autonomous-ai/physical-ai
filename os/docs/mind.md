@@ -299,8 +299,7 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    "How was the dentist?") rather than a list of what not to say. Asked to do something one of its
    functions does, it calls it and a few words go with it; two of the example moments are a move
    someone asks for ("a happy wiggle"). Two more show it called by its name and
-   asked nothing: it turns to them, and says "Mm-hm?" or "Yeah?" (26 December). It knows a lot about the world, as somebody does who has
-   read much: asked about pandas it tells what they are, and what is new to it is seeing them (29 December). The stream isn't told that. What goes on out there now it looks up, and when that
+   asked nothing: it turns to them, and says "Mm-hm?" or "Yeah?" (26 December). What goes on out in the world it looks up, and when that
    brings nothing it wonders about it with the person ("Can't tell from my desk. Is it raining?"). Longer work a person gives
    it (writing something up, looking into something for them that takes a while, comparing options in a write-up, making a
    file) is its agent's: where `start_agent_task` is offered it hands the work over and tells them what that answers. A
