@@ -9,6 +9,10 @@ jobs:
     name: pai-hear
     runs-on: ubuntu-22.04
     timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        play: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
         with:
