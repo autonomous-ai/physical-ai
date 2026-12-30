@@ -968,6 +968,9 @@ pub struct Again {
     pub words: Option<String>,
 }
 
+/// What is told of its last words where no question was in them.
+const ASKED_NOTHING: &str = "asked them nothing";
+
 /// One line the lamp said, as `voice/line` gives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Said {
@@ -2587,6 +2590,8 @@ pub struct Stream {
     spoke_own: bool,
     /// The scheduled call that nobody has answered, as this look has it ([`Stream::unanswered`]): a sleeper hasn't been told.
     unanswered_call: Option<u64>,
+    /// The last such call once another was chosen or made: whoever slept through it still owes a sign ([`Stream::asked_them`]).
+    slept_through_us: Option<u64>,
     /// The latest scheduled call a step has asked to repeat. A step that
     /// chooses to wait leaves the same observation for the next one.
     called_again_us: u64,
@@ -2932,6 +2937,7 @@ impl Stream {
             voice_us: None,
             spoke_own: false,
             unanswered_call: None,
+            slept_through_us: None,
             called_again_us: 0,
             heard_us: None,
             once: Vec::new(),
@@ -4538,6 +4544,14 @@ impl Stream {
             && since.all(|to_lamp| to_lamp == Some(false))
     }
 
+    /// Whether what the lamp said at `said_us` has a question in it, or was a wake-up call. One further in is a question too: what comes behind it may go on.
+    fn asked_them(&self, said_us: u64) -> bool {
+        let called = [self.unanswered_call, self.slept_through_us].contains(&Some(said_us));
+        called || (self.past.iter()).any(|past| {
+            matches!(&past.what, What::Said(said) if said.at_us == said_us && said.text.contains('?'))
+        })
+    }
+
     /// The stream must have the words. After a restart a time alone doesn't
     /// say what they were for. The room can change while the model is answering.
     fn unanswered(&self, view: &View, now_us: u64) -> Option<u64> {
@@ -4561,6 +4575,7 @@ impl Stream {
             }
         }
         self.spoke_own |= self.spoke_us == Some(call_us);
+        self.slept_through_us = Some(call_us);
     }
 
     /// The whole moment the model is told.
@@ -4757,10 +4772,15 @@ impl Stream {
             let last = self.heard_us.is_none_or(|heard| heard < said);
             // Nobody owes an answer to a timer's line or to one a computer had it read out.
             let own = self.spoke_own || self.unanswered_call == Some(said);
+            // Behind an "Okay. Good." nobody owes one either: told so, it asked once more what they had just settled (Reviewer 4 and the PM on #13270, 31 December).
+            let waits = match self.asked_them(said) {
+                true => "nobody has answered yet",
+                false => ASKED_NOTHING,
+            };
             text.push_str(&match (own, last) {
-                (true, true) => format!("You spoke last, {when}, and nobody has answered yet.\n"),
+                (true, true) => format!("You spoke last, {when}, and {waits}.\n"),
                 (true, false) => format!(
-                    "You spoke {when}, and nobody has answered yet: what you heard since wasn't said to you.\n"
+                    "You spoke {when}, and {waits}: what you heard since wasn't said to you.\n"
                 ),
                 (false, true) => format!(
                     "The last words here, {when}, were said in your voice for a timer, a skill or a computer.\n"

@@ -418,7 +418,7 @@ for 12 min.`, once no words have been heard or said for `QUIET_TOLD_AFTER` = 10 
 in view. **Having spoken last** is told too: `You spoke last, 6 s ago, and nobody has answered yet.`
 (`You spoke 19 s ago, and nobody has answered yet: what you heard since wasn't said to you.` once `call/verdict` says so of
 each line heard since; a "stop" or a "wait" is an answer),
-while the lamp's own words are the last said, so it can leave the others their turn. Not while its voice is still speaking: a line is told once it is over, and in the middle of a longer one this counted from the line before. It counts from when its voice was silent again (`Stream::voice_us`): a skill's line and a timer's are told as they begin. Of a line a timer, a skill or a computer had it say, it is told that instead: nobody owes an answer to one. A moment with no picture says so: `No picture from your camera comes with this moment.` A line with no
+while the lamp's own words are the last said, so it can leave the others their turn. Not while its voice is still speaking: a line is told once it is over, and in the middle of a longer one this counted from the line before. Where no question was in what it said, `and asked them nothing` stands in its place (`Stream::asked_them`): nobody owes an answer to an "Okay. Good." It counts from when its voice was silent again (`Stream::voice_us`): a skill's line and a timer's are told as they begin. Of a line a timer, a skill or a computer had it say, it is told that instead: nobody owes an answer to one. A moment with no picture says so: `No picture from your camera comes with this moment.` A line with no
 words in it is no answer. **A picture alone is no news to the history:** it makes no entry of
 its own and never stops a moment saying "Nothing new". A picture is never journaled or printed
 (`Frame`'s and the picture's `Debug` give its size or place alone). **Where the pictures come
@@ -1079,6 +1079,8 @@ reminder (`self.timers`, `pai_mind::timers::voices`): `Your voice keeps the time
 one due later than in an hour has its clock time too: beside "It is 7:29", "at 7:29" was taken for now. Without these it answered the question itself, and told a
 reminder as soon as it guessed that the time was over. From the moment one is due until it was heard (`signals.due`) it is told:
 `A timer or a reminder is due now. Your voice tells them by itself, as soon as it can.`
+
+**What it says to somebody about themselves goes by what they did** (`record.md`, the PM on #13270, 31 December): a yawn, eyes they rubbed, two hours at one thing. By a picture alone one in three ordinary faces was tired to it, and the talk leaves looks out as well.
 
 **No step sets a timer** (`its_own`): it rings for a person, so it is the talk's to set as they ask for it, and `record.md` offers none. One the model writes all the same is
 left out, whatever the step says of it, and out of its history too. A minute after "remind me in one minute to stretch" a step wrote the words down again and set it once more, and
