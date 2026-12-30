@@ -12,8 +12,9 @@ if __name__ == '__main__':
                 if not x[2]: x[1] = at; x[2] = bool(b.get('final'))
             elif b.get('answers'): A.setdefault(b['answers'], at)
         g = []
-        for a, z, i in S:
-            on = [l for l, x in L.items() if x[0] <= z + 1500 and x[1] >= a + 300]; h = [A[l] for l in on if l in A and A[l] > a]
+        for n, (a, z, i) in enumerate(S):
+            nx = S[n + 1][0] if n + 1 < len(S) else z + 60000  # a call among others may be cut out late, but before the next
+            on = [l for l, x in L.items() if x[0] <= min(z + 12000, nx) and x[1] >= a + 300]; h = [A[l] for l in on if l in A and A[l] > a]
             g.append((i, T(a), round((min(h) - z) / 1000, 1) if h else None))
         t = [x[2] for x in g if x[2] is not None]
         print(f"{os.path.basename(d):22} calls {len(g):2} | answer begun within 5 s {sum(x <= 5 for x in t):2} · 5 to 15 s {sum(5 < x <= 15 for x in t):2} · later {sum(x > 15 for x in t):2} · never {len(g) - len(t):2}")
