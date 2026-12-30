@@ -1,5 +1,5 @@
 """strict_calls.py RUN… : calls by name taken, strictly: a taken line (last settled verdict) counts only if it was called by its name while the call was said, or carries at least half of the question's own words. Beside it: taken only by another line. Prints every case that isn't plain."""
-import sys, os, re, gzip, json, collections, datetime
+import sys, os, re, gzip, json, collections, datetime, base64
 from lines import messages
 N = re.compile(r"^\W*((hey|hi|hello|ok|okay)\W+)?lamp\b\W*", re.I); f = lambda a: datetime.datetime.fromtimestamp(a / 1000).strftime('%H:%M:%S')
 STOPW = set('the a an is are to of in on it what how who which do does did with me you i and for'.split()); num = {'17': 'seventeen', '4': 'four', '25': 'twenty'}
@@ -18,9 +18,9 @@ for r in sys.argv[1:]:
         elif t == 'call/verdict' and b.get('settled'): x['v'] = b; x['at'] = at
     n = collections.Counter(); out = []
     for c in C:
-        q = c['said'][0]
+        q = next((k for k in c['said'] if k.get('from') and N.search(k['words'])), c['said'][0])
         if not N.search(q['words']) or not W(N.sub('', q['words'])): continue
-        n['calls'] += 1; want = W(N.sub('', q['words'])); nxt = min((k['said'][0]['from'] for k in C if k['said'][0].get('from') and k['said'][0]['from'] > q['from']), default=q['to'] + 40000); near = [x for x in L.values() if x['t'] <= q['to'] + 2500 and x['last'] >= q['from'] and x['v'] or q['to'] + 2500 < x['t'] < min(nxt, q['to'] + 40000) and x['v'] and (x['v'].get('called') or {}).get('open') and N.search((x['w'] or [''])[0]) and max(len(want & W(w)) / len(want) for w in x['w'] or ['']) >= .5]
+        n['calls'] += 1; want = W(N.sub('', q['words'])); nxt = min((j['from'] for k in C for j in k['said'] if k is not c and j.get('from') and j['from'] > q['from']), default=q['to'] + 40000); near = [x for x in L.values() if x['t'] <= q['to'] + 2500 and x['last'] >= q['from'] and x['v'] or q['to'] + 2500 < x['t'] < min(nxt, q['to'] + 40000) and x['v'] and (x['v'].get('called') or {}).get('open') and N.search((x['w'] or [''])[0]) and max(len(want & W(w)) / len(want) for w in x['w'] or ['']) >= .5]
         op = [x for x in near if (x['v'].get('called') or {}).get('open')]
         good = lambda x: max([len(want & W(w)) / len(want) for w in x['w']] + [0])
         name = [x for x in op if x['v']['called'].get('why') == 'name']; words = [x for x in op if good(x) >= .5]
