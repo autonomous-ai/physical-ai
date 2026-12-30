@@ -308,7 +308,15 @@ fn device_claim_is_exclusive_until_the_child_really_exits() {
         path.exists(),
         "claim inode must never be unlinked on release"
     );
-    assert!(DeviceClaim::at(&path).is_ok());
+    // A child that another test starts just now has the lock too, from its fork until it runs its own program.
+    let free = || DeviceClaim::at(&path).is_ok();
+    let waited = (0..200).any(|_| {
+        free() || {
+            std::thread::sleep(Duration::from_millis(10));
+            false
+        }
+    });
+    assert!(waited, "still held two seconds after its release");
 }
 
 /// The claim's folder is pai-controls' own runtime folder, never
