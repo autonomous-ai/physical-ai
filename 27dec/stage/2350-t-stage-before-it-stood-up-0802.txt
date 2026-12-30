@@ -1,0 +1,14 @@
+24e8d47824, before_it_stood_up.py, 30 Dec from 0802
+
+| stood up | s looked at | the head turned, degrees | the face rose, of its height | **by the head alone** | as tall as at first | cut by the edge | a near face again, s on |
+|---|---:|---:|---:|---:|---:|---|---:|
+| no. 1 | 0.4 | 5 | 0.51 | -0.30 | 1.14 | no | 1 |
+| no. 2 | 2.0 | 21 | 0.80 | -0.50 | 0.56 | yes | 6 |
+| no. 3 | 1.8 | 7 | -0.78 | 0.33 | 0.87 | no | 0 |
+| no. 4 | 2.0 | 22 | 1.35 | -0.69 | 0.88 | yes | 34 |
+| no. 5 | 1.5 | 7 | -0.66 | 0.46 | 0.58 | no | 0 |
+| no. 6 | 1.9 | 3 | -0.41 | 0.10 | 0.56 | no | 0 |
+
+By the head alone the face would have risen by 0.5 of its height or more at **0 of 6** of these
+and at 6 of 188 other losses of a near face, without the word; there the head had turned 0 degrees in the middle
+No aim known: 0 of these, 2 of the others
