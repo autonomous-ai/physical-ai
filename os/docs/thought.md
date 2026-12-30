@@ -500,6 +500,11 @@ moment, like a frame, and never makes a step a change.
 reading was had, and is passed over; but where the better words showed that it was for somebody else after all, it is so from then on,
 in the moment and in the time so far.
 
+**Whether one of its skills fits is asked behind a thought** (`Stream::fits`, 30 December, #13196): once a thought has come whole, and only where something it would be told
+has changed since it was asked last. So at most once for each thought; a thought that failed or was let go brings none. A question that failed is asked again after a pause that grows, as a failed thought is (`failed_wait`). Something new while the question is out ends it as before, and it is asked
+anew with that. A skill that got "none" and is due still is asked about behind the next thought. Until then each change asked by itself, 557 to 761 an hour among people, and the same moment asked five
+times named the skill it had picked in 36 of 175 answers.
+
 **It asks its model only to understand something new, or to decide about something it was waiting for** (`Stream::what_it_waited_for`; the product owner on 30 December, #13196; the page and why it is so:
 [when it thinks](when-it-thinks.md)). It sees, hears and feels all the time by itself. Until that day one thought began as the last one ended, 650 to 980 an hour, and then, for an evening, with everything that had changed, some 435. One place decides, and a
 thought begins by the first of these that holds:

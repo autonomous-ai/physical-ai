@@ -2300,6 +2300,10 @@ pub struct Stream {
     slight: Vec<(u64, String)>,
     /// The facts it was last asked with, and how many times it was asked.
     fitted: (Asked, u64),
+    /// A thought has come whole since then ([`Self::fits`]).
+    fit_owed: bool,
+    /// How many of these questions failed one after another, and when the last did.
+    fit_failed: (u32, u64),
     /// Those facts, and the skills picked while nothing else was so: each has one turn in a moment. What is [slight](Self::is_slight) begins none.
     had: (Asked, Vec<String>),
     /// When the last of each question beside the steps was asked: whether a skill fits, and what somebody waits for.
@@ -2613,6 +2617,8 @@ impl Stream {
             across: Vec::new(),
             slight: Vec::new(),
             fitted: (None, 0),
+            fit_owed: false,
+            fit_failed: (0, 0),
             had: (None, Vec::new()),
             fits_asked_us: None,
             once_asked_us: None,
@@ -5386,10 +5392,17 @@ impl Stream {
         out
     }
 
-    /// Asks whether one of the skills fits ([`crate::fits`]), once something [changed](Self::changed)
-    /// or happened since it was last asked. One question at a time.
+    /// Asks whether one of the skills fits ([`crate::fits`]), once a thought has come whole and something [changed](Self::changed)
+    /// or happened since it was last asked. One question at a time, and one for each thought at most. Asked by each change, it was the
+    /// second largest thing the model was asked, and mostly a throw: the same moment asked five times named the skill it had picked 36 times
+    /// in 175, and where it had picked none one in 25 of 170 (30 Dec, #13196). What is due stays so, and is asked about behind the next thought.
     fn fits(&mut self, now_us: u64, view: &View) {
-        if view.closed || self.fitting.is_some() || self.skills.0.is_empty() {
+        if view.closed || self.fitting.is_some() || self.skills.0.is_empty() || !self.fit_owed {
+            return;
+        }
+        // Nobody has answered: that is no "none", and the next thought may be minutes away (Reviewer 5 on #13196, 30 December).
+        let (times, failed_us) = self.fit_failed;
+        if times > 0 && now_us.saturating_sub(failed_us) < failed_wait(times).as_micros() as u64 {
             return;
         }
         let moment = self.changed(view, now_us);
@@ -5399,6 +5412,7 @@ impl Stream {
             of.as_ref()
                 .is_some_and(|(at, heard)| *at == moment && news.is_subset(heard))
         };
+        self.fit_owed = false;
         if knew(&self.fitted.0, &news) {
             return;
         }
@@ -5591,6 +5605,12 @@ impl Stream {
         }
     }
 
+    /// Whether it is out by now.
+    #[cfg(test)]
+    pub(crate) fn asks_whether_a_skill_fits(&self) -> bool {
+        self.fitting.is_some()
+    }
+
     fn fit_id(&self, n: u64) -> String {
         format!("{}-fits", step_id(&self.run, n))
     }
@@ -5623,6 +5643,13 @@ impl Stream {
                 crate::day_rows::came_back(&about, now_us, took, how, text, why);
             }
             asking.picked = picked;
+            if said.is_ok() {
+                self.fit_failed = (0, 0);
+            } else {
+                self.fit_failed = (self.fit_failed.0.saturating_add(1), now_us);
+                self.fitted.0 = None;
+                self.fit_owed = true;
+            }
             if asking.picked.is_none() {
                 self.fitting = None;
                 return match said {
@@ -5706,6 +5733,7 @@ impl Stream {
         self.had.1.push(fit.skill.name.clone());
         if self.another_due(view, now_us) {
             self.fitted.0 = None;
+            self.fit_owed = true;
         }
         Some(Out::Fits(Box::new(fit)))
     }
@@ -5725,6 +5753,7 @@ impl Stream {
     /// Lets a question whether a skill fits go, for `why`: what it was told no longer holds.
     fn let_fitting_go(&mut self, why: &'static str) {
         let asking = self.fitting.take();
+        self.fit_owed |= asking.is_some();
         if let Some(pick) = asking.as_ref().and_then(|asking| asking.picked.as_ref()) {
             eprintln!(
                 "pai-thought: the skill {} doesn't begin: {why}",
@@ -6433,6 +6462,7 @@ impl Stream {
                     }
                     self.again.retain(|again| !running.again.contains(again));
                     self.taken(running.took);
+                    self.fit_owed = true;
                     let record = record::parse(&text).and_then(|record| {
                         // Its better words are a line's too. Only by itself, so that the numbers of the
                         // new lines stay as they were told ([`ForMe`]).
