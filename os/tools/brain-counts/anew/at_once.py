@@ -42,7 +42,8 @@ class Number:
             if at - self.since.setdefault(k, at) >= self.hold:
                 self.last[k] = at
         n = max((k for k, last in self.last.items() if at - last < STAY), default=0)
-        self.ups, self.downs, self.n = self.ups + (n > self.n), self.downs + (n < self.n), n
+        was, now = max(self.n, 1), max(n, 1)  # none and one are the same to a thought: "somebody is here" says that
+        self.ups, self.downs, self.n = self.ups + (now > was), self.downs + (now < was), n
 
 
 def shows(face):
@@ -70,7 +71,8 @@ class Gathered(Number):
             if sum(long for many, long in self.sums.items() if many >= k) >= self.hold - 1e-6:
                 self.last[k] = at
         n = max((k for k, last in self.last.items() if at - last < STAY), default=0)
-        self.ups, self.downs, self.n = self.ups + (n > self.n), self.downs + (n < self.n), n
+        was, now = max(self.n, 1), max(n, 1)  # none and one are the same to a thought: "somebody is here" says that
+        self.ups, self.downs, self.n = self.ups + (now > was), self.downs + (now < was), n
 
 
 class Hours:
@@ -99,7 +101,7 @@ class Hours:
     def told(self):
         hours = max(self.looked / 3600, 1e-9)
         out = [f"{hours:.2f} h looked at; in view together: " + ", ".join(f"{n} for {100 * long / max(self.looked, 1e-9):.0f} of 100" for n, long in sorted(self.together.items())), ""]
-        out += ["| the number of people here, an hour | goes up | goes down | of 100 of the time it said fewer than were in one look within the last minute |", "|---|---:|---:|---:|"]
+        out += ["| the number of people here, from one on, an hour | goes up | goes down | of 100 of the time it said fewer than were in one look within the last minute |", "|---|---:|---:|---:|"]
         for (near, hold), number in self.numbers.items():
             out.append(f"| {'near ones alone' if near else 'every face'}, held {hold if isinstance(hold, str) else f'{hold} s'} | {number.ups / hours:.1f} | {number.downs / hours:.1f} | {100 * self.fewer[near, hold] / max(self.looked, 1e-9):.0f} |")
         out += ["", "| `world/events`, an hour | |", "|---|---:|"]
@@ -141,8 +143,13 @@ def test():
     for n in range(0, 1800 * 5):
         hours.faces(1000 + n / 5, {"faces": [face()] + [face()] * (n % 20 < 6)})
     blind, gathers = hours.numbers[True, 2], hours.numbers[True, f"2 s in all of {WITHIN:.0f}"]
-    assert (blind.ups, blind.downs, blind.n) == (1, 0, 1) and hours.fewer[True, 2] > 0.99 * hours.looked, (blind.ups, blind.n, hours.fewer)
+    assert (blind.ups, blind.downs, blind.n) == (0, 0, 1) and hours.fewer[True, 2] > 0.99 * hours.looked, (blind.ups, blind.n, hours.fewer)
     assert gathers.n == 2 and gathers.downs == 0 and hours.fewer[True, f"2 s in all of {WITHIN:.0f}"] < 0.02 * hours.looked, (gathers.n, gathers.ups, hours.fewer)
+    # Somebody alone who looks up for four seconds in every twenty, and is away for two minutes: none and one, by turns, and no change to a thought.
+    number = Number(2)
+    for n in range(0, 3000):
+        number.look(n / 5, int(n % 100 < 20 and not 1000 < n < 1700))
+    assert (number.ups, number.downs) == (0, 0), (number.ups, number.downs)
     # One look that shows a face too many is no second one by either.
     hours = Hours()
     for n in range(0, 300 * 5):
