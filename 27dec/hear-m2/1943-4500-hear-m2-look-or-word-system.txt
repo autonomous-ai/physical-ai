@@ -1,0 +1,29 @@
+40 of 203 19:24:13
+80 of 203 19:26:14
+120 of 203 19:27:54
+late: TimeoutError
+160 of 203 19:32:01
+200 of 203 19:34:00
+| | asked | without a word, as it is | with the sentence |
+|---|---:|---:|---:|
+| **nothing was asked** | 117 | 0 | 11 |
+| a scrap, or no words | 73 | 0 | 7 |
+| others' talk, or read aloud | 44 | 0 | 4 |
+| of all these, called by its name | 56 | 0 | 5 |
+| by the judge | 61 | 0 | 6 |
+| **said to it: loses its answer** | 85 | 0 | 1 |
+| · A | 11 | 0 | 0 |
+| · C | 10 | 0 | 0 |
+| · G | 18 | 0 | 0 |
+| · H | 6 | 0 | 1 |
+| · N | 5 | 0 | 0 |
+| · P | 7 | 0 | 0 |
+| · Q | 5 | 0 | 0 |
+| · R | 2 | 0 | 0 |
+| · T | 15 | 0 | 0 |
+| · V | 6 | 0 | 0 |
+
+said to it, answer lost, lines 35Hk
+empty answers {'as': 4, 'say': 1}
+beside [quiet]: {'nothing': 4, 'another mark first ': 8}
+nothing asked, 70 in 100: missed · at most 2 lose theirs: held -> MISSED {'calls': 405, 'prompt_tokens': 7500836, 'completion_tokens': 7598, 'late': 1}

@@ -1,0 +1,28 @@
+40 of 203 19:35:50
+80 of 203 19:37:10
+120 of 203 19:38:23
+160 of 203 19:40:13
+200 of 203 19:41:26
+| | asked | without a word, as it is | with the sentence |
+|---|---:|---:|---:|
+| **nothing was asked** | 118 | 0 | 32 |
+| a scrap, or no words | 74 | 0 | 23 |
+| others' talk, or read aloud | 44 | 0 | 9 |
+| of all these, called by its name | 56 | 0 | 15 |
+| by the judge | 62 | 0 | 17 |
+| **said to it: loses its answer** | 85 | 0 | 3 |
+| · A | 11 | 0 | 0 |
+| · C | 10 | 0 | 0 |
+| · G | 18 | 0 | 1 |
+| · H | 6 | 0 | 1 |
+| · N | 5 | 0 | 1 |
+| · P | 7 | 0 | 0 |
+| · Q | 5 | 0 | 0 |
+| · R | 2 | 0 | 0 |
+| · T | 15 | 0 | 0 |
+| · V | 6 | 0 | 0 |
+
+said to it, answer lost, lines 64Hk 78Nk 173Gk
+empty answers {'as': 4, 'say': 6}
+beside [quiet]: {'another mark first ': 17, 'nothing': 18}
+nothing asked, 70 in 100: missed · at most 2 lose theirs: missed -> MISSED {'calls': 204, 'prompt_tokens': 3780431, 'completion_tokens': 3202}
