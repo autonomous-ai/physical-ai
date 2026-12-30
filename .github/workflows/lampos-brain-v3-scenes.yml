@@ -6,51 +6,18 @@ permissions:
   contents: read
   actions: read
 jobs:
-  player:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - run: |
-          for s in /etc/apt/sources.list.d/*; do [ "${s##*/}" = ubuntu.sources ] || sudo rm -f "$s"; done
-          sudo timeout -k 10 180 apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config clang libclang-dev libasound2-dev
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0 -c clippy -c rustfmt
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: lampos-sim-registry-${{ hashFiles('os/Cargo.lock') }}
-          restore-keys: lampos-sim-registry-
-      - run: |
-          cd os && cargo build --release -p pai-speak -p pai-sim --features pai-bus/sim-paths 2>&1 | tail -40 | sed 's/^/TWO build /'
-          exit ${PIPESTATUS[0]}
-        shell: bash {0}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: player
-          path: |
-            os/target/release/pai-speak
-            os/target/release/pai-sim
-          retention-days: 2
   plays:
     name: two ${{ matrix.with }} ${{ matrix.scene }}
-    needs: player
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        with: [one, two]
-        scene: [rings-among-talk, story-due, story-talked-into]
-        exclude:
-          - {with: two, scene: story-due}
-          - {with: two, scene: story-talked-into}
+        include:
+          - {with: one, scene: rings-among-talk}
+          - {with: two, scene: rings-among-talk}
+          - {with: apart, scene: rings-among-talk}
+          - {with: voice, scene: story-due}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -59,7 +26,7 @@ jobs:
           persist-credentials: false
       - run: |
           gh run download 52547556190 -R "$GITHUB_REPOSITORY" -n brain-v3-virtual-lamp -D "$RUNNER_TEMP"
-          gh run download ${{ github.run_id }} -R "$GITHUB_REPOSITORY" -n player -D "$RUNNER_TEMP/player"
+          gh run download 52645420267 -R "$GITHUB_REPOSITORY" -n player -D "$RUNNER_TEMP/player"
           mkdir -p os/target/release $HOME/kept && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
           for p in pai-speak pai-sim; do install -m 755 "$RUNNER_TEMP/player/$p" os/target/release/$p; done
           mkdir -m 700 -p "$HOME/.p"
@@ -69,8 +36,10 @@ jobs:
           s=${{ matrix.scene }}; w=${{ matrix.with }}
           # Two timers due at the same moment (Mood 2, 8204510411): measured, not judged.
           [ $w = two ] && sed -i 's/^0:00 remind 0:28 Take the eggs off.$/&\n0:00 remind 0:28 Take the bread out./' os/crates/sim/scenes/rings-among-talk.scene
+          [ $w = apart ] && sed -i 's/^0:00 remind 0:28 Take the eggs off.$/&\n0:00 remind 0:31 Take the bread out./' os/crates/sim/scenes/rings-among-talk.scene
+          x=; [ $w = voice ] && x=--lamp-speaks
           for n in 1 2; do
-            timeout -k 20 500 python3 -B -I os/tools/brain-v3-acceptance/run-scene.py $s --root "$HOME/.p" --no-build > out.txt 2>&1 < /dev/null
+            timeout -k 20 500 python3 -B -I os/tools/brain-v3-acceptance/run-scene.py $s $x --root "$HOME/.p" --no-build > out.txt 2>&1 < /dev/null
             e=$?; d=$(ls -dt $HOME/.p/rs-* | head -1)
             echo "TWO $w $s play $n exit $e"; grep -a "told-\|before-an\|answers-\|goes-on\|stops-the\|nothing-lost\|^FAIL\|Error" "$d/check.log" | cut -c1-260 | sed "s/^/TWO $w $s $n /"
             [ -s "$d/check.log" ] || tail -5 out.txt | sed "s/^/TWO $w $s $n /"

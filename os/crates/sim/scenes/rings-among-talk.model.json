@@ -4,7 +4,16 @@
     {
       "when": "is due now",
       "again": true,
-      "say": "Your eggs are ready."
+      "each": [
+        {
+          "when": "\"text\":\"Take the eggs off.\"",
+          "say": "Your eggs are ready."
+        },
+        {
+          "when": "\"text\":\"Take the bread out.\"",
+          "say": "Your bread is ready."
+        }
+      ]
     },
     {
       "role": "user",
