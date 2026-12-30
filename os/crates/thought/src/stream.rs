@@ -2445,15 +2445,14 @@ fn told_lines(lines: &[(u64, String)], now_us: u64) -> String {
         return told(lines, now_us);
     }
     let from = lines.len().saturating_sub(MOST_PER_MOMENT);
-    let numbered: Vec<(u64, String)> = lines
-        .iter()
-        .enumerate()
-        .map(|(n, (at_us, line))| {
-            let line = format!("{}: {line}", (n + 1).saturating_sub(from));
-            (*at_us, line)
-        })
+    let numbered: Vec<(u64, String)> = (lines[from..].iter().enumerate())
+        .map(|(n, (at_us, line))| (*at_us, format!("{}: {line}", n + 1)))
         .collect();
-    told(&numbered, now_us)
+    let told = told(&numbered, now_us);
+    match from {
+        0 => told,
+        from => format!("  ({from} earlier, told below)\n{told}"),
+    }
 }
 
 /// What came, one a line, each with how long ago.
@@ -4129,7 +4128,9 @@ impl Stream {
             ));
         }
         let since = self.conversation.until_us();
-        let mut happened = self.happened(since, now_us, ANSWERS_NOW, &self.line_ids);
+        // Of a long talk that has stopped only the newest lines are told above: what was said before them is told here, in its place.
+        let newest = self.line_ids.len().saturating_sub(MOST_PER_MOMENT);
+        let mut happened = self.happened(since, now_us, ANSWERS_NOW, &self.line_ids[newest..]);
         happened.extend(self.not_said_yet());
         happened.extend(self.not_found_yet());
         happened.sort_by_key(|(at_us, _)| *at_us);
