@@ -18,11 +18,11 @@
 //! which line has it.
 //!
 //! One question at a time. What it can't: see where the camera isn't turned to, or what this model never sees.
-use pai_bus::Bus;
+use pai_bus::{Bus, Message};
 use pai_mind::model::{Ask, Model, Piece};
 use pai_mind::{door, route};
 use pai_msgs::head_settle::{FRESH_MS, Pose};
-use pai_msgs::{Bodies, Faces, ImageRef, JointState};
+use pai_msgs::{Bodies, Faces, FacesAged, ImageRef, JointState};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::VecDeque;
@@ -115,7 +115,7 @@ fn frame(bus: &Bus, file: &Path) -> Option<(u64, Vec<u8>)> {
     (format!("{:x}", Sha256::digest(&jpeg)) == digest).then_some((at_ms, jpeg))
 }
 
-/// What was said of something lately, each with when.
+/// What was said of something lately, each with when it was so.
 struct Lately<T>(Arc<Mutex<VecDeque<(u64, T)>>>);
 
 /// How the arm stood.
@@ -140,7 +140,7 @@ impl<T: Copy + Send + 'static> Lately<T> {
     fn follow<M: serde::de::DeserializeOwned + 'static>(
         bus: &Bus,
         (topic, kind): (&str, &str),
-        read: fn(&M) -> Option<T>,
+        read: fn(&Message, &M) -> Option<(u64, T)>,
     ) -> std::io::Result<Self> {
         let mut said = bus.subscribe_typed(topic, SOURCE, kind)?;
         let lately = Self::default();
@@ -151,8 +151,10 @@ impl<T: Copy + Send + 'static> Lately<T> {
                 loop {
                     match said.recv(Duration::from_secs(1)) {
                         Ok(Some(message)) => {
-                            if let Some(one) = message.parse::<M>().ok().as_ref().and_then(read) {
-                                told.said(message.header.at_unix_ms, one);
+                            let said = message.parse::<M>().ok();
+                            if let Some((at_ms, one)) = said.and_then(|said| read(&message, &said))
+                            {
+                                told.said(at_ms, one);
                             }
                         }
                         Ok(None) => {}
@@ -166,8 +168,8 @@ impl<T: Copy + Send + 'static> Lately<T> {
     fn said(&self, at_ms: u64, one: T) {
         let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         held.push_back((at_ms, one));
-        // Asked for once the answer is there.
-        let most = (FRESH + WITHIN + Duration::from_secs(1)).as_millis() as u64;
+        // Asked for once the answer is there, of a picture that wasn't new as it was asked of, and what is near it may lie before it.
+        let most = (FRESH + WITHIN + FRESH + Duration::from_secs(1)).as_millis() as u64;
         while (held.front()).is_some_and(|(first, _)| at_ms.saturating_sub(*first) > most) {
             held.pop_front();
         }
@@ -182,6 +184,23 @@ impl<T: Copy + Send + 'static> Lately<T> {
             .min_by_key(|(off, _)| *off)
             .map(|(_, one)| one)
     }
+}
+
+/// How the arm stood, as it is said.
+fn arm(message: &Message, said: &JointState) -> Option<(u64, Pose)> {
+    Some((message.header.at_unix_ms, Pose::of(said)?))
+}
+
+/// How many faces a look had, by when its picture was taken and not by when it was said, which may be the next one's time (Learn on #13270). A look that
+/// says no time of its own is none.
+fn faces(message: &Message, said: &FacesAged) -> Option<(u64, usize)> {
+    let taken_ms = (message.header.at_unix_ms).checked_sub(u64::from(said.age_ms?))?;
+    Some((taken_ms, said.faces.faces.len()))
+}
+
+/// The same of bodies: its stamp is the picture's own.
+fn bodies(_: &Message, said: &Bodies) -> Option<(u64, usize)> {
+    Some(((said.stamp * 1_000.0) as u64, said.bodies.len()))
 }
 
 /// `O_NOFOLLOW`.
@@ -416,16 +435,12 @@ fn run() -> Result<(), String> {
     let told_of = |error: std::io::Error| format!("a forget: {error}");
     let mut all = pai_thought::day::forgets(&bus, SOURCE).map_err(told_of)?;
     let mut one = pai_thought::day::forgets_one(&bus, SOURCE).map_err(told_of)?;
-    let arm = Arm::follow(&bus, (JointState::TOPIC, JointState::TYPE), Pose::of)
+    let arm = Arm::follow(&bus, (JointState::TOPIC, JointState::TYPE), arm)
         .map_err(|error| format!("{}: {error}", JointState::TOPIC))?;
-    let faces = Many::follow(&bus, (Faces::TOPIC, Faces::TYPE), |said: &Faces| {
-        Some(said.faces.len())
-    })
-    .map_err(|error| format!("{}: {error}", Faces::TOPIC))?;
-    let bodies = Many::follow(&bus, (Bodies::TOPIC, Bodies::TYPE), |said: &Bodies| {
-        Some(said.bodies.len())
-    })
-    .map_err(|error| format!("{}: {error}", Bodies::TOPIC))?;
+    let faces = Many::follow(&bus, (Faces::TOPIC, Faces::TYPE), faces)
+        .map_err(|error| format!("{}: {error}", Faces::TOPIC))?;
+    let bodies = Many::follow(&bus, (Bodies::TOPIC, Bodies::TYPE), bodies)
+        .map_err(|error| format!("{}: {error}", Bodies::TOPIC))?;
     let near_ms = FRESH.as_millis() as u64;
     let mut file = std::fs::OpenOptions::new()
         .write(true)
@@ -711,7 +726,7 @@ mod tests {
     fn the_picture_is_the_eyes_own_and_small() {
         let folder = tempfile::tempdir().unwrap();
         let bus = Bus::new(folder.path().join("bus")).unwrap();
-        let arm = Arm::follow(&bus, (JointState::TOPIC, JointState::TYPE), Pose::of).unwrap();
+        let arm = Arm::follow(&bus, (JointState::TOPIC, JointState::TYPE), arm).unwrap();
         let file = folder.path().join("camera.jpg");
         std::fs::write(&file, desk(true)).unwrap();
         assert!(picture(&bus, &file, &arm).is_none(), "nobody said it");
@@ -777,28 +792,66 @@ mod tests {
         assert_eq!(base64(b"any carnal pleas"), "YW55IGNhcm5hbCBwbGVhcw==");
     }
 
-    /// How many the eyes had, by their own word nearest to the picture, also where it came behind it: none in view is 0, and nothing said is not known.
+    /// How many the eyes had in that very picture, by when it was taken: the look before it is said when it is there already, and its own only later. None in
+    /// view is 0; nothing said near it, or a look with no time of its own, is not known.
     #[test]
-    fn the_eyes_own_word_stands_beside_each_answer() {
+    fn the_eyes_own_word_on_that_picture_stands_beside_the_answer() {
         let folder = tempfile::tempdir().unwrap();
         let bus = Bus::new(folder.path().join("bus")).unwrap();
-        let faces = Many::follow(&bus, (Faces::TOPIC, Faces::TYPE), |said: &Faces| {
-            Some(said.faces.len())
-        })
-        .unwrap();
-        let taken_ms = unix_ms();
-        assert_eq!(faces.at(taken_ms, 2_000), None);
+        let faces = Many::follow(&bus, (Faces::TOPIC, Faces::TYPE), faces).unwrap();
+        let bodies = Many::follow(&bus, (Bodies::TOPIC, Bodies::TYPE), bodies).unwrap();
         let mut eyes = bus
             .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
             .unwrap();
-        eyes.publish_json(pai_mind::clock::now_us(), &json!({"faces": []}))
+        let mut seen = bus
+            .publisher_declared(Bodies::TOPIC, &Bodies::declaration(), "eyes")
             .unwrap();
+        let face = json!({"id": "f1", "xmin": 0.4, "ymin": 0.4, "xmax": 0.5, "ymax": 0.6, "confidence": 0.9});
+        let one = json!({"score": 0.9, "keypoints": []});
+        let mut look = |taken_ms: u64, there: bool, aged: bool| {
+            let now_us = pai_mind::clock::now_us();
+            let mut said = json!({"faces": if there { vec![&face] } else { vec![] }});
+            if aged {
+                said["age_ms"] = json!(unix_ms() - taken_ms);
+            }
+            eyes.publish_json(now_us, &said).unwrap();
+            if !aged {
+                return;
+            }
+            let stamp = taken_ms as f64 / 1_000.0;
+            let body = json!({"stamp": stamp, "bodies": if there { vec![&one] } else { vec![] }, "model": "m"});
+            seen.publish_json(now_us, &body).unwrap();
+        };
+        // One every 250 ms, each said 300 ms behind its picture: somebody, nobody, somebody.
+        let first_ms = unix_ms() - 800;
+        for (n, there) in [(0, true), (1, false), (2, true)] {
+            look(first_ms + 250 * n, there, true);
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        // Says no time of its own.
+        look(first_ms + 30_000, true, false);
         let until = Instant::now() + Duration::from_secs(5);
-        while faces.0.lock().unwrap().is_empty() && Instant::now() < until {
+        while (faces.0.lock().unwrap().len() < 3 || bodies.0.lock().unwrap().len() < 3)
+            && Instant::now() < until
+        {
             std::thread::sleep(TICK);
         }
-        assert_eq!(faces.at(taken_ms, 2_000), Some(0));
-        assert_eq!(faces.at(taken_ms + 20_000, 2_000), None);
+        for (n, there) in [(0, 1), (1, 0), (2, 1)] {
+            let at_ms = first_ms + 250 * n;
+            let both = [faces.at(at_ms, 2_000), bodies.at(at_ms, 2_000)];
+            assert_eq!(both, [Some(there); 2], "{n}");
+        }
+        assert_eq!(faces.at(first_ms - 2_500, 2_000), None);
+        assert_eq!(
+            faces.0.lock().unwrap().len(),
+            3,
+            "a look with no time is none"
+        );
+        // A word 1.9 s before a picture is still held once its answer came 8 s behind it, and the next look with it.
+        let sparse = Many::default();
+        sparse.said(8_100, 1);
+        sparse.said(19_900, 0);
+        assert_eq!(sparse.at(10_000, 2_000), Some(1));
     }
 
     /// The arm as the frame was taken and not as it is by now, and unknown where nothing was said near it.
