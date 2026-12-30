@@ -1072,3 +1072,18 @@ fn the_camera_closing_empties_the_reads_ring_and_keeps_it_empty_until_it_opens()
     take_blocks(&mut feed, &mut mfcc, &shared, t0_us, 200..250, later_us);
     assert_eq!(ring(), (0, None));
 }
+
+/// Whoever asks is told since when the eyes listen without a break, and nothing of before it.
+#[test]
+fn it_says_since_when_it_listens() {
+    let own = Shared::default();
+    assert_eq!(own.heard_since(5), (Heard::NotListening, 0));
+    for (from, until) in [(100, 132), (132, 164)] {
+        own.with(|spans| spans.listened(from, until));
+    }
+    assert_eq!(own.heard_since(150), (Heard::Nobody, 100));
+    own.with(|spans| Smoother::default().broke(164, spans));
+    assert_eq!(own.heard_since(170), (Heard::NotListening, 0));
+    own.with(|spans| spans.listened(900, 932));
+    assert_eq!(own.heard_since(920), (Heard::Nobody, 900));
+}
