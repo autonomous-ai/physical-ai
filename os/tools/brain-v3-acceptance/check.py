@@ -6520,7 +6520,9 @@ HURT_TOLD, WARNED_WITHIN_S, WARNED_HOME_WITHIN_S = "somebody would be hurt by it
 
 def warnings_of(messages, args):
     """When the thinking was told of the danger anew, and the lines that call it out."""
-    told = sorted(request_us(r) for r in args.thought_requests or [] if any(HURT_TOLD in t for t in texts(r, newest=True)))
+    # Whether a skill fits is asked with it as well, and is no thought.
+    thoughts = [r for r in args.thought_requests or [] if SKILLS_QUESTION.lower() not in request_text(r)]
+    told = sorted(request_us(r) for r in thoughts if any(HURT_TOLD in t for t in texts(r, newest=True)))
     return told, [m for m in lines_of_its_own(messages) if "curtain" in m.payload["text"].lower()]
 
 
