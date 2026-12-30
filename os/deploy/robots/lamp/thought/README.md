@@ -21,6 +21,7 @@
 `fits.md` and `fits-step.md` aren't part of the opening: they are the question beside the steps of whether one of the skills fits this moment, SKILLS being their list, and then of which of its kinds, SKILL and STEPS (contract 0.326, [thought.md](../../../../docs/thought.md#does-a-skill-fit-this-moment)).
 
 `once.md` isn't either: it is the question beside the steps of whether something has happened that somebody asked the lamp to wait for ("when I'm back"), WAITS being what (contract 0.433).
+`still.md` neither: it is the question of whether a remark that waited until there was room is still so by then.
 
 `page.md` isn't either: it is how the page of what was is written from the page before and what happened since. What happened belongs on it, and how things are now doesn't: each moment tells that itself (28 December, #13038).
 
