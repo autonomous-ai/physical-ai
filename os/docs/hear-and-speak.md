@@ -79,6 +79,19 @@ it begins anew then, tells its end to whoever listens, and writes its list as so
 **What never does:** the line they answer. Words belong to their ask, not to a turn, so nothing around a line can hold
 them or let them run out.
 
+**What that waiting is for** (`quiet` in `desk.rs`). A ready answer waits for the newest line, also once that is over or only pauses, until it is known whom it was for. It looks like time lost: beside people who talk
+on it held 30 of 67 answers for over half a second, and none of those lines was for the lamp. It was to go on 30 December, and was counted first (#13196):
+
+| what waits | why |
+|---|---|
+| an answer nobody has heard yet | **whoever asked goes on.** Over a day of real people (29 December, 70 answers) it would have begun 21 sooner without the wait: 4 of these into the asker's own next words, 4 into a line for the lamp, up to 7 more into a voice nobody could place, and 13 would have stood still again after 0.4 s. For a line that is over alone it would have been 3 of 70 |
+| words that somebody spoke into | they may have said "stop" or "no, wait", and that word comes only after the line |
+| what rings at its time | whoever spoke may be in need, and is answered first |
+| a remark of the lamp's own | it doesn't go into the talk of two people |
+
+No played list shows the first row: in these nobody who asked goes on. So whoever takes the wait away counts a day of real people first. **What sets an answer free sooner** is a fact about that line, and no time: "to others", "goes on beside", "no word", or
+that it leaves this answer alone.
+
 **Talking over it** is speech that isn't the lamp's own. What the canceller leaves of the lamp's voice looks like a
 person to a speech detector ([echo-evidence.md](echo-evidence.md)), so without that fact the lamp would cut itself off.
 `pai-sound` compares the microphone with speaker playback. `pai-hear` uses the
