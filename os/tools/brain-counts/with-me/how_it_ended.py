@@ -6,7 +6,7 @@ Sounds' line for the design (8218408454): what ended as it was meant to was know
     python3 -B how_it_ended.py --test
 
 No model is asked and no word is printed: counts alone. Of each such thought the ends (`act/progress`: done, stopped, failed) since the thought before it began. It stands in the first row that holds:
-- **not as meant**: something it had said, or wished for in a thought, was stopped, failed or never began
+- **not as meant**: something it had said, or wished for in a thought, was stopped, failed, never began or gave way to a hand. In the second table by why, as its part tells it (Reviewer 1, 8218742657: 44 of 54 were remarks let go as others were talking); a thought with two whys stands under each
 - **it had asked them something**: all as meant, and a line it said in that time has a question mark
 - **as meant**: something it had said or wished for was done, and nothing else of its own
 - **other parts' alone**: a head that turned to a face, a light of its mood. *Those begin no thought from `dfa0f08397` on*
@@ -75,9 +75,17 @@ def its_own(body, ids):
     return body.get("kind") == "speech" or any(name in ids for name in (body.get("cause"), re.sub(r"-(feel|\d+(-again-\d+)?)$", "", body.get("id") or "")))
 
 
+def not_meant(body):
+    """Why it didn't end as meant, None where it did. One that gave way to a hand is told as done."""
+    if body["status"] == "done" and body.get("why") != "hand" and body.get("began") is not False and not body.get("undone"):
+        return None
+    how = "never began" if body.get("began") is False else body["status"]
+    return f"{body.get('kind') or '?'}, {how}: {body.get('why') or ('a step left out' if body.get('undone') else 'no why')}"
+
+
 def sort(ends, asks):
     own = [body for body in ends if body["own"]]
-    if any(body["status"] != "done" or body.get("began") is False or body.get("undone") for body in own):
+    if any(map(not_meant, own)):
         return NOT_MEANT
     if own:
         return ASKED if asks else MEANT
@@ -90,7 +98,7 @@ def count(found, told, since, until):
     lines = [at for at, topic, body in told if topic == "voice/line" and "?" in (body.get("text") or "")]
     when = [at for at, _ in ends]
     out, led = {kind: [0, 0, 0] for kind in KINDS}, collections.defaultdict(collections.Counter)
-    of, others = collections.Counter(), [0, 0]
+    of, others, whys = collections.Counter(), [0, 0], collections.defaultdict(lambda: [0, 0, 0])
     for n, (at, _, new, its) in enumerate(found):
         if not since <= at < until:
             continue
@@ -105,9 +113,11 @@ def count(found, told, since, until):
         out[kind][1] += its is not None
         out[kind][2] += bool(its)
         led[kind].update(set(its or ()))
+        for reason in {not_meant(body) for body in those if body["own"]} - {None}:
+            whys[reason] = [a + b for a, b in zip(whys[reason], (1, its is not None, bool(its)))]
         if kind == MEANT:
             of["+".join(sorted({body.get("kind") or "?" for body in those if body["own"]}))] += 1
-    return out, led, of, others
+    return out, led, of, others, whys
 
 
 def verdict(out):
@@ -120,12 +130,16 @@ def verdict(out):
     return ("WORTH IT" if much else "NOT HALF OF THEM") + " · " + ("SAFE" if safe else "NOT SAFE: look for each in the next thought")
 
 
-def tell(out, led, of, others):
+def tell(out, led, of, others, whys):
     print("| begun by an end of its own | thoughts | whole | of these led to something | to what |\n|---|---:|---:|---:|---|")
     for kind in KINDS:
         print(f"| {kind} | " + " | ".join(map(str, out[kind])) + " | " + (" · ".join(f"{name} {n}" for name, n in led[kind].most_common()) or "–") + " |")
     print(f"| *all that something else began* | – | {others[0]} | {others[1]} | |")
     print("\nas meant, what had ended: " + (" · ".join(f"{name} {n}" for name, n in of.most_common()) or "–"))
+    if whys:
+        print("\n| not as meant, by why | thoughts | whole | of these led to something |\n|---|---:|---:|---:|")
+        for reason, its in sorted(whys.items(), key=lambda one: -one[1][0]):
+            print(f"| {reason} | " + " | ".join(map(str, its)) + " |")
     print("\n" + verdict(out))
 
 
@@ -139,10 +153,10 @@ def test():
             end(4500, "say-3"), line(4500, "Would you like that?"),                                           # it asked them something
             end(5500, "r-5-1-again-1", "started", "move"),                                                    # no end at all
             end(7500, "r-7-0", kind="light"),                                                                 # its own wish by the ask's id alone
-            end(8500, "say-4", "stopped", began=False)]                                                       # words that never began
-    out, led, of, others = count(found, told, 0, 10_000)
+            end(8500, "say-4", "stopped", began=False, why="others_talk"), end(8600, "say-5", "stopped", began=False, why="others_talk")]                                                       # words that never began
+    out, led, of, others, whys = count(found, told, 0, 10_000)
     assert out == {NOT_MEANT: [2, 2, 1], ASKED: [1, 1, 1], MEANT: [2, 2, 0], OTHERS: [1, 0, 0], NONE: [1, 1, 0]}, out
-    assert of == {"speech": 1, "light": 1} and others == [2, 1] and led[ASKED] == {"a move": 1}, (of, others, led)
+    assert of == {"speech": 1, "light": 1} and whys == {"move, stopped: no why": [1, 1, 1], "speech, never began: others_talk": [1, 1, 0]} and others == [2, 1] and led[ASKED] == {"a move": 1}, (of, others, led)
     # An end is told to one thought alone: the first that begins behind it.
     assert count(found, [end(2000, "say-1"), end(2001, "say-2", "failed")], 1500, 3500)[0][MEANT][0] == 1
     # A dance without its light isn't as meant. And whose it is may stand in the cause.
@@ -161,7 +175,9 @@ def test():
         topics.write_text("".join(json.dumps({"t": topic, "at": at, "b": body}) + "\n" for at, topic, body in told))
         assert thoughts(folder) == found, thoughts(folder)
         assert count(thoughts(folder), bus([str(topics)]), 0, 10_000)[0] == out
-    tell(out, led, of, others)
+    # A move that gave way to a hand is told as done, and wasn't as meant.
+    assert not_meant({"status": "done", "why": "hand", "kind": "move"}) == "move, done: hand" and sort([{"status": "done", "why": "hand", "own": True}], False) == NOT_MEANT and not_meant({"status": "done", "why": "else"}) is None
+    tell(out, led, of, others, whys)
     print("ok")
 
 
