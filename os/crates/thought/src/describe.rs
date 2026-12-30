@@ -261,6 +261,14 @@ struct Place {
     looked_us: u64,
 }
 
+/// A picture that is asked of once the look under way has ended, and who was in it: by then somebody else may sit there.
+struct Held {
+    frame: Frame,
+    at_ms: u64,
+    who: Who,
+    somebody: bool,
+}
+
 /// Describes the newest picture, one at a time.
 pub struct Describer {
     model: Arc<dyn Model>,
@@ -279,7 +287,7 @@ pub struct Describer {
     turned: Vec<(String, u64, bool)>,
     /// Since when a look at one of them is wished for, and a picture of it that came while another look was under way: that one is asked of behind it.
     wished_us: Option<u64>,
-    held: Option<(Frame, u64)>,
+    held: Option<Held>,
     /// The look just asked, when its pictures were taken, and whether it was for a face that had turned, until it is written into the day's record ([`Self::newly_asked`]).
     asked: Option<(Ask, Vec<u64>, bool)>,
     /// The places it has written down, the last one written last.
@@ -380,13 +388,20 @@ impl Describer {
             .is_some_and(|since_us| frame.at_us >= since_us);
         // They may have turned away again by the time the look under way has ended: what it saw of them then is asked of all the same.
         if turned && self.running.is_some() {
-            (self.wished_us, self.held) = (None, Some((frame.clone(), at_ms)));
+            self.wished_us = None;
+            self.held = Some(Held {
+                frame: frame.clone(),
+                at_ms,
+                who: self.who.clone(),
+                somebody: self.somebody,
+            });
         }
         let held = self.held.take_if(|_| self.running.is_none());
         turned |= held.is_some();
-        let (frame, at_ms) = held
-            .as_ref()
-            .map_or((frame, at_ms), |(held, at)| (held, *at));
+        let (frame, at_ms, who, somebody) = match &held {
+            Some(held) => (&held.frame, held.at_ms, held.who.clone(), held.somebody),
+            None => (frame, at_ms, self.who.clone(), self.somebody),
+        };
         if self.running.is_some() || !due && !turned {
             return false;
         }
@@ -442,8 +457,8 @@ impl Describer {
             at_ms,
             asked: Instant::now(),
             grey: Grey::of(&frame.jpeg),
-            who: self.who.clone(),
-            somebody: self.somebody,
+            who,
+            somebody,
             beside,
         });
         self.cost.asked += 1;
@@ -1296,6 +1311,37 @@ mod tests {
         assert!(describer.show(&desk(6 * S, 0, false, None), 6 * S, 6_000));
         let (_, pictures, turned) = describer.newly_asked().unwrap();
         assert_eq!((pictures, turned), (vec![S, 3 * S], true));
+    }
+
+    /// Whoever looked at it has gone by the time their picture is asked of, and somebody else sits there: it is kept as theirs, and never goes out beside the other's.
+    #[tokio::test]
+    async fn a_picture_kept_for_later_stays_whose_it_was() {
+        const S: u64 = 1_000_000;
+        let (_, mut describer) = describer(&["seen: A desk."; 3]);
+        let of = |n: u64, name: &str, facing: bool| View {
+            people: 1,
+            world: json!({"people": [{"face": {"n": n}, "person": name, "visit": {"id": name}, "facing": facing}], "here": {"someone": true}}),
+            ..View::default()
+        };
+        assert!(describer.show(&desk(S, 0, false, None), S, 1_000));
+        for at_s in [2, 3] {
+            let ana = of(4, "ana", true);
+            describer.in_view(&ana);
+            describer.turns(&ana, at_s * S);
+            describer.show(&desk(at_s * S, 0, false, None), at_s * S, at_s * 1_000);
+        }
+        ended(&mut describer).await;
+        let ben = of(5, "ben", false);
+        describer.in_view(&ben);
+        assert!(describer.show(&desk(4 * S, 0, false, None), 4 * S, 4_000));
+        ended(&mut describer).await;
+        describer.in_view(&ben);
+        assert!(
+            describer
+                .places
+                .iter()
+                .all(|place| place.frame.at_us != 3 * S)
+        );
     }
 
     /// Each look stands in the day's record, what it was asked of and what it said, whole: once each, and nothing of a picture but when it was taken.
