@@ -7,7 +7,7 @@ def case(at, kind, *extra, ring=True, open_=True, settled=True, heard=True):
     said = [{"from": at, "to": at + 3_000}, {"from": at + 32_000, "to": at + 34_000}]
     line = f"l-{at}"
     rows = [(at + 24_000, "voice/line", {"own": "reminder"})] * ring + [(at + 33_000, "hearing/turn", {"line": line})] * heard
-    rows += [(at + 33_100, "call/verdict", {"line": line, "called": {"open": not open_}})] + [(at + 35_000, "call/verdict", {"line": line, "settled": True, "called": {"open": open_}})] * settled
+    rows += [(at + 33_050, "hearing/line", {"line": line, "words": "x"})] * heard + [(at + 33_100, "call/verdict", {"line": line, "called": {"open": not open_}})] + [(at + 35_000, "call/verdict", {"line": line, "settled": True, "called": {"open": open_}})] * settled
     return {"id": str(at), "kind": kind, "said": said}, [*rows, *extra]
 
 
@@ -15,7 +15,7 @@ class Began(unittest.TestCase):
     def test_each_way(self):
         ways = [(case(100_000, "for the lamp"), (True, "")), (case(200_000, "to somebody else", open_=False), (False, "")), (case(300_000, "for the lamp", ring=False), (None, "the lamp hadn't spoken")),
                 (case(400_000, "for the lamp", settled=False), (None, "never settled")), (case(500_000, "for the lamp", heard=False), (None, "nothing heard")),
-                (case(600_000, "for the lamp", (612_000, "voice/line", {"own": "reminder"}), ring=False), (None, "too long ago")),
+                (case(600_000, "for the lamp", (619_000, "voice/line", {"own": "reminder"}), ring=False), (None, "too long ago")),
                 (case(700_000, "for the lamp", (720_000, "hearing/line", {"line": "before"}), (721_000, "call/verdict", {"line": "before", "settled": True, "called": {"open": True}}), open_=False), (False, ""))]
         told = sorted((row for (_, rows), _ in ways for row in rows), key=lambda row: row[0])
         self.assertEqual([(one["taken"], one["why"]) for one in of_cases([one for (one, _), _ in ways], told)], [want for _, want in ways])
