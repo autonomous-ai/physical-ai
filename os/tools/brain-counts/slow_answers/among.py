@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """An answer among people takes 4.9 s, and 2.3 alone. Where does it go? From the last word of whoever asked to the lamp's first sound.
 
-    python3 -B among.py [--from HH:MM] [--to HH:MM] [--journal FILE]... RUN...        RUN and FILE as slow.py reads them; the record alone is enough
+    python3 -B among.py [--from HH:MM] [--to HH:MM] [--journal FILE]... [--lines FILE] RUN...        RUN and FILE as slow.py reads them; the record alone is enough
     python3 -B among.py --test
 
 It prints counts, clocks, times and the ends of line ids: no word anybody said, no name, no place.
+--lines: the answers to these lines alone, a JSON list of ids or of rows with `line` (hear-m2's `what_they_ask.py`), and how many of them began within 4 s and later than 10. The whole record is read all the same, as what held an answer up may be another line.
+Its zero is the last sound of whoever asked, its end the lamp's first sound. `voice/line` tells of an answer once it's over, so what is counted to that has the lamp's own talking in it.
 
 slow.py begins at the last sound of the *line*. Where somebody else talks on in the same line that sound is theirs, and the wait of whoever asked isn't seen.
 The parts here, each from the end of the one before:
@@ -27,6 +29,7 @@ import argparse
 import bisect
 import collections
 import gzip
+import json
 import os
 import re
 import sys
@@ -334,15 +337,36 @@ def by_how(said):
     return out + [""]
 
 
+def lines_of(name):
+    with open(name) as file:
+        return {one["line"] if isinstance(one, dict) else one for one in json.load(file)}
+
+
+def tell_these(said, told, wanted):
+    """Of the lines asked for: how many are in this record, how many were answered aloud, and how long they waited."""
+    here = wanted & {body["line"] for _, topic, body in told if topic == "hearing/line"}
+    times = [one["all"] for one in said]
+    out = [f"of {len(wanted)} lines asked for {len(here)} are in this record, {len(said)} of them answered aloud with a time"]
+    if times:
+        out.append(f"**their last sound to its first sound: the middle {slow.middle(times) / 1000:.1f} s, nine in ten {slow.middle(times, 0.9) / 1000:.1f} s; within 4 s {sum(ms <= slow.SLOW_MS for ms in times)} of {len(times)}, later than 10 s {sum(ms > 10_000 for ms in times)}**")
+    return out + [""]
+
+
 def main(argv):
     asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     asks.add_argument("--from", dest="begins", default="00:00")
     asks.add_argument("--to", dest="ends", default="24:00")
     asks.add_argument("--journal", action="append", default=[])
+    asks.add_argument("--lines")
     asks.add_argument("runs", nargs="+")
     args = asks.parse_args(argv)
     told = [row for run in args.runs for row in slow.rows(run) if args.begins <= slow.clock(row[0])[:5] < args.ends]
     said, silent = lay_out(told)
+    if args.lines:
+        wanted = lines_of(args.lines)
+        said = [one for one in said if one["line"] in wanted]
+        print("\n".join(tell_these(said, told, wanted)))
+        silent = {"for it": "not counted here", "taken back": "not counted here"}
     print(f"{len(said)} answers said aloud, {sum(one['back'] for one in said)} of them to a line whose yes was taken back later; not answered aloud: {silent['for it']} for the lamp to the end, {silent['taken back']} taken back; by topic: {dict(collections.Counter(topic for _, topic, _ in told))}\n")
     print("\n".join(without_another_lamp(said, told)))
     for name, some in groups(said):
@@ -446,6 +470,13 @@ def test():
     text = "\n".join(without_another_lamp(said, trouble))
     assert "without the 1 answers to a second lamp" in text and "| all | 1 |" in text, text
     assert "none of them answered" in "\n".join(without_another_lamp(said, told))
+    # Asked for by their lines: "c" was answered, "z" isn't in the record.
+    with tempfile.NamedTemporaryFile("w", suffix=".json") as file:
+        file.write(json.dumps([{"line": "c", "t": "28 10:00:00"}, "z"]))
+        file.flush()
+        wanted = lines_of(file.name)
+    text = "\n".join(tell_these([one for one in said if one["line"] in wanted], told, wanted))
+    assert "of 2 lines asked for 1 are in this record, 1 of them answered" in text and "within 4 s 1 of 1, later than 10 s 0" in text, text
     # Of ten the ninth is the shortest that nine in ten don't exceed.
     assert slow.middle([3_900] * 9 + [5_100], 0.9) == 3_900 and slow.middle([3_900] * 8 + [5_100] * 2, 0.9) == 5_100 and slow.middle(list(range(58)), 0.9) == 52
     assert "| by the words, a first line | 1 |" in "\n".join(by_how([one]))
