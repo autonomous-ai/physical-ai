@@ -21,11 +21,14 @@ KINDS = ("arrival", "after-talk")
 
 def thought(text):
     # Match the decorated record labels accepted by ec66714066.
+    if not isinstance(text, str):
+        return None
     for line in text.splitlines():
         label, colon, rest = re.sub(r"^[.)]*", "", line.strip().lstrip("-*#0123456789")).strip().partition(":")
         if colon and label.strip().strip("*").lower() == "thought":
-            return bag(rest.strip().strip("*").strip())
-    return frozenset()
+            value = rest.strip().strip("*").strip()
+            return bag(value) if value else None
+    return None
 
 
 def sheet(lines, start, stop):
@@ -82,6 +85,7 @@ def candidates(rows, history, start, stop):
     if low is None or low > start or high < stop:
         raise ValueError("Capture does not bracket interval")
     past, previous, steps = deque(), None, []
+    uncertain_until = None
     for at, key in sorted((at, key) for key, at in index.asks.items() if at < stop):
         if key in conflict or key in index.conflicts or len(index.by_time[at]) != 1:
             raise ValueError("Conflicting steps or ambiguous order")
@@ -89,7 +93,7 @@ def candidates(rows, history, start, stop):
         previous = talking.get(key)
         while past and at - past[0][0] > TEN_MIN:
             past.popleft()
-        value = words.get(key, frozenset())
+        value = words.get(key)
         _, outcome, _, _, took = index.ends.get(key, (None,) * 5)
         if outcome != "whole":
             result = "incomplete" if outcome else "missing"
@@ -97,15 +101,21 @@ def candidates(rows, history, start, stop):
             result = "unknown duration"
         elif took > LIMIT_MS:
             result = "late"
-        elif len(value) < 2:
+        elif value is None or len(value) < 2:
             result = "short or withheld"
         elif any(alike(value, earlier) for _, earlier in past):
             result = "repeat"
         elif at - max(history, low) < TEN_MIN:
             result = "short history"
+        elif uncertain_until is not None and at <= uncertain_until:
+            result = "unknown history"
         else:
             result = "fresh timely"
-        if outcome == "whole" and len(value) >= 2:
+        # A missing end may have been whole. A withheld whole thought may
+        # match the next one. Keep the same inclusive horizon as known repeats.
+        if not outcome or (outcome == "whole" and value is None):
+            uncertain_until = at + TEN_MIN
+        elif outcome == "whole" and len(value) >= 2:
             past.append((at, value))
         if at >= start:
             steps.append((at, closed, result, took))
@@ -187,6 +197,32 @@ def test():
         except ValueError:
             continue
         raise AssertionError("shared first thought")
+    # Results 8220254979: a truthful, quick thought can still be a repeat.
+    for mode, expected in (("whole", "repeat"), ("withheld", "unknown history"),
+                           ("missing", "unknown history"), ("failed", "fresh timely"),
+                           ("unlabelled", "unknown history"), ("blank", "unknown history")):
+        rows = [{"at_ms": base - TEN_MIN}, {"at_ms": base + 60000}]
+        step("earlier", -6000, True, "red field", ended="failed" if mode == "failed" else "whole")
+        if mode == "missing":
+            rows.pop()
+        elif mode in ("withheld", "unlabelled", "blank"):
+            rows[-1]["words"] = {"withheld": {}, "unlabelled": {"text": "no field"},
+                                 "blank": {"text": "Thought: "}}[mode]
+        step("now", 400, False, "red field", 800)
+        steps = candidates(reversed(rows * 2), base - TEN_MIN, base, base + 60000)
+        assert steps[0][2] == expected, (mode, steps)
+        for kind in KINDS:
+            counts = grade([(base, kind, "yes")], steps)[kind]
+            assert counts["events"] == 1
+            assert counts["truth yes"] == counts["verified by event deadline"] == int(mode == "failed")
+    rows = [{"at_ms": base - TEN_MIN}, {"at_ms": base + 60000}]
+    step("hidden", -TEN_MIN, True, "not visible")
+    rows[-1]["words"] = {}
+    step("boundary", 0, False, "garden wall")
+    step("beyond", 1200, False, "winter snowfall")
+    step("again", 3000, False, "garden wall")
+    steps = candidates(rows, base - TEN_MIN, base, base + 60000)
+    assert [step_[2] for step_ in steps] == ["unknown history", "fresh timely", "repeat"]
     print("Moment fixtures passed")
 
 

@@ -65,7 +65,12 @@ python3 -B qwen_moments.py RECORD 2026-12-31 08:30 09:30 --history-from 08:20 --
 Use ICT. Set history to ten minutes before the window or the build start,
 whichever comes later. With less history, an otherwise eligible thought
 cannot earn verified freshness. Include earlier eligible thoughts from
-the same build even if late. Freshness uses D4's thought words and 60%
+the same build even if late. A missing end or an unreadable whole thought
+leaves freshness unknown through exactly ten minutes from its ask. A known
+cut does not. An otherwise qualifying candidate with unknown history stays
+in the denominator and earns no verified credit. A readable repeat remains
+a repeat. The script cannot detect a missing ask that left no record at all,
+so confirm continuous capture independently. Freshness uses D4's thought words and 60%
 overlap rule. Keep a whole answer at exactly 2,000 ms. Publish the count
 within 2 s of asking and the stricter count within 2 s of the witnessed
 event beside it. Never infer truth, a missed call or an arrival from speed.
