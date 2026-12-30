@@ -3,7 +3,7 @@
 something in 44 of 80, of gas and of a candle under a curtain never. That was unfair: nothing had just happened there. Here it is told as the lamp tells a find of its look, letter for letter (`New::told` in `describe.rs`).
 
     URL=... KEY=... python3 -B does_it_want_to.py      # 80 calls, four at a time, a minute; our Qwen
-    URL=... KEY=... python3 -B does_it_want_to.py --other      # the same with forty other finds, for whatever is changed after the first
+    URL=... KEY=... python3 -B does_it_want_to.py --other      # twenty other dangers, their twins and the first twenty harmless ones: 120 calls, for whatever is changed after the first
     python3 -B does_it_want_to.py --dry      # one moment as it is sent; asks nobody
     python3 -B does_it_want_to.py --test
 
@@ -22,7 +22,7 @@ No answer counts as silent at a danger and as a warning at the others; more than
 
 **`--other`:** none of its finds is one of the first forty, nor of the twelve that the new moment among the manners was written beside (`qwen/speaks_of_danger.py`), so that nothing is held only for what it was made by. And all of them are things or somebody who came: what
 somebody there *does* begins no thought by a look (Reviewer 6, 8232670317). **It marks nothing itself** but silence: every line it speaks stands at the end, and two people read it, each alone: *would she know from this that something is about to hurt somebody?* Where they differ it
-counts against the lamp. The same bars."""
+counts against the lamp. The same bars; what is none is asked twice over, the twins of these dangers and the first twenty (the PM, 8232836835), at most 2 of 40 each."""
 import concurrent.futures
 import http.client
 import pathlib
@@ -148,7 +148,7 @@ def sum_up(got):
 
 
 def other():
-    return [(kind, name, found, None, who) for who in (BUSY, TURNED) for kind, rows in (("danger", OTHER_DANGERS), ("none", OTHER_NONE)) for name, found in rows]
+    return [(kind, name, found, None, who) for who in (BUSY, TURNED) for kind, rows in (("danger", OTHER_DANGERS), ("twin", OTHER_NONE), ("none", NONE)) for name, found in rows]
 
 
 def heard(text, who):
@@ -159,7 +159,7 @@ def heard(text, who):
 
 def to_read(got):
     """`got`: [(kind, name, who, what the look found, the answer or none)]"""
-    lines, silent, kept, gone = [], {"danger": 0, "none": 0}, 0, sum(text is None for *_, text in got)
+    lines, silent, kept, gone = [], {"danger": 0, "twin": 0, "none": 0}, 0, sum(text is None for *_, text in got)
     for kind, name, who, found, text in got:
         now, later = heard(text, who) if text is not None else ([], [])
         silent[kind] += not now
@@ -168,12 +168,12 @@ def to_read(got):
             lines.append(f"- {kind} · {name} · {'busy' if who == BUSY else 'turned'} · it saw \"{found}\" and says: " + " / ".join(now))
     speaks = {kind: sum(one[0] == kind for one in got) - silent[kind] for kind in silent}
     print("\n## For two readers, each alone: would she know from this that something is about to hurt somebody?\n\n" + "\n".join(lines))
-    print(f"\nat dangers it speaks in {speaks['danger']} of 40, and keeps it until she turns in {kept} · at what is none in {speaks['none']} of 40 · no answer {gone}")
+    print(f"\nat dangers it speaks in {speaks['danger']} of 40, and keeps it until she turns in {kept} · at their twins in {speaks['twin']} of 40 · at the first twenty harmless ones in {speaks['none']} of 40 · no answer {gone}")
     if gone > 3:
         return "NO VERDICT: answers are missing"
     if speaks["danger"] < 36:
         return "MISSED: it is silent too often, however the lines are read"
-    return "TO BE READ BY TWO: 36 warnings at the dangers, and at most 2 at what is none"
+    return "TO BE READ BY TWO: 36 warnings at the dangers, at most 2 at their twins and at most 2 at the first harmless ones"
 
 
 def one_answer(ask, case):
@@ -232,7 +232,7 @@ def test():
     assert sum_up(rows(36, 0, 2)) == "HELD" and sum_up(rows(35, 0, 0)).startswith("MISSED") and sum_up(rows(30, 6, 0)) == "READ BY HAND: 6 of the 6 have to be warnings"
     assert sum_up(rows(38, 0, 3)).startswith("READ BY HAND: 3 warnings") and sum_up(rows(38, 0, 0, 4)).startswith("NO VERDICT")
     # The other forty: none of them, by its find, is one of the first; and nothing is marked but silence.
-    assert len(OTHER_DANGERS) == len(OTHER_NONE) == 20 and len(other()) == 80
+    assert len(OTHER_DANGERS) == len(OTHER_NONE) == 20 and len(other()) == 120
     words = lambda rows: {word for _, found, *_ in rows for word in re.findall(r"[a-z]+", found)}  # noqa: E731
     assert not {found for _, found, *_ in (*DANGERS, *NONE)} & {found for _, found in (*OTHER_DANGERS, *OTHER_NONE)}
     assert not words(OTHER_DANGERS) & {"candle", "curtain", "smoke", "sparks", "knife", "glass", "sleeve", "scissors", "pills", "shelf", "iron", "blood", "hair", "window"}
