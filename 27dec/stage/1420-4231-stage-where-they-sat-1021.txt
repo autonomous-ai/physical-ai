@@ -1,0 +1,9 @@
+282 visits begun anew with somebody lost: the head had moved in 218; by chance, in windows as long, it would have in 101
+
+| the nearest lost one sat, by the direction | right | wrong | nobody can say | right, where another one sat about as near | wrong | nobody can say |
+|---|---:|---:|---:|---:|---:|---:|
+| within half a face's width | 1 | 4 | 23 | 1 | 4 | 146 |
+| within one | 0 | 5 | 17 | 0 | 0 | 24 |
+| within two | 1 | 2 | 11 | 0 | 2 | 25 |
+| within four | 0 | 2 | 4 | 0 | 0 | 3 |
+| further off | 0 | 1 | 1 | 0 | 1 | 4 |
