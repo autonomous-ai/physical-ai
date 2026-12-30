@@ -1,0 +1,8 @@
+b5f90991e9, what_broke_it.py, older-15 at 17:04
+
+broke off with nobody speaking into it: 1
+  nothing told: 1
+
+t1230s-older-15  17:04:13  after 29.6 s: nothing told
+  +0.00  its ask stopped, why user_interrupted, by person
+  +0.03  another ask done

@@ -1,0 +1,16 @@
+b5f90991e9, what_broke_it.py, 29 Dec at 9:44
+
+broke off with nobody speaking into it: 1
+  nothing told: 1
+
+rest29  09:44:34  after 1.0 s: nothing told
+  -2.35  line 1 speaking
+  -2.15  line 1 pausing
+  -2.15  line 1 pausing, with words
+  -1.24  line 1 resumed, with words
+  -1.22  line 1 pausing, with words
+  -1.15  its ask started
+  -0.44  line 1 ended
+  -0.44  line 1 ended, with words
+  -0.03  line 1 judged for the lamp
+  +0.00  its ask stopped, why user_interrupted, by person

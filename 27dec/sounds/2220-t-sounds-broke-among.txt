@@ -1,0 +1,20 @@
+b5f90991e9, what_broke_it.py, among-30 at 17:44
+
+broke off with nobody speaking into it: 1
+  a line it didn't count: 1
+
+t1230s-among-30  17:44:14  after 0.2 s: a line it didn't count
+  -3.61  a decision for a moment
+  -3.59  another ask stopped, why others_are_talking
+  -3.57  line 1 resumed, with words
+  -3.48  line 1 pausing, with words
+  -2.62  line 1 resumed, with words
+  -1.98  line 1 ended
+  -1.98  line 1 ended, with words
+  -1.97  its own line ended
+  -1.97  its own line ended, with words
+  -1.97  line 2 goes_on
+  -1.93  its own line judged for the lamp, start
+  -0.27  its ask started
+  -0.02  line 1 judged for the lamp
+  +0.00  its ask stopped, why user_interrupted, by person
