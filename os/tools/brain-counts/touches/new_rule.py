@@ -9,9 +9,13 @@ The rule: a joint is in a hand if, since it last made way toward its goal, it mo
 still. Replayed over each joint that can say "hand" (pitch, roll, base), from the measured and the asked position. For each push:
 - **by the rule:** whether it says "hand" of any of the three in the 0.6 s up to the push. Behind it nothing can be said: today's build has let the joint go by then.
 - **a hand on the pads** within 3 s of it: somebody was there, so the arm may well be right.
-- **the hardest** a joint worked in that time: a load over its own bound (the pitch's is 0.24) stays a hand by another rule, which isn't replayed.
+- **the hardest** a joint worked in that time.
+- **by the slip** (`slips_on`, 30 Dec, evening): the joint had been told to stop, its goal came back by 10 counts or more to where it stood. Stays it in the 0.7 s
+  behind that between there and the goal it gave up, 6 counts to spare, that's its own tension and no hand; the same if it's pulled back to where it stood.
+  Else, or if its load is over its own bound (pitch 0.24, roll 0.15, base 0.22) still 0.4 to 0.7 s behind, it's a hand. With no such stop near the push the rule
+  above speaks. *Until the evening of 30 Dec this script knew the pitch's bound alone, so its "still" was too low.*
 
-`--trace`: for each push without a hand on the pads that is still one by the rule, that joint in the 1.2 s before it, in counts from where it stood at the
+`--trace`: for each push without a hand on the pads that is still one with the slip, that joint from 1.2 s before it to 1 s behind it, in counts from where it stood at the
 first: `ms before: goal, position, load`, with `*` where the rule says "hand"; and how far the other two went in that time. So one sees whether it was turned
 back while its goal turned, carried by another joint's move, or really pushed.
 
@@ -26,7 +30,7 @@ import nobody  # noqa: E402
 
 JOINTS = "body/joint_states"
 nobody.WANTED += (JOINTS,)
-SAY, COUNTS, SLACK, BEFORE_S, PADS_S, BOUND, ENOUGH, TRACE_S = ("head_pitch", "head_roll", "base_yaw"), 4096 / 360, 6, 0.6, 3.0, {"head_pitch": 0.24}, 10, 1.2
+SAY, COUNTS, SLACK, BEFORE_S, PADS_S, BOUND, ENOUGH, TRACE_S = ("head_pitch", "head_roll", "base_yaw"), 4096 / 360, 6, 0.6, 3.0, {"head_pitch": 0.24, "head_roll": 0.15, "base_yaw": 0.22}, 10, 1.2
 sign = lambda n: (n > 0) - (n < 0)  # noqa: E731
 
 
@@ -41,6 +45,17 @@ def judge(made_way, goal, at):
     return hand, (goal, at) if sign(at - was) == sign(goal - was) else made_way
 
 
+def slipped(rows):
+    """Of one joint around a push, (time, goal, position, load): None without a stop, else whether what came behind it is a hand."""
+    for (_, goal, stood, _), (at, back, is_, _) in zip(rows, rows[1:]):
+        if abs(goal - stood) >= 15 and abs(back - goal) >= 10 and min(abs(back - stood), abs(back - is_)) <= 10:
+            behind = [row for row in rows if at <= row[0] <= at + 0.7]
+            way = sign(goal - stood)
+            between = all(-SLACK <= way * (row[2] - stood) <= abs(goal - stood) + SLACK for row in behind)
+            return {"moved": not between, "loads": [row[3] for row in behind if row[0] >= at + 0.4]}
+    return None
+
+
 def read(rows):
     ways, said, pushes, pads, pushed, seen = {}, collections.deque(), [], [], False, collections.Counter()
     for at, topic, body in rows:
@@ -51,6 +66,8 @@ def read(rows):
                     continue
                 goal, is_ = (round(math.degrees(body[key][n]) * COUNTS) for key in ("commanded", "position"))
                 hand, ways[name] = judge(ways.get(name, (goal, is_)), goal, is_)
+                if pushes and at - pushes[-1]["at"] <= 1.0:
+                    pushes[-1]["then"].append((at, name, hand, abs(body["effort"][n]) if body.get("effort") else 0.0, goal, is_))
                 said.append((at, name, hand, abs(body["effort"][n]) if body.get("effort") else 0.0, goal, is_))
             while said and at - said[0][0] > TRACE_S:
                 said.popleft()
@@ -61,44 +78,48 @@ def read(rows):
             if body["pushed"] and not pushed:
                 near = [one for one in said if at - one[0] <= BEFORE_S]
                 hard = max(((load, name) for _, name, _, load, *_ in near), default=(0.0, "?"))
-                pushes.append({"at": at, "by": sorted({name for _, name, hand, *_ in near if hand}), "hard": hard, "s": None, "rows": list(said),
+                pushes.append({"at": at, "by": sorted({name for _, name, hand, *_ in near if hand}), "hard": hard, "s": None, "rows": list(said), "then": [],
                                "over": any(load > BOUND.get(name, 9) for _, name, _, load, *_ in near)})
             elif not body["pushed"] and pushed and pushes:
                 pushes[-1]["s"] = at - pushes[-1]["at"]
             pushed = body["pushed"]
     for push in pushes:
+        stops = {name: slipped([(at, goal, is_, load) for at, one, _, load, goal, is_ in push["rows"] + push["then"] if one == name]) for name in SAY}
+        stops = {name: stop for name, stop in stops.items() if stop}
+        push["stops"] = sorted(stops)
+        push["slip"] = sorted(name for name, stop in stops.items() if stop["moved"] or stop["loads"] and min(stop["loads"]) > BOUND[name]) if stops else push["by"]
         push["pads"] = any(abs(at - push["at"]) <= PADS_S for at in pads)
     return pushes, seen
 
 
 def show(pushes, seen):
     print("read: " + ", ".join(f"{topic} {seen[topic]}" for topic in (nobody.HAND, JOINTS, nobody.STATE)))
-    print("| push | s | a hand on the pads | still one by the rule | worked hardest |\n|---|---:|---|---|---|")
+    print("| push | s | a hand on the pads | still one by the rule | told to stop | still one with the slip | worked hardest |\n|---|---:|---|---|---|---|---|")
     for push in pushes:
         print(f"| {nobody.clock(push['at'])} | {'?' if push['s'] is None else round(push['s'], 1)} | {'yes' if push['pads'] else 'no'} | "
-              f"{', '.join(push['by']) or 'no'}{' (and over its bound)' if push['over'] else ''} | {push['hard'][1]} {push['hard'][0]:.2f} |")
+              f"{', '.join(push['by']) or 'no'}{' (and over its bound)' if push['over'] else ''} | {', '.join(push['stops']) or '–'} | {', '.join(push['slip']) or 'no'} | {push['hard'][1]} {push['hard'][0]:.2f} |")
     out = []
     for pads in (False, True):
         of = [push for push in pushes if push["pads"] is pads]
-        still = sum(bool(push["by"]) or push["over"] for push in of)
+        still, first = sum(bool(push["slip"]) for push in of), sum(bool(push["by"]) or push["over"] for push in of)
         held = still <= 0.1 * len(of) if not pads else still >= 0.8 * len(of)
         out.append(None if len(of) < ENOUGH else held)
-        print(f"\n{'with' if pads else 'without'} a hand on the pads: {len(of)}, {sum(push['s'] or 0 for push in of):.0f} s; still a hand: {still}; "
+        print(f"\n{'with' if pads else 'without'} a hand on the pads: {len(of)}, {sum(push['s'] or 0 for push in of):.0f} s; still a hand by the rule of the afternoon, with every joint's bound: {first}; with the slip: {still}; "
               + ("too few for a verdict" if out[-1] is None else "held" if held else "MISSED"))
     return out
 
 
 def trace(pushes):
     for push in pushes:
-        if push["pads"] or not push["by"]:
+        if push["pads"] or not push["slip"]:
             continue
         print(f"\n{nobody.clock(push['at'])}")
         for name in SAY:
-            rows = [row for row in push["rows"] if row[1] == name]
+            rows = [row for row in push["rows"] + push["then"] if row[1] == name]
             if not rows:
                 continue
             zero = rows[0][5]
-            if name in push["by"]:
+            if name in push["slip"]:
                 print(f"  {name}: " + "  ".join(f"{1000 * (push['at'] - at):.0f}: {goal - zero:+d}, {is_ - zero:+d}, {load:.2f}{'*' if hand else ''}" for at, _, hand, load, goal, is_ in rows))
             else:
                 went = [row[5] - zero for row in rows]
@@ -122,6 +143,11 @@ def test():
         assert not pushes[0]["pads"] and round(pushes[0]["s"]) == 2
     assert run(taken, True)[0][0]["pads"]
     trace(run(back)[0])
+    sticks = [(8 * n, 0) for n in range(8)]  # The roll: stuck, told to stop, and it slips; the same turned back; the same pressed on.
+    for then, hand in (([(0, 11), (0, 33), (0, 30), (0, 15)], False), ([(0, -12), (0, -30), (0, -30)], True), ([(0, 40), (0, 90), (0, 90)], True)):
+        rows = [(n / 12, JOINTS, {"name": ["head_roll"], "commanded": [rad(g)], "position": [rad(p)], "effort": [0.0]}) for n, (g, p) in enumerate(sticks + then)]
+        found = read(sorted(rows + [(8.5 / 12, nobody.HAND, {"pushed": True}), (2.0, nobody.HAND, {"pushed": False})], key=lambda row: row[0]))[0][0]
+        assert found["stops"] == ["head_roll"] and bool(found["slip"]) == hand, (then, found)
     many = [dict(run(steps)[0][0], pads=pads) for steps, pads in ((lags, False), (taken, True)) for _ in range(12)]
     assert show(many, collections.Counter()) == [True, True] and show(many[:3], collections.Counter()) == [None, None]
     print("ok")
