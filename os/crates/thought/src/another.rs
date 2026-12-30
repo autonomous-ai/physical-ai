@@ -61,9 +61,71 @@ impl Grey {
 
     /// How many of 100 cells show something else in the two; any at all is 1 at least.
     pub fn differs(&self, other: &Self) -> usize {
-        let (right, down) = self.lies_on(other);
+        let shift = self.lies_on(other);
         let cells = |most: usize| (0..most).step_by(CELL);
         let all = cells(HIGH).count() * cells(WIDE).count();
+        let others = cells(HIGH)
+            .flat_map(|top| cells(WIDE).map(move |left| (top, left)))
+            .filter(|(top, left)| self.is_other_in(other, shift, *top, *left))
+            .count();
+        (others * 100).div_ceil(all)
+    }
+
+    /// Where what lies `at` in the picture `was` is in this one, each a part of the picture. None where the two show something else there or right
+    /// beside it, whatever else is the same: a hand that takes the cup changes nothing but that. Only what lies around it is laid on each other, as it
+    /// breathes with the lamp or is pushed a little: laid on each other whole, they followed whoever moved beside it.
+    pub fn still_at(&self, was: &Self, (x, y): (f32, f32)) -> Option<(f32, f32)> {
+        let around = |at: f32, most: usize| {
+            let from = ((at * most as f32) as usize).min(most - 1) / CELL * CELL;
+            from.saturating_sub(CELL)..(from + 2 * CELL).min(most)
+        };
+        let (across, along) = (around(x, WIDE), around(y, HIGH));
+        // Only what both show, however they lie on each other.
+        let (inner_across, inner_along) = (inside(&across, WIDE), inside(&along, HIGH));
+        let less = CELL as isize - 1;
+        let shift = (-less..=less)
+            .flat_map(|right| (-less..=less).map(move |down| (right, down)))
+            .min_by_key(|(right, down)| {
+                let apart = self.apart(was, &inner_across, &inner_along, (*right, *down));
+                (apart, right.abs() + down.abs())
+            })?;
+        let same = along.step_by(CELL).all(|top| {
+            let mut beside = across.clone().step_by(CELL);
+            beside.all(|left| !self.is_other_in(was, shift, top, left))
+        });
+        let now = (
+            x - shift.0 as f32 / WIDE as f32,
+            y - shift.1 as f32 / HIGH as f32,
+        );
+        let within = |at: f32| (0.0..=1.0).contains(&at);
+        (same && within(now.0) && within(now.1)).then_some(now)
+    }
+
+    /// How far the two are from each other there, all points together, with the other one that much to the right and down.
+    fn apart(
+        &self,
+        other: &Self,
+        across: &Range<usize>,
+        along: &Range<usize>,
+        (right, down): (isize, isize),
+    ) -> u64 {
+        let line = |y: usize| {
+            let mine = &self.0[y * WIDE + across.start..][..across.len()];
+            let theirs = &other.0[other.at(across.start, y, right, down)..][..across.len()];
+            let pairs = mine.iter().zip(theirs);
+            pairs.map(|(a, b)| u64::from(a.abs_diff(*b))).sum::<u64>()
+        };
+        along.clone().map(line).sum()
+    }
+
+    /// Whether the cell at `top` and `left` shows something else than the other picture, which lies `right` and `down` of this one.
+    fn is_other_in(
+        &self,
+        other: &Self,
+        (right, down): (isize, isize),
+        top: usize,
+        left: usize,
+    ) -> bool {
         // By half a point it lies beside even so, and an edge between light and dark makes much of that: what one point to one side is too
         // bright and one to the other too dark is the same.
         // Of a cell at the rim only what the other shows too, a table's near edge among it.
@@ -71,23 +133,16 @@ impl Grey {
             let rim = by.unsigned_abs() + 1;
             from.max(rim)..(from + CELL).min(most - rim)
         };
-        let other_there = |top: usize, left: usize| {
-            let around = (-1..=1).flat_map(|x| (-1..=1).map(move |y| (right + x, down + y)));
-            let (across, along) = (within(left, WIDE, right), within(top, HIGH, down));
-            let step = STEP * (across.len() * along.len()) as i64;
-            let (least, most) = around
-                .map(|shift| self.brighter(other, &across, &along, shift))
-                .fold((i64::MAX, i64::MIN), |(least, most), by| {
-                    (least.min(by), most.max(by))
-                });
-            // Of a rim cell nothing may be left to hold against anything: that is no difference (Reviewer 5, 30 December).
-            step > 0 && (least >= step || most <= -step)
-        };
-        let others = cells(HIGH)
-            .flat_map(|top| cells(WIDE).map(move |left| (top, left)))
-            .filter(|(top, left)| other_there(*top, *left))
-            .count();
-        (others * 100).div_ceil(all)
+        let around = (-1..=1).flat_map(|x| (-1..=1).map(move |y| (right + x, down + y)));
+        let (across, along) = (within(left, WIDE, right), within(top, HIGH, down));
+        let step = STEP * (across.len() * along.len()) as i64;
+        let (least, most) = around
+            .map(|shift| self.brighter(other, &across, &along, shift))
+            .fold((i64::MAX, i64::MIN), |(least, most), by| {
+                (least.min(by), most.max(by))
+            });
+        // Of a rim cell nothing may be left to hold against anything: that is no difference (Reviewer 5, 30 December).
+        step > 0 && (least >= step || most <= -step)
     }
 
     /// By how much what lies `across` and `along` is brighter than the other's there, all its points together.
@@ -118,16 +173,8 @@ impl Grey {
     /// How far `other` is shifted against this one where the two fit best, from no shift on a point at a time and by less than a cell: turned further, nearly
     /// all of it is another picture anyway.
     fn lies_on(&self, other: &Self) -> (isize, isize) {
-        let apart = |(right, down): (isize, isize)| -> u64 {
-            (CELL..HIGH - CELL)
-                .map(|y| {
-                    let mine = &self.0[y * WIDE + CELL..][..WIDE - 2 * CELL];
-                    let theirs = &other.0[other.at(CELL, y, right, down)..][..WIDE - 2 * CELL];
-                    let pairs = mine.iter().zip(theirs);
-                    pairs.map(|(a, b)| u64::from(a.abs_diff(*b))).sum::<u64>()
-                })
-                .sum()
-        };
+        let (across, along) = (inside(&(0..WIDE), WIDE), inside(&(0..HIGH), HIGH));
+        let apart = |shift: (isize, isize)| self.apart(other, &across, &along, shift);
         let mut best = ((0, 0), apart((0, 0)));
         loop {
             let (right, down) = best.0;
@@ -143,6 +190,11 @@ impl Grey {
             }
         }
     }
+}
+
+/// What of `part` is a cell and more from the edge of the picture: what two show that lie less than a cell beside each other.
+fn inside(part: &Range<usize>, most: usize) -> Range<usize> {
+    part.start.max(CELL)..part.end.min(most - CELL)
 }
 
 /// How much of it makes another picture at once, in 100 cells, and how much once nothing moves any more. Over half an hour with people at the desk that is 136
@@ -232,6 +284,11 @@ impl Pictures {
     pub fn still_as_said(&self) -> Option<u64> {
         let (at_us, newest) = self.newest.as_ref()?;
         (newest.as_ref()?.differs(self.said.as_ref()?) == 0).then_some(*at_us)
+    }
+
+    /// The one the last thought was shown.
+    pub fn shown(&self) -> Option<&Grey> {
+        self.had.as_ref()
     }
 
     /// Whether the newest is another one than the last thought was shown.
@@ -334,6 +391,30 @@ mod tests {
         };
         assert!((0..30).all(|by| dusk(by + 1).differs(&dusk(by)) == 0));
         assert!(dusk(30).differs(&dusk(0)) >= MUCH);
+    }
+
+    /// A thing that is pushed by less than a cell is where it was pushed to; one that is gone, or covered, isn't known. At the rim as well.
+    #[test]
+    fn a_thing_is_still_there_or_pushed_a_little() {
+        let mug = |left: usize, top: usize| {
+            desk(0, move |x, y| {
+                ((left..left + 30).contains(&x) && (top..top + 34).contains(&y)).then_some(235)
+            })
+        };
+        let (was, at) = (mug(60, 180), (75.0 / 320.0, 197.0 / 240.0));
+        for (across, down) in [(0, 0), (6, 0), (0, 10), (14, 8)] {
+            let (x, y) = mug(60 + across, 180 + down).still_at(&was, at).unwrap();
+            let (right, below) = ((x - at.0) * 320.0, (y - at.1) * 240.0);
+            assert!((right - across as f32).abs() <= 2.0, "{across} {right}");
+            assert!((below - down as f32).abs() <= 2.0, "{down} {below}");
+        }
+        assert_eq!(desk(0, |_, _| None).still_at(&was, at), None);
+        assert_eq!(mug(180, 180).still_at(&was, at), None);
+        for (left, top) in [(0, 0), (290, 0), (0, 206), (290, 206)] {
+            let at = ((left + 15) as f32 / 320.0, (top + 17) as f32 / 240.0);
+            assert_eq!(mug(left, top).still_at(&mug(left, top), at), Some(at));
+            assert_eq!(desk(0, |_, _| None).still_at(&mug(left, top), at), None);
+        }
     }
 
     #[test]
