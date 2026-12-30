@@ -109,7 +109,7 @@ has heard nothing yet: it goes on for seconds, and the wait is only silence), an
 has come (a nod still going, a long skill), which is worded as under way, never as done. A setting or a timer has no
 length: with no outcome by then, nor a word that it began, nobody knows whether it was done, and it is told so (`ok: "maybe"`,
 `outcomes::not_known`). A light for a while says that it shines, and is `started`. One that waits for another act (`act/ask`'s
-`waits`) is `not_begun`, with that act by its name (`waits_for`), until `act/progress` tells its start. An ask its
+`waits`) is `not_begun`, with that act by its name (`waits_for`) and that it comes by itself (`next`), until `act/progress` tells its start. An ask its
 actor refused has no outcome and isn't waited for. On Linux an outcome is taken only from
 `pai-body`, `pai-skills`, `pai-tasks`, `pai-speak` and `pai-world`.
 
