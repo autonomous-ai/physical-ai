@@ -1,0 +1,58 @@
+ok
+=== first
+0.92 h, 1906 entries, 2080 an hour; the list began anew 0 times; 0 numbers never seen in a picture
+With 60 entries or more it reaches back 1.8 min in the middle, 1.0 at one in ten, 0.5 at least (33924 pictures)
+Said something else after it was first told: 389 of 1906; 9.7 s later in the middle, 51.7 at nine in ten
+
+| kind | entries | changed later | what changed, how often |
+|---|---:|---:|---|
+| outcome | 487 | 66 | went 66 |
+| heard | 331 | 92 | heard 84, unlike 41 |
+| judged | 331 | 0 |  |
+| facing | 158 | 86 | unlike 202, unsure_us 201, again_us 83 |
+| facing_away | 145 | 82 | unsure_us 197, unlike 155, again_us 84 |
+| near | 104 | 24 | unlike 57 |
+| moved_back | 91 | 18 | unlike 41 |
+| face_came | 73 | 20 | unlike 95 |
+| face_gone | 61 | 0 |  |
+| air | 29 | 0 |  |
+| conversation_over | 13 | 0 |  |
+| hand_on | 13 | 0 |  |
+| hand_off | 13 | 0 |  |
+| conversation | 12 | 0 |  |
+| said | 8 | 1 | said 1 |
+| called | 8 | 0 |  |
+| room_quiet | 7 | 0 |  |
+| arrived | 6 | 0 |  |
+| room_busy | 6 | 0 |  |
+| left | 5 | 0 |  |
+| sudden_sound | 3 | 0 |  |
+| laughed | 2 | 0 |  |
+=== second
+0.98 h, 2269 entries, 2308 an hour; the list began anew 0 times; 0 numbers never seen in a picture
+With 60 entries or more it reaches back 1.9 min in the middle, 0.8 at one in ten, 0.5 at least (37382 pictures)
+Said something else after it was first told: 339 of 2269; 1.9 s later in the middle, 36.3 at nine in ten
+
+| kind | entries | changed later | what changed, how often |
+|---|---:|---:|---|
+| outcome | 499 | 98 | went 98 |
+| heard | 491 | 136 | heard 151, unlike 20, face 4 |
+| judged | 490 | 0 |  |
+| face_came | 193 | 17 | unlike 37 |
+| face_gone | 179 | 0 |  |
+| facing | 109 | 42 | unsure_us 51, unlike 33, again_us 13 |
+| facing_away | 89 | 35 | unsure_us 41, unlike 35, again_us 15 |
+| near | 42 | 5 | unlike 7 |
+| air | 42 | 0 |  |
+| moved_back | 26 | 3 | unlike 11 |
+| conversation | 21 | 0 |  |
+| conversation_over | 21 | 0 |  |
+| called | 16 | 0 |  |
+| said | 14 | 3 | at_us 3, said 3 |
+| hand_on | 13 | 0 |  |
+| hand_off | 13 | 0 |  |
+| room_quiet | 4 | 0 |  |
+| room_busy | 3 | 0 |  |
+| laughed | 2 | 0 |  |
+| left | 1 | 0 |  |
+| arrived | 1 | 0 |  |
