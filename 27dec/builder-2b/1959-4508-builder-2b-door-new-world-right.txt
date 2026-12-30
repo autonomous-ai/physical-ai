@@ -1,0 +1,16 @@
+| | 15:51-16:50 | 14:40-15:35 |
+|---|---:|---:|
+| **thoughts an hour** | **73** | **138** |
+| looked | 30 | 42 |
+| their talk | 15 | 23 |
+| their call | 7 | 6 |
+| another person | 6 | 10 |
+| turned | 6 | 11 |
+| own | 4 | 12 |
+| event | 2 | 21 |
+| first | 1 | 1 |
+| the light | 1 | 0 |
+| the air | 0 | 8 |
+| let go before | 0 | 4 |
+events: {'second': {'left': 1, 'arrived': 1}, 'first': {'arrived': 6, 'conversation_over': 5, 'left': 5, 'sudden_sound': 3}}
+{'second': {'let_go': 0, 'minutes': 59.0, 'seconds_without_a_world': 0, 'turned_with_nobody_arrived_since_the_last': 4}, 'first': {'let_go': 5, 'minutes': 55.0, 'seconds_without_a_world': 0, 'turned_with_nobody_arrived_since_the_last': 6}}
