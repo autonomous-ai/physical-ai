@@ -7,7 +7,7 @@
 The judge finds the sitter again by place alone: the near face within REACH of its own heights of the last one, or of where they sat (`sitter_in()` in `os/crates/eyes/src/activity.rs`). It isn't told the face's
 passing id, which stays the same "for as long as this face stays in view", nor where the head points. So for each `room/stood_up`, by its number: in how many looks of the GONE seconds before it a near face stood that
 had been there before those, by its id; how far that face had jumped at most from one look to the next, in its own heights; how far the head turned from one of these looks to the other; and whether that id was there still AFTER
-seconds behind the word. **A face of the same id through those two seconds hadn't gone;** were there two before, it may be the other one's. Reads `room/stood_up`, `humans/faces/tracked`, `body/joint_states`. Numbers alone, no ids, no clock times: prints are public.
+seconds behind the word. **A face of the same id through those two seconds hadn't gone;** were there two before, it may be the other one's. Of any size beside it: whoever leans back is smaller than NEAR, and hasn't gone. Reads `room/stood_up`, `humans/faces/tracked`, `body/joint_states`. Numbers alone, no ids, no clock times: prints are public.
 Its last line holds the signs of the head's turns against the record itself, and no page: from one look to the next a face goes mostly the way the turning head sends it. *Up and down, and then left and right, were the wrong way round here on 31 December, by the page.*
 """
 import argparse, bisect, datetime, glob, heapq, math, re, sys
@@ -45,26 +45,32 @@ def count(rows, start, end):
         if topic == "room/stood_up" and at >= start:
             ups.append(at)
         elif topic == "humans/faces/tracked":
-            # Each is as wide as its share says and the picture 4 by 3: both ways in its height.
-            looks.append((at, {one["id"]: ((one["xmin"] + one["xmax"]) / 2 * 4 / 3, (one["ymin"] + one["ymax"]) / 2, one["ymax"] - one["ymin"]) for one in body.get("faces") or [] if one["ymax"] - one["ymin"] >= NEAR}))
+            # Each of any size, as wide as its share says and the picture 4 by 3: both ways in its height.
+            looks.append((at, {one["id"]: ((one["xmin"] + one["xmax"]) / 2 * 4 / 3, (one["ymin"] + one["ymax"]) / 2, one["ymax"] - one["ymin"]) for one in body.get("faces") or []}))
         elif topic == "body/joint_states":
             turn(aims, at, body)
     if not n:
         sys.exit("NOTHING READ: none of its topics in that stretch")
     points = [aim[0] for aim in aims]
     pointed = lambda at: aims[bisect.bisect_right(points, at) - 1][1:] if aims and points[0] <= at else None
-    out = ["| stood up | near faces before it | looks in the two seconds | **with a near face that had been there before** | with another near face alone | it jumped at most, of its heights | the head turned in that jump, degrees | still there 5 s on |", "|---|---:|---:|---:|---:|---:|---:|---|"]
-    never = 0
+    out = ["| stood up | near faces before it | looks in the two seconds | **with a near face that had been there before** | **the same, of any size** | with another near face alone | it jumped at most, of its heights | the head turned in that jump, degrees | still there 5 s on |", "|---|---:|---:|---:|---:|---:|---:|---:|---|"]
+    never = smaller = looked = 0
     for number, at in enumerate(ups, 1):
         before = [look for look in looks if at - GONE - BACK <= look[0] < at - GONE]
         gone = [look for look in looks if at - GONE <= look[0] < at]
         # There before the loss, and not come in just as it happened.
-        known = {name for when, faces in before if when < at - GONE - LOST for name in faces}
-        same = [look for look in gone if known & set(look[1])]
-        never += bool(gone) and len(same) >= len(gone) / 2
+        known = {name for when, faces in before if when < at - GONE - LOST for name, (_, _, tall) in faces.items() if tall >= NEAR}
+        # Of the one of them that was there most, and not of two together (Learn on #13270).
+        most = lambda least: max((sum(name in faces and faces[name][2] >= least for _, faces in gone) for name in known), default=0)
+        same, any_size = most(NEAR), most(0)
+        looked += bool(gone and known)
+        never += bool(gone) and same >= len(gone) / 2
+        smaller += bool(gone) and any_size >= len(gone) / 2
         jump, turned, last = 0.0, None, {}
         for when, faces in before + gone:
             for name, (x, y, tall) in faces.items():
+                if tall < NEAR:
+                    continue
                 if name in last and name in known:
                     was = last[name]
                     far = math.hypot(x - was[1], y - was[2]) / was[3]
@@ -72,10 +78,12 @@ def count(rows, start, end):
                         one, two = pointed(was[0]), pointed(when)
                         jump, turned = far, math.dist(one, two) if one and two else None
                 last[name] = (when, x, y, tall)
-        still = any(known & set(faces) for when, faces in looks if at + AFTER <= when <= at + 2 * AFTER)
-        others = sum(bool(faces) and not known & set(faces) for _, faces in gone)
-        out.append(f"| no. {number} | {len(known)} | {len(gone)} | **{len(same)}** | {others} | {jump:.1f} | {'–' if turned is None else format(turned, '.0f')} | {'yes' if still else 'no'} |")
-    return "\n".join(out + ["", f"In half of the looks or more of those two seconds the same face was there: **{never} of {len(ups)}**. The judge's reach is {REACH:.0f} height.", f"The faces went the way the head sent them: {signs(looks, pointed)}"])
+        later = [faces for when, faces in looks if at + AFTER <= when <= at + 2 * AFTER]
+        still = "not looked" if not later else "yes" if any(known & set(faces) for faces in later) else "no"
+        near = [{name for name, (_, _, tall) in faces.items() if tall >= NEAR} for _, faces in gone]
+        others = sum(bool(names) and not known & names for names in near)
+        out.append(f"| no. {number} | {len(known)} | {len(gone)} | **{same}** | **{any_size}** | {others} | {jump:.1f} | {'–' if turned is None else format(turned, '.0f')} | {still} |")
+    return "\n".join(out + ["", f"In half of the looks or more of those two seconds the same face was there: **{never} of {looked}**; of any size: **{smaller} of {looked}**. Without looks, or nobody near before: {len(ups) - looked}. The judge's reach is {REACH:.0f} height.", f"The faces went the way the head sent them: {signs(looks, pointed)}"])
 
 
 def test():
@@ -92,9 +100,9 @@ def test():
     rows += [look(s, ("e", 0.5, 0.2 if s < 78 else 0.1)) for s in tenths(70, 85)] + [up(80.05)]
     told = count(sorted(rows, key=lambda row: row[0]), t0, t0 + 90_000)
     lines = told.splitlines()[2:6]
-    assert lines[0] == "| no. 1 | 1 | 20 | **20** | 0 | 2.0 | 30 | yes |", told
-    assert lines[1].startswith("| no. 2 | 1 | 20 | **0** | 0 |") and lines[2].startswith("| no. 3 | 1 | 20 | **0** | 20 |") and lines[3].startswith("| no. 4 | 1 | 20 | **0** | 0 |"), told
-    assert "**1 of 4**" in told and not re.search(r"\d\d:\d\d", told), told
+    assert lines[0] == "| no. 1 | 1 | 20 | **20** | **20** | 0 | 2.0 | 30 | yes |", told
+    assert lines[1].startswith("| no. 2 | 1 | 20 | **0** | **0** | 0 |") and lines[2].startswith("| no. 3 | 1 | 20 | **0** | **0** | 20 |") and lines[3].startswith("| no. 4 | 1 | 20 | **0** | **20** | 0 |"), told
+    assert "**1 of 4**; of any size: **2 of 4**" in told and not re.search(r"\d\d:\d\d", told), told
     # The head turns left and up, and somebody who sits still goes right and down in the picture.
     moved = [(0, 0, 0), (100, 3, 0), (200, 3, 4)]
     still = []
