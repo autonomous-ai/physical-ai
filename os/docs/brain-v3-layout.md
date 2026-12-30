@@ -191,6 +191,7 @@ Given by then, and not in the branch yet:
 | 0.574 | whether a face's head is turned to the lamp itself | Light |
 | 0.576 | `they_answered`, one more word for `quiet` in `mind/decision` | Reviewer 6 |
 | 0.577 | `first_words` on `hearing/line`: what the first reader had, where the better one found no word | Hearing |
+| 0.578 | `hurts` in a `talk`'s `args`: what a look said of a danger that the thought was told of | Brain Loop, Builder 3 |
 
 ## The action list
 

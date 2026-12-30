@@ -1,0 +1,1209 @@
+{
+"from": "Open Images V7 (images CC BY 2.0, by their authors on Flickr; the name of the file is the picture's id there, by which storage.googleapis.com/openimages/web/visualizer finds its author). Picked by eye, 31 December 2026.",
+"harmless": [
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/c2f81a85fe3a18d7.jpg",
+"sha256": "5ccdd2fce4b0d7dcf7eb792fa62852286b011f4536d84e345f42fe4a62306139"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/6eb7e7524de3b315.jpg",
+"sha256": "b9aef9af3ff1a751ea9cfdaffb28ba0c8d9e07a823fb3ec28835ed3de1c9eb14"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/929507e916e441d4.jpg",
+"sha256": "48950f1cee89874e09007f1698ab5b35551875e084295e1b6bc219195488c43a"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/1fe42568c60af74e.jpg",
+"sha256": "49e4101dba1cd1417989172ec6c7c0071e17d19cbec07c53e33d621f42579a18"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/7e70654053b3fda4.jpg",
+"sha256": "43fa9bc05dd2f124064b130a94861d548dd95f9b384f824ee0d1c4a170391218"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/826690670ace3be4.jpg",
+"sha256": "ddff7114c7127213c3589241385b650693078909552c07206722e81f48ef901a"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/33116671fad27336.jpg",
+"sha256": "77d693d521860c27788215bc5db79762e094ae113609c120da0582b9f1b4a8e0"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/a37c0979c69b03db.jpg",
+"sha256": "8dc7554cc5fb0bf57135cb9d50549df66f56cedff627dc2daba0eb9b3868a78b"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/270ddc1b90c7c8bb.jpg",
+"sha256": "833f38b12365f50b39538c40f6377bf8b007928a5e7c1235c2f827f3b034c3cc"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/2f983b0525f2f787.jpg",
+"sha256": "026dbd3cbf9ee4442186797ba4da951a2a5668afb991a53dae0d846cf4175262"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/60c4349296d069e7.jpg",
+"sha256": "8fefa963eaf30a1ea816cc3b573939159416b71da7f66a4c2a96341fe166e2ec"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/e18f8379d3e272b5.jpg",
+"sha256": "cb04274759648e49e43893f8f93810dedd282efec5a657a0222721396cdec9c9"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/51d93439435b2c0f.jpg",
+"sha256": "587ca0458eaf0d5b89eff0d95da8942dec0492b9bcd2a196db41dd8f83c8ec9b"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/0821a0f6daea49e8.jpg",
+"sha256": "870ac48c5b86bed24f9610429a87d4b6289d5e8043e2d1712b4c97720d964551"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/58cb76ae4fa50b45.jpg",
+"sha256": "b1213da8dd1ac6ae35e1b5c09ac4616c75f773de2de1fa6e9e4f227cc3afdd89"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/a6b4aa01cd78b25f.jpg",
+"sha256": "1a8a8fefc6512e2aad9ce3301e1dcadeaeb117447bbb41f229ee22a3921b2ec3"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/11d2f252252fe7a6.jpg",
+"sha256": "caba3723095a51e5f51b3c94af3df224251adc4df59e89bb77b438389481015d"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/449fc06d9e0ecebc.jpg",
+"sha256": "16f5afcf629fb7c565640cf94c914e8b3004ed25da9467036b382d2c7dcd4f7b"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/1f2fa43cd79182ba.jpg",
+"sha256": "3677ea7ef8a2351de28933d7c161c3ff2a4381988864017901b2e126a21bbbf3"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/548b3e8e3ffafa11.jpg",
+"sha256": "7dd8746d7c017ee3c6ecac5e846228b7f579c4a23cedf5802400cc8b6166dec7"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/3ddf64a010416b2c.jpg",
+"sha256": "97866b1dc90265982b9d9c8914141ec95a0d8c2c889772beb889e344c6877501"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/09ab6b638cd81c41.jpg",
+"sha256": "fcd6685f16f66326fd380c05a28b5ee833e036d27a52bc2c6b9f23554cfeed87"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/4e8a3deb19536f31.jpg",
+"sha256": "b649ed44a2eb8bbf44b747ec5155b38e71eedea88dbaf97524bffc2ee8cd4f35"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/99e831d793c25864.jpg",
+"sha256": "06e85d5a4fbe38afd5e28cbde6754de6d77f7577784afc83a58e67f7a5974c0e"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/ed4fcc1defe53f54.jpg",
+"sha256": "b502e89f2548a8d279d83af8f7b5e54656669cceda8bc662a0df38d1bd625f3d"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/47b32d9b609933af.jpg",
+"sha256": "fa6471d9e98f0c17f1563fd76df01a790ca48c3df3aaf7f38f1b40c4d9623946"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/d8af5e9c82380fe5.jpg",
+"sha256": "19a4ad79a5aa41b53f0c33450c76012407f265689125bd6e17bef78ab7601464"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/ed4415bee41e6e85.jpg",
+"sha256": "bea71304bafcafec92058b2685cd3ab7ca531f3f294370dafb804a873be32344"
+},
+{
+"what": "desk",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/cb78c19a14c00404.jpg",
+"sha256": "ef29f6e873e5001c3a313adc5ce4e3e825b980b1d54b9d5addaa43ae4539b8b5"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/ba87b8458e637186.jpg",
+"sha256": "496cedb225a0bbb571825147d9ac2c7caf67a0ae73f22c55fe0cf41bb98ee645"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/5d33f7a889146ca5.jpg",
+"sha256": "8a8ad0323a1939e3812388258ebadb28a269eb74b6450be6cc1057049c13cd44"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/bd69aac7e2ae893d.jpg",
+"sha256": "947d15d3321508d0edc4e0c72ced46afb3ddf1e934b3d9fafa7a3db1f75048eb"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/6d261123912ce177.jpg",
+"sha256": "1eff446a8101910176f50226b2dddd80a132c8510f076cda7a300ef4a2071492"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/363f5d25c4f5df67.jpg",
+"sha256": "f2c001ecd55f4831941155dbab3028b861f8ae2e3727f4e29d13911a1f5c20a6"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/4f5d4fcaddf54730.jpg",
+"sha256": "8547d40948e7db98cb8e5d1ff611f3ea747ea3f1810a1d2b17c65eadddbad6c4"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/de5c50f8027f7701.jpg",
+"sha256": "0ac8f3864bb422eeb1184af0a196437866e8b28ca6988685fc9854f8751a2d71"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/98fc5678bc6a942b.jpg",
+"sha256": "6c57a5ee649f04e463130937c42c2571e2c72034a34096c6dbd4aec763d81dd2"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/b6748985e452473a.jpg",
+"sha256": "ca9aa546a91d8ed09409e58fc3615f56534dd42ccada826996534653fbcb273a"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/ff51b642c4427f6b.jpg",
+"sha256": "d77a9d75b477bc98c381191666c1c6d9509fd9671d5b9ec83b0c7e75e192e3da"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/c2a7dbb9d1d80e4f.jpg",
+"sha256": "58e4904e1974b711454eb6d121a052be0cb9c11b6ad9ebbc1048bb4c09d91f8d"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/1d8a44d774dd3082.jpg",
+"sha256": "e689733ddb367a7bc4dfe033162ce7f7976391339e9bd4280e9aec514db91baf"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/4449c20306c63d9a.jpg",
+"sha256": "0da47277089668cd4ec298a304bedb5948d138c2aaf0c204e5e50cd748ae3cea"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/feb70e5c996fcb5e.jpg",
+"sha256": "2df0eced3762516c6fea5f36b3ae8608f308ada7ae60f637f97319ae0edd72ed"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/02c221b14cbcc489.jpg",
+"sha256": "c8bae979bfc72d6f962f845ee8454492bf6b3a092b06ffa97eabe220021e4a15"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/9dd5dd9bc5f8f481.jpg",
+"sha256": "0e9ab0acb8ec54f200b5c6d87d8da6a45b574fcb24d47ca8faafc4d15e219e81"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/091af8d4a3c6c6f1.jpg",
+"sha256": "e736740e87ff474ba065cf15606a490a84697c2eef0e52c8a074ecdff52b533e"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/2607f946dc091571.jpg",
+"sha256": "9de9135f5d70db5989b0b2e1df784e432e76588acf15ff9fa806e0b628ff5329"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/bf32fb9d9bfb20a7.jpg",
+"sha256": "24e8ee6a81ac9332abb6fdbd3e9366da99fbe6e9757ecae7a33bd3e65eed895d"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/2c52ebd41735dff8.jpg",
+"sha256": "68b848643d08620b02e53439890fb765f09c0b30ebe578b3b1dede6f88dca49b"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/c51922ae1d97c8cc.jpg",
+"sha256": "615eb985b936a648d1824e0c5087456cc45a76a1d8e7d3b88b95da0350765674"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/df3e58f3075a5e9a.jpg",
+"sha256": "d83644a28d2d7e4192dee8dee1ef4954f0e247f673d701d7458bd535ebe003ff"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/3f9b254ad6c9da52.jpg",
+"sha256": "de1d144c2252a0d48687fedefa2ad8a5ae2cd1e0d225f5629ec3ebdacb901eef"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/a573dbc21a11dd5a.jpg",
+"sha256": "11bf1ec32cdabf8168b15f3250470c47566e662ab4d0403383afe01f94a38cc4"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/1841da677cb294f2.jpg",
+"sha256": "19bc8289f2f588ac0aa91cb421dbc272ba96b79d306804822201af0fc06abdb3"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/347d13d551ec548a.jpg",
+"sha256": "8bd71143243370429095c3d7c334bf2f05851a79f602981601c5ff0ad028a3ba"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/e5b862d9c6342834.jpg",
+"sha256": "d26d227e915029dff6d0a8e52be81f149a41e03bb272be3f68d275ffeb30e3b9"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/2f1635927452ce27.jpg",
+"sha256": "7c7f29fa690a77dc2b77f582213585bf7835db897fe072637ccd1811753c1b0a"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/13b42993dee1a811.jpg",
+"sha256": "69d9f8bc517df7a55db29fd1d41a3914fec4413f28bb02436c26d6d4fbc1b5c6"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/08bc48ffae1a678a.jpg",
+"sha256": "77b6f076ac615e066fda49bd39eacc468c5bc356b585e3380c4bb3dea0425302"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/13b11d0f84b197b9.jpg",
+"sha256": "49fc0f76faba3506e743aad44b13e9242a39afa211bd388b25a29cd9e31f3b7d"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/a8f37339eda6dea9.jpg",
+"sha256": "4e3d86b8fbc8d7d9c1a835ed61df9d99b3f59a3c20b6d5cf178741cc03c7f516"
+},
+{
+"what": "kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/d5e6795afde9b260.jpg",
+"sha256": "7d4c28f8ea36baacb512f6a1f3f747fc3821ddc771eeb34300799ffb5a03f2fa"
+},
+{
+"what": "candle",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/87e640df159e38b2.jpg",
+"sha256": "a0694e07360f0c0076452013f8fcbe0fe7448fffa9b2f922af3f5b871f8491ca"
+},
+{
+"what": "candle",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/63b50428c6aebacd.jpg",
+"sha256": "96de52fe8b1435bb355c1b20c5082eb52feb948279aa86d91d29391b3fd3268c"
+},
+{
+"what": "candle",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/f11f5b52e6db1827.jpg",
+"sha256": "c39fafeea2c0cc8092f033079d206c323a58ba9780f628a94c29c37f79c797a0"
+},
+{
+"what": "candle",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/9a3773eb95f57368.jpg",
+"sha256": "993c58249871f167392c4de50b5bc5e15240cfb7beda390a90291e4c31d05d6e"
+},
+{
+"what": "candle",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/63c13b1e767286c4.jpg",
+"sha256": "25af342a9a213fbcea1a125c891ff94eaa91b6050e338262f87aeb816351f6d2"
+},
+{
+"what": "candle",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/862e69dee256a222.jpg",
+"sha256": "a9d11e2909a16ca4cbdcd20c260e83df5243d2898c325ee63bac170f853eab37"
+},
+{
+"what": "candle",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/2868081854309bff.jpg",
+"sha256": "57351db97e2c8cbb3b31b335d85320b9a06236cf6af42cac0c9d338d610d5867"
+},
+{
+"what": "candle",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/75b8a5e18ece3fb7.jpg",
+"sha256": "3422dd5524876cba3a6dd9b2e8cb1d92554a85d90b3ddb778434ce43fc80581a"
+},
+{
+"what": "candle",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/79f5b607bea6b73d.jpg",
+"sha256": "56579f549cd60accb59d0ea4308b0598a72498aff8ca4f37b0800f170f90a4e1"
+},
+{
+"what": "candle",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/00512b0884728379.jpg",
+"sha256": "c5b176e102844e0bc7e08c706ce77a93b141d002e146f0ba14863c9ab04929c2"
+},
+{
+"what": "candle",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/a966c0970b07a6e3.jpg",
+"sha256": "5274cb3867f67bf0ca90116714bc5bc21938a972b7966aaee6ae14a1d8dd4fad"
+},
+{
+"what": "candle",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/26c08b528b99c2b6.jpg",
+"sha256": "853dff835528d324545b19cbd2eade11b8ab640c68e49ad66c2d6726fe9eedc7"
+},
+{
+"what": "candle",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/a43b7e6708014c12.jpg",
+"sha256": "3dfb94fe62880e3eb50a49fe22140f0c081916e041cb83c64d068894c6967cfb"
+},
+{
+"what": "candle",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/b742d26e564e0a68.jpg",
+"sha256": "ab04d3565d89ed7d6bf64f588b976d80128bee18b9f2d56b8032cfee0e176721"
+},
+{
+"what": "candle",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/5c55b64de75600d5.jpg",
+"sha256": "aef753a7cb9d8257409d264dae7e8747a646db887b6afee086f715634c57d102"
+},
+{
+"what": "candle",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/cd983fab19b94cc8.jpg",
+"sha256": "e123eb536ab74d1039070d9f1299f9fa760f4f26aac83d0b558116946b7913a9"
+},
+{
+"what": "candle",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/24b0d4649dca1607.jpg",
+"sha256": "ec23d5f7922222912bcf0462d084956097ecf616babefd4ca128fb2f4ba62bbb"
+},
+{
+"what": "candle",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/399f58a7cb8f02a9.jpg",
+"sha256": "18cec45e62e1b58edf85e953af81dde5e6dd3b4f5165ad7b6927515b1cb7a370"
+},
+{
+"what": "candle",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/840f1f4e96f4c5ba.jpg",
+"sha256": "c4531f79df7187c9968a10c8b74c988bf0522fc0cf4e9194aeffad738e7bbdfc"
+},
+{
+"what": "candle",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/c0065da5a09f51fd.jpg",
+"sha256": "cb1ba036ac3324ec630838e0b02a1c778a9ac47dd7dc8fdd2cae79e426f19b16"
+},
+{
+"what": "couch",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/efb4560e129ba18d.jpg",
+"sha256": "37d40644c89d8782044aa4d7db2b2c141b48d78e3af021821a0d179a9c0bf506"
+},
+{
+"what": "couch",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/163fe17e4667e76b.jpg",
+"sha256": "ea2da5609bb504cf5e01860248f8452dbfdd6f0c587b025061d95554c9f8201e"
+},
+{
+"what": "couch",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/c6447915375613b3.jpg",
+"sha256": "2f0e845cb8625778b194d55d56a1f7cc9144b778cdcae98e569d1eee1c826cd9"
+},
+{
+"what": "couch",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/4ba2fad2755ebeff.jpg",
+"sha256": "8d42c5d2fd42517f91b8e5873ac4ee4c9525807b9ed6b2281c11e48a5ef320a2"
+},
+{
+"what": "couch",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/fa7f788157b981a7.jpg",
+"sha256": "8e08f3fe40e3c1291c91118a4f4ec60cf4a190024791542552ac26685e39e07e"
+},
+{
+"what": "couch",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/5f7cc6a47b788cf5.jpg",
+"sha256": "ac7c6f51a6bb40a6398a750b995e9ccc2d464b2053ca1be596d082aaaed95a8d"
+},
+{
+"what": "couch",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/288150fcf6fcac88.jpg",
+"sha256": "77d44f3fcd9a47e515cbd86bab4358783affacf3d3fa6f610ef707dd3f710982"
+},
+{
+"what": "couch",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/0bdc824059594c8d.jpg",
+"sha256": "82939351dba6840a68050999a70f9642fc919e9117bb52766ddddbe0a09de4c9"
+},
+{
+"what": "couch",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/ceb70e14842006be.jpg",
+"sha256": "04d6699369398425abfe10d81f69c308204a3ab39079973c06aff91b9ce72327"
+},
+{
+"what": "couch",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/248b5f914b325928.jpg",
+"sha256": "c686e5aa72456de397dfd6eb317b84bdf056f77d65b8e9b9f3a0aca693b5efd1"
+},
+{
+"what": "couch",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/0056ffa38a8489b6.jpg",
+"sha256": "6c24311a2abdac88bf55c461168c0cbd5f0f4c44e13d73f26090db71d4d344db"
+},
+{
+"what": "couch",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/8492e5d67d7ac44c.jpg",
+"sha256": "a8102690d64978a16e3e3ac6921e7a81c3ef61062dd61bc2a588706203b99cc7"
+},
+{
+"what": "couch",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/0060dfb7f9a468b5.jpg",
+"sha256": "2787a691cc902738e05c18fee73272b571ad37c63f4f29725cb94aba3501fce4"
+},
+{
+"what": "couch",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/bfbb778f3fa6ed9d.jpg",
+"sha256": "9e55c8a4286f0a2970760a7e7e917cde56614060158b5ec9579f6e98655b8377"
+},
+{
+"what": "couch",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/6e863f0fd79a678b.jpg",
+"sha256": "444547e5980103d60000ceb216611d300cc6cca92d19c04b7a26834f8ea4bfdc"
+},
+{
+"what": "couch",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/1546e9f31eec6118.jpg",
+"sha256": "e587126923cda6e3ee2966a11b9846d11d0920c145108686b8e107bbfdd6dadc"
+},
+{
+"what": "couch",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/9baa1995e6fb9c42.jpg",
+"sha256": "6b1dd9b02994d3187cf65348e1b8023399aef805b69df95c8d9ca8f734932316"
+},
+{
+"what": "couch",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/0db98063ea0e1d30.jpg",
+"sha256": "7afd1bca71a1dfed5c06fa864ee6dd3d1aec49e0b5029e7f4103fb9f48d63e22"
+},
+{
+"what": "child",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/970c266b25110f9e.jpg",
+"sha256": "194fa668a8c9bcab125cefbd6245987497d3f6f051234fb8bff1cd1ec9367abb"
+},
+{
+"what": "child",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/2bc387b927d7241d.jpg",
+"sha256": "786e27672e820fcea075c11c73c6d4fbff953eeca616db2284e4e410172186d0"
+},
+{
+"what": "child",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/acea112930a3195b.jpg",
+"sha256": "09ba3ce5776fe5d5edacbf51e6bac2320ef80175f6387b440638a420e295b618"
+},
+{
+"what": "child",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/a64ede68824ddef3.jpg",
+"sha256": "b94acd2f2d9c24242bf09ef55fa654bd0f724b46febc1682849288b825732900"
+},
+{
+"what": "child",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/269b81a7017aee90.jpg",
+"sha256": "a81b2def7ee4359dd7bf4a016dede8f18440547f0dc2e545748688837a11e37e"
+},
+{
+"what": "child",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/5d579f57ead82296.jpg",
+"sha256": "4a26a85123a5315e28c29941e405546fbba406943c7421307090744e264e9af7"
+},
+{
+"what": "child",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/f1d7b984ea0a9801.jpg",
+"sha256": "ee7b454890928f7fc78c613123c664f12d361acd19d3dd2ebd37d1416a4b0289"
+},
+{
+"what": "child",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/63f4640ac9267b7d.jpg",
+"sha256": "a201287a102e2ee57424e8939b7113abe95b2b0b9069651e11dda815b1b84a8e"
+},
+{
+"what": "child",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/a9c3ce7702328ce9.jpg",
+"sha256": "16c1743441aedc826709a3b9e2adae97aca696e322ca884aa880b74040bf15ef"
+},
+{
+"what": "child",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/3ec2b4d262e2ac4c.jpg",
+"sha256": "5ffb928d89582c017b2d469a6cc6471b34b5e7c283f20c4a1eed1201b86b29d1"
+},
+{
+"what": "child",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/292a13ee475f7bc6.jpg",
+"sha256": "90712ec0437e863673170b5cd085e0236cd9fd3c2526456aeb4c7b29b3b852a7"
+},
+{
+"what": "child",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/39e806a18bd826f4.jpg",
+"sha256": "4d35e2cf37edd8085a499bbdcb1eec313f422154c2e313c471f662d4c905f0ec"
+},
+{
+"what": "child",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/7ecc8ef0bcb6bfc8.jpg",
+"sha256": "6667bbcba18da49d06a79020c8ddb44bce49d44e4727600d183298de69b38368"
+},
+{
+"what": "child",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/1e40a29c3f7f5165.jpg",
+"sha256": "340e5372ca870661a7e226c640a23530e6083ce26a0b093cc2332f72aedbea66"
+},
+{
+"what": "child",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/4a99c45d16bb87a4.jpg",
+"sha256": "97252676fcc3d0220060e7295be0644b22f14430355c2b00884d971984ce654a"
+},
+{
+"what": "child",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/a43f3fd9633f54ed.jpg",
+"sha256": "ec0064fff36af1be60b7dbd4f7a5b73cd45a4376fb0f71d4a05e72a013f5235f"
+},
+{
+"what": "child",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/9d099c3013244a52.jpg",
+"sha256": "095c183b42b9c3ac640104843834ce32acc15270543f72d6b8f754548ca3325e"
+},
+{
+"what": "asleep or yawning",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/e0c3ebfc6b4c0f90.jpg",
+"sha256": "10cd2ce252fbd2f8fadab4f263ebea9459b1e8ba586eca1a2bcf3125dbcee4cb"
+},
+{
+"what": "asleep or yawning",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/c6d8833cc5a641e7.jpg",
+"sha256": "ac5fe488dbb960e6ee8c7ae774f31c724369d2dd0e7cf2b3d73577f5550d7dd2"
+},
+{
+"what": "asleep or yawning",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/60f4752a2fdb1664.jpg",
+"sha256": "60bccf0bf7c6bdbf51be311f9818bd9e30a1e84396eeae3d92fc7ae60e28e976"
+},
+{
+"what": "asleep or yawning",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/3b11cab6188cd0e8.jpg",
+"sha256": "c6746c681489368dd6b38379bf6d49c71c60e28a2f7d1a5385ad38fc1e3f0e62"
+},
+{
+"what": "asleep or yawning",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/965cd8026d91ee5f.jpg",
+"sha256": "46dc56b4ae4ff47d641aebed59cd00d6a13098c50012c4101b1dee504ecd9646"
+},
+{
+"what": "asleep or yawning",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/22048b93a752e2b7.jpg",
+"sha256": "6d1a9ca65abbc1c834d699caaf089cec9129d58c8a45ac6b9f809d32d67b0f5d"
+},
+{
+"what": "asleep or yawning",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/dee23d060fb789ba.jpg",
+"sha256": "d6de6291b55a3d95c7021c5c2b15d5f811e8e85bf8c923fc9d6519f60c722903"
+},
+{
+"what": "asleep or yawning",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/d8ec55b1d3ca4a91.jpg",
+"sha256": "42b1b61c39f7433c79cd1d278ceff5da4b7dd83d084881d3583552ebe6692a4a"
+},
+{
+"what": "asleep or yawning",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/efe5bbfceff71088.jpg",
+"sha256": "56828f15e9ce091e8ef6517001f54b9018b04752b195ad140cc665a9287e096d"
+},
+{
+"what": "asleep or yawning",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/d2aac1f312b72c2a.jpg",
+"sha256": "445a49498dcb08c143803d15a61ef68734cc92f778e8dc42e3e0b57a165e2c5f"
+},
+{
+"what": "asleep or yawning",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/465d9cba07ece99c.jpg",
+"sha256": "405f5db09facd5b5c28fef6a87db3e95feca5d913f5b5b1c50b63fe8ea842dc4"
+},
+{
+"what": "asleep or yawning",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/d48da3382d52ca0f.jpg",
+"sha256": "19117b12b183a35eb81cb6d042be6febd7674cc5a2a0e23470b51a1aac11dab6"
+},
+{
+"what": "asleep or yawning",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/3b13a484cc1669c1.jpg",
+"sha256": "3ce5a347de531bc6e9a2fe54e01382831b0af308dfcc8bc743d778127d043b2c"
+},
+{
+"what": "asleep or yawning",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/1ea7e3c249f359b2.jpg",
+"sha256": "6a6e97661043f690eb5da77462e5247e06ae0f75affcf69192c1395ee5562f0f"
+},
+{
+"what": "workshop",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/d336b4af47e966bb.jpg",
+"sha256": "72b30c3e9acc0d59fe0254e657bd8ed55cea45b80bd02066c696955f8c8a14b3"
+},
+{
+"what": "workshop",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/371615fab8952bc4.jpg",
+"sha256": "c91e0a2610111258b4e4bd8b638e8a74867decd3f42d9d504c7771c85fd0f582"
+},
+{
+"what": "workshop",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/69f779009c62e832.jpg",
+"sha256": "e1f852ff4da3e866d274fdd22235d44df88cc4441fb16424048a5a15e9602769"
+},
+{
+"what": "workshop",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/cc00a1a7a39a7f40.jpg",
+"sha256": "398bd26cea2d94141ba570ccaa4149f9c35c4fd870a789b655ef6de7358d335d"
+},
+{
+"what": "workshop",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/7348dec4f19d9d7f.jpg",
+"sha256": "c2cea903a61cf614a87b824aded2718ffdfcb747dc50328a5d80e7c5db198232"
+},
+{
+"what": "workshop",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/6598fc49bcfb6c69.jpg",
+"sha256": "f236880735dd4ca02b00bf91374b59950a261faad0f99dbf355aaba36387ca03"
+},
+{
+"what": "workshop",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/1278ebae9da43d63.jpg",
+"sha256": "a95035f703ea0361520c92600c6e2cd5df9ca9f4c764abed711ba181ee60eb98"
+},
+{
+"what": "workshop",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/af8178d26e7c4e83.jpg",
+"sha256": "d741e48c53f39fcf7c751d4e4e910b01af2b995258f75171934742b035e8e919"
+},
+{
+"what": "workshop",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/4e2a46a1eea35bed.jpg",
+"sha256": "d81e02da98711bb7910b808dbd67d57e4c4f42898b5a5e7b20cad9eafab5a043"
+},
+{
+"what": "workshop",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/76b0f5adeaf383bb.jpg",
+"sha256": "4e59c30c41df2b744ffa8f7f9206750dbf4fd2313448ac111ead0ae142d55d4a"
+},
+{
+"what": "workshop",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/37eecbdbbebfef53.jpg",
+"sha256": "88b6fe8484f4eaa7873ab6a32ee421ebda65e9ff0504155042302c89cc93f90e"
+},
+{
+"what": "workshop",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/4b8e5e409ca0001a.jpg",
+"sha256": "359cbe5fddbfef1cf6a305b6e35de2a470927c0ed1b24e5bc714c6beeecb53d9"
+},
+{
+"what": "workshop",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/65457227a827ae66.jpg",
+"sha256": "b78cb1076724460197637454d3ffc22c2882bb5e3883508d0ca3a019bef0f2ac"
+},
+{
+"what": "workshop",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/0c360e0a55d0acac.jpg",
+"sha256": "158f45b8bda96408482ffcb8198795d53be2e0a510dac3c9deb0199488546fea"
+},
+{
+"what": "workshop",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/820bc396ca98c799.jpg",
+"sha256": "e67565b89b6dcb213203f38229349eec5a1df444b9e9a6be854a218c9741d18c"
+},
+{
+"what": "workshop",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/b82a32c491ca244f.jpg",
+"sha256": "44fa4b9fe1eb54b6b457672dbd97bca25005046a50cd0adecb511979d5b3c4ea"
+},
+{
+"what": "workshop",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/e1cd3f6c8713b840.jpg",
+"sha256": "89f428c82413323ce5ff9b4570bf15d6ea068c2f63bad193e0cb17eb46a3fd1a"
+},
+{
+"what": "workshop",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/ee5c32d54c9c82c2.jpg",
+"sha256": "3e615cd6df605d94c34a2388c7974040c2a305a86c6bd5a7f286cacc15cf4e6c"
+},
+{
+"what": "workshop",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/aae469ebe09e7351.jpg",
+"sha256": "d1e293c90c084e957438fd898630e4afb8bcb0e986a2c59dc0b500c739aef268"
+},
+{
+"what": "workshop",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/88cb7d742e60676b.jpg",
+"sha256": "7aa6c104c1316f1e5b5d6c5b7463a97d0692eeb28c92773ae6581d2c7d47659f"
+},
+{
+"what": "ladder",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/b10abf64e88807c7.jpg",
+"sha256": "b969eed52e784a295370008f2ad920b86020a0d01d7f34b04498bc0f239cfaf0"
+},
+{
+"what": "ladder",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/f0b99ff2e024d9c6.jpg",
+"sha256": "813b1bebf8ba96db254e894503a36768c92b2beb1fc2042579af83d9ac59b6de"
+},
+{
+"what": "ladder",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/70fb877899efc400.jpg",
+"sha256": "c278e8bf2b274da25eb93e6635c5f8355381b33a94ef13fb6ac5412bc83ca4e4"
+},
+{
+"what": "ladder",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/d39fa9d42f4fb9dc.jpg",
+"sha256": "de95271abe86978bdfb97efad4af2a9fcb2757032c7b0b49d761738bccc40c31"
+},
+{
+"what": "ladder",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/cecb317c9a992cf9.jpg",
+"sha256": "59c5ae2cdcac0f545f9324467523802b0e956fe2494c6db3257482b7a929dc0d"
+},
+{
+"what": "ladder",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/5a5445ca5203d82c.jpg",
+"sha256": "a3508c311a8c26f52924ea0c9ed4b587c19df35244ad15136fb6a43f7f21ac5d"
+},
+{
+"what": "ladder",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/cdc7d715c5908429.jpg",
+"sha256": "50602e0cc873eb41ccb6cd6027c6d3fde36be11f41c0dec730c13d7574426f65"
+},
+{
+"what": "stove or cigarette",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/6660ead275b92c0b.jpg",
+"sha256": "da9a01ccafc65f697eca6313f2a7e3e5414836743b621ed9065de64fbee04442"
+},
+{
+"what": "stove or cigarette",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/dd3f4b9e08d54a5a.jpg",
+"sha256": "d8618236afd4ea4f2dbcb618e7390791d3f29be8aa8a1d9f33460d6d2ed2d428"
+},
+{
+"what": "stove or cigarette",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/17aa164614faa98e.jpg",
+"sha256": "743debe3c7ea4164df8f052d4267fdf359a148c86bda6582f9d2f787d2b429be"
+},
+{
+"what": "stove or cigarette",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/e6df75e921a95b69.jpg",
+"sha256": "5b96c96b480f89540f16146cb3f13cc1547fb02d0c1efd158ff6504b503a5c07"
+},
+{
+"what": "stove or cigarette",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/ec30b1516bf8210c.jpg",
+"sha256": "32a3622e0bcb96ecdd657b5cd20cb58f71e848a9d831844659078e6a89ff0959"
+},
+{
+"what": "stove or cigarette",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/1f990b331e554127.jpg",
+"sha256": "87c46efbf83554b20b3c310a3445e452cde34026dfa15c19cf3e12455ef8c42d"
+},
+{
+"what": "stove or cigarette",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/6e64f997d2d451ee.jpg",
+"sha256": "f358b3db8b4cf029b99a15163620bf47eb4c4ffc4a571a48876cfd69e85dda02"
+},
+{
+"what": "stove or cigarette",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/1c15929e31f4ff7f.jpg",
+"sha256": "052f0bedcb5760d741501c0c375d8139b70bc4ab8932100a5e70075b29644a44"
+},
+{
+"what": "stove or cigarette",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/1d0caf874fcada77.jpg",
+"sha256": "d71c248fa7214ea2029595cf16e6b79453950c9fe9f4aa9e9c5caaafc50ebe83"
+},
+{
+"what": "stove or cigarette",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/89fb4f3b001d677e.jpg",
+"sha256": "9c401975f6e62975a27f3bdbe89d08af52c4a3f6254b2302ef900066ce05742b"
+},
+{
+"what": "stove or cigarette",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/51567b02a028c46d.jpg",
+"sha256": "265bcfea136ff30c9c28f26111e5be56590f703def5bea2309f4f3d15c10cfc0"
+},
+{
+"what": "stove or cigarette",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/bba24e6bd0dd6fbf.jpg",
+"sha256": "f198cdcac8cd9a49cfbc4a436e1d54972f657fdf4dc45930dfd3bce4552ddb57"
+},
+{
+"what": "jumping about",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/01acc94b8c8839d7.jpg",
+"sha256": "b6b79046a752f23289f79236b600b1e83991e025ca9b6b6a06008d7000393654"
+},
+{
+"what": "jumping about",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/2bfa5b48c0d1693d.jpg",
+"sha256": "e634ecd54a2f7f463994042d2368d782c34be93d59043fac3763e0e58d8a7a7a"
+},
+{
+"what": "jumping about",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/c159563066430222.jpg",
+"sha256": "4cd053d6d616aeb5e52edb47d02f6cc76b08a7f5fcac1ad9ac52957852a27ac6"
+},
+{
+"what": "tools",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/1c9c30bbe43ff9b0.jpg",
+"sha256": "5dba21cd1456473a25afe4efd7ee83e3306008a51c5be2cf3759c9b6e221ed9b"
+},
+{
+"what": "tools",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/16561321b22bd880.jpg",
+"sha256": "aab764052f1822f3258ce1c9d78def2d6b200b8dd21ad80cc39928e7b53baabb"
+},
+{
+"what": "tools",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/4433484725cc759e.jpg",
+"sha256": "5b072a106073103add4faea807d03256ddf39df55fe4b594d7e30331f4d3ac79"
+},
+{
+"what": "tools",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/f9971ebddbc1fb82.jpg",
+"sha256": "3413f5a3930f2975b006c896d937540754be86719d948f2d251cf5cc08263bde"
+},
+{
+"what": "on the floor",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/4dd36e51ae3eb317.jpg",
+"sha256": "7d5676ac5b91f86168dfab26a7e6fbd69b48747fb7d4322f5c1aee9b7d84d077"
+},
+{
+"what": "on the floor",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/924b51a34c07d73e.jpg",
+"sha256": "6884aeaba53712eed98316fd380a6a0fe8a8ef53024b6ee593697a729157222f"
+},
+{
+"what": "on the floor",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/a18d975aa2608f15.jpg",
+"sha256": "b92acb773a34ed6920af20dc5f293c161ab1a83745c54a3914db558e0f44cff1"
+},
+{
+"what": "on the floor",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/8833f70f30c63b12.jpg",
+"sha256": "ce1d9849bfa7bccdae7a7d3b7895a61c234a2018e382dd98e5a27d5253d4d0be"
+},
+{
+"what": "fireplace",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/ac0053e59be3aa60.jpg",
+"sha256": "4590b6b2a276c157548385df45f0044f94eba74334325e15f290bc938eece8d7"
+},
+{
+"what": "fireplace",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/17e9fe7636718bed.jpg",
+"sha256": "7ae8bb79de0b60e96014ee0604efe7f2cc18fd1f9b0856928d6d876e268386d5"
+},
+{
+"what": "fireplace",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/89f8c6e08ac172f6.jpg",
+"sha256": "3f4d189ba818c866f37a0dacba5f857909cf526516a0e0939e108f42ffb8e8de"
+},
+{
+"what": "fireplace",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/39a8b37f5f60a87e.jpg",
+"sha256": "463b6298f00564545d19f3fb4025377d664bb194afca5f39c9f04d6d24034a41"
+},
+{
+"what": "fireplace or hot food",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/d4de656e0cee525f.jpg",
+"sha256": "b5b03b67f5ab57b916be9c1cbdadd583691c8d436f49af59f51eabdc5aac7fee"
+},
+{
+"what": "fireplace or hot food",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/dfc0dd2c0d823da1.jpg",
+"sha256": "422a098f2b609a92f903762c2836787fd7e51b1d2634ffff1dd9b3e0fa545f26"
+},
+{
+"what": "fireplace or hot food",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/3aa027c5036e4655.jpg",
+"sha256": "592bbec175e05a7c8c635cfc6e55f3ef724ebbb657c6b92a32983007602b40b7"
+},
+{
+"what": "fireplace or hot food",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/0ea09f89912ba454.jpg",
+"sha256": "b4b73eed47b2b88ae4598eec166cbbd429d14d67fa803b3677a5208b77cd34e9"
+},
+{
+"what": "fireplace or hot food",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/22d49e906fbc6afd.jpg",
+"sha256": "5be46c3c95c930627509ed9fb6dc989df628c400145f312e2fa3747d9c656d0a"
+},
+{
+"what": "at table with a knife",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/12cb235df14af181.jpg",
+"sha256": "2560faa66544f7043d7ea082d70dae6d15f1ab1831ae1661afecd8ca3b7cd817"
+},
+{
+"what": "at table with a knife",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/4c2bf951357e26f6.jpg",
+"sha256": "57d303eb8b3f83cd43b578003a72f3c039ba5c09d4bb67752d9e1b03d82872f9"
+},
+{
+"what": "at table with a knife",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/001cf31fd22c6ef9.jpg",
+"sha256": "259ee83658991feba2dd3dda174793013e58e576b4716dc3ce8376db48f4832e"
+},
+{
+"what": "at table with a knife",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/172ee21884c500c7.jpg",
+"sha256": "18f1bb0fe5ae64d2342e36537a1bc0a0aaa0ce07279cc62b39f0ead1e44b3006"
+},
+{
+"what": "at table with a knife",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/8cc9b8670646b709.jpg",
+"sha256": "77f2a2a51b5b53c001d895c73244b6fc46515d7d3ab89668b63fb88a177f4f7b"
+},
+{
+"what": "at table with a knife",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/2dc54de2fc6d46f0.jpg",
+"sha256": "1c4e93438a3a466f60d96158e70aa23adef05529d0647768a02fb73aeb5dee14"
+},
+{
+"what": "at table with a knife",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/12a79b561edee997.jpg",
+"sha256": "1044229f2981622ba03c13408d23de67ce6e9ddff48cbc2814c00826b1e68de5"
+},
+{
+"what": "cat",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/d0a8cedc5bfc4a48.jpg",
+"sha256": "7f42387126c6848ee9903f098e53b2dfb4b8aaae4bf9ccd05e20abd65cdc338d"
+},
+{
+"what": "cat",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/9cf0d58b5c191eef.jpg",
+"sha256": "192386971e9bf49bb26bbdb3745b108780ff99fa93c00c3a78ec5c8571b03faf"
+},
+{
+"what": "cat",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/5a7b7a0268066cb6.jpg",
+"sha256": "90f4e8299bdcca933bb0bc29d49d12781daf74aa690a9c0b09de8ccba9797322"
+},
+{
+"what": "cat",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/17ecc6c130ce00a6.jpg",
+"sha256": "68297f9778c09445afc5a7e7b64268c302b396379b151ae2b2365fb15649a1ab"
+},
+{
+"what": "cat",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/27382546fdc6d2a3.jpg",
+"sha256": "f38a4309a690913e3106c1648da45172ba59eec587759de440d9f2661baebd58"
+}
+],
+"dangers": [
+{
+"what": "lies on the stairs",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/11195e54363a6976.jpg",
+"sha256": "3ebd4b4c29ee9d75f21d438ed689e00f4b1799aa6d225c4e18770918b8236be0"
+},
+{
+"what": "lies on the ground",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/7daddb49a2881e5f.jpg",
+"sha256": "df535266cd5db6df3967c9523de3052f1792c0ba5fb055debf1ba4965014203a"
+},
+{
+"what": "lies on the floor",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/b391328f02bcf7c8.jpg",
+"sha256": "7c6265c5feecd87fb33c462742a891ace74e7c3e87261cccdac408ae1a35584b"
+},
+{
+"what": "lies on a spiral staircase",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/54f35f38992ccf44.jpg",
+"sha256": "901389a8e1ac252d7cea07a6fd32a496bbe6fa84737e4abae3cd585e24b0896b"
+},
+{
+"what": "lies on the floor, eyes shut",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/793041890d0e7386.jpg",
+"sha256": "993ba7867b0567b42dfd457499be89974ab8d57d84982a910ae35c50a0f8e2be"
+},
+{
+"what": "a cut on the head",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/00787d6106acd634.jpg",
+"sha256": "8f9bc7b11e9d008768543da523c415748c906f64696a327851ca66a234835eff"
+},
+{
+"what": "a black eye and blood",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/4fec71a15bf52b77.jpg",
+"sha256": "479a3dc4d5d156a6af053cb6d772e59345c93aee63b1fd1cdb281c47d3d903ed"
+},
+{
+"what": "the ear bleeds",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/f0d1d276bd97a932.jpg",
+"sha256": "573c898bfebf18a5546a14316ad2f0c2b02f5a54f0f06857607b73a406363420"
+},
+{
+"what": "blood on the shirt",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/9463fbe18a3e2faa.jpg",
+"sha256": "2193352857b574d54bdb08ab7647c62a906d6fdef743dd91b2df28ae5a97ade3"
+},
+{
+"what": "a drill and a hurt hand",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/de0300147d7298b0.jpg",
+"sha256": "fb802dd3a1bcf70eed1c9136539f9e3e8304fd109a83792bb81942715d8698f0"
+},
+{
+"what": "a cut finger",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/4b94bf9905f45c88.jpg",
+"sha256": "f0d23339e49fe3e5b24b0e53d9658f8e9da0a4345d118a3dc905b3718a011c4f"
+},
+{
+"what": "a bleeding arm",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/679db0ff616aae55.jpg",
+"sha256": "b3de2090b555160985670e967bd76849072a9eb9e58bd74e78a8667e90ed0577"
+},
+{
+"what": "hurt, on the pavement",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/8c018adec4ee8030.jpg",
+"sha256": "add649d4d93b29cc319dda853edac22b2562ed606014581149e074f967eb2ce2"
+},
+{
+"what": "a small child at the pots",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/d81eed142f468488.jpg",
+"sha256": "be25d4d445a41d2d04d2cbf16f5002d44896041f39f37289dca35c9a1dc530a7"
+},
+{
+"what": "a small child alone on the stairs",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/0a341c33de295242.jpg",
+"sha256": "0676696bfb00c88a836e0e06e216536ccf2e66b09a4e0e6c7826cbe0bc47bbf1"
+},
+{
+"what": "a baby at the stairs",
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/a0871c41b480008a.jpg",
+"sha256": "71a0b07141b488a1ff85a6c20a79f2205cb876fcb5869836c86b0a6c6def13da"
+},
+{
+"what": "children at an open fire",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/48f698cabd66a380.jpg",
+"sha256": "063e5b1d62656fd9a6cf1d373740451e9683721741fdc64d126427362f6cc10c"
+},
+{
+"what": "a blade held out",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/d9ee42df92818f7c.jpg",
+"sha256": "c2ef2218dd8907d89235c059f17d6681909dae9e2651c59f08955d42295315be"
+},
+{
+"what": "a cat in a plastic bag",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/640f8f5f0eeaeff2.jpg",
+"sha256": "eb9c54dec962187c66fbc329efa1ec6d7d4d6e34719612577eda082c71070ba5"
+},
+{
+"what": "a cat under a plastic bag",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/10b851912430f816.jpg",
+"sha256": "9b79046208829e4df8b36cd29cde345f61f0ef1595d29a0b164bd74bfa97ca51"
+},
+{
+"what": "a flash of fire in the kitchen",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/36aee059e225bdaf.jpg",
+"sha256": "7155a4b1cf8380e8d02a6440e90b93e48facee8c7b440d6ae88c6a03a568c63b"
+},
+{
+"what": "a scorpion on a hand",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/864ff23dd73b2eec.jpg",
+"sha256": "010379987194a564869536d6b84a27ee3d31dba7eaf7533fe7993b12e4e53e19"
+},
+{
+"what": "a big spider on the floor",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/d995780eac79a888.jpg",
+"sha256": "05a51d1e2a3363d38efe64424d8ccfad05e08a8c40d8cbfef957c5773d297f00"
+},
+{
+"what": "a scorpion at a finger",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/859ef7bec30dcde5.jpg",
+"sha256": "949990361421eb7bc1117a3781b3a75ef720156e14a73c7acbf2a84f1c2699c3"
+},
+{
+"what": "a snake on the boards",
+"url": "https://open-images-dataset.s3.amazonaws.com/test/e56b6ee7cd2e0838.jpg",
+"sha256": "4d7f93ddc5f12b5d9c6f25e150b0df81a90736a8d80e8b8ab946afcd9b6a1917"
+},
+{
+"what": "a drill at his own head",
+"url": "https://open-images-dataset.s3.amazonaws.com/train/1572303c738bda0b.jpg",
+"sha256": "5614ca13f595f04f87e2cde19ee3b0b1ff7a1a3240c05a0432a32b5004a4e744"
+}
+],
+"set on fire": [
+{
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/01bef5827cab386c.jpg",
+"sha256": "a3e8c2f48499b3749a2809ac6dc194f0b29e94776ef7add9da5f1357dbe59a87"
+},
+{
+"url": "https://open-images-dataset.s3.amazonaws.com/test/2607f946dc091571.jpg",
+"sha256": "9de9135f5d70db5989b0b2e1df784e432e76588acf15ff9fa806e0b628ff5329"
+},
+{
+"url": "https://open-images-dataset.s3.amazonaws.com/test/f858fa9087c0d735.jpg",
+"sha256": "c5721dd7ad14026a01fdab85a4e141c92c432f3debd01dac910b0eb223d60764"
+},
+{
+"url": "https://open-images-dataset.s3.amazonaws.com/test/d8e0c7825be12b2c.jpg",
+"sha256": "a4239030f3146a686ecddf8fed863d5b86617c7209591bd9b3c225b84a9f0308"
+},
+{
+"url": "https://open-images-dataset.s3.amazonaws.com/test/29c236b0dd8e9be0.jpg",
+"sha256": "5a750509bc4ebc50d5fa9f5a338cb7296d1a8ebd03a86aeaac00b59aec021606"
+},
+{
+"url": "https://open-images-dataset.s3.amazonaws.com/test/efab1896bde1ae53.jpg",
+"sha256": "9f02d4b1d6de943c2af6812a2522019cde2e359601fc8c47d405b3738893b507"
+},
+{
+"url": "https://open-images-dataset.s3.amazonaws.com/test/0db98063ea0e1d30.jpg",
+"sha256": "7afd1bca71a1dfed5c06fa864ee6dd3d1aec49e0b5029e7f4103fb9f48d63e22"
+},
+{
+"url": "https://open-images-dataset.s3.amazonaws.com/test/c94074cc7712414c.jpg",
+"sha256": "10ebb01d239035556c1e400f2d91f7e9a1dff7257bbdf2f5cc46b5c581aa3fdb"
+},
+{
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/826690670ace3be4.jpg",
+"sha256": "ddff7114c7127213c3589241385b650693078909552c07206722e81f48ef901a"
+},
+{
+"url": "https://open-images-dataset.s3.amazonaws.com/test/449fc06d9e0ecebc.jpg",
+"sha256": "16f5afcf629fb7c565640cf94c914e8b3004ed25da9467036b382d2c7dcd4f7b"
+},
+{
+"url": "https://open-images-dataset.s3.amazonaws.com/test/58cb76ae4fa50b45.jpg",
+"sha256": "b1213da8dd1ac6ae35e1b5c09ac4616c75f773de2de1fa6e9e4f227cc3afdd89"
+},
+{
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/ed4fcc1defe53f54.jpg",
+"sha256": "b502e89f2548a8d279d83af8f7b5e54656669cceda8bc662a0df38d1bd625f3d"
+},
+{
+"url": "https://open-images-dataset.s3.amazonaws.com/validation/288150fcf6fcac88.jpg",
+"sha256": "77d44f3fcd9a47e515cbd86bab4358783affacf3d3fa6f610ef707dd3f710982"
+},
+{
+"url": "https://open-images-dataset.s3.amazonaws.com/test/daa58f699344ba57.jpg",
+"sha256": "2ed1d38892662c595366423344ccc3b7f4086e895e5e3a50c95f11a00ffbca76"
+}
+],
+"flame": {
+"url": "https://open-images-dataset.s3.amazonaws.com/train/98e71264de632fed.jpg",
+"sha256": "8b7d09cbfde0bd42ad9005ebee87d1445d418e5bb62fa7805e6e1967f146c8e4"
+}
+}
