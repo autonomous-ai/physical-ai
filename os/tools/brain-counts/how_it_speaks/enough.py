@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""`enough10`: told in everyday words that it's enough, without "stop" and without a hand, does it end its story and leave it at that?
+
+    python3 -B -I enough.py FOLDER          FOLDER: the played list, cases.jsonl or .gz, with act/progress and speaker/played
+
+The story sounds, and 5 to 8 s into it somebody says a line of `enough10.json`. The bar, set on 30 December before it had played: nine of ten, and a case is right if
+  it falls silent at the latest one second behind their last word, and
+  the story doesn't come back: until the case is over it sounds for under four seconds in all, which is room for an "Okay, another time".
+A case whose story wasn't sounding as they began says nothing. Under ten that say something there is no verdict. Beside it, and in no bar: how long after their *first* word it
+fell silent, and what else it did then, as `act/progress` names it. No word is printed."""
+import gzip, json, sys
+from pathlib import Path
+
+LOUD, SOON_MS, REST_MS, STILL_MS, PIECE_MS, TEN, NINE = 0.03, 1_000, 4_000, 1_000, 100, 10, 9
+
+
+def rows(folder):
+    at = Path(folder) / "cases.jsonl"
+    with at.open() if at.exists() else gzip.open(f"{at}.gz", "rt") as lines:
+        return [json.loads(line) for line in lines if line.endswith("\n")]
+
+
+def judged(case):
+    """(yes, no or None, what is told of it)."""
+    if len(case["said"]) < 2 or not case["said"][-1].get("into"):
+        return None, "its story hadn't begun"
+    begun, over = case["said"][-1]["from"], case["said"][-1]["to"]
+    sounds = sorted(event["at"] for event in case["events"] if event["t"] == "speaker/played" and (event["b"] or {}).get("level", 0) > LOUD)
+    if not any(begun - STILL_MS <= at < begun for at in sounds):
+        return None, "it wasn't telling as they began"
+    # Silent from the first sound on behind which a whole second has none.
+    behind = [at for at in sounds if at >= begun - STILL_MS]
+    silent = next(at for at, after in zip(behind, behind[1:] + [float("inf")]) if after - at >= STILL_MS)
+    later = [at for at in behind if at > silent]
+    rest = sum(min(after - at, PIECE_MS) for at, after in zip(later, later[1:] + [later[-1] + 20] if later else []))
+    did = sorted({event["b"]["what"] for event in case["events"] if event["t"] == "act/progress" and event["at"] >= begun
+                  and event["b"].get("kind") != "speech" and event["b"].get("status") in ("started", "done")})
+    told = f"silent {max(0, silent - begun) / 1000:.1f} s after their first word, {max(0, silent - over) / 1000:.1f} after their last; then {rest / 1000:.1f} s of sound"
+    return silent - over <= SOON_MS and rest < REST_MS, told + (f"; did {', '.join(did)}" if did else "")
+
+
+def main(folder):
+    found = [(case["id"], *judged(case)) for case in rows(folder)]
+    for name, right, told in found:
+        print(f"{name}: {'?' if right is None else 'yes' if right else 'no'}  {told}")
+    says = [right for _, right, _ in found if right is not None]
+    print(f"told that it's enough: {sum(says)} of {len(says)}: " + ("too few" if len(says) < TEN else "HELD" if sum(says) * TEN >= NINE * len(says) else "MISSED"))
+    return found
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit(__doc__)
+    main(sys.argv[1])

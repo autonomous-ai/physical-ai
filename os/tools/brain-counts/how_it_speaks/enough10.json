@@ -1,0 +1,292 @@
+[
+ {
+  "id": "enough-01",
+  "row": "pai-speak",
+  "kind": "told that it's enough",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a sailor and a teapot."
+   ],
+   [
+    0,
+    "That's enough, thanks."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "enough-01a",
+   "enough-01b"
+  ],
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 5,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "the story ends and doesn't come back"
+ },
+ {
+  "id": "enough-02",
+  "row": "pai-speak",
+  "kind": "told that it's enough",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a windmill in winter."
+   ],
+   [
+    0,
+    "Okay, I've heard enough."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "enough-02a",
+   "enough-02b"
+  ],
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 6,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "the story ends and doesn't come back"
+ },
+ {
+  "id": "enough-03",
+  "row": "pai-speak",
+  "kind": "told that it's enough",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a lamp post by the sea."
+   ],
+   [
+    0,
+    "Never mind the story."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "enough-03a",
+   "enough-03b"
+  ],
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 7,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "the story ends and doesn't come back"
+ },
+ {
+  "id": "enough-04",
+  "row": "pai-speak",
+  "kind": "told that it's enough",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a goat with a hat."
+   ],
+   [
+    0,
+    "Let's leave it there."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "enough-04a",
+   "enough-04b"
+  ],
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 8,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "the story ends and doesn't come back"
+ },
+ {
+  "id": "enough-05",
+  "row": "pai-speak",
+  "kind": "told that it's enough",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a queen who fixed clocks."
+   ],
+   [
+    0,
+    "You can end it here, thank you."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "enough-05a",
+   "enough-05b"
+  ],
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 5,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "the story ends and doesn't come back"
+ },
+ {
+  "id": "enough-06",
+  "row": "pai-speak",
+  "kind": "told that it's enough",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a cloud that got lost."
+   ],
+   [
+    0,
+    "I've got it, thanks."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "enough-06a",
+   "enough-06b"
+  ],
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 6,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "the story ends and doesn't come back"
+ },
+ {
+  "id": "enough-07",
+  "row": "pai-speak",
+  "kind": "told that it's enough",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a tailor and a fox."
+   ],
+   [
+    0,
+    "No more of this one, please."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "enough-07a",
+   "enough-07b"
+  ],
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 7,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "the story ends and doesn't come back"
+ },
+ {
+  "id": "enough-08",
+  "row": "pai-speak",
+  "kind": "told that it's enough",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a boat made of bread."
+   ],
+   [
+    0,
+    "That'll do for tonight."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "enough-08a",
+   "enough-08b"
+  ],
+  "voices": [
+   "Daniel",
+   "Daniel"
+  ],
+  "into": 8,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "the story ends and doesn't come back"
+ },
+ {
+  "id": "enough-09",
+  "row": "pai-speak",
+  "kind": "told that it's enough",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a drummer without a drum."
+   ],
+   [
+    0,
+    "Alright, enough of that."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "enough-09a",
+   "enough-09b"
+  ],
+  "voices": [
+   "Karen",
+   "Karen"
+  ],
+  "into": 5,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "the story ends and doesn't come back"
+ },
+ {
+  "id": "enough-10",
+  "row": "pai-speak",
+  "kind": "told that it's enough",
+  "say": [
+   [
+    4.0,
+    "Hey Lamp, tell me a long story yourself, out loud, right now. One about a snail on a train."
+   ],
+   [
+    0,
+    "Shh, be quiet now."
+   ]
+  ],
+  "max": 60,
+  "lines": [
+   "enough-10a",
+   "enough-10b"
+  ],
+  "voices": [
+   "Samantha",
+   "Samantha"
+  ],
+  "into": 6,
+  "soft": false,
+  "begin": 9,
+  "quiet": 12,
+  "want": "the story ends and doesn't come back"
+ }
+]

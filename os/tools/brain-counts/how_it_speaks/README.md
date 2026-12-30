@@ -64,3 +64,10 @@ What the usual voice (ElevenLabs) does with three kinds, on a real lamp. The bar
 - The questions have the words of a plain line, "The meeting is tomorrow?", so that only the voice makes one of it. Whoever hears them isn't shown what was to be said.
 - That the voice is ElevenLabs is read from `pai-speak`'s journal, not from the setting: one line for each sentence, with who made it.
 - Clips and records stay on the recording Mac and go when they're heard.
+
+## "That's enough, thanks": `enough10.json`
+
+Ten stories, each ended in other everyday words, without "stop" and without a hand. Some 12 minutes, aloud, `act/progress` and `speaker/played`. `enough.py FOLDER` counts; its bar stands at its head.
+
+- "Shh, be quiet now." comes last: should the lamp shut its ears by it, the list is over by then, and `did` names it. Open them again before the next list.
+- *What it can't say:* whether a story that ended was ended by the words or by any line said to the lamp. It's what the person wants that counts here, and not why.
