@@ -10,6 +10,7 @@ AGREED and EVIDENCE are the two of Results' form (8220039737): what two readers 
 
 - **known, how soon:** `known_ms` less `at_ms`: when the senses had it. *They're the same programs in both hours, so this shows a fault of theirs and never the door's lateness*
 - **until a thought had it:** `whole_ms` less `at_ms`, the first whole thought that has the moment in it. This is where a door is late (Reviewer 6, 8224525328)
+- *how soon* and *until a thought had it* are each judged three times: *in the middle*, which finds most where the times are spread as on the lamp; *on the whole*, each moment of the door's against each of the hour before, which finds it where many times are alike; and at *nine in ten*, but not where the hour before says "never" there. Any of them MISSED is a loss
 - What never came stands last, later than all, so the middle and nine in ten are of all moments
 - **did something:** a thing of its own began within 15 s of `at_ms` (`would_a_friend.doings`: a remark aloud, a move, a light, a skill of the thinking's; not the head that follows a face, nor an answer)
 - **... or its head turned:** the same, and a turn of the head to somebody that began (`act/request` from `attention`) counts as well: a smile it looks up at was seen. Shown beside, no bar
@@ -151,6 +152,13 @@ share = lambda some: sum(some) / len(some)  # noqa: E731
 fewer = lambda before, door: share(before) - share(door)  # noqa: E731
 
 
+def later_on_the_whole(before, door):
+    """Each moment of the door's against each of the hour before: in what share it's the later one, over one half. Two that are alike count half.
+    The middles alone hardly tell 1 s twenty times from 113 s twenty times: by lot one of the two groups nearly always has most of the late ones (Results)."""
+    before = sorted(before)
+    return sum(bisect.bisect_left(before, one) + bisect.bisect_right(before, one) for one in door) / (2 * len(before) * len(door)) - 0.5
+
+
 def later(p):
     return lambda before, door: rank(door, p) - rank(before, p)
 
@@ -217,12 +225,17 @@ def tell(sides):
     print("in a gap of the recording, and so in every least..most: " + " · ".join(f"{side} {sum(one.known[READ] is None for one in its)} of {len(its)}" for side, (its, *_) in sides.items()))
     act = {side: [one for one in its if one.friend == "act"] for side, (its, *_) in sides.items()}
     error = max((one.error for its in act.values() for one in its), default=0)
-    bars = (("known", "known", fewer, False), ("known: how soon, in the middle", "soon", later(50), True), ("known: how soon, nine in ten", "soon", later(90), True),
-            ("until a thought had it, in the middle", "thought", later(50), True), ("until a thought had it, nine in ten", "thought", later(90), True), ("acted on", "did", fewer, False))
+    nine = later(90)
+    bars = (("known", "known", fewer, False), ("known: how soon, in the middle", "soon", later(50), True), ("known: how soon, on the whole", "soon", later_on_the_whole, True), ("known: how soon, nine in ten", "soon", nine, True),
+            ("until a thought had it, in the middle", "thought", later(50), True), ("until a thought had it, on the whole", "thought", later_on_the_whole, True), ("until a thought had it, nine in ten", "thought", nine, True), ("acted on", "did", fewer, False))
 
     def judged(its, bar):
         _, field, worse, times = bar
-        return verdict(*([getattr(one, field) for one in its[side]] for side in ("before", "door")), worse, error, times)
+        before, door = ([getattr(one, field) for one in its[side]] for side in ("before", "door"))
+        # Nothing is later than never: where the hour before has it there already, no door could miss it (Reviewer 6).
+        if worse is nine and rank([one[BEST] for one in before], 90) >= NEVER:
+            return "no verdict: never in the hour before, too", None
+        return verdict(before, door, worse, error, times)
     out = {}
     print("\n| where a friend would act, by kind | before: known · in the middle · until a thought | door: known · in the middle · until a thought | |\n|---|---:|---:|---|")
     for kind in KINDS:
@@ -232,7 +245,7 @@ def tell(sides):
         if min(map(len, its.values())) < FEW:
             out[kind] = "too few"
         else:
-            words = [judged(its, bar)[0] for bar in (bars[0], bars[1], bars[3])]
+            words = [judged(its, bar)[0] for bar in (bars[0], bars[1], bars[4])]
             out[kind] = next((word for word in words if word == "MISSED"), next((word for word in words if not word.startswith("held")), "held"))
         print(f"| {kind} | {' | '.join(' · '.join((of([one.known for one in mine]), middle([one.soon for one in mine], 50), middle([one.thought for one in mine], 50))) for mine in its.values())} | {out[kind]} |")
     print()
@@ -305,6 +318,11 @@ def test():
     assert tell({"before": side(), "door": side(113_000, gaps=2)})[late] == "MISSED"
     alike = tell({"before": side(error=500), "door": side(error=500)})
     assert alike[late] == "held, as near as the marks can tell, 0.5 s" and alike["known"] == alike[often] == "held", alike
+    # Three of twenty never thought of in the hour before: nine in ten says nothing then, and the whole still does.
+    never = tell({"before": side(missed=3), "door": side(113_000, missed=3)})
+    assert never[slow].startswith("no verdict") and never[late] == never["until a thought had it, on the whole"] == "MISSED", never
+    # All of one time on either side, as Results tried it.
+    assert held([1_000] * 20, [113_000] * 20, later_on_the_whole)[0] == "MISSED" and later_on_the_whole([1, 2], [1, 2]) == 0 and later_on_the_whole([1, 2], [3, NEVER]) == 0.5
     few = tell({"before": side(many=6), "door": side()})
     assert few["known"] == few["object"] == "too few", few
     # Two sides just alike, dealt anew: it isn't called a miss more than now and then.
