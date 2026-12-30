@@ -12,6 +12,8 @@
 
 `how_long_maybe.py` says how long `pai-gate` holds the arm for a sound that may be a stop, and why the long ones last.
 
+`learned_stops.py` reads from `pai-body`'s journal how often a joint was taught a stop it can't pass, and where.
+
 `how_low_it_hangs.py` says how far the head ordinarily hangs below where it was asked to be, and how near that is to being taken for a hand.
 
 `stop_word_asked.py` reads from `pai-mind`'s journal how long the model takes to say what such a sound was, and which of its two answers came last.
