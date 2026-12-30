@@ -18,7 +18,8 @@ pai-env = { path = "../pai-env" }
 pai-ipc = { path = "../ipc" }
 pai-msgs = { path = "../msgs" }
 pai-turn-end-wire = { path = "../turn-end-wire" }
-# Whether someone speaks: the voice's own detector, as pai-voice pins it.
+# Whether someone speaks. Without its model, the voice's own detector, as pai-voice pins it.
+pai-silero = { path = "../silero" }
 sonora-agc2 = "=0.2.0"
 sonora-simd = "=0.2.0"
 serde.workspace = true
