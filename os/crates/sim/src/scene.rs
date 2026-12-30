@@ -89,7 +89,9 @@
 //!   life is the host's.
 //! - `camera thing`: from then on something new lies in that picture, low on its right.
 //! - `camera film FOLDER`: from then on the camera shows a film: the folder's pictures, each a JPEG named by its
-//!   millisecond in it (`0.jpg`, `200.jpg`), at the film's own pace. The last one stands.
+//!   millisecond in it (`0.jpg`, `200.jpg`), at the film's own pace. The last one stands. With `faces.jsonl` beside them
+//!   (`pai-sim film-faces FOLDER`: the eyes' own code over each picture) the people in the film are the ones who are there,
+//!   however many, and not the scene's; they stay where the picture has them, also when the head turns.
 //! - `far`, `near`: they stand across the room, their face a tenth of the picture tall, or at the desk again. Said after
 //!   they arrive; whoever arrives is at the desk.
 //! - `look away`, `look back`: their face turns from the lamp, or back to it
@@ -1546,30 +1548,48 @@ struct Camera {
 /// A film before the camera, and when it began.
 struct Film {
     pictures: BTreeMap<u64, Vec<u8>>,
+    /// Who the eyes saw in each, where that was read (`pai-sim film-faces FOLDER`).
+    faces: Option<BTreeMap<u64, Faces>>,
     began_us: u64,
 }
 
 impl Film {
     fn from(folder: &Path, now_us: u64) -> io::Result<Self> {
-        let no = |why: &str| io::Error::other(format!("the film {}: {why}", folder.display()));
-        let mut pictures = BTreeMap::new();
-        for entry in fs::read_dir(folder).map_err(|error| no(&error.to_string()))? {
-            let path = entry?.path();
-            if path.extension().is_none_or(|end| end != "jpg") {
-                continue;
-            }
-            let ms = path.file_stem().and_then(|name| name.to_str());
-            let ms = (ms.and_then(|name| name.parse().ok()))
-                .ok_or_else(|| no("each picture is named by its millisecond, 200.jpg"))?;
-            pictures.insert(ms, fs::read(&path)?);
+        use crate::faces::{FILM_FACES, FilmLook, film_pictures};
+        let pictures = (film_pictures(folder)?.into_iter())
+            .map(|(ms, path)| Ok((ms, fs::read(path)?)))
+            .collect::<io::Result<BTreeMap<_, _>>>()?;
+        let faces = match fs::read_to_string(folder.join(FILM_FACES)) {
+            Ok(lines) => Some(
+                (lines.lines())
+                    .map(|line| {
+                        let look: FilmLook = serde_json::from_str(line)?;
+                        Ok((look.ms, look.faces))
+                    })
+                    .collect::<io::Result<BTreeMap<_, _>>>()?,
+            ),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error),
+        };
+        // Read from other pictures than these, they would be somebody who isn't there.
+        if (faces.as_ref()).is_some_and(|faces| !faces.keys().eq(pictures.keys())) {
+            return Err(io::Error::other(format!(
+                "the film {}: its {FILM_FACES} is of other pictures; read them anew",
+                folder.display()
+            )));
         }
-        match pictures.contains_key(&0) {
-            true => Ok(Self {
-                pictures,
-                began_us: now_us,
-            }),
-            false => Err(no("it has no first picture, 0.jpg")),
-        }
+        Ok(Self {
+            pictures,
+            faces,
+            began_us: now_us,
+        })
+    }
+
+    /// Who is in the picture it shows now; none where nobody read it.
+    fn who(&self, now_us: u64) -> Option<&Faces> {
+        let ms = now_us.saturating_sub(self.began_us) / 1_000;
+        let (_, faces) = self.faces.as_ref()?.range(..=ms).next_back()?;
+        Some(faces)
     }
 
     /// The picture it shows now.
@@ -1624,6 +1644,16 @@ impl Camera {
         if !open {
             self.shelf.closed();
         }
+    }
+
+    /// Who the eyes see in the film before it, in the place of the scene's own people; nobody while it is shut. None without such a film.
+    fn sees(&self, now_us: u64) -> Option<Faces> {
+        let seen = self.film.as_ref()?.who(now_us)?;
+        let open = self.open.load(std::sync::atomic::Ordering::SeqCst);
+        Some(match open {
+            true => seen.clone(),
+            false => Faces { faces: Vec::new() },
+        })
     }
 
     /// Each look: a new frame while it is open.
@@ -2325,6 +2355,18 @@ fn play_paced(
                 follows: None,
             });
         }
+        // A film's own people, however many, in the place of the scene's.
+        let in_film = out.camera.as_ref().and_then(|camera| camera.sees(now_us));
+        let by_film = (in_film.as_ref()).is_some_and(|seen| !seen.faces.is_empty());
+        if let Some(seen) = in_film {
+            faces = seen.faces;
+            if by_film {
+                person.last_us = Some(now_us);
+                let tall = faces.iter().map(|face| face.ymax - face.ymin);
+                let size = tall.fold(0.0, f32::max);
+                out.near.publish_json(now_us, &EyesNear { size })?;
+            }
+        }
         // Once it was read twice, as the eyes do.
         let mut unlike = std::collections::BTreeMap::new();
         if let Some(since) = person.other.as_mut().filter(|_| person.in_view) {
@@ -2451,7 +2493,7 @@ fn play_paced(
             said = Some((now_us, presence.someone));
         }
         // What they are doing, once a second and at once when it changes.
-        let state = if person.in_view || person.another {
+        let state = if person.in_view || person.another || by_film {
             Activity::AtDesk
         } else {
             Activity::Away
@@ -3908,6 +3950,57 @@ mod tests {
         }
         fs::write(dir.join("later.jpg"), b"when?").unwrap();
         assert!(Film::from(&dir, 0).is_err(), "named by no time");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The people of a film are the ones who are there, as the eyes read them in each picture; nobody while the camera is shut. Read from other pictures, the
+    /// film is refused.
+    #[test]
+    fn the_people_of_a_film_are_there_as_its_pictures_have_them() {
+        use crate::faces::{FILM_FACES, FilmLook};
+        let dir = folder("film-faces");
+        for ms in [0, 200, 400] {
+            fs::write(dir.join(format!("{ms}.jpg")), b"a picture").unwrap();
+        }
+        let one = |id: &str| -> Face {
+            serde_json::from_value(
+                json!({"id": id, "xmin": 0.1, "ymin": 0.2, "xmax": 0.2, "ymax": 0.5,
+                "confidence": 0.9, "yaw": null, "facing": null, "speaking": null}),
+            )
+            .unwrap()
+        };
+        let looks = [vec![], vec![one("1"), one("2"), one("3")], vec![one("2")]];
+        let lines = |step: u64| {
+            let line = |(n, faces): (u64, &Vec<Face>)| {
+                let faces = Faces {
+                    faces: faces.clone(),
+                };
+                let look = FilmLook {
+                    ms: n * step,
+                    faces,
+                };
+                serde_json::to_string(&look).unwrap() + "\n"
+            };
+            (0..).zip(&looks).map(line).collect::<String>()
+        };
+        let who = |film: &Film, at_us| {
+            film.who(at_us)
+                .map(|seen| seen.faces.iter().map(|one| one.id.clone()).collect())
+        };
+        let film = Film::from(&dir, 1_000_000).unwrap();
+        assert_eq!(who(&film, 1_300_000), None::<Vec<_>>, "nobody read it");
+        fs::write(dir.join(FILM_FACES), lines(200)).unwrap();
+        let film = Film::from(&dir, 1_000_000).unwrap();
+        for (at_us, ids) in [
+            (1_000_000, &[][..]),
+            (1_200_000, &["1", "2", "3"]),
+            (1_399_999, &["1", "2", "3"]),
+            (9_000_000, &["2"]),
+        ] {
+            assert_eq!(who(&film, at_us).unwrap(), ids, "{at_us}");
+        }
+        fs::write(dir.join(FILM_FACES), lines(100)).unwrap();
+        assert!(Film::from(&dir, 0).is_err(), "of other pictures");
         let _ = fs::remove_dir_all(&dir);
     }
 

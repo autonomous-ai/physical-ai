@@ -244,6 +244,10 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   simulator. The MuJoCo person is a capsule and a head with no face on it, so a detector finds nothing in the head camera's picture
   (the flag says so at start): faces are found on the host's webcam (the plain body), never in the MuJoCo room. The
   head does not follow a found face yet. A container has no webcam, so there the flag changes nothing useful.
+- **The people of a film:** `pai-sim film-faces FOLDER [--faces-models DIR]` reads each picture of a film (a folder of JPEGs named by their
+  millisecond, `0.jpg`, `200.jpg`) by the same code, one after the other by the film's own clock, and keeps who is in each beside them in
+  `faces.jsonl`. A scene's `camera film FOLDER` then plays those people on `humans/faces/tracked`, however many, in the place of its own. They
+  stay where the picture has them, also when the head turns, and the ears hear nobody. `faces.jsonl` of other pictures is refused.
 - Real room sounds and the name follow the microphone (`--microphone`, or the page's with `--page`/`--page-audio`): when `pai-ears` and
   `pai-name` are beside pai-sim, it starts the product's own `pai-ears` (`--device bus:mic1`: YAMNet scores speech, music, laughter,
   door and footsteps on `ears/classes`) and the
