@@ -373,7 +373,7 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    (`ONLY_LOOK` in `lib.rs`), and writes `[quiet]` where the line asks it nothing and tells it nothing,
    or was for somebody else after all. That is its answer: `quiet` is `only_looked`, no step of the
    thinking speaks for it, and the next line is told `(you only looked up)` behind it, while what the
-   lamp had asked before still stands. It isn't told so with a typed line, a job of its own at its time, a call without words, words
+   lamp had asked before still stands. Once it has called something it isn't told so any more: what was done is said. Nor is it with a typed line, a job of its own at its time, a call without words, words
    in need, or while something it asked for, the rest of an answer or an earlier line still waits.
 
 ## Moments

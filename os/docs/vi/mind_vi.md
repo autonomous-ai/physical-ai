@@ -264,7 +264,7 @@ Khi kết luận một câu không dành cho đèn, bộ xét gửi người ngh
    cho biết điều đó (`ONLY_LOOK` trong `lib.rs`), và viết `[quiet]` khi câu ấy không hỏi và không kể gì với nó, hoặc
    rốt cuộc là nói với người khác. Đó là câu trả lời của nó: `quiet` là `only_looked`, không bước suy nghĩ nào nói
    thay, và ở câu sau nó được kể `(you only looked up)` cạnh câu ấy, còn điều đèn đã hỏi trước đó vẫn giữ nguyên.
-   Nó không được cho biết điều này với câu gõ, việc nó tự làm khi đến giờ, tiếng gọi không có lời, lời của người đang cần giúp, hoặc khi một điều
+   Khi nó đã gọi một hàm nào thì không còn được cho biết điều này: việc đã làm phải được nói ra. Nó cũng không được cho biết với câu gõ, việc nó tự làm khi đến giờ, tiếng gọi không có lời, lời của người đang cần giúp, hoặc khi một điều
    nó đã hỏi và đang chờ, phần còn lại của một câu trả lời hay một câu trước đó vẫn đang chờ.
 
 ## Khoảnh khắc

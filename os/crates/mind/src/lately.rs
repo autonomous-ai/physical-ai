@@ -57,6 +57,15 @@ pub(crate) fn renew(told: &mut Value, deeds: &str) {
     }
 }
 
+/// `told`, the system message, no longer offers a look without a word ([`crate::ONLY_LOOK`]).
+pub(crate) fn has_to_say(told: &mut Value) {
+    if let Value::String(text) = &mut told["content"]
+        && let Some(at) = text.rfind(crate::ONLY_LOOK)
+    {
+        text.replace_range(at..at + crate::ONLY_LOOK.len(), "");
+    }
+}
+
 /// For whom the list is told, and from what.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Told<'a> {
