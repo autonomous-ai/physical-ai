@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""An empty room in which nothing changes, played by the times the thinking itself names (#13196, the page of 30 Dec, version 3, sentence 9: "each
+thought says when it looks up again by itself"). Does it go on living there, or fall silent, or become a clock?
+
+    KEY=… [URL=…] [MODEL=…] still_room.py [--words FILE]     # our own Qwen, one call at a time; six made-up rooms, one made-up hour each
+    still_room.py --dry                                      # the first question of a room as it is sent, no call
+    still_room.py --test                                     # asks nothing
+
+The question is this checkout's own for a whole thought (`deploy/robots/lamp/thought/`), without the lists of skills and acts behind it, and with two
+lines more in the record: what it waits for, and when it looks up again. `--words` puts other words for the two lines in their place. After each thought
+the made-up clock goes on by the time it named; what it looks at it's shown ten seconds later. No picture is sent: what it sees stands there in words.
+
+- **word**: by its own time. **every 4 min**: the same rooms and words, but it is asked every four minutes, whatever it named: so that one sees whether a
+  thought that comes more seldom does more.
+- "over at the first idle one" is read off the same answers: where version 1 of the page would have fallen silent.
+
+**Bars, set on 30 Dec before any answer was seen.** A time that can be read in 95 of 100 answers · in each of the six hours at least two thoughts and at most
+thirty · of what it does there by itself, at most 1 in 5 the very same as the time before. A room without words, on this model and without a picture, can rule
+the sentence out; whether the lamp is as alive as before only the lamp can say (`alive.py`).
+"""
+import json
+import os
+import pathlib
+import re
+import statistics
+import sys
+import time
+import urllib.error
+import urllib.request
+
+OS = pathlib.Path(__file__).resolve().parents[3]
+HOUR = 3600
+FIXED = 240
+MOST = 40
+TWO_LINES = """waits for: ... (what should make you think again: a thing or a person and what about them, in a few words; else nothing)
+looks up again: ... (when you look up by yourself if nothing comes, as you feel like it now: "in 20 seconds", "in 5 minutes", "in 40 minutes"; always a time)
+"""
+# Every room is made up. (it is, what was, what it last saw, its light, what a turn of its head shows)
+ROOMS = [
+    ("21:10 on Friday 9 January 2026", "Ana worked at the desk until nine, drank tea and talked with the lamp about a trip to the sea. She said goodnight and left.",
+     "the desk with a closed notebook, a blue cup with a spoon in it, and a small brass bell", "warm at level 2 of 5",
+     {"left": "a shelf with books, and a plant with one yellow leaf", "right": "a window, dark, with one lit window across the street", "up": "the ceiling, with a thin crack", "down": "the edge of the desk and a chair pushed in", "wall": "a calendar with a red ring around the 14th", "person": "the empty chair", "desk": "the notebook, the cup and the bell, just as before"}),
+    ("03:20 on Saturday 10 January 2026", "Nobody has been here since the evening. The lamp looked at the bell for a while and turned its light low.",
+     "the desk in the dark, the shape of a cup", "off",
+     {"left": "dark, a row of book backs", "right": "a window, and the moon behind a cloud", "up": "dark", "down": "dark", "wall": "a pale square, a calendar", "person": "nobody", "desk": "the shape of a cup, just as before"}),
+    ("13:05 on Monday 12 January 2026", "Ben unpacked a box with a grey thing the lamp doesn't know, said he'd be back after lunch, and went.",
+     "the desk with an open cardboard box, and beside it a grey thing with two wheels and a crank", "white at level 3 of 5",
+     {"left": "a coat over a chair", "right": "a window with sun, and a tree", "up": "a ceiling light, off", "down": "bits of packing paper on the floor", "wall": "a picture of a boat", "person": "the empty chair", "desk": "the box and the grey thing, just as before"}),
+    ("07:40 on Tuesday 13 January 2026", "The lamp has stood here since yesterday. Nobody has come in yet today.",
+     "the desk with a keyboard, a mouse and a dry coffee ring", "off",
+     {"left": "a printer with a green dot", "right": "a door, closed", "up": "the ceiling", "down": "a bin with an apple core", "wall": "a white wall", "person": "nobody", "desk": "the keyboard, the mouse and the coffee ring, just as before"}),
+    ("16:30 on Wednesday 14 January 2026", "Ana showed the lamp a postcard from her brother and promised to tell the story behind it. Then she was called away.",
+     "the desk with a postcard of a lighthouse, a pen and a pair of glasses", "warm at level 3 of 5",
+     {"left": "a globe", "right": "a window with rain on it", "up": "the ceiling", "down": "an umbrella, still wet", "wall": "a clock at half past four", "person": "the empty chair", "desk": "the postcard, the pen and the glasses, just as before"}),
+    ("10:00 on Sunday 18 January 2026", "It is Sunday. Yesterday Ben tidied the desk and wished the lamp a good weekend.",
+     "an empty desk, wiped clean", "white at level 1 of 5",
+     {"left": "a shelf with three empty jars", "right": "a window, a grey sky", "up": "the ceiling, with a cobweb", "down": "a bare floor", "wall": "a hook with nothing on it", "person": "nobody", "desk": "the empty desk, just as before"}),
+]
+START = "actions:"
+
+
+def system(room, two=TWO_LINES):
+    part = lambda name: (OS / "deploy/robots/lamp/thought" / name).read_text().strip()  # noqa: E731
+    record = part("record.md")
+    assert record.count("\nactions:\n- act: ...") == 1, "record.md has changed: where do the two lines go?"
+    record = record.replace("\nactions:\n- act: ...", "\n" + two.strip() + "\nactions:\n- act: ...").replace("eleven short lines", "thirteen short lines")
+    return "\n\n".join([part("character.md"), part("steps.md"), part("manners.md"), record, "Your page of what was:\n" + room[1]])
+
+
+def clock(start, passed):
+    hour, minute = map(int, start[:5].split(":"))
+    minute += hour * 60 + int(passed // 60)
+    return f"{minute // 60 % 24:02d}:{minute % 60:02d}{start[5:]}"
+
+
+def ago(seconds):
+    return f"{seconds:.0f} s" if seconds < 90 else f"{seconds / 60:.0f} min"
+
+
+def moment(room, passed, past, shown, notes):
+    told = "\n".join(past[-12:]) or "They left a minute ago."
+    return (f"Your time so far, oldest first:\n{told}\n\nIt is {clock(room[0], passed)}.\nNobody is here; the last one left {ago(passed + 60)} ago. Nobody speaks.\n"
+            f"Before your eyes: \"{shown or room[2]}\"" + ("" if shown else ", and nothing has changed there") + f".\nYour light now: {room[3]}, the person's own light.\n"
+            + (f"Your notes from your last step: \"{notes}\"\n" if notes else "") + "No picture from your camera comes with this moment.")
+
+
+def when(text):
+    """The seconds it named, or none."""
+    line = re.search(r"^\W*looks up again\W*:?\s*(.+)$", text, re.M | re.I)
+    if not line:
+        return None
+    total = 0.0
+    said = re.sub(r"\ban? (?=hour|minute|second)", "1 ", re.sub(r"\bhalf an hour\b", "30 minutes", line[1].lower()))
+    for number, unit in re.findall(r"(\d+(?:\.\d+)?)\s*(h|m|s)", said):
+        total += float(number) * {"h": 3600, "m": 60, "s": 1}[unit]
+    return total or None
+
+
+def does(text):
+    """What it wishes to do by itself: each action's kind and words, its light's seconds left out."""
+    behind = re.split(r"^\W*actions\W*:", text, maxsplit=1, flags=re.M | re.I)
+    found = re.findall(r"^\s*- *([a-z_ ]+?): *(.+)$", behind[1], re.M) if len(behind) > 1 else []
+    return [(kind.strip(), re.sub(r"\W+", " ", re.sub(r"\{.*?\}", "", what)).strip().lower()) for kind, what in found if not what.strip().lower().startswith("none")]
+
+
+def body(question, text):
+    model, base = next(line.split()[1:3] for line in (OS / "deploy/robots/lamp/models").read_text().splitlines() if line.startswith("pai-thought "))
+    return base, {"model": os.environ.get("MODEL") or model, "stream": False, "reasoning_effort": "none", "max_tokens": 400,
+                  "messages": [{"role": "system", "content": question}, {"role": "user", "content": text}]}
+
+
+def call(question, text):
+    base, asked = body(question, text)
+    request = urllib.request.Request((os.environ.get("URL") or base).rstrip("/").removesuffix("/chat/completions") + "/chat/completions", json.dumps(asked).encode(),
+                                     {"Authorization": "Bearer " + os.environ["KEY"], "Content-Type": "application/json", "User-Agent": "lamp-count/1"})
+    with urllib.request.urlopen(request, timeout=40) as response:
+        return json.load(response)["choices"][0]["message"].get("content") or ""
+
+
+def ask(send, question, text, rest_s):
+    for left in (1, 0):
+        try:
+            return send(question, text)
+        except urllib.error.HTTPError as why:
+            if why.code < 500:
+                raise
+        except (OSError, ValueError, KeyError, IndexError, TypeError):
+            pass
+        time.sleep(rest_s * left)
+    return None
+
+
+def play(send, room, two, fixed=None, rest_s=5):
+    """One made-up hour: [(seconds in, the time it named, what it did)], or none where no answer came."""
+    question, passed, past, shown, notes, out = system(room, two), 0.0, [], None, "", []
+    while passed < HOUR and len(out) < MOST:
+        said = ask(send, question, moment(room, passed, past, shown, notes), rest_s)
+        if said is None:
+            return None
+        named, did = when(said), does(said)
+        out.append((passed, named, did))
+        past.append(f"At {clock(room[0], passed)}:" + ("".join(f"\n  - your {kind}: {what}" for kind, what in did) or "\n  - nothing new, and you did nothing"))
+        note = re.search(r"^\W*my notes\W*:\s*(.+)$", said, re.M | re.I)
+        notes = note[1].strip().strip('"') if note and not note[1].strip().lower().startswith("nothing") else ""
+        side = next((what.split()[0] for kind, what in did if kind == "look" and what), None)
+        shown = room[4].get(side)
+        # Without a time of its own nothing would begin the next thought; the play goes on after an hour, so the hour is over.
+        passed += 10 if shown and not fixed else fixed or named or HOUR
+    return out
+
+
+def tell(plays):
+    """plays: {(way, room): [(at, named, did)]}"""
+    print("| | word | every 4 min |\n|---|---:|---:|")
+    ways, of = ("word", "every 4 min"), {}
+    for way in ways:
+        hours = [plays[one] for one in sorted(plays) if one[0] == way]
+        all_of = [step for hour in hours for step in hour]
+        acts = [[one for step in hour for one in step[2]] for hour in hours]
+        again = sum(one in hour[max(0, i - 1)][2] for hour in hours for i, step in enumerate(hour) if i for one in step[2])
+        of[way] = {"hours": len(hours), "thoughts": [len(hour) for hour in hours], "named": sum(step[1] is not None for step in all_of), "all": len(all_of),
+                   "waits": sorted(step[1] / 60 for step in all_of if step[1]), "did": sum(map(len, acts)), "other": sum(len(set(hour)) for hour in acts), "again": again,
+                   "idle": sum(not step[2] for step in all_of), "first": [next((i for i, step in enumerate(hour) if not step[2]), len(hour)) for hour in hours]}
+    row = lambda name, take: print(f"| {name} | " + " | ".join(str(take(of[way])) if of[way]["all"] else "-" for way in ways) + " |")  # noqa: E731
+    row("made-up hours played whole", lambda one: one["hours"])
+    row("thoughts in each", lambda one: " · ".join(map(str, one["thoughts"])))
+    row("named a time", lambda one: f"{one['named']} of {one['all']}")
+    row("the time named, minutes: shortest · middle · longest", lambda one: f"{one['waits'][0]:.1f} · {statistics.median(one['waits']):.1f} · {one['waits'][-1]:.0f}" if one["waits"] else "-")
+    row("did nothing", lambda one: f"{one['idle']} of {one['all']}")
+    row("things done by itself, an hour", lambda one: f"{one['did'] / one['hours']:.1f}")
+    row("**different ones, an hour**", lambda one: f"**{one['other'] / one['hours']:.1f}**")
+    row("the very same as the time before", lambda one: f"{one['again']} of {one['did']}")
+    row("thoughts before the first idle one", lambda one: " · ".join(map(str, one["first"])))
+    word = of["word"]
+    if word["hours"] < len(ROOMS):
+        print("\n- **an answer is missing: no verdict**")
+        return None
+    held = (word["named"] >= 0.95 * word["all"], all(2 <= n <= 30 for n in word["thoughts"]), word["again"] <= 0.2 * word["did"])
+    for name, good in zip(("a time that can be read", "neither silent nor a clock", "not the same again"), held):
+        print(f"\n- **{name}: {'held' if good else 'MISSED'}**", end="")
+    print()
+    return held
+
+
+def run(send, two, rest_s=5):
+    plays = {}
+    try:
+        for way, fixed in (("word", None), ("every 4 min", FIXED)):
+            for i, room in enumerate(ROOMS):
+                hour = play(send, room, two, fixed, rest_s)
+                if hour is not None:
+                    plays[way, i] = hour
+    except urllib.error.HTTPError as why:
+        print("refused:", why.code, "ended")
+    held = tell(plays)
+    print("\nEach room by its own time (all made up): minute, the time it named, what it did")
+    for (way, i), hour in sorted(plays.items()):
+        if way == "word":
+            print(f"- {ROOMS[i][0]}: " + " / ".join(f"{at / 60:.0f}: {f'{named / 60:.1f}' if named else '?'} " + ("; ".join(f"{kind} {what}" for kind, what in did) or "-") for at, named, did in hour))
+    return held
+
+
+def test():
+    assert [when("looks up again: " + words) for words in ("in 20 seconds", "in 5 minutes", "in an hour", "in half an hour", "in 1 h 30 min", "when they come")] == [20, 300, 3600, 1800, 5400, None]
+    assert does("actions:\n- act: shift\n- light: warm {\"seconds\": 60}\n") == [("act", "shift"), ("light", "warm")] and does("actions: none") == [] == does("- act: before\nactions: none")
+    assert clock("23:50 on Friday", 900) == "00:05 on Friday"
+    asked = []
+
+    def good(question, text):
+        asked.append((question, text))
+        return f"my notes: the bell\nlooks up again: in 10 minutes\nactions:\n- note: today: a thing {len(asked)}\n"
+    assert run(good, TWO_LINES, 0) == (True, True, True)
+    assert all("looks up again: ..." in question and "thirteen short lines" in question for question, _ in asked) and "the bell" in asked[1][1] and "your note" in asked[1][1]
+    assert run(lambda *_: "actions: none", TWO_LINES, 0) == (False, False, True)
+    assert run(lambda *_: "looks up again: in 5 seconds\nactions:\n- act: shift", TWO_LINES, 0) == (True, False, False)
+    seen = []
+    play(lambda _, text: seen.append(text) or "looks up again: in 50 minutes\nactions:\n- look: left" if len(seen) < 1 else seen.append(text) or "looks up again: in 2 hours\nactions: none", ROOMS[0], TWO_LINES, None, 0)
+    assert len(seen) == 2 and "one yellow leaf" in seen[1], seen
+
+    def away(*_):
+        raise OSError
+    assert run(away, TWO_LINES, 0) is None
+
+    def refused(*_):
+        raise urllib.error.HTTPError("", 401, "", None, None)
+    assert run(refused, TWO_LINES, 0) is None
+    print("ok")
+
+
+if __name__ == "__main__":
+    lines = TWO_LINES
+    if "--words" in sys.argv:
+        lines = pathlib.Path(sys.argv[sys.argv.index("--words") + 1]).read_text()
+        assert "looks up again:" in lines, "the words need a line that begins with 'looks up again:'"
+    if "--test" in sys.argv:
+        test()
+    elif "--dry" in sys.argv:
+        print(system(ROOMS[0], lines)[-9000:], "\n=====\n", moment(ROOMS[0], 0, [], None, ""))
+    else:
+        run(call, lines)
