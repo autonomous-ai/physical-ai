@@ -706,13 +706,24 @@ impl Desk {
         // are asked about: whoever waits for no such voice still waits for the call.
         let rest = |line: &String| self.goes_on.contains(line);
         let call = (self.before.as_ref()).filter(|_| self.newest.as_ref().is_some_and(rest));
-        let unsettled = self.newest.iter().chain(call).any(|line| {
+        // An answer that nobody has heard yet begins as it is quiet, as anybody would: a line that is over is judged beside it, and one that
+        // was for the lamp after all ends it. Not where a word in it may be a stop, and not words somebody spoke into: they stay still.
+        let begins = saying.ask.answers() && saying.begun.is_none() && !self.maybe_stop();
+        let over = |line: &String| self.talks.as_ref().is_none_or(|turn| turn.line != *line);
+        let newest = self.newest.iter().filter(|line| !(begins && over(line)));
+        let unsettled = newest.chain(call).any(|line| {
             !saying.answers(line)
                 && !there_already(line)
                 && !left_alone(&self.leaves, line, saying)
                 && self.unsettled.contains(line)
         });
         talks || unsettled
+    }
+
+    /// Whether the gate holds for a word that may be a stop.
+    fn maybe_stop(&self) -> bool {
+        let why = self.hold.as_ref().and_then(|hold| hold.why.as_deref());
+        why == Some(GateHold::MAYBE_STOP)
     }
 
     /// What the gate holds now; none if it holds nothing, or isn't there.

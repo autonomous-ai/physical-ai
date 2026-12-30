@@ -1054,9 +1054,10 @@ fn a_sentence_broken_by_words_is_begun_once_more() {
     assert_eq!(characters.last(), Some(&letters));
 }
 
-/// An answer to the first half of what somebody says doesn't begin while they say the second, nor
-/// before it is known whom that was for. If it was for the lamp it is never said: the mind answers
-/// both. In a pause of the line it answers it begins.
+/// An answer to the first half of what somebody says doesn't begin while they say the second. It begins as they are through, and
+/// doesn't wait until it is known whom that was for: if it was for the lamp it ends there, as the mind answers both. In a pause of
+/// the line it answers it begins. Until 30 December it waited for that word: 30 of 67 answers beside people did, over half a
+/// second, and none of those lines was for the lamp.
 #[test]
 fn an_answer_lets_whoever_goes_on_finish() {
     for for_it in [false, true] {
@@ -1068,11 +1069,14 @@ fn an_answer_lets_whoever_goes_on_finish() {
         assert!(room.steps(10).is_empty());
         room.desk
             .talks(of_line("l-2", TurnState::Ended, Some(true)));
-        assert!(room.steps(10).is_empty());
+        assert_eq!(room.steps(10), ["a: begun"]);
         room.desk.judged(&verdict("l-2", for_it));
         let told = room.steps(80);
         if for_it {
-            assert_eq!(told, ["a: Dropped user_interrupted person 0"]);
+            assert!(
+                told[1].starts_with("a: Cut user_interrupted person"),
+                "{told:?}"
+            );
         } else {
             assert_eq!(told, ["a: begun", "a: Did - - 8"]);
         }
@@ -2588,8 +2592,8 @@ fn what_is_due_waits_for_the_end_of_the_sentence_and_no_clock_gives_it_up() {
 }
 
 /// "Can you hear me?", and behind it lines of other voices, each for the lamp by its words (27 Dec, #13006): with no more
-/// said of them they took the answer along three times. Left alone by them it begins once the first of them is over, before
-/// that is judged, stands still for the next, which is known to be another's, and is said to its end.
+/// said of them they took the answer along three times. It begins once the first of them is over, before that is judged. Left
+/// alone by them it stands still for the next, which is known to be another's, and is said to its end; else it ends with that word.
 #[test]
 fn an_answer_that_a_line_leaves_alone_is_said_to_its_end() {
     let leaves = |line: &str, stays: &str| CallPause {
@@ -2607,7 +2611,7 @@ fn an_answer_that_a_line_leaves_alone_is_said_to_its_end() {
             room.desk.so_far(&leaves("l-2", stays));
         }
         room.steps(4);
-        assert_eq!(room.heard() > 0, said, "{stays:?}: before it is judged");
+        assert!(room.heard() > 0, "{stays:?}: before it is judged");
         if said {
             room.desk.talks(of_line("l-3", TurnState::Speaking, None));
             room.steps(20);
@@ -2655,8 +2659,56 @@ fn a_line_whose_first_sound_is_out_is_said_to_its_end() {
     }
 }
 
+/// Somebody speaks beside the lamp, and is through as an answer is ready. It begins. Not where the gate holds, as a word in that line may be
+/// a stop: then it waits for the word on it, and a stop ends it unheard. And words somebody spoke into stay still until it is known
+/// whom that was for, as ever.
+#[test]
+fn an_answer_nobody_has_heard_begins_when_it_is_quiet_but_not_over_what_may_be_a_stop() {
+    let hold = GateHold {
+        scopes: vec!["move".to_owned()],
+        why: Some(GateHold::MAYBE_STOP.to_owned()),
+        word_us: Some(2 * S),
+        told_to_wait: None,
+    };
+    for (may_stop, begun_before) in [(false, false), (true, false), (false, true), (true, true)] {
+        for for_it in [false, true] {
+            let mut room = Room::new();
+            let ask = |room: &mut Room| {
+                room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
+                room.steps(4);
+            };
+            if begun_before {
+                ask(&mut room);
+            }
+            room.desk.hold(may_stop.then(|| hold.clone()));
+            room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+            if !begun_before {
+                ask(&mut room);
+                assert_eq!(room.heard(), 0, "somebody speaks");
+            }
+            room.steps(20);
+            let heard = room.heard();
+            room.desk
+                .talks(of_line("l-2", TurnState::Ended, Some(true)));
+            room.steps(3);
+            let begins = !may_stop && !begun_before;
+            let told = format!("{may_stop} {begun_before} {for_it}");
+            assert_eq!(room.heard() > heard, begins, "{told}");
+            room.desk.judged(&verdict("l-2", for_it));
+            room.desk.hold(None);
+            let end = room.steps(100).last().unwrap().clone();
+            let ends = match (for_it, begins || begun_before) {
+                (false, _) => "a: Did",
+                (true, true) => "a: Cut user_interrupted",
+                (true, false) => "a: Dropped user_interrupted",
+            };
+            assert!(end.starts_with(ends), "{told}: {end}");
+        }
+    }
+}
+
 /// The caller goes on, and it isn't known yet whom that was for. However many lines another voice says behind it, the answer waits
-/// for the caller's, and for none of theirs.
+/// for the caller's, and for none of theirs: a call cut out of a longer line stands there too. With nobody behind it it is quiet, and it begins.
 #[test]
 fn the_callers_open_line_is_waited_for_behind_anothers_lines() {
     for others in 0..4 {
@@ -2677,7 +2729,11 @@ fn the_callers_open_line_is_waited_for_behind_anothers_lines() {
             ..answer("a")
         };
         room.desk.ask(ask, line("t-a")).unwrap();
-        assert!(room.steps(40).is_empty(), "{others} lines of another");
+        assert_eq!(
+            room.steps(40).is_empty(),
+            others > 0,
+            "{others} lines of another"
+        );
         room.desk.judged(&verdict("l-2", false));
         assert!(!room.steps(40).is_empty(), "{others} lines of another");
     }
