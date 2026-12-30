@@ -223,6 +223,14 @@ fn why_stopped(by: StopBy) -> &'static str {
     }
 }
 
+/// The line a stop was said in, as the gate names it; none of a press, or of a word that no mind judged.
+fn line_of(stop: &GateStop) -> Option<&str> {
+    let line = stop.id.strip_prefix("wait-").unwrap_or(&stop.id);
+    let no_line =
+        stop.by == StopBy::Touch || ["heard-", "said-"].iter().any(|no| line.starts_with(no));
+    (!no_line).then_some(line)
+}
+
 impl Desk {
     /// The first of an ask's words. Refused, nothing is told of it: its asker has the answer.
     pub fn ask(&mut self, ask: Ask, piece: TalkPiece) -> Result<(), &'static str> {
@@ -367,12 +375,12 @@ impl Desk {
         })
     }
 
-    /// A person's stop: all that was asked before they said it ends.
+    /// A person's stop: all that was asked before they said it ends, but for a warning they hadn't heard.
     pub fn stop(&mut self, stop: &GateStop) {
         let why = why_stopped(stop.by);
         self.owed.take_if(|owed| owed.care);
         for saying in &mut self.asks {
-            if saying.ask.asked_us <= stop.said() {
+            if saying.meant_by(stop.said(), line_of(stop)) {
                 saying.end(why, Some(PERSON.to_owned()));
             }
         }
@@ -691,7 +699,7 @@ impl Desk {
         for saying in self
             .asks
             .iter_mut()
-            .filter(|one| one.ask.asked_us <= said_us)
+            .filter(|one| one.meant_by(said_us, Some(&verdict.line)))
         {
             saying.end(why_stopped(by), Some(PERSON.to_owned()));
         }
@@ -791,8 +799,8 @@ impl Desk {
 
     /// A line said to the lamp ends the words it was said over, and what the mind had yet to begin: an answer, as it
     /// answers both, and a remark of the lamp's own, whose moment is over. What somebody is owed waits on, and so do what a
-    /// person set to sound at its time and an answer that the mind says it leaves alone (contract 0.506). Any other line
-    /// leaves them all, and they go on.
+    /// person set to sound at its time and an answer that the mind says it leaves alone (contract 0.506). A warning is said to its
+    /// end, also into a line to the lamp: "what?" is no answer to "don't move!". Any other line leaves them all, and they go on.
     fn settled(&mut self, line: &str, to_the_lamp: bool) {
         let Some(at) = self.unsettled.iter().position(|one| one == line) else {
             return;
@@ -803,7 +811,8 @@ impl Desk {
             let sounds = at == 0 && saying.words.way.under_way();
             let minds = !saying.ask.rings && (saying.ask.answers() || saying.ask.own);
             let stays = left_alone(&self.leaves, line, saying);
-            if to_the_lamp && !saying.answers(line) && !stays && (sounds || minds) {
+            let ends = !saying.ask.warns && (sounds || minds);
+            if to_the_lamp && !saying.answers(line) && !stays && ends {
                 saying.end("user_interrupted", Some(PERSON.to_owned()));
             }
         }
@@ -1125,6 +1134,17 @@ impl Saying {
             let by = may.ends_before_us.map_or(GATE, |_| PERSON);
             self.end("shut", Some(by.to_owned()));
         }
+    }
+
+    /// Whether a stop said at `said_us`, in `line`, was meant for it. What was asked since isn't; nor is a warning they hadn't
+    /// heard any of as they began to say it: it was the story they wanted stopped. When a line was judged tells nothing of that.
+    /// A press, or a word heard while no mind is there, has its own time and no line.
+    fn meant_by(&self, said_us: u64, line: Option<&str>) -> bool {
+        let heard = || match line {
+            Some(line) => self.over_it.iter().any(|one| one == line),
+            None => self.begun.is_some_and(|us| us <= said_us),
+        };
+        self.ask.asked_us <= said_us && (!self.ask.warns || heard())
     }
 
     /// Nothing more of it is said. The first to end it is who ended it.

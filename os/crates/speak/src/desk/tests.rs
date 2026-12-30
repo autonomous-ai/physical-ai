@@ -3289,3 +3289,110 @@ fn an_answer_begun_before_its_verdict_stays_named_whichever_line_is_judged_first
         assert_eq!(room.desk.answers(), Some(("l-2", true)));
     }
 }
+
+/// "Careful, the cup!", as `pai-mind` asks for it. A "stop" they began to say before they had heard any of it was for something
+/// else, however late it is judged, and whoever says it first, the gate or the mind; so was a press. No line said to the lamp
+/// ends it, before it begins or into it. A stop said into it was for it.
+#[test]
+fn a_warning_is_heard_whole_unless_they_stop_it() {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum By {
+        Gate,
+        Mind,
+        Wait,
+        NoMind,
+        Press,
+        /// No stop: a line to the lamp.
+        Line,
+    }
+    let ends = |room: &mut Room, by: By| {
+        let said = room.now;
+        let line = "l-2";
+        if by == By::Line {
+            room.desk.talks(of_line(line, TurnState::Ended, Some(true)));
+            room.desk.judged(&verdict(line, true));
+            return;
+        }
+        if by == By::Mind {
+            // The line is open still: it is judged as of now.
+            room.desk.judged(&CallVerdict {
+                kind: Some(CallKind::Stop),
+                at_us: said,
+                ..verdict(line, false)
+            });
+        }
+        let (id, by) = match by {
+            By::Wait => (format!("wait-{line}"), StopBy::Wait),
+            By::NoMind => (format!("heard-{said}"), StopBy::Said),
+            By::Press => ("touch-1".to_owned(), StopBy::Touch),
+            _ => (line.to_owned(), StopBy::Said),
+        };
+        room.desk.stop(&GateStop {
+            id,
+            by,
+            at_us: said,
+            said_us: Some(said),
+        });
+    };
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Begins {
+        /// What they do is over before its first sound.
+        Behind,
+        /// While they say it.
+        During,
+        Before,
+    }
+    let whole = ["w: begun", "w: Did - - 8"];
+    for warns in [true, false] {
+        for by in [
+            By::Gate,
+            By::Mind,
+            By::Wait,
+            By::NoMind,
+            By::Press,
+            By::Line,
+        ] {
+            for begins in [Begins::Behind, Begins::During, Begins::Before] {
+                let mut room = Room::new();
+                let its = Ask {
+                    own: true,
+                    answers_nobody: true,
+                    whose: ActFor::Owed,
+                    asked_us: room.now,
+                    by_us: room.now + 3 * S,
+                    warns,
+                    ..waits("w")
+                };
+                let talks = |room: &mut Room| {
+                    let mut turn = of_line("l-2", TurnState::Speaking, None).unwrap();
+                    turn.since_us = room.now;
+                    room.desk.talks(Some(turn));
+                };
+                room.steps(2);
+                if begins != Begins::Before {
+                    talks(&mut room);
+                }
+                room.steps(2);
+                room.desk.ask(its, line("t-w")).unwrap();
+                if begins != Begins::Behind {
+                    room.steps(4);
+                }
+                if begins == Begins::Before {
+                    talks(&mut room);
+                    room.steps(1);
+                }
+                ends(&mut room, by);
+                let told = room.steps(400).to_vec();
+                // One moment and no line: whatever of it they had by then they had heard.
+                let at_once = [By::NoMind, By::Press].contains(&by) && begins != Begins::Behind;
+                let its_stop = by != By::Line && begins == Begins::Before;
+                let goes_on = warns && !at_once && !its_stop;
+                assert_eq!(
+                    told == whole,
+                    goes_on,
+                    "{by:?}, {begins:?}, {warns}: {told:?}"
+                );
+            }
+        }
+    }
+}
