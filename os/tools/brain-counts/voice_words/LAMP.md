@@ -31,6 +31,18 @@ The reader checks the exact speech ID, start and duration of the request against
   - `held` for both needs both. `not to be said` and `open` are not a pass. Tied alignments prefer more exact matches, then earlier deleted positions.
 - The five German and five Vietnamese probes are reported separately, with no pass awarded. The comparison never changes `review.tsv` or awards a lamp score. The earlier manual word check below remains separate.
 
+### Listen to flagged Phonon lines on the recording Mac
+
+Use this only after the paired reader prints English IDs to check. Leave the approved scorer and its recordings in place. On the same Mac, in a private terminal, put on headphones. Use the same Phonon folder and original Phonon bus capture as in the paired command. Replace the example IDs with the flagged IDs, keeping leading zeros.
+
+```sh
+python3 -B -I lamp_listen.py --phonon "$PHONON" --phonon-bus "$PHONON_BUS" --ids 14 27
+```
+
+- This uses the Mac's Swift command line tools. It plays only the selected Phonon lines through the current audio output, at the current volume. It sends no request to the lamp or speech services. The player reads WAV data from memory and saves no clips.
+- Listen once before the script shows the original test sentence. Press Enter to hear it again. Type `s` if every word was present, `m` for a missing word, or `?` if unsure. Check for missing words only. An unclear or unconfirmed clip stays open.
+- Append the printed `--heard` arguments to the original paired command for the **same recordings** and rerun it. Use each ID once. No output means no decisions. Keep the test sentences, bus records and audio on the recording Mac.
+
 ## Before the slot
 
 Use the Python environment with the team's current `pai` SDK. From this folder, these checks use no lamp. The SDK test uses local loopback.
