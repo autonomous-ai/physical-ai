@@ -62,6 +62,8 @@
 //!   (`voice/heard`, not `finished` and with no words yet, which the stand-in voice says on `hearing/turn`); its words
 //!   come at the scene time `UNTIL`, as a `say` does, but the lamp's name at its beginning is heard as soon as it is
 //!   said. A `say` is a line whose beginning and words are one moment.
+//! - `pause WORDS`: in the middle of a `speak` they are quiet, with `WORDS` of it said so far (`hearing/line`, not `final` yet,
+//!   as the ears say it at a pause): an answer can be begun there, before the line is over.
 //! - `sound UNTIL`: a voice from now until then of which no word can be made out: their face speaks, and a line
 //!   begins, as a `speak`'s does, and is over with no words. Over the lamp's words it cuts them.
 //! - `laugh UNTIL`: they laugh from now until the scene time `UNTIL`: the
@@ -396,6 +398,8 @@ pub enum Act {
     Talk(Duration),
     /// Saying a line from now until this scene time, when its words are heard.
     Speak(Duration, String),
+    /// Quiet in the middle of a line, with these of its words said.
+    Pause(String),
     /// The lamp's name is heard in a line that is still being said ([`spoken_out`]): the line's words.
     Name(String),
     /// A voice until this scene time of which no word can be made out.
@@ -513,6 +517,19 @@ fn spoken_out(mut events: Vec<Event>) -> Result<Vec<Event>, String> {
                 at: *until,
                 act: Act::SoundOver,
             }),
+            Act::Pause(words) => {
+                let within = |line: &Event| match &line.act {
+                    Act::Speak(until, text) => {
+                        line.at < event.at && event.at < *until && text.starts_with(words.as_str())
+                    }
+                    _ => false,
+                };
+                if !events.iter().any(within) {
+                    return Err(
+                        "a pause is in the middle of a speak, with its first words".to_owned()
+                    );
+                }
+            }
             _ => {}
         }
     }
@@ -586,6 +603,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                     }
                 }
             }
+            ("pause", words) if !words.trim().is_empty() => Act::Pause(words.trim().to_owned()),
             ("sound", until) => match time_of(until) {
                 Some(until) if until > at => Act::Sound(until),
                 _ => return Err(bad("sound takes the time the sound ends, after its own")),
@@ -683,7 +701,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another looks away, another looks back, another talks UNTIL, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another looks away, another looks back, another talks UNTIL, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, pause WORDS, sound UNTIL, laugh UNTIL, phone UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, photo NAME, print KEY, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
                 ));
             }
         };
@@ -1802,6 +1820,7 @@ fn play_paced(
                 | Act::Name(_)
                 | Act::StopSound(_)
                 | Act::Speak(..)
+                | Act::Pause(_)
                 | Act::Sound(_)
                 | Act::SoundOver
                     if muted == Some(true) => {}
@@ -1815,6 +1834,15 @@ fn play_paced(
                         request: None,
                     };
                     out.heard.publish_json(now_us, &begun)?;
+                }
+                Act::Pause(words) => {
+                    let so_far = Speech {
+                        text: words.clone(),
+                        finished: false,
+                        locale: None,
+                        request: None,
+                    };
+                    out.heard.publish_json(now_us, &so_far)?;
                 }
                 // Its beginning and its end, with no words at either.
                 Act::Sound(_) | Act::SoundOver => {
@@ -3080,6 +3108,12 @@ mod tests {
         assert_eq!(events[1].at, events[2].at);
         assert_eq!(events[1].act, Act::Name("Hey Lamp".to_owned()));
         assert!(parse("5 speak 4 too early").unwrap_err().contains("line 1"));
+        let events = parse("5 speak 8 the kettle is on\n7 pause the kettle\n10 end\n").unwrap();
+        assert_eq!(events[1].act, Act::Pause("the kettle".to_owned()));
+        for wrong in ["9 pause the kettle", "7 pause a pot"] {
+            let scene = format!("5 speak 8 the kettle is on\n{wrong}\n10 end\n");
+            assert!(parse(&scene).unwrap_err().contains("pause"), "{wrong}");
+        }
         let events = parse("5 sound 5.8\n10 end\n").unwrap();
         assert_eq!(events[0].act, Act::Sound(Duration::from_millis(5_800)));
         assert_eq!(

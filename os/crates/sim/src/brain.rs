@@ -957,6 +957,28 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             turns.publish_json(since_us, &turn)?;
             begun = Some(turn);
         }
+        // Quiet in the middle of the line, with this of it said (a scene's `pause`).
+        if !line.finished
+            && !line.text.trim().is_empty()
+            && let Some(turn) = &begun
+        {
+            let nobody = Called {
+                open: false,
+                why: None,
+            };
+            let (from_us, seen) = (turn.since_us, faced.during(turn.since_us, now_us));
+            let (who, face) = mouths.one_during(from_us, now_us).unzip();
+            let so_far = HearingLine {
+                r#final: false,
+                until_us: Some(now_us),
+                who,
+                face,
+                sound: Some(sounded(from_us, now_us)),
+                ..heard_line(turn.line.clone(), &line.text, nobody, seen, from_us)
+            };
+            hearing.publish_json(now_us, &so_far)?;
+            continue;
+        }
         // The sound is over and no word came of it (a scene's `sound`).
         if line.finished
             && line.text.trim().is_empty()

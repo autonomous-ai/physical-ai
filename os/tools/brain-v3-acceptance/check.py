@@ -54,7 +54,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "first-hold-silent", "first-hold-wait", "first-hold-stop", "first-hold-new-wish",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
-SCENES += ("reminder-asked", "asked-while-writing", "light-at-its-lowest")
+SCENES += ("reminder-asked", "asked-at-a-pause", "asked-while-writing", "light-at-its-lowest")
 SCENES += ("made-asleep", "made-timers-whole", "made-timers-prompt", "made-timers-pairs")
 SCENES += ("yours-later", "made-promises")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
@@ -1304,7 +1304,7 @@ def scene_reminder_stalled(messages, report, args, requests):
 def scene_reminder_asked(messages, report, args, requests):
     """Somebody asks of the reminder as it falls due: it is told as they end, and then their line is answered, which doesn't tell it again."""
     due = [m for m in on(messages, "schedule/due") if m.payload.get("pending")]
-    heard = on(messages, "hearing/line")
+    heard = [m for m in on(messages, "hearing/line") if m.payload.get("final", True)]
     if not need(report, due, "due", "`schedule/due` with a reminder pending") or not need(report, heard, "line", "the person's line"):
         return
     begun = [m for m in on(messages, "hearing/turn") if m.payload.get("line") == heard[0].payload.get("line")]
@@ -1320,6 +1320,16 @@ def scene_reminder_asked(messages, report, args, requests):
     report.check(len(told) == 1, "told-once", f"{len(told)} line(s) after it fell due tell of the call ({ns(told)})")
     last = on(messages, "schedule/due")[-1]
     report.check(last.payload.get("pending") == 0, "done-in-the-schedule", f"{last.payload.get('pending')} pending at the end (n={last.n})")
+
+
+def scene_asked_at_a_pause(messages, report, args, requests):
+    """The same, with their answer begun at a pause just before the reminder's words are there: it is asked anew, and the news told once."""
+    paused = [m for m in on(messages, "hearing/line") if m.payload.get("until_us") and not m.payload.get("final", True)]
+    due = [m for m in on(messages, "schedule/due") if m.payload.get("pending")]
+    if not need(report, paused, "pause", "a pause in their line") or not need(report, due, "due", "a reminder pending"):
+        return
+    report.check(due[0].n < paused[0].n, "paused-as-due", f"due at n={due[0].n}, the pause at n={paused[0].n}")
+    scene_reminder_asked(messages, report, args, requests)
 
 
 def scene_asked_while_writing(messages, report, args, requests):
