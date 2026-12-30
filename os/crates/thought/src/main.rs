@@ -1449,6 +1449,9 @@ fn run(args: Args) -> Result<(), String> {
                     let at = if line.source == pai_msgs::LineSource::Reply {
                         message.header.at_us
                     } else { now };
+                    if line.by == pai_msgs::LineBy::Computer {
+                        fresh.read_out.push(at);
+                    }
                     fresh.said.push(stream::Said::told(&line, at));
                 }
             }

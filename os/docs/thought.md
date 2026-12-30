@@ -216,6 +216,18 @@ say it again (the product owner at the desk, the PM's 11:53 on #12464). They sta
 forget lets them go, since a reply can hold what was forgotten; a wake keeps them, so its fresh
 conversation still knows what it said a minute ago.
 
+**What it said today without being asked** (`Unasked`) is told on once the page of the day has taken a line out of the list
+of what has happened. Until then a thought knew of it only what the page had kept: of 51 wishes on 30 December to say again
+what somebody had heard within the hour, 42 came from a thought that hadn't the remark in its text (#13270).
+- **In the list:** its own remarks and those a skill had it say, the newest ten (`UNASKED_TOLD`), oldest first, each by the clock
+  and in its words. Nothing they asked for, no timer or reminder of theirs, and nothing a computer had it read out.
+- **As it was heard:** of a line cut short that much; with nothing heard, or nobody saying how much, no line.
+- **Never twice:** a line that still stands among what has happened isn't in it. It is told with a moment and is no part of
+  the history.
+- **It ends** at midnight, with a forget of its words or of everything, and with a new start of the program: that begins with an empty list.
+  What it said beside somebody in need is never in it.
+- It says what was said and nothing of what to do about it.
+
 **The lamp's acts** (`stream::Did`, from the ends on `act/progress`) are in that list with how each went: `did`, `failed`,
 `cut` or `dropped`, why, and by whom. `your ask` says that a step of this run asked for it, and the act is
 then told in the words that step wrote (`talk ask what the noise was`); any other, a skill's or the talker's,
