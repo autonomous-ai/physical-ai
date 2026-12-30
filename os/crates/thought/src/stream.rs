@@ -1141,7 +1141,7 @@ const A_LOOK: &str = "a look";
 
 /// Why one begins as a look is asked that has no older picture of its place beside it ([`Fresh::meets`]), and how that is told.
 const A_PLACE: &str = "a place";
-const A_NEW_PLACE: &str = "you see this place for the first time, or for the first time since somebody else was here: you can't say what is new in it, so look at all of it";
+const A_NEW_PLACE: &str = "You see this place for the first time, or for the first time since somebody else was here: you can't say what is new in it, so look at all of it.\n";
 
 /// A look that a step has asked for ([`is_a_look`]), for as long as pictures of it may come.
 struct OwnMove {
@@ -2650,7 +2650,7 @@ pub struct Stream {
     /// The steps that began by that. What these look at is told with the next: a lamp that looks round an empty room would think on without an end.
     by_a_look: Vec<String>,
     /// So is that it sees a place it has no older picture of.
-    place_waits: bool,
+    place_waits: Option<Option<pai_msgs::head_settle::Pose>>,
     own_moves: Vec<OwnMove>,
     /// The places that thoughts were shown, by when their newest picture was taken: what one has seen needs no second.
     shown_places: Vec<(u64, Option<pai_msgs::head_settle::Pose>)>,
@@ -2957,7 +2957,7 @@ impl Stream {
             opened_slide_us: None,
             look_waits: None,
             by_a_look: Vec::new(),
-            place_waits: false,
+            place_waits: None,
             own_moves: Vec::new(),
             shown_places: Vec::new(),
             on_the_phone: false,
@@ -3290,7 +3290,7 @@ impl Stream {
         self.line_ids.clear();
         self.again.clear();
         self.recent.clear();
-        self.place_waits = false;
+        self.place_waits = None;
         self.shown_places.clear();
         self.let_go = 0;
         self.cause_id = None;
@@ -4577,6 +4577,11 @@ impl Stream {
             // of it is what differs (the PM's 21:18 on #12464, item 1: pictures held up to it
             // went unremarked).
             let newest_ago = ago(now_us.saturating_sub(newest.at_us));
+            // Only if the head is there still: another thought may have run meanwhile. Else what it saw is told in words ([`Fresh::met`]).
+            if (self.place_waits).is_some_and(|pose| crate::describe::same_place(pose, newest.pose))
+            {
+                text.push_str(A_NEW_PLACE);
+            }
             let before = self.beside_the_newest(shown);
             let of = before.map(|before| ago(now_us.saturating_sub(before.at_us)));
             text.push_str(&if let Some(of) = of.as_ref().filter(|_| shown == 1) {
@@ -6328,7 +6333,7 @@ impl Stream {
         });
         (self.event_waits, self.find_waits) = (false, false);
         (self.talk_waits, self.deed_waits) = (false, None);
-        (self.look_waits, self.place_waits) = (None, false);
+        (self.look_waits, self.place_waits) = (None, None);
         if let Some(newest) = self.recent.back().filter(|_| shown > 0) {
             self.shown_places.push((newest.at_us, newest.pose));
             keep_newest(&mut self.shown_places, MOST_KEPT);
@@ -6766,8 +6771,7 @@ impl Stream {
         }
         for (at_us, pose) in std::mem::take(&mut fresh.meets) {
             if self.is_news_of_a_place(at_us, pose) {
-                self.place_waits = true;
-                self.happens(now_us, at_us, What::Looked(A_NEW_PLACE.to_owned()));
+                self.place_waits = Some(pose);
             }
         }
         // Where no thought was shown the place since, as the head had gone on by then or it was the lamp's own look, the next one is told what was there. A thought from before that look
@@ -7651,7 +7655,7 @@ impl Stream {
         if self.look_waits.is_some_and(|ended| newest > Some(ended)) {
             return Some(A_LOOK);
         }
-        if self.place_waits {
+        if self.place_waits.is_some() {
             return Some(A_PLACE);
         }
         // A look has named a thing or somebody that is new here, or gone.

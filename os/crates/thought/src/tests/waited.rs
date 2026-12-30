@@ -1387,12 +1387,8 @@ async fn a_place_it_has_no_picture_of_begins_a_thought() {
     }
     assert_eq!(stream.take_news().get("a place"), Some(&2));
     let told = model.asked().pop().unwrap().words;
-    assert!(
-        told.contains(
-            "for the first time since somebody else was here: you can't say what is new in it"
-        ),
-        "{told}"
-    );
+    let says = "for the first time since somebody else was here: you can't say what is new in it";
+    assert!(!told.contains(says), "the head is elsewhere by now: {told}");
     assert!(
         told.contains("and saw: \"A shelf, and a man with a red box.\""),
         "{told}"
@@ -1415,6 +1411,11 @@ async fn a_place_it_has_no_picture_of_begins_a_thought() {
     assert_eq!(began, 1);
     let told = model.asked().pop().unwrap().words;
     assert!(told.contains("and saw: \"A desk with a cup.\""), "{told}");
+    let mut fresh = Fresh::default();
+    fresh.meets(180_000_000, None);
+    let began = thoughts_in(&mut stream, &model, (180, 10), &plain(), false, fresh).await;
+    let told = model.asked().pop().unwrap().words;
+    assert!(began == 1 && told.contains(says), "{told}");
 }
 
 /// Alone it looks to its left: one thought for that, though the place is new to its small look too. Whatever that thought looks at in its turn is told with the next, or it would turn from one
