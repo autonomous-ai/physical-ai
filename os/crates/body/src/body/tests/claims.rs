@@ -2684,6 +2684,44 @@ fn a_name_alone_cannot_undo_a_requested_fold() {
     assert_eq!(was.when(41), 1.0);
 }
 
+/// Asked down, it gets up for a line with its name in it, and for one said by somebody it sees. A line taken for its own with
+/// neither is answered as it lies: five of five risings in an empty hour, and three of six before an empty chair in an
+/// office, were behind such a line, and none of those three was said to it (30 Dec, #13196).
+#[test]
+fn asked_down_it_stays_down_for_a_line_with_no_name_from_nobody_in_view() {
+    let ran = |named: bool, seen: bool| {
+        let heard = move |now: u64, asked: Asked| Asked {
+            called: now == 40,
+            addressed: now == 40,
+            named: named && now == 40,
+            seen: Some(Seen {
+                face: (seen && (35..50).contains(&now)).then_some(crate::gaze::Sight {
+                    x: 0.0,
+                    y: 0.0,
+                    size: 0.2,
+                    turned: 0.0,
+                }),
+            }),
+            ..asked
+        };
+        let line = |now: u64| match now {
+            38..42 => Mood::Listening,
+            42..46 => Mood::Speaking,
+            _ => Mood::Resting,
+        };
+        let was = stood(60, &[(5, "stand", None), (15, "fold", None)], line, heard);
+        assert_eq!(was.when(36), 0.0, "it lay as it was spoken to");
+        (was.when(50), was.when(59))
+    };
+    assert_eq!(ran(false, false), (0.0, 0.0), "no name, nobody in view");
+    assert_eq!(
+        ran(true, false),
+        (1.0, 1.0),
+        "by its name, from out of view"
+    );
+    assert_eq!(ran(false, true), (1.0, 1.0), "by somebody it sees");
+}
+
 /// Contract 0.119: `stand` is done once the lamp is up, and it then stays up past its own clocks'
 /// 10 s; `fold` once it is down, where a face alone doesn't raise it and being spoken to does, for
 /// good. One asked for as it is already is done at once.
@@ -2691,6 +2729,7 @@ fn a_name_alone_cannot_undo_a_requested_fold() {
 fn a_lamp_stands_and_folds_because_it_was_asked_to_and_stays_so() {
     let face = |now: u64, asked: Asked| Asked {
         addressed: now == 54,
+        named: now == 54,
         seen: Some(Seen {
             face: (35..50).contains(&now).then_some(crate::gaze::Sight {
                 x: 0.0,

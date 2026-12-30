@@ -3043,6 +3043,7 @@ fn run(arguments: Arguments) -> Result<Ended, Box<dyn std::error::Error>> {
                     .and_then(|asked| asked.offsets(now_us, |why| eprintln!("pai-body: {why}"))),
                 called: calls.first,
                 addressed: calls.addressed,
+                named: calls.named,
                 // No shift at rest either for a while after a person's stop.
                 still: expression
                     .as_ref()

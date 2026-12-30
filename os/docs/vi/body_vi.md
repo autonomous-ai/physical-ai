@@ -387,6 +387,12 @@ Cú liếc khi được gọi mà không thấy ai
 thay đổi nhẹ kích thước và nhịp mỗi lần (`vary::CALLS`), không lặp lại
 đúng lần trước.
 
+**Khi được bảo gập xuống**, đèn chỉ đứng lên vì một câu nói với nó nếu trong lời có tên đèn (`name_confirmed`), dù
+người nói ở đâu, hoặc nếu đèn đang thấy người. Một câu chỉ được đoán là dành cho đèn (`for_me`) khi không thấy ai thì
+đèn trả lời mà vẫn nằm: bằng giọng, ánh sáng và đầu. Trong văn phòng, đôi khi lời người khác nói với nhau bị hiểu là nói
+với đèn; trong phòng trống, đó có thể chỉ là tiếng động. Nếu lần đọc thứ hai tìm thấy tên, đèn đứng lên. Bài kiểm tra:
+`asked_down_it_stays_down_for_a_line_with_no_name_from_nobody_in_view`.
+
 Để gia hạn động tác còn hiệu lực, dùng mã mới cho lời gọi và yêu cầu,
 đặt `renews` bằng mã ban đầu. Giữ nguyên bên gọi, nguồn, nguyên nhân, mức
 ưu tiên, phiên khởi động và động tác. Hạn mới phải muộn hơn nhưng không

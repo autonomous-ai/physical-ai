@@ -2365,9 +2365,16 @@ log and no call is taken. On unless given `off` (the product passes
 A lamp **asked to fold** stays down when somebody mentions it. The light
 answers at the first sign, as it does when the lamp is up. A change to
 listening or thinking leaves the arm down. Even a settled `name` can be
-sound alone. The arm can rise on a fresh, settled `for_me` or when the
-judge confirms the name in the words of the line
-([0.376](contract/0.376.md)). This can come after the light answered.
+sound alone. The arm can rise on a fresh, settled line that has the name in
+its words, as the judge confirmed it ([0.376](contract/0.376.md)), wherever it
+came from, and on a settled `for_me` from somebody it sees. This can come after the light answered.
+**A line taken for the lamp's by its words alone, with nobody in view, leaves
+the arm down:** it answers with its voice, its light and its head. In an office
+the judge now and then takes talk between others for the lamp's, and in an
+empty room a noise; in an empty hour of 30 December five of five risings were
+behind such a line. Whoever then steps into view gets it up with their next
+line. A second reading that finds the name gets it up as well. Test
+`asked_down_it_stays_down_for_a_line_with_no_name_from_nobody_in_view`.
 A direct request to stand, a move that
 needs it up and an explicit wake still work. Test
 `a_name_alone_cannot_undo_a_requested_fold`.

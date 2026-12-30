@@ -15,10 +15,12 @@ const FRESH_MS: u32 = 1_500;
 
 /// The first sign can turn the head. A line judged for the lamp can raise an arm
 /// that somebody asked to stay folded. They may arrive on different steps.
-#[derive(Default, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct Calls {
     pub first: bool,
     pub addressed: bool,
+    /// That line had its name in the words, as the judge read them.
+    pub named: bool,
 }
 
 /// The body's end of `call/verdict`.
@@ -30,8 +32,9 @@ pub struct NameIn {
     /// The line last taken as a call: its verdict is said again as the line
     /// ends, and after a second reading.
     line: String,
-    /// Last settled yes, kept separately from the first sign.
-    addressed: String,
+    /// Last settled yes, kept separately from the first sign, and whether its name was confirmed: a second reading may find
+    /// it, and is then said once more.
+    addressed: (String, bool),
 }
 
 impl NameIn {
@@ -42,7 +45,7 @@ impl NameIn {
             verdicts: verdicts(bus)?,
             clock: bus.clone(),
             line: String::new(),
-            addressed: String::new(),
+            addressed: (String::new(), false),
         })
     }
 
@@ -59,10 +62,12 @@ impl NameIn {
                 // A settled Name can still be sound alone.
                 if verdict.settled
                     && (verdict.called.why == Some(CalledWhy::ForMe) || verdict.name_confirmed)
-                    && verdict.line != self.addressed
+                    && (verdict.line != self.addressed.0
+                        || (verdict.name_confirmed && !self.addressed.1))
                 {
-                    self.addressed.clone_from(&verdict.line);
+                    self.addressed = (verdict.line.clone(), verdict.name_confirmed);
                     calls.addressed = true;
+                    calls.named |= verdict.name_confirmed;
                 }
                 if verdict.line != self.line {
                     self.line = verdict.line;
@@ -126,18 +131,16 @@ mod tests {
             };
         let first = Calls {
             first: true,
-            addressed: false,
+            ..Calls::default()
         };
         let yes = Calls {
-            first: false,
             addressed: true,
+            ..Calls::default()
         };
-        let both = Calls {
-            first: true,
-            addressed: true,
-        };
+        let named = Calls { named: true, ..yes };
+        let both = Calls { first: true, ..yes };
         assert_eq!(verdict("named", Some("name"), now, false, false), first);
-        assert_eq!(verdict("named", Some("name"), now, true, true), yes);
+        assert_eq!(verdict("named", Some("name"), now, true, true), named);
         assert_eq!(
             verdict("named", Some("name"), now, true, true),
             Calls::default()
@@ -148,6 +151,14 @@ mod tests {
         );
         assert_eq!(
             verdict("old", Some("name"), now - 2_000_000, true, true),
+            Calls::default()
+        );
+        // Judged by its words, and the name found by the second reading: said once more, and then no more.
+        assert_eq!(verdict("late", Some("for_me"), now, false, false), first);
+        assert_eq!(verdict("late", Some("for_me"), now, true, false), yes);
+        assert_eq!(verdict("late", Some("for_me"), now, true, true), named);
+        assert_eq!(
+            verdict("late", Some("for_me"), now, true, true),
             Calls::default()
         );
         let mut read = |line: &str, why: Option<&str>, at_us: u64, settled: bool| {
