@@ -1742,6 +1742,7 @@ fn run(args: Args) -> Result<(), String> {
             view.sent_to_sleep = permit.sent_to_sleep(std::time::Instant::now());
             view.on_a_call = on_a_call(&bus);
             // At every look and not with a picture alone: that nobody was here is known too while the camera gives none or the line is down.
+            describer.senses(&view, now);
             if !view.world.is_null() {
                 describer.in_view(&view);
                 let turned = describer.turns(&view, now);
@@ -1792,6 +1793,7 @@ fn run(args: Args) -> Result<(), String> {
                         }
                         if let Some((at_us, pose)) = describer.met_a_place() {
                             fresh.met(at_us, pose, &text);
+                            fresh.met_nobody.extend(describer.nobody_at(at_us).then_some(at_us));
                         }
                         seen.add(at_ms, mood, &text).map(drop)
                     }

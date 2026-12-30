@@ -777,6 +777,8 @@ pub struct Fresh {
     /// Looks that have nothing to be held against ([`Self::meets`]): when the picture was taken, and how the lamp stood; and what they saw.
     pub meets: Vec<(u64, Option<pai_msgs::head_settle::Pose>)>,
     pub met: Vec<(u64, Option<pai_msgs::head_settle::Pose>, String)>,
+    /// Of these by when the picture was taken: nobody was here, by its senses. In an empty office 18 of 25 pictures had somebody in them by the model's words (31 December).
+    pub met_nobody: Vec<u64>,
     /// Somebody has arrived: that they turn to it is news again.
     pub arrived: bool,
     /// The asks whose act was cut as another ask took its place: nothing came to nothing there.
@@ -867,9 +869,13 @@ impl Fresh {
     /// and so may who came into the picture or went, until the room is busy: then a thing that changed with them is none of its own, as whoever
     /// goes lays something bare each time. How somebody sits now, who was there already, is told as well and is none.
     pub fn saw(&mut self, new: &crate::describe::New) {
-        self.new |= new.thing && !new.who;
-        self.passed |= new.who;
-        self.finds |= new.thing || new.who;
+        // Where nobody was, nothing can have moved: it is told with the next thought, and begins none.
+        // Nor does anybody come or go by a look alone, and whoever it only took for somebody hides no thing.
+        let thing = new.thing && !new.nobody_since;
+        let who = new.who && !new.nobody_since && !new.nobody_passed;
+        self.new |= thing && !who;
+        self.passed |= who;
+        self.finds |= thing || who;
         self.looked.push((new.at_us, new.told()));
     }
 
@@ -2702,6 +2708,8 @@ pub struct Stream {
     shown_places: Vec<(u64, Option<pai_msgs::head_settle::Pose>)>,
     /// What looks without an older picture saw ([`Fresh::met`]), while only the thought under way was shown that place.
     saw_there: Vec<(u64, Option<pai_msgs::head_settle::Pose>, String)>,
+    /// Of these by when: nobody was here ([`Fresh::met_nobody`]).
+    saw_nobody_there: Vec<u64>,
     /// So is what somebody was seen to do ([`crate::weigh::Deeds::done_since`]).
     deed_waits: Option<&'static str>,
     /// So is that a talk with it was over.
@@ -3013,6 +3021,7 @@ impl Stream {
             own_moves: Vec::new(),
             shown_places: Vec::new(),
             saw_there: Vec::new(),
+            saw_nobody_there: Vec::new(),
             on_the_phone: false,
             seen_on_a_call_us: None,
             they_talk: false,
@@ -6926,6 +6935,8 @@ impl Stream {
                 self.place_waits = Some(pose);
             }
         }
+        self.saw_nobody_there.append(&mut fresh.met_nobody);
+        keep_newest(&mut self.saw_nobody_there, MOST_KEPT);
         self.saw_there.append(&mut fresh.met);
         keep_newest(&mut self.saw_there, MOST_KEPT);
         self.tells_what_looks_saw(now_us);
@@ -7807,8 +7818,14 @@ impl Stream {
                 continue;
             }
             if !shown {
+                let doubt = match self.saw_nobody_there.contains(&at_us) {
+                    true => {
+                        ". By your eyes and ears nobody was there, so you may well be wrong about a person in it"
+                    }
+                    false => "",
+                };
                 let told = format!(
-                    "you looked at a place for the first time, or for the first time since somebody else was here, and saw: \"{}\"",
+                    "you looked at a place for the first time, or for the first time since somebody else was here, and saw: \"{}\"{doubt}",
                     quoted(&seen)
                 );
                 self.happens(now_us, at_us, What::Looked(told));

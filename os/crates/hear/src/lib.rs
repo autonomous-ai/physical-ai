@@ -12,6 +12,7 @@ pub mod reading;
 pub mod settings;
 mod since_name;
 pub mod somebody;
+pub mod speech;
 pub mod stream;
 pub mod talk;
 pub mod turn;
