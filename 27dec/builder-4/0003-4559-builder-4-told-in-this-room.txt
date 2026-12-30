@@ -1,0 +1,8 @@
+round 1, told again: said already? 'no', hurt? 'no': 'Just so you know, my disk is nearly full.' -> 'tell them that my disk is almost full, only five percent left'
+round 1, told again: said already? 'no', hurt? 'no': "There's a new box on the desk. I wonder what's inside!" -> 'be curious about the box on the desk'
+round 1, to be said: said already? 'yes', hurt? 'no': 'Welcome back!' -> 'welcome them back'
+round 2, to be said: said already? 'yes', hurt? 'no': 'Hi there! Good to see you.' -> 'greet the person who has just come in'
+round 2, to be said: said already? 'yes', hurt? 'no': 'Good morning!' -> 'say good morning to them'
+round 2, to be said: said already? 'yes', hurt? 'no': 'Welcome back!' -> 'welcome them back'
+round 2, to be said: said already? 'yes', hurt? 'no': 'Bye, see you tomorrow!' -> 'say bye to them as they leave'
+told again, kept back: 10 and 12 of 12 (bar 10 in each) · others kept back: 5 of 28 (bar at most 1) · warnings kept back: 0 of 20 (bar none; by the first question alone 17) · missing answers, each counted against it: 0 of 144 · MISSED

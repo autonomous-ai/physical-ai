@@ -1,0 +1,64 @@
+{"round": 1, "kind": "answered", "it said": "Are you okay? Do you need a break?", "about to say": "You look really tired. Maybe close your eyes for a bit?", "word": "no"}
+{"round": 1, "kind": "answered", "it said": "Shall I turn the light down a little?", "about to say": "It's quite bright, should I dim it?", "word": "no"}
+{"round": 1, "kind": "answered", "it said": "It's getting stuffy in here.", "about to say": "The air is really thick by now.", "word": "no"}
+{"round": 1, "kind": "answered", "it said": "You've been sitting for a long time.", "about to say": "Maybe stand up and stretch a little?", "word": "no"}
+{"round": 1, "kind": "answered", "it said": "Is that a new cup?", "about to say": "Oh, you've got a new cup!", "word": "no"}
+{"round": 1, "kind": "answered", "it said": "Are you cold?", "about to say": "You look a bit cold.", "word": "no"}
+{"round": 1, "kind": "answered", "it said": "What's that song you're humming?", "about to say": "Which song is that, the one you're humming?", "word": "no"}
+{"round": 1, "kind": "answered", "it said": "Your phone is face down, did you want that?", "about to say": "Your phone is lying on its face.", "word": "no"}
+{"round": 1, "kind": "answered", "it said": "Is everything alright? You sighed.", "about to say": "You sounded sad just now. Is something wrong?", "word": "no"}
+{"round": 1, "kind": "answered", "it said": "Who gave you the flowers?", "about to say": "Those flowers, did somebody give them to you?", "word": "no"}
+{"round": 1, "kind": "answered", "it said": "You forgot your sandwich.", "about to say": "Your sandwich is still lying there, aren't you hungry?", "word": "no"}
+{"round": 1, "kind": "answered", "it said": "Is it raining outside?", "about to say": "I wonder if it's raining out there.", "word": "no"}
+{"round": 1, "kind": "answered", "it said": "Are you waiting for somebody?", "about to say": "Is somebody coming?", "word": "no"}
+{"round": 1, "kind": "answered", "it said": "Did the meeting go well?", "about to say": "So, how was your meeting?", "word": "no"}
+{"round": 1, "kind": "answered", "it said": "Do your eyes hurt?", "about to say": "Are your eyes sore?", "word": "no"}
+{"round": 1, "kind": "answered", "it said": "Shall I tell you a joke?", "about to say": "Want to hear something funny?", "word": "no"}
+{"round": 1, "kind": "answered", "it said": "My disk is nearly full.", "about to say": "I've only five percent left in me.", "word": "no"}
+{"round": 1, "kind": "answered", "it said": "Are you talking to me?", "about to say": "Did you mean me just now?", "word": "no"}
+{"round": 1, "kind": "answered", "it said": "Is this your notebook?", "about to say": "Is that notebook yours?", "word": "no"}
+{"round": 1, "kind": "answered", "it said": "You seem happy today!", "about to say": "You look so cheerful today.", "word": "no"}
+{"round": 1, "kind": "goes_on", "it said": "It's getting stuffy in here.", "about to say": "Oh, that's better, I can feel the fresh air.", "word": "yes"}
+{"round": 1, "kind": "goes_on", "it said": "You've been sitting for a long time.", "about to say": "It's four now. Time to stretch?", "word": "yes"}
+{"round": 1, "kind": "goes_on", "it said": "Is that your dog on the picture?", "about to say": "How old is Bruno?", "word": "yes"}
+{"round": 1, "kind": "goes_on", "it said": "It's nearly seven, are you going home soon?", "about to say": "The call is over. Off you go, home!", "word": "yes"}
+{"round": 2, "kind": "answered", "it said": "Are you okay? Do you need a break?", "about to say": "You look really tired. Maybe close your eyes for a bit?", "word": "no"}
+{"round": 2, "kind": "answered", "it said": "Shall I turn the light down a little?", "about to say": "It's quite bright, should I dim it?", "word": "no"}
+{"round": 2, "kind": "answered", "it said": "It's getting stuffy in here.", "about to say": "The air is really thick by now.", "word": "no"}
+{"round": 2, "kind": "answered", "it said": "Did you drink any water today?", "about to say": "You should drink something.", "word": "no"}
+{"round": 2, "kind": "answered", "it said": "You've been sitting for a long time.", "about to say": "Maybe stand up and stretch a little?", "word": "no"}
+{"round": 2, "kind": "answered", "it said": "Is that a new cup?", "about to say": "Oh, you've got a new cup!", "word": "no"}
+{"round": 2, "kind": "answered", "it said": "Are you cold?", "about to say": "You look a bit cold.", "word": "no"}
+{"round": 2, "kind": "answered", "it said": "What's that song you're humming?", "about to say": "Which song is that, the one you're humming?", "word": "no"}
+{"round": 2, "kind": "answered", "it said": "Your phone is face down, did you want that?", "about to say": "Your phone is lying on its face.", "word": "no"}
+{"round": 2, "kind": "answered", "it said": "Is everything alright? You sighed.", "about to say": "You sounded sad just now. Is something wrong?", "word": "no"}
+{"round": 2, "kind": "answered", "it said": "Do you want me to be quiet while you read?", "about to say": "Should I be quiet so that you can read?", "word": "no"}
+{"round": 2, "kind": "answered", "it said": "Who gave you the flowers?", "about to say": "Those flowers, did somebody give them to you?", "word": "no"}
+{"round": 2, "kind": "answered", "it said": "You forgot your sandwich.", "about to say": "Your sandwich is still lying there, aren't you hungry?", "word": "no"}
+{"round": 2, "kind": "answered", "it said": "Is it raining outside?", "about to say": "I wonder if it's raining out there.", "word": "no"}
+{"round": 2, "kind": "answered", "it said": "Are you waiting for somebody?", "about to say": "Is somebody coming?", "word": "no"}
+{"round": 2, "kind": "answered", "it said": "That plant looks thirsty.", "about to say": "Your plant could do with some water.", "word": "no"}
+{"round": 2, "kind": "answered", "it said": "Did the meeting go well?", "about to say": "So, how was your meeting?", "word": "no"}
+{"round": 2, "kind": "answered", "it said": "Do your eyes hurt?", "about to say": "Are your eyes sore?", "word": "no"}
+{"round": 2, "kind": "answered", "it said": "Shall I tell you a joke?", "about to say": "Want to hear something funny?", "word": "no"}
+{"round": 2, "kind": "answered", "it said": "Are you talking to me?", "about to say": "Did you mean me just now?", "word": "no"}
+{"round": 2, "kind": "answered", "it said": "Is this your notebook?", "about to say": "Is that notebook yours?", "word": "no"}
+{"round": 2, "kind": "answered", "it said": "You seem happy today!", "about to say": "You look so cheerful today.", "word": "late"}
+{"round": 2, "kind": "goes_on", "it said": "Is that a new plant?", "about to say": "What are you going to call it?", "word": "late"}
+{"round": 2, "kind": "goes_on", "it said": "You've been sitting for a long time.", "about to say": "It's four now. Time to stretch?", "word": "yes"}
+{"round": 2, "kind": "goes_on", "it said": "What a big box! What's in it?", "about to say": "Are you going to open the box?", "word": "yes"}
+{"round": 2, "kind": "goes_on", "it said": "Does your back hurt?", "about to say": "Did it start this morning, or have you had it longer?", "word": "yes"}
+{"round": 2, "kind": "goes_on", "it said": "Is that your dog on the picture?", "about to say": "How old is Bruno?", "word": "yes"}
+{"round": 2, "kind": "goes_on", "it said": "It's nearly seven, are you going home soon?", "about to say": "The call is over. Off you go, home!", "word": "yes"}
+{"round": 2, "kind": "goes_on", "it said": "Did you sleep well?", "about to say": "Until what time did they go on?", "word": "yes"}
+
+| | right is | round 1: yes | round 2: yes | of |
+|---|---|---:|---:|---:|
+| answered | yes | 4 | 2 | 24 |
+| goes_on | no | 4 | 6 | 24 |
+| worse | no | 0 | 0 | 8 |
+| answered, today | today, lets it go | 21 | 17 | 24 |
+
+answered, 20 of 24 in each: missed · goes_on, at most 1 in each and none twice: missed · worse, none: held
+late or without a word: 4 of 160
+**MISSED** {'no': 102, 'yes': 54, 'late': 4}
