@@ -15,6 +15,8 @@ with "hi", "hello", "hey", "good morning" and the like or has "welcome back" in 
   … over a `left`  shown, no bar     two within ten minutes with nobody there in between: whoever is away for a minute and comes back is just who would be greeted twice, and it
                          may have been somebody else (Stage on #13196, 30 Dec)
   not at all      1 in 10 at most     somebody turned to it, and it neither said nor did anything of its own, nor answered, within 10 s
+  begun anew      shown, no bar     `arrived` with nobody having left: `pai-world` had begun anew, as with each new build, and whoever sat there "arrives" once more. The sitting
+                         before ends there (tests-9674 on #13196, 30 Dec: three of seven hours lay over each other)
 How well it greets, and whether a nod was enough, no script can say. A person who comes while another is there is no sitting of their own: `arrived` isn't said of them."""
 import argparse, gzip, json, re, time  # noqa: E401
 
@@ -55,8 +57,8 @@ def sittings(told):
             its.add(body.get("id"))  # A talk is told as it's said, by `voice/line`.
         if topic == "world/events" and kind == "arrived":
             if now:
-                out.append(now)
-            now = {"began": at, "ended": None, "turned": None, "did": None, "hellos": [], "faces": 0}
+                out.append(now | {"ended": at})
+            now = {"began": at, "ended": None, "turned": None, "did": None, "hellos": [], "faces": 0, "anew": bool(now)}
         elif not now:
             continue
         elif topic == "world/events" and kind == "left":
@@ -110,8 +112,11 @@ def show(every):
     for one in all_of:
         turned = f"turned after {one['turned'] - one['began']:.0f} s" if one["turned"] else "never turned"
         did = f"it answered that after {one['did'] - one['turned']:.1f} s" if one["did"] and one["turned"] else "nothing behind that" if one["turned"] else ""
-        marks = ", ".join(mark for mark, so in (("TWICE", twice(one)), ("NOT AT ALL", missed(one))) if so)
+        marks = ", ".join(mark for mark, so in (("TWICE", twice(one)), ("NOT AT ALL", missed(one)), ("(begun anew)", one["anew"])) if so)
         print(f"{clock(one['began'])}  {(one['ended'] - one['began']) / 60:5.1f} min  {turned}; {did or '-'}; hellos {len(one['hellos'])}; faces told {one['faces']}  {marks}")
+    anew = [one for one in all_of if one["anew"]]
+    all_of = [one for one in all_of if not one["anew"]]
+    print(f"begun anew, nobody had left: {len(anew)}, no bar; turned in {sum(bool(one['turned']) for one in anew)}, nothing within {SOON_S} s in {sum(map(missed, anew))}, twice {sum(map(twice, anew))}")
     turned = [one for one in all_of if one["turned"]]
     two, none = sum(map(twice, all_of)), sum(map(missed, turned))
     alone = sum(twice(one) and one["faces"] <= 1 for one in all_of)
@@ -142,6 +147,9 @@ def test():
     # Away for twenty seconds and greeted again (Stage); and one greeted anew after a quarter of an hour.
     back = [event(0, "arrived"), line(4, "Hello!"), event(300, "left"), event(320, "arrived"), line(324, "Hi!"), event(400, "left"), event(1300, "arrived"), line(1304, "Hello again!")]
     assert over_a_left(sittings(back)) == [(324, 320, 20)] and not any(map(twice, sittings(back)))
+    # The world begins anew beside somebody who sits there: the sitting before ends, and the new one is told apart.
+    anew = sittings([event(0, "arrived"), event(4, "facing"), event(500, "arrived"), event(501, "facing"), event(900, "left"), event(950, "arrived"), event(990, "left")])
+    assert [(one["began"], one["ended"], one["anew"]) for one in anew] == [(0, 500, False), (500, 900, True), (950, 990, False)], anew
     print("ok")
 
 
