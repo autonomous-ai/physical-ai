@@ -183,6 +183,11 @@ pub enum WorldFact {
 }
 
 impl WorldFact {
+    /// What somebody did or said shows in it: it goes with a forget, as their words do.
+    pub fn is_of_somebody(self) -> bool {
+        self.is_seen_at() || self == Self::InNeed
+    }
+
     /// Something somebody was seen at: it has happened, and is never over.
     pub fn is_seen_at(self) -> bool {
         matches!(
