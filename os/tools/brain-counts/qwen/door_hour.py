@@ -155,7 +155,9 @@ def test():
                 rows.append({"by": "stream", "what": "asked", "id": f"s{s}-{look}", "at_ms": at + 500, "facts": {"round": 1, "cause": look, "model": "qwen", "pictures_kb": 1}})
                 rows.append({"by": "stream", "what": "answered", "id": f"s{s}-{look}", "at_ms": at + 900, "facts": {"round": 1, "ended": "whole"}})
             for what, sizes, told, each in also:
-                if n % each == 0:
+                if n % each == 0 and told == "given up":
+                    lines.append(f"{at / 1000 + 1:.3f} lamp x[1]: pai-mind: an ask was given up at 900 ms: {what}, {sizes}\n")
+                elif n % each == 0:
                     say(at + 1_000, what, sizes, usage(told))
         # Packed under a plain name, as the lamp's files may be.
         for file, text in (("day.1.jsonl", "\n".join(map(json.dumps, rows))), ("j.txt", "".join(lines))):
@@ -171,6 +173,10 @@ def test():
         assert not both[1]["wrong"] and [both[1][key] for key in ("asks", "tokens", "thoughts")] == [both[0][key] for key in ("asks", "tokens", "thoughts")] == [120, 750_000, 60], both
         packed = play("k", 60, also=[("what it sees", small, 500, 1)], looks=("look", "face"), pack=True)
         assert {**packed, "sha": 0} == {**both[1], "sha": 0}, packed
+        # By its own name in the journal it counts as a look does, whatever is told of its tokens (dev.sh).
+        for told in (500, None, "given up"):
+            seems, sees = (play(f"{what}-{told}", 60, also=[(what, small, told, 1)]) for what in ("how somebody seems", "what it sees"))
+            assert seems["asks"] == 120 and all(seems[key] == sees[key] for key in seems if key not in ("sha", "kinds", "answered")), (told, seems, sees)
         import contextlib, io  # noqa: E401
         with contextlib.redirect_stdout(io.StringIO()) as said:
             tell([old], [new])

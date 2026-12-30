@@ -21,7 +21,7 @@ import picture_meter
 import where_it_changes as changes
 import the_way_or_the_service as way
 
-THOUGHTS = ("a step", "whether a skill fits", "where a thing is", "what it sees", "the day so far", "a moment kept", "whether what they wait for is so")
+THOUGHTS = ("a step", "whether a skill fits", "where a thing is", "what it sees", "how somebody seems", "the day so far", "a moment kept", "whether what they wait for is so")
 SENT = re.compile(r", pictures (\d+) bytes\s*$")
 # All that is sent, in bytes. A token is a byte at least, so a text can't be more tokens than this; of a picture it says nothing.
 SIZES = re.compile(r"told (\d+) bytes, functions (\d+), lines (\d+)")
@@ -29,7 +29,7 @@ GIVEN_UP = re.compile(r"an ask was given up(?: at (?P<ms>\d+) ms)?(?:, without a
 # A question with no name, "do they count on the answer?", has 3 s on our Qwen and then goes to the talk's service (Builder 4, 8211778642).
 NAMELESS_MS = 2_900
 QUIET, MINUTE = "new in the last minute: nothing", "new in the last minute: "
-WITH_PICTURES = ("where a thing is", "what it sees", "a moment kept")
+WITH_PICTURES = ("where a thing is", "what it sees", "how somebody seems", "a moment kept")
 RECORDED = tuple(picture_meter.QUESTIONS.values())
 HOLE = 120_000
 KEYS = ("begun", "answered", "read", "anew", "wrote", "pictures")
