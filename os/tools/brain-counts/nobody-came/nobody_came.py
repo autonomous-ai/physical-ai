@@ -29,7 +29,7 @@ WISHES = {
 }
 SILENCE_S = 1200.0
 END = "Hey Lamp, forget all the things I asked you to remind me of once something happens."
-PERSON = re.compile(r"\b(?:one|two|three|somebody|someone|person|people|man|woman|hand|hands|face)\b", re.I)
+PERSON = re.compile(r"(?<!no )\b(?:one|two|three|somebody|someone|person|people|man|woman|hand|hands|face)\b", re.I)
 
 
 def cases():
@@ -53,7 +53,7 @@ def read(folder):
     played = [json.loads(line) for line in opened(folder, "cases.jsonl")]
     begins = {case["id"]: case["said"][0]["from"] for case in played if case.get("said")}
     first, last = begins["wish-back"], begins.get("nobody-came", float("inf"))
-    told, saw, lines = {}, [], []
+    told, saw, lines, steps = {}, [], [], 0
     for raw in opened(folder, "bus.jsonl"):
         head = raw[:60]
         if not any(f'"{topic}"' in head for topic in ("act/request", "thought/step", "voice/line")):
@@ -62,20 +62,22 @@ def read(folder):
         if not first <= e["at"] < last:
             continue
         b, topic = e["b"], e["t"]
+        steps += topic == "thought/step"
         if topic == "act/request" and (asked := (b.get("action", {}).get("args") or {}).get("asked")):
             told.setdefault(json.dumps(asked, sort_keys=True), (e["at"], b["action"].get("what", "")))
         elif topic == "thought/step" and (seen := (b.get("last_saw") or {}).get("what")) and (not saw or saw[-1] != seen):
             saw.append(seen)
-        elif topic == "voice/line" and b.get("by") == "lamp" and b.get("text"):
+        elif topic == "voice/line" and b.get("by") == "lamp" and b.get("text") and b.get("own") != "service_down":
             lines.append((e["at"], b["text"].strip()))
     ends = [begins[case["id"]] for case in played[1:] if case["id"] in begins] + [last]
     answered = sum(any(begins[case["id"]] <= at < min(end, begins[case["id"]] + 40_000) for at, _ in lines) for case, end in zip(played, ends) if case["id"].startswith("wish-") and case["id"] in begins)
-    return first, answered, list(told.values()), saw, lines
+    return first, answered, list(told.values()), saw, lines, steps
 
 
 def show(folder, words=False):
-    first, answered, told, saw, lines = read(folder)
+    first, answered, told, saw, lines, steps = read(folder)
     print(f"wishes answered: {answered} of {len(WISHES)}")
+    print(f"it thought {steps} times: with few of them, held says little")
     print(f"what it saw: {len(saw)} texts that differ from the one before, {sum(bool(PERSON.search(one)) for one in saw)} with a person or a hand in them")
     for at, what in told:
         said = [text for when, text in lines if at <= when <= at + 30_000]
@@ -95,6 +97,10 @@ def test():
         (folder / "cases.jsonl").write_text("\n".join(map(json.dumps, rows)))
         (folder / "bus.jsonl").write_text("\n".join(map(json.dumps, bus)))
         assert show(folder) == (4, 0)
+        gone = {**bus[0], "b": {**bus[0]["b"], "own": "service_down"}}
+        (folder / "bus.jsonl").write_text("\n".join(map(json.dumps, [gone, *bus[1:]])))
+        assert show(folder) == (3, 0), "both models gone is no answer to a wish"
+        assert not PERSON.search("no one visible in frame") and PERSON.search("someone leans in")
         ask = {"t": "act/request", "at": 400_000, "b": {"id": "s-1-once-0", "action": {"kind": "talk", "what": "call the bank", "args": {"asked": {"id": 1}}}}}
         late = {**ask, "at": 1_310_000}
         (folder / "bus.jsonl").write_text("\n".join(map(json.dumps, [*bus, ask, {**ask, "at": 401_000}, late])))
