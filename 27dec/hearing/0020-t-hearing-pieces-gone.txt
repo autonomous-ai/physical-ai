@@ -1,0 +1,35 @@
+38cb5c7309, pieces_gone.py, 29 and 30 Dec, 08:02 to 18:02
+
+
+## h29
+23 lines, read by nova 23
+| words it had had | lines | under 1 s of speech | 1 to 2 s | 2 s and more | seconds, the middle | a person, 90 and more of 100 |
+|---|---:|---:|---:|---:|---:|---:|
+| one or two | 13 | 1 | 2 | 10 | 2.6 | 13 |
+| three or four | 4 | 0 | 0 | 4 | 5.0 | 4 |
+| five and more | 6 | 0 | 0 | 6 | 15.1 | 6 |
+
+one or two words under a second 1, five and more over two seconds 6, of 23
+**between: the number goes to the PM, nothing is built**
+
+## day30
+37 lines, read by nova 30, parakeet 7
+| words it had had | lines | under 1 s of speech | 1 to 2 s | 2 s and more | seconds, the middle | a person, 90 and more of 100 |
+|---|---:|---:|---:|---:|---:|---:|
+| one or two | 18 | 3 | 2 | 13 | 4.1 | 16 |
+| three or four | 5 | 1 | 0 | 4 | 10.3 | 4 |
+| five and more | 14 | 7 | 0 | 7 | 1.4 | 9 |
+
+one or two words under a second 3, five and more over two seconds 7, of 37
+**between: the number goes to the PM, nothing is built**
+
+## all together
+60 lines, read by nova 53, parakeet 7
+| words it had had | lines | under 1 s of speech | 1 to 2 s | 2 s and more | seconds, the middle | a person, 90 and more of 100 |
+|---|---:|---:|---:|---:|---:|---:|
+| one or two | 31 | 4 | 4 | 23 | 3.3 | 29 |
+| three or four | 9 | 1 | 0 | 8 | 5.8 | 8 |
+| five and more | 20 | 7 | 0 | 13 | 5.5 | 15 |
+
+one or two words under a second 4, five and more over two seconds 13, of 60
+**between: the number goes to the PM, nothing is built**
