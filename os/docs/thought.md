@@ -566,8 +566,9 @@ and not again for what it is drawn with. A time that was so already as the progr
 an answer, or somebody is in need, it has no time to itself either, and neither is said: they may be out of the room, and each has its
 own line. `steps.md` goes by it: with somebody the curious kid, else the cat on its windowsill.
 
-**Alone, four kinds more and a sign-in make it a change** (`WorldEventKind::starts_a_step_alone` with `weigh::always`, `Stream::alone`; step 1 of
-[when it thinks](when-it-thinks.md)): a job that has ended, the microphones or the slide open again, quiet hours over. Until 30 December it was whatever
+**Alone, three kinds more and a sign-in make it a change** (`WorldEventKind::starts_a_step_alone` with `weigh::always`, `Stream::alone`; step 1 of
+[when it thinks](when-it-thinks.md)): a job that has ended, the microphones open again, quiet hours over. (That its slide is open begins one
+only with the first picture, as `first sight`.) Until 30 December it was whatever
 happened there, each line of any voice too; since then that goes in an empty room as it goes among people: told with the next thought, or waited for.
 It goes by who was there as the last step *began*. Whether a step begins is decided elsewhere ("It asks its model only to understand something new"), so
 this changes what a step is called, that it is shown all of the newest pictures, and that it waits for no start of a skill's. After a failed step it
