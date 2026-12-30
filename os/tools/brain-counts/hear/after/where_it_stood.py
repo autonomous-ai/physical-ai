@@ -61,7 +61,7 @@ def read(run):
 def stations(run):
     lines, names = read(run)
     for case, since, until, words in played(run):
-        its = [line for line in lines.values() if (line["final"] or float("inf")) >= since + 300 and line["at"] <= until + 12_000 and len(words & line["words"]) * 2 >= len(words)]
+        its = [{**line, "id": name} for name, line in lines.items() if (line["final"] or float("inf")) >= since + 300 and line["at"] <= until + 12_000 and len(words & line["words"]) * 2 >= len(words)]
         by = lambda what: min((line[what] for line in its if line[what]), default=float("inf")) - until
         in_time = [line for line in its if line["over"] and line["over"] - until <= WITHIN]
         if by("settled") <= WITHIN:
@@ -75,7 +75,7 @@ def stations(run):
         else:
             where = "the judge"
         name = max((score for at, score in names if since - 500 <= at <= until + 2_000), default=0)
-        yield {"case": case, "where": where, "over": by("over"), "final": by("final"), "settled": by("settled"), "name": name}
+        yield {"case": case, "where": where, "over": by("over"), "final": by("final"), "settled": by("settled"), "name": name, "from": since, "to": until, "lines": [line["id"] for line in its]}
 
 
 def tell(run):
