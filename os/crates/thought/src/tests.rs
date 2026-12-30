@@ -15342,6 +15342,115 @@ async fn thoughts_in(
     model.asked().len() - before
 }
 
+/// Where a thought begins only for something new, that waits too until it has seen where its own act turned to, and is told all the same. A line for
+/// the lamp waits for nothing, nor does somebody in need or a wake-up call that nobody has answered. Is it gone again meanwhile, no
+/// thought waits any more: else the next one, minutes later, would be counted as one that had waited so long.
+#[tokio::test]
+async fn what_is_new_waits_until_it_has_seen_and_a_line_for_the_lamp_does_not() {
+    use pai_msgs::SaidTo::Themselves;
+    fn quiet(now: &mut Turn500) {
+        now.view.world["room"] = json!("quiet");
+    }
+    fn said(now: &mut Turn500, open: bool) {
+        now.fresh.lines = vec!["\"has the parcel come\"".into()];
+        now.fresh.line_ids = vec!["line-1".into()];
+        now.fresh.worded = true;
+        now.fresh.called = vec![("line-1".into(), pai_msgs::Called { open, why: None })];
+        now.fresh.said_to = Vec::from_iter((!open).then_some(("line-1".into(), Themselves)));
+    }
+    fn rang(now: &mut Turn500) {
+        let words = crate::stream::Said {
+            answers: None,
+            at_us: 2_000_000,
+            text: "Good morning, it's seven.".into(),
+            cut: false,
+            heard: None,
+            ask: Some("wake-1".into()),
+            own: true,
+            due: false,
+        };
+        now.fresh.said = vec![words];
+    }
+    type Case = (&'static str, fn(u64, &mut Turn500), bool, &'static [u64]);
+    let cases: [Case; 7] = [
+        ("nothing", |_, _| {}, false, &[1]),
+        (
+            "the room",
+            |turn, now| {
+                if turn >= 4 {
+                    quiet(now)
+                }
+            },
+            true,
+            &[1, 8],
+        ),
+        (
+            "a room that is as it was",
+            |turn, now| {
+                if turn == 4 {
+                    quiet(now)
+                }
+            },
+            false,
+            &[1],
+        ),
+        (
+            "to themselves",
+            |turn, now| {
+                if turn == 4 {
+                    said(now, false)
+                }
+            },
+            true,
+            &[1, 8],
+        ),
+        (
+            "to the lamp",
+            |turn, now| {
+                if turn == 4 {
+                    said(now, true)
+                }
+            },
+            false,
+            &[1, 4],
+        ),
+        (
+            "a wake-up call nobody has answered",
+            |turn, now| {
+                if turn == 4 {
+                    rang(now);
+                }
+                now.view.rang = (turn >= 4).then(|| (2_000_000, "07:00".into()));
+            },
+            false,
+            &[1, 4, 5, 6, 7, 8, 9, 10],
+        ),
+        (
+            "in need",
+            |turn, now| now.view.in_need_us = (turn == 4).then_some(1),
+            false,
+            &[1, 4],
+        ),
+    ];
+    for (what, happens, ends, thought) in cases {
+        let (began, told) = turns_and_waits("act: nod", &[], 10, |turn, act, now| {
+            // One that can't be read is another one each time.
+            now.fresh.frames[0].jpeg = a_desk(0, 0, false).jpeg;
+            if ends && turn == 7 {
+                // The picture of this turn is from before the end, the one of the next from after it.
+                now.fresh.did = ended(act.unwrap(), 3_450_000, "did");
+            }
+            if ends && turn >= 7 {
+                now.view.head = Some((turn * 500_000, vec![]));
+            }
+            happens(turn, now);
+        })
+        .await;
+        assert_eq!(began, thought, "{what}: {told:?}");
+        assert_eq!(told.is_some(), ends, "{what}: {told:?}");
+    }
+}
+
 /// Its model is asked once for each thing that is new, and not again while nothing is (the product owner, 30 December, #13196).
 #[tokio::test]
 async fn it_asks_its_model_only_when_something_is_new() {
