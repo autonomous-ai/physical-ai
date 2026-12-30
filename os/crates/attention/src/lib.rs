@@ -20,7 +20,7 @@
 //!    from its first sound, before any word of it is known, until it is settled that
 //!    the line was not for the lamp, or one that was is over ([`Attention::line_settled`]).
 //! 3. **speaking**: a face whose mouth the eyes judge speaking.
-//! 4. **facing**: a face looking at the lamp (`looking`, else `facing`).
+//! 4. **facing**: a face looking at the lamp itself (`looking`, else `straight`).
 //! 5. **arrived**: the newest face to come into view, of those the world says are near
 //!    (`world/state`'s `people`). Passers-by far off take no focus by being new.
 //!
@@ -281,6 +281,10 @@ struct Seen {
     facing: bool,
     /// As the newest look had it.
     faced: bool,
+    /// Turned to the lamp itself, by the narrow mark: the only look that is a reason of its own
+    /// ([`Why::Facing`]). As two looks in a row had it, and as the newest had it.
+    looks_at_it: bool,
+    looked_at_it: bool,
     first_us: u64,
     last_us: u64,
 }
@@ -302,6 +306,12 @@ impl Seen {
         };
         let (xmin, xmax) = (clamp(face.xmin), clamp(face.xmax));
         let (ymin, ymax) = (clamp(face.ymin), clamp(face.ymax));
+        // The eyes' word where they were read, else the head's: to the lamp itself, and from
+        // eyes that don't tell that, roughly its way as before.
+        let at_it = face
+            .looking
+            .or(face.straight.or(face.facing))
+            .unwrap_or(false);
         Self {
             aim: Aim {
                 x: (xmin + xmax) / 2.0,
@@ -318,6 +328,8 @@ impl Seen {
                 .is_some_and(|speaking| speaking.state == SpeakingState::Yes),
             facing: face.turned_to_lamp().unwrap_or(false),
             faced: face.turned_to_lamp().unwrap_or(false),
+            looks_at_it: at_it,
+            looked_at_it: at_it,
             first_us,
             last_us: at_us,
         }
@@ -334,6 +346,9 @@ impl Seen {
     fn turns_from(&mut self, was: &Self) {
         if self.faced != was.faced {
             self.facing = was.facing;
+        }
+        if self.looked_at_it != was.looked_at_it {
+            self.looks_at_it = was.looks_at_it;
         }
     }
 }
@@ -965,7 +980,7 @@ impl Attention {
             Some(Why::Heard)
         } else if seen.speaking {
             Some(Why::Speaking)
-        } else if seen.facing {
+        } else if seen.looks_at_it {
             Some(Why::Facing)
         } else if newest {
             Some(Why::Arrived)

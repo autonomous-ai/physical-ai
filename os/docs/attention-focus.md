@@ -11,7 +11,7 @@ no aim of their own.
 
 | In `world/state` | For |
 |---|---|
-| `signals.faces` | the eyes' newest look (`humans/faces/tracked`), taken once: the faces in view, each face's box, whether its mouth speaks (`speaking: yes`), whether it looks at the lamp (`looking`, else `facing`), and a track it follows (`follows`) |
+| `signals.faces` | the eyes' newest look (`humans/faces/tracked`), taken once: the faces in view, each face's box, whether its mouth speaks (`speaking: yes`), whether it looks at the lamp (`looking`, else `facing`; for the `facing` reason `looking`, else `straight`), and a track it follows (`follows`) |
 | `signals.body` | the surest body in view, for someone whose face is out of the picture |
 | `signals.name`, not yet `sure` | the lamp's name rising: `pai-name`'s first sign of a hearing, while the name is still being said, with when it began; one over 1.5 s old is no call |
 | `signals.turn` | a line as it begins, before any word of it is known (contract 0.142) |
@@ -77,7 +77,10 @@ The focus goes to the face with the best reason, in this order:
    room begins a line too: while the stream attends to a thing or to nothing,
    it takes nobody, and only a moving mouth does.
 3. **`speaking`**: a face whose mouth the eyes judge speaking.
-4. **`facing`**: a face looking at the lamp.
+4. **`facing`**: a face looking at the lamp itself: the eyes' word where it was read (`looking`), else the head turned
+   to the lamp itself (`straight`, 16 degrees and a few more toward the sides). A head only roughly the lamp's way
+   (`facing`, 60 degrees: somebody at a screen beside it) is no reason of its own; it still counts for who says a line.
+   Eyes that don't say `straight` are read by `facing`, as before.
 5. **`arrived`**: the newest face to come into view, of those `people` says are
    `near`. Passers-by far off take no focus by being new.
 
