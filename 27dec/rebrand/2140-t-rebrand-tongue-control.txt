@@ -1,0 +1,4 @@
+d95f6c9714, tongue_read.py --control, whisper.cpp small, multilingual, on this Mac alone
+
+control: 9 of 10 right answers read as right, 10 of 10 wrong ones as wrong; not read: tongue-04
+this reader can judge the ten
