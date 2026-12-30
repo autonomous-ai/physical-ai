@@ -5,14 +5,14 @@ from pathlib import Path
 import subprocess
 import sys
 
-LISTS = ("tongue10", "tongue10vi")
+LISTS = {"tongue10": "tongue", "tongue10vi": "tonguevi"}        # each with ids of its own, so that no mark of one counts for the other
 LANGUAGES = {"de": "German", "vi": "Vietnamese"}
 MARKS = {"r": "right", "w": "wrong", "?": "open"}
 
 
 def questions(which="tongue10"):
     cases = json.loads(Path(__file__).with_name(which + ".json").read_text(encoding="utf-8"))
-    if [c["id"] for c in cases] != [f"tongue-{n:02}" for n in range(1, 11)]:
+    if [c["id"] for c in cases] != [f"{LISTS[which]}-{n:02}" for n in range(1, 11)]:
         raise ValueError("Unexpected list")
     result = {}
     for case in cases:
@@ -32,8 +32,10 @@ def listen(folder, language, ask, player=play, which="tongue10"):
     output = folder / f"{language}.json"
     if output.exists():
         raise SystemExit("This language has already been marked.")
-    marks = {}
-    for name, (lang, question) in questions(which).items():
+    marks, cases = {}, questions(which)
+    if not any((folder / f"{name}.wav").is_file() for name in cases):
+        raise SystemExit(f"None of {which}'s clips lie there.")
+    for name, (lang, question) in cases.items():
         if lang != language:
             continue
         clip = folder / f"{name}.wav"
@@ -83,7 +85,7 @@ def main():
     counted = steps.add_parser("score")
     counted.add_argument("folder", type=Path)
     for step in (session, counted):
-        step.add_argument("--list", dest="which", choices=LISTS, default=LISTS[0], help="the list the clips are of")
+        step.add_argument("--list", dest="which", choices=LISTS, default="tongue10", help="the list the clips are of")
     args = parser.parse_args()
     if not args.folder.is_dir():
         raise SystemExit("Use the clip folder from own_sound.py.")

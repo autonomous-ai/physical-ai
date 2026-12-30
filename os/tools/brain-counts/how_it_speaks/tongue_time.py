@@ -34,7 +34,7 @@ def timing(run, which="tongue"):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
-    parser.add_argument("--list", dest="which", choices=("tongue", "feeling"), default="tongue")
+    parser.add_argument("--list", dest="which", choices=("tongue", "tonguevi", "feeling"), default="tongue")
     args = parser.parse_args()
     try:
         timing(args.run, args.which)

@@ -48,6 +48,6 @@ The first command reports language alone, always out of ten. Missing clips, abse
 For the full case, match the same ID in both reports. Only a listener's `right` with a timing `yes` passes.
 Keep the kind open until all ten have been judged. Share only IDs, marks and counts.
 
-`tongue10vi.json` is ten more, all in Vietnamese, for when nobody speaks German: it's cut, listened to and timed in the same way, with
-`--list tongue10vi` behind both `tongue_listen.py` lines. The row then says "Vietnamese, ten", and German stays open. `tongue_read.py` has no key for it.
+`tongue10vi.json` is ten more, all in Vietnamese, for when nobody speaks German: its cases have ids of their own, `tonguevi-01` to `-10`, and a folder of their own. Cut it with
+`own_sound.py RUN FOLDER tonguevi`, put `--list tongue10vi` behind both `tongue_listen.py` lines, and `--list tonguevi` behind `tongue_time.py`. The row then says "Vietnamese, ten", and German stays open. `tongue_read.py` has no key for it.
 The separate `tongue_read.py --clips` check can tell which words the reader found. It cannot settle a listener's mark.

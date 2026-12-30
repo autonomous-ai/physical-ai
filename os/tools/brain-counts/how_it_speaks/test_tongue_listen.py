@@ -106,6 +106,29 @@ class Tongue(unittest.TestCase):
         with self.assertRaises(ValueError):
             L.score(self.folder)
 
+    def test_no_mark_of_one_list_counts_for_the_other(self):
+        """Rebrand's (#13196, 30 December, 11:58): the five in Vietnamese of the mixed list, scored as the other; the other's clips under a forgotten flag; the wrong record in the cutter."""
+        L.listen(self.folder, "vi", lambda _: "r", lambda _: None)
+        with self.assertRaises(ValueError):
+            L.score(self.folder, "tongue10vi")
+        for path in self.folder.iterdir():
+            path.unlink()
+        (self.folder / "tonguevi-02.wav").touch()
+        with self.assertRaises(SystemExit):
+            L.listen(self.folder, "vi", self.fail, self.fail)
+        run = self.folder.parent / "run"
+        run.mkdir()
+        record(run, "tongue")
+        with self.assertRaises((SystemExit, ValueError)), contextlib.redirect_stdout(io.StringIO()):
+            O.main(run, self.folder.parent / "cut", "tonguevi")
+        self.assertFalse(list(self.folder.parent.glob("cut/*.wav")))
+        run = self.folder.parent / "vi"
+        run.mkdir()
+        record(run, "tonguevi")
+        with contextlib.redirect_stdout(io.StringIO()):
+            O.main(run, self.folder.parent / "cutvi", "tonguevi")
+        self.assertEqual(len(list(self.folder.parent.glob("cutvi/tonguevi-*.wav"))), 10)
+
     def test_corrupt_or_wrong_language_marks(self):
         for bad in ["{}", {"tongue-02": "right"}, {"tongue-01": "yes"}, {"unknown": "right"}]:
             (self.folder / "de.json").write_text(json.dumps(bad))

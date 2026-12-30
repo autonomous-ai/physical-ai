@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The lamp's own voice, answer by answer, as it was given to its speaker: for whoever judges how it says a thing.
 
-    python3 -B -I own_sound.py RUN FOLDER tongue|feeling
+    python3 -B -I own_sound.py RUN FOLDER tongue|tonguevi|feeling
 
 `tongue_read.py` and `feeling_listen.py` want the lamp's ten answers as sound. No microphone topic that a lamp's record has can give them: `mic2/audio` has its voice cleaned away, and `mic1/audio` is on in no product
 unit (`PAI_BUS_AUDIO`, os/docs/ears.md). `speaker/play` has it, 24 kHz, to the sample, with nobody of the room in it, and is there whenever the lamp speaks. So the record needs that topic, as `pai-bus record` writes it.
@@ -143,15 +143,15 @@ def main(run, folder, which):
         if pcm is None:
             print(f"{name}: ? {why}")
             continue
-        rate = OURS if which == "tongue" else GIVEN
+        rate = GIVEN if which == "feeling" else OURS
         with wave.open(str(folder / f"{name}.wav"), "wb") as file:
             file.setparams((1, 2, rate, 0, "NONE", ""))
-            file.writeframes(to_16k(pcm) if which == "tongue" else pcm)
+            file.writeframes(pcm if which == "feeling" else to_16k(pcm))
         print(f"{name}: {len(pcm) / 2 / GIVEN:.1f} s")
     print(f"{sum(pcm is not None for _, pcm, _ in found)} of {len(found)} answers cut")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4 or sys.argv[3] not in ("tongue", "feeling"):
+    if len(sys.argv) != 4 or sys.argv[3] not in ("tongue", "tonguevi", "feeling"):
         raise SystemExit(__doc__)
     main(*sys.argv[1:])
