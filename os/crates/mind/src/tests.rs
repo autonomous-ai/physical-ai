@@ -15927,6 +15927,71 @@ async fn a_later_line_is_asked_of_a_rest_with_what_was_said_since() {
     assert_eq!(since.matches("can you hear me?").count(), 1, "{since}");
 }
 
+/// The lamp after two stories were cut, the older one with a "wait", the newer one by a question.
+struct TwoStories;
+
+impl Senses for TwoStories {
+    fn world(&self) -> Option<Value> {
+        Some(standing())
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn own_lines(&self) -> Vec<Own> {
+        let mut own = Since.own_lines();
+        own.truncate(2);
+        own[1].text = "tell me about a gardener".to_owned();
+        own.push(Own {
+            of: vec!["l-2".to_owned()],
+            text: "A gardener had a pear tree.".to_owned(),
+            unheard: "One day it sang.".to_owned(),
+            ..own[0].clone()
+        });
+        own
+    }
+}
+
+/// An answer cut since, which they told nothing to wait in, isn't asked of by itself, so it is told among what was said since. Left out
+/// of both, "I still want to hear the end" fitted the one story on the list, and they heard the end of another (the lamp, 30 Dec, #13196).
+#[tokio::test]
+async fn whoever_is_asked_of_an_older_rest_is_told_what_else_was_cut_since() {
+    let model = Scripted::new(vec![
+        Turn::says(&["Once upon a time. ", "Then a ship came."]),
+        Turn::says(&["A gardener had a pear tree. ", "One day it sang."]),
+        Turn::says(&["It's ten."]),
+        Turn::says(&["One day it sang."]),
+    ]);
+    let mind = Mind::new(
+        model,
+        Arc::new(TwoStories),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    let thinks = Scripted::new(
+        (["no", "first", "none", "no", "first", "none"].iter())
+            .map(|word| Turn::says(&[word]))
+            .collect(),
+    );
+    mind.thinks_first_with(thinks.clone());
+    hear(&mind, line("l-1", "tell me a story")).await;
+    hear(&mind, over("l-2", "tell me about a gardener", "l-1", 14)).await;
+    mind.held.they_said_wait();
+    hear(&mind, over("l-3", "what time is it", "l-2", 23)).await;
+    hear(&mind, line("l-4", "I still want to hear the end")).await;
+    let asked = thinks.asked();
+    let later = &asked.last().unwrap().words;
+    let (rests, since) =
+        (later.split_once("What was said and what happened")).expect("told what was said since");
+    assert!(rests.contains("Then a ship came."), "{later}");
+    assert!(!rests.contains("gardener"), "{later}");
+    assert!(since.contains("A gardener had a pear tree."), "{later}");
+    assert!(
+        since.contains("did not hear: \"One day it sang.\""),
+        "{later}"
+    );
+    assert!(!since.contains("Once upon a time"), "{later}");
+}
+
 /// `words` said over the answer to `of`, of which so much was heard.
 fn over(id: &str, words: &str, of: &str, heard: u32) -> Line {
     Line {
