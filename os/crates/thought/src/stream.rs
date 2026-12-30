@@ -2526,6 +2526,8 @@ pub struct Stream {
     not_in_us: u64,
     /// The last words said when it was held so the last time: until somebody speaks again it is the same silence.
     no_room_since: Option<u64>,
+    /// When its eyes were shut last ([`Self::eyes_closed`]).
+    eyes_shut_us: Option<u64>,
     /// The newest thing that ends it ([`Fresh::over`]).
     over: Option<Over>,
     /// The newest stop or mute ([`Fresh::hushed`]).
@@ -3018,6 +3020,7 @@ impl Stream {
             skill_waits: None,
             not_in_us: 0,
             no_room_since: None,
+            eyes_shut_us: None,
             over: None,
             hushed: None,
             gap: None,
@@ -3648,6 +3651,7 @@ impl Stream {
         self.last_people = None;
         // Nor what a look saw that waited for the thought let go now: whoever shuts its eyes hasn't asked it to tell.
         self.saw_there.clear();
+        self.eyes_shut_us = Some(self.polled_us);
         if !self.running.as_ref().is_some_and(|running| running.seeing) {
             return None;
         }
@@ -4207,9 +4211,11 @@ impl Stream {
             && self.is_there_room(gave_way, view, now_us);
         // A warning is for whoever is there, and for whoever comes. "Stop" was said to something else (the PM on #13270, 31 December); muted, the lamp says nothing at all.
         let why = match warns {
+            // With its eyes shut it lets each place go: what still burns as they open is new to it, and is called out by that look.
             true => (self.hushed.filter(|over| chosen_us < over.at_us))
                 .map(|over| over.why)
-                .filter(|why| *why == MUTED),
+                .filter(|why| *why == MUTED)
+                .or((self.eyes_shut_us >= Some(chosen_us)).then_some("your eyes were shut since")),
             false => self
                 .hushed_since(chosen_us)
                 .or((view.nobody_here).then_some("they went before there was room for it"))
@@ -6984,13 +6990,19 @@ impl Stream {
         }
         // It may be cut where it stands with what was kept ([`brings_the_danger`]).
         let safe = std::mem::take(&mut fresh.safe);
-        let is_over = |kept: &mut ForRoom| {
-            let of = kept.say.action.args.get(pai_msgs::MindTalk::HURTS);
+        let is_over = |say: &pai_msgs::ActRequest| {
+            let of = say.action.args.get(pai_msgs::MindTalk::HURTS);
             let of = of.and_then(Value::as_str);
             of.is_some_and(|of| safe.iter().any(|told| told.starts_with(of)))
         };
-        if let Some(kept) = self.for_room.take_if(is_over) {
+        if let Some(kept) = self.for_room.take_if(|kept| is_over(&kept.say)) {
             self.lets_go(kept.say.id, "you no longer see the danger", now_us);
+        }
+        // Its voice has it just now: does it come back unsaid, it is a warning no more.
+        for (say, ..) in &mut self.offered {
+            if is_over(say) {
+                say.action.args.remove(pai_msgs::MindTalk::HURTS);
+            }
         }
         fresh.no_room.extend(
             std::mem::take(&mut fresh.unsaid)

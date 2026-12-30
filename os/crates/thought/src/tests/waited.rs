@@ -2135,6 +2135,20 @@ async fn a_warning_that_was_not_said_stays_open() {
     };
     for (what, warns, then, view, open) in [
         ("a door", true, Fresh::default(), among(false), true),
+        (
+            "its eyes are shut",
+            true,
+            Fresh::default(),
+            among(false),
+            false,
+        ),
+        (
+            "it is over as its voice has it",
+            true,
+            Fresh::default(),
+            among(false),
+            false,
+        ),
         ("no danger", false, Fresh::default(), among(false), false),
         (
             "they stop it",
@@ -2169,7 +2183,17 @@ async fn a_warning_that_was_not_said_stays_open() {
         }
         stream.poll(1_000_000, &among(true), fresh);
         until_said(&mut stream, 2_000_000, &among(true)).await;
+        if what == "it is over as its voice has it" {
+            let safe = Fresh {
+                safe: vec![hurt.told()],
+                ..Fresh::default()
+            };
+            stream.poll(2_500_000, &among(true), safe);
+        }
         stream.poll(3_000_000, &among(true), unsaid());
+        if what == "its eyes are shut" {
+            stream.eyes_closed();
+        }
         stream.poll(6_000_000, &view, then);
         let mut asked = Vec::new();
         for at_s in [8, 20, 30, 50] {

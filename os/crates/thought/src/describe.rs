@@ -209,6 +209,8 @@ pub struct Said {
     /// badly 28 to 36 (the PM on #13270, 31 December). Only what begins with "badly" counts, so that nobody has to tell a no from its words.
     pub next: String,
     pub hurt: Option<String>,
+    /// It says of that, and it isn't badly.
+    pub harmless: bool,
     pub seen: Option<String>,
 }
 
@@ -269,7 +271,10 @@ pub fn read(answer: &str) -> Said {
             "doing" if yes_or_no(rest) == Some(false) => {}
             "doing" => said.doing = rest.to_owned(),
             "next" => said.next = rest.to_owned(),
-            "hurt" => said.hurt = behind_badly(rest),
+            "hurt" => {
+                said.hurt = behind_badly(rest);
+                said.harmless = said.hurt.is_none() && first_word(rest).is_some();
+            }
             "who" => said.who = in_its_form(rest, &["came", "left"]),
             "thing" => {
                 let how = ["new", "gone", "moved", "changed"];
@@ -956,6 +961,7 @@ impl Describer {
         let took = asked.elapsed();
         let pose = frame.pose;
         self.hurt = None;
+        let harmless = answer.as_ref().is_ok_and(|said| said.harmless);
         let ended = match (answer, beside) {
             (Err(why), _) => Ended::Failed(why),
             // A no is a no, whatever stands beside it; a picture alone has nothing to be the same as.
@@ -1073,7 +1079,8 @@ impl Describer {
                 self.dangers.remove(0);
             }
         }
-        if self.hurt.is_none() && matches!(ended, Ended::Written { .. }) {
+        // An answer without that line says nothing of it.
+        if harmless && matches!(ended, Ended::Written { .. }) {
             let gone = |(at, _): &mut (Option<Pose>, String)| same_place(*at, pose);
             let gone = self.dangers.extract_if(.., gone);
             self.safe.extend(gone.map(|(_, told)| told));
@@ -1161,6 +1168,8 @@ impl Describer {
         self.newest = None;
         (self.meets, self.met) = (None, None);
         self.hurt = None;
+        self.dangers.clear();
+        self.safe.clear();
         self.unwritten.clear();
     }
 }
@@ -2097,25 +2106,25 @@ mod tests {
     async fn a_danger_is_over_once_its_place_shows_none() {
         let burns = "next: the curtain burns\nhurt: badly, who sits there\nseen: A candle.";
         let out = "changed: yes\nthing: gone, the candle\nwho: no\nnext: nothing\nhurt: not at all\nseen: A curtain.";
-        let (_model, mut describer) = describer(&[burns, "no answer", "changed: no", out, out]);
+        let (_model, mut describer) = describer(&[
+            burns,
+            "no answer",
+            "changed: no",
+            "seen: A candle.",
+            out,
+            out,
+        ]);
         let mut over = Vec::new();
-        for n in 0..5 {
+        for n in 0..6 {
             assert!(describer.show(&frame(n * 60 * S, n as u8), n * 60 * S, n));
             ended(&mut describer).await;
             over.push(describer.sees_no_more());
         }
         let told = "What may well happen there next: the curtain burns. Somebody would be hurt by it badly: who sits there.";
         let none = Vec::<String>::new();
-        assert_eq!(
-            over,
-            [
-                none.clone(),
-                none.clone(),
-                none.clone(),
-                vec![told.to_owned()],
-                none
-            ]
-        );
+        let mut expected = vec![none; 6];
+        expected[4] = vec![told.to_owned()];
+        assert_eq!(over, expected);
     }
 
     /// A place with a danger in it hides no other one: whoever comes and whatever is new counts anew. That somebody there does something doesn't, or the candle beside them would be called out at every look.
