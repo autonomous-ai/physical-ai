@@ -240,3 +240,21 @@ async fn what_changes_slowly_where_it_lies_is_asked_about_at_last() {
         assert_eq!((2..=3).contains(&asked), only_new, "{only_new}: {asked}");
     }
 }
+
+/// A question that brought nothing is asked again also where nothing else happens: no clock begins a thought any more that would do it.
+#[tokio::test]
+async fn no_answer_is_asked_for_again_in_a_still_room() {
+    let (model, mut stream) = finds(&["on the left", THERE], &["the mug"; 9]);
+    let first = thinks(&model, &mut stream, 10, DESK, &awake()).await;
+    assert_eq!(first, (1, None));
+    for s in 11..130 {
+        let fresh = Fresh {
+            frames: vec![picture(s * 1_000_000, DESK)],
+            ..Fresh::default()
+        };
+        stream.poll(s * 1_000_000, &awake(), fresh);
+        let_pass(3).await;
+    }
+    assert_eq!(model.where_is.lock().unwrap().len(), 2);
+    assert!(stream.attends().is_some_and(|on| on.at.is_some()));
+}
