@@ -329,9 +329,9 @@ impl Talk {
             if from >= self.way.sent {
                 break;
             }
-            // What came of it would break off at the same place again.
+            // Its sentence would break off at the same place again, also where that began in a part before.
             if part.broke {
-                break;
+                return None;
             }
             // A ring before the words is no part of their sentence.
             if !part.words.trim().is_empty() {

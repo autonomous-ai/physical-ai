@@ -528,3 +528,47 @@ fn the_fifth_word_is_said_while_its_writer_looks() {
         )
     );
 }
+
+/// Somebody speaks into a sentence whose sound broke off (Rebrand, 30 Dec, #13196). It isn't begun once more, also where its first
+/// words were a part of their own: it would break off at the same place. Interrupted before that part, it is, as any sentence.
+#[test]
+fn a_sentence_whose_sound_broke_off_is_not_begun_once_more() {
+    for (first, stands, heard) in [
+        ("Here is the blue ", 14_400, 9_600 + 24_000),
+        ("Here it is. ", 14_400, 9_600 + 24_000),
+        ("Here is the blue ", 4_800, 4_800 + 9_600 + 24_000),
+    ] {
+        let mut talk = Talk::new("t");
+        talk.part(first.to_owned());
+        talk.part("notebook you wanted.".to_owned());
+        (talk.asked, talk.written) = (2, Some(true));
+        talk.sound(0, &[1; 9_600]);
+        talk.sounded(0);
+        talk.sound(1, &[2; 24_000]);
+        talk.lost(1);
+        let mut all = 0;
+        let mut plays = |talk: &mut Talk, to: u64| {
+            while talk.way.sent < to
+                && let Some(block) = talk.way.due()
+            {
+                all += block.samples.len() / 2;
+                talk.way.taken(block);
+                let sent = talk.way.sent;
+                talk.played(&SpeakerPlayed {
+                    of: Some("t".to_owned()),
+                    from: 0,
+                    to: sent,
+                    start_us: 0,
+                    end_us: 1,
+                    level: 0.3,
+                    coming: Vec::new(),
+                    ended: None,
+                });
+            }
+        };
+        plays(&mut talk, stands);
+        talk.once_more();
+        plays(&mut talk, u64::MAX);
+        assert_eq!(all, heard, "{first}, {stands}");
+    }
+}
