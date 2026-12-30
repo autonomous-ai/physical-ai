@@ -81,21 +81,23 @@ def goes_on(last, at, seen, lost):
 
 
 def senses(files):
-    """([(when, whether they work)] by the eyes, [(when, whether anybody is in view)] and [(when, the kind that lasts)], one a 10 s), of the bus."""
+    """([(when, whether they work)] by the eyes, [(when, whether anybody is in view)] and [(when, the kind that lasts)], one a 10 s, and the talks with it to the moment), of the bus."""
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "restless"))
     import real_talk
     real_talk.WANTED = ("world/doing", "world/state")
-    works, there = [], {}
+    works, there, open_at = [], {}, []
     for name in files:
         for at, topic, body in real_talk.rows(name):
             if topic == "world/doing":
                 works.append((at, body.get("kind") in ("working", "reading")))
             else:
+                if body.get("conversation_open"):
+                    open_at.append(at)
                 # A talk that was open for a moment of the ten seconds was open.
                 was = there.get(at // 10_000, (0, {}))[1]
                 there[at // 10_000] = at, {name: body.get(name) for name in ("people_in_view", "heard", "here")} | {"conversation_open": bool(body.get("conversation_open") or was.get("conversation_open"))}
     works, there = sorted(works), [there[slot] for slot in sorted(there)]
-    return works, [(at, (world["people_in_view"] or 0) > 0) for at, world in there], [(at, lasting(world, at, works)) for at, world in there]
+    return works, [(at, (world["people_in_view"] or 0) > 0) for at, world in there], [(at, lasting(world, at, works)) for at, world in there], talks(sorted(open_at))
 
 
 def at_work(works, at):
@@ -136,15 +138,14 @@ def was_otherwise(last, at, kind, lasts):
     return False
 
 
-def talks(lasts):
-    """[(begin, end)] of each talk with it, by the senses. One that is open again within a minute has gone on."""
+def talks(open_at):
+    """[[begin, end]] of each talk with it, by all the times at which one stood open. One that is open again within a minute has gone on."""
     out = []
-    for when, kind in lasts:
-        if kind == "in a talk":
-            if out and when - out[-1][1] <= MINUTE:
-                out[-1][1] = when
-            else:
-                out.append([when, when])
+    for when in open_at:
+        if out and when - out[-1][1] <= MINUTE:
+            out[-1][1] = when
+        else:
+            out.append([when, when])
     return out
 
 
@@ -155,10 +156,10 @@ def missing(there, begin, end):
     return sum(slot not in have for slot in slots) / max(1, len(slots))
 
 
-def kinds(found, named, whoever=COMES, credited=None, lost=(), works=(), lasts=()):
+def kinds(found, named, whoever=COMES, credited=None, lost=(), works=(), lasts=(), had=()):
     """(when, its words, its kind) of each whole thought. In `credited`, for each occasion of somebody who came or left, when it was first known: when its first thought came."""
     talk, sound, comes, known = -10**15, -10**15, -10**15, None
-    began, just, had = {}, None, talks(lasts)
+    began, just = {}, None
     for at, _, _, _, world, text, _ in found:
         told = [named.get(one["part"], {}) if "part" in one else one for one in with_me.of(world, "happened", "entries") or []]
         entries = {(one.get("n"), one.get("kind"), one.get("at_us")) for one in told}
@@ -188,7 +189,8 @@ def kinds(found, named, whoever=COMES, credited=None, lost=(), works=(), lasts=(
                 stays = goes_on(last, at, seen, lost) if last is not None else False
             else:
                 # By the senses alone; what hangs on one thing that happened, by that thing (`its`). A kind that lasts and that no thought fell out of has gone on.
-                stays = last is not None and (kind in ("a sound", "somebody comes or goes", "right after a talk") or just == kind and not was_otherwise(last, at, kind, lasts) or goes_on(last, at, seen, lost))
+                # A minute that the senses saw otherwise comes before all that was asked meanwhile and came to nothing (Arena, 8226914727).
+                stays = last is not None and (kind in ("a sound", "somebody comes or goes", "right after a talk") or not was_otherwise(last, at, kind, lasts) and (just == kind or goes_on(last, at, seen, lost)))
             first = not stays or at - since >= sees.TEN_MIN or before != its
             began[kind] = (at if first else since, at, its)
             if first and credited is not None and kind == "somebody comes or goes":
@@ -348,16 +350,25 @@ def test():
     noisy = [(at, 0, 0, 0, {**one, "heard": {"spoke_ms_ago": 1_000}}, "thought: a grey sky", 0) for at in (0, 2_000, 40_000)]
     assert [kind for _, _, kind, _ in kinds(noisy, {}, works=[(0, True)])] == ["somebody works", "somebody works", UNKNOWN] and [kind for _, _, kind, _ in kinds(noisy[:1], {}, works=[(0, False)])] == ["people talk"]
     # Behind a door no thought falls into the quiet between (Arena, 8226067622): twelve times others talk for 40 s, two minutes apart, three thoughts each. Twelve, as with a thought in each quiet; and one where they never stop.
-    def scenes(heard_until, open_until=0, thinks=(5, 15, 25), eyes_say=False):
-        world = lambda s: {**one, "conversation_open": s % 120 < open_until, "heard": {"spoke_ms_ago": 1_000 if s % 120 < heard_until else 90_000}}  # noqa: E731
-        its = [(s, s * 1_000) for s in range(0, 1_440)]
-        eyes = [(at, eyes_say) for _, at in its]
-        thought = [(at, 0, 0, 0, world(s), "thought: a grey sky", 0) for s, at in its if s % 120 in thinks]
-        return count(kinds(thought, {}, works=eyes, lasts=[(at, lasting(world(s), at, eyes)) for s, at in its if s % 10 == 0]))
+    # Read from a bus as it lies on the disk, both topics each second.
+    def scenes(heard_until, open_until=0, thinks=(5, 15, 25), eyes_say=False, every=120, cut=(), later=0):
+        world = lambda s: {**one, "conversation_open": s % every < open_until, "heard": {"spoke_ms_ago": 1_000 if s % every < heard_until else 90_000}}  # noqa: E731
+        its = [(s, (s + later) * 1_000) for s in range(12 * every)]
+        with tempfile.TemporaryDirectory() as folder:
+            pathlib.Path(folder, "bus.jsonl").write_text("\n".join(json.dumps({"t": topic, "at": at, "b": body}) for s, at in its for topic, body in (("world/doing", {"kind": "working" if eyes_say else "sitting"}), ("world/state", world(s)))))
+            works, _, lasts, had = senses([str(pathlib.Path(folder, "bus.jsonl"))])
+        thought = [(at, 0, 0, 0, world(s), "thought: a grey sky", 0) for s, at in its if s % every in thinks]
+        return count(kinds(thought, {}, lost=[(at, True) for s, at in its if s % every in cut], works=works, lasts=lasts, had=had))
     assert [scenes(40)[2]["people talk"], scenes(40, thinks=(5, 15, 25, 80))[2]["people talk"], scenes(120)[2]["people talk"], scenes(40, eyes_say=True)[2]["people talk"]] == [12, 12, 3, 0]
+    # Two that were let go in each quiet make no talk of it (Arena, 8226914727); nor do they part one that never stops.
+    assert [scenes(until, cut=(60, 90))[2]["people talk"] for until in (40, 120)] == [12, 3]
     # A talk with it, of which no thought was asked: what comes behind each is right after a talk, twelve times, however many thoughts, and nobody only works there.
     of, _, occasions = scenes(0, open_until=30, thinks=(35, 60, 100))
     assert of["right after a talk"] == 36 and occasions["right after a talk"] == 12 and not of["somebody works"], (of, occasions)
+    # So is one of four seconds, wherever the clock's tens fall (Arena's second).
+    for later in range(10):
+        of, _, occasions = scenes(180, open_until=5, thinks=(6, 8), every=180, later=later)
+        assert (of["right after a talk"], sum(of.values()), occasions["right after a talk"]) == (24, 24, 12), (later, of, occasions)
     # The thoughts in one talk are one, though they lie minutes apart; and a quiet of under a minute ends nothing.
     assert scenes(0, open_until=120)[2]["in a talk"] == 3 and scenes(0, open_until=80, thinks=(5, 70))[2]["in a talk"] == 3
     # Over a boundary it counts once in both windows together.
@@ -391,7 +402,7 @@ if __name__ == "__main__":
         its = [at for at, first in credited.items() if inside(first)]
         print(f"\n**{sum(at in seen for at in its)} of the {len(its)} occasions with a face in view.** One without is a case only if somebody in the room says so.")
         if "--bus" in sys.argv:
-            works, there, lasts = senses(sys.argv[sys.argv.index("--bus") + 1:])
+            works, there, lasts, had = senses(sys.argv[sys.argv.index("--bus") + 1:])
             # Without a time given it is the thoughts' own.
             begin, end = max(since, found[0][0] if found else since), min(sees.clock("--to", "2099-01-01 00:00"), found[-1][0] if found else since)
             inside_ = [yes for at, yes in works if begin <= at < end and inside(at)]
@@ -402,6 +413,6 @@ if __name__ == "__main__":
                 print("\nBy the senses (`--bus`): NO TABLE, somebody was in view and there is no `world/doing` of that time.")
             else:
                 print(f"\nBy the senses (`--bus`); `world/state` is missing for {100 * gone:.0f} of 100; the eyes said what somebody does {len(inside_)} times, working or reading in {100 * sum(inside_) / max(1, len(inside_)):.0f} of 100:\n")
-                tell(*count(kinds(found, named, lost=lost, works=works, lasts=lasts), out))
+                tell(*count(kinds(found, named, lost=lost, works=works, lasts=lasts, had=had), out))
         print("\nAs it was till 30 Dec, 11:00, with each face that came or went; no row stands on it:\n")
         tell(*count(kinds(found, named, FACES_TOO, lost=lost), out))
