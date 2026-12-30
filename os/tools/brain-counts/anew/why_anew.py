@@ -33,8 +33,8 @@ ENDS = {
 }
 
 
-def read(paths, topics, start=None, end=None, when=False):
-    """Each message of `topics` in the order of the files: its topic and its body, and with `when` the time it was sent, in ms."""
+def read(paths, topics, start=None, end=None, when=False, boot=False):
+    """Each message of `topics` in the order of the files: its topic and its body, and with `when` the time it was sent, in ms; or with `boot` which start of the program said it, where the record has that."""
     marks = [f'"{topic}"' for topic in topics]
     for path in paths:
         opened = gzip.open(path, "rt") if path.endswith(".gz") else open(path)
@@ -57,7 +57,7 @@ def read(paths, topics, start=None, end=None, when=False):
                     if start and (not at or not start <= at / 1000 < end):
                         continue
                     body = json.loads(base64.b64decode(one["payload_b64"])) if coded else one.get("b") or {}
-                    yield (topic, body, at) if when else (topic, body)
+                    yield (topic, body, at) if when else (topic, body, one["header"].get("boot") if coded else None) if boot else (topic, body)
             except EOFError:
                 pass  # still being written
 
