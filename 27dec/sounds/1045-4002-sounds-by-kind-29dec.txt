@@ -1,0 +1,37 @@
+| kind | right | of | of 10 | what was wrong |
+|---|---:|---:|---:|---|
+| a short answer | 42 | 63 | 6.7 | late 16, stood still for a sound without a word 6, stood still for a line from before, or one never told to its end 2, not said to its end 1 |
+| a long story | 0 | 0 | – | nothing on this lamp |
+| you talk over it | 2 | 5 | 4.0 | late 3 |
+all: 44 of 69, virtual 0; in it 1 that nobody heard at all, as they failed or found no moment
+no case here: somebody stopped it 1
+stood back between two sentences for a timer or a reminder of its own, no silence: 0 times in 0 answers
+asked for again, whole, as the voice had found no moment, and heard then: 0
+answers of which one part was heard and another never came, though nobody ended it: 0
+asked for and never heard: stopped, expired 1
+
+the wrong ones:
+  day29-voice.jsonl.gz  10:56:21  a short answer, 7.3 s, first sound 4059 ms: late
+  day29-voice.jsonl.gz  11:15:37  a short answer, 5.1 s, first sound 2974 ms: late
+  day29-voice.jsonl.gz  11:18:59  you talk over it, 7.7 s, first sound 1873 ms: late
+  day29-voice.jsonl.gz  11:19:21  you talk over it, 2.7 s, first sound 1153 ms: late
+  day29-voice.jsonl.gz  11:23:38  a short answer, 3.4 s, first sound 474 ms: stood still for a sound without a word
+  day29-voice.jsonl.gz  11:25:43  a short answer, 1.6 s, first sound 2829 ms: late
+  day29-voice.jsonl.gz  11:29:01  a short answer, 5.9 s, first sound 721 ms: stood still for a sound without a word
+  day29-voice.jsonl.gz  11:39:08  a short answer, 4.4 s, first sound 3198 ms: late
+  day29-voice.jsonl.gz  11:42:24  you talk over it, 6.5 s, first sound 1222 ms: late
+  day29-voice.jsonl.gz  11:45:32  a short answer, 3.9 s, first sound 1879 ms: late
+  day29-voice.jsonl.gz  11:48:23  a short answer, 1.6 s, first sound 2872 ms: late
+  day29-voice.jsonl.gz  11:48:27  a short answer, 4.0 s, first sound 1627 ms: late
+  day29-voice.jsonl.gz  11:48:42  a short answer, 4.4 s, first sound 2705 ms: late, stood still for a sound without a word
+  day29-voice.jsonl.gz  11:49:47  a short answer, 2.9 s, first sound 582 ms: stood still for a line from before, or one never told to its end
+  day29-voice.jsonl.gz  12:26:52  a short answer, 0.9 s, first sound 1802 ms: late
+  day29-voice.jsonl.gz  13:06:36  a short answer, 1.0 s, first sound 2004 ms: late
+  day29-voice.jsonl.gz  08:58:07  a short answer, 3.0 s, first sound 4167 ms: late
+  day29-voice.jsonl.gz  09:01:31  a short answer, 2.2 s, first sound 1381 ms: late
+  day29-voice.jsonl.gz  09:05:52  a short answer, 1.8 s, first sound 430 ms: stood still for a sound without a word
+  day29-voice.jsonl.gz  09:15:49  a short answer, 6.1 s, first sound 2228 ms: late, stood still for a line from before, or one never told to its end, stood still for a sound without a word
+  day29-voice.jsonl.gz  09:26:47  a short answer, 2.6 s, first sound 2484 ms: late
+  day29-voice.jsonl.gz  09:38:57  a short answer, 2.2 s, first sound 6344 ms: late
+  day29-voice.jsonl.gz  09:44:34  a short answer, 1.1 s, first sound 1428 ms: late, not said to its end
+  day29-voice.jsonl.gz  09:54:26  a short answer, 4.7 s, first sound 767 ms: stood still for a sound without a word

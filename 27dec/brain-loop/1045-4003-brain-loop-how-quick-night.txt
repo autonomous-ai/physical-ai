@@ -1,0 +1,21 @@
+| letters of the answer | pictures | answers | first text, ms | from there to the end, ms | letters a second | whole, ms | within 2 s |
+|---|---|---:|---:|---:|---:|---:|---:|
+| under 432 | 1 or 2 | 811 | 1796 | 1232 | 312 | 3278 | 54 |
+| under 432 | 3 and more | 408 | 2151 | 1216 | 334 | 3522 | 3 |
+| 432 to 480 | 1 or 2 | 433 | 1816 | 1313 | 342 | 3330 | 20 |
+| 432 to 480 | 3 and more | 795 | 2081 | 1312 | 345 | 3558 | 3 |
+| 481 to 533 | 1 or 2 | 340 | 1830 | 1434 | 350 | 3589 | 7 |
+| 481 to 533 | 3 and more | 896 | 2108 | 1375 | 367 | 3674 | 3 |
+| 534 and more | 1 or 2 | 278 | 1799 | 1525 | 387 | 3625 | 9 |
+| 534 and more | 3 and more | 961 | 2087 | 1526 | 387 | 3838 | 0 |
+
+| three and more beside one or two, same quarter, same cause, within five minutes | pairs | first text later by, ms |
+|---|---:|---:|
+| begun by a change | 160 | 367 |
+| begun by the clock | 680 | 292 |
+| both | 840 | 305 |
+
+2220 with three and more had none left beside them; 0 answers without their times
+
+by its first text alone within 2 s: 1 or 2 pictures 1176 of 1862 · 3 and more pictures 1187 of 3060
+- **the pictures: yes** · **the length: no** · **in time by its first text alone, 1 or 2 pictures: no** · **in time by its first text alone, 3 and more pictures: no**
