@@ -616,6 +616,14 @@ const CANT_TELL: &str = "Tell them that you asked for it and can't tell yet whet
 /// What came of a call, as the model reads it right after: the program's codes in words, where a code alone misled it.
 pub(crate) fn in_words(result: &Value) -> Value {
     let mut told = nobody_in_words(result);
+    // The model gets the same fact here as in lately::deed_in_words, while it
+    // can still answer this line. Keep the measurements and any next step.
+    if told["ok"] == true
+        && told["state"] == "done"
+        && let Some(effect @ Effect::Already) = Effect::of_reply(&told)
+    {
+        told["effect_in_words"] = serde_json::json!(effect.in_words());
+    }
     if told["ok"] == "maybe" && told["next"].is_null() {
         told["next"] = CANT_TELL.into();
     }
@@ -637,6 +645,27 @@ const NOT_THERE: &str = "not_there";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unchanged_setting_is_explained_in_the_immediate_reply_only() {
+        let reply = json!({"ok":true, "state":"done", "effect":"already", "changed":false,
+            "result":{"already":true,"was":"normal","now":"normal"}, "next":"kept until restart"});
+        let mut expected = reply.clone();
+        expected["effect_in_words"] = json!(Effect::Already.in_words());
+        assert_eq!(in_words(&reply), expected);
+        assert_eq!(nobody_in_words(&reply), reply);
+        assert!(reply.get("effect_in_words").is_none());
+
+        for other in [
+            json!({"ok":true,"state":"done","thing":"volume","was":50,"now":60}),
+            json!({"ok":true,"state":"done","effect":"partly"}),
+            json!({"ok":true,"state":"done","effect":"nothing"}),
+            json!({"ok":false,"state":"failed","effect":"already"}),
+            json!({"ok":true,"state":"started","effect":"already"}),
+        ] {
+            assert_eq!(in_words(&other), other);
+        }
+    }
 
     /// An act nobody answered for may be done. Its end settles it, whenever that comes, and until then it stands as
     /// not answered. An end whose part can't tell leaves it open. One that failed, or was let go of, did.

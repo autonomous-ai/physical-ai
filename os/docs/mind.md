@@ -596,6 +596,8 @@ without it. It doesn't tell whether memory looked by meaning: one that can't ans
 
 ## The model
 
+When a completed act found the requested setting already in place, the immediate tool reply explains that nothing changed. It keeps the measured values and any next step. Only the model sees this wording.
+
 The fast model the voice's second route asks, from the same settings file (`--second-config`, the
 voice's `second.json`): DeepSeek through the relay, thinking off, at temperature 0.3, when the
 settings name the relay; otherwise the configured `llm_*` chat. A small streamed chat client of its

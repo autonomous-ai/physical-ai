@@ -394,6 +394,8 @@ bằng ms.
 
 ## Mô hình
 
+Khi thao tác hoàn tất mà giá trị đã đúng như yêu cầu từ trước, kết quả trả ngay cho mô hình nói rõ rằng không có gì thay đổi. Các giá trị đo được và bước tiếp theo vẫn được giữ nguyên. Chỉ mô hình nhận thêm lời giải thích này.
+
 Mô hình nhanh mà tuyến thứ hai của giọng nói dùng, lấy từ cùng tệp cài đặt (`--second-config`,
 `second.json` của giọng nói): DeepSeek qua relay, tắt suy nghĩ, nhiệt độ 0,3, khi cài đặt chỉ đến
 relay; nếu không thì là chat `llm_*` đã cấu hình. Một client chat dạng luồng nhỏ của riêng nó
