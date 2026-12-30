@@ -25,6 +25,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+mod replayed;
+
 const USAGE: &str = "usage: pai-thought --bus-root ABSOLUTE_DIR [--second-config FILE] [--models FILE] [--model NAME] [--model-base URL] [--opening FILE]... [--seen-dir DIR] [--clock-file FILE --boot-id ID] [--pictures N]\n\
   --second-config  the voice's second.json: the relay's address and the key's file\n\
   --models         the owner's door (default /etc/pai/models): PROGRAM MODEL [BASE] lines over the robot's own\n\
@@ -876,9 +878,26 @@ fn view(bus: &Bus, known: &mut Known) -> View {
         .and_then(|message| message.parse::<Online>().ok())
         .and_then(|online| online.online);
     (known.online, known.world) = (online, world.is_some());
-    let mut view = stream::view(world.as_ref(), online);
-    let act = (bus.latest(pai_msgs::ActNow::TOPIC).ok().flatten())
-        .filter(|act| !act.expired)
+    let act = bus.latest(pai_msgs::ActNow::TOPIC).ok().flatten();
+    let works = (bus.latest(pai_msgs::TasksProgress::TOPIC).ok()).flatten();
+    let now_us = pai_mind::clock::now_us();
+    view_of(
+        world.as_ref(),
+        online,
+        (act.as_ref(), works.as_ref()),
+        now_us,
+    )
+}
+
+/// The same from what was last said, at `now_us`: a recorded hour has no bus ([`replayed`]).
+fn view_of(
+    world: Option<&Value>,
+    online: Option<bool>,
+    (act, works): (Option<&Message>, Option<&Message>),
+    now_us: u64,
+) -> View {
+    let mut view = stream::view(world, online);
+    let act = (act.filter(|act| !act.expired))
         .and_then(|act| Some((act.header.at_us, act.parse::<pai_msgs::ActNow>().ok()?)));
     if let Some((at_us, mut act)) = act.filter(|(_, act)| act.check().is_ok()) {
         let voice = act.voice.now.iter().chain(&act.voice.waiting);
@@ -890,12 +909,11 @@ fn view(bus: &Bus, known: &mut Known) -> View {
         view.now.waits(&act);
     }
     // Said each second: one that has stopped is no `pai-tasks` to wait for.
-    let heard = |said: &Message| {
-        let ago_us = pai_mind::clock::now_us().saturating_sub(said.header.at_us);
+    let heard = |said: &&Message| {
+        let ago_us = now_us.saturating_sub(said.header.at_us);
         !said.expired && ago_us < pai_ipc::start_asks::STALE_US
     };
-    view.works = (bus.latest(pai_msgs::TasksProgress::TOPIC).ok().flatten())
-        .filter(heard)
+    view.works = (works.filter(heard))
         .and_then(|said| said.parse::<pai_msgs::TasksProgress>().ok())
         .filter(|works| works.check().is_ok());
     view
@@ -919,6 +937,9 @@ fn run_mark(boot: &str, wall_ms: u64) -> String {
 fn main() -> ExitCode {
     // A line of its log never holds it up (`pai_ipc::log_relay`).
     let _log = pai_ipc::log_relay::guard();
+    if std::env::args().nth(1).as_deref() == Some("replay") {
+        return replayed::main(std::env::args().skip(2));
+    }
     let args = match args(std::env::args().skip(1)) {
         Ok(args) => args,
         Err(why) => {
