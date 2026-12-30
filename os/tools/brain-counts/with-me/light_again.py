@@ -21,6 +21,10 @@ No model, no word anybody said: names of lights and counts. A thought's light th
 - *its own is over it already*: "the light you asked for", as fresh: an earlier one of these repeats, or another of its own
 - *not told yet*: what stood there is older than their light, or nothing did
 **Set before the run:** the row with at least half, from ten on, is the cause. *Told*: it knew, and no more words help. *Own*: the words that somebody asked are missing. *Not told yet*: `dimmer` is done to a light that is dimmer by then.
+**Read (print 3760): "not told yet", 20 of 32.** Two questions more, by the world as it stood when that thought began (Reviewer 5, 8204422974):
+- of *not told yet*: **was a sign up on the ring** ("I heard you", "I'm thinking")? As long as one is, `light/show` has the sign alone, and the world goes on telling the light from before. *Set before that run: from half of them on, from ten on, it's this.* None up: the step is to be counted from the light it saw
+- of *its own is over it already*: is that light the *talk's*, by the ask's id? Then the page calls theirs the thinking's own
+*A `dimmer` at the lowest level changes nothing, and stands among "not told yet" too.*
 **What it can't show:** whether the ring really changed: another light may lie over it, and at the lowest step `dimmer` does nothing."""
 import bisect
 import collections
@@ -79,7 +83,7 @@ def rows(names):
                     one = json.loads(text)
                     body = one["b"]
                     if one["t"] == "world/state":       # of 20 kB only this is needed
-                        body = {"conversation_open": body.get("conversation_open"), "self": {"light": (body.get("self") or {}).get("light")}}
+                        body = {"conversation_open": body.get("conversation_open"), "self": {name: (body.get("self") or {}).get(name) for name in ("light", "sign")}}
                     out.append((one["at"], one["t"], body))
                 except (ValueError, KeyError, TypeError, AttributeError):
                     continue
@@ -87,9 +91,11 @@ def rows(names):
 
 
 def count(found):
-    asks, went, steps, ahead = {}, {}, {}, None
+    asks, went, steps, ahead, stood = {}, {}, {}, None, []
     for at, topic, body in found:
-        if topic == "act/request":
+        if topic == "world/state":
+            stood.append((at, bool((body.get("self") or {}).get("sign")), ((body.get("self") or {}).get("light") or {}).get("ask")))
+        elif topic == "act/request":
             if light(body.get("action") or {}) and body.get("from") in ("talk", "thought") and body.get("id") not in asks:
                 asks[body["id"]] = (at, body["from"], way(light(body["action"])), body.get("cause"))
                 if isinstance(body.get("at_us"), (int, float)):
@@ -100,6 +106,14 @@ def count(found):
                     went.setdefault(name, at)
         elif topic == "thought/step":
             steps[body.get("id")] = body.get("at_us")
+    def before(cause):
+        """(whether a sign was up, whose the light was) as that thought began."""
+        began_us = steps.get(cause)
+        n = bisect.bisect_right(stood, (began_us / 1000 + ahead + 1, False, "")) - 1 if began_us is not None and ahead is not None else -1
+        if n < 0 or began_us / 1000 + ahead - stood[n][0] > 3_000:
+            return None, None
+        return stood[n][1], asks[stood[n][2]][1] if stood[n][2] in asks else None
+    count.before = before
     talk = sorted((went[name], what) for name, (_, by, what, _) in asks.items() if by == "talk" and name in went)
     own = sorted((went.get(name), at, what, cause) for name, (at, by, what, cause) in asks.items() if by == "thought" and name in went)
     asked = sorted((at, what, cause) for at, by, what, cause in asks.values() if by == "thought")
@@ -182,7 +196,13 @@ def saw(record, cases):
         whose, n, unit = found[-1] if found else ("", "", "")
         # Told in whole seconds, and the ring's word comes a little behind the light.
         since = at - int(n) * (60_000 if unit == "min" else 1_000) if n else 0
-        out[WHOSE.get(whose, "another light is over it") if since >= went - 1_500 else "not told yet", began] += 1
+        name = WHOSE.get(whose, "another light is over it") if since >= went - 1_500 else "not told yet"
+        out[name, began] += 1
+        sign, light = count.before(cause)
+        if name == "not told yet":
+            out["sign", sign] += 1
+        elif name == "its own is over it already":
+            out["light", light] += 1
     return out
 
 
@@ -195,6 +215,10 @@ def show(out):
     most = max(n, key=n.get)
     said = "fewer than ten: too few to say" if sum(n.values()) < 10 else most if 2 * n[most] >= sum(n.values()) else "no one of them"
     print(f"\n- **{said}**")
+    up, none, unknown = (out["sign", one] for one in (True, False, None))
+    print(f"- as that thought began, of those not told yet: a sign was up on the ring {up} · none was {none} · not known {unknown}: " + ("fewer than ten, too few to say" if up + none < 10 else "**the sign hides it**" if 2 * up >= up + none else "**not the sign**"))
+    print(f"- of its own that is over it already, by the ask's id: the talk's {out['light', 'talk']} · the thinking's {out['light', 'thought']} · not known {out['light', None]}")
+    show.sign = None if up + none < 10 else 2 * up >= up + none
     return said
 
 
@@ -242,9 +266,10 @@ def test():
     assert tell.holds is False and sum(count.again) == len(count.again) / 2, "shut before the second"
     tell(*count(day(2, 0)))
     assert tell.holds is None
-    def page(line, at_s=2):
+    def page(line, at_s=2, sign=None, ask=None):
         """The record beside `day(2, 0)`: each thought was asked `at_s` behind their light, with that line on its page."""
-        count(day(2, 0))
+        worlds = [(1_000_000 + k * 200_000 + at, "world/state", {"self": {"sign": {"what": "x"} if sign else None, "light": {"whose": "lamp", "ask": ask and f"t{k}"}}}) for k in range(25) for at in (-900, 0)] if sign is not None else []
+        count(sorted(day(2, 0) + worlds, key=lambda one: one[0]))
         with tempfile.TemporaryDirectory() as folder:
             pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(json.dumps({"what": "asked", "by": "stream", "id": cause, "at_ms": went + at_s * 1000, "facts": {"round": 1}, "words": {"messages": [{"role": "user", "content": f"x\n{line}\nNow."}]}}) for went, _, cause, _ in count.cases))
             return show(saw(folder, count.cases))
@@ -252,6 +277,10 @@ def test():
     assert page(lit("the light a person asked you for", "2 s")) == "told that somebody asked for it" and page(lit("the person's own light", "1 s")) == "told as the person's own"
     assert page(lit("the light you asked for", "0 s")) == "its own is over it already" and page(lit("breathe, your mood's glow", "0 s")) == "another light is over it"
     assert page(lit("the person's own light", "3 min")) == page("Your light now: warm at level 2 of 5, the person's own light, since before you started.") == page("no such line") == "not told yet"
+    old = "Your light now: warm at level 3 of 5, the person's own light, since 3 min ago."
+    assert [(page(old, sign=sign), show.sign)[1] for sign in (True, False, None)] == [True, False, None]
+    page(lit("the light you asked for", "0 s"), sign=False, ask=True)
+    assert count.before("s0-3000") == (False, "talk")
     assert show(saw("/nonexistent", count.cases[:3])).startswith("fewer")
     with tempfile.TemporaryDirectory() as folder:
         name = pathlib.Path(folder, "bus.jsonl")
