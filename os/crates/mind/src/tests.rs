@@ -14636,6 +14636,80 @@ fn whether_it_is_dark_before_its_eyes_is_told_in_words_as_far_as_they_saw_it_tur
     assert_eq!(nobody_says, None);
 }
 
+/// Its own note of the morning said that its head was stuck, and nothing on its page spoke against it: it told two people so
+/// while it turned to them (the test lamp, 30 Dec, #13196). What pushes, and how its last move went, is told both ways.
+#[test]
+fn that_nothing_pushes_and_how_its_last_move_went_is_told_too() {
+    let now_us = 100_000_000_u64;
+    let told = |pushed: Value, moves: &[(&str, u64, &str, Value)]| {
+        let entries: Vec<Value> = (moves.iter())
+            .map(|(who, ago_s, outcome, why)| {
+                json!({"kind": "outcome", "at_us": now_us - ago_s * 1_000_000,
+                    "went": {"who": who, "what": "move.look_at_face", "outcome": outcome, "why": why}})
+            })
+            .collect();
+        let world = json!({"at_ms": 100_000, "self": {"hand": {"pushed": pushed, "since_us": 96_000_000}},
+            "happened": {"entries": entries}});
+        now::Now::of(&world).words(now_us)
+    };
+    let (none, free) = (Value::Null, "Nothing is pushing against your body.\n");
+    assert_eq!(told(json!(false), &[]), free);
+    assert_eq!(
+        told(json!(false), &[("body", 3, "did", none.clone())]),
+        format!("{free}Your last move, 3 s ago, was done.\n")
+    );
+    // The body says neither: nothing is made of that.
+    assert_eq!(told(none.clone(), &[]), "");
+    // A light, its words and what never began are no move; the newest move counts, whichever was written last.
+    let mixed = [
+        ("body", 9, "did", none.clone()),
+        ("body", 20, "failed", none.clone()),
+        ("light", 2, "did", none.clone()),
+        ("voice", 1, "cut", none.clone()),
+        ("body", 1, "dropped", json!("busy")),
+    ];
+    assert_eq!(
+        told(none.clone(), &mixed),
+        "Your last move, 9 s ago, was done.\n"
+    );
+    // It gave way: that is told as done right behind the move that was stopped, and the stopped one is what counts.
+    let held = [
+        ("body", 5, "cut", json!("hand")),
+        ("body", 4, "did", json!("hand")),
+    ];
+    let stopped = "Your last move, 5 s ago, was cut short, as something pushed against it.\n";
+    assert_eq!(told(json!(false), &held), format!("{free}{stopped}"));
+    assert_eq!(
+        told(json!(true), &held),
+        format!("A hand is pushing your body, for 4 s.\n{stopped}")
+    );
+    for (outcome, why, words) in [
+        (
+            "cut",
+            "replaced",
+            "was cut short, as another move came first",
+        ),
+        (
+            "cut",
+            "outranked",
+            "was cut short, as another move came first",
+        ),
+        ("cut", "interrupted", "was cut short (interrupted)"),
+        ("failed", "asleep", "didn't work, as you were asleep"),
+        ("failed", "servo", "didn't work (servo)"),
+        ("failed", "not_known", "nobody can tell whether it was done"),
+    ] {
+        assert_eq!(
+            told(none.clone(), &[("body", 3, outcome, json!(why))]),
+            format!("Your last move, 3 s ago, {words}.\n")
+        );
+    }
+    // It lies there and waits for help: that says it already.
+    let fell = json!({"at_ms": 100_000, "self": {"posture": {"stand": "folded", "share": 0, "waits_for_hand": true}},
+        "happened": {"entries": [{"at_us": 1, "went": {"who": "body", "what": "move.nod", "outcome": "did"}}]}});
+    assert!(!now::Now::of(&fell).words(now_us).contains("last move"));
+}
+
 /// The talk and the thinking are told what is so now by one function (contract 0.188, section 7):
 /// each fact once, in words with its age, and no clock's count left for the model to read.
 #[test]

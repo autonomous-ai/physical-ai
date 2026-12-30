@@ -4641,6 +4641,8 @@ impl Stream {
             listening: None,
             posture: None,
             sits: None,
+            unpushed: false,
+            moved: None,
             unseen: None,
             last_with: None,
             doing: Vec::new(),

@@ -8692,7 +8692,10 @@ fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
         "Your body: folded, 0% up.\nYou have sat the same way for 12 min.\n"
     );
     let let_go = json!({"self": {"hand": {"pushed": false, "since_us": 5}}});
-    assert_eq!(Now::of(&let_go).words(now), "");
+    assert_eq!(
+        Now::of(&let_go).words(now),
+        "Nothing is pushing against your body.\n"
+    );
 }
 
 /// Only the deed has a place in Thought's history. The bread is a separate countdown.
