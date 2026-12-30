@@ -5,9 +5,12 @@
     three_waits.py test
 
 Bar (Mood 2, #13196, 30 Dec): nine in ten within 1 s, then that question stays where it is and its commit isn't laid.
-One that was given up has no first word in the journal, nor how long it had waited. Those are the ones that came too late as often as not, so
-they aren't left out in silence: HELD wants nine in ten with every one of them counted as late, MISSED means under nine in ten even with every
-one counted as in time. Between the two, or with fewer than ten asked: no verdict."""
+An ask that was given up says one of two things in the journal (`model.rs`):
+  "given up at N ms, without a word yet"         after more than a second it is late, for certain; before that nobody knows what it would have been
+  "given up, and its answer didn't end"          its first word had come and was handed on, and when isn't told
+So HELD wants nine in ten with every one that isn't known counted as late, MISSED means under nine in ten even with every one of those counted
+as in time. Between the two, or with fewer than ten asked: no verdict.
+What this can't see: one given up before the service had sent anything at all has no line, in builds without `fourth/pictures-weighed`."""
 import gzip
 import re
 import sys
@@ -17,35 +20,37 @@ QUESTIONS = {
     "whose words they are": "whose words are these?",
     "whether it goes on with the line before": "does it go on with the line before?",
 }
-ASK = re.compile(r"pai-mind: an ask(?: was given up, and its answer didn't end)?: ([^,;]+), told ")
+ASK = re.compile(r"pai-mind: an ask(?: was given up, and its answer didn't end| was given up at (?P<ms>\d+) ms(?:, without a word yet)?)?: (?P<what>[^,;]+), told ")
+LATE = "given up after more than a second, without a word"
 BEGUN = re.compile(r"begun at (\d+) ms")
 SOON_MS = 1000
 
 
 def read(lines, asks):
     for line in lines:
-        if (hit := ASK.search(line)) and hit[1] in QUESTIONS:
+        if (hit := ASK.search(line)) and hit["what"] in QUESTIONS:
             begun = BEGUN.search(line)
-            asks[hit[1]].append(int(begun[1]) if begun else None)
+            late = hit["ms"] and int(hit["ms"]) > SOON_MS
+            asks[hit["what"]].append(int(begun[1]) if begun else LATE if late else None)
 
 
 def verdict(asks):
-    soon, none = sum(ms is not None and ms <= SOON_MS for ms in asks), asks.count(None)
+    soon, none = sum(isinstance(ms, int) and ms <= SOON_MS for ms in asks), asks.count(None)
     if len(asks) < 10:
         return "no verdict, fewer than ten"
     if soon * 10 >= len(asks) * 9:
         return "HELD"
-    return "MISSED" if (soon + none) * 10 < len(asks) * 9 else "no verdict, it hangs on those given up"
+    return "MISSED" if (soon + none) * 10 < len(asks) * 9 else "no verdict, it hangs on those not known"
 
 
 def tell(asks):
-    print("| | asked | within 1 s | later | given up before a word | the middle | nine in ten | |\n|---|---:|---:|---:|---:|---:|---:|---|")
+    print("| | asked | within 1 s | later | given up after 1 s, no word yet | given up, and not known | the middle of those that began | nine in ten of them | |\n|---|---:|---:|---:|---:|---:|---:|---:|---|")
     for what, name in QUESTIONS.items():
         its = asks[what]
-        begun = sorted(ms for ms in its if ms is not None)
+        begun = sorted(ms for ms in its if isinstance(ms, int))
         soon = sum(ms <= SOON_MS for ms in begun)
         at = lambda share: f"{begun[min(len(begun) - 1, int(len(begun) * share))] / 1000:.1f} s" if begun else "–"
-        print(f"| {name} | {len(its)} | {soon} | {len(begun) - soon} | {its.count(None)} | {at(0.5)} | {at(0.9)} | {verdict(its)} |")
+        print(f"| {name} | {len(its)} | {soon} | {len(begun) - soon} | {its.count(LATE)} | {its.count(None)} | {at(0.5)} | {at(0.9)} | {verdict(its)} |")
 
 
 def test():
@@ -53,10 +58,13 @@ def test():
     told = "Dec 30 11:22:02.2 lamp pai-mind[1]: pai-mind: an ask"
     read([f"{told}: whose words they are, told 9 bytes, functions 0, lines 2; 280 tokens, 2 in the answer; headers at 700 ms, begun at 1001 ms",
           f"{told} was given up, and its answer didn't end: whose words they are, told 9 bytes, functions 0, lines 2",
+          f"{told} was given up at 4100 ms, without a word yet: whose words they are, told 9 bytes, functions 0, lines 2",
+          f"{told} was given up at 600 ms, without a word yet: whose words they are, told 9 bytes, functions 0, lines 2",
+          f"{told} was given up at 2300 ms: whose words they are, told 9 bytes, functions 0, lines 2, pictures 90 bytes",
           f"{told}: who a line is for, told 9 bytes, functions 0, lines 2; begun at 5 ms", "pai-call: line x, 3 words"], asks)
-    assert asks["whose words they are"] == [1001, None] and sum(map(len, asks.values())) == 2
+    assert asks["whose words they are"] == [1001, None, LATE, None, LATE] and sum(map(len, asks.values())) == 5
     assert verdict([900] * 9 + [1001]) == "HELD" and verdict([900] * 9 + [None]) == "HELD"
-    assert verdict([900] * 8 + [None] * 2).endswith("given up") and verdict([900] * 8 + [1001] * 2) == "MISSED"
+    assert verdict([900] * 8 + [None] * 2).endswith("not known") and verdict([900] * 18 + [LATE] * 12) == "MISSED" and verdict([900] * 8 + [1001] * 2) == "MISSED"
     assert verdict([900] * 7 + [1001, 1001, None]) == "MISSED" and verdict([900] * 9).startswith("no verdict")
     print("ok")
 
