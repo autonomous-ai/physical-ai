@@ -102,13 +102,12 @@ def sum_up(got):
     return verdicts
 
 
-def run(ask, dice):
-    jobs = [(turn, case, way) for turn in (1, 2) for case in cases() for way in dice.sample(WAYS, 2)]
-
-    def one(job):
+def answers(ask, all_):
+    """What comes back for each of `all_`, four at a time; none where nothing came twice."""
+    def one(messages):
         for attempt in range(2):
             try:
-                return ask(asked(job[2], job[1]))[-1][1]
+                return ask(messages)[-1][1]
             except urllib.error.HTTPError as why:
                 if why.code < 500 and why.code != 429:
                     raise
@@ -118,7 +117,13 @@ def run(ask, dice):
         return None
 
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        texts = list(pool.map(one, jobs))
+        return list(pool.map(one, all_))
+
+
+def run(ask, dice):
+    jobs = [(turn, case, way) for turn in (1, 2) for case in cases() for way in dice.sample(WAYS, 2)]
+
+    texts = answers(ask, [asked(way, case) for _, case, way in jobs])
     got = {way: [] for way in WAYS}
     rows = list(zip(jobs, texts))
     dice.shuffle(rows)
