@@ -6,7 +6,8 @@
     would_a_friend.py --test
     topics: act/request act/progress mind/decision voice/line hearing/line call/verdict world/events world/state thought/step
 
-`--sheet` writes into FOLDER, for its owner's eyes alone: `sheet.md`, which the two are given; `marks.txt`, to be filled in, one letter a row; `key.json`, which nobody opens before both have handed in theirs.
+`--sheet` writes into FOLDER, for its owner's eyes alone: `sheet.md`, which the two are given; `marks.txt`, to be filled in, one letter a row; `key.json`, which nobody opens before both have handed in theirs; and `doings.csv`, for whoever holds the moments against it (Results, 8224150508) and for no reader: all it did by itself in these
+hours by time, before anything is drawn, `doing_id,hour,at_ms,kinds,people_there`. A row of the sheet has its `doing` in the key.
 **The sheet has people's words in it. It stays on the Mac the recording is on, and goes with it.** Printed are counts alone.
 
 **A row is one thought's doing:** what it said aloud, and each move, light and skill that began, together. No feeling, no note, nothing by another part (the head that follows a face is row 3's), and none that never began. Beside it what a friend in
@@ -23,7 +24,9 @@ Are more than a tenth of a reader's rows **u**, there is no verdict. With people
 import argparse
 import bisect
 import collections
+import csv
 import datetime
+import io
 import itertools
 import json
 import math
@@ -125,14 +128,16 @@ def around(told):
 
 
 def rows_of(told, parts, most=MOST, seed=None):
-    """(the rows, mixed: [{part, words, what, around}], {part: {things, drawn, seconds, hours}})"""
-    draw, out, sums = random.Random(seed), [], {}
+    """(the rows, mixed: [{part, words, what, around}], {part: {things, drawn, seconds, hours}}, all it did by time)"""
+    draw, out, sums, all_of = random.Random(seed), [], {}, []
     all_, at_ = doings(told), around(told)
     placed = [hour_.placed(row) for row in told if row[1] == "world/state"]
     for number, (name, begin, end) in enumerate(parts, 1):
         seconds = sum(n for place, n in hour_.seconds_at(placed, begin, end).items() if place in hour_.PEOPLE)
         its = [one for one in all_ if begin <= one[0] < end]
+        ids = {one[1]: f"D{len(all_of) + n}" for n, one in enumerate(its, 1)}
         there = [(one, at_(one[0], one[1], all_)) for one in its]
+        all_of += [{"doing_id": ids[name_], "hour": number, "at_ms": at, "kinds": " ".join(sorted({one.split(":")[0].replace("it says", "remark") for one in what})), "people_there": int(around_["there"])} for (at, name_, what), around_ in there]
         # By the same measure as the seconds.
         there = [one for one in there if one[1]["there"]]
         drawn = there if len(there) <= most else draw.sample(there, most)
@@ -141,9 +146,9 @@ def rows_of(told, parts, most=MOST, seed=None):
         # A drawn part counts as so much shorter an hour: its marks stand for all.
         for key, more in (("things", len(there)), ("drawn", len(drawn)), ("seconds", seconds * share), ("whole_seconds", seconds), ("hours", seconds >= hour_.LEAST_S), ("alone", len(its) - len(there))):
             one[key] += more
-        out += [{"part": name, "hour": number, "what": what, "around": around_} for (_, _, what), around_ in drawn]
+        out += [{"part": name, "hour": number, "doing": ids[name_], "what": what, "around": around_} for (_, name_, what), around_ in drawn]
     draw.shuffle(out)
-    return out, sums
+    return out, sums, all_of
 
 
 def sheet(rows):
@@ -272,7 +277,9 @@ def test():
     world = [(base + s * 1_000, "world/state", {"people_in_view": 2, "here": {"someone": True}}) for s in range(3_600)]
     told = sorted(hello + world, key=lambda row: row[0])
     assert [(at - base, name, what) for at, name, what in doings(told)] == [(5_500, "s-1", ["act: lean", 'it says: "Under the newspaper!"']), (60_100, "s-2", ["act: lean"])], doings(told)
-    rows, sums = rows_of(told, [("before", base, base + HOUR)], seed=1)
+    rows, sums, all_of = rows_of(told, [("before", base, base + HOUR)], seed=1)
+    assert all_of == [{"doing_id": "D1", "hour": 1, "at_ms": base + 5_500, "kinds": "act remark", "people_there": 1}, {"doing_id": "D2", "hour": 1, "at_ms": base + 60_100, "kinds": "act", "people_there": 1}], all_of
+    assert {row["doing"]: row["what"][0] for row in rows} == {"D1": "act: lean", "D2": "act: lean"} and "D1" not in sheet(rows)
     text = sheet(rows)
     assert len(rows) == 2 and round(sums["before"]["seconds"]) in (3_599, 3_600) and sums["before"]["hours"] == 1, sums
     assert 'somebody to somebody else: "Where are my keys?"' in text and "brr" not in text and "laughed" in text and "talking" not in text and "facing" not in text and "2 in view" in text and "a bunch of keys" in text and '*by itself, 55 s ago: act: lean · it says: "Under the newspaper!"*' in text, text
@@ -294,7 +301,9 @@ def test():
                 told += hours(at, many)
                 given.append((name, at, at + HOUR))
                 at += 2 * HOUR
-        rows, sums = rows_of(sorted(told, key=lambda row: row[0]), given, seed=5)
+        rows, sums, all_of = rows_of(sorted(told, key=lambda row: row[0]), given, seed=5)
+        # All it did is listed, also what isn't drawn, each once and by time.
+        assert len(all_of) == sum(befores) + sum(doors) == len({one["doing_id"] for one in all_of}) and all_of == sorted(all_of, key=lambda one: one["at_ms"]) and {row["doing"] for row in rows} <= {one["doing_id"] for one in all_of}
         # A reader sees the same length of row from either hour.
         assert max(len(row["around"]["did"]) for row in rows) <= LAST
         seen, readers = collections.Counter(), [{}, {}]
@@ -385,11 +394,15 @@ def main():
         missing = [topic for topic in ("world/state", "act/request", "thought/step") if not any(topic == row[1] and begin <= row[0] < end for row in told)]
         if missing:
             sys.exit(f"NOTHING READ of {', '.join(missing)} for {name}: is the bus of that time among the files?")
-    rows, sums = rows_of(told, parts)
+    rows, sums, all_of = rows_of(told, parts)
     folder = pathlib.Path(given.sheet)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    key = {"rows": [{"part": row["part"], "hour": row["hour"], "words": sorted(sees.bag(" ".join(row["what"])))} for row in rows], "parts": sums}
-    for name, text in (("sheet.md", sheet(rows)), ("marks.txt", "\n".join(f"{n} " for n in range(1, len(rows) + 1)) + "\n"), ("key.json", json.dumps(key))):
+    key = {"rows": [{"part": row["part"], "hour": row["hour"], "doing": row["doing"], "words": sorted(sees.bag(" ".join(row["what"])))} for row in rows], "parts": sums}
+    listed = io.StringIO()
+    write = csv.DictWriter(listed, ("doing_id", "hour", "at_ms", "kinds", "people_there"), lineterminator="\n")
+    write.writeheader()
+    write.writerows(all_of)
+    for name, text in (("doings.csv", listed.getvalue()), ("sheet.md", sheet(rows)), ("marks.txt", "\n".join(f"{n} " for n in range(1, len(rows) + 1)) + "\n"), ("key.json", json.dumps(key))):
         path = folder / name
         with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
             file.write(text)
