@@ -1,0 +1,16 @@
+| what happened | of these | that day | door8 | p1-name-no-wait |
+|---|---:|---:|---:|---:|
+| a thing is there, gone or changed | 27 | 27 | 15 | 25 |
+| a call or a talk begins or ends | 26 | 23 | 16 | 20 |
+| what a talk is about, else | 14 | 12 | 6 | 7 |
+| else seen | 14 | 14 | 10 | 12 |
+| somebody comes, joins, comes back | 13 | 12 | 5 | 9 |
+| looks or smiles at the lamp | 12 | 12 | 4 | 4 |
+| talks to the lamp or calls it | 9 | 6 | 3 | 5 |
+| its own body | 7 | 7 | 3 | 5 |
+| looks tired, unwell, happy | 6 | 6 | 0 | 2 |
+| somebody leaves | 6 | 6 | 1 | 4 |
+| laughs | 5 | 4 | 0 | 4 |
+| the air, the light | 3 | 3 | 3 | 3 |
+| all | 142 | 132 | 66 | 100 |
+| a friend would act | 23 | 20 | 6 | 9 |
