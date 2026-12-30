@@ -1,0 +1,18 @@
+4bd5b3d81b, how_often_its_sound.py, 30 Dec 08:02 to 18:02
+
+
+## day30
+| read by | pauses | told how it sounded | of 100 |
+|---|---:|---:|---:|
+| nova | 880 | 825 | 94 |
+| nova, under 0.2 s of speech | 7 | 0 | 0 |
+| parakeet | 4093 | 2529 | 62 |
+| parakeet, under 0.2 s of speech | 897 | 2 | 0 |
+
+nova, without it, by the line's length: 0.2 to 0.5 s: 6 of 24 · to 1 s: 7 of 48 · to 2 s: 14 of 283 · 2 s and more: 28 of 525
+nova, without it, by how soon the line came, over the soonest one: 0 to 256 ms: 27 of 220 · 256 to 279 ms: 15 of 220 · 279 to 314 ms: 7 of 220 · 314 to 923 ms: 6 of 220
+
+parakeet, without it, by the line's length: 0.2 to 0.5 s: 368 of 594 · to 1 s: 276 of 547 · to 2 s: 278 of 718 · 2 s and more: 642 of 2234
+parakeet, without it, by how soon the line came, over the soonest one: 0 to 192 ms: 671 of 1023 · 192 to 210 ms: 390 of 1023 · 210 to 239 ms: 370 of 1023 · 239 to 963 ms: 133 of 1024
+
+**too often without: 3354 of 4973**

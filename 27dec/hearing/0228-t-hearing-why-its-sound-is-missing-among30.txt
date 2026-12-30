@@ -1,0 +1,18 @@
+4bd5b3d81b, how_often_its_sound.py, t1230n-among-30, build b7896042ca
+
+
+## t1230n-among-30
+| read by | pauses | told how it sounded | of 100 |
+|---|---:|---:|---:|
+| nova | 132 | 128 | 97 |
+| nova, under 0.2 s of speech | 1 | 0 | 0 |
+| parakeet | 52 | 45 | 87 |
+| parakeet, under 0.2 s of speech | 1 | 0 | 0 |
+
+nova, without it, by the line's length: 0.2 to 0.5 s: 1 of 8 · to 1 s: 0 of 14 · to 2 s: 2 of 83 · 2 s and more: 1 of 27
+nova, without it, by how soon the line came, over the soonest one: 0 to 236 ms: 4 of 33 · 236 to 263 ms: 0 of 33 · 264 to 283 ms: 0 of 33 · 283 to 404 ms: 0 of 33
+
+parakeet, without it, by the line's length: 0.2 to 0.5 s: 0 of 6 · to 1 s: 1 of 5 · to 2 s: 3 of 20 · 2 s and more: 3 of 21
+parakeet, without it, by how soon the line came, over the soonest one: 0 to 30 ms: 4 of 13 · 30 to 44 ms: 3 of 13 · 52 to 281 ms: 0 of 13 · 283 to 372 ms: 0 of 13
+
+**too often without: 173 of 184**
