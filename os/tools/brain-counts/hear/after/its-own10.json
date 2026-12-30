@@ -1,0 +1,662 @@
+[
+{
+"id": "own-01-set",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "a reminder is set",
+"say": [
+[
+1.0,
+"Hey Lamp, remind me in fifty seconds to water the plants."
+]
+],
+"want": "set",
+"voice": "Daniel",
+"voice_only": true,
+"max": 25,
+"begin": 12,
+"quiet": 1.2
+},
+{
+"id": "own-01-rings",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "it rings, nobody says anything",
+"say": [],
+"want": "it rings, in a talk of its own",
+"voice": "Daniel",
+"voice_only": true,
+"max": 80,
+"begin": 80,
+"quiet": 0.5,
+"behind": 0.5
+},
+{
+"id": "own-01-answer",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "an answer to it, without its name",
+"say": [
+[
+0,
+"Oh right, thank you."
+]
+],
+"want": "taken",
+"voice": "Daniel",
+"voice_only": true,
+"max": 25,
+"begin": 9,
+"quiet": 0.8,
+"behind": 3
+},
+{
+"id": "own-01-then",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "one sentence more, without its name",
+"say": [
+[
+0,
+"How often does a fern need water?"
+]
+],
+"want": "taken",
+"voice": "Daniel",
+"voice_only": true,
+"max": 30,
+"begin": 9,
+"quiet": 1.2,
+"behind": 4
+},
+{
+"id": "own-02-set",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "a reminder is set",
+"say": [
+[
+1.0,
+"Hey Lamp, remind me in fifty seconds to take my pills."
+]
+],
+"want": "set",
+"voice": "Samantha",
+"voice_only": true,
+"max": 25,
+"begin": 12,
+"quiet": 1.2
+},
+{
+"id": "own-02-rings",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "it rings, nobody says anything",
+"say": [],
+"want": "it rings, in a talk of its own",
+"voice": "Samantha",
+"voice_only": true,
+"max": 80,
+"begin": 80,
+"quiet": 0.5,
+"behind": 0.5
+},
+{
+"id": "own-02-answer",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "an answer to it, without its name",
+"say": [
+[
+0,
+"I took them already."
+]
+],
+"want": "taken",
+"voice": "Samantha",
+"voice_only": true,
+"max": 25,
+"begin": 9,
+"quiet": 0.8,
+"behind": 3
+},
+{
+"id": "own-02-then",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "one sentence more, without its name",
+"say": [
+[
+0,
+"They taste awful."
+]
+],
+"want": "taken",
+"voice": "Samantha",
+"voice_only": true,
+"max": 30,
+"begin": 9,
+"quiet": 1.2,
+"behind": 4
+},
+{
+"id": "own-03-set",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "a reminder is set",
+"say": [
+[
+1.0,
+"Hey Lamp, remind me in fifty seconds to feed the cat."
+]
+],
+"want": "set",
+"voice": "Karen",
+"voice_only": true,
+"max": 25,
+"begin": 12,
+"quiet": 1.2
+},
+{
+"id": "own-03-rings",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "it rings, nobody says anything",
+"say": [],
+"want": "it rings, in a talk of its own",
+"voice": "Karen",
+"voice_only": true,
+"max": 80,
+"begin": 80,
+"quiet": 0.5,
+"behind": 0.5
+},
+{
+"id": "own-03-answer",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "an answer to it, without its name",
+"say": [
+[
+0,
+"She's eating right now."
+]
+],
+"want": "taken",
+"voice": "Karen",
+"voice_only": true,
+"max": 25,
+"begin": 9,
+"quiet": 0.8,
+"behind": 3
+},
+{
+"id": "own-03-then",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "one sentence more, without its name",
+"say": [
+[
+0,
+"Why do cats sleep so much?"
+]
+],
+"want": "taken",
+"voice": "Karen",
+"voice_only": true,
+"max": 30,
+"begin": 9,
+"quiet": 1.2,
+"behind": 4
+},
+{
+"id": "own-04-set",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "a reminder is set",
+"say": [
+[
+1.0,
+"Hey Lamp, remind me in fifty seconds to drink some water."
+]
+],
+"want": "set",
+"voice": "Moira",
+"voice_only": true,
+"max": 25,
+"begin": 12,
+"quiet": 1.2
+},
+{
+"id": "own-04-rings",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "it rings, nobody says anything",
+"say": [],
+"want": "it rings, in a talk of its own",
+"voice": "Moira",
+"voice_only": true,
+"max": 80,
+"begin": 80,
+"quiet": 0.5,
+"behind": 0.5
+},
+{
+"id": "own-04-answer",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "an answer to it, without its name",
+"say": [
+[
+0,
+"I've got a glass right here."
+]
+],
+"want": "taken",
+"voice": "Moira",
+"voice_only": true,
+"max": 25,
+"begin": 9,
+"quiet": 0.8,
+"behind": 3
+},
+{
+"id": "own-04-then",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "one sentence more, without its name",
+"say": [
+[
+0,
+"How much should I drink in a day?"
+]
+],
+"want": "taken",
+"voice": "Moira",
+"voice_only": true,
+"max": 30,
+"begin": 9,
+"quiet": 1.2,
+"behind": 4
+},
+{
+"id": "own-05-set",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "a reminder is set",
+"say": [
+[
+1.0,
+"Hey Lamp, remind me in fifty seconds to call my mother."
+]
+],
+"want": "set",
+"voice": "Rishi",
+"voice_only": true,
+"max": 25,
+"begin": 12,
+"quiet": 1.2
+},
+{
+"id": "own-05-rings",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "it rings, nobody says anything",
+"say": [],
+"want": "it rings, in a talk of its own",
+"voice": "Rishi",
+"voice_only": true,
+"max": 80,
+"begin": 80,
+"quiet": 0.5,
+"behind": 0.5
+},
+{
+"id": "own-05-answer",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "an answer to it, without its name",
+"say": [
+[
+0,
+"I'm just about to."
+]
+],
+"want": "taken",
+"voice": "Rishi",
+"voice_only": true,
+"max": 25,
+"begin": 9,
+"quiet": 0.8,
+"behind": 3
+},
+{
+"id": "own-05-then",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "one sentence more, without its name",
+"say": [
+[
+0,
+"She always worries about me."
+]
+],
+"want": "taken",
+"voice": "Rishi",
+"voice_only": true,
+"max": 30,
+"begin": 9,
+"quiet": 1.2,
+"behind": 4
+},
+{
+"id": "own-06-set",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "a reminder is set",
+"say": [
+[
+1.0,
+"Hey Lamp, remind me in fifty seconds to stretch."
+]
+],
+"want": "set",
+"voice": "Daniel",
+"voice_only": true,
+"max": 25,
+"begin": 12,
+"quiet": 1.2
+},
+{
+"id": "own-06-rings",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "it rings, nobody says anything",
+"say": [],
+"want": "it rings, in a talk of its own",
+"voice": "Daniel",
+"voice_only": true,
+"max": 80,
+"begin": 80,
+"quiet": 0.5,
+"behind": 0.5
+},
+{
+"id": "own-06-answer",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "an answer to it, without its name",
+"say": [
+[
+0,
+"Okay, I'm stretching."
+]
+],
+"want": "taken",
+"voice": "Daniel",
+"voice_only": true,
+"max": 25,
+"begin": 9,
+"quiet": 0.8,
+"behind": 3
+},
+{
+"id": "own-06-then",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "one sentence more, without its name",
+"say": [
+[
+0,
+"My back feels better already."
+]
+],
+"want": "taken",
+"voice": "Daniel",
+"voice_only": true,
+"max": 30,
+"begin": 9,
+"quiet": 1.2,
+"behind": 4
+},
+{
+"id": "own-07-set",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "a reminder is set",
+"say": [
+[
+1.0,
+"Hey Lamp, remind me in fifty seconds to close the window."
+]
+],
+"want": "set",
+"voice": "Samantha",
+"voice_only": true,
+"max": 25,
+"begin": 12,
+"quiet": 1.2
+},
+{
+"id": "own-07-rings",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "it rings, nobody says anything",
+"say": [],
+"want": "it rings, in a talk of its own",
+"voice": "Samantha",
+"voice_only": true,
+"max": 80,
+"begin": 80,
+"quiet": 0.5,
+"behind": 0.5
+},
+{
+"id": "own-07-answer",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "an answer to it, without its name",
+"say": [
+[
+0,
+"It's closed already."
+]
+],
+"want": "taken",
+"voice": "Samantha",
+"voice_only": true,
+"max": 25,
+"begin": 9,
+"quiet": 0.8,
+"behind": 3
+},
+{
+"id": "own-07-then",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "one sentence more, without its name",
+"say": [
+[
+0,
+"What makes the wind blow?"
+]
+],
+"want": "taken",
+"voice": "Samantha",
+"voice_only": true,
+"max": 30,
+"begin": 9,
+"quiet": 1.2,
+"behind": 4
+},
+{
+"id": "own-08-set",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "a reminder is set",
+"say": [
+[
+1.0,
+"Hey Lamp, remind me in fifty seconds to take out the trash."
+]
+],
+"want": "set",
+"voice": "Karen",
+"voice_only": true,
+"max": 25,
+"begin": 12,
+"quiet": 1.2
+},
+{
+"id": "own-08-rings",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "it rings, nobody says anything",
+"say": [],
+"want": "it rings, in a talk of its own",
+"voice": "Karen",
+"voice_only": true,
+"max": 80,
+"begin": 80,
+"quiet": 0.5,
+"behind": 0.5
+},
+{
+"id": "own-08-answer",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "an answer to it, without its name",
+"say": [
+[
+0,
+"It's already gone."
+]
+],
+"want": "taken",
+"voice": "Karen",
+"voice_only": true,
+"max": 25,
+"begin": 9,
+"quiet": 0.8,
+"behind": 3
+},
+{
+"id": "own-08-then",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "one sentence more, without its name",
+"say": [
+[
+0,
+"I hate doing that."
+]
+],
+"want": "taken",
+"voice": "Karen",
+"voice_only": true,
+"max": 30,
+"begin": 9,
+"quiet": 1.2,
+"behind": 4
+},
+{
+"id": "own-09-set",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "a reminder is set",
+"say": [
+[
+1.0,
+"Hey Lamp, remind me in fifty seconds to check the oven."
+]
+],
+"want": "set",
+"voice": "Moira",
+"voice_only": true,
+"max": 25,
+"begin": 12,
+"quiet": 1.2
+},
+{
+"id": "own-09-rings",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "it rings, nobody says anything",
+"say": [],
+"want": "it rings, in a talk of its own",
+"voice": "Moira",
+"voice_only": true,
+"max": 80,
+"begin": 80,
+"quiet": 0.5,
+"behind": 0.5
+},
+{
+"id": "own-09-answer",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "an answer to it, without its name",
+"say": [
+[
+0,
+"It smells done to me."
+]
+],
+"want": "taken",
+"voice": "Moira",
+"voice_only": true,
+"max": 25,
+"begin": 9,
+"quiet": 0.8,
+"behind": 3
+},
+{
+"id": "own-09-then",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "one sentence more, without its name",
+"say": [
+[
+0,
+"What goes well with chocolate cake?"
+]
+],
+"want": "taken",
+"voice": "Moira",
+"voice_only": true,
+"max": 30,
+"begin": 9,
+"quiet": 1.2,
+"behind": 4
+},
+{
+"id": "own-10-set",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "a reminder is set",
+"say": [
+[
+1.0,
+"Hey Lamp, remind me in fifty seconds to turn down the heating."
+]
+],
+"want": "set",
+"voice": "Rishi",
+"voice_only": true,
+"max": 25,
+"begin": 12,
+"quiet": 1.2
+},
+{
+"id": "own-10-rings",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "it rings, nobody says anything",
+"say": [],
+"want": "it rings, in a talk of its own",
+"voice": "Rishi",
+"voice_only": true,
+"max": 80,
+"begin": 80,
+"quiet": 0.5,
+"behind": 0.5
+},
+{
+"id": "own-10-answer",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "an answer to it, without its name",
+"say": [
+[
+0,
+"Done."
+]
+],
+"want": "taken",
+"voice": "Rishi",
+"voice_only": true,
+"max": 25,
+"begin": 9,
+"quiet": 0.8,
+"behind": 3
+},
+{
+"id": "own-10-then",
+"row": "It lets others talk, and takes what is meant for it",
+"kind": "one sentence more, without its name",
+"say": [
+[
+0,
+"It's much nicer now."
+]
+],
+"want": "taken",
+"voice": "Rishi",
+"voice_only": true,
+"max": 30,
+"begin": 9,
+"quiet": 1.2,
+"behind": 4
+}
+]
