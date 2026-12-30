@@ -1,0 +1,39 @@
+in it: act/progress 10440, call/pause 19765, call/verdict 13717, hearing/line 32534, hearing/turn 180454, mind/decision 900, speaker/played 39984, voice/saying 997
+147 answers heard, 147 of them with the moment their sound came
+heard over a second after the ask: 46 of 147; 0 of these while or right after (0.3 s) another line of the lamp's own sounded, so 46 of 147 where nothing of its own did
+from the ask until its sound is here: the middle 324 ms, nine in ten 542
+from there until it is heard: the middle 161 ms, nine in ten 2872
+
+| waits for | in how many over 0.2 s | over 0.5 s | mean of all, ms | the longest |
+|---|---:|---:|---:|---:|
+| they talk | 36 | 29 | 527 | 13160 |
+| the asker | 0 | 0 | 0 | 0 |
+| not judged | 52 | 35 | 493 | 9600 |
+| its own | 0 | 0 | 0 | 0 |
+| nothing | 6 | 2 | 107 | 2402 |
+
+the lines not judged, where that took over 0.2 s, were in the end: no words 24, for somebody else 18, for the lamp 10
+stood still over 0.2 s for a line without a word in the end: 25; a person in it by the ears, of a hundred: 50 and more 16, less 8, not said 1  [0, 2, 3, 3, 4, 38, 45, 46, 55, 84, 86, 95, 99, 99, 99, 99, 100, 100, 100, 100, 100, 100, 100, 100]
+
+the longest:
+  17:11:21  296 + 22775 ms: they talk 13160, not judged 9600  (for the lamp)  asked for 3 times  b5d.46c12-1759-p3-s1
+  10:42:03  292 + 13187 ms: they talk 10190, not judged 2970  (no words)  asked for 2 times  af9.16b51d-801-p2-s1
+  18:01:43  583 + 8743 ms: not judged 7810, they talk 900  (for the lamp)  asked for 2 times  b5d.46c12-4726-p2-s1
+  17:00:03  431 + 8701 ms: they talk 4400, not judged 4290  (for the lamp)  asked for 2 times  6b5d.46c12-990-p2-s1
+  17:01:17  420 + 6289 ms: they talk 3150, not judged 3130  (for somebody else)  2e6b5d.46c12-1043-s1
+  09:38:57  654 + 5690 ms: not judged 2870, they talk 2810  (for somebody else)  4470d9.81123-3149-s1
+  10:36:26  267 + 5606 ms: they talk 5160, not judged 430  (for the lamp)  f7daf9.16b51d-695-s1
+  16:50:10  476 + 4535 ms: they talk 3140, not judged 1380  (for somebody else)  12e6b5d.46c12-499-s1
+  17:21:54  396 + 4444 ms: they talk 3110, not judged 1330  (for somebody else)  2e6b5d.46c12-2508-s1
+  16:17:39  345 + 4059 ms: not judged 2690, they talk 1320  (for somebody else)  e40956.3ba60-2454-s1
+  08:58:07  330 + 3837 ms: not judged 2240, they talk 1590  (no words)  f4470d9.81123-434-s1
+  10:56:21  256 + 3803 ms: they talk 3060, not judged 730  (no words)  fcc754c.333d-1812-s1
+  17:23:59  302 + 3673 ms: they talk 2390, not judged 1270  (no words)  2e6b5d.46c12-2568-s1
+  11:39:08  292 + 2906 ms: they talk 2340, not judged 550  (for somebody else)  fcc754c.333d-3866-s1
+
+if it waited for words: of 60 answers held over 0.2 s 43 begin sooner, by 1.1 s in the middle, 79.7 s in all
+of these stand still again: 11, after 0.80 s in the middle; for a line that was open already 8, for a new one 3
+  the line that stops it was in the end: for somebody else 7, for the lamp 3, no words 1
+  those that go on begin over a line that was in the end: no words 22, for somebody else 3, for the lamp 1
+from a line's beginning until its first word is told: 3852 lines, the middle 0.46 s, nine in ten 0.89
+NOT TO BE SAID: between
