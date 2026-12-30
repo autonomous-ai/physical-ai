@@ -89,18 +89,30 @@ def kinds(found, named, whoever=COMES, credited=None):
         yield at, words, kind, first
 
 
-def who_came(found, named, whoever=COMES):
-    """(when, came or went, whether a face was in view within the minute around it) of each new one, as a thought first had it. For whoever left, around the last sign of them (`since_us`): the world says "left" a minute after that and later, so that their face is never within the minute (Reviewer 5, 8210164970). The world's own "somebody is here" is no witness: it is set in the very step that says that somebody came, by a voice alone as well
-    (Arena, 8209875267): in the hour alone of 30 December four came and went, and nobody did."""
-    known, out, faces = None, [], []
-    for at, _, _, _, world, _, _ in found:
+def pages(folder):
+    """(when by the day's clock, when by the lamp's own, the world) of each page the thinking was given, also of one that no whole thought came of."""
+    return [(row["at_ms"], row["at_us"], with_me.of(row, "words", "world") or {}) for row in with_me.rows(folder) if row.get("by") == "stream" and row.get("what") == "facts"]
+
+
+def who_came(found, named, seen, whoever=COMES):
+    """(when, came or went, whether a face was in view within the minute around it) of each new one, as a whole thought first had it. The world's own "somebody is here" is no witness: it is set in the very step that says that somebody came, by a voice alone as well
+    (Arena, 8209875267): in the hour alone of 30 December four came and went, and nobody did. The face is looked for in `seen`, all pages, around the last sign of them (`since_us`): the world says "left" a minute after that and later (Reviewer 5, 8210164970).
+    When that was is told by the page that first had it, whose two clocks are one moment, and not by when a thought was whole (Arena, 8210501909)."""
+    told = lambda world: {(one.get("n"), one.get("kind"), one.get("at_us")): one.get("since_us") or one.get("at_us") for one in (named.get(one["part"], {}) if "part" in one else one for one in with_me.of(world, "happened", "entries") or [])}  # noqa: E731
+    faces, signs = [], {}
+    for at_ms, at_us, world in seen:
         if (world.get("people_in_view") or 0) > 0:
-            faces.append(at)
-        told = [named.get(one["part"], {}) if "part" in one else one for one in with_me.of(world, "happened", "entries") or []]
-        entries = {(one.get("n"), one.get("kind"), one.get("at_us"), one.get("since_us")) for one in told}
-        out += [(at, kind, at - max(0, (then or 0) - (sign or then or 0)) / 1_000) for _, kind, then, sign in sorted(entries - (entries if known is None else known), key=str) if kind in whoever]
+            faces.append(at_ms)
+        for one, sign in told(world).items():
+            signs.setdefault(one, at_ms - max(0, at_us - (sign or at_us)) / 1_000)
+    known, out = None, []
+    for at, _, _, _, world, _, _ in found:
+        entries = set(told(world))
+        for one in sorted(entries - (entries if known is None else known), key=str):
+            if one[1] in whoever:
+                out.append((at, one[1], any(abs(face - signs.get(one, at)) <= MINUTE for face in faces)))
         known = entries if known is None else known | entries
-    return [(at, kind, any(abs(face - sign) <= MINUTE for face in faces)) for at, kind, sign in out]
+    return out
 
 
 def count(found, without=()):
@@ -176,11 +188,16 @@ def test():
     world = lambda n, seen, **more: {"people_in_view": seen, "here": {"someone": True}, "happened": {"entries": [{"n": k, "kind": "arrived", "at_us": k} for k in range(n)]}, **more}  # noqa: E731
     steps = ((0, 1, 0, False), (10, 2, 0, False), (100, 2, 0, False), (200, 3, 0, False), (230, 3, 1, False), (900, 4, 0, True), (1_100, 4, 0, False))
     found, credited = [(at * 1_000, 0, 0, 0, world(n, seen, conversation_open=talk), "thought: a grey sky", 0) for at, n, seen, talk in steps], {}
-    assert who_came(found, {}) == [(10_000, "arrived", False), (200_000, "arrived", True), (900_000, "arrived", False)], who_came(found, {})
+    # Told as it came about: its page's own clock stands at the entry's time.
+    seen_pages = [(at, n - 1, given) for (at, _, _, _, given, _, _), (_, n, _, _) in zip(found, steps)]
+    assert who_came(found, {}, seen_pages) == [(10_000, "arrived", False), (200_000, "arrived", True), (900_000, "arrived", False)], who_came(found, {}, seen_pages)
     assert list(kinds(found, {}, credited=credited)) and credited == {10_000: 10_000, 200_000: 200_000}, "the one in a talk is no occasion"
-    # Somebody in view all the time gets up and goes: told 70 s after the last sign of them. The same with no face at all.
-    gone = lambda seen: [(at * 1_000, 0, 0, 0, {"people_in_view": seen if at <= 100 else 0, "happened": {"entries": [{"n": 1, "kind": "left", "at_us": 170 * 10**6, "since_us": 100 * 10**6}] if at >= 170 else []}}, "", 0) for at in range(0, 200, 5)]  # noqa: E731
-    assert [who_came(gone(seen), {}) for seen in (1, 0)] == [[(170_000, "left", True)], [(170_000, "left", False)]]
+    # Somebody in view goes: their face last seen 55 s before the last sign of them, "left" told 70 s after it, and the first whole thought 0, 5, 10 and 40 s behind that. The two clocks begin elsewhere.
+    def gone(seen, late):
+        given = lambda s: {"people_in_view": seen if s <= 45 else 0, "happened": {"entries": [{"n": 1, "kind": "left", "at_us": 170 * 10**6, "since_us": 100 * 10**6}] if s >= 170 else []}}  # noqa: E731
+        its = [(9_000_000 + s * 1_000, s * 10**6, given(s)) for s in range(0, 300, 5)]
+        return who_came([(at, 0, 0, 0, one, "", 0) for at, us, one in its if not 170 * 10**6 <= us < (170 + late) * 10**6], {}, its)
+    assert [gone(1, late) for late in (0, 5, 10, 40)] == [[(9_170_000 + late * 1_000, "left", True)] for late in (0, 5, 10, 40)] and gone(0, 10) == [(9_180_000, "left", False)]
     # An hour alone is six of ten minutes, and whoever is gone for over a minute has begun anew.
     alone = [(n * 20, f"q{n}", empty) for n in range(180)]
     assert day([(at, "a grey sky", world) for at, _, world in alone])[1][2]["nobody there"] == 6
@@ -204,7 +221,7 @@ if __name__ == "__main__":
         since = sees.clock("--from", "2026-01-01 00:00")
         show = lambda at: f"{sees.datetime.datetime.fromtimestamp(at / 1_000, with_me.ZONE):%d., %H:%M:%S}"  # noqa: E731
         inside = lambda at: at >= since and not any(a <= at < b for a, b in out)  # noqa: E731
-        came = who_came(found, named)
+        came = who_came(found, named, pages(sys.argv[1]))
         print("\nEach who came or left, whether a face was in view within a minute of it (of the last sign of them, for who left), and the first thought of its occasion; none where a talk or a sound went before:\n\n| when | | a face | its occasion began |\n|---|---|---|---|")
         for at, kind, face in came:
             if inside(at):
