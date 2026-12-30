@@ -22,7 +22,7 @@ fn put(root: &Path, name: &str, off: bool) {
 fn every_folder_not_loaded_says_why() {
     let root = tempfile::tempdir().unwrap();
     // On, turned off, and a former core skill's name left by an older install.
-    let folders = [("curtsy", false), ("bow", true), ("stuffy-air", false)];
+    let folders = [("curtsy", false), ("bow", true), ("sip-of-water", false)];
     for (name, off) in folders {
         put(root.path(), name, off);
     }
@@ -41,5 +41,5 @@ fn every_folder_not_loaded_says_why() {
             .any(|line| line.ends_with(&format!("{name}: {why}")))
     };
     assert!(says("bow", pai_skills::OFF_WHY), "{passed:?}");
-    assert!(says("stuffy-air", pai_skills::RETIRED_WHY), "{passed:?}");
+    assert!(says("sip-of-water", pai_skills::RETIRED_WHY), "{passed:?}");
 }
