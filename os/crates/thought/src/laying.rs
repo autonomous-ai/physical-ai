@@ -21,6 +21,8 @@ pub struct Numbers {
     pub moved: f32,
     /// How long before the newest the older one was taken: the longer, the sooner it's the room that differs and not the fit.
     pub apart_us: u64,
+    /// How light the older one is and the newest, 0 to 255: whether it was by night that they weren't laid. None where one can't be read.
+    pub light: [Option<u8>; 2],
     /// How many of 100 cells differ in the two as they are. None where one can't be read.
     pub before: Option<usize>,
     /// The part of the newest picture that both show, and how many of its cells differ once they are laid. None where they don't fit.
@@ -33,10 +35,11 @@ pub struct Numbers {
 impl std::fmt::Display for Numbers {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let cells = |cells: Option<usize>| cells.map_or("-".to_owned(), |cells| cells.to_string());
+        let [was, is] = self.light.map(|light| cells(light.map(usize::from)));
         let [older, newest] = self.somebody.map(|one| if one { "yes" } else { "no" });
         write!(
             f,
-            "an older picture beside the newest: taken {} s before, moved {:.3}, ",
+            "an older picture beside the newest: taken {} s before, moved {:.3}, light {was} and {is}, ",
             self.apart_us / 1_000_000,
             self.moved
         )?;
@@ -94,14 +97,22 @@ impl Laying {
         let work = move || {
             let began = Instant::now();
             let differ =
-                |older: &[u8], newest: &[u8]| Some(Grey::of(newest)?.differs(&Grey::of(older)?));
-            let before = differ(&older, &newest);
+                |older: Option<&Grey>, newest: Option<&Grey>| Some(newest?.differs(older?));
+            let as_they_are = [Grey::of(&older), Grey::of(&newest)];
+            let light = as_they_are
+                .each_ref()
+                .map(|one| one.as_ref().map(Grey::light));
+            let before = differ(as_they_are[0].as_ref(), as_they_are[1].as_ref());
             let goes_on = || !gone.load(Ordering::Relaxed);
             let on = laid_while(&older, &was, &newest, &now, &goes_on);
-            let laid = on.map(|on| (on.shown, differ(&on.older, &on.newer)));
+            let laid = on.map(|on| {
+                let cut = [Grey::of(&on.older), Grey::of(&on.newer)];
+                (on.shown, differ(cut[0].as_ref(), cut[1].as_ref()))
+            });
             let _ = tell.send(Numbers {
                 moved,
                 apart_us: on_us.saturating_sub(of_us),
+                light,
                 before,
                 laid,
                 somebody,
@@ -160,6 +171,7 @@ mod tests {
         let numbers = Numbers {
             moved: 0.1234,
             apart_us: 40_900_000,
+            light: [Some(96), Some(11)],
             before: Some(31),
             laid: Some(([0.0, 0.1, 0.9, 1.0], Some(2))),
             somebody: [true, false],
@@ -167,18 +179,59 @@ mod tests {
         };
         assert_eq!(
             numbers.to_string(),
-            "an older picture beside the newest: taken 40 s before, moved 0.123, both show 0.00 0.10 0.90 1.00, cells 31 before and 2 laid, \
+            "an older picture beside the newest: taken 40 s before, moved 0.123, light 96 and 11, both show 0.00 0.10 0.90 1.00, cells 31 before and 2 laid, \
              somebody in the older yes, in the newest no, 91 ms"
         );
         let numbers = Numbers {
+            light: [None, Some(11)],
             before: None,
             laid: None,
             ..numbers
         };
         assert_eq!(
             numbers.to_string(),
-            "an older picture beside the newest: taken 40 s before, moved 0.123, not laid, cells - before, somebody in the older yes, in the newest no, 91 ms"
+            "an older picture beside the newest: taken 40 s before, moved 0.123, light - and 11, not laid, cells - before, somebody in the older yes, in the newest no, 91 ms"
         );
+    }
+
+    /// A picture by day and one by night aren't laid, and the line says which was which.
+    #[test]
+    fn it_says_how_light_they_are() {
+        let [older, newest] = crate::laid::tests::two_looks(0.1).map(|(_, pose)| pose);
+        let look = |at_us, light: u8, pose| {
+            let mut jpeg = Vec::new();
+            jpeg_encoder::Encoder::new(&mut jpeg, 90)
+                .encode(
+                    &vec![light; 320 * 240],
+                    320,
+                    240,
+                    jpeg_encoder::ColorType::Luma,
+                )
+                .unwrap();
+            Frame {
+                at_us,
+                jpeg,
+                changed_pct: None,
+                large: None,
+                pose: Some(pose),
+            }
+        };
+        let mut laying = Laying::default();
+        laying.begin(&look(1, 120, older), &look(2, 9, newest), [false; 2]);
+        let until = Instant::now() + std::time::Duration::from_secs(20);
+        let numbers = loop {
+            if let Some(numbers) = laying.taken() {
+                break numbers;
+            }
+            assert!(Instant::now() < until);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        };
+        let light = numbers.light.map(Option::unwrap);
+        assert!(
+            light[0].abs_diff(120) < 3 && light[1].abs_diff(9) < 3,
+            "{numbers}"
+        );
+        assert_eq!(numbers.laid, None);
     }
 
     /// Whoever lets go of it ends the work on its thread, which holds the last of the picture.
