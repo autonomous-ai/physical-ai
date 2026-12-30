@@ -126,6 +126,9 @@ const VOICE_LATELY_US: u64 = 60_000_000;
 /// `world/events`' two words of it.
 const TALKING: &str = "talking";
 const TALKING_OVER: &str = "talking_over";
+/// And one that comes only behind a line that had words and was said to somebody (contract 0.568). It names no line, so nothing
+/// else here would find it, and a marked line has to look like one with no words: no program is told it.
+const OTHERS_QUIET: &str = "others_quiet";
 /// The line ids kept, of those told and of those marked.
 const KEPT: usize = 256;
 /// The wait for the topic itself, the others read without one.
@@ -577,6 +580,9 @@ impl Marks {
             return Some(message);
         };
         let topic = message.header.topic.as_str();
+        if topic == WorldEvent::TOPIC && body["kind"] == OTHERS_QUIET {
+            return None;
+        }
         let mut took = false;
         if topic == WorldState::TOPIC
             && let Some(own) = body.get_mut("self").and_then(Value::as_object_mut)
@@ -1667,6 +1673,11 @@ mod tests {
                 Some(json!({"scopes": [scope]}))
             );
         }
+        // That people have stopped talking to each other comes behind a line that had words, and names none.
+        let quiet = json!({"kind": "others_quiet", "at_us": 20_000_000, "ref": null, "since_us": 9_000_000});
+        assert_eq!(told(WorldEvent::TOPIC, quiet), None);
+        let came = json!({"kind": "arrived", "at_us": 20_000_000, "ref": null, "since_us": null});
+        assert_eq!(told(WorldEvent::TOPIC, came.clone()), Some(came));
         // A marked line's own id in a list.
         let lines = json!({"of": ["l1", "l2"], "n": 1});
         assert_eq!(told("a/b", lines), Some(json!({"of": ["l2"], "n": 1})));
