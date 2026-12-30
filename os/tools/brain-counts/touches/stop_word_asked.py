@@ -13,7 +13,10 @@ nothing is started. It prints counts, seconds and our own codes: no word anybody
 
 **Bar, set before any run (30 Dec 2026):** 9 of 10 answered within 1 s. The better reading takes 1.3 s in the middle, so slower than that and 9 of 10 holds
 can't be over in 2 s, whatever else is mended. Fewer than 20 questions say nothing."""
-import argparse, collections, datetime, gzip, re, statistics, sys  # noqa: E401
+import argparse, collections, datetime, os, re, statistics, sys  # noqa: E401
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import nobody  # noqa: E402
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
 WAS = re.compile(r"pai-call: a stop word was (.+) \(asked, (\d+) ms\)")
@@ -35,9 +38,7 @@ def clock(text):
 
 def lines(names):
     for name in names:
-        with open(name, "rb") as plain:
-            packed = plain.read(2) == b"\x1f\x8b"
-        with (gzip.open if packed else open)(name, "rt", errors="replace") as text:
+        with nobody.text_of(name) as text:
             yield from text
 
 

@@ -4,7 +4,7 @@
     python3 -B -I nobody.py FILE... [--from HH:MM[:SS]] [--to HH:MM[:SS]]
     python3 -B -I nobody.py --test
 
-FILE: a folder with `bus.jsonl` (or `.gz`), that file, or one of `pai-bus record`. Several are taken as one stretch, whatever their order.
+FILE: a folder with `bus.jsonl` (or `.gz`, `.xz`), that file, or one of `pai-bus record`. Several are taken as one stretch, whatever their order.
 No model is asked, nothing is started or written. It prints counts, times of day and lengths: no word, no name, no id.
 
 - **Touches told:** each contact on `controls/touch`, once, by its place (head, button, strip) and the most it was taken for; a pet is one too.
@@ -16,9 +16,10 @@ No model is asked, nothing is started or written. It prints counts, times of day
 
 **Bars, set before any run (28 Dec 2026):** 0 touches told, 0 stops by touch; and the pads read for 99 of 100 seconds, or the hour proves nothing.
 The last line has the form of a ROW: each full quarter of an hour in which the pads were read is one case, right if no touch was told in it."""
-import argparse, base64, collections, datetime, gzip, json, os, re, sys, tempfile  # noqa: E401
+import argparse, base64, collections, datetime, gzip, json, lzma, os, re, sys, tempfile  # noqa: E401
 
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
+PACKED = ("", ".gz", ".xz")
 TOUCH, STATE, PET, ASK, SENSES, HAND = "controls/touch", "controls/touch_state", "controls/pet", "act/request", "gate/senses", "body/hand"
 WANTED = (TOUCH, STATE, PET, ASK, SENSES, HAND)
 TOPIC = re.compile(r'"(?:t|topic)"\s*:\s*"([^"]+)"')
@@ -29,12 +30,23 @@ GAP_S, QUARTER_S, READ = 3.0, 900, 0.99
 DECODER = json.JSONDecoder()
 
 
-def opened(name):
-    if os.path.isdir(name):
-        name = next((p for p in (os.path.join(name, "bus.jsonl"), os.path.join(name, "bus.jsonl.gz")) if os.path.exists(p)), name)
+def whole(folder):
+    """The one file with all of the bus in `folder`; none if there is a file for each topic."""
+    return next((path for path in (os.path.join(folder, "bus.jsonl" + packed) for packed in PACKED) if os.path.exists(path)), None)
+
+
+def text_of(name):
+    """The lines of `name`, by how it is packed and not by what it is called. In a way not known here: said, as it would read as an empty hour."""
     with open(name, "rb") as plain:
-        packed = plain.read(2) == b"\x1f\x8b"
-    return (gzip.open if packed else open)(name, "rt", errors="replace")
+        head = plain.read(1024)
+    way = gzip.open if head.startswith(b"\x1f\x8b") else lzma.open if head.startswith(b"\xfd7zXZ\0") else open
+    if way is open and b"\0" in head:
+        sys.exit(f"{os.path.basename(name)}: packed in a way this can't read; unpack it first")
+    return way(name, "rt", errors="replace")
+
+
+def opened(name):
+    return text_of(os.path.isdir(name) and whole(name) or name)
 
 
 def messages(name):
@@ -138,8 +150,8 @@ def seconds(text):
 def each_file(names):
     """A folder with one file for each topic is all of its files."""
     for name in names:
-        if os.path.isdir(name) and not any(os.path.exists(os.path.join(name, one)) for one in ("bus.jsonl", "bus.jsonl.gz")):
-            yield from sorted(os.path.join(at, one) for at, _, ones in os.walk(name) for one in ones if one.endswith((".jsonl", ".jsonl.gz")))
+        if os.path.isdir(name) and not whole(name):
+            yield from sorted(os.path.join(at, one) for at, _, ones in os.walk(name) for one in ones if one.endswith(tuple(".jsonl" + packed for packed in PACKED)))
         else:
             yield name
 
@@ -240,9 +252,9 @@ def test():
     rows.sort(key=lambda r: r[0])
     seen = []
     with tempfile.TemporaryDirectory() as folder:
-        for form in ("list", "record"):
+        for form in ("list", "record", "xz"):
             name = os.path.join(folder, form)
-            with gzip.open(name, "wt") if form == "record" else open(name, "w") as out:
+            with {"list": open, "record": gzip.open, "xz": lzma.open}[form](name, "wt") as out:
                 for at, topic, body in [old] + rows:
                     if form == "list":
                         one = {"t": topic, "at": round(at * 1000), "b": body}
@@ -269,13 +281,32 @@ def test():
                     print(json.dumps({"t": topic, "at": round(at * 1000), "b": body}), file=out)
         hours = read([off])
         assert not hours.touches and sum(z - a for a, z in hours.read) < 6 and not [q for q in hours.quarters() if q[1] >= READ], "nobody read them"
-    assert seen[0] == seen[1], seen
+    assert seen[0] == seen[1] == seen[2], seen
+    test_packed()
     want = ([("head", "tap", 250_000), ("primary", "touch", 20_000)], 1, 1, 1, 1, 1)
     assert seen[0][:6] == want, seen[0]
     assert 3490 <= seen[0][6] <= 3496, seen[0][6]
     assert [n for _, n in seen[0][7]] == [1, 0, 0, 1][:len(seen[0][7])] and seen[0][7][2][0] < READ, seen[0][7]
     print("ok")
     return 0
+
+
+def test_packed():
+    """A folder with one packed file for each topic is found by its names, and what is packed in a way not known here isn't an empty hour."""
+    line = json.dumps({"t": SENSES, "at": 1_798_474_000_000, "b": {"open": True}}) + "\n"
+    with tempfile.TemporaryDirectory() as folder:
+        for topic, way, packed in ("one", open, ""), ("two", gzip.open, ".gz"), ("three", lzma.open, ".xz"):
+            with way(os.path.join(folder, topic + ".jsonl" + packed), "wt") as out:
+                out.write(line)
+        assert [topic for _, topic, _ in rows([folder])] == [SENSES] * 3
+        with open(os.path.join(folder, "four.jsonl"), "wb") as out:
+            out.write(b"\x28\xb5\x2f\xfd\0\0" + bytes(90))
+        try:
+            rows([folder])
+        except SystemExit as said:
+            assert "four.jsonl" in str(said), said
+        else:
+            raise AssertionError("an unknown packing was read as an empty hour")
 
 
 def main():
