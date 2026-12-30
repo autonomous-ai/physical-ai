@@ -21,6 +21,8 @@ from there_and_back import FACE, NONE, OWN  # noqa: E402
 YAW, DEGREE = how_big.idle.JOINTS.index("base_yaw"), 4096 / 360
 WAIT_S, FAR, STEP, MIDDLE, HOLE_S = 15.0, 8.0, 2.0, 10.0, 1.0
 GLANCE_S, LONG_S = 14.0, 10.0
+# The gaze holds a lost face for 6 s at most; on its way home it turns 5 degrees a second, and a base that is held turns none.
+LET_GO_S, STILL = 7.0, 1.5
 
 
 def home(parts, turned):
@@ -39,10 +41,19 @@ def home(parts, turned):
 
 
 def ends(parts, moves, turned, at_home):
-    """[(how long it stayed turned beyond the 15 s, 0 where it had turned back; how long it had followed that face)], and how many were left out."""
+    """[(how long it stayed turned beyond the 15 s, 0 where it had turned back; how long the base had stood away from home as the face went; how far it turned in the last 8 of these 15 s)], and how many were left out."""
     times, out, left = [at for at, _ in turned], [], 0
     others = sorted(at for at, by, _, size, *_ in moves if by not in OWN and size >= how_big.SEEN_CM)
     off = lambda at: abs(turned[min(bisect.bisect_left(times, at), len(turned) - 1)][1] - at_home)
+    # By the base and not by the face: a face lost for a second and seen again is two looks, and the last one alone may be of no length (prints 2243).
+    def away(at):
+        n = bisect.bisect_right(times, at) - 1
+        first = next((times[k + 1] for k in range(n, -1, -1) if abs(turned[k][1] - at_home) <= FAR and k < n), times[0])
+        return at - first
+
+    def swept(at):
+        stood = [degrees for _, degrees in turned[bisect.bisect_left(times, at + LET_GO_S):bisect.bisect_right(times, at + WAIT_S)]]
+        return max(stood) - min(stood) if stood else 0.0
     # A face let go is said as nothing at once, and again and again: two such parts are one.
     for before, now in zip(parts, parts[1:]):
         if before[2] != FACE or now[2] != NONE or now[1] - now[0] < WAIT_S or off(now[0]) <= FAR:
@@ -58,7 +69,7 @@ def ends(parts, moves, turned, at_home):
             left += 1
             continue
         back = next((at for at, degrees in stays if abs(degrees - at_home) <= FAR), until)
-        out.append((max(0.0, back - due) if abs(stays[0][1] - at_home) > FAR else 0.0, before[1] - before[0]))
+        out.append((max(0.0, back - due) if abs(stays[0][1] - at_home) > FAR else 0.0, away(now[0]), swept(now[0])))
     return out, left
 
 
@@ -67,16 +78,17 @@ def show(parts, moves, seconds, turned):
     if at_home is None:
         return print("never within reach of the servo's middle with nothing to follow: no home to be told")
     stayed, left = ends(parts, moves, turned, at_home)
-    long = [s for s, _ in stayed if s]
+    long = [s for s, *_ in stayed if s]
     print(f"joints for {seconds / 60:.1f} min · home is {at_home:.0f} degrees from the servo's middle, {100 * share:.0f} of 100 of the time it had nothing to follow\n\n"
           f"a face it was turned to by more than {FAR:.0f} degrees was over, and nothing came for {WAIT_S:.0f} s: {len(stayed)} · left out, as somebody asked for a move or no joint is told: {left}\n"
           f"still turned after that: {len(long)}" + (f", for {statistics.median(long):.0f} s more in the middle, {max(long):.0f} at most, {sum(long) / 60:.1f} min together" if long else ""))
-    # The cause that was named for it (8222840137): a glance of its own that began while it was still turned. None begins in the first seconds of a look, so it could only be behind a longer one, and the base would be held for as long as the glance.
-    print(f"\n| it had followed that face for | ends | still turned after {WAIT_S:.0f} s | {LONG_S:.0f} s more and longer |\n|---|---:|---:|---:|")
-    for name, its in ((f"under {GLANCE_S:.0f} s", [s for s, f in stayed if f < GLANCE_S]), (f"{GLANCE_S:.0f} s and longer", [s for s, f in stayed if f >= GLANCE_S])):
-        print(f"| {name} | {len(its)} | {sum(s > 0 for s in its)} | {sum(s >= LONG_S for s in its)} |")
+    # The cause that was named for it (8222840137): a glance of its own that began while it was turned holds the base. Then it stands still when it should be on its way home; one that is only slow, or has set off late, turns.
+    print(f"\n| of those still turned after {WAIT_S:.0f} s | how many | {LONG_S:.0f} s more and longer |\n|---|---:|---:|")
+    for name, its in (("the base stood still: held", [s for s, _, far in stayed if s and far <= STILL]), ("it was turning: on its way", [s for s, _, far in stayed if s and far > STILL])):
+        print(f"| {name} | {len(its)} | {sum(s >= LONG_S for s in its)} |")
+    print(f"ends at which the base had been away from home for {GLANCE_S:.0f} s and longer: {sum(a >= GLANCE_S for _, a, _ in stayed)} of {len(stayed)}")
     if long:
-        print("each: " + " · ".join(f"{s:.0f} s more, behind {f:.0f} s" for s, f in stayed if s))
+        print("each: " + " · ".join(f"{s:.0f} s more, away for {a:.0f} s before, turned {far:.1f} degrees meanwhile" for s, a, far in stayed if s))
     said = "no home to be told" if share < 1 / 20 else "too few to say" if len(stayed) < 10 else "yes, a fault people see" if len(long) * 5 >= len(stayed) else "no" if len(long) * 20 <= len(stayed) else "now and then, no verdict"
     print(f"\n**It stays turned to an empty chair: {len(long)} of {len(stayed)}: {said}**")
     return said
@@ -93,13 +105,18 @@ def test():
     at_home, share = home(parts, turned)
     assert abs(at_home - 3) < 1.1 and share > 1 / 20, (at_home, share)
     stayed, left = ends(parts, moves, turned, at_home)
-    assert len(stayed) >= 18 and not left and all(24 < s < 26 and 4 < f < 6 for s, f in stayed), stayed
+    assert len(stayed) >= 18 and not left and all(24 < s < 26 and 2 < a < 4 and far == 0 for s, a, far in stayed), stayed
     assert show(*lamp(lambda n: False)) == "yes, a fault people see" and show(*lamp(lambda n: n % 2)) == "yes, a fault people see"
     assert show(*lamp(lambda n: n % 10 != 5)) == "now and then, no verdict"
     # Somebody else's move within the 15 s leaves it out; later it ends the count of that one.
     parts, moves, _, turned = lamp(lambda n: False, [(60, "thought"), (135, "thought")])
     stayed, left = ends(parts, moves, turned, at_home)
     assert left == 1 and stayed[0][0] < 7, (stayed, left)
+    # One on its way home is no held one; and a face lost for a second and seen again hides nothing of how long it was away.
+    slow = [(at, degrees if not 5 <= at % 60 < 35 or at < 60 else 28 - 0.6 * (at % 60 - 5)) for at, degrees in turned]
+    assert all(far > STILL for s, _, far in ends(parts, moves, slow, at_home)[0] if s)
+    blink = sorted(parts + [(at + 53, at + 54, NONE, None) for at in range(0, 1_140, 60)], key=lambda one: one[0])
+    assert all(a > 2 for s, a, _ in ends(blink, moves, turned, at_home)[0] if s)
     # A hole in the joints just as the 15 s are over says nothing.
     parts, moves, _, turned = lamp(lambda n: False)
     stayed, left = ends(parts, moves, [one for one in turned if not (one[0] >= 60 and 5 < one[0] % 60 < 49)], at_home)
