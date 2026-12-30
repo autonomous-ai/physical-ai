@@ -1935,6 +1935,8 @@ struct Running {
     who: Who,
     /// Whether anybody was, also by their body alone.
     somebody: bool,
+    /// The light it was told that it shows.
+    light: Option<pai_msgs::Light>,
     /// Whose words it was told that the day's record may not have ([`Stream::withheld`]).
     withheld: Option<Withheld>,
     /// The visits in which the lamp had said nothing as it began: its first words may be a hello.
@@ -4236,7 +4238,7 @@ impl Stream {
     /// The moves and the light of the step under way, once they are written and it was asked for them first: they needn't wait for the
     /// record behind them. Only where nothing in it is somebody's or goes with words, as the whole step would leave them alone too:
     /// what it wants to say, look up or hand on waits for all of it. None while there is nothing to tell, or once it is told.
-    fn goes_early(&self, now_us: u64) -> Option<Vec<pai_msgs::ActRequest>> {
+    fn goes_early(&self, view: &View, now_us: u64) -> Option<Vec<pai_msgs::ActRequest>> {
         let running =
             (self.running.as_ref()).filter(|one| one.acts_first && one.early.is_none())?;
         let text = running.call.came().acts?;
@@ -4249,9 +4251,14 @@ impl Stream {
         let (told, cause) = (&running.line_ids, running.cause);
         let record = record::parse(&text)
             .and_then(|record| answered(record, told, better, cause, &running.cause_id));
-        let Ok(record) = record else {
+        let Ok(mut record) = record else {
             return Some(Vec::new());
         };
+        // The numbers of what stands behind it would be others than in the whole.
+        if running.is_another_light(view) && !record::without_steps_of_light(&mut record).is_empty()
+        {
+            return Some(Vec::new());
+        }
         let called =
             |line: &str| (self.called.iter()).any(|(id, called)| id == line && called.open);
         // Something they asked for, in a line that no verdict has as the lamp's yet: the whole says whose it is, behind the actions, and
@@ -5490,6 +5497,7 @@ impl Stream {
                 .map(|(at_us, frame)| (at_us, frame.data_url(), frame.pose)),
             who: Who::of(&view.world),
             somebody: view.sees_somebody(),
+            light: light_told(view),
             withheld: self.withheld,
             visits: pai_msgs::WorldVisit::without_a_word(&view.world),
             forgot_us,
@@ -5965,7 +5973,7 @@ impl Stream {
         if changed && self.running.is_some() {
             self.pending = true;
         }
-        if let Some(acts) = self.goes_early(now_us) {
+        if let Some(acts) = self.goes_early(view, now_us) {
             for act in &acts {
                 let words = format!("{} {}", record::name(act.action.kind), act.action.what);
                 self.asked.push_back((act.id.clone(), words));
@@ -6021,6 +6029,13 @@ impl Stream {
                         if let Some(asked) = running.asked_of {
                             self.weigh.answered(asked);
                         }
+                        // What went out early has its number, and so have those behind it.
+                        let mut passed = Vec::new();
+                        if running.early.as_ref().is_none_or(Vec::is_empty)
+                            && running.is_another_light(view)
+                        {
+                            passed = record::without_steps_of_light(&mut record);
+                        }
                         let mut lines = std::mem::take(&mut record.lines);
                         record.lines.clone_from(&lines);
                         let called = |line: &str| {
@@ -6058,7 +6073,7 @@ impl Stream {
                         if !left_out.is_empty() {
                             out.push(Out::TheTalkers(running.id, left_out.len()));
                         }
-                        theirs = [not_asked, left_out].concat();
+                        theirs = [passed, not_asked, left_out].concat();
                         // A glance goes left, then right, as a person's would.
                         // What has gone out already is in no talk's package: a yes taken back meanwhile leaves its words standing, and
                         // the same lean went once more with them (Mood 2 on #13122).
@@ -6804,6 +6819,21 @@ pub fn refused(why: &str) -> bool {
         .take_while(char::is_ascii_digit)
         .collect();
     code.len() == 3 && code.starts_with('4') && code != "408" && code != "429"
+}
+
+/// The light there is, as a moment tells it.
+fn light_told(view: &View) -> Option<pai_msgs::Light> {
+    pai_mind::light_of(&view.world).map(|shows| shows.light)
+}
+
+impl Running {
+    /// Whether another light shows by now than it was told of. A step is a wish for that one: "a bit dimmer, please" at level 3, the talk makes it
+    /// 2, and a thought that was told 3 wished it dimmer too, so it was 1. So it went behind 11 of the 34 steps that somebody had asked for in the
+    /// evening of 29 December (core-loop-m2 on #13165). Not known, it isn't another.
+    fn is_another_light(&self, view: &View) -> bool {
+        (self.light.as_ref())
+            .is_some_and(|told| light_told(view).is_some_and(|shows| shows != *told))
+    }
 }
 
 /// The line each action of a step would answer, in its `answers`: a talk's, a task's, and an act's
