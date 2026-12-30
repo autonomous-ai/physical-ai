@@ -225,6 +225,13 @@ class Ready(unittest.TestCase):
         # It pauses from 11 on, is over at 13 and judged at 13.5.
         pauses = [turn("l-2", "speaking", 10.2), turn("l-2", "pausing", 11), turn("l-2", "ended", 13), final("l-2", 13.1, 2), verdict("l-2", 13.5)]
         self.assertEqual(begins(play(13.6, pauses)), (3.0, 2.5, 0.5))
+        # By "another's voice" it waits until both numbers were told, and holds again where one is taken back, is the asker's, or the asker has none.
+        early = lambda voice: (11.3, "hearing/line", {"line": "l-2", "words": "x", "sound": {"voice": voice}})
+        by_voice = lambda *more: round(play(13.6, [*pauses, *more])["another"]["begins"] / 1000, 1)
+        self.assertEqual(by_voice(), 2.6)
+        self.assertEqual(by_voice(early(2)), 0.8)
+        self.assertEqual(round(play(13.6, [*pauses[:3], final("l-2", 13.1, 1), pauses[4], early(1)])["another"]["begins"] / 1000, 1), 3.0)
+        self.assertEqual(round(play(13.6, [*pauses[:3], (9.7, "hearing/line", {"line": "l-9", "words": "x", "final": True, "voices": [{"of": "l-1", "voice": None}]}), pauses[3], pauses[4], early(2)])["another"]["begins"] / 1000, 1), 3.0)
         # It was for the lamp: the answer was let go for it, and never heard.
         self.assertTrue(play(12, [*others, verdict("l-2", 12, True)], "user_interrupted")["over"]["for_the_lamp"])
         # In a line in which somebody called it waits in each way.
@@ -244,6 +251,15 @@ class Ready(unittest.TestCase):
             says = [told([one()] * 30, []), told([one()] * 30, [one(True)] * 2), told([one()] * 10, []), told([one(off=900.0)] * 30, [])]
         self.assertEqual(says, [["BUILD IT", "NOT THIS"], ["NOT THIS", "NOT THIS"], ["TOO FEW"] * 2, ["NOT TO BE SAID"] * 2])
         self.assertIn("30 answers heard, and 2 ready and let go before a sound of them (user_interrupted 2)", out.getvalue())
+
+    def test_whether_the_voice_parts_them(self):
+        way = lambda begins, harm=False, unknown=False: {"begins": begins, "for_the_lamp": harm, "the_asker": False, "no_number": unknown, "stands_still": None}
+        one = lambda harm, by_voice, unknown=False: {"maker": 400.0, "waits": 3000.0, "why": "x", "if": {"today": way(2990.0), "quiet": way(100.0, harm, unknown), "another": way(100.0 if by_voice else 2990.0, harm, unknown)}}
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            says = [R.tell_another(*some) for some in (([one(False, True)] * 8 + [one(False, False)] * 5, [one(True, False)] * 8), ([one(False, True)] * 13 + [one(True, True)], [one(True, False)] * 7),
+                                                       ([one(False, True)] * 6 + [one(False, False)] * 7 + [one(True, False)] * 8, []), ([one(False, True)] * 13 + [one(False, True, True)] + [one(True, False)] * 7, []), ([one(False, True)] * 9 + [one(True, False)] * 4, []))]
+        self.assertEqual(says, ["IT PARTS THEM", "IT DOESN'T PART THEM", "IT DOESN'T PART THEM", "IT DOESN'T PART THEM", "A HINT: IT PARTS THEM"])
+        self.assertIn("8 of the 13 right ones, 0 of the 8 wrong ones", out.getvalue())
 
     def test_what_the_sorting_says(self):
         one = lambda why: {"stood_for": [{"why": why, "by": "another's", "ms": 900, "from_asked": 300, "said_after": None, "asked": 1800}]}

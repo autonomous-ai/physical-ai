@@ -120,6 +120,20 @@ def read(told, finds=False, thrown=None):
         for known in body.get("voices", []):
             if known.get("voice") is not None:
                 numbered.setdefault(known["of"], lamp(at))
+    # Each number as it stood on the bus at the time, taken back or not: what comes later is hindsight, which the lamp doesn't have.
+    told_voice = collections.defaultdict(list)
+    for at, body in of["hearing/line"]:
+        if (body.get("sound") or {}).get("voice") is not None:
+            told_voice[body["line"]].append((lamp(at), body["sound"]["voice"]))
+        for known in body.get("voices", []):
+            told_voice[known["of"]].append((lamp(at), known.get("voice")))
+
+    def anothers(line, moment, its):
+        """Whether the ear had told both numbers by then, and they are two. One of the asker's lines without a number, and nobody knows."""
+        by_then = lambda one: next((voice for since, voice in reversed(told_voice[one]) if since <= moment), None)
+        askers = {by_then(one) for one in its}
+        return by_then(line) is not None and bool(askers) and None not in askers and by_then(line) not in askers
+
     # Known better by what came later (contract 0.512).
     for _, body in of["hearing/line"]:
         for known in body.get("voices", []):
@@ -224,7 +238,8 @@ def read(told, finds=False, thrown=None):
         return moment < over.get(line, float("inf"))
 
     def begins_if(mode, ready, until, its):
-        """When a ready answer would begin: "today", as `desk.rs`, `quiet`, has it; "over", if no line that is over were waited for any more; "quiet", nor one that pauses. A line in which somebody
+        """When a ready answer would begin: "today", as `desk.rs`, `quiet`, has it; "over", if no line that is over were waited for any more; "quiet", nor one that pauses; "another", nor one that
+        pauses, if it's known by then to be in another's voice. A line in which somebody
         called is waited for in each, until it is settled."""
         moment, open_ones = ready, open_ones_of(ready, until, its)
         near = [one for one in talk if one[0] < until and one[1] > ready and not one[3]]
@@ -233,7 +248,8 @@ def read(told, finds=False, thrown=None):
             talked = any(since <= moment < to and (line in its or not there_already(line, moment, its)) for since, to, line, _ in near)
             waits = unjudged_at(moment, open_ones, its, until)
             called = [line for line in waits if any(since <= moment for since in calls.get(line, ()))]
-            left = waits if mode == "today" else called + [line for line in waits if is_open(line, moment)] if mode == "over" else called
+            left = waits if mode == "today" else called + [line for line in waits if is_open(line, moment)] if mode == "over" \
+                else called + [line for line in waits if not anothers(line, moment, its)] if mode == "another" else called
             if not talked and not left and not any(since <= moment < to for since, to in others):
                 break
             moment += STEP
@@ -245,7 +261,7 @@ def read(told, finds=False, thrown=None):
     def what_if(ready, until, its):
         """For each way when it begins, and what it would have begun into: until it really began, or was let go."""
         asked_by, got = {voice[line] for line in its if line in voice}, {}
-        for mode in ("today", "over", "quiet"):
+        for mode in ("today", "over", "quiet", "another"):
             begins = begins_if(mode, ready, until, its)
             pending = [line for line in open_ones_of(ready, until, its) if began[line] <= begins < settled.get(line, (until, None))[0] and not there_already(line, begins, its)]
             speaks = sorted((max(since, begins), line) for since, to, line, goes_on in talk if to > begins and since < until and since > begins and not goes_on and (line in its or not there_already(line, since, its)))
@@ -472,6 +488,30 @@ def tell_quiet(found, thrown):
     return says
 
 
+def tell_another(found, thrown):
+    """The PM's question of 30 December, 15:33 (#13196): does "it's another's voice", as the ear had told it by that moment, part the answers that may begin from those that would speak into somebody's words?
+    Set before any run: it parts them if none of the wrong ones begins by it and at least half of the right ones do; under 5 of either it's a hint. A next voice without a number counts as wrong (Rebrand, 15:33)."""
+    have = [one for one in found if one]
+    off = [one["waits"] - one["if"]["today"]["begins"] for one in have]
+    way = max(0.0, min(250.0, middle(off))) if off else 0.0
+    wrong = lambda one: bool(one["for_the_lamp"] or one["the_asker"] or one["no_number"])
+    begins = lambda one, mode: one["waits"] - one["if"][mode]["begins"] > 200 + way
+    sooner = [one for one in [*have, *thrown] if begins(one, "quiet")]
+    right, bad = ([one for one in sooner if wrong(one["if"]["quiet"]) is is_] for is_ in (False, True))
+    let = lambda some: sum(begins(one, "another") for one in some)
+    print(f"\nof the {len(sooner)} that would begin sooner if none that pauses were waited for, begin by \"it's another's voice\" alone: {let(right)} of the {len(right)} right ones, {let(bad)} of the {len(bad)} wrong ones"
+          f" (into a line for the lamp {sum(bool(one['if']['quiet']['for_the_lamp']) for one in bad)}, the asker's own {sum(bool(one['if']['quiet']['the_asker']) for one in bad)}, no number {sum(bool(one['if']['quiet']['no_number']) for one in bad)})")
+    # It begins at another moment, so it can speak into something else.
+    anew = [one for one in [*have, *thrown] if begins(one, "another")]
+    print(f"by it {len(anew)} begin sooner at all, {sum(wrong(one['if']['another']) for one in anew)} of them into wrong words")
+    late = lambda ms: sum(one["maker"] + ms(one) > 1000 for one in have)
+    print(f"heard over a second after the ask: {late(lambda one: one['waits'])} today, {late(lambda one: min(one['waits'], one['if']['another']['begins'] + way))} by it, of {len(have)}")
+    parts = let(bad) == 0 and not any(wrong(one["if"]["another"]) for one in anew) and let(right) * 2 >= len(right)
+    says = ("A HINT: " if min(len(right), len(bad)) < 5 else "") + ("IT PARTS THEM" if parts else "IT DOESN'T PART THEM")
+    print(says)
+    return says
+
+
 def tell(found, what="answers"):
     have = [one for one in found if one]
     print(f"{len(found)} {what} heard, {len(have)} of them with the moment their sound came")
@@ -527,6 +567,7 @@ def main():
         tell_words(found)
     if args.quiet:
         tell_quiet(found, thrown)
+        tell_another(found, thrown)
 
 
 if __name__ == "__main__":
