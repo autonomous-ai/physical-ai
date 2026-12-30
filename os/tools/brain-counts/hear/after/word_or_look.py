@@ -2,10 +2,10 @@
 """May the talk answer a line with nothing, a look and no word? (PM, #13196, 8220432747.) Each line that people said and the lamp took for its own is asked again with the talk's whole request as the lamp made it that day, once as it was and once with the sentence at its end.
 
     word_or_look.py ASKS.json --test            no model; counts and shapes
-    word_or_look.py ASKS.json OUT.jsonl [--say FILE | --only-look]     LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY, TALK; one call at a time; begun again it goes on where it stopped
+    word_or_look.py ASKS.json OUT.jsonl [--say FILE] [--only-look [--second]]     LAMP_SENSOR_RELAY_BASE, LAMP_SENSOR_RELAY_KEY, TALK; one call at a time; begun again it goes on where it stopped
 
 ASKS.json is what real_asks.py makes; it and OUT hold people's words and stay on this Mac. What is printed is numbers, kinds and the lines' numbers in ASKS.
-FILE: another wording than the PM's. --only-look: Builder 4's sentence, at its own place, as the program tells it; the half "as it was" is taken from OUT if it's there. A line counts as answered with nothing if [quiet] comes before any word; a mark before it is told beside it, and so are words behind it. An answer with no word, no mark and no function is `empty`, and is no look.
+FILE: another wording than the PM's. --only-look: Builder 4's sentence, at its own place, as the program tells it; the half "as it was" is taken from OUT if it's there. With --second or --say FILE behind it, that wording at the same place. A line counts as answered with nothing if [quiet] comes before any word; a mark before it is told beside it, and so are words behind it. An answer with no word, no mark and no function is `empty`, and is no look.
 Kinds: S a scrap, O others' talk: nothing was asked. The rest was said to it: G a greeting or its name, T goes on with what it said, C small talk, A an act, P pictures and projects, H thanks, V what it sees or does, Q a question, N "not you", R a story.
 Bars, the PM's, before any call: nothing asked: 90 of 128 end without a word, so 70 in 100 of those asked here · said to it: at most 2 lose their answer (nothing said and no function called). Fewer than 110 and 75 asked: no verdict.
 On our Qwen, which judges otherwise than the talk's own model ("without" beside what the lamp said shows by how much): a sign for building, no score. The requests are of the builds of 28 to 30 December."""
@@ -13,6 +13,8 @@ import collections, json, os, re, sys, time, urllib.error, urllib.request
 SAY = "(If they ask you nothing and tell you nothing that wants a word back, or it wasn't meant for you after all, write only [quiet]: you've looked up, and that's enough.)"
 # Builder 4's, as 9ebb4e6ac885e1b6c495a0dca2bba3c361b9b50d says it: in the system message, just before what the lamp has done lately; a line without words isn't told it, and has its own offer of silence.
 ONLY_LOOK = "Not every line wants a word back. A hello does, and a thank you, an answer to what you asked, or something on their mind. If the last line asks you nothing and tells you nothing, or was for somebody else after all, write only [quiet]: you have looked up, as a friend does, and that is enough."
+# Builder 4's second wording, 247cdacaa01599e46a56f3028b66e0bb1ef61ee6, same place: what such a line is, first.
+SECOND = "Much of what you hear isn't for an answer: a \"yeah\" or \"okay\" they say to themselves or to each other, half a sentence, talk that goes on without you. If the last line is that, a friend looks up and says nothing: write only [quiet]. A hello, a thank you, an answer to what you asked or offered, news, a wish, something on their mind: those do get a word."
 DEEDS = "\n\nWhat you have done lately"
 NOTHING = "SO"
 
@@ -79,7 +81,7 @@ def test(X):
 def main():
     X = json.load(open(sys.argv[1]))
     if "--test" in sys.argv: return test(X)
-    say = open(sys.argv[sys.argv.index("--say") + 1]).read().strip() if "--say" in sys.argv else SAY; look = "--only-look" in sys.argv; say = ONLY_LOOK if look else say; out = sys.argv[2]; R, lane = {}, Lane()
+    say = open(sys.argv[sys.argv.index("--say") + 1]).read().strip() if "--say" in sys.argv else SAY; look = "--only-look" in sys.argv; say = SECOND if "--second" in sys.argv else ONLY_LOOK if look and "--say" not in sys.argv else say; out = sys.argv[2]; R, lane = {}, Lane()
     if os.path.exists(out):
         for l in open(out): r = json.loads(l); R[r["n"], r["way"]] = (r["text"], r["calls"]) if r["way"] == "as" or r.get("say") == say else R.get((r["n"], r["way"]))
         R = {k: v for k, v in R.items() if v}
