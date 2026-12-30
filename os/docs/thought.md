@@ -444,7 +444,10 @@ leaving the lamp at once, not one ask later (blue's privacy read on #12668). A s
 picture that fails is journaled by its status, `type` and `code` alone (`without_words`). Once a
 minute the journal says how many steps began and how many carried a picture
 (`Stream::take_seen_counts`), counts only, so a lamp's read can tell that pictures go. The
-journal says once a minute how many were asked and given, and how many larger ones a moment had, never a picture. **If the route
+journal says once a minute how many were asked and given, and how many larger ones a moment had, never a picture. **What it saw to the sides as it looked round**
+is kept from the ask of that look until a thought was shown it, one picture a side, by how the lamp stood in each (#13270, 30 December). It goes as every
+other does: with the camera shut, a mute, sleep, a forget, and with whoever was seen while it looked, once they have gone; that they are out of view
+while the head is turned from them is no going. **If the route
 refuses a step that carried a picture** (a 4xx), the step goes again at once without it, its
 moment kept, the journal says `images refused (N so far)`, and pictures rest for
 `PICTURES_PAUSE` = 10 min before they are tried again (the PM's 15:35 on #12464). A refusal of
@@ -528,7 +531,7 @@ thought begins by the first of these that holds:
 | `ready` | it can hear, understand and speak by now, and couldn't at the last thought: whoever set it up waits for its hello (`is_ready`) |
 | `a talk` | a talk with it is over in which its voice answered or something was said to it (`Stream::has_talked`): its name misheard is none |
 | `a feeling`, `a meal`, `music` | somebody was seen to yawn, stretch or cheer; the first sip, the first bite and the first music of a stay (`weigh::Deeds::done_since`): facts of the world's that come with no event |
-| `a look` | a look that a thought had asked for in order to see something has ended, with the first picture from after that: at a place, a peek, a look round (`is_a_look`). What such a thought looks at in its turn is told with the next, or it would look round an empty room without an end |
+| `a look` | a look that a thought had asked for in order to see something has ended, with the first picture from after that: at a place, a peek, a look round (`is_a_look`). What such a thought looks at in its turn is told with the next, or it would look round an empty room without an end **A look round and a peek end with the head where it began:** the thought is shown the picture from as far as the head went to each side, then the newest (`round.rs`) |
 | `a place` | its small look has no older picture of the place to hold its own against (`Fresh::meets`), so all of it is new to it; as that look is asked, not as it answers. Is the head still there as the thought begins, it is told so. What it then saw is told with the next where no thought was shown the place. Not where a thought was shown that place within 10 s, nor while the lamp's own act turns it there, nor behind a look that such a thought had asked for (`OwnMove::brought`): that is told with the next |
 | `first sight` | the first picture after its slide was opened, once it stands still |
 | `looked` | its small look has named a thing or somebody that is new here, or gone (`describe.rs`), or noticed that somebody smiles, or looks at it (`face.rs`) |

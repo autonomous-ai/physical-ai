@@ -35,6 +35,7 @@
 //! exchanges, and it is swapped in for them at a quiet moment: no step running, no change waiting.
 use crate::another::{Grey, Pictures};
 use crate::record::{self, Refused};
+use crate::round::Round;
 use crate::waits::{Came as CameOf, On, Waits as WaitsFor};
 use pai_ipc::day_record::{About, DayRecord};
 use pai_mind::model::{Ask, Model, Piece};
@@ -1178,7 +1179,12 @@ impl OwnMove {
 fn is_a_look(words: &str) -> bool {
     let what = words.strip_prefix("act ").unwrap_or(words);
     let at_a_place = what.starts_with("aim_") && Some(what) != pai_mind::acts::looks("person");
-    at_a_place || ["peek", "scanning"].contains(&what)
+    at_a_place || is_a_round(words)
+}
+
+/// Whether it is one that ends where it began ([`Round`]).
+fn is_a_round(words: &str) -> bool {
+    ["act peek", "act scanning"].contains(&words)
 }
 
 /// Behind an act that its voice did for a line.
@@ -1584,6 +1590,15 @@ impl Who {
         match self.0.is_empty() {
             true => somebody && view.nobody_here && !view.sees_somebody(),
             false => view.nobody_here || self.gave_way_to(&Self::of(&view.world)),
+        }
+    }
+
+    /// These, and whoever of `more` isn't one of them.
+    pub(crate) fn join(&mut self, more: Self) {
+        for who in more.0 {
+            if !self.has(&who) {
+                self.0.push(who);
+            }
         }
     }
 
@@ -2166,8 +2181,8 @@ struct Running {
     came: (CameOf, usize),
     turned: Vec<(String, Option<String>)>,
     world: Value,
-    /// When the newest picture it was shown was taken, and how the lamp stood.
-    shown: Option<(u64, Option<pai_msgs::head_settle::Pose>)>,
+    /// The places it was shown: when each picture was taken, and how the lamp stood.
+    shown: Vec<(u64, Option<pai_msgs::head_settle::Pose>)>,
     /// The newest picture it was shown, small and grey ([`crate::another`]).
     grey: Option<Grey>,
     /// What was new as it began, where it is asked what it wants to do.
@@ -2199,6 +2214,8 @@ struct Running {
     again: Vec<(u64, String, Option<String>)>,
     /// Whether the ask carried a picture.
     seeing: bool,
+    /// Whether it was shown what it saw as it looked round ([`Round`]).
+    round: bool,
     /// When the newest picture it carried was taken.
     seen_at_us: Option<u64>,
     /// That picture as it was sent, to ask where a thing it names is ([`Stream::find`]).
@@ -2623,6 +2640,8 @@ pub struct Stream {
     /// The camera's newest pictures, oldest first, at most [`Self::pictures`] of them: what the
     /// next moment may show.
     recent: std::collections::VecDeque<Frame>,
+    /// What it saw to the sides as it looked round, until a thought was shown it.
+    round: Option<Round>,
     /// When its newest try to look got no answer; none once a picture came, or the camera said it has none.
     look_failed_us: Option<u64>,
     /// Whether who polls it fetches the larger one of a moment's newest picture ([`Self::wants_larger`]).
@@ -2901,6 +2920,7 @@ impl Stream {
             once_failed: (0, 0),
             taken: crate::taken::Taken::default(),
             recent: std::collections::VecDeque::new(),
+            round: None,
             fetches_larger: false,
             larger: None,
             look_failed_us: None,
@@ -3307,6 +3327,7 @@ impl Stream {
         self.again.clear();
         self.recent.clear();
         self.place_waits = None;
+        self.round = None;
         self.shown_places.clear();
         self.saw_there.clear();
         self.let_go = 0;
@@ -3501,6 +3522,7 @@ impl Stream {
         // either (Reviewer 1's HOLD on #12676). None is kept with a step or in the history.
         self.recent.clear();
         self.place_waits = None;
+        self.round = None;
         self.look_failed_us = None;
         self.described = None;
         self.views.forget();
@@ -4602,7 +4624,18 @@ impl Stream {
             }
             let before = self.beside_the_newest(shown);
             let of = before.map(|before| ago(now_us.saturating_sub(before.at_us)));
-            text.push_str(&if let Some(of) = of.as_ref().filter(|_| shown == 1) {
+            let sides: Vec<_> = (self.seen_round().iter())
+                .map(|side| ago(now_us.saturating_sub(side.at_us)))
+                .collect();
+            text.push_str(&if !sides.is_empty() {
+                format!(
+                    "{} pictures from your camera are attached: what you saw as you looked round, as far as your head went to {} ({}), then \
+                     the newest, with your head back ({newest_ago}).\n",
+                    if sides.len() == 1 { "Two" } else { "Three" },
+                    if sides.len() == 1 { "the side" } else { "each side" },
+                    sides.join(", then ")
+                )
+            } else if let Some(of) = of.as_ref().filter(|_| shown == 1) {
                 format!(
                     "Two pictures from your camera are attached: the one of {of}, then the newest ({newest_ago}).\n"
                 )
@@ -4951,6 +4984,10 @@ impl Stream {
         if self.goes_by_what_it_saw(view) {
             return 0;
         }
+        // The newest behind what it saw to the sides, in place of the last seconds of the way back.
+        if !self.seen_round().is_empty() {
+            return 1;
+        }
         let anybody = view.sees_somebody() || !view.nobody_here;
         let changed = |frame: &Frame| frame.changed_pct.is_some_and(|pct| pct >= MOVING_PCT);
         let moving = || self.recent.iter().any(changed);
@@ -4961,9 +4998,26 @@ impl Stream {
         }
     }
 
+    /// What it saw to the sides as it looked round, for a moment that shows the newest picture behind it.
+    fn seen_round(&self) -> Vec<&Frame> {
+        let both = self.round.as_ref().zip(self.recent.back());
+        both.map_or_else(Vec::new, |(round, newest)| round.beside(newest))
+    }
+
+    /// An ask of a step's own, with the words it was asked in.
+    fn is_asked_for(&mut self, ask: String, words: String) {
+        if is_a_round(&words) {
+            self.round = Some(Round::asked(&ask));
+        }
+        self.asked.push_back((ask, words));
+    }
+
     /// What goes before a moment's own pictures: the one it described last, if it is of the same place and isn't one of them. Also where something
     /// moves in them: a hand that puts a thing down is all that the ten tell, and the thing would be in the next one described.
     fn beside_the_newest(&self, shown: usize) -> Option<&Described> {
+        if !self.seen_round().is_empty() {
+            return None;
+        }
         let first = self.recent.iter().rev().take(shown).next_back()?;
         let described = self.described.as_ref();
         let now = self.recent.back()?.pose;
@@ -5016,6 +5070,7 @@ impl Stream {
     fn keep_no_picture_of_who_has_gone(&mut self, view: &View) {
         self.described
             .take_if(|described| (described.who).has_gone(described.somebody, view));
+        self.round.take_if(|round| round.is_of_who_has_gone(view));
         self.keep_no_thing_by_who_has_gone(view);
     }
 
@@ -6229,6 +6284,7 @@ impl Stream {
                 .is_some_and(|until| now_us < until)
         {
             self.recent.clear();
+            self.round = None;
             (self.described, self.first_found) = (None, None);
             self.asked_in = None;
             self.views.forget();
@@ -6260,10 +6316,18 @@ impl Stream {
             })
             .collect();
         let before = self.beside_the_newest(shown);
-        let before_us = before.map(|described| described.at_us);
+        let mut before_us: Vec<u64> = before
+            .map(|described| described.at_us)
+            .into_iter()
+            .collect();
         if let Some(described) = before {
             urls.insert(0, described.url.clone());
         }
+        let mut round = self.seen_round();
+        round.retain(|_| shown > 0);
+        before_us.extend(round.iter().map(|side| side.at_us));
+        urls.splice(0..0, round.iter().map(|side| side.data_url()));
+        let round = !round.is_empty();
         let images: Vec<&str> = urls.iter().map(String::as_str).collect();
         let mut moment = self.moment(cause, view, now_us, shown);
         let seen = crate::handover::Seen::at(view);
@@ -6328,7 +6392,7 @@ impl Stream {
                 cause_id: cause_id.as_deref(),
                 new,
                 events: &self.begun_by,
-                pictures: (before_us.into_iter())
+                pictures: (before_us.iter().copied())
                     .chain(
                         (self.recent.iter().skip(self.recent.len() - shown))
                             .map(|frame| frame.at_us),
@@ -6353,6 +6417,11 @@ impl Stream {
         (self.talk_waits, self.deed_waits) = (false, None);
         self.was_ready |= is_ready(&view.world);
         (self.look_waits, self.place_waits) = (None, None);
+        // The newest, and what it saw to the sides as it looked round.
+        let places: Vec<_> = (self.seen_round().into_iter().chain(self.recent.back()))
+            .filter(|_| shown > 0)
+            .map(|frame| (frame.at_us, frame.pose))
+            .collect();
         if ![A_LOOK, A_PLACE].contains(&new) {
             // Something else has happened since, and what it does about that is no going on.
             self.own_moves.retain(|own| own.ended_us.is_none());
@@ -6379,8 +6448,7 @@ impl Stream {
             came: (came, self.came_since.len()),
             turned: turned_to_it(&view.world),
             world: view.world.clone(),
-            shown: (self.recent.back().filter(|_| shown > 0))
-                .map(|newest| (newest.at_us, newest.pose)),
+            shown: places,
             asked_of: asked.then(|| self.weigh.now()),
             beside: BESIDE_THEIR_WORDS.contains(&new),
             seen,
@@ -6399,6 +6467,7 @@ impl Stream {
             took: (self.events.len(), self.lines.len()),
             again: self.again.clone(),
             seeing,
+            round,
             seen_at_us,
             grey: self.views.newest().filter(|_| seeing).cloned(),
             newest: seen_at_us.zip(urls.pop()),
@@ -6758,6 +6827,10 @@ impl Stream {
             if looked && !of_a_look {
                 self.look_waits = Some(now_us);
             }
+            if let Some(mut round) = self.round.take_if(|round| round.is_of(&did.ask)) {
+                round.ends();
+                self.round = looked.then_some(round);
+            }
             for own in &mut self.own_moves {
                 if own.ask == did.ask {
                     own.ended_us.get_or_insert(now_us);
@@ -6978,6 +7051,21 @@ impl Stream {
         {
             self.views.sees(newest.at_us, &newest.jpeg);
         }
+        if let Some(round) = &mut self.round {
+            for frame in fresh
+                .frames
+                .iter()
+                .filter(|frame| !frame.jpeg.is_empty() && frame.jpeg.len() <= FRAME_MOST_BYTES)
+            {
+                round.sees(frame, view);
+            }
+        }
+        // One whose end is never told keeps no pictures for good.
+        let looks = |round: &Round| {
+            (self.own_moves.iter()).any(|own| round.is_of(&own.ask) && own.brought(now_us))
+        };
+        self.round
+            .take_if(|round| round.is_of_who_has_gone(view) || !round.is_over() && !looks(round));
         // The newest few wait for the next moment, whichever of them it shows.
         self.recent.extend(
             fresh
@@ -7011,7 +7099,7 @@ impl Stream {
             for act in &acts {
                 let words = format!("{} {}", record::name(act.action.kind), act.action.what);
                 self.moves(&act.id, &words, now_us);
-                self.asked.push_back((act.id.clone(), words));
+                self.is_asked_for(act.id.clone(), words);
             }
             if let Some(running) = self.running.as_mut() {
                 running.early = Some(acts.clone());
@@ -7283,6 +7371,9 @@ impl Stream {
                             if running.seeing {
                                 self.views.is_shown(running.grey);
                             }
+                            if running.round {
+                                self.round.take_if(|round| round.is_over());
+                            }
                             // It was told what they have left there since.
                             let noted_before_left =
                                 (self.left_at_us).is_some_and(|left| running.at_us <= left);
@@ -7297,7 +7388,9 @@ impl Stream {
                             {
                                 let seeing = step.answers.seeing.trim();
                                 self.last_look = Some((running.who.clone(), running.somebody));
-                                if let Some((at_us, url, pose)) = running.small
+                                // What it says it saw to the sides stands in no picture of what is ahead.
+                                if let Some((at_us, url, pose)) =
+                                    running.small.filter(|_| !running.round)
                                     && (self.described.as_ref()).is_none_or(|described| {
                                         described.what != seeing
                                             || !crate::describe::same_place(described.pose, pose)
@@ -7395,7 +7488,7 @@ impl Stream {
                                 }
                                 if !gone.contains(&ask) {
                                     self.moves(&ask, &words, now_us);
-                                    self.asked.push_back((ask, words));
+                                    self.is_asked_for(ask, words);
                                 }
                             }
                             while self.asked.len() > MOST_KEPT {
@@ -7432,6 +7525,7 @@ impl Stream {
                 Err(why) if refused(&why) && running.seeing => {
                     self.images_refused += 1;
                     self.recent.clear();
+                    self.round = None;
                     (self.described, self.first_found) = (None, None);
                     self.asked_in = None;
                     self.pictures_off_until_us = Some(now_us + PICTURES_PAUSE.as_micros() as u64);
@@ -7673,7 +7767,7 @@ impl Stream {
     /// Whether a thought was shown the place at `pose` at about `at_us`.
     fn was_shown(&self, at_us: u64, pose: Option<pai_msgs::head_settle::Pose>) -> bool {
         let every = crate::describe::EVERY.as_micros() as u64;
-        let now = self.running.as_ref().and_then(|one| one.shown.as_ref());
+        let now = self.running.iter().flat_map(|one| &one.shown);
         (self.shown_places.iter()).chain(now).any(|(when, of)| {
             when.abs_diff(at_us) < every && crate::describe::same_place(*of, pose)
         })
