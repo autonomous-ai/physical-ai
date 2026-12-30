@@ -6614,6 +6614,8 @@ fn an_answer(out: mpsc::Sender<String>) -> Answer {
         waiting: Vec::new(),
         marked: 0,
         begun: Vec::new(),
+        lit: Vec::new(),
+        set_light: false,
         sent_chars: 0,
         marks_out: None,
         forgot: false,
@@ -26294,6 +26296,8 @@ async fn no_light_mark_lies_over_the_light_it_has_just_set_for_them() {
             1,
         ),
         ("[nod] Sure.", "", true, vec!["nod"], 0),
+        // Refused: its own light is all they get.
+        ("[warm] Warmer it is.", "", false, vec!["warm"], 0),
     ] {
         let first_turn = match first {
             "" => Turn::says(&[]),

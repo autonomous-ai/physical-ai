@@ -385,7 +385,9 @@ talk the marks go with the words on `speak/say`, and the moves are asked with th
 voice has taken the words, so none goes for words the voice refused. The acts are in the decision. A
 move a person asks for is still the function `act`, whose outcome the model hears. The first mark of an act that the
 same answer has just called, and that was taken, is that act: it isn't asked again ("[bob] Like this!"). A second one is
-one more ("[bob] And again!"). Words an act says its own way ("whispers") are
+one more ("[bob] And again!"). The first light mark is likewise the light the same answer has set for them: behind the
+call it isn't asked, and before it, still waiting for its phrase, it is taken back. Laid over theirs it hid that for 25 s, warm
+at level 3 over orange at level 1. Words an act says its own way ("whispers") are
 still said so. A mark may name any act of the
 library, and goes as `kind: act` too.
 

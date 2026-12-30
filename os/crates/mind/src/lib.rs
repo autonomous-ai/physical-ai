@@ -2506,6 +2506,8 @@ impl Mind {
             feels: 0,
             marked: 0,
             begun: Vec::new(),
+            lit: Vec::new(),
+            set_light: false,
             sent_chars: 0,
             marks_out: marks,
             forgot: false,
@@ -3648,6 +3650,10 @@ impl Mind {
             if !mark.timed() {
                 continue;
             }
+            // The light it has just set for them is what this one names. Asked too, it lay over theirs for 25 s and looked otherwise.
+            if matches!(mark, marks::Marked::Light(_)) && std::mem::take(&mut answer.set_light) {
+                continue;
+            }
             let voice = mark.voice(answer.marks.acts());
             // The act this answer has just begun, named where its words speak of it: not asked
             // again, and its words are still said its way.
@@ -3690,6 +3696,9 @@ impl Mind {
             }
             if let Some(request) = request {
                 self.actors.request(&request);
+                if matches!(mark, marks::Marked::Light(_)) {
+                    answer.lit.push(request.id);
+                }
                 answer.acts.extend(mark.act());
             }
         }
@@ -4331,6 +4340,15 @@ impl Mind {
             .await;
             match done {
                 Ok((act, mut result)) => {
+                    // The first light mark is this one. Asked in the words before it, it is taken back: still waiting for its
+                    // phrase, it would come on over theirs. Not yet written, it isn't asked ([`Answer::set_light`]).
+                    if name == acts::LIGHT && result["ok"] == true {
+                        let marked = std::mem::take(&mut answer.lit);
+                        answer.set_light = marked.is_empty();
+                        for mark in marked {
+                            self.take_back(&mark).await;
+                        }
+                    }
                     if acts::only_asks(&calls[at]) && result["result"]["skills"].is_object() {
                         let (list, here) = self.skills_listed().await;
                         list.explain_switches(
@@ -6304,6 +6322,10 @@ struct Answer {
     /// of one is that act (the PM, 25 Dec), as the model writes "[bob] Like this!" of the bob it
     /// has just called.
     begun: Vec<String>,
+    /// The lights its words marked, by their asks: one that waits for its phrase would lie over a light set for them meanwhile.
+    lit: Vec<String>,
+    /// It has just set a light for them, and no mark has named it yet: the first one is that light.
+    set_light: bool,
     /// How many characters went to the door.
     sent_chars: u32,
     /// Where the marked phrases go, for a caller that says when each begins.
