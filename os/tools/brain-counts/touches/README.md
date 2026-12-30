@@ -2,6 +2,8 @@
 
 `nobody.py` counts, over a recording of hours in which nobody stood at the lamp, every touch it was told of all the same, and what those touches did. Bars in its head. It says first how much of that time the pads were read at all: "none" from pads that nobody read proves nothing.
 
+`what_it_did.py` says of each hand on the head whether it put the lamp to sleep or woke it, and whether that was what the lamp promises.
+
 `hands.py` is for the hours with people: was each hand on the pads or a button told, once, in order and at once, and did the stop it asks for follow? Tried on the 56 plays of `os/tools/touch-plays`, whose 439 hands are known: all found, each right, with the 40 stops of the 40 over its words. It can't know what a hand was meant as.
 
 `behind_words.py` asks of the mend that lets a hand end what the lamp was told to do: how often would a hand fall into a nod behind its last word, which it takes, and how often into the middle of a dance, which it gives?
