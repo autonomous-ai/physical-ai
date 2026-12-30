@@ -136,7 +136,7 @@ def rows(names):
 
 
 def count(found):
-    asks, went, steps, ahead, stood, showed, how = {}, {}, {}, None, [], [], {}
+    asks, went, steps, ahead, stood, showed, how, offsets, told_at = {}, {}, {}, None, [], [], {}, [], {}
     for at, topic, body in found:
         if topic == "world/state":
             lit = (body.get("self") or {}).get("light") or {}
@@ -148,21 +148,31 @@ def count(found):
                 asks[body["id"]] = (at, body["from"], way(light(body["action"])), body.get("cause"))
                 if isinstance(body.get("at_us"), (int, float)):
                     ahead = at - body["at_us"] / 1000      # the lamp's own clock against the file's
+                    offsets.append((at, ahead))
         elif topic == "act/progress":
             if body.get("status") in ("started", "done"):
                 for name in {body.get("id"), body.get("cause")} & asks.keys():
                     went.setdefault(name, at)
         elif topic == "thought/step":
             steps[body.get("id")] = body.get("at_us")
-    stood, showed = Times(stood), Times(showed)
+            told_at[body.get("id")] = at
+    stood, showed, offsets = Times(stood), Times(showed), Times(offsets)
+
+    def began_at(cause):
+        """When that thought began, on the clock of its own part of the files: another may be off by some (Arena on #13165)."""
+        if steps.get(cause) is None or not offsets:
+            return None
+        n = last(offsets, told_at[cause], True)
+        near = min((one for one in offsets[max(n, 0):n + 2]), key=lambda one: abs(one[0] - told_at[cause]))
+        return steps[cause] / 1000 + near[1]
 
     def before(cause):
         """(whether a sign was up, whose the light was) as that thought began."""
-        began_us = steps.get(cause)
-        n = last(stood, began_us / 1000 + ahead, True) if began_us is not None and ahead is not None else -1
-        if n < 0 or began_us / 1000 + ahead - stood[n][0] > 3_000:
+        since = began_at(cause)
+        n = last(stood, since, True) if since is not None else -1
+        if n < 0 or since - stood[n][0] > 3_000:
             return None, None, None, None
-        return stood[n][1], asks[stood[n][2]][1] if stood[n][2] in asks else None, began_us / 1000 + ahead, stood[n][2]
+        return stood[n][1], asks[stood[n][2]][1] if stood[n][2] in asks else None, since, stood[n][2]
     count.before = before
 
     def another(cause, asked):
@@ -195,8 +205,8 @@ def count(found):
         count.cases += [(at, name, one[2], one[0] in starts, one[0]) for one in wished if what in STEPS]
         knew = collections.Counter()
         for _, _, _, cause in began:
-            began_us = steps.get(cause)
-            knew["not known" if began_us is None or ahead is None else "before" if began_us / 1000 + ahead < at else "behind"] += 1
+            since = began_at(cause)
+            knew["not known" if since is None else "before" if since < at else "behind"] += 1
         back = [one for one in own if at <= one[0] < until and one[1] >= at - 2_000 and what in STEPS and STEPS[what] in (one[2], leads(one[2], shows_before(one[1])))]
         undone = bool(back)
         count.again += [kept(one[1]) for one in began + back]

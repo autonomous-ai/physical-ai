@@ -48,7 +48,7 @@ def told(messages, how, what):
 
 def pick(record, cases):
     """The moments as they were sent, and why others are none."""
-    wanted, parts, asked, out, why = collections.defaultdict(list), {}, {}, [], collections.Counter()
+    wanted, parts, asked, out, why, seen = collections.defaultdict(list), {}, {}, [], collections.Counter(), set()
     for _, name, cause, _, _ in cases:
         wanted[cause].append(name)
     for row in with_me.rows(record):
@@ -60,6 +60,9 @@ def pick(record, cases):
             asked[row["id"]] = (row["at_ms"], row["facts"].get("model"), [(one.get("role"), with_me.told(one.get("content"), parts)) for one in with_me.of(row, "words", "messages") or []])
         elif row.get("what") == "answered" and row["id"] in asked:
             at, model, messages = asked.pop(row["id"])
+            if row["id"] in seen:       # the same step in two copies of the record is one moment (Arena, 8206375887)
+                continue
+            seen.add(row["id"])
             step = again.count.ways[wanted[row["id"]][-1]]
             if again.count.before(row["id"])[1] != "talk":
                 why["the light wasn't the talk's as it began"] += 1
@@ -102,6 +105,7 @@ def test():
     again.count(sorted(bus, key=lambda one: one[0]))
     with tempfile.TemporaryDirectory() as folder:
         pathlib.Path(folder, "day.1.jsonl").write_text("\n".join(map(json.dumps, record)))
+        pathlib.Path(folder, "day.2.jsonl").write_text("\n".join(map(json.dumps, record[:8])))
         found, why = pick(folder, again.count.cases)
     assert len(found) == 10 and why == {"the light wasn't the talk's as it began": 1, "the page calls it otherwise already": 1}, (len(found), why)
     assert (found[0]["way"], found[0]["level"], found[0]["seeing"]) == ("dimmer", 2, "a desk")
