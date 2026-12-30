@@ -87,8 +87,11 @@ def trace(events, voices, local):
             yield "unresolved round or withheld"
             return
         target[n] = words
+    if not events:
+        yield "unresolved no linked rounds"
+        return
     if not asked or asked.keys() != answered.keys() or sorted(asked) != list(range(1, len(asked)+1)):
-        yield "unresolved incomplete rounds"
+        yield f"unresolved incomplete rounds: asked={len(asked)} answered={len(answered)}"
         return
 
     spoken, report, calls = [], [], {}
@@ -136,12 +139,16 @@ def trace(events, voices, local):
         yield "voice "+json.dumps(voice)
 
 
-def companions(key, decisions, typed, heard, withheld):
+def companions(key, groups, typed, heard, withheld):
     """Other lines answered together, in either order. Never infer a link by time."""
-    groups = decisions.get(key, [])
-    if len(groups) != 1 or groups[0] is None:
-        return "unresolved decision"
-    others = groups[0] - {key}
+    if not groups:
+        return "unresolved decision: no linked record"
+    if len(groups) != 1:
+        return f"unresolved decision: {len(groups)} distinct decisions"
+    group = groups[0]
+    if group is None:
+        return "unresolved decision: withheld or conflicting links"
+    others = group[1] - {key}
     if not others:
         return "decision covers this line only"
     spoken = others - typed.keys()
@@ -153,7 +160,8 @@ def companions(key, decisions, typed, heard, withheld):
 
 def report(bus, day, local=False):
     typed, replies = {}, defaultdict(list)
-    decisions = defaultdict(list)
+    updates = {}
+    links = defaultdict(set)
     heard, withheld = set(), set()
     for r in bus:
         topic = r.get("t", r.get("topic"))
@@ -163,10 +171,16 @@ def report(bus, day, local=False):
         key = b.get("line")
         if topic == "mind/decision":
             if b.get("cause") == "line":
-                keys = {b.get("cause_id"), *(b.get("also") or [])}
-                group = None if hidden(r) or hidden(b) or not all(keys) else keys
-                for ref in keys:
-                    decisions[ref].append(group)
+                # The same decision is sent at first speech and again on completion.
+                # Only coalesce updates with the same ID, primary and linked lines.
+                ident = b.get("id") or object()
+                primary = b.get("cause_id")
+                keys = frozenset([primary, *(b.get("also") or [])])
+                group = (primary, keys)
+                if hidden(r) or hidden(b) or not all(keys) or updates.get(ident, group) != group:
+                    group = None
+                updates[ident] = group
+                links[ident].update(keys)
             continue
         if topic == "hearing/line" and key:
             if hidden(r) or hidden(b):
@@ -183,16 +197,36 @@ def report(bus, day, local=False):
         yield "unresolved: expected exactly the six typed lines in order"
         return
     yield f"other final lines with words in recording={len(heard - typed.keys() - withheld)}"
+    decisions = defaultdict(list)
+    for ident, keys in links.items():
+        for key in keys.intersection(typed):
+            decisions[key].append(updates[ident])
+    yield f"line decisions={len(updates)} linked typed lines={len(decisions)}"
     events = defaultdict(list)
+    line_rows = 0
     for r in day:
         if r.get("by") in ("mind", "talker") and r.get("what") in ("asked", "answered"):
             f = r.get("facts") or r
-            if f.get("cause") == "line" and f.get("cause_id") in typed:
-                events[f["cause_id"]].append(r)
+            if f.get("cause") == "line":
+                line_rows += 1
+                if f.get("cause_id") in typed:
+                    events[f["cause_id"]].append(r)
+    yield f"day line round records={line_rows} linked typed lines={len(events)}"
     for key, case in zip(typed, CASES):
         yield case["id"]+" "+case["kind"]
-        yield "  "+companions(key, decisions, typed, heard, withheld)
+        yield "  "+companions(key, decisions[key], typed, heard, withheld)
         yield from ("  "+s for s in trace(events[key], replies[key], local))
+
+
+def day_files(paths):
+    files = set()
+    for path in paths:
+        if path.is_dir():
+            for folder in (path, path / "Record"):
+                files.update(p for p in folder.glob("day.*") if p.name.endswith((".jsonl", ".jsonl.gz")))
+        elif path.is_file() and path.name.endswith((".jsonl", ".jsonl.gz")):
+            files.add(path)
+    return sorted(files)
 
 
 if __name__ == "__main__":
@@ -206,7 +240,9 @@ if __name__ == "__main__":
     bus = args.bus / "bus.jsonl" if args.bus.is_dir() else args.bus
     if not bus.exists() and bus.suffix == ".jsonl":
         bus = bus.with_suffix(".jsonl.gz")
-    files = sorted({p for d in args.day for p in (d.glob("day.*.jsonl*") if d.is_dir() else [d])
-                    if p.name.endswith((".jsonl", ".jsonl.gz"))})
+    files = day_files(args.day)
+    print(f"day files={len(files)}")
+    if not files:
+        print("No day records found. Pass the matching Record/day.<hour>.jsonl[.gz] or its folder.")
     for line in report(rows(bus), (r for p in files for r in rows(p)), args.local):
         print(line)

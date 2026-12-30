@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-from setting_six import CASES, report
+from setting_six import CASES, day_files, report
 
 
 def setup():
@@ -120,10 +120,44 @@ class SettingSix(unittest.TestCase):
         self.assertNotIn("other with words=1", out)
         self.assertIn("unresolved decision", out)
 
+    def test_first_and_last_publication(self):
+        for i in range(6):
+            item = dict(id=f"secret-decision-{i}", cause="line", cause_id=f"typed-secret-{i}")
+            self.bus.append(dict(t="mind/decision", b=item))
+            self.bus.append(dict(t="mind/decision", b=dict(item, over="whole")))
+        out = self.check_report("line decisions=6 linked typed lines=6")
+        self.assertEqual(out.count("decision covers this line only"), 6)
+        self.bus[-1]["b"]["also"] = ["unknown"]
+        self.bus[-3]["b"]["id"] = "another-secret-id"
+        self.bus[-5]["b"]["withheld"] = True
+        out = self.check_report("2 distinct decisions")
+        self.assertEqual(out.count("withheld or conflicting links"), 2)
+        self.assertEqual(out.count("decision covers this line only"), 3)
+
+    def test_day_coverage(self):
+        self.day = [r for r in self.day if r["what"] != "answered"]
+        out = self.check_report("day line round records=12 linked typed lines=6")
+        self.assertEqual(out.count("asked=2 answered=0"), 6)
+        self.day.clear()
+        out = self.check_report("day line round records=0 linked typed lines=0")
+        self.assertEqual(out.count("no linked rounds"), 6)
+
+    def test_matching_day_file_selection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(day_files([root]), [])
+            folder = root / "Record"
+            folder.mkdir()
+            (root / "bus.jsonl").touch()
+            files = [folder / "day.1.jsonl.gz", folder / "day.jsonl"]
+            for path in files:
+                path.touch()
+            self.assertEqual(day_files([root, folder, *files]), sorted(files))
+
     def test_no_call(self):
         self.day[1]["words"].update(text="Private words. Here.", calls=[])
         del self.day[2:5]
-        self.check_report("setting-01 pace\n  unresolved decision\n  R1 voice words 1-3\n  no setting call\nsetting-02")
+        self.check_report("setting-01 pace\n  unresolved decision: no linked record\n  R1 voice words 1-3\n  no setting call\nsetting-02")
 
 
 if __name__ == "__main__":
