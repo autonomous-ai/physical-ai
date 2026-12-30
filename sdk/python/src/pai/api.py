@@ -161,7 +161,7 @@ class topics:
     humans_doing_seen = Topic("humans/doing_seen")
     """One activity newly seen (#6543): `what` (`drinking`, `eating` or `break`, never `none`) and its `confidence`, 0 to 1."""
     humans_faces_tracked = Topic("humans/faces/tracked")
-    """A list of faces: a passing id, a box in fractions of the picture, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `PAI_EYES_SPEAKING=on` whether its mout…"""
+    """A list of faces: a passing id, a box in fractions of the picture, confidence, yaw if it was estimated, whether it faces the lamp if that was judged (`facing`, roughly its way; `straight`, to the la…"""
     humans_familiar = Topic("humans/familiar")
     """How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised."""
     humans_gestures = Topic("humans/gestures")

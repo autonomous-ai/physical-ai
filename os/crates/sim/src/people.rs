@@ -138,6 +138,7 @@ impl People {
                 confidence: 0.99,
                 yaw: Some(0.0),
                 facing: Some(true),
+                straight: Some(true),
                 speaking: None,
                 follows: None,
             })

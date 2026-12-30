@@ -2150,6 +2150,7 @@ fn play_paced(
                 // Turned away: about 45 degrees, past what the eyes call facing.
                 yaw: Some(if person.looking_away { 0.8 } else { 0.0 }),
                 facing: Some(!person.looking_away),
+                straight: Some(!person.looking_away),
                 // As the eyes say a face they judged by its lips (Face Mesh's
                 // inner lips: `yes` from 0.015).
                 speaking: Some(Speaking {
@@ -2192,6 +2193,7 @@ fn play_paced(
                 confidence: 0.99,
                 yaw: Some(if person.another_away { 0.8 } else { 0.0 }),
                 facing: Some(!person.another_away),
+                straight: Some(!person.another_away),
                 speaking: Some(Speaking {
                     state: if another_talks {
                         SpeakingState::Yes
@@ -2218,6 +2220,7 @@ fn play_paced(
                 confidence: BLUR_SURE,
                 yaw: None,
                 facing: None,
+                straight: None,
                 speaking: None,
                 follows: None,
             });

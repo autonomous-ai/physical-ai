@@ -765,6 +765,7 @@ fn message_observed(
                 yaw: turn
                     .map(|degrees| degrees.to_radians() * if to_the_right { 1.0 } else { -1.0 }),
                 facing: turned,
+                straight: head.map(|head| head.straight),
             })
         })
         .collect::<Vec<Face>>();
@@ -1645,6 +1646,40 @@ mod tests {
             tracked(&one, &[], PICTURE, &mut ids, 9_000_000).faces[0].looking,
             None
         );
+    }
+
+    /// How the head is turned is told twice, roughly the lamp's way and to the lamp itself, by the head alone, and neither of a
+    /// face too narrow to measure.
+    #[test]
+    fn a_head_to_the_lamp_itself_is_told_beside_one_roughly_its_way() {
+        let turned = |x: f32, wide: f32, turned: f32, gaze: Option<f32>| {
+            let one = [face(x, 120.0, wide, 200.0, turned.to_radians().sin() / 2.0)];
+            let mut ids = Ids::default();
+            for look in 1..=4 {
+                message(&one, &[], PICTURE, &mut ids, look * 250_000);
+                if let Some(angle_deg) = gaze {
+                    let at_us = look * 250_000;
+                    ids.gazed(&[gaze::Read {
+                        id: 1,
+                        at_us,
+                        angle_deg,
+                    }]);
+                }
+            }
+            let seen = message(&one, &[], PICTURE, &mut ids, 1_250_000).faces;
+            (seen[0].facing, seen[0].straight, seen[0].looking)
+        };
+        let (yes, no) = (Some(true), Some(false));
+        assert_eq!(turned(240.0, 160.0, 15.0, None), (yes, yes, None));
+        assert_eq!(turned(240.0, 160.0, 18.0, None), (yes, no, None));
+        assert_eq!(turned(240.0, 160.0, 65.0, None), (no, no, None));
+        // At the picture's side a few degrees more.
+        assert_eq!(turned(480.0, 160.0, 22.0, None), (yes, yes, None));
+        assert_eq!(turned(480.0, 160.0, 26.0, None), (yes, no, None));
+        // Whatever the eyes say.
+        assert_eq!(turned(240.0, 160.0, 15.0, Some(40.0)), (yes, yes, no));
+        assert_eq!(turned(240.0, 160.0, 40.0, Some(5.0)), (yes, no, yes));
+        assert_eq!(turned(300.0, 40.0, 0.0, None), (None, None, None));
     }
 
     /// Somebody sits half turned to the lamp and looks at a screen beside it. Each time their eyes couldn't be read the head's

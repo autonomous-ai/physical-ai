@@ -153,7 +153,7 @@ export declare const topics: {
   readonly humans_doing_more: Topic<"humans/doing_more", HumanDoingMore>;
   /** One activity newly seen (#6543): `what` (`drinking`, `eating` or `break`, never `none`) and its `confidence`, 0 to 1. */
   readonly humans_doing_seen: Topic<"humans/doing_seen", DoingSeen>;
-  /** A list of faces: a passing id, a box in fractions of the picture, confidence, yaw if it was estimated, whether it faces the lamp if that was judged, and with `PAI_EYES_SPEAKING=on` whether its mout… */
+  /** A list of faces: a passing id, a box in fractions of the picture, confidence, yaw if it was estimated, whether it faces the lamp if that was judged (`facing`, roughly its way; `straight`, to the la… */
   readonly humans_faces_tracked: Topic<"humans/faces/tracked", Faces>;
   /** How familiar the remembered person at the lamp is: `level` `new`, `regular` or `close`, or `null` for nobody near, someone not remembered or not recognised. */
   readonly humans_familiar: Topic<"humans/familiar", HumanFamiliar>;
@@ -882,7 +882,7 @@ export type EyesLight = { luma: number; dark?: boolean | null };
 export type EyesNear = { size: number };
 
 /** One face in the camera's view. */
-export type Face = { id: string; xmin: number; ymin: number; xmax: number; ymax: number; confidence: number; yaw?: number | null; facing?: boolean | null; pitch?: number | null; looking?: boolean | null; speaking?: Speaking | null; follows?: string | null };
+export type Face = { id: string; xmin: number; ymin: number; xmax: number; ymax: number; confidence: number; yaw?: number | null; facing?: boolean | null; straight?: boolean | null; pitch?: number | null; looking?: boolean | null; speaking?: Speaking | null; follows?: string | null };
 
 /** The faces in view now (`humans/faces/tracked`). */
 export type Faces = { faces: Array<Face> };

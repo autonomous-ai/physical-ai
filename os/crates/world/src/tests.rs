@@ -26,6 +26,7 @@ fn face(id: &str, facing: bool) -> Face {
         facing: Some(facing),
         pitch: None,
         looking: None,
+        straight: None,
         speaking: None,
         follows: None,
     }

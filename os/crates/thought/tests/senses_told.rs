@@ -635,13 +635,13 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
         sense(Input::Faces, [
             Faces { faces: vec![Face {
                 id: "7".into(), xmin: 0.1, ymin: 0.2, xmax: 0.3, ymax: 0.5, confidence: 0.9, yaw: Some(2.0),
-                facing: Some(true), pitch: Some(1.0), looking: Some(true),
+                facing: Some(true), straight: None, pitch: Some(1.0), looking: Some(true),
                 speaking: Some(Speaking { state: SpeakingState::Yes, score: 0.9, from: Some(SpeakingFrom::Mesh), lips: Some(LipsRead { fit: 5.0, end_us: ago(100) }) }),
                 follows: Some("3".into()),
             }] },
             Faces { faces: vec![Face {
                 id: "8".into(), xmin: 0.6, ymin: 0.4, xmax: 0.9, ymax: 0.9, confidence: 0.7, yaw: Some(60.0),
-                facing: Some(false), pitch: Some(30.0), looking: Some(false),
+                facing: Some(false), straight: None, pitch: Some(30.0), looking: Some(false),
                 speaking: Some(Speaking { state: SpeakingState::No, score: 0.1, from: Some(SpeakingFrom::Corners), lips: Some(LipsRead { fit: -2.0, end_us: ago(300) }) }),
                 follows: None,
             }] },

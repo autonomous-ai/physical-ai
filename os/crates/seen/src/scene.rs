@@ -40,6 +40,7 @@ pub(crate) fn face(id: &str, x: f32) -> Face {
     Face {
         pitch: None,
         looking: None,
+        straight: None,
         id: id.into(),
         xmin: x,
         ymin: 0.3,

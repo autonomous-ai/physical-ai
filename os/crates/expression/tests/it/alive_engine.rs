@@ -63,6 +63,7 @@ fn face(xmin: f32, ymin: f32, side: f32) -> Face {
     Face {
         pitch: None,
         looking: None,
+        straight: None,
         speaking: None,
         id: "face-one".into(),
         xmin,

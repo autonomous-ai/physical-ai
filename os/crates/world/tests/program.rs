@@ -227,6 +227,7 @@ fn a_recording_replayed_gives_the_world_view_pai_world_said() {
         facing: Some(true),
         pitch: None,
         looking: None,
+        straight: None,
         speaking: None,
         follows: None,
     };
@@ -504,6 +505,7 @@ fn people_seen_on_the_desks_clock(name: &str, with_the_desks_clock: bool) -> Opt
         facing: Some(true),
         pitch: None,
         looking: None,
+        straight: None,
         speaking: None,
         follows: None,
     };
