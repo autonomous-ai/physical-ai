@@ -1,0 +1,15 @@
+| the line was | the other lamp's | has a number | everybody else's | has a number |
+|---|---:|---:|---:|---:|
+| 1 to 1.2 s | 3 | 1 | 3 | 2 |
+| to 2 s | 26 | 18 | 9 | 9 |
+| to 3 s | 14 | 13 | 6 | 6 |
+| to 5 s | 21 | 21 | 4 | 4 |
+| longer | 13 | 12 | 0 | 0 |
+perhaps a scrap of it, in no count: 12
+
+the other lamp: its commonest number in 45 of 64 (MISSED), 3 numbers in all
+everybody else: that number in 7 of 19 (TOO FEW)
+
+| hour | its numbered lines | with that hour's commonest | the day's |
+|---|---:|---:|---:|
+| 06 | 64 | 45 | 45 |
