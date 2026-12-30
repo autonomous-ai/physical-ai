@@ -10827,3 +10827,54 @@ fn who_is_back_by_their_print_has_their_number_and_not_who_was_taken_for_them() 
         }
     }
 }
+
+/// "Everybody has left" is told once the lamp has looked at their place for long enough with nobody at it, and not because it looked elsewhere: who sits
+/// at the edge of the picture is out of it by a small turn of the head (Bench M2's; the test lamp, 30 December: three of four who were told as gone sat there).
+#[test]
+fn nobody_has_left_a_place_the_lamp_does_not_look_at() {
+    // Somebody near, `middle` across the picture, is last seen at T0. From then on the base is turned by `turned` degrees to the right, as the joint
+    // counts, but not where `looks` says that it looks there again. When everybody had left by it, in seconds.
+    let left = |middle: f64, turned: f64, looks: &dyn Fn(u64) -> bool| {
+        let mut run = Replay::new();
+        let mut face = face_json("1", 0.3, false, None);
+        (face["xmin"], face["xmax"]) = (json!(middle - 0.04), json!(middle + 0.04));
+        let mut told = None;
+        for s in 0..=300 {
+            let at = T0 + s * S;
+            let degrees = if s == 0 || looks(s) { 0.0 } else { turned };
+            let aim = json!({ "yaw_rad": degrees.to_radians(), "pitch_rad": 0.0 });
+            run.feed(Input::Posture, "posture", at, json!({ "stand": "standing", "share": 100, "aim": aim, "moving": false, "at_us": at, "since_us": T0 }));
+            let faces = if s == 0 { json!([face]) } else { json!([]) };
+            run.feed(Input::Faces, "eyes", at, json!({ "faces": faces }));
+            run.presence(
+                at,
+                s < 20,
+                if s < 20 { 0 } else { u32::try_from(s).unwrap() },
+            );
+            run.world.view(at, false);
+            let news = run.world.take_events();
+            if told.is_none() && news.iter().any(|one| one.kind == WorldEventKind::Left) {
+                told = Some(s);
+            }
+        }
+        told
+    };
+    let never = |_| false;
+    let there = left(0.06, 0.0, &never).expect("gone while the lamp looked there");
+    assert_eq!(there, 80);
+    // Turned to the right, the left edge is out of the picture, and nobody can tell; the right edge the other way round.
+    assert_eq!(left(0.06, 20.0, &never), None);
+    assert_eq!(left(0.94, -20.0, &never), None);
+    // Whose place stays in the picture is gone as before.
+    for (middle, turned) in [(0.06, -20.0), (0.94, 20.0), (0.5, 20.0), (0.5, -40.0)] {
+        assert_eq!(
+            left(middle, turned, &never),
+            Some(there),
+            "{middle} {turned}"
+        );
+    }
+    // It looks there again: now it can be told, once it has looked for as long as ever, and no later.
+    assert_eq!(left(0.06, 20.0, &|s| s >= 120), Some(179));
+    // Looking to and fro it sees nobody there for half of the time, and that adds up.
+    assert_eq!(left(0.06, 20.0, &|s| s % 20 < 10), Some(140));
+}
