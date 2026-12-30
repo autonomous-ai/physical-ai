@@ -9,6 +9,7 @@ What a case has to show first, or it is void (Customize, 30 Dec: with none of th
 - the story was cut with a sentence of it unheard, and none of that came by itself behind the answer in between;
 - what they asked in between was really answered, aloud, so that the story was an older one by then: that very line, by `voice/line.answers` or as one of those `mind/decision` names for the answer, and no other line that fell into the gap;
 - no stop was taken before they came back, as that ends a rest for good;
+- what is right answers that very line, too (Customize, 31 Dec), or it is read by hand;
 - their last line was heard (30 Dec, 23:32: two of fifteen weren't, and one of them stood as the lamp's miss);
 - of a `wait`: the lamp took it for one (`call/verdict`, its kind `pause`; `call/pause` is something else, a gap within a line), behind the "wait" and not before.
 Only what sounded counts, on both sides: of an answer that was cut, the letters heard, which are told without the spaces.
@@ -28,6 +29,9 @@ import json
 import os
 import re
 import sys
+
+
+NOT_TO_IT = "no answer to it, something else sounded: read it"
 
 
 def lines_of(path):
@@ -122,11 +126,17 @@ def bare(words):
     return " ".join(re.findall(r"[a-z0-9']+", words.lower()))
 
 
-def answers_to(asked, heard_lines, voice, decided):
-    """By case, the asks that answer what was asked in between. `asked`: (case, when it began, until, words), `heard_lines`: (when, line, words)."""
+def links(decided):
+    """By decision, the lines it was made for."""
     of = {}
     for body in decided:
         of.setdefault(body.get("id"), set()).update([body.get("cause_id"), *(body.get("also") or [])])
+    return of
+
+
+def answers_to(asked, heard_lines, voice, decided):
+    """By case, the asks that answer what was asked in between. `asked`: (case, when it began, until, words), `heard_lines`: (when, line, words)."""
+    of = links(decided)
     alike = lambda one, other: difflib.SequenceMatcher(None, bare(one), bare(other)).ratio()
     replies = {}
     for name, since, until, words in asked:
@@ -138,19 +148,32 @@ def answers_to(asked, heard_lines, voice, decided):
     return replies
 
 
+def heard_as(line, heard_lines):
+    """The ids of the lines in which `line`, (when it began, until, its words), was heard: most of it, word for word and in order, as a stranger's words may run into it (`older-09`, 30 Dec).
+    Each as it stood in the end: a first reading that was corrected away wasn't heard."""
+    since, until, words = line
+    held = lambda said: sum(block.size for block in difflib.SequenceMatcher(None, bare(words).split(), bare(said).split(), False).get_matching_blocks()) / len(bare(words).split())
+    final = {its: said for at, its, said in sorted(heard_lines) if since <= at < until}
+    return {its for its, said in final.items() if held(said) >= 0.6}
+
+
+def untied_last(told, last, heard_lines, voice, decided, sounded):
+    """A right one needs an answer to that very last line, aloud: a remark to nobody, or one more answer to the question before, is none (Customize, 31 Dec: four of four such stood as right, and the list as HELD).
+    `voice`: (ask, line it answers), `sounded`: the asks of which anything was heard. A story that came back tied to nothing may have come by itself: it's read by hand."""
+    of = links(decided)
+
+    def tied(name):
+        its = heard_as(last[name], heard_lines)
+        return any(ask in sounded and (line in its or its & decided_for(ask, of)) for ask, line in voice if ask)
+
+    return [(name, kind, how if how != "right" or name not in last or tied(name) else NOT_TO_IT if kind == "not" else "by hand") for name, kind, how in told]
+
+
 def unheard_last(told, last, heard_lines):
     """What a line that the ears never had can show: nothing of older answers. No answer, or a `not` that was right: void, whatever the lamp said to nobody meanwhile. A story gone on with is read by hand, as it may have come unasked or
     of a line heard badly. A wrong one stays wrong. `last`: by case, when the last line began, until when, its words."""
-    # How much of their line stands in what was heard, word for word and in order: a stranger's words may run into it (`older-09`, 30 Dec).
-    held = lambda words, said: sum(block.size for block in difflib.SequenceMatcher(None, bare(words).split(), bare(said).split(), False).get_matching_blocks()) / len(bare(words).split())
-
-    def had(since, until, words):
-        # As the line stood in the end: a first reading that was corrected away wasn't heard.
-        final = {line: said for at, line, said in sorted(heard_lines) if since <= at < until}
-        return any(held(words, said) >= 0.6 for said in final.values())
-
     def of(name, kind, how):
-        if name not in last or how not in ("no answer", "right") or had(*last[name]):
+        if name not in last or how not in ("no answer", "right") or heard_as(last[name], heard_lines):
             return how
         return "by hand" if how == "right" and kind != "not" else "void: their last line wasn't heard"
 
@@ -179,8 +202,9 @@ def verdict(told):
     right, hand = count["back", "right"], count["back", "by hand"]
     # The waits stand by themselves, and in the last line too: whoever reads that alone would miss them.
     beside = ", BUT NOT THE WAITS" if waits and count["wait", "right"] < waits else ""
-    if count["not", "no answer"]:
-        beside += f", BUT {count['not', 'no answer']} WHO ASKED SOMETHING ELSE GOT NO ANSWER"
+    without = count["not", "no answer"] + count["not", NOT_TO_IT]
+    if without:
+        beside += f", BUT {without} WHO ASKED SOMETHING ELSE GOT NO ANSWER"
     if right >= 7:
         return rows + ["HELD" + beside]
     return rows + [f"BY HAND: {hand} to read, 7 needed" if right + hand >= 7 else "MISSED"]
@@ -242,6 +266,13 @@ def test():
     assert [unheard_last([("one", "not", how)], last, [])[0][2] for how in ("right", "wrong")] == ["void: their last line wasn't heard", "wrong"]
     assert lost((35, "l-4", "And the keeper climbed up all the way to his lamp. " + last["one"][2])) == "no answer"
     assert lost((35, "l-4", last["one"][2]), (36, "l-4", "Are you coming to lunch?")) == "void: their last line wasn't heard"
+    # The last line heard, and then: its own answer, one decided for it, one that takes it along; a remark, an answer to the question before, its own answer unheard.
+    lately = [(12, "l-2", "What is seven times eight?"), (35, "l-4", last["one"][2])]
+    ends = lambda kind, line, cause=None, also=(), heard=("d-9-s1",): untied_last([("one", kind, "right")], last, lately, [("d-9-s1", line)], [{"id": "d-9", "cause_id": cause, "also": list(also)}], set(heard))[0][2]
+    assert [ends("not", "l-4"), ends("not", None, "l-4"), ends("not", "l-2", "l-2", ["l-4"])] == ["right"] * 3
+    assert [ends("not", None), ends("not", "l-2", "l-2"), ends("not", "l-4", heard=())] == [NOT_TO_IT] * 3 and ends("back", None) == "by hand" and ends("back", "l-4") == "right"
+    assert untied_last([("one", "not", "wrong")], last, lately, [], [], set())[0][2] == "wrong"
+    assert verdict(held + [("", "not", NOT_TO_IT)] * 4)[-1] == "HELD, BUT 4 WHO ASKED SOMETHING ELSE GOT NO ANSWER"
     line = lambda at, ask: {"at": at, "b": {"by": "lamp", "ask": ask, "text": "It is fifty six."}}
     start = lambda at, how: {"at": at, "b": {"id": "b", "status": how}}
     assert began([line(40, "b"), line(35, "x")], [start(20, "started"), start(40, "done")]) == [(20, "b", "It is fifty six.", False), (35, "x", "It is fifty six.", False)]
@@ -278,7 +309,10 @@ def main():
     replies = answers_to(asked, lines, [(row["b"].get("ask"), row["b"].get("answers")) for row in voice], [row["b"] for row in of["mind_decision"]])
     told = judge([one for one in cases if len(one[2]) == 4], spoken, heard, pauses, stops, replies)
     until = [one[2][0] for one in cases[1:]] + [float("inf")]
-    told = unheard_last(told, {one["id"]: (one["said"][-1]["from"], end, one["said"][-1]["words"]) for one, end in zip(played, until)}, lines)
+    last = {one["id"]: (one["said"][-1]["from"], end, one["said"][-1]["words"]) for one, end in zip(played, until)}
+    told = unheard_last(told, last, lines)
+    sounded = {ask for _, ask, _, cut in spoken if not cut or heard.get(ask, 0) > 0}
+    told = untied_last(told, last, lines, [(row["b"].get("ask"), row["b"].get("answers")) for row in voice], [row["b"] for row in of["mind_decision"]], sounded)
     for name, kind, how in told:
         print(name, kind, how)
     if os.environ.get("WORDS"):
