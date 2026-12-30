@@ -265,8 +265,9 @@ impl Desk {
             return Ok(());
         }
         // It came just after the verdict that would have ended it here ([`Desk::settled`]). Kept to wait, it
-        // would have the voice's turn, for which that answer waits.
-        if ask.answers_nobody && self.owed.as_ref().is_some_and(|owed| owed.settled) {
+        // would have the voice's turn, for which that answer waits. What a person set to sound at its time is said now, and the
+        // answer behind it.
+        if ask.answers_nobody && !ask.rings && self.owed.as_ref().is_some_and(|owed| owed.settled) {
             return Err(VoiceNow::ANSWER_FIRST);
         }
         // The rest of a remark whose moment went by while it was written.
@@ -283,7 +284,11 @@ impl Desk {
     }
 
     fn takes(&mut self, ask: Ask, talk: String, words: Talk) {
-        let at = self.asks.iter().position(|one| one.stands_behind(&ask));
+        // What a person set to sound at its time goes before all that hasn't begun but what is due as well, and a warning.
+        let rings = |one: &Saying| {
+            ask.rings && !one.ask.rings && !one.ask.warns && !one.words.way.under_way()
+        };
+        let at = (self.asks.iter()).position(|one| one.stands_behind(&ask) || rings(one));
         let at = at.unwrap_or(self.asks.len());
         let source = ask.source.clone();
         let mut saying = Saying {
@@ -682,8 +687,9 @@ impl Desk {
     }
 
     /// A line said to the lamp ends the words it was said over, and what the mind had yet to begin: an answer, as it
-    /// answers both, and a remark of the lamp's own, whose moment is over. What somebody is owed waits on, and so does an
-    /// answer that the mind says it leaves alone (contract 0.506). Any other line leaves them all, and they go on.
+    /// answers both, and a remark of the lamp's own, whose moment is over. What somebody is owed waits on, and so do what a
+    /// person set to sound at its time and an answer that the mind says it leaves alone (contract 0.506). Any other line
+    /// leaves them all, and they go on.
     fn settled(&mut self, line: &str, to_the_lamp: bool) {
         let Some(at) = self.unsettled.iter().position(|one| one == line) else {
             return;
@@ -692,7 +698,7 @@ impl Desk {
         self.unheard.retain(|one| one != line);
         for (at, saying) in self.asks.iter_mut().enumerate() {
             let sounds = at == 0 && saying.words.way.under_way();
-            let minds = saying.ask.answers() || saying.ask.own;
+            let minds = !saying.ask.rings && (saying.ask.answers() || saying.ask.own);
             let stays = left_alone(&self.leaves, line, saying);
             if to_the_lamp && !saying.answers(line) && !stays && (sounds || minds) {
                 saying.end("user_interrupted", Some(PERSON.to_owned()));
@@ -910,10 +916,13 @@ impl Desk {
 
     /// What there is to tell at `now_us`, in its order. An ask nobody has heard by its time is over. The time of one that
     /// has the next break counts from that break: people who talk into a story make its sentence long, and what somebody
-    /// set to sound is as true behind it.
+    /// set to sound is as true behind it. So does the time of an answer behind what rings: whoever asked is there still.
     pub fn tell(&mut self, now_us: u64) -> Vec<Tell> {
         if let Some((story, rest)) = self.asks.split_first_mut() {
-            for call in rest.iter_mut().filter(|call| story.lets_in(call)) {
+            let rings = story.ask.rings && story.begun.is_some() && story.ended_by.is_none();
+            let answers = |call: &Saying| call.ask.answers() && !call.ask.answers_nobody;
+            let waits = |call: &&mut Saying| story.lets_in(call) || rings && answers(call);
+            for call in rest.iter_mut().filter(waits) {
                 let by_us = now_us.saturating_add(call.within_us);
                 call.ask.by_us = call.ask.by_us.max(by_us);
             }
