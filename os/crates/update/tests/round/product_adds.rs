@@ -1898,3 +1898,44 @@ fn a_build_that_only_retires_a_unit_switches_for_it() {
     assert!(lamp.calls().contains(&format!("stop {OLD_VOICE}")));
     assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
 }
+
+/// A retired unit whose stop was refused is retired by the next round of the
+/// same build, as its line says (#13093).
+#[test]
+fn a_retired_unit_refused_a_stop_is_retired_by_the_next_round_of_the_same_build() {
+    let mut lamp = with_old_voice();
+    lamp.systemd.stop_refused = vec![OLD_VOICE.into()];
+    publish_without_old_voice(&mut lamp, "eyes 1");
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert!(lamp.exists(&format!("/etc/systemd/system/{OLD_VOICE}")));
+    lamp.systemd.stop_refused.clear();
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert!(!lamp.exists(&format!("/etc/systemd/system/{OLD_VOICE}")));
+    assert!(!lamp.exists("/opt/pai/voice"));
+    // Nothing left to retire: up to date.
+    assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
+}
+
+/// An old voice in its `Restart=` backoff when it is set aside is wanted, and
+/// started again with a build put back (#13093).
+#[test]
+fn a_retired_unit_in_its_restart_backoff_is_started_again_with_a_build_put_back() {
+    let mut lamp = with_old_voice();
+    lamp.systemd.units.insert(
+        OLD_VOICE.into(),
+        Running {
+            active: "activating".into(),
+            sub: "auto-restart".into(),
+            restarts: 1,
+            ..Running::default()
+        },
+    );
+    publish_without_old_voice(&mut lamp, "eyes 2 which crashes");
+    assert!(
+        matches!(lamp.round(), Outcome::RolledBack { sequence: 2, .. }),
+        "{:?}",
+        lamp.said
+    );
+    assert!(lamp.exists(&format!("/etc/systemd/system/{OLD_VOICE}")));
+    assert!(lamp.calls().contains(&format!("start {OLD_VOICE}")));
+}

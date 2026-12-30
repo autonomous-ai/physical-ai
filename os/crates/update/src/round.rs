@@ -1605,9 +1605,18 @@ impl Run<'_, '_> {
                     other => other?,
                 };
                 self.parts_owed(state, &manifest, &envelope)?;
-                if changes.is_empty() && self.setting_writes.is_empty() {
+                // A retired unit the round that took this build could not
+                // retire (its stop refused, or that round's updater older
+                // than this one): retired now, at the same build (#13093).
+                let installed = installed_units(self.config).map_err(|error| {
+                    Outcome::Failed(format!("the units cannot be read: {error}"))
+                })?;
+                self.retiring = self.retiring_here(&manifest, &installed);
+                if changes.is_empty() && self.setting_writes.is_empty() && self.retiring.is_empty()
+                {
                     return Err(Outcome::UpToDate(manifest.sequence));
                 }
+                self.envelope = envelope.to_vec();
                 return Ok((manifest, changes, None));
             }
             if manifest.sequence < installed.sequence {
@@ -1754,14 +1763,7 @@ impl Run<'_, '_> {
         // (#13093): never switched, so a build that still ships the old
         // binary does not start it under the lamp's old unit. The switch sets
         // each aside instead ([`Self::move_aside`]).
-        // Only on a lamp installed as the product, as a round adds units
-        // ([`Self::adding_units`]): a lamp of its own units keeps them.
-        self.retiring =
-            if self.managed_updater() && installed.iter().all(|part| part.program.linked) {
-                retiring(self.config, &manifest)
-            } else {
-                Vec::new()
-            };
+        self.retiring = self.retiring_here(&manifest, &installed);
         let kept: Vec<Installed> = installed
             .iter()
             .filter(|part| {
@@ -2092,6 +2094,21 @@ impl Run<'_, '_> {
             .ok()
             .and_then(|text| unit::linked_program(&text, &self.config.root))
             .is_some_and(|program| program.builds == own::FOLDER && program.binary == "lamp-update")
+    }
+
+    /// The units this round retires ([`retiring`], #13093): only on a lamp
+    /// installed as the product, as a round adds units
+    /// ([`Self::adding_units`]); a lamp of its own units keeps them.
+    fn retiring_here(
+        &self,
+        manifest: &Manifest,
+        installed: &[Installed],
+    ) -> Vec<crate::records::SetAside> {
+        if self.managed_updater() && installed.iter().all(|part| part.program.linked) {
+            retiring(self.config, manifest)
+        } else {
+            Vec::new()
+        }
     }
 
     /// The product's units this lamp lacks, which the build asks a round to
@@ -4361,9 +4378,23 @@ impl Run<'_, '_> {
             };
             for aside in &mut self.retiring {
                 let unit = retired_unit(self.config, &aside.path);
-                aside.active = states
-                    .iter()
-                    .any(|state| Some(state.unit.as_str()) == unit && state.running());
+                // Wanted: running, starting, or in its `Restart=` backoff, or
+                // enabled and failed. One a `Conflicts=` stopped (inactive,
+                // its run a success) is not, and stays stopped.
+                let enabled = unit.is_some_and(|unit| {
+                    added::wants(unit, &aside.text).is_ok_and(|links| {
+                        links
+                            .iter()
+                            .any(|link| fs::symlink_metadata(self.config.on(link)).is_ok())
+                    })
+                });
+                aside.active = states.iter().any(|state| {
+                    Some(state.unit.as_str()) == unit
+                        && (state.running()
+                            || state.active == "activating"
+                            || state.sub == "auto-restart"
+                            || (enabled && state.failed_start()))
+                });
             }
         }
         self.aside.extend(self.retiring.clone());

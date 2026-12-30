@@ -114,19 +114,26 @@ Alex: its `pai-voice` ran under the 28786 unit and refused to start without
 The switch records whether the unit runs, then sets its file aside with the
 factory's drop-ins (`records/aside/`): it stops the unit and takes the file
 away. A unit that will not stop is said and left as it is, as `install` leaves
-it, and a later round tries again. A build put back, or a switch cut short,
-writes the file back. The unit is started again only if it ran when it was set
-aside. An old voice that a split voice's `Conflicts=` had stopped stays
-stopped, or starting it would stop the units it conflicts with. Once the build
-is kept, the round takes away what `install` takes: the unit's enabling links
-and any alias naming it, its drop-ins, and its folders. A build that changes
-nothing else on the lamp still switches to retire one.
+it, and the next round tries again, at the same build too: a round of the
+build the lamp runs counts a unit still to retire as work. A build put back,
+or a switch cut short, writes the file back. The unit is started again only
+if it was wanted when it was set aside: running, starting, in its `Restart=`
+backoff, or enabled and failed. An old voice that a split voice's
+`Conflicts=` had stopped (inactive, its run a success) stays stopped, or
+starting it would stop the units it conflicts with. Once the build is kept,
+the round takes away what `install` takes: the unit's enabling links and any
+alias naming it, its drop-ins, and its folders. That happens after the journal
+is cleared, so a cut just then leaves them behind for good. They are harmless:
+they name no unit file, start nothing, and `install` skips them because it
+looks for the file. A build that changes nothing else on the lamp still
+switches to retire one.
 
 A lamp moving from 21233 is retired by the migration (`catalog::RETIRED`). The
 first round from a build whose updater predates this runs that older updater,
 which retires nothing. The build's split voice units carry
-`Conflicts=pai-voice.service` for that mixed round, and the new updater's next
-round retires the old unit.
+`Conflicts=pai-voice.service` for that mixed round. The new updater's first
+round after its own switch is a round of the build the lamp runs, and it
+retires the old unit.
 
 The app's photo of a person comes to the eyes in parts on the bus's
 `eyes/photo` (#10152): the folder pai-cloud and the eyes shared,

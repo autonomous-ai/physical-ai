@@ -309,19 +309,26 @@ vì thiếu `PAI_SECOND_AGENT_URL`.
 Bước chuyển ghi lại unit có đang chạy hay không, rồi cất tệp unit sang bên
 cạnh cùng chỗ với các drop-in của nhà máy (`records/aside/`): dừng unit, rồi
 lấy tệp đi. Unit không dừng được thì được nói ra và để nguyên, như `install`
-để nguyên, và một vòng sau thử lại. Khi bản dựng bị trả lại, hoặc bước chuyển
-bị ngắt giữa chừng, tệp được ghi lại. Unit chỉ được khởi động lại nếu nó đang
-chạy lúc bị cất đi. Giọng nói cũ đã bị `Conflicts=` của giọng nói tách dừng
-thì vẫn dừng, nếu không việc khởi động nó sẽ dừng các unit xung đột với nó.
-Khi bản dựng được giữ, vòng cập nhật gỡ những gì `install` gỡ: các liên kết
-kích hoạt của unit và mọi alias trỏ tới nó, các drop-in và các thư mục của nó.
+để nguyên, và vòng sau thử lại, kể cả ở cùng bản dựng: một vòng của bản dựng
+đèn đang chạy coi unit còn phải gỡ là việc cần làm. Khi bản dựng bị trả lại,
+hoặc bước chuyển bị ngắt giữa chừng, tệp được ghi lại. Unit chỉ được khởi động
+lại nếu nó được cần lúc bị cất đi: đang chạy, đang khởi động, đang chờ khởi
+động lại theo `Restart=`, hoặc đã bật mà lỗi. Giọng nói cũ đã bị `Conflicts=`
+của giọng nói tách dừng (không hoạt động, lần chạy thành công) thì vẫn dừng,
+nếu không việc khởi động nó sẽ dừng các unit xung đột với nó. Khi bản dựng
+được giữ, vòng cập nhật gỡ những gì `install` gỡ: các liên kết kích hoạt của
+unit và mọi alias trỏ tới nó, các drop-in và các thư mục của nó. Việc này diễn
+ra sau khi nhật ký được xoá, nên nếu bị ngắt đúng lúc đó, những thứ ấy còn lại
+mãi. Chúng vô hại: không trỏ tới tệp unit nào, không khởi động gì, và
+`install` bỏ qua chúng vì nó dựa vào tệp unit.
 Bản dựng không đổi gì khác trên đèn vẫn chuyển để gỡ một unit như vậy.
 
 Đèn chuyển từ 21233 được bước chuyển gỡ (`catalog::RETIRED`). Vòng đầu tiên từ
 một bản dựng có updater cũ hơn thay đổi này chạy updater cũ đó, và updater cũ
 không gỡ gì. Các unit giọng nói tách mới của bản dựng có
-`Conflicts=pai-voice.service` cho vòng lẫn đó, và vòng kế tiếp của updater mới
-gỡ unit cũ.
+`Conflicts=pai-voice.service` cho vòng lẫn đó. Vòng đầu tiên của updater mới
+sau khi nó tự chuyển là một vòng của bản dựng đèn đang chạy, và vòng đó gỡ
+unit cũ.
 ## Giao dịch cài sản phẩm 21233 đã ký
 
 Khi trình cập nhật đã xác nhận thấy bản đổi tên có chữ ký trên kênh
