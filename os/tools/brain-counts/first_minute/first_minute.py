@@ -41,6 +41,8 @@ import pathlib
 import re
 import sys
 
+# As it is told since 31 December, and as it was before.
+LOOKS = re.compile(r'"(looks_at_you|facing)":true')
 CUE = re.compile(r"You have been set up, [^\n]*\n")
 SAYS = {
     "slide": "You have been set up, but your microphone slide is shut, so you hear nobody.\n",
@@ -170,7 +172,7 @@ NONE = "Moments with somebody there, and you took no action:\n"
 
 
 def looks_at_it(silent, many):
-    look = [body for _, body, text in steps(silent) if "is waiting to know" in text and '"facing":true' in text]
+    look = [body for _, body, text in steps(silent) if "is waiting to know" in text and LOOKS.search(text)]
     return [look[n * (len(look) - 1) // (many - 1)] for n in range(many)]
 
 
@@ -227,7 +229,7 @@ def second(silent, hello, dry, out):
         body["messages"][0]["content"] = page if moment in page else page.replace(HEAD, HEAD + moment)
         return body
 
-    look = [body for _, body, text in steps(silent) if "is waiting to know" in text and '"facing":true' in text]
+    look = [body for _, body, text in steps(silent) if "is waiting to know" in text and LOOKS.search(text)]
     look = [look[n * (len(look) - 1) // 11] for n in range(12)]
     since = [body for at, body, text in steps(hello) if at is not None and "I can hear you" in json.dumps(body["messages"][1:]) and not CUE.search(text) and "nobody has talked with you yet" in text]
     asked = [one for body in look for one in (("now", body), ("moment", taught(body)))]

@@ -37810,7 +37810,7 @@ fn air_unavailable_is_told_to_the_talk() {
 }
 
 /// In the dark the eyes can't tell which way somebody is turned: the model is told no direction, and no count of who faces the
-/// lamp. Of whom they can tell it is told as before.
+/// lamp. Of whom they can tell it is told as what it is: who sits before it and reads their screen doesn't look at it, and does face it.
 #[test]
 fn the_talk_is_told_no_direction_that_no_eye_saw() {
     let told = |people: serde_json::Value| -> serde_json::Value {
@@ -37822,12 +37822,12 @@ fn the_talk_is_told_no_direction_that_no_eye_saw() {
     let to_it = json!({"track": "f3", "facing": true, "turned": "to"});
     assert_eq!(
         told(json!([dark, to_it])),
-        json!({"people_in_view": 2, "people": [{"track": "f1"}, {"track": "f3", "facing": true}]})
+        json!({"people_in_view": 2, "people": [{"track": "f1"}, {"track": "f3", "looks_at_you": true}]})
     );
     assert_eq!(
         told(json!([away, to_it])),
-        json!({"people_in_view": 2, "facing_lamp": 1,
-            "people": [{"track": "f2", "facing": false}, {"track": "f3", "facing": true}]})
+        json!({"people_in_view": 2, "look_at_you": 1,
+            "people": [{"track": "f2", "looks_at_you": false}, {"track": "f3", "looks_at_you": true}]})
     );
 }
 

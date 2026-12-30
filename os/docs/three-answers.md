@@ -17,6 +17,7 @@ This page gives each of the three facts a place for its third answer. It adds no
 | *absent* | the eyes couldn't tell |
 | `people[].facing` | as today for every reader: true only with `"to"` |
 
+- **Both models are told what this is: whether they look at the lamp.** `turned` goes by the eyes where those were read, else by the head, so somebody who sits before the lamp and reads their screen is `"away"`, and faces it all the same. The picture has `looks_at_you` and `look_at_you` for it (`facing_for_model`), and `news` says "someone looked at you", "someone looked away".
 - **What the lamp itself reads, `news` and `happened`:** both kinds come only from a turn that was seen, from the one to the other. Losing sight of which way they are turned is none, and neither is finding the same again.
 - **`world/events`, which programs read:** as today, by `facing`. Released programs pause at `facing_away`, and the event says there what the state says.
 - **A new face** that is turned away was never turned to the lamp: no event, as today.

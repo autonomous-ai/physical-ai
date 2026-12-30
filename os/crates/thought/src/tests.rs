@@ -548,12 +548,12 @@ fn the_picture_names_no_direction_that_no_eye_saw() {
     let to_it = json!({"track": "f3", "facing": true, "turned": "to"});
     assert_eq!(
         told(json!([dark, to_it])),
-        json!({"people_in_view": 2, "people": [{"track": "f1"}, {"track": "f3", "facing": true}]})
+        json!({"people_in_view": 2, "people": [{"track": "f1"}, {"track": "f3", "looks_at_you": true}]})
     );
     assert_eq!(
         told(json!([away, to_it])),
-        json!({"people_in_view": 2, "facing_lamp": 1,
-            "people": [{"track": "f2", "facing": false}, {"track": "f3", "facing": true}]})
+        json!({"people_in_view": 2, "look_at_you": 1,
+            "people": [{"track": "f2", "looks_at_you": false}, {"track": "f3", "looks_at_you": true}]})
     );
 }
 

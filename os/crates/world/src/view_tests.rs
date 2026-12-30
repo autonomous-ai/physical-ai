@@ -5556,7 +5556,7 @@ fn the_news_is_one_short_line_of_what_changed_lately() {
     let view = run.world.view(T0 + 5 * S, false);
     assert_eq!(
         view.news.as_deref(),
-        Some("someone turned to you 4 s ago, someone laughed just now")
+        Some("someone looked at you 4 s ago, someone laughed just now")
     );
     view.check().unwrap();
     assert_eq!(

@@ -12,6 +12,10 @@ pub fn dust_comparison(times: f64) -> String {
 
 /// What no eye saw is told to neither model: `facing` of somebody whose turn the eyes can't tell (`people[].turned`, contract
 /// 0.486), and then the count of who faces the lamp too, as it isn't one.
+///
+/// And it is told as what it is: whether they look at it. The world's `facing` goes by the eyes where those were read
+/// (`Face::turned_to_lamp`), so whoever sits before the lamp and reads their screen has `false` there, and they do face it: of the
+/// lines whose speaker had their head to the lamp nearly two in three on 29 and 30 December (hear-m2 on #13270).
 pub fn facing_for_model(picture: &mut serde_json::Map<String, Value>) {
     let people = picture.get_mut("people").and_then(Value::as_array_mut);
     let mut unknown = false;
@@ -26,9 +30,13 @@ pub fn facing_for_model(picture: &mut serde_json::Map<String, Value>) {
             person.remove("facing");
             unknown = true;
         }
+        if let Some(looks) = person.remove("facing") {
+            person.insert("looks_at_you".into(), looks);
+        }
     }
-    if unknown {
-        picture.remove("facing_lamp");
+    let count = picture.remove("facing_lamp").filter(|_| !unknown);
+    if let Some(count) = count {
+        picture.insert("look_at_you".into(), count);
     }
 }
 
