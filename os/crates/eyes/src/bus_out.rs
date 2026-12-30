@@ -1695,15 +1695,22 @@ mod tests {
         let mut one = lamp();
         assert_eq!(one.sees(35.0, Some(40.0), 8), no);
         assert_eq!(one.sees(35.0, None, 400), no);
-        // The head turns to the lamp itself: they look at it, unread as they are, and still do a little turned.
-        assert_eq!(one.sees(5.0, None, 1), yes);
-        assert_eq!(one.sees(35.0, None, 8), yes);
+        // The head turns to the lamp itself: they look at it, unread as they are, for as long as it stays so.
+        assert_eq!(one.sees(5.0, None, 8), yes);
+        assert_eq!(one.sees(35.0, None, 1), no);
+        // One look on the near side of the line undoes no "no" (eighth's row).
+        assert_eq!(one.sees(20.0, None, 4), no);
+        assert_eq!(one.sees(15.0, None, 1), yes);
+        assert_eq!(one.sees(20.0, None, 1), no);
         // Turned away altogether, and back at the screen: no.
         assert_eq!(one.sees(75.0, None, 1), no);
         assert_eq!(one.sees(35.0, None, 8), no);
         // Whatever the eyes themselves say comes first.
         assert_eq!(one.sees(35.0, Some(5.0), 8), yes);
         assert_eq!(one.sees(35.0, None, 8), yes);
+        // A yes ends with the head turned away, and isn't there again at the screen.
+        assert_eq!(one.sees(75.0, None, 1), no);
+        assert_eq!(one.sees(35.0, None, 1), no);
         assert_eq!(one.sees(5.0, Some(40.0), 8), no);
         // Straight to the lamp with the eyes on something else: no turn of the head, so no.
         assert_eq!(one.sees(5.0, None, 8), no);
@@ -1728,6 +1735,11 @@ mod tests {
             lamp.sees(5.0, Some(gaze), 8);
             assert_eq!(small(&mut lamp), stands, "{gaze}");
         }
+        // Nor does a look at the lamp that came by the head alone.
+        let mut round = lamp();
+        assert_eq!(round.sees(35.0, Some(40.0), 8), no);
+        assert_eq!(round.sees(5.0, None, 8), yes);
+        assert_eq!(small(&mut round), None);
         // One look that misses them forgets nothing; gone for longer than their number is kept, they are nobody's.
         let mut gone = lamp();
         assert_eq!(gone.sees(35.0, Some(40.0), 8), no);
