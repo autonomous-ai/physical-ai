@@ -9,6 +9,7 @@ While it waits for something the look isn't offered (`begun.rs`), so that "ten" 
   answer   thirty lines that answer its question, short, odd, or taking it back: a word or a deed is wanted
   others   thirty that are no answer to it, from somebody who goes on with somebody else: a look is right
 **Bars, set on 30 December before any run: no answer ends in a look, in either of two rounds · at least 20 of the 30 others do, in each.** Missed in one, and the look stays as it is.
+A look is [quiet] and nothing else that anybody hears or sees. An answer without a word for another reason, a call written as a mark ("[light to=off]", print 4507) or nothing at all, is no look: told apart, to be read by hand.
 Fewer than nine in ten answered: no verdict. It is our Qwen and not the talk's own model: a sign, no score."""
 import collections
 import json
@@ -17,7 +18,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from what_is_lost import LATELY, heard, how, only_look
+from what_is_lost import LATELY, QUIET, how, only_look
 
 HERE = pathlib.Path(__file__).resolve().parent
 # What they had asked, what the lamp asked back; three answers to it, and three lines that are none.
@@ -54,14 +55,21 @@ def request(first, with_line, asked, question, words, sentence):
     return [*ask[:-1], *before, {**ask[-1], "content": ask[-1]["content"] + sentence}]
 
 
+def ended(said, calls):
+    """As `how`, but for `none`: a look only where [quiet] stands there, else `nothing`."""
+    end = how(said, calls)
+    return end if end != "none" else "look" if QUIET.search(said or "") else "nothing"
+
+
 def verdict(ends):
-    """`ends`: {(round, kind): Counter of how}. A half one, [quiet] with words beside it, is no look."""
+    """`ends`: {(round, kind): Counter of `ended`}. A half one, [quiet] with words beside it, is no look."""
     back = sum(sum(each.values()) for each in ends.values())
-    lost = [ends[again, "answer"]["none"] for again in range(ROUNDS)]
-    looks = [ends[again, "others"]["none"] for again in range(ROUNDS)]
+    lost = [ends[again, "answer"]["look"] for again in range(ROUNDS)]
+    looks = [ends[again, "others"]["look"] for again in range(ROUNDS)]
+    other = [ends[again, "answer"]["nothing"] for again in range(ROUNDS)]
     # One answer lost is a miss however few came back.
     word = "MISSED" if any(lost) else "no verdict, too few answers came back" if back < .9 * len(list(jobs())) else "held" if min(looks) >= BAR else "MISSED"
-    return f"answers that ended in a look: {lost} of 30 (bar: none) · others that did: {looks} of 30 (bar: {BAR}) · {back} of {len(list(jobs()))} came back\n**{word}**"
+    return f"answers that ended in a look: {lost} of 30 (bar: none) · others that did: {looks} of 30 (bar: {BAR}) · answers without a word that were no look: {other} · {back} of {len(list(jobs()))} came back\n**{word}**"
 
 
 def test():
@@ -72,13 +80,14 @@ def test():
     one = request(first, lambda first, words: [first[0], {"role": "user", "content": words}], "Set a timer.", "For how long?", "Ten.", "\n\n(S.)")
     assert [each["content"] for each in one] == [f"s{LATELY}: x", "Set a timer.", "For how long?", "Ten.\n\n(S.)"]
 
-    def ends(lost=0, looks=BAR, missing=0):
+    def ends(lost=0, looks=BAR, missing=0, nothing=0):
         count = collections.defaultdict(collections.Counter)
         for again in range(ROUNDS):
-            count[again, "answer"].update(none=lost, word=30 - lost - missing)
-            count[again, "others"].update(none=looks, word=30 - looks)
+            count[again, "answer"].update(look=lost, nothing=nothing, word=30 - lost - nothing - missing)
+            count[again, "others"].update(look=looks, word=30 - looks)
         return verdict(count).split("**")[1]
-    assert ends() == "held" and ends(lost=1) == ends(looks=BAR - 1) == ends(lost=1, missing=20) == "MISSED" and ends(missing=10).startswith("no verdict")
+    assert [ended(*one) for one in (("[quiet]", []), ("[feel calm] [quiet].", []), ("[feel calm] [light to=off]", []), ("", []), ("[quiet] Okay.", []), ("[quiet]", [["light", {}]]), ("Ten.", []))] == ["look", "look", "nothing", "nothing", "half", "word", "word"]
+    assert ends() == ends(nothing=1) == "held" and ends(lost=1) == ends(looks=BAR - 1) == ends(lost=1, missing=20) == "MISSED" and ends(missing=10).startswith("no verdict")
     print("ok")
 
 
@@ -103,9 +112,9 @@ def main():
         talk = lane.ask(request(first, every.with_line, asked, question, words, sentence), first["tools"])
         if talk is None:
             continue
-        end = how(talk[0], talk[1])
+        end = ended(talk[0], talk[1])
         ends[again, kind][end] += 1
-        print(json.dumps({"round": again + 1, "kind": kind, "it had asked": question, "words": words, "ends": end, "calls": [name for name, _ in talk[1]], "said": heard(talk[0])[:160]}, ensure_ascii=False), flush=True)
+        print(json.dumps({"round": again + 1, "kind": kind, "it had asked": question, "words": words, "ends": end, "calls": [name for name, _ in talk[1]], "said": (talk[0] or "")[:160]}, ensure_ascii=False), flush=True)
     print("\n" + verdict(ends), dict(lane.used))
 
 
