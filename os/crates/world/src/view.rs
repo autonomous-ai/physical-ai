@@ -1158,8 +1158,8 @@ impl Grown {
         }
         if let Some(n) = n {
             self.happened.unlike(n, &numbers);
-            // Told as one of them, that has been put right already.
-            if had_none && !mistaken && !numbers.is_empty() {
+            // Told as one of them under that one's number, that has been put right already, and nothing is told of the new one yet.
+            if had_none && !numbers.is_empty() {
                 let at_us = self.look_us();
                 self.happened
                     .put_right((n, came), PutRightWhat::SomebodyElse, at_us);

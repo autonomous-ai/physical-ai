@@ -11321,3 +11321,38 @@ fn what_was_told_of_them_while_they_were_taken_for_her_is_not_left_as_hers() {
         assert_eq!(right, Vec::from_iter(follows.then_some(theirs)));
     }
 }
+
+/// The eyes say for the first time that whoever was taken for the lost one is somebody else (Learn): one entry says so, whether they stay or go,
+/// and by the place it's the one that takes the other's doing back.
+#[test]
+fn the_first_no_of_the_eyes_behind_a_guess_is_an_entry_once() {
+    use pai_msgs::PutRightWhat as What;
+    let play = |follows: bool, stays: bool| {
+        let mut run = Replay::new();
+        run.world.view(T0 - S, false);
+        for half in 0..40u64 {
+            let at = T0 + half * 500 * MS;
+            let mut second = face_json("f2", 0.3, half < 16, None);
+            if follows {
+                second["follows"] = json!("f1");
+            }
+            let look = match half {
+                0..10 => json!({"faces": [face_json("f1", 0.3, true, None)]}),
+                10..12 => json!({"faces": []}),
+                24 => json!({"faces": [second], "unlike": {"f2": ["f1"]}}),
+                25.. if !stays => json!({"faces": []}),
+                _ => json!({"faces": [second]}),
+            };
+            run.feed(Input::Faces, "eyes", at, look);
+            run.presence(at, true, 0);
+            run.world.view(at, false);
+            assert_eq!(run.counts.unreadable, 0);
+        }
+        put_right(&run.world.happened())
+    };
+    for stays in [true, false] {
+        let away = WorldEventKind::FacingAway;
+        assert_eq!(play(false, stays), [(What::SomebodyElse, away)]);
+        assert_eq!(play(true, stays), [(What::NotTheOneBefore, away)]);
+    }
+}
