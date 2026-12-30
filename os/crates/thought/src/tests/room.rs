@@ -47,17 +47,17 @@ async fn a_gap_between_two_sentences_is_no_room() {
     }
 }
 
-/// On the phone they say something, listen for so long, and say goodbye. It's asked for at most once while they listen, and behind the call it's said as soon as after
+/// On the phone they say something, listen for so long, and say goodbye. While they listen it's asked for ever more seldom, and behind the call it's said as soon as after
 /// any other talk, however long they had listened.
 #[tokio::test]
 async fn behind_a_call_it_is_said_however_long_they_had_listened() {
-    for listens_s in [5, 40, 180] {
+    for (listens_s, meanwhile) in [(5, 0), (40, 2), (180, 4)] {
         let goodbye = 5 + listens_s + 3;
         let script = [(5, true), (listens_s, false), (3, true), (60, false)];
         let (at, thoughts) = asks(&script, goodbye).await;
         assert_eq!(
             (at.len(), thoughts),
-            (1 + usize::from(listens_s > 10), 0),
+            (1 + meanwhile, 0),
             "{listens_s}: {at:?}"
         );
         assert!(
@@ -73,4 +73,13 @@ async fn refused_at_their_last_word_it_goes_out_once_they_have_rested() {
     let (at, thoughts) = asks(&[(300, false)], 0).await;
     assert_eq!((at.len(), thoughts), (1, 0), "{at:?}");
     assert!(at[0] <= 10, "{at:?}");
+}
+
+/// They have said their last word, and `pai-mind` still says that others are talking when it is asked at 10 s: it's asked again in the same silence, and not only
+/// once somebody speaks.
+#[tokio::test]
+async fn refused_behind_their_last_word_it_is_asked_for_again() {
+    let (at, thoughts) = asks(&[(300, false)], 15).await;
+    assert_eq!((at.len(), thoughts), (2, 0), "{at:?}");
+    assert!(at[0] < 15 && (15..=25).contains(&at[1]), "{at:?}");
 }

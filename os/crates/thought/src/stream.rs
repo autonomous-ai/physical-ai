@@ -3663,8 +3663,8 @@ impl Stream {
     /// Whether there is room by now for what found none.
     ///
     /// By what it waits for: once they have stopped, which is nobody saying a word for as long as others who talk with each other are waited for
-    /// ([`OTHERS_REST_US`]). Not in a gap between two of their sentences, where `pai-mind` was asked ten times in a minute. And once in each silence:
-    /// that the same one goes on is no news, whoever listens on the phone is silent for minutes. Nor does it have to be longer than one that wasn't enough:
+    /// ([`OTHERS_REST_US`]). Not in a gap between two of their sentences, where `pai-mind` was asked ten times in a minute. And in the
+    /// same silence only after twice as long as the last time: whoever listens on the phone is silent for minutes, and whoever has said their last word is too. Nor does it have to be longer than one that wasn't enough:
     /// behind a call with a long silence in it the remark waited for one as long, and was never said (Radio's `door-phone`, #13196, 30 December).
     /// What gave way to a question of theirs (`gave_way`) has its turn behind the answer, without that.
     ///
@@ -3675,7 +3675,8 @@ impl Stream {
                 return quiet_us > self.not_in_us;
             }
             let same = self.no_room_since.is_some() && self.no_room_since == self.words_us;
-            quiet_us >= OTHERS_REST_US && !(same && self.not_in_us >= OTHERS_REST_US)
+            let refused = same && self.not_in_us >= OTHERS_REST_US;
+            quiet_us >= OTHERS_REST_US && !(refused && quiet_us <= 2 * self.not_in_us)
         })
     }
 
