@@ -3494,6 +3494,8 @@ impl Mind {
         if let Some(system) = ask.messages.first_mut() {
             lately::renew(system, &self.deeds(&now, world.as_ref()));
         }
+        // It has answered: what it promised is asked for now, and no look without a word.
+        ask.messages.iter_mut().for_each(lately::has_to_say);
         ask.messages.extend(undone::shown(own, answer.called > 0));
         let pieces = (self.model).ask_telling(ask.clone(), answer.telling.by().taken());
         let mut pieces = answer.telling.asked(self.model.as_ref(), &ask, pieces);
