@@ -3382,7 +3382,7 @@ def mind_talk_test():
                 (33.0, "voice/state", {"state": "resting"}, None)]
         if not focus:
             rows = [row for row in rows if row[1] != "attention/focus"]
-        if scene == "mind-arrives":
+        if scene in ("mind-arrives", "door-visitor"):
             rows.append((21.0, "humans/faces/tracked", {"faces": [{"id": "scene0"}, {"id": "another0"}], "age_ms": 0}, "eyes"))
         if scene == "mind-bang":
             rows.append((21.0, "world/events", {"kind": "sudden_sound"}, "world"))
@@ -3400,7 +3400,7 @@ def mind_talk_test():
             r.add(hello + 0.1 + 4 * k, "voice/line", {"ask": f"d{k}-s1", "text": "Oh, hello there.", "by": "skill", "source": "exact"}, source="voice")
             r.outcome(hello + 2 + 4 * k, f"d{k}-s1", "d", who="voice", what="say", words_s=hello + 4 * k).outcome(hello + 2 + 4 * k, f"s4-{k}", "s4", who="voice", what="talk")
         def sent(at):
-            news = "face_came (another0)" if scene == "mind-arrives" else "changed: sudden_sound"
+            news = "face_came (another0)" if scene in ("mind-arrives", "door-visitor") else "changed: sudden_sound"
             new = news if told and at >= told and (kept or at < 33) else "nothing new"
             told_him = 'he said: "tell me about the history of lamps"' if line else "nothing"
             return {"scene_us": int(at * S), "body": {"messages": [{"role": "user", "content": told_him}, {"role": "user", "content": new}]}}
@@ -3408,6 +3408,8 @@ def mind_talk_test():
         r.files = {"thought.jsonl": stream_asked([sent(at) for at in times])}
         return r.world(50.0).run(scene, "--thought-asked", "{dir}/thought.jsonl")
     expect("mind-arrives: whole, told, and the hello after it, passes", run("mind-arrives"), 0, "PASS then-says-so")
+    expect("door-visitor: the same, passes", run("door-visitor"), 0, "PASS then-says-so")
+    expect("door-visitor: the hello never said fails", run("door-visitor", hello=None), 1, "FAIL then-says-so")
     expect("mind-arrives: the answer's own second end is no other words", run("mind-arrives", twice=True), 0, "PASS one-mouth")
     expect("mind-arrives: other words over the answer fail", run("mind-arrives", twice=True, beside=True), 1, "FAIL one-mouth")
     expect("mind-arrives: the answer cut short fails", run("mind-arrives", end="cut"), 1, "FAIL answer-whole")

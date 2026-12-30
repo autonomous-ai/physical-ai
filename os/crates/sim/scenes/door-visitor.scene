@@ -1,0 +1,8 @@
+# The door (#13196, 30 December): as `mind-arrives`, somebody comes in while the lamp answers him, but the thought of who came says his line was for it, as it was. So its hello is
+# left to the talk and nobody hears it. The thought behind the talk is told just that, and says it then, once. Scripted: whether our Qwen does is counted by `nobody_heard.py`.
+# Run it with `pai-sim run DIR --brain --mind-script mind-arrives.model.json --thought-script door-visitor.thought.json`.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, tell me about the history of lamps.
+0:21 another arrives
+1:20 end

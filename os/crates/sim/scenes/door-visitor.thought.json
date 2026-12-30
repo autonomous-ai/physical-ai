@@ -1,0 +1,23 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "when": "nobody has heard it",
+      "first_ms": 1500,
+      "every_ms": 5,
+      "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him, and somebody new\nthe mood: calm\nawareness: somebody came in\nthought: nothing\nhabits: nothing\naction selection: greet them\nlearning: nothing\nwaits for: laughter; again in 20\nactions: \n- talk: say hello to who came in"
+    },
+    {
+      "when": "another0",
+      "first_ms": 1500,
+      "every_ms": 5,
+      "say": "seeing: him, at the desk\nlistening: for me: he asks about lamps\nthe people: him, and somebody new\nthe mood: calm\nawareness: somebody came in\nthought: nothing\nhabits: nothing\naction selection: greet them\nlearning: nothing\nwaits for: laughter; again in 20\nactions: \n- talk: say hello to who came in"
+    },
+    {
+      "again": true,
+      "first_ms": 1500,
+      "every_ms": 5,
+      "say": "seeing: him, at the desk\nlistening: nothing\nthe people: him\nthe mood: calm\nawareness: he is here\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nwaits for: laughter; again in 20\nactions: nothing"
+    }
+  ]
+}
