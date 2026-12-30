@@ -7,6 +7,8 @@ FILE as for `nobody.py`, with `body/joint_states`, `body/posture`, `body/hand`. 
 Looked at is the head's pitch while nothing asks it to move: what it was asked to be stayed within 0.3 degrees for a second. While `body/hand` is told, and
 for a second behind it, it isn't looked at: the joint gives way then and lies where it is. Each such stretch counts by its seconds.
 - **How far it hangs,** in counts of the motor (4,096 a turn), beside `pai-body`'s 50 (`WAKE_SETTLE`), over which a load is a hand's and no weight's.
+- **20 and more** is the "after" for a mend that only stops *telling* a false hand: the eight long ones of 29 Dec stood 22 to 39 counts from their goal for 21 s
+  each. Told as a hand they aren't in this table; told no more and standing all the same, they are, some 1 in 100.
 - **By where the head was asked to be,** in steps of ten degrees: if the weight does it, the same angle hangs equally low each time.
 - **Load for each count:** a motor that only pushes harder the further it's behind has one and the same number everywhere.
 
@@ -61,13 +63,13 @@ def show(head):
         print("no second in which the head stood still with nobody at it")
         return None
     print(f"{nobody.clock(head.first)} to {nobody.clock(head.last)}; rows: " + ", ".join(f"{t} {head.topics[t]}" for t in (JOINTS, POSTURE, nobody.HAND)))
-    print("\n| the lamp | still, min | behind in the middle, counts | nine in ten | 30 and more | 40 and more | 50 and more, and no hand told |\n|---|---:|---:|---:|---:|---:|---:|")
+    print("\n| the lamp | still, min | behind in the middle, counts | nine in ten | 20 and more | 30 and more | 40 and more | 50 and more, and no hand told |\n|---|---:|---:|---:|---:|---:|---:|---:|")
     stands = collections.defaultdict(list)
     for row in head.still:
         stands[row[1]].append(row)
     for stand, rows in sorted(stands.items(), key=lambda kv: -sum(r[0] for r in kv[1])):
         by = sorted(abs(r[3]) for r in rows)
-        print(f"| {stand} | {sum(r[0] for r in rows) / 60:.1f} | {statistics.median(by):.0f} | {by[int(0.9 * (len(by) - 1))]:.0f} | " + " | ".join(f"{100 * share(rows, low):.1f} %" for low in (30, NEAR, LIMIT)) + " |")
+        print(f"| {stand} | {sum(r[0] for r in rows) / 60:.1f} | {statistics.median(by):.0f} | {by[int(0.9 * (len(by) - 1))]:.0f} | " + " | ".join(f"{100 * share(rows, low):.1f} %" for low in (20, 30, NEAR, LIMIT)) + " |")
     up = [r for r in head.still if r[1] not in ("folded", "not known")]
     if not up:
         print("\nit was folded all the time")
