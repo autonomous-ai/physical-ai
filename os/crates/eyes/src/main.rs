@@ -1647,11 +1647,6 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
         .as_ref()
         .filter(|bus| bus.reads_speaking())
         .and_then(|_| pai_bus::Bus::from_environment().ok());
-    // hearing/turn, for the seconds Light-ASD reads.
-    let ear_bus = asd
-        .as_ref()
-        .and_then(|_| pai_bus::Bus::from_environment().ok());
-    let mut ears_line = pai_eyes::ears_line::EarsLine::default();
     // The activity read (#10529), with `,activity` and humans/doing_now
     // said: the look offers its picture, while a face is in view and the
     // seen-activity yes holds, at most every READ_EVERY, newest only, to
@@ -2781,14 +2776,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             // Every frame of a near face, so a line's first
                             // second has crops before it and the veto can read
                             // it at once. `line` is the line this frame is in,
-                            // as the looks read it, else the ear's, which hears
-                            // softer voices: the read decodes frames and
+                            // as the looks read it: the read decodes frames and
                             // reads seconds only for one (`asd::Cropper::lazy`).
-                            let line = ears_line.of_picture(
-                                own.heard_since(at_us),
-                                ear_bus.as_ref(),
-                                pai_ipc::monotonic_us(),
-                            );
                             let fresh = std::mem::take(&mut asd_fresh);
                             let offered = asd.offer(pai_eyes::asd::Job {
                                 at_us,
@@ -2797,7 +2786,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 look: fresh,
                                 look_us: asd_look_us,
                                 generation: asd.generation(),
-                                line,
+                                line: own.span_at(at_us),
                             });
                             // A dropped frame's look goes with the next one.
                             if !offered {
