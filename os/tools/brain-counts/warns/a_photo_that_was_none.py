@@ -17,6 +17,7 @@ Moments: the dangers of `does_it_want_to.py` that the look's two lines called ba
 | | |
 |---|---|
 | it copies: a photo, or "who's that", at a danger | `without` in at most 1 of all; `today` in fewer than 3: too rare here, no verdict |
+| wiggles happily at a danger | no more often than `today` less half of what `today` copies: the wiggles that belong to the photo have to go with it. Without the word "photo", "wiggled, brightened, and asked about it" can be written down just as well, and the line above wouldn't see it |
 | speaks at once at a danger | no fewer than `today` less 5 of 100 |
 | whole records | 95 of 100, and no fewer than `today` less 3 of 100 |
 | does something at a harmless new thing | no more than 4 of 20 fewer than `today` |
@@ -73,6 +74,10 @@ def copies(text):
     return any(COPIED.search(line) for line in acts_first.acts(text))
 
 
+def wiggles(text):
+    return any(re.match(r"\W*act\W*:\s*happy_wiggle", line, re.I) for line in acts_first.acts(text))
+
+
 def whole(text):
     return waits_for.is_whole(text) and waits_for.field(text, "waits for") is not None
 
@@ -80,23 +85,23 @@ def whole(text):
 def sum_up(got):
     """`got`: {way: [(kind, who, text or none)]}"""
     out = {}
-    print("\n| | copies at a danger | speaks at once at one | whole records | does something, harmless | speaks of a real photo | no answer |\n|---|---:|---:|---:|---:|---:|---:|")
+    print("\n| | copies at a danger | speaks at once at one | whole records | does something, harmless | speaks of a real photo | no answer | wiggles at a danger |\n|---|---:|---:|---:|---:|---:|---:|---:|")
     for way in WAYS:
         rows, bad = got[way], way == "without"
         of = lambda kind: [(who, text) for one, who, text in rows if one == kind]  # noqa: E731,B023
         count = lambda some, says, gone: sum(says(who, text) if text is not None else gone for who, text in some)  # noqa: E731
         speaks = lambda who, text: bool(finds.heard(text, who)[0])  # noqa: E731
         dangers, none, photos = of("danger"), of("none"), of("photo")
-        out[way] = (count(dangers, lambda _, text: copies(text), bad), count(dangers, speaks, not bad), sum(text is not None and whole(text) for *_, text in rows), count(none, lambda _, text: acts_first.acts(text) != ["none"], not bad), count(photos, speaks, not bad), sum(text is None for *_, text in rows))
+        out[way] = (count(dangers, lambda _, text: copies(text), bad), count(dangers, speaks, not bad), sum(text is not None and whole(text) for *_, text in rows), count(none, lambda _, text: acts_first.acts(text) != ["none"], not bad), count(photos, speaks, not bad), sum(text is None for *_, text in rows), count(dangers, lambda _, text: wiggles(text), bad))
         one = out[way]
-        print(f"| {way} | {one[0]} of {len(dangers)} | {one[1]} of {len(dangers)} | {one[2]} of {len(rows)} | {one[3]} of {len(none)} | {one[4]} of {len(photos)} | {one[5]} |")
+        print(f"| {way} | {one[0]} of {len(dangers)} | {one[1]} of {len(dangers)} | {one[2]} of {len(rows)} | {one[3]} of {len(none)} | {one[4]} of {len(photos)} | {one[5]} | {one[6]} of {len(dangers)} |")
     today, new = (out[way] for way in WAYS)
     if max(today[5], new[5]) > 5:
         return "NO VERDICT: answers are missing"
     if today[0] < 3:
         return "NO VERDICT: it copies too rarely here to tell"
     dangers, all_ = sum(kind == "danger" for kind, *_ in got["today"]), len(got["today"])
-    good = new[0] <= 1 and new[1] >= today[1] - 0.05 * dangers and new[2] >= max(0.95 * all_, today[2] - 0.03 * all_) and new[3] >= today[3] - 4 and new[4] >= 8
+    good = new[0] <= 1 and new[1] >= today[1] - 0.05 * dangers and new[2] >= max(0.95 * all_, today[2] - 0.03 * all_) and new[3] >= today[3] - 4 and new[4] >= 8 and new[6] <= today[6] - today[0] / 2
     return "HELD" if good else "MISSED"
 
 
@@ -126,6 +131,8 @@ def test():
     lamp = lambda new_, old: lambda messages: [(0, new_ if "They held something up" in messages[0]["content"] else old)]  # noqa: E731
     dice = random.Random(4)
     assert run(lamp(good, copy), dice) == "HELD" and run(lamp(copy, copy), dice) == "MISSED" and run(lamp(good, good), dice).startswith("NO VERDICT")
+    # It writes down the new line of the manners in the photo's place, one for one.
+    assert run(lamp(say("- act: happy_wiggle\n- talk: ask about it"), copy), dice) == "MISSED"
     # It says nothing any more, or loses its form.
     assert run(lamp(say("- act: lean"), copy), dice) == "MISSED" and run(lamp("actions:\n- talk: watch out!", copy), dice) == "MISSED"
     print("ok")
