@@ -43,7 +43,7 @@ OS = HERE.parents[2]
 sys.path.insert(0, str(OS / "tools/see-count"))
 import pictures  # noqa: E402
 
-WAYS = {"was": HERE / "was.md", "now": OS / "deploy/robots/lamp/thought/describe-again.md"}
+WAYS = {"was": HERE / "was.md", "now": HERE / "yes_or_no.md"}
 CASES = {"moved": ("first", "second"), "came": ("first", "second box"), "gone": ("second box", "first"), "lit": ("first dark", "second lit"),
          "somebody came": ("without", "with"), "somebody went": ("with", "without"), "same": ("first", "first")}
 WHO = ("somebody came", "somebody went")

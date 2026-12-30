@@ -80,6 +80,11 @@ pub struct New {
     pub thing: bool,
     /// Whether somebody came into the picture or went out of it.
     pub who: bool,
+    /// Whether it is new to the lamp there, or not what it would expect, by the model's own word.
+    pub news: bool,
+    /// Whether it can tell. If not, it is told and is no reason to do anything: the place is looked at again as soon as it shows something else, beside
+    /// the picture from before ([`Place::unsure_ms`]).
+    pub sure: bool,
     /// When the newer picture was taken.
     pub at_us: u64,
     /// Since it last looked there, also where that look found nothing new: longer ago it wasn't.
@@ -91,8 +96,13 @@ impl New {
     /// two looks stays true however long it is told.
     pub fn told(&self) -> String {
         format!(
-            "you looked where you had looked {} before, and this is different there now: \"{}\"",
+            "you looked where you had looked {} before, and this is different there now{}: \"{}\"",
             for_how_long(self.within_us),
+            if self.sure {
+                ""
+            } else {
+                ", as far as you can tell"
+            },
             quoted(&self.what)
         )
     }
@@ -132,57 +142,88 @@ pub struct Cost {
     pub longest_ms: u64,
 }
 
-/// What a labelled answer says.
+/// What a labelled answer says. How many people there are and how many look at it stand in the day's record alone ([`Looked`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Said {
     /// Absent when it said neither yes nor no.
     pub changed: Option<bool>,
-    pub new: Option<String>,
-    pub thing: Option<bool>,
-    pub who: Option<bool>,
+    /// How a thing is different, which it is and where. Absent when it said no such line, empty when it said that none is.
+    pub thing: Option<String>,
+    /// That something is in front of a thing now: nobody can say then whether that is still there.
+    pub covered: bool,
+    /// Who came into the picture or went out of it; empty when nobody did.
+    pub who: String,
+    pub doing: String,
+    pub news: Option<bool>,
+    pub sure: Option<bool>,
     pub seen: Option<String>,
 }
 
-/// Reads the `changed:`, `new:`, `thing:`, `who:` and `seen:` lines that end the answer, as the stream's own records are
+impl Said {
+    /// What is different, in its own words: the thing, who came or went, and what they do now.
+    fn different(&self) -> Option<String> {
+        let thing = self.thing.as_deref().unwrap_or_default();
+        let words = [thing, &self.who, &self.doing].map(str::trim);
+        let words: Vec<_> = words.into_iter().filter(|part| !part.is_empty()).collect();
+        (!words.is_empty()).then(|| words.join("; "))
+    }
+
+    /// Whether it can tell what became of what was there.
+    fn is_sure(&self) -> bool {
+        !self.covered && self.sure != Some(false)
+    }
+}
+
+/// Reads the labelled lines that end the answer (`deploy/robots/lamp/thought/describe-again.md`), as the stream's own records are
 /// read ([`labelled`]). What stands before them is the model's working, a `seen:` in it too; with
 /// anything after them the answer has no such end, and nothing of it is read.
 pub fn read(answer: &str) -> Said {
+    let mut had = Vec::new();
     let mut said = Said::default();
     let lines = answer.lines().rev().map(str::trim);
     for line in lines.filter(|line| !line.is_empty() && !line.starts_with("```")) {
-        match labelled(line) {
-            Some((label, rest)) if label == "seen" && said.seen.is_none() => {
-                said.seen = Some(rest.to_owned());
+        let Some((label, rest)) = labelled(line) else {
+            break;
+        };
+        if had.contains(&label) {
+            break;
+        }
+        // A line of its form that says no says that there is none.
+        let words = match yes_or_no(rest) {
+            Some(false) => String::new(),
+            _ => rest.to_owned(),
+        };
+        match label.as_str() {
+            "seen" => said.seen = Some(rest.to_owned()).filter(|seen| !seen.is_empty()),
+            "sure" => said.sure = yes_or_no(rest),
+            "news" => said.news = yes_or_no(rest),
+            "doing" => said.doing = words,
+            "who" => said.who = words,
+            "thing" => {
+                said.covered =
+                    first_word(rest).is_some_and(|word| word.eq_ignore_ascii_case("covered"));
+                said.thing = Some(words);
             }
-            Some((label, rest)) if label == "new" && said.new.is_none() => {
-                said.new = Some(rest.to_owned());
-            }
-            Some((label, rest)) if label == "thing" && said.thing.is_none() => {
-                said.thing = yes_or_no(rest);
-            }
-            Some((label, rest)) if label == "who" && said.who.is_none() => {
-                said.who = yes_or_no(rest);
-            }
-            Some((label, rest)) if label == "changed" && said.changed.is_none() => {
+            "people" | "looking" => {}
+            "changed" => {
                 said.changed = yes_or_no(rest);
-                if said.changed.is_none() {
-                    break;
-                }
+                break;
             }
             _ => break,
         }
+        had.push(label);
     }
-    said.seen = said.seen.filter(|seen| !seen.is_empty());
-    said.new = said.new.filter(|new| !new.is_empty());
     said
+}
+
+fn first_word(text: &str) -> Option<&str> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .find(|word| !word.is_empty())
 }
 
 /// The yes or the no an answer begins with, whatever stands behind it.
 fn yes_or_no(text: &str) -> Option<bool> {
-    let word = text
-        .split(|c: char| !c.is_alphanumeric())
-        .find(|word| !word.is_empty())?;
-    match word {
+    match first_word(text)? {
         word if word.eq_ignore_ascii_case("yes") => Some(true),
         word if word.eq_ignore_ascii_case("no") => Some(false),
         _ => None,
@@ -255,6 +296,9 @@ struct Place {
     frame: Frame,
     /// When that was taken on the wall clock.
     at_ms: u64,
+    /// When the newest picture was taken of which the model couldn't tell what became of what was there: something was in front of it. That one is
+    /// written down for the day, and the place keeps the older one, or what was only covered would be new once it is seen again.
+    unsure_ms: Option<u64>,
     /// The last one the model gave an answer to, small and grey: what it said of that holds until the place shows something else. None if that
     /// couldn't be read, and then each is asked of.
     answered: Option<Grey>,
@@ -434,7 +478,7 @@ impl Describer {
             self.unasked_us = Some(now_us);
             self.cost.unasked += 1;
             self.unasked = Some(Ended::Same {
-                of_ms: place.at_ms,
+                of_ms: place.unsure_ms.unwrap_or(place.at_ms),
                 at_ms,
             });
         }
@@ -473,43 +517,47 @@ impl Describer {
                 if let Some(place) = (self.places.iter_mut()).find(|one| one.frame.at_us == of_us) {
                     place.looked_us = frame.at_us;
                     place.answered = grey;
+                    place.unsure_ms = None;
                 }
                 Ended::Same { of_ms, at_ms }
             }
-            (
-                Ok(Said {
-                    seen: Some(text),
-                    new,
-                    thing,
-                    who: came,
-                    ..
-                }),
-                _,
-            ) => {
-                let at_us = frame.at_us;
-                (self.places).retain(|place| !same_place(place.frame.pose, frame.pose));
-                self.places.push(Place {
-                    frame: Frame {
-                        large: None,
-                        ..frame
-                    },
-                    at_ms,
-                    answered: grey,
-                    who,
-                    somebody,
-                    left: false,
-                    looked_us: at_us,
+            (Ok(mut said), _) if said.seen.is_some() => {
+                let (at_us, sure) = (frame.at_us, said.is_sure());
+                let before = (self.places.iter_mut()).find(|one| {
+                    !sure && beside.is_some_and(|beside| one.frame.at_us == beside.of_us)
                 });
-                if self.places.len() > MOST_PLACES {
-                    self.places.remove(0);
+                if let Some(place) = before {
+                    place.answered = grey;
+                    place.unsure_ms = Some(at_ms);
+                } else {
+                    (self.places).retain(|place| !same_place(place.frame.pose, frame.pose));
+                    self.places.push(Place {
+                        frame: Frame {
+                            large: None,
+                            ..frame
+                        },
+                        at_ms,
+                        unsure_ms: None,
+                        answered: grey,
+                        who,
+                        somebody,
+                        left: false,
+                        looked_us: at_us,
+                    });
+                    if self.places.len() > MOST_PLACES {
+                        self.places.remove(0);
+                    }
                 }
                 Ended::Written {
                     at_ms,
-                    text,
-                    new: new.zip(beside).map(|(what, beside)| New {
+                    text: said.seen.take().unwrap_or_default(),
+                    new: said.different().zip(beside).map(|(what, beside)| New {
                         what,
-                        thing: thing.unwrap_or(true),
-                        who: came.unwrap_or(false),
+                        // Where it doesn't say, there may be one.
+                        thing: !said.covered && said.thing.as_deref() != Some(""),
+                        who: !said.who.is_empty(),
+                        news: said.news.unwrap_or(true),
+                        sure,
                         at_us,
                         within_us: beside.within_us,
                     }),
@@ -697,7 +745,7 @@ mod tests {
         };
         let (model, mut describer) = describer(&[
             "seen: A desk.",
-            "changed: yes\nnew: a cup\nthing: yes\nwho: no\nseen: A desk and a cup.",
+            "changed: yes\nthing: new, a cup\nwho: no\nseen: A desk and a cup.",
             "changed: no",
         ]);
         let still = looks(&mut describer, 0..60, false, false).await;
@@ -731,8 +779,8 @@ mod tests {
             "seen: A desk and a film.",
             "changed: no",
             "changed: no",
-            "changed: yes\nnew: a cup\nthing: yes\nwho: no\nseen: A desk, a film and a cup.",
-            "changed: yes\nnew: the film is over\nthing: yes\nwho: no\nseen: A desk and a cup.",
+            "changed: yes\nthing: new, a cup\nwho: no\nseen: A desk, a film and a cup.",
+            "changed: yes\nthing: changed, the film is over\nwho: no\nseen: A desk and a cup.",
         ]);
         let mut asked = Vec::new();
         for at_s in 0..180 {
@@ -772,9 +820,9 @@ mod tests {
     #[tokio::test]
     async fn what_is_new_is_told_apart_from_all_that_is_there() {
         let (_model, mut describer) = describer(&[
-            "new: a notebook\nseen: A notebook.",
-            "changed: yes\nnew: a \"red\" box, left of the notebook\nseen: A notebook, a mug and a red box.",
-            "changed: no\nnew: a box\nseen:",
+            "thing: new, a notebook\nseen: A notebook.",
+            "changed: yes\nthing: new, a \"red\" box, left of the notebook\nseen: A notebook, a mug and a red box.",
+            "changed: no\nthing: new, a box\nseen:",
             "changed: yes\nnew:\nseen: A notebook.",
         ]);
         assert!(describer.show(&frame(0, 1), 0, 1));
@@ -786,7 +834,7 @@ mod tests {
         assert_eq!(text, "A notebook, a mug and a red box.");
         assert_eq!(
             new.unwrap().told(),
-            "you looked where you had looked 23 min before, and this is different there now: \"a 'red' box, left of the notebook\""
+            "you looked where you had looked 23 min before, and this is different there now: \"new, a 'red' box, left of the notebook\""
         );
         assert!(describer.show(&frame(24 * 60 * S, 3), 24 * 60 * S, 3));
         assert_eq!(
@@ -802,11 +850,11 @@ mod tests {
     async fn what_is_different_is_told_and_of_what_kind_it_is() {
         let (_model, mut describer) = describer(&[
             "seen: Somebody at a desk.",
-            "changed: yes\nnew: they lean back\nthing: no\nwho: no\nseen: Somebody.",
-            "changed: yes\nnew: somebody at the door\nthing: No.\nwho: yes, at the door\nseen: Two.",
-            "changed: yes\nnew: a cup by the keyboard\n**thing:** yes\n**who:** no\nseen: A cup.",
-            "changed: yes\nnew: a cup is gone\nseen: A desk.",
-            "changed: yes\nnew: somebody left, the desk is empty\nthing: yes\nwho: yes\nseen: A desk.",
+            "changed: yes\nthing: no\nwho: no\npeople: 1\nlooking: 0\ndoing: they lean back\nnews: no\nsure: yes\nseen: Somebody.",
+            "changed: yes\nthing: No.\nwho: came, somebody at the door\nseen: Two.",
+            "changed: yes\n**thing:** new, a cup by the keyboard\n**who:** no\nseen: A cup.",
+            "changed: yes\ndoing: they hold a cup\nseen: A desk.",
+            "changed: yes\nthing: gone, a coat\nwho: left, somebody\nseen: A desk.",
         ]);
         let mut all = Vec::new();
         for n in 0..6 {
@@ -829,13 +877,67 @@ mod tests {
             [
                 (false, false, None),
                 (false, false, what("they lean back")),
-                (false, true, what("somebody at the door")),
-                (true, false, what("a cup by the keyboard")),
+                (false, true, what("came, somebody at the door")),
+                (true, false, what("new, a cup by the keyboard")),
                 // It doesn't say, so it may be one.
-                (true, false, what("a cup is gone")),
-                (false, true, what("somebody left, the desk is empty")),
+                (true, false, what("they hold a cup")),
+                (false, true, what("gone, a coat; left, somebody")),
             ]
         );
+    }
+
+    /// A hand is in front of the cup: it can't tell, so that begins nothing, and is written down for the day. As the hand has gone it looks once more beside
+    /// the picture from before, and there the cup stands: nothing was gone, and nothing is new.
+    #[tokio::test]
+    async fn what_is_only_covered_is_not_gone_and_not_new_again() {
+        for hidden in [
+            "changed: yes\nthing: covered, the cup\nwho: no\nsure: yes\nseen: A hand.",
+            "changed: yes\nthing: gone, the cup\nwho: no\nnews: yes\nsure: no\nseen: A hand.",
+        ] {
+            let (model, mut describer) =
+                describer(&["seen: A desk and a cup.", hidden, "changed: no"]);
+            let hand = |at_s: u64| desk(at_s * S, 0, true, Some(15));
+            assert!(describer.show(&desk(0, 0, true, None), 0, 0));
+            ended(&mut describer).await;
+            let mut found = None;
+            for at_s in 1..30 {
+                if describer.show(&hand(at_s), at_s * S, at_s * 1_000) {
+                    assert!(found.is_none(), "asked of it once");
+                    let Ended::Written { new, .. } = ended(&mut describer).await else {
+                        panic!("not written");
+                    };
+                    found = Some((at_s, new));
+                } else if let Some(same) = describer.taken() {
+                    // The day's newest words, and not those from before the hand.
+                    let of_ms = found.as_ref().map_or(0, |(at_s, _)| at_s * 1_000);
+                    assert_eq!(
+                        same,
+                        Ended::Same {
+                            of_ms,
+                            at_ms: at_s * 1_000
+                        }
+                    );
+                }
+            }
+            let mut fresh = crate::stream::Fresh::default();
+            if let Some(new) = found.expect("a look").1 {
+                assert!(!new.sure);
+                fresh.saw(&new);
+            }
+            assert!(!fresh.new && !fresh.passed && !fresh.finds, "{hidden}");
+            let mut gone = Vec::new();
+            for at_s in 30..60 {
+                if describer.show(&desk(at_s * S, 0, true, None), at_s * S, at_s * 1_000) {
+                    gone.push(ended(&mut describer).await);
+                }
+            }
+            assert!(
+                matches!(gone[..], [Ended::Same { of_ms: 0, .. }]),
+                "{gone:?}"
+            );
+            let first = desk(0, 0, true, None).data_url();
+            assert!(model.asked.lock().unwrap()[2].contains(&first));
+        }
     }
 
     /// Since when it is there: since it last looked, also where that look found nothing new and wrote nothing down.
@@ -845,7 +947,7 @@ mod tests {
             "seen: A desk.",
             "changed: no",
             "changed: no",
-            "changed: yes\nnew: a parcel\nseen: A desk and a parcel.",
+            "changed: yes\nthing: new, a parcel\nseen: A desk and a parcel.",
         ]);
         for (n, at_s) in [0, 10, 23 * 60].into_iter().enumerate() {
             assert!(describer.show(&frame(at_s * S, n as u8), at_s * S, at_s));
@@ -901,7 +1003,7 @@ mod tests {
         let (model, mut describer) = describer(&[
             "seen: A desk.",
             "seen: A door.",
-            "changed: yes\nnew: a box\nseen: A desk and a box.",
+            "changed: yes\nthing: new, a box\nseen: A desk and a box.",
             "changed: no",
         ]);
         let at = |at_us, mark, base_yaw| Frame {
