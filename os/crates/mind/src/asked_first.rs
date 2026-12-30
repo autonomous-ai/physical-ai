@@ -995,14 +995,16 @@ async fn waits_after(
     let Some(text) = written(model.ask(ask)).await else {
         return outlives.filter(|_| on);
     };
-    // Something new stands behind the words that asked for it ([`NEW`]).
+    let nothing = |line: &str| line.trim().to_ascii_lowercase().starts_with("nothing");
+    // Something new stands behind the words that asked for it ([`NEW`]). "Nothing" in their place is none, whatever reason follows.
     let what = match on {
         true => one_line(&text),
+        false if nothing(&text) => return None,
         false => one_line(text.trim().lines().last().unwrap_or_default()),
     };
     let what = what.strip_prefix(WAITING).unwrap_or(&what);
     let what = what.trim().trim_matches(['"', '.']).trim().to_owned();
-    if what.is_empty() || what.to_ascii_lowercase().starts_with("nothing") {
+    if what.is_empty() || nothing(&what) {
         return None;
     }
     match outlives {
@@ -1075,7 +1077,7 @@ mod tests {
                 "on",
                 "their first guess",
                 "over",
-                "nothing",
+                "Nothing.\n\nI only told them that they had it.",
                 "their guess",
             ]
             .map(|word| Turn::says(&[word]))
