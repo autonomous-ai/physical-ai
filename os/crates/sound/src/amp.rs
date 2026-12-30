@@ -1,0 +1,225 @@
+//! The loudspeaker's amplifier, on a board that can switch it off (Hardware V2, #13268).
+//!
+//! The card's clock never stops, so by the card nobody can tell whether anything is to be heard: only whoever writes the samples
+//! knows. An amplifier that is on hisses. So it is off while nothing but silence is written, and on again before the first sound,
+//! which waits until the amplifier has woken.
+//!
+//! Which line switches it is told by the board's own setting ([`ENVIRONMENT`]) and by nothing else: without it no line is ever
+//! touched. On Hardware V1 the same line is a touch pad.
+use crate::log;
+use pai_audio::RENDER_RATE;
+use std::io;
+
+/// The line that mutes it while it is high, as `/dev/gpiochip0:37`. Absent, there is none.
+pub const ENVIRONMENT: &str = "PAI_AMP_MUTE_LINE";
+/// Silence for so long, in samples, and it is off: the pauses between two sentences leave it on. As the board's own service had it.
+const QUIET: usize = 2 * RENDER_RATE as usize;
+/// How long it takes to wake, in samples: 50 ms, the TPA3138D2's turn-on time by its data sheet (SLOS993).
+const WAKES: usize = RENDER_RATE as usize / 20;
+
+/// What switches it: true, it is on.
+pub type Switch = Box<dyn FnMut(bool) -> io::Result<()> + Send>;
+
+/// The amplifier as the speaker's thread knows it.
+pub struct Amp {
+    /// None: this board has nothing to switch.
+    switch: Option<Switch>,
+    on: bool,
+    /// Samples of silence to write yet until it has woken.
+    wakes: usize,
+    /// Samples of silence written since the last sound.
+    quiet: usize,
+}
+
+impl Amp {
+    pub fn new(switch: Option<Switch>) -> Self {
+        let mut amp = Self {
+            switch,
+            on: true,
+            wakes: 0,
+            quiet: 0,
+        };
+        amp.off();
+        amp
+    }
+
+    /// Before each block. `sound`: there is some in hand for it. Whether this block has to be silence all the same, as it still wakes.
+    pub fn wakes(&mut self, sound: bool, block: usize) -> bool {
+        if sound && !self.on && self.turns(true) {
+            self.wakes = WAKES;
+        }
+        let waits = self.wakes > 0;
+        self.wakes = self.wakes.saturating_sub(block);
+        waits
+    }
+
+    /// The block that goes to the card.
+    pub fn writes(&mut self, block: &[i16]) {
+        if block.iter().any(|&sample| sample != 0) || self.wakes > 0 {
+            self.quiet = 0;
+            return;
+        }
+        self.quiet = self.quiet.saturating_add(block.len());
+        if self.quiet >= QUIET {
+            self.off();
+        }
+    }
+
+    /// Nothing is to be heard any more: silence for long enough, the card is gone, or the program ends.
+    pub fn off(&mut self) {
+        self.wakes = 0;
+        if self.on {
+            self.turns(false);
+        }
+    }
+
+    /// Whether it did. One that can't be switched is taken for what was wanted: the sound goes on, and it is tried again at the next change.
+    fn turns(&mut self, on: bool) -> bool {
+        self.on = on;
+        let Some(switch) = &mut self.switch else {
+            return false;
+        };
+        switch(on)
+            .inspect_err(|error| {
+                log(&format!(
+                    "the amplifier isn't switched {}: {error}",
+                    if on { "on" } else { "off" }
+                ));
+            })
+            .is_ok()
+    }
+}
+
+/// A program that ends leaves it off: the line keeps what it was given last.
+impl Drop for Amp {
+    fn drop(&mut self) {
+        self.off();
+    }
+}
+
+/// The chip and the line in a setting such as `/dev/gpiochip0:37`.
+fn place(setting: &str) -> Option<(&str, u32)> {
+    let (chip, line) = setting.split_once(':')?;
+    let chip = Some(chip).filter(|chip| chip.starts_with("/dev/gpiochip"))?;
+    Some((chip, line.parse().ok()?))
+}
+
+/// The switch this board's setting names, if it names one.
+pub fn of_this_board() -> Option<Switch> {
+    let setting = pai_env::var(ENVIRONMENT)
+        .ok()
+        .filter(|setting| !setting.is_empty())?;
+    let Some((chip, line)) = place(&setting) else {
+        log(&format!(
+            "{ENVIRONMENT} names no line: the amplifier stays as it is"
+        ));
+        return None;
+    };
+    switch(chip.to_owned(), line)
+}
+
+/// High is muted. The line is taken at the first change, and asked for again at the next where somebody else had it.
+#[cfg(target_os = "linux")]
+fn switch(chip: String, line: u32) -> Option<Switch> {
+    use gpiocdev::{Request, line::Value};
+    let mut held: Option<Request> = None;
+    Some(Box::new(move |on| {
+        let muted = if on { Value::Inactive } else { Value::Active };
+        if let Some(request) = &held {
+            let set = request.set_value(line, muted).map_err(io::Error::other);
+            if set.is_err() {
+                held = None;
+            }
+            return set;
+        }
+        let request = Request::builder()
+            .on_chip(&chip)
+            .with_consumer("pai-sound")
+            .with_line(line)
+            .as_output(muted)
+            .request();
+        held = Some(request.map_err(io::Error::other)?);
+        Ok(())
+    }))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn switch(_: String, _: u32) -> Option<Switch> {
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    const BLOCK: usize = 480;
+
+    fn amp(works: bool) -> (Amp, Arc<Mutex<Vec<bool>>>) {
+        let told = Arc::new(Mutex::new(Vec::new()));
+        let switched = told.clone();
+        let switch: Switch = Box::new(move |on| {
+            switched.lock().unwrap().push(on);
+            if works {
+                Ok(())
+            } else {
+                Err(io::Error::other("busy"))
+            }
+        });
+        (Amp::new(Some(switch)), told)
+    }
+
+    /// One block: whether it had to be silence though there was sound.
+    fn block(amp: &mut Amp, sound: bool) -> bool {
+        let waits = amp.wakes(sound, BLOCK);
+        amp.writes(&[i16::from(sound && !waits); BLOCK]);
+        waits
+    }
+
+    #[test]
+    fn it_is_off_until_a_sound_which_waits_for_it_and_off_again_after_two_seconds() {
+        let (mut amp, told) = amp(true);
+        assert_eq!(*told.lock().unwrap(), [false], "off from the start");
+        (0..500).for_each(|_| assert!(!block(&mut amp, false)));
+        // The first sound waits 50 ms, and nothing of it is written before.
+        let waited = (0..100).take_while(|_| block(&mut amp, true)).count();
+        assert_eq!(waited, WAKES.div_ceil(BLOCK));
+        assert_eq!(*told.lock().unwrap(), [false, true]);
+        // A pause between two sentences leaves it on, and the next doesn't wait.
+        (0..QUIET / BLOCK - 1).for_each(|_| assert!(!block(&mut amp, false)));
+        assert!(!block(&mut amp, true));
+        assert_eq!(told.lock().unwrap().len(), 2);
+        (0..QUIET / BLOCK).for_each(|_| assert!(!block(&mut amp, false)));
+        assert_eq!(*told.lock().unwrap(), [false, true, false]);
+        assert!(block(&mut amp, true), "it wakes anew");
+        drop(amp);
+        assert_eq!(told.lock().unwrap().last(), Some(&false), "and ends off");
+    }
+
+    /// Somebody else holds the line, or it can't be switched: the lamp speaks all the same, and at once.
+    #[test]
+    fn one_that_cannot_be_switched_holds_up_no_word() {
+        let (mut stuck, told) = amp(false);
+        assert!(!block(&mut stuck, true));
+        (0..=QUIET / BLOCK).for_each(|_| assert!(!block(&mut stuck, false)));
+        assert!(!block(&mut stuck, true));
+        assert_eq!(*told.lock().unwrap(), [false, true, false, true]);
+        let mut none = Amp::new(None);
+        assert!(!block(&mut none, true));
+    }
+
+    #[test]
+    fn a_setting_names_a_chip_and_a_line() {
+        assert_eq!(place("/dev/gpiochip0:37"), Some(("/dev/gpiochip0", 37)));
+        for wrong in [
+            "",
+            "37",
+            "gpiochip0:37",
+            "/dev/gpiochip0",
+            "/dev/gpiochip0:x",
+            "/dev/mem:3",
+        ] {
+            assert_eq!(place(wrong), None, "{wrong}");
+        }
+    }
+}

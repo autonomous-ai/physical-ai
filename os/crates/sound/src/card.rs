@@ -1,6 +1,6 @@
 //! The speaker's thread. The card's clock never stops: silence is written where there is no sound, so that the
 //! canceller always knows what the speaker plays.
-use crate::{AGAIN, log, player::Player, reference::FromCard};
+use crate::{AGAIN, amp::Amp, log, player::Player, reference::FromCard};
 use pai_audio::{RENDER_RATE, RENDER_SAMPLES, pcm::PlaybackPcm};
 use pai_bus::monotonic_us;
 use pai_msgs::{SpeakerPlay, SpeakerPlayed};
@@ -113,6 +113,7 @@ impl Running {
     fn pass(
         &mut self,
         player: &mut Player,
+        amp: &mut Amp,
         reference: &Sender<FromCard>,
         played: &mut impl FnMut(SpeakerPlayed),
     ) -> Result<(), Stopped> {
@@ -125,7 +126,12 @@ impl Running {
                 return Ok(());
             }
             if self.taken == RENDER_SAMPLES {
-                player.fill(&mut self.block);
+                if amp.wakes(player.has_sound(), RENDER_SAMPLES) {
+                    player.waits(&mut self.block);
+                } else {
+                    player.fill(&mut self.block);
+                }
+                amp.writes(&self.block);
                 self.taken = 0;
             }
             let rest = &self.block[self.taken..];
@@ -148,6 +154,7 @@ impl Running {
 /// Plays what `plays` brings until `stop`, or until nobody can send any more.
 pub fn run(
     mut open: impl FnMut() -> io::Result<Card>,
+    mut amp: Amp,
     plays: &Receiver<(SpeakerPlay, Vec<i16>)>,
     reference: &Sender<FromCard>,
     mut played: impl FnMut(SpeakerPlayed),
@@ -190,7 +197,7 @@ pub fn run(
         }
         match running
             .as_mut()
-            .map(|card| card.pass(&mut player, reference, &mut played))
+            .map(|card| card.pass(&mut player, &mut amp, reference, &mut played))
         {
             Some(Ok(())) => {}
             Some(Err(Stopped::Dry)) => {
@@ -212,11 +219,15 @@ pub fn run(
                 });
                 match again {
                     Some(Ok(card)) => running = Some(card),
-                    _ => gone("it did not start again", &mut player, &mut played, counts),
+                    _ => {
+                        amp.off();
+                        gone("it did not start again", &mut player, &mut played, counts);
+                    }
                 }
             }
             Some(Err(Stopped::Gone(error))) => {
                 running = None;
+                amp.off();
                 gone(&error.to_string(), &mut player, &mut played, counts);
             }
             // Nobody hears it: each ask is told so as it comes.
@@ -268,6 +279,7 @@ mod tests {
                 panic!("it starts");
             };
             let mut player = Player::default();
+            let mut amp = Amp::new(None);
             let words: Vec<i16> = (0..24_000).map(|at| at % 30_000 + 1).collect();
             let mut played = Vec::new();
             for look in 0..2_000u64 {
@@ -289,7 +301,9 @@ mod tests {
                         }
                     }
                 }
-                let pass = running.pass(&mut player, &reference, &mut |told| played.push(told));
+                let pass = running.pass(&mut player, &mut amp, &reference, &mut |told| {
+                    played.push(told);
+                });
                 assert!(pass.is_ok(), "look {look}");
                 let queued = running.queued().unwrap_or(0);
                 let least = RENDER_SAMPLES * blocks - 48;
@@ -319,5 +333,79 @@ mod tests {
             }
             assert!(heard == *out);
         }
+    }
+
+    /// With an amplifier to switch: it is off before anything sounds, no sample of the words goes to the card in the 50 ms behind
+    /// its switching on, none is lost by that, and two seconds behind the last it is off again.
+    #[test]
+    fn no_sample_goes_to_an_amplifier_that_is_off_or_still_wakes() {
+        let clock = Arc::new(AtomicU64::new(0));
+        let out = Arc::new(Mutex::new(Vec::new()));
+        let (now, taken) = (clock.clone(), out.clone());
+        let queue = SoftPcm::with_clock(
+            move || now.load(Ordering::Relaxed),
+            move |samples: &[i16]| taken.lock().unwrap().extend_from_slice(samples),
+        );
+        let card = Card {
+            queue: Box::new(queue),
+            ahead: RENDER_SAMPLES,
+        };
+        let (reference, _told) = mpsc::channel();
+        let Ok(mut running) = Running::start(card, &reference) else {
+            panic!("it starts");
+        };
+        // How much the card had been given at each change.
+        let (changes, at) = (Arc::new(Mutex::new(Vec::new())), out.clone());
+        let changed = changes.clone();
+        let mut amp = Amp::new(Some(Box::new(move |on| {
+            changed.lock().unwrap().push((on, at.lock().unwrap().len()));
+            Ok(())
+        })));
+        let mut player = Player::default();
+        let words = vec![7i16; 24_000];
+        let mut played = Vec::new();
+        for look in 0..3_000u64 {
+            clock.store(look * 2_000, Ordering::Relaxed);
+            // An ask with no sound of its own is over just before: the words behind it don't slip through in its block.
+            if look == 500 {
+                for (of, samples) in [("none", Vec::new()), ("a", words.clone())] {
+                    let play = SpeakerPlay {
+                        of: Some(of.into()),
+                        last: true,
+                        ..SpeakerPlay::default()
+                    };
+                    player.take(play, samples);
+                }
+            }
+            let pass = running.pass(&mut player, &mut amp, &reference, &mut |told| {
+                played.push(told);
+            });
+            assert!(pass.is_ok(), "look {look}");
+        }
+        let out = out.lock().unwrap();
+        let begins = out.iter().position(|&sample| sample != 0).unwrap();
+        assert!(
+            out[begins..begins + words.len()] == words,
+            "a gap in the words"
+        );
+        let ends = begins + words.len();
+        let changes = changes.lock().unwrap();
+        let [(false, 0..=960), (true, on), (false, off)] = changes[..] else {
+            panic!("{changes:?}");
+        };
+        let block = RENDER_SAMPLES;
+        let rate = RENDER_RATE as usize;
+        assert!(
+            (rate / 20..=rate / 20 + block).contains(&(begins - on)),
+            "{on} {begins}"
+        );
+        assert!(
+            (2 * rate - block..=2 * rate + block).contains(&(off - ends)),
+            "{ends} {off}"
+        );
+        assert_eq!(
+            played.last().unwrap().ended,
+            Some(pai_msgs::PlayedEnd::Whole)
+        );
     }
 }

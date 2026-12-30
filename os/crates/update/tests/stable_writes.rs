@@ -410,7 +410,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // The programs in the old voice's place (#12964): the sound card, the words out of it, the words
         // into it, and the stop word.
         "product/pai-sound.service" => {
-            Some("ded8a8a9af5e04451375d49adfa7c3fc5a51930e950aa6e451b4c89ae630e2c7")
+            Some("ed57e9295c01cc80eb219351266ebac34faeea55ddc828eba7e0fc77fd84e0f8")
         }
         "product/pai-hear.service" => {
             Some("558c74bb6cbfd9207d1f052f34e3dc6d077595986907a5ce6919d4c201e95afa")
@@ -824,7 +824,8 @@ const EDITED: &[(&str, &str, &str)] = &[
         "InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n",
         "InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n\
          # The pictures the lamp's agent was given, in memory (install.md, \"Hermes on the lamp\").\n\
-         InaccessiblePaths=-/run/pai-hermes-pictures\n",
+         InaccessiblePaths=-/run/pai-hermes-pictures\n\
+         InaccessiblePaths=-/run/pai-amp-mute-line\n",
     ),
     // The lamp's own lines as pai-speak keeps their sound, closed to the bridge as every part's state is.
     (

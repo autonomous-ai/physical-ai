@@ -258,6 +258,11 @@ what is heard (the [list](programs/pai-sound.md)).
 | `coming` | How loud it goes on right after `end_us`, one level for each 20 ms, up to ten, as far as `pai-sound` has the sound in hand: a head needs a moment to get to a word. A `dropped` takes them back |
 | `ended` | Once an ask is over: `whole` when every sample sounded, `dropped`, or `failed`, a gap included |
 
+- **The amplifier is off while only silence is written** (#13268), on a board that can switch it, which is Hardware V2: it hisses
+  while it is on, and the card's clock never stops. After two seconds of silence it is off, so also while the lamp sleeps or the
+  slide is closed. The first sound switches it on and waits 50 ms, the amplifier's turn-on time; nothing of it is lost, and
+  `speaker/played` tells the time it really sounds. `lamp-amp-auto.service` holds the line until `pai-sound` starts and again
+  once it stops, and names it in `/run/pai-amp-mute-line` (`PAI_AMP_MUTE_LINE`). Without that file no line is touched
 - **Silence inside an ask is told in the journal too** (#13224), once it ends, in one line:
   `pai-sound: <ask> ended with silence in it: N ms never came, in K stretch(es), the first M ms in; N ms paused with
   nothing in hand, ...`. *Never came* is a stretch in the middle whose sound never arrived, a later one being there (the
