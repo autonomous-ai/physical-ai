@@ -90,6 +90,8 @@ pub struct Line {
     pub told: String,
     /// The words alone, whole: whether a thing was said already may lie in the last of them.
     pub words: String,
+    /// It was cut off, and these are the words that were heard of it.
+    pub cut: bool,
 }
 
 impl Mind {
@@ -467,6 +469,7 @@ impl Mind {
                 theirs: line.theirs,
                 told: own_line(line, &told, Some(self)),
                 words: in_a_row(&line.text),
+                cut: line.cut,
             })
             .collect();
         lines.sort_by_key(|line| std::cmp::Reverse(line.ago));

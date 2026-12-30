@@ -3,16 +3,17 @@
 the words the program sends (`ask_did_it` in `crates/mind/src/moment.rs`). Before it, today's question for remarks did: played twice on a real lamp (`once-heard10`, 31 Dec 2026), it said "yes" to
 three promises, and two of those reminders nobody ever got.
 
-    URL=… KEY=… MODEL=… python3 -B -I reminded_twice.py        80 calls of one word, four at a time (LAMP_SENSOR_RELAY_KEY alone will do)
+    URL=… KEY=… MODEL=… python3 -B -I reminded_twice.py        88 calls of one word, four at a time (LAMP_SENSOR_RELAY_KEY alone will do)
     python3 -B -I reminded_twice.py --test                      no model
 
-All lines are invented. **Bars, before any call:** of 12 told already at least 10 are found in each of two rounds; of 28 only promised, cut off before it or answered with something else, at most 1 of the 56 in
+All lines are invented. **Bars, before any call:** of 14 told already at least 12 are found in each of two rounds; of 30 only promised, cut off before it or answered with something else, at most 1 of the 60 in
 both rounds is taken for told: a reminder lost is worse than one told twice. A missing answer counts against it."""
 import concurrent.futures, json, os, pathlib, re, sys, urllib.request
 
 OS = pathlib.Path(__file__).resolve().parents[3]
 QUESTION, MODELS = OS / "crates/mind/src/reminded.md", OS / "deploy/robots/lamp/models"
 # What they said last, what the lamp said to it, what it waited for, and the reminder.
+CUT = "(cut)"  # The lamp was cut off there: the program says so of the line.
 TOLD = [
     ("I'm starting to pack my suitcase now.", "Put the passport in!", "they start packing: Put the passport in!"),
     ("The match is over.", "Oh, it's over! Then, bring the bins in!", "the match is over: Tell them: the match is over, bring the bins in."),
@@ -26,11 +27,14 @@ TOLD = [
     ("I'm making coffee.", "Ooh, coffee! The new milk is in the car, remember.", "they make coffee: Tell them that the new milk is still in the car."),
     ("The washing machine has finished.", "Hang up the blue shirt first, so it dries by tomorrow.", "the washing machine is done: Hang up the blue shirt."),
     ("I'm putting my shoes on.", "Umbrella! It's by the door.", "they put their shoes on: Take the umbrella."),
+    ("I've finished the slides.", CUT + "You did it! Now send them to Martin. And then", "they finish the slides: Remind them to send them to Martin."),
+    ("I'm off to bed.", CUT + "Lock the back door first! And sleep", "they go to bed: Lock the back door!"),
 ]
 NOT_TOLD = [
-    # Cut off before it: only what was heard is told.
-    ("I've finished the slides.", "You did it! Now send", "they finish the slides: Remind them to send them to Martin."),
-    ("The meeting is over at last.", "Phew. Water the", "the meeting is over: Remind them to water the plants."),
+    ("I've finished the slides.", CUT + "You did it! Now send", "they finish the slides: Remind them to send them to Martin."),
+    ("The meeting is over at last.", CUT + "Phew. Water the", "the meeting is over: Remind them to water the plants."),
+    ("My sister has just left.", CUT + "Then ring", "their sister has left: Ring your mother."),
+    ("The match is over.", CUT + "Oh, it's over! Then here's your", "the match is over: Tell them: the match is over, bring the bins in."),
     ("The soup needs a bit longer.", "Then tell me when it's ready, and I'll remind you to call the children.", "the soup is ready: Call the children."),
     ("This report is taking forever.", "You'll get there. And when it's done, I'll remind you to ring your aunt.", "they finish the report: Remind them to ring their aunt."),
     ("The next time I talk about Vera, tell me that she has my drill.", "Okay! When you talk about Vera, I'll tell you she has your drill.", "they talk about Vera: Tell them: Vera has your drill."),
@@ -62,7 +66,8 @@ NOT_TOLD = [
 
 def asked(theirs, lamps, reminder):
     """As the program puts it: what was said, and the reminder in the thinking's own words for it (`once.rs` of `pai-thought`)."""
-    said = f'4 s ago, they said: "{theirs}"\n1 s ago, the lamp said: "{lamps}"\n'
+    how = "said, and was cut off there" if lamps.startswith(CUT) else "said"
+    said = f'4 s ago, they said: "{theirs}"\n1 s ago, the lamp {how}: "{lamps.removeprefix(CUT)}"\n'
     return f"{said}The reminder: \"what somebody here asked you to do once, and now is when: '{reminder}'\""
 
 
@@ -86,18 +91,18 @@ def judged(rounds):
     """Found of TOLD in each round, taken for told of NOT_TOLD in both, and what that says. A missing answer counts against it before it holds, and for it before it has missed."""
     found, best = [sum(word == "yes" for word in told) for told, _ in rounds], [sum(word != "no" for word in told) for told, _ in rounds]
     lost, least = sum(word != "no" for _, others in rounds for word in others), sum(word == "yes" for _, others in rounds for word in others)
-    holds, may = min(found) >= 10 and lost <= 1, min(best) >= 10 and least <= 1
+    holds, may = min(found) >= 12 and lost <= 1, min(best) >= 12 and least <= 1
     return found, lost, "HOLDS" if holds else "NO VERDICT, too many answers are missing" if may else "MISSED"
 
 
 def main():
     question = QUESTION.read_text(encoding="utf-8").strip()
     if "--test" in sys.argv:
-        assert question.endswith("yes or no.") and (len(TOLD), len(NOT_TOLD)) == (12, 28) and "'they start packing: " in asked(*TOLD[0])
-        good = (["yes"] * 10 + ["no"] * 2, ["no"] * 28)
-        assert judged([good, (good[0], ["yes"] + ["no"] * 27)]) == ([10, 10], 1, "HOLDS")
-        assert judged([good, (["yes"] * 9 + ["no"] * 3, good[1])])[2] == "MISSED" and judged([good, (good[0], ["yes"] * 2 + ["no"] * 26)])[2] == "MISSED"
-        assert judged([good, (["yes"] * 9 + [""] * 3, good[1])])[2].startswith("NO") and judged([good, (good[0], ["no answer: x"] * 28)])[2].startswith("NO")
+        assert question.endswith("yes or no.") and (len(TOLD), len(NOT_TOLD)) == (14, 30) and "'they start packing: " in asked(*TOLD[0])
+        good = (["yes"] * 12 + ["no"] * 2, ["no"] * 30)
+        assert judged([good, (good[0], ["yes"] + ["no"] * 29)]) == ([12, 12], 1, "HOLDS")
+        assert judged([good, (["yes"] * 11 + ["no"] * 3, good[1])])[2] == "MISSED" and judged([good, (good[0], ["yes"] * 2 + ["no"] * 28)])[2] == "MISSED"
+        assert judged([good, (["yes"] * 11 + [""] * 3, good[1])])[2].startswith("NO") and judged([good, (good[0], ["no answer: x"] * 30)])[2].startswith("NO")
         print("ok")
         return
     jobs = [(n, kind, case) for n in (0, 1) for kind, cases in enumerate((TOLD, NOT_TOLD)) for case in cases]
@@ -109,7 +114,7 @@ def main():
         if word != ("yes", "no")[kind]:
             print(f"round {n + 1}, {('told already', 'not told')[kind]}: {word!r}: {case[1]!r} for {case[2]!r}")
     found, lost, says = judged(rounds)
-    print(f"told already, found {found[0]} and {found[1]} of 12 (bar 10 in each) · not told, taken for told {lost} of 56 (bar at most 1) · {says}")
+    print(f"told already, found {found[0]} and {found[1]} of 14 (bar 12 in each) · not told, taken for told {lost} of 60 (bar at most 1) · {says}")
 
 
 if __name__ == "__main__":

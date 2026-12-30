@@ -34737,6 +34737,8 @@ struct AskedOnce {
     secret: bool,
     /// Its owner's quiet hours.
     night: bool,
+    /// The lamp was cut off in its line.
+    cut: bool,
 }
 
 impl Senses for AskedOnce {
@@ -34759,7 +34761,7 @@ impl Senses for AskedOnce {
             theirs: false,
             by: Sayer::default(),
             text: "I'll remind you to call the bank when you're back.".into(),
-            cut: false,
+            cut: self.cut,
             as_is: false,
             of: vec!["l-1".into()],
             unheard: String::new(),
@@ -34805,6 +34807,7 @@ async fn what_was_asked_for_once_is_said_only_while_it_waits_and_to_them_alone_i
             listed,
             secret,
             night: false,
+            cut: false,
         };
         let model = Scripted::new(vec![Turn::says(&["Call the bank!"])]);
         let mind = Mind::new(
@@ -34861,6 +34864,7 @@ async fn what_was_asked_for_once_is_said_in_their_quiet_night_too() {
             listed: Some(listed),
             secret: false,
             night,
+            cut: false,
         };
         let stage = Arc::new(says_all());
         let mind = Mind::new(
@@ -34900,6 +34904,7 @@ async fn a_newer_moment_does_not_end_what_was_asked_for_once() {
             listed: Some(true),
             secret: false,
             night: false,
+            cut: false,
         };
         let mind = Mind::new(
             Arc::new(Asks(tx)),
@@ -34933,8 +34938,8 @@ async fn a_newer_moment_does_not_end_what_was_asked_for_once() {
     }
 }
 
-/// Whether a reminder was given already has a question of its own, which says that a promise isn't one. A no lets it be
-/// said, a yes doesn't; a remark is asked today's question.
+/// Whether a reminder was given already has a question of its own, which says that a promise isn't one, and is told
+/// where the lamp was cut off. A no lets it be said, a yes doesn't; a remark is asked today's question.
 #[tokio::test]
 async fn a_promise_to_remind_them_is_not_the_reminder() {
     struct Asks(mpsc::UnboundedSender<(model::Ask, mpsc::Sender<model::Piece>)>);
@@ -34946,13 +34951,19 @@ async fn a_promise_to_remind_them_is_not_the_reminder() {
         }
     }
     let mine = include_str!("reminded.md").trim_end();
-    for (reminder, word) in [(true, "no"), (true, "yes"), (false, "yes")] {
+    for (reminder, word, cut) in [
+        (true, "no", false),
+        (true, "yes", false),
+        (true, "no", true),
+        (false, "yes", false),
+    ] {
         let (tx, mut asks) = mpsc::unbounded_channel();
         let senses = AskedOnce {
             there: 1,
             listed: Some(true),
             secret: false,
             night: false,
+            cut,
         };
         let mind = Mind::new(
             Arc::new(Asks(tx)),
@@ -34984,6 +34995,7 @@ async fn a_promise_to_remind_them_is_not_the_reminder() {
                     let question = ask.messages[0]["content"].as_str().unwrap();
                     let told = ask.messages.last().unwrap()["content"].to_string();
                     assert!(told.contains("I'll remind you to call the bank"), "{told}");
+                    assert_eq!(told.contains("and was cut off there"), cut, "{told}");
                     judged.push(question == mine);
                     word
                 }

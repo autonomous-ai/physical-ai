@@ -214,6 +214,7 @@ promised it for later, or when they were cut off before it. Answer with one word
 
 /// The same of what somebody asked to be told once ([`Talk::asked`]). Asked [`DID_IT`], a promise passed for the
 /// reminder: "yes" for two that had only been promised, one of them never told (`once-heard10`, a real lamp, 31 Dec).
+/// Not told that a line was cut off, the model took half a reminder for a whole one in 4 of 4 (Qwen, 31 Dec).
 const REMINDED: &str = include_str!("reminded.md");
 
 /// What was said by both sides since the step that chose a `talk` began, or since their last line, when that came
@@ -361,6 +362,9 @@ impl Mind {
         let said = since.said.iter().map(|line| {
             let what = match line.theirs {
                 true => line.told.clone(),
+                false if line.cut && talk.asked.is_some() => {
+                    format!("the lamp said, and was cut off there: \"{}\"", line.words)
+                }
                 false => format!("the lamp said: \"{}\"", line.words),
             };
             format!("{}, {what}\n", crate::ago(line.ago))
