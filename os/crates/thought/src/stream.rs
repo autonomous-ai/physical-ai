@@ -5595,18 +5595,25 @@ impl Stream {
         if view.world["here"]["someone"] == false {
             return false;
         }
-        let together = in_view(view);
-        let more = together > self.most_together.0;
+        let (together, before) = (in_view(view), self.most_together.0);
+        let more = together > before;
         if more {
             self.most_together = (together, now_us);
         }
-        more && together > 1
+        // Who joins has joined somebody. Where nobody was in view before, they came into an empty room, or the eyes only see again: behind an update all programs begin anew, and for its first
+        // seconds the world has nobody.
+        more && before > 0
     }
 
     /// As many as before are in view still, or it has been fewer for so long that the others have left.
     fn still_together(&mut self, view: &View, now_us: u64) {
         let (together, (most, seen_us)) = (in_view(view), self.most_together);
-        if together >= most {
+        if seen_us == 0 {
+            // Whoever is there at the first look has joined nobody: what it waits for outlives a new start of this program, and two who had sat there all along would be who has come.
+            if !view.world.is_null() {
+                self.most_together = (together, now_us);
+            }
+        } else if together >= most {
             self.most_together.1 = now_us;
         } else if now_us.saturating_sub(seen_us) > TOGETHER_US {
             self.most_together = (together, now_us);
@@ -6300,6 +6307,11 @@ impl Stream {
         self.recent
             .retain(|frame| newest.saturating_sub(frame.at_us) <= keeps);
         self.keep_no_picture_of_who_has_gone(view);
+        // Who has joined stands in the view up to half a second before the event that says so. A thought begun by their face as it turns to the lamp was told that it still waits for
+        // another person, with them before it; and as it had seen them, the event was no news any more, and the wait stood until a third came (`door-kept`, 30 December).
+        if self.more_together(view, now_us) {
+            self.came_since.push(On::Another);
+        }
         let for_them: Vec<String> = self.words_to_it().cloned().collect();
         let they_wait = self.goes_by_what_it_saw(view);
         // By name, so that a new reason is told no such thing by itself: where it sees a place for the first time, or an account was linked, nothing has happened (Echo and Reviewer 1 on
@@ -6407,7 +6419,6 @@ impl Stream {
             about
         });
         *self.news.entry(new).or_default() += 1;
-        self.more_together(view, now_us);
         self.thought_of = Some(ThoughtOf {
             world: ToldWorld::of(&view.world),
             pages: pages(view),

@@ -1822,3 +1822,111 @@ async fn a_thought_without_a_picture_leaves_a_new_place_to_the_next() {
         0
     );
 }
+
+/// It waits for another person. One comes in and looks at the lamp: that begins a thought before the event says that they have come. It is told that this is who it had waited for, and
+/// waits no more: the event behind it begins no second one.
+#[tokio::test]
+async fn who_joins_has_come_before_the_event_says_so() {
+    let (model, mut stream) = waits("another person; again in 60").await;
+    let two = desk(
+        json!({"people": [{"track": "t-1", "visit": {"id": "v-1"}, "facing": false},
+        {"track": "t-2", "visit": {"id": "v-2"}, "facing": true}]}),
+    );
+    let turns = thoughts_in(&mut stream, &model, (20, 1), &two, false, Fresh::default()).await;
+    assert_eq!(turns, 1);
+    let told = model.asked().pop().unwrap().words;
+    assert!(
+        told.contains("What you were waiting for has come: another person")
+            && !told.contains("You are still waiting for: another person"),
+        "{told}"
+    );
+    let came = Fresh {
+        own: vec!["face_came (t-2)".into()],
+        came: vec![crate::waits::On::Another],
+        ..Fresh::default()
+    };
+    let behind = thoughts_in(&mut stream, &model, (21, 9), &two, false, came).await;
+    assert_eq!(behind, 0);
+    let laughs = Fresh {
+        events: vec!["laughed (t-1)".into()],
+        begins: true,
+        ..Fresh::default()
+    };
+    thoughts_in(&mut stream, &model, (40, 5), &two, false, laughs).await;
+    let told = model.asked().pop().unwrap().words;
+    assert!(!told.contains("another person"), "{told}");
+}
+
+/// It waited for another person, and the program starts anew with two at the desk: nobody has come. The third who joins them has.
+#[tokio::test]
+async fn whoever_sits_there_at_a_new_start_is_not_who_it_waited_for() {
+    const WALL_MS: u64 = 1_800_000_000_000;
+    let (_, before) = waits("another person; again in 60").await;
+    let kept = before.waits_kept(16_000_000, WALL_MS).unwrap();
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 5]);
+    let mut stream = Stream::new(model.clone(), "opening".into())
+        .marked("anew")
+        .only_for_what_it_waits_for();
+    stream.takes_up_waits(&kept, 20_000_000, WALL_MS + 4_000);
+    let sits = |n: u64, facing: bool| json!({"track": format!("t-{n}"), "visit": {"id": format!("v-{n}")}, "facing": facing});
+    let two = desk(json!({"people": [sits(1, false), sits(2, false)]}));
+    let first = thoughts_in(&mut stream, &model, (20, 5), &two, false, Fresh::default()).await;
+    assert_eq!(first, 1);
+    let told = model.asked().pop().unwrap().words;
+    assert!(
+        told.contains("You are still waiting for: another person")
+            && !told.contains("has come: another person"),
+        "{told}"
+    );
+    let three = desk(json!({"people": [sits(1, false), sits(2, false), sits(3, true)]}));
+    let joined = thoughts_in(
+        &mut stream,
+        &model,
+        (30, 5),
+        &three,
+        false,
+        Fresh::default(),
+    )
+    .await;
+    assert_eq!(joined, 1);
+    let told = model.asked().pop().unwrap().words;
+    assert!(told.contains("has come: another person"), "{told}");
+}
+
+/// The same behind an update, where the eyes begin anew too: the world has nobody at first, and then both at once. Neither has joined the other.
+#[tokio::test]
+async fn whom_the_eyes_find_again_after_a_new_start_have_not_joined() {
+    const WALL_MS: u64 = 1_800_000_000_000;
+    let (_, before) = waits("another person; again in 60").await;
+    let kept = before.waits_kept(16_000_000, WALL_MS).unwrap();
+    let model = Scripted::new(vec![Turn::says(&[RECORD]); 5]);
+    let mut stream = Stream::new(model.clone(), "opening".into())
+        .marked("anew")
+        .only_for_what_it_waits_for();
+    stream.takes_up_waits(&kept, 17_000_000, WALL_MS + 1_000);
+    let blind = desk(json!({"people": [], "here": null}));
+    thoughts_in(
+        &mut stream,
+        &model,
+        (17, 3),
+        &blind,
+        false,
+        Fresh::default(),
+    )
+    .await;
+    let sits = |n: u64| json!({"track": format!("t-{n}"), "visit": {"id": format!("v-{n}")}, "facing": false});
+    let two = desk(json!({"people": [sits(1), sits(2)]}));
+    thoughts_in(&mut stream, &model, (20, 5), &two, false, Fresh::default()).await;
+    let laughs = Fresh {
+        events: vec!["laughed (t-1)".into()],
+        begins: true,
+        ..Fresh::default()
+    };
+    let behind = thoughts_in(&mut stream, &model, (40, 5), &two, false, laughs).await;
+    assert_eq!(behind, 1);
+    let told = model.asked();
+    assert!(
+        (told.iter()).all(|one| !one.words.contains("has come: another person")),
+        "{told:#?}"
+    );
+}
