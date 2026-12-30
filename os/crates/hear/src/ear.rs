@@ -1663,6 +1663,12 @@ pub fn serve(
                 ear.services.asleep.heard(heard, message.header.at_us);
                 ear.begins_better();
                 ear.reads_a_name(heard, message.header.at_us);
+                // As unsure as what opens a sleeping lamp's ears: among many voices the name is surely heard in few of the calls. It calls
+                // nobody here, it only says from when a line in others' talk has to be somebody's voice to go on.
+                if heard.score >= NameHeard::OPENS_EARS {
+                    let first_us = heard.first_us(message.header.at_us);
+                    (ear.turn).called(first_us.saturating_sub(NameHeard::SAID_BEFORE_US));
+                }
                 if heard.score >= NameHeard::ITS_NAME {
                     ear.named_us = Some(heard.first_us(message.header.at_us));
                     ear.named(heard, message.header.at_us);

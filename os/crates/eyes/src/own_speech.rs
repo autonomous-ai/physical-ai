@@ -14,7 +14,7 @@
 //! `docs/verification/attention-20261208-10/own-speech/`).
 //!
 //! - **What:** Silero VAD v6, its 16 kHz ONNX at opset 15 ([`MODEL_FILE`],
-//!   pinned by [`MODEL_SHA256`]), its network computed in plain Rust from
+//!   pinned by [`pai_silero::MODEL_SHA256`]), its network computed in plain Rust from
 //!   the file's own numbers ([`silero`]; tract parses the file, nothing
 //!   more) on this process's own thread: one probability per 512 samples
 //!   (32 ms), each window with the 64 samples before it as context and the
@@ -92,14 +92,12 @@
 
 use std::{
     collections::VecDeque,
-    fs::File,
-    io::Read,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
-use sha2::{Digest, Sha256};
+pub use pai_silero::{CONTEXT, MODEL_FILE, RATE, Vad, WINDOW, network as silero};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -107,27 +105,8 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>
 pub const ENVIRONMENT: &str = "PAI_EYES_SPEECH_OWN";
 /// The model's path, for a test or a lamp run: [`MODEL_FILE`] unless set.
 pub const MODEL_ENVIRONMENT: &str = "PAI_EYES_SPEECH_OWN_MODEL";
-/// Where the product's eyes models are.
-pub const MODEL_FILE: &str = "/opt/pai/eyes/models/silero_vad_16k_op15.onnx";
-/// The pinned model's size: the silero-vad 6.3 wheel's
-/// `silero_vad/data/silero_vad_16k_op15.onnx` (MIT), `models/speech/SOURCE.md`.
-pub const MODEL_BYTES: u64 = 1_250_932;
-/// The pinned model's SHA-256. A new pin must also pass the three tests
-/// ignored in CI with the new file in `os/.cache/speech/` (against ONNX
-/// Runtime, against tract, and the study's gate and bursts), its
-/// `tests/fixtures/own_speech/reference.json` made again by
-/// `make_reference.py`, and `silero::GRAPH`, the graph's nodes, set to the
-/// new file's: `silero` computes the graph it knows, and a file whose
-/// graph is another is refused at load.
-pub const MODEL_SHA256: &str = "59892301a48e373121ff29ef512598b4e5ff7ebba1a461e05d490fb3c21b354b";
 /// The topic the sound is read from.
 pub const TOPIC: &str = "mic2/audio";
-/// The sound's rate: the topic's and the model's.
-pub const RATE: u32 = 16_000;
-/// A window the model reads: 32 ms.
-pub const WINDOW: usize = 512;
-/// The samples before a window the model reads with it.
-pub const CONTEXT: usize = 64;
 /// A window's length.
 pub const WINDOW_US: u64 = WINDOW as u64 * 1_000_000 / RATE as u64;
 /// A window at or over this probability is speech, toward a span's start.
@@ -300,77 +279,24 @@ pub trait Probability {
     fn reset(&mut self);
 }
 
-// The network takes a window and the context before it.
-const _: () = assert!(CONTEXT + WINDOW == silero::INPUT);
-
-/// Silero VAD, its state carried from window to window: the network
-/// computed here in plain Rust ([`silero`]) from the pinned file's numbers.
-pub struct Vad {
-    net: Arc<silero::Net>,
-    state: silero::State,
-    context: [f32; CONTEXT],
-    input: [f32; CONTEXT + WINDOW],
-    work: silero::Work,
-}
-
-impl Vad {
-    /// Loads the model at `path`, its exact pinned bytes checked before the
-    /// ONNX parser sees them.
-    pub fn load(path: &Path) -> Result<Self> {
-        let file = File::open(path).map_err(|error| format!("{}: {error}", path.display()))?;
-        if file.metadata()?.len() != MODEL_BYTES {
-            return Err(format!("{} has an unexpected size", path.display()).into());
-        }
-        let mut bytes = Vec::with_capacity(MODEL_BYTES as usize);
-        file.take(MODEL_BYTES + 1).read_to_end(&mut bytes)?;
-        if bytes.len() as u64 != MODEL_BYTES {
-            return Err(format!("{} changed while it was read", path.display()).into());
-        }
-        let digest = Sha256::digest(&bytes)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>();
-        if digest != MODEL_SHA256 {
-            return Err(format!("{} does not match the pinned SHA256", path.display()).into());
-        }
-        Ok(Self::with_net(Arc::new(silero::Net::from_onnx(&bytes)?)))
-    }
-
-    /// A detector on `net`, started afresh.
-    pub fn with_net(net: Arc<silero::Net>) -> Self {
-        Self {
-            net,
-            state: silero::State::default(),
-            context: [0.0; CONTEXT],
-            input: [0.0; CONTEXT + WINDOW],
-            work: silero::Work::default(),
-        }
-    }
-}
-
 impl Probability for Vad {
     fn probability(&mut self, window: &[f32]) -> Result<f32> {
-        if window.len() != WINDOW {
-            return Err(format!("a window is {WINDOW} samples, not {}", window.len()).into());
-        }
-        self.input[..CONTEXT].copy_from_slice(&self.context);
-        self.input[CONTEXT..].copy_from_slice(window);
-        let probability = self.net.step(&self.input, &mut self.state, &mut self.work);
-        self.context.copy_from_slice(&window[WINDOW - CONTEXT..]);
-        Ok(probability)
+        let window = window
+            .try_into()
+            .map_err(|_| format!("a window is {WINDOW} samples, not {}", window.len()))?;
+        Ok(self.speaks(window))
     }
 
     /// The state is kept; the context moves on to the window's last
     /// [`CONTEXT`] samples, the sound before the next window.
     fn skip(&mut self, window: &[f32]) {
-        if let Some(tail) = window.len().checked_sub(CONTEXT) {
-            self.context.copy_from_slice(&window[tail..]);
+        if let Ok(window) = window.try_into() {
+            self.passed(window);
         }
     }
 
     fn reset(&mut self) {
-        self.state = silero::State::default();
-        self.context = [0.0; CONTEXT];
+        self.forget();
     }
 }
 
@@ -1257,8 +1183,6 @@ pub fn start(model: &Path) -> Result<Shared> {
         })?;
     Ok(shared)
 }
-
-pub mod silero;
 
 #[cfg(test)]
 mod tests;

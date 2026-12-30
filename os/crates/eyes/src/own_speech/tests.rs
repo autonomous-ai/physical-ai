@@ -702,7 +702,7 @@ fn a_model_of_another_size_or_digest_is_refused() {
     let error = Vad::load(&small).err().unwrap().to_string();
     assert!(error.contains("unexpected size"), "{error}");
     let same_size = dir.join("same.onnx");
-    std::fs::write(&same_size, vec![0u8; MODEL_BYTES as usize]).unwrap();
+    std::fs::write(&same_size, vec![0u8; pai_silero::MODEL_BYTES as usize]).unwrap();
     let error = Vad::load(&same_size).err().unwrap().to_string();
     assert!(error.contains("pinned SHA256"), "{error}");
     assert!(Vad::load(&dir.join("none.onnx")).is_err());
