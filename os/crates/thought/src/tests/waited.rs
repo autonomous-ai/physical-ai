@@ -1226,6 +1226,125 @@ async fn a_look_it_asked_for_is_answered_by_its_end() {
     }
 }
 
+/// Its head goes to one side, to the other, and back ahead, a picture each second. Which of the nine pictures are attached to the thought behind it, by their number, and what it is told
+/// of them. `during` is what it sees meanwhile, `then` once its head is back.
+async fn shown_behind(
+    act: &str,
+    went: &str,
+    during: [&View; 2],
+    then: &View,
+) -> (Vec<usize>, String) {
+    const S: u64 = 1_000_000;
+    let text = RECORD.split("actions:").next().unwrap().to_owned()
+        + "waits for: laughter; again in 60\nactions:\n- act: "
+        + act;
+    let model = Scripted::new(vec![Turn::says(&[text.as_str()]); 5]);
+    let mut stream = Stream::new(model.clone(), "opening".into())
+        .marked("run")
+        .only_for_what_it_waits_for();
+    thoughts_in(
+        &mut stream,
+        &model,
+        (6, 5),
+        during[0],
+        false,
+        Fresh::default(),
+    )
+    .await;
+    let yaws = [0.0, 0.3, 0.6, 0.3, 0.0, -0.3, -0.6, -0.3, 0.0];
+    let pictures: Vec<_> = (yaws.iter().enumerate())
+        .map(|(n, yaw)| Frame {
+            pose: Some(pai_msgs::head_settle::Pose {
+                base_yaw: *yaw,
+                shoulder: 0.0,
+                elbow: 0.0,
+                head_roll: 0.0,
+                head_pitch: 0.0,
+            }),
+            ..a_desk((11 + n as u64) * S, n, false)
+        })
+        .collect();
+    for (n, frame) in pictures.iter().enumerate() {
+        let fresh = Fresh {
+            frames: vec![frame.clone()],
+            ..Fresh::default()
+        };
+        stream.poll(frame.at_us, during[usize::from(n > 4)], fresh);
+    }
+    assert_eq!(model.asked().len(), 1);
+    // Somebody comes in as it ends, so that a thought begins behind any end of it.
+    let ended = Fresh {
+        begins: true,
+        ..an_end("run-1-0", went)
+    };
+    stream.poll(20 * S, then, ended);
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    stream.poll(20 * S + 1, then, Fresh::default());
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2);
+    let last = asked.last().unwrap();
+    let mut at: Vec<_> = (pictures.iter().enumerate())
+        .filter_map(|(n, frame)| Some((last.find(&frame.data_url())?, n)))
+        .collect();
+    at.sort_unstable();
+    (at.into_iter().map(|(_, n)| n).collect(), last.clone())
+}
+
+/// A look round ends where it began: the thought behind it is shown what it saw furthest to each side, and what is ahead of it now. It saw a wall (#13270, 30 December).
+#[tokio::test]
+async fn a_look_round_is_shown_what_it_saw_to_the_sides() {
+    let empty = View {
+        people: 0,
+        nobody_here: true,
+        world: json!({"room": "quiet", "here": {"someone": false}, "people": []}),
+        ..awake()
+    };
+    for (act, view) in [
+        ("scanning", &empty),
+        ("scanning", &plain()),
+        ("peek", &empty),
+    ] {
+        let (shown, told) = shown_behind(act, "did, your ask", [view; 2], view).await;
+        assert_eq!(shown, [2, 6, 8], "{act}");
+        assert!(
+            told.contains("as far as your head went to each side"),
+            "{told}"
+        );
+    }
+    // Cut on its way, it answers nothing. Nor does a nod.
+    for (act, went) in [("scanning", "cut, your ask"), ("nod", "did, your ask")] {
+        let (_, told) = shown_behind(act, went, [&empty; 2], &empty).await;
+        assert!(!told.contains("your head went to"), "{act}: {told}");
+    }
+}
+
+/// Ana sits to the one side and Ben to the other: while its head is turned from the one to the other nobody has gone. Is somebody else there once it is back, or nobody, what it saw of
+/// them goes to nobody.
+#[tokio::test]
+async fn what_a_look_round_saw_goes_with_who_was_in_it() {
+    let who = |n: u64, name: &str| {
+        desk(
+            json!({"people": [{"track": name, "face": {"n": n}, "person": name, "visit": {"id": name}, "facing": false}]}),
+        )
+    };
+    let (ana, ben, eve) = (who(1, "ana"), who(2, "ben"), who(3, "eve"));
+    let gone = View {
+        people: 0,
+        nobody_here: true,
+        world: json!({"room": "quiet", "here": {"someone": false}, "people": []}),
+        ..awake()
+    };
+    for (then, sides) in [(&ben, true), (&eve, false), (&gone, false)] {
+        let (shown, told) = shown_behind("scanning", "did, your ask", [&ana, &ben], then).await;
+        assert_eq!(shown.contains(&2), sides, "{shown:?}: {told}");
+        assert_eq!(
+            told.contains("your head went to each side"),
+            sides,
+            "{told}"
+        );
+    }
+}
+
 /// They open its slide: it thinks once it sees the room, and not at the word that it is open, nor while it still gets up.
 #[tokio::test]
 async fn the_slide_opens_with_the_first_picture() {
