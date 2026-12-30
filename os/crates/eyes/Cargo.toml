@@ -26,6 +26,11 @@ path = "src/bin/replay.rs"
 name = "glance_replay"
 test = true
 
+# The stood-up judge over a day's record; its tests run with the crate's.
+[[example]]
+name = "stood_replay"
+test = true
+
 [dependencies]
 pai-env = { path = "../pai-env" }
 pai-robot-file = { path = "../robot-file" }

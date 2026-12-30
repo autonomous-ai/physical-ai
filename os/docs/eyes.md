@@ -4093,10 +4093,12 @@ leaning back sits at 0.68 or more. The lamp's own head is left out of both: the
 sitter's place, their baseline and their last looks are carried along with its
 turn, as the faces' ids are, so a turn is no rise of theirs. A rise or a shrink
 seen while the head moved (`head_settle`'s own reading, or the aim changed by
-more than 0.05 rad between two looks) is put off: the first look with the head
-at rest and where they sat in the picture settles it, their face there and
-nothing is said, none and `room/stood_up` is said, late by that. A head that
-doesn't come to rest there before the room is called away says nothing.
+more than 0.05 rad between two looks) is put off until
+two looks in a row find nobody, each with the body saying the head rests and
+where they sat in the picture; then `room/stood_up` is said, late by that. A
+face there and nothing is said. Whoever has been gone until the room is called
+away stays away: `room/stood_up` is never said after that, so a head that
+doesn't come to rest on their place by then says nothing.
 Before, both a rise and a shrink to 0.85
 were needed, and no standing up was ever said on either lamp. A face must
 stay near (0.14 tall) to be followed, so on a lamp whose sitter's face is

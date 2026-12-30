@@ -69,6 +69,10 @@ const CHECK_EVERY_US: u64 = 2_000_000;
 /// 0.84 and grew to 1.30 (Nine). A head turned while sitting shrank to
 /// 0.84 at most, and leaning back sits at 0.68 or more (presence.md).
 const STOOD_WITHIN_US: u64 = 2_000_000;
+/// A loss seen while the head moved is told after this many looks in a row
+/// with the head at rest and nobody at their place (the Lead, 31 December: a
+/// second look costs a quarter of a second, a false "you got up" costs trust).
+const LOOKS_AT_REST: u8 = 2;
 /// A gap under this does not end a sitting ([`RoomActivity::SITTING_GAP_S`]).
 const SITTING_GAP_US: u64 = RoomActivity::SITTING_GAP_S as u64 * 1_000_000;
 const STOOD_RISE: f32 = 0.5;
@@ -195,6 +199,11 @@ pub struct Judge {
     aim: Option<[f64; 2]>,
     /// The last look taken with the head not at rest.
     moved_us: Option<u64>,
+    /// The body said of the newest look that the head was at rest.
+    rests: bool,
+    /// The looks in a row, since the loss in `leaving`, at rest on their place
+    /// with nobody there.
+    empty_looks: u8,
     /// The loss in `leaving` was seen while the head moved: nobody knows yet
     /// whether they stood up.
     unsettled: bool,
@@ -277,11 +286,12 @@ impl Judge {
         if turned || moving == Some(true) {
             self.moved_us = Some(now_us);
         }
+        self.rests = !turned && moving == Some(false);
     }
 
     /// Whether where the sitter sat is in the picture now, so that a look can
     /// say whether they are there.
-    fn place_in_picture(&self) -> bool {
+    pub fn place_in_picture(&self) -> bool {
         self.baseline.or(self.sitter).is_some_and(|place| {
             (0.0..=1.0).contains(&place.across) && (0.0..=1.0).contains(&place.centre_y)
         })
@@ -295,13 +305,20 @@ impl Judge {
                 prints.asking = None;
             }
             self.lost(now_us);
-            // Put off while the head moved: this look, at rest and on their
-            // place, found nobody there.
-            if self.moved_us != Some(now_us) && self.place_in_picture() {
+            // Put off while the head moved: looks in a row, each with the body
+            // saying the head rests and their place in the picture, find
+            // nobody there.
+            self.empty_looks = if self.rests && self.place_in_picture() {
+                self.empty_looks.saturating_add(1)
+            } else {
+                0
+            };
+            if self.empty_looks >= LOOKS_AT_REST {
                 self.unsettled = false;
             }
             return;
         };
+        self.empty_looks = 0;
         let gap = |last: u64| now_us.saturating_sub(last);
         let after_gap = self.last_face.is_some_and(|last| {
             gap(last) >= CHECK_AFTER_US
@@ -608,6 +625,7 @@ impl Judge {
             && standing(first, last)
         {
             self.unsettled = moved;
+            self.empty_looks = 0;
             let sitting = self
                 .sitting_from
                 .zip(self.last_face)
@@ -641,16 +659,18 @@ impl Judge {
     /// lost rising, if it did not come back.
     pub fn stood_up(&mut self, now_us: u64) -> Option<StoodUp> {
         let (lost_at, sitting_s, side) = self.leaving?;
-        if self.unsettled {
-            // The head never came to rest on their place before the room was
-            // called empty: no news by then.
-            if self
+        // Whoever has been gone until the room is called away stays away: never
+        // "stood up" after that.
+        if lost_at < u64::MAX / 2
+            && self
                 .last_face
                 .is_none_or(|last| now_us.saturating_sub(last) >= AWAY_AFTER_US)
-            {
-                self.leaving = None;
-                self.unsettled = false;
-            }
+        {
+            self.leaving = None;
+            self.unsettled = false;
+            return None;
+        }
+        if self.unsettled {
             return None;
         }
         if now_us.saturating_sub(lost_at) < STOOD_GONE_US {
@@ -1249,6 +1269,77 @@ mod tests {
             judge.looked(now, face.as_slice());
             assert_eq!(judge.stood_up(now), None, "look {look}");
         }
+    }
+
+    /// Lost as if walking away in a turn that ends at look 20; then each look as
+    /// `after` has it: the body's word, and whether a face is at their place.
+    /// The look at which "stood up" was said.
+    fn told_at(after: impl Fn(u32) -> (Option<bool>, bool)) -> Option<u32> {
+        let mut judge = seated_tall();
+        for look in 0..48u32 {
+            let now = 125 * S + u64::from(look) * S / 4;
+            let turned = look.min(20) as f32;
+            let to = [f64::from(turned.to_radians()), 0.0];
+            let (moving, there) = match look {
+                0..=20 => (Some(true), false),
+                _ => after(look),
+            };
+            judge.aimed(now, moving.map(|_| to), moving, 4.0 / 3.0);
+            let moved = picture_moved([0.0, 0.0], to);
+            let face = if look < 5 {
+                walks_away(look, moved)
+            } else {
+                there.then(|| {
+                    let mut face = TALL;
+                    face.carry(moved, 4.0 / 3.0);
+                    face
+                })
+            };
+            judge.looked(now, face.as_slice());
+            if judge.stood_up(now).is_some() {
+                return Some(look);
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn two_looks_in_a_row_at_rest_tell_it() {
+        // Turning until look 20; the second look at rest tells.
+        assert_eq!(told_at(|_| (Some(false), false)), Some(22));
+        // Missed at the first look at rest and found at the second: nothing.
+        assert_eq!(told_at(|look| (Some(false), look >= 22)), None);
+        // A moving look between them starts the count again.
+        assert_eq!(told_at(|look| (Some(look == 22), false)), Some(24));
+    }
+
+    #[test]
+    fn a_look_without_the_bodys_word_is_no_look_at_rest() {
+        // Nothing said of the head at three looks, then they are found.
+        assert_eq!(
+            told_at(|look| match look {
+                21..=23 => (None, false),
+                _ => (Some(false), true),
+            }),
+            None
+        );
+        // Nor does it count between two looks at rest.
+        assert_eq!(
+            told_at(|look| ((look != 22).then_some(false), false)),
+            Some(24)
+        );
+    }
+
+    #[test]
+    fn whoever_is_gone_until_the_room_is_away_is_never_told_of_after() {
+        // Lost with the head at rest, and not asked until much later.
+        let mut judge = seated_tall();
+        for look in 0..8u32 {
+            let now = 125 * S + u64::from(look) * S / 4;
+            judge.aimed(now, Some([0.0, 0.0]), Some(false), 4.0 / 3.0);
+            judge.looked(now, walks_away(look, [0.0, 0.0]).as_slice());
+        }
+        assert_eq!(judge.stood_up(160 * S), None);
     }
 
     #[test]

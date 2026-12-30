@@ -12,6 +12,11 @@
 //! printed**: told or not, seconds apart, and whether their face was taken again
 //! with the head at rest.
 //!
+//! **Which word is real** is meant like this and no other way: no near face
+//! stood at their carried place (the new judge's) in the 20 s behind it. Where
+//! that place was never in the picture in those 20 s, nobody could have been
+//! seen there, and the word is "not known".
+//!
 //! What it can't know: the record has the published faces and not the
 //! detector's own, no pitch of a head, and no print of a face.
 use pai_eyes::activity::{Judge, Look};
@@ -27,6 +32,8 @@ const BEFORE_MS: u64 = 5_000;
 const AFTER_MS: u64 = 25_000;
 /// Their face "taken again": from the loss (the word less 2 s) to then.
 const LOSS_MS: u64 = 2_000;
+/// Real: nobody at their place this long behind the word.
+const REAL_MS: u64 = 20_000;
 
 enum Row {
     Word,
@@ -100,6 +107,9 @@ struct Run {
     told: Vec<u64>,
     held: Vec<u64>,
     at_rest: Vec<u64>,
+    /// When it took the sitter's face at all, and when their place was in the picture.
+    seen: Vec<u64>,
+    could_see: Vec<u64>,
 }
 
 impl Run {
@@ -113,6 +123,12 @@ impl Run {
         self.judge.looked(at * 1_000, faces);
         let seen = (self.judge.sitting(at * 1_000))
             .is_some_and(|sitting| sitting.last_face_us == at * 1_000);
+        if seen {
+            self.seen.push(at);
+        }
+        if self.judge.place_in_picture() {
+            self.could_see.push(at);
+        }
         if seen && !moving {
             self.at_rest.push(at);
         }
@@ -120,6 +136,15 @@ impl Run {
             self.held.push(at);
         }
         self.poll(at);
+    }
+
+    /// Whether the word is real, as the head of this file means it.
+    fn real(&self, word: u64) -> Option<bool> {
+        let behind = |at: &u64| *at > word && *at <= word + REAL_MS;
+        if self.seen.iter().any(behind) {
+            return Some(false);
+        }
+        self.could_see.iter().any(behind).then_some(true)
     }
 
     fn near(times: &[u64], word: u64, after: u64) -> Option<u64> {
@@ -163,10 +188,11 @@ fn count(mut rows: Vec<(u64, Row)>, start: u64, end: u64) -> String {
             share(unknown)
         ),
         String::new(),
-        "| stood up | as it was | as it is | later than as it was | their face taken again, head at rest | if not told |".into(),
-        "|---|---|---|---:|---|---|".into(),
+        "| stood up | as it was | as it is | later than as it was | their face taken again, head at rest | if not told | real |".into(),
+        "|---|---|---|---:|---|---|---|".into(),
     ];
     let (mut was_told, mut is_told) = (Vec::new(), Vec::new());
+    let (mut real, mut unknown_real, mut real_told) = (0, 0, Vec::new());
     for (number, word) in (1..).zip(&words) {
         let was = Run::near(&old.told, *word, BEFORE_MS);
         let is = Run::near(&new.told, *word, AFTER_MS);
@@ -185,9 +211,28 @@ fn count(mut rows: Vec<(u64, Row)>, start: u64, end: u64) -> String {
         let later = was.zip(is).map_or("–".into(), |(was, is)| {
             format!("{:.1} s", (is as f64 - was as f64) / 1_000.0)
         });
+        let real_word = match new.real(*word) {
+            Some(true) => {
+                real += 1;
+                if let Some(is) = is {
+                    // Behind what the old one said; where it said nothing, behind the record's word.
+                    let than = was.unwrap_or(*word);
+                    real_told.push(format!(
+                        "no. {number} {:.1} s",
+                        (is as f64 - than as f64) / 1_000.0
+                    ));
+                }
+                "yes"
+            }
+            Some(false) => "no",
+            None => {
+                unknown_real += 1;
+                "not known"
+            }
+        };
         let yes = |told: bool| if told { "told" } else { "not" };
         out.push(format!(
-            "| no. {number} | {} | {} | {later} | {} | {why} |",
+            "| no. {number} | {} | {} | {later} | {} | {why} | {real_word} |",
             yes(was.is_some()),
             yes(is.is_some()),
             if back { "yes" } else { "no" },
@@ -209,6 +254,16 @@ fn count(mut rows: Vec<(u64, Row)>, start: u64, end: u64) -> String {
         is_told.len(),
         strays(&old.told),
         strays(&new.told)
+    ));
+    out.push(format!(
+        "Real (no near face at their carried place in the 20 s behind the word): {real} of {}, {unknown_real} not known. Of the real the judge as it is still tells {}, later by: {}.",
+        words.len(),
+        real_told.len(),
+        if real_told.is_empty() {
+            "-".into()
+        } else {
+            real_told.join(", ")
+        }
     ));
     out.join("\n")
 }
@@ -298,10 +353,11 @@ mod tests {
         rows.push((T0 + 162_000, Row::Word));
         let told = count(rows, T0, T0 + 200_000);
         assert!(
-            told.contains("| no. 1 | told | told | 0.0 s | yes | – |"),
+            told.contains("| no. 1 | told | told | 0.0 s | yes | – | no |"),
             "{told}"
         );
         assert!(told.contains("| no. 2 | told | not |"), "{told}");
+        assert!(told.contains("Real (no near face at their carried place in the 20 s behind the word): 1 of 2, 0 not known"), "{told}");
     }
 
     #[test]
