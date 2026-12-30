@@ -8,9 +8,11 @@ ASKS.json holds people's words and stays on its Mac, as OUT does; what is printe
 took by its words alone, the judge's whole question as the lamp made it that day, put together out of the record and held against the size the journal gives for
 it: `off` is by how many bytes it differs (0: the same; up to 15: a word more or less of what the lamp itself was just saying). `without` is that, `told` the
 same with 2745c6ac23's fact, "somebody said, to another person: …", out of the verdicts the lamp had by then, wrong ones too.
-`mark`: whether it was right to take the line, by one reader. Only lines whose question the fact changes are asked; the others can't come out otherwise.
+`mark`: "right" or "wrong", whether it was right to take the line, by one reader; or "let go": a line the lamp didn't take that day, of any fifty in a row or drawn by lot, and nobody need have read it.
+Without those the count sees only what the fact spares, as each line in it was taken: for every one the lamp takes it lets go of many, and one in a hundred of them taken anew would outweigh a quarter spared. Only lines whose question the fact changes are asked; the others can't come out otherwise.
 Our Qwen is asked, on the lamp it's the talk's model: a sign, no score.
 Bars, before any call. In each of the two rounds: of the wrong ones it takes today at least a quarter fewer · of the right ones at most one fewer.
+Of the lines let go, if there are twenty and more: at most one in twenty taken anew. With fewer the end says that this side isn't known.
 Fewer than 10 wrong or 6 right taken today, or more than two answers missing: no verdict, as there's nothing to win or to lose."""
 import json
 import os
@@ -49,15 +51,20 @@ def verdict(cases, got):
     for turn in ROUNDS:
         (w0, w1), (r0, r1) = ([taken(some, way, turn) for way in WAYS] for some in (wrong, right))
         ends.append("NO VERDICT" if w0 < 10 or r0 < 6 or missing > 2 else "HELD" if 4 * (w0 - w1) >= w0 and r0 - r1 <= 1 else "MISSED")
+    let_go = [c for c in cases if c["mark"] == "let go"]
+    anew = [sorted(c["n"] for c in let_go if got.get((c["n"], "without", turn), "lamp") != "lamp" and got.get((c["n"], "told", turn)) == "lamp") for turn in ROUNDS]
+    if len(let_go) >= 20:
+        ends = ["MISSED" if end == "HELD" and 20 * len(some) > len(let_go) else end for end, some in zip(ends, anew)]
     turned = {way: sorted(c["n"] for c in cases if len({got.get((c["n"], way, turn)) for turn in ROUNDS}) > 1) for way in WAYS}
     lost = sorted(c["n"] for c in right if any(got.get((c["n"], "without", t)) == "lamp" != got.get((c["n"], "told", t)) for t in ROUNDS))
     lines += ["", f"right ones lost, by number: {lost or 'none'} · another word in the second round: {({way: len(some) for way, some in turned.items()})} · missing {missing}"]
+    lines.append(f"taken anew of the {len(let_go)} let go: {len(anew[0])} · {len(anew[1])}" + ("" if len(let_go) >= 20 else ", TOO FEW: what it takes anew by the fact isn't known"))
     end = "NO VERDICT" if "NO VERDICT" in ends else "HELD" if ends == ["HELD", "HELD"] else "MISSED"
     return lines + [f"rounds: {ends[0]}, {ends[1]} -> {end}"]
 
 
 def test(cases):
-    assert cases and all(c["without"] != c["told"] and c["off"] <= 15 and c["mark"] in ("wrong", "right") for c in cases)
+    assert cases and all(c["without"] != c["told"] and c["off"] <= 15 and c["mark"] in ("wrong", "right", "let go") for c in cases)
     assert len({c["n"] for c in cases}) == len(cases)
     for c in cases:  # nothing but the fact differs, and the line itself comes last
         bare = c["told"]
@@ -72,6 +79,13 @@ def test(cases):
     for got, end in ((played(), "MISSED"), (played(quarter), "HELD"), (played(quarter[1:]), "MISSED"), (played(quarter, right[:1]), "HELD"), (played(wrong, right[:2]), "MISSED"),
                      (played(never=wrong[9:]), "NO VERDICT"), (played(quarter, never=right[5:]), "NO VERDICT")):
         assert verdict(cases, got)[-1].endswith(end), (end, verdict(cases, got))
+    # Lines it let go: two of forty taken anew are borne, three aren't; of ten nobody can say.
+    more = [{**cases[0], "n": f"let go {n}", "mark": "let go"} for n in range(40)]
+    for many, of, end in ((2, 40, "HELD"), (3, 40, "MISSED"), (10, 10, "HELD")):
+        some = [*cases, *more[:of]]
+        got = {**played(quarter), **{(c["n"], way, t): "lamp" if way == "told" and n < many else "person" for n, c in enumerate(more[:of]) for way in WAYS for t in ROUNDS}}
+        told = verdict(some, got)
+        assert told[-1].endswith(end) and any(line.startswith(f"taken anew of the {of} let go: {many} · {many}") for line in told), told
     one = played(quarter)
     one[quarter[0], "told", 2] = "lamp"
     assert verdict(cases, one)[-1].endswith("HELD, MISSED -> MISSED")
