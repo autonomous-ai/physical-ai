@@ -30,6 +30,13 @@ class WhyNotAsked(unittest.TestCase):
             self.assertIn(f"| {k} | {w.KINDS[k]} | {count} |", text)
         self.assertIn("| 20:00:03 | c | 2 | 9.0 | 1 | 8.6 | 3 of 9 | 0.4 |", text)
 
+    def test_nobody_was_asked_and_its_reading_had_just_come(self):
+        # As in print 3961: six such lines had stood there as "asked just before its end".
+        text = self.told(row("08:36:54", "x-line-1", 0, "never", 5, 0.4) + row("08:37:03", "x-line-2", 1, "0.4 s before its end", 1, 0.0) + row("08:37:09", "x-line-3", 0, "never", 5, 3.0))
+        for k in ("soon", "-", "never"):
+            self.assertIn(f"| {k} | {w.KINDS[k]} | 1 |", text)
+        self.assertIn("| 08:36:54 | soon | 0 | - | 5 | 0.4 |", text)
+
     def test_an_answer_that_all_is_theirs_is_no_missing_one(self):
         said = lambda at, line, until, words: {"t": "hearing/line", "at": at, "b": {"line": line, "since_name": True, "until_us": until, "words": words}}
         answer = lambda at, line, until, theirs=None: {"t": "call/pause", "at": at, "b": {"line": line, "until_us": until, "finished": "yes" if theirs else "no", **({"theirs": theirs} if theirs else {})}}

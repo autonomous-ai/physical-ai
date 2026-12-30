@@ -15,7 +15,7 @@ The line is in builds from `3a7049e278` on (`bdf4432363` has it, `9f9ff6e4af` ha
   c  answered, and results came behind the question, and none of them asked again
   never asked, though the reader had told something
 Taken for one of these only where the last question (or, never asked, the line's newest result) lay `--open` seconds and more before the end; the others were
-asked just before it, as it should be. No word of anybody's is in that journal line. Which words came with a result it can't say: a `c` may be a result with nothing new.
+asked just before it, as it should be, or never, and the reader's newest had come just before it (`soon`: nothing had stood open for long). No word of anybody's is in that journal line. Which words came with a result it can't say: a `c` may be a result with nothing new.
 """
 import collections, datetime, gzip, os, re, sys
 
@@ -28,7 +28,7 @@ LINE = re.compile(r"line (\S+), called among others: asked whose words (\d+) tim
 CLOCK = re.compile(r"(?<!\d)(\d\d:\d\d:\d\d)(?!\d)")
 SECONDS = re.compile(r"(?<!\d)(1[789]\d{8})(?:[.,]?\d{3,6})?(?!\d)")
 ZONE = datetime.timezone(datetime.timedelta(hours=7))
-KINDS = {"a": "answered, and the reader told nothing more", "b": "the question had no answer by its end", "b or d": "no answer, or \"all theirs\": not told apart without the bus", "d": "answered \"all theirs\", and the line went on", "c": "results came, and none asked again", "never": "never asked", "-": "asked just before its end"}
+KINDS = {"a": "answered, and the reader told nothing more", "b": "the question had no answer by its end", "b or d": "no answer, or \"all theirs\": not told apart without the bus", "d": "answered \"all theirs\", and the line went on", "c": "results came, and none asked again", "never": "never asked", "soon": "never asked, and the reader had told something only just before its end", "-": "asked just before its end"}
 
 
 def clock_of(text):
@@ -81,7 +81,7 @@ def all_theirs(run):
 
 def kind(one, open_s, theirs):
     if one["last"] is None:
-        return "never" if one["newest"] >= open_s else "-"
+        return "never" if one["newest"] >= open_s else "soon"
     if one["last"] < open_s:
         return "-"
     if one["unanswered"]:
