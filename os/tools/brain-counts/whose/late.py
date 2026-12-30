@@ -5,13 +5,17 @@
   late.py --test             the script by itself
 
 The judge says whom a line is for. Beside it stands a second question, "is that an answer to what the lamp asked?", and its yes turns the judge's no: of 45 lines
-wrongly taken on 30 Dec it had let in 9 (#13196). Not to ask it behind a mere greeting would spare those, and lose each wish that only it had let in.
-This counts them. `late10.json`: six wishes and four remarks, 25 to 90 s behind the call, two others talking in between in every other one.
+wrongly taken on 30 Dec it had let in 9, four of them behind a mere greeting (#13196). Not to ask it there would spare such lines, and lose each wish that only it
+had let in. This counts those. `late10.json`: six wishes and four remarks, 33 to 90 s behind the call, and nobody speaks in between: once somebody else has
+spoken the second question isn't asked at all, and a case of that kind could show nothing (Reviewer 1).
 
-Each case ends as one of: taken by the judge itself · taken by the second question alone · let go · can't be told.
-Bar, set before: at most one of ten taken by the second question alone, and it can go behind a greeting; two or more, and it stays. Under eight usable: no verdict.
-One throw each: where the second question had the word, the judge had said no that time, and might not the next. It prints no word of what was heard."""
-import calendar
+It needs a build whose journal says, on the verdict's own line, what the second question made of it (`how_settled` in `for_me.rs`). By that, each case is
+taken by the judge itself · taken by the second question alone · let go though both were asked · or can't be told: the greeting never sounded, the line has no
+settled verdict, its print is missing or says something else than the bus, or the second question wasn't asked.
+
+Bars, set before (Builder 4): at least five of ten taken by the judge itself, else the lamp lets go what the list is about and it says nothing. Then: at most one taken
+by the second question alone, and it can go behind a greeting; two or more, and it stays. Fewer than eight told, or a case untold that could turn it: no verdict.
+One throw each: where the judge said no this time, it might not the next. It prints no word of what was heard."""
 import gzip
 import json
 import pathlib
@@ -22,69 +26,72 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from whose import heard, of  # noqa: E402
 
 HERE = pathlib.Path(__file__).resolve().parent
-MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-STAMP = re.compile(r"^(\w{3}) +(\d+) (\d\d):(\d\d):(\d\d)\.(\d+) .*?pai-call: (.*)$")
-TURNED = "that line answers what the lamp asked"
-SAID_TO = re.compile(r"line (\S+) was said to: (\w+) ")
-ENDS = ("the judge itself", "the second question alone", "let go", "can't be told")
+PRINT = re.compile(r"pai-call: line (\S+) was said to: (\w+) \(asked, \d+ ms\)(.*)$")
+TURNED, NOT_TURNED = "but it answers what the lamp asked", "it doesn't answer what the lamp asked"
+ENDS = ITSELF, SECOND, LET_GO, UNTOLD = "the judge itself", "the second question alone", "let go", "can't be told"
 
 
-def turned(lines):
-    """Of each line, whether the last word on whom it was said to was a no that the second question turned."""
-    last, before = {}, None
-    for line in lines:
-        found = STAMP.match(line)
-        if not found:
-            continue
-        month, day, hour, minute, second, part, said = found.groups()
-        at = calendar.timegm((2026, MONTHS.index(month) + 1, int(day), int(hour), int(minute), int(second))) + float("0." + part)
-        if said.startswith(TURNED):
-            before = at
-        elif told := SAID_TO.match(said):
-            # The two are written one behind the other, for the same answer.
-            last[told[1]] = told[2] == "Lamp" and before is not None and at - before < 0.05
-            before = None
+def settled(journal):
+    """Of each line, by the last print on whom it was said to: which of the ends."""
+    last = {}
+    for text in journal:
+        if found := PRINT.search(text.rstrip("\n")):
+            line, to, how = found.groups()
+            if to == "Lamp":
+                last[line] = SECOND if TURNED in how else ITSELF
+            else:
+                last[line] = LET_GO if NOT_TURNED in how else UNTOLD
     return last
 
 
-def end(clips, target, lines, taken, by_second):
-    mine = clips[target]
-    if not mine.get("from") or not mine.get("to"):
-        return ENDS[3]
+def end(clips, target, lines, taken, spoke, by_print):
+    call, mine = clips[0], clips[target]
+    if not all(clip.get(at) for clip in (call, mine) for at in ("from", "to")) or not any(call["to"] <= at < mine["from"] for at in spoke):
+        return UNTOLD
     its = [line for line, (first, last, _) in lines.items() if first < mine["to"] + 1500 and last > mine["from"] + 200]
     # A line that still holds the call is taken for that one.
-    if not its or any(lines[line][0] < clips[0]["to"] for line in its):
-        return ENDS[3]
-    ways = [by_second.get(line, False) for line in its if taken.get(line)]
-    return ENDS[2] if not ways else ENDS[1] if all(ways) else ENDS[0]
+    if not its or any(lines[line][0] < call["to"] or line not in taken for line in its):
+        return UNTOLD
+    ways = {by_print.get(line, UNTOLD) for line in its if taken[line]}
+    if not ways:
+        return LET_GO if all(by_print.get(line) == LET_GO for line in its) else UNTOLD
+    return ITSELF if ITSELF in ways else SECOND if ways == {SECOND} else UNTOLD
 
 
 def verdict(ends):
-    usable = [one for one in ends if one != ENDS[3]]
-    if len(usable) < 8:
-        return "NO VERDICT: fewer than eight usable"
-    return "IT CAN GO behind a greeting" if usable.count(ENDS[1]) <= 1 else "IT STAYS"
+    count = {one: ends.count(one) for one in ENDS}
+    if len(ends) - count[UNTOLD] < 8:
+        return "NO VERDICT: fewer than eight told"
+    if count[ITSELF] < 5:
+        return "NO VERDICT: the judge itself took fewer than five"
+    if count[SECOND] >= 2:
+        return "IT STAYS"
+    if count[SECOND] + count[UNTOLD] >= 2:
+        return "NO VERDICT: what can't be told could turn it"
+    return "IT CAN GO behind a greeting"
 
 
 def test():
-    journal = ["Jan  1 10:00:01.000100 lamp pai-mind[1]: pai-call: that line answers what the lamp asked, so it is the lamp's",
-               "Jan  1 10:00:01.000400 lamp pai-mind[1]: pai-call: line a was said to: Lamp (asked, 700 ms)",
-               "Jan  1 10:00:02.000000 lamp pai-mind[1]: pai-call: line b was said to: Lamp (asked, 300 ms)",
-               "Jan  1 10:00:03.000000 lamp pai-mind[1]: pai-call: line c was said to: Person (asked, 300 ms)"]
-    assert turned(journal) == {"a": True, "b": False, "c": False}
-    # Taken by the second question first, by the judge itself at its end: that one isn't lost.
-    assert turned(journal + [journal[1].replace("10:00:01", "10:00:09")]) == {"a": False, "b": False, "c": False}
-    clips = [{"from": 1000, "to": 2000}, {"from": 40000, "to": 41000}]
-    lines = {"call": [1200, 2500, True], "x": [40300, 42000, True]}
-    for taken, by, got in (({"x": True}, {"x": True}, 1), ({"x": True}, {"x": False}, 0), ({"x": False}, {}, 2), ({}, {}, 2)):
-        assert end(clips, 1, lines, taken, by) == ENDS[got]
-    assert end(clips, 1, {"call": [1200, 42000, True]}, {"call": True}, {}) == ENDS[3] == end(clips, 1, {}, {}, {})
-    one, two, three, four = ENDS
-    for ends, said in (([one] * 9 + [two], "IT CAN GO"), ([one] * 8 + [two] * 2, "IT STAYS"), ([one] * 7 + [four] * 3, "NO VERDICT")):
-        assert verdict(ends).startswith(said)
+    def said(line, to, how=""):
+        return f"Jan  1 10:00:01.000400 lamp pai-mind[1]: pai-call: line {line} was said to: {to} (asked, 700 ms){how}\n"
+    turned, no = "; the judge said Person, " + TURNED, "; " + NOT_TURNED
+    prints = settled([said("a", "Lamp", turned), said("b", "Lamp"), said("c", "Person", no), said("d", "Person"), said("e", "Lamp", turned), said("e", "Lamp"), "no print\n"])
+    assert prints == {"a": SECOND, "b": ITSELF, "c": LET_GO, "d": UNTOLD, "e": ITSELF}
+    clips, spoke = [{"from": 1000, "to": 2000}, {"from": 40000, "to": 41000}], [3000]
+    call, mine = [1200, 2500, True], [40300, 42000, True]
+
+    def of_one(line, taken, spoke=spoke, prints=prints):
+        return end(clips, 1, {"call": call, line: mine}, {"call": True, **taken}, spoke, prints)
+    assert [of_one(line, {line: took}) for line, took in (("a", True), ("b", True), ("c", False), ("d", False))] == [SECOND, ITSELF, LET_GO, UNTOLD]
+    # No greeting, or one that came behind the wish · no settled verdict · no print · the print and the bus say different things · the call's own line.
+    assert {of_one("b", {"b": True}, spoke=[]), of_one("b", {"b": True}, spoke=[45000]), of_one("b", {}), of_one("z", {"z": True}), of_one("z", {"z": False}), of_one("c", {"c": True}),
+            of_one("b", {"b": False}), end(clips, 1, {"b": [1200, 42000, True]}, {"b": True}, spoke, prints), end(clips, 1, {}, {}, spoke, prints)} == {UNTOLD}
+    for itself, second, gone, untold, ends in ((9, 1, 0, 0, "IT CAN GO"), (10, 0, 0, 0, "IT CAN GO"), (9, 0, 0, 1, "IT CAN GO"), (8, 2, 0, 0, "IT STAYS"), (6, 2, 0, 2, "IT STAYS"), (5, 2, 3, 0, "IT STAYS"),
+                                               (8, 1, 0, 1, "NO VERDICT: what"), (8, 0, 0, 2, "NO VERDICT: what"), (4, 0, 6, 0, "NO VERDICT: the judge"), (7, 0, 0, 3, "NO VERDICT: fewer")):
+        assert verdict([ITSELF] * itself + [SECOND] * second + [LET_GO] * gone + [UNTOLD] * untold).startswith(ends), (itself, second, gone, untold)
     cases = json.loads((HERE / "late10.json").read_text())
-    assert len(cases) == 10 and all(len(case["say"]) == len(case["voices"]) and case["target"] == len(case["say"]) - 1 for case in cases)
-    assert all(case["say"][0][1] == "Hey Lamp." and case["voices"][0] == case["voices"][-1] for case in cases)
+    assert len(cases) == 10 and all(len(case["say"]) == 2 == len(case["voices"]) and case["target"] == 1 for case in cases)
+    assert all(case["say"][0][1] == "Hey Lamp." and case["say"][1][0] > 30 and len(set(case["voices"])) == 1 for case in cases)
     print("ok")
 
 
@@ -94,22 +101,22 @@ def main(argv):
     if len(argv) not in (1, 2) or argv[0].startswith("-"):
         raise SystemExit(__doc__)
     folder = pathlib.Path(argv[0])
-    lines, taken, _ = heard(folder)
+    lines, taken, spoke = heard(folder)
     journal = pathlib.Path(argv[1]) if len(argv) == 2 else next(iter(sorted(folder.glob("journal*"))), None)
     if not journal:
         raise SystemExit("no journal in the folder: name one")
     with (gzip.open if journal.suffix == ".gz" else open)(journal, "rt", errors="replace") as text:
-        by_second = turned(text)
-    if not by_second:
-        raise SystemExit("no line of pai-call read in the journal: nothing can be told")
+        prints = settled(text)
+    if not prints:
+        raise SystemExit("no print of pai-call read in the journal: nothing can be told")
     plan = {case["id"]: case for case in json.loads((HERE / "late10.json").read_text())}
     ends = []
     for case in of(folder, "cases.jsonl"):
         want = plan.get(case.get("id"))
         if want and len(case.get("said") or []) > want["target"]:
-            ends.append(end(case["said"], want["target"], lines, taken, by_second))
-            print(case["id"], want["kind"], "·", ends[-1])
-    print("\n| | of", len(ends), "|\n|---|---:|")
+            ends.append(end(case["said"], want["target"], lines, taken, spoke, prints))
+            print(case["id"], "·", ends[-1])
+    print(f"\n| of {len(ends)} | |\n|---|---:|")
     for one in ENDS:
         print(f"| {one} | {ends.count(one)} |")
     print("\n" + verdict(ends))
