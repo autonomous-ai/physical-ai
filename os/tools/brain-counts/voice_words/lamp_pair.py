@@ -66,8 +66,16 @@ def clips(rows, bus):
         samples = played[key]
         evidence = {"act/progress": acts, "speaker/played": samples}
         timing, errors = lamp_score.inspect(dict(row, events=evidence))
-        if set(errors) - {"first"} or timing["first_ms"] < 0:
+        # A lost message of what was played is a hole in the record and none in the words: the end says how much sounded, and the
+        # sound itself has to be whole. 44 of 456 answers had such a hole on 29 December, so of 80 clips hardly ever all would be left.
+        if set(errors) - {"first", "sample-range"} or timing["first_ms"] < 0:
             continue
+        sounding = [body for body in samples if body["to"] > body["from"]]
+        if any(after["from"] < before["to"] for before, after in zip(sounding, sounding[1:])):
+            continue
+        # Its samples sounded, so its time was no gap either, as `silence` in by_kind.py has it.
+        timing["largest_step_ms"] = max([0] + [(after["start_us"] - before["end_us"]) / 1000 - (after["from"] - before["to"]) / 24
+                                                for before, after in zip(sounding, sounding[1:])])
         pcm = audio.whole(blocks[key], samples[-1]["to"])
         if pcm and any(pcm):
             yield row["id"], (key, acts[0]["at_us"]), audio.to_16k(pcm), timing

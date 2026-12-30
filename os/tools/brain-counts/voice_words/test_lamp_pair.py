@@ -97,6 +97,31 @@ class Pair(unittest.TestCase):
             rows[0]["events"]["act/progress"][0]["at_us"] += 1
             self.assertEqual(list(pair.clips(rows, bus)), [])
 
+    def test_a_lost_report_of_what_was_played_costs_no_words(self):
+        """The middle one of three pieces was played and its message lost: the clip is whole, and there was no gap. A piece of the sound lost is still no clip."""
+        def capture(folder, *, played=(0, 1, 2), given=(0, 1, 2)):
+            [row], _ = fixture(folder, "source")
+            bus = folder / "three.jsonl"
+            with bus.open("w") as stream:
+                def put(topic, body, pcm=b""):
+                    payload = json.dumps(body).encode() + (b"\n" + pcm if pcm else b"")
+                    print(json.dumps(dict(header=dict(topic=topic), payload_b64=base64.b64encode(payload).decode())), file=stream)
+                put("act/progress", dict(id="source", at_us=1_000_000, took_ms=200, kind="speech", what="say", status="started"))
+                for n in given:
+                    put("speaker/play", {"of": "source", "from": n * 480}, bytes([n + 1, 0]) * 480)
+                for n in played:
+                    start = 1_000_000 + n * 20_000
+                    put("speaker/played", {"of": "source", "from": n * 480, "to": (n + 1) * 480, "level": .4, "start_us": start, "end_us": start + 20_000})
+                put("speaker/played", {"of": "source", "from": 1440, "to": 1440, "level": 0, "start_us": 1_060_000, "end_us": 1_060_000, "ended": "whole"})
+            return list(pair.clips([row], bus))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            [whole] = capture(Path(tmp) / "whole")
+            [hole] = capture(Path(tmp) / "hole", played=(0, 2))
+            self.assertEqual(hole, whole)
+            self.assertEqual(hole[3]["largest_step_ms"], 0)
+            self.assertEqual(capture(Path(tmp) / "lost", given=(0, 2)), [])
+
     def test_both_complete_blocks_from_gzipped_bus_to_report(self):
         with tempfile.TemporaryDirectory() as tmp:
             cmd = ["lamp_pair.py", "--verified-pair", "--model", "model"]
