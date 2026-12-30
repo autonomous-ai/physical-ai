@@ -26,6 +26,7 @@ import argparse
 import datetime
 import http.client
 import json
+import math
 import os
 import pathlib
 import random
@@ -70,16 +71,55 @@ def field(text, label):
     return found[1].strip().strip("*_ ") if found else None
 
 
+SMALL = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+UNITS = {**dict.fromkeys(("h", "hr", "hrs", "hour", "hours"), 60), **dict.fromkeys(("m", "min", "mins", "minute", "minutes"), 1), **dict.fromkeys(("s", "sec", "secs", "second", "seconds"), 1 / 60), "quarters": 15}
+
+
+def number(words):
+    """(the number these words begin with, how many of them it is), or none."""
+    if words and words[0] in TENS:
+        ones = SMALL.index(words[1]) if len(words) > 1 and words[1] in SMALL[1:10] else 0
+        return (TENS.index(words[0]) + 2) * 10 + ones, 1 + bool(ones)
+    if words and re.fullmatch(r"\d+(\.\d+)?", words[0]):
+        return float(words[0]), 1
+    return (SMALL.index(words[0]), 1) if words and words[0] in SMALL else None
+
+
+def minutes(text):
+    """"10", "ten minutes", "half an hour", "about 5", "5-10": as `minutes` of `waits.rs` reads it, case by case."""
+    words = [word.rstrip(".") for word in re.sub(r"(?<=\d)(?=[a-z])", " ", re.sub(r"[^\w.]+", " ", text)).split()]
+    while words and words[0] in ("about", "around", "maybe", "perhaps", "some", "the", "next"):
+        words.pop(0)
+    if words[:1] in (["a"], ["an"]):
+        if words[1:2] and words[1] in ("hour", "minute", "min", "second"):
+            words[0] = "one"
+        else:
+            words.pop(0)
+            if words[:1] not in (["half"], ["quarter"]):
+                return None
+    part = {"half": 0.5, "quarter": 0.25}.get(words[0] if words else None)
+    many = (part, 1) if part else number(words)
+    if not many:
+        return None
+    unit = next((word for word in words[many[1]:] if word not in ("to", "or", "so", "more", "of", "a", "an") and not number([word])), None)
+    if part and unit not in UNITS:
+        return None
+    total = many[0] * UNITS.get(unit, 1)
+    return math.ceil(total) if 0 < total <= 24 * 60 else None
+
+
 def read(line):
     """What the line `waits for:` says: {"for": names in order, "again": minutes or None, "at": how many hours, "over": names, "odd": how many parts can't be read}. The program reads it the same way (`os/crates/thought/src/waits.rs`)."""
     out = {"for": [], "again": None, "at": 0, "over": [], "odd": 0}
-    for part in re.split(r"[;,.]\s*|\s+and\s+", (line or "").strip().strip('"').lower()):
-        part = part.strip(" \"'()*")
+    for part in re.split(r"[;,]\s*|\.\s+|\s+and\s+", (line or "").strip().strip('"').lower()):
+        part = part.strip(" \"'()*.")
         if not part or part in ("nothing", "none"):
             continue
-        again = re.fullmatch(r"again (?:in|after) (\d+)(?: ?min(?:ute)?s?)?", part)
+        again = re.match(r"again (?:in|after) (.+)", part)
+        again = again and minutes(again[1])
         if again:
-            out["again"] = int(again[1])
+            out["again"] = again
         elif re.match(r"at \d{1,2}:\d\d\b", part):
             out["at"] += 1
         elif part.startswith("no more ") and part[8:] in NAMES:
@@ -241,6 +281,10 @@ def test():
     assert read("their call, the air; again in 10") == {"for": ["their call", "the air"], "again": 10, "at": 0, "over": [], "odd": 0}
     assert read('"Another person, music and the room; at 17:50 whether they are back; no more the air; again in 5 minutes"') == {"for": ["another person", "music", "the room"], "again": 5, "at": 1, "over": ["the air"], "odd": 0}
     assert read("nothing; again in 20")["for"] == [] and read("the cat; again in 20")["odd"] == 1 and read(None)["again"] is None
+    # The same lines as the program's own test (`a_time_in_words_is_read_too`), so that both read alike.
+    program = (with_me.LAMP.parents[2] / "crates" / "thought" / "src" / "waits.rs").read_text(encoding="utf-8")
+    table = re.findall(r'\("(again in [^"]+)", (?:Some\((\d+)\)|None)\)', program)
+    assert len(table) > 25 and [(text, read(text)["again"]) for text, _ in table] == [(text, int(is_) if is_ else None) for text, is_ in table], [(text, is_, read(text)["again"]) for text, is_ in table if read(text)["again"] != (int(is_) if is_ else None)]
     record = (with_me.LAMP / "thought" / "record.md").read_text(encoding="utf-8")
     was = record
     for old, new in EDITS:
