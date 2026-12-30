@@ -1184,6 +1184,15 @@ fn sized(ask: &Ask) -> String {
     )
 }
 
+/// How many bytes of it are pictures, as they are sent. They are in the sizes of [`sized`] too.
+fn pictures(ask: &Ask) -> usize {
+    let parts = (ask.messages.iter()).filter_map(|message| message["content"].as_array());
+    let urls = parts
+        .flatten()
+        .filter_map(|part| part["image_url"]["url"].as_str());
+    urls.map(str::len).sum()
+}
+
 /// How long an ask was by the service's own count (`usage`, in its last chunk), how much of it it
 /// still had from one before (that part is read sooner), and how long its answer.
 fn counted(data: &str) -> Option<String> {
@@ -1352,6 +1361,10 @@ impl Model for ChatModel {
                 return own.gives_way(ask, out.into(), taken, tx).await;
             }
             let sizes = sized(&ask);
+            let seen = match pictures(&ask) {
+                0 => String::new(),
+                bytes => format!(", pictures {bytes} bytes"),
+            };
             let most = ask.most;
             let asked_at = std::time::Instant::now();
             let heads = own.out.heads.load(Ordering::SeqCst);
@@ -1407,7 +1420,9 @@ impl Model for ChatModel {
                 let tokens = tokens.unwrap_or_else(|| "tokens not told".to_owned());
                 let began =
                     began_ms.map_or("not begun".to_owned(), |ms| format!("begun at {ms} ms"));
-                eprintln!("pai-mind: an ask: {sizes}; {tokens}; headers at {heads_ms} ms, {began}");
+                eprintln!(
+                    "pai-mind: an ask: {sizes}; {tokens}; headers at {heads_ms} ms, {began}{seen}"
+                );
             };
             let mut partial: Vec<u8> = Vec::new();
             // By when its next piece is to be here. That it is still there, said without one, is none.
@@ -1855,6 +1870,14 @@ mod limit {
         );
         assert!(!told.contains("desk") && !told.contains("Lamp"), "{told}");
         assert_eq!(sized(&Ask::default()), "told 0 bytes, functions 0, lines 0");
+        assert_eq!(pictures(&ask), 0);
+        let picture = json!({"type": "image_url", "image_url": {"url": "data:abcd"}});
+        let words = json!({"type": "text", "text": "what is this?"});
+        let mut shown = ask;
+        for content in [json!([words, picture]), json!([picture])] {
+            (shown.messages).push(json!({"role": "user", "content": content}));
+        }
+        assert_eq!(pictures(&shown), 18);
         let last = |usage: Value| {
             json!({"choices": [{"delta": {}, "finish_reason": "stop"}], "usage": usage}).to_string()
         };
