@@ -1,0 +1,24 @@
+| read, and between yes and no | to the lamp | others with a near face there |
+|---|---:|---:|
+| its whole seconds alone tell that they said it | 1 | 4 |
+| its whole seconds alone tell that they didn't | 0 | 4 |
+| only seconds at the edge | 3 | 8 |
+| between by its whole seconds too | 4 | 11 |
+| *beside it: another in view had no read* | 0 | 2 |
+
+| known late, no lips of theirs read by then | to the lamp | others with a near face there |
+|---|---:|---:|
+| it took longer than usual | 0 | 0 |
+| a second before it wasn't read | 0 | 0 |
+| they came near in the middle of it | 0 | 0 |
+| laid to the line's begin, a second would have been in time | 0 | 0 |
+| settled before any whole second could be told | 7 | 4 |
+| no second of theirs is in the record | 0 | 0 |
+
+- from a second's end until it is told: 0.7 s in the middle, over 901
+- faces in a line with whole seconds and some at the edge: 33; the edge fits worse in 12, by -0.50 in the middle
+- lines in which the world names a face, by the whole seconds alone: the same 39, nobody 6
+- between, 35: soft, under 12 dB 3, the lamp sounded in it 12, two near faces or more 0, under 2 s 20
+- known in time, 12: soft, under 12 dB 0, the lamp sounded in it 5, two near faces or more 1, under 2 s 10
+- between: by the edges, and no more than chance gives
+- late: too few to say
