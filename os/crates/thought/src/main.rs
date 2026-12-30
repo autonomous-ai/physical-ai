@@ -1792,6 +1792,9 @@ fn run(args: Args) -> Result<(), String> {
                         if let Some(new) = new {
                             fresh.saw(&new);
                         }
+                        if let Some(hurt) = describer.sees_hurt() {
+                            fresh.hurts(&hurt);
+                        }
                         if let Some((at_us, pose)) = describer.met_a_place() {
                             fresh.met(at_us, pose, &describer.saw_there(at_us, &text));
                         }
