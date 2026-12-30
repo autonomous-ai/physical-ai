@@ -496,10 +496,10 @@ fn a_ring_is_not_said_once_more() {
     assert_eq!((count(1), count(2), count(3)), (4_800, 7_200, 4_800));
 }
 
-/// The first four words go at once. The fifth is held for a sentence's end, until its writer says that these are whole: it is asked
-/// for then, and heard behind the four with nothing between them, while the writer looks something up.
+/// No sentence ended, so nothing goes yet: the words are held until their writer says that they are whole, while it looks
+/// something up, and are then asked for as one piece, with no break inside them (#13224).
 #[test]
-fn the_fifth_word_is_said_while_its_writer_looks() {
+fn words_held_for_a_sentence_go_whole_while_their_writer_looks() {
     let mut scene = Scene::new();
     scene
         .talk
@@ -510,7 +510,7 @@ fn the_fifth_word_is_said_while_its_writer_looks() {
     (0..400).for_each(|_| scene.step());
     assert_eq!(
         (scene.heard(), scene.all.clone()),
-        (vec![1], vec!["Let me check the ".to_owned()]),
+        (vec![], Vec::<String>::new()),
         "held"
     );
     let whole = TalkPiece {
@@ -522,10 +522,7 @@ fn the_fifth_word_is_said_while_its_writer_looks() {
     (0..400).for_each(|_| scene.step());
     assert_eq!(
         (scene.heard(), scene.all.clone()),
-        (
-            vec![1, 2],
-            vec!["Let me check the ".to_owned(), "weather ".to_owned()]
-        )
+        (vec![1], vec!["Let me check the weather ".to_owned()])
     );
 }
 
