@@ -1,6 +1,6 @@
 name: lampOS brain v3 scenes
 
-# A trial, never to be merged: eleven scenes of first/brain-v3 played twice on the virtual lamp that run 52824249900 built from this commit's parent.
+# A trial, never to be merged: one scene played forty times, its red recordings kept, on the virtual lamp that run 52824249900 built from this commit's parent.
 on:
   workflow_dispatch:
 
@@ -9,22 +9,14 @@ permissions:
   actions: read
 
 jobs:
-  eleven:
-    name: eleven scenes, twice (${{ matrix.part }})
+  finds:
+    name: thought-finds-thing, eight times (${{ matrix.part }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - part: 1
-            scenes: act-rank asked-at-a-pause go-on-after-wait
-          - part: 2
-            scenes: need-and-a-call need-as-it-rings reminder-asked
-          - part: 3
-            scenes: two-both-lost two-first-goes two-second-calls
-          - part: 4
-            scenes: two-one-goes two-talk-one-calls
+        part: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,17 +37,24 @@ jobs:
           ! ldd os/target/release/pai-* 2>/dev/null | grep "not found"
       - name: play
         env:
-          SCENES: ${{ matrix.scenes }}
           PAI_SIM_SPEAKER: silent
         run: |
-          bad=0
-          for s in $SCENES; do
-            for n in 1 2; do
-              rc=0
-              python3 -B -I os/tools/brain-v3-acceptance/run-scene.py "$s" --root "$HOME/.p" --no-build > out.txt 2>&1 || rc=$?
-              echo "RESULT $s play $n rc $rc"
-              grep -E '^(FAIL|PASS)|Error|error:' out.txt | cut -c1-300 || true
-              if [ "$rc" != 0 ]; then bad=1; tail -5 out.txt | cut -c1-300; fi
-            done
+          bad=0; mkdir -p "$HOME/red"
+          for n in 1 2 3 4 5 6 7 8; do
+            rc=0
+            python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-finds-thing --root "$HOME/.p" --no-build > out.txt 2>&1 || rc=$?
+            echo "RESULT play $n rc $rc load $(cut -d' ' -f1 /proc/loadavg)"
+            grep -E '^FAIL' out.txt | cut -c1-300 || true
+            if [ "$rc" != 0 ]; then
+              bad=1
+              rec=$(sed -n 's/.*recording: //p' out.txt | tail -1)
+              [ -f "$rec" ] && gzip -c "$rec" > "$HOME/red/play-$n.gz"
+            fi
           done
           exit $bad
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: red-${{ matrix.part }}
+          path: /home/runner/red
+          retention-days: 3
