@@ -28910,7 +28910,7 @@ async fn a_remark_that_is_for_nobody_here_is_not_even_worded() {
             &saw,
             Some("no"),
             true,
-            unsaid,
+            Some(moment::quiet::NO_DANGER),
         ),
         (
             "somebody behind it",
@@ -29554,12 +29554,22 @@ async fn a_danger_its_eyes_saw_is_no_second_answer_to_their_line() {
     use moment::LineEnd;
     let (yes, no) = (Some("yes"), Some("no"));
     let the_talks = Some(moment::quiet::THE_TALKS);
+    let none = Some(moment::quiet::NO_DANGER);
     for end in [LineEnd::Answered, LineEnd::Silent] {
         for (what, saw, wish, hurt, danger, quiet) in [
             ("a danger", true, yes, yes, "yes", None),
             ("nobody can tell", true, None, yes, "yes", None),
             ("of no danger in its words", true, yes, no, "no", the_talks),
-            ("no danger", true, no, no, "no", the_talks),
+            ("no danger", true, no, no, "no", none),
+            ("no danger, and it may hurt", true, no, yes, "no", the_talks),
+            (
+                "no danger, and nobody can tell",
+                true,
+                no,
+                None,
+                "no",
+                the_talks,
+            ),
             ("not seen", false, yes, no, "no", the_talks),
         ] {
             let warns = quiet.is_none();
@@ -29601,6 +29611,47 @@ async fn a_danger_its_eyes_saw_is_no_second_answer_to_their_line() {
             if decision.said {
                 assert_eq!(*stage.said_warns.lock().unwrap(), [warns], "{what}");
             }
+        }
+    }
+}
+
+/// Beside somebody in need and in their quiet night, words of no danger are kept. Did its eyes see one, they are over once both questions
+/// clearly say so, and still open with one of them, as the thinking is told.
+#[tokio::test]
+async fn words_kept_for_no_danger_are_over_by_two_clear_answers_only() {
+    let (yes, no) = (Some("yes"), Some("no"));
+    let (held, none) = (moment::quiet::HELD, moment::quiet::NO_DANGER);
+    for in_need in [true, false] {
+        for (what, saw, hurt, quiet) in [
+            ("both say no", true, no, none),
+            ("somebody may be hurt", true, yes, held),
+            ("nobody can tell", true, None, held),
+            ("not seen", false, no, held),
+        ] {
+            let what = format!("{what}, somebody in need: {in_need}");
+            let model = Arc::new(AtTheDoor {
+                wish: no,
+                hurt,
+                danger: "no",
+                told: Default::default(),
+            });
+            let room = Arc::new(Room::default());
+            let stage = Arc::new(Stage::default());
+            let kept = Arc::new(Kept::default());
+            let mind = Mind::new(model, room.clone(), kept, stage.clone());
+            *room.world.lock().unwrap() = Some(json!({"quiet_hours": !in_need}));
+            if in_need {
+                mind.place.goes_on(std::time::Instant::now());
+            }
+            let mut talk = json!({"id": "s-7-1", "what": A_WISH});
+            if saw {
+                talk["args"] = json!({(pai_msgs::MindTalk::HURTS): "Somebody would be hurt by it badly: Ana."});
+            }
+            let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+            let by = std::time::Instant::now() + Duration::from_secs(2);
+            let decision = mind.talk_by(talk, by, |_| {}).await;
+            assert_eq!(decision.quiet.as_deref(), Some(quiet), "{what}");
+            assert!(stage.said.lock().unwrap().is_empty(), "{what}");
         }
     }
 }
@@ -30162,13 +30213,6 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
             [hangs(), word("no")],
             true,
             true,
-        ),
-        (
-            "its eyes saw it, and it's no danger",
-            &fire,
-            [word("no"), word("no")],
-            true,
-            false,
         ),
         (
             "its eyes saw it, and nobody says if it tells on them",

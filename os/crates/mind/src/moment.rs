@@ -10,7 +10,7 @@
 use crate::acts::SaidFor;
 use crate::asked_before::{Open, Warning, Words};
 use crate::clauses::Clauses;
-use crate::guest::Guest;
+use crate::guest::{Guest, NoDanger};
 use crate::looked::{Again, queries};
 use crate::marks::{self, Marked};
 use crate::model::{Ask, Call, Piece};
@@ -100,6 +100,9 @@ pub mod quiet {
     /// Its own words, and none of a danger, while somebody is in need. As `pai-act` says of any hold: why stays
     /// on the lamp.
     pub const HELD: &str = "held";
+    /// Its eyes saw that somebody will be hurt, and what it would say of its own is of no danger: two questions said so, each clearly
+    /// (contract 0.578). Without both it is told as whatever else kept it, and is still open.
+    pub const NO_DANGER: &str = "no_danger";
     /// It would have brought up once more what they left open ([`crate::asked_before`]).
     pub const ASKED_BEFORE: &str = "asked_before";
     /// It was asked for once, and was taken back meanwhile, or is between the two of them and somebody else is there.
@@ -930,9 +933,12 @@ impl Mind {
                     taken: vec![talk.id.clone()],
                     ..Taken::default()
                 };
-                return self
-                    .quiet(&mut reply, kept, decide(false, Some(quiet::THE_TALKS)))
-                    .await;
+                let mut why = quiet::THE_TALKS;
+                if danger == Some(Some(false)) {
+                    let until = by.checked_sub(MARGIN).unwrap_or(by);
+                    why = self.unless_no_danger(why, "", &talk.what, until).await;
+                }
+                return self.quiet(&mut reply, kept, decide(false, Some(why))).await;
             }
             // From here on it is the answer to that line: whose it is, what they said, and what was said since.
             talk.answers = Some(Answers {
@@ -1118,9 +1124,13 @@ impl Mind {
                 .await;
         }
         if let Some(asked) = whom.into_inner().flatten()
-            && let Some(why) =
+            && let Some(mut why) =
                 Self::is_for_nobody(asked, by.checked_sub(TO_WORD_IT).unwrap_or(by)).await
         {
+            if hurts.is_some() && why == quiet::NOBODY {
+                let until = by.checked_sub(MARGIN).unwrap_or(by);
+                why = self.unless_no_danger(why, &lately, &talk.what, until).await;
+            }
             // Taken: the stream is told why, and isn't asked for it again.
             let kept = Taken {
                 taken: vec![talk.id.clone()],
@@ -1636,20 +1646,36 @@ impl Mind {
             None
         } else if in_need {
             let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
-            let fits = ended
-                && !own_words.is_empty()
-                && self
-                    .fits_beside_somebody_in_need(&own_words, hurts, until)
-                    .await;
+            let fits = match ended && !own_words.is_empty() {
+                true => {
+                    self.fits_beside_somebody_in_need(&own_words, hurts, until)
+                        .await
+                }
+                false => Err(NoDanger(false)),
+            };
             // Only a warning is let out here.
-            danger = fits;
-            (!fits).then_some(quiet::HELD)
+            danger = fits.is_ok();
+            match fits {
+                Ok(()) => None,
+                Err(NoDanger(true)) if hurts => Some(
+                    self.unless_no_danger(quiet::HELD, &lately, &own_words, until)
+                        .await,
+                ),
+                Err(_) => Some(quiet::HELD),
+            }
         } else if own_words.is_empty() {
             None
         } else if night {
             let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
             danger = ended && self.may_be_a_warning(&own_words, until).await;
-            (!danger).then_some(quiet::HELD)
+            match danger {
+                true => None,
+                false if ended && hurts => Some(
+                    self.unless_no_danger(quiet::HELD, &lately, &own_words, until)
+                        .await,
+                ),
+                false => Some(quiet::HELD),
+            }
         } else {
             // A known warning goes out even if the question about the room
             // is still unanswered by then. A missing answer is never a warning.

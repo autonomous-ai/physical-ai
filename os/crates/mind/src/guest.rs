@@ -117,6 +117,9 @@ async fn both(one: impl Future<Output = bool>, other: impl Future<Output = bool>
     tokio::try_join!(async { so(one.await) }, async { so(other.await) }).is_ok()
 }
 
+/// Words that aren't said, and whether they were clearly called of no danger.
+pub(crate) struct NoDanger(pub bool);
+
 /// What the lamp `wishes` to say, and what its eyes said of who will be hurt, as a door is asked whether it is of a danger. With
 /// nobody there our Qwen let 58 warnings of 62 through by the words alone, and 61 told both (4598 on #13270, 31 Dec).
 pub(crate) fn means_to_say(wishes: &str, hurts: Option<&str>) -> String {
@@ -366,19 +369,20 @@ impl Mind {
         words: &str,
         hurts: bool,
         until: Instant,
-    ) -> bool {
+    ) -> Result<(), NoDanger> {
         let means = format!("The lamp means to say: {}", quoted(words));
         let (danger, somebody) = tokio::join!(
             Self::guest_word(self.guest_ask(IN_DANGER, means.clone()), until),
             Self::guest_word(self.guest_ask(ABOUT_SOMEBODY, means), until)
         );
+        let none = NoDanger(danger.as_deref() == Some("no"));
         let danger = danger.map_or(hurts, |danger| danger == "yes");
         let fits = danger && somebody.as_deref() == Some("no");
         eprintln!(
             "pai-mind: beside somebody in need its own words are {}",
             if fits { "a danger's: said" } else { "kept" }
         );
-        fits
+        fits.then_some(()).ok_or(none)
     }
 
     /// Whether the lamp's own `words` may warn of a danger: in the quiet night its owner set it says nothing else by itself. No
@@ -412,6 +416,21 @@ impl Mind {
             danger.as_deref().unwrap_or("not known")
         );
         danger.map(|danger| danger == "yes")
+    }
+
+    /// Why `words` of a thought whose eyes saw a danger aren't said, once one question had them clearly of none and `why` kept them. Does
+    /// the other say no as well, whether somebody may be hurt, that is the end of it. Else the thinking still has it open.
+    pub(crate) async fn unless_no_danger(
+        &self,
+        why: &'static str,
+        lately: &str,
+        words: &str,
+        until: Instant,
+    ) -> &'static str {
+        match self.may_be_hurt(lately, words, until).await {
+            Ok(Some(word)) if word == "no" => quiet::NO_DANGER,
+            _ => why,
+        }
     }
 
     pub(crate) fn guest_ask(&self, question: &str, asked: String) -> Answer {
