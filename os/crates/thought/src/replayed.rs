@@ -276,6 +276,8 @@ struct Counted {
     /// What looks found where nobody has been since the older picture, and who came or went by a look alone: told with the next thought, and begin none.
     finds_nobody_there: usize,
     finds_by_the_look_alone: usize,
+    /// The looks that were asked once more for who came by them.
+    finds_asked_twice: usize,
     /// Of `--found`: when it was, when a look told it, and when the next thought began.
     found: Vec<Found>,
     from_ms: u64,
@@ -473,6 +475,7 @@ fn print(counted: &Counted) {
         "nobody_was_there": counted.finds_nobody_there,
         "came_or_went_by_the_look_alone": counted.finds_by_the_look_alone,
     });
+    sum["looks_asked_twice"] = json!(counted.finds_asked_twice);
     if !counted.found.is_empty() {
         sum["found"] = found_told(&counted.found);
     }
@@ -787,6 +790,22 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
             }
         }
         while let Some(tell) = tells.get(told).filter(|tell| tell.at_ms <= now_ms) {
+            // Who came by a look alone is asked of once more, and the whole answer waits for it. What `--found` holds is real, so the second says it as well.
+            let (looked_ms, since_ms) = (tell.looked_ms, tell.since_ms);
+            let of_it = |one: &Tell| one.looked_ms == looked_ms && !one.what.starts_with("them");
+            let came = |one: &Tell| of_it(one) && !one.twice && says_came(&one.what);
+            if since_ms > 0
+                && tells[told..].iter().any(came)
+                && describer.since(us(looked_ms.saturating_sub(since_ms))) != (true, true)
+            {
+                counted.finds_asked_twice += 1;
+                for one in tells[told..].iter_mut().filter(|one| of_it(one)) {
+                    one.at_ms = now_ms + one.at_ms.saturating_sub(looked_ms);
+                    one.twice = true;
+                }
+                tells[told..].sort_by_key(|tell| tell.at_ms);
+                continue;
+            }
             match tell.what.strip_prefix("them") {
                 // How somebody seems is a question of its own.
                 Some(words) => fresh.noticed(&pai_thought::face::New {
@@ -807,8 +826,9 @@ async fn replay(lines: &[Line], given: &Given) -> Result<Counted, String> {
                         new.others =
                             sight.is_none_or(|sight| describer.bears_out_by(sight, &new.what));
                     }
-                    let begins = new.anybody && (new.thing || new.others);
-                    counted.finds_nobody_there += usize::from(!new.anybody);
+                    new.twice = tell.twice && says_came(&tell.what);
+                    let begins = new.twice || new.anybody && (new.thing || new.others);
+                    counted.finds_nobody_there += usize::from(!new.anybody && !begins);
                     counted.finds_by_the_look_alone += usize::from(new.anybody && !begins);
                     fresh.saw(&new);
                 }
@@ -928,6 +948,8 @@ struct Tell {
     since_ms: u64,
     /// Which of `--found`.
     of: Option<usize>,
+    /// It was asked once more, for who came.
+    twice: bool,
 }
 
 /// What the looks tell and when: of `--found`, each at the first look from then on, or without it each Nth look something.
@@ -964,6 +986,7 @@ fn tells(given: &Given, from_ms: u64) -> (Vec<Tell>, Vec<Found>) {
             },
             since_ms,
             of: Some(of),
+            twice: false,
         }));
     }
     if given.found.is_none() {
@@ -974,6 +997,7 @@ fn tells(given: &Given, from_ms: u64) -> (Vec<Tell>, Vec<Found>) {
             what: String::new(),
             since_ms: since_ms(n),
             of: None,
+            twice: false,
         }));
     }
     tells.sort_by_key(|tell| tell.at_ms);
@@ -1017,7 +1041,16 @@ fn finds(what: &str, now_us: u64, since_us: u64) -> pai_thought::describe::New {
         within_us: since_us,
         anybody: true,
         others: true,
+        twice: false,
     }
+}
+
+/// Whether a find is that somebody came. Where it isn't said which of the two, it is.
+fn says_came(what: &str) -> bool {
+    let words = what
+        .strip_prefix("who")
+        .map(|words| words.trim().to_lowercase());
+    words.is_some_and(|words| !words.starts_with("left"))
 }
 
 /// Lets the questions' own tasks have their turn.
@@ -1053,6 +1086,16 @@ mod tests {
         looks: &[u64],
         found: Option<&[u64]>,
     ) -> Counted {
+        count_found_as("thing a cup", of, waits, looks, found).await
+    }
+
+    async fn count_found_as(
+        what: &str,
+        of: Vec<Value>,
+        waits: &[&str],
+        looks: &[u64],
+        found: Option<&[u64]>,
+    ) -> Counted {
         let text: Vec<_> = of.iter().map(Value::to_string).collect();
         let given = Given {
             file: PathBuf::new(),
@@ -1066,7 +1109,7 @@ mod tests {
                 .collect(),
             new_every: 2,
             found: found.map(|found| {
-                let at = |at_s: &u64| (1_798_000_000_000 + at_s * 1_000, "thing a cup".to_owned());
+                let at = |at_s: &u64| (1_798_000_000_000 + at_s * 1_000, what.to_owned());
                 found.iter().map(at).collect()
             }),
             whole_after_ms: 3_000,
@@ -1189,6 +1232,29 @@ mod tests {
         );
         let counted = count_found(of, &["nothing"], &looks, Some(&[])).await;
         assert_eq!(began(&counted), [(0, "first")]);
+    }
+
+    /// Somebody comes whom no sense has noticed: the look is asked once more, and then they begin a thought. Whoever left by it alone begins none.
+    #[tokio::test]
+    async fn who_came_by_a_look_alone_begins_one_after_a_second_answer() {
+        let nobody = |at_s| {
+            let mut world = world(at_s, "fresh", false);
+            world["b"]["people"] = json!([]);
+            world["b"]["people_in_view"] = json!(0);
+            world["b"]["here"]["someone"] = json!(false);
+            world
+        };
+        let empty = || (0..120).map(nobody).collect::<Vec<_>>();
+        for (what, twice, none) in [("who a man", 1, 0), ("who left, a man", 0, 1)] {
+            let looks = [20, 40, 60, 80, 100];
+            let counted = count_found_as(what, empty(), &["nothing"], &looks, Some(&[30])).await;
+            let looked = began(&counted).iter().any(|(_, word)| *word == "looked");
+            assert_eq!(looked, twice == 1, "{what}");
+            assert_eq!(
+                (counted.finds_asked_twice, counted.finds_nobody_there),
+                (twice, none)
+            );
+        }
     }
 
     /// Where nobody has been since the look before, a find begins none, and is counted. Once somebody has been there it does as ever.
