@@ -29,3 +29,11 @@ for l, m in F.items():
     k = "erased" if not w(f[-1]) else "kept"; O[("ours" if OURS.get(l, "nobody") not in ("nobody", "beside") else "not ours", k)] += 1
     if w(f[0]) >= 5: long_[("ours" if OURS.get(l, "nobody") not in ("nobody", "beside") else "not ours", k)] += 1
 print("read again, had words before:", dict(O)); print("  of five words and more:", dict(long_))
+# Since 0.577 a line that its second reading emptied keeps the first reader's words in `first_words`. The other door, words in the better reader's own pieces alone, isn't mended by it: apart.
+M = collections.Counter()
+for l, m in F.items():
+    f = [b for _, b in m if b.get("final")]
+    if not f or w(f[-1]) or OURS.get(l, "nobody") not in ("nobody", "beside"): continue
+    if any(b.get("again") == "none" for b in f) and w(f[0]): M["emptied by the second reading, " + ("first_words kept" if any((b.get("first_words") or "").strip() for b in f) else "**nothing kept**")] += 1
+    elif any(w(b) for _, b in m if not b.get("final")): M["words in its pieces alone, told without a word as before"] += 1
+print("0.577:", dict(M))
