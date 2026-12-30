@@ -2,6 +2,7 @@
 """It was asked to dance and to say something with it. Were both there at once, and did both come to their end?
 
     python3 -B -I dance_and_words.py RUN
+    python3 -B -I dance_and_words.py --rehearse RUN
 
 RUN is the played `dance10`, with cases.jsonl and act/progress, call/verdict, hearing/line, hearing/turn, mind/decision, speaker/played, voice/saying. It prints ids, names of acts and seconds, no word.
 
@@ -86,10 +87,40 @@ def judged(told, trials):
         yield trial["id"], "no" if wrong else "yes", what, "; ".join(wrong) or f"{sound(both) / V.S:.1f} s together"
 
 
+def rehearse(told):
+    """Before the evening, over any record of a real lamp: the names and words this goes by, as the lamp really writes them; and each answer judged as if it had been asked to dance. No word."""
+    acts, kinds = collections.defaultdict(collections.Counter), collections.Counter()
+    ended, known = collections.Counter(), {"started", "waits", "done", "failed", "stopped"}
+    whose = collections.Counter()
+    says, *_, of = V.read(told)
+    lines = {one["cause"] for one in says if one["kind"] == "an answer"} | {line for one in says if one["kind"] == "an answer" for line in one["answers"]}
+    for _, body in of["act/progress"]:
+        kinds[body["kind"]] += body["status"] == "started"
+        ended[body["status"]] += 1
+        if body["status"] == "started" and (body["kind"] == "move" or dances(body)):
+            acts["a dance" if dances(body) else "another move"][body.get("what") or "?"] += 1
+            whose["an answer's" if {body.get("cause"), body.get("asked_by")} & lines else "nobody's known" if not body.get("cause") else "another's"] += 1
+    print("begun, by kind: " + ", ".join(f"{kind} {count}" for kind, count in kinds.most_common()))
+    print("what became of them: " + ", ".join(f"{status} {count}" for status, count in ended.most_common()))
+    for name in ("a dance", "another move"):
+        print(f"{name}: " + (", ".join(f"{what} {count}" for what, count in acts[name].most_common(20)) or "none"))
+    print("whose the moves were: " + (", ".join(f"{who} {count}" for who, count in whose.most_common()) or "none"))
+    answers = {one["cause"] for one in says if one["kind"] == "an answer"}
+    began = sorted({body["cause"]: at for at, body in reversed(of["act/progress"]) if body.get("cause") in answers and body["status"] == "started"}.values())
+    marks = collections.Counter((mark, why if why in ("no answer", "two answers") else "") for _, mark, _, why in judged(told, [{"id": str(n), "said": [{"from": at}]} for n, at in enumerate(began)]))
+    print(f"{len(began)} answers judged as if they had been asked to dance: " + ", ".join(f"{mark}{' (' + why + ')' if why else ''} {count}" for (mark, why), count in marks.most_common()))
+    strange = sorted(set(ended) - known)
+    print("a word for an end that this doesn't know: " + (", ".join(strange) or "none"))
+
+
 def main():
     asks = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     asks.add_argument("run", type=Path)
-    run = asks.parse_args().run
+    asks.add_argument("--rehearse", action="store_true", help="over any real record, before the list has played")
+    args = asks.parse_args()
+    run = args.run
+    if args.rehearse:
+        return rehearse(list(V.rows(str(run))))
     path = run / "cases.jsonl"
     trials = list(R.lines(path if path.exists() else run / "cases.jsonl.gz"))
     if [trial["id"] for trial in trials] != IDS:

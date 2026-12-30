@@ -64,6 +64,23 @@ class Own(unittest.TestCase):
         # Somebody cut it off at half of each: only what sounded.
         self.assertEqual(self.cut("feeling", heard=1200)[0]["feeling-03"][1], b"\1\0" * 1200 + b"\2\0" * 1200)
 
+    def test_the_rehearsal_over_any_record(self):
+        def rehearse(**more):
+            with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as out:
+                record(Path(tmp), "feeling", **more)
+                (Path(tmp) / "cases.jsonl").unlink()
+                before = sorted(Path(tmp).iterdir())
+                says = O.rehearse(tmp)
+                self.assertEqual(sorted(Path(tmp).iterdir()), before, "nothing is kept")
+            return says, out.getvalue()
+        says, out = rehearse()
+        self.assertEqual(says, "IT CAN BE CUT")
+        self.assertIn("things that sounded and ended: 20; their sound whole 20, a block lost 0, none of it there 0", out)
+        self.assertIn("the first 5 are 0.5 s, at 16 kHz 0.5 s; loudest sample 2", out)
+        says, out = rehearse(lost=(1, 2, 3))
+        self.assertTrue(says.startswith("NOT LIKE THIS"))
+        self.assertIn("a block lost 6", out)
+
     def test_one_bad_case_costs_that_case_alone(self):
         clips, out = self.cut("feeling", skip=(2,), lost=(5,), twice=(7,))
         self.assertEqual(sorted(set(F.IDS) - set(clips)), ["feeling-02", "feeling-05", "feeling-07"])

@@ -78,6 +78,16 @@ class Dance(unittest.TestCase):
         self.assertNotIn("secret", out.getvalue())
         self.assertIn("both to their end: 10 of 10; not to be judged 0", out.getvalue())
 
+    def test_the_rehearsal_over_any_record(self):
+        day, _ = self.ten((None, (0.5, 8, "done")), (None, None), (None, (0.5, 8, "stopped")))
+        day.tell(500, "act/progress", id="m-1", kind="move", what="look_up", at_us=500 * D.S, took_ms=1, status="started", cause="t-1")
+        day.tell(501, "act/progress", id="m-1", kind="move", what="look_up", at_us=501 * D.S, took_ms=1, status="given_up", cause="t-1")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            A.rehearse([(row["at"], row["t"], row["b"]) for row in day.rows])
+        for line in ("a dance: dance_529 9", "another move: look_up 1", "whose the moves were: an answer's 9, another's 1", "10 answers judged as if they had been asked to dance: yes 8, no 2", "this doesn't know: given_up"):
+            self.assertIn(line, out.getvalue())
+        self.assertNotIn("secret", out.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,7 @@
 """The lamp's own voice, answer by answer, as it was given to its speaker: for whoever judges how it says a thing.
 
     python3 -B -I own_sound.py RUN FOLDER tongue|tonguevi|feeling
+    python3 -B -I own_sound.py --rehearse RUN          before the evening, over any real record with speaker/play in it
 
 `tongue_read.py` and `feeling_listen.py` want the lamp's ten answers as sound. No microphone topic that a lamp's record has can give them: `mic2/audio` has its voice cleaned away, and `mic1/audio` is on in no product
 unit (`PAI_BUS_AUDIO`, os/docs/ears.md). `speaker/play` has it, 24 kHz, to the sample, with nobody of the room in it, and is there whenever the lamp speaks. So the record needs that topic, as `pai-bus record` writes it.
@@ -135,6 +136,26 @@ def answers(run, ids):
     return out
 
 
+def rehearse(run):
+    """Before the evening, over any record of a real lamp: whether what it says can be cut at all. Nothing is kept, no word is read."""
+    run = Path(run)
+    blocks, ends, seen = given(run), {}, {}
+    for _, topic, body in V.rows(str(run)):
+        seen[topic] = seen.get(topic, 0) + 1
+        if topic == "speaker/played" and body.get("of") and body.get("ended"):
+            ends.setdefault(body["of"], body)
+    print("in it: " + (", ".join(f"{topic} {count}" for topic, count in sorted(seen.items())) or "nothing") + f", speaker/play of {len(blocks)} asks")
+    cut = [ask for ask, end in ends.items() if ask in blocks and whole(blocks[ask], end["to"])]
+    none, lost = [ask for ask in ends if ask not in blocks], [ask for ask in ends if ask in blocks and ask not in cut and ends[ask]["to"]]
+    print(f"things that sounded and ended: {len(ends)}; their sound whole {len(cut)}, a block lost {len(lost)}, none of it there {len(none)}")
+    if cut:
+        pcm = b"".join(whole(blocks[ask], ends[ask]["to"]) for ask in cut[:5])
+        print(f"the first {len(cut[:5])} are {len(pcm) / 2 / GIVEN:.1f} s, at 16 kHz {len(to_16k(pcm)) / 2 / OURS:.1f} s; loudest sample {max(map(abs, memoryview(pcm).cast('h')))}")
+    says = "IT CAN BE CUT" if len(cut) >= 0.9 * len(ends) > 0 else "NOT LIKE THIS: tonight's lists couldn't be judged"
+    print(says)
+    return says
+
+
 def main(run, folder, which):
     run, folder = Path(run), Path(folder)
     found = answers(run, [f"{which}-{n:02}" for n in range(1, 11)])
@@ -152,6 +173,8 @@ def main(run, folder, which):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--rehearse":
+        raise SystemExit(0 if rehearse(sys.argv[2]).startswith("IT CAN") else 1)
     if len(sys.argv) != 4 or sys.argv[3] not in ("tongue", "tonguevi", "feeling"):
         raise SystemExit(__doc__)
     main(*sys.argv[1:])
