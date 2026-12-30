@@ -17,8 +17,8 @@ use pai_msgs::{
     BodyPosture, CallKind, CallOpen, CallPause, CallVerdict, Called, Diagnostic, Finished,
     GateHold, GateSenses, GateStop, HearingHeard, HearingLine, HearingTurn, HearingWord, Level,
     LineSource, MindHearRequest, NameHeard, Online, ReadAgain, SaidLine, SkillEvent, StopHeard,
-    StopSettled, StopWord, TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState,
-    WorldState, WorldView,
+    StopLooked, StopSettled, StopWord, TouchEvent, TouchGesture, TouchSource, TurnState,
+    VoiceState, WorldState, WorldView,
 };
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -98,6 +98,19 @@ fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
 #[cfg(any(not(target_os = "linux"), test))]
 fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
     bus.subscribe_typed(StopHeard::TOPIC, SUBSCRIBER, StopHeard::TYPE)
+}
+
+/// The second looks at stop words over the lamp's voice, from `pai-stop` alone, as the kernel names it (Linux, every lamp).
+#[cfg(all(target_os = "linux", not(test)))]
+fn stop_looks(bus: &Bus) -> std::io::Result<Subscriber> {
+    let (topic, of) = (StopLooked::TOPIC, StopLooked::TYPE);
+    bus.subscribe_from(topic, SUBSCRIBER, of, StopLooked::WRITERS)
+}
+
+/// Off Linux no kernel names a sender, and no test is `pai-stop`'s unit: read by its type alone.
+#[cfg(any(not(target_os = "linux"), test))]
+fn stop_looks(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_typed(StopLooked::TOPIC, SUBSCRIBER, StopLooked::TYPE)
 }
 
 /// What stands in the sound a stop word was heard in, from `pai-hear` alone, as the kernel names it (Linux, every lamp).
@@ -999,6 +1012,7 @@ pub fn serve(
     let mut skills = bus.subscribe_typed(SkillEvent::TOPIC, SUBSCRIBER, SkillEvent::TYPE)?;
     let mut acting = Acting::new();
     let mut stops = stop_words(bus)?;
+    let mut looks = stop_looks(bus)?;
     let mut asked_stops = stops_asked(bus)?;
     let mut heard = bus.subscribe_typed(HearingHeard::TOPIC, SUBSCRIBER, HearingHeard::TYPE)?;
     let mut read_words = word_reads(bus)?;
@@ -1232,6 +1246,15 @@ pub fn serve(
                             heard.score
                         );
                     }
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut looks, &mut counts, |message| {
+            match message.parse::<StopLooked>() {
+                Ok(looked) if looked.check().is_ok() => {
+                    call.looked(looked.word_us, looked.alone);
                     true
                 }
                 _ => false,

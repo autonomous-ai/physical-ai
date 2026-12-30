@@ -123,6 +123,7 @@ msgs/sound_pair.rs HEARD	plumbing	the microphone's samples in four seconds at 16
 msgs/sound_pair.rs LASTS_US	signal	four seconds: a word takes one at the most, and before it the lamp alone is heard, which tells how its voice reaches the microphone; with three a decibel less of it was taken out, with eight nothing more
 msgs/sound_pair.rs PLAYED	plumbing	the speaker's samples in four seconds at 24 kHz
 msgs/sound_pair.rs StopLooked::HINT	signal	the stop model's score from which a hint over the lamp's own voice is looked at again: on nine recordings 228 of 280 stops reach it, 178 the bar; it was the journal's own "near" before; it only starts a look, which is told and decides nothing
+msgs/sound_pair.rs StopLooked::OVER_ITS_VOICE	signal	pai-stop's bar over the lamp's own voice (0.7, LEAST_OVER_ITS_VOICE is this), moved here so pai-mind holds a second look to the same bar: a stop word in a line nobody could read stands if its look without that voice keeps it there (E25 md1 0.623 no, st2 0.953 yes)
 msgs/speaker_play.rs SpeakerPlay::SAMPLES_MOST	plumbing	a bound on the message's size: 100 ms, as a computer's sound to the speaker has
 msgs/speaker_play.rs SpeakerPlayed::COMING_MOST	plumbing	How much one message may carry; nothing is decided by it
 msgs/speaker_play.rs SpeakerPlayed::STRETCH	plumbing	The length of sound one level tells of, as the message is said

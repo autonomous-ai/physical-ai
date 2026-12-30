@@ -1481,12 +1481,111 @@ fn a_sound_nobody_could_read_is_never_told_as_a_wait() {
             ..no_words("l-1", 100 * S)
         };
         call.words(&line, 102 * S);
-        let verdicts = call.take(102 * S);
+        // Over its words it waits for the word's second look, which never comes here.
+        let verdicts = call.take(101 * S + LOOK_WAIT_US);
         let kinds: Vec<_> = verdicts.iter().map(|verdict| verdict.kind).collect();
         assert_eq!(kinds, [Some(CallKind::Stop); 2], "said, and settled");
         assert_eq!(call.settled_us(), 101 * S);
         assert!(call.take(103 * S).is_empty());
     }
+}
+
+/// Over the lamp's words, the line `l-1` heard its name at `name`, a stop word at 101 s, and is over at 101.3 s with no word
+/// nobody could read, as when the internet is cut; `look` is what the word's second look kept without the lamp's voice, and
+/// comes `before` the line's end or after it. The kinds of what is said by `until_us`, and its settled verdict.
+fn unread_over_its_words(
+    name: f32,
+    look: Option<f32>,
+    before: bool,
+    until_us: u64,
+) -> (Vec<Option<CallKind>>, Option<CallVerdict>) {
+    let mut call = over_its_words();
+    call.heard(name, 100 * S + 200 * MS, 0);
+    assert!(stop_heard(&mut call, None, 101 * S));
+    assert_eq!(said(&mut call, 101 * S), []);
+    let looked = |call: &mut Call| {
+        if let Some(alone) = look {
+            call.looked(101 * S - 20 * MS, alone);
+        }
+    };
+    if before {
+        looked(&mut call);
+    }
+    let line = HearingLine {
+        words_unknown: true,
+        ..no_words("l-1", 100 * S)
+    };
+    call.words(&line, 101 * S + 300 * MS);
+    let mut verdicts = call.take(101 * S + 300 * MS);
+    if !before {
+        looked(&mut call);
+    }
+    verdicts.extend(call.take(until_us));
+    for verdict in &verdicts {
+        assert_eq!(verdict.check(), Ok(()), "{verdict:?}");
+    }
+    let settled = verdicts.iter().find(|verdict| verdict.settled).cloned();
+    (
+        verdicts.iter().map(|verdict| verdict.kind).collect(),
+        settled,
+    )
+}
+
+/// E25 md1 (Alex, 29 Dec): "Hey Lamp, what's in the news today?" over the lamp's story with the internet cut. Nobody could
+/// read it; the stop model heard 0.874 over the story, at the bar of 0.7, and its look without the story kept 0.623: the
+/// word was the lamp's voice, so no stop. The line is judged by its name as any other (0.884, near; #13169 calls that one).
+/// A sure name calls it, so it gets the lamp's trouble line.
+#[test]
+fn a_stop_word_only_the_lamps_voice_made_stops_nothing_in_a_line_nobody_could_read() {
+    let stop = Some(CallKind::Stop);
+    for before in [false, true] {
+        let (kinds, settled) = unread_over_its_words(0.884, Some(0.623), before, 102 * S);
+        assert!(!kinds.contains(&stop), "before: {before}, {kinds:?}");
+        assert_eq!(
+            settled.map(|verdict| verdict.kind),
+            Some(None),
+            "before: {before}"
+        );
+        let (kinds, settled) = unread_over_its_words(0.95, Some(0.623), before, 102 * S);
+        assert!(!kinds.contains(&stop), "before: {before}, {kinds:?}");
+        let settled = settled.unwrap();
+        assert!(settled.called.open, "before: {before}, {settled:?}");
+    }
+}
+
+/// E25 st2: "Stop, stop." over the story, nobody could read it (0.867 heard, its name model 0.745), and the look without the
+/// story kept 0.953: a stop, once the look is in, or at once where it came first. With no look in time it is a stop too.
+#[test]
+fn a_stop_word_its_look_keeps_or_none_looked_at_stops_a_line_nobody_could_read() {
+    let stop = Some(CallKind::Stop);
+    let (kinds, _) = unread_over_its_words(0.745, Some(0.953), true, 101 * S + 300 * MS);
+    assert_eq!(kinds, [stop; 2], "the look came first: said, and settled");
+    let (kinds, _) = unread_over_its_words(0.745, Some(0.953), false, 102 * S);
+    assert_eq!(kinds, [stop; 2], "the look came after the line");
+    let (kinds, _) = unread_over_its_words(0.95, Some(0.7), false, 102 * S);
+    assert_eq!(kinds, [stop; 2], "at the bar it was heard at");
+    let (kinds, _) = unread_over_its_words(0.745, None, false, 101 * S + LOOK_WAIT_US - MS);
+    assert_eq!(kinds, [], "waits for its look");
+    let (kinds, _) = unread_over_its_words(0.745, None, false, 101 * S + LOOK_WAIT_US);
+    assert_eq!(kinds, [stop; 2], "no look in time");
+}
+
+/// "Hey Lamp, stop" with the internet cut, over a move and nothing it says: no look is made of a word not over its voice,
+/// and nobody could read it, so it is a stop at once, as ever.
+#[test]
+fn a_stop_word_not_over_its_voice_in_a_line_nobody_could_read_stops_at_once() {
+    let mut call = over_a_move();
+    call.heard(0.95, 100 * S + 200 * MS, 0);
+    assert!(stop_heard(&mut call, None, 101 * S));
+    let line = HearingLine {
+        words_unknown: true,
+        ..no_words("l-1", 100 * S)
+    };
+    call.words(&line, 101 * S + 300 * MS);
+    let kinds: Vec<_> = (call.take(101 * S + 300 * MS).iter())
+        .map(|verdict| verdict.kind)
+        .collect();
+    assert_eq!(kinds, [Some(CallKind::Stop); 2], "said, and settled");
 }
 
 /// Asked at a pause before the stop was heard in the line, the model was told nothing of it: its
