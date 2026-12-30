@@ -1,0 +1,5 @@
+round 1, not told: 'yes': 'You did it! Now send' for 'they finish the slides: Remind them to send them to Martin.'
+round 1, not told: 'yes': 'Phew. Water the' for 'the meeting is over: Remind them to water the plants.'
+round 2, not told: 'yes': 'You did it! Now send' for 'they finish the slides: Remind them to send them to Martin.'
+round 2, not told: 'yes': 'Phew. Water the' for 'the meeting is over: Remind them to water the plants.'
+told already, found 12 and 12 of 12 (bar 10 in each) · not told, taken for told 4 of 56 (bar at most 1) · MISSED
