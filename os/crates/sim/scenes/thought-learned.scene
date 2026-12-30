@@ -1,10 +1,11 @@
-# What the stream is told of its own acts and what he does next (`docs/thought.md`). (1) A laugh; the stream leans, and half a
-# second into the lean he calls the lamp, which cuts it. (2) He looks away; the stream nods, and he stays, saying nothing. The
-# stream is told how each ended, and what he said over the first. (1) is `act-turns`' own second part.
-# Run it with `pai-sim run DIR --brain --thought-script thought-learned.thought.json`.
+# What the stream is told of its own acts and what he does next (`docs/thought.md`). (1) A laugh, which it waits for; the stream leans, and half a
+# second into the lean he calls the lamp, which cuts it. (2) He laughs again; the stream nods, and he stays, saying nothing. The
+# stream is told how each ended, and what he said over the first; that the nod ended as it was meant to begins no thought (#13196), so the third laugh's is told of it.
+# (1) is `act-turns`' own second part. Run it with `pai-sim run DIR --brain --thought-script thought-learned.thought.json`.
 0:05 arrive
 0:08 sit
 0:20 laugh 0:22
 0:21 say Hey Lamp, what's that?
-0:40 look away
-1:05 end
+0:45 laugh 0:46
+1:05 laugh 1:06
+1:20 end
